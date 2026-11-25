@@ -45,6 +45,17 @@ GRAPH_COMPANION_TOOLS = frozenset({"graph_schema", "graph_summary"})
 # webapp/scripts/backfill-tradecraft-phases.mjs; a row a person changed is kept.
 TRADECRAFT_COMPANION_TOOLS = frozenset({"tradecraft_search", "tradecraft_ask"})
 
+# `wordlists` (the read-only wordlist catalog search) rides on the tools that read wordlists:
+# it is offered in a phase when ANY of them is, so a project that turns kali_shell off but
+# keeps execute_ffuf still gets it and its map. Not a TOOL_PHASE_MAP key, for the reasons
+# above, and not dangerous: it reads local files in the sandbox and sends nothing.
+WORDLIST_CONSUMER_TOOLS = frozenset({
+    "kali_shell", "execute_ffuf", "execute_hydra", "execute_arjun", "execute_wpscan",
+    "execute_amass", "execute_nmap", "execute_nuclei", "metasploit_console", "execute_httpx",
+    "execute_code", "execute_playwright", "proxy_brain",
+})
+WORDLIST_COMPANION_TOOLS = frozenset({"wordlists"})
+
 # =============================================================================
 # DANGEROUS TOOLS — require manual confirmation before execution
 # =============================================================================
@@ -1385,6 +1396,8 @@ def is_tool_allowed_in_phase(tool_name: str, phase: str) -> bool:
     if tool_name in TRADECRAFT_COMPANION_TOOLS:
         if tool_name == "tradecraft_ask" and not get_setting('TRADECRAFT_ASK', False): return False
         return bool(get_setting('TRADECRAFT_V2', False)) and is_tool_allowed_in_phase("tradecraft_lookup", phase)
+    if tool_name in WORDLIST_COMPANION_TOOLS:
+        return any(is_tool_allowed_in_phase(t, phase) for t in WORDLIST_CONSUMER_TOOLS)
 
     tool_phase_map = get_setting('TOOL_PHASE_MAP', {})
     if tool_name in tool_phase_map:
@@ -1435,6 +1448,11 @@ def get_allowed_tools_for_phase(phase: str) -> list:
     else:
         allowed.difference_update(TRADECRAFT_COMPANION_TOOLS)
     if not get_setting('TRADECRAFT_ASK', False): allowed.discard("tradecraft_ask")
+    # Same BUG #20 shape: the wordlist companion must be offered wherever it is permitted.
+    if any(is_tool_allowed_in_phase(t, phase) for t in WORDLIST_CONSUMER_TOOLS):
+        allowed.update(WORDLIST_COMPANION_TOOLS)
+    else:
+        allowed.difference_update(WORDLIST_COMPANION_TOOLS)
 
     # Always include foundational workspace + job tools (mirror of the
     # fs_/job_ bypass in is_tool_allowed_in_phase). Import lazily to keep

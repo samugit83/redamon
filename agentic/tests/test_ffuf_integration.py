@@ -325,10 +325,13 @@ class TestFfufToolRegistry(unittest.TestCase):
         self.assertIn("fuzz", entry["purpose"].lower())
 
     def test_registry_description_mentions_wordlists(self):
+        # The hardcoded list of three paths gave way to the `wordlists` catalog tool (plan 10.2);
+        # the directory example keeps the web/dirs start, a path every image has.
         from prompts.tool_registry import TOOL_REGISTRY
         entry = TOOL_REGISTRY["execute_ffuf"]
-        self.assertIn("common.txt", entry["description"])
-        self.assertIn("big.txt", entry["description"])
+        self.assertIn("`wordlists` tool", entry["description"])
+        self.assertIn("/usr/share/seclists/Discovery/Web-Content/common.txt", entry["description"])
+        self.assertNotIn("big.txt", entry["description"])
 
     def test_registry_description_mentions_noninteractive(self):
         from prompts.tool_registry import TOOL_REGISTRY

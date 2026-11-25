@@ -144,6 +144,10 @@ _HTTP_STATUS_RE = re.compile(r"HTTP/\d(?:\.\d)?\s+(\d{3})")
 # admits a call only when it knows the project: these tools carry `_redamon_owner`.
 _MSF_CONSOLE_TOOLS = frozenset({"metasploit_console", "msf_restart"})
 
+# The wordlist catalog lists the run's own project lists only, so which project that is must
+# come from the run, never from the model: `_redamon_project` is stamped over its args.
+_WORDLIST_TOOLS = frozenset({"wordlists"})
+
 
 def _msf_console_owner() -> str:
     """The run's project and chat, as the Metasploit server reads them; "" without a project."""
@@ -334,6 +338,9 @@ SYSTEM_MCP_TOOL_NAMES = frozenset({
     "execute_nmap", "execute_nuclei", "kali_shell", "execute_playwright",
     "execute_hydra", "metasploit_console", "msf_restart",
     "execute_code", "cve_intel", "execute_masscan", "proxy_brain",
+    # Read-only wordlist catalog search (network_recon_server); reads the sandbox's
+    # /opt/wordlists and the run's project folder, sends nothing to the target.
+    "wordlists",
     # Supply-chain L3 PASSIVE verdict tool. It was missing here and got dropped
     # by the manifest filter ("Skipped registering ... not declared in any
     # manifest") while still advertised to the LLM, so every call returned "Tool
@@ -2931,6 +2938,14 @@ class PhaseAwareToolExecutor:
                     "error": f"{tool_name}: no project in this run's context, so the Metasploit console cannot admit it.",
                 }
             tool_args = {**tool_args, "_redamon_owner": _msf_owner}
+
+        # A model-written `_redamon_project` would show another project's lists: the run's own
+        # (or none, which means image lists only) overwrites it, on every path, plans and
+        # fireteam members included, since they all call execute(). Stealth sets the smaller
+        # default the map promises.
+        if tool_name in _WORDLIST_TOOLS:
+            tool_args = {**tool_args, "_redamon_project": current_project_id.get() or "",
+                         "_redamon_stealth": bool(get_setting('STEALTH_MODE', False))}
 
         # Dispatch logic pulled into a closure so we can re-invoke with a
         # fresh tool reference after an MCP reconnect.

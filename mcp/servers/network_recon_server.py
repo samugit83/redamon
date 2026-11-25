@@ -21,6 +21,7 @@ Tools:
     - execute_jsluice: Execute jsluice JavaScript static analyzer for hidden endpoints and secrets
     - execute_katana: Execute Katana web crawler for endpoint/URL discovery
     - cve_intel: Query ProjectDiscovery vulnx for CVE intelligence (NVD + KEV + EPSS + PoC + Nuclei templates)
+    - wordlists: Read-only search of the wordlist catalog (/opt/wordlists) and the run's project lists
 """
 
 from fastmcp import FastMCP
@@ -831,8 +832,9 @@ def execute_hydra(args: str) -> str:
         Redis (password-only):
         - '-p "" -P passwords.txt -f -V redis://10.0.0.5'
 
-        Colon-separated user:pass file:
-        - "-C /usr/share/metasploit-framework/data/wordlists/piata_ssh_userpass.txt -f ssh://10.0.0.5"
+        Colon-separated user:pass file (Metasploit's *_userpass.txt are space-separated: use
+        their derived colon copy; find others with the wordlists tool, category creds/combos):
+        - "-C /opt/wordlists/derived/img-metasploit-piata-ssh-userpass-colon.txt -f ssh://10.0.0.5"
     """
     global _hydra_output, _hydra_active, _hydra_command, _hydra_start_time
 
@@ -1292,8 +1294,8 @@ def execute_arjun(args: str, _redamon_ctx: str = "") -> str:
         Passive mode (CommonCrawl/OTX/Wayback only, no active requests):
         - "-u http://10.0.0.5/ --passive -oJ /tmp/arjun_out.json"
 
-        Custom wordlist:
-        - "-u http://10.0.0.5/ -w /tmp/params.txt -oJ /tmp/arjun_out.json"
+        Custom wordlist (find one with the wordlists tool, category web/params):
+        - "-u http://10.0.0.5/ -w /opt/wordlists/web/params/sl-burp-parameter-names.txt -oJ /tmp/arjun_out.json"
     """
     try:
         cmd_args = shlex.split(args)
@@ -1371,10 +1373,8 @@ def execute_ffuf(args: str, _redamon_ctx: str = "") -> str:
     directories, files, virtual hosts, and parameters. Place the FUZZ keyword
     at the mutation point in the URL, header, or request body.
 
-    Pre-installed wordlists at /usr/share/seclists/Discovery/Web-Content/:
-      - common.txt      (4750 entries  -- standard discovery, start here)
-      - big.txt         (20481 entries -- comprehensive)
-      - raft-medium-directories.txt (29999 entries -- raft-based)
+    Wordlists: find one with the `wordlists` tool (categories web/dirs, web/files, web/params,
+    web/vhosts). The web/dirs start is /usr/share/seclists/Discovery/Web-Content/common.txt.
 
     Args:
         args: Command-line arguments for ffuf (without the 'ffuf' command itself).
@@ -1450,6 +1450,40 @@ def execute_ffuf(args: str, _redamon_ctx: str = "") -> str:
         return "[ERROR] ffuf not found. Ensure it is installed in the Kali sandbox."
     except Exception as e:
         return f"[ERROR] {str(e)}"
+
+
+@mcp.tool()
+def wordlists(action: str = "tree", category: str = "", tech: str = "", query: str = "",
+              max_lines: int = 0, format: str = "", id: str = "", path: str = "", limit: int = 8,
+              _redamon_project: str = "", _redamon_stealth: bool = False) -> str:
+    """
+    Find the right wordlist in the catalog of /opt/wordlists (read-only, sends nothing anywhere).
+    Not the Kali `wordlists` command (/usr/bin/wordlists).
+
+    Args:
+        action: "tree" (categories, or one category's lists), "search" (ranked lists of a
+                category), or "info" (one list's stats, warnings and first lines)
+        category: web/dirs, web/files, web/params, web/vhosts, dns/subdomains, creds/users,
+                  creds/passwords, creds/combos, cracking/rules
+        tech: a technology (tomcat, wordpress, ssh, postgres, jwt...): filters a search
+        query: words to match in ids and descriptions
+        max_lines: only lists of at most this many lines
+        format: only lists of this format (combos before hydra -C)
+        id: a list id, for info
+        path: a list path, for info
+        limit: results to show (default 8)
+        _redamon_project: stamped by the agent with the run's project; never set by the model
+        _redamon_stealth: stamped by the agent when the project runs in stealth mode
+
+    Returns:
+        Text: ranked lists with their paths, or one list's details. Sample lines and project
+        list names are wrapped as untrusted data.
+    """
+    import wordlists_lib
+
+    return wordlists_lib.tool_answer(
+        action=action, category=category, tech=tech, query=query, max_lines=max_lines or None,
+        fmt=format, ref=id or path, limit=limit, project_id=_redamon_project, stealth=bool(_redamon_stealth))
 
 
 @mcp.tool()

@@ -37,7 +37,7 @@ export const BUILTIN_RESERVED_TOOL_NAMES: ReadonlySet<string> = new Set([
   'execute_amass', 'execute_arjun', 'execute_ffuf', 'execute_gau',
   'execute_jsluice', 'execute_katana', 'execute_wpscan',
   'execute_nmap', 'execute_nuclei', 'kali_shell', 'execute_playwright',
-  'execute_hydra', 'metasploit_console', 'msf_restart', 'execute_masscan',
+  'execute_hydra', 'metasploit_console', 'msf_restart', 'execute_masscan', 'wordlists',
   // Workspace filesystem tools
   'fs_read', 'fs_read_many', 'fs_stat', 'fs_write', 'fs_edit', 'fs_multi_edit',
   'fs_undo_edit', 'fs_delete', 'fs_move', 'fs_copy', 'fs_mkdir', 'fs_chmod',

@@ -5,8 +5,10 @@ Single source of truth for tool metadata used by dynamic prompt builders.
 Dict insertion order defines tool priority (first = highest).
 """
 
-import threading
 import contextvars
+import json
+import os
+import threading
 from typing import Optional
 
 # Tracks which TOOL_REGISTRY keys were injected by the most recent MCP manifest
@@ -28,6 +30,49 @@ _tradecraft_v2_overlay: contextvars.ContextVar[Optional[dict]] = contextvars.Con
 # tolerate either pre- or post-mutation state (insertion order is preserved
 # across mutations and dict access is GIL-protected at the Python level).
 _registry_lock = threading.RLock()
+
+
+def _wordlists_description() -> str:
+    """The `wordlists` entry's description: how to use the tool, then the map of the catalog.
+
+    The map's numbers and start paths are generated from the Kali image's catalog into
+    wordlists_map.json (tooling/scripts/wordlists/gen_prompt_map.py; a test runs its --check).
+    The map rides in this description so it reaches the prompt exactly when the tool is offered,
+    and it replaces the wordlist paths the other descriptions used to hardcode."""
+    head = (
+        '**wordlists** (wordlist catalog; read-only, no target traffic, no approval; not the Kali `wordlists` command)\n'
+        '   - Never guess a wordlist path. `action="search"` + `category` ranks lists (start, recommended, then '
+        'smallest); narrow with `tech` (tomcat, ssh, jwt...), `query`, `max_lines`, or `format="combos"` for '
+        '`hydra -C`. `action="info"` + `id` or `path`: size, format, warnings, first lines. `action="tree"`: all categories.\n'
+    )
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "wordlists_map.json")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            cats = json.load(fh)["categories"]
+    except (OSError, ValueError, KeyError):
+        return head + '   - Map unavailable: start with `action="tree"`.'
+    rows = []
+    for c in cats:
+        line = f'     {c["category"]:<16}{c["lists"]:>4}'
+        if c.get("hint"):
+            line += f'  {c["hint"]}'
+        if c["category"] == "creds/passwords":
+            line += f'  online start: `{c["start"]}`  offline (cracking): `{c.get("offline_start")}`'
+        elif c["category"] == "creds/combos":
+            # A search hint, not a default: the all-products list is the wrong first try
+            # against one service.
+            line += f'; generic: `{c["start"]}`'
+        elif c.get("start"):
+            line += f'  start: `{c["start"]}`'
+        rows.append(line)
+    return head + (
+        '   - Map (category, lists, start):\n' + "\n".join(rows) + "\n"
+        '   - Metasploit\'s `*_userpass.txt` are space-separated: `hydra -C` takes their `<id>-colon` copy '
+        '(`/opt/wordlists/derived/`), Metasploit `USERPASS_FILE` the original.\n'
+        '   - This project\'s lists: workspace `wordlists/<category>/` and `uploads/*.txt` (ids `project:...`).\n'
+        '   - Smallest list that fits first. Stealth mode: search defaults to `max_lines=5000`. '
+        'In `kali_shell`: `$(wl path <id>)`.'
+    )
 
 
 TOOL_REGISTRY = {
@@ -306,7 +351,7 @@ TOOL_REGISTRY = {
     },
     "fs_mkdir": {
         "purpose": "Create a workspace directory",
-        "when_to_use": "Pre-create an output subtree before writing many files into it. Default subdirs (notes/, tool-outputs/, jobs/, uploads/) are auto-created on first access; you only need fs_mkdir for custom layouts.",
+        "when_to_use": "Pre-create an output subtree before writing many files into it. Default subdirs (notes/, tool-outputs/, jobs/, uploads/, wordlists/) are auto-created on first access; you only need fs_mkdir for custom layouts.",
         "args_format": '"path": "relative directory path", "parents": bool (optional, default true)',
         "description": (
             '**fs_mkdir** (workspace mkdir)\n'
@@ -779,7 +824,8 @@ TOOL_REGISTRY = {
             'kxss (per-param XSS filter probe: `echo "URL?p=v" | kxss` -> reports unfiltered chars), '
             'interactsh-client (blind/OOB callback server for SSRF/XXE/RCE testing)\n'
             '   - **Password cracking:** '
-            'hashcat (GPU/CPU: `hashcat -m 18200 asrep.hash rockyou.txt -r /usr/share/hashcat/rules/best66.rule --force`, '
+            'hashcat (GPU/CPU: `hashcat -m 18200 asrep.hash /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/best66.rule --force`; '
+            'other lists and rules: the `wordlists` tool, categories creds/passwords and cracking/rules; '
             'modes 18200=AS-REP, 13100=Kerberoast, 1000=NTLM, 22=bcrypt), '
             'john (`--wordlist=... --rules=KoreLogic /tmp/hashes.txt`), '
             'hashid (identify hash types: `hashid HASH`), '
@@ -867,14 +913,8 @@ TOOL_REGISTRY = {
             'tracked by nothing. A forward/OUTBOUND pivot through a foothold you already control (e.g. an '
             'operator-supplied chisel endpoint, or `chisel client ... <local>:<host:port>` to reach a service '
             'inside the target network) is fine — that reaches out, it does not open an inbound port.\n'
-            '   - **Wordlists:**\n'
-            '     - `/usr/share/seclists/Discovery/Web-Content/common.txt` (4750) -- standard web content discovery\n'
-            '     - `/usr/share/seclists/Discovery/Web-Content/big.txt` (20481) -- comprehensive directory list\n'
-            '     - `/usr/share/seclists/Discovery/Web-Content/raft-medium-directories.txt` (29999) -- raft-based enumeration\n'
-            '     - `/usr/share/wordlists/rockyou.txt` (~14M) -- password cracking (also symlinked to `/usr/share/seclists/Passwords/Leaked-Databases/rockyou.txt`)\n'
-            '     - `/usr/share/seclists/Passwords/Common-Credentials/10k-most-common.txt` (10k) -- quick-tier spray / crack\n'
-            '     - `/usr/share/seclists/Usernames/xato-net-10-million-usernames.txt` (~9M) -- kerbrute / user enum\n'
-            '     - `/usr/share/hashcat/rules/best66.rule` -- hashcat rule set; `/usr/share/john/rules/` for john rules\n'
+            '   - **Wordlists:** find one with the `wordlists` tool (search, info) and pass its path; '
+            'in a command, `$(wl path <id>)` expands to it\n'
             '   - **Python libs** (for one-liners via `python3 -c`): '
             'requests, beautifulsoup4, pycryptodome, PyJWT, paramiko, impacket, pwntools, '
             'websockets (CSWSH/per-message auth probes), zeep (SOAP/WS-Security), '
@@ -1000,16 +1040,21 @@ TOOL_REGISTRY = {
         "description": (
             '**execute_ffuf** (Web fuzzing -- directory/vhost/parameter discovery)\n'
             '   - Fast web fuzzer. Place `FUZZ` keyword at the mutation point in URL, header, or body\n'
-            '   - **Wordlists** (pre-installed at `/usr/share/seclists/Discovery/Web-Content/`):\n'
-            '     - `common.txt` (4750 entries -- standard, start here)\n'
-            '     - `big.txt` (20481 entries -- comprehensive)\n'
-            '     - `raft-medium-directories.txt` (29999 entries -- raft-based)\n'
+            '   - **Wordlists:** pick one with the `wordlists` tool (web/dirs, web/files, web/params, web/vhosts) '
+            'and pass its path to `-w`\n'
             '   - Key flags: `-mc` match codes, `-fc` filter codes, `-fs` filter size, '
             '`-ac` auto-calibrate, `-t` threads, `-rate` req/sec, `-noninteractive` (always include)\n'
-            '   - Dir: `-w .../common.txt -u http://target/FUZZ -mc 200,301,302,403 -ac -noninteractive`\n'
+            '   - Dir: `-w /usr/share/seclists/Discovery/Web-Content/common.txt -u http://target/FUZZ -mc 200,301,302,403 -ac -noninteractive`\n'
+            '   - A list with `%EXT%` placeholders (dirsearch syntax): add `-D -e php,html`\n'
             '   - Vhost: `-w wordlist -u http://target -H "Host: FUZZ.domain" -fs 0 -ac -noninteractive`\n'
             '   - Param: `-w wordlist -u "http://target/page?p=FUZZ" -mc all -fs 0 -ac -noninteractive`'
         ),
+    },
+    "wordlists": {
+        "purpose": "Find the right wordlist (read-only catalog)",
+        "when_to_use": "Before any tool that reads a wordlist (ffuf -w, hydra -L/-P/-C, arjun -w, hashcat, john, dnsx, nmap userdb/passdb, Metasploit USER_FILE): search instead of guessing a path",
+        "args_format": '"action": "search", "category": "web/dirs", "tech": "tomcat", "query": "words", "max_lines": 5000, "format": "combos", "id": "list id (info)", "limit": 8',
+        "description": _wordlists_description(),
     },
     "msf_restart": {
         "purpose": "Restart msfconsole",

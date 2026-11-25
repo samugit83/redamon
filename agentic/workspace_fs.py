@@ -93,7 +93,9 @@ _DEFAULT_READ_MANY_CAP = 200_000
 # rename_for_project / delete_for_project. The LLM-facing fs_delete /
 # fs_move tools are NOT gated so the agent can still recreate them after
 # accidental damage (next call to _workspace_root_for auto-creates).
-_DEFAULT_SUBDIRS = ("notes", "tool-outputs", "jobs", "uploads")
+# wordlists/ holds the project's own lists, by category (wordlists/web/dirs/, ...): the
+# `wordlists` tool indexes it live for this project only.
+_DEFAULT_SUBDIRS = ("notes", "tool-outputs", "jobs", "uploads", "wordlists")
 PROTECTED_SUBDIRS = frozenset(_DEFAULT_SUBDIRS)
 
 

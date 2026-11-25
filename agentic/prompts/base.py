@@ -40,7 +40,7 @@ _UPLOADS_PROMPT_MAX_FILES = 20
 
 _WORKSPACE_LAYOUT_HEADER = """## Workspace Layout
 
-Every project has a per-project workspace at /workspace/<projectId>/ with 4
+Every project has a per-project workspace at /workspace/<projectId>/ with 5
 fixed subdirs. Each has a role - respect them.
 
 **Your project workspace root:** `__WORKSPACE_ROOT__/`
@@ -65,6 +65,13 @@ paths (`uploads/wordlist.txt`) - only external tools need the absolute form.
   for every background job. You READ via job_status / job_wait or by
   fs_grep over `jobs/` (works mid-flight on a running scan). DO NOT
   write here directly.
+
+- `wordlists/` - THIS PROJECT'S OWN WORDLISTS, one subfolder per category
+  (`wordlists/web/dirs/`, `wordlists/creds/passwords/`, ...). The `wordlists`
+  tool lists them, for this project only, with a `project:` id; text files
+  the user uploads show up there too as unsorted. A list you build for this
+  engagement (cewl output, names from OSINT) belongs here, e.g.
+  `cewl -w __WORKSPACE_ROOT__/wordlists/creds/passwords/site-words.txt URL`.
 
 OUTPUT CAPTURE FOR `execute_*` TOOLS - DO NOT FIGHT THE AUTO-OFFLOAD:
 NEVER pass `-o /path/...`, `-output ...`, `--output-file ...`, or any

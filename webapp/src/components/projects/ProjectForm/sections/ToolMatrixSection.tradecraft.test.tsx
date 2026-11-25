@@ -29,6 +29,7 @@ describe('the tradecraft row of the Tool Matrix', () => {
     for (const tool of ['tradecraft_lookup', 'tradecraft_search', 'tradecraft_ask']) expect(note.parentElement).toHaveTextContent(tool)
     expect(screen.queryByTestId('tool-row-note-tradecraft_search')).toBeNull()
     const rows = [...document.querySelectorAll('[data-testid^="tool-row-note-"]')]
+      .filter(r => /tradecraft/.test(r.textContent ?? ''))
     expect(rows).toHaveLength(1)
     // Its phases are still the lookup's key.
     const row = note.closest('div')!

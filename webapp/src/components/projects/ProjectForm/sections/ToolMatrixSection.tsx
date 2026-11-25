@@ -40,9 +40,11 @@ type FormData = Omit<Project, 'id' | 'userId' | 'createdAt' | 'updatedAt' | 'use
 /**
  * A row that also governs tools with no row of their own (Q3): the phase map names
  * `tradecraft_lookup` only, and the two other tradecraft tools follow its phases, as
- * `graph_schema` and `graph_summary` follow `query_graph`.
+ * `graph_schema` and `graph_summary` follow `query_graph`. `wordlists` follows any of a dozen
+ * rows (every tool that reads wordlists), so its note sits on `kali_shell`, the broadest one.
  */
 export const TOOL_ROW_NOTES: Readonly<Record<string, string>> = {
+  kali_shell: 'Also wordlists (the read-only wordlist catalog search): offered whenever any tool that reads wordlists is on in that phase.',
   tradecraft_lookup: 'Also tradecraft_search and tradecraft_ask: the three tradecraft tools share this row and its phases.',
 }
 

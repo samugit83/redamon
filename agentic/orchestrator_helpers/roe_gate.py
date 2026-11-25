@@ -77,6 +77,17 @@ def companion_tools_by_parent() -> dict[str, frozenset[str]]:
     }
 
 
+def companion_tools_by_all_parents() -> dict[frozenset[str], frozenset[str]]:
+    """The tools that ride on several parents at once: forbidden only once EVERY parent is.
+
+    `wordlists` serves every tool that reads wordlists; forbidding one of them (kali_shell, say)
+    must not take the catalog away from the others, so it cannot be a companion_tools_by_parent()
+    row, where any single parent forbids it."""
+    from project_settings import WORDLIST_COMPANION_TOOLS, WORDLIST_CONSUMER_TOOLS
+
+    return {WORDLIST_CONSUMER_TOOLS: WORDLIST_COMPANION_TOOLS}
+
+
 def _dispatched_tools(tool_name: str, tool_args) -> list[str]:
     names = [tool_name]
     if tool_name == 'job_spawn' and isinstance(tool_args, dict):
@@ -104,6 +115,11 @@ def roe_block_reason(tool_name: str, phase: str) -> str | None:
 
     for parent, companions in companion_tools_by_parent().items():
         if parent in forbidden:
+            forbidden.update(companions)
+
+    # After the lockout and DoS additions above, which can forbid a parent of these too.
+    for parents, companions in companion_tools_by_all_parents().items():
+        if parents <= forbidden:
             forbidden.update(companions)
 
     if tool_name in forbidden:

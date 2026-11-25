@@ -32,7 +32,9 @@ from orchestrator_helpers.productivity import (
     build_productivity_audit_section,
     downgrade_verdict_to_no_progress,
 )
-from project_settings import get_setting, get_allowed_tools_for_phase, is_dangerous_call
+from project_settings import (
+    WORDLIST_COMPANION_TOOLS, WORDLIST_CONSUMER_TOOLS, get_setting, get_allowed_tools_for_phase, is_dangerous_call,
+)
 from tools import set_tenant_context, set_phase_context, set_graph_view_context
 from sandbox_router import model_note
 
@@ -232,6 +234,16 @@ def _collect_called_tools(decision: LLMDecision) -> list[str]:
     return []
 
 
+def _primary_tools(declared_tools) -> set:
+    """A member's primary tools: what it declared, the query_graph anchor, and the wordlist
+    catalog search when it declared a tool that reads wordlists. One definition for the prompt
+    split and the fallback gate, so neither treats `wordlists` as a fallback the other offers."""
+    primary = set(declared_tools) | {"query_graph"}
+    if primary & WORDLIST_CONSUMER_TOOLS:
+        primary |= WORDLIST_COMPANION_TOOLS
+    return primary
+
+
 def _validate_tool_expansion(
     decision: LLMDecision,
     declared_tools: set,
@@ -253,7 +265,7 @@ def _validate_tool_expansion(
     called = _collect_called_tools(decision)
     if not called:
         return None
-    allowed = set(declared_tools) | {"query_graph"}
+    allowed = _primary_tools(declared_tools)
     expanded = [t for t in called if t not in allowed]
     if not expanded:
         return None
@@ -631,7 +643,9 @@ def _build_member_prompt(state: FireteamMemberState) -> str:
         #
         # query_graph is always in the primary set as a read-only anchor —
         # members commonly need it to cross-check sibling findings.
-        primary_set = set(declared_tools) | {"query_graph"}
+        # A member that will read wordlists also gets the catalog search, and the map in its
+        # description; get_phase_tools still intersects with what the phase allows.
+        primary_set = _primary_tools(declared_tools)
         fallback_tools = [t for t in phase_allowed if t not in primary_set]
 
         # Primary block: full phase-context rendering (kali rules, custom

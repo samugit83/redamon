@@ -1,0 +1,58 @@
+{
+ "schema_version": 1,
+ "generated_from": "mcp/kali-sandbox/wordlists/catalog.yaml",
+ "generator": "tooling/scripts/wordlists/gen_prompt_map.py",
+ "categories": [
+  {
+   "category": "web/dirs",
+   "lists": 328,
+   "start": "/usr/share/seclists/Discovery/Web-Content/common.txt"
+  },
+  {
+   "category": "web/files",
+   "lists": 157,
+   "start": "/opt/wordlists/web/files/sl-raft-small-files.txt",
+   "hint": "file names by extension (bak, conf, sql...), extensions"
+  },
+  {
+   "category": "web/params",
+   "lists": 33,
+   "start": "/opt/wordlists/web/params/sl-burp-parameter-names.txt",
+   "hint": "parameter, header and GraphQL names"
+  },
+  {
+   "category": "web/vhosts",
+   "lists": 8,
+   "start": "/opt/wordlists/web/vhosts/vhs-virtual-host-scanning.txt"
+  },
+  {
+   "category": "dns/subdomains",
+   "lists": 29,
+   "start": "/opt/wordlists/dns/subdomains/sl-subdomains-top1million-5000.txt",
+   "hint": "labels (permutation words only if asked)"
+  },
+  {
+   "category": "creds/users",
+   "lists": 43,
+   "start": "/opt/wordlists/creds/users/sl-top-usernames-shortlist.txt"
+  },
+  {
+   "category": "creds/passwords",
+   "lists": 165,
+   "start": "/opt/wordlists/creds/passwords/sl-top-passwords-shortlist.txt",
+   "offline_start": "/usr/share/wordlists/rockyou.txt"
+  },
+  {
+   "category": "creds/combos",
+   "lists": 97,
+   "start": "/opt/wordlists/creds/combos/dc-defaultcreds-combos.txt",
+   "hint": "user:pass for hydra -C: search with tech=<service> (ssh, tomcat, postgres...)"
+  },
+  {
+   "category": "cracking/rules",
+   "lists": 129,
+   "start": "/usr/share/hashcat/rules/best66.rule",
+   "hint": "hashcat/john rules, masks"
+  }
+ ]
+}

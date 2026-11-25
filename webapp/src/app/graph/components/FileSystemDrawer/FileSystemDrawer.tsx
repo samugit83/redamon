@@ -97,7 +97,7 @@ export interface FileSystemDrawerProps {
 
 // Protected default subdirs - these cannot be renamed or deleted. Mirrors
 // PROTECTED_SUBDIRS in agentic/workspace_fs.py (backend also enforces).
-const PROTECTED_SUBDIRS = new Set(['notes', 'tool-outputs', 'jobs', 'uploads'])
+const PROTECTED_SUBDIRS = new Set(['notes', 'tool-outputs', 'jobs', 'uploads', 'wordlists'])
 // A bulk delete's alert names this many failed entries with their cause.
 const BULK_FAILURES_SHOWN = 5
 // Files up to this size keep the single-request upload and its overwrite
@@ -886,7 +886,7 @@ export function FileSystemDrawer({
   // four PROTECTED_SUBDIRS empty. Always behind a confirmation modal.
   const handleCleanAll = useCallback(async () => {
     const ok = await dangerConfirm(
-      'This will permanently delete every file and folder in the project workspace and reset it to the four empty default folders (jobs, notes, tool-outputs, uploads). This cannot be undone.',
+      'This will permanently delete every file and folder in the project workspace and reset it to the five empty default folders (jobs, notes, tool-outputs, uploads, wordlists). This cannot be undone.',
       'Clean entire workspace?',
     )
     if (!ok) return
