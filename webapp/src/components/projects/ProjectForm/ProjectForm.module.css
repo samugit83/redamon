@@ -1318,12 +1318,38 @@
   gap: var(--space-2);
 }
 
+/* The buttons and the collapse chevron travel together, so the chevron stays the header's
+   last item at the far right like every other section's, also when the row wraps. */
+.userSkillsHeaderEnd {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+  min-width: 0;
+}
+
+.userSkillsHeaderEnd > .sectionIcon {
+  flex-shrink: 0;
+}
+
 .userSkillsHeaderActions {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--space-2);
-  margin-left: auto;
+}
+
+/* The librarian note in the Tradecraft header: reset.css makes every svg a block, which would
+   put the warning triangle on its own line above the text. */
+.librarianNote {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+.librarianNote > svg {
+  flex-shrink: 0;
 }
 
 /* Node info tooltip */

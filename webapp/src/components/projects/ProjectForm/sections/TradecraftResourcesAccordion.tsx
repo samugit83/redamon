@@ -204,10 +204,10 @@ export function TradecraftResourcesAccordion({ projectId, offIds, onChange, inDr
 function LibrarianHeader({ view }: { view: ProjectTradecraftView }) {
   const warning = librarianWarning(view)
   if (warning) {
-    return <span className={styles.sectionDescription} role="note" data-testid="tradecraft-librarian" style={{ margin: 0 }}><AlertTriangle size={12} /> {warning}</span>
+    return <span className={`${styles.sectionDescription} ${styles.librarianNote}`} role="note" data-testid="tradecraft-librarian"><AlertTriangle size={12} /> {warning}</span>
   }
   if (view.viewerIsOwner && view.librarian?.use === 'agent' && view.librarian.model) {
-    return <span className={styles.sectionDescription} data-testid="tradecraft-librarian" style={{ margin: 0 }}>Librarian model: {view.librarian.model}</span>
+    return <span className={`${styles.sectionDescription} ${styles.librarianNote}`} data-testid="tradecraft-librarian">Librarian model: {view.librarian.model}</span>
   }
   return null
 }

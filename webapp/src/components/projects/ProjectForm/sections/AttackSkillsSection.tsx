@@ -440,7 +440,6 @@ export function AttackSkillsSection({ data, updateField, projectId, onOpenRoe, i
             <Bug size={16} />
             Built-in Agent Skills
             <WikiInfoButton target="AttackSkills" />
-            <span className={styles.badgeActive}>Active</span>
           </h2>
           <ChevronDown
             size={16}
@@ -532,43 +531,45 @@ export function AttackSkillsSection({ data, updateField, projectId, onOpenRoe, i
               User Agent Skills
               <WikiInfoButton target="https://github.com/samugit83/redamon/wiki/Agent-Skills#community-skills" title="Open Community Agent Skills wiki section" />
             </h2>
+          </div>
+          <div className={styles.userSkillsHeaderEnd}>
+            {!ownerForm && <div className={styles.userSkillsHeaderActions}>
+              <button
+                type="button"
+                className={`${styles.sectionHeaderButton} ${styles.sectionHeaderButtonPrimary}`}
+                onClick={(e) => { e.stopPropagation(); upload.openSingle() }}
+                disabled={uploadDisabled}
+                title={uploadTitle ?? 'Upload one .md skill file'}
+              >
+                <Upload size={12} /> Upload Skill
+              </button>
+              <button
+                type="button"
+                className={styles.sectionHeaderButton}
+                onClick={(e) => { e.stopPropagation(); upload.openBatch() }}
+                disabled={uploadDisabled}
+                title={uploadTitle ?? 'Upload several .md skill files at once'}
+              >
+                <Files size={12} /> Upload Batch
+              </button>
+              <button
+                type="button"
+                className={styles.sectionHeaderButton}
+                onClick={(e) => { e.stopPropagation(); importCommunityAgentSkills() }}
+                disabled={importing || !userId}
+                title="Import all community attack skills into your library and enable them for this project"
+              >
+                {importing
+                  ? <Loader2 size={12} style={{ animation: 'spin 1s linear infinite' }} />
+                  : <Download size={12} />}
+                Import from Community
+              </button>
+            </div>}
             <ChevronDown
               size={16}
               className={`${styles.sectionIcon} ${userOpen ? styles.sectionIconOpen : ''}`}
             />
           </div>
-          {!ownerForm && <div className={styles.userSkillsHeaderActions}>
-            <button
-              type="button"
-              className={`${styles.sectionHeaderButton} ${styles.sectionHeaderButtonPrimary}`}
-              onClick={(e) => { e.stopPropagation(); upload.openSingle() }}
-              disabled={uploadDisabled}
-              title={uploadTitle ?? 'Upload one .md skill file'}
-            >
-              <Upload size={12} /> Upload Skill
-            </button>
-            <button
-              type="button"
-              className={styles.sectionHeaderButton}
-              onClick={(e) => { e.stopPropagation(); upload.openBatch() }}
-              disabled={uploadDisabled}
-              title={uploadTitle ?? 'Upload several .md skill files at once'}
-            >
-              <Files size={12} /> Upload Batch
-            </button>
-            <button
-              type="button"
-              className={styles.sectionHeaderButton}
-              onClick={(e) => { e.stopPropagation(); importCommunityAgentSkills() }}
-              disabled={importing || !userId}
-              title="Import all community attack skills into your library and enable them for this project"
-            >
-              {importing
-                ? <Loader2 size={12} style={{ animation: 'spin 1s linear infinite' }} />
-                : <Download size={12} />}
-              Import from Community
-            </button>
-          </div>}
         </div>
 
         {userOpen && (
