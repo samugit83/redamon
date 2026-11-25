@@ -265,15 +265,6 @@ RUN pip install --no-cache-dir playwright \
     && playwright install-deps chromium \
     && rm -rf /var/lib/apt/lists/*
 
-# Install SecLists wordlists for ffuf/gobuster directory fuzzing
-RUN mkdir -p /usr/share/seclists/Discovery/Web-Content && \
-    retry curl -sL https://raw.githubusercontent.com/danielmiessler/SecLists/47c02ddb16744a80c79fe19880096868c4c90cee/Discovery/Web-Content/common.txt \
-        -o /usr/share/seclists/Discovery/Web-Content/common.txt && \
-    retry curl -sL https://raw.githubusercontent.com/danielmiessler/SecLists/47c02ddb16744a80c79fe19880096868c4c90cee/Discovery/Web-Content/raft-medium-directories.txt \
-        -o /usr/share/seclists/Discovery/Web-Content/raft-medium-directories.txt && \
-    retry curl -sL https://raw.githubusercontent.com/danielmiessler/SecLists/47c02ddb16744a80c79fe19880096868c4c90cee/Discovery/Web-Content/big.txt \
-        -o /usr/share/seclists/Discovery/Web-Content/big.txt
-
 # ParamSpider — passive URL parameter discovery from Wayback Machine
 # Source: https://github.com/devanshbatham/ParamSpider (MIT)
 RUN retry pip install --no-cache-dir git+https://github.com/devanshbatham/ParamSpider.git
@@ -394,8 +385,11 @@ RUN set -e; for f in /opt/venv/bin/*.py; do \
 
 # Wordlists needed by the AD kill-chain skill (and other crackers).
 # - rockyou: /usr/share/wordlists/rockyou.txt (Kali's wordlists package)
-# - xato-net usernames: raw SecLists download (~70MB)
-# - common passwords (10k): small fallback for quick spray tiers
+# - xato-net usernames: raw SecLists download (82 MB), pinned. The one wordlist the build still
+#   downloads, a documented exception to the offline wordlist build: prompts name its
+#   path and the import tooling's partial clones never fetched a blob that big.
+# The other /usr/share/seclists paths prompts name are links to the committed copies under
+# /opt/wordlists, made by build_index.py below.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends wordlists \
     && rm -rf /var/lib/apt/lists/* \
@@ -403,14 +397,11 @@ RUN apt-get update \
          gunzip -k /usr/share/wordlists/rockyou.txt.gz; \
        fi \
     && mkdir -p /usr/share/seclists/Passwords/Leaked-Databases \
-                /usr/share/seclists/Passwords/Common-Credentials \
                 /usr/share/seclists/Usernames \
     && if [ -f /usr/share/wordlists/rockyou.txt ]; then \
          ln -sf /usr/share/wordlists/rockyou.txt \
                 /usr/share/seclists/Passwords/Leaked-Databases/rockyou.txt; \
        fi \
-    && retry curl -sL https://raw.githubusercontent.com/danielmiessler/SecLists/47c02ddb16744a80c79fe19880096868c4c90cee/Passwords/Common-Credentials/10k-most-common.txt \
-        -o /usr/share/seclists/Passwords/Common-Credentials/10k-most-common.txt \
     && retry curl -sL https://raw.githubusercontent.com/danielmiessler/SecLists/47c02ddb16744a80c79fe19880096868c4c90cee/Usernames/xato-net-10-million-usernames.txt \
         -o /usr/share/seclists/Usernames/xato-net-10-million-usernames.txt
 
@@ -516,13 +507,21 @@ RUN ln -sf /root/go/bin/httpx /opt/venv/bin/httpx
 # Create directories
 RUN mkdir -p /opt/mcp_servers /opt/output
 
+# The wordlist catalog (docs/readmes/README.WORDLISTS.md): the committed lists, catalog.yaml and
+# their licences, copied straight to their final place. Before the servers and the Metasploit
+# refresh, so this ~75 MB layer stays cached through both; build_index.py (below the refresh)
+# adds only links, derived files and the index, so no list is stored twice.
+COPY kali-sandbox/wordlists/ /opt/wordlists/
+
 # Copy MCP servers
 COPY servers/ /opt/mcp_servers/
 
 # Expose redagraph CLI on PATH (script lives in the volume-mounted servers dir,
-# so iteration does not require a rebuild — only the symlink does).
-RUN chmod +x /opt/mcp_servers/redagraph.py \
-    && ln -sf /opt/mcp_servers/redagraph.py /usr/local/bin/redagraph
+# so iteration does not require a rebuild — only the symlink does). wl, the wordlist
+# catalog CLI, the same way: the mounted wl.py is executable in git (mode 100755).
+RUN chmod +x /opt/mcp_servers/redagraph.py /opt/mcp_servers/wl.py \
+    && ln -sf /opt/mcp_servers/redagraph.py /usr/local/bin/redagraph \
+    && ln -sf /opt/mcp_servers/wl.py /usr/local/bin/wl
 
 # RedAmon MOTD hint shown after the Kali login banner.
 COPY kali-sandbox/redamon-motd.sh /etc/profile.d/zz-redamon-motd.sh
@@ -580,6 +579,23 @@ RUN if [ -n "$MSF_REFRESH_STAMP" ]; then \
 
 # Initialize Metasploit database (speeds up first run)
 RUN msfdb init || true
+
+# The wordlist index, built AFTER the Metasploit refresh above so it describes the
+# package lists this image really ships. No network. It checks every committed list's sha256
+# and licence, fails on a missing required list, links /opt/wordlists/<category>/<id>, derives
+# user:pass copies of space-separated pair files, makes the old /usr/share/seclists download
+# paths links to the committed copies, and writes index.json. Then a smoke test of `wl`
+# and a size budget: the core pack is about 74 MB.
+RUN python3 /opt/wordlists/build_index.py \
+    && wl tree >/dev/null \
+    && wl search web/dirs --tech tomcat --limit 3 | grep -q '^1\. ' \
+    && wl info img-metasploit-piata-ssh-userpass-colon | grep -q 'format: combos' \
+    && test "$(wl path sl-common)" = /opt/wordlists/web/dirs/sl-common.txt \
+    && test -L /usr/share/seclists/Discovery/Web-Content/common.txt \
+    && test -s /usr/share/seclists/Passwords/Common-Credentials/10k-most-common.txt \
+    && size_mb=$(du -sm /opt/wordlists | cut -f1) \
+    && echo "[smoke] /opt/wordlists: ${size_mb} MB" \
+    && test "$size_mb" -le 110
 
 # The day the layer above last refreshed Metasploit (empty: not since a full build);
 # `redamon.sh update` reads it so it refreshes at most once a day.

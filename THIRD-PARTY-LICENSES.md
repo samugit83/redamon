@@ -263,6 +263,48 @@ The judge/grader model and promptfoo's dataset plugins are **downloaded at scan 
 | **Trickest Resolvers** | Curated DNS resolver list | MIT | https://github.com/trickest/resolvers | Downloaded at runtime in `recon/entrypoint.sh` |
 | **jhaddix all.txt** | Curated subdomain bruteforce wordlist | Unspecified (public gist) | https://gist.github.com/jhaddix/86a06c5dc309d08580a018c66354a056 | Downloaded in `recon/Dockerfile` for subdomain discovery |
 
+### Bundled wordlists (the Kali sandbox's wordlist catalog)
+
+`mcp/kali-sandbox/wordlists/files/**` holds wordlists from the 31 sources below, committed to this repository and copied into the Kali sandbox image at `/opt/wordlists/`. **These files are not RedAmon source code and are not covered by its MIT License.** Each keeps its own licence: its text is in `mcp/kali-sandbox/wordlists/LICENSES/`, and each list's entry in `catalog.yaml` names its licence, licence file, upstream repository, pinned commit and upstream path. Lists from sources with no licence are never committed.
+
+Many lists are **modified copies**: lines removed by cleaning (comments, duplicates, payload and junk lines, lines naming real-world hosts or addresses), formats normalized, or `user:pass` pairs built from a CSV or YAML credential database. `mcp/kali-sandbox/wordlists/NOTICE.md` states, per source, what was modified and when, and each catalog entry carries its `cleaning` steps and a `modified` date, as GPL-2.0 §2(a), GPL-3.0 §5(a) and CC-BY-SA §3/§4 require.
+
+| Source | Licence | Source Repository |
+|--------|---------|-------------------|
+| **SecLists** | MIT; its SVNDigger lists GPL-3.0, Domino-Hunter lists GPL-2.0, DirBuster 2007 lists CC-BY-SA-3.0; its Skipfish extension list is Apache-2.0 upstream | https://github.com/danielmiessler/SecLists |
+| **trickest wordlists** | MIT | https://github.com/trickest/wordlists |
+| **Assetnote wordlists** | Apache-2.0 | https://wordlists.assetnote.io |
+| **Commonspeak2** | Apache-2.0 | https://github.com/assetnote/commonspeak2-wordlists |
+| **fuzzdb** | BSD-3-Clause and CC-BY-3.0; its Skipfish dictionaries Apache-2.0 | https://github.com/fuzzdb-project/fuzzdb |
+| **bruteforce-lists** (random-robbie) | Apache-2.0 | https://github.com/random-robbie/bruteforce-lists |
+| **samlists** | MIT | https://github.com/the-xentropy/samlists |
+| **Param Miner** | Apache-2.0 | https://github.com/PortSwigger/param-miner |
+| **Escape Technologies GraphQL wordlist** | AGPL-3.0 (shipped byte-identical to upstream) | https://github.com/Escape-Technologies/graphql-wordlist |
+| **Probable-Wordlists** | CC-BY-SA-4.0 | https://github.com/berzerk0/Probable-Wordlists |
+| **jeanphorn wordlist** | MIT | https://github.com/jeanphorn/wordlist |
+| **DefaultCreds cheat sheet** | MIT | https://github.com/ihebski/DefaultCreds-cheat-sheet |
+| **many-passwords** | GPL-2.0 | https://github.com/many-passwords/many-passwords |
+| **changeme** | GPL-3.0 | https://github.com/ztgrace/changeme |
+| **RouterSploit** | BSD-3-Clause | https://github.com/threat9/routersploit |
+| **OWASP Nettacker** | Apache-2.0 | https://github.com/OWASP/Nettacker |
+| **dirsearch** | GPL-2.0 (stated in its README) | https://github.com/maurosoria/dirsearch |
+| **wfuzz** | GPL-2.0 | https://github.com/xmendez/wfuzz |
+| **VHostScan** | GPL-3.0 | https://github.com/codingo/VHostScan |
+| **n0kovo subdomains** | GPL-3.0 | https://github.com/n0kovo/n0kovo_subdomains |
+| **dnscan** | GPL-3.0 | https://github.com/rbsec/dnscan |
+| **subbrute** | GPL-3.0 | https://github.com/TheRook/subbrute |
+| **altdns** | Apache-2.0 | https://github.com/infosec-au/altdns |
+| **dnsgen** | MIT | https://github.com/AlephNullSK/dnsgen |
+| **dmut** | MIT | https://github.com/bp0lr/dmut |
+| **api_wordlist** | MIT | https://github.com/chrislockard/api_wordlist |
+| **fuzz.txt** (Bo0oM) | WTFPL | https://github.com/Bo0oM/fuzz.txt |
+| **username-anarchy** | MIT | https://github.com/urbanadventurer/username-anarchy |
+| **Kaonashi** | GPL-3.0 | https://github.com/kaonashi-passwords/Kaonashi |
+| **pantagrule** | MIT | https://github.com/rarecoil/pantagrule |
+| **NSAKEY nsa-rules** | Fair License | https://github.com/NSAKEY/nsa-rules |
+
+The catalog also indexes lists that Kali packages already ship in the image (Metasploit, nmap, dnsrecon, sqlmap, john, hashcat, commix, jwt_tool, arjun, clairvoyance, nuclei templates). Those stay where their packages put them, under their packages' own licences; RedAmon only links to them. The build derives `user:pass` copies of Metasploit's space-separated default-login files (`/opt/wordlists/derived/`) inside the image; the repository holds none of that data.
+
 ---
 
 ## Web Frameworks & Application Stack
@@ -431,13 +473,17 @@ Accordingly, **the Python source files listed above are dual-licensed MIT AND GP
 
 All other RedAmon source code (the webapp, the agent, the recon orchestrator, MCP servers, shell scripts, Dockerfiles, and configuration) remains under the MIT License only.
 
+### Bundled wordlist files (data)
+
+The wordlists under `mcp/kali-sandbox/wordlists/files/` are third-party data files shipped next to RedAmon's code as separate files, each under its own licence (MIT, BSD, Apache-2.0, CC-BY, CC-BY-SA, WTFPL, Fair, GPL-2.0, GPL-3.0 and AGPL-3.0; see "Bundled wordlists" above). RedAmon's code reads them as data and does not incorporate them, so their presence in the repository and the Kali image is "mere aggregation" (GPL-3.0 and AGPL-3.0 §5, last paragraph; GPL-2.0 §2) and does not change the licence of any RedAmon source file. Those files are **not** MIT-licensed. The AGPL-3.0 lists (Escape Technologies' GraphQL wordlist) are kept byte-identical to upstream, which a unit test checks. Where a source re-publishes lists first published elsewhere (SecLists, Probable-Wordlists), RedAmon relies on that source's licence, as the security community does.
+
 ### LGPL libraries
 
 Several LGPL-licensed libraries (PyGithub, Paramiko, psycopg, ldap3) are used via standard Python imports or dynamic linking. The LGPL explicitly permits this without requiring the calling code to adopt LGPL or GPL terms, provided the libraries can be replaced or re-linked by the end user. Since RedAmon installs these via standard `pip` (user-replaceable), this condition is satisfied.
 
 ### AGPL network-interaction obligation
 
-AGPL-3.0 extends the GPL-3.0 copyleft to users who interact with the software **over a network**. Several tools in RedAmon (GVM/OpenVAS, Nuclei, Naabu, Katana, HTTPx, Subfinder, DNSx, Masscan, TruffleHog, Hydra, Kiterunner, Arjun) are AGPL-3.0. RedAmon does not modify any of these tools. Their unmodified source code is available at the repositories listed in this document. If you modify any AGPL-3.0 component and make it available over a network, you must offer the corresponding source code to users of that network service.
+AGPL-3.0 extends the GPL-3.0 copyleft to users who interact with the software **over a network**. Several tools in RedAmon (GVM/OpenVAS, Nuclei, Naabu, Katana, HTTPx, Subfinder, DNSx, Masscan, TruffleHog, Hydra, Kiterunner, Arjun) are AGPL-3.0. RedAmon does not modify any of these tools, nor the AGPL-3.0 wordlists it bundles. Their unmodified source code is available at the repositories listed in this document. If you modify any AGPL-3.0 component and make it available over a network, you must offer the corresponding source code to users of that network service.
 
 ---
 
