@@ -1,0 +1,14 @@
+system:weblogic
+EXAMPLES:EXAMPLES
+monitor:password
+operator:password
+operator:weblogic
+PUBLIC:PUBLIC
+system:manager
+system:Passw0rd
+system:password
+system:welcome(1)
+weblogic:weblogic
+WEBLOGIC:WEBLOGIC
+weblogic:weblogic1
+weblogic:welcome(1)

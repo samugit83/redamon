@@ -1,0 +1,5 @@
+cisco:admin
+cisco:cisco
+:riverhead
+pix:cisco
+Cisco:Cisco

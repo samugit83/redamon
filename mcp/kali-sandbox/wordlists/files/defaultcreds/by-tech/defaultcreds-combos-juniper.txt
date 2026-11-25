@@ -1,0 +1,9 @@
+admin:abc123
+admin:netscreen
+admin:peribit
+netscreen:netscreen
+redline:redline
+netscreen:<<< %s(un='%s') = %u
+serial#:serial#
+admin:<<< %s(un=\'%s\') = %u.
+super:juniper123

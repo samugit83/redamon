@@ -1,0 +1,18 @@
+Source: https://github.com/Bo0oM/fuzz.txt
+Commit: 8512da9892c1f88b5a62b958bec4a6b2974d66ed
+Licence: WTFPL
+Files: files/fuzztxt/ (copies; NOTICE.md and catalog.yaml say which were modified, how and when)
+------------------------------------------------------------------------
+           DO WHAT THE FUCK YOU WANT TO PUBLIC LICENSE
+                   Version 2, December 2004
+ 
+Copyright (C) 2022 Bo0oM
+
+Everyone is permitted to copy and distribute verbatim or modified
+copies of this license document, and changing it is allowed as long
+as the name is changed.
+ 
+           DO WHAT THE FUCK YOU WANT TO PUBLIC LICENSE
+  TERMS AND CONDITIONS FOR COPYING, DISTRIBUTION AND MODIFICATION
+
+ 0. You just DO WHAT THE FUCK YOU WANT TO.

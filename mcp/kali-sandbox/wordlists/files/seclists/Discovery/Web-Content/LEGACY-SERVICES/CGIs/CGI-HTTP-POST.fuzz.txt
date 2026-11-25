@@ -1,0 +1,5 @@
+post-query
+Config1.htm
+My_eGallery/public/displayCategory.php
+lastlines.cgi?process
+Mem/dynaform/Login.htm?WINDWEB_URL=%2FMem%2Fdynaform%2FLogin.htm&ListIndexUser=0&sWebParam1=admin000

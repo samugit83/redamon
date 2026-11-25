@@ -1,0 +1,20 @@
+admin:admin
+admin:
+Admin:
+admin:gvt12345
+admin:password
+admin:public
+admin:year2000
+Alphanetworks:wrgg15_di524
+:admin
+:private
+:public
+Alphanetworks:wrgg19_c_dlwbr_dir300
+Alphanetworks:wrgnd21_dlob.hans_dir845
+D-Link:D-Link
+dont need one:admin
+root:admin
+user:
+1234:1234
+root:12345
+root:root

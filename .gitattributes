@@ -7,3 +7,6 @@ Dockerfile* text eol=lf
 # Never EOL-convert binaries: the bundled incident-intel seed is sha256-pinned,
 # so a converted copy would be refused and the offline fallback lost.
 *.gz binary
+# Bundled third-party wordlists: keep the bytes exact (sha256-pinned in catalog.yaml), keep
+# diffs readable, and keep them out of the language statistics.
+mcp/kali-sandbox/wordlists/files/** -text -diff linguist-vendored

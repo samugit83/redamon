@@ -1,0 +1,7 @@
+admin:admin
+admin:password
+root:calvin
+admin:<random string 8 symbol>
+USERID:PASSW0RD
+root:changeme
+ADMIN:ADMIN

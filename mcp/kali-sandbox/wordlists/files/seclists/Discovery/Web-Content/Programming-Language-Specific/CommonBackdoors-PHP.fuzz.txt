@@ -1,0 +1,364 @@
+0byt3m1n1.php
+150.php
+1.php
+2008.php
+529.php
+accept_language.php
+acid.php
+a_gedit.php
+ajax_php command shell.php
+Ajax_PHP Command Shell.php
+Ajax_PHP_Command_Shell.php
+ak47shell.php
+AK-74.php
+ak74shell.php
+alfa3.php
+alfa.php
+andela.php
+angel.php
+Ani-Shell.php
+anonexploitershell.php
+antichat.php
+antichat shell.php
+Antichat Shell.php
+Antichat_Shell.php
+antichat shell v1.3.php
+antichat_shell_v1.3.php
+Antichat Shell v1.3.php
+Antichat_Shell_v1.3.php
+antichat socks5 server.php
+Antichat Socks5 Server.php
+aspydrv.php
+autoroot.php
+Ayyildiz_Tim.php
+azrailphp v1.0.php
+aZRaiLPhp v1.0.php
+aZRaiLPhp_v1.0.php
+b374k-mini-shell-php.php
+b374k.php
+b374kv2.1.php
+b374v2.8-b374k.php
+b37.php
+backdoor1.php
+backdoorfr.php
+backup.php
+backupsql.php
+bayz21-priv-shell-v1.php
+bayz21-priv-shell-v2.php
+bayz21-priv-shell-v3.php
+bdotw44shell.php
+berandal-owlsquad.php
+bloodsecv4.php
+bug.php
+bypass403.php
+bypass529.php
+bypass-login.php
+c100.php
+c2007.php
+c37.php
+c66.php
+c99_locus7s.php
+c99_madnet.php
+c99madshell.php
+c99madshell_v2.0.php
+c99madshell_v2.1.php
+c99.php
+c99php.php
+c99_PSych0.php
+c99-shadows-mod.php
+c99shell.php
+c99shell_v1.0.php
+c99ud.php
+c99-Ultimate.php
+c99unlimited.php
+c99v2.php
+c99_w4cking.php
+casus 1.5.php
+casus15.php
+Casus15.php
+CasuS 1.5.php
+CasuS-1.5.php
+cbfphpsh.php
+cgitelnet.php
+cihshell_fix.php
+cmd.php
+cmd-simple.php
+con7ext-shell-v.2-l o l.php
+Con7ext-Shell-V.2-l o l.php
+configkillerionkros.php
+connect-back.php
+co.php
+cpanel.php
+cpg_143_incl_xpl.php
+crystal.php
+Crystal.php
+CrystalShell.php
+crystalshell v.1.php
+CrystalShell v.1.php
+csh.php
+ctt_sh.php
+cw.php
+CWShellDumper.php
+cyberlords_sql.php
+cybershell.php
+dC3_Security.php
+ddos.php
+Dive_Shell.php
+dns.php
+dq.php
+dra.php
+dtool pro.php
+DTool Pro.php
+DTool_Pro.php
+dx.php
+Dx.php
+dxshell.php
+DxShell.php
+egy.php
+Ekin0x.php
+erne.php
+ex0shell.php
+FaTaLisTiCz_Fx.php
+fatal.php
+fatalshell.php
+Fatalshell.php
+file.php
+filesman.php
+framer.php
+ftpsearch.php
+fuckphpshell.php
+g00nshell-v1.3.php
+g00nv13.php
+G5.php
+gamma web shell.php
+Gamma Web Shell.php
+Gamma_Web_Shell.php
+gfs_sh.php
+gfs_web-shell_ver_3.1.7_-_priv8.php
+GFS_web-shell_ver_3.1.7_-_PRiV8.php
+GRP_WebShell.php
+g-security-webshell.php
+G-Security-Webshell.php
+h4ntu shell.php
+hacker.php
+hector-uploader.php
+hiddens shell v1.php
+hidshell.php
+hkrkoz.php
+img.php
+imhapftp.php
+iMHaPFtp.php
+indoxploit-mass-defacer.php
+indoxploit.php
+IndoXploit.php
+ironshell.php
+isko.php
+iskorpitx.php
+itsecteam_shell.php
+jav-shellv1.1-maqlo.php
+jca.php
+JspWebshell_1.2.php
+k2ll33d.php
+KA_uShell_0.1.6.php
+ka_ushell.php
+KA_uShell.php
+kral.php
+kuda.php
+lamashell.php
+lifkas.php
+lifkaS.php
+list.php
+liz0zim.php
+loaderz web shell.php
+Loaderz WEB Shell.php
+Loaderz_WEB_Shell.php
+load_shell.php
+Locus7s.php
+locus.php
+log.php
+lolipop.php
+lostdc.php
+lostDC.php
+lotfree.php
+LOTFREE.php
+macker's private phpshell.php
+Macker's Private PHPShell.php
+Mackers_Private_Shell.php
+mailer3.php
+marion001.php
+matamu.php
+megabor.php
+mini.php
+mma.php
+Moroccan_Spamers.php
+myshell.php
+MyShell.php
+mysql interface v1.0.php
+Mysql interface v1.0.php
+mysql.php
+mysql_shell.php
+mysql_tool.php
+ncc-shell.php
+NCC-Shell.php
+networkfilemanagerphp.php
+NetworkFileManagerPHP.php
+network.php
+nfm.php
+ngh.php
+NGH.php
+nixrem.php
+nobody-uploader.php
+non-alphanumeric.php
+Non-alphanumeric.php
+nshell (1).php
+Nshell (1).php
+nshell.php
+nst.php
+nstview.php
+ntdaddy v1.9.php
+NTDaddy v1.9.php
+NTDaddy_v1.9.php
+obfuscated-phpshell.php
+obfuscated-punknopass.php
+p0wny-shell.php
+phantasma.php
+PHANTASMA.php
+phpbackdoor15.php
+php backdoor connect.pl.php
+PHP Backdoor Connect.pl.php
+php-backdoor.php
+Php_Backdoor.txt.php
+php-include-w-shell.php
+phpinj.php
+pHpINJ.php
+phpjackal.php
+PHPJackal.php
+phpremoteview.php
+PHPRemoteView.php
+php-reverse-shell.php
+phpshell17.php
+php shell.php
+PHP Shell.php
+PHP_Shell.php
+PhpSpy.php
+PHPSPY.php
+phpspy ver 2006.php
+PhpSpy Ver 2006.php
+ph vayv.php
+phvayv.php
+PH Vayv.php
+PHVayv.php
+phvayvv.php
+plugin-shell.php
+predator.php
+Predator.php
+priv8.php
+PRiV8.php
+private-i3lue.php
+Private-i3lue.php
+proxy.php
+punkholic.php
+punk-nopass.php
+pws.php
+qsd-backdoor.php
+qsd-php-backdoor.php
+r00t.php
+r577.php
+r57.php
+r57 shell.php
+r57shell.php
+r57 Shell.php
+r58.php
+rem view.php
+Rem View.php
+root.php
+rootshell.php
+rootshell.v.1.0.php
+Rootshell.v.1.0.php
+rst_sql.php
+ru24_post_sh.php
+russian.php
+Russian.php
+s72_Shell.php
+sadrazam.php
+safe0ver.php
+Safe0ver_Shell.php
+Safe_Mode_Bypass.php
+securityghost-priv-zero5.php
+securityghost-priv-Zero5.php
+shankar.php
+shell.php
+sh.php
+simattacker.php
+simple-backdoor.php
+simple_cmd.php
+simple_php_backdoor_by_dk.php
+Simple_PHP_backdoor_by_DK.php
+simple-php-backdoor.php
+Simple_PHP_backdoor.php
+simple-shell.php
+simple-upload.php
+simple-uploadv2.php
+SimShell.php
+sincap 1.0.php
+Sincap 1.0.php
+Sincap_1.0.php
+sincap.php
+Sincap.php
+small.php
+Small_Web_Shell.php
+smevk.php
+sniper.php
+sniper_sa.php
+SnIpEr_SA.php
+sniper_sa shell.php
+sniper_sa_shell.php
+SnIpEr_SA Shell.php
+soldierofallah.php
+sosyete.php
+specialshell_99.php
+SpecialShell_99.php
+s.php
+spygrup.php
+spy.php
+spyshell.php
+sql.php
+sses.php
+SsEs.php
+stnc.php
+STNC.php
+STNC_WebShell_v0.8.php
+stres.php
+stupidc0de shell (2017).php
+Stupidc0de Shell (2017).php
+sym.php
+test.php
+Test.php
+tryag.php
+udp.php
+upl0ader.php
+uploader.php
+up.php
+w3d.php
+w4k.php
+wacking.php
+webadmin.php
+webshell.php
+weevely.php
+winx shell.php
+WinX Shell.php
+WinX_Shell.php
+wordpress.php
+worse linux shell.php
+Worse Linux Shell.php
+Worse_Linux_Shell.php
+w.php
+wso2.7.php
+wso2.8.5.php
+wso2.8.php
+wso-latest.php
+wso.php
+xinfo.php
+zacosmall.php
+zehir4.php
+ZyklonShell.php

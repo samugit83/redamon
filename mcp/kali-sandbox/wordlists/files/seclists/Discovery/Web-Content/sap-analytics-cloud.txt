@@ -1,0 +1,13 @@
+sap/bc/ina/service/v2/GetServerInfo
+sap/fpa/services/version.json
+sap/fpa/services/ping.json
+sap/fpa/services/performance/benchmark/SpeedTest.xsjs?avoidCache=0.5&size=10
+sap/fpa/services/rest/epm/security/list/users
+sap/fpa/services/rest/epm/session
+sap/fpa/services/pusher/Pusher.xsjs
+sap/fpa/services/connection/BnsData.xsjs
+sap/fpa/services/rest/fpa/datacollection?request=%7B%22action%22%3A%22getServiceUrl%22%7D&tenant=5
+sap/fpa/services/rest/fpa/dataAcquisition/v1/connectionTypes?tenant=5
+sap/fpa/services/rest/epm/security/list/assignableRoles?&tenant=5
+sap/fpa/services/cloudId/CloudId.xsjs?action=redirect-password-reset&tenantId=5
+sap/fpa/services/rest/fpa/asyncAcquisition?request=%7B%22action%22%3A%22getDrafts%22%2C%22data%22%3A%7B%22modelId%22%3Anull%7D%7D&tenant=5

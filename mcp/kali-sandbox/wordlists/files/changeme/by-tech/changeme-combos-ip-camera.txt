@@ -1,0 +1,5 @@
+admin:123456
+root:icatch99
+123456:user
+admin:1234
+admin:admin

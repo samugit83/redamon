@@ -1,0 +1,5 @@
+admin@example.com:admin
+root:
+root:root
+superdba:admin
+scrutremote:admin

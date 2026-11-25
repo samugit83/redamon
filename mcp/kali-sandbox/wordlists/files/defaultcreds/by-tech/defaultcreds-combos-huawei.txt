@@ -1,0 +1,11 @@
+admin:admin
+Epuser:userEp
+telecomadmin:admintelecom
+admin:admin@huawei.com
+Admin:admin
+admin:
+digicel:digicel
+user:HuaweiUser
+user:user
+vodafone:vodafone
+TMAR#HWMT8007079:

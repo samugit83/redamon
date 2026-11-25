@@ -1,0 +1,13 @@
+1234:1234
+192.168.1.1 60020:@dsl_xilno
+admin:0000
+admin:1234
+admin:admin
+Admin:atc456
+admin:
+:1234
+:admin
+devicehaecived:1234
+root:1234
+zyfwp:PrOw!aN_fXp
+webadmin:1234

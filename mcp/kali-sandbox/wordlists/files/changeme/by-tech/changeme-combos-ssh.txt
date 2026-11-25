@@ -1,0 +1,23 @@
+root:root
+msf:msf
+msfdev:msfdev
+IEUser:D@rj33l1ng
+root:antsle
+root:alpine
+root:dottie
+remotessh:5SaP9I26
+cisco:cisco
+pix:cisco
+Cisco:Cisco
+admin:hipchat
+admin:admin0001
+superuser:passw0rd
+root:Passw0rd
+root:7ujMko0admin
+nasadmin:nasadmin
+root:ascend
+netscreen:<<< %s(un='%s') = %u
+pi:raspberry
+root:password
+admin:password
+admin:admin

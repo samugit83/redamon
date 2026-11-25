@@ -1,0 +1,12 @@
+Source: https://github.com/NSAKEY/nsa-rules
+Commit: bd820e8e3cfbd2f28c085f149ee3a01e2d72a2f7
+Licence: Fair
+Files: files/nsarules/ (copies; NOTICE.md and catalog.yaml say which were modified, how and when)
+------------------------------------------------------------------------
+The Fair License
+
+Copyright (c) 2015 _NSAKEY
+
+Usage of the works is permitted provided that this instrument is retained with the works, so that any entity that uses the works is notified of this instrument.
+
+DISCLAIMER: THE WORKS ARE WITHOUT WARRANTY.

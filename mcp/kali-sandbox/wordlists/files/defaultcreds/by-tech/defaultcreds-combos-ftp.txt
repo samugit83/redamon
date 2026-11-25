@@ -1,0 +1,6 @@
+anonymous:
+ftp:ftp
+guest:guest
+ftp:!ftp
+sysdiag:factorycast@schneider
+devicehaecived:1234

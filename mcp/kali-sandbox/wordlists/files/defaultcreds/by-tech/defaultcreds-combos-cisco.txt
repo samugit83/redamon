@@ -1,0 +1,61 @@
+admin:admin
+admin:
+admin:changeme
+admin:cisco
+admin:default
+admin:diamond
+Administrator:admin
+Administrator:changeme
+admin:localadmin
+admin:tsunami
+Cisco:Cisco
+bbsd-client:
+bbsd-client:changeme2
+:c
+:cable-docsis
+:cc
+:changeit
+:cisco
+:_Cisco
+:Cisco
+:Cisco router
+:ILMI
+:letmein
+:public/private/secret
+:riverhead
+bubba:
+CISCO15:otbu+1
+cisco:
+cisco:cisco
+cmaker:cmaker
+cisco:admin
+EAdmin:
+enable:
+enable:cisco
+End User:7936
+ESubscriber:
+guest:
+hsa:hsadb
+admin:password
+netrangr:attack
+pnadmin:pnadmin
+praisenetwork:perfectpraise
+private ReadWrite access:secret
+public ReadOnly access:secret
+ripeop:
+root:attack
+root:blender
+root:Cisco
+root:password
+root:secur4u
+sa:
+scpuser:scpuser
+pix:cisco
+technician:2 + last 4 of Audio
+UAMIS_:
+UNITY_:
+UOMNI_:
+UVPIM_:
+uwmadmin:password
+wlseuser:wlsepassword
+wlse:wlsedb

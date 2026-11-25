@@ -1,0 +1,17 @@
+admin:axis2
+Administrator:manage
+admin:Support
+ctb_admin:sap123
+DDIC:19920706
+Developer:isdev
+EARLYWATCH:SUPPORT
+itsadmin:init
+Replicator:iscopy
+SAP*:06071992
+SAP*:7061992
+SAPCPIC:admin
+SAPCPIC:ADMIN
+SAP*:PASS
+SAPR3:SAP
+TMSADM:
+xmi_demo:sap123
