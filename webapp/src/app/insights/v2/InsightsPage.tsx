@@ -34,11 +34,8 @@ import { knowsLeads, toWorkRow, type WorkRow } from './components/findings/rows'
 import { CvesTab } from './components/cves/CvesTab'
 import { SurfaceTab } from './components/surface/SurfaceTab'
 import { ChainsTab } from './components/chains/ChainsTab'
+import { PortfolioView } from './components/portfolio/PortfolioView'
 import styles from './insights.module.css'
-
-function PendingView({ what }: { what: string }) {
-  return <div className={cx('card')}><div className={cx('empty')}><b>{what}</b>This view reads a route that lands in a later phase.</div></div>
-}
 
 export function InsightsPage() {
   const [state, set, base] = useInsightsUrl()
@@ -53,7 +50,9 @@ export function InsightsPage() {
       <div className={styles.root}>
         <main className={cx('ins-scroll')}>
           <div className={cx('ins-page')}>
-            <PendingView what="The portfolio" />
+            <PortfolioView state={state} projects={projects} listState={projectsQuery.isLoading ? 'loading' : projectsQuery.isError ? 'error' : 'ok'}
+              onOpen={id => set({ portfolio: false, project: id, view: 'overview', projects: null })}
+              onBack={() => set({ portfolio: false, projects: null })} />
           </div>
         </main>
       </div>
