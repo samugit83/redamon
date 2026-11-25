@@ -33,7 +33,17 @@ export interface DrawerProps {
   onResize?: (widthPx: number) => void
   /** Called once when the user releases the resize handle (final width in px) */
   onResizeEnd?: (widthPx: number) => void
+  /**
+   * A modal dialog while open: `role="dialog"` and `aria-modal`, focus moves in,
+   * Tab stays inside, Escape closes, and focus returns to what opened it. Off by
+   * default: the drawers beside the graph are panels, not dialogs.
+   */
+  modal?: boolean
+  /** The dialog's accessible name when `modal` (a drawer without a title needs one). */
+  ariaLabel?: string
 }
+
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 export function Drawer({
   isOpen,
@@ -50,6 +60,8 @@ export function Drawer({
   maxWidth = 1200,
   onResize,
   onResizeEnd,
+  modal = false,
+  ariaLabel,
 }: DrawerProps) {
   const positionClass = position === 'left' ? styles.drawerLeft : styles.drawerRight
   const modeClass = mode === 'overlay' ? styles.drawerOverlay : styles.drawerPush
@@ -58,6 +70,44 @@ export function Drawer({
   useNavigatorObstacle(drawerRef, isOpen)
   const [isResizing, setIsResizing] = useState(false)
   const lastWidthRef = useRef<number | null>(null)
+  const onCloseRef = useRef(onClose)
+  useEffect(() => { onCloseRef.current = onClose }, [onClose])
+
+  // The modal dialog's focus handling (what Modal does): in on open, kept inside, back on close.
+  useEffect(() => {
+    if (!modal || !isOpen) return
+    const opener = document.activeElement as HTMLElement | null
+    const el = drawerRef.current
+    el?.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        onCloseRef.current()
+        return
+      }
+      if (e.key !== 'Tab' || !el) return
+      const items = Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE))
+      if (!items.length) {
+        e.preventDefault()
+        return
+      }
+      const first = items[0]
+      const last = items[items.length - 1]
+      const active = document.activeElement
+      if (e.shiftKey && (active === first || active === el || !el.contains(active))) {
+        e.preventDefault()
+        last.focus()
+      } else if (!e.shiftKey && (active === last || !el.contains(active))) {
+        e.preventDefault()
+        first.focus()
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      if (opener && typeof opener.focus === 'function' && document.contains(opener)) opener.focus()
+    }
+  }, [modal, isOpen])
 
   const handleResizeStart = useCallback(
     (e: React.MouseEvent) => {
@@ -111,6 +161,7 @@ export function Drawer({
       ref={drawerRef}
       className={`${styles.drawer} ${positionClass} ${modeClass} ${isOpen ? styles.drawerOpen : ''} ${isResizing ? styles.drawerResizing : ''} ${className}`}
       style={{ '--drawer-custom-width': width } as React.CSSProperties}
+      {...(modal && isOpen ? { role: 'dialog', 'aria-modal': true, 'aria-label': ariaLabel, tabIndex: -1 } : {})}
     >
       {title && (
         <div className={styles.drawerHeader}>

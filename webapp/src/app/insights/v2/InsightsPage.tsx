@@ -1,0 +1,179 @@
+'use client'
+
+/**
+ * Insights: what is proven, what needs validation, where to look next.
+ *
+ * One counted set (plan §3) behind every number; the Priority Board's own rows
+ * and words for the worklist; read-only throughout. Every view, filter and the
+ * open finding live in the URL (insightsUrl.ts).
+ */
+import { useCallback, useEffect, useMemo } from 'react'
+import { useRouter } from 'next/navigation'
+import { TrendingUp } from 'lucide-react'
+import { ApiError, errorMessage } from '@/lib/apiError'
+import { useProject } from '@/providers/ProjectProvider'
+import { useProjects, type ProjectListItem } from '@/hooks/useProjects'
+import { projectTargetLabel } from '@/lib/projectSummary'
+import type { Disposition } from '@/lib/triage/disposition'
+import { useInsightsUrl } from './hooks/useInsightsUrl'
+import {
+  usePipelineStatus, useRefreshInsights, useSummary, useSurface, useTriageFindings,
+} from './hooks/useInsights'
+import { drillPatch, insightsHref, type InsightsState, type StatePatch, type View } from './insightsUrl'
+import { useChartColors } from './ui/primitives'
+import { cx } from './ui/cx'
+import { InsightsHeader, MODE_LABEL, modeOf } from './components/InsightsHeader'
+import { DecisionBrief } from './components/DecisionBrief'
+import { DispositionCards, ScopeNote } from './components/DispositionCards'
+import { InsightsTabs } from './components/InsightsTabs'
+import { Overview } from './components/overview/Overview'
+import { anyUnreachable } from './components/overview/CoverageCard'
+import { FindingsTab } from './components/findings/FindingsTab'
+import { FindingDrawer, type ProofInfo } from './components/findings/FindingDrawer'
+import { knowsLeads, toWorkRow, type WorkRow } from './components/findings/rows'
+import styles from './insights.module.css'
+
+function PendingView({ what }: { what: string }) {
+  return <div className={cx('card')}><div className={cx('empty')}><b>{what}</b>This view reads a route that lands in a later phase.</div></div>
+}
+
+export function InsightsPage() {
+  const [state, set, base] = useInsightsUrl()
+  const { projectId, currentProject, isLoading, userId } = useProject()
+  const projectsQuery = useProjects(userId ?? undefined)
+  const projects = projectsQuery.data ?? []
+  const router = useRouter()
+
+  // The portfolio needs no current project; the project view does.
+  if (state.portfolio) {
+    return (
+      <div className={styles.root}>
+        <main className={cx('ins-scroll')}>
+          <div className={cx('ins-page')}>
+            <PendingView what="The portfolio" />
+          </div>
+        </main>
+      </div>
+    )
+  }
+  if (!isLoading && !projectId) {
+    return (
+      <div className={styles.root}>
+        <main className={cx('ins-scroll')}>
+          <div className={cx('ins-page')}>
+            <div className={cx('empty')}>
+              <TrendingUp size={40} />
+              <b>No project selected</b>
+              Select a project from the header to see what is proven and what needs validation.
+              <button type="button" className={cx('btn', 'primary')} onClick={() => router.push('/projects')}>Go to Projects</button>
+              <button type="button" className={cx('btn')} onClick={() => set({ portfolio: true })}>View portfolio</button>
+            </div>
+          </div>
+        </main>
+      </div>
+    )
+  }
+  if (!projectId || !currentProject) {
+    return <div className={styles.root}><div className={cx('loading')}>Opening the project…</div></div>
+  }
+  return (
+    <ProjectInsights key={projectId} projectId={projectId} project={currentProject} projects={projects}
+      state={state} set={set} base={base} />
+  )
+}
+
+type ProjectRow = Pick<ProjectListItem, 'id' | 'name' | 'ipMode' | 'domainBatchMode'>
+
+function ProjectInsights({ projectId, project, projects, state, set, base }: {
+  projectId: string
+  project: NonNullable<ReturnType<typeof useProject>['currentProject']>
+  projects: ProjectRow[]
+  state: InsightsState
+  set: (p: StatePatch, o?: { replace?: boolean }) => void
+  base: string
+}) {
+  const c = useChartColors()
+  const refresh = useRefreshInsights()
+  const summary = useSummary(projectId)
+  const s = summary.data
+  const boardAllowed = s ? s.boardRead : true
+  const board = useTriageFindings(projectId, boardAllowed)
+  const pipelines = usePipelineStatus(projectId)
+  const needsSurface = state.view === 'overview' || state.view === 'surface'
+  const surface = useSurface(needsSurface ? projectId : null)
+  const proofKinds = useMemo(() => new Map<string, string>(), [])
+
+  const boardForbidden = !boardAllowed || (board.error instanceof ApiError && board.error.status === 403)
+  const boardState: 'ok' | 'loading' | 'forbidden' | 'error' = boardForbidden ? 'forbidden'
+    : board.isLoading ? 'loading' : board.isError ? 'error' : 'ok'
+  const rows = useMemo<WorkRow[]>(() => (board.data?.findings ?? []).map(toWorkRow), [board.data])
+  const leadsKnown = useMemo(() => knowsLeads(board.data?.findings ?? []), [board.data])
+
+  const go = useCallback((view: View, patch: StatePatch = {}) => set({ view, finding: null, ...patch }), [set])
+  const findings = useCallback((filters: { label?: string | null; disp?: Disposition | null; host?: string | null; blocker?: string | null; leads?: boolean } = {}) => {
+    set({ view: 'findings', ...drillPatch(filters) })
+  }, [set])
+  const openFinding = useCallback((r: WorkRow) => set({ finding: r.f.id }), [set])
+
+  // The open finding: a board row of this project (a lead or a stale row included).
+  const openRow = state.finding ? (board.data?.findings ?? []).find(f => f.id === state.finding) ?? null : null
+  const proof: ProofInfo | null = null
+
+  useEffect(() => {
+    // A finding link that names no row of this board (gone, muted, another project) closes quietly.
+    if (state.finding && board.data && !openRow) set({ finding: null }, { replace: true })
+  }, [state.finding, board.data, openRow, set])
+
+  const options = projects.map(p => ({ value: p.id, label: `${p.name} · ${MODE_LABEL[modeOf(p)]}` }))
+  if (!options.some(o => o.value === projectId)) options.unshift({ value: projectId, label: project.name })
+  const mode = modeOf(project)
+  const target = project.targetLabel || projectTargetLabel(project) || project.targetDomain || ''
+  const unreachable = anyUnreachable(pipelines.data) || pipelines.isError
+
+  return (
+    <div className={styles.root}>
+      <main className={cx('ins-scroll')}>
+        <div className={cx('ins-page')}>
+          <InsightsHeader projectId={projectId} name={project.name} mode={mode} target={target} summary={s}
+            projects={options} onRefresh={() => refresh(projectId)} onPortfolio={() => set({ portfolio: true, projects: null })}
+            onProject={id => set({ project: id, view: 'overview', ...drillPatch({}) })} />
+          {summary.isError && !s && (
+            <div className={cx('callout')} role="alert" style={{ margin: '12px 0 0' }}>
+              <b>Insights could not read this project.</b> {errorMessage(summary.error, 'The summary failed.')}
+            </div>
+          )}
+          {summary.isLoading && <div className={cx('loading')}>Reading the project…</div>}
+          {s && (
+            <>
+              <DecisionBrief s={s} sourceUnreachable={unreachable} />
+              <DispositionCards s={s} onOpen={d => findings({ disp: d })} />
+              <ScopeNote s={s} />
+              <InsightsTabs view={state.view} total={s.total} onSelect={v => go(v)} />
+              <div className={cx('view')} role="tabpanel" id={`insights-panel-${state.view}`} aria-labelledby={`insights-tab-${state.view}`}>
+                {state.view === 'overview' && (
+                  <Overview projectId={projectId} s={s} rows={rows} boardState={boardState} c={c} proofKinds={proofKinds}
+                    surface={surface.data} surfaceState={surface.isLoading ? 'loading' : surface.isError ? 'error' : 'ok'}
+                    pipelines={pipelines.data} pipelineError={pipelines.isError}
+                    nav={{ findings, openFinding, cves: () => go('cves'), surface: () => go('surface') }} />
+                )}
+                {state.view === 'findings' && (
+                  <FindingsTab projectId={projectId} s={s} rows={rows} boardState={boardState}
+                    boardTotal={board.data?.total ?? rows.length} leadsKnown={leadsKnown} state={state} set={set}
+                    onOpen={openFinding} proofKinds={proofKinds} c={c} />
+                )}
+                {state.view === 'cves' && <PendingView what="CVEs & exploits" />}
+                {state.view === 'surface' && <PendingView what="Attack surface" />}
+                {state.view === 'chains' && <PendingView what="Agent chains" />}
+              </div>
+            </>
+          )}
+        </div>
+      </main>
+      {openRow && (
+        <FindingDrawer projectId={projectId} row={openRow} proof={proof} onClose={() => set({ finding: null })}
+          onOpenFinding={id => set({ finding: id })}
+          shareUrl={typeof window === 'undefined' ? '' : `${window.location.origin}${insightsHref(base, { ...state, project: projectId })}`} />
+      )}
+    </div>
+  )
+}

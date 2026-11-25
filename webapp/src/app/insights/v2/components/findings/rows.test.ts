@@ -1,0 +1,84 @@
+/** @vitest-environment node */
+/**
+ * The board's rows as Insights reads them: the worklist drops stale rows and,
+ * unless asked, agent leads; an older agent's rows (no `agent_lead`) are never
+ * taken for leads; act-now, high-signal targets and fix groups follow the
+ * board's own dispositions, tiers and sections; filters narrow exactly.
+ */
+import { describe, test, expect } from 'vitest'
+import type { TriageFinding } from '@/lib/triage/layers'
+import { actNow, dispositionLine, filterRows, fixGroups, highSignalTargets, knowsLeads, toWorkRow, worklistRows } from './rows'
+
+const base = { severity: 'high', source: 'nuclei', triage_status: 'unreviewed', triage_confidence: null, triage_reason: null } as const
+const f = (id: string, over: Partial<TriageFinding> = {}): TriageFinding => ({
+  id, label: 'Vulnerability', name: id, ...base, section: 0, triage_run_id: 'run-1', triage_state: 'open', ...over,
+} as TriageFinding)
+
+const ROWS = [
+  f('rep', { triage_tier: 'T1', triage_tier_rule: 'proven', triage_priority_score: 95, triage_disposition: 'reportable', host: 'a.example.test', triage_group_key: 'g1', triage_fix_lever: 'Patch it' }),
+  f('t2', { triage_tier: 'T2', triage_priority_score: 60, triage_disposition: 'candidate', triage_blocker: 'reachable now unknown', host: 'a.example.test', triage_group_key: 'g1' }),
+  f('t3', { triage_tier: 'T3', triage_priority_score: 30, triage_disposition: 'candidate', triage_blocker: 'credible', host: 'b.example.test', triage_group_key: 'g2' }),
+  f('aifp', { section: 2, triage_state: 'false_positive', triage_tier: 'T4', triage_priority_score: 0, triage_disposition: 'candidate', triage_blocker: 'AI review: likely false positive', triage_group_key: 'g1', host: 'a.example.test' }),
+  f('fixed', { section: 3, triage_state: 'fixed', triage_tier: 'T4', triage_tier_rule: 'the scanner confirmed it is patched', triage_priority_score: 0, triage_group_key: 'g1' }),
+  f('new', { section: 1, triage_run_id: '' }),
+  f('lead', { section: 1, triage_run_id: '', agent_lead: true, source: 'route_exposure' }),
+  f('gone', { stale_since: '2026-11-20T00:00:00Z', triage_tier: 'T1', triage_disposition: 'reportable', triage_tier_rule: 'proven', triage_priority_score: 90 }),
+].map(toWorkRow)
+
+describe('the worklist', () => {
+  test('never a stale row; a lead only on request', () => {
+    expect(worklistRows(ROWS, false).map(r => r.f.id)).toEqual(['rep', 't2', 't3', 'aifp', 'fixed', 'new'])
+    expect(worklistRows(ROWS, true).map(r => r.f.id)).toContain('lead')
+    expect(worklistRows(ROWS, true).map(r => r.f.id)).not.toContain('gone')
+  })
+
+  test('an agent older than agent_lead sends no field: no row is taken for a lead and the toggle stays hidden', () => {
+    const old = [f('x'), f('y', { source: 'route_exposure' })]
+    expect(knowsLeads(old)).toBe(false)
+    expect(old.map(toWorkRow).every(r => !r.lead)).toBe(true)
+    expect(knowsLeads([f('z', { agent_lead: false })])).toBe(true)
+  })
+
+  test('a never-scored row decided nothing; a person-decided one did', () => {
+    expect(toWorkRow(f('n', { section: 1, triage_run_id: '', triage_decided_by: 'rules' })).decided).toBeNull()
+    expect(toWorkRow(f('p', { section: 1, triage_run_id: '', triage_decided_by: 'person', triage_status: 'confirmed', triage_source: 'human' })).decided).toBe('person')
+  })
+})
+
+describe('the Overview lists', () => {
+  test('act now: reportable first, then T1/T2 candidates, never stale, lead or excluded', () => {
+    expect(actNow(ROWS).map(r => r.f.id)).toEqual(['rep', 't2'])
+  })
+
+  test('high-signal targets group by the exact board host', () => {
+    expect(highSignalTargets(ROWS)).toEqual([expect.objectContaining({ host: 'a.example.test', reportable: 1, T1: 1, T2: 1 })])
+  })
+
+  test('fix groups: scored, open, counted rows only; the fix text and the best row', () => {
+    const groups = fixGroups(ROWS)
+    const g1 = groups.find(g => g.key === 'g1')!
+    expect(g1.rows.map(r => r.f.id)).toEqual(['rep', 't2'])
+    expect(g1).toMatchObject({ fix: 'Patch it', reportable: 1 })
+    expect(g1.best.f.id).toBe('rep')
+  })
+})
+
+describe('the line under a disposition', () => {
+  test('proof names its source when known; a candidate its blocker; a closed row its stored rule', () => {
+    expect(dispositionLine(ROWS[0], 'GVM active check')).toBe('Proven by a GVM active check')
+    expect(dispositionLine(ROWS[0])).toMatch(/Proven/)
+    expect(dispositionLine(ROWS[1])).toBe('reachable now unknown')
+    expect(dispositionLine(ROWS[4])).toBe('the scanner confirmed it is patched')
+    expect(dispositionLine(ROWS[3])).toBe('AI review: likely false positive')
+  })
+})
+
+describe('filters', () => {
+  const s = { disp: null, tier: null, label: null, source: null, decided: null, host: null, blocker: null, q: null }
+  test('each filter narrows exactly', () => {
+    expect(filterRows(ROWS, { ...s, tier: 'T2' }).map(r => r.f.id)).toEqual(['t2'])
+    expect(filterRows(ROWS, { ...s, disp: 'candidate', blocker: 'credible' }).map(r => r.f.id)).toEqual(['t3'])
+    expect(filterRows(ROWS, { ...s, host: 'b.example.test' }).map(r => r.f.id)).toEqual(['t3'])
+    expect(filterRows(ROWS, { ...s, q: 'AIFP' }).map(r => r.f.id)).toEqual(['aifp'])
+  })
+})

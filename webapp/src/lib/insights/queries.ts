@@ -20,6 +20,11 @@ import { DECLARED_ONLY } from '@/lib/declaredOnly'
 import { currentDns } from '@/lib/graph/forwardDns'
 import { ipVersionIs } from '@/lib/ipVersion'
 import { MUTEABLE_FINDING_LABELS } from '@/lib/mcp/findingLabels'
+import { dispositionCypher } from '@/lib/triage/disposition'
+import { decidedByCypher, personDecidedCypher, sectionCypher } from '@/lib/triage/boardCypher'
+import { publicClientKeyCypher } from '@/lib/secrets/publicClientKeys'
+import { COVERAGE_MODULES, COVERAGE_STATUSES } from '@/lib/coverageStamps'
+import { PROOF_DEFAULT_CONFIDENCE, PROOF_MIN_CONFIDENCE, PROOF_TYPES } from './vocab'
 
 /** The tenant of a read: the project and its owner. */
 export interface TenantKeys {
@@ -229,6 +234,197 @@ export function chainListCypher(): string {
      WITH ac, step, sf, count(fail) AS sfl
      RETURN ac.title AS title, ac.status AS status,
             count(step) AS steps, sum(sf) AS findings, sum(sfl) AS failures`
+}
+
+// ── Insights only: the summary ───────────────────────────────────────────────
+
+/** The chains the report lists: an AttackChain with a title (reportData queryAttackChains filters untitled rows). */
+export function chainCountCypher(): string {
+  return `MATCH (ac:AttackChain) WHERE ${tenant('ac')} AND coalesce(ac.title, '') <> '' RETURN count(ac) AS chains`
+}
+
+/**
+ * The counted set grouped the board's way (plan §5.1): section, ranked tier,
+ * who set the final values, and the disposition, in one pass. `decided` is
+ * null on a row no run scored and no person decided: it decided nothing. The
+ * board blocks (sections, tiers, decided-by) leave the route only with
+ * triage:read; reportable tiers and public keys are graph data.
+ */
+export function boardGroupingCypher(): string {
+  return `MATCH (n:${FINDING_LABEL_EXPR}) WHERE ${counted('n')}
+     WITH n, ${sectionCypher('n')} AS section, ${decidedByCypher('n')} AS decidedBy,
+          ${personDecidedCypher('n')} AS person, coalesce(n.triage_run_id, '') AS run,
+          coalesce(n.triage_tier, '') AS tier, ${dispositionCypher('n')} AS disposition,
+          ${publicClientKeyCypher('n')} AS publicKey
+     RETURN section, CASE WHEN section = 0 THEN tier END AS tier,
+            CASE WHEN run <> '' OR person THEN decidedBy END AS decided,
+            run <> '' AS scored, disposition, publicKey, count(*) AS c`
+}
+
+/**
+ * The three groups the counts leave out, disjoint by construction: muted
+ * (whatever else holds), else no longer reported, else an unconfirmed lead.
+ */
+export function notCountedCypher(): string {
+  return `MATCH (n:${FINDING_LABEL_EXPR}) WHERE ${tenant('n')}
+     RETURN count(CASE WHEN n:Muted THEN 1 END) AS muted,
+            count(CASE WHEN NOT n:Muted AND n.stale_since IS NOT NULL THEN 1 END) AS stale,
+            count(CASE WHEN ${notMuted('n')} AND ${agentLead('n')} THEN 1 END) AS leads`
+}
+
+/**
+ * Every finding of the eight labels exactly once, by label (the Overview's
+ * flow): muted, else no longer reported, else an agent lead, else its
+ * disposition. Its columns equal `notCountedCypher` and the disposition cards.
+ */
+export function flowCypher(): string {
+  return `MATCH (n:${FINDING_LABEL_EXPR}) WHERE ${tenant('n')}
+     WITH [l IN labels(n) WHERE l IN $findingLabels][0] AS label,
+          CASE WHEN n:Muted THEN 'muted'
+               WHEN n.stale_since IS NOT NULL THEN 'stale'
+               WHEN ${agentLead('n')} THEN 'leads'
+               ELSE ${dispositionCypher('n')} END AS bucket
+     RETURN label, bucket, count(*) AS c`
+}
+
+/** Per module, the project's BaseURLs by coverage status (graph_db/coverage_stamps.py COVERAGE_SUMMARY_CYPHER). */
+export function coverageCypher(): string {
+  const count = (module: string, bucket: string) => {
+    // A live host is one http_probe answered; a module that left it unstamped never looked at it.
+    const test = bucket === 'not_scanned'
+      ? `b.${module}_status IS NULL AND b.source = 'http_probe'`
+      : `b.${module}_status = '${bucket}'`
+    return `sum(CASE WHEN ${test} THEN 1 ELSE 0 END) AS ${module}_${bucket}`
+  }
+  const cols = COVERAGE_MODULES.flatMap(m => [...COVERAGE_STATUSES, 'not_scanned'].map(b => count(m.key, b)))
+  return `MATCH (b:BaseURL) WHERE ${tenant('b')} RETURN ${cols.join(', ')}`
+}
+
+/** What the last full recon run of each org domain could not check (domain_mixin update_graph_coverage). */
+export function reconGapsCypher(): string {
+  return `MATCH (d:Domain) WHERE ${tenant('d')} AND d.recon_coverage_at IS NOT NULL
+     RETURN d.name AS domain, d.recon_coverage_gaps AS gaps,
+            size(coalesce(d.recon_skipped_hosts, [])) AS skippedHosts,
+            coalesce(d.recon_nuclei_truncated, false) AS nucleiTruncated`
+}
+
+// ── Insights only: CVEs ──────────────────────────────────────────────────────
+
+/** A ChainFinding that proves what it touches (score_model.is_proven, fact_queries "proof"). */
+export function proofChainFinding(cf: string): string {
+  checked(cf)
+  return `${cf}.finding_type IN [${PROOF_TYPES.map(t => `'${t}'`).join(', ')}] ` +
+    `AND coalesce(toInteger(${cf}.confidence), ${PROOF_DEFAULT_CONFIDENCE}) >= ${PROOF_MIN_CONFIDENCE}`
+}
+
+/**
+ * The CVEs proven on this target, read the way the score model reads proof:
+ * a GVM active check that exploited it, or a proof-grade agent finding about
+ * it. Neither filters mutes (fact_queries "proof" and "confirmed_exploits" do not).
+ */
+export function provenCvesCypher(): string {
+  return `CALL {
+       MATCH (ex:ExploitGvm)-[:EXPLOITED_CVE]->(c:CVE) WHERE ${tenant('ex')}
+       RETURN c.id AS id
+       UNION
+       MATCH (cf:ChainFinding)-[:FINDING_RELATES_CVE]->(c:CVE) WHERE ${tenant('cf')} AND ${proofChainFinding('cf')}
+       RETURN c.id AS id
+     }
+     RETURN collect(DISTINCT id) AS proven`
+}
+
+/**
+ * Every CVE id a counted finding names, by edge or by any of the four
+ * properties the writers use (fact_queries.py concatenates the same four).
+ * A citation from an excluded finding is listed but raises no grade.
+ */
+export function cveCitationsCypher(): string {
+  return `MATCH (v:${FINDING_LABEL_EXPR}) WHERE ${counted('v')}
+     WITH v, ${dispositionCypher('v')} AS disposition,
+          [(v)-[:INCLUDES_CVE|HAS_CVE|EXPLOITED_CVE]->(c:CVE) | c.id]
+            + coalesce(v.cve_ids, []) + coalesce(v.cves, []) + coalesce(v.aliases, [])
+            + CASE WHEN v.cve_id IS NULL THEN [] ELSE [v.cve_id] END AS ids
+     UNWIND ids AS raw
+     WITH DISTINCT v, disposition, toUpper(trim(toString(raw))) AS cve
+     WHERE cve STARTS WITH 'CVE-'
+     WITH cve, disposition, v ORDER BY v.triage_priority_score DESC
+     RETURN cve,
+            count(CASE WHEN disposition <> 'excluded' THEN 1 END) > 0 AS scannerHit,
+            collect({findingId: coalesce(v.id, v.finding_id),
+                     label: [l IN labels(v) WHERE l <> 'Muted'][0],
+                     source: v.source, disposition: disposition})[0..5] AS citedBy
+     LIMIT $citationCap`
+}
+
+/**
+ * The CVEs known for the project's technologies, one row each with the
+ * technologies that carry it (display ids only, never a key) and its first
+ * weakness. Intel is cached on the global CVE node; it is read only with
+ * `intel_at` (the route nulls it otherwise).
+ */
+export function cveRowsCypher(): string {
+  return `MATCH (t:Technology)-[:HAS_KNOWN_CVE]->(c:CVE) WHERE ${tenant('t')}
+     WITH c, collect(DISTINCT last(split(elementId(t), ':'))) AS techIds
+     OPTIONAL MATCH (c)-[:HAS_CWE]->(m:MitreData)
+     WITH c, techIds, collect(m)[0] AS m
+     RETURN c.id AS id, c.cvss AS cvss, c.severity AS severity, c.kev AS kev,
+            c.epss_score AS epss, c.has_poc AS hasPoc, c.has_template AS hasTemplate,
+            toString(c.intel_at) AS intelAt, m.cwe_id AS cwe, m.cwe_name AS cweName, techIds
+     ORDER BY c.id
+     LIMIT $cveCap`
+}
+
+/** Where a technology node's host-bearing writers were observed. */
+export const TECH_OBSERVERS = 'Endpoint|BaseURL|Service|Port|IP'
+export const TECH_RELS = 'USES_TECHNOLOGY|HAS_TECHNOLOGY'
+
+/**
+ * Each technology of the project, where it was observed (the hosts of every
+ * writer the schema names, not BaseURL alone) and how many CVEs it carries.
+ */
+export function techHostsCypher(): string {
+  return `MATCH (t:Technology) WHERE ${tenant('t')}
+     OPTIONAL MATCH (h:${TECH_OBSERVERS})-[:${TECH_RELS}]->(t) WHERE ${tenant('h')}
+     WITH t, collect(DISTINCT coalesce(h.baseurl, h.url, h.address,
+            head([(ip:IP)-[:HAS_PORT]->(h) | ip.address]),
+            head([(ip2:IP)-[:HAS_PORT]->(:Port)-[:RUNS_SERVICE]->(h) | ip2.address]))) AS seen
+     RETURN last(split(elementId(t), ':')) AS techNodeId, t.name AS name, t.version AS version,
+            seen[0..$hostCap] AS hosts, size(seen) AS hostCount,
+            COUNT { (t)-[:HAS_KNOWN_CVE]->(:CVE) } AS cves`
+}
+
+/**
+ * The counted findings whose STORED tier rule is "proven" (the basis the
+ * Reportable card counts on), each with where its proof came from, the way
+ * score_model.is_proven finds it. Names and locations only, never a
+ * display-only property.
+ */
+export function proofEvidenceCypher(): string {
+  return `MATCH (n:${FINDING_LABEL_EXPR}) WHERE ${counted('n')}
+       AND coalesce(n.triage_tier_rule, '') = 'proven'
+     WITH n, ${dispositionCypher('n')} AS disposition WHERE disposition <> 'excluded'
+     OPTIONAL MATCH (cf:ChainFinding)-[:CONFIRMS]->(n) WHERE ${tenant('cf')} AND ${proofChainFinding('cf')}
+     WITH n, collect(cf)[0] AS cf
+     RETURN coalesce(n.id, n.finding_id) AS findingId,
+            [l IN labels(n) WHERE l <> 'Muted'][0] AS label,
+            last(split(elementId(n), ':')) AS nodeId,
+            coalesce(n.name, n.title, n.detector_name, n.secret_type, n.type, '') AS title,
+            coalesce(n.triage_host, n.matched_at, n.url, n.endpoint, n.target_ip, '') AS target,
+            n:ExploitGvm AS gvm, cf.finding_type AS cfType, cf.title AS cfTitle,
+            toLower(coalesce(n.validation_status, '')) = 'validated' AND NOT ${publicClientKeyCypher('n')} AS validated,
+            toLower(coalesce(n.verdict, '')) = 'malicious'
+              OR toUpper(coalesce(n.finding_id, n.id, '')) STARTS WITH 'MAL-' AS malicious,
+            [(n)-[:INCLUDES_CVE|HAS_CVE|EXPLOITED_CVE]->(c:CVE) | c.id]
+              + coalesce(n.cve_ids, []) + coalesce(n.cves, []) AS cves
+     ORDER BY coalesce(n.triage_priority_score, 0) DESC, findingId
+     LIMIT $evidenceCap`
+}
+
+/** The size of the proof-evidence set, uncapped (the Overview's "proof recorded on the target"). */
+export function proofEvidenceCountCypher(): string {
+  return `MATCH (n:${FINDING_LABEL_EXPR}) WHERE ${counted('n')}
+       AND coalesce(n.triage_tier_rule, '') = 'proven' AND ${dispositionCypher('n')} <> 'excluded'
+     RETURN count(n) AS total`
 }
 
 /** The finding label expression and the counted set, re-exported for the routes. */

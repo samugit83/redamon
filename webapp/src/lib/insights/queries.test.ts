@@ -22,7 +22,7 @@ describe('the shared builders', () => {
     expect(unscopedPatterns(cypher)).toEqual([])
   })
 
-  test.each(builders)('%s names no display-only property and reads no whole node', (_name, cypher) => {
+  test.each(builders)('%s names no display-only property and reads no whole property map', (_name, cypher) => {
     expect(displayOnlyNames(cypher)).toEqual([])
     expect(wholeNodeReads(cypher)).toBe(false)
   })
