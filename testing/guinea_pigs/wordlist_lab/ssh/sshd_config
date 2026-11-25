@@ -1,0 +1,12 @@
+# Password logins for the lab's planted users only. Generous limits: a scenario runs hydra
+# against it, and throttling would turn a found password into a timeout.
+Port 22
+PermitRootLogin no
+PasswordAuthentication yes
+KbdInteractiveAuthentication no
+PubkeyAuthentication no
+MaxAuthTries 50
+MaxStartups 100:30:200
+LoginGraceTime 30
+UseDNS no
+LogLevel VERBOSE

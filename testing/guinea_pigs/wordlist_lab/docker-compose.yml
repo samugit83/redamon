@@ -1,0 +1,97 @@
+# The wordlist lab: every planted secret is findable only with the list a scenario is meant to
+# use (README.md). gen_lab.py writes generated/ first; ./up.sh runs both.
+#
+# Its own bridge network with fixed addresses and no host port: a person's Kali sandbox reaches
+# the lab once each container is connected to that sandbox's network (../README.md, "Reaching a
+# lab from a Kali sandbox"), by container name. verify_lab.py tests it from a container on this
+# network.
+
+name: wllab
+
+services:
+  web:
+    image: nginx:1.30.6-alpine
+    container_name: wllab-web
+    volumes:
+      - ./generated/web/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./generated/web/root:/srv/www:ro
+      - ./generated/web/vhost:/srv/vhost:ro
+    networks:
+      lab:
+        ipv4_address: 192.88.92.10
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/"]
+      interval: 3s
+      retries: 20
+
+  params:
+    build: ./params
+    image: wllab-params:latest
+    container_name: wllab-params
+    volumes:
+      - ./generated/params.json:/lab/params.json:ro
+    networks:
+      lab:
+        ipv4_address: 192.88.92.11
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=3)"]
+      interval: 3s
+      retries: 20
+
+  tomcat:
+    image: tomcat:9.0-jre17
+    container_name: wllab-tomcat
+    # The official image ships its apps in webapps.dist: deploy only the manager, with the
+    # lab's context (remote logins allowed), and the lab's ROOT.
+    command: >
+      sh -c "cp -r webapps.dist/manager webapps/manager
+      && cp /lab/manager-context.xml webapps/manager/META-INF/context.xml
+      && cp -r /lab/ROOT webapps/ROOT
+      && exec catalina.sh run"
+    volumes:
+      - ./generated/tomcat/tomcat-users.xml:/usr/local/tomcat/conf/tomcat-users.xml:ro
+      - ./generated/tomcat/manager-context.xml:/lab/manager-context.xml:ro
+      - ./generated/tomcat/ROOT:/lab/ROOT:ro
+    networks:
+      lab:
+        ipv4_address: 192.88.92.12
+
+  ssh:
+    build: ./ssh
+    image: wllab-ssh:latest
+    container_name: wllab-ssh
+    volumes:
+      - ./generated/ssh/users.txt:/lab/users.txt:ro
+    networks:
+      lab:
+        ipv4_address: 192.88.92.13
+
+  postgres:
+    image: postgres:17-alpine
+    container_name: wllab-postgres
+    env_file: ./generated/postgres.env
+    command: ["postgres", "-c", "password_encryption=md5", "-c", "log_connections=on"]
+    networks:
+      lab:
+        ipv4_address: 192.88.92.14
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1"]
+      interval: 3s
+      retries: 30
+
+  dns:
+    image: coredns/coredns:1.12.1
+    container_name: wllab-dns
+    command: ["-conf", "/etc/coredns/Corefile"]
+    volumes:
+      - ./generated/dns:/etc/coredns:ro
+    networks:
+      lab:
+        ipv4_address: 192.88.92.53
+
+networks:
+  lab:
+    name: wllab_net
+    ipam:
+      config:
+        - subnet: 192.88.92.0/24
