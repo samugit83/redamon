@@ -229,7 +229,7 @@
    "id": "doc32",
    "question": "What are the folders of the agent workspace?",
    "expect": [
-    "Agent-Workspace#workspace-layout--the-four-folders"
+    "Agent-Workspace#workspace-layout--the-five-folders"
    ]
   },
   {
