@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.11.0] - 2026-11-25
+
+### Changed
+
+- **Tidier section headers in a project's Agent Skills settings.** The Built-in Agent Skills header no longer shows an "Active" badge, which read Active whatever the skills were set to. The User Agent Skills collapse arrow now sits at the far right of its header, after Import from Community, where every other section keeps its arrow. In the Tradecraft Resources header, the "Librarian model not set" warning and its icon now sit on one line; the icon used to sit on a line of its own above the text.
+
 ## [7.10.1] - 2026-11-25
 
 ### Added
