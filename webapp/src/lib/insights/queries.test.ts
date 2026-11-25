@@ -6,12 +6,16 @@
  * tenant node, no display-only property is named, and the counted set is the
  * one rule (notMuted + agentCandidateConfirmedOrNA) everywhere.
  */
-import { describe, test, expect } from 'vitest'
+import { describe, test, expect, vi } from 'vitest'
 import * as queries from './queries'
+import * as surface from './surface'
+import * as chains from './chains'
 import { cypherBuilders, displayOnlyNames, unscopedPatterns, wholeNodeReads } from './__testing__/cypherScope'
 import { agentCandidateConfirmedOrNA, notMuted } from '@/lib/graphMute'
 
-const builders = cypherBuilders(queries as unknown as Record<string, unknown>)
+vi.mock('@/lib/prisma', () => ({ default: {} }))
+
+const builders = [queries, surface, chains].flatMap(m => cypherBuilders(m as unknown as Record<string, unknown>))
 
 describe('the shared builders', () => {
   test('there are builders to check', () => {
@@ -25,6 +29,11 @@ describe('the shared builders', () => {
   test.each(builders)('%s names no display-only property and reads no whole property map', (_name, cypher) => {
     expect(displayOnlyNames(cypher)).toEqual([])
     expect(wholeNodeReads(cypher)).toBe(false)
+  })
+
+  test('only the chain step, failure and chain reads return whole nodes, and chains.ts strips them', () => {
+    const whole = builders.filter(([, c]) => /\b\w+ AS node\b|\{node: \w+/.test(c)).map(([n]) => n).sort()
+    expect(whole).toEqual(['chainNodeCypher', 'chainStepsCypher', 'failuresCypher'])
   })
 
   test('the counted set is the mute, stale and agent-lead rule, keyed on both tenant keys', () => {

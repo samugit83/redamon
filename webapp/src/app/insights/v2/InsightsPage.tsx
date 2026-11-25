@@ -17,7 +17,7 @@ import { projectTargetLabel } from '@/lib/projectSummary'
 import type { Disposition } from '@/lib/triage/disposition'
 import { useInsightsUrl } from './hooks/useInsightsUrl'
 import {
-  usePipelineStatus, useRefreshInsights, useSummary, useSurface, useTriageFindings,
+  useCves, usePipelineStatus, useRefreshInsights, useSummary, useSurface, useTriageFindings,
 } from './hooks/useInsights'
 import { drillPatch, insightsHref, type InsightsState, type StatePatch, type View } from './insightsUrl'
 import { useChartColors } from './ui/primitives'
@@ -31,6 +31,9 @@ import { anyUnreachable } from './components/overview/CoverageCard'
 import { FindingsTab } from './components/findings/FindingsTab'
 import { FindingDrawer, type ProofInfo } from './components/findings/FindingDrawer'
 import { knowsLeads, toWorkRow, type WorkRow } from './components/findings/rows'
+import { CvesTab } from './components/cves/CvesTab'
+import { SurfaceTab } from './components/surface/SurfaceTab'
+import { ChainsTab } from './components/chains/ChainsTab'
 import styles from './insights.module.css'
 
 function PendingView({ what }: { what: string }) {
@@ -101,7 +104,9 @@ function ProjectInsights({ projectId, project, projects, state, set, base }: {
   const pipelines = usePipelineStatus(projectId)
   const needsSurface = state.view === 'overview' || state.view === 'surface'
   const surface = useSurface(needsSurface ? projectId : null)
-  const proofKinds = useMemo(() => new Map<string, string>(), [])
+  // The proof list (with where each proof came from) names the proof source on rows and in the drawer.
+  const proofRead = useCves(projectId, 'all', '', 0)
+  const proofKinds = useMemo(() => new Map((proofRead.data?.evidence ?? []).map(e => [e.findingId, e.kind])), [proofRead.data])
 
   const boardForbidden = !boardAllowed || (board.error instanceof ApiError && board.error.status === 403)
   const boardState: 'ok' | 'loading' | 'forbidden' | 'error' = boardForbidden ? 'forbidden'
@@ -117,7 +122,8 @@ function ProjectInsights({ projectId, project, projects, state, set, base }: {
 
   // The open finding: a board row of this project (a lead or a stale row included).
   const openRow = state.finding ? (board.data?.findings ?? []).find(f => f.id === state.finding) ?? null : null
-  const proof: ProofInfo | null = null
+  const evidence = proofRead.data?.evidence?.find(e => e.findingId === state.finding)
+  const proof: ProofInfo | null = evidence ? { kind: evidence.kind, text: evidence.text, cves: evidence.cves } : null
 
   useEffect(() => {
     // A finding link that names no row of this board (gone, muted, another project) closes quietly.
@@ -161,9 +167,13 @@ function ProjectInsights({ projectId, project, projects, state, set, base }: {
                     boardTotal={board.data?.total ?? rows.length} leadsKnown={leadsKnown} state={state} set={set}
                     onOpen={openFinding} proofKinds={proofKinds} c={c} />
                 )}
-                {state.view === 'cves' && <PendingView what="CVEs & exploits" />}
-                {state.view === 'surface' && <PendingView what="Attack surface" />}
-                {state.view === 'chains' && <PendingView what="Agent chains" />}
+                {state.view === 'cves' && <CvesTab projectId={projectId} c={c} onOpenFinding={id => set({ finding: id })} />}
+                {state.view === 'surface' && (
+                  <SurfaceTab projectId={projectId} s={s} surface={surface.data} state={surface.isLoading ? 'loading' : surface.isError ? 'error' : 'ok'} c={c} />
+                )}
+                {state.view === 'chains' && (
+                  <ChainsTab projectId={projectId} raw={s.access.raw} c={c} onOpenFinding={id => set({ finding: id })} />
+                )}
               </div>
             </>
           )}

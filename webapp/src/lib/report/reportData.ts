@@ -21,8 +21,9 @@ import { secretTail } from '@/lib/secrets/secretTail'
 import type { IpHostnamePolicyFields } from '@/lib/scopeGroups'
 import { admittedByCurrentPolicy } from '@/lib/ipHostnamePreview'
 import {
-  certificateCountsCypher, chainListCypher, endpointCountsCypher, ipCountsCypher, readCertificateCounts,
-  readEndpointCounts, readIpCounts, readSubdomainCounts, subdomainCountsCypher, techCveRowsCypher,
+  certificateCountsCypher, chainListCypher, endpointCountsCypher, ipCountsCypher, observedTechnologiesCypher,
+  readCertificateCounts, readEndpointCounts, readIpCounts, readSubdomainCounts, securityHeadersCypher,
+  subdomainCountsCypher, techCveRowsCypher,
 } from '@/lib/insights/queries'
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -747,7 +748,7 @@ export async function gatherReportData(projectId: string): Promise<ReportData> {
     otxData,
   ] = await Promise.all([
     withSession(s => queryGraphOverview(s, projectId, project.userId, project)),
-    withSession(s => queryAttackSurface(s, projectId)),
+    withSession(s => queryAttackSurface(s, projectId, project.userId)),
     withSession(s => queryVulnerabilities(s, projectId)),
     withSession(s => queryCveIntelligence(s, projectId, project.userId)),
     withSession(s => queryAttackChains(s, projectId, project.userId)),
@@ -1226,7 +1227,7 @@ export async function queryGraphOverview(session: any, pid: string, uid: string,
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export async function queryAttackSurface(session: any, pid: string) {
+export async function queryAttackSurface(session: any, pid: string, uid: string) {
   const svcRes = await session.run(
     `MATCH (:IP {project_id: $pid})-[:HAS_PORT]->(p:Port)-[:RUNS_SERVICE]->(s:Service)
      RETURN s.name AS service, p.number AS port, count(DISTINCT p) AS count
@@ -1239,24 +1240,14 @@ export async function queryAttackSurface(session: any, pid: string) {
      ORDER BY count DESC LIMIT 25`,
     { pid }
   )
-  const techRes = await session.run(
-    `MATCH (:BaseURL {project_id: $pid})-[:USES_TECHNOLOGY]->(t:Technology)
-     OPTIONAL MATCH (t)-[:HAS_KNOWN_CVE]->(c:CVE)
-     RETURN t.name AS name, t.version AS version, count(DISTINCT c) AS cveCount
-     ORDER BY cveCount DESC, name ASC`,
-    { pid }
-  )
+  // Shared with Insights (lib/insights/queries.ts): every observer the schema names, not BaseURL alone.
+  const techRes = await session.run(observedTechnologiesCypher(), { pid, uid })
   const dnsRes = await session.run(
     `MATCH (:Subdomain {project_id: $pid})-[:HAS_DNS_RECORD]->(d:DNSRecord)
      RETURN d.type AS type, count(d) AS count ORDER BY count DESC`,
     { pid }
   )
-  const secHdrRes = await session.run(
-    `MATCH (:BaseURL {project_id: $pid})-[:HAS_HEADER]->(h:Header)
-     RETURN h.name AS name, COALESCE(h.is_security_header, false) AS isSecurity, count(h) AS count
-     ORDER BY count DESC`,
-    { pid }
-  )
+  const secHdrRes = await session.run(securityHeadersCypher(), { pid, uid })
   // An endpoint known only from an API specification is documented, not
   // observed: counted apart, so the observed surface is not overstated.
   const epCatRes = await session.run(

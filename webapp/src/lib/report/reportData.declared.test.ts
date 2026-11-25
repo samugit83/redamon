@@ -41,7 +41,7 @@ const PREDICATE = 'coalesce(e.openapi_declared_only, e.openapi_declared, false) 
 describe('queryAttackSurface — observed and declared endpoints', () => {
   test('endpoint categories count declared-only endpoints apart', async () => {
     const s = fakeSession()
-    const surface = await queryAttackSurface(s, 'p1')
+    const surface = await queryAttackSurface(s, 'p1', 'u1')
     const q = s.queries.find(c => c.includes('AS category'))!
     expect(q).toContain(PREDICATE)
     expect(q).toContain('count(CASE WHEN NOT declared THEN 1 END) AS count')
@@ -50,7 +50,7 @@ describe('queryAttackSurface — observed and declared endpoints', () => {
 
   test('parameters of declared-only endpoints are neither observed nor injectable', async () => {
     const s = fakeSession()
-    const surface = await queryAttackSurface(s, 'p1')
+    const surface = await queryAttackSurface(s, 'p1', 'u1')
     const q = s.queries.find(c => c.includes('AS position'))!
     expect(q).toContain(PREDICATE)
     expect(q).toContain('count(CASE WHEN NOT declared AND p.is_injectable = true THEN 1 END) AS injectable')

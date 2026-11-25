@@ -236,6 +236,30 @@ export function chainListCypher(): string {
             count(step) AS steps, sum(sf) AS findings, sum(sfl) AS failures`
 }
 
+// ── Shared with the report: technologies and headers ─────────────────────────
+
+/**
+ * The technologies observed on the project, through every writer the schema
+ * names: wappalyzer attributes them per Endpoint (the common case), httpx per
+ * BaseURL, nmap per Service or Port, GVM per Port or IP. Reading BaseURL alone
+ * missed most of them. One row per Technology node, with its known CVEs.
+ */
+export function observedTechnologiesCypher(): string {
+  return `MATCH (h:Endpoint|BaseURL|Service|Port|IP)-[:USES_TECHNOLOGY|HAS_TECHNOLOGY]->(t:Technology) WHERE ${tenant('h')}
+     WITH DISTINCT t
+     OPTIONAL MATCH (t)-[:HAS_KNOWN_CVE]->(c:CVE)
+     RETURN t.name AS name, t.version AS version, count(DISTINCT c) AS cveCount
+     ORDER BY cveCount DESC, name ASC`
+}
+
+/** Response headers, per Endpoint (the common case) and per BaseURL, each Header node once. */
+export function securityHeadersCypher(): string {
+  return `MATCH (x:Endpoint|BaseURL)-[:HAS_HEADER]->(h:Header) WHERE ${tenant('x')}
+     WITH DISTINCT h
+     RETURN h.name AS name, COALESCE(h.is_security_header, false) AS isSecurity, count(h) AS count
+     ORDER BY count DESC`
+}
+
 // ── Insights only: the summary ───────────────────────────────────────────────
 
 /** The chains the report lists: an AttackChain with a title (reportData queryAttackChains filters untitled rows). */
