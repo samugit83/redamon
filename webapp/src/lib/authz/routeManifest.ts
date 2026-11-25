@@ -235,6 +235,7 @@ export const ROUTE_MANIFEST: readonly RouteManifestEntry[] = [
   { path: '/api/health', guard: 'public', methods: ['GET'], permission: null },
   { path: '/api/insights/chains', guard: 'project', methods: ['GET'], permission: 'graph:read' },
   { path: '/api/insights/cves', guard: 'project', methods: ['GET'], permission: 'graph:read' },
+  { path: '/api/insights/findings', guard: 'project', methods: ['GET'], permission: 'graph:read' },
   { path: '/api/insights/summary', guard: 'project', methods: ['GET'], permission: 'graph:read' },
   { path: '/api/insights/surface', guard: 'project', methods: ['GET'], permission: 'graph:read' },
   { path: '/api/internal/agent/authorize-decision', guard: 'internal', methods: ['POST'], permission: null },

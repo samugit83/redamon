@@ -21,7 +21,7 @@ import { currentDns } from '@/lib/graph/forwardDns'
 import { ipVersionIs } from '@/lib/ipVersion'
 import { MUTEABLE_FINDING_LABELS } from '@/lib/mcp/findingLabels'
 import { dispositionCypher } from '@/lib/triage/disposition'
-import { decidedByCypher, personDecidedCypher, sectionCypher } from '@/lib/triage/boardCypher'
+import { BOARD_PARENT_RELS, boardHostCypher, decidedByCypher, personDecidedCypher, sectionCypher } from '@/lib/triage/boardCypher'
 import { publicClientKeyCypher } from '@/lib/secrets/publicClientKeys'
 import { COVERAGE_MODULES, COVERAGE_STATUSES } from '@/lib/coverageStamps'
 import { PROOF_DEFAULT_CONFIDENCE, PROOF_MIN_CONFIDENCE, PROOF_TYPES } from './vocab'
@@ -442,6 +442,96 @@ export function proofEvidenceCypher(): string {
               + coalesce(n.cve_ids, []) + coalesce(n.cves, []) AS cves
      ORDER BY coalesce(n.triage_priority_score, 0) DESC, findingId
      LIMIT $evidenceCap`
+}
+
+// ── Insights only: the Findings tab's charts ─────────────────────────────────
+
+/**
+ * The counted set by section, ranked tier, disposition, label, source, who
+ * set the final values, and the review verdict of a scored row: the tier ×
+ * disposition, finding types, sources and "who set the final rank" charts.
+ */
+export function findingsFacetsCypher(): string {
+  return `MATCH (n:${FINDING_LABEL_EXPR}) WHERE ${counted('n')}
+     WITH n, ${sectionCypher('n')} AS section, ${decidedByCypher('n')} AS decidedBy,
+          ${personDecidedCypher('n')} AS person, coalesce(n.triage_run_id, '') AS run,
+          ${dispositionCypher('n')} AS disposition
+     RETURN section, CASE WHEN section = 0 THEN coalesce(n.triage_tier, '') END AS tier, disposition,
+            [l IN labels(n) WHERE l <> 'Muted'][0] AS label, coalesce(n.source, '') AS source,
+            CASE WHEN run <> '' OR person THEN decidedBy END AS decided,
+            CASE WHEN run <> '' AND coalesce(n.triage_ai_verdict, '') IN ['real', 'doubtful', 'unclear', 'false_positive']
+                 THEN n.triage_ai_verdict END AS verdict,
+            count(*) AS c`
+}
+
+/** The board row's host: the model's host, else the finding's parent asset (triage_mixin _board_row). */
+function withBoardHost(): string {
+  return `OPTIONAL MATCH (parent)-[:${BOARD_PARENT_RELS}]-(n)
+     WITH n, disposition, head(collect(parent)) AS parent
+     WITH n, disposition, ${boardHostCypher('n', 'parent')} AS host`
+}
+
+/** The ranked findings with the highest final scores, with their final factors (top $scatterCap). */
+export function scatterCypher(): string {
+  return `MATCH (n:${FINDING_LABEL_EXPR}) WHERE ${counted('n')} AND ${sectionCypher('n')} = 0
+     WITH n, '' AS disposition
+     ORDER BY coalesce(n.triage_priority_score, 0) DESC, coalesce(n.id, n.finding_id)
+     LIMIT $scatterCap
+     ${withBoardHost()}
+     RETURN coalesce(n.id, n.finding_id) AS id, [l IN labels(n) WHERE l <> 'Muted'][0] AS label,
+            last(split(elementId(n), ':')) AS nodeId, n.triage_factors AS factors, coalesce(n.triage_tier, '') AS tier,
+            coalesce(n.name, n.title, n.detector_name, n.secret_type, n.type, '') AS name, host,
+            coalesce(n.triage_priority_score, 0) AS score`
+}
+
+/** Ranked final scores in 5-point bins (a tier band is 25 points, so no bin straddles two tiers). */
+export function histogramCypher(): string {
+  return `MATCH (n:${FINDING_LABEL_EXPR}) WHERE ${counted('n')} AND ${sectionCypher('n')} = 0
+     WITH toFloat(coalesce(n.triage_priority_score, 0)) AS score
+     RETURN CASE WHEN score >= 95 THEN 19 WHEN score < 0 THEN 0 ELSE toInteger(floor(score / 5)) END AS bin, count(*) AS c`
+}
+
+/** Leaked secrets' validation, per label (the two value sets differ: vocab.secretBucket reads them). */
+export function secretValidationCypher(): string {
+  return `MATCH (n:Secret|MultiscannerFinding) WHERE ${counted('n')}
+     RETURN [l IN labels(n) WHERE l IN ['Secret', 'MultiscannerFinding']][0] AS label,
+            toLower(trim(coalesce(n.validation_status, ''))) AS status,
+            n.validated_at IS NOT NULL AS checkedAt,
+            CASE WHEN toLower(coalesce(n.validation_status, '')) = 'invalid'
+                 THEN toLower(toString(coalesce(n.validation_info, ''))) END AS info,
+            count(*) AS c`
+}
+
+/**
+ * Fix groups: scored, counted rows not excluded and not in the likely-false-
+ * positive section, by triage_group_key (a run writes it) and disposition, with
+ * the group's fix text (a builtin review writes it) and its best finding.
+ */
+export function fixGroupsCypher(): string {
+  return `MATCH (n:${FINDING_LABEL_EXPR}) WHERE ${counted('n')}
+       AND coalesce(n.triage_run_id, '') <> '' AND coalesce(n.triage_group_key, n.triage_cluster_id, '') <> ''
+       AND NOT (coalesce(n.triage_state, 'open') = 'false_positive' OR coalesce(n.triage_status, '') = 'likely_noise')
+     WITH n, ${dispositionCypher('n')} AS disposition
+     WHERE disposition <> 'excluded'
+     ${withBoardHost()}
+     WITH coalesce(n.triage_group_key, n.triage_cluster_id) AS key, disposition, n, host
+     ORDER BY coalesce(n.triage_priority_score, 0) DESC, coalesce(n.id, n.finding_id)
+     WITH key, disposition, collect(n) AS rows, collect(DISTINCT host) AS hosts
+     RETURN key, disposition, size(rows) AS c,
+            [r IN rows WHERE coalesce(r.triage_fix_lever, '') <> '' | r.triage_fix_lever][0] AS fix,
+            coalesce(rows[0].id, rows[0].finding_id) AS bestId,
+            [l IN labels(rows[0]) WHERE l <> 'Muted'][0] AS bestLabel,
+            coalesce(rows[0].triage_priority_score, 0) AS bestScore, hosts
+     LIMIT $groupCap`
+}
+
+/** Open work per host: counted findings that are not excluded, by the board row's own host. */
+export function openHostsCypher(): string {
+  return `MATCH (n:${FINDING_LABEL_EXPR}) WHERE ${counted('n')}
+     WITH n, ${dispositionCypher('n')} AS disposition
+     WHERE disposition <> 'excluded'
+     ${withBoardHost()}
+     RETURN host, disposition, count(*) AS c`
 }
 
 /** The size of the proof-evidence set, uncapped (the Overview's "proof recorded on the target"). */
