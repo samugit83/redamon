@@ -83,6 +83,9 @@ export interface TriageFinding {
   name: string
   severity: string
   source: string
+  /** An unconfirmed agent lead (graphMute.agentCandidateConfirmedOrNA fails): the board lists it,
+   *  the report and Insights do not count it. Absent from an agent older than the field. */
+  agent_lead?: boolean | null
   [key: string]: unknown
 }
 

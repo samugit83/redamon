@@ -52,7 +52,7 @@ const session = {
 
 describe('the report data', () => {
   test('both IP queries read the tag', async () => {
-    const overview = await queryGraphOverview(session, 'p1')
+    const overview = await queryGraphOverview(session, 'p1', 'u1')
     expect(queries.find(q => q.includes('collect(DISTINCT s.name) AS hostnames'))).toContain('ip.ownership AS ownership')
     expect(queries.find(q => q.includes('RETURN s.name AS subdomain'))).toContain('ownership: ip.ownership')
     expect(overview.ipMappings.map(m => m.ownership)).toEqual(['shared_edge', 'dedicated', null])
@@ -62,7 +62,7 @@ describe('the report data', () => {
 
 describe('the rendered report', () => {
   async function html(ipMode: boolean) {
-    const overview = await queryGraphOverview(session, 'p1')
+    const overview = await queryGraphOverview(session, 'p1', 'u1')
     const data = {
       project: { ipMode, targetIps: ipMode ? ['198.51.100.0/24'] : [], targetDomain: 'example.com',
                  stealthMode: false },

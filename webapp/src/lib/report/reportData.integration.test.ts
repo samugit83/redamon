@@ -72,7 +72,7 @@ describe('the suppressed-findings line', () => {
       },
     )
 
-    const overview = await queryGraphOverview(session, PID)
+    const overview = await queryGraphOverview(session, PID, UID)
 
     expect({
       people: overview.suppressedByPeople,
@@ -112,7 +112,7 @@ describe('the suppressed-findings line', () => {
       { uid: UID, pid: PID_MULTI },
     )
 
-    const overview = await queryGraphOverview(session, PID_MULTI)
+    const overview = await queryGraphOverview(session, PID_MULTI, UID)
 
     expect({
       people: overview.suppressedByPeople,
@@ -171,7 +171,7 @@ describe('the board verdict in the report counts', () => {
     const secrets = await querySecrets(session, PID_JUDGED)
     expect(secrets.total).toBe(1)
 
-    const overview = await queryGraphOverview(session, PID_JUDGED)
+    const overview = await queryGraphOverview(session, PID_JUDGED, UID)
     expect(overview.judged).toEqual({ personFalsePositive: 2, resolved: 1, aiFlagged: 1 })
     expect(overview.suppressedByPeople).toBe(1)
   })

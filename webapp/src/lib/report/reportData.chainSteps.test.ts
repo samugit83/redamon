@@ -20,10 +20,11 @@ describe('queryAttackChains in the report', () => {
       calls.push([cypher, params])
       return { records: [] }
     }) }
-    await queryAttackChains(session, 'p1')
+    await queryAttackChains(session, 'p1', 'u1')
     const [chains, params] = calls.find(([c]) => c.includes('MATCH (ac:AttackChain'))!
     expect(chains).toContain('OPTIONAL MATCH (step:ChainStep {chain_id: ac.chain_id, user_id: ac.user_id, project_id: $pid})')
     expect(chains).not.toMatch(/ChainStep \{chain_id: ac\.chain_id\}/)
-    expect(params).toEqual({ pid: 'p1' })
+    // The chain is keyed on the project and its owner (lib/insights/queries.ts chainListCypher).
+    expect(params).toEqual({ pid: 'p1', uid: 'u1' })
   })
 })

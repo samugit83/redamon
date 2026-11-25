@@ -196,8 +196,9 @@ export async function GET(request: NextRequest) {
     }))
 
     // Findings the board set aside, for the "not counted above" lines.
-    const judged = await queryJudgedFindings(session, projectId)
-    const disposition = await queryDispositionSummary(session, projectId)
+    const owner = auth.access!.project.userId
+    const judged = await queryJudgedFindings(session, projectId, owner)
+    const disposition = await queryDispositionSummary(session, projectId, owner)
 
     return NextResponse.json({
       disposition,

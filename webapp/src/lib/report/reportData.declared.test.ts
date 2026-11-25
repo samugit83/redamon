@@ -61,7 +61,7 @@ describe('queryAttackSurface — observed and declared endpoints', () => {
 describe('queryGraphOverview — endpoint coverage', () => {
   test('the Endpoints card, the posture score and attackSurfaceSize read observed counts', async () => {
     const s = fakeSession()
-    const overview = await queryGraphOverview(s, 'p1')
+    const overview = await queryGraphOverview(s, 'p1', 'u1')
     const q = s.queries.find(c => c.includes('AS baseUrls'))!
     expect(q).toContain(PREDICATE)
     expect(q).toContain('count(DISTINCT CASE WHEN NOT declared THEN e END) AS endpoints')

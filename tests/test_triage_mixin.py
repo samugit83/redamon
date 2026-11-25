@@ -1595,5 +1595,47 @@ class TestTheMcpMuteContract(unittest.TestCase):
         self._assert_returned_by_cypher(client.queries[-1], rows[0])
 
 
+class TestTheBoardRowNamesAgentLeads(unittest.TestCase):
+    """`agent_lead` is the webapp's agentCandidateConfirmedOrNA, negated, on the row.
+
+    Insights and the report leave unconfirmed agent leads out of every count;
+    the board lists them. The flag lets a reader of the board's rows reconcile
+    the two, so it must be the same three conditions, never a second rule.
+    The live half (tests/test_board_agent_lead_live.py) runs both in Neo4j.
+    """
+
+    _TS = os.path.join(_REPO, "webapp", "src", "lib", "graphMute.ts")
+
+    def _ts(self):
+        with open(self._TS, encoding="utf-8") as fh:
+            return fh.read()
+
+    def test_every_board_row_carries_it(self):
+        for query in (TriageMixin._board_row(), TriageMixin._board_row(", 1 AS x")):
+            self.assertIn("AS agent_lead", query)
+
+    def test_the_sources_are_the_webapp_s(self):
+        import re
+        from graph_db.mixins.recon.triage_mixin import AGENT_CANDIDATE_SOURCES
+        m = re.search(r"AGENT_CANDIDATE_SOURCES\s*=\s*\[([^\]]*)\]", self._ts())
+        self.assertIsNotNone(m)
+        self.assertEqual(tuple(re.findall(r"'([a-z_]+)'", m.group(1))), AGENT_CANDIDATE_SOURCES)
+
+    def test_it_is_the_same_three_conditions(self):
+        import re
+        from graph_db.mixins.recon.triage_mixin import _AGENT_LEAD
+        body = re.search(r"export function agentCandidateConfirmedOrNA[\s\S]*?\n}", self._ts()).group(0)
+        for condition in ("coalesce(${variable}.needs_agent_confirmation, false) = true",
+                          "NOT EXISTS { (:ChainFinding)-[:CONFIRMS]->(${variable}) }",
+                          "${variable}.source IN [${sources}]"):
+            self.assertIn(condition, body)
+            self.assertIn(condition.replace("${variable}", "n").split("[${sources}]")[0], _AGENT_LEAD)
+        # A row the WHERE drops (the conditions null) is a lead, never a counted finding.
+        self.assertTrue(_AGENT_LEAD.startswith("coalesce(") and _AGENT_LEAD.endswith(", true)"))
+
+    def test_it_is_computed_never_stored(self):
+        self.assertNotIn("agent_lead", TRIAGE_PROPS)
+
+
 if __name__ == "__main__":
     unittest.main()

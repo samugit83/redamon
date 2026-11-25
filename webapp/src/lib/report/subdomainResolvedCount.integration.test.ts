@@ -71,7 +71,7 @@ afterAll(async () => {
 describe('unverified subdomains are not counted as resolved', () => {
   test('the report', async (ctx) => {
     if (!alive || !session) ctx.skip()
-    const overview = await queryGraphOverview(session, PID)
+    const overview = await queryGraphOverview(session, PID, UID)
     expect(overview.subdomainStats).toEqual({ total: 4, resolved: 1, uniqueIps: 1 })
   })
 

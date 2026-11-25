@@ -69,7 +69,7 @@ describe('querySecrets', () => {
 describe('queryCveIntelligence: GitHub-hunt secrets', () => {
   test('a public client key found in a repository is not an exposed secret', async () => {
     const s = fakeSession()
-    const intel = await queryCveIntelligence(s, 'p1')
+    const intel = await queryCveIntelligence(s, 'p1', 'u1')
     const q = s.queries.find(c => c.includes('AS sensitiveFiles'))!
     expect(q).toContain(`count(DISTINCT CASE WHEN NOT ${publicClientKeyCypher('sec')} THEN sec END) AS secrets`)
     expect(q).toContain(`count(DISTINCT CASE WHEN ${publicClientKeyCypher('sec')} THEN sec END) AS publicClientKeys`)

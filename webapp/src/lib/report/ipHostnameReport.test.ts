@@ -60,7 +60,7 @@ const policy = (over: Partial<HostnamePolicyRow> = {}): HostnamePolicyRow => ({
 
 describe('the data: which names are an IP\'s hostnames', () => {
   test('the IP query reads selection-scanned Subdomains and SEEN_ON names, keyed on the project', async () => {
-    await queryGraphOverview(session, 'p1', policy())
+    await queryGraphOverview(session, 'p1', 'u1', policy())
     const q = queries.find(c => c.includes('collect(DISTINCT s.name) AS hostnames'))!
     expect(q).toContain("(s:Subdomain {project_id: $pid, source: 'ip_hostname_selection'})")
     expect(q).toContain("s.ip_hostname_reason = 'scanned'")
@@ -79,12 +79,12 @@ describe('the data: which names are an IP\'s hostnames', () => {
     ['record_filter', { ipHostnameInclude: ['*.example.com'] }, [['app.example.com'], ['app.example.com']]],
     ['scan_all', { ipHostnameScanAllConfirmed: true }, [['app.example.com', 'shop.example.de'], ['app.example.com']]],
   ] as const)('%s: only the names its current policy admits, never a placeholder', async (mode, over, expected) => {
-    const overview = await queryGraphOverview(session, 'p1', policy({ ipHostnameMode: mode, ...over }))
+    const overview = await queryGraphOverview(session, 'p1', 'u1', policy({ ipHostnameMode: mode, ...over }))
     expect(overview.ipMappings.map(m => m.hostnames)).toEqual(expected)
   })
 
   test('a scanned name the policy no longer admits is dropped (narrowed after the run)', async () => {
-    const overview = await queryGraphOverview(session, 'p1', policy({
+    const overview = await queryGraphOverview(session, 'p1', 'u1', policy({
       ipHostnameMode: 'record_filter', ipHostnameInclude: ['*.example.com', '*.example.de'],
       ipHostnameExclude: ['shop.example.de'],
     }))
@@ -92,21 +92,21 @@ describe('the data: which names are an IP\'s hostnames', () => {
   })
 
   test('without a readable policy no name counts as scanned (fail closed)', async () => {
-    expect((await queryGraphOverview(session, 'p1')).ipMappings[0].hostnames).toEqual([])
+    expect((await queryGraphOverview(session, 'p1', 'u1')).ipMappings[0].hostnames).toEqual([])
     const unreadable = policy({ ipHostnameMode: 'record_filter', ipHostnameInclude: ['*.example.com', '*.com'] })
-    expect((await queryGraphOverview(session, 'p1', unreadable)).ipMappings[0].hostnames).toEqual([])
+    expect((await queryGraphOverview(session, 'p1', 'u1', unreadable)).ipMappings[0].hostnames).toEqual([])
     const notIp = policy({ ipMode: false, ipHostnameMode: 'scan_all' })
-    expect((await queryGraphOverview(session, 'p1', notIp)).ipMappings[0].hostnames).toEqual([])
+    expect((await queryGraphOverview(session, 'p1', 'u1', notIp)).ipMappings[0].hostnames).toEqual([])
   })
 
   test('the recorded names: a count and the first five, per IP', async () => {
-    const overview = await queryGraphOverview(session, 'p1', policy({ ipHostnameMode: 'record_only' }))
+    const overview = await queryGraphOverview(session, 'p1', 'u1', policy({ ipHostnameMode: 'record_only' }))
     expect(overview.ipMappings.map(m => [m.recordedCount, m.recordedSample])).toEqual([[7, RECORDED], [0, []]])
   })
 
   test('the totals are distinct across IPs', async () => {
     recordedTotal = 9
-    const overview = await queryGraphOverview(session, 'p1', policy({ ipHostnameMode: 'scan_all' }))
+    const overview = await queryGraphOverview(session, 'p1', 'u1', policy({ ipHostnameMode: 'scan_all' }))
     // app.example.com is on both IPs: one scanned name.
     expect(overview.ipHostnames).toEqual({ recorded: 9, scanned: 2 })
   })
@@ -114,7 +114,7 @@ describe('the data: which names are an IP\'s hostnames', () => {
   test('a row from an older graph without the recorded columns reads as none recorded', async () => {
     ipRows = [rec({ ip: '203.0.113.12', version: 'ipv4', isCdn: false, cdnName: null, asn: null,
                     ownership: null, hostnames: [], openPorts: int(0) })]
-    const overview = await queryGraphOverview(session, 'p1', policy())
+    const overview = await queryGraphOverview(session, 'p1', 'u1', policy())
     expect(overview.ipMappings[0]).toMatchObject({ recordedCount: 0, recordedSample: [], hostnames: [] })
   })
 
@@ -131,7 +131,7 @@ describe('the data: which names are an IP\'s hostnames', () => {
 
 describe('the rendered IP Target Map', () => {
   async function page(row: HostnamePolicyRow, ipMode = true) {
-    const overview = await queryGraphOverview(session, 'p1', row)
+    const overview = await queryGraphOverview(session, 'p1', 'u1', row)
     const data = {
       project: { ...row, ipMode, targetIps: ipMode ? ['203.0.113.10', '203.0.113.11'] : [],
                  targetDomain: 'example.com', stealthMode: false },

@@ -257,7 +257,7 @@ describe('queryDispositionSummary: the report and Insights headline', () => {
       row('info', null, 7),
       row('excluded', null, 3),
     ])
-    expect(await queryDispositionSummary(s, 'p1')).toEqual({
+    expect(await queryDispositionSummary(s, 'p1', 'u1')).toEqual({
       reportable: 2, candidate: 15, info: 7, excluded: 3,
       blockers: [
         { blocker: 'credible, with impact worth planning for', count: 9 },
@@ -269,23 +269,25 @@ describe('queryDispositionSummary: the report and Insights headline', () => {
 
   test('equal blocker counts are ordered by name, so two renders agree', async () => {
     const s = sessionReturning([row('candidate', 'b rule', 2), row('candidate', 'a rule', 2)])
-    expect((await queryDispositionSummary(s, 'p1'))!.blockers.map((b) => b.blocker)).toEqual(['a rule', 'b rule'])
+    expect((await queryDispositionSummary(s, 'p1', 'u1'))!.blockers.map((b) => b.blocker)).toEqual(['a rule', 'b rule'])
   })
 
   test('the query covers every finding label, unmuted, without unconfirmed serialized candidates', async () => {
     const s = sessionReturning([])
-    await queryDispositionSummary(s, 'p1')
+    await queryDispositionSummary(s, 'p1', 'u1')
     const [query, params] = s.run.mock.calls[0]
     for (const label of MUTEABLE_FINDING_LABELS) expect(query).toContain(label)
     expect(query).toContain(notMuted('n'))
     expect(query).toContain(agentCandidateConfirmedOrNA('n'))
     expect(query).toContain(dispositionCypher('n'))
     expect(query).toContain(blockerCypher('n'))
-    expect(params).toEqual({ pid: 'p1' })
+    // Both tenant keys: the project and its owner.
+    expect(query).toContain('n.user_id = $uid AND n.project_id = $pid')
+    expect(params).toEqual({ pid: 'p1', uid: 'u1' })
   })
 
   test('an empty project is an honest zero', async () => {
-    expect(await queryDispositionSummary(sessionReturning([]), 'p1')).toEqual({
+    expect(await queryDispositionSummary(sessionReturning([]), 'p1', 'u1')).toEqual({
       reportable: 0, candidate: 0, info: 0, excluded: 0, blockers: [],
     })
   })
@@ -293,14 +295,14 @@ describe('queryDispositionSummary: the report and Insights headline', () => {
   test('a failed read is null, never zeros: a reader must not print "0 reportable"', async () => {
     const s = { run: vi.fn().mockRejectedValue(new Error('neo4j down')) }
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    expect(await queryDispositionSummary(s, 'p1')).toBeNull()
+    expect(await queryDispositionSummary(s, 'p1', 'u1')).toBeNull()
     expect(warn).toHaveBeenCalled()
     warn.mockRestore()
   })
 
   test('an unknown disposition from a drifted query is not counted anywhere', async () => {
     const s = sessionReturning([row('weird', null, 4), row('reportable', null, 1)])
-    const got = (await queryDispositionSummary(s, 'p1'))!
+    const got = (await queryDispositionSummary(s, 'p1', 'u1'))!
     expect(got.reportable + got.candidate + got.info + got.excluded).toBe(1)
   })
 })

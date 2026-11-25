@@ -50,7 +50,7 @@ beforeEach(() => { queries.length = 0 })
 
 describe('subdomains counted as resolved', () => {
   test('the report counts a RESOLVES_TO edge, not the status', async () => {
-    const overview = await queryGraphOverview({ run: async (c: string) => respond(c) }, 'p1')
+    const overview = await queryGraphOverview({ run: async (c: string) => respond(c) }, 'p1', 'u1')
     expectCountedByEdge(subQuery())
     expect(overview.subdomainStats).toEqual({ total: 4, resolved: 1, uniqueIps: 1 })
   })

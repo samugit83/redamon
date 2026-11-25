@@ -89,6 +89,41 @@
   /* Accent adjustments for better contrast on light */
   --accent-primary-subtle: var(--color-blue-100);
 
+  /* Badges: an opaque pastel under a dark ink (semantic.css says why). */
+  --badge-danger-bg: #fee2e2;
+  --badge-danger-bd: #f0a5a5;
+  --badge-danger-fg: #991b1b;
+  --badge-warn-bg: #ffedd5;
+  --badge-warn-bd: #f2b87f;
+  --badge-warn-fg: #9a3412;
+  --badge-amber-bg: #fef3c7;
+  --badge-amber-bd: #e2be55;
+  --badge-amber-fg: #854d0e;
+  --badge-info-bg: #dbeafe;
+  --badge-info-bd: #93c5fd;
+  --badge-info-fg: #1e40af;
+  --badge-ok-bg: #dcfce7;
+  --badge-ok-bd: #86efac;
+  --badge-ok-fg: #166534;
+  --badge-neutral-bg: var(--color-gray-100);
+  --badge-neutral-bd: var(--color-gray-300);
+  --badge-neutral-fg: var(--color-gray-700);
+  --badge-muted-fg: var(--color-gray-600);
+
+  /* Charts, validated against the light card surface (gray-50). The urgent tier
+     is the darkest here; the Track end still clears 2:1 on the surface. */
+  --chart-tier-1: var(--color-red-900);
+  --chart-tier-2: var(--color-red-700);
+  --chart-tier-3: var(--color-red-500);
+  --chart-tier-4: var(--color-red-400);
+  --chart-cov-noinput: var(--color-blue-700);
+  --chart-cov-notscanned: var(--color-violet-600);
+  --chart-cov-failed: var(--color-red-700);
+  --chart-sec-rejected: var(--color-blue-700);
+  --chart-ev-general: var(--color-blue-400);
+  --chart-ev-scanner: var(--color-blue-600);
+  --chart-ev-proven: var(--color-blue-900);
+
   color-scheme: light;
 }
 

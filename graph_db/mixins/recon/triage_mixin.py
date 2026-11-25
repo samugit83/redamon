@@ -342,6 +342,22 @@ _LIVE_PROOF = f"""(n:ExploitGvm
                         AND cf.finding_type IN {_PROOF_TYPES}
                         AND {_PROOF_CONFIDENCE} }})"""
 
+#: The recon sources that write leads for the agent to confirm. A copy of
+#: AGENT_CANDIDATE_SOURCES in webapp/src/lib/graphMute.ts; a test pins the two equal.
+AGENT_CANDIDATE_SOURCES = ("serialized_scan", "route_exposure")
+
+#: A lead the agent has not confirmed: exactly the three conditions the webapp's
+#: agentCandidateConfirmedOrNA negates to keep it out of every deliverable count.
+#: The board lists it; Insights and the report count it apart. A computed field,
+#: never stored, so it is no triage layer. A missing `source` makes the three
+#: conditions null, which that WHERE drops too, so null reads as a lead here.
+_AGENT_LEAD = (
+    "coalesce(n.source IN ["
+    + ", ".join(f"'{s}'" for s in AGENT_CANDIDATE_SOURCES)
+    + "] AND coalesce(n.needs_agent_confirmation, false) = true "
+    "AND NOT EXISTS { (:ChainFinding)-[:CONFIRMS]->(n) }, true)"
+)
+
 #: Which layer set the final values. A node no v3.2 publish has touched has no
 #: `triage_decided_by`, so it is derived the way a tolerant reader must.
 _DECIDED_BY = (f"coalesce(n.triage_decided_by, CASE WHEN {_PERSON_DECIDED} THEN 'person' "
@@ -1123,6 +1139,7 @@ class TriageMixin:
                review_state                        AS review_state,
                coalesce(n.triage_fix_lever, '')    AS triage_fix_lever,
                n.triage_proof                      AS triage_proof,
+               {_AGENT_LEAD}                       AS agent_lead,
                toString(n.triaged_at)              AS triaged_at,
                toString(n.updated_at)              AS updated_at,
                toString(n.stale_since)             AS stale_since{extra}

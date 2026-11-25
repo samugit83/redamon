@@ -57,6 +57,7 @@ import { ActiveVersionOnlyNotice } from './components/VersionSwitch'
 import { VersionManager } from './components/VersionManager'
 import { ReconDeltaTable } from './components/ReconDelta'
 import { TriageTable } from './components/Triage/TriageTable'
+import { findLinkedNode, parseBoardDeepLink, parseNodeDeepLink, type BoardDeepLink, type NodeDeepLink } from './deepLinks'
 import { MutedNodesTable } from './components/MutedNodes/MutedNodesTable'
 import type { MutedNodesFocus } from './components/MutedNodes/mutedNodes'
 import { MuteNodeProvider } from './components/MuteNode'
@@ -656,6 +657,9 @@ export default function GraphPage() {
   // Sheet to pre-select inside a multi-sheet table when deep-linked (?sheet=...).
   // Cleared on any manual table switch so it never overrides a later manual open.
   const [deepLinkSheet, setDeepLinkSheet] = useState<string | null>(null)
+  // Priority Board filters and an exact node from another page's link (Insights; deepLinks.ts).
+  const [boardDeepLink, setBoardDeepLink] = useState<BoardDeepLink | null>(null)
+  const [nodeDeepLink, setNodeDeepLink] = useState<NodeDeepLink | null>(null)
   // Mute Rules opens at a kind (and rule) when a Muted Nodes row links to it.
   const [nodeFilterFocus, setNodeFilterFocus] = useState<{ kind: string; ruleId?: string } | null>(null)
   const openNodeFilterRule = useCallback((kind: string, ruleId: string) => {
@@ -1299,6 +1303,14 @@ export default function GraphPage() {
       setActiveView('table')
       setTableViewMode(tableParam)
       setDeepLinkSheet(searchParams.get('sheet'))   // optional sub-sheet to open
+      setBoardDeepLink(tableParam === 'triage' ? parseBoardDeepLink(searchParams) : null)
+      router.replace(`/graph?project=${projectId}`)
+    }
+    // An exact node (?node=<display id>, falling back to ?find=<stored id>): the Node Inspector opens on it.
+    const nodeLink = parseNodeDeepLink(searchParams)
+    if (nodeLink && projectId && !tableParam) {
+      setActiveView('graph')
+      setNodeDeepLink(nodeLink)
       router.replace(`/graph?project=${projectId}`)
     }
     // "Start to Scan" in a project-settings section header: the settings page
@@ -1315,6 +1327,22 @@ export default function GraphPage() {
       router.replace(`/graph?project=${projectId}`)
     }
   }, [searchParams, projectId, router])
+
+  // The node link opens once the graph it names has loaded. The display id changes when an import or
+  // a version activation recreates the node, so a miss falls back to the finding's stored id.
+  useEffect(() => {
+    if (!nodeDeepLink) return
+    if (graphRenderOff) {
+      toast.info('The Graph Map is not rendering this project, so the linked node could not be opened.')
+      setNodeDeepLink(null)
+      return
+    }
+    if (!data || isLoading) return
+    const node = findLinkedNode(data.nodes, nodeDeepLink)
+    if (node) handleNodeClick(node)
+    else toast.info('The linked node is no longer in this graph: it may have been muted, removed or recreated.')
+    setNodeDeepLink(null)
+  }, [nodeDeepLink, data, isLoading, graphRenderOff, handleNodeClick, toast])
 
   const handleConfirmRecon = useCallback(async (mode: ScanMode = 'new') => {
     clearLogs()
@@ -2011,6 +2039,8 @@ export default function GraphPage() {
               <TriageTable
                 projectId={projectId}
                 onViewMuted={() => { setDeepLinkSheet(null); setTableViewMode('muted') }}
+                deepLink={boardDeepLink}
+                onDeepLinkApplied={() => setBoardDeepLink(null)}
               />
             ) : tableViewMode === 'muted' ? (
               // Mute state is live, like triage, so this also sits below the guard.

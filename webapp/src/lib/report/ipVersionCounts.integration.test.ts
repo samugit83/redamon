@@ -71,7 +71,7 @@ afterAll(async () => {
 describe('IPv4 / IPv6 counts over both spellings', () => {
   test('the report', async (ctx) => {
     if (!alive || !session) ctx.skip()
-    const overview = await queryGraphOverview(session, PID)
+    const overview = await queryGraphOverview(session, PID, UID)
     expect(overview.infrastructureStats).toMatchObject({ totalIps: 5, ipv4: 3, ipv6: 2 })
   })
 

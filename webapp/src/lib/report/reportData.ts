@@ -12,7 +12,6 @@ import { type DispositionSummary, inSeverityBreakdown, queryDispositionSummary }
 import { DECLARED_ONLY } from '@/lib/declaredOnly'
 import { publicClientKeyCypher } from '@/lib/secrets/publicClientKeys'
 import { githubSecretCounts, githubSecretCountsCypher } from '@/lib/secrets/githubSecretCounts'
-import { ipVersionIs } from '@/lib/ipVersion'
 import { type CoverageGap, currentScanRoots, gapInScope } from '@/lib/scanCoverage'
 import type { Project, Remediation } from '@prisma/client'
 import { corroborateAttackFindings } from './aiAttackFindings'
@@ -21,6 +20,10 @@ import { currentDns } from '@/lib/graph/forwardDns'
 import { secretTail } from '@/lib/secrets/secretTail'
 import type { IpHostnamePolicyFields } from '@/lib/scopeGroups'
 import { admittedByCurrentPolicy } from '@/lib/ipHostnamePreview'
+import {
+  certificateCountsCypher, chainListCypher, endpointCountsCypher, ipCountsCypher, readCertificateCounts,
+  readEndpointCounts, readIpCounts, readSubdomainCounts, subdomainCountsCypher, techCveRowsCypher,
+} from '@/lib/insights/queries'
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -743,11 +746,11 @@ export async function gatherReportData(projectId: string): Promise<ReportData> {
     aiSurfaceData,
     otxData,
   ] = await Promise.all([
-    withSession(s => queryGraphOverview(s, projectId, project)),
+    withSession(s => queryGraphOverview(s, projectId, project.userId, project)),
     withSession(s => queryAttackSurface(s, projectId)),
     withSession(s => queryVulnerabilities(s, projectId)),
-    withSession(s => queryCveIntelligence(s, projectId)),
-    withSession(s => queryAttackChains(s, projectId)),
+    withSession(s => queryCveIntelligence(s, projectId, project.userId)),
+    withSession(s => queryAttackChains(s, projectId, project.userId)),
     withSession(s => queryTrufflehog(s, projectId)),
     withSession(s => querySecrets(s, projectId)),
     withSession(s => queryJsRecon(s, projectId)),
@@ -763,7 +766,7 @@ export async function gatherReportData(projectId: string): Promise<ReportData> {
   const triageRisks = await withSession(s => queryTriageRisks(s, projectId))
     .catch(() => [])
 
-  const disposition = await withSession(s => queryDispositionSummary(s, projectId))
+  const disposition = await withSession(s => queryDispositionSummary(s, projectId, project.userId))
     .catch(() => null)
 
   const coverageLimitations = await withSession(s => queryCoverageLimitations(s, projectId, currentScanRoots(project)))
@@ -1051,65 +1054,26 @@ export async function gatherReportData(projectId: string): Promise<ReportData> {
 
 // ── Neo4j Query Functions ───────────────────────────────────────────────────
 
-// Exported for reportData.integration.test.ts, which runs it on a real Neo4j.
+/**
+ * The report's overview. Its asset counts are the builders Insights counts
+ * with (lib/insights/queries.ts), keyed on the project and its owner `uid`.
+ * Exported for reportData.integration.test.ts, which runs it on a real Neo4j.
+ */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export async function queryGraphOverview(session: any, pid: string, hostnamePolicy?: HostnamePolicyRow | null) {
+export async function queryGraphOverview(session: any, pid: string, uid: string, hostnamePolicy?: HostnamePolicyRow | null) {
   const nodeRes = await session.run(
     `MATCH (n {project_id: $pid}) WHERE ${notMuted('n')}
      RETURN labels(n)[0] AS label, count(n) AS count ORDER BY count DESC`,
     { pid }
   )
-  const subRes = await session.run(
-    `MATCH (s:Subdomain {project_id: $pid})
-     OPTIONAL MATCH (s)-[dnsr:RESOLVES_TO]->(i:IP) WHERE ${currentDns('dnsr')}
-     RETURN count(DISTINCT s) AS total,
-            count(DISTINCT CASE WHEN i IS NOT NULL THEN s END) AS resolved,
-            count(DISTINCT i) AS uniqueIps`,
-    { pid }
-  )
+  const keys = { pid, uid }
+  const subRes = await session.run(subdomainCountsCypher(), keys)
   // Observed only: an endpoint known only from an API specification is counted
   // apart, so the Endpoints card, the posture score and attackSurfaceSize are
   // not inflated by declarations.
-  const epRes = await session.run(
-    `MATCH (b:BaseURL {project_id: $pid})
-     OPTIONAL MATCH (b)-[:HAS_ENDPOINT]->(e:Endpoint)
-     OPTIONAL MATCH (e)-[:HAS_PARAMETER]->(p:Parameter)
-     WITH b, e, p, ${DECLARED_ONLY('e')} AS declared
-     RETURN count(DISTINCT b) AS baseUrls,
-            count(DISTINCT CASE WHEN NOT declared THEN e END) AS endpoints,
-            count(DISTINCT CASE WHEN NOT declared THEN p END) AS parameters,
-            count(DISTINCT CASE WHEN declared THEN e END) AS declaredEndpoints,
-            count(DISTINCT CASE WHEN declared THEN p END) AS declaredParameters`,
-    { pid }
-  )
-  const certRes = await session.run(
-    // Match BOTH anchors (a cert can be IP-anchored by tlsx/OSINT/GVM) and cast
-    // the ISO not_after string to datetime, mirroring the graph-overview query.
-    `MATCH (c:Certificate {project_id: $pid})
-     WHERE (:BaseURL {project_id: $pid})-[:HAS_CERTIFICATE]->(c)
-        OR (:IP {project_id: $pid})-[:HAS_CERTIFICATE]->(c)
-     WITH DISTINCT c,
-          CASE WHEN c.not_after IS NOT NULL
-               THEN datetime(replace(c.not_after, 'Z', '+00:00'))
-               ELSE null END AS expiry
-     RETURN count(c) AS total,
-            count(CASE WHEN expiry IS NOT NULL AND expiry < datetime() THEN 1 END) AS expired,
-            count(CASE WHEN expiry IS NOT NULL AND expiry >= datetime()
-                            AND expiry < datetime() + duration('P30D') THEN 1 END) AS expiringSoon,
-            count(CASE WHEN c.self_signed = true THEN 1 END) AS selfSigned,
-            count(CASE WHEN c.mismatched = true THEN 1 END) AS mismatched`,
-    { pid }
-  )
-  const infraRes = await session.run(
-    `MATCH (ip:IP {project_id: $pid})
-     RETURN count(ip) AS total,
-            count(CASE WHEN ${ipVersionIs('ip', 'ipv4')} THEN 1 END) AS ipv4,
-            count(CASE WHEN ${ipVersionIs('ip', 'ipv6')} THEN 1 END) AS ipv6,
-            count(CASE WHEN ip.is_cdn = true THEN 1 END) AS cdnCount,
-            count(DISTINCT CASE WHEN ip.asn IS NOT NULL THEN ip.asn END) AS uniqueAsns,
-            count(DISTINCT CASE WHEN ip.cdn_name IS NOT NULL THEN ip.cdn_name END) AS uniqueCdns`,
-    { pid }
-  )
+  const epRes = await session.run(endpointCountsCypher(), keys)
+  const certRes = await session.run(certificateCountsCypher(), keys)
+  const infraRes = await session.run(ipCountsCypher(), keys)
 
   // Subdomain → IP detail mapping
   const subDetailRes = await session.run(
@@ -1239,7 +1203,7 @@ export async function queryGraphOverview(session: any, pid: string, hostnamePoli
     .sort((a, b) => b.count - a.count)
     .slice(0, 10)
 
-  const judged = await queryJudgedFindings(session, pid)
+  const judged = await queryJudgedFindings(session, pid, uid)
 
   return {
     totalNodes: nodeCounts.reduce((s: number, n: { count: number }) => s + n.count, 0),
@@ -1251,27 +1215,10 @@ export async function queryGraphOverview(session: any, pid: string, hostnamePoli
     suppressedByAgents,
     suppressedByMultiMute,
     judged,
-    subdomainStats: subRec
-      ? { total: toNum(subRec.get('total')), resolved: toNum(subRec.get('resolved')), uniqueIps: toNum(subRec.get('uniqueIps')) }
-      : { total: 0, resolved: 0, uniqueIps: 0 },
-    endpointCoverage: epRec
-      ? { baseUrls: toNum(epRec.get('baseUrls')), endpoints: toNum(epRec.get('endpoints')), parameters: toNum(epRec.get('parameters')),
-          declaredEndpoints: toNum(epRec.get('declaredEndpoints')), declaredParameters: toNum(epRec.get('declaredParameters')) }
-      : { baseUrls: 0, endpoints: 0, parameters: 0, declaredEndpoints: 0, declaredParameters: 0 },
-    certificateHealth: certRec
-      ? { total: toNum(certRec.get('total')), expired: toNum(certRec.get('expired')), expiringSoon: toNum(certRec.get('expiringSoon')),
-          selfSigned: toNum(certRec.get('selfSigned')), mismatched: toNum(certRec.get('mismatched')) }
-      : { total: 0, expired: 0, expiringSoon: 0, selfSigned: 0, mismatched: 0 },
-    infrastructureStats: infraRec
-      ? {
-          totalIps: toNum(infraRec.get('total')),
-          ipv4: toNum(infraRec.get('ipv4')),
-          ipv6: toNum(infraRec.get('ipv6')),
-          cdnCount: toNum(infraRec.get('cdnCount')),
-          uniqueAsns: toNum(infraRec.get('uniqueAsns')),
-          uniqueCdns: toNum(infraRec.get('uniqueCdns')),
-        }
-      : { totalIps: 0, ipv4: 0, ipv6: 0, cdnCount: 0, uniqueAsns: 0, uniqueCdns: 0 },
+    subdomainStats: readSubdomainCounts(subRec),
+    endpointCoverage: readEndpointCounts(epRec),
+    certificateHealth: readCertificateCounts(certRec),
+    infrastructureStats: readIpCounts(infraRec),
     subdomainMappings,
     ipMappings,
     ipHostnames,
@@ -1468,18 +1415,9 @@ export async function queryVulnerabilities(session: any, pid: string) {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export async function queryCveIntelligence(session: any, pid: string) {
-  const chainRes = await session.run(
-    `MATCH (t:Technology {project_id: $pid})-[:HAS_KNOWN_CVE]->(c:CVE)
-     OPTIONAL MATCH (c)-[:HAS_CWE]->(m:MitreData)
-     OPTIONAL MATCH (m)-[:HAS_CAPEC]->(cap:Capec)
-     RETURN t.name AS tech, t.version AS techVersion,
-            c.id AS cveId, c.cvss AS cvss, c.severity AS cveSeverity,
-            m.cwe_id AS cweId, m.cwe_name AS cweName,
-            cap.capec_id AS capecId, cap.name AS capecName, cap.severity AS capecSeverity
-     ORDER BY c.cvss DESC`,
-    { pid }
-  )
+export async function queryCveIntelligence(session: any, pid: string, uid: string) {
+  // Shared with Insights' CVE tab (lib/insights/queries.ts): the same CVEs on both.
+  const chainRes = await session.run(techCveRowsCypher(), { pid, uid })
   const exploitRes = await session.run(
     `MATCH (ex:ExploitGvm {project_id: $pid})
     WHERE ${notMuted('ex')} AND ${reportCountable('ex')}
@@ -1523,22 +1461,9 @@ export async function queryCveIntelligence(session: any, pid: string) {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export async function queryAttackChains(session: any, pid: string) {
-  // A chain id is the agent's session id: the tenant and the project keep another project's step
-  // written under the same id out of this chain's counts.
-  const chainsRes = await session.run(
-    `MATCH (ac:AttackChain {project_id: $pid})
-     OPTIONAL MATCH (step:ChainStep {chain_id: ac.chain_id, user_id: ac.user_id, project_id: $pid})
-     WITH ac, collect(step) AS allSteps
-     UNWIND CASE WHEN size(allSteps) = 0 THEN [null] ELSE allSteps END AS step
-     OPTIONAL MATCH (step)-[:PRODUCED]->(f:ChainFinding)
-     WITH ac, step, count(f) AS sf
-     OPTIONAL MATCH (step)-[:FAILED_WITH]->(fail:ChainFailure)
-     WITH ac, step, sf, count(fail) AS sfl
-     RETURN ac.title AS title, ac.status AS status,
-            count(step) AS steps, sum(sf) AS findings, sum(sfl) AS failures`,
-    { pid }
-  )
+export async function queryAttackChains(session: any, pid: string, uid: string) {
+  // Shared with Insights' Agent chains tab (lib/insights/queries.ts): the same chains on both.
+  const chainsRes = await session.run(chainListCypher(), { pid, uid })
   const exploitRes = await session.run(
     `MATCH (f:ChainFinding {project_id: $pid})
      WHERE f.finding_type IN ['exploit_success', 'access_gained', 'privilege_escalation', 'credential_found', 'data_exfiltration', 'lateral_movement', 'persistence_established', 'denial_of_service_success', 'social_engineering_success', 'remote_code_execution', 'session_hijacked']

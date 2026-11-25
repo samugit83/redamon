@@ -2,18 +2,12 @@
    .content is position:relative, so anchor with inset:0 and scroll inside.
 
    THE BADGE PALETTE. Everything on this board that carries meaning through
-   colour -- tier, verdict, section, signal -- draws from the six tinted
-   triplets below rather than from a hex at the call site. They are declared
-   twice, once per theme, because a tint that reads on near-black is the exact
-   tint that vanishes on white: the dark set is a translucent wash under a light
-   text colour, the light set an opaque pastel under a dark one. Measured, the
-   worst pair here is 6.1:1 in either theme, so a chip stays legible at the
-   11px it is actually set in without leaning on its border to be read.
-
-   The previous set was a single dark-theme hex per chip behind `var(--x, #hex)`
-   fallbacks whose tokens (--chip-bg, --border-color, --accent-fg) were never
-   defined anywhere, so the fallback WAS the value -- slate chips with grey text
-   sitting on a white page. */
+   colour -- tier, verdict, section, signal -- draws from six tinted triplets
+   rather than from a hex at the call site. They are the platform's --badge-*
+   tokens (styles/tokens/semantic.css, styles/themes/light.css), declared once
+   per theme and shared with Insights, so a chip reads the same on both pages.
+   The board's own short names alias them here, for this module, the
+   disposition chip and the mute button that render inside it. */
 .wrap {
   position: absolute;
   inset: 0;
@@ -21,61 +15,31 @@
   flex-direction: column;
   overflow: hidden;
 
-  --pb-danger-bg: rgba(239, 68, 68, 0.16);
-  --pb-danger-bd: rgba(248, 113, 113, 0.45);
-  --pb-danger-fg: #fca5a5;
+  --pb-danger-bg: var(--badge-danger-bg);
+  --pb-danger-bd: var(--badge-danger-bd);
+  --pb-danger-fg: var(--badge-danger-fg);
 
-  --pb-warn-bg: rgba(249, 115, 22, 0.16);
-  --pb-warn-bd: rgba(251, 146, 60, 0.45);
-  --pb-warn-fg: #fdba74;
+  --pb-warn-bg: var(--badge-warn-bg);
+  --pb-warn-bd: var(--badge-warn-bd);
+  --pb-warn-fg: var(--badge-warn-fg);
 
-  --pb-amber-bg: rgba(245, 158, 11, 0.16);
-  --pb-amber-bd: rgba(251, 191, 36, 0.45);
-  --pb-amber-fg: #fcd34d;
+  --pb-amber-bg: var(--badge-amber-bg);
+  --pb-amber-bd: var(--badge-amber-bd);
+  --pb-amber-fg: var(--badge-amber-fg);
 
-  --pb-info-bg: rgba(59, 130, 246, 0.16);
-  --pb-info-bd: rgba(96, 165, 250, 0.45);
-  --pb-info-fg: #93c5fd;
+  --pb-info-bg: var(--badge-info-bg);
+  --pb-info-bd: var(--badge-info-bd);
+  --pb-info-fg: var(--badge-info-fg);
 
-  --pb-ok-bg: rgba(34, 197, 94, 0.16);
-  --pb-ok-bd: rgba(74, 222, 128, 0.45);
-  --pb-ok-fg: #86efac;
+  --pb-ok-bg: var(--badge-ok-bg);
+  --pb-ok-bd: var(--badge-ok-bd);
+  --pb-ok-fg: var(--badge-ok-fg);
 
-  --pb-neutral-bg: rgba(255, 255, 255, 0.07);
-  --pb-neutral-bd: var(--border-strong);
-  --pb-neutral-fg: var(--color-gray-300);
+  --pb-neutral-bg: var(--badge-neutral-bg);
+  --pb-neutral-bd: var(--badge-neutral-bd);
+  --pb-neutral-fg: var(--badge-neutral-fg);
 
-  /* De-emphasised ink for the 11px supporting lines. --text-tertiary is one
-     grey for both themes and measures 3.6-4.8:1 behind them, i.e. under AA at
-     the size they are actually set in; this is the dimmest pair that holds. */
-  --pb-muted-fg: var(--color-gray-400);
-}
-
-:global([data-theme='light']) .wrap {
-  --pb-danger-bg: #fee2e2;
-  --pb-danger-bd: #f0a5a5;
-  --pb-danger-fg: #991b1b;
-
-  --pb-warn-bg: #ffedd5;
-  --pb-warn-bd: #f2b87f;
-  --pb-warn-fg: #9a3412;
-
-  --pb-amber-bg: #fef3c7;
-  --pb-amber-bd: #e2be55;
-  --pb-amber-fg: #854d0e;
-
-  --pb-info-bg: #dbeafe;
-  --pb-info-bd: #93c5fd;
-  --pb-info-fg: #1e40af;
-
-  --pb-ok-bg: #dcfce7;
-  --pb-ok-bd: #86efac;
-  --pb-ok-fg: #166534;
-
-  --pb-neutral-bg: var(--color-gray-100);
-  --pb-neutral-bd: var(--color-gray-300);
-  --pb-neutral-fg: var(--color-gray-700);
-  --pb-muted-fg: var(--color-gray-600);
+  --pb-muted-fg: var(--badge-muted-fg);
 }
 
 /* ── Toolbar ───────────────────────────────────────────────────────────────

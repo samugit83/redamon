@@ -73,7 +73,7 @@ describe('TS/Cypher parity of disposition', () => {
 
   test('the project summary tallies exactly what the TypeScript half decides', async (ctx) => {
     if (!alive || !session) ctx.skip()
-    const summary = await queryDispositionSummary(session!, PID)
+    const summary = await queryDispositionSummary(session!, PID, 'u')
     const want = { reportable: 0, candidate: 0, info: 0, excluded: 0 }
     const blockers = new Map<string, number>()
     for (const r of ROWS.map((p) => disposition(p))) {
@@ -131,7 +131,11 @@ describe('the stored disposition equals the read-side one, on a scanned project'
       want[d.disposition] += 1
       if (d.blocker) blockers.set(d.blocker, (blockers.get(d.blocker) ?? 0) + 1)
     }
-    const summary = await queryDispositionSummary(session!, project)
+    const owner = (await session!.run(
+      `MATCH (n:${MUTEABLE_FINDING_LABELS.join('|')}) WHERE n.project_id = $pid RETURN n.user_id AS uid LIMIT 1`,
+      { pid: project },
+    )).records[0]?.get('uid') as string
+    const summary = await queryDispositionSummary(session!, project, owner)
     console.info(`[disposition] headline ${JSON.stringify(summary)}`)
     expect(summary).toMatchObject(want)
     expect(new Map(summary!.blockers.map((b) => [b.blocker, b.count]))).toEqual(blockers)

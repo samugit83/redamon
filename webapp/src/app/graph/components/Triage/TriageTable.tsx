@@ -43,6 +43,7 @@ import {
   type Factors, type TriageFinding, type TriageTier, type VerdictResult, type VerdictStatus,
 } from './triageLayers'
 import { triageBodyErrorText } from '@/lib/triage/errorText'
+import type { BoardDeepLink } from '../../deepLinks'
 import { toApiError } from '@/lib/apiError'
 import { useRefusal } from '@/hooks/useRefusal'
 import styles from './TriageTable.module.css'
@@ -216,9 +217,18 @@ interface TriageTableProps {
   projectId: string | null
   /** Switch the page to Muted Nodes; offered on the toast after a mute. */
   onViewMuted?: () => void
+  /** Filters and a finding to open from another page's link (Insights); applied once the rows load. */
+  deepLink?: BoardDeepLink | null
+  onDeepLinkApplied?: () => void
 }
 
-export function TriageTable({ projectId, onViewMuted }: TriageTableProps) {
+/** A row matches the deep link's search text on its name, location, host, ids or detector. */
+function matchesQuery(f: TriageFinding, q: string): boolean {
+  const hay = `${f.name} ${f.location ?? ''} ${f.host ?? ''} ${f.id} ${f.node_id ?? ''} ${f.triage_detector ?? ''}`
+  return hay.toLowerCase().includes(q.toLowerCase())
+}
+
+export function TriageTable({ projectId, onViewMuted, deepLink, onDeepLinkApplied }: TriageTableProps) {
   // A read share reads the board and changes nothing on it (step 4.11): each row action says why.
   const verdictRefusal = useRefusal('triage:verdict', projectId)?.text ?? null
   const muteRefusal = useRefusal('triage:mute', projectId)?.text ?? null
@@ -236,6 +246,8 @@ export function TriageTable({ projectId, onViewMuted }: TriageTableProps) {
   const [tierFilter, setTierFilter] = useState<TriageTier | 'all'>('all')
   const [boardFilter, setBoardFilter] = useState<BoardFilter | null>(null)
   const [dispositionFilter, setDispositionFilter] = useState<Disposition | 'all'>('all')
+  /** Search text a link carried; the board has no search box, so it shows as a removable chip. */
+  const [queryFilter, setQueryFilter] = useState<string | null>(null)
   const [rowErrors, setRowErrors] = useState<Record<string, { message: string; reload: boolean }>>({})
   const [selected, setSelected] = useState<DetailTarget | null>(null)
   const [showProgress, setShowProgress] = useState(false)
@@ -288,7 +300,21 @@ export function TriageTable({ projectId, onViewMuted }: TriageTableProps) {
     setSelected(null)
     setBoardFilter(null)
     setDispositionFilter('all')
+    setQueryFilter(null)
   }, [projectId])
+
+  // A link's filters apply as soon as it arrives; its finding opens once the rows that hold it have loaded.
+  useEffect(() => {
+    if (!deepLink) return
+    setDispositionFilter(deepLink.disposition ?? 'all')
+    setTierFilter(deepLink.tier ?? 'all')
+    setQueryFilter(deepLink.q)
+    if (!deepLink.finding) { onDeepLinkApplied?.(); return }
+    if (loading && findings.length === 0) return
+    const row = findings.find(f => f.id === deepLink.finding && (!deepLink.label || f.label === deepLink.label))
+    if (row) setSelected({ id: row.id, label: row.label, name: row.name })
+    onDeepLinkApplied?.()
+  }, [deepLink, findings, loading, onDeepLinkApplied])
 
   // Triage is a run of the CypherFix pipeline (score -> group -> review ->
   // fix items -> publish), driven over the same WebSocket the CypherFix page
@@ -397,7 +423,8 @@ export function TriageTable({ projectId, onViewMuted }: TriageTableProps) {
     const rows = findings.filter(f =>
       (tierFilter === 'all' ||
         ((f.section ?? SECTION_NOT_TRIAGED) === SECTION_RANKED && tierOf(f) === tierFilter)) &&
-      (dispositionFilter === 'all' || dispositions.get(rowKey(f))?.disposition === dispositionFilter))
+      (dispositionFilter === 'all' || dispositions.get(rowKey(f))?.disposition === dispositionFilter) &&
+      (!queryFilter || matchesQuery(f, queryFilter)))
 
     const bySection = new Map<number, TriageFinding[]>()
     for (const f of rows) {
@@ -410,7 +437,7 @@ export function TriageTable({ projectId, onViewMuted }: TriageTableProps) {
             SECTION_RESOLVED]
       .map(key => ({ key, rows: bySection.get(key) ?? [] }))
       .filter(section => section.rows.length > 0)
-  }, [findings, tierFilter, dispositionFilter, dispositions])
+  }, [findings, tierFilter, dispositionFilter, dispositions, queryFilter])
 
   const visible = useMemo(
     () => sections.flatMap(section => section.rows), [sections])
@@ -631,6 +658,15 @@ export function TriageTable({ projectId, onViewMuted }: TriageTableProps) {
               <option key={d} value={d}>{DISPOSITION_LABELS[d]} ({dispositionCounts[d] ?? 0})</option>
             ))}
           </select>
+          {queryFilter && (
+            <button
+              className={`${styles.chip} ${styles.chipActive}`}
+              onClick={() => setQueryFilter(null)}
+              title="Remove the search a link applied"
+            >
+              Search: {queryFilter} <X size={11} />
+            </button>
+          )}
           <button
             className={`${styles.chip} ${tierFilter === 'all' ? styles.chipActive : ''}`}
             onClick={() => setTierFilter('all')}

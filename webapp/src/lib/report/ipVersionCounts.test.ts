@@ -45,7 +45,7 @@ beforeEach(() => { queries.length = 0 })
 
 describe('the report: IPv4 / IPv6 counts', () => {
   test('count the IP-mode spelling as well', async () => {
-    const overview = await queryGraphOverview({ run: async (c: string) => respond(c) }, 'p1')
+    const overview = await queryGraphOverview({ run: async (c: string) => respond(c) }, 'p1', 'u1')
     expect(infraQuery()).toContain(`count(CASE WHEN ${IPV4} THEN 1 END) AS ipv4`)
     expect(infraQuery()).toContain(`count(CASE WHEN ${IPV6} THEN 1 END) AS ipv6`)
     expect(infraQuery()).not.toContain("ip.version = 'ipv4'")
