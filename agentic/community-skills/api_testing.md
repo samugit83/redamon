@@ -96,7 +96,7 @@ Run the track that matches the Phase 1 findings, lowest impact first. Every trac
    ```
 5. **Secret cracking** when HS256 with a weak key:
    ```
-   kali_shell> jwt_tool <TOKEN> -C -d /usr/share/wordlists/rockyou.txt
+   kali_shell> jwt_tool <TOKEN> -C -d /opt/wordlists/creds/passwords/sl-scraped-jwt-secrets.txt
    ```
 6. **Claim tampering** once a signing path works (privilege escalation, user-id swap, expiry bypass):
    ```

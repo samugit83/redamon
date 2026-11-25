@@ -651,11 +651,15 @@ class TestToolRegistry(unittest.TestCase):
         kali_desc = TOOL_REGISTRY["kali_shell"]["description"]
         self.assertIn("interactsh", kali_desc.lower())
 
-    def test_seclists_path_in_kali_shell_description(self):
-        """Step 7 references the SecLists raft-medium-directories wordlist."""
+    def test_wordlist_catalog_named_in_kali_shell_description(self):
+        """The skill's ffuf steps name catalog lists; kali_shell points to the catalog tool
+        instead of hardcoding paths (plan 10.2), and the skill names the list's catalog link."""
         from prompts.tool_registry import TOOL_REGISTRY
+        from prompts import path_traversal_prompts
         kali_desc = TOOL_REGISTRY["kali_shell"]["description"]
-        self.assertIn("seclists", kali_desc.lower())
+        self.assertIn("`wordlists` tool", kali_desc)
+        self.assertIn("/opt/wordlists/web/dirs/sl-raft-medium-directories.txt",
+                      path_traversal_prompts.PATH_TRAVERSAL_TOOLS)
 
 
 # ===========================================================================

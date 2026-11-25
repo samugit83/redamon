@@ -66,9 +66,12 @@ def _render(skill, settings, overrides=None):
 # The factory hashes of the parts these skills had before the route-exposure
 # parts, recorded from the tree before them. An approved override names one of
 # these as its baseSha256; a different hash turns every such override stale.
+# A deliberate edit of a part's factory text changes its hash here (path_traversal/tools: its
+# ffuf examples name wordlist-catalog paths); an override approved against the old text is then
+# stale and stops applying until it is approved again.
 FACTORY_SHA256 = {
     "access_control/tools": "ae1601af67b9721efea54c5710dc87695f630df2c4fb9876b4eae972cba3c852",
-    "path_traversal/tools": "4654c31e2edf56c4cd24703d25a2f993f35b7c1b3821256d7903032d40a6b5ff",
+    "path_traversal/tools": "330b5aed139fd7256376eed632d34faea21e7676e79b0a15c37826684cda3d0e",
     "path_traversal/php_wrappers": "74794daa59a6a4dd45114b3f71efad5b74a67fa15d62ae231a704001502211eb",
     "path_traversal/oob_workflow": "8b3540fdb1530e5e3defd4169775e67a9ae6a93e517d4c921a6f76af0d1a7728",
     "path_traversal/archive_extraction": "9390cd855453652867ead3e482631115b06d422789ff5768e7f070ec8170b95b",

@@ -17,14 +17,21 @@ Upstream: https://github.com/ffuf/ffuf
 | Inspect long output files | `kali_shell` | `cat`/`jq` over `/tmp/ffuf_*.json`. |
 | Pre-feed wordlists | `kali_shell` | Build target-specific lists with `cewl`, `gau`, or grep over crawl output. |
 
-## Built-in wordlists
+## Wordlists
+
+Find a list with the `wordlists` tool instead of guessing a path: `action="search"` with a
+category (`web/dirs`, `web/files`, `web/params`, `web/vhosts`, `dns/subdomains`), plus `tech`
+once the stack is known (`tomcat`, `wordpress`, `aspnet`...). Check one with `action="info"`
+before a long run. The starts:
 
 ```
-/usr/share/seclists/Discovery/Web-Content/common.txt              4750 entries (start here)
-/usr/share/seclists/Discovery/Web-Content/big.txt                 20481 entries
-/usr/share/seclists/Discovery/Web-Content/raft-medium-directories.txt  29999 entries
-/usr/share/dnsrecon/dnsrecon/data/subdomains-top1mil.txt         114606 entries (vhost / subdomain)
+/usr/share/seclists/Discovery/Web-Content/common.txt                  web/dirs, start here
+/opt/wordlists/web/files/sl-raft-small-files.txt                      web/files
+/opt/wordlists/web/params/sl-burp-parameter-names.txt                 web/params
+/opt/wordlists/web/vhosts/vhs-virtual-host-scanning.txt               web/vhosts
 ```
+
+A list with `%EXT%` placeholders (dirsearch syntax) needs `-D -e php,html`.
 
 ## Canonical shape
 
@@ -92,13 +99,13 @@ execute_ffuf args: "-w values.txt -u 'https://target.tld/search?q=FUZZ' -mc all 
 ### POST body fuzzing (login form)
 
 ```
-execute_ffuf args: "-w /usr/share/wordlists/rockyou.txt -u https://target.tld/login -X POST -H 'Content-Type: application/x-www-form-urlencoded' -d 'username=admin&password=FUZZ' -fc 401 -t 20 -rate 50 -noninteractive -of json -o /tmp/ffuf_login.json"
+execute_ffuf args: "-w /opt/wordlists/creds/passwords/sl-top-passwords-shortlist.txt -u https://target.tld/login -X POST -H 'Content-Type: application/x-www-form-urlencoded' -d 'username=admin&password=FUZZ' -fc 401 -t 20 -rate 50 -noninteractive -of json -o /tmp/ffuf_login.json"
 ```
 
 ### Two-keyword sweep (user x pass)
 
 ```
-execute_ffuf args: "-w users.txt:USER -w /usr/share/wordlists/rockyou.txt:PASS -u https://target.tld/login -X POST -H 'Content-Type: application/x-www-form-urlencoded' -d 'u=USER&p=PASS' -fc 401 -mode clusterbomb -noninteractive -of json -o /tmp/ffuf_combo.json"
+execute_ffuf args: "-w users.txt:USER -w /opt/wordlists/creds/passwords/sl-top-passwords-shortlist.txt:PASS -u https://target.tld/login -X POST -H 'Content-Type: application/x-www-form-urlencoded' -d 'u=USER&p=PASS' -fc 401 -mode clusterbomb -noninteractive -of json -o /tmp/ffuf_combo.json"
 ```
 
 ### Proxy through the in-sandbox proxy

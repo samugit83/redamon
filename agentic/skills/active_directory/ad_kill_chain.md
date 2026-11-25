@@ -53,7 +53,8 @@ kali_shell: nxc smb $DC_IP -u guest -p '' --pass-pol
 - `LOCKOUT_THRESHOLD` from `--pass-pol` (**critical** — governs Phase 5 safety math)
 - Users → `/tmp/adkc/users.txt` (one username per line, no `DOMAIN\` prefix)
 
-If SMB/LDAP anonymous is denied, fall back to pre-auth-timing enum:
+If SMB/LDAP anonymous is denied, fall back to pre-auth-timing enum (other username lists: the
+`wordlists` tool, category `creds/users`):
 ```
 kali_shell: kerbrute userenum --dc $DC_IP -d $DOMAIN \
             /usr/share/seclists/Usernames/xato-net-10-million-usernames.txt -o /tmp/adkc/users.txt

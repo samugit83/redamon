@@ -156,10 +156,11 @@ High-yield surface patterns:
 - Static-file servers fronted by nginx with `alias`-style locations
 - File-upload temporary paths (race window for inclusion before relocation)
 
-When the graph is empty, fuzz hidden file-handling paths with ffuf:
+When the graph is empty, fuzz hidden file-handling paths with ffuf (other lists:
+the `wordlists` tool with `{{"action": "search", "category": "web/dirs"}}`, adding `tech` once the stack is known):
 
 ```
-execute_ffuf({{"args": "-w /usr/share/seclists/Discovery/Web-Content/raft-medium-directories.txt -u http://TARGET/FUZZ -mc 200,301,302,403 -ac -noninteractive"}})
+execute_ffuf({{"args": "-w /opt/wordlists/web/dirs/sl-raft-medium-directories.txt -u http://TARGET/FUZZ -mc 200,301,302,403 -ac -noninteractive"}})
 ```
 
 For per-parameter discovery on a known endpoint use `execute_arjun` to surface
@@ -591,10 +592,11 @@ For broad fuzzing of file/path parameters with nuclei LFI templates:
 execute_nuclei({{"args": "-u http://TARGET -tags lfi,fileinclusion,traversal -severity critical,high,medium -timeout 10"}})
 ```
 
-For deep ffuf-driven fuzzing of a known traversal sink with payload lists:
+To learn which file names a known sink serves, fuzz its parameter with a file-name list
+(the wordlist catalog holds no traversal payloads: build those from the steps above):
 
 ```
-execute_ffuf({{"args": "-w /usr/share/seclists/Discovery/Web-Content/raft-medium-directories.txt -u 'http://TARGET/download?file=FUZZ' -mc 200,301 -fs 0 -ac -noninteractive"}})
+execute_ffuf({{"args": "-w /opt/wordlists/web/files/sl-raft-small-files.txt -u 'http://TARGET/download?file=FUZZ' -mc 200,301 -fs 0 -ac -noninteractive"}})
 ```
 
 Long-running ffuf / nuclei runs (>120s) should go to a file and be polled:

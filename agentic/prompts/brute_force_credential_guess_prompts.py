@@ -139,9 +139,10 @@ Windows:
 -L /usr/share/metasploit-framework/data/wordlists/unix_users.txt -P /usr/share/metasploit-framework/data/wordlists/unix_passwords.txt -t 4 {hydra_flags_no_t} ssh://<ip>
 ```
 
-**Attempt 3 — Service-specific combo file:**
+**Attempt 3 — Service-specific combo file** (`-C` takes `user:pass` lines; find others with
+the `wordlists` tool with `{{"action": "search", "category": "creds/combos", "tech": "ssh", "format": "combos"}}`):
 ```
--C /usr/share/metasploit-framework/data/wordlists/piata_ssh_userpass.txt -t 4 {hydra_flags_no_t} ssh://<ip>
+-C /opt/wordlists/derived/img-metasploit-piata-ssh-userpass-colon.txt -t 4 {hydra_flags_no_t} ssh://<ip>
 ```
 
 **NOTE on `-t` override:** For SSH, always use `-t 4` regardless of the pre-configured `-t` value. The `{{hydra_flags_no_t}}` placeholder means: use all pre-configured flags EXCEPT `-t` (replace with protocol-safe limit). In practice, manually set `-t 4` and include the rest of the flags.
@@ -226,9 +227,10 @@ un-guessable until a names-based username sweep has run, not just the admin/root
 ```
 -l tomcat -P /usr/share/metasploit-framework/data/wordlists/tomcat_mgr_default_pass.txt {hydra_flags} http-get://<ip>:8080/manager/html
 ```
-Or with combo file:
+Or with a combo file (`user:pass` lines; the `wordlists` tool with `{{"action": "search", "category": "creds/combos", "tech": "tomcat"}}`
+ranks `sl-tomcat-betterdefaultpasslist` first):
 ```
--C /usr/share/metasploit-framework/data/wordlists/tomcat_mgr_default_userpass.txt {hydra_flags} http-get://<ip>:8080/manager/html
+-C /opt/wordlists/derived/img-metasploit-tomcat-mgr-default-userpass-colon.txt {hydra_flags} http-get://<ip>:8080/manager/html
 ```
 
 ### Step 3: Parse Results
@@ -256,7 +258,7 @@ Or with combo file:
 ```
 1. [x] Attempt 1: -l ubuntu -P unix_passwords.txt - FAILED (0 valid)
 2. [~] Attempt 2: -L unix_users.txt -P unix_passwords.txt - IN PROGRESS
-3. [ ] Attempt 3: -C piata_ssh_userpass.txt - PENDING
+3. [ ] Attempt 3: -C img-metasploit-piata-ssh-userpass-colon.txt - PENDING
 ```
 
 ### Step 4: Session Establishment (after credentials found)
@@ -314,19 +316,29 @@ Use `action="complete"` after successfully discovering and reporting credentials
 # =============================================================================
 
 HYDRA_WORDLIST_GUIDANCE = """
-## Available Wordlists Reference
+## Wordlists for hydra
 
-**Location:** `/usr/share/metasploit-framework/data/wordlists/` (Metasploit's bundled lists).
+**Find lists with the `wordlists` tool; never guess a path.** It needs no approval and sends
+nothing to the target. A path that does not exist makes hydra fail in a way that reads like
+"0 valid passwords".
+- Default logins of one service, for `-C`:
+  `wordlists` with `{"action": "search", "category": "creds/combos", "tech": "<service>", "format": "combos"}`
+  (ssh, tomcat, postgres, mysql, ftp, telnet, vnc, oracle, routers, ...).
+- Usernames for `-L`: `{"action": "search", "category": "creds/users", "tech": "<service>"}`.
+- Passwords for `-P` in an online attack: `{"action": "search", "category": "creds/passwords", "max_lines": 2000}`.
+  Keep online lists small: SSH at `-t 4` tries about four passwords a second, and long runs
+  lock accounts. rockyou is for offline cracking, not for hydra.
+- Before a long run, check a list: `{"action": "info", "id": "<id>"}`.
 
-**Before relying on any path below, confirm it exists** — these lists only ship with a full
-Kali+Metasploit image and MAY be absent. Run one check up front:
-```
-kali_shell("ls /usr/share/metasploit-framework/data/wordlists/ 2>/dev/null; ls /usr/share/seclists/ 2>/dev/null; ls /usr/share/wordlists/ 2>/dev/null")
-```
-If the metasploit path is missing, substitute an available equivalent — SecLists
-(`/usr/share/seclists/Passwords/...`, `/usr/share/seclists/Usernames/...`) or
-`/usr/share/wordlists/rockyou.txt` — rather than firing hydra at a non-existent file
-(which fails with a file-not-found and looks like "0 valid passwords").
+**`-C` needs `user:pass` lines.** Metasploit's `*_userpass.txt` files are space-separated
+(`root root`): hydra cannot read them with `-C`. The image derives a `user:pass` copy of each:
+- `/opt/wordlists/derived/img-metasploit-piata-ssh-userpass-colon.txt` (SSH)
+- `/opt/wordlists/derived/img-metasploit-root-userpass-colon.txt` (root logins)
+- `/opt/wordlists/derived/img-metasploit-tomcat-mgr-default-userpass-colon.txt` (Tomcat Manager)
+- `/opt/wordlists/derived/img-metasploit-postgres-default-userpass-colon.txt` (PostgreSQL)
+- `/opt/wordlists/derived/img-metasploit-http-default-userpass-colon.txt` (HTTP basic auth)
+- `/opt/wordlists/derived/img-metasploit-db2-default-userpass-colon.txt`, `/opt/wordlists/derived/img-metasploit-oracle-default-userpass-colon.txt` (databases)
+Metasploit's own `USERPASS_FILE` takes the space-separated original, never the colon copy.
 
 **Hydra flag mapping:**
 - Single username: `-l <username>`
@@ -335,7 +347,9 @@ If the metasploit path is missing, substitute an available equivalent — SecLis
 - Password list file: `-P <file>`
 - Colon-separated user:pass combo file: `-C <file>` (replaces -l/-L/-p/-P)
 
-### General Purpose (Use for comprehensive brute force)
+### Metasploit lists for `-L` and `-P`
+In `/usr/share/metasploit-framework/data/wordlists/`:
+
 | File | Hydra Usage | Description |
 |------|-------------|-------------|
 | `unix_users.txt` | `-L` | Common Unix usernames (~170 entries) |
@@ -346,48 +360,17 @@ If the metasploit path is missing, substitute an available equivalent — SecLis
 | `common_roots.txt` | `-P` | Common root passwords |
 | `keyboard-patterns.txt` | `-P` | Keyboard pattern passwords (qwerty, 123456, etc.) |
 | `namelist.txt` | `-P` | Common names used as passwords |
-
-### SSH
-| File | Hydra Usage | Description |
-|------|-------------|-------------|
-| `piata_ssh_userpass.txt` | `-C` | SSH username:password combos |
-| `root_userpass.txt` | `-C` | Root user credentials |
-
-### HTTP / Web Services
-| File | Hydra Usage | Description |
-|------|-------------|-------------|
-| `http_default_pass.txt` | `-P` | HTTP default passwords |
 | `http_default_users.txt` | `-L` | HTTP default usernames |
-| `http_default_userpass.txt` | `-C` | HTTP user:pass combos |
-| `http_owa_common.txt` | `-P` | Outlook Web Access common creds |
-
-### Tomcat
-| File | Hydra Usage | Description |
-|------|-------------|-------------|
-| `tomcat_mgr_default_pass.txt` | `-P` | Tomcat Manager passwords |
+| `http_default_pass.txt` | `-P` | HTTP default passwords |
 | `tomcat_mgr_default_users.txt` | `-L` | Tomcat Manager usernames |
-| `tomcat_mgr_default_userpass.txt` | `-C` | Tomcat Manager user:pass combos |
-
-### Databases
-| File | Hydra Usage | Description |
-|------|-------------|-------------|
-| `postgres_default_pass.txt` | `-P` | PostgreSQL passwords |
+| `tomcat_mgr_default_pass.txt` | `-P` | Tomcat Manager passwords |
 | `postgres_default_user.txt` | `-L` | PostgreSQL usernames |
-| `postgres_default_userpass.txt` | `-C` | PostgreSQL user:pass combos |
-| `oracle_default_userpass.txt` | `-C` | Oracle DB defaults |
-| `db2_default_pass.txt` | `-P` | IBM DB2 passwords |
+| `postgres_default_pass.txt` | `-P` | PostgreSQL passwords |
 | `db2_default_user.txt` | `-L` | IBM DB2 usernames |
-| `db2_default_userpass.txt` | `-C` | IBM DB2 user:pass combos |
-
-### VNC
-| File | Hydra Usage | Description |
-|------|-------------|-------------|
+| `db2_default_pass.txt` | `-P` | IBM DB2 passwords |
 | `vnc_passwords.txt` | `-P` | Common VNC passwords (password-only: use `-p "" -P`) |
-
-### SNMP
-| File | Hydra Usage | Description |
-|------|-------------|-------------|
 | `snmp_default_pass.txt` | `-P` | SNMP community strings |
 
-For other service-specific wordlists, check `/usr/share/metasploit-framework/data/wordlists/` or use `web_search`.
+For any other service, search the catalog with its `tech`; a search with no list tagged for it
+says so and returns the generic lists.
 """
