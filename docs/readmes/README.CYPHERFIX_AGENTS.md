@@ -531,7 +531,7 @@ erDiagram
         string severity "critical|high|medium|low|info"
         int priority "0 = highest"
         string category "sqli|xss|rce|exposure|secret|..."
-        string remediation_type "code_fix|dependency_update|config_change|..."
+        string remediation_type "code_fix|config_change|dependency_upgrade|infrastructure|manual_review"
         list affected_assets
         float cvss_score
         list cve_ids
@@ -541,7 +541,7 @@ erDiagram
         bool exploit_available
         bool cisa_kev
         string solution
-        string fix_complexity "low|medium|high|critical"
+        string fix_complexity "trivial|low|medium|high"
     }
 
     RemediationDraft {
@@ -956,7 +956,7 @@ CypherFixTab
 │   ├── RemediationFilters             # Severity/status/type filters
 │   ├── SeverityBadge                  # Color-coded severity tag
 │   ├── StatusBadge                    # Status indicator (pending, in_progress, pr_created, ...)
-│   └── RemediationTypeIcon            # Icon for code_fix, dependency_update, etc.
+│   └── RemediationTypeIcon            # Icon per type, from lib/cypherfix-vocab.json
 ├── RemediationDetail                  # Single remediation detail view
 │   ├── EvidenceSection                # Evidence display
 │   ├── SolutionSection                # AI-suggested solution

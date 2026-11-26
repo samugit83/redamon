@@ -1,0 +1,24 @@
+{
+  "remediationTypes": {
+    "code_fix": { "label": "Code Fix", "codefix": true },
+    "config_change": { "label": "Config Change", "codefix": true },
+    "dependency_upgrade": { "label": "Dependency Upgrade", "codefix": true },
+    "infrastructure": { "label": "Infrastructure", "codefix": false },
+    "manual_review": { "label": "Manual Review", "codefix": false }
+  },
+  "fixComplexities": {
+    "trivial": { "label": "Trivial" },
+    "low": { "label": "Low" },
+    "medium": { "label": "Medium" },
+    "high": { "label": "High" }
+  },
+  "legacyAliases": {
+    "remediationType": {
+      "dependency_update": "dependency_upgrade",
+      "secret_rotation": "manual_review"
+    },
+    "fixComplexity": {
+      "critical": "high"
+    }
+  }
+}

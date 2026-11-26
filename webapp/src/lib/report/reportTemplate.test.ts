@@ -1150,3 +1150,17 @@ describe('secret validation labels (plan 05.7)', () => {
     expect(html.match(/Not live/g)?.length).toBe(2)
   })
 })
+
+describe('a fix item\'s affected assets (CypherFix bug 2)', () => {
+  test('host strings are listed as written, and an older object row by its name', () => {
+    const html = generateReportHtml(makeReportData({
+      remediations: [{
+        id: 'r1', title: 'Upgrade example-lib', description: '', severity: 'high', status: 'pending',
+        category: 'dependency',
+        affectedAssets: ['a.example.test', { type: 'subdomain', name: 'old.example.test' }],
+      }] as any,
+    }), null)
+    expect(html).toContain('<tr><td>Affected Assets</td><td>a.example.test<br>old.example.test</td></tr>')
+    expect(html).not.toContain('&quot;a.example.test&quot;')
+  })
+})

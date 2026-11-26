@@ -9,6 +9,7 @@ import { EMPTY_NODE_FILTER_DOC, coerceDoc, type NodeFilterDoc, type NodeFilterMo
 import { readLoadedPreset, type LoadedMuteRulesPreset } from './presets'
 import { countActiveRules } from './validate'
 import { findLiveNodeFilterRun } from '@/lib/nodeFilterRun'
+import { affectedAssetMatchTerms } from '@/lib/cypherfix-types'
 
 export interface StoredNodeFilter {
   mode: NodeFilterMode
@@ -130,9 +131,8 @@ export async function relatedRemediationCount(
   let count = 0
   for (const r of open) {
     const cveHit = (r.cveIds ?? []).some(c => cves.has(String(c).toUpperCase()))
-    const assets = Array.isArray(r.affectedAssets) ? (r.affectedAssets as Record<string, unknown>[]) : []
-    const hostHit = assets.some(a => [a?.name, a?.ip, a?.url]
-      .some(v => typeof v === 'string' && [...hosts].some(h => h && v.toLowerCase().includes(h))))
+    const hostHit = affectedAssetMatchTerms(r.affectedAssets)
+      .some(v => [...hosts].some(h => h && v.toLowerCase().includes(h)))
     if (cveHit || hostHit) count += 1
   }
   return count

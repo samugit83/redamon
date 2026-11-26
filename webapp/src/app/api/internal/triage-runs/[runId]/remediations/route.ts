@@ -135,6 +135,9 @@ function factsOf(rem: Record<string, unknown>, runId: string) {
       : 0,
     findingIds: strArray(rem.findingIds, 500, 200),
     liveMemberCount: int(rem.liveMemberCount, 0, 100000, 0),
+    // affectedAssets is content and stays frozen on a protected row; the total
+    // is a fact about the findings, so it follows them like the live count.
+    affectedAssetCount: int(rem.affectedAssetCount, 0, 100000, 0),
     triageRunId: runId,
   }
 }
@@ -258,7 +261,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         // never recreated and never deleted. Its live count is now zero.
         await tx.remediation.update({
           where: { id: row.id },
-          data: { liveMemberCount: 0, stillDetected: false },
+          data: { liveMemberCount: 0, affectedAssetCount: 0, stillDetected: false },
         })
         stats.skipped += 1
         continue

@@ -1,19 +1,27 @@
 'use client'
 
 import { memo } from 'react'
-import { Code, Package, Settings, KeyRound, Server } from 'lucide-react'
-import { REMEDIATION_TYPE_LABELS, type RemediationType } from '@/lib/cypherfix-types'
+import { CircleHelp, Code, Eye, Package, Server, Settings, type LucideIcon } from 'lucide-react'
+import {
+  remediationTypeLabel,
+  remediationTypeOf,
+  type RemediationType,
+} from '@/lib/cypherfix-types'
 
-const TYPE_ICONS: Record<RemediationType, typeof Code> = {
+export const TYPE_ICONS: Record<RemediationType, LucideIcon> = {
   code_fix: Code,
-  dependency_update: Package,
   config_change: Settings,
-  secret_rotation: KeyRound,
+  dependency_upgrade: Package,
   infrastructure: Server,
+  manual_review: Eye,
 }
 
+/** Not the Code icon: an unknown type is not a code fix. */
+export const OTHER_TYPE_ICON: LucideIcon = CircleHelp
+
 interface RemediationTypeIconProps {
-  type: RemediationType
+  /** The stored value, legacy names included. */
+  type: string
   size?: number
   showLabel?: boolean
 }
@@ -23,8 +31,9 @@ export const RemediationTypeIcon = memo(function RemediationTypeIcon({
   size = 14,
   showLabel = true,
 }: RemediationTypeIconProps) {
-  const Icon = TYPE_ICONS[type] || Code
-  const label = REMEDIATION_TYPE_LABELS[type] || type
+  const known = remediationTypeOf(type)
+  const Icon = known === 'other' ? OTHER_TYPE_ICON : TYPE_ICONS[known]
+  const label = remediationTypeLabel(type)
 
   return (
     <span

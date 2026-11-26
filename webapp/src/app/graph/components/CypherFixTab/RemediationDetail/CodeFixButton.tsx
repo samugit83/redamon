@@ -3,7 +3,7 @@
 import { memo } from 'react'
 import Link from 'next/link'
 import { Code, GitPullRequest, ExternalLink, AlertTriangle, RefreshCw, Settings } from 'lucide-react'
-import type { Remediation } from '@/lib/cypherfix-types'
+import { codefixSupported, remediationTypeLabel, type Remediation } from '@/lib/cypherfix-types'
 import styles from './RemediationDetail.module.css'
 
 interface CodeFixButtonProps {
@@ -77,13 +77,11 @@ export const CodeFixButton = memo(function CodeFixButton({
     )
   }
 
-  // Only secret_rotation and infrastructure require manual intervention
-  const agentSupportedTypes = ['code_fix', 'dependency_update', 'config_change']
-  if (!agentSupportedTypes.includes(remediation.remediationType)) {
+  if (!codefixSupported(remediation.remediationType)) {
     return (
       <div className={styles.codeFixArea}>
         <p className={styles.noCodeFix}>
-          This remediation type ({remediation.remediationType}) requires manual intervention.
+          This remediation type ({remediationTypeLabel(remediation.remediationType)}) requires manual intervention.
         </p>
       </div>
     )

@@ -2761,6 +2761,8 @@ model Remediation {
   groupKey          String?  @map("group_key")
   findingIds        String[] @default([]) @map("finding_ids")
   liveMemberCount   Int      @default(0) @map("live_member_count")
+  // affectedAssets lists at most five hosts; this is how many there are.
+  affectedAssetCount Int     @default(0) @map("affected_asset_count")
   priorityScore     Float    @default(0) @map("priority_score")
   triageRunId       String   @default("") @map("triage_run_id")
   // Resolved, but the findings are still being reported. Flagged rather than

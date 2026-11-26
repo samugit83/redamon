@@ -2,7 +2,7 @@
 
 import { memo } from 'react'
 import { Lightbulb } from 'lucide-react'
-import type { Remediation } from '@/lib/cypherfix-types'
+import { fixComplexityLabel, type Remediation } from '@/lib/cypherfix-types'
 import styles from './RemediationDetail.module.css'
 
 interface SolutionSectionProps {
@@ -22,7 +22,7 @@ export const SolutionSection = memo(function SolutionSection({ remediation }: So
 
       <div className={styles.metaRow}>
         <span className={styles.metaLabel}>Complexity:</span>
-        <span className={styles.metaValue}>{remediation.fixComplexity}</span>
+        <span className={styles.metaValue}>{fixComplexityLabel(remediation.fixComplexity)}</span>
         <span className={styles.metaLabel}>Est. files:</span>
         <span className={styles.metaValue}>{remediation.estimatedFiles}</span>
       </div>

@@ -2,6 +2,11 @@
 // CypherFix - TypeScript Types for WebSocket Messages & Payloads
 // =============================================================================
 
+// The triage agent writes these names (agentic/cypherfix_triage/remediation.py);
+// agentic/tests/test_cypherfix_vocab_parity.py fails when its lists drift from
+// this file.
+import vocab from './cypherfix-vocab.json'
+
 // ── Triage Agent Messages ────────────────────────────────────────────────────
 
 export enum CypherFixTriageMessageType {
@@ -169,14 +174,13 @@ export type RemediationStatus =
   | 'resolved'
   | 'dismissed'
 
-export type RemediationType =
-  | 'code_fix'
-  | 'dependency_update'
-  | 'config_change'
-  | 'secret_rotation'
-  | 'infrastructure'
+export type RemediationType = keyof typeof vocab.remediationTypes
 
-export type FixComplexity = 'low' | 'medium' | 'high' | 'critical'
+export type FixComplexity = keyof typeof vocab.fixComplexities
+
+export const REMEDIATION_TYPES = Object.keys(vocab.remediationTypes) as RemediationType[]
+
+export const FIX_COMPLEXITIES = Object.keys(vocab.fixComplexities) as FixComplexity[]
 
 export interface Remediation {
   id: string
@@ -186,8 +190,12 @@ export interface Remediation {
   severity: RemediationSeverity
   priority: number
   category: string
-  remediationType: RemediationType
-  affectedAssets: Array<{ type: string; name: string; url?: string; ip?: string; port?: number }>
+  /** As stored, which may be a legacy name: read it with remediationTypeOf. */
+  remediationType: string
+  /** At most five host names; affectedAssetCount is the total. Read with affectedAssetLabels. */
+  affectedAssets: string[]
+  /** 0 on a row no run has refreshed since the column was added. */
+  affectedAssetCount: number
   cvssScore: number | null
   cveIds: string[]
   cweIds: string[]
@@ -197,7 +205,8 @@ export interface Remediation {
   exploitAvailable: boolean
   cisaKev: boolean
   solution: string
-  fixComplexity: FixComplexity
+  /** As stored, which may be a legacy name: read it with fixComplexityOf. */
+  fixComplexity: string
   estimatedFiles: number
   targetRepo: string
   targetBranch: string
@@ -261,10 +270,101 @@ export type ActivityEntry =
   | { id: string; type: 'error'; ts: number; message: string }
   | { id: string; type: 'complete'; ts: number; completionStatus: string }
 
-export const REMEDIATION_TYPE_LABELS: Record<RemediationType, string> = {
-  code_fix: 'Code Fix',
-  dependency_update: 'Dependency Update',
-  config_change: 'Config Change',
-  secret_rotation: 'Secret Rotation',
-  infrastructure: 'Infrastructure',
+// ── Remediation type, fix complexity and affected assets readers ────────────
+
+export const REMEDIATION_TYPE_LABELS = Object.fromEntries(
+  REMEDIATION_TYPES.map((type) => [type, vocab.remediationTypes[type].label]),
+) as Record<RemediationType, string>
+
+export const FIX_COMPLEXITY_LABELS = Object.fromEntries(
+  FIX_COMPLEXITIES.map((level) => [level, vocab.fixComplexities[level].label]),
+) as Record<FixComplexity, string>
+
+/** The types the CodeFix agent can work on; the rest need a person. */
+export const CODEFIX_TYPES: readonly RemediationType[] =
+  REMEDIATION_TYPES.filter((type) => vocab.remediationTypes[type].codefix)
+
+export const OTHER_REMEDIATION_TYPE_LABEL = 'Other'
+
+// Rows the pre-rewrite LLM triage wrote still carry its names.
+const TYPE_ALIASES = new Map<string, string>(Object.entries(vocab.legacyAliases.remediationType))
+const COMPLEXITY_ALIASES = new Map<string, string>(Object.entries(vocab.legacyAliases.fixComplexity))
+
+/** The same normalisation remediation.py's `_enum` applies to a model's answer. */
+function vocabKey(raw: unknown): string {
+  return String(raw ?? '').trim().toLowerCase().replace(/[ -]/g, '_')
+}
+
+/** An unknown value is 'other', never code_fix: that would offer CodeFix for it. */
+export function remediationTypeOf(raw: unknown): RemediationType | 'other' {
+  const key = vocabKey(raw)
+  const name = TYPE_ALIASES.get(key) ?? key
+  return (REMEDIATION_TYPES as string[]).includes(name) ? (name as RemediationType) : 'other'
+}
+
+export function remediationTypeLabel(raw: unknown): string {
+  const type = remediationTypeOf(raw)
+  return type === 'other' ? OTHER_REMEDIATION_TYPE_LABEL : REMEDIATION_TYPE_LABELS[type]
+}
+
+export function codefixSupported(raw: unknown): boolean {
+  const type = remediationTypeOf(raw)
+  return type !== 'other' && CODEFIX_TYPES.includes(type)
+}
+
+export function fixComplexityOf(raw: unknown): FixComplexity | null {
+  const key = vocabKey(raw)
+  const name = COMPLEXITY_ALIASES.get(key) ?? key
+  return (FIX_COMPLEXITIES as string[]).includes(name) ? (name as FixComplexity) : null
+}
+
+/** An unknown complexity is shown as written: unlike a type, nothing acts on it. */
+export function fixComplexityLabel(raw: unknown): string {
+  const level = fixComplexityOf(raw)
+  return level ? FIX_COMPLEXITY_LABELS[level] : String(raw ?? '')
+}
+
+/**
+ * The listed hosts of a remediation. Triage stores host strings; a row an older
+ * run stored may hold `{type, name, url?, ip?}` objects, shown by their name.
+ */
+export function affectedAssetLabels(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return []
+  const labels: string[] = []
+  for (const asset of raw) {
+    let candidates: unknown[] = []
+    if (typeof asset === 'string') {
+      candidates = [asset]
+    } else if (asset && typeof asset === 'object') {
+      const row = asset as Record<string, unknown>
+      candidates = [row.name, row.url, row.ip]
+    }
+    const label = candidates.find((v): v is string => typeof v === 'string' && v.trim() !== '')
+    if (label) labels.push(label.trim())
+  }
+  return labels
+}
+
+/**
+ * Every text a host can be matched against. Unlike the display label, an older
+ * object row offers all of its name, ip and url, so muting its ip still finds it.
+ */
+export function affectedAssetMatchTerms(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return []
+  return raw.flatMap((asset) => {
+    if (typeof asset === 'string') return [asset]
+    if (!asset || typeof asset !== 'object') return []
+    const row = asset as Record<string, unknown>
+    return [row.name, row.ip, row.url]
+  }).filter((v): v is string => typeof v === 'string' && v.trim() !== '')
+}
+
+/**
+ * Never fewer than the hosts listed: a row from before affectedAssetCount
+ * existed stores 0, and a protected row keeps its old list while a run
+ * refreshes its count.
+ */
+export function affectedAssetTotal(remediation: Pick<Remediation, 'affectedAssets' | 'affectedAssetCount'>): number {
+  const count = typeof remediation.affectedAssetCount === 'number' ? remediation.affectedAssetCount : 0
+  return Math.max(count, affectedAssetLabels(remediation.affectedAssets).length)
 }

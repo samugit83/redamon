@@ -35,6 +35,9 @@ MAX_SOLUTION = 800
 
 #: Enums. A value outside one falls back to the default rather than being stored,
 #: because these reach the CodeFix agent's behaviour and the dashboard's filters.
+#: The webapp reads the first two from webapp/src/lib/cypherfix-vocab.json (its
+#: labels, icons and the Start CodeFix gate); tests/test_cypherfix_vocab_parity.py
+#: fails when they drift apart.
 REMEDIATION_TYPES = ("code_fix", "config_change", "dependency_upgrade",
                      "infrastructure", "manual_review")
 FIX_COMPLEXITIES = ("trivial", "low", "medium", "high")

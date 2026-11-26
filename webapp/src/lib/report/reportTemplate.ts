@@ -13,6 +13,7 @@ import { IP_HOSTNAME_SECTION_LABEL, ipHostnameModeLabel } from '@/lib/ipHostname
 import { projectTargetLabel } from '@/lib/projectSummary'
 import { validationLabel } from '@/lib/secrets/validationStatus'
 import { ownershipLabel } from '@/lib/ipOwnership'
+import { affectedAssetLabels } from '@/lib/cypherfix-types'
 import {
   DISPOSITION_LABELS, DISPOSITION_MEANINGS, SCANNER_SEVERITY_LABEL, topBlockers,
   type DispositionSummary,
@@ -987,16 +988,8 @@ function renderFindings(data: ReportData, narrative?: string): string {
         const fields: string[] = []
         if (r.category) fields.push(`<tr><td>Category</td><td>${esc(r.category)}</td></tr>`)
         if (rx.affectedAssets) {
-          const assets = rx.affectedAssets as Array<Record<string, unknown>>
-          if (Array.isArray(assets) && assets.length > 0) {
-            const assetLines = assets.map(a => {
-              const parts: string[] = []
-              if (a.name) parts.push(String(a.name))
-              if (a.ip) parts.push(String(a.ip))
-              if (a.port) parts.push(`port ${a.port}`)
-              if (a.url) parts.push(String(a.url))
-              return parts.join(', ') || JSON.stringify(a)
-            })
+          const assetLines = affectedAssetLabels(rx.affectedAssets)
+          if (assetLines.length > 0) {
             fields.push(`<tr><td>Affected Assets</td><td>${assetLines.map(l => esc(l)).join('<br>')}</td></tr>`)
           }
         }
