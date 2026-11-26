@@ -66,12 +66,13 @@ paths (`uploads/wordlist.txt`) - only external tools need the absolute form.
   fs_grep over `jobs/` (works mid-flight on a running scan). DO NOT
   write here directly.
 
-- `wordlists/` - THIS PROJECT'S OWN WORDLISTS, one subfolder per category
-  (`wordlists/web/dirs/`, `wordlists/creds/passwords/`, ...). The `wordlists`
-  tool lists them, for this project only, with a `project:` id; text files
-  the user uploads show up there too as unsorted. A list you build for this
-  engagement (cewl output, names from OSINT) belongs here, e.g.
-  `cewl -w __WORKSPACE_ROOT__/wordlists/creds/passwords/site-words.txt URL`.
+- `wordlists/` - THIS PROJECT'S OWN WORDLISTS. A list goes in the subfolder of
+  its category (`wordlists/web/dirs/`, `wordlists/creds/passwords/`, ...),
+  created when first needed; a file right in `wordlists/` counts as unsorted.
+  The `wordlists` tool lists them, for this project only, with a `project:`
+  id; text files the user uploads show up there too as unsorted. A list you
+  build for this engagement (cewl output, names from OSINT) belongs here, e.g.
+  `mkdir -p __WORKSPACE_ROOT__/wordlists/creds/passwords && cewl -w __WORKSPACE_ROOT__/wordlists/creds/passwords/site-words.txt URL`.
 
 OUTPUT CAPTURE FOR `execute_*` TOOLS - DO NOT FIGHT THE AUTO-OFFLOAD:
 NEVER pass `-o /path/...`, `-output ...`, `--output-file ...`, or any

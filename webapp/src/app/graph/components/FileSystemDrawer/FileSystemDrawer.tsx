@@ -883,7 +883,7 @@ export function FileSystemDrawer({
   }, [projectId])
 
   // Clean All: wipes every entry under the project root and recreates the
-  // four PROTECTED_SUBDIRS empty. Always behind a confirmation modal.
+  // PROTECTED_SUBDIRS empty. Always behind a confirmation modal.
   const handleCleanAll = useCallback(async () => {
     const ok = await dangerConfirm(
       'This will permanently delete every file and folder in the project workspace and reset it to the five empty default folders (jobs, notes, tool-outputs, uploads, wordlists). This cannot be undone.',

@@ -79,30 +79,32 @@ const sampleWithProtected = [
   { name: 'tool-outputs', path: 'tool-outputs', isDir: true, isSymlink: false, size: 0, mtime: '2026-05-14T10:00:00Z' },
   { name: 'jobs', path: 'jobs', isDir: true, isSymlink: false, size: 0, mtime: '2026-05-14T10:00:00Z' },
   { name: 'uploads', path: 'uploads', isDir: true, isSymlink: false, size: 0, mtime: '2026-05-14T10:00:00Z' },
+  { name: 'wordlists', path: 'wordlists', isDir: true, isSymlink: false, size: 0, mtime: '2026-05-14T10:00:00Z' },
   // False-positive candidates: contain "notes" or look protected but aren't
   { name: 'notes-backup', path: 'notes-backup', isDir: true, isSymlink: false, size: 0, mtime: '2026-05-14T10:00:00Z' },
   { name: 'my-notes', path: 'my-notes', isDir: true, isSymlink: false, size: 0, mtime: '2026-05-14T10:00:00Z' },
   { name: 'NOTES', path: 'NOTES', isDir: true, isSymlink: false, size: 0, mtime: '2026-05-14T10:00:00Z' },
   { name: 'tool-outputs-2', path: 'tool-outputs-2', isDir: true, isSymlink: false, size: 0, mtime: '2026-05-14T10:00:00Z' },
+  { name: 'wordlists-old', path: 'wordlists-old', isDir: true, isSymlink: false, size: 0, mtime: '2026-05-14T10:00:00Z' },
 ]
 
 
 // =============================================================================
-// (1) Protection: only the EXACT 4 names are gated; look-alikes are NOT
+// (1) Protection: only the EXACT 5 names are gated; look-alikes are NOT
 // =============================================================================
 
 describe('FileSystemDrawer: protection coverage', () => {
-  test('only the 4 default subdirs are gated, not look-alikes', async () => {
+  test('only the 5 default subdirs are gated, not look-alikes', async () => {
     render(<FileSystemDrawer isOpen={true} onClose={() => {}} projectId="p1" />)
     await waitFor(() => expect(screen.getByText('notes-backup')).toBeInTheDocument())
 
-    // 4 protected (notes, tool-outputs, jobs, uploads) -> 4 Lock badges
-    expect(screen.getAllByTitle(/Protected default folder/)).toHaveLength(4)
+    // 5 protected (notes, tool-outputs, jobs, uploads, wordlists) -> 5 Lock badges
+    expect(screen.getAllByTitle(/Protected default folder/)).toHaveLength(5)
 
-    // 4 non-protected (notes-backup, my-notes, NOTES, tool-outputs-2)
-    // -> each has Rename and Delete buttons. Total 4 of each.
-    expect(screen.getAllByTitle('Rename')).toHaveLength(4)
-    expect(screen.getAllByTitle('Delete')).toHaveLength(4)
+    // 5 non-protected (notes-backup, my-notes, NOTES, tool-outputs-2, wordlists-old)
+    // -> each has Rename and Delete buttons. Total 5 of each.
+    expect(screen.getAllByTitle('Rename')).toHaveLength(5)
+    expect(screen.getAllByTitle('Delete')).toHaveLength(5)
   })
 
   test('NOTES (case-sensitive) is NOT protected', async () => {
@@ -116,7 +118,7 @@ describe('FileSystemDrawer: protection coverage', () => {
     const notesUpper = screen.getByText('NOTES')
     const row = notesUpper.closest('div')
     // Per-row Rename / Delete buttons exist somewhere in the row
-    // (we know there are exactly 4 Rename buttons; this row contributes one)
+    // (we know there are exactly 5 Rename buttons; this row contributes one)
     expect(screen.getAllByTitle('Rename').length).toBeGreaterThanOrEqual(1)
     expect(row).toBeTruthy()
   })

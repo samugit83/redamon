@@ -99,6 +99,16 @@ _DEFAULT_SUBDIRS = ("notes", "tool-outputs", "jobs", "uploads", "wordlists")
 PROTECTED_SUBDIRS = frozenset(_DEFAULT_SUBDIRS)
 
 
+def _ensure_default_subdirs(root: Path) -> None:
+    for sub in _DEFAULT_SUBDIRS:
+        try:
+            (root / sub).mkdir(exist_ok=True)
+        except FileExistsError:
+            # A file or a dangling link already holds the name (a workspace older than the
+            # folder, or a sandbox command): left as it is, so every other call still works.
+            logger.warning("workspace %s: %s exists and is not a folder; not created", root.name, sub)
+
+
 def is_protected_path(rel_path: str) -> bool:
     """True if rel_path is the project root or a default subdir.
 
@@ -166,8 +176,7 @@ def _project_id() -> str:
 def _workspace_root_for(project_id: str) -> Path:
     root = WORKSPACE_ROOT / project_id
     root.mkdir(parents=True, exist_ok=True)
-    for sub in _DEFAULT_SUBDIRS:
-        (root / sub).mkdir(exist_ok=True)
+    _ensure_default_subdirs(root)
     return root
 
 
@@ -2770,8 +2779,7 @@ def resolve_for_project(project_id: str, user_path: Optional[str], follow_symlin
     _validate_project_id(project_id)
     root = (WORKSPACE_ROOT / project_id).resolve()
     root.mkdir(parents=True, exist_ok=True)
-    for sub in _DEFAULT_SUBDIRS:
-        (root / sub).mkdir(exist_ok=True)
+    _ensure_default_subdirs(root)
     if user_path in (None, "", ".", "/"):
         return root
     p = Path(user_path)
@@ -2993,7 +3001,7 @@ def delete_for_project(project_id: str, path: str, recursive: bool = False) -> N
 def reset_for_project(project_id: str) -> dict:
     """Wipe the entire workspace back to its initial state.
 
-    Removes every entry under the project root, then re-creates the four
+    Removes every entry under the project root, then re-creates the
     PROTECTED_SUBDIRS empty. Returns a small summary so the caller can
     confirm what was removed.
     """
@@ -3020,8 +3028,7 @@ def reset_for_project(project_id: str) -> dict:
             removed_entries += 1
     finally:
         os.close(root_fd)
-    for sub in _DEFAULT_SUBDIRS:
-        (root / sub).mkdir(exist_ok=True)
+    _ensure_default_subdirs(root)
     return {
         "removed_top_level": removed_entries,
         "removed_protected_children": removed_protected_children,

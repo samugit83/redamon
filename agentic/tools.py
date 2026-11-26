@@ -2360,6 +2360,8 @@ TOOL_DEADLINES_S: Dict[str, float] = {
         "tradecraft_lookup": 240,
         "tradecraft_search": 60,
         "tradecraft_ask": 150,
+        # Reads local files only; project lists are profiled under a total byte budget.
+        "wordlists": 60,
         "web_search": 120,
         "shodan": 60,
         "google_dork": 60,
