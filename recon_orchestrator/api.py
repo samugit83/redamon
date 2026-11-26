@@ -1902,26 +1902,81 @@ async def delete_recon_data(project_id: str):
     }
 
 
+# Compose mounts both rw into the orchestrator (the scan containers write them).
+_TRUFFLEHOG_OUTPUT_DIR = "/app/trufflehog_scan/output"
+_SUPPLY_CHAIN_OUTPUT_DIR = "/app/supply_chain_scan/output"
+
+
+def _trufflehog_output_files(output_dir, project_id: str, source_ids) -> list:
+    """The paths a project's TruffleHog findings may have: the old one-file name
+    `trufflehog_<pid>.json` and one `trufflehog_<pid>_<source>.json` per KNOWN
+    source id.
+
+    Names are built whole and compared whole, never matched by prefix or glob. The
+    separator is an underscore, which a project id may hold too, so the prefix
+    `trufflehog_abc_` also starts project `abc_def`'s `trufflehog_abc_def_git.json`.
+
+    Two projects' per-source names never meet while no source id ends in
+    `_<another source id>` (tests/test_project_files_delete.py pins it). The one
+    collision left is between the two shapes: the old name of a project whose id
+    ends in `_<source id>` is another project's per-source name
+    (`trufflehog_P_github.json` is project `P`'s GitHub file). The scan writes only
+    per-source names now, so that reading wins: such an id never claims its old
+    name, and deleting `P` removes the file, an old one of `P_github` included.
+    """
+    from pathlib import Path
+    output_dir = Path(output_dir)
+    per_source = [
+        output_dir / ContainerManager._trufflehog_output_name(project_id, source)
+        for source in source_ids
+    ]
+    if any(project_id.endswith(f"_{source}") for source in source_ids):
+        return per_source
+    return [output_dir / f"trufflehog_{project_id}.json"] + per_source
+
+
 @app.delete("/project/{project_id}/files")
 async def delete_project_files(project_id: str):
     """
-    Delete all output files for a project (recon, GVM, GitHub hunt).
+    Delete all output files for a project (recon, GVM, GitHub hunt, TruffleHog,
+    supply chain).
 
     Called when a project is deleted to clean up all associated JSON files.
     The orchestrator has write access to all output directories.
     """
     import os
     from pathlib import Path
+    from container_manager import th_sources
+
+    # Before any path is built: the id is interpolated into every filename below,
+    # and this rule admits no dot, separator or glob character.
+    if not sc.valid_project_id(project_id):
+        raise HTTPException(status_code=400, detail={
+            "code": sc.ERR_INVALID_PROJECT_ID, "detail": "not a valid project id"})
+
+    deleted_files = []
+    errors = []
+
+    # Without the source ids no TruffleHog name can be told apart from another
+    # project's (see _trufflehog_output_files), so all of them stay. The teardown
+    # ignores this answer's body, hence the warning in the log as well.
+    if th_sources is not None:
+        trufflehog_files = _trufflehog_output_files(
+            _TRUFFLEHOG_OUTPUT_DIR, project_id, th_sources.SOURCE_IDS)
+    else:
+        trufflehog_files = []
+        kept = "TruffleHog source registry unavailable: the project's TruffleHog files were kept"
+        errors.append(kept)
+        logger.warning(f"Project {project_id} files: {kept}")
 
     files_to_delete = [
         # Canonical recon file plus every Domain-batch per-group file.
         *_recon_output_files(Path("/app/recon/output"), project_id),
         Path("/app/gvm_scan/output") / f"gvm_{project_id}.json",
         Path("/app/github_secret_hunt/output") / f"github_hunt_{project_id}.json",
+        *trufflehog_files,
+        Path(_SUPPLY_CHAIN_OUTPUT_DIR) / f"supply_chain_{project_id}.json",
     ]
-
-    deleted_files = []
-    errors = []
 
     for file_path in files_to_delete:
         if file_path.exists():

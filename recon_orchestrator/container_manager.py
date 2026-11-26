@@ -1942,7 +1942,7 @@ class ContainerManager:
         # One last pass: a tool created between the final sweep and the exit.
         await self._run_blocking(self._remove_run_tools_sync, run_id)
         try:
-            await self._run_blocking(functools.partial(container.remove, force=True))
+            await self._run_blocking(functools.partial(_discard, container, force=True))
         except NotFound:
             pass
         return exit_code

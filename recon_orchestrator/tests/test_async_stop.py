@@ -316,6 +316,62 @@ class TestThePartialStop:
         assert [v for _c, v in part.log][0] == "kill:SIGTERM"
 
 
+class TestTheStopRemovesThroughDiscard:
+    """The recon image declares two anonymous volumes; only _discard passes v=True,
+    so a stop that removed the container itself left both on the host."""
+
+    @staticmethod
+    def _spy(monkeypatch):
+        calls = []
+        real = cm_mod._discard
+
+        def spy(container, **kwargs):
+            calls.append((container, kwargs))
+            real(container, **kwargs)
+
+        monkeypatch.setattr(cm_mod, "_discard", spy)
+        return calls
+
+    def test_a_full_stop_discards_the_recon_container_with_its_volumes(self, fast, monkeypatch):
+        calls = self._spy(monkeypatch)
+        recon = _recon(polls=2)
+        m = _manager([recon])
+        _running(m)
+
+        async def go():
+            await m.stop_recon("proj-a")
+            await m._stop_tasks[("full_recon", "proj-a")]
+
+        asyncio.run(go())
+        assert [kw for c, kw in calls if c is recon] == [{"force": True}]
+        assert recon.removed and recon.removed_volumes is True
+        assert [v for c, v in recon.log if c == "recon-a"][-1] == "remove:force"
+
+    def test_a_hard_stop_discards_it_too(self, fast, monkeypatch):
+        calls = self._spy(monkeypatch)
+        recon = _recon(polls=50)
+        m = _manager([recon])
+        _running(m)
+        asyncio.run(m.stop_recon("proj-a", graceful=False))
+        assert [kw for c, kw in calls if c is recon] == [{"force": True}]
+        assert recon.removed_volumes is True
+
+    def test_a_partial_stop_discards_its_container_with_its_volumes(self, fast, monkeypatch):
+        calls = self._spy(monkeypatch)
+        part = ExitsOnTerm("p1", "redamon-recon:latest", {"redamon.run_id": "r1"}, polls=1)
+        m = _manager([part])
+        m.partial_recon_states["proj-a"] = {"r1": PartialReconState(
+            project_id="proj-a", run_id="r1", status=PartialReconStatus.RUNNING, container_id="p1")}
+
+        async def go():
+            await m.stop_partial_recon("proj-a", "r1")
+            await m._stop_tasks[("partial_recon", "proj-a", "r1")]
+
+        asyncio.run(go())
+        assert [kw for c, kw in calls if c is part] == [{"force": True}]
+        assert part.removed_volumes is True
+
+
 class TestTheGrace:
     @pytest.mark.parametrize("raw, expected", [("", 45.0), ("60", 60.0), ("x", 45.0), ("0", 45.0)])
     def test_blank_means_45(self, monkeypatch, raw, expected):

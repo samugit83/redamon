@@ -14,6 +14,16 @@
 #         (then set the same value as GVM_PASSWORD in .env and recreate recon-orchestrator)
 # =============================================================================
 
+# Docker keeps a container's output in an unbounded json-file unless told
+# otherwise. Every service compose runs takes this rotation unless it sets its
+# own logging:. The build-only "tools" services are never run by compose, so
+# they go without.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
 
   # ===========================================================================
@@ -23,6 +33,7 @@ services:
   postgres:
     image: postgres:16-alpine
     container_name: redamon-postgres
+    logging: *default-logging
     mem_limit: ${POSTGRES_MEM:-1g}          # sized from host RAM by redamon.sh
     pids_limit: ${POSTGRES_PIDS:-512}       # D1: fork-bomb ceiling (generous)
     cpus: ${POSTGRES_CPUS:-4}               # D1: CPU cap (generous; host has more)
@@ -51,6 +62,7 @@ services:
   neo4j:
     image: neo4j:5.26-community
     container_name: redamon-neo4j
+    logging: *default-logging
     # Memory governor (Part 4): container hard cap MUST exceed heap + pagecache or
     # the JVM is OOM-killed. redamon.sh export_resource_caps sizes these to the
     # host; the defaults keep heap+pagecache (3G) well inside the 4.5G limit.
@@ -111,6 +123,7 @@ services:
   gvm-vt:
     image: registry.community.greenbone.net/community/vulnerability-tests
     container_name: redamon-gvm-vt
+    logging: *default-logging
     mem_limit: ${GVM_DATA_MEM:-1g}    # per-loader cap; redamon.sh floors it at 512m (the feed copy OOMs below ~128m)
     restart: on-failure:5
     environment:
@@ -121,6 +134,7 @@ services:
   gvm-notus-data:
     image: registry.community.greenbone.net/community/notus-data
     container_name: redamon-gvm-notus-data
+    logging: *default-logging
     mem_limit: ${GVM_DATA_MEM:-1g}    # per-loader cap; redamon.sh floors it at 512m (the feed copy OOMs below ~128m)
     restart: on-failure:5
     volumes:
@@ -129,6 +143,7 @@ services:
   gvm-scap-data:
     image: registry.community.greenbone.net/community/scap-data
     container_name: redamon-gvm-scap-data
+    logging: *default-logging
     mem_limit: ${GVM_DATA_MEM:-1g}    # per-loader cap; redamon.sh floors it at 512m (the feed copy OOMs below ~128m)
     restart: on-failure:5
     volumes:
@@ -137,6 +152,7 @@ services:
   gvm-cert-bund-data:
     image: registry.community.greenbone.net/community/cert-bund-data
     container_name: redamon-gvm-cert-data
+    logging: *default-logging
     mem_limit: ${GVM_DATA_MEM:-1g}    # per-loader cap; redamon.sh floors it at 512m (the feed copy OOMs below ~128m)
     restart: on-failure:5
     volumes:
@@ -145,6 +161,7 @@ services:
   gvm-dfn-cert-data:
     image: registry.community.greenbone.net/community/dfn-cert-data
     container_name: redamon-gvm-dfn-cert
+    logging: *default-logging
     mem_limit: ${GVM_DATA_MEM:-1g}    # per-loader cap; redamon.sh floors it at 512m (the feed copy OOMs below ~128m)
     restart: on-failure:5
     volumes:
@@ -155,6 +172,7 @@ services:
   gvm-data-objects:
     image: registry.community.greenbone.net/community/data-objects
     container_name: redamon-gvm-data-objects
+    logging: *default-logging
     mem_limit: ${GVM_DATA_MEM:-1g}    # per-loader cap; redamon.sh floors it at 512m (the feed copy OOMs below ~128m)
     restart: on-failure:5
     environment:
@@ -165,6 +183,7 @@ services:
   gvm-report-formats:
     image: registry.community.greenbone.net/community/report-formats
     container_name: redamon-gvm-report-formats
+    logging: *default-logging
     mem_limit: ${GVM_DATA_MEM:-1g}    # per-loader cap; redamon.sh floors it at 512m (the feed copy OOMs below ~128m)
     restart: on-failure:5
     environment:
@@ -177,6 +196,7 @@ services:
   gvm-gpg-data:
     image: registry.community.greenbone.net/community/gpg-data
     container_name: redamon-gvm-gpg-data
+    logging: *default-logging
     mem_limit: ${GVM_DATA_MEM:-1g}    # per-loader cap; redamon.sh floors it at 512m (the feed copy OOMs below ~128m)
     restart: on-failure:5
     volumes:
@@ -187,6 +207,7 @@ services:
   gvm-redis:
     image: registry.community.greenbone.net/community/redis-server:stable
     container_name: redamon-gvm-redis
+    logging: *default-logging
     mem_limit: ${GVM_REDIS_MEM:-1g}   # sized from host RAM by redamon.sh (holds the whole VT feed; routinely multi-GB)
     restart: on-failure
     volumes:
@@ -195,6 +216,7 @@ services:
   gvm-postgres:
     image: registry.community.greenbone.net/community/pg-gvm:stable
     container_name: redamon-gvm-postgres
+    logging: *default-logging
     mem_limit: ${GVM_POSTGRES_MEM:-1g}   # sized from host RAM by redamon.sh (GVM's own database)
     restart: on-failure
     # The stale-lock cleanup runs INSIDE this container, right before postgres
@@ -226,6 +248,7 @@ services:
   gvmd:
     image: registry.community.greenbone.net/community/gvmd:stable
     container_name: redamon-gvm-gvmd
+    logging: *default-logging
     mem_limit: ${GVMD_MEM:-3g}              # sized from host RAM by redamon.sh (gvm profile)
     restart: on-failure
     volumes:
@@ -255,6 +278,7 @@ services:
   gvm-ospd:
     image: registry.community.greenbone.net/community/ospd-openvas:stable
     container_name: redamon-gvm-ospd
+    logging: *default-logging
     mem_limit: ${GVM_OSPD_MEM:-2g}   # sized from host RAM by redamon.sh (the actual OpenVAS scanner: heaviest of the stack)
     restart: on-failure
     hostname: ospd-openvas.local
@@ -471,6 +495,7 @@ services:
   recon-orchestrator:
     build: ./recon_orchestrator
     container_name: redamon-recon-orchestrator
+    logging: *default-logging
     mem_limit: ${RECON_ORCHESTRATOR_MEM:-1g}   # sized from host RAM by redamon.sh
     pids_limit: ${RECON_ORCHESTRATOR_PIDS:-512}  # D1: fork-bomb ceiling
     cpus: ${RECON_ORCHESTRATOR_CPUS:-4}          # D1: CPU cap (generous)
@@ -786,6 +811,7 @@ services:
         SKIP_KB: "${SKIP_KB:-false}"
         TORCH_INDEX_URL: "${TORCH_INDEX_URL:-https://download.pytorch.org/whl/cpu}"
     container_name: redamon-agent
+    logging: *default-logging
     mem_limit: ${AGENT_MEM:-3g}             # sized from host RAM by redamon.sh
     pids_limit: ${AGENT_PIDS:-1024}         # D1: fork-bomb ceiling (generous)
     cpus: ${AGENT_CPUS:-8}                   # D1: CPU cap (generous)
@@ -934,6 +960,7 @@ services:
         TORCH_INDEX_URL: "${TORCH_INDEX_URL:-https://download.pytorch.org/whl/cpu}"
     image: redamon-agent
     container_name: redamon-kb-refresh
+    logging: *default-logging
     environment:
       NEO4J_URI: bolt://neo4j:7687
       NEO4J_USER: neo4j
@@ -1012,6 +1039,7 @@ services:
       args:
         REDAMON_VERSION: "${REDAMON_VERSION:-0.0.0}"
     container_name: redamon-webapp
+    logging: *default-logging
     mem_limit: ${WEBAPP_MEM:-1g}            # sized from host RAM by redamon.sh
     pids_limit: ${WEBAPP_PIDS:-512}         # D1: fork-bomb ceiling (generous)
     cpus: ${WEBAPP_CPUS:-4}                  # D1: CPU cap (generous)
@@ -1251,6 +1279,7 @@ services:
       dockerfile: scanners/capture_proxy/Dockerfile
     image: redamon-capture-proxy:latest
     container_name: redamon-capture-proxy
+    logging: *default-logging
     # confdir=/ca keeps the mitmproxy CA (a forge-anything key, §15.9) on a
     # restricted volume readable only by this container; the private key never
     # leaves it. stream_large_bodies bounds memory on huge responses. rawtcp=false:
@@ -1306,6 +1335,7 @@ services:
       dockerfile: scanners/capture_proxy/Dockerfile
     image: redamon-capture-proxy:latest
     container_name: redamon-traffic-ingest
+    logging: *default-logging
     command: ["python","/app/ingest_worker.py"]
     environment:
       CAPTURE_SPOOL_DIR: /spool

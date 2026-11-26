@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The community skill **API Testing** now cracks JWT secrets with the JWT secret list instead of rockyou. A copy you imported before keeps its old text until you import it again from the catalog.
 - A plugin's approved replacement of the brute-force or path-traversal skill text was approved against the previous built-in text, so it stops applying and the skill uses its own text until the plugin proposes it again and you approve it.
 - Insights is the new page (see Changed); `./redamon.sh update` rebuilds the webapp and the agent for it, with no database change and no new setting. A bookmark of `/insights`, or an old `/insights?view=charts` link, still opens it.
+- `./redamon.sh update` recreates every service once, because `docker-compose.yml` changed: Docker applies the new log size limits (see Fixed) to a container only when it is recreated.
 
 ### Changed
 
@@ -41,6 +42,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 
 - **The previous Insights charts and their routes**: `/api/analytics/graph-overview`, `/vulnerabilities`, `/attack-surface`, `/activity` and `/attack-chains`. A script that read them uses `/api/insights/summary`, `/findings`, `/cves`, `/surface` and `/chains` instead (same `graph:read` permission; `/findings` also needs Priority Board read access). The Active Shells counter left with them; the Sessions panel shows live sessions.
+
+### Fixed
+
+- **Docker's copy of every service's log is bounded.** The orchestrator, the agent, the webapp and the other compose services used Docker's json-file driver with no size limit, so their logs grew until the next recreate. Each now keeps at most three files of 10 MB (an `x-logging` anchor in `docker-compose.yml`); the broker, the plugin runner and the plugin gateway keep the limits they already had.
+- **Deleting a project removes its TruffleHog and supply-chain output files** (`trufflehog_<project>.json`, `trufflehog_<project>_<source>.json`, `supply_chain_<project>.json`), which used to stay on disk. The orchestrator's file route also refuses a project id outside its id rule before it builds any path.
+- **Stopping a full or partial recon no longer leaks the container's anonymous volumes.** The stop path removed the container without its volumes; it now goes through the same removal as every other scan container.
+- **The agent's log files no longer fill with HTTP-client debug lines.** The model SDKs log through `httpx2` and `httpcore2`, which the noise filter did not silence; they now sit at WARNING like `httpx` and `httpcore`.
+- **Host copies of the CodeFix and Triage logs are no longer baked into the agent image** (`.dockerignore`).
 
 ## [7.10.1] - 2026-11-25
 

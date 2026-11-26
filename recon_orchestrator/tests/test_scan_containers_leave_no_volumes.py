@@ -33,6 +33,17 @@ class ScanContainersLeaveNoVolumesTests(unittest.TestCase):
         ]
         self.assertEqual(bare, [], "a .remove() without v=True leaks the recon image's volumes")
 
+    def test_no_remove_is_handed_off_uncalled(self):
+        # functools.partial(container.remove, force=True) holds no .remove() Call, so
+        # the check above cannot see it: hand _discard to the executor instead.
+        tree = ast.parse(SRC.read_text())
+        called = {id(node.func) for node in ast.walk(tree) if isinstance(node, ast.Call)}
+        handed_off = [
+            node.lineno for node in ast.walk(tree)
+            if isinstance(node, ast.Attribute) and node.attr == "remove" and id(node) not in called
+        ]
+        self.assertEqual(handed_off, [], "a .remove passed as a callable skips _discard's v=True")
+
 
 if __name__ == "__main__":
     unittest.main()

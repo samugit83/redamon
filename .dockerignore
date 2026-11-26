@@ -49,6 +49,9 @@ services/knowledge_base/tests/
 
 # ---------- Runtime logs (mounted at runtime; shouldn't bake into image) ----------
 agentic/logs/
+# *.log below matches the context root only, so these nested folders need naming.
+agentic/cypherfix_codefix/logs/
+agentic/cypherfix_triage/logs/
 *.log
 logs/
 
