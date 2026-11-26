@@ -91,3 +91,30 @@ def test_wl_py_is_committed_executable_with_a_shebang():
     if out.returncode != 0 or not out.stdout.strip():
         pytest.skip("mcp/servers/wl.py is not in the git index yet")
     assert out.stdout.split()[0] == "100755"
+
+
+def test_json_and_project_are_accepted_after_the_subcommand(index_path, capsys):
+    path, _ = index_path
+    code, out, _ = _run(capsys, "--index", path, "search", "web/dirs", "--tech", "tomcat", "--json")
+    assert code == 0 and [e["id"] for e in json.loads(out)["results"]] == ["sl-tomcat", "tr-tomcat"]
+    code, _, err = _run(capsys, "--index", path, "tree", "--project", "../etc")
+    assert code == 2 and "not mounted" in err, "--project after the subcommand is parsed, then refused"
+    code, out, _ = _run(capsys, "--index", path, "--json", "path", "sl-common")
+    assert code == 0 and json.loads(out)["path"].endswith("/web/dirs/sl-common.txt"), "before it still works"
+
+
+def test_a_pipe_closed_early_is_not_a_traceback(index_path, monkeypatch, tmp_path):
+    path, _ = index_path
+    sink = open(tmp_path / "sink", "w")
+
+    class ClosedPipe:
+        def write(self, _):
+            raise BrokenPipeError(32, "Broken pipe")
+
+        def flush(self):
+            pass
+
+        def fileno(self):
+            return sink.fileno()
+    monkeypatch.setattr(sys, "stdout", ClosedPipe())
+    assert wl.run(["--index", path, "--json", "search", "web/dirs"]) == 141

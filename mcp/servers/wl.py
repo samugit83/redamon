@@ -24,14 +24,19 @@ import wordlists_lib as wl  # noqa: E402
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="wl", description="Search the wordlist catalog of /opt/wordlists.")
-    ap.add_argument("--project", default="", help="include this project's own lists (/workspace/<id>/wordlists/)")
-    ap.add_argument("--json", action="store_true", help="machine-readable output")
+    # Accepted before or after the subcommand. SUPPRESS keeps a subparser from resetting a value
+    # given before it.
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--project", default=argparse.SUPPRESS,
+                        help="include this project's own lists (/workspace/<id>/wordlists/)")
+    common.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="machine-readable output")
+    ap = argparse.ArgumentParser(prog="wl", description="Search the wordlist catalog of /opt/wordlists.",
+                                 parents=[common])
     ap.add_argument("--index", default=None, help=argparse.SUPPRESS)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    t = sub.add_parser("tree")
+    t = sub.add_parser("tree", parents=[common])
     t.add_argument("category", nargs="?")
-    s = sub.add_parser("search")
+    s = sub.add_parser("search", parents=[common])
     s.add_argument("category")
     s.add_argument("--tech")
     s.add_argument("--query")
@@ -40,19 +45,20 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--pack")
     s.add_argument("--limit", type=int, default=wl.DEFAULT_LIMIT)
     s.add_argument("--permutation", action="store_true", help="include permutation words (altdns, dnsgen)")
-    i = sub.add_parser("info")
+    i = sub.add_parser("info", parents=[common])
     i.add_argument("ref")
-    p = sub.add_parser("path")
+    p = sub.add_parser("path", parents=[common])
     p.add_argument("ref")
     a = ap.parse_args(argv)
+    project, as_json = getattr(a, "project", ""), getattr(a, "json", False)
 
     try:
         index = wl.load_index(a.index)
         pid = None
-        if a.project:
-            pid = wl.resolve_project(a.project)
+        if project:
+            pid = wl.resolve_project(project)
             if not pid:
-                raise wl.WordlistError(f"project {a.project!r} is not mounted in this sandbox")
+                raise wl.WordlistError(f"project {project!r} is not mounted in this sandbox")
         cat = wl.Catalog(index, pid)
         if a.cmd == "tree":
             res = cat.tree(a.category)
@@ -69,7 +75,7 @@ def main(argv: list[str] | None = None) -> int:
     except wl.WordlistError as ex:
         print(f"wl: {ex}", file=sys.stderr)
         return 2
-    if a.json:
+    if as_json:
         json.dump(res, sys.stdout, indent=1, default=str)
         sys.stdout.write("\n")
     else:
@@ -77,5 +83,15 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+def run(argv: list[str] | None = None) -> int:
+    try:
+        return main(argv)
+    except BrokenPipeError:
+        # `wl search ... | head` closed the pipe early: not an error. stdout goes to /dev/null so
+        # the interpreter's final flush does not raise again.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        return 141
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run())

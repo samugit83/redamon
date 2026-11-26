@@ -307,3 +307,128 @@ def test_a_big_project_file_is_not_read_whole(index, tree, tmp_path, monkeypatch
 ])
 def test_detect_format(lines, cat, fmt):
     assert wl.detect_format(lines, cat) == fmt
+
+
+# --------------------------------------------------------------------------- review fixes
+
+
+def test_a_full_output_keeps_the_project_lists_and_cuts_built_in_rows(tree, tmp_path, monkeypatch):
+    _projects(tree, tmp_path)
+    monkeypatch.setattr(wl, "OUTPUT_MAX_CHARS", 1500)
+    for out in (_answer(tree, action="tree", category="web/dirs", project_id="p1"),
+                _answer(tree, action="search", category="web/dirs", project_id="p1", limit=40)):
+        assert len(out) <= 1500
+        blocks = WRAP.findall(out)
+        assert [b[0] for b in blocks] == ["PROJECT_WORDLISTS"], "the run's own lists are never the part cut off"
+        assert "custom-dirs.txt" in blocks[0][2]
+        assert re.search(r"^more: \d+ further lists \(narrow with tech, query or max_lines\)$", out, re.M)
+        assert "[output cut" not in out
+
+
+def test_many_project_lists_are_trimmed_inside_their_block(index, tree, monkeypatch):
+    monkeypatch.setattr(wl, "OUTPUT_MAX_CHARS", 1500)
+    fx.project(tree, "p1", {f"wordlists/web/dirs/list{i:02d}.txt": b"a\nb\n" for i in range(30)})
+    out = _answer(tree, action="search", category="web/dirs", project_id="p1", limit=40)
+    inside = WRAP.findall(out)[0][2]
+    assert "list00.txt" in inside and "list29.txt" not in inside
+    assert re.search(r"\(\d+ more project lists: narrow with query or max_lines\)", inside)
+
+
+@pytest.mark.parametrize("lines,cat,fmt", [
+    (["https://a.test/x", "http://b.test:8080/"], None, "urls"),
+    (["https://a.test/x"], "creds/combos", "urls"),
+    (["10.0.0.1:8080", "192.0.2.7:22"], None, "hosts"),
+    (["app.test:443", "[::1]:22"], "web/dirs", "hosts"),
+    (["10.0.0.1:22", "10.0.0.2:22"], "creds/combos", "combos"),
+    (["admin:1234", "root:toor"], None, "combos"),
+])
+def test_targets_are_not_combos(lines, cat, fmt):
+    assert wl.detect_format(lines, cat) == fmt
+
+
+def test_a_url_list_is_never_offered_to_hydra_c(index, tree):
+    fx.project(tree, "p1", {"uploads/targets.txt": b"https://a.test/x\nhttps://a.test/y\n",
+                            "uploads/hosts.txt": b"10.0.0.1:8080\n10.0.0.2:8443\n"})
+    cat = wl.Catalog(index, "p1", str(tree.ws))
+    assert cat.search("creds/combos", fmt="combos")["project_results"] == []
+    proj = {e["id"]: e for e in cat.project}
+    assert proj["project:uploads/targets.txt"]["suggested_category"].startswith("not a wordlist")
+    assert proj["project:uploads/hosts.txt"]["suggested_category"].startswith("not a wordlist")
+
+
+@pytest.mark.parametrize("folder", ["wordlists", "uploads"])
+def test_a_linked_project_folder_is_not_followed(index, tree, folder):
+    fx.project(tree, "p2", {"uploads/client-b.txt": b"clientbsecretpath\n",
+                            "wordlists/web/dirs/client-b.txt": b"clientbsecretpath\n"})
+    base = tree.ws / "p1"
+    base.mkdir(parents=True, exist_ok=True)
+    os.symlink(tree.ws / "p2" / folder, base / folder)
+    out = _answer(tree, action="search", category="web/dirs", project_id="p1")
+    assert "client-b" not in out and "clientbsecretpath" not in out
+    assert "is itself a link" in WRAP.findall(out)[0][2]
+    with pytest.raises(wl.WordlistError, match="outside"):
+        inner = "web/dirs/client-b.txt" if folder == "wordlists" else "client-b.txt"
+        wl.Catalog(index, "p1", str(tree.ws)).info(str(base / folder / inner))
+
+
+def test_a_one_line_list_without_a_newline_is_profiled(index, tree):
+    fx.project(tree, "p1", {"wordlists/creds/combos/one.txt": b"root:toor",
+                            "wordlists/web/dirs/two.txt": b"admin\nlogin"})
+    proj = {e["id"]: e for e in wl.Catalog(index, "p1", str(tree.ws)).project}
+    one = proj["project:creds/combos/one.txt"]
+    assert one["format"] == "combos" and one["lines"] == 1 and one["warnings"] == []
+    assert proj["project:web/dirs/two.txt"]["lines"] == 2
+    info = wl.Catalog(index, "p1", str(tree.ws)).info("project:creds/combos/one.txt")
+    assert info["sample"] == ["root:toor"]
+
+
+def test_crlf_lists_are_read_without_the_cr_and_warned(index, tree):
+    fx.project(tree, "p1", {"wordlists/web/files/ext.txt": b".php\r\n.asp\r\n.bak\r\n"})
+    cat = wl.Catalog(index, "p1", str(tree.ws))
+    e = next(x for x in cat.project if x["id"] == "project:web/files/ext.txt")
+    assert e["format"] == "extensions"
+    assert any("CRLF" in w for w in e["warnings"])
+    assert cat.info("project:web/files/ext.txt")["sample"] == [".php", ".asp", ".bak"]
+    raw = cat.info(str(tree.ws / "p1/wordlists/web/files/ext.txt"))
+    assert raw["sample"] == [".php", ".asp", ".bak"]
+
+
+def test_info_on_a_built_in_list_never_reads_project_files(index, tree, monkeypatch):
+    fx.project(tree, "p1", {"wordlists/web/dirs/custom.txt": b"x\n"})
+    calls = []
+    monkeypatch.setattr(wl, "project_entries", lambda *a, **k: calls.append(a) or ([], {}))
+    wl.Catalog(index, "p1", str(tree.ws)).info("sl-common")
+    assert calls == []
+
+
+def test_past_the_total_budget_a_project_list_keeps_its_head_only(index, tree, monkeypatch):
+    monkeypatch.setattr(wl, "PROJECT_PROFILE_TOTAL_BYTES", 30)
+    fx.project(tree, "p1", {"wordlists/web/dirs/a.txt": b"aaaa\n" * 4, "wordlists/web/dirs/b.txt": b"bbbb\n" * 4})
+    proj = {e["id"]: e for e in wl.Catalog(index, "p1", str(tree.ws)).project}
+    assert proj["project:web/dirs/a.txt"]["lines"] == 4
+    assert proj["project:web/dirs/b.txt"]["lines"] is None and proj["project:web/dirs/b.txt"]["format"] == "words"
+
+
+def test_misplaced_project_files_are_counted_with_the_reason(tree):
+    fx.project(tree, "p1", {"wordlists/passwords/site.txt": b"x\n", "wordlists/web/loose.txt": b"x\n",
+                            "wordlists/web/dirs/old/inner.txt": b"x\n", "wordlists/web/dirs/ok.txt": b"x\n"})
+    out = _answer(tree, action="search", category="web/dirs", project_id="p1")
+    inside = WRAP.findall(out)[0][2]
+    assert "ok.txt" in inside
+    assert re.search(r"\(3 project files skipped: 3 not in a category folder", inside)
+
+
+def test_the_prompt_map_counts_what_the_tree_shows(index, tree):
+    import yaml
+    tooling = fx.SERVERS.parents[1] / "tooling" / "scripts" / "wordlists"
+    if not (tooling / "gen_prompt_map.py").exists():
+        pytest.skip("needs the repository's tooling/scripts/wordlists")
+    sys.path.insert(0, str(tooling))
+    import gen_prompt_map
+    m = gen_prompt_map.build_map(yaml.safe_load((tree.root / "catalog.yaml").read_text()))
+    mapped = {r["category"]: r["lists"] for r in m["categories"]}
+    shown = {c["category"]: c["lists"] for c in wl.Catalog(index).tree()["categories"]}
+    # web/dirs holds the fixture's optional package file that the image lacks: catalogued, not built.
+    del mapped["web/dirs"], shown["web/dirs"]
+    assert mapped == shown
+    assert mapped["web/vhosts"] == 2, "a list that also fits a category counts there"
