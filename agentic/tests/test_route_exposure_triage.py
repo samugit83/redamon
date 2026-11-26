@@ -144,7 +144,7 @@ class TestGrouping(unittest.TestCase):
         keys = {self._key(type="unauthenticated_endpoint", matched_at=f"http://h/api/v1/orders/{seg}")
                 for seg in ("42", "43", "0f8fad5b-d9cb-469f-a165-70867728950e", "a" * 24)}
         self.assertEqual(keys, {"route:unauthenticated_endpoint:/api/v1/orders/:id"})
-        self.assertEqual(grouping._route_template("/api/v2/items"), "/api/v2/items")
+        self.assertEqual(grouping.route_template("/api/v2/items"), "/api/v2/items")
 
     def test_never_raises_on_missing_fields(self):
         self.assertEqual(self._key(), "route::/")

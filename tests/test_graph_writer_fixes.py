@@ -300,6 +300,11 @@ class TestUncoverEndpointsJoinTheGraph(unittest.TestCase):
     def test_it_hangs_off_a_baseurl(self):
         self.assertIn("MERGE (u)-[:HAS_ENDPOINT]->(e)", self._block())
 
+    def test_the_uncover_block_splits_with_the_shared_splitter(self):
+        """Its (base_url, path) is the Endpoint key, so it must come from the
+        same split every other writer uses, not a copy."""
+        self.assertRegex(self._block(), r"base_url, path = (?<![\w.])split_url\(url\)")
+
     def test_the_baseurl_hangs_off_the_host_not_the_apex_domain(self):
         """An uncover URL on sub.example.com belongs to that host, not to the
         apex; the old code lost which host a URL was found on."""
@@ -308,15 +313,17 @@ class TestUncoverEndpointsJoinTheGraph(unittest.TestCase):
         self.assertIn("[:HAS_BASE_URL]->(u)", block)
 
     def test_the_splitter_agrees_with_the_canonical_one(self):
-        """_split_url is copied, not imported, so pin that the two producers
-        compute the same (base, path): a drift of one trailing slash duplicates
-        Endpoints. Both build scheme://netloc and path-or-'/', so the two bodies
-        must contain the same identity expressions."""
-        http = source("graph_db/mixins/recon/http_mixin.py")
-        for expr in ('f"{parsed.scheme}://{parsed.netloc}"', 'parsed.path or "/"'):
-            with self.subTest(expr=expr):
-                self.assertIn(expr, self.SRC)
-                self.assertIn(expr, http)
+        """Every producer of a BaseURL/Endpoint key splits a URL with the one
+        endpoint_paths.split_url: a drift of one trailing slash between two
+        copies duplicates Endpoints, so no writer keeps a copy of its own."""
+        for relative in ("graph_db/mixins/osint_mixin.py",
+                         "graph_db/mixins/recon/http_mixin.py",
+                         "graph_db/agent_vulnerability.py"):
+            with self.subTest(module=relative):
+                src = source(relative)
+                self.assertRegex(src, r"from graph_db\.endpoint_paths import [^\n]*\bsplit_url\b")
+                self.assertNotIn("def _split_url", src)
+                self.assertNotIn("def split_url", src)
 
 
 if __name__ == "__main__":

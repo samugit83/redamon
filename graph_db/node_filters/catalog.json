@@ -2329,6 +2329,186 @@
         "Written by the supply-chain scanner, so in this phase only applying to the current graph reaches these. OSV `info` means the advisory was not graded, and there is no CVSS score (only a vector) yet."
       ]
     },
+    "vuln.agent": {
+      "id": "vuln.agent",
+      "group": "vulnerability",
+      "label": "RedAmon agent",
+      "graph_label": "Vulnerability",
+      "key": "id",
+      "select": [
+        {
+          "prop": "source",
+          "in": [
+            "agent"
+          ]
+        }
+      ],
+      "sources": [
+        "agent"
+      ],
+      "behaviour": "finding",
+      "phase": 1,
+      "fields": {
+        "severity": {
+          "type": "ordinal",
+          "scale": "severity",
+          "normalizer": "severity",
+          "label": "Severity"
+        },
+        "cvss": {
+          "type": "number",
+          "normalizer": "cvss",
+          "label": "CVSS score"
+        },
+        "cve_ids": {
+          "type": "list",
+          "normalizer": "cve_ids",
+          "label": "CVE ids"
+        },
+        "has_cve": {
+          "type": "bool",
+          "normalizer": "has_cve",
+          "label": "Has a CVE"
+        },
+        "cve_year": {
+          "type": "number",
+          "normalizer": "cve_year",
+          "label": "Newest CVE year"
+        },
+        "name": {
+          "type": "text",
+          "normalizer": "name",
+          "label": "Name"
+        },
+        "updated_at": {
+          "type": "date",
+          "prop": "updated_at",
+          "label": "Last reported"
+        },
+        "category": {
+          "type": "enum",
+          "prop": "category",
+          "label": "Weakness",
+          "values": [
+            "sqli",
+            "cmdi",
+            "rce",
+            "ssti",
+            "ssrf",
+            "xxe",
+            "lfi",
+            "rfi",
+            "path_traversal",
+            "deserialization",
+            "file_upload",
+            "auth_bypass",
+            "idor",
+            "broken_access_control",
+            "xss",
+            "open_redirect",
+            "csrf",
+            "cors_misconfig",
+            "jwt_weakness",
+            "default_credentials",
+            "weak_credentials",
+            "credential_exposure",
+            "sensitive_file",
+            "info_disclosure",
+            "misconfiguration",
+            "request_smuggling",
+            "cache_poisoning",
+            "takeover",
+            "dos",
+            "other"
+          ]
+        },
+        "agent_finding_type": {
+          "type": "enum",
+          "prop": "agent_finding_type",
+          "label": "Agent finding type",
+          "values": [
+            "vulnerability_confirmed",
+            "exploit_success",
+            "access_gained",
+            "privilege_escalation",
+            "credential_found",
+            "remote_code_execution",
+            "data_exfiltration",
+            "session_hijacked",
+            "information_disclosure",
+            "configuration_found",
+            "custom"
+          ]
+        },
+        "agent_proven": {
+          "type": "bool",
+          "prop": "agent_proven",
+          "label": "Demonstrated"
+        },
+        "agent_confidence": {
+          "type": "number",
+          "prop": "agent_confidence",
+          "label": "Agent confidence"
+        },
+        "matched_at": {
+          "type": "url",
+          "prop": "matched_at",
+          "label": "URL"
+        },
+        "host": {
+          "type": "host",
+          "prop": "host",
+          "label": "Host"
+        },
+        "agent_parameter": {
+          "type": "text",
+          "prop": "agent_parameter",
+          "label": "Parameter"
+        },
+        "port": {
+          "type": "number",
+          "prop": "port",
+          "label": "Port"
+        },
+        "cwe_ids": {
+          "type": "list",
+          "prop": "cwe_ids",
+          "label": "CWE ids"
+        }
+      },
+      "overlaps": [],
+      "examples": [
+        {
+          "name": "Undemonstrated low-severity agent findings",
+          "all": [
+            {
+              "field": "agent_proven",
+              "op": "is_false"
+            },
+            {
+              "field": "severity",
+              "op": "lte",
+              "value": "low"
+            }
+          ]
+        },
+        {
+          "name": "Information disclosure",
+          "all": [
+            {
+              "field": "category",
+              "op": "in",
+              "value": [
+                "info_disclosure"
+              ]
+            }
+          ]
+        }
+      ],
+      "notes": [
+        "The agent's own findings, promoted from what it reported in a chat: its claims, not a scanner's evidence. No scan prunes them, so a rule reaches them through \"Apply to current graph\"."
+      ]
+    },
     "js.finding": {
       "id": "js.finding",
       "group": "other_findings",

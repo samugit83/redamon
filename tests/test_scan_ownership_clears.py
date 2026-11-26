@@ -149,7 +149,7 @@ class TestReconClearLeavesOtherScannersAlone(unittest.TestCase):
         # the AI attack-surface scanner. Label alone cannot separate them.
         self.assertIn("coalesce(n.source, '') IN $keep_sources", self.wipe)
         self.assertEqual(self.params["keep_sources"], list(NON_RECON_SOURCES))
-        for source in ("gvm", "osv", "garak", "promptfoo"):
+        for source in ("gvm", "osv", "garak", "promptfoo", "agent"):
             self.assertIn(source, NON_RECON_SOURCES)
 
     def test_ai_attack_synthetic_targets_survive(self):

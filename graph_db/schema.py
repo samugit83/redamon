@@ -188,6 +188,10 @@ TENANT_INDEXES = [
     "CREATE INDEX idx_endpoint_tenant IF NOT EXISTS FOR (e:Endpoint) ON (e.user_id, e.project_id)",
     "CREATE INDEX idx_parameter_tenant IF NOT EXISTS FOR (p:Parameter) ON (p.user_id, p.project_id)",
     "CREATE INDEX idx_vulnerability_tenant IF NOT EXISTS FOR (v:Vulnerability) ON (v.user_id, v.project_id)",
+    # The agent re-anchor and the board's agent filters select one source in one
+    # project; the tenant index alone reads every Vulnerability of the project
+    # and filters, and nuclei and OSV grow that count.
+    "CREATE INDEX idx_vulnerability_tenant_source IF NOT EXISTS FOR (v:Vulnerability) ON (v.user_id, v.project_id, v.source)",
     "CREATE INDEX idx_exploitgvm_tenant IF NOT EXISTS FOR (e:ExploitGvm) ON (e.user_id, e.project_id)",
     # GitHub Secret Hunt tenant indexes
     "CREATE INDEX idx_githubhunt_tenant IF NOT EXISTS FOR (gh:GithubHunt) ON (gh.user_id, gh.project_id)",
@@ -554,6 +558,7 @@ NON_RECON_SOURCES = (
     "osv",                      # supply chain
     "garak", "promptfoo",       # AI attack surface findings
     "ai_attack_target",         # ...and the synthetic target nodes they hang off
+    "agent",                    # the agent's own findings (Vulnerability)
 )
 
 REFERENCE_TENANT_STRIP_MARKER = "strip-reference-node-tenant-v1"

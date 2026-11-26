@@ -1123,7 +1123,7 @@ def _populate_favicon_catalog(hash_int: int, product: str):
 
 
 def _split_url_test(url: str) -> tuple[str, str]:
-    """Mirror of graph_db/mixins/recon/http_mixin._split_url for test queries.
+    """Mirror of graph_db/endpoint_paths.split_url for test queries.
     Returns (base_url, path) so tests can hit the right Endpoint key
     (path, method='GET', baseurl=base_url) after Patch D."""
     from urllib.parse import urlparse

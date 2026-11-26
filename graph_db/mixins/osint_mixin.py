@@ -29,7 +29,7 @@ from graph_db.mixins.recon.scope import (
 )
 from graph_db.mixins.recon.vuln_mixin import stable_vuln_id
 from urllib.parse import urlparse as _urlparse
-from graph_db.endpoint_paths import normalize_endpoint_path
+from graph_db.endpoint_paths import normalize_endpoint_path, split_url
 
 
 def _cvss_severity(cvss) -> str | None:
@@ -115,21 +115,6 @@ def _history_severity(severity, live=False) -> str:
         sev = "medium"
     return sev if live or sev != "critical" else "high"
 
-
-def _split_url(url: str) -> tuple[str, str]:
-    """(base_url, path), where base_url is scheme://netloc and path defaults to
-    '/'. Query and fragment are dropped.
-
-    Endpoint identity is (path, method, baseurl) everywhere in the graph. This
-    MUST return the same (base_url, path) for every URL as `_split_url` in
-    graph_db/mixins/recon/http_mixin.py (both are urlparse plus
-    normalize_endpoint_path; the text differs): the two producing different
-    splits for one URL would create a duplicate Endpoint (K23). It is copied
-    rather than imported because that module pulls a heavy dependency chain the
-    hand-stubbed osint tests do not load.
-    """
-    parsed = _urlparse(url)
-    return f"{parsed.scheme}://{parsed.netloc}", normalize_endpoint_path(parsed.path or "/")
 
 # K19: one except block logs through `logger`, which was never defined here, so
 # the handler raised NameError while handling an error and took the whole
@@ -3024,7 +3009,7 @@ class OsintMixin:
                     if not url:
                         continue
                     try:
-                        base_url, path = _split_url(url)
+                        base_url, path = split_url(url)
                         if not base_url or base_url == "://":
                             stats["errors"].append(f"Uncover URL {url}: no host")
                             continue

@@ -62,7 +62,7 @@ class Route:
 
 
 def base_of(url: str) -> str:
-    """`scheme://netloc`, the BaseURL node's own spelling (http_mixin._split_url)."""
+    """`scheme://netloc`, the BaseURL node's own spelling (endpoint_paths.split_url)."""
     try:
         parts = urlsplit(url)
     except ValueError:

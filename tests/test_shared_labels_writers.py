@@ -1,6 +1,7 @@
 """Item 4 / B16 in the graph writers: one path form, the category guard, and
 each tool's own word kept beside the shared one."""
 import os
+import re
 import sys
 import unittest
 from unittest.mock import MagicMock
@@ -45,11 +46,15 @@ class TestPaths(unittest.TestCase):
         self.assertEqual(normalize_endpoint_path("api//"), "/api")
 
     def test_every_endpoint_writer_uses_it(self):
+        """Directly, or through endpoint_paths.split_url, which applies it to
+        the path it returns (tests/test_endpoint_paths.py pins that)."""
         for rel in ("osint_mixin.py", "graphql_mixin.py", "recon/http_mixin.py", "recon/vuln_mixin.py",
                     "recon/js_recon_mixin.py", "recon/serialized_mixin.py", "recon/ai_surface_recon_mixin.py",
                     "recon/route_exposure_mixin.py", "recon/resource_mixin.py"):
             src = open(os.path.join(_REPO, "graph_db", "mixins", rel)).read()
-            self.assertIn("normalize_endpoint_path(", src, rel)
+            # The lookbehind keeps a local `_split_url(` copy from counting.
+            self.assertTrue("normalize_endpoint_path(" in src
+                            or re.search(r"(?<![\w.])split_url\(", src), rel)
 
 
 class TestResourceWriter(unittest.TestCase):

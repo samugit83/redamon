@@ -47,6 +47,7 @@ KIND_ROWS = [
     ("Vulnerability", {"source": "internetdb"}, "vuln.passive_cve"),
     ("Vulnerability", {"source": "osv"}, "vuln.osv"),
     ("Vulnerability", {"source": "urlscan_leak", "type": "leaked_one_time_link"}, "vuln.urlscan"),
+    ("Vulnerability", {"source": "agent", "type": "agent_finding"}, "vuln.agent"),
     # No kind yet (planned): label + the projected source.
     ("Vulnerability", {"source": "gvm"}, "Vulnerability:gvm"),
     ("Vulnerability", {"source": "garak"}, "Vulnerability:garak"),

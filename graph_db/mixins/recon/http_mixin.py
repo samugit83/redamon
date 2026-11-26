@@ -31,7 +31,7 @@ from graph_db.technology_identity import (  # noqa: F401  re-exported for caller
     resolve_tech_version,
     tech_name_key,
 )
-from graph_db.endpoint_paths import normalize_endpoint_path
+from graph_db.endpoint_paths import split_url
 
 
 #: A root page whose exact body this many distinct BaseURLs serve (200 or 403)
@@ -51,17 +51,6 @@ _ADD_DETECTOR = """
     SET t.detected_by = reduce(out = '', s IN [d IN seen WHERE d <> 'gvm'] + [d IN seen WHERE d = 'gvm'] |
                                CASE WHEN out = '' THEN s ELSE out + ',' + s END)
 """
-
-
-def _split_url(url: str) -> tuple[str, str]:
-    """Return ``(base_url, path)`` where ``base_url = scheme://host:port``
-    and ``path`` is the URL path (defaults to ``'/'``). Query string and
-    fragment are dropped — Endpoint identity is ``(path, method, baseurl)``
-    per the existing Redamon convention (matches js_recon + vuln_scan mixins)."""
-    parsed = urlparse(url)
-    base_url = f"{parsed.scheme}://{parsed.netloc}"
-    path = normalize_endpoint_path(parsed.path or "/")
-    return base_url, path
 
 
 def _asn_label(value) -> str | None:
@@ -221,7 +210,7 @@ class HttpMixin:
                     # Lap-1 Patch D: split URL into base_url (one per service) and
                     # path (one per Endpoint). MERGE BaseURL as a thin node keyed
                     # by base_url; MERGE Endpoint with all the response data.
-                    base_url, path = _split_url(url)
+                    base_url, path = split_url(url)
 
                     # ---- BaseURL: thin "HTTP service" identity node ----------
                     baseurl_props = {

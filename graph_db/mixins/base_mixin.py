@@ -334,6 +334,11 @@ class BaseMixin:
            project's findings. The caller owns that decision; this method
            cannot tell.
 
+        Never pass `agent`. The agent's own Vulnerability nodes (`source:
+        'agent'`) have no scan that re-reports them, so every one is older than
+        any run start; `sources` naming only the caller's own scanners is the
+        whole of what keeps them through a recon run.
+
         `keep_hosts` are hostnames a degraded run skipped as unreachable: every
         finding about one of them (named by any host field, or by any element
         of a list one) is left exactly as it is (neither deleted nor stamped
