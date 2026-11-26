@@ -26,8 +26,9 @@ EXCLUDES=(--exclude-dir=node_modules --exclude-dir=.next --exclude-dir=__pycache
           --exclude-dir=.redamon-venv --exclude-dir=logs --exclude-dir=agent-workspace)
 
 hits() {  # <extended regex> -> "path:line:text" lines
+    # The bundled third-party wordlists are data (parameter names such as cacheTtlSeconds), not code.
     { grep -rnE "${EXCLUDES[@]}" "$1" "${CODE_DIRS[@]}" 2>/dev/null; grep -nHE "$1" "${CODE_FILES[@]}" 2>/dev/null; } |
-        grep -v "^$SELF:" | sort
+        grep -v "^$SELF:" | grep -v "^mcp/kali-sandbox/wordlists/files/" | sort
 }
 
 printf '\n\033[1m== no Tradecraft cache name in code ==\033[0m\n'

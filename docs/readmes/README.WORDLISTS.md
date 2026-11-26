@@ -132,7 +132,7 @@ exist there. An index with an unknown `schema_version` is refused. The map print
 A project's own lists live in its workspace, `wordlists/<category>/` (a fixed folder, created with
 the others), and text files in `uploads/` show up as unsorted lists. They need no rebuild: the
 tool profiles them live, with caps on the number of files and the bytes read. An optional
-`wordlists/wordlists.yaml` adds descriptions and technologies:
+`wordlists.yaml` in that `wordlists` folder adds descriptions and technologies:
 
 ```yaml
 web/dirs/custom-dirs.txt:
@@ -173,7 +173,7 @@ RedAmon distributes no list without a licence; a person may add lists they have 
 The import tooling is `tooling/scripts/wordlists/`, run by hand by a maintainer; its output is a
 normal commit. It is the only part that touches the internet. Keep its work folder and the
 pending library out of git: the scripts refuse a path inside this worktree that git could commit
-(a gitignored folder such as `_local/` is fine).
+(a gitignored folder is fine).
 
 ```bash
 T=tooling/scripts/wordlists; W=_local/wordlists/work; P=_local/wordlists/pending
