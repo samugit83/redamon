@@ -125,6 +125,7 @@ async function seed(s: Session) {
     CREATE (ac:AttackChain {chain_id: $chain, title: 'Validate the synthetic export', status: 'completed', attack_path_type: 'cve_exploit',
                             phases_reached: ['informational', 'exploitation'], final_outcome: 'RAW OUTCOME', updated_at: datetime(), user_id: $uid, project_id: $pid})
     CREATE (:AttackChain {chain_id: $chain + '-untitled', status: 'active', user_id: $uid, project_id: $pid})
+    CREATE (:AttackChain {chain_id: $chain + '-same-title', title: 'Validate the synthetic export', status: 'completed', user_id: $uid, project_id: $pid})
     CREATE (s1:ChainStep {step_id: $chain + '-1', chain_id: $chain, iteration: 1, phase: 'informational', tool_name: 'execute_curl', success: true,
                           output_summary: 'RAW STEP OUTPUT', thought: 'RAW THOUGHT', tool_args_summary: 'curl -s RAW', created_at: datetime(), user_id: $uid, project_id: $pid})
     CREATE (s2:ChainStep {step_id: $chain + '-2', chain_id: $chain, iteration: 2, phase: 'exploitation', tool_name: 'metasploit_console', success: false,
@@ -216,7 +217,8 @@ describe('the summary: one counted set', () => {
     expect(s.infoSplit).toEqual({ publicKeys: 1 })
     expect(s.cveSignals).toMatchObject({ evidence: 2 })
     expect(s.coverage!.nuclei).toMatchObject({ recorded: true, complete: 1, partial: 1, not_scanned: 1 })
-    expect(s.chains).toBe(1)
+    // Two chains that share a title are two chains (the untitled one is not listed, as in the report).
+    expect(s.chains).toBe(2)
   })
 
   test('without triage:read the board blocks are null, the cards are not', async (ctx) => {
@@ -300,7 +302,7 @@ describe('the agent chains', () => {
     if (!alive) ctx.skip()
     const owner = await readChains(keys, OWNER_ACCESS, ids.chainId)
     const reader = await readChains(keys, READER_ACCESS, ids.chainId)
-    expect(owner.kpis).toMatchObject({ chains: 1, steps: 2, ok: 1, failed: 1, findings: 1, confirms: 1, confirmsProof: 1 })
+    expect(owner.kpis).toMatchObject({ chains: 2, steps: 2, ok: 1, failed: 1, findings: 1, confirms: 1, confirmsProof: 1 })
     expect(reader.kpis).toEqual(owner.kpis)
     expect(owner.steps!.map(s => s.output)).toEqual(['RAW STEP OUTPUT', 'RAW ERROR'])
     expect(owner.chainFailures![0].lesson).toBe('RAW LESSON')

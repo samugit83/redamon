@@ -218,7 +218,8 @@ export function techCveCountCypher(): string {
 }
 
 /**
- * One row per attack chain: its steps, findings and failures. A chain id is
+ * One row per attack chain (grouped by the chain, not its title, so two
+ * chains that share a title stay two): its steps, findings and failures. A chain id is
  * the agent's session id; the step is keyed on the chain's own tenant and the
  * project, so another project's step written under the same id never counts.
  * `HAS_STEP` links only the first step, so steps are read by `chain_id`.
@@ -232,7 +233,7 @@ export function chainListCypher(): string {
      WITH ac, step, count(f) AS sf
      OPTIONAL MATCH (step)-[:FAILED_WITH]->(fail:ChainFailure)
      WITH ac, step, sf, count(fail) AS sfl
-     RETURN ac.title AS title, ac.status AS status,
+     RETURN ac.chain_id AS chainId, ac.title AS title, ac.status AS status,
             count(step) AS steps, sum(sf) AS findings, sum(sfl) AS failures`
 }
 
