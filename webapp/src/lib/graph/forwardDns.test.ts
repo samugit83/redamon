@@ -14,8 +14,8 @@ import { currentDns } from './forwardDns'
 
 const SRC = resolve(__dirname, '../..')
 const READERS = [
-  'app/api/analytics/graph-overview/route.ts',
-  'app/api/analytics/attack-surface/route.ts',
+  'lib/insights/queries.ts',
+  'lib/insights/surface.ts',
   'app/api/analytics/redzone/killChain/route.ts',
   'app/api/analytics/redzone/sharedInfra/route.ts',
   'app/api/analytics/redzone/netInitAccess/route.ts',

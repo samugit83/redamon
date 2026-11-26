@@ -127,6 +127,14 @@ describe('summary', () => {
     expect(body.run).toMatchObject({ id: 'run-1', status: 'completed_partial', scoreModelVersion: 'v3.12.0' })
   })
 
+  test('an unreadable disposition or judged-finding read is null, and the rest still answers', async () => {
+    h.answer = (q) => (q.includes('AS disposition, ') && q.includes('AS blocker') || q.includes("WHERE bucket <> 'counted'") ? new Error('boom') : [])
+    const { status, body } = await call('summary')
+    expect(status).toBe(200)
+    expect([body.disposition, body.blockers, body.total, body.judged]).toEqual([null, null, null, null])
+    expect(body.flow).toEqual([])
+  })
+
   test('without triage:read the board blocks are null, not a 403', async () => {
     h.holds = new Set(['graph:read'])
     const { status, body } = await call('summary')
@@ -191,6 +199,15 @@ describe('cves', () => {
     expect(body.kpis.total).toBe(60)
     const found = await call('cves', `&q=${rows[7].id}`)
     expect(found.body.rows.map((r: { id: string }) => r.id)).toEqual([rows[7].id])
+  })
+
+  test('a CVSS stored as a Neo4j INTEGER comes back as a number, not hidden as null', async () => {
+    const row = { ...many(1)[0], cvss: { low: 9, high: 0 }, intelAt: '2026-11-20T00:00:00Z', epss: 0.5 }
+    h.answer = (q) => (q.includes('$cveCap') ? [row] : q.includes('AS proven') ? [{ proven: [] }] : [])
+    const { body } = await call('cves')
+    expect(body.rows[0].cvss).toBe(9)
+    expect(body.rows[0].severity).toBe('critical')
+    expect(body.scatter[0].cvss).toBe(9)
   })
 
   test('the CVE rows failing is an internalError, without the driver text', async () => {

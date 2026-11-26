@@ -55,7 +55,6 @@ describe('the board verdict on deliverable surfaces', () => {
     // A regex that silently matched nothing would make the next test vacuous.
     expect(sites.length).toBeGreaterThan(40)
     expect(sites.some(([f]) => f.endsWith('reportData.ts'))).toBe(true)
-    expect(sites.some(([f]) => f.includes('analytics/vulnerabilities'))).toBe(true)
     expect(sites.some(([f]) => f.includes('redzone/secrets'))).toBe(true)
   })
 

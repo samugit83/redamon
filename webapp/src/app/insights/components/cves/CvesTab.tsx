@@ -110,7 +110,9 @@ export function CvesTab({ projectId, c, onOpenFinding }: { projectId: string; c:
               {p.kev ? <div className={cx('tt-row')}><span className={cx('signal', 'kev')}>KEV</span></div> : null}
               <div className={cx('tt-row')}><span>evidence: {String(p.grade)}</span></div>
             </>)} />
-            : <div className={cx('empty')}>No CVE here was looked up with an EPSS score: intel not looked up, not zero.</div>}
+            : <div className={cx('empty')}>{k.total
+              ? 'No CVE here was looked up with an EPSS score: intel not looked up, not zero.'
+              : 'No CVE is associated with observed technology.'}</div>}
         </ChartCard>
         <ChartCard span={5} source="Graph" q="How much of each severity is evidenced?" id="chart-severity-grade"
           sub="CVEs by CVSS severity, split by the strongest evidence on this target. A critical CVE that is only associated is a lead, not a finding."

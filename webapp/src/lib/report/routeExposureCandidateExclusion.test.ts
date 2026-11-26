@@ -1,4 +1,4 @@
-import { describe, test, expect } from 'vitest'
+import { describe, test, expect, vi } from 'vitest'
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import { agentCandidateConfirmedOrNA } from '@/lib/graphMute'
@@ -20,11 +20,23 @@ describe('route_exposure pending exclusion on deliverable surfaces', () => {
 
   test.each([
     'src/lib/report/reportData.ts',
-    'src/app/api/analytics/vulnerabilities/route.ts',
     'src/lib/triage/reportable.ts',
     'src/lib/triage/disposition.ts',
   ])('%s still applies the shared predicate', (file) => {
     expect(read(file)).toMatch(/agentCandidateConfirmedOrNA\('(v|n)'\)/)
+  })
+
+  test('every Insights read of the finding labels applies it (as a filter, or to count the leads apart)', async () => {
+    vi.mock('@/lib/prisma', () => ({ default: {} }))
+    const mods = [await import('@/lib/insights/queries'), await import('@/lib/insights/surface'), await import('@/lib/insights/chains')]
+    const findingReads = mods.flatMap(m => Object.entries(m))
+      .filter(([n, f]) => n.endsWith('Cypher') && typeof f === 'function' && (f as () => unknown).length === 0)
+      .map(([n, f]) => [n, String((f as () => string)())] as const)
+      .filter(([, c]) => /\((v|n):Vulnerability\|/.test(c) && c.includes("NONE(l IN labels("))
+    expect(findingReads.length).toBeGreaterThan(5)
+    for (const [name, cypher] of findingReads) {
+      expect(cypher, name).toContain(agentCandidateConfirmedOrNA(cypher.includes('(v:Vulnerability|') ? 'v' : 'n'))
+    }
   })
 
   test('the report labels route_exposure before the DAST branch', () => {

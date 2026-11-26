@@ -201,7 +201,7 @@ check "B reads OWN mute-rules preset (the 404s are real)" 200 "$(code "$TMP/b.ja
 echo "== A5 resources (scan / analytics / workspace / user-scoped) =="
 check "A starts a scan on B's project -> blocked"   404 "$(code "$TMP/a.jar" POST "/api/recon/$PB_ID/start")"
 check "A reads B's scan status -> blocked"          404 "$(code "$TMP/a.jar" GET "/api/recon/$PB_ID/status")"
-check "A reads B's analytics vulns -> blocked"      404 "$(code "$TMP/a.jar" GET "/api/analytics/vulnerabilities?projectId=$PB_ID")"
+check "A reads B's Insights summary -> blocked"   404 "$(code "$TMP/a.jar" GET "/api/insights/summary?projectId=$PB_ID")"
 check "A reads B's redzone secrets -> blocked"      404 "$(code "$TMP/a.jar" GET "/api/analytics/redzone/secrets?projectId=$PB_ID")"
 check "A lists B's workspace files -> blocked"      404 "$(code "$TMP/a.jar" GET "/api/agent/workspace/list?projectId=$PB_ID&path=/")"
 check "A reads B's MCP servers -> blocked"          403 "$(code "$TMP/a.jar" GET "/api/users/$B_ID/mcp")"
@@ -243,7 +243,7 @@ else
 fi
 
 echo "== Owner path still works (non-breaking) =="
-check "A reads OWN analytics vulns"                 200 "$(code "$TMP/a.jar" GET "/api/analytics/vulnerabilities?projectId=$PA_ID")"
+check "A reads OWN Insights summary"                200 "$(code "$TMP/a.jar" GET "/api/insights/summary?projectId=$PA_ID")"
 check "A reads OWN redzone secrets"                 200 "$(code "$TMP/a.jar" GET "/api/analytics/redzone/secrets?projectId=$PA_ID")"
 check "A reads OWN scan status"                     200 "$(code "$TMP/a.jar" GET "/api/recon/$PA_ID/status")"
 check "A lists OWN remediations"                    200 "$(code "$TMP/a.jar" GET "/api/remediations?projectId=$PA_ID")"

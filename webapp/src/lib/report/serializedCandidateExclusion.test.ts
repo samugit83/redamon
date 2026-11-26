@@ -4,15 +4,13 @@ import { join } from 'path'
 
 /**
  * §12-D: an UNCONFIRMED serialized_scan candidate must not reach the two
- * deliverable surfaces (the client report and the Insights analytics), while a
+ * deliverable surfaces (the client report and Insights), while a
  * confirmed one (CONFIRMS edge) must. Full Cypher behaviour needs a graph; here
  * we guard that every general :Vulnerability query on those surfaces carries the
  * pending exclusion, and that the report labels the source.
  */
 
 const REPORT = readFileSync(join(__dirname, 'reportData.ts'), 'utf8')
-const ANALYTICS = readFileSync(
-  join(__dirname, '../../app/api/analytics/vulnerabilities/route.ts'), 'utf8')
 
 function vulnQueries(src: string): string[] {
   // GENERAL :Vulnerability queries: MATCH (v:Vulnerability {project_id: $pid})
@@ -36,10 +34,16 @@ describe('serialized_scan pending exclusion on deliverable surfaces', () => {
     expect(REPORT).toContain("WHEN v.source = 'serialized_scan' THEN 'Insecure Deserialization'")
   })
 
-  test('every general :Vulnerability query in analytics excludes pending candidates', () => {
-    const qs = vulnQueries(ANALYTICS)
-    expect(qs.length).toBeGreaterThan(0)
-    const offenders = qs.filter(q => !q.includes('agentCandidateConfirmedOrNA'))
-    expect(offenders, `analytics vuln queries missing the pending exclusion`).toEqual([])
+  test('every Insights read of the finding labels excludes pending candidates, or counts them apart', async () => {
+    const { agentCandidateConfirmedOrNA } = await import('@/lib/graphMute')
+    const queries = await import('@/lib/insights/queries')
+    const reads = Object.entries(queries)
+      .filter(([n, f]) => n.endsWith('Cypher') && typeof f === 'function' && (f as () => unknown).length === 0)
+      .map(([n, f]) => [n, String((f as () => string)())] as const)
+      .filter(([, c]) => c.includes(':Vulnerability|'))
+    expect(reads.length).toBeGreaterThan(0)
+    const offenders = reads.filter(([, c]) => !c.includes(agentCandidateConfirmedOrNA('n')) && !c.includes(agentCandidateConfirmedOrNA('v')))
+      .map(([n]) => n)
+    expect(offenders, 'Insights reads missing the pending exclusion').toEqual([])
   })
 })

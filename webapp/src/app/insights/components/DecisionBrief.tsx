@@ -3,8 +3,15 @@
 import { ArrowRight } from 'lucide-react'
 import type { InsightsSummary } from '@/lib/insights/types'
 import { BLOCKER_NOT_TRIAGED } from '@/lib/triage/disposition'
+import { TIER_NAME, TIERS } from '@/lib/insights/vocab'
 import { fmt } from '../ui/primitives'
 import { cx } from '../ui/cx'
+
+/** "2 Act now, 1 Plan": the ranked reportable findings by tier, largest urgency first. */
+function tierSplit(rt: InsightsSummary['reportableTiers']): string {
+  if (!rt) return ''
+  return TIERS.filter(t => rt[t] > 0).map(t => `${fmt(rt[t])} ${TIER_NAME[t]}`).join(', ')
+}
 
 /**
  * What is proven, what needs validation, and the next step. Never an all-clear:
@@ -45,8 +52,8 @@ export function DecisionBrief({ s, sourceUnreachable }: { s: InsightsSummary; so
     <div className={cx('brief')} role="region" aria-label="Decision brief">
       <h2>{d.reportable ? `${fmt(d.reportable)} ${d.reportable === 1 ? 'finding is' : 'findings are'} ready for the report` : 'Nothing is proven yet'}</h2>
       <p>
-        {d.reportable && rt ? (
-          <><b>{fmt(rt.T1)} of them are Act now</b>{rt.T2 ? `, ${fmt(rt.T2)} Act soon` : ''}: each is proven by an exploit or a validator, or confirmed by a person. </>
+        {d.reportable ? (
+          <>{tierSplit(rt) ? <><b>{tierSplit(rt)}</b>: </> : null}each is proven by an exploit or a validator, or confirmed by a person. </>
         ) : null}
         <b>{fmt(d.candidate)} candidates</b> still need validation
         {top ? <>; the most common gap is <b>“{top.blocker}”</b> ({fmt(top.count)})</> : null}.

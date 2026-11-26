@@ -134,7 +134,6 @@ describe('the node-backed tables outside the Red Zone are wired', () => {
     ['Priority Board', 'app/graph/components/Triage/TriageTable.tsx'],
     ['Muted Nodes', 'app/graph/components/MutedNodes/MutedNodesTable.tsx'],
     ['Recon Delta', 'app/graph/components/ReconDelta/ReconDeltaTable.tsx'],
-    ['Insights / Chain Findings', 'app/insights/components/TopFindingsTable.tsx'],
     ['AI Attack Surface / Findings', 'app/ai-attack-surface/page.tsx'],
   ]
 
@@ -158,7 +157,6 @@ describe('the node-backed tables outside the Red Zone are wired', () => {
   test('their data sources project the id', () => {
     const jsRecon = source(join(SRC, 'app/api/js-recon/[projectId]/download/route.ts'))
     expect((jsRecon.match(/AS nodeId/g) ?? []).length).toBeGreaterThanOrEqual(3)
-    expect(source(join(SRC, 'app/api/analytics/attack-chains/route.ts'))).toContain('AS nodeId')
     expect(source(join(SRC, 'app/api/ai-attack-surface/[projectId]/findings/route.ts')))
       .toContain('toString(id(v)) AS nodeId')
     // The Priority Board and Muted Nodes read the agent's triage mixin.

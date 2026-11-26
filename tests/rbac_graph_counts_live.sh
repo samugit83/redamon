@@ -10,7 +10,7 @@
 # owner's user_id and the project's project_id. They are written with cypher-shell in the neo4j
 # container, because the agent's graph proxy refuses writes. Then, through the routes:
 #   GET  /api/graph?fresh=1                 Domain and Subdomain nodes named *.rbac.test
-#   GET  /api/analytics/graph-overview      the Domain and Subdomain label counts
+#   GET  /api/insights/surface             the Domain and Subdomain counts Insights shows
 #   POST /api/graph-views/execute           MATCH (d:Domain) RETURN d
 # With sharing in force (RBAC_SHARING_ENABLED on, which needs identity and permissions on, AND
 # instance_settings.sharing_policy enabled) the owner, the collaborator and an overseer
@@ -157,8 +157,8 @@ count_nodes() { # the body's graph nodes of a type named *.rbac.test
   python3 -c 'import json,sys; b=json.load(open(sys.argv[1])); print(sum(1 for n in b.get("nodes",[]) if n.get("type")==sys.argv[2] and str(n.get("name","")).endswith(".rbac.test")))' \
     "$TMP/body" "$1" 2>/dev/null || echo "?"
 }
-count_label() { # the overview's count of a label
-  python3 -c 'import json,sys; b=json.load(open(sys.argv[1])); print(next((c["count"] for c in b.get("nodeCounts",[]) if c.get("label")==sys.argv[2]), 0))' \
+count_label() { # Insights' attack-surface count: domains or subdomains
+  python3 -c 'import json,sys; b=json.load(open(sys.argv[1])); print(b.get("counts",{}).get(sys.argv[2], "?"))' \
     "$TMP/body" "$1" 2>/dev/null || echo "?"
 }
 counts_of() { # jar -> "graph=<d>/<s> overview=<d>/<s> execute=<d>", or the first status that was not 200
@@ -166,9 +166,9 @@ counts_of() { # jar -> "graph=<d>/<s> overview=<d>/<s> execute=<d>", or the firs
   code="$(call "$jar" GET "/api/graph?projectId=$PROJECT_ID&fresh=1")"
   [ "$code" = 200 ] || { echo "status=$code"; return; }
   out="graph=$(count_nodes Domain)/$(count_nodes Subdomain)"
-  code="$(call "$jar" GET "/api/analytics/graph-overview?projectId=$PROJECT_ID")"
+  code="$(call "$jar" GET "/api/insights/surface?projectId=$PROJECT_ID")"
   [ "$code" = 200 ] || { echo "status=$code"; return; }
-  out="$out overview=$(count_label Domain)/$(count_label Subdomain)"
+  out="$out overview=$(count_label domains)/$(count_label subdomains)"
   code="$(call "$jar" POST /api/graph-views/execute "{\"projectId\":\"$PROJECT_ID\",\"cypherQuery\":\"MATCH (d:Domain) RETURN d\"}")"
   [ "$code" = 200 ] || { echo "status=$code"; return; }
   echo "$out execute=$(count_nodes Domain)"

@@ -13,7 +13,7 @@
  */
 import { describe, test, expect, vi, beforeEach } from 'vitest'
 
-vi.mock('@/lib/prisma', () => ({ default: {} }))
+vi.mock('@/lib/prisma', () => ({ default: { project: { findUnique: async () => ({ ipMode: false }) } } }))
 vi.mock('@/lib/authz/guards', () => import('@/lib/authz/__testing__/routeGuardDoubles').then(m => m.overGuardProject()))
 vi.mock('@/lib/access', () => ({ guardProject: vi.fn().mockResolvedValue(null) }))
 
@@ -35,7 +35,7 @@ vi.mock('@/app/api/graph/neo4j', () => ({
 }))
 
 const { queryGraphOverview } = await import('./reportData')
-const graphOverview = await import('@/app/api/analytics/graph-overview/route')
+const { readSurface } = await import('@/lib/insights/surface')
 
 const IPV4 = "ip.version IN ['ipv4', 'v4']"
 const IPV6 = "ip.version IN ['ipv6', 'v6']"
@@ -53,13 +53,12 @@ describe('the report: IPv4 / IPv6 counts', () => {
   })
 })
 
-describe('Insights graph overview: IPv4 / IPv6 counts', () => {
+describe('Insights: the attack surface counts IPs with the same builder', () => {
   test('count the IP-mode spelling as well', async () => {
-    const request = { nextUrl: new URL('http://localhost:3000/api/analytics/graph-overview?projectId=p1') }
-    const body = await (await graphOverview.GET(request as never)).json()
+    const surface = await readSurface({ pid: 'p1', uid: 'u1' })
     expect(infraQuery()).toContain(`count(CASE WHEN ${IPV4} THEN 1 END) AS ipv4`)
     expect(infraQuery()).toContain(`count(CASE WHEN ${IPV6} THEN 1 END) AS ipv6`)
     expect(infraQuery()).not.toContain("ip.version = 'ipv4'")
-    expect(body.infrastructureStats).toMatchObject({ totalIps: 5, ipv4: 3, ipv6: 2 })
+    expect(surface.counts.ips).toBe(5)
   })
 })

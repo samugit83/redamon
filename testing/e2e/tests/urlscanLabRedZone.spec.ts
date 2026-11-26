@@ -212,8 +212,7 @@ test('the partial window counts what the tools will read (U-04)', async () => {
 
 test('the current-DNS readers never count the old address (U-05)', async () => {
   for (const path of [
-    `/api/analytics/graph-overview?projectId=${projectId}`,
-    `/api/analytics/attack-surface?projectId=${projectId}`,
+    `/api/insights/surface?projectId=${projectId}`,
     `/api/analytics/redzone/killChain?projectId=${projectId}`,
     `/api/analytics/redzone/sharedInfra?projectId=${projectId}`,
   ]) {

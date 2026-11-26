@@ -13,7 +13,7 @@
 import { describe, test, expect, beforeAll, afterAll, vi } from 'vitest'
 import neo4j, { type Driver, type Session } from 'neo4j-driver'
 
-vi.mock('@/lib/prisma', () => ({ default: {} }))
+vi.mock('@/lib/prisma', () => ({ default: { project: { findUnique: async () => ({ ipMode: false }) } } }))
 vi.mock('@/lib/authz/guards', () => import('@/lib/authz/__testing__/routeGuardDoubles').then(m => m.overGuardProject()))
 vi.mock('@/lib/access', () => ({ guardProject: vi.fn().mockResolvedValue(null) }))
 
@@ -27,15 +27,13 @@ let alive = false
 const PID = `IP_VERSION_${Math.random().toString(36).slice(2, 10)}`
 const UID = `ip-version-${Math.random().toString(36).slice(2, 10)}`
 
+// A session per read, as the app's own: Insights reads its blocks in parallel.
 vi.mock('@/app/api/graph/neo4j', () => ({
-  getGraphSession: () => ({
-    run: (cypher: string, params: Record<string, unknown>) => session!.run(cypher, params),
-    close: async () => {},
-  }),
+  getGraphSession: () => driver!.session(),
 }))
 
 const { queryGraphOverview } = await import('./reportData')
-const graphOverview = await import('@/app/api/analytics/graph-overview/route')
+const { readSurface } = await import('@/lib/insights/surface')
 
 beforeAll(async () => {
   if (!PASSWORD) return
@@ -77,8 +75,7 @@ describe('IPv4 / IPv6 counts over both spellings', () => {
 
   test('Insights graph overview', async (ctx) => {
     if (!alive || !session) ctx.skip()
-    const request = { nextUrl: new URL(`http://localhost:3000/api/analytics/graph-overview?projectId=${PID}`) }
-    const body = await (await graphOverview.GET(request as never)).json()
-    expect(body.infrastructureStats).toMatchObject({ totalIps: 5, ipv4: 3, ipv6: 2 })
+    const surface = await readSurface({ pid: PID, uid: UID })
+    expect(surface.counts.ips).toBe(5)
   })
 })

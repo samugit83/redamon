@@ -9,6 +9,7 @@
 import { int } from 'neo4j-driver'
 import prisma from '@/lib/prisma'
 import { DECLARED_ONLY } from '@/lib/declaredOnly'
+import { notMuted } from '@/lib/graphMute'
 import { currentDns } from '@/lib/graph/forwardDns'
 import { admittedByCurrentPolicy } from '@/lib/ipHostnamePreview'
 import {
@@ -102,13 +103,10 @@ export function parameterCategoriesCypher(): string {
      RETURN coalesce(p.category, 'other') AS category, count(p) AS n`
 }
 
-
-
 export function originsCypher(): string {
   return `MATCH (s:Subdomain)-[:HAS_ORIGIN]->(ip:IP) WHERE ${tenant('s')}
      WITH count(DISTINCT ip) AS originsFound
-     OPTIONAL MATCH (v:Vulnerability) WHERE ${tenant('v')} AND v.type = 'waf_bypass'
-       AND NONE(l IN labels(v) WHERE l = 'Muted') AND v.stale_since IS NULL
+     OPTIONAL MATCH (v:Vulnerability) WHERE ${tenant('v')} AND v.type = 'waf_bypass' AND ${notMuted('v')}
      RETURN originsFound, count(v) AS wafBypass`
 }
 

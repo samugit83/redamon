@@ -13,7 +13,7 @@
  */
 import { describe, test, expect, vi, beforeEach } from 'vitest'
 
-vi.mock('@/lib/prisma', () => ({ default: {} }))
+vi.mock('@/lib/prisma', () => ({ default: { project: { findUnique: async () => ({ ipMode: false }) } } }))
 vi.mock('@/lib/authz/guards', () => import('@/lib/authz/__testing__/routeGuardDoubles').then(m => m.overGuardProject()))
 vi.mock('@/lib/access', () => ({ guardProject: vi.fn().mockResolvedValue(null) }))
 
@@ -35,7 +35,7 @@ vi.mock('@/app/api/graph/neo4j', () => ({
 }))
 
 const { queryGraphOverview } = await import('./reportData')
-const graphOverview = await import('@/app/api/analytics/graph-overview/route')
+const { readSurface } = await import('@/lib/insights/surface')
 
 const subQuery = () => queries.find(q => q.includes('AS uniqueIps') && q.includes(':Subdomain'))!
 
@@ -56,9 +56,8 @@ describe('subdomains counted as resolved', () => {
   })
 
   test('Insights counts a RESOLVES_TO edge, not the status', async () => {
-    const request = { nextUrl: new URL('http://localhost:3000/api/analytics/graph-overview?projectId=p1') }
-    const body = await (await graphOverview.GET(request as never)).json()
+    const surface = await readSurface({ pid: 'p1', uid: 'u1' })
     expectCountedByEdge(subQuery())
-    expect(body.subdomainStats).toEqual({ total: 4, resolved: 1, uniqueIps: 1 })
+    expect(surface.counts).toMatchObject({ subdomains: 4, subdomainsResolved: 1 })
   })
 })

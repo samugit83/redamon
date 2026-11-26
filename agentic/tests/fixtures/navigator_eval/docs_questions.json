@@ -427,9 +427,10 @@
   },
   {
    "id": "doc60",
-   "question": "What do the KPI cards on the insights dashboard show?",
+   "question": "What do the Reportable, Candidates, Info and Excluded cards on the insights dashboard mean?",
    "expect": [
-    "Insights-Dashboard#kpi-cards"
+    "Insights-Dashboard#the-top-of-the-page",
+    "Insights-Dashboard#what-insights-counts"
    ]
   },
   {

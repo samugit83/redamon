@@ -1,6 +1,7 @@
 /**
- * The Insights and Red Zone routes ask for `graph:read` on their project (step 3.9; PE-19, PE-22):
- * every dashboard reads the project's graph, and marking a tab seen is a read too. Real guard,
+ * The Red Zone and analytics routes ask for `graph:read` on their project (step 3.9; PE-19, PE-22):
+ * every dashboard reads the project's graph, and marking a tab seen is a read too. The Insights
+ * routes are in app/api/insights/insights.permissions.test.ts. Real guard,
  * can() and registry; the session, Prisma, the graph and the orchestrator are doubles
  * (routePermissionCases.ts).
  *
@@ -35,13 +36,8 @@ const read = (route: string, load: () => Promise<Mod>): RouteCase => ({
   route, permission: 'graph:read', params: {}, query: q, handler: async () => (await load()).GET as never,
 })
 
-describeRoutePermissions('Insights and Red Zone', [
-  read('GET /api/analytics/activity', () => import('./activity/route')),
-  read('GET /api/analytics/attack-chains', () => import('./attack-chains/route')),
-  read('GET /api/analytics/attack-surface', () => import('./attack-surface/route')),
-  read('GET /api/analytics/graph-overview', () => import('./graph-overview/route')),
+describeRoutePermissions('Red Zone and analytics', [
   read('GET /api/analytics/pipeline-status', () => import('./pipeline-status/route')),
-  read('GET /api/analytics/vulnerabilities', () => import('./vulnerabilities/route')),
   read('GET /api/analytics/redzone/aiRisk', () => import('./redzone/aiRisk/route')),
   read('GET /api/analytics/redzone/aiSurface', () => import('./redzone/aiSurface/route')),
   read('GET /api/analytics/redzone/blastRadius', () => import('./redzone/blastRadius/route')),

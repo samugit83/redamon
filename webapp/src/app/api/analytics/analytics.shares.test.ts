@@ -1,8 +1,9 @@
 /**
- * Insights on a shared project (step 4.6; SH-07, NF-10): every analytics route (`graph:read`, `R`)
+ * The analytics routes on a shared project (step 4.6; SH-07, NF-10): every one (`graph:read`, `R`)
  * answers a read collaborator exactly what it answers the owner, reading the owner's project: each
- * graph query binds the shared project's id and never the collaborator's, the pipeline status asks
- * the orchestrator about that project, and the activity counts read its rows. An overseer reads the
+ * graph query binds the shared project's id and never the collaborator's, and the pipeline status
+ * asks the orchestrator about that project. Insights' own routes are in
+ * app/api/insights/insights.shares.test.ts. An overseer reads the
  * same; someone the project is not shared with, or anyone with sharing not in force, gets 404 before
  * any read.
  *
@@ -60,18 +61,8 @@ const MODULES = import.meta.glob<Record<string, unknown>>('./**/route.ts')
 const ANALYTICS = ROUTE_MANIFEST.filter(r => r.path.startsWith('/api/analytics/'))
 const fileOf = (path: string) => `.${path.slice('/api/analytics'.length)}/route.ts`
 
-// The activity counts: the route's own Prisma reads, keyed on the project.
+// A route's own Prisma reads, keyed on the project (none of the remaining routes makes one today).
 const prismaReads: Array<{ model: string; args: unknown }> = []
-function activityModels(): void {
-  const rec = (model: string, value: unknown) => async (args: unknown) => { prismaReads.push({ model, args }); return value }
-  h.models.conversation = {
-    aggregate: rec('conversation', { _count: { id: 2 }, _sum: { iterationCount: 7 }, _avg: { iterationCount: 3.5 } }),
-    groupBy: rec('conversation', []),
-    findMany: rec('conversation', [{ createdAt: new Date('2026-11-03T00:00:00Z'), iterationCount: 3 }]),
-  }
-  h.models.remediation = { groupBy: rec('remediation', []), count: rec('remediation', 1), findMany: rec('remediation', []) }
-  h.models.chatMessage = { count: rec('chatMessage', 5) }
-}
 
 const LONG_AGO = '2026-01-01T00:00:00.000Z'
 function requestFor(path: string, projectId: string): NextRequest {
@@ -106,7 +97,6 @@ async function callAs(who: string, path: string, projectId = SHARED_PROJECT) {
 
 beforeEach(async () => {
   await resetSharedReads(h as never)
-  activityModels()
   vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
@@ -116,8 +106,8 @@ afterEach(async () => {
 })
 
 describe('the Insights routes, as the manifest lists them', () => {
-  test('25 analytics routes, every one at graph:read, each with its route file', () => {
-    expect(ANALYTICS).toHaveLength(25)
+  test('20 analytics routes, every one at graph:read, each with its route file', () => {
+    expect(ANALYTICS).toHaveLength(20)
     for (const r of ANALYTICS) {
       expect([r.path, r.permission]).toEqual([r.path, 'graph:read'])
       expect(Object.keys(MODULES)).toContain(fileOf(r.path))
@@ -149,8 +139,8 @@ describe('a read collaborator gets the owner data on every Insights route (step 
   })
 })
 
-describe('who else reads Insights on the shared project', () => {
-  const PATH = '/api/analytics/graph-overview'
+describe('who else reads the analytics on the shared project', () => {
+  const PATH = '/api/analytics/redzone/secrets'
 
   test('a collaborator with Raw data & files and an overseer get the same answer as the owner', async () => {
     const owner = await callAs(OWNER, PATH)

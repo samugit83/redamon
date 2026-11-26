@@ -10,8 +10,8 @@ import { mintToken, signIn } from './auth'
  * surface says how many of each, on its own line, hides a zero line, and shows
  * nothing at all when the board's state could not be read.
  *
- * Insights is served its vulnerability data by the test, so every case renders
- * whatever the project holds. The report is rendered on the server, so stubbing
+ * Insights is served its summary by the test, so every case renders whatever
+ * the project holds. The report is rendered on the server, so stubbing
  * a browser request could not exercise it: the test opens REDAMON_REPORT_HTML
  * when set (a report rendered from the project with gatherReportData and
  * generateReportHtml, as the report route does), else the project's newest
@@ -27,10 +27,18 @@ const USER = process.env.REDAMON_USER || ''
 const EXPECT_PERSON_FP = process.env.REDAMON_EXPECT_PERSON_FP
 const REPORT_HTML = process.env.REDAMON_REPORT_HTML
 
-const VULNS = {
-  severityDistribution: [{ severity: 'high', count: 3 }, { severity: 'medium', count: 2 }],
-  vulnTypes: [], findings: [], cvssHistogram: [], cveSeverity: [], cveChains: [], exploits: [],
-  githubSecrets: { repos: 0, secrets: 0, sensitiveFiles: 0 }, gvmRemediation: [],
+/** An Insights summary in the route's own shape, with the judged counts under test. */
+function summaryWith(judged: unknown) {
+  return {
+    run: { id: 'run-e2e', status: 'completed', startedAt: '2026-11-01T00:00:00Z', finishedAt: '2026-11-01T00:10:00Z', scoreModelVersion: 'v3.12.0' },
+    liveRun: null, triaged: true, total: 10,
+    disposition: { reportable: 1, candidate: 6, info: 0, excluded: 3 },
+    blockers: [{ blocker: 'reachable now unknown', count: 6 }], judged,
+    infoSplit: { publicKeys: 0 }, sections: [7, 0, 0, 3], tiers: { T1: 1, T2: 2, T3: 3, T4: 1 },
+    reportableTiers: { T1: 1, T2: 0, T3: 0, T4: 0 }, decidedBy: { rules: 9, review: 0, person: 1 },
+    leadsPending: 0, stale: 0, muted: 0, flow: [], cveSignals: null, coverage: null, reconGaps: null, chains: 0,
+    boardRead: true, access: { level: 'owner', raw: true },
+  }
 }
 
 test.skip(!PROJECT || !USER, 'set REDAMON_PROJECT and REDAMON_USER')
@@ -46,45 +54,40 @@ test.beforeEach(async ({ context, baseURL }) => {
 })
 
 async function openInsights(page: Page, judged: unknown) {
-  await page.route('**/api/analytics/vulnerabilities*', route =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...VULNS, judged }) }),
+  await page.route('**/api/insights/summary*', route =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(summaryWith(judged)) }),
   )
   await page.goto(`/insights?project=${PROJECT}`)
-  await expect(page.getByText('Scanner severity (not yet verified)').first()).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Decision brief' })).toBeVisible()
 }
 
-const note = (page: Page) => page.getByRole('list', { name: 'Findings the Priority Board judged' })
+const excluded = (page: Page) => page.getByRole('button', { name: /^Excluded:/ })
 
-test('Insights: one line per count, saying whether it is still counted', async ({ page }) => {
+test('Insights: the Excluded card says who set them aside; an AI flag stays counted', async ({ page }) => {
   await openInsights(page, { personFalsePositive: 1, resolved: 2, aiFlagged: 3 })
-  await expect(note(page).getByRole('listitem')).toHaveText([
-    '1 judged false positive by a person: not counted above',
-    '2 resolved (fixed, gone, inactive): not counted above',
-    '3 flagged as likely false positive by AI review: still counted above',
-  ])
+  await expect(excluded(page)).toContainText('1 false positive (a person) · 2 resolved')
+  await expect(page.getByRole('region', { name: 'Decision brief' }))
+    .toContainText('An AI review called 3 of the candidates a false positive; they stay counted until a person decides.')
 })
 
-test('Insights: a zero line is hidden, and an unreadable count shows nothing', async ({ page }) => {
+test('Insights: no AI flag says nothing, and an unreadable count reads unknown', async ({ page }) => {
   await openInsights(page, { personFalsePositive: 0, resolved: 2, aiFlagged: 0 })
-  await expect(note(page).getByRole('listitem')).toHaveCount(1)
+  await expect(page.getByRole('region', { name: 'Decision brief' })).not.toContainText('An AI review called')
 
   await page.unrouteAll()
   await openInsights(page, null)
-  await expect(note(page)).toHaveCount(0)
+  await expect(excluded(page)).toContainText('breakdown unknown')
 })
 
-test('Insights: at 390 px the lines stack inside the screen', async ({ page }) => {
+test('Insights: at 390 px the Excluded card stays inside the screen', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await openInsights(page, { personFalsePositive: 1, resolved: 2, aiFlagged: 3 })
-  const list = note(page)
-  await list.scrollIntoViewIfNeeded()
-  await expect(list.getByRole('listitem')).toHaveCount(3)
-  const box = await list.boundingBox()
+  const card = excluded(page)
+  await card.scrollIntoViewIfNeeded()
+  const box = await card.boundingBox()
   expect(box).not.toBeNull()
   expect(box!.x).toBeGreaterThanOrEqual(0)
   expect(box!.x + box!.width).toBeLessThanOrEqual(390)
-  const overflow = await list.evaluate(el => el.scrollWidth - el.clientWidth)
-  expect(overflow).toBeLessThanOrEqual(0)
 })
 
 test('Report: the board lines are printed in the scope table', async ({ page, playwright, baseURL }) => {

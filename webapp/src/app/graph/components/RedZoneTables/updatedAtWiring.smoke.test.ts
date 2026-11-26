@@ -152,14 +152,13 @@ describe('the node-backed views are wired', () => {
 /**
  * Tables outside the Red Zone that are also backed by graph nodes.
  *
- * These live in other sections (Insights, AI Attack Surface, CypherFix, Recon
+ * These live in other sections (AI Attack Surface, CypherFix, Recon
  * Delta, Version Manager) and are easy to forget precisely because they are not
  * in the Red Zone directory the loops above walk.
  */
 describe('the graph-backed tables in other sections are wired', () => {
   const SRC = join(DIR, '../../../..')
   const CASES: Array<[string, string]> = [
-    ['Insights / Chain Findings', 'app/insights/components/TopFindingsTable.tsx'],
     ['AI Attack Surface / Findings', 'app/ai-attack-surface/page.tsx'],
     ['CypherFix / Remediation', 'app/graph/components/CypherFixTab/RemediationDashboard/RemediationDashboard.tsx'],
     ['Recon Delta', 'app/graph/components/ReconDelta/ReconDeltaTable.tsx'],
@@ -181,11 +180,6 @@ describe('the graph-backed tables in other sections are wired', () => {
   })
 
   test('their routes return the timestamp', () => {
-    const chains = readFileSync(join(SRC, 'app/api/analytics/attack-chains/route.ts'), 'utf8')
-    // Prefers updated_at, falling back to created_at for rows written before
-    // the universal-stamp sweep.
-    expect(chains).toContain('coalesce(f.updated_at, f.created_at) AS updatedAt')
-
     const ai = readFileSync(join(SRC, 'app/api/ai-attack-surface/[projectId]/findings/route.ts'), 'utf8')
     expect(ai).toContain('v.updated_at AS updatedAt')
   })

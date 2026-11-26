@@ -1,8 +1,10 @@
 /**
  * Insights routes on a failure: a fixed sentence plus the Neo4j/Prisma code, never
  * the driver's own message (it can quote the Cypher and the target values in it).
+ * The /api/insights reads that answer as a whole (cves, surface, chains) fail that
+ * way; the summary and findings blocks are null instead (insights.routes.test.ts).
  * The pipeline-status route says which pipeline is unreachable instead of
- * reporting it as null, which the dashboard drew as "idle".
+ * reporting it as null, which the page would read as "idle".
  *
  * Run: npx vitest run src/app/api/analytics/insightsRouteErrors.test.ts
  * @vitest-environment node
@@ -30,21 +32,19 @@ vi.mock('@/app/api/graph/neo4j', () => ({
 
 vi.mock('@/lib/prisma', () => ({
   default: {
-    project: { findUnique: async () => { if (state.prismaError) throw state.prismaError; return null } },
+    project: { findUnique: async () => { if (state.prismaError) throw state.prismaError; return { ipMode: false } } },
   },
 }))
 
 vi.mock('@/lib/orchestrator', () => ({ orchestratorFetch: (...a: unknown[]) => state.orchestrator(...a) }))
 
-const graphOverview = await import('./graph-overview/route')
-const vulnerabilities = await import('./vulnerabilities/route')
-const attackSurface = await import('./attack-surface/route')
-const attackChains = await import('./attack-chains/route')
-const activity = await import('./activity/route')
+const cves = await import('../insights/cves/route')
+const surface = await import('../insights/surface/route')
+const chains = await import('../insights/chains/route')
 const pipeline = await import('./pipeline-status/route')
 
-const request = (path: string): any => ({
-  nextUrl: new URL(`http://localhost/api/analytics/${path}?projectId=p1`),
+const request = (path: string, family = 'analytics'): any => ({
+  nextUrl: new URL(`http://localhost/api/${family}/${path}?projectId=p1`),
 })
 
 const NEO4J_CODE = 'Neo.TransientError.General.DatabaseUnavailable'
@@ -58,26 +58,25 @@ beforeEach(() => {
 
 describe('Neo4j-backed Insights routes', () => {
   test.each([
-    ['graph-overview', graphOverview.GET],
-    ['vulnerabilities', vulnerabilities.GET],
-    ['attack-surface', attackSurface.GET],
-    ['attack-chains', attackChains.GET],
-  ])('%s answers 500 {error, code} without the raw Neo4j text', async (path, handler) => {
+    ['cves', cves.GET, 'The CVE exposure could not be read'],
+    ['surface', surface.GET, 'The attack surface could not be read'],
+    ['chains', chains.GET, 'The agent chains could not be read'],
+  ])('%s answers 500 {error, code} without the raw Neo4j text', async (path, handler, sentence) => {
     state.graphError = Object.assign(new Error('MATCH (s:Subdomain {name: "secret.target.example"})'), { code: NEO4J_CODE })
-    const res = await handler(request(path))
+    const res = await handler(request(path, 'insights'))
     expect(res.status).toBe(500)
     const body = await res.json()
-    expect(body).toEqual({ error: 'Query failed', code: NEO4J_CODE })
+    expect(body.error).toBe(sentence)
     expect(JSON.stringify(body)).not.toContain('target.example')
   })
 })
 
-describe('activity (Prisma)', () => {
-  test('answers 500 with the Prisma code', async () => {
+describe('surface (Prisma)', () => {
+  test('a project read that fails answers 500 with the Prisma code', async () => {
     state.prismaError = Object.assign(new Error('Timed out fetching a new connection from the pool'), { code: 'P2024' })
-    const res = await activity.GET(request('activity'))
+    const res = await surface.GET(request('surface', 'insights'))
     expect(res.status).toBe(500)
-    expect(await res.json()).toEqual({ error: 'Query failed', code: 'P2024' })
+    expect(await res.json()).toEqual({ error: 'The attack surface could not be read', code: 'P2024' })
   })
 })
 

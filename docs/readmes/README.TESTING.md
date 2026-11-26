@@ -349,7 +349,7 @@ advisory reproduced.
 `tests/rbac_graph_counts_live.sh` checks that a read collaborator sees the owner's graph node for
 node: it gives `rbac-member-c` a throwaway project `rbac-graph-counts` with a Read share for
 `rbac-member-b`, writes three `Domain` nodes (each with a `Subdomain`) under it with `cypher-shell`,
-and compares what `/api/graph`, `/api/analytics/graph-overview` and `/api/graph-views/execute`
+and compares what `/api/graph`, `/api/insights/surface` and `/api/graph-views/execute`
 count for the owner, the collaborator and an overseer (`rbac-admin-a`). With sharing in force
 (the three switches on and `instance_settings.sharing_policy` enabled) all three see 3 of each and
 the collaborator's text-to-cypher and node delete answer 403; otherwise the collaborator gets 404.

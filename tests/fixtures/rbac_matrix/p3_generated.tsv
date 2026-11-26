@@ -91,9 +91,9 @@ p3g-agent:sessions-off	3.9	operator	GET	/api/agent/sessions	-	200|502|503;lacks=
 p3g-workspace:read-allow	3.9	operator	GET	/api/agent/workspace/list?projectId=${POPERATOR_ID}&path=.	-	200|404|502|503;lacks="code":"forbidden"	req:PE-19 req:PE-22 probe:generated
 p3g-workspace:read-deny	3.9	noaccess	GET	/api/agent/workspace/list?projectId=${PNOACCESS_ID}&path=.	-	403;has=workspace:read	req:PE-19 req:PE-22 probe:generated permissions:on
 p3g-workspace:read-off	3.9	noaccess	GET	/api/agent/workspace/list?projectId=${PNOACCESS_ID}&path=.	-	200|404|502|503;lacks="code":"forbidden"	req:PE-19 req:PE-22 probe:generated permissions:off
-p3g-graph:read-allow	3.9	operator	GET	/api/analytics/graph-overview?projectId=${POPERATOR_ID}	-	200|500|503;lacks="code":"forbidden"	req:PE-19 req:PE-22 probe:generated
-p3g-graph:read-deny	3.9	noaccess	GET	/api/analytics/graph-overview?projectId=${PNOACCESS_ID}	-	403;has=graph:read	req:PE-19 req:PE-22 probe:generated permissions:on
-p3g-graph:read-off	3.9	noaccess	GET	/api/analytics/graph-overview?projectId=${PNOACCESS_ID}	-	200|500|503;lacks="code":"forbidden"	req:PE-19 req:PE-22 probe:generated permissions:off
+p3g-graph:read-allow	3.9	operator	GET	/api/insights/summary?projectId=${POPERATOR_ID}	-	200|500|503;lacks="code":"forbidden"	req:PE-19 req:PE-22 probe:generated
+p3g-graph:read-deny	3.9	noaccess	GET	/api/insights/summary?projectId=${PNOACCESS_ID}	-	403;has=graph:read	req:PE-19 req:PE-22 probe:generated permissions:on
+p3g-graph:read-off	3.9	noaccess	GET	/api/insights/summary?projectId=${PNOACCESS_ID}	-	200|500|503;lacks="code":"forbidden"	req:PE-19 req:PE-22 probe:generated permissions:off
 p3g-graph:cypher-allow	3.9	operator	POST	/api/graph-views/execute	{"projectId":"${POPERATOR_ID}","cypherQuery":"CREATE (n:RbacProbe) RETURN n"}	400;lacks="code":"forbidden"	req:PE-19 req:PE-22 probe:generated
 p3g-graph:cypher-deny	3.9	noaccess	POST	/api/graph-views/execute	{"projectId":"${PNOACCESS_ID}","cypherQuery":"CREATE (n:RbacProbe) RETURN n"}	403;has=graph:cypher	req:PE-19 req:PE-22 probe:generated permissions:on
 p3g-graph:cypher-off	3.9	noaccess	POST	/api/graph-views/execute	{"projectId":"${PNOACCESS_ID}","cypherQuery":"CREATE (n:RbacProbe) RETURN n"}	400;lacks="code":"forbidden"	req:PE-19 req:PE-22 probe:generated permissions:off
