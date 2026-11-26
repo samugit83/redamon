@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic'
 import { forceCollide } from 'd3-force'
 import { GraphData, GraphNode, GraphLink } from '../../types'
 import { getNodeColor, getNodeSize, getGlowLevel } from '../../utils'
-import { getLinkColor, getLinkWidth2D, getParticleWidth, getParticleColor, getParticleCount, getParticleSpeed } from '../../utils/linkHelpers'
+import { getLinkColor2D, getLinkWidth2D, getParticleWidth, getParticleColor, getParticleCount, getParticleSpeed } from '../../utils/linkHelpers'
 import {
   LINK_SIZES,
   BASE_SIZES,
@@ -161,8 +161,8 @@ export function GraphCanvas2D({
       nodeLabel={(node) => `${(node as GraphNode).name} (${(node as GraphNode).type})`}
       nodeRelSize={BASE_SIZES.node2D}
       linkLabel={(link) => (link as GraphLink).type}
-      linkColor={(link) => getLinkColor(link as GraphLink, selectedNodeId)}
-      linkDirectionalArrowColor={(link) => getLinkColor(link as GraphLink, selectedNodeId)}
+      linkColor={(link) => getLinkColor2D(link as GraphLink, selectedNodeId, isDark)}
+      linkDirectionalArrowColor={(link) => getLinkColor2D(link as GraphLink, selectedNodeId, isDark)}
       linkWidth={(link) => getLinkWidth2D(link as GraphLink, selectedNodeId)}
       linkDirectionalParticles={tierConfig.enableParticles
         ? (link) => getParticleCount(link as GraphLink, selectedNodeId)

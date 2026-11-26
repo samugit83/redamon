@@ -57,6 +57,14 @@ export const getLinkColor = (link: GraphLink, selectedNodeId?: string): string =
 }
 
 /**
+ * Get link color for the 2D canvas: unselected links are dimmed on the dark background
+ */
+export const getLinkColor2D = (link: GraphLink, selectedNodeId: string | undefined, isDark: boolean): string => {
+  const color = getLinkColor(link, selectedNodeId)
+  return isDark && color === LINK_COLORS.default ? LINK_COLORS.defaultDark2D : color
+}
+
+/**
  * Get link width based on selection state (2D)
  */
 export const getLinkWidth2D = (link: GraphLink, selectedNodeId?: string): number => {
