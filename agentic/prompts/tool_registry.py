@@ -38,7 +38,7 @@ def _wordlists_description() -> str:
     The map's numbers and start paths are generated from the Kali image's catalog into
     wordlists_map.json (tooling/scripts/wordlists/gen_prompt_map.py; a test runs its --check).
     The map rides in this description so it reaches the prompt exactly when the tool is offered,
-    and it replaces the wordlist paths the other descriptions used to hardcode."""
+    and the other descriptions name no wordlist paths of their own."""
     head = (
         '**wordlists** (wordlist catalog; read-only, no target traffic, no approval; not the Kali `wordlists` command)\n'
         '   - Never guess a wordlist path. `action="search"` + `category` ranks lists (start, recommended, then '

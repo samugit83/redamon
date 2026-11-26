@@ -203,7 +203,7 @@ EXT_RE = re.compile(r"^\.?[A-Za-z0-9_~-]{1,10}$")
 FILENAME_RE = re.compile(r"^[^/\s]+\.[A-Za-z0-9~_-]{1,8}$")
 LABEL_RE = re.compile(r"^[a-z0-9_*-]+(?:\.[a-z0-9_-]+)*$", re.I)
 # Only forms with a separator: a bare "password" or "username" in the first lines is the top entry
-# of a ranked list, not a header (it was dropped from 45 password lists).
+# of a ranked list, not a header.
 HEADER_LINES = {"username:password", "user:pass", "user:password", "login:password", "username,password",
                 "user,pass", "login,password", "username password", "user pass"}
 

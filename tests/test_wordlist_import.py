@@ -259,3 +259,15 @@ def test_the_scripts_refuse_a_pending_out_in_the_repository(worktree, monkeypatc
     monkeypatch.chdir(worktree)
     with pytest.raises(SystemExit, match="could be committed"):
         wl_paths.parse("x", argv=["--work-dir", str(worktree / "_local" / "w"), "--pending-out", str(worktree / "pending")])
+
+
+def test_assetnote_rows_cannot_write_outside_the_work_dir_or_read_local_files():
+    import fetch_assetnote as fa
+    out = "/work/raw/files/assetnote"
+    ok = "https://wordlists-cdn.assetnote.io/data/manual/php.txt"
+    assert fa.dest_for(out, "manual", "php.txt", ok) == f"{out}/manual/php.txt"
+    for name in ("../../../.bashrc", "/etc/passwd", "a/b.txt", "..", ".", "", "a\\b.txt", "x\0.txt"):
+        assert fa.dest_for(out, "manual", name, ok) is None, name
+    for url in ("file:///etc/passwd", "http://example.test/x.txt", "ftp://example.test/x.txt"):
+        assert fa.dest_for(out, "manual", "x.txt", url) is None, url
+    assert fa.dest_for(out, "../x", "x.txt", ok) is None

@@ -55,7 +55,9 @@ def build_map(catalog: dict) -> dict:
     cats = []
     for c in catalog["categories"]:
         es = [e for e in shipped + image if e["category"] == c]
-        count = len(es) + (sum(1 for e in image if e.get("derive_colon")) if c == "creds/combos" else 0)
+        # The same count as the tool's tree: lists that also fit this category count here too.
+        also = sum(1 for e in shipped + image if c in (e.get("also") or []))
+        count = len(es) + also + (sum(1 for e in image if e.get("derive_colon")) if c == "creds/combos" else 0)
         start = next((e for e in es if e.get("start")), None)
         row = {"category": c, "lists": count, "start": stable_path(start) if start else None}
         if c == "creds/passwords":

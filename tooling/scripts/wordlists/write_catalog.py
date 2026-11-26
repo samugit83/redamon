@@ -307,8 +307,8 @@ def entry_yaml(r, base_dir):
     if r.get("required"):
         e["required"] = True
     if r.get("replaces_download"):
-        # The Dockerfile no longer downloads it; the old path becomes a link to this copy, and
-        # stays required because prompts and skills name it.
+        # The image ships this copy and links the download path to it; required because prompts
+        # and skills name that path.
         e["replaces_download"] = r["replaces_download"]
         e["aliases"] = [r["replaces_download"]]
         e["required"] = True
@@ -441,7 +441,7 @@ by_norm_entry: dict[str, dict] = {}
 for f in sorted(IMG["files"], key=lambda f: (not f["path"].startswith("/usr/share/hashcat/"), f["path"])):
     p = f["path"]
     if p in REPLACED_DOWNLOADS:
-        continue  # A link to the library copy now; catalogued as that entry's alias
+        continue  # A link to the library copy, catalogued as that entry's alias
     c = classify_image(p)
     if not c:
         ignored.append({"path": p, "reason": "not a wordlist for these categories (or a payload-like file target)"})

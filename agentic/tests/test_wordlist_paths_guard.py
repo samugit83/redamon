@@ -5,7 +5,9 @@ wordlist folder must be one of:
   - a catalogued package file marked `required` (the build fails without it), or an alias of one;
   - an old download path a committed copy replaced (O5 link, also required);
   - a folder the image catalog lists files in (/usr/share/john/rules/);
-  - an /opt/wordlists link of a shipped catalog entry, or a derived colon file.
+  - an /opt/wordlists link of a committed list or of a required image file, or the colon copy
+    of a required one (an optional package file the image lacks is skipped at build time, link
+    and copy included).
 The bare file names of the hydra table resolve against its stated folder. The hydra `-C`
 examples must name user:pass files: a derived colon copy or a combos list, never Metasploit's
 space-separated originals.
@@ -48,10 +50,11 @@ def _link(e: dict, target: str) -> str:
     return f"/opt/wordlists/{e['category']}/{e['id']}{ext if ext in LINK_EXTS else '.txt'}"
 
 
+REQUIRED_IMAGE = [e for e in CATALOG["image"] if e.get("required")]
 SHIPPED_LINKS = {_link(e, e["file"]) for e in CATALOG["files"] if e["pack"] == "core"}
-SHIPPED_LINKS |= {_link(e, e.get("package_path") or e.get("package_resolve") or "") for e in CATALOG["image"]}
-DERIVED = {f"/opt/wordlists/derived/{e['id']}-colon.txt" for e in CATALOG["image"] if e.get("derive_colon")}
-SHIPPED_LINKS |= {f"/opt/wordlists/creds/combos/{e['id']}-colon.txt" for e in CATALOG["image"] if e.get("derive_colon")}
+SHIPPED_LINKS |= {_link(e, e.get("package_path") or e.get("package_resolve") or "") for e in REQUIRED_IMAGE}
+DERIVED = {f"/opt/wordlists/derived/{e['id']}-colon.txt" for e in REQUIRED_IMAGE if e.get("derive_colon")}
+SHIPPED_LINKS |= {f"/opt/wordlists/creds/combos/{e['id']}-colon.txt" for e in REQUIRED_IMAGE if e.get("derive_colon")}
 COMBO_PATHS = DERIVED | {_link(e, e["file"]) for e in CATALOG["files"] if e["format"] == "combos" and e["pack"] == "core"}
 
 PATH_RE = re.compile(r"(/usr/share/[A-Za-z0-9_.+/-]+|/opt/wordlists[A-Za-z0-9_.+/<>-]*)")
@@ -90,6 +93,15 @@ def test_the_scan_sees_the_known_prompt_paths():
     assert "/usr/share/wordlists/rockyou.txt" in named
     assert "/opt/wordlists/derived/img-metasploit-piata-ssh-userpass-colon.txt" in named
     assert len(REQUIRED) >= 35
+
+
+def test_an_optional_image_files_link_or_colon_copy_is_refused():
+    optional = [e for e in CATALOG["image"] if not e.get("required")]
+    colon = next(e for e in optional if e.get("derive_colon"))
+    assert not _verdict(f"/opt/wordlists/derived/{colon['id']}-colon.txt")
+    assert not _verdict(f"/opt/wordlists/creds/combos/{colon['id']}-colon.txt")
+    linked = next(e for e in optional if e.get("package_path"))
+    assert not _verdict(_link(linked, linked["package_path"]))
 
 
 def test_every_named_wordlist_path_exists_in_the_image():

@@ -22,7 +22,7 @@
   },
   {
    "category": "web/vhosts",
-   "lists": 8,
+   "lists": 27,
    "start": "/opt/wordlists/web/vhosts/vhs-virtual-host-scanning.txt"
   },
   {

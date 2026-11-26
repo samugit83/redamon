@@ -250,7 +250,7 @@ def build(root: str, log=print) -> dict:
             continue
         out = record(e, "library", path, None)
         out["lines"], out["bytes"] = e["lines"], e["bytes"]
-        # The old download path is now a link to this copy.
+        # Each alias, a /usr/share path that prompts name, links to this copy.
         for alias in e.get("aliases", []):
             place_link(alias, path)
             allowed.add(alias)
