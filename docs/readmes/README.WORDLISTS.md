@@ -129,10 +129,17 @@ exist there. An index with an unknown `schema_version` is refused. The map print
 
 ## Project lists
 
-A project's own lists live in its workspace, `wordlists/<category>/` (a fixed folder, created with
-the others), and text files in `uploads/` show up as unsorted lists. They need no rebuild: the
-tool profiles them live, with caps on the number of files and the bytes read. An optional
-`wordlists.yaml` in that `wordlists` folder adds descriptions and technologies:
+A project's own lists live in its workspace's `wordlists/` folder (fixed, created with the
+others), each in the subfolder of its category, `wordlists/<category>/`, made when first needed.
+A file right in `wordlists/` and text files in `uploads/` show up as unsorted lists, with a
+category suggested from their shape; URLs and `host:port` lines are flagged as targets, never as
+`user:pass` lines. They need no rebuild: the tool profiles them live, only on the calls that need
+them, with caps on the number of files and on the bytes read per file and in total. A list with
+CRLF line endings is read without the CR and carries a warning, since tools would send the CR with
+every word. Files it cannot list are counted by reason (a name outside the safe set, a link out of
+the folder, a folder that is not a category, past the file cap), so the agent can say why one is
+missing. An optional `wordlists.yaml` in that `wordlists` folder adds descriptions and
+technologies:
 
 ```yaml
 web/dirs/custom-dirs.txt:
@@ -150,8 +157,11 @@ web/dirs/custom-dirs.txt:
   sometimes from target content (`cewl`). They, and every list's sample lines, are shown inside
   the untrusted-data envelope. File names outside `[A-Za-z0-9._-]` are skipped and counted.
 - **Links.** A file is opened first and checked after: its real path must stay inside that
-  project's own list folder. `info` reads only two folders (`/opt/wordlists` and the run's project
-  folder) plus the exact package files the index lists, never a package's whole folder.
+  project's own list folder, which is never resolved through a link: a `wordlists/` or `uploads/`
+  that is itself a link is not read. `info` reads only two folders (`/opt/wordlists` and the run's
+  project folder) plus the exact package files the index lists, never a package's whole folder.
+- **Output.** An answer stays under 4,000 characters, and the project's own lists take their room
+  first: a full answer drops built-in rows and says how many more there are.
 
 RedAmon distributes no list without a licence; a person may add lists they have the right to use.
 

@@ -72,9 +72,10 @@ tool wiring follows `agentic-tool-integration`; tests follow `redamon-testing`.
 - **`wl.py` is committed with mode 100755.** The bind mount hides the image's `chmod`.
 - **The tool sees the run's project only.** The executor stamps `_redamon_project` over the
   model's args (`_WORDLIST_TOOLS` in `agentic/tools.py`); the Kali side accepts only a well-formed,
-  mounted project id. Open a project file first, then check where it really is; project names,
-  descriptions, tags and every sample line go inside the untrusted envelope. `info` reads two
-  folders and the index's exact package files, never a package folder.
+  mounted project id. Open a project file first, then check where it really is, against the
+  project folder's own path (a `wordlists/` or `uploads/` that is a link is never read); project
+  names, descriptions, tags and every sample line go inside the untrusted envelope. `info` reads
+  two folders and the index's exact package files, never a package folder.
 - **`wordlists` is a companion, never a phase-map key, never dangerous.** Offered when ANY of
   `WORDLIST_CONSUMER_TOOLS` is, in BOTH `is_tool_allowed_in_phase` and
   `get_allowed_tools_for_phase`; refused by RoE only once EVERY consumer is forbidden, through its
