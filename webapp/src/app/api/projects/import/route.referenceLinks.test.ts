@@ -32,6 +32,10 @@ vi.mock('@/lib/graphRestore', () => ({
   clearProjectGraph: (...a: unknown[]) => h.clearProjectGraph(...a),
   restoreGraph: (...a: unknown[]) => h.restoreGraph(...a),
 }))
+vi.mock('@/lib/agentVulnReanchor', async orig => ({
+  ...(await orig<typeof import('@/lib/agentVulnReanchor')>()),
+  reanchorAgentVulnerabilities: vi.fn().mockResolvedValue({ ok: true, selected: 0, unanchored: 0 }),
+}))
 
 import { POST } from './route'
 import { REFERENCE_LINKS_BUNDLE_PATH } from '@/lib/graphReferenceLinks'

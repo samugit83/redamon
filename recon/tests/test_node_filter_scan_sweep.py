@@ -333,8 +333,11 @@ class TestFullReconMain:
     def test_a_sweep_error_lands_in_the_output_metadata(self, recon_main, tmp_path):
         from helpers.output_paths import canonical_output_file
         canonical_output_file(tmp_path, 'p1').write_text('{}')
+        # The agent-finding re-anchor before the sweep opens a client of its own;
+        # a fake keeps this test off the network.
         with mock.patch.object(recon_main, '_run_pipeline', return_value=0), \
              mock.patch.object(recon_main, '_RUN_STARTED_AT', 'ts'), \
+             mock.patch.object(nfs, '_default_client', return_value=_Client()), \
              mock.patch.object(nfs, '_default_fetch', side_effect=ConnectionError('down')):
             recon_main.main()
         meta = json.loads(canonical_output_file(tmp_path, 'p1').read_text())['metadata']

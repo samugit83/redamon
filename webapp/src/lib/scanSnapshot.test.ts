@@ -45,6 +45,8 @@ import {
   withSnapshotSlot,
   tryWithSnapshotSlot,
   SESSION_LABELS,
+  AGENT_FINDING_PREDICATE,
+  isAgentFindingNode,
   SnapshotTooLargeError,
   snapshotMaxBytes,
 } from './scanSnapshot'
@@ -188,6 +190,33 @@ describe('captureGraphSnapshot', () => {
     expect(cypher).toContain('NONE(l IN labels(n) WHERE l IN $sessionLabels)')
     expect(params.sessionLabels).toEqual([...SESSION_LABELS])
     expect(params.pid).toBe('p1')
+  })
+
+  test("excludes the agent's own findings in the node query, with the activation's predicate (D4)", async () => {
+    await captureGraphSnapshot('p1')
+    const [cypher] = mockRun.mock.calls[0]
+    expect(cypher).toContain(AGENT_FINDING_PREDICATE('n'))
+    expect(AGENT_FINDING_PREDICATE('n')).toBe("NOT (n:Vulnerability AND coalesce(n.source, '') = 'agent')")
+  })
+
+  test("an agent finding's parent and evidence edges drop out with it", async () => {
+    // The node query left the agent finding out, so its edges have one end, or
+    // none, in the captured set.
+    mockRun.mockReset()
+    mockRun
+      .mockResolvedValueOnce({ records: [
+        rec({ labels: ['BaseURL'], props: { url: 'https://app.example.test', project_id: 'p1' }, eid: 'e1' }),
+      ] })
+      .mockResolvedValueOnce({ records: [
+        rec({ startId: 'e1', endId: 'eAgent', relType: 'HAS_VULNERABILITY', relProps: {} }),
+        rec({ startId: 'eChainFinding', endId: 'eAgent', relType: 'EVIDENCES', relProps: {} }),
+        rec({ startId: 'eAgent', endId: 'eCVE', relType: 'INCLUDES_CVE', relProps: {},
+              endRefLabel: 'CVE', endRefKey: 'CVE-2021-44228' }),
+      ] })
+    const snap = await captureGraphSnapshot('p1')
+    expect(snap.nodeCount).toBe(1)
+    expect(snap.relationships).toEqual([])
+    expect(snap.referenceLinks).toEqual([])
   })
 
   test('captures export-fidelity nodes + relationships, counts and per-type summary', async () => {
@@ -351,6 +380,34 @@ describe('snapshotToGraphPayload', () => {
       relationships: [],
     })
     expect(out.nodes[0].type).toBe('Unknown')
+  })
+
+  test('an agent finding a version saved before D4 holds is dropped with its links', () => {
+    const out = snapshotToGraphPayload({
+      nodes: [
+        { labels: ['BaseURL'], properties: { url: 'https://app.example.test' }, _exportId: 'n1' },
+        { labels: ['Vulnerability'], properties: { id: 'agent-1', source: 'agent' }, _exportId: 'n2' },
+        { labels: ['Vulnerability'], properties: { id: 'nuclei-1', source: 'nuclei' }, _exportId: 'n3' },
+      ],
+      relationships: [
+        { startExportId: 'n1', endExportId: 'n2', type: 'HAS_VULNERABILITY', properties: {} },
+        { startExportId: 'n1', endExportId: 'n3', type: 'HAS_VULNERABILITY', properties: {} },
+      ],
+    })
+    expect(out.nodes.map(n => n.id)).toEqual(['n1', 'n3'])
+    expect(out.links).toEqual([{ source: 'n1', target: 'n3', type: 'HAS_VULNERABILITY' }])
+  })
+
+  test('isAgentFindingNode needs both the label and the source', () => {
+    expect(isAgentFindingNode({ labels: ['Vulnerability', 'Muted'], properties: { source: 'agent' } })).toBe(true)
+    expect(isAgentFindingNode({ labels: ['Vulnerability'], properties: { source: 'nuclei' } })).toBe(false)
+    expect(isAgentFindingNode({ labels: ['ChainFinding'], properties: { source: 'agent' } })).toBe(false)
+    expect(isAgentFindingNode({ labels: ['Vulnerability'], properties: {} })).toBe(false)
+  })
+
+  test('AGENT_FINDING_PREDICATE takes only a Cypher variable name', () => {
+    expect(AGENT_FINDING_PREDICATE('m')).toBe("NOT (m:Vulnerability AND coalesce(m.source, '') = 'agent')")
+    expect(() => AGENT_FINDING_PREDICATE('n) OR (1=1')).toThrow()
   })
 
   test('summarizeGraphPayload counts by rendered type', () => {

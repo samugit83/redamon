@@ -380,10 +380,13 @@ def _run_tool(tool_id: str, config: dict):
 # the dispatch starts: a job stopped before then wrote nothing, so the sweep
 # skips itself.
 _STARTED_AT = None
+# The roots this job scans, for the agent-finding re-anchor in the same sweep;
+# None in IP mode, where the roots are not host names.
+_REANCHOR_ROOTS = None
 
 
 def main():
-    global _STARTED_AT
+    global _STARTED_AT, _REANCHOR_ROOTS
     shutdown.set_sweep(lambda: _apply_node_filters(_STARTED_AT))
     config = load_config()
     tool_id = config.get("tool_id", "")
@@ -447,6 +450,7 @@ def main():
         print_run_report(tool_id, {}, {root: f"refused: {legacy}" for root in scope_roots(config)})
         sys.exit(1)
     print(f"[*][Partial Recon] Roots: {', '.join(scope_roots(config))}")
+    _REANCHOR_ROOTS = None if config.get("ip_mode") else list(scope_roots(config))
 
     # Taken BEFORE the dispatch: everything this job writes is stamped later, so
     # the end-of-job node-filter sweep reaches exactly what it wrote.
@@ -483,17 +487,33 @@ def _apply_node_filters(started_at):
     The rules are re-read now, not at job start: up to twelve partial recons
     can run at once, and one that started before an operator's save must not
     apply the rules that save replaced.
+
+    The agent's findings on the hosts this job's roots cover are re-attached
+    after the rules, with the same graph client, since the job may have
+    written a better node for them (plan §4.4).
     """
     user_id = os.environ.get("USER_ID", "")
     project_id = os.environ.get("PROJECT_ID", "")
     if not user_id or not project_id:
         return
+    client = None
     try:
         from recon.helpers.finding_sources import RECON_FINDING_SOURCES
-        from recon.helpers.node_filter_sweep import run_node_filter_sweep
-        run_node_filter_sweep(user_id, project_id, started_at, RECON_FINDING_SOURCES)
+        from recon.helpers.node_filter_sweep import SharedClient, run_node_filter_sweep
+        client = SharedClient()
+        run_node_filter_sweep(user_id, project_id, started_at, RECON_FINDING_SOURCES,
+                              client_factory=client)
     except Exception as e:  # noqa: BLE001 - a sweep must never change the job's outcome
         print(f"[!][NODE-FILTER] sweep failed: {e}")
+    try:
+        if started_at:
+            from recon.helpers.node_filter_sweep import run_agent_reanchor
+            run_agent_reanchor(user_id, project_id, roots=_REANCHOR_ROOTS, client_factory=client)
+    except Exception as e:  # noqa: BLE001 - housekeeping must not change the job's outcome
+        print(f"[!][AGENT-VULN] re-anchor failed: {e}")
+    finally:
+        if client is not None:
+            client.close()
 
 
 def _dispatch(tool_id: str, config: dict):

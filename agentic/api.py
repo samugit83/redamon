@@ -1907,6 +1907,40 @@ async def graph_retenant(body: GraphRetenantRequest):
     return result
 
 
+class AgentVulnReanchorRequest(BaseModel):
+    project_id: str
+    #: The project's owner (the graph tenant), which only a master-key caller names.
+    user_id: str
+
+
+@app.post("/graph/agent-vulnerabilities/reanchor", tags=["Graph"],
+          dependencies=[Depends(require_master_internal_auth)])
+async def graph_agent_vulnerabilities_reanchor(body: AgentVulnReanchorRequest):
+    """Re-attach a project's agent findings to the recon nodes it holds now (plan §4.4).
+
+    The webapp calls it after a version activation and a project import, which
+    rebuild every recon node; the Cypher lives once, in graph_db. Idempotent and
+    safe beside a live promotion (both lock the node before reading its parents).
+    A failure here is the caller's `reanchor_failed` warning, never a failed
+    activation or import: the next recon run or triage start re-anchors.
+    """
+    for value in (body.project_id, body.user_id):
+        if not _RUN_ID_RE.fullmatch(value or ""):
+            return JSONResponse(status_code=400, content={
+                "error": "invalid project or user id", "code": "reanchor_invalid"})
+    try:
+        stats = await asyncio.to_thread(
+            lambda: _triage_graph_client().reanchor_agent_vulnerabilities(body.user_id, body.project_id))
+    except Exception as exc:
+        logger.error("agent-vuln reanchor_failed project=%s: %s", body.project_id, type(exc).__name__)
+        return JSONResponse(status_code=503, content={
+            "error": "The agent's findings could not be re-attached to the graph.", "code": "reanchor_failed"})
+    if stats.get("unanchored"):
+        logger.warning("agent-vuln reanchor project=%s: %s of %s have no recon node to hang off",
+                       body.project_id, stats["unanchored"], stats.get("selected", 0))
+    return {"ok": True, **stats}
+
+
 @app.get("/health", response_model=HealthResponse, tags=["System"])
 async def health():
     """

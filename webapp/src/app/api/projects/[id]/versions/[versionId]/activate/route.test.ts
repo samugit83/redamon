@@ -37,6 +37,7 @@ const h = vi.hoisted(() => ({
   nodeFilterWriter: vi.fn(),
   sweep: vi.fn(),
   projectFind: vi.fn(),
+  reanchor: vi.fn(),
 }))
 
 vi.mock('@/lib/authz/guards', () => import('@/lib/authz/__testing__/routeGuardDoubles').then(m => m.overEffectiveUser()))
@@ -81,9 +82,14 @@ vi.mock('@/app/api/graph/neo4j', () => ({
   getGraphSession: () => ({ run: vi.fn(), close: h.closeSession }),
 }))
 vi.mock('@/app/api/graph/cache', () => ({ invalidateCache: (...a: unknown[]) => h.invalidate(...a) }))
+vi.mock('@/lib/agentVulnReanchor', async orig => ({
+  ...(await orig<typeof import('@/lib/agentVulnReanchor')>()),
+  reanchorAgentVulnerabilities: (...a: unknown[]) => h.reanchor(...a),
+}))
 
 import { POST } from './route'
 import { SESSION_LABELS } from '@/lib/scanSnapshot'
+import { REANCHOR_FAILED_WARNING } from '@/lib/agentVulnReanchor'
 
 const NOT_FOUND = NextResponse.json({ error: 'Not found' }, { status: 404 })
 const params = (id: string, versionId: string) => ({ params: Promise.resolve({ id, versionId }) })
@@ -115,6 +121,7 @@ beforeEach(() => {
   h.transaction.mockImplementation(async (fn: (tx: unknown) => unknown) =>
     fn({ scanVersion: { update: h.txUpdate, updateMany: h.txUpdateMany } }))
   h.projectFind.mockResolvedValue({ userId: 'owner' })
+  h.reanchor.mockResolvedValue({ ok: true, selected: 2, unanchored: 0 })
 })
 
 describe('authorization', () => {
@@ -247,9 +254,10 @@ describe('the swap', () => {
     expect(h.store).toHaveBeenCalledWith('v2', expect.objectContaining({ nodeCount: 7 }))
   })
 
-  test('the clear preserves agent session nodes (F1)', async () => {
+  test('the clear preserves agent session nodes (F1) and the agent findings (D4)', async () => {
     await POST(req(), params('p1', 'v1'))
-    expect(h.clearGraph).toHaveBeenCalledWith(expect.anything(), 'p1', SESSION_LABELS, { sweep: false })
+    expect(h.clearGraph).toHaveBeenCalledWith(expect.anything(), 'p1', SESSION_LABELS,
+      { sweep: false, keepAgentFindings: true })
   })
 
   test('the version links back to the CVE catalogue, and the orphan sweep waits for the restore (plan 09.5)', async () => {
@@ -404,6 +412,79 @@ describe('failure modes', () => {
     h.restore.mockRejectedValue(new Error('apoc exploded'))
     await POST(req(), params('p1', 'v1'))
     expect(h.closeSession).toHaveBeenCalled()
+  })
+})
+
+describe('the agent findings (D4: not version state)', () => {
+  test('re-anchored for the project owner after the restore and the pointer move, before the cache refresh', async () => {
+    const order: string[] = []
+    h.restore.mockImplementation(async () => { order.push('restore'); return { nodes: 1, relationships: 0 } })
+    h.transaction.mockImplementation(async (fn: (tx: unknown) => unknown) => {
+      order.push('pointer')
+      return fn({ scanVersion: { update: h.txUpdate, updateMany: h.txUpdateMany } })
+    })
+    h.reanchor.mockImplementation(async () => { order.push('reanchor'); return { ok: true, selected: 2, unanchored: 0 } })
+    h.invalidate.mockImplementation(() => { order.push('invalidate') })
+    h.projectFind.mockResolvedValue({ userId: 'new-owner' })
+
+    const res = await POST(req(), params('p1', 'v1'))
+    expect(res.status).toBe(200)
+    expect(order).toEqual(['restore', 'pointer', 'reanchor', 'invalidate'])
+    expect(h.reanchor).toHaveBeenCalledWith('p1', 'new-owner')
+    expect(h.release).toHaveBeenCalledWith('p1')
+    const body = await res.json()
+    expect(body.agentFindingsReanchored).toBe(true)
+    expect(body.warnings).toEqual([])
+  })
+
+  test('a re-anchor failure or timeout is a warning: the activation still succeeds', async () => {
+    for (const code of ['reanchor_failed', 'timeout', 'ECONNREFUSED']) {
+      h.reanchor.mockResolvedValueOnce({ ok: false, code })
+      const res = await POST(req(), params('p1', 'v1'))
+      expect(res.status).toBe(200)
+      const body = await res.json()
+      expect(body.ok).toBe(true)
+      expect(body.agentFindingsReanchored).toBe(false)
+      expect(body.warnings).toEqual([REANCHOR_FAILED_WARNING])
+    }
+    expect(h.txUpdate).toHaveBeenCalledWith({ where: { id: 'v1' }, data: { isCurrent: true, snapshot: null } })
+    expect(h.invalidate).toHaveBeenCalledWith('p1')
+  })
+
+  test('not re-anchored when the restore failed: the pointer did not move', async () => {
+    h.restore.mockRejectedValue(new Error('apoc exploded'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect((await POST(req(), params('p1', 'v1'))).status).toBe(500)
+    expect(h.reanchor).not.toHaveBeenCalled()
+  })
+
+  test('an agent finding a version saved before D4 holds is not restored over the live one, nor counted', async () => {
+    const cveLink = (from: string) => ({ startExportId: from, endExportId: null, type: 'INCLUDES_CVE',
+      refLabel: 'CVE', refKey: 'CVE-2021-23017', properties: {} })
+    h.load.mockResolvedValue({
+      nodes: [
+        { labels: ['IP'], properties: { address: '192.0.2.10' }, _exportId: 'n1' },
+        { labels: ['Vulnerability'], properties: { id: 'agent-1', source: 'agent' }, _exportId: 'n2' },
+        { labels: ['Vulnerability', 'Muted'], properties: { id: 'agent-2', source: 'agent' }, _exportId: 'n3' },
+        { labels: ['Vulnerability'], properties: { id: 'nuclei-1', source: 'nuclei' }, _exportId: 'n4' },
+      ],
+      relationships: [
+        { startExportId: 'n1', endExportId: 'n2', type: 'HAS_VULNERABILITY', properties: {} },
+        { startExportId: 'n1', endExportId: 'n4', type: 'HAS_VULNERABILITY', properties: {} },
+      ],
+      referenceLinks: [cveLink('n3'), cveLink('n4')],
+    })
+    const res = await POST(req(), params('p1', 'v1'))
+    expect(res.status).toBe(200)
+    const [, nodes, relationships, opts] = h.restore.mock.calls[0]
+    expect(nodes.map((n: { _exportId: string }) => n._exportId)).toEqual(['n1', 'n4'])
+    expect(relationships).toEqual([{ startExportId: 'n1', endExportId: 'n4', type: 'HAS_VULNERABILITY', properties: {} }])
+    expect(opts.referenceLinks).toEqual([cveLink('n4')])
+    const body = await res.json()
+    expect(body.restoredNodes).toBe(2)
+    expect(body.restoredRelationships).toBe(1)
+    const { writeAudit } = await import('@/lib/audit')
+    expect(vi.mocked(writeAudit).mock.calls[0][0].after).toMatchObject({ nodeCount: 2 })
   })
 })
 

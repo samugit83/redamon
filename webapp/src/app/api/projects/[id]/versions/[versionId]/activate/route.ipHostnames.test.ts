@@ -67,6 +67,10 @@ vi.mock('@/app/api/graph/cache', () => ({ invalidateCache: (...a: unknown[]) => 
 vi.mock('@/lib/ipHostnamePolicy', () => ({
   markOutOfPolicy: async (...a: unknown[]) => { h.order.push('mark'); return h.mark(...a) },
 }))
+vi.mock('@/lib/agentVulnReanchor', async orig => ({
+  ...(await orig<typeof import('@/lib/agentVulnReanchor')>()),
+  reanchorAgentVulnerabilities: async () => ({ ok: true, selected: 0, unanchored: 0 }),
+}))
 
 import { POST } from './route'
 

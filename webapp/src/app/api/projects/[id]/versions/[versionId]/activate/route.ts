@@ -9,9 +9,11 @@
  *   1. freeze the OUTGOING current version from the LIVE graph (not from its old
  *      stored bytes - partial recon may have edited it since). If this fails we
  *      abort here: nothing has been deleted, nothing is lost (fail closed).
- *   2. clear the live recon graph (KEEPING agent session nodes, F1) and restore X
- *      through the shared import restore path.
- *   3. only then move the current pointer, in one Postgres transaction.
+ *   2. clear the live recon graph (KEEPING agent session nodes, F1, and the
+ *      agent's own findings, D4) and restore X through the shared import
+ *      restore path.
+ *   3. only then move the current pointer, in one Postgres transaction, and
+ *      re-anchor the kept agent findings to X's nodes (a failure is a warning).
  *   4. invalidate the graph cache so the next read returns X.
  *
  * A crash inside step 2 leaves the live graph transiently inconsistent, but BOTH
@@ -29,9 +31,11 @@ import {
   loadSnapshot,
   ensureCurrentVersion,
   withSnapshotSlot,
+  isAgentFindingNode,
   SESSION_LABELS,
 } from '@/lib/scanSnapshot'
 import { clearProjectGraph, restoreGraph, sweepOrphanReferenceNodes } from '@/lib/graphRestore'
+import { REANCHOR_FAILED_WARNING, reanchorAgentVulnerabilities } from '@/lib/agentVulnReanchor'
 import { getGraphSession } from '@/app/api/graph/neo4j'
 import { invalidateCache } from '@/app/api/graph/cache'
 import { acquireActivationLock, releaseActivationLock } from '@/lib/activationLock'
@@ -199,18 +203,29 @@ async function activateUnderLock(
       )
     }
 
+    // D4: the live agent findings are kept through the swap, so one a version
+    // saved before D4 holds must not come back over them (a stale copy, or one
+    // a person has deleted since), nor its edges and CVE links.
+    const agentIds = new Set(snapshot.nodes.filter(isAgentFindingNode).map(node => node._exportId))
+    const touchesAgent = (start: string | null, end: string | null) =>
+      (start !== null && agentIds.has(start)) || (end !== null && agentIds.has(end))
+    const versionNodes = snapshot.nodes.filter(node => !agentIds.has(node._exportId))
+    const versionRelationships = snapshot.relationships.filter(r => !touchesAgent(r.startExportId, r.endExportId))
+    const versionLinks = snapshot.referenceLinks?.filter(l => !touchesAgent(l.startExportId, l.endExportId))
+
     try {
       await withSnapshotSlot(async () => {
         const session = getGraphSession()
         try {
-          // F1: agent session nodes are NOT version state - they survive the swap.
+          // F1: agent session nodes are NOT version state - they survive the swap,
+          // and so do the agent's own findings (D4).
           // The orphan sweep waits for the restore: run in between, it deletes a
           // CVE only this project linked, and the version's link to it is lost.
-          await clearProjectGraph(session, id, SESSION_LABELS, { sweep: false })
-          await restoreGraph(session, snapshot.nodes, snapshot.relationships, {
+          await clearProjectGraph(session, id, SESSION_LABELS, { sweep: false, keepAgentFindings: true })
+          await restoreGraph(session, versionNodes, versionRelationships, {
             projectId: id,
             userId: ownerId,
-            ...(snapshot.referenceLinks ? { referenceLinks: snapshot.referenceLinks } : {}),
+            ...(versionLinks ? { referenceLinks: versionLinks } : {}),
           })
           await sweepOrphanReferenceNodes(session)
         } finally {
@@ -245,6 +260,10 @@ async function activateUnderLock(
     // is refreshed.
     const hostnamePolicyMarked = await markRestoredHostnames(id)
 
+    // The kept agent findings lost every parent with the old version's nodes.
+    // Still under the lock, so no scan rebuilds the graph under the re-anchor.
+    const reanchor = await reanchorAgentVulnerabilities(id, ownerId)
+
     // --- 4. the next read must see X ----------------------------------------
     invalidateCache(id)
 
@@ -254,7 +273,7 @@ async function activateUnderLock(
       targetType: 'scanVersion',
       targetId: versionId,
       before: { currentVersionId: current.id, currentSeq: current.seq, frozenNodeCount },
-      after: { currentVersionId: versionId, seq: target.seq, nodeCount: snapshot.nodes.length },
+      after: { currentVersionId: versionId, seq: target.seq, nodeCount: versionNodes.length },
     })
 
     return NextResponse.json({
@@ -262,11 +281,13 @@ async function activateUnderLock(
       versionId,
       seq: target.seq,
       label: target.label,
-      restoredNodes: snapshot.nodes.length,
-      restoredRelationships: snapshot.relationships.length,
+      restoredNodes: versionNodes.length,
+      restoredRelationships: versionRelationships.length,
       frozenVersionId: frozenNodeCount > 0 ? current.id : null,
       frozenNodeCount,
       hostnamePolicyMarked,
+      agentFindingsReanchored: reanchor.ok,
+      warnings: reanchor.ok ? [] : [REANCHOR_FAILED_WARNING],
       durationMs: Date.now() - startedAt,
       // F2: activation swaps ONLY the recon graph.
       notice: 'Derived artifacts (GVM/secret scan output, remediations, reports, captured traffic) ' +

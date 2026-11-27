@@ -193,8 +193,10 @@ class TriageOrchestrator:
             await self._notify("on_authorized", self.run_client.run_id or "")
             self.run_client.start_heartbeat()
 
-            # [A] SCORE. Deterministic, no LLM, nothing written.
+            # [A] SCORE. Deterministic, no LLM, nothing written. The re-anchor
+            # before it writes only agent findings' anchors, which the score reads.
             await self._phase("scoring", "Scoring findings...", 10)
+            await self._reanchor_agent_vulnerabilities()
             scored = await self._score(state)
             state["verdicts"] = scored
             summary["scored"] = len(scored)
@@ -697,6 +699,26 @@ class TriageOrchestrator:
             row["group_view"] = {"state": view.state, "tier": view.tier, "risk": view.risk}
 
     # ── Step A: score every finding, in memory ────────────────────────────
+
+    async def _reanchor_agent_vulnerabilities(self) -> None:
+        """The safety net under the recon, activation and import re-anchors (plan
+        §4.4): the agent findings left with no parent, or none as specific as
+        they name, are re-attached before the score reads their parent. Never
+        writes `updated_at`, and never fails the run."""
+        try:
+            # The client is built in the thread too: its first build runs the schema DDL.
+            stats = await asyncio.to_thread(
+                lambda: self._graph_client().reanchor_agent_vulnerabilities(
+                    self.user_id, self.project_id, unsettled_only=True))
+        except Exception as e:                                    # noqa: BLE001
+            logger.warning(f"Agent findings not re-anchored ({type(e).__name__}); scoring goes on")
+            return
+        if stats.get("unanchored"):
+            logger.warning(f"Agent findings re-anchored: {stats['unanchored']} of "
+                           f"{stats.get('selected', 0)} have no recon node to hang off")
+        elif stats.get("selected"):
+            logger.info(f"Agent findings re-anchored: {stats['selected']} "
+                        f"({stats.get('moved', 0)} moved)")
 
     async def _score(self, state: TriageState) -> list:
         """Read the graph and score it. Writes NOTHING.

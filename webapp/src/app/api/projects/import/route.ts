@@ -5,6 +5,7 @@ import { Prisma } from '@prisma/client'
 import prisma from '@/lib/prisma'
 import { getGraphSession } from '@/app/api/graph/neo4j'
 import { clearProjectGraph, restoreGraph } from '@/lib/graphRestore'
+import { REANCHOR_FAILED_WARNING, reanchorAgentVulnerabilities } from '@/lib/agentVulnReanchor'
 import { REFERENCE_LINKS_BUNDLE_PATH } from '@/lib/graphReferenceLinks'
 import JSZip from 'jszip'
 import { randomUUID } from 'crypto'
@@ -859,6 +860,7 @@ export async function POST(request: NextRequest) {
     // Absent from bundles exported before manifest 1.1.0. Each record is
     // validated by the restore, which only ever MATCHes a reference node.
     const linksFile = zip.file(REFERENCE_LINKS_BUNDLE_PATH)
+    let reanchorFailed = false
 
     if (nodesFile) {
       const nodes: ExportedNode[] = JSON.parse(await nodesFile.async('text'))
@@ -904,6 +906,9 @@ export async function POST(request: NextRequest) {
         } finally {
           await session.close()
         }
+        // The agent's findings came with their parent edges, but a re-anchor is
+        // idempotent and cheap, and an export taken mid-recon has none (plan §7.3).
+        reanchorFailed = !(await reanchorAgentVulnerabilities(newProject.id, userId)).ok
       }
     }
 
@@ -951,6 +956,7 @@ export async function POST(request: NextRequest) {
       ...skillToggleNotes,
       ...scope.warnings,
       ...modelNotes,
+      ...(reanchorFailed ? [REANCHOR_FAILED_WARNING] : []),
     ]
 
     return NextResponse.json({

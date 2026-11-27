@@ -3356,16 +3356,42 @@ def _apply_node_filters():
     Housekeeping: `run_node_filter_sweep` never raises, so the job's exit code
     is whatever the pipeline returned. With no run timestamp (the clear never
     ran) there is no scope, and no sweep.
+
+    The agent's findings are re-attached after the rules, with the same graph
+    client. Here rather than in main()'s `finally`: a stopped run never reaches
+    that branch, and its stopper runs this same registered callable instead
+    (plan §4.4).
     """
     if not UPDATE_GRAPH_DB:
         return
+    client = None
     try:
-        from recon.helpers.node_filter_sweep import run_node_filter_sweep
-        stats = run_node_filter_sweep(USER_ID, PROJECT_ID, _RUN_STARTED_AT, RECON_FINDING_SOURCES)
+        from recon.helpers.node_filter_sweep import SharedClient, run_node_filter_sweep
+        client = SharedClient()
+        stats = run_node_filter_sweep(USER_ID, PROJECT_ID, _RUN_STARTED_AT, RECON_FINDING_SOURCES,
+                                      client_factory=client)
     except Exception as e:  # noqa: BLE001 - a sweep must never change the job's outcome
         print(f"[!][NODE-FILTER] sweep failed: {e}")
         stats = {"error": str(e)[:500]}
     _record_node_filter_metadata(stats)
+    try:
+        _reanchor_agent_vulnerabilities(client)
+    finally:
+        if client is not None:
+            client.close()
+
+
+def _reanchor_agent_vulnerabilities(client=None):
+    """Re-attach every agent finding of the project: the clear deleted every
+    node they hung off. Without a run timestamp the clear never ran (Neo4j was
+    unreachable), so there is nothing to re-attach. Never raises."""
+    if not _RUN_STARTED_AT:
+        return
+    try:
+        from recon.helpers.node_filter_sweep import run_agent_reanchor
+        run_agent_reanchor(USER_ID, PROJECT_ID, client_factory=client)
+    except Exception as e:  # noqa: BLE001 - housekeeping must not change the job's outcome
+        print(f"[!][AGENT-VULN] re-anchor failed: {e}")
 
 
 def _record_node_filter_metadata(stats):

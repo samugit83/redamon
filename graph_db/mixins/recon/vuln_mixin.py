@@ -9,6 +9,7 @@ import re
 from datetime import datetime
 from urllib.parse import urlparse, parse_qs
 
+from graph_db import agent_vulnerability
 from graph_db.coverage_stamps import stamp_base_url_coverage
 from graph_db.cpe_resolver import _is_ip_address
 from graph_db.mixins.recon.scope import build_host_scope, host_in_scope, org_for_scan_root
@@ -170,6 +171,22 @@ def _cvss_or_none(value):
 
 
 class VulnMixin:
+    def reanchor_agent_vulnerabilities(self, user_id: str, project_id: str, *,
+                                       unsettled_only: bool = False, roots=None) -> dict:
+        """Re-attach the project's agent findings (`Vulnerability {source: 'agent'}`)
+        to the recon nodes it holds now: one HAS_VULNERABILITY parent each, FOUND_AT
+        and AFFECTS_PARAMETER where the ladder finds them, `host_gone` on the org
+        Domain for a host recon no longer has. Never deletes one.
+
+        Every full recon run deletes the assets they hang off and a version
+        activation rebuilds them all, so recon, the activation, the import and the
+        triage start call this (plan §4.4). `unsettled_only` and `roots` narrow it
+        for the triage start and a partial recon; see agent_vulnerability.reanchor.
+        """
+        with self.driver.session() as session:
+            return agent_vulnerability.reanchor(session, user_id, project_id,
+                                                unsettled_only=unsettled_only, roots=roots)
+
     def _find_cwes_with_capec(self, cwe_node: dict, results: list):
         """
         Recursively traverse CWE hierarchy and collect only CWEs that have non-empty related_capec.

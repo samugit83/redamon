@@ -21,7 +21,7 @@
  */
 import { createHash, randomUUID } from 'crypto'
 import { DateTime, type Session } from 'neo4j-driver'
-import { functionalLabel } from '@/lib/scanSnapshot'
+import { AGENT_FINDING_PREDICATE, functionalLabel } from '@/lib/scanSnapshot'
 import { carriedReferenceEdgesToLinks, isReferenceNode, restoreReferenceLinks } from '@/lib/graphReferenceLinks'
 
 /**
@@ -124,17 +124,24 @@ export async function sweepOrphanReferenceNodes(session: Session): Promise<void>
  * that restores a graph next passes `sweep: false` and sweeps after its restore:
  * swept in between, a CVE only this project linked is gone before the restore
  * can link it back.
+ *
+ * `keepAgentFindings` keeps the agent's own findings (decision D4), only for a
+ * version activation: they are not version state, and the activation
+ * re-anchors them once the version is restored. The edges to the recon nodes
+ * deleted here go with those nodes; their evidence edges stay. Import and
+ * teardown delete everything.
  */
 export async function clearProjectGraph(
   session: Session,
   projectId: string,
   excludeLabels: readonly string[] = [],
-  opts: { sweep?: boolean } = {}
+  opts: { sweep?: boolean; keepAgentFindings?: boolean } = {}
 ): Promise<void> {
   const excluded = [...new Set([...excludeLabels, ...GLOBAL_REFERENCE_LABELS])]
+  const keepAgent = opts.keepAgentFindings ? `\n       AND ${AGENT_FINDING_PREDICATE('n')}` : ''
   await session.run(
     `MATCH (n {project_id: $pid})
-     WHERE NONE(l IN labels(n) WHERE l IN $excluded)
+     WHERE NONE(l IN labels(n) WHERE l IN $excluded)${keepAgent}
      DETACH DELETE n`,
     { pid: projectId, excluded }
   )

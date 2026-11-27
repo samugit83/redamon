@@ -53,6 +53,11 @@ const EXEMPT = new Map<string, string>([
   // node exactly as it was, `:Muted` included, or a version-activate would
   // silently unmute everything. It reads no findings for display.
   ['lib/graphRestore.ts', 'restores muted nodes verbatim; a write path, not a read path'],
+  // The version capture freezes the graph for a later restore, `:Muted` included
+  // (graphRestore's other half); its one finding-label clause EXCLUDES the
+  // agent's findings (D4). Display readers of a version drop muted nodes in
+  // snapshotToGraphPayload.
+  ['lib/scanSnapshot.ts', 'captures muted nodes verbatim for restore; a version store, not a display read'],
 ])
 
 function walk(dir: string, out: string[] = []): string[] {

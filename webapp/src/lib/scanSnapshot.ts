@@ -16,6 +16,10 @@
  * state, not agent-run state. Chains are conversation-scoped and already purged
  * when their conversation goes away, so snapshotting them would both pollute
  * diffs and let an activation restore dead-session chains.
+ *
+ * The agent's own findings (`Vulnerability {source: 'agent'}`) are excluded too
+ * (decision D4): they outlive a version switch like the chains that evidence
+ * them, and the activation re-anchors them to whatever the restored version holds.
  */
 import { gzipSync, gunzipSync } from 'zlib'
 import { randomUUID } from 'crypto'
@@ -41,6 +45,21 @@ export const SESSION_LABELS = [
   'ChainDecision',
   'ChainFailure',
 ] as const
+
+/**
+ * "Not an agent finding", as Cypher on the node variable `n`. One text for the
+ * capture and the activation's clear (graphRestore.ts), so a version never
+ * holds an agent finding and an activation never deletes one.
+ */
+export const AGENT_FINDING_PREDICATE = (n: string): string => {
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(n)) throw new Error(`not a Cypher variable: ${n}`)
+  return `NOT (${n}:Vulnerability AND coalesce(${n}.source, '') = 'agent')`
+}
+
+/** The same test on a stored node: a version saved before D4 may still hold some. */
+export function isAgentFindingNode(node: { labels: string[]; properties: Record<string, unknown> }): boolean {
+  return node.labels.includes('Vulnerability') && node.properties?.source === 'agent'
+}
 
 export interface SnapshotNode {
   labels: string[]
@@ -157,8 +176,9 @@ export async function tryWithSnapshotSlot<T>(fn: () => Promise<T>): Promise<TryS
  * Read the project's live recon graph in export fidelity.
  *
  * Same node + relationship queries the project exporter uses, plus the session
- * label exclusion. A relationship is kept only when BOTH endpoints are in the
- * captured node set, so chain→recon edges drop out exactly as they do on export.
+ * label and agent finding exclusions. A relationship is kept only when BOTH
+ * endpoints are in the captured node set, so chain→recon edges, and an agent
+ * finding's parent and evidence edges, drop out exactly as they do on export.
  * An edge to a global CVE / MitreData / Capec node is kept as a link record
  * (graphReferenceLinks.ts); the node itself never is.
  *
@@ -175,6 +195,7 @@ export async function captureGraphSnapshot(projectId: string): Promise<CapturedS
       const nodesResult = await session.run(
         `MATCH (n) WHERE n.project_id = $pid
            AND NONE(l IN labels(n) WHERE l IN $sessionLabels)
+           AND ${AGENT_FINDING_PREDICATE('n')}
            AND ${NOT_A_REFERENCE_NODE}
          RETURN labels(n) as labels, properties(n) as props, elementId(n) as eid,
                 toString(id(n)) as nid`,
@@ -320,10 +341,13 @@ export function functionalLabel(labels: string[]): string {
  * delta a finding that vanished because somebody muted it would otherwise be
  * reported under `resolvedVulnerabilities`, i.e. as fixed. The STORED snapshot
  * keeps them, so mute still survives export, import and version-activate.
+ *
+ * An agent finding a version saved before D4 holds is dropped too, so the
+ * Recon Delta never reports one as resolved against a live capture that has none.
  */
 export function snapshotToGraphPayload(snapshot: SnapshotPayload): FormattedGraphData {
   const nodes = snapshot.nodes
-    .filter(n => !snapshotNodeIsMuted(n.labels))
+    .filter(n => !snapshotNodeIsMuted(n.labels) && !isAgentFindingNode(n))
     .map(n => ({
       id: n._exportId,
       name: getNodeName({ labels: n.labels, properties: n.properties } as Neo4jNode),

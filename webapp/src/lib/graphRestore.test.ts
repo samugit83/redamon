@@ -60,6 +60,19 @@ describe('clearProjectGraph', () => {
       expect.arrayContaining(['AttackChain', 'ChainStep', 'CVE', 'MitreData', 'Capec']))
   })
 
+  test("keepAgentFindings keeps the agent's own findings (D4); without it they are deleted", async () => {
+    const { session, calls } = fakeSession()
+    await clearProjectGraph(session, 'p1', ['AttackChain'], { sweep: false, keepAgentFindings: true })
+    expect(calls[0].cypher).toContain("NOT (n:Vulnerability AND coalesce(n.source, '') = 'agent')")
+    expect(calls[0].cypher).toContain('NONE(l IN labels(n) WHERE l IN $excluded)')
+    expect(calls[0].cypher).toContain('project_id: $pid')
+    expect(calls).toHaveLength(1)
+
+    const plain = fakeSession()
+    await clearProjectGraph(plain.session, 'p1', ['AttackChain'], { sweep: false })
+    expect(plain.calls[0].cypher).not.toContain("'agent'")
+  })
+
   test('the caller cannot accidentally drop the reference exclusion', async () => {
     const { session, calls } = fakeSession()
     await clearProjectGraph(session, 'p1', [])
