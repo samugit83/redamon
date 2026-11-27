@@ -149,12 +149,19 @@ class Session:
     """
 
     def __init__(self, script, *, max_iterations=100, session_id="codefix-1", tools=None, sandbox=False,
-                 repo_class=None):
+                 repo_class=None, runtimes=None, settings=None):
         self.script = script
         self.max_iterations = max_iterations
         self.sandbox = sandbox
         self.repo_class = repo_class or FakeRepo
+        #: What the sandbox's runtimes file lists; None: an image without one.
+        self.runtimes = runtimes
+        #: More project settings, over the defaults below.
+        self.extra_settings = settings or {}
         self.spawned = []
+        self.runtimes_read = []
+        #: The keyword arguments of each system-prompt build.
+        self.prompt_calls = []
         self.webapp = FakeWebapp()
         self.callback = Callback()
         self.repos = []
@@ -192,7 +199,7 @@ class Session:
 
         async def settings(_project_id):
             return {"github_repo": "acme/app", "model": "fake/model", "max_iterations": self.max_iterations,
-                    "require_approval": False, "settings_unavailable": False}
+                    "require_approval": False, "settings_unavailable": False, **self.extra_settings}
 
         async def remediation(_rid):
             return {"projectId": "p1", "title": TITLE}
@@ -207,6 +214,14 @@ class Session:
 
         async def listing(_state):
             return ""
+
+        async def read_runtimes(job_id):
+            self.runtimes_read.append(job_id)
+            return self.runtimes
+
+        def prompt(*_args, **kwargs):
+            self.prompt_calls.append(kwargs)
+            return "prompt"
 
         async def llm():
             return object()
@@ -225,8 +240,9 @@ class Session:
                 mock.patch.object(module, "prepare_commit", lambda state: (sorted(state.committable), [])),
                 mock.patch.object(module.sandbox_client, "spawn", spawn),
                 mock.patch.object(module.sandbox_client, "teardown", nothing),
+                mock.patch.object(module.sandbox_client, "read_runtimes", read_runtimes),
                 mock.patch.object(module, "github_list_dir", listing),
-                mock.patch.object(module, "build_codefix_system_prompt", lambda *a: "prompt"),
+                mock.patch.object(module, "build_codefix_system_prompt", prompt),
                 mock.patch.dict(module.TOOL_HANDLERS, self.tools),
                 # The model-retry backoff; the claim heartbeat does not wait on it.
                 mock.patch.object(module.asyncio, "sleep", mock.AsyncMock()),

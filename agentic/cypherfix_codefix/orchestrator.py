@@ -31,6 +31,8 @@ from .tools.repo_map_tool import github_repo_map
 from .tools.review_gate import accept_change, prepare_commit, reject_change
 from .prompts.system import build_codefix_system_prompt
 from .project_settings import load_cypherfix_settings
+from .compaction import budget_tokens, compact_messages, context_window_of, overhead_chars, reply_tokens_of
+from .file_changes import serialize_file_changes
 
 logger = logging.getLogger(__name__)
 
@@ -138,7 +140,10 @@ class CodeFixOrchestrator:
         # What already reached GitHub, so an ending written after a stop says so.
         self._pushed_branch = ""
         self._pr_ending: Optional[dict] = None
-        self.max_output_chars = 20000
+        # Set as the ReAct loop starts. An ending before that (a refused setup)
+        # proposed nothing, so it leaves the last run's review history on the item.
+        self._reached_loop = False
+        # The share of the model's window past which old turns are compacted.
         self.context_compact_threshold = 0.80
         self.last_llm_text: str = ""
 
@@ -295,6 +300,9 @@ class CodeFixOrchestrator:
         except Exception as e:
             logger.warning(f"Build sandbox unavailable ({e}); github_bash will be disabled")
             self.state.job_id = ""
+        # The prompt lists the tools this sandbox says it has, never a list of our own.
+        runtimes = await sandbox_client.read_runtimes(self.state.job_id) if self.state.job_id else None
+        logger.info(f"[SANDBOX] runtimes: {[name for name, _v in runtimes] if runtimes else 'not reported'}")
 
         # Get repo structure
         await self.callback.on_phase("exploring_codebase", "Starting analysis...")
@@ -308,8 +316,14 @@ class CodeFixOrchestrator:
         # Build system prompt
         system_prompt = build_codefix_system_prompt(
             remediation, repo_structure, self.state.settings,
+            sandbox_ready=bool(self.state.job_id), runtimes=runtimes,
         )
         logger.debug(f"[SYSTEM PROMPT] ({len(system_prompt)} chars)\n{system_prompt[:3000]}")
+
+        window = context_window_of(self.llm_client, self.state.settings.model_context_window)
+        context_budget = budget_tokens(window, self.context_compact_threshold, reply_tokens_of(self.llm_client))
+        context_overhead = overhead_chars(system_prompt, CODEFIX_TOOLS)
+        logger.info(f"[CONTEXT] window {window} tokens, compaction past {context_budget}")
 
         # Build initial messages
         messages = [{
@@ -328,6 +342,7 @@ class CodeFixOrchestrator:
         SEP = "=" * 80
         # Why the loop ended; only `finished` (the model stopped calling tools) may open a PR.
         end_reason = ""
+        self._reached_loop = True
 
         while iteration < max_iterations and self.state.status != "error":
             if self.claim_lost:
@@ -343,6 +358,14 @@ class CodeFixOrchestrator:
                 messages.append({"role": "user", "content": f"[User guidance]: {guidance}"})
                 logger.info(f"[GUIDANCE] User guidance injected:\n{guidance}")
                 self.guidance_messages.clear()
+
+            compaction = compact_messages(messages, overhead=context_overhead, budget=context_budget)
+            if compaction.shortened:
+                logger.info(f"[CONTEXT] compacted {compaction.shortened} old part(s): "
+                            f"~{compaction.tokens_before} -> ~{compaction.tokens_after} tokens")
+            if not compaction.under_budget:
+                logger.warning(f"[CONTEXT] still ~{compaction.tokens_after} tokens after compaction "
+                               f"(budget {context_budget}): the brief, guidance, edits and last turn stay")
 
             # Call LLM
             try:
@@ -501,11 +524,9 @@ class CodeFixOrchestrator:
 
             result = await handler(state=self.state, **tool_input)
 
-            if len(result) > self.max_output_chars:
-                result = (
-                    result[:self.max_output_chars] +
-                    f"\n\n[OUTPUT TRUNCATED — {self.max_output_chars} of {len(result)} chars]"
-                )
+            cap = self.state.settings.tool_output_max_chars
+            if len(result) > cap:
+                result = result[:cap] + f"\n\n[OUTPUT TRUNCATED — {cap} of {len(result)} chars]"
 
             logger.info(f"[TOOL DONE] {tool_name} — ok ({len(result)} chars)")
             logger.debug(f"[TOOL OUTPUT] {tool_name}\n{result}")
@@ -614,7 +635,6 @@ class CodeFixOrchestrator:
                     "prUrl": pr_data["pr_url"],
                     "prStatus": "open",
                     "fixBranch": self.state.branch_name,
-                    "fileChanges": [b.model_dump() for b in self.state.diff_blocks],
                     **({"agentNotes": "Left out of the PR because nobody reviewed them: changes a "
                                       "command made to " + ", ".join(restored) + "."} if restored else {}),
                 }
@@ -670,7 +690,6 @@ class CodeFixOrchestrator:
             "agentNotes": ("The fix was not pushed: RedAmon could not check that the person who ran it may push."
                            if check.code == DECISION_CHECK_UNAVAILABLE else
                            "The fix was not pushed: the person who ran it may not push with the project's token."),
-            "fileChanges": [b.model_dump() for b in self.state.diff_blocks],
         })
         await self.callback.on_error(
             safe_error(check.code, codefix=True), recoverable=False, code=check.code,
@@ -729,7 +748,6 @@ class CodeFixOrchestrator:
             await self._write_ending(remediation_id, self._pr_ending)
             return
         self.state.status = "incomplete"
-        blocks = [b.model_dump() for b in self.state.diff_blocks]
         if self._pushed_branch:
             await self._write_ending(remediation_id, {
                 "status": "pending",
@@ -737,7 +755,6 @@ class CodeFixOrchestrator:
                 "agentNotes": (f"The run ended after it pushed branch {self._pushed_branch}, before it "
                                "opened a pull request. Open one from the branch in GitHub; every "
                                "proposed block is kept on this item."),
-                "fileChanges": blocks,
             })
             return
         note = UNFINISHED_NOTES.get(reason, UNFINISHED_NOTES["stopped"]).format(
@@ -748,7 +765,6 @@ class CodeFixOrchestrator:
         await self._write_ending(remediation_id, {
             "status": "pending",
             "agentNotes": note,
-            "fileChanges": blocks,
         })
 
     def _claim_url(self, remediation_id: str) -> str:
@@ -830,8 +846,17 @@ class CodeFixOrchestrator:
             task.cancel()
 
     async def _write_ending(self, remediation_id: str, ending: dict) -> bool:
-        """The run's one ending: marked written first, so cleanup never sends a second."""
+        """The run's one ending: marked written first, so cleanup never sends a second.
+
+        Every ending of a run that reached the review loop carries its review
+        history, so after a reload a person still sees what was proposed,
+        accepted and rejected: a PR, no fix, an unfinished run, a stop, a refused
+        or failed push. A run refused before the loop proposed nothing and leaves
+        the last run's history on the item.
+        """
         self._ended = True
+        if self._reached_loop or self.state.diff_blocks:
+            ending = {**ending, "fileChanges": serialize_file_changes(self.state.diff_blocks)}
         return await self._release(remediation_id, ending)
 
     async def _release(self, remediation_id: str, ending: dict) -> bool:

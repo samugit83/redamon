@@ -216,18 +216,33 @@ export interface Remediation {
   status: RemediationStatus
   agentSessionId: string
   agentNotes: string
-  fileChanges: Array<{
-    filePath: string
-    language: string
-    blocks: Array<{
-      id: string
-      oldCode: string
-      newCode: string
-      status: 'pending' | 'accepted' | 'rejected'
-    }>
-  }>
+  /** The last CodeFix run's review history. A row from before it was grouped holds
+   *  flat snake_case blocks: read it with fileChangesOf. */
+  fileChanges: FileChange[]
   createdAt: string
   updatedAt: string
+}
+
+export type FileChangeBlockStatus = 'pending' | 'accepted' | 'rejected'
+
+/** One proposed change, as agentic/cypherfix_codefix/file_changes.py serializes it.
+ *  `pending`: nobody decided (the run ended first, or approval is off). */
+export interface FileChangeBlock {
+  id: string
+  oldCode: string
+  newCode: string
+  status: FileChangeBlockStatus
+  description?: string
+  startLine?: number
+  endLine?: number
+}
+
+export interface FileChange {
+  filePath: string
+  language: string
+  blocks: FileChangeBlock[]
+  /** Blocks of this file the run proposed but the history did not keep (its size cap). */
+  omittedBlocks?: number
 }
 
 // ── Severity helpers ─────────────────────────────────────────────────────────
@@ -367,4 +382,78 @@ export function affectedAssetMatchTerms(raw: unknown): string[] {
 export function affectedAssetTotal(remediation: Pick<Remediation, 'affectedAssets' | 'affectedAssetCount'>): number {
   const count = typeof remediation.affectedAssetCount === 'number' ? remediation.affectedAssetCount : 0
   return Math.max(count, affectedAssetLabels(remediation.affectedAssets).length)
+}
+
+// ── Review history reader ────────────────────────────────────────────────────
+
+const BLOCK_STATUSES: readonly string[] = ['pending', 'accepted', 'rejected']
+
+function textField(value: unknown): string {
+  return typeof value === 'string' ? value : ''
+}
+
+function lineField(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : undefined
+}
+
+/** A block in either spelling: the grouped shape's camelCase or an old row's DiffBlock dump. */
+function blockOf(raw: Record<string, unknown>, snake: boolean): FileChangeBlock {
+  const status = textField(raw.status)
+  const description = textField(raw.description)
+  const startLine = lineField(snake ? raw.start_line : raw.startLine)
+  const endLine = lineField(snake ? raw.end_line : raw.endLine)
+  return {
+    id: textField(snake ? raw.block_id : raw.id),
+    oldCode: textField(snake ? raw.old_code : raw.oldCode),
+    newCode: textField(snake ? raw.new_code : raw.newCode),
+    status: (BLOCK_STATUSES.includes(status) ? status : 'pending') as FileChangeBlockStatus,
+    ...(description ? { description } : {}),
+    ...(startLine !== undefined ? { startLine } : {}),
+    ...(endLine !== undefined ? { endLine } : {}),
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+}
+
+/**
+ * The review history a remediation stores, as files that hold blocks.
+ *
+ * Runs before CypherFix bug 8 stored a flat list of DiffBlock dumps
+ * (`{block_id, file_path, language, old_code, new_code, status, ...}`); those
+ * rows are grouped by file here, in the order the run touched each file. An
+ * entry of neither shape is skipped.
+ */
+export function fileChangesOf(raw: unknown): FileChange[] {
+  if (!Array.isArray(raw)) return []
+  const files: FileChange[] = []
+  const byPath = new Map<string, FileChange>()
+  const fileFor = (filePath: string, language: string): FileChange => {
+    let file = byPath.get(filePath)
+    if (!file) {
+      file = { filePath, language, blocks: [] }
+      byPath.set(filePath, file)
+      files.push(file)
+    } else if (!file.language) {
+      file.language = language
+    }
+    return file
+  }
+  for (const entry of raw) {
+    if (!isRecord(entry)) continue
+    if (Array.isArray(entry.blocks)) {
+      const file = fileFor(textField(entry.filePath), textField(entry.language))
+      for (const block of entry.blocks) {
+        if (isRecord(block)) file.blocks.push(blockOf(block, false))
+      }
+      const omitted = entry.omittedBlocks
+      if (typeof omitted === 'number' && Number.isInteger(omitted) && omitted > 0) {
+        file.omittedBlocks = (file.omittedBlocks ?? 0) + omitted
+      }
+    } else if ('block_id' in entry || 'file_path' in entry) {
+      fileFor(textField(entry.file_path), textField(entry.language)).blocks.push(blockOf(entry, true))
+    }
+  }
+  return files.filter((file) => file.blocks.length > 0 || (file.omittedBlocks ?? 0) > 0)
 }

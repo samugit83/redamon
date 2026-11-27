@@ -1,9 +1,64 @@
 """System prompt for the CodeFix agent."""
 
+from typing import Optional
+
 from prompt_safety import wrap_untrusted, UNTRUSTED_OUTPUT_GUIDANCE
 
 
-def build_codefix_system_prompt(remediation: dict, repo_structure: str, settings) -> str:
+def build_sandbox_section(sandbox_ready: bool, runtimes: Optional[list[tuple[str, str]]]) -> str:
+    """What github_bash can run this time, from the list the sandbox itself reported.
+
+    Never a list written here: the image changes on its own schedule, and every
+    toolchain the prompt promised but the image lacked cost the run iterations
+    (CypherFix bug 6).
+    """
+    if not sandbox_ready:
+        return (
+            "## Build Sandbox: unavailable\n"
+            "No build sandbox started for this run, so github_bash cannot run any command:\n"
+            "builds, tests, linters and dependency installs are unavailable. Fix the code by\n"
+            "reading it, and say in your summary that the change was not built or tested."
+        )
+    if not runtimes:
+        return (
+            "## Build Sandbox (github_bash)\n"
+            "github_bash runs each command in an isolated build sandbox, which did not report\n"
+            "its tools. Check that a tool exists (`command -v <tool>`) before relying on it."
+        )
+    listed = "\n".join(f"- {name}: {version}" for name, version in runtimes)
+    return (
+        "## Build Sandbox (github_bash)\n"
+        "github_bash runs each command in an isolated build sandbox. These are its tools,\n"
+        "as the sandbox reported them, and nothing else is installed:\n"
+        f"{listed}\n"
+        "When the repository needs a toolchain that is not listed (a compiler, an SDK, a build\n"
+        "tool), do not try to install or run it: fix the code by reading it, and say in your\n"
+        "summary that it was not built or tested. Installing the project's own dependencies\n"
+        "with a listed package manager is fine."
+    )
+
+
+def build_commands_section(sandbox_ready: bool) -> str:
+    """The command rules, in step with the Build Sandbox section: none to run when it is unavailable."""
+    if not sandbox_ready:
+        return (
+            "## Running Commands\n"
+            "- No command can run in this session (see Build Sandbox): do not call github_bash.\n"
+            "- Verify a change by re-reading the files you edited and the code that calls them."
+        )
+    return (
+        "## Running Commands\n"
+        "- Use github_bash for: running tests, linters, build commands, installing dependencies,\n"
+        "  type-checking, and any project-specific tooling, with the tools the Build Sandbox\n"
+        "  section lists and no others.\n"
+        "- Install project dependencies first if tests or builds require them.\n"
+        "- Do NOT use github_bash for file reading or searching — use the dedicated tools instead."
+    )
+
+
+def build_codefix_system_prompt(remediation: dict, repo_structure: str, settings, *,
+                                sandbox_ready: bool = False,
+                                runtimes: Optional[list[tuple[str, str]]] = None) -> str:
     # Every field below is triage-LLM prose derived from scanner output, so it
     # is untrusted input to this prompt, not instructions for this agent.
     cve_ids = ', '.join(remediation.get('cveIds', [])) if remediation.get('cveIds') else 'N/A'
@@ -37,16 +92,7 @@ Do NOT plan everything upfront. Instead, explore iteratively:
   github_bash, github_list_dir, github_symbols, github_find_definition,
   github_find_references, github_repo_map
 
-## Installed Runtimes & Tools (available via github_bash)
-- **Node.js 20** — node, npm, npx, yarn, pnpm (for JS/TS projects, Next.js, React, etc.)
-- **Python 3.11** — python3, pip (for Python projects)
-- **Go 1.22** — go build, go test, go mod (for Go projects)
-- **Java 21 (OpenJDK)** — java, javac, maven (mvn) (for Java/Spring projects)
-- **Ruby 3.3** — ruby, gem, bundler (for Ruby/Rails projects)
-- **PHP 8.4** — php, composer (for PHP/Laravel projects)
-- **.NET 8 SDK** — dotnet build, dotnet test (for C#/.NET projects)
-- **Build tools** — make, gcc, g++ (for native compilation, C/C++ projects)
-- **Utilities** — git, ripgrep (rg), jq, curl, wget, unzip, file, ssh
+{build_sandbox_section(sandbox_ready, runtimes)}
 
 # Task: Fix This Vulnerability
 
@@ -102,14 +148,7 @@ IMPORTANT: Follow these rules EXACTLY.
 - Use github_find_definition to locate where a symbol is defined.
 - Use github_find_references to find all call sites of a function.
 
-## Running Commands
-- Use github_bash for: running tests, linters, build commands, installing dependencies,
-  type-checking, and any project-specific tooling.
-- You have full access to all installed runtimes (see Environment section above).
-  For example: `npm install`, `npm run test`, `npm run build`, `go test ./...`,
-  `mvn test`, `dotnet build`, `bundle install`, `composer install`, `python -m pytest`, etc.
-- Install project dependencies first if tests or builds require them.
-- Do NOT use github_bash for file reading or searching — use the dedicated tools instead.
+{build_commands_section(sandbox_ready)}
 
 ## General
 - If a tool fails, analyze the error and adjust. Do NOT retry blindly.

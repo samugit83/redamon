@@ -25,6 +25,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from codefix_fakes import TITLE, Callback, Session, fake_edit, module  # noqa: E402
 
 
+def block_ids(ending):
+    """The ids of the blocks an ending stored, across its files (the webapp's fileChanges shape)."""
+    return [block["id"] for file in ending["fileChanges"] for block in file["blocks"]]
+
+
 def assert_nothing_shipped(session):
     repo = session.repo
     assert repo is not None, "the run never reached the clone"
@@ -57,8 +62,8 @@ class TestARunThatDidNotFinish:
         assert ending["status"] == "pending"
         assert ending["agentNotes"].startswith(module.UNFINISHED_NOTES["llm_error"])
         assert "Changes to 1 file(s) were left out" in ending["agentNotes"]
-        assert [b["block_id"] for b in ending["fileChanges"]] == ["b1"]
-        assert ending["fileChanges"][0]["status"] == "accepted"
+        assert block_ids(ending) == ["b1"]
+        assert ending["fileChanges"][0]["blocks"][0]["status"] == "accepted"
         assert session.state.status == "incomplete"
 
     def test_one_hundred_iterations_commit_push_and_open_nothing(self):
@@ -70,7 +75,7 @@ class TestARunThatDidNotFinish:
         assert ending["agentNotes"].startswith(
             "Nothing was pushed: the run reached its limit of 100 iterations before it finished.")
         assert "Changes to 1 file(s) were left out" in ending["agentNotes"]
-        assert len(ending["fileChanges"]) == 100
+        assert len(block_ids(ending)) == 100
         assert session.callback.error_codes() == ["iteration_limit"]
         assert session.callback.completed() == ["incomplete"]
 
@@ -99,7 +104,7 @@ class TestARunThatDidNotFinish:
         ending = the_ending(session)
         assert ending["status"] == "pending"
         assert ending["agentNotes"].startswith(module.UNFINISHED_NOTES["stopped"])
-        assert [b["block_id"] for b in ending["fileChanges"]] == ["b1"]
+        assert block_ids(ending) == ["b1"]
 
 
 class TestARunThatFinished:
@@ -112,7 +117,7 @@ class TestARunThatFinished:
         ending = the_ending(session)
         assert ending["status"] == "pr_created"
         assert ending["prUrl"] == "https://example.test/acme/app/pull/1"
-        assert [b["block_id"] for b in ending["fileChanges"]] == ["b1"]
+        assert block_ids(ending) == ["b1"]
         assert session.callback.completed() == ["pr_created"]
         assert session.state.status == "completed"
 
@@ -181,7 +186,7 @@ class TestAStopAfterThePush:
         assert ending["fixBranch"] == "cypherfix/rem-1"
         assert "pushed branch cypherfix/rem-1" in ending["agentNotes"]
         assert "Nothing was pushed" not in ending["agentNotes"]
-        assert [b["block_id"] for b in ending["fileChanges"]] == ["b1"]
+        assert block_ids(ending) == ["b1"]
 
 
 def test_finalize_has_no_default_end_reason():

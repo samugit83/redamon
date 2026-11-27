@@ -682,11 +682,11 @@ The `CodeFixOrchestrator.run()` method executes these phases:
 | 2. Remediation | `GET /api/remediations/:id` | Load vulnerability details (title, CVEs, solution, evidence) |
 | 3. Claim | `POST /api/remediations/:id/codefix-claim` | One session per item: sets `status: "in_progress"` and `agentSessionId`, clears `agentNotes`, only while no live session holds the item. A 409 (another session) or no answer stops the run before the clone; a claim whose answer was lost is given back. A heartbeat (`PATCH`, every 30 s, kept going during the clone) refreshes `agentHeartbeatAt`; a claim 2 minutes stale is free to take, and a heartbeat answered 409 or 404 (the item deleted) ends the run as `claim_lost`, with no push even if it lands during the last model call. The heartbeat and the release take the internal key only: a browser may claim (`codefix:run`), never keep alive or end another person's run |
 | 4. Clone | `GitHubRepoManager.clone()` | Shallow clone (`--depth 50`), create fix branch `cypherfix/{remediation_id}` |
-| 5. Explore | `github_list_dir()` | Get repo structure for system prompt |
+| 5. Explore | `github_list_dir()`, `sandbox_client.read_runtimes()` | Get repo structure for system prompt; read the build sandbox's `/etc/codefix/runtimes` (the tools its image has) |
 | 6. Init LLM | `_init_llm()` | Create LangChain client based on model provider |
-| 7. System Prompt | `build_codefix_system_prompt()` | Inject vulnerability details + repo structure + tool rules |
-| 8. ReAct Loop | While loop (max 100 iterations) | LLM reasons → tools execute → results feed back |
-| 9. Finalize | Commit → Push → PR (or no_fix), only when the loop ended `finished` (the model stopped calling tools) | Any other end (`llm_error`, `max_iterations`, `claim_lost`, `stopped`, `internal_error`) commits and pushes nothing: the item goes back to `pending` with the reason and the number of files left out in `agentNotes`, every block kept in `fileChanges`. A stop after the push says what reached GitHub instead: the PR it opened (the item records it as `pr_created`) or the branch it pushed. Every ending is a release (`DELETE` on the claim route) the webapp applies only for the session holding the item, so a stale session never resets a newer one's |
+| 7. System Prompt | `build_codefix_system_prompt()` | Inject vulnerability details + repo structure + the sandbox's tools as it reported them (or that builds are unavailable) + tool rules |
+| 8. ReAct Loop | While loop (max 100 iterations) | LLM reasons → tools execute → results feed back. Each tool result is cut at `tool_output_max_chars`, and the conversation is compacted before a model call that would pass 80% of the model's window (see [Context compaction](#context-compaction)) |
+| 9. Finalize | Commit → Push → PR (or no_fix), only when the loop ended `finished` (the model stopped calling tools) | Any other end (`llm_error`, `max_iterations`, `claim_lost`, `stopped`, `internal_error`) commits and pushes nothing: the item goes back to `pending` with the reason and the number of files left out in `agentNotes`, every block kept in `fileChanges`. Every ending of a run that reached the loop writes `fileChanges` as its [review history](#review-history). A stop after the push says what reached GitHub instead: the PR it opened (the item records it as `pr_created`) or the branch it pushed. Every ending is a release (`DELETE` on the claim route) the webapp applies only for the session holding the item, so a stale session never resets a newer one's |
 
 ### CodeFix Tool System
 
@@ -808,6 +808,39 @@ sequenceDiagram
 | `end_line` | int | 1-indexed line number where change ends |
 | `status` | string | `pending` → `accepted` or `rejected` |
 
+### Review history
+
+Every ending of a run that reached the ReAct loop (a PR, no fix, a refused or failed
+push, an unfinished run, a stop, a stop after the PR) writes the run's blocks to
+`Remediation.fileChanges` through `serialize_file_changes`
+([file_changes.py](../../agentic/cypherfix_codefix/file_changes.py)): grouped by file,
+`[{filePath, language, blocks: [{id, oldCode, newCode, status, description, startLine, endLine}], omittedBlocks?}]`,
+each side of a block cut at 10,000 characters. The whole history keeps at most 200 blocks and
+about 1 MB: past either, it keeps the accepted blocks first, then the undecided, then the
+rejected, newest first, and each file counts the blocks it lost in `omittedBlocks`.
+`pending` means nobody decided: the run ended first, or the project does not require approval. A run refused before the loop (no
+repository, a failed clone) proposed nothing and leaves the last run's history in place. The
+fix item's detail shows it read-only as "Review history"; `fileChangesOf`
+([cypherfix-types.ts](../../webapp/src/lib/cypherfix-types.ts)) also reads, grouped by file,
+the flat snake_case list older runs stored.
+
+### Context compaction
+
+Before each model call the loop estimates what it sends (system prompt, tool schemas and
+messages, three characters a token) against a budget: 80% of the model's input window, less
+the reply it may write. The window comes from the model's LangChain profile
+(`max_input_tokens`), or `model_context_window` when set, else 128,000. Past the budget,
+[compaction.py](../../agentic/cypherfix_codefix/compaction.py) shortens, oldest first, until
+the conversation is under three quarters of the budget: old tool results become a one-line
+stub naming the tool, its target and the size dropped; then old reasoning text; then the
+results of the recent turns except the last. Never touched: the first message, every
+guidance message, any `github_edit` / `github_write` call and its result, and the last turn.
+A result is matched to its call within its own turn (a provider may reuse an id later), and one
+whose call is unknown or shares its id with an edit is kept. A stubbed result is marked as such,
+never recognised by its text, which a repository's output could imitate. Only the text of a
+result changes, so every `tool_use` keeps its `tool_result`. It is mechanical: no model call
+summarises anything.
+
 ### GitHub Integration
 
 The `GitHubRepoManager` handles all Git and GitHub operations:
@@ -860,8 +893,8 @@ erDiagram
         bool require_approval "true"
         string model "LLM model identifier"
         int max_iterations "100"
-        int tool_output_max_chars "20000"
-        int model_context_window "200000"
+        int tool_output_max_chars "20000, the one cap on a tool result"
+        int model_context_window "unset: the model's own window"
     }
 
     DiffBlock {
@@ -1017,19 +1050,13 @@ CypherFix settings are stored per-project in the PostgreSQL `Project` model and 
 
 ## Container & Runtime Environment
 
-Both agents run inside the existing `agent` Docker container. The container ships with a full set of language runtimes so the CodeFix agent can build, test, and lint any target repository:
+Both agents run inside the existing `agent` Docker container, but CodeFix never builds there: `github_bash` runs in the build sandbox ([Build Sandbox Isolation](#build-sandbox-isolation-threats-t6--e10)), so what a fix can build is what the sandbox image has. That image writes its own list at build: [list_runtimes.sh](../../scanners/codefix_sandbox/list_runtimes.sh) prints one `<tool><TAB><version>` line for each tool whose version command ran, into `/etc/codefix/runtimes`, and the build fails without `node`, `python3` and `git`. Each run reads that file once its sandbox is up and the prompt lists those lines and nothing else; with no sandbox the prompt says builds are unavailable. To see the list:
 
-| Runtime | Version | Commands |
-|---------|---------|----------|
-| **Node.js** | 20 LTS | `node`, `npm`, `npx`, `yarn`, `pnpm` |
-| **Python** | 3.11 | `python3`, `pip` |
-| **Go** | 1.22 | `go build`, `go test`, `go mod` |
-| **Ruby** | 3.3 | `ruby`, `gem`, `bundler` |
-| **Java** | OpenJDK 21 | `java`, `javac`, `mvn` |
-| **PHP** | 8.4 | `php`, `composer` |
-| **.NET** | SDK 8.0 | `dotnet build`, `dotnet test` |
-| **Build tools** | — | `make`, `gcc`, `g++` |
-| **Utilities** | — | `git`, `ripgrep (rg)`, `jq`, `curl`, `wget`, `unzip`, `file`, `ssh` |
+```bash
+docker run --rm --entrypoint cat redamon-codefix-sandbox:latest /etc/codefix/runtimes
+```
+
+A toolchain added to the image appears in the prompt by itself when `list_runtimes.sh` probes it; `tests/codefix_sandbox_runtimes_live.sh` checks a built image lists exactly what it has.
 
 ### Docker Compose
 
@@ -1046,7 +1073,7 @@ The `cypherfix-repos` named volume provides persistent storage for cloned reposi
 
 The CodeFix system prompt is dynamically built per-remediation and includes:
 - Agent identity and ReAct behavior rules
-- Available runtimes and tools
+- The build sandbox's tools, as the sandbox reported them (or that builds are unavailable)
 - Vulnerability details (title, severity, CVEs, affected assets, evidence, solution)
 - Repository structure (from `github_list_dir`)
 - Tool usage rules (read before edit, uniqueness checks, indentation preservation)

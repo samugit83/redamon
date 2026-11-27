@@ -542,7 +542,8 @@ class CodeFixPush(unittest.TestCase):
                 orch.repo_manager.create_pr.assert_not_called()
                 (update,) = updates
                 self.assertEqual(update["status"], "pending")
-                self.assertEqual([b["block_id"] for b in update["fileChanges"]], ["b1"])
+                self.assertEqual([(f["filePath"], b["id"]) for f in update["fileChanges"] for b in f["blocks"]],
+                                 [("app.py", "b1")])
                 (err,) = orch.callback.errors
                 self.assertEqual((err["code"], err["recoverable"]), (code, False))
                 self.assertEqual(orch.state.status, "error")

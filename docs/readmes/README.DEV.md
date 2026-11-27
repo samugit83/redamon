@@ -586,7 +586,7 @@ Replicates **Claude Code's agentic design** — a pure ReAct while-loop where th
 3. Implements targeted fixes with diff blocks sent to the frontend for user approval. Users can accept, reject (with reason), or send guidance messages mid-loop.
 4. Commits, pushes (force, to allow reruns), and opens a GitHub pull request (or updates an existing one).
 
-The CodeFix agent ships with a full polyglot runtime: Node.js 20, Python 3.11, Go 1.22, Ruby, Java 17, PHP, .NET 8 — so it can build and test any target repository.
+Builds and tests run in the isolated CodeFix build sandbox, never in the agent container. The sandbox image lists the tools it has in `/etc/codefix/runtimes` at build, and the agent's prompt names those and no others; a repository needing a toolchain the image lacks is fixed without being built.
 
 > For the full architecture, tool specs, diff approval flow, and WebSocket protocols, see [README.CYPHERFIX_AGENTS.md](README.CYPHERFIX_AGENTS.md).
 

@@ -291,6 +291,7 @@ async def _drive_loop(orch):
     with mock.patch.object(module, "load_cypherfix_settings", settings), \
          mock.patch.object(module, "GitHubRepoManager", _Repo), \
          mock.patch.object(module.sandbox_client, "spawn", nothing), \
+         mock.patch.object(module.sandbox_client, "read_runtimes", nothing), \
          mock.patch.object(module, "github_list_dir", listing), \
-         mock.patch.object(module, "build_codefix_system_prompt", lambda *a: "prompt"):
+         mock.patch.object(module, "build_codefix_system_prompt", lambda *a, **k: "prompt"):
         await orch.run("rem-1")

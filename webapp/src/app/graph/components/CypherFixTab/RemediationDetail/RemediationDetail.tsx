@@ -6,6 +6,7 @@ import { StatusBadge } from '../RemediationDashboard/StatusBadge'
 import { RemediationTypeIcon } from '../RemediationDashboard/RemediationTypeIcon'
 import { EvidenceSection } from './EvidenceSection'
 import { SolutionSection } from './SolutionSection'
+import { ReviewHistorySection } from './ReviewHistorySection'
 import { CodeFixButton } from './CodeFixButton'
 import type { Remediation } from '@/lib/cypherfix-types'
 import styles from './RemediationDetail.module.css'
@@ -84,6 +85,8 @@ export function RemediationDetail({
 
         {/* Solution */}
         <SolutionSection remediation={remediation} />
+
+        <ReviewHistorySection remediation={remediation} />
 
         {/* CodeFix */}
         <CodeFixButton remediation={remediation} onStartCodeFix={onStartCodeFix} missingSettings={missingSettings} projectId={projectId} />
