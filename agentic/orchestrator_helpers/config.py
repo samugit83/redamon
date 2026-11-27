@@ -100,8 +100,11 @@ def create_config(
             project's graph nodes, traffic and run credentials carry. None or empty
             is `user_id`: a ticket without `ten` came from an owner (RBAC T9).
         new_turn: False for a caller that only reads the session's state (the Stop
-            handler): it never reopens a log route /agent-session/stop closed, so a
-            conversation delete's folder stays deleted. Every run start keeps True.
+            handler): it binds no log route at all. It runs where no run's settings
+            loaded (the websocket's receive loop), so a route bound there would write
+            that loop's later lines, and the next run's first ones, into the session's
+            folder whatever the project's log switch says, and would reopen a route
+            /agent-session/stop closed. Every run start keeps True.
 
     Returns:
         Config dict for graph.invoke()
@@ -112,12 +115,13 @@ def create_config(
     # set_tenant_context, which nodes call with session_id="") so it survives the
     # whole graph run; asyncio child tasks snapshot it at creation, so every node
     # spawned by the astream below inherits it.
-    try:
-        from agent_context import current_log_session_id
-        current_log_session_id.set(session_id or "")
-    except Exception:
-        pass
-    _bind_log_route(project_id, session_id, new_turn)
+    if new_turn:
+        try:
+            from agent_context import current_log_session_id
+            current_log_session_id.set(session_id or "")
+        except Exception:
+            pass
+        _bind_log_route(project_id, session_id, new_turn)
 
     return {
         # LangGraph recursion limit - must be higher than MAX_ITERATIONS

@@ -193,8 +193,14 @@ describe('the dispositions cover the model', () => {
     const record = fieldsWhere(f => f.group === 'engagement_record').length
     // Retired columns configure nothing, so closing them closes no parameter.
     const retired = fieldsWhere(f => f.group === 'retired').length
+    // The logging settings are closed by class (LOGS_MANAGEMENT D7): what a project saves to its
+    // logs folder is a person's choice in the form, closed to MCP by product decision.
+    const logging = fieldsWhere(f => f.group === 'logging').map(f => f.key)
+    const groups = ['Agent', 'AiAttack', 'Codefix', 'GithubHunt', 'Gvm', 'PartialRecon', 'Recon', 'SupplyChain', 'Triage', 'Trufflehog']
+    expect(logging).toEqual(groups.flatMap(g => [`log${g}Enabled`, `log${g}Level`, `log${g}RetentionDays`]).sort())
+    expect(logging.every(key => fields[key].mcp === 'never')).toBe(true)
     // OpenAPI source URLs may carry credentials and remain project-specific.
-    expect(counts.never - record - retired).toBeLessThan(26)
+    expect(counts.never - record - retired - logging.length).toBeLessThan(26)
   })
 
   test('there is no tighten-only disposition left to hold anything', () => {

@@ -201,6 +201,75 @@ class TestRetention(_Root):
                          ["20260101T000000Z_t2.log", "20260101T000000Z_t2.log.1"])
 
 
+class TestPoliciesFromTheWebapp(_Root):
+    """The sweep through the real fetch (policy.fetch_from_webapp), its answer in
+    the policies route's own shape."""
+
+    def setUp(self):
+        super().setUp()
+        patcher = mock.patch.dict(os.environ, {"WEBAPP_API_URL": "http://webapp.test:3000",
+                                               "INTERNAL_API_KEY": "test-internal-key"})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        policy.set_fetcher(policy.fetch_from_webapp)
+        self.asked = []
+
+    def route(self, projects):
+        """request_json answering with {pid: columns} (each column not named at its
+        default); a pid mapped to None is left out of the answer."""
+        def request_json(url, key, method="GET", payload=None, timeout=15.0, tag="webapp"):
+            ids = url.split("projectIds=", 1)[1].split("%2C")
+            self.asked.append(ids)
+            answer = {}
+            for pid in ids:
+                columns = projects.get(pid, {})
+                if columns is None:
+                    continue
+                entry = {"exists": True}
+                for stem in policy.COLUMN_STEMS.values():
+                    entry.update({f"log{stem}Enabled": True, f"log{stem}Level": "normal",
+                                  f"log{stem}RetentionDays": 30})
+                entry.update(columns)
+                answer[pid] = entry
+            return {"projects": answer}
+        return mock.patch.object(policy.webapp_client, "request_json", request_json)
+
+    def test_each_project_and_group_keeps_its_own_days(self):
+        recon = self.scan_entry("recon", "20260101T000000Z_r", finished_ago=11 * DAY)
+        recon_kept = self.scan_entry("recon", "20260101T000000Z_r", finished_ago=11 * DAY, pid=OTHER)
+        gvm = self.scan_entry("gvm", "20260101T000000Z_g", finished_ago=900 * DAY)
+        hunt = self.scan_entry("github_hunt", "20260101T000000Z_h", finished_ago=31 * DAY)
+        chat = self.agent_folder("session_week", mtime_ago=6 * DAY)
+        self.answer = {"sessions": {"session_week": PID}, "projects": {PID: True, OTHER: True}}
+        with self.route({PID: {"logReconRetentionDays": 10, "logGvmRetentionDays": 0,
+                               "logAgentRetentionDays": 5},
+                         OTHER: {"logReconRetentionDays": 0}}):
+            summary = self.sweep()
+        self.assertEqual(sorted(self.asked[0]), sorted([PID, OTHER]))
+        self.assertEqual(summary["expired"], 3)
+        self.assertEqual(list(recon.iterdir()), [])
+        self.assertTrue((recon_kept / "20260101T000000Z_r.log").exists(), "0 keeps it forever")
+        self.assertTrue((gvm / "20260101T000000Z_g.log").exists(), "0 keeps it forever")
+        self.assertEqual(list(hunt.iterdir()), [], "the default, 30 days")
+        self.assertFalse(chat.exists(), "the agent group's own 5 days")
+
+    def test_an_outage_or_a_partial_answer_skips_the_whole_sweep(self):
+        d = self.scan_entry("recon", "20260101T000000Z_r", finished_ago=400 * DAY, mtime_ago=400 * DAY)
+        self.scan_entry("recon", "20260101T000000Z_o", finished_ago=400 * DAY, mtime_ago=400 * DAY, pid=OTHER)
+        ua = self.agent_folder("s_old", mtime_ago=100 * DAY, root_parts=("unassigned", "agent"),
+                               meta={"moved_at": iso(NOW - 100 * DAY)})
+        outages = (mock.patch.object(policy.webapp_client, "request_json", lambda *a, **k: None),
+                   self.route({PID: {}, OTHER: None}))
+        for outage in outages:
+            policy.invalidate()
+            with self.subTest(outage=outage), outage, self.assertLogs(retention.logger, "WARNING"):
+                summary = self.sweep()
+            self.assertEqual(summary["skipped"], "policy")
+            self.assertTrue((d / "20260101T000000Z_r.log").exists())
+            self.assertTrue(ua.exists())
+            self.assertEqual(self.lookups, [], "nor is the lookup asked")
+
+
 class TestGoneProjectsAndOrphans(_Root):
     def test_a_gone_project_older_than_a_day_is_removed(self):
         for pid, ago in ((PID, 2 * DAY), (OTHER, 3600), (THIRD, 5 * DAY)):

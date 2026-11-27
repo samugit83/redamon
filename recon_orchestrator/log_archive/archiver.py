@@ -747,6 +747,9 @@ async def start(client, *, root=_UNSET, host_root: str = "",
                        f"Add './logs:{layout.LOGS_MOUNT}:rw' to the recon-orchestrator volumes.")
         return None
     archiver = LogArchiver(client, root, host_root=host_root)
+    # Before adoption, which asks each scan's group policy too. Only a running archive
+    # (and the sweeper beside it) consults the policies, so only it installs the fetch.
+    policy.set_fetcher(policy.fetch_from_webapp)
     loop = asyncio.get_running_loop()
     try:
         await loop.run_in_executor(archiver.executor, layout.repair_root_owner, root, reference)

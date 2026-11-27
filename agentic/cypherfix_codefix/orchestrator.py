@@ -13,7 +13,7 @@ import httpx
 from cypherfix_errors import safe_error
 from decision_check import UNAVAILABLE as DECISION_CHECK_UNAVAILABLE, authorize_decision
 from llm_builder import provider_error_details
-from logging_config import DEFAULT_LOG_POLICY, bind_route, finish_route, update_route_meta
+from logging_config import bind_route, debug_logging, finish_route, run_log_policy, update_route_meta
 from . import sandbox_client
 from .state import CodeFixState, CodeFixSettings
 from .tools import CODEFIX_TOOLS
@@ -190,8 +190,11 @@ class CodeFixOrchestrator:
         """Main entry point. The fix logs to its CodeFix session's own file,
         projects/<pid>/codefix/<ts>_<session>.log, whose meta names the remediation."""
         project_id, session_id = self.state.project_id, self.state.session_id
-        # Never the size policy of a chat whose task started this one.
-        bind_route(project_id, "codefix", session_id, policy=DEFAULT_LOG_POLICY)
+        # The project's CodeFix switch and level, never the policy of a chat whose task
+        # started this one; loaded before the route binds, so a fix whose log is off
+        # writes nothing at all.
+        self._settings_dict = await load_cypherfix_settings(project_id)
+        bind_route(project_id, "codefix", session_id, policy=run_log_policy(self._settings_dict))
         update_route_meta(project_id, "codefix", session_id, remediation_id=remediation_id,
                           status="running", finished_at=None)
         try:
@@ -204,9 +207,8 @@ class CodeFixOrchestrator:
         SEP = "=" * 80
         logger.info(f"\n{SEP}\n  CODEFIX SESSION START — {remediation_id}\n{SEP}")
 
-        # Load settings
-        settings_dict = await load_cypherfix_settings(self.state.project_id)
-        self._settings_dict = settings_dict  # Keep raw dict for LLM key resolution
+        # Loaded by run(); the raw dict is kept for LLM key resolution.
+        settings_dict = self._settings_dict
         if settings_dict:
             self.state.settings = CodeFixSettings(**{
                 k: v for k, v in settings_dict.items()
@@ -1114,6 +1116,11 @@ class CodeFixOrchestrator:
         ])
 
         from orchestrator_helpers.llm_retry import retry_llm_call
+        debug = debug_logging()
+        if debug:
+            # An earlier reply's tool calls are already in the log, as that reply.
+            logger.debug("Model prompt:\n" + "\n\n".join(
+                f"[{type(m).__name__}] {m.content}" for m in lc_messages))
         response = await retry_llm_call(llm, lc_messages, label="cypherfix codefix")
 
         result = {
@@ -1135,6 +1142,8 @@ class CodeFixOrchestrator:
                     "input": tc["args"],
                 })
 
+        if debug:
+            logger.debug(f"Model reply:\n{json.dumps(result, ensure_ascii=False, default=str)}")
         return result
 
     def add_guidance(self, message: str):

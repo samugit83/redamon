@@ -545,7 +545,10 @@ class TestShutdown(_Base):
             await started.stop()
             return ids
 
-        with mock.patch.dict(os.environ, {"WEB_CONCURRENCY": "1"}):
+        # start() installs the webapp's policy fetch; with no key it asks nothing and
+        # adoption runs on the defaults.
+        with mock.patch.dict(os.environ, {"WEB_CONCURRENCY": "1", "INTERNAL_API_KEY": ""}), \
+                self.assertLogs(policy.logger, logging.WARNING):
             ids = asyncio.run(go())
         self.assertEqual(len(ids), 1, "a running scan is adopted before start() returns")
         self.assertIsNone(arch.current())

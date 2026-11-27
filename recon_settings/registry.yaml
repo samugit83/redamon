@@ -286,6 +286,11 @@ tools:
     module: "recon.main_recon_modules.domain_recon"
     partial_recon_module: "subdomain_discovery"
     form_section: "SubdomainDiscoverySection"
+  logging:
+    title: "Logging"
+    phase: standalone
+    traffic: none
+    form_section: "LoggingSection"
   masscan:
     title: "masscan"
     phase: port_scan
@@ -1140,8 +1145,10 @@ fields:
     roe_parse: allow
     bounds: { min: 0, max: 100 }
     group: agent
+    form_section: "LoggingSection"
     meaning: >-
-      Rotated backups to keep
+      How many rolled-over copies of each agent chat's saved log are kept; the
+      oldest goes when another rolls.
   agentLogMaxMb:
     tool: agent
     runtime_key: null
@@ -1153,8 +1160,10 @@ fields:
     roe_parse: allow
     bounds: { min: 1, max: 1024 }
     group: agent
+    form_section: "LoggingSection"
     meaning: >-
-      The size at which the agent's log file rolls, in megabytes.
+      The size, in megabytes, at which each agent chat's saved log rolls over to a
+      numbered copy.
   agentLport:
     tool: agent
     runtime_key: null
@@ -5858,6 +5867,541 @@ fields:
       settings it produced. The UI shows the preset as applied only while the saved
       settings still match the fingerprint. Written by the load path, not configured
       directly.
+  logAgentEnabled:
+    tool: logging
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: none
+    roe_capped: false
+    mcp: never
+    deny_reason: not-tuning
+    share: gate
+    group: logging
+    meaning: >-
+      Whether the agent chat logs are saved to the project's logs folder. Off,
+      nothing of this group is written; the work itself runs as before. The agent
+      reads it at every turn of a chat. Turning it off on a shared project needs
+      Manage.
+  logAgentLevel:
+    tool: logging
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: none
+    roe_capped: false
+    mcp: never
+    deny_reason: not-tuning
+    share: gate
+    group: logging
+    values: [normal, verbose, debug]
+    meaning: >-
+      How much the agent chat log holds. normal: each chat's session.log at INFO
+      (decisions, tool calls with the head of their output, approvals, errors) and
+      its events stream. verbose adds the classification prompt and the agent's node
+      internals. debug also keeps the full prompt at every iteration, each raw model
+      reply and full tool output: raw tool output and model prompts, where redaction
+      catches known secret shapes only. The agent reads it at every turn of a chat.
+      Raising it on a shared project needs Manage.
+  logAgentRetentionDays:
+    tool: logging
+    runtime_key: null
+    unit: count
+    phase: standalone
+    traffic: none
+    roe_capped: false
+    mcp: never
+    deny_reason: not-tuning
+    share: gate
+    group: logging
+    bounds: { min: 0, max: 3650 }
+    zero_means: disabled
+    meaning: >-
+      How many days the agent chat logs are kept before they are deleted, counted
+      from the last write to each chat's log. 0 keeps them forever (the instance's
+      log quota can still remove the oldest). Shortening it, or giving a number
+      where it was 0, needs Manage on a shared project.
+  logAiAttackEnabled:
+    tool: logging
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: none
+    roe_capped: false
+    mcp: never
+    deny_reason: not-tuning
+    share: gate
+    group: logging
+    meaning: >-
+      Whether the AI attack-surface scan logs are saved to the project's logs
+      folder. Off, nothing of this group is written; the work itself runs as before.
+      Read when the scan starts, so a change applies to the next run. Turning it off
+      on a shared project needs Manage.
+  logAiAttackLevel:
+    tool: logging
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: none
+    roe_capped: false
+    mcp: never
+    deny_reason: not-tuning
+    share: gate
+    group: logging
+    values: [normal, verbose, debug]
+    meaning: >-
+      How much the AI attack-surface scan log holds. normal: the scanner's INFO log,
+      with garak's report and hit log listed as artifacts. verbose adds the
+      scanner's DEBUG lines. debug also keeps garak's verbose output: raw tool
+      output and model prompts, where redaction catches known secret shapes only.
+      Read when the scan starts, so a change applies to the next run. Raising it on
+      a shared project needs Manage.
+  logAiAttackRetentionDays:
+    tool: logging
+    runtime_key: null
+    unit: count
+    phase: standalone
+    traffic: none
+    roe_capped: false
+    mcp: never
+    deny_reason: not-tuning
+    share: gate
+    group: logging
+    bounds: { min: 0, max: 3650 }
+    zero_means: disabled
+    meaning: >-
+      How many days the AI attack-surface scan logs are kept before they are
+      deleted, counted from when each run finished. 0 keeps them forever (the
+      instance's log quota can still remove the oldest). Shortening it, or giving a
+      number where it was 0, needs Manage on a shared project.
+  logCodefixEnabled:
+    tool: logging
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: none
+    roe_capped: false
+    mcp: never
+    deny_reason: not-tuning
+    share: gate
+    group: logging
+    meaning: >-
+      Whether the CodeFix logs are saved to the project's logs folder. Off, nothing
+      of this group is written; the work itself runs as before. Read once when a
+      CodeFix session starts. Turning it off on a shared project needs Manage.
+  logCodefixLevel:
+    tool: logging
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: none
+    roe_capped: false
+    mcp: never
+    deny_reason: not-tuning
+    share: gate
+    group: logging
+    values: [normal, verbose, debug]
+    meaning: >-
+      How much the CodeFix log holds. normal: the session's INFO log: the clone, the
+      plan, file edits, sandbox commands and results, the pull request. verbose adds
+      every tool's full input and output, sandbox output included. debug also keeps
+      each model call's prompt and reply: raw tool output and model prompts, where
+      redaction catches known secret shapes only. Read once when a CodeFix session
+      starts. Raising it on a shared project needs Manage.
+  logCodefixRetentionDays:
+    tool: logging
+    runtime_key: null
+    unit: count
+    phase: standalone
+    traffic: none
+    roe_capped: false
+    mcp: never
+    deny_reason: not-tuning
+    share: gate
+    group: logging
+    bounds: { min: 0, max: 3650 }
+    zero_means: disabled
+    meaning: >-
+      How many days the CodeFix logs are kept before they are deleted, counted from
+      the last write to each session's log. 0 keeps them forever (the instance's log
+      quota can still remove the oldest). Shortening it, or giving a number where it
+      was 0, needs Manage on a shared project.
+  logGithubHuntEnabled:
+    tool: logging
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: none
+    roe_capped: false
+    mcp: never
+    deny_reason: not-tuning
+    share: gate
+    group: logging
+    meaning: >-
+      Whether the GitHub secret hunt logs are saved to the project's logs folder.
+      Off, nothing of this group is written; the work itself runs as before. Read
+      when the scan starts, so a change applies to the next run. Turning it off on a
+      shared project needs Manage.
+  logGithubHuntLevel:
+    tool: logging
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: none
+    roe_capped: false
+    mcp: never
+    deny_reason: not-tuning
+    share: gate
+    group: logging
+    values: [normal, verbose, debug]
+    meaning: >-
+      How much the GitHub secret hunt log holds. normal: the orgs and repositories
+      enumerated, rate-limit waits and the secrets found per repository (type only).
+      verbose adds the scanner's DEBUG lines. debug also keeps each request's URL,
+      status and rate-limit headers and each match's redacted sample: raw tool
+      output and model prompts, where redaction catches known secret shapes only.
+      Read when the scan starts, so a change applies to the next run. Raising it on
+      a shared project needs Manage.
+  logGithubHuntRetentionDays:
+    tool: logging
+    runtime_key: null
+    unit: count
+    phase: standalone
+    traffic: none
+    roe_capped: false
+    mcp: never
+    deny_reason: not-tuning
+    share: gate
+    group: logging
+    bounds: { min: 0, max: 3650 }
+    zero_means: disabled
+    meaning: >-
+      How many days the GitHub secret hunt logs are kept before they are deleted,
+      counted from when each run finished. 0 keeps them forever (the instance's log
+      quota can still remove the oldest). Shortening it, or giving a number where it
+      was 0, needs Manage on a shared project.
+  logGvmEnabled:
+    tool: logging
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: none
+    roe_capped: false
+    mcp: never
+    deny_reason: not-tuning
+    share: gate
+    group: logging
+    meaning: >-
+      Whether the GVM scan logs are saved to the project's logs folder. Off, nothing
+      of this group is written; the work itself runs as before. Read when the scan
+      starts, so a change applies to the next run. Turning it off on a shared
+      project needs Manage.
+  logGvmLevel:
+    tool: logging
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: none
+    roe_capped: false
+    mcp: never
+    deny_reason: not-tuning
+    share: gate
+    group: logging
+    values: [normal, verbose, debug]
+    meaning: >-
+      How much the GVM scan log holds. normal: the scanner container's log: the gvmd
+      connection, target and task creation, progress and the report fetch. verbose
+      adds the scanner's DEBUG lines. debug also keeps python-gvm's DEBUG lines, the
+      GMP exchange with credentials redacted: raw tool output and model prompts,
+      where redaction catches known secret shapes only. Read when the scan starts,
+      so a change applies to the next run. Raising it on a shared project needs
+      Manage.
+  logGvmRetentionDays:
+    tool: logging
+    runtime_key: null
+    unit: count
+    phase: standalone
+    traffic: none
+    roe_capped: false
+    mcp: never
+    deny_reason: not-tuning
+    share: gate
+    group: logging
+    bounds: { min: 0, max: 3650 }
+    zero_means: disabled
+    meaning: >-
+      How many days the GVM scan logs are kept before they are deleted, counted from
+      when each run finished. 0 keeps them forever (the instance's log quota can
+      still remove the oldest). Shortening it, or giving a number where it was 0,
+      needs Manage on a shared project.
+  logPartialReconEnabled:
+    tool: logging
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: none
+    roe_capped: false
+    mcp: never
+    deny_reason: not-tuning
+    share: gate
+    group: logging
+    meaning: >-
+      Whether the partial recon logs are saved to the project's logs folder. Off,
+      nothing of this group is written; the work itself runs as before. Read when
+      the run starts, so a change applies to the next run. Turning it off on a
+      shared project needs Manage.
+  logPartialReconLevel:
+    tool: logging
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: none
+    roe_capped: false
+    mcp: never
+    deny_reason: not-tuning
+    share: gate
+    group: logging
+    values: [normal, verbose, debug]
+    meaning: >-
+      How much the partial recon log holds. normal: what the live drawer shows for
+      the one tool and run. verbose adds each tool run's command line (header values
+      masked), exit code, duration, output size and the tail of its errors. debug
+      also keeps each tool's raw output and copies of its output files, capped: raw
+      tool output and model prompts, where redaction catches known secret shapes
+      only. Read when the run starts, so a change applies to the next run. Raising
+      it on a shared project needs Manage.
+  logPartialReconRetentionDays:
+    tool: logging
+    runtime_key: null
+    unit: count
+    phase: standalone
+    traffic: none
+    roe_capped: false
+    mcp: never
+    deny_reason: not-tuning
+    share: gate
+    group: logging
+    bounds: { min: 0, max: 3650 }
+    zero_means: disabled
+    meaning: >-
+      How many days the partial recon logs are kept before they are deleted, counted
+      from when each run finished. 0 keeps them forever (the instance's log quota
+      can still remove the oldest). Shortening it, or giving a number where it was
+      0, needs Manage on a shared project.
+  logReconEnabled:
+    tool: logging
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: none
+    roe_capped: false
+    mcp: never
+    deny_reason: not-tuning
+    share: gate
+    group: logging
+    meaning: >-
+      Whether the full recon logs are saved to the project's logs folder. Off,
+      nothing of this group is written; the work itself runs as before. Read when
+      the scan starts, so a change applies to the next run. Turning it off on a
+      shared project needs Manage.
+  logReconLevel:
+    tool: logging
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: none
+    roe_capped: false
+    mcp: never
+    deny_reason: not-tuning
+    share: gate
+    group: logging
+    values: [normal, verbose, debug]
+    meaning: >-
+      How much the full recon log holds. normal: what the live drawer shows: phase
+      headers, actions, results and counts, errors and skips, scope drops and graph
+      writes. verbose adds each tool run's command line (header values masked), exit
+      code, duration, output size and the tail of its errors. debug also keeps each
+      tool's raw output and copies of its output files, capped: raw tool output and
+      model prompts, where redaction catches known secret shapes only. Read when the
+      scan starts, so a change applies to the next run. Raising it on a shared
+      project needs Manage.
+  logReconRetentionDays:
+    tool: logging
+    runtime_key: null
+    unit: count
+    phase: standalone
+    traffic: none
+    roe_capped: false
+    mcp: never
+    deny_reason: not-tuning
+    share: gate
+    group: logging
+    bounds: { min: 0, max: 3650 }
+    zero_means: disabled
+    meaning: >-
+      How many days the full recon logs are kept before they are deleted, counted
+      from when each run finished. 0 keeps them forever (the instance's log quota
+      can still remove the oldest). Shortening it, or giving a number where it was
+      0, needs Manage on a shared project.
+  logSupplyChainEnabled:
+    tool: logging
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: none
+    roe_capped: false
+    mcp: never
+    deny_reason: not-tuning
+    share: gate
+    group: logging
+    meaning: >-
+      Whether the supply-chain scan logs are saved to the project's logs folder.
+      Off, nothing of this group is written; the work itself runs as before. Read
+      when the scan starts, so a change applies to the next run. Turning it off on a
+      shared project needs Manage.
+  logSupplyChainLevel:
+    tool: logging
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: none
+    roe_capped: false
+    mcp: never
+    deny_reason: not-tuning
+    share: gate
+    group: logging
+    values: [normal, verbose, debug]
+    meaning: >-
+      How much the supply-chain scan log holds. normal: the OSV, GuardDog and retire
+      steps for each repository and the markers of what was never analysed. verbose
+      adds each analyzer job's mode, command line, exit code, duration and artifact
+      size. debug also keeps each analyzer job's artifact: raw tool output and model
+      prompts, where redaction catches known secret shapes only. Read when the scan
+      starts, so a change applies to the next run. Raising it on a shared project
+      needs Manage.
+  logSupplyChainRetentionDays:
+    tool: logging
+    runtime_key: null
+    unit: count
+    phase: standalone
+    traffic: none
+    roe_capped: false
+    mcp: never
+    deny_reason: not-tuning
+    share: gate
+    group: logging
+    bounds: { min: 0, max: 3650 }
+    zero_means: disabled
+    meaning: >-
+      How many days the supply-chain scan logs are kept before they are deleted,
+      counted from when each run finished. 0 keeps them forever (the instance's log
+      quota can still remove the oldest). Shortening it, or giving a number where it
+      was 0, needs Manage on a shared project.
+  logTriageEnabled:
+    tool: logging
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: none
+    roe_capped: false
+    mcp: never
+    deny_reason: not-tuning
+    share: gate
+    group: logging
+    meaning: >-
+      Whether the Triage logs are saved to the project's logs folder. Off, nothing
+      of this group is written; the work itself runs as before. Read once when a
+      triage run starts. Turning it off on a shared project needs Manage.
+  logTriageLevel:
+    tool: logging
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: none
+    roe_capped: false
+    mcp: never
+    deny_reason: not-tuning
+    share: gate
+    group: logging
+    values: [normal, verbose, debug]
+    meaning: >-
+      How much the Triage log holds. normal: the run's INFO log: the groups scored,
+      the reviews, cache hits and the publish. verbose adds the run's DEBUG lines.
+      debug also keeps each review's prompt and reply: raw tool output and model
+      prompts, where redaction catches known secret shapes only. Read once when a
+      triage run starts. Raising it on a shared project needs Manage.
+  logTriageRetentionDays:
+    tool: logging
+    runtime_key: null
+    unit: count
+    phase: standalone
+    traffic: none
+    roe_capped: false
+    mcp: never
+    deny_reason: not-tuning
+    share: gate
+    group: logging
+    bounds: { min: 0, max: 3650 }
+    zero_means: disabled
+    meaning: >-
+      How many days the Triage logs are kept before they are deleted, counted from
+      the last write to each run's log. 0 keeps them forever (the instance's log
+      quota can still remove the oldest). Shortening it, or giving a number where it
+      was 0, needs Manage on a shared project.
+  logTrufflehogEnabled:
+    tool: logging
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: none
+    roe_capped: false
+    mcp: never
+    deny_reason: not-tuning
+    share: gate
+    group: logging
+    meaning: >-
+      Whether the TruffleHog scan logs are saved to the project's logs folder. Off,
+      nothing of this group is written; the work itself runs as before. Read when
+      the scan starts, so a change applies to the next run. Turning it off on a
+      shared project needs Manage.
+  logTrufflehogLevel:
+    tool: logging
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: none
+    roe_capped: false
+    mcp: never
+    deny_reason: not-tuning
+    share: gate
+    group: logging
+    values: [normal, verbose, debug]
+    meaning: >-
+      How much the TruffleHog scan log holds. normal: one log per source: progress
+      and the verified and unverified counts. verbose adds TruffleHog's own log at
+      its debug verbosity, redacted by the scanner. debug also keeps TruffleHog's
+      trace verbosity (never its findings file): raw tool output and model prompts,
+      where redaction catches known secret shapes only. Read when the scan starts,
+      so a change applies to the next run. Raising it on a shared project needs
+      Manage.
+  logTrufflehogRetentionDays:
+    tool: logging
+    runtime_key: null
+    unit: count
+    phase: standalone
+    traffic: none
+    roe_capped: false
+    mcp: never
+    deny_reason: not-tuning
+    share: gate
+    group: logging
+    bounds: { min: 0, max: 3650 }
+    zero_means: disabled
+    meaning: >-
+      How many days the TruffleHog scan logs are kept before they are deleted,
+      counted from when each run finished. 0 keeps them forever (the instance's log
+      quota can still remove the oldest). Shortening it, or giving a number where it
+      was 0, needs Manage on a shared project.
   masscanAiPortCatalogEnabled:
     tool: masscan
     runtime_key: "MASSCAN_AI_PORT_CATALOG_ENABLED"

@@ -691,6 +691,22 @@ export const DOWNGRADE_COLUMNS = [
     ['ip_hostname_passive_max_names', '500', 'how many names the passive expansion keeps at most'],
   ].map(([column, unset, lost]) => ({ table: 'projects', column, step: null, feature: 'IP hostname modes', unset, lost })),
   { table: 'projects', column: 'naabu_run_timeout', step: null, feature: 'Naabu run timeout (recon audit R-9)', unset: '1800', lost: "each project's Naabu run timeout" },
+  ...[
+    ['recon', 'full recon'],
+    ['partial_recon', 'partial recon'],
+    ['gvm', 'GVM'],
+    ['github_hunt', 'GitHub hunt'],
+    ['trufflehog', 'TruffleHog'],
+    ['supply_chain', 'supply-chain'],
+    ['ai_attack', 'AI attack-surface'],
+    ['agent', 'agent chat'],
+    ['triage', 'Triage'],
+    ['codefix', 'CodeFix'],
+  ].flatMap(([group, label]) => [
+    [`log_${group}_enabled`, 'true', `each project's switch for saving its ${label} logs (on again after a re-upgrade)`],
+    [`log_${group}_level`, "'normal'", `each project's ${label} log level (Normal again after a re-upgrade)`],
+    [`log_${group}_retention_days`, '30', `how many days each project keeps its ${label} logs (30 again after a re-upgrade)`],
+  ]).map(([column, unset, lost]) => ({ table: 'projects', column, step: null, feature: 'Logs management', unset, lost })),
   { table: 'remediations', column: 'affected_asset_count', step: null, feature: 'CypherFix affected-asset total', unset: '0', lost: "how many hosts each fix item affects (the five it lists stay; the next triage run counts them again)" },
   { table: 'remediations', column: 'agent_heartbeat_at', step: null, feature: 'CypherFix one session per fix item', unset: 'NULL', lost: "when each running CodeFix session last checked in (the older release does not stop a second session on the same item)" },
   ...[

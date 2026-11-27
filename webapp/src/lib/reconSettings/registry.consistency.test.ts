@@ -430,7 +430,11 @@ describe('T16 exactly the documented columns are closed', () => {
     aiSurfaceReconCacheEnabled: 'internal',
   }
 
-  test('the never set is exactly this list, plus the engagement record', () => {
+  // The logging settings are closed by class too (LOGS_MANAGEMENT D7): what a project saves to its
+  // logs folder is a person's choice in the form, closed to MCP by product decision.
+  const LOGGING = fieldsWhere(f => f.group === 'logging').map(f => f.key)
+
+  test('the never set is exactly this list, plus the engagement record and the logging class', () => {
     // The record is listed by CLASS rather than by name, and it is the one
     // closure that is a class rather than a decision per column: the client, the
     // contacts, the dates, the compliance frameworks and the document text are
@@ -439,7 +443,13 @@ describe('T16 exactly the documented columns are closed', () => {
     const record = fieldsWhere(f => f.deny_reason === 'engagement-record').map(f => f.key)
     expect(record.length).toBeGreaterThanOrEqual(18)
     const actual = fieldsWhere(f => f.mcp === 'never').map(f => f.key).sort()
-    expect(actual).toEqual([...Object.keys(CLOSED), ...record].sort())
+    expect(actual).toEqual([...Object.keys(CLOSED), ...record, ...LOGGING].sort())
+  })
+
+  test('the logging class is exactly the 30 logging settings, each closed as not-tuning', () => {
+    const groups = ['Agent', 'AiAttack', 'Codefix', 'GithubHunt', 'Gvm', 'PartialRecon', 'Recon', 'SupplyChain', 'Triage', 'Trufflehog']
+    expect(LOGGING).toEqual(groups.flatMap(g => [`log${g}Enabled`, `log${g}Level`, `log${g}RetentionDays`]).sort())
+    for (const key of LOGGING) expect([key, fields[key].mcp, fields[key].deny_reason]).toEqual([key, 'never', 'not-tuning'])
   })
 
   test('each closed column carries the documented reason', () => {
@@ -494,12 +504,17 @@ describe("HD-27 the columns that stay the owner's when a project is shared", () 
 // --- SH-08, SH-28: the writes a collaborator needs more than Write for ---------------------
 
 describe('SH-08 safety gates and scope are classed, not ordinary', () => {
-  test('every tighten_only switch is a gate, beside the Kali package lists, MCP Kali exec, the tool phase map and the CypherFix approval', () => {
+  test('every tighten_only switch is a gate, beside the Kali package lists, MCP Kali exec, the tool phase map, the CypherFix approval and the logging settings', () => {
     const tighten = fieldsWhere(f => f.roe_parse === 'tighten_only').map(f => f.key)
     const gates = fieldsWhere(f => f.share === 'gate').map(f => f.key)
+    // The logging group by class (LOGS_MANAGEMENT §8.5, D7): turning a group off, raising its level
+    // or shortening its retention is Manage's call on a shared project.
+    const logging = fieldsWhere(f => f.group === 'logging').map(f => f.key)
+    const groups = ['Agent', 'AiAttack', 'Codefix', 'GithubHunt', 'Gvm', 'PartialRecon', 'Recon', 'SupplyChain', 'Triage', 'Trufflehog']
+    expect(logging).toEqual(groups.flatMap(g => [`log${g}Enabled`, `log${g}Level`, `log${g}RetentionDays`]).sort())
     expect(gates).toEqual(
       [...tighten, 'agentKaliInstallAllowedPackages', 'agentKaliInstallForbiddenPackages', 'mcpKaliExecEnabled',
-        'agentToolPhaseMap', 'cypherfixRequireApproval'].sort()
+        'agentToolPhaseMap', 'cypherfixRequireApproval', ...logging].sort()
     )
   })
 

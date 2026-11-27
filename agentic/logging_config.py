@@ -7,8 +7,10 @@ projects/<pid>/triage/<ts>_<key>.log, a CodeFix session's
 projects/<pid>/codefix/<ts>_<key>.log (each <key> is route_key of the session id or
 log id), and system/agent/ for records that belong to no run. Which file a record
 lands in is the current_log_route ContextVar (agent_context), set where each run
-starts; its size is current_log_policy.
+starts; whether it is written at all, from which level, and its file's size is the
+run's current_log_policy (SessionPolicyFilter).
 """
+import copy
 import errno
 import hashlib
 import json
@@ -117,9 +119,14 @@ TOMBSTONE_SECONDS = 600
 # agent meta lists). An evicted Triage route that logs again starts a new file.
 _ROUTE_STATE_CAP = 4096
 
-# Log levels
+# Log levels. The file handlers take every level; SessionPolicyFilter then keeps
+# what the record's run asks for.
 FILE_LOG_LEVEL = logging.DEBUG
 CONSOLE_LOG_LEVEL = logging.INFO
+
+# The lowest level a prose file keeps at each policy level; `debug` keeps what
+# `verbose` keeps, and each writer adds its own extras (debug_logging()).
+_LEVEL_FLOORS = {"normal": logging.INFO, "verbose": logging.DEBUG, "debug": logging.DEBUG}
 
 # Log format
 LOG_FORMAT = "%(asctime)s | %(levelname)-8s | %(name)s | %(message)s"
@@ -162,6 +169,249 @@ def route_key(raw: str) -> str:
     if _ROUTE_KEY.fullmatch(raw) and not raw.startswith("h--"):
         return raw
     return "h--" + hashlib.sha256(raw.encode("utf-8")).hexdigest()[:40]
+
+
+def _admits(policy: LogPolicy, kind: str, record: logging.LogRecord) -> bool:
+    """Whether a file of `kind` keeps the record under `policy`: nothing when the group
+    is off; the events stream follows the switch only (its records are small and
+    machine-read); prose keeps INFO and up at normal, DEBUG too at verbose and debug."""
+    if not policy.enabled:
+        return False
+    return kind == "events" or record.levelno >= _LEVEL_FLOORS.get(policy.level, logging.INFO)
+
+
+def _frozen(record: logging.LogRecord) -> logging.LogRecord:
+    """A copy of a record to write later: its text fixed now (the args may change before
+    then), its traceback rendered (the frames would be kept alive)."""
+    held = copy.copy(record)
+    try:
+        held.msg = record.getMessage()
+    except Exception:
+        held.msg = str(record.msg)
+    held.args = None
+    if held.exc_info:
+        held.exc_text = held.exc_text or _format_exc_info(held.exc_info)
+        held.exc_info = None
+    return held
+
+
+# The records waiting for their project's first policy, all routes together; past
+# either bound they are written under the defaults.
+HELD_MAX_RECORDS = 500
+HELD_MAX_BYTES = 1024 * 1024
+
+
+class _RunPolicies:
+    """Each project's last loaded policy per stream, and the records held until a route's
+    project has one.
+
+    A route can be bound where no run's policy is: a node re-asserting its session's
+    route in another task, a late record. Such a record takes its project's last loaded
+    policy. Before the first load since the agent started there is none, and the
+    defaults would write into a project whose logs are off, so the record is held here
+    and written, or dropped, when a run of that project sets its policy (note()).
+    `assume` stands in for an unknown project's policy (tests that do not exercise the
+    holding); None holds."""
+
+    def __init__(self, assume: Optional[LogPolicy] = None):
+        self._assume = assume
+        self._lock = threading.Lock()
+        self._known: dict = {}
+        self._held: list = []           # (key, kind, writer, record, size)
+        self._held_bytes = 0
+
+    def known(self, project_id: str, stream: str) -> Optional[LogPolicy]:
+        return self._known.get((project_id, stream), self._assume)
+
+    def hold(self, route: tuple, kind: str, writer: Callable, record: logging.LogRecord) -> None:
+        held = _frozen(record)
+        size = len(held.msg) + len(held.exc_text or "")
+        key = (route[0], route[1])
+        entry = (key, kind, writer, held, size)
+        with self._lock:
+            if self.known(*key) is not None:
+                release = [entry]       # a load landed since the filter looked
+            else:
+                self._held.append(entry)
+                self._held_bytes += size
+                if len(self._held) <= HELD_MAX_RECORDS and self._held_bytes <= HELD_MAX_BYTES:
+                    return
+                release, self._held, self._held_bytes = self._held, [], 0
+        self._release(release, DEFAULT_LOG_POLICY)
+
+    def note(self, project_id: str, stream: str, policy: LogPolicy, remember: bool = True) -> None:
+        """A run of the project set its policy: remember it (unless its settings failed
+        to load, when a policy already known stays), and write or drop what was held."""
+        key = (project_id, stream)
+        with self._lock:
+            if remember:
+                self._known[key] = policy
+            mine = [entry for entry in self._held if entry[0] == key]
+            if mine:
+                self._held = [entry for entry in self._held if entry[0] != key]
+                self._held_bytes = sum(entry[4] for entry in self._held)
+        self._release(mine, policy)
+
+    def _release(self, entries: list, fallback: LogPolicy) -> None:
+        """Write each entry the policy keeps; outside the lock, the writers take their
+        handler's own."""
+        for key, kind, writer, record, _size in entries:
+            policy = self._known.get(key) or fallback
+            if _admits(policy, kind, record):
+                try:
+                    writer(record, policy)
+                except Exception:
+                    pass
+
+
+_RUN_POLICIES = _RunPolicies()
+
+
+def note_run_policy(project_id: str, stream: str, policy: LogPolicy, remember: bool = True) -> None:
+    """A run of `project_id` set its policy (load_project_settings for the chat):
+    records of the project's routes logged where no policy is use it from now on, and
+    the records held for it are written or dropped. `remember=False` when its settings
+    failed to load. Never raises."""
+    try:
+        _RUN_POLICIES.note(str(project_id or ""), stream, policy, remember)
+    except Exception:
+        pass
+
+
+def _policy_of(route) -> Optional[LogPolicy]:
+    context = current_log_policy.get()
+    if not (isinstance(route, tuple) and len(route) == 3):
+        # The system file is every run's: never one run's level or size. But a run whose
+        # group is off writes nowhere, its records of no route included.
+        return context if context is not None and not context.enabled else DEFAULT_LOG_POLICY
+    if context is not None:
+        return context
+    return _RUN_POLICIES.known(route[0], route[1])
+
+
+def record_policy() -> Optional[LogPolicy]:
+    """The policy a record logged here is written under: the run's own; for a route
+    where no run's policy is, its project's last loaded one; None while this process
+    has none for that project (the record is held). A record of no route gets the
+    defaults (on, normal). Never get_setting, whose answer outside a run is the last
+    project any task loaded."""
+    try:
+        return _policy_of(current_log_route.get())
+    except Exception:
+        return DEFAULT_LOG_POLICY
+
+
+def run_log_policy(settings: Optional[dict]) -> LogPolicy:
+    """A Triage or CodeFix run's policy from its load_cypherfix_settings dict (the
+    `log_enabled` / `log_level` keys; the size stays the default). An empty dict, a
+    failed load, gives the defaults."""
+    return log_policy_from_settings(settings, enabled_key="log_enabled", level_key="log_level")
+
+
+def debug_logging() -> bool:
+    """Whether this run logs at `debug`, where Triage logs each review's prompt and
+    reply and CodeFix each model call's (LOGS_MANAGEMENT Appendix A)."""
+    policy = record_policy()
+    return policy is not None and policy.enabled and policy.level == "debug"
+
+
+class SessionPolicyFilter(logging.Filter):
+    """Drops what the record's run does not log (_admits). A record of a route whose
+    project has no policy yet is held instead (_RunPolicies), and later written through
+    `writer_for(route)(record, policy)`, which bypasses this filter."""
+
+    def __init__(self, kind: str, writer_for: Optional[Callable] = None):
+        super().__init__()
+        self._kind = kind
+        self._writer_for = writer_for
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        policy = record_policy()
+        if policy is None:
+            route = current_log_route.get()
+            if self._writer_for is None:
+                policy = DEFAULT_LOG_POLICY
+            else:
+                _RUN_POLICIES.hold(route, self._kind, self._writer_for(route), record)
+                return False
+        return _admits(policy, self._kind, record)
+
+
+def _write_direct(handler: logging.Handler, record: logging.LogRecord) -> None:
+    """Write a held record through a plain file handler, as its handle() would after
+    the policy filter: redacted, under the handler's lock."""
+    _REDACTING_FILTER.filter(record)
+    handler.acquire()
+    try:
+        handler.emit(record)
+    finally:
+        handler.release()
+
+
+# The console under `debug`: a record of a debug run is cut to this head, and each such
+# route gets this many characters a minute; its session log has the rest. Debug logs the
+# full prompt every iteration and up to a million characters of tool output, line by
+# line, which would otherwise all reach `docker logs`.
+CONSOLE_DEBUG_HEAD = 4096
+CONSOLE_DEBUG_BUDGET = 64 * 1024
+_CONSOLE_WINDOW_S = 60.0
+_CONSOLE_ROUTES_CAP = 1024
+
+
+class ConsoleHandler(logging.StreamHandler):
+    """The console, with debug runs' records bounded (CONSOLE_DEBUG_HEAD,
+    CONSOLE_DEBUG_BUDGET). A handler and not a filter: Python 3.11's filters cannot hand
+    a cut copy on, and cutting the record itself would cut it in the session log too,
+    whose handler runs after this one."""
+
+    def __init__(self, stream=None, clock: Callable[[], float] = time.monotonic):
+        super().__init__(stream)
+        self._clock = clock
+        self._budget_lock = threading.Lock()
+        self._windows: "OrderedDict[tuple, list]" = OrderedDict()
+
+    def _spend(self, route: tuple, size: int) -> Optional[bool]:
+        """True to print, None to print the over-budget notice instead, False to skip."""
+        now = self._clock()
+        with self._budget_lock:
+            window = self._windows.get(route)
+            if window is None or now - window[0] >= _CONSOLE_WINDOW_S:
+                window = [now, 0, False]
+                self._windows[route] = window
+                while len(self._windows) > _CONSOLE_ROUTES_CAP:
+                    self._windows.popitem(last=False)
+            self._windows.move_to_end(route)
+            if window[1] + size <= CONSOLE_DEBUG_BUDGET:
+                window[1] += size
+                return True
+            if window[2]:
+                return False
+            window[2] = True
+            return None
+
+    def emit(self, record: logging.LogRecord) -> None:
+        policy = record_policy()
+        route = current_log_route.get()
+        if policy is None or policy.level != "debug" or not isinstance(route, tuple):
+            super().emit(record)
+            return
+        try:
+            text = self.format(record)
+            if len(text) > CONSOLE_DEBUG_HEAD:
+                text = (f"{text[:CONSOLE_DEBUG_HEAD]} ... [{len(text) - CONSOLE_DEBUG_HEAD} more "
+                        f"characters: the full text is in the session log]")
+            verdict = self._spend(route, len(text))
+            if verdict is False:
+                return
+            if verdict is None:
+                text = (f"[logs] this debug session printed {CONSOLE_DEBUG_BUDGET} characters to "
+                        f"the console this minute; the rest is in its session log only")
+            self.stream.write(text + self.terminator)
+            self.flush()
+        except RecursionError:
+            raise
+        except Exception:
+            self.handleError(record)
 
 
 def _utc_stamp() -> str:
@@ -783,7 +1033,17 @@ class PerSessionRoutingHandler(logging.Handler):
         self._handlers: "OrderedDict[tuple, WatchedRotatingFileHandler]" = OrderedDict()
         self._routes: dict = {}
         self._lock = threading.Lock()
+        self.addFilter(SessionPolicyFilter(kind, self._held_writer))
         book.register(self)
+
+    def _held_writer(self, route) -> Callable:
+        def write(record: logging.LogRecord, policy: LogPolicy) -> None:
+            self.acquire()
+            try:
+                self._emit_routed(record, route, policy)
+            finally:
+                self.release()
+        return write
 
     def _get_handler(self, parts: tuple, route, policy: LogPolicy) -> WatchedRotatingFileHandler:
         with self._lock:
@@ -831,12 +1091,16 @@ class PerSessionRoutingHandler(logging.Handler):
             route = current_log_route.get()
         except Exception:
             route = None
+        self._emit_routed(record, route, record_policy() or DEFAULT_LOG_POLICY)
+
+    def _emit_routed(self, record: logging.LogRecord, route, policy: LogPolicy) -> None:
+        """Write a record the policy filter kept, now or after it was held. `route` and
+        `policy` come from where it was logged, never from the writing thread."""
         routed = None
         try:
             parts, routed = self._book.target(route, self._kind)
             # The system file is every run's: one run's policy never sizes it.
-            policy = (current_log_policy.get() or DEFAULT_LOG_POLICY) if routed else DEFAULT_LOG_POLICY
-            self._get_handler(parts, routed, policy).handle(record)
+            self._get_handler(parts, routed, policy if routed else DEFAULT_LOG_POLICY).handle(record)
         except Exception as exc:
             self._failed(exc, record, routed)
         self._book.flush_notices()
@@ -968,8 +1232,12 @@ def update_route_meta(project_id: str, stream: str, key: str, **fields) -> bool:
     if book is None:
         return False
     try:
-        policy = current_log_policy.get() or DEFAULT_LOG_POLICY
-        return book.update_meta(_route(project_id, stream, key), fields, policy.level)
+        route = _route(project_id, stream, key)
+        policy = _policy_of(route)
+        if policy is None or not policy.enabled:
+            # The run's group is off, or not known yet: a meta would make the entry.
+            return False
+        return book.update_meta(route, fields, policy.level)
     except Exception:
         _logger.debug("log meta update failed", exc_info=True)
         return False
@@ -1093,7 +1361,7 @@ def setup_logging(
 
     # Console handler
     if log_to_console:
-        console_handler = logging.StreamHandler()
+        console_handler = ConsoleHandler()
         console_handler.setLevel(log_level)
         console_formatter = logging.Formatter(LOG_FORMAT, datefmt=LOG_DATE_FORMAT)
         console_handler.setFormatter(console_formatter)
@@ -1119,6 +1387,8 @@ def setup_logging(
             )
             file_handler.setLevel(FILE_LOG_LEVEL)
             file_handler.setFormatter(file_formatter)
+            file_handler.addFilter(SessionPolicyFilter(
+                "prose", lambda _route: lambda record, _policy: _write_direct(file_handler, record)))
             file_handler.addFilter(_REDACTING_FILTER)  # I5
             root_logger.addHandler(file_handler)
 

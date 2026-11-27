@@ -295,9 +295,16 @@ DEFAULT_AGENT_SETTINGS: dict[str, Any] = {
     # Logging
     'LOG_MAX_MB': 10,
     'LOG_BACKUP_COUNT': 5,
+    # The chat's log switch and level (normal | verbose | debug), per project and
+    # read every turn into the run's LogPolicy. `debug` also overrides
+    # LOG_LLM_VERBOSE and LOG_TOOL_OUTPUT_MAX_CHARS in that run's settings only.
+    'LOG_AGENT_ENABLED': True,
+    'LOG_AGENT_LEVEL': 'normal',
     # Process-global, read once at startup by logging_config.setup_logging: when
-    # True, each session's records go to logs/agent.<session_id>.log (with
-    # agent.log kept as the fallback for unscoped records).
+    # True, each run's records go to its own file under the logs root
+    # (projects/<pid>/agent/<key>/session.log, or its triage/codefix entry), and
+    # records of no run to system/agent/agent.log; when False, every record goes
+    # to that one system file.
     'LOG_PER_SESSION': True,
     # Emit the machine-readable per-session event stream (events.jsonl in the session's log folder).
     'LOG_EVENT_STREAM': True,
@@ -540,6 +547,8 @@ AGENT_SETTING_COLUMNS: dict[str, str] = {
     'CREATE_GRAPH_IMAGE_ON_INIT': 'agentCreateGraphImageOnInit',
     'LOG_MAX_MB': 'agentLogMaxMb',
     'LOG_BACKUP_COUNT': 'agentLogBackupCount',
+    'LOG_AGENT_ENABLED': 'logAgentEnabled',
+    'LOG_AGENT_LEVEL': 'logAgentLevel',
     'TOOL_PHASE_MAP': 'agentToolPhaseMap',
     'BRUTE_FORCE_MAX_WORDLIST_ATTEMPTS': 'agentBruteForceMaxWordlistAttempts',
     'BRUTEFORCE_SPEED': 'agentBruteforceSpeed',
@@ -1040,6 +1049,15 @@ def seen_project_ip_mode(project_id: str) -> Optional[bool]:
     return _SEEN_IP_MODE.get(project_id)
 
 
+# What a `debug` chat run logs beyond `verbose`: the full prompt every iteration and
+# the raw reply (think_node), and a tool's whole output on the single-tool path
+# (execute_tool_node slices [:cap], so 0 would log nothing, not everything).
+_DEBUG_LOG_OVERRIDES: dict[str, Any] = {
+    'LOG_LLM_VERBOSE': True,
+    'LOG_TOOL_OUTPUT_MAX_CHARS': 1_000_000,
+}
+
+
 def load_project_settings(project_id: str) -> dict[str, Any]:
     """
     Fetch settings for a specific project from webapp API.
@@ -1078,12 +1096,27 @@ def load_project_settings(project_id: str) -> dict[str, Any]:
     # Memory governor (Part 3): scale concurrency to RAM available this turn.
     settings = apply_memory_governor(settings)
 
+    # The run's log policy (switch, level, file size), task-bound like the settings:
+    # the log handlers never read get_setting, whose fallback outside this task is the
+    # last project loaded. `settings` is this load's own dict, so a debug run's
+    # overrides never reach another run or DEFAULT_AGENT_SETTINGS.
+    from agent_context import current_log_policy, log_policy_from_settings
+    log_policy = log_policy_from_settings(settings)
+    if log_policy.enabled and log_policy.level == "debug":
+        settings.update(_DEBUG_LOG_OVERRIDES)
+
     # PRIMARY: bind to this asyncio task so concurrent sessions stay isolated.
     _settings_ctx.set(settings)
-    # The run's log file size, task-bound the same way: the log handlers never read
-    # get_setting, whose fallback outside this task is the last project loaded.
-    from agent_context import current_log_policy, log_policy_from_settings
-    current_log_policy.set(log_policy_from_settings(settings))
+    current_log_policy.set(log_policy)
+    # The session's records logged where no run's policy is (another task's node, a late
+    # record) follow this project's last loaded policy, and those held until a first one
+    # was known are written or dropped now. A failed load leaves a known policy as it is.
+    try:
+        from logging_config import note_run_policy
+        note_run_policy(project_id, "agent", log_policy,
+                        remember=settings.get(SETTINGS_SOURCE_KEY) == "api")
+    except Exception:
+        pass
     # FALLBACK: last-loaded snapshot for out-of-task readers + test compatibility.
     _settings = settings
     _current_project_id = project_id

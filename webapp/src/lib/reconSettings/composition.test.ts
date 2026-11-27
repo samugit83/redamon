@@ -244,7 +244,12 @@ describe('the surface is the size it claims to be', () => {
     // with its text and parse. Everything a scan is configured by is still open.
     // OpenAPI source URLs may carry credentials and remain project-specific.
     // Retired columns configure nothing, so closing them closes no parameter.
-    expect(fieldsWhere(f => f.mcp === 'never' && f.group !== 'engagement_record' && f.group !== 'retired').length)
+    // The logging settings are closed by class (LOGS_MANAGEMENT D7): what a project saves to its
+    // logs folder is a person's choice in the form, closed to MCP by product decision.
+    const logging = fieldsWhere(f => f.group === 'logging').map(f => f.key)
+    const groups = ['Agent', 'AiAttack', 'Codefix', 'GithubHunt', 'Gvm', 'PartialRecon', 'Recon', 'SupplyChain', 'Triage', 'Trufflehog']
+    expect(logging).toEqual(groups.flatMap(g => [`log${g}Enabled`, `log${g}Level`, `log${g}RetentionDays`]).sort())
+    expect(fieldsWhere(f => f.mcp === 'never' && f.group !== 'engagement_record' && f.group !== 'retired' && f.group !== 'logging').length)
       .toBeLessThan(26)
   })
 

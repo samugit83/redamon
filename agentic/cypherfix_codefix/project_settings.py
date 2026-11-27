@@ -29,6 +29,10 @@ async def load_cypherfix_settings(project_id: str) -> dict:
                 "require_approval": project.get("cypherfixRequireApproval", True),
                 # The owner's "CodeFix" model, filled in below from their settings.
                 "model": "",
+                # The run's log switch and level; agent_context.log_policy_from_settings
+                # turns a malformed value into these same Prisma defaults.
+                "log_enabled": project.get("logCodefixEnabled", True),
+                "log_level": project.get("logCodefixLevel", "normal"),
             }
 
             # Fetch user LLM providers for key resolution

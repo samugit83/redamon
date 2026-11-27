@@ -153,6 +153,13 @@ const UI_ONLY_REASONS = new Set([
   'engagement-record', 'secret', 'escalation', 'upload-managed',
 ])
 
+/**
+ * The logging settings (LOGS_MANAGEMENT D7) are UI-only by class rather than by reason: what a
+ * project saves to its logs folder is a person's choice in the form, closed to MCP by product
+ * decision. Their reason is `not-tuning`, which stays closed to the form for every other field.
+ */
+const isLoggingSetting = (key: string): boolean => field(key)?.group === 'logging'
+
 describe('P1b: the form cannot reach a field MCP cannot, except by classification', () => {
   test('every form input is writable, or UI-only for a named reason', () => {
     const problems: string[] = []
@@ -160,12 +167,23 @@ describe('P1b: the form cannot reach a field MCP cannot, except by classificatio
       const spec = field(key)!
       if (spec.mcp !== 'never') continue
       if (spec.deny_reason && UI_ONLY_REASONS.has(spec.deny_reason)) continue
+      if (isLoggingSetting(key)) continue
       problems.push(
         `${key} is refused by MCP (${spec.deny_reason ?? 'no reason'}) but written by ` +
         `${[...files].join(', ')}`
       )
     }
     expect(problems).toEqual([])
+  })
+
+  test('the logging allowance is exactly the 30 logging settings, each closed and input in LoggingSection', () => {
+    const groups = ['Agent', 'AiAttack', 'Codefix', 'GithubHunt', 'Gvm', 'PartialRecon', 'Recon', 'SupplyChain', 'Triage', 'Trufflehog']
+    const expected = groups.flatMap(g => [`log${g}Enabled`, `log${g}Level`, `log${g}RetentionDays`]).sort()
+    expect(fieldsWhere(f => f.group === 'logging').map(f => f.key)).toEqual(expected)
+    for (const key of expected) {
+      expect([key, field(key)!.mcp, field(key)!.deny_reason]).toEqual([key, 'never', 'not-tuning'])
+      expect([key, [...(INPUTS.get(key) ?? [])]]).toEqual([key, ['LoggingSection']])
+    }
   })
 
   test('the derived engagement flag has no input anywhere', () => {

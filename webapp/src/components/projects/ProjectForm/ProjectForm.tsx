@@ -92,6 +92,7 @@ import { ToolMatrixSection } from './sections/ToolMatrixSection'
 import { GvmScanSection } from './sections/GvmScanSection'
 import { SectionScanActions } from './sections/SectionScanActions'
 import { CypherFixSettingsSection } from './sections/CypherFixSettingsSection'
+import { LoggingSection } from './sections/LoggingSection'
 import { RoeSection } from './sections/RoeSection'
 import { OsintEnrichmentSection } from './sections/OsintEnrichmentSection'
 import { JsReconSection } from './sections/JsReconSection'
@@ -202,6 +203,13 @@ const TAB_GROUPS = [
     style: 'tabGroupRemediation',
     tabs: [
       { id: 'cypherfix', label: 'CypherFix' },
+    ],
+  },
+  {
+    label: 'Logs',
+    style: 'tabGroup',
+    tabs: [
+      { id: 'logging', label: 'Logging' },
     ],
   },
 ] as const
@@ -1768,6 +1776,10 @@ export function ProjectForm({
 
         {activeTab === 'cypherfix' && (
           <CypherFixSettingsSection data={formData} updateField={updateField} />
+        )}
+
+        {activeTab === 'logging' && (
+          <LoggingSection data={formData} updateField={updateField} readOnly={readOnly} />
         )}
             </ReadOnlyFieldset>
           </div>

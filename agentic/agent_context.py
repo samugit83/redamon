@@ -34,6 +34,9 @@ current_log_route: ContextVar[Optional[Tuple[str, str, str]]] = ContextVar(
 
 LOG_STREAMS = ("agent", "triage", "codefix")
 
+# The values of the Project's log{Agent,Triage,Codefix}Level columns, in order.
+LOG_LEVELS = ("normal", "verbose", "debug")
+
 # The fallbacks of LOG_MAX_MB / LOG_BACKUP_COUNT when a settings dict lacks them;
 # they equal project_settings.DEFAULT_AGENT_SETTINGS (test_logging_routes pins it).
 DEFAULT_LOG_MAX_MB = 10
@@ -60,15 +63,22 @@ def _bounded_int(value, default: int, low: int, high: int) -> int:
     return max(low, min(high, number))
 
 
-def log_policy_from_settings(settings: Optional[dict]) -> LogPolicy:
-    """The run's policy from its settings dict (SCREAMING_SNAKE_CASE keys).
+def log_policy_from_settings(settings: Optional[dict], *, enabled_key: str = "LOG_AGENT_ENABLED",
+                             level_key: str = "LOG_AGENT_LEVEL") -> LogPolicy:
+    """The run's policy from its settings dict: the chat's SCREAMING_SNAKE_CASE keys by
+    default; Triage and CodeFix name their own switch and level keys.
 
-    Only the size is per project for now; the switch and the level stay at on and
-    normal. The bounds keep a stored 0 MB from meaning "never rotate"."""
+    Anything but a boolean switch is on and anything but a known level is normal, the
+    Prisma defaults, so a malformed value never silences a log or turns on Debug. The
+    bounds keep a stored 0 MB from meaning "never rotate"."""
     settings = settings or {}
+    enabled = settings.get(enabled_key)
+    level = settings.get(level_key)
     max_mb = _bounded_int(settings.get("LOG_MAX_MB"), DEFAULT_LOG_MAX_MB, 1, 1024)
     backups = _bounded_int(settings.get("LOG_BACKUP_COUNT"), DEFAULT_LOG_BACKUPS, 0, 100)
-    return LogPolicy(enabled=True, level="normal", max_bytes=max_mb * 1024 * 1024, backups=backups)
+    return LogPolicy(enabled=enabled if isinstance(enabled, bool) else True,
+                     level=level if level in LOG_LEVELS else "normal",
+                     max_bytes=max_mb * 1024 * 1024, backups=backups)
 
 
 current_log_policy: ContextVar[Optional[LogPolicy]] = ContextVar("current_log_policy", default=None)

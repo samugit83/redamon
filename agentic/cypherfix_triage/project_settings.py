@@ -35,6 +35,10 @@ async def load_cypherfix_settings(project_id: str) -> dict:
                 # How many findings the AI review may look at. 0 means no
                 # review at all, and the board is still fully ranked.
                 "triageReviewBudget": project.get("triageReviewBudget", 150),
+                # The run's log switch and level; agent_context.log_policy_from_settings
+                # turns a malformed value into these same Prisma defaults.
+                "log_enabled": project.get("logTriageEnabled", True),
+                "log_level": project.get("logTriageLevel", "normal"),
             }
 
             # Fetch user LLM providers for key resolution

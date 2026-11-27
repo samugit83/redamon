@@ -70,6 +70,9 @@ const INTERNAL_ALLOWLIST: { method: string; pattern: RegExp }[] = [
   // The log service asks which sessions and projects still exist before it moves or deletes their
   // logs (migration, orphan and gone-project sweeps); the route re-checks the key.
   { method: 'POST', pattern: /^\/api\/internal\/logs\/lookup$/ },
+  // ...and each project's logging switch, level and retention, when a scan starts and before each
+  // retention sweep; the route re-checks the key.
+  { method: 'GET', pattern: /^\/api\/internal\/logs\/policies$/ },
   // AI Navigator tool callbacks from the agent: the master key AND a live run's credential, both
   // re-checked by the routes (lib/navigator/credential.ts).
   { method: 'GET', pattern: /^\/api\/internal\/navigator\/tools$/ },

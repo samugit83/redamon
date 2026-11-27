@@ -380,6 +380,91 @@ describe('the directions the generic rules get wrong or do not cover', () => {
   })
 })
 
+// LOGS_MANAGEMENT §8.5: the 30 logging settings are gates. Turning a group off, raising its level or
+// shortening its retention needs Manage; the opposite of each is an editor's.
+describe('the logging settings', () => {
+  const logging = fieldsWhere(f => f.group === 'logging')
+  const switches = logging.filter(f => f.type === 'boolean').map(f => f.key)
+  const levels = logging.filter(f => f.values).map(f => f.key)
+  const retentions = logging.filter(f => f.type === 'int').map(f => f.key)
+
+  test('ten groups, each with a switch, a level and a retention, all of them gates judged from the registry', () => {
+    expect([switches.length, levels.length, retentions.length]).toEqual([10, 10, 10])
+    expect(logging.map(f => f.share)).toEqual(Array(30).fill('gate'))
+    expect(Object.fromEntries(logging.map(f => [f.key, OWN_DIRECTIONS[f.key]]))).toEqual({
+      ...Object.fromEntries(switches.map(k => [k, 'disable'])),
+      ...Object.fromEntries(levels.map(k => [k, 'higher'])),
+      ...Object.fromEntries(retentions.map(k => [k, 'shorten'])),
+    })
+    for (const key of levels) expect(loadRegistry().fields[key].values, key).toEqual(['normal', 'verbose', 'debug'])
+    for (const key of retentions) {
+      expect(key, key).toMatch(/RetentionDays$/)
+      expect(loadRegistry().fields[key], key).toMatchObject({ bounds: { min: 0, max: 3650 }, zero_means: 'disabled' })
+    }
+  })
+
+  test('a group turned off needs Manage; turned on, Write', () => {
+    for (const key of switches) {
+      expect(verdictOf({ [key]: true }, { [key]: false }, EDITOR).refused, key)
+        .toEqual([expect.objectContaining({ key, share: 'gate', needs: 'manage', reason: expect.stringMatching(/safety gate/) })])
+      expect(verdictOf({ [key]: true }, { [key]: false }, CO_OWNER).ok, key).toBe(true)
+      expect(verdictOf({ [key]: false }, { [key]: true }, EDITOR).ok, key).toBe(true)
+    }
+  })
+
+  test('a level raised, Verbose included, needs Manage; lowered, Write', () => {
+    const up: Array<[string, string]> = [['normal', 'verbose'], ['verbose', 'debug'], ['normal', 'debug']]
+    for (const key of levels) {
+      for (const [from, to] of up) {
+        expect(classifyField(key, from, to), `${key} ${from}->${to}`).toMatchObject({ needs: 'manage', reason: expect.stringContaining(`moves up to ${to}`) })
+        expect(classifyField(key, to, from).needs, `${key} ${to}->${from}`).toBe('write')
+      }
+      expect(verdictOf({ [key]: 'normal' }, { [key]: 'verbose' }, EDITOR).ok, key).toBe(false)
+      expect(verdictOf({ [key]: 'normal' }, { [key]: 'verbose' }, CO_OWNER).ok, key).toBe(true)
+    }
+  })
+
+  test('a retention shortened needs Manage, and 0 is forever: 0 -> N shortens, N -> 0 lengthens', () => {
+    for (const key of retentions) {
+      expect(classifyField(key, 30, 7), key).toMatchObject({ needs: 'manage', reason: expect.stringMatching(/shortens how long/) })
+      expect(classifyField(key, 0, 3650), key).toMatchObject({ needs: 'manage', reason: expect.stringMatching(/kept forever/) })
+      expect(classifyField(key, 0, 1).needs, key).toBe('manage')
+      expect(classifyField(key, 7, 30)).toMatchObject({ needs: 'write', reason: null })
+      expect(classifyField(key, 30, 0)).toMatchObject({ needs: 'write', reason: null })
+      expect(classifyField(key, 3650, 0).needs, key).toBe('write')
+      expect(verdictOf({ [key]: 30 }, { [key]: 0 }, EDITOR).ok, key).toBe(true)
+      expect(verdictOf({ [key]: 0 }, { [key]: 30 }, EDITOR).refused, key).toEqual([expect.objectContaining({ key, needs: 'manage' })])
+      expect(verdictOf({ [key]: 0 }, { [key]: 30 }, CO_OWNER).ok, key).toBe(true)
+    }
+  })
+
+  test('a value outside the registry domain needs Manage, whichever way it seems to go', () => {
+    const [aSwitch, aLevel, aRetention] = [switches[0], levels[0], retentions[0]]
+    expect(classifyField(aSwitch, true, 'false').needs).toBe('manage')
+    expect(classifyField(aLevel, 'debug', 'trace')).toMatchObject({ needs: 'manage', reason: expect.stringMatching(/must be one of normal, verbose, debug/) })
+    expect(classifyField(aLevel, 'debug', 'NORMAL').needs).toBe('manage')
+    for (const bad of [-1, 3651, 7.5, '30', null]) expect(classifyField(aRetention, 7, bad).needs, String(bad)).toBe('manage')
+    // A stored retention that is not a number of days was nobody's choice: any number set over it needs Manage.
+    expect(classifyField(aRetention, 'garbage', 3650).needs).toBe('manage')
+  })
+
+  test('the agent log size settings stay ordinary: Write either way', () => {
+    for (const [key, a, b] of [['agentLogMaxMb', 10, 1], ['agentLogBackupCount', 5, 0]] as const) {
+      expect(classifyField(key, a, b)).toMatchObject({ share: 'ordinary', needs: 'write' })
+      expect(classifyField(key, b, a).needs).toBe('write')
+    }
+  })
+
+  test('the owner changes any of them, all at once', () => {
+    const after = Object.fromEntries([
+      ...switches.map(k => [k, false]), ...levels.map(k => [k, 'debug']), ...retentions.map(k => [k, 1]),
+    ])
+    expect(verdictOf({}, after, OWNER)).toMatchObject({ ok: true, refused: [] })
+    expect(verdictOf({}, after, CO_OWNER).ok).toBe(true)
+    expect(verdictOf({}, after, EDITOR).refused).toHaveLength(30)
+  })
+})
+
 describe('what is classified', () => {
   test('an unchanged value is not a change: a full-form save at W passes over gates and scope', () => {
     const row = defaultsRow({ targetDomain: 'example.test', agentRequireToolConfirmation: false })

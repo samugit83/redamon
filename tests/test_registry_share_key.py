@@ -54,9 +54,18 @@ TIGHTEN_ONLY_SWITCHES = {
     "agentKaliInstallEnabled", "agentNgrokTunnelEnabled", "agentRequireApprovalForExploitation",
     "agentRequireApprovalForPostExploitation", "agentRequireToolConfirmation", "jsReconValidateKeys",
 }
+# The logging settings (LOGS_MANAGEMENT §8.5, D7): per log group a switch, a level and a retention.
+# Turning a group off, raising its level or shortening its retention needs Manage on a shared project.
+LOGGING_SETTINGS = {
+    f"log{group}{part}"
+    for group in ("Agent", "AiAttack", "Codefix", "GithubHunt", "Gvm", "PartialRecon", "Recon",
+                  "SupplyChain", "Triage", "Trufflehog")
+    for part in ("Enabled", "Level", "RetentionDays")
+}
 # Beside the switches: the Kali package lists, Kali exec over MCP, the tool phase map (a dangerous
-# tool opened in an earlier phase skips its approval gate) and the CypherFix push approval.
-SHARE_GATE = TIGHTEN_ONLY_SWITCHES | {
+# tool opened in an earlier phase skips its approval gate), the CypherFix push approval and the
+# logging settings.
+SHARE_GATE = TIGHTEN_ONLY_SWITCHES | LOGGING_SETTINGS | {
     "agentKaliInstallAllowedPackages", "agentKaliInstallForbiddenPackages", "mcpKaliExecEnabled",
     "agentToolPhaseMap", "cypherfixRequireApproval",
 }
@@ -233,6 +242,11 @@ class TestTheBuiltRiskClasses(unittest.TestCase):
     def test_exactly_the_named_columns_are_gates(self):
         actual = {k for k, f in FIELDS.items() if f.get("share") == "gate"}
         self.assertEqual(sorted(actual), sorted(SHARE_GATE))
+
+    def test_the_logging_group_is_exactly_the_thirty_logging_settings(self):
+        self.assertEqual(len(LOGGING_SETTINGS), 30)
+        self.assertEqual(sorted(k for k, f in FIELDS.items() if f.get("group") == "logging"),
+                         sorted(LOGGING_SETTINGS))
 
     def test_every_tighten_only_switch_is_a_gate(self):
         tighten = {k for k, f in FIELDS.items() if f.get("roe_parse") == "tighten_only"}

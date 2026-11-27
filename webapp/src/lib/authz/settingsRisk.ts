@@ -26,7 +26,7 @@
  * Pure: the caller hands the row before the write and the values it will write; the decision per
  * level is `meetsLevel`, so the toggles mean the same here as on every route.
  */
-import { field, type RegistryField, type ShareClass } from '@/lib/reconSettings/registry'
+import { field, fieldsWhere, type NamedField, type RegistryField, type ShareClass } from '@/lib/reconSettings/registry'
 import { sameValue } from '@/lib/reconSettings/roeParse'
 import { validateValue } from '@/lib/reconSettings/validators'
 import { formatProblem, wideningReason } from '@/lib/roe/roeWidening'
@@ -99,6 +99,11 @@ export type OwnDirection =
   | 'disable'
   /** A cap: raising it widens. */
   | 'raise'
+  /**
+   * A retention: lowering it widens (what is kept goes sooner), and 0 keeps forever, so 0 -> N
+   * shortens and N -> 0 lengthens. `raise` judges the opposite way.
+   */
+  | 'shorten'
   /** Moving up the field's ordered `values` widens; a value outside them is refused before this. */
   | 'higher'
   /** A value the engagement requires once set: clearing or replacing it widens, a first one narrows. */
@@ -107,6 +112,26 @@ export type OwnDirection =
   | 'phases'
   /** Recomputed by the server from another field, never trusted from a body: never widens alone. */
   | 'derived'
+
+/**
+ * The direction of one of the registry's `group: logging` fields (LOGS_MANAGEMENT §8.5), by its
+ * shape: turning a group off or shortening its retention loses the record of what was done, and
+ * raising its level (up its ordered `values`) puts raw tool output and model prompts on disk. A
+ * logging field of another shape gets none, and the test that every gate is judged names it.
+ */
+function loggingDirection(f: NamedField): OwnDirection | null {
+  if (f.type === 'boolean') return 'disable'
+  if (f.values) return 'higher'
+  if (f.type === 'int' && f.key.endsWith('RetentionDays')) return 'shorten'
+  return null
+}
+
+const LOGGING_DIRECTIONS: Readonly<Record<string, OwnDirection>> = Object.fromEntries(
+  fieldsWhere(f => f.group === 'logging').flatMap(f => {
+    const direction = loggingDirection(f)
+    return direction ? [[f.key, direction] as const] : []
+  }),
+)
 
 export const OWN_DIRECTIONS: Readonly<Record<string, OwnDirection>> = {
   targetDomain: 'any',
@@ -142,6 +167,7 @@ export const OWN_DIRECTIONS: Readonly<Record<string, OwnDirection>> = {
   agentKaliInstallAllowedPackages: 'allowlist',
   agentKaliInstallForbiddenPackages: 'removal',
   mcpKaliExecEnabled: 'enable',
+  ...LOGGING_DIRECTIONS,
 }
 
 /** The levels each need asks, every one of them (`meetsLevel`). */
@@ -299,6 +325,14 @@ function ownReason(key: string, direction: OwnDirection, before: unknown, after:
     case 'raise': {
       const b = Number(before)
       return !Number.isFinite(b) || Number(after) > b ? 'raises a cap' : null
+    }
+    case 'shorten': {
+      const kept = (v: unknown): number => (typeof v !== 'number' ? Number.NaN : v === 0 ? Infinity : v)
+      const b = kept(before)
+      // A stored value no reader takes for days was no retention anyone chose: every change shortens it.
+      if (Number.isNaN(b)) return 'shortens how long its logs are kept'
+      if (!(kept(after) < b)) return null
+      return b === Infinity ? 'sets a limit where its logs were kept forever' : 'shortens how long its logs are kept'
     }
     case 'higher': {
       const order = field(key)?.values ?? []

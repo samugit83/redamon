@@ -912,9 +912,12 @@ export function AgentBehaviourSection({ data, updateField, detectedHostIp }: Age
             </div>
           </div>
 
-          {/* Retries, Logging & Debug */}
+          {/* Retries & Debug */}
           <div className={styles.subSection}>
-            <h3 className={styles.subSectionTitle}>Retries, Logging & Debug</h3>
+            <h3 className={styles.subSectionTitle}>Retries & Debug</h3>
+            <p className={styles.sectionDescription}>
+              What the agent&apos;s chats save to the logs folder, and each chat log&apos;s size and copies, are in the Logging tab.
+            </p>
             <div className={styles.fieldRow}>
               <div className={styles.fieldGroup}>
                 <label className={styles.fieldLabel}>Cypher Max Retries</label>
@@ -927,28 +930,6 @@ export function AgentBehaviourSection({ data, updateField, detectedHostIp }: Age
                   max={10}
                 />
                 <span className={styles.fieldHint}>Neo4j query retries</span>
-              </div>
-              <div className={styles.fieldGroup}>
-                <label className={styles.fieldLabel}>Log Max MB</label>
-                <input
-                  type="number"
-                  className="textInput"
-                  value={data.agentLogMaxMb}
-                  onChange={(e) => updateField('agentLogMaxMb', parseInt(e.target.value) || 10)}
-                  min={1}
-                />
-                <span className={styles.fieldHint}>Max log file size</span>
-              </div>
-              <div className={styles.fieldGroup}>
-                <label className={styles.fieldLabel}>Log Backups</label>
-                <input
-                  type="number"
-                  className="textInput"
-                  value={data.agentLogBackupCount}
-                  onChange={(e) => updateField('agentLogBackupCount', parseInt(e.target.value) || 5)}
-                  min={0}
-                />
-                <span className={styles.fieldHint}>Rotated backups to keep</span>
               </div>
             </div>
             <div className={styles.toggleRow}>

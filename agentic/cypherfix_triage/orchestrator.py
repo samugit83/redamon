@@ -12,7 +12,7 @@ import httpx
 
 from cypherfix_errors import safe_error
 from llm_builder import provider_error_details
-from logging_config import DEFAULT_LOG_POLICY, bind_route, finish_route, update_route_meta
+from logging_config import bind_route, debug_logging, finish_route, run_log_policy, update_route_meta
 from prompt_safety import wrap_untrusted
 from .state import TriageState, TriageFinding, RemediationDraft
 from .tools import TriageNeo4jToolManager
@@ -126,13 +126,14 @@ class TriageOrchestrator:
 
         # The run's own log, projects/<pid>/triage/<ts>_<log_id>.log. The TriageRun
         # id exists only once authorize answers, so the file is keyed apart, and a
-        # run refused before that still leaves its log. Its records never take a
-        # chat's size policy from the task that started it.
+        # run refused before that still leaves its log. Its policy is the project's
+        # Triage switch and level, never a chat's from the task that started it; the
+        # settings load first, so a run whose log is off writes nothing at all.
         self.log_id = uuid.uuid4().hex
-        bind_route(self.project_id, "triage", self.log_id, policy=DEFAULT_LOG_POLICY)
+        settings = await load_cypherfix_settings(self.project_id)
+        bind_route(self.project_id, "triage", self.log_id, policy=run_log_policy(settings))
         logger.info(f"Triage run started (log {self.log_id})")
 
-        settings = await load_cypherfix_settings(self.project_id)
         state["settings"] = settings
         # `llm_model` is the key load_cypherfix_settings actually returns.
         # Reading "model" silently yielded "" everywhere it was used: the
@@ -569,11 +570,16 @@ class TriageOrchestrator:
             review.render_finding(row, row.get("_bundle") or "") for row in batch)
         payload = wrap_untrusted(rendered, "FINDINGS_AND_EVIDENCE")
         asked = {row["id"]: row for row in batch}
+        prompt = review.build_review_prompt(payload)
+        debug = debug_logging()
+        if debug:
+            logger.debug(f"Review prompt ({len(batch)} findings):\n"
+                         f"{review.REVIEW_SYSTEM_PROMPT}\n\n{prompt}")
 
         try:
             response = await self._call_llm(
                 review.REVIEW_SYSTEM_PROMPT,
-                [{"role": "user", "content": review.build_review_prompt(payload)}],
+                [{"role": "user", "content": prompt}],
             )
         except Exception as e:                                    # noqa: BLE001
             logger.warning(f"Review batch failed ({e.__class__.__name__}); "
@@ -582,6 +588,8 @@ class TriageOrchestrator:
             if not self.review_failure:
                 self.review_failure = provider_error_details(e)
             return {}
+        if debug:
+            logger.debug(f"Review reply ({len(batch)} findings):\n{self._response_text(response)}")
 
         answers = {}
         for item in self._extract_json_array(self._response_text(response)):

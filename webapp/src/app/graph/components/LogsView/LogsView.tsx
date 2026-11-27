@@ -7,13 +7,14 @@
  * decided by its route, and a refusal is shown as the route words it.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { RefreshCw, ScrollText } from 'lucide-react'
+import { RefreshCw, ScrollText, Settings } from 'lucide-react'
 import { CopyButton, useAlertModal, useToast } from '@/components/ui'
 import { readApiError, toApiError } from '@/lib/apiError'
 import {
   LOG_GROUPS, LOG_STATUSES, type LogEntry, type LogGroup, type LogRefusal, type LogRefusalReason, type LogStatus,
   type LogsDeleteResult,
 } from '@/lib/logs/types'
+import { LogsSettingsPanel } from './LogsSettingsPanel'
 import { LogsTable } from './LogsTable'
 import { LogViewer } from './LogViewer'
 import {
@@ -89,6 +90,7 @@ export function LogsView({ projectId, initialLog = null }: LogsViewProps) {
   const [status, setStatus] = useState<StatusFilter>('all')
   const [viewingId, setViewingId] = useState<string | null>(null)
   const [busy, setBusy] = useState<'zip' | 'delete' | null>(null)
+  const [settingsOpen, setSettingsOpen] = useState(false)
 
   // Aborts the downloads in flight when the view goes (another tab, another page).
   const lifetime = useRef<AbortController | null>(null)
@@ -231,6 +233,10 @@ export function LogsView({ projectId, initialLog = null }: LogsViewProps) {
             aria-label="Refresh the list" title="Refresh the list">
             <RefreshCw size={13} />
           </button>
+          <button type="button" className={styles.refresh} onClick={() => setSettingsOpen((open) => !open)}
+            aria-label="Logging settings" title="What this project saves, at which level, for how long" aria-expanded={settingsOpen}>
+            <Settings size={13} />
+          </button>
         </div>
 
         <div className={styles.disk}>
@@ -290,6 +296,8 @@ export function LogsView({ projectId, initialLog = null }: LogsViewProps) {
           )}
         </div>
       )}
+
+      {settingsOpen && <LogsSettingsPanel projectId={projectId} onClose={() => setSettingsOpen(false)} />}
     </div>
   )
 }
