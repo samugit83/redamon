@@ -54,6 +54,8 @@ agentic/cypherfix_codefix/logs/
 agentic/cypherfix_triage/logs/
 *.log
 logs/
+# The MCP presets' data, mounted at /app/logs at runtime; it may hold target data.
+agentic/mcp-data/
 
 # ---------- Agent scratch + worktrees ----------
 .claude/

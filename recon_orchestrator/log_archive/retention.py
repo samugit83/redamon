@@ -829,8 +829,8 @@ class Sweeper:
         """Remove the folder of each project the webapp says no longer exists
         (only an explicit `false`), once nothing in it was written for
         GONE_PROJECT_AFTER_S and no scan of it is tracked. Under the project's
-        lock, so a migration still running cannot write into it meanwhile, and
-        sends its sessions to unassigned/ afterwards. Returns those ids."""
+        lock, so the file service's delete never runs over it, and marked as
+        deleted, so the orphan step leaves it alone afterwards. Returns those ids."""
         gone = set()
         for pid in pids:
             self._check()

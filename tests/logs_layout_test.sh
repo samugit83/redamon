@@ -6,10 +6,14 @@
 #     person running the script BEFORE their first `docker compose up` (the plugin
 #     resources' `up --no-start` included): Docker would otherwise create the missing
 #     bind source as root;
+#   - the same step makes agentic/mcp-data (the MCP preset data the agent mounts at
+#     /app/logs) and moves mcp_memory.json and sandbox/ there from agentic/logs, once,
+#     never over a name already there; whatever else agentic/logs holds (old agent
+#     logs) is named in one notice and never deleted;
 #   - a folder that cannot be made warns and never stops the command;
 #   - purge removes ./logs (_purge_logs, with the sudo fallback of the Kali sandbox
-#     output) and names the logs in its warning;
-#   - clean and down keep ./logs.
+#     output) and names the logs in its warning, and leaves agentic/mcp-data alone;
+#   - clean and down keep ./logs and agentic/mcp-data.
 # Run:  bash tests/logs_layout_test.sh
 #
 # The real cmd_* functions run against a stubbed `docker` (a bash function that logs
@@ -58,6 +62,8 @@ CALLS="$WORK/calls.log"
 MSGS="$WORK/messages.log"
 EXTERNAL="$WORK/external.log"
 LOGS="$WORK/logs"
+MCPDATA="$WORK/agentic/mcp-data"
+OLDLOGS="$WORK/agentic/logs"
 
 # Anything that escapes the stubs (xargs, a subshell's PATH lookup) reaches these,
 # never the daemon, the network or root.
@@ -74,9 +80,14 @@ warn()    { echo "WARN $*" >> "$MSGS"; }
 error()   { echo "ERROR $*" >> "$MSGS"; }
 print_banner() { :; }
 logs_state() {
-    if [[ -d "$LOGS/projects" && -d "$LOGS/system" && -d "$LOGS/unassigned" ]]; then echo yes; else echo no; fi
+    if [[ -d "$LOGS/projects" && -d "$LOGS/system" && -d "$LOGS/unassigned" && -d "$MCPDATA" ]]; then
+        echo yes
+    else
+        echo no
+    fi
 }
-record() { echo "$* | LOGS=$(logs_state)" >> "$CALLS"; }
+mcp_state() { if [[ -e "$MCPDATA/mcp_memory.json" ]]; then echo moved; else echo no; fi; }
+record() { echo "$* | LOGS=$(logs_state) | MCP=$(mcp_state)" >> "$CALLS"; }
 
 # --- stubs: the daemon side --------------------------------------------------
 docker() {
@@ -127,7 +138,7 @@ get_version() { echo "6.0.0"; }
 
 fresh() {
     : > "$CALLS"; : > "$MSGS"
-    command rm -rf "$LOGS"
+    command rm -rf "$LOGS" "$WORK/agentic"
     printf '%s\n' "INTERNAL_API_KEY=$(printf 'a%.0s' {1..64})" \
         "PLUGIN_RUNNER_KEY=$(printf 'b%.0s' {1..64})" \
         "PLUGIN_CALL_TOKEN_SECRET=$(printf 'c%.0s' {1..64})" > "$WORK/.env"
@@ -150,17 +161,17 @@ done
 eq "compose_ups ignores a build" "$(CALLS=<(echo "docker compose build agent | LOGS=no") compose_ups | n)" "0"
 
 # =============================================================================
-section "install, update, up and up dev make the three folders before any compose up"
+section "install, update, up and up dev make the four folders before any compose up"
 # <label> <the core up it must log> <command...>
 check_cmd() {
     local label="$1" core="$2"; shift 2
     fresh
     ( "$@" ) >/dev/null 2>&1 </dev/null; rc=$?
     eq "$label exits 0" "$rc" "0"
-    eq "$label leaves logs/projects, logs/system and logs/unassigned" "$(logs_state)" "yes"
+    eq "$label leaves logs/projects, logs/system, logs/unassigned and agentic/mcp-data" "$(logs_state)" "yes"
     has "$label runs its core up (the check below means something)" "$core" "$(compose_ups)"
     eq "$label: no compose up runs before the folders exist" "$(compose_ups | grep -c 'LOGS=no')" "0"
-    [[ -O "$LOGS" && -O "$LOGS/projects" ]] && ok "$label: the folders belong to the person running it" \
+    [[ -O "$LOGS" && -O "$LOGS/projects" && -O "$MCPDATA" ]] && ok "$label: the folders belong to the person running it" \
         || bad "$label: owner" "another user" "$(id -un)"
 }
 update_pulled()  { REDAMON_UPDATE_FROM=oldhead cmd_update; }
@@ -191,6 +202,95 @@ fresh
 ( set -e; cmd_up ) >/dev/null 2>&1 </dev/null; rc=$?
 eq "up still starts the stack" "$rc:$([[ $(compose_ups | n) -gt 0 ]] && echo up)" "0:up"
 command rm -f "$LOGS"
+
+fresh
+mkdir -p "$OLDLOGS"
+echo "memory" > "$OLDLOGS/mcp_memory.json"
+: > "$MCPDATA"    # a file where agentic/mcp-data should be
+( set -e; ensure_logs_dir ) >/dev/null 2>&1; rc=$?
+eq "no agentic/mcp-data: ensure_logs_dir still returns 0 under set -e" "$rc" "0"
+eq "one warning names agentic/mcp-data" "$(grep '^WARN' "$MSGS" | grep -cF "$MCPDATA")" "1"
+eq "the logs root is still made" "$([[ -d $LOGS/projects && -d $LOGS/system && -d $LOGS/unassigned ]] && echo yes)" "yes"
+eq "and nothing is moved" "$(cat "$OLDLOGS/mcp_memory.json")" "memory"
+command rm -f "$MCPDATA"
+
+# =============================================================================
+section "the MCP preset data moves from agentic/logs to agentic/mcp-data before any compose up"
+fresh
+mkdir -p "$OLDLOGS/sandbox"
+echo '{"memory": 1}' > "$OLDLOGS/mcp_memory.json"
+echo "db bytes" > "$OLDLOGS/sandbox/target.db"
+echo "an old log line" > "$OLDLOGS/agent.s1.log"
+echo "an old hidden file" > "$OLDLOGS/.old-marker"
+inode_of() { ls -di "$1" 2>/dev/null | awk '{print $1}'; }
+memory_inode="$(inode_of "$OLDLOGS/mcp_memory.json")"
+( cmd_up ) >/dev/null 2>&1 </dev/null; rc=$?
+eq "up exits 0" "$rc" "0"
+eq "mcp_memory.json is in agentic/mcp-data" "$(cat "$MCPDATA/mcp_memory.json" 2>/dev/null)" '{"memory": 1}'
+eq "and sandbox/ with what it held" "$(cat "$MCPDATA/sandbox/target.db" 2>/dev/null)" "db bytes"
+eq "moved, not copied: the same file" "$(inode_of "$MCPDATA/mcp_memory.json")" "$memory_inode"
+eq "neither is left in agentic/logs" \
+   "$([[ -e $OLDLOGS/mcp_memory.json || -e $OLDLOGS/sandbox ]] && echo left || echo gone)" "gone"
+eq "the old logs are kept" "$(cat "$OLDLOGS/agent.s1.log"):$(cat "$OLDLOGS/.old-marker")" \
+   "an old log line:an old hidden file"
+eq "one line says what moved" \
+   "$(grep -c '^INFO Moved the MCP preset data (mcp_memory.json sandbox) from agentic/logs to agentic/mcp-data$' "$MSGS")" "1"
+eq "one notice says the old logs can be deleted" \
+   "$(grep -c 'agentic/logs holds old agent logs RedAmon no longer reads.*can delete it' "$MSGS")" "1"
+has "up runs a compose up (the check below means something)" "docker compose up" "$(compose_ups)"
+eq "no compose up runs before the move" "$(compose_ups | grep -c 'MCP=no')" "0"
+
+section "a second run is a no-op that deletes nothing"
+: > "$MSGS"
+( set -e; ensure_logs_dir ) >/dev/null 2>&1; rc=$?
+eq "it returns 0" "$rc" "0"
+eq "it moves nothing" "$(grep -c 'Moved the MCP preset data' "$MSGS")" "0"
+eq "and warns of nothing" "$(grep -c '^WARN' "$MSGS")" "0"
+eq "every file is where the first run left it" \
+   "$(cat "$MCPDATA/mcp_memory.json"):$(cat "$MCPDATA/sandbox/target.db"):$(cat "$OLDLOGS/agent.s1.log")" \
+   '{"memory": 1}:db bytes:an old log line'
+eq "the notice is said again while the old logs are there" "$(grep -c 'holds old agent logs' "$MSGS")" "1"
+
+section "a name already in agentic/mcp-data is never written over"
+fresh
+mkdir -p "$OLDLOGS" "$MCPDATA"
+echo "older memory" > "$OLDLOGS/mcp_memory.json"
+echo "current memory" > "$MCPDATA/mcp_memory.json"
+( set -e; ensure_logs_dir ) >/dev/null 2>&1; rc=$?
+eq "it returns 0" "$rc" "0"
+eq "both copies are kept as they were" \
+   "$(cat "$OLDLOGS/mcp_memory.json"):$(cat "$MCPDATA/mcp_memory.json")" "older memory:current memory"
+eq "one warning names the one left behind" "$(grep '^WARN' "$MSGS" | grep -c 'agentic/logs/mcp_memory.json was not moved')" "1"
+eq "no move is announced" "$(grep -c 'Moved the MCP preset data' "$MSGS")" "0"
+eq "preset data alone is not called old logs" "$(grep -c 'holds old agent logs' "$MSGS")" "0"
+
+section "only preset data in agentic/logs: the emptied folder stays, no notice"
+fresh
+mkdir -p "$OLDLOGS"
+echo "memory" > "$OLDLOGS/mcp_memory.json"
+( ensure_logs_dir ) >/dev/null 2>&1
+eq "moved" "$(cat "$MCPDATA/mcp_memory.json" 2>/dev/null)" "memory"
+eq "agentic/logs is kept, empty" "$([[ -d $OLDLOGS ]] && find "$OLDLOGS" -mindepth 1 | n)" "0"
+eq "no old-logs notice" "$(grep -c 'holds old agent logs' "$MSGS")" "0"
+
+section "no agentic/logs at all: agentic/mcp-data is made and nothing is said"
+fresh
+( ensure_logs_dir ) >/dev/null 2>&1
+eq "agentic/mcp-data is made" "$([[ -d $MCPDATA ]] && echo made)" "made"
+eq "agentic/logs is not created" "$([[ -e $OLDLOGS ]] && echo present || echo absent)" "absent"
+eq "nothing is said" "$(n < "$MSGS")" "0"
+
+section "a refused move warns with the command, leaves the data and never stops the command"
+fresh
+mkdir -p "$OLDLOGS/sandbox"
+echo "memory" > "$OLDLOGS/mcp_memory.json"
+mv() { return 1; }
+( set -e; ensure_logs_dir ) >/dev/null 2>&1; rc=$?
+unset -f mv
+eq "it returns 0 under set -e" "$rc" "0"
+eq "both are left where they were" "$(cat "$OLDLOGS/mcp_memory.json"):$([[ -d $OLDLOGS/sandbox ]] && echo dir)" "memory:dir"
+eq "one warning each, naming the manual move" "$(grep '^WARN' "$MSGS" | grep -c 'sudo mv')" "2"
+eq "no move is announced" "$(grep -c 'Moved the MCP preset data' "$MSGS")" "0"
 
 # =============================================================================
 section "purge removes ./logs"
@@ -240,17 +340,22 @@ warn_line="$(grep -n 'warn .*logs' <<<"$purge_body" | head -n1)"
 has "the warning names ./logs" "./logs" "$warn_line"
 [[ -n "$confirm_at" && "${warn_line%%:*}" -lt "$confirm_at" ]] && ok "before the confirmation prompt" \
     || bad "warning order" "warn=${warn_line%%:*} confirm=$confirm_at" "warning first"
+# The MCP preset data is the person's, like the knowledge base's downloaded sources.
+hasnt "cmd_purge leaves agentic/mcp-data alone" "mcp-data" "$purge_body"
+hasnt "and so does _purge_logs" "mcp-data" "$(declare -f _purge_logs)"
 
 # =============================================================================
-section "clean and down keep ./logs"
+section "clean and down keep ./logs and agentic/mcp-data"
 for cmd in cmd_down cmd_clean; do
     fresh
-    mkdir -p "$LOGS/projects/p1/recon"
+    mkdir -p "$LOGS/projects/p1/recon" "$MCPDATA"
     echo "kept line" > "$LOGS/projects/p1/recon/20261126T000000Z_run.log"
+    echo "kept memory" > "$MCPDATA/mcp_memory.json"
     ( "$cmd" ) >/dev/null 2>&1 <<<"y"; rc=$?
     eq "$cmd exits 0" "$rc" "0"
     has "$cmd runs its compose down (the check below means something)" "down" "$(grep -E '^docker compose ' "$CALLS")"
     eq "$cmd keeps a saved log" "$(cat "$LOGS/projects/p1/recon/20261126T000000Z_run.log" 2>/dev/null)" "kept line"
+    eq "$cmd keeps the MCP preset data" "$(cat "$MCPDATA/mcp_memory.json" 2>/dev/null)" "kept memory"
     body="$(declare -f "$cmd")"
     hasnt "$cmd never calls _purge_logs" "_purge_logs" "$body"
     eq "$cmd removes nothing named logs" "$(grep -E '\brm\b' <<<"$body" | grep -c 'logs')" "0"

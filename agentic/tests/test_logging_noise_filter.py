@@ -43,11 +43,9 @@ class TestNoiseFilter(unittest.TestCase):
         self._saved_handlers = list(self._root.handlers)
         self._saved_root_level = self._root.level
         self._saved_levels = {n: logging.getLogger(n).level for n in _SILENCED + _CHILDREN}
-        self._saved_log_dir = logging_config.LOG_DIR
         self._saved_log_root = logging_config.LOG_ROOT
         self._saved_book = logging_config._BOOK
         self._tmp = Path(tempfile.mkdtemp())
-        logging_config.LOG_DIR = self._tmp / "flat"
         logging_config.LOG_ROOT = self._tmp / "root"
         logging_config.LOG_ROOT.mkdir()
         # Start from "not configured", so the assertions prove setup_logging set them.
@@ -66,7 +64,6 @@ class TestNoiseFilter(unittest.TestCase):
         self._root.setLevel(self._saved_root_level)
         for name, level in self._saved_levels.items():
             logging.getLogger(name).setLevel(level)
-        logging_config.LOG_DIR = self._saved_log_dir
         logging_config.LOG_ROOT = self._saved_log_root
         logging_config._BOOK = self._saved_book
 

@@ -27,7 +27,10 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
-      - ./logs:/app/logs
+      # MCP preset data, not logs: saved MCP servers keep the /app/logs path.
+      - ./mcp-data:/app/logs
+      # The repository's logs root, the only place the agent writes a log file.
+      - ../logs:/redamon-logs:rw
       - .:/app
     restart: unless-stopped
     healthcheck:

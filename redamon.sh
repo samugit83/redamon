@@ -2048,13 +2048,48 @@ ensure_volume_ownership() {
         || warn "Could not repair $vol ownership; SBOM uploads may fail"
 }
 
-# The logs root the orchestrator and the agent mount at /redamon-logs. Made here, as
-# the user running this script and before any `docker compose up`: Docker would create
-# a missing bind source as root, and the writers give their files to the folder's owner.
+# The logs root the orchestrator and the agent mount at /redamon-logs, and the MCP
+# preset data the agent mounts at /app/logs (agentic/mcp-data). Made here, as the user
+# running this script and before any `docker compose up`: Docker would create a missing
+# bind source as root, and the writers give their files to the folder's owner.
 ensure_logs_dir() {
     local logs="$SCRIPT_DIR/logs"
     mkdir -p "$logs/projects" "$logs/system" "$logs/unassigned" 2>/dev/null \
         || warn "Could not create $logs (owned by another user?); the orchestrator repairs its owner when it starts"
+    _ensure_mcp_data_dir
+}
+
+# What the MCP presets save under /app/logs (the memory server's file, the filesystem
+# and SQLite servers' sandbox/) lived in agentic/logs beside the agent's old flat logs.
+# Moved once into agentic/mcp-data with mv, never over a name already there; anything
+# else agentic/logs holds is old logs, named and left for the person to delete.
+_MCP_PRESET_DATA=(mcp_memory.json sandbox)
+_ensure_mcp_data_dir() {
+    local data="$SCRIPT_DIR/agentic/mcp-data" old="$SCRIPT_DIR/agentic/logs"
+    local name moved=() not_preset=()
+    if ! mkdir -p "$data" 2>/dev/null; then
+        warn "Could not create $data (owned by another user?); the MCP presets' memory and sandbox need it"
+        return 0
+    fi
+    [[ -d "$old" ]] || return 0
+    for name in "${_MCP_PRESET_DATA[@]}"; do
+        not_preset+=(! -name "$name")
+        [[ -e "$old/$name" || -L "$old/$name" ]] || continue
+        if [[ -e "$data/$name" || -L "$data/$name" ]]; then
+            warn "agentic/logs/$name was not moved: agentic/mcp-data/$name already exists and is the one the agent uses"
+        elif mv -- "$old/$name" "$data/$name" 2>/dev/null; then
+            moved+=("$name")
+        else
+            warn "Could not move agentic/logs/$name to agentic/mcp-data/ (owned by root?); move it yourself: sudo mv \"$old/$name\" \"$data/\""
+        fi
+    done
+    if [[ ${#moved[@]} -gt 0 ]]; then
+        info "Moved the MCP preset data (${moved[*]}) from agentic/logs to agentic/mcp-data"
+    fi
+    if [[ -n "$(find -H "$old" -mindepth 1 -maxdepth 1 "${not_preset[@]}" -print -quit 2>/dev/null)" ]]; then
+        info "agentic/logs holds old agent logs RedAmon no longer reads (logs are in ./logs now); you can delete it"
+    fi
+    return 0
 }
 
 ensure_auth_secrets() {

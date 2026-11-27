@@ -8,7 +8,8 @@ projects/<pid>/codefix/<ts>_<key>.log (each <key> is route_key of the session id
 log id), and system/agent/ for records that belong to no run. Which file a record
 lands in is the current_log_route ContextVar (agent_context), set where each run
 starts; whether it is written at all, from which level, and its file's size is the
-run's current_log_policy (SessionPolicyFilter).
+run's current_log_policy (SessionPolicyFilter). No log file is ever written outside
+the logs root: without a writable one the agent logs to the console only.
 """
 import copy
 import errno
@@ -17,7 +18,6 @@ import json
 import logging
 import os
 import re
-import shutil
 import stat
 import sys
 import threading
@@ -99,13 +99,9 @@ _REDACTING_FILTER = RedactingFilter()
 # =============================================================================
 
 # The logs root, shared with the orchestrator (which lists, serves and deletes what is
-# written here). docker-compose.yml mounts ./logs at this path.
+# written here). docker-compose.yml mounts ./logs at this path. It is the only place
+# the agent writes a log file: /app/logs is the MCP presets' data (./agentic/mcp-data).
 LOG_ROOT = Path(os.environ.get("REDAMON_LOGS_DIR", "/redamon-logs"))
-
-# /app/logs: the flat layout of every release before the logs root, kept for a stack
-# whose compose file has no ./logs mount yet. The MCP presets' data lives here too.
-LOG_DIR = Path(__file__).parent / "logs"
-LOG_FILE_NAME = "agent.log"
 
 # What a record outside every run's context gets, and a run whose settings never
 # loaded: never get_setting, whose answer there is the last project any task loaded.
@@ -140,14 +136,6 @@ FILE_LOG_FORMAT = "%(asctime)s | %(levelname)-8s | %(name)-25s | %(funcName)-20s
 _SAFE = re.compile(r"[^A-Za-z0-9_-]")
 _PROJECT_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 _ROUTE_KEY = re.compile(r"[A-Za-z0-9_-]{1,120}")
-
-# The CodeFix and Triage logs an older image wrote inside the container (not mounted,
-# lost at every recreate), copied once to system/agent/legacy/ at startup.
-LEGACY_MODULE_LOG_DIRS = (
-    ("cypherfix_codefix", Path(__file__).parent / "cypherfix_codefix" / "logs"),
-    ("cypherfix_triage", Path(__file__).parent / "cypherfix_triage" / "logs"),
-)
-LEGACY_COPY_MARKER = ".cypherfix-logs-copied-v1"
 
 # Every folder and file under the root is opened one component at a time, never through
 # a link: whoever plants one (a link, a FIFO) gets the record diverted, never written
@@ -582,15 +570,11 @@ def _read_json_at(dir_fd: int, name: str) -> Optional[dict]:
 # =============================================================================
 class _RouteBook:
     """What the prose and the events routing handlers share about each route: where
-    its files go, its entry's timestamp, its meta, and the closed or diverted routes.
+    its files go under the logs root, its entry's timestamp, its meta, and the closed or
+    diverted routes."""
 
-    `layout` is "projects" (the logs root) or "flat" (/app/logs, the layout of an older
-    stack: agent.<key>.log, triage.<key>.log, codefix.<key>.log, no meta).
-    """
-
-    def __init__(self, root: Path, layout: str = "projects", prose_routed: bool = True):
+    def __init__(self, root: Path, prose_routed: bool = True):
         self.root = Path(root)
-        self.layout = layout
         # False when LOG_PER_SESSION is off: no Triage or CodeFix log exists, so
         # update_route_meta writes none of their metas. The events stream still routes
         # to the session folders, whose meta the events handler writes.
@@ -611,7 +595,7 @@ class _RouteBook:
         project_id, stream, _key = route
         if stream not in LOG_STREAMS:
             return False
-        return self.layout == "flat" or bool(_PROJECT_ID.match(project_id))
+        return bool(_PROJECT_ID.match(project_id))
 
     def _state(self, route) -> dict:
         with self._lock:
@@ -679,7 +663,7 @@ class _RouteBook:
         and so must be listed with their exact spelling."""
         if route is None:
             return False, False
-        if self.layout == "flat" or route[1] != "agent":
+        if route[1] != "agent":
             return False, True
         return True, False
 
@@ -691,19 +675,18 @@ class _RouteBook:
             self._diverted.pop(route, None)
             state = self._states.get(route)
             if (state is None or not (state["log_written"] or state["meta_written"]) or route[1] == "agent"
-                    or self.layout != "projects" or not self.valid(route)):
+                    or not self.valid(route)):
                 return
             if not self._entry_exists(route):
                 del self._states[route]
 
     def may_create(self, route) -> bool:
-        if route is None or self.layout != "projects" or route[1] == "agent":
+        if route is None or route[1] == "agent":
             return True
         return not self._state(route)["log_written"]
 
     def system_parts(self, kind: str) -> tuple:
-        name = "agent.events.jsonl" if kind == "events" else LOG_FILE_NAME
-        return ("system", "agent", name) if self.layout == "projects" else (name,)
+        return ("system", "agent", "agent.events.jsonl" if kind == "events" else "agent.log")
 
     def _entry(self, route) -> dict:
         project_id, stream, key = route
@@ -735,14 +718,6 @@ class _RouteBook:
         if (route is None or not self.valid(route) or self.tombstoned(route)
                 or self.diverted(route)):
             return self.system_parts(kind), None
-        if self.layout == "flat":
-            _project_id, stream, key = route
-            name = route_key(key)
-            if kind == "events":
-                if stream != "agent":
-                    return self.system_parts(kind), None
-                return (f"agent.{name}.events.jsonl",), route
-            return (f"{stream}.{name}.log",), route
         entry = self._entry(route)
         name = entry["files"].get(kind)
         if name is None:
@@ -813,8 +788,6 @@ class _RouteBook:
     def ensure_meta(self, route, kind: str, level: str) -> None:
         """Write the route's meta when it is missing; add `kind`'s file to an agent
         meta's streams the first time this process writes it."""
-        if self.layout != "projects":
-            return
         with self._lock:
             entry = self._entry(route)
             stream_name = entry["files"].get(kind)
@@ -850,7 +823,7 @@ class _RouteBook:
                 os.close(fd)
 
     def update_meta(self, route, fields: dict, level: str) -> bool:
-        if self.layout != "projects" or not self.prose_routed:
+        if not self.prose_routed:
             return False
         if not self.valid(route) or self.tombstoned(route) or self.diverted(route):
             return False
@@ -1252,78 +1225,6 @@ def finish_route(project_id: str, stream: str, key: str, status: str, **fields) 
     release_route(project_id, stream, key)
 
 
-def copy_legacy_module_logs(root: Optional[Path] = None, sources=LEGACY_MODULE_LOG_DIRS) -> int:
-    """Copy the CodeFix and Triage logs an older image wrote inside the container to
-    <root>/system/agent/legacy/ (named <module>.<file>, never overwriting), once: a
-    marker file makes every later start a no-op. Returns how many files were copied.
-    Never raises, never fails startup."""
-    root = LOG_ROOT if root is None else Path(root)
-    try:
-        if not _logs_root_usable(root):
-            return 0
-
-        def refused(text: str) -> None:
-            _logger.warning(text)
-
-        def own(fd: int, mode: int) -> None:
-            _own_fd(fd, mode, root, refused)
-
-        legacy_fd = _open_folder(root, ("system", "agent", "legacy"), True, lambda fd: own(fd, 0o755))
-    except Exception as exc:
-        _logger.warning(f"Could not copy the older CodeFix/Triage logs ({exc.__class__.__name__}); startup goes on")
-        return 0
-    try:
-        if _exists_at(legacy_fd, LEGACY_COPY_MARKER):
-            return 0
-        copied = 0
-        for module, folder in sources:
-            folder = Path(folder)
-            if not folder.is_dir():
-                continue
-            for src in sorted(folder.glob("*.log*")):
-                dest = f"{module}.{src.name}"
-                try:
-                    fin = os.open(src, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
-                except OSError:
-                    continue            # a link, or gone
-                try:
-                    if not stat.S_ISREG(os.fstat(fin).st_mode):
-                        continue
-                    try:
-                        out, _created = _open_file(legacy_fd, dest, create=True)
-                    except _RouteRefused:
-                        continue
-                    if not _created:
-                        os.close(out)
-                        continue        # never overwrite
-                    try:
-                        with os.fdopen(os.dup(fin), "rb") as rf, os.fdopen(out, "wb") as wf:
-                            shutil.copyfileobj(rf, wf)
-                            wf.flush()
-                            own(wf.fileno(), 0o644)
-                    except BaseException:
-                        # A half copy would block the retry the missing marker promises.
-                        _remove_at(legacy_fd, dest)
-                        raise
-                    copied += 1
-                finally:
-                    os.close(fin)
-        marker, _created = _open_file(legacy_fd, LEGACY_COPY_MARKER, create=True)
-        with os.fdopen(marker, "w", encoding="utf-8") as fh:
-            fh.write(f"{_utc_iso()} {copied}\n")
-            fh.flush()
-            own(fh.fileno(), 0o644)
-        if copied:
-            _logger.info(f"Copied {copied} CodeFix/Triage log file(s) of an older image to "
-                         f"{root / 'system' / 'agent' / 'legacy'}")
-        return copied
-    except Exception as exc:
-        _logger.warning(f"Could not copy the older CodeFix/Triage logs ({exc.__class__.__name__}); startup goes on")
-        return 0
-    finally:
-        os.close(legacy_fd)
-
-
 def setup_logging(
     log_level: int = logging.INFO,
     log_to_console: bool = True,
@@ -1339,12 +1240,9 @@ def setup_logging(
     """
     global _BOOK
 
-    # A compose file without the ./logs mount (an older checkout) leaves no logs root:
-    # keep the flat layout under /app/logs rather than lose the agent's logs.
-    use_root = _logs_root_usable(LOG_ROOT)
-    files_dir = LOG_ROOT if use_root else LOG_DIR
-    if log_to_file and not use_root:
-        LOG_DIR.mkdir(parents=True, exist_ok=True)
+    # No fallback folder: a missing or read-only logs root means no log file at all,
+    # never one somewhere the orchestrator does not list, serve, expire or delete.
+    root_usable = log_to_file and _logs_root_usable(LOG_ROOT)
 
     # Get root logger for agentic module
     root_logger = logging.getLogger()
@@ -1372,8 +1270,8 @@ def setup_logging(
     # their loggers propagate here); one shared system file when it is off.
     book = None
     per_session = bool(get_setting('LOG_PER_SESSION', True))
-    if log_to_file:
-        book = _RouteBook(files_dir, "projects" if use_root else "flat", prose_routed=per_session)
+    if root_usable:
+        book = _RouteBook(LOG_ROOT, prose_routed=per_session)
         file_formatter = logging.Formatter(FILE_LOG_FORMAT, datefmt=LOG_DATE_FORMAT)
         if per_session:
             # The routed inner handlers each redact; the router itself just fans out.
@@ -1381,7 +1279,7 @@ def setup_logging(
         else:
             parts = book.system_parts("prose")
             file_handler = WatchedRotatingFileHandler(
-                str(files_dir.joinpath(*parts)), DEFAULT_LOG_POLICY.max_bytes, DEFAULT_LOG_POLICY.backups,
+                str(LOG_ROOT.joinpath(*parts)), DEFAULT_LOG_POLICY.max_bytes, DEFAULT_LOG_POLICY.backups,
                 open_folder=lambda create: book.open_folder(parts[:-1], create),
                 own=lambda fd: book.own_fd(fd, 0o644),
             )
@@ -1439,13 +1337,16 @@ def setup_logging(
 
     logger = logging.getLogger(__name__)
     if book is None:
-        logger.info("Logging configured - console only")
+        if log_to_file:
+            logger.error(
+                f"The logs root {LOG_ROOT} is missing or not writable, so the agent writes no "
+                f"log file (console and `docker logs` only). Fix: mount ./logs at {LOG_ROOT} "
+                f"(the agent's ./logs volume in docker-compose.yml), make ./logs writable, and "
+                f"restart with ./redamon.sh up, which creates the folder.")
+        else:
+            logger.info("Logging configured - console only")
         return
-    if not use_root:
-        logger.warning(
-            f"The logs root {LOG_ROOT} is not a writable folder (a docker-compose.yml without "
-            f"its ./logs mount?): agent logs keep the flat layout under {LOG_DIR}")
-    logger.info(f"Logging configured - root: {files_dir} ({book.layout} layout)")
+    logger.info(f"Logging configured - root: {LOG_ROOT}")
     logger.info(f"Default max file size: {DEFAULT_LOG_POLICY.max_bytes / 1024 / 1024:.1f} MB, "
                 f"backup count: {DEFAULT_LOG_POLICY.backups}")
 

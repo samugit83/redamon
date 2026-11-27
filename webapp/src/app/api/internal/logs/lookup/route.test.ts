@@ -1,7 +1,7 @@
 /**
  * POST /api/internal/logs/lookup (LOGS_MANAGEMENT §7.1, CONTRACTS §6): the orchestrator's log service
  * asks which agent sessions still have a conversation (and in which project) and which projects still
- * exist, before its migration and sweeps move or delete their files.
+ * exist, before its sweeps move or delete their files.
  *
  * The real isInternalRequest and middleware; Prisma is a double that records each call.
  *

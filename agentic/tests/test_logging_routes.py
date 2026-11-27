@@ -20,13 +20,16 @@ Covers:
   - the metas: written on the first record, merged by update_route_meta, atomically;
   - folders and files go to the owner of the root (0755 / 0644 under the agent's umask 0),
     and a refused chown never raises and is reported once;
-  - the one-time copy of the old CodeFix/Triage logs is idempotent and never overwrites.
+  - a logs root that is missing, read-only or not a folder: no file anywhere, one error
+    saying how to fix it, the console still logs.
 
 Run in the gate with: ./agentic/run_tests.sh tests/test_logging_routes.py
 """
 from __future__ import annotations
 
+import contextlib
 import contextvars
+import io
 import json
 import logging
 import os
@@ -494,10 +497,8 @@ class TestMeta(_Book):
         meta = _meta(path)
         self.assertEqual((meta["log_id"], meta["status"]), ("run_c", "failed"))
 
-    def test_no_meta_in_the_flat_layout_or_with_per_session_routing_off(self):
-        lc._BOOK = lc._RouteBook(self.root / "flat", "flat")
-        self.assertFalse(lc.update_route_meta(PID, "triage", "run_f", status="failed"))
-        lc._BOOK = lc._RouteBook(self.root, "projects", prose_routed=False)
+    def test_no_meta_with_per_session_routing_off(self):
+        lc._BOOK = lc._RouteBook(self.root, prose_routed=False)
         self.assertFalse(lc.update_route_meta(PID, "triage", "run_f", status="failed"))
         self.assertFalse((self.root / "projects").exists())
 
@@ -566,10 +567,8 @@ class TestSetupLayout(unittest.TestCase):
         self._root_logger = logging.getLogger()
         self._events_logger = logging.getLogger("session_events")
         self._saved_events = list(self._events_logger.handlers)
-        self._saved = (list(self._root_logger.handlers), self._root_logger.level,
-                       lc.LOG_ROOT, lc.LOG_DIR, lc._BOOK)
+        self._saved = (list(self._root_logger.handlers), self._root_logger.level, lc.LOG_ROOT, lc._BOOK)
         self.tmp = Path(tempfile.mkdtemp())
-        lc.LOG_DIR = self.tmp / "app-logs"
         self.addCleanup(self._restore)
         self._token = current_log_route.set(None)
 
@@ -581,90 +580,80 @@ class TestSetupLayout(unittest.TestCase):
         for h in list(self._events_logger.handlers):
             h.close()
         self._events_logger.handlers[:] = self._saved_events
-        lc.LOG_ROOT, lc.LOG_DIR, lc._BOOK = self._saved[2:]
+        lc.LOG_ROOT, lc._BOOK = self._saved[2:]
         current_log_route.reset(self._token)
 
     def test_a_writable_root_gets_the_projects_layout(self):
         lc.LOG_ROOT = self.tmp / "redamon-logs"
         lc.LOG_ROOT.mkdir()
         lc.setup_logging(log_to_console=False, log_to_file=True)
-        self.assertEqual((lc._BOOK.layout, lc._BOOK.root), ("projects", lc.LOG_ROOT))
-        self.assertFalse(lc.LOG_DIR.exists(), "nothing is written to /app/logs")
+        self.assertEqual(lc._BOOK.root, lc.LOG_ROOT)
         current_log_route.set((PID, "agent", "session_SETUP"))
         logging.getLogger("test.routes.setup").info("routed by the installed handler")
         for h in self._root_logger.handlers:
             h.flush()
         self.assertIn("routed by the installed handler",
                       _read(lc.LOG_ROOT / "projects" / PID / "agent" / "session_SETUP" / "session.log"))
+        self.assertEqual(sorted(p.name for p in self.tmp.iterdir()), ["redamon-logs"],
+                         "nothing is written beside the root")
 
-    def test_a_missing_root_keeps_the_flat_layout_under_app_logs(self):
+    def test_an_unusable_root_writes_no_file_anywhere_and_says_how_to_fix_it(self):
+        def missing(root):
+            return contextlib.nullcontext()
+
+        def a_file(root):
+            root.write_text("not a folder\n")
+            return contextlib.nullcontext()
+
+        def read_only(root):
+            root.mkdir()
+            # As root (the agent image's user) a 0555 mode stops nothing, so the agent's
+            # own writability check is what is simulated.
+            return mock.patch.object(lc.os, "access", return_value=False)
+
+        for name, make in (("missing", missing), ("a file", a_file), ("read-only", read_only)):
+            with self.subTest(root=name):
+                base = Path(tempfile.mkdtemp())
+                lc.LOG_ROOT = base / "redamon-logs"
+                unusable = make(lc.LOG_ROOT)
+                before = sorted(map(str, base.rglob("*")))
+                console = io.StringIO()
+                with mock.patch.object(sys, "stderr", console), unusable:
+                    lc.setup_logging(log_to_console=True, log_to_file=True)
+                self.assertIsNone(lc._BOOK)
+                self.assertFalse([h for h in self._root_logger.handlers
+                                  if isinstance(h, (lc.PerSessionRoutingHandler, lc.RotatingFileHandler))])
+                self.assertEqual([type(h) for h in self._events_logger.handlers], [logging.NullHandler])
+
+                logger = logging.getLogger("test.routes.noroot")
+                current_log_route.set((PID, "agent", "session_NOROOT"))
+                logger.info("a routed record")
+                self._events_logger.info('{"kind": "decision"}')
+                current_log_route.set((PID, "triage", "run_noroot"))
+                logger.info("a triage record")
+                self.assertFalse(lc.update_route_meta(PID, "triage", "run_noroot", status="failed"))
+                current_log_route.set(None)
+                logger.warning("an unrouted record")
+                for h in self._root_logger.handlers:
+                    h.flush()
+
+                self.assertEqual(sorted(map(str, base.rglob("*"))), before, "no file and no folder written")
+                text = console.getvalue()
+                for line in ("a routed record", "a triage record", "an unrouted record"):
+                    self.assertIn(line, text)
+                errors = [l for l in text.splitlines() if "| ERROR" in l]
+                self.assertEqual(len(errors), 1, text)
+                for words in (str(lc.LOG_ROOT), "no log file", "./logs", "redamon.sh up"):
+                    self.assertIn(words, errors[0])
+
+    def test_no_file_logging_asked_is_console_only_and_no_error(self):
         lc.LOG_ROOT = self.tmp / "no-mount"
-        lc.setup_logging(log_to_console=False, log_to_file=True)
-        self.assertEqual((lc._BOOK.layout, lc._BOOK.root), ("flat", lc.LOG_DIR))
-        self.assertFalse(lc.LOG_ROOT.exists(), "the root is never created by the agent")
-        for h in self._root_logger.handlers:
-            h.flush()
-        self.assertIn("is not a writable folder", _read(lc.LOG_DIR / "agent.log"))
-
-
-# -----------------------------------------------------------------------------
-class TestLegacyCopy(unittest.TestCase):
-    def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp())
-        self.root = self.tmp / "root"
-        self.root.mkdir()
-        self.codefix = self.tmp / "cypherfix_codefix_logs"
-        self.triage = self.tmp / "cypherfix_triage_logs"
-        self.codefix.mkdir()
-        self.triage.mkdir()
-        (self.codefix / "codefix.log").write_text("codefix now\n")
-        (self.codefix / "codefix.log.1").write_text("codefix before\n")
-        (self.codefix / "notes.txt").write_text("not a log\n")
-        outside = self.tmp / "outside.txt"
-        outside.write_text("never copied\n")
-        (self.codefix / "evil.log").symlink_to(outside)
-        (self.triage / "triage.log").write_text("triage now\n")
-        self.sources = (("cypherfix_codefix", self.codefix), ("cypherfix_triage", self.triage),
-                        ("cypherfix_missing", self.tmp / "absent"))
-        self.legacy = self.root / "system" / "agent" / "legacy"
-
-    def copy(self):
-        return lc.copy_legacy_module_logs(self.root, self.sources)
-
-    def test_copies_each_log_once_under_its_module_name(self):
-        with mock.patch.object(lc.os, "fchown") as chown:
-            self.assertEqual(self.copy(), 3)
-        self.assertEqual(sorted(p.name for p in self.legacy.iterdir()),
-                         [lc.LEGACY_COPY_MARKER, "cypherfix_codefix.codefix.log",
-                          "cypherfix_codefix.codefix.log.1", "cypherfix_triage.triage.log"])
-        self.assertEqual(_read(self.legacy / "cypherfix_codefix.codefix.log.1"), "codefix before\n")
-        self.assertTrue((self.codefix / "codefix.log").exists(), "a copy, the source stays")
-        owner = os.stat(self.root)
-        self.assertTrue(chown.call_args_list)
-        self.assertTrue(all(c.args[1:] == (owner.st_uid, owner.st_gid) for c in chown.call_args_list))
-
-    def test_a_second_start_is_a_no_op(self):
-        self.copy()
-        (self.codefix / "codefix.log").write_text("changed after the copy\n")
-        (self.codefix / "codefix.log.2").write_text("new rotated file\n")
-        self.assertEqual(self.copy(), 0)
-        self.assertEqual(_read(self.legacy / "cypherfix_codefix.codefix.log"), "codefix now\n")
-        self.assertFalse((self.legacy / "cypherfix_codefix.codefix.log.2").exists())
-
-    def test_it_never_overwrites(self):
-        self.legacy.mkdir(parents=True)
-        (self.legacy / "cypherfix_triage.triage.log").write_text("already here\n")
-        self.assertEqual(self.copy(), 2)
-        self.assertEqual(_read(self.legacy / "cypherfix_triage.triage.log"), "already here\n")
-
-    def test_no_root_or_a_failure_never_fails_startup(self):
-        self.assertEqual(lc.copy_legacy_module_logs(self.tmp / "no-root", self.sources), 0)
-        self.assertFalse((self.tmp / "no-root").exists())
-        with mock.patch.object(lc.shutil, "copyfileobj", side_effect=OSError("disk full")):
-            self.assertEqual(self.copy(), 0)
-        self.assertFalse((self.legacy / lc.LEGACY_COPY_MARKER).exists(), "a failed copy is retried next start")
-        self.assertEqual(self.copy(), 3, "and the retry is not blocked by a half copy")
-        self.assertEqual(_read(self.legacy / "cypherfix_codefix.codefix.log"), "codefix now\n")
+        console = io.StringIO()
+        with mock.patch.object(sys, "stderr", console):
+            lc.setup_logging(log_to_console=True, log_to_file=False)
+        self.assertIsNone(lc._BOOK)
+        self.assertNotIn("| ERROR", console.getvalue())
+        self.assertIn("console only", console.getvalue())
 
 
 # -----------------------------------------------------------------------------
@@ -709,20 +698,6 @@ class TestRouteKey(_Book):
         self.assertLessEqual(len(codefix.name[:-4]), 160)
         [meta] = self.entries("codefix", ".meta.json")
         self.assertEqual(_meta(meta)["codefix_session_id"], "cf.session")
-
-    def test_the_flat_layout_uses_the_key_too(self):
-        flat = lc._RouteBook(self.root / "flat", "flat")
-        (self.root / "flat").mkdir()
-        handler = lc.PerSessionRoutingHandler(flat, "prose", logging.Formatter("%(message)s"))
-        self.addCleanup(handler.close)
-        logger = self._logger(f"test.routes.flat.{self.id()}", handler)
-        for sid in ("session.abc", "session_abc"):
-            current_log_route.set((PID, "agent", sid))
-            logger.info(sid)
-        handler.flush()
-        self.assertEqual(_read(self.root / "flat" / "agent.session_abc.log").strip(), "session_abc")
-        self.assertEqual(_read(self.root / "flat" / f"agent.{self.hashed('session.abc')}.log").strip(),
-                         "session.abc")
 
 
 # -----------------------------------------------------------------------------
@@ -810,14 +785,6 @@ class TestPlantedLinks(_Book):
         self.assertEqual(self.outside_files(), [])
         self.assertFalse((folder / "meta.json").is_symlink())
         self.assertEqual(_meta(folder / "meta.json")["session_id"], "s7")
-
-    def test_a_link_where_the_legacy_folder_goes(self):
-        (self.root / "system" / "agent").mkdir(parents=True)
-        (self.root / "system" / "agent" / "legacy").symlink_to(self.outside, target_is_directory=True)
-        src = Path(tempfile.mkdtemp())
-        (src / "codefix.log").write_text("old\n")
-        self.assertEqual(lc.copy_legacy_module_logs(self.root, (("cypherfix_codefix", src),)), 0)
-        self.assertEqual(self.outside_files(), [])
 
     def test_a_new_run_of_the_route_tries_its_place_again(self):
         folder = self.session_dir("s8")
@@ -1005,21 +972,6 @@ class TestCaseInsensitiveDisks(_Book):
         self.assertEqual(_meta(folder / f"{stamp}_cf_y.meta.json"), {"codefix_session_id": "CF_Y"})
         self.assertFalse((folder / f"{stamp}_cf_y.log").exists())
         self.assertIn("after the refused update", self.system_log())
-
-    def test_the_flat_layout_checks_the_exact_name_too(self):
-        flat_root = self.root / "flat"
-        flat_root.mkdir()
-        (flat_root / "agent.session_x.log").write_text("the victim's line\n")
-        book = lc._RouteBook(flat_root, "flat")
-        handler = lc.PerSessionRoutingHandler(book, "prose", logging.Formatter("%(message)s"))
-        self.addCleanup(handler.close)
-        logger = self._logger(f"test.routes.flatcase.{self.id()}", handler)
-        with self.listing_says(flat_root, ["agent.SESSION_X.log"]):
-            current_log_route.set((PID, "agent", "session_x"))
-            logger.info("the attacker's line")
-        handler.flush()
-        self.assertEqual(_read(flat_root / "agent.session_x.log"), "the victim's line\n")
-        self.assertIn("the attacker's line", _read(flat_root / "agent.log"))
 
     def test_on_a_case_sensitive_disk_both_spellings_keep_their_own_folders(self):
         with self.assertNoLogs(lc._logger, level="WARNING"):

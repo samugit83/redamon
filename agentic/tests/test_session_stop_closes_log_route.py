@@ -7,9 +7,6 @@ files and tombstones its route, so a late record of the cancelled run goes to
 system/agent/ instead of recreating the folder just removed. Both forms of the stop
 (with the conversation's author, and by project and session alone) do it.
 
-The agent's startup copies the CodeFix/Triage logs an older image kept in its own
-layer (copy_legacy_module_logs, whose behaviour test_logging_routes.py covers).
-
 Run in the gate with: ./agentic/run_tests.sh tests/test_session_stop_closes_log_route.py
 """
 from __future__ import annotations
@@ -92,7 +89,7 @@ class TestStopClosesTheRoute(unittest.TestCase):
         import logging_config as lc
         from agent_context import current_log_route
 
-        self.assertEqual((lc._BOOK.layout, lc._BOOK.root), ("projects", _LOGS_ROOT))
+        self.assertEqual(lc._BOOK.root, _LOGS_ROOT)
         folder = _LOGS_ROOT / "projects" / PID / "agent" / SID
         token = current_log_route.set((PID, "agent", SID))
         try:
@@ -119,10 +116,6 @@ class TestStopClosesTheRoute(unittest.TestCase):
         self.assertTrue(calls)
         self.assertIn("new_turn=False", source)
         self.assertEqual(source.count("create_config("), source.count("new_turn=False"))
-
-    def test_startup_copies_the_old_codefix_and_triage_logs(self):
-        source = inspect.getsource(self.api.lifespan)
-        self.assertIn("copy_legacy_module_logs()", source)
 
 
 if __name__ == "__main__":

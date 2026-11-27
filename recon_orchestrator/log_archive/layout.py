@@ -470,7 +470,7 @@ def project_lock(project_id: str) -> _EntryLock:
     """The lock of a whole project folder. Whoever removes the folder (the file
     service's project delete, the sweeper's gone-project step) holds it, and so
     does whatever works in it for long or makes files in it (the sweeper's
-    per-project steps, the migration), so a removal never meets a gzip's temp file
+    per-project steps), so a removal never meets a gzip's temp file
     or a folder made again behind it. Taken before any entry lock, never after
     one; not reentrant."""
     with _project_guard:
@@ -486,8 +486,9 @@ def deleting_project(project_id: str):
     """Mark a project as being deleted, taken BEFORE its project_lock: a long step
     holding the lock (a gzip) sees project_deleting() at its next chunk and lets
     go, so the delete does not wait for it. From then on the project counts as
-    deleted for this process's life (project_gone), so a migration still running
-    sends its sessions to unassigned/ instead of making the folder again."""
+    deleted for this process's life (project_gone), so the sweeper's orphan step,
+    which listed the project's chat folders before the delete, leaves alone
+    whatever is made there again afterwards."""
     with _project_guard:
         _deleting[project_id] = _deleting.get(project_id, 0) + 1
     try:

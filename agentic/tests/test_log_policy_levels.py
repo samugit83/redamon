@@ -298,11 +298,10 @@ class TestStopThenQuery(unittest.TestCase):
         self.create_config = create_config
         self.tmp = Path(tempfile.mkdtemp())
         root = logging.getLogger()
-        saved = (list(root.handlers), root.level, lc._BOOK, lc.LOG_ROOT, lc.LOG_DIR)
+        saved = (list(root.handlers), root.level, lc._BOOK, lc.LOG_ROOT)
         self.addCleanup(_restore_events_logger, list(logging.getLogger("session_events").handlers))
         lc.LOG_ROOT = self.tmp / "root"
         lc.LOG_ROOT.mkdir()
-        lc.LOG_DIR = self.tmp / "flat"
         for patcher in (mock.patch.object(lc, "_RUN_POLICIES", lc._RunPolicies()),
                         mock.patch.dict(os.environ, {"WEBAPP_API_URL": "http://webapp.invalid"}),
                         mock.patch.object(ps, "_settings", None),
@@ -315,11 +314,11 @@ class TestStopThenQuery(unittest.TestCase):
             for handler in list(root.handlers):
                 handler.close()
             root.handlers.clear()
-            handlers, level, book, log_root, log_dir = saved
+            handlers, level, book, log_root = saved
             for handler in handlers:
                 root.addHandler(handler)
             root.setLevel(level)
-            lc._BOOK, lc.LOG_ROOT, lc.LOG_DIR = book, log_root, log_dir
+            lc._BOOK, lc.LOG_ROOT = book, log_root
         self.addCleanup(restore)
 
     def stop_then_query(self, project_id, enabled):

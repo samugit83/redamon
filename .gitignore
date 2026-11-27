@@ -148,6 +148,8 @@ mcp/servers/cves.txt
 agentic/logs/
 agentic/cypherfix_codefix/logs/
 agentic/cypherfix_triage/logs/
+# The MCP presets' data (the agent's /app/logs): memory and sandbox files may hold target data.
+agentic/mcp-data/
 
 # Certificates & cryptographic key material
 *.pem

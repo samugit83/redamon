@@ -898,15 +898,14 @@ async def lifespan(app: FastAPI):
         logs_host_path = ""
     log_archiver = await log_archive_archiver.start(container_manager.client, host_root=logs_host_path)
     # ---- Log archive: end of start ---------------------------------------------
-    # ---- Log service: sweeper and migration -----------------------------------
-    # Only beside a running archive: without the root there is nothing to sweep
-    # or migrate into, and with more than one worker each would sweep the same
-    # files. Both run in the background; neither delays the first request.
-    from log_archive import migrate as log_archive_migrate, retention as log_archive_retention
-    log_sweeper = log_migration = None
+    # ---- Log service: sweeper -------------------------------------------------
+    # Only beside a running archive: without the root there is nothing to sweep,
+    # and with more than one worker each would sweep the same files. It runs in
+    # the background and never delays the first request.
+    from log_archive import retention as log_archive_retention
+    log_sweeper = None
     if log_archiver is not None:
         log_sweeper = log_archive_retention.start(log_archive_layout.LOGS_ROOT)
-        log_migration = log_archive_migrate.start(log_archive_layout.LOGS_ROOT)
     # ---- Log service: end of start ----------------------------------------------
     reaper = asyncio.create_task(_ai_attack_reaper())
     capture_reconciler = asyncio.create_task(_capture_config_reconcile())
@@ -936,12 +935,6 @@ async def lifespan(app: FastAPI):
         local_llm_manager.shutdown()
     await container_manager.cleanup()
     # ---- Log service: shutdown ------------------------------------------------
-    if log_migration is not None:
-        log_migration.cancel()
-        try:
-            await log_migration
-        except (asyncio.CancelledError, Exception):  # noqa: BLE001 - shutting down
-            pass
     if log_sweeper is not None:
         await log_sweeper.stop()
     # ---- Log service: end of shutdown --------------------------------------------

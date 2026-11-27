@@ -999,8 +999,8 @@ def delete_agent_session(project_id: str, session_id) -> dict:
 def delete_project(project_id: str) -> dict:
     """Stop the archive writing the project's entries, then remove its whole
     tree, holding the project's lock: the mark set first makes a sweep step
-    working in the project (a gzip) let go at its next chunk, and a migration
-    still running sends the project's sessions to unassigned/ afterwards."""
+    working in the project (a gzip) let go at its next chunk, and the sweeper's
+    orphan step leaves the project alone afterwards (layout.project_gone)."""
     check_pid(project_id)
     with layout.deleting_project(project_id), layout.project_lock(project_id):
         arch = archiver_mod.current()

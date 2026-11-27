@@ -855,7 +855,7 @@ _CODE_SUFFIXES = (".py", ".ts", ".tsx", ".js", ".mjs", ".sh", ".json")
 
 #: Folders that hold results or a person's files, not code, by their path from the root: a
 #: folder's name alone would also skip code (webapp/src/app/api/plugin-gateway/v1/data/).
-_NOT_SCANNED = re.compile(r"^(scanners/[^/]+/output|agentic/agent-workspace|agentic/logs"
+_NOT_SCANNED = re.compile(r"^(scanners/[^/]+/output|agentic/agent-workspace|agentic/logs|agentic/mcp-data"
                           r"|(agentic|services)/knowledge_base/data)$")
 
 

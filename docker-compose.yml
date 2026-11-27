@@ -548,8 +548,6 @@ services:
       # The logs root: the LogArchiver saves every scan container's output here and the
       # log file service lists, serves and deletes it (the agent writes its own part).
       - ./logs:/redamon-logs:rw
-      # The agent's old flat logs, read once by the migration into ./logs. One release only.
-      - ./agentic/logs:/app/legacy-agent-logs:rw
       - ./mcp/nuclei-templates:/app/nuclei-templates:ro
       - /tmp/redamon:/tmp/redamon:rw
       # Shared with the agent: the orchestrator resolves this volume's host path
@@ -913,8 +911,8 @@ services:
       LLM_GUARD_RATE_CAPACITY: ${LLM_GUARD_RATE_CAPACITY:-}
       LLM_GUARD_RATE_REFILL_PER_SEC: ${LLM_GUARD_RATE_REFILL_PER_SEC:-}
       LLM_GUARD_DAILY_CALL_CAP: ${LLM_GUARD_DAILY_CALL_CAP:-}
-      # Where the agent writes its logs: the ./logs mount below. Without it (an older
-      # compose file) the agent keeps the flat layout under /app/logs.
+      # Where the agent writes its logs: the ./logs mount below, and nowhere else.
+      # Without it the agent writes no log file (console only) and says so at start.
       REDAMON_LOGS_DIR: /redamon-logs
       # Fireteam requires AsyncPostgresSaver for safe mid-wave checkpointing.
       PERSISTENT_CHECKPOINTER: "true"
@@ -926,9 +924,9 @@ services:
     sysctls:
       net.ipv4.ip_forward: "0"
     volumes:
-      # The MCP presets' data (mcp_memory.json, sandbox/) and an older stack's agent
-      # logs. Saved MCP servers keep these /app/logs paths in their arguments.
-      - ./agentic/logs:/app/logs
+      # MCP preset data (mcp_memory.json, sandbox/), not logs. The container path stays
+      # /app/logs because saved MCP servers keep it in their arguments.
+      - ./agentic/mcp-data:/app/logs
       # The logs root: each chat session's, Triage run's and CodeFix session's log in
       # its project's folder (agentic/logging_config.py); the orchestrator serves them.
       - ./logs:/redamon-logs:rw

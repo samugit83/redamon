@@ -42,7 +42,7 @@ import sandbox_router
 import sandbox_runs
 import tools
 from sandbox_http import SandboxAnswerRefused, read_answer
-from logging_config import close_route, copy_legacy_module_logs, setup_logging
+from logging_config import close_route, setup_logging
 from agent_in_the_loop import is_loop_llm, is_loop_model, loop_enabled
 from agent_in_the_loop.broker import get_broker
 from agent_in_the_loop.errors import LoopModelNotSupportedHere
@@ -101,10 +101,6 @@ async def lifespan(app: FastAPI):
     os.umask(0)
 
     logger.info("Starting RedAmon Agent API...")
-
-    # The CodeFix and Triage logs an older image kept in its own writable layer, which
-    # the next recreate loses: copied once into the logs root. Never fails startup.
-    copy_legacy_module_logs()
 
     # Initialize orchestrator
     orchestrator = AgentOrchestrator()

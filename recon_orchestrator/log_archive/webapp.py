@@ -1,7 +1,7 @@
 """The webapp's answer to "who owns these logs": POST /api/internal/logs/lookup.
 
-The migration, the orphan sweep and the gone-projects sweep move or delete files
-on this answer, so it is all or nothing: a missing URL or key, a refused batch,
+The orphan sweep and the gone-projects sweep move or delete files on this
+answer, so it is all or nothing: a missing URL or key, a refused batch,
 a transport error or a malformed answer makes the whole lookup None, and the
 caller then moves and deletes nothing. A partial answer would read as "no
 conversation" for the sessions of the batch that failed.

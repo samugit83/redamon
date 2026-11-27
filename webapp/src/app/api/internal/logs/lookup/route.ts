@@ -1,8 +1,8 @@
 /**
  * POST /api/internal/logs/lookup: which of these agent sessions still have a conversation, and in
  * which project, and which of these projects still exist (LOGS_MANAGEMENT §7.1). The orchestrator's
- * log service asks it for the migration of the old agent logs, the orphan sweep and the gone-projects
- * sweep, all of which move or delete files on the answer.
+ * log service asks it for the orphan sweep and the gone-projects sweep, both of which move or delete
+ * files on the answer.
  *
  * Body `{sessionIds?: string[], projectIds?: string[]}`, each at most 500 strings of 1-200
  * characters. Answer `{sessions: {sessionId: projectId}, projects: {projectId: boolean}}`:
