@@ -1233,12 +1233,25 @@ async def client_for(handle: SandboxHandle):
         raise SandboxUnavailable("error", detail="sandbox_not_ready")
     key = handle.key
     client = _clients.get(key)
-    if client is not None:
+    if client is not None and client.list_tools():
         return client
     lock = _client_locks.setdefault(key, asyncio.Lock())
     async with lock:
         client = _clients.get(key)
         if client is not None:
+            if client.list_tools():
+                return client
+            # A reconnect that failed while the sandbox respawned its servers (after an OOM
+            # kill) leaves the client with no tools. Handed back as it is, every later call
+            # reads "Tool not found" until the agent restarts: rebuild it instead.
+            try:
+                _gen, tools = await client.reconnect(client.generation, reason="no tools loaded")
+            except Exception:  # noqa: BLE001
+                tools = []
+            if not tools:
+                _clients.pop(key, None)
+                raise SandboxUnavailable("error", detail="mcp_connect_failed")
+            _check_serves(handle)
             return client
         from tools import MCPToolsManager
 

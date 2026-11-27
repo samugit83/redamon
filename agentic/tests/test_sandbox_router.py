@@ -546,6 +546,42 @@ class TestClients(RouterTest):
         finally:
             await router.release(handle)
 
+    async def test_a_client_left_without_tools_reconnects(self):
+        # A reconnect that failed while the sandbox respawned its servers empties the client's
+        # tools; the next call must rebuild it, not read "Tool not found" until a restart.
+        handle = await router.acquire("bob", project_id="p1", kind="run")
+        try:
+            import tools
+            with mock.patch.object(tools.MCPToolsManager, "get_tools", _fake_get_tools):
+                client = await router.client_for(handle)
+                gen = client.generation
+                client._tools_cache = {}
+                self.assertIs(await router.client_for(handle), client)
+                self.assertEqual(client.generation, gen + 1)
+                self.assertEqual((await router.tool_for("kali_shell", handle)).name, "kali_shell")
+        finally:
+            await router.release(handle)
+
+    async def test_a_client_that_cannot_reconnect_is_refused_and_forgotten(self):
+        handle = await router.acquire("bob", project_id="p1", kind="run")
+        try:
+            import tools
+
+            async def _none(self, max_retries=5, retry_delay=10.0):
+                return []
+            with mock.patch.object(tools.MCPToolsManager, "get_tools", _fake_get_tools):
+                client = await router.client_for(handle)
+            client._tools_cache = {}
+            with mock.patch.object(tools.MCPToolsManager, "get_tools", _none):
+                with self.assertRaises(SandboxUnavailable) as ctx:
+                    await router.client_for(handle)
+            self.assertEqual((ctx.exception.reason, ctx.exception.detail), ("error", "mcp_connect_failed"))
+            self.assertEqual(router._clients, {})
+            with mock.patch.object(tools.MCPToolsManager, "get_tools", _fake_get_tools):
+                self.assertIsNot(await router.client_for(handle), client, "the next call connects afresh")
+        finally:
+            await router.release(handle)
+
     async def test_drop_forgets_both_views(self):
         own = await router.acquire("bob", project_id="p1", kind="run")
         with router.for_person("bob", acting=True):

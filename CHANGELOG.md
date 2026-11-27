@@ -50,6 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Stopping a full or partial recon no longer leaks the container's anonymous volumes.** The stop path removed the container without its volumes; it now goes through the same removal as every other scan container.
 - **The agent's log files no longer fill with HTTP-client debug lines.** The model SDKs log through `httpx2` and `httpcore2`, which the noise filter did not silence; they now sit at WARNING like `httpx` and `httpcore`.
 - **Host copies of the CodeFix and Triage logs are no longer baked into the agent image** (`.dockerignore`).
+- **The agent gets its Kali tools back after the sandbox restarts a tool server.** When a process in the sandbox ran out of memory (hashcat or john on a large list) and took a tool server down with it, the sandbox respawned the server, but a reconnect attempted during the respawn left the agent holding a connection with no tools. Every later call, in every chat of that person, answered "Tool not found" until the agent restarted. The agent now connects again on the next call.
 
 ## [7.10.1] - 2026-11-25
 
