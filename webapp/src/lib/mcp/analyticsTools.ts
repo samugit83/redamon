@@ -105,8 +105,8 @@ const CENSUS: CensusEntry[] = [
   { key: 'certificates', pattern: 'a8:Certificate' },
   { key: 'dnsRecords', pattern: 'a9:DNSRecord' },
   // Findings are counted as the client report counts them: a person's False
-  // positive and a rule-resolved finding are left out and counted apart in
-  // the last three entries; an AI-only false positive stays (its reviewer reads
+  // positive, a person's "Same as" and a rule-resolved finding are left out and
+  // counted apart in the last four entries; an AI-only false positive stays (its reviewer reads
   // target-controlled text). The predicate is reportCountable /
   // reportBucketCypher written out, pinned to them by analyticsTools.test.ts.
   {
@@ -114,6 +114,7 @@ const CENSUS: CensusEntry[] = [
     pattern: 'b0:Vulnerability',
     where: "b0.stale_since IS NULL AND toLower(coalesce(b0.severity, '')) = 'critical' AND " +
       "NOT (coalesce(b0.triage_status, '') = 'likely_noise' AND coalesce(b0.triage_source, '') = 'human') " +
+      "AND NOT (coalesce(b0.triage_status, '') = 'duplicate' AND coalesce(b0.triage_source, '') = 'human') " +
       "AND NOT coalesce(b0.triage_state, 'open') IN ['fixed', 'gone', 'inactive']",
   },
   {
@@ -121,6 +122,7 @@ const CENSUS: CensusEntry[] = [
     pattern: 'b1:Vulnerability',
     where: "b1.stale_since IS NULL AND toLower(coalesce(b1.severity, '')) = 'high' AND " +
       "NOT (coalesce(b1.triage_status, '') = 'likely_noise' AND coalesce(b1.triage_source, '') = 'human') " +
+      "AND NOT (coalesce(b1.triage_status, '') = 'duplicate' AND coalesce(b1.triage_source, '') = 'human') " +
       "AND NOT coalesce(b1.triage_state, 'open') IN ['fixed', 'gone', 'inactive']",
   },
   {
@@ -128,6 +130,7 @@ const CENSUS: CensusEntry[] = [
     pattern: 'b2:Vulnerability',
     where: "b2.stale_since IS NULL AND toLower(coalesce(b2.severity, '')) = 'medium' AND " +
       "NOT (coalesce(b2.triage_status, '') = 'likely_noise' AND coalesce(b2.triage_source, '') = 'human') " +
+      "AND NOT (coalesce(b2.triage_status, '') = 'duplicate' AND coalesce(b2.triage_source, '') = 'human') " +
       "AND NOT coalesce(b2.triage_state, 'open') IN ['fixed', 'gone', 'inactive']",
   },
   {
@@ -136,6 +139,7 @@ const CENSUS: CensusEntry[] = [
     where: "b3.stale_since IS NULL AND NOT toLower(coalesce(b3.severity, '')) IN " +
       "['critical', 'high', 'medium'] AND " +
       "NOT (coalesce(b3.triage_status, '') = 'likely_noise' AND coalesce(b3.triage_source, '') = 'human') " +
+      "AND NOT (coalesce(b3.triage_status, '') = 'duplicate' AND coalesce(b3.triage_source, '') = 'human') " +
       "AND NOT coalesce(b3.triage_state, 'open') IN ['fixed', 'gone', 'inactive']",
   },
   {
@@ -143,6 +147,7 @@ const CENSUS: CensusEntry[] = [
     pattern: 'b4:Secret',
     where: "b4.stale_since IS NULL AND " +
       "NOT (coalesce(b4.triage_status, '') = 'likely_noise' AND coalesce(b4.triage_source, '') = 'human') " +
+      "AND NOT (coalesce(b4.triage_status, '') = 'duplicate' AND coalesce(b4.triage_source, '') = 'human') " +
       "AND NOT coalesce(b4.triage_state, 'open') IN ['fixed', 'gone', 'inactive']",
   },
   {
@@ -150,6 +155,7 @@ const CENSUS: CensusEntry[] = [
     pattern: 'b5:JsReconFinding',
     where: "b5.stale_since IS NULL AND " +
       "NOT (coalesce(b5.triage_status, '') = 'likely_noise' AND coalesce(b5.triage_source, '') = 'human') " +
+      "AND NOT (coalesce(b5.triage_status, '') = 'duplicate' AND coalesce(b5.triage_source, '') = 'human') " +
       "AND NOT coalesce(b5.triage_state, 'open') IN ['fixed', 'gone', 'inactive']",
   },
   {
@@ -157,6 +163,7 @@ const CENSUS: CensusEntry[] = [
     pattern: 'b6:MalPackageFinding',
     where: "b6.stale_since IS NULL AND " +
       "NOT (coalesce(b6.triage_status, '') = 'likely_noise' AND coalesce(b6.triage_source, '') = 'human') " +
+      "AND NOT (coalesce(b6.triage_status, '') = 'duplicate' AND coalesce(b6.triage_source, '') = 'human') " +
       "AND NOT coalesce(b6.triage_state, 'open') IN ['fixed', 'gone', 'inactive']",
   },
   {
@@ -164,6 +171,7 @@ const CENSUS: CensusEntry[] = [
     pattern: 'b7:ExploitGvm',
     where: "b7.stale_since IS NULL AND " +
       "NOT (coalesce(b7.triage_status, '') = 'likely_noise' AND coalesce(b7.triage_source, '') = 'human') " +
+      "AND NOT (coalesce(b7.triage_status, '') = 'duplicate' AND coalesce(b7.triage_source, '') = 'human') " +
       "AND NOT coalesce(b7.triage_state, 'open') IN ['fixed', 'gone', 'inactive']",
   },
   // The RedAmon agent's own findings that it demonstrated: counted inside the
@@ -176,6 +184,7 @@ const CENSUS: CensusEntry[] = [
     where: "b11.stale_since IS NULL AND " +
       "(b11.source = 'agent' AND coalesce(b11.agent_proven, false) = true) AND " +
       "NOT (coalesce(b11.triage_status, '') = 'likely_noise' AND coalesce(b11.triage_source, '') = 'human') " +
+      "AND NOT (coalesce(b11.triage_status, '') = 'duplicate' AND coalesce(b11.triage_source, '') = 'human') " +
       "AND NOT coalesce(b11.triage_state, 'open') IN ['fixed', 'gone', 'inactive']",
   },
   {
@@ -185,9 +194,24 @@ const CENSUS: CensusEntry[] = [
       "CASE WHEN coalesce(b8.triage_state, 'open') IN ['fixed', 'gone', 'inactive'] THEN 'resolved' " +
       "WHEN coalesce(b8.triage_status, '') = 'likely_noise' AND coalesce(b8.triage_source, '') = 'human' " +
       "THEN 'person_false_positive' " +
+      "WHEN coalesce(b8.triage_status, '') = 'duplicate' AND coalesce(b8.triage_source, '') = 'human' " +
+      "THEN 'person_duplicate' " +
       "WHEN coalesce(b8.triage_state, 'open') = 'false_positive' " +
       "OR (coalesce(b8.triage_status, '') = 'likely_noise' AND coalesce(b8.triage_source, '') = 'ai') " +
       "THEN 'ai_flagged' ELSE 'counted' END = 'person_false_positive'",
+  },
+  {
+    key: 'judgedDuplicateVulnerabilities',
+    pattern: 'b12:Vulnerability',
+    where: "b12.stale_since IS NULL AND " +
+      "CASE WHEN coalesce(b12.triage_state, 'open') IN ['fixed', 'gone', 'inactive'] THEN 'resolved' " +
+      "WHEN coalesce(b12.triage_status, '') = 'likely_noise' AND coalesce(b12.triage_source, '') = 'human' " +
+      "THEN 'person_false_positive' " +
+      "WHEN coalesce(b12.triage_status, '') = 'duplicate' AND coalesce(b12.triage_source, '') = 'human' " +
+      "THEN 'person_duplicate' " +
+      "WHEN coalesce(b12.triage_state, 'open') = 'false_positive' " +
+      "OR (coalesce(b12.triage_status, '') = 'likely_noise' AND coalesce(b12.triage_source, '') = 'ai') " +
+      "THEN 'ai_flagged' ELSE 'counted' END = 'person_duplicate'",
   },
   {
     key: 'resolvedVulnerabilities',
@@ -196,6 +220,8 @@ const CENSUS: CensusEntry[] = [
       "CASE WHEN coalesce(b9.triage_state, 'open') IN ['fixed', 'gone', 'inactive'] THEN 'resolved' " +
       "WHEN coalesce(b9.triage_status, '') = 'likely_noise' AND coalesce(b9.triage_source, '') = 'human' " +
       "THEN 'person_false_positive' " +
+      "WHEN coalesce(b9.triage_status, '') = 'duplicate' AND coalesce(b9.triage_source, '') = 'human' " +
+      "THEN 'person_duplicate' " +
       "WHEN coalesce(b9.triage_state, 'open') = 'false_positive' " +
       "OR (coalesce(b9.triage_status, '') = 'likely_noise' AND coalesce(b9.triage_source, '') = 'ai') " +
       "THEN 'ai_flagged' ELSE 'counted' END = 'resolved'",
@@ -207,6 +233,8 @@ const CENSUS: CensusEntry[] = [
       "CASE WHEN coalesce(b10.triage_state, 'open') IN ['fixed', 'gone', 'inactive'] THEN 'resolved' " +
       "WHEN coalesce(b10.triage_status, '') = 'likely_noise' AND coalesce(b10.triage_source, '') = 'human' " +
       "THEN 'person_false_positive' " +
+      "WHEN coalesce(b10.triage_status, '') = 'duplicate' AND coalesce(b10.triage_source, '') = 'human' " +
+      "THEN 'person_duplicate' " +
       "WHEN coalesce(b10.triage_state, 'open') = 'false_positive' " +
       "OR (coalesce(b10.triage_status, '') = 'likely_noise' AND coalesce(b10.triage_source, '') = 'ai') " +
       "THEN 'ai_flagged' ELSE 'counted' END = 'ai_flagged'",
@@ -237,7 +265,7 @@ export function attackSurfaceCypher(): string {
  * truncate or 413 on any real project.
  */
 export const EXPLOIT_PATHS_CYPHER = `MATCH (t:Technology)-[:HAS_KNOWN_CVE]->(c:CVE)
-OPTIONAL MATCH (ex:ExploitGvm)-[:EXPLOITED_CVE]->(c:CVE) WHERE ex.stale_since IS NULL AND NOT (coalesce(ex.triage_status, '') = 'likely_noise' AND coalesce(ex.triage_source, '') = 'human') AND NOT coalesce(ex.triage_state, 'open') IN ['fixed', 'gone', 'inactive']
+OPTIONAL MATCH (ex:ExploitGvm)-[:EXPLOITED_CVE]->(c:CVE) WHERE ex.stale_since IS NULL AND NOT (coalesce(ex.triage_status, '') = 'likely_noise' AND coalesce(ex.triage_source, '') = 'human') AND NOT (coalesce(ex.triage_status, '') = 'duplicate' AND coalesce(ex.triage_source, '') = 'human') AND NOT coalesce(ex.triage_state, 'open') IN ['fixed', 'gone', 'inactive']
 OPTIONAL MATCH (c:CVE)-[:HAS_CWE]->(m:MitreData)
 OPTIONAL MATCH (bu:BaseURL)-[:USES_TECHNOLOGY]->(t)
 OPTIONAL MATCH (svc:Service)-[:USES_TECHNOLOGY]->(t)
@@ -256,7 +284,7 @@ export const BLAST_RADIUS_CYPHER = `MATCH (t:Technology)-[:HAS_KNOWN_CVE]->(c:CV
 OPTIONAL MATCH (bu:BaseURL)-[:USES_TECHNOLOGY]->(t)
 OPTIONAL MATCH (svc:Service)-[:USES_TECHNOLOGY]->(t)
 OPTIONAL MATCH (p:Port)-[:HAS_TECHNOLOGY]->(t)
-OPTIONAL MATCH (ex:ExploitGvm)-[:EXPLOITED_CVE]->(c:CVE) WHERE ex.stale_since IS NULL AND NOT (coalesce(ex.triage_status, '') = 'likely_noise' AND coalesce(ex.triage_source, '') = 'human') AND NOT coalesce(ex.triage_state, 'open') IN ['fixed', 'gone', 'inactive']
+OPTIONAL MATCH (ex:ExploitGvm)-[:EXPLOITED_CVE]->(c:CVE) WHERE ex.stale_since IS NULL AND NOT (coalesce(ex.triage_status, '') = 'likely_noise' AND coalesce(ex.triage_source, '') = 'human') AND NOT (coalesce(ex.triage_status, '') = 'duplicate' AND coalesce(ex.triage_source, '') = 'human') AND NOT coalesce(ex.triage_state, 'open') IN ['fixed', 'gone', 'inactive']
 WITH t, count(DISTINCT c) AS cveCount, max(toFloat(c.cvss)) AS maxCvss,
      count(DISTINCT ex) AS knownExploitCount,
      count(DISTINCT bu) AS baseUrlCount,
@@ -286,10 +314,12 @@ const STALE_NOTE =
 /** The Priority Board half, worded as the client report words it. */
 const BOARD_NOTE =
   'Every finding count also leaves out what a person judged a false positive on the Priority ' +
-  'Board and what the board resolved (fixed, gone, inactive), exactly as the client report does; ' +
-  'for vulnerabilities those are counted separately in judgedFalsePositiveVulnerabilities and ' +
-  'resolvedVulnerabilities. A finding only an AI review flagged as a false positive is still ' +
-  'counted (aiFlaggedVulnerabilities says how many), because a reviewer reads target-controlled text.'
+  'Board, a RedAmon agent finding a person marked the same as a scanner finding ("Same as": the ' +
+  'scanner finding is the one counted), and what the board resolved (fixed, gone, inactive), ' +
+  'exactly as the client report does; for vulnerabilities those are counted separately in ' +
+  'judgedFalsePositiveVulnerabilities, judgedDuplicateVulnerabilities and resolvedVulnerabilities. ' +
+  'A finding only an AI review flagged as a false positive is still counted ' +
+  '(aiFlaggedVulnerabilities says how many), because a reviewer reads target-controlled text.'
 
 const AGENT_DEMONSTRATED_NOTE =
   'The vulnerability counts include the findings the RedAmon agent recorded in its own sessions. ' +

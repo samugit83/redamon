@@ -559,8 +559,10 @@ export function buildMcpServer(ctx: McpContext, instructions?: string): McpServe
         'unscored finding is NOT an unimportant one. "current" means the priority score is real.\n\n' +
         'Muted findings are excluded, so a short list is not proof of a clean project: ' +
         'list_muted_findings is where suppressed ones live. `section` "resolved" means a scanner ' +
-        'STOPPED REPORTING it or, for an agent finding, that its host left the recon graph; ' +
-        'neither is the same as someone having fixed it.\n\n' +
+        'STOPPED REPORTING it or, for an agent finding, that its host left the recon graph or that ' +
+        'a person marked it the same as a scanner finding (`triage_status` "duplicate", the app\'s ' +
+        '"Same as": that scanner finding is the one ranked and counted); none of these is the same ' +
+        'as someone having fixed it.\n\n' +
         'A finding id is only valid until the next scan of that source: a rescan can delete and ' +
         're-create the node. An agent finding keeps its id across scans.\n\n' +
         'Each finding carries two ids. `id` is the finding\'s key: set_finding_verdict takes it. ' +
@@ -584,7 +586,8 @@ export function buildMcpServer(ctx: McpContext, instructions?: string): McpServe
         'on a finding no current run has rescored, its tier rule or `not triaged yet`. ' +
         '`shared edge` means a CDN edge may be what answered, never that the target does not ' +
         'own the finding. `info` has no impact even if ' +
-        'real; `excluded` was judged a false positive by a person, or resolved. The ' +
+        'real; `excluded` was judged a false positive by a person, marked by a person the same as ' +
+        'another finding, or resolved. The ' +
         '`disposition`, `severity` and `section` filters apply to the highest-ranked window this ' +
         'tool reads; `totalIsPartial` says when that window was full.\n\n' +
         'With the separate mute permission, hide noise you have independent evidence for with ' +
@@ -994,10 +997,11 @@ export function buildMcpServer(ctx: McpContext, instructions?: string): McpServe
         'graph_summary does. A category at zero can mean that surface was never scanned; ' +
         'graph_summary and get_project_activity are how you tell those apart.\n\n' +
         'Finding counts also leave out what a person judged a false positive on the Priority ' +
-        'Board and what the board resolved (fixed, gone, inactive), as the client report does; ' +
-        'for vulnerabilities those are counted separately, as judgedFalsePositiveVulnerabilities ' +
-        'and resolvedVulnerabilities. A finding only an AI review flagged as a false positive is ' +
-        'still counted; aiFlaggedVulnerabilities says how many.\n\n' +
+        'Board, a RedAmon agent finding a person marked the same as a scanner finding, and what ' +
+        'the board resolved (fixed, gone, inactive), as the client report does; for ' +
+        'vulnerabilities those are counted separately, as judgedFalsePositiveVulnerabilities, ' +
+        'judgedDuplicateVulnerabilities and resolvedVulnerabilities. A finding only an AI review ' +
+        'flagged as a false positive is still counted; aiFlaggedVulnerabilities says how many.\n\n' +
         'Endpoints and parameters known only from an API specification are counted apart, as ' +
         'declaredEndpoints and declaredParameters: documented, not observed.\n\n' +
         `${UNTRUSTED_DATA_NOTE}`,
@@ -1254,6 +1258,10 @@ export function buildMcpServer(ctx: McpContext, instructions?: string): McpServe
         'corrected it (the built-in AI or an external agent, and whether it still describes the ' +
         'evidence); a person\'s DECISION, which always wins; its detector, its fix group, its ' +
         'proof and the run that ranked it.\n\n' +
+        'A decision\'s `status` is "confirmed" (Real), "likely_noise" (False positive) or ' +
+        '"duplicate": a person marked a RedAmon agent finding the same as the scanner finding ' +
+        'in `decision.duplicateOf`, which is the one ranked and counted. A duplicate is made in the ' +
+        'app only; set_finding_verdict cannot write one.\n\n' +
         'Read this before submit_finding_review, so a correction targets the factor that is ' +
         'actually wrong. The review\'s quotes, why and fix lever are returned only with ' +
         '`includeQuotes`. `proof.count` is proof of this finding; `proof.onProvenHost` says only ' +

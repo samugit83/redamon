@@ -912,6 +912,9 @@ export function renderScope(data: ReportData, narrative?: string): string {
       ${judged?.personFalsePositive
         ? `<tr><td>Judged false positive by a person</td><td>${judged.personFalsePositive} finding(s) excluded from this report</td></tr>`
         : ''}
+      ${judged?.personDuplicate
+        ? `<tr><td>Marked by a person as the same as another finding</td><td>${judged.personDuplicate} finding(s) of the RedAmon agent excluded from this report; the finding each names is counted</td></tr>`
+        : ''}
       ${judged?.resolved
         ? `<tr><td>Resolved (fixed, gone, inactive)</td><td>${judged.resolved} finding(s) excluded from this report</td></tr>`
         : ''}

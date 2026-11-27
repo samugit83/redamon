@@ -86,6 +86,14 @@ describe('what does not count', () => {
     expect(result.score).toBe(10)
   })
 
+  test("an agent finding a person marked the same as another stops contributing: the other one counts", () => {
+    const result = projectRisk([
+      { triage_risk: 0.9, triage_state: 'duplicate', triage_status: 'duplicate' },
+      open(0.1),
+    ])
+    expect(result.score).toBe(10)
+  })
+
   test('a finding with no risk yet is skipped rather than counted as zero', () => {
     expect(projectRisk([{ triage_risk: null }, open(0.5)]).score).toBe(50)
   })

@@ -4,7 +4,8 @@
  *   reportable  proven (an exploit or a validator showed it), or a person confirmed it
  *   candidate   might be real; its `blocker` says what is missing
  *   info        no impact, even if real
- *   excluded    a person judged it a false positive, or a rule resolved it
+ *   excluded    a person judged it a false positive or the same as another
+ *               finding ("Same as"), or a rule resolved it
  *
  * A Priority Board run (score model v3.10+) stores the answer on the node,
  * `triage_disposition` and `triage_blocker`, and every reader shows that. For a
@@ -54,7 +55,7 @@ export const DISPOSITION_MEANINGS: Record<Disposition, string> = {
   reportable: 'Proven (an exploit or a validator showed it), or a person confirmed it.',
   candidate: 'Might be real. Verify it before reporting it.',
   info: 'No impact, even if real.',
-  excluded: 'A person judged it a false positive, or it was resolved (fixed, gone, inactive).',
+  excluded: 'A person judged it a false positive or the same as another finding, or it was resolved (fixed, gone, inactive).',
 }
 
 /** The heading the severity breakdowns carry: a scanner's severity is a claim. */
@@ -182,7 +183,7 @@ function storedDisposition(p: DispositionProps): DispositionResult | null {
  */
 export function readSideDisposition(p: DispositionProps): DispositionResult {
   const bucket = reportBucket(p)
-  if (bucket === 'resolved' || bucket === 'person_false_positive') {
+  if (bucket === 'resolved' || bucket === 'person_false_positive' || bucket === 'person_duplicate') {
     return { disposition: 'excluded', blocker: null }
   }
   const rule = tierRuleOf(p)
@@ -203,7 +204,7 @@ export function readSideDisposition(p: DispositionProps): DispositionResult {
 
 export function disposition(p: DispositionProps): DispositionResult {
   const bucket = reportBucket(p)
-  if (bucket === 'resolved' || bucket === 'person_false_positive') {
+  if (bucket === 'resolved' || bucket === 'person_false_positive' || bucket === 'person_duplicate') {
     return { disposition: 'excluded', blocker: null }
   }
   return storedDisposition(p) ?? readSideDisposition(p)

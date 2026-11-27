@@ -244,3 +244,64 @@ describe('the verdict', () => {
     expect(h.fetch).not.toHaveBeenCalled()
   })
 })
+
+describe('the "Same as" verdict', () => {
+  const AGENT_ID = 'agent-' + 'a'.repeat(40)
+  const sameAs = (extra: Record<string, unknown> = {}) =>
+    postVerdict(post({ projectId: PROJECT, nodeId: AGENT_ID, label: 'Vulnerability', status: 'duplicate',
+                       duplicateOf: 'nuclei-sqli-1', duplicateOfLabel: 'Vulnerability', ...extra }))
+
+  test('names the recon finding to the agent, and is audited with it', async () => {
+    const res = await sameAs({ reason: 'the scanner found it first' })
+    expect(res.status).toBe(200)
+    expect(sentBody()).toMatchObject({
+      op: 'human_verdict', node_id: AGENT_ID, status: 'duplicate', reason: 'the scanner found it first',
+      duplicate_of: 'nuclei-sqli-1', duplicate_of_label: 'Vulnerability', user_id: OWNER,
+    })
+    expect(sentBody().source).toBeUndefined()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(h.audit).toHaveBeenCalledWith(expect.objectContaining({
+      action: 'triage.verdict', targetId: AGENT_ID,
+      after: expect.objectContaining({ status: 'duplicate', duplicateOf: 'nuclei-sqli-1',
+                                       duplicateOfLabel: 'Vulnerability' }),
+    }))
+  })
+
+  test('the label is optional', async () => {
+    await sameAs({ duplicateOfLabel: undefined })
+    expect(sentBody().duplicate_of).toBe('nuclei-sqli-1')
+    expect('duplicate_of_label' in sentBody()).toBe(false)
+  })
+
+  test('without a well-formed target, or with a target on another status, nothing is sent', async () => {
+    for (const body of [
+      { duplicateOf: undefined }, { duplicateOf: '' }, { duplicateOf: 'not an id!' },
+      { duplicateOfLabel: 'Domain' }, { status: 'confirmed' }, { status: 'likely_noise', duplicateOf: undefined },
+    ]) {
+      const res = await sameAs(body)
+      expect(res.status, JSON.stringify(body)).toBe(400)
+    }
+    expect(h.fetch).not.toHaveBeenCalled()
+  })
+
+  test("the agent's refusals reach the board in words, never as a 404", async () => {
+    for (const reason of ['not_agent', 'duplicate_target_not_found', 'duplicate_target_agent',
+                          'duplicate_self', 'duplicate_target_muted']) {
+      h.fetch.mockResolvedValueOnce(answer({ updated: false, reason, label: 'Vulnerability' }))
+      const res = await sameAs()
+      expect(res.status, reason).toBe(409)
+      const body = await res.json()
+      expect(body.code).toBe(reason)
+      expect(body.error).toMatch(/Nothing was written\.$/)
+    }
+    h.fetch.mockResolvedValueOnce(answer({ updated: false, reason: 'duplicate_target_ambiguous',
+                                           labels: ['Secret', 'Vulnerability'] }))
+    const res = await sameAs()
+    expect(await res.json()).toMatchObject({ code: 'duplicate_target_ambiguous', labels: ['Secret', 'Vulnerability'] })
+  })
+
+  test('no MCP tool can write one: the MCP verdicts stay the three', async () => {
+    const { VERDICT_STATUSES } = await import('@/lib/mcp/verdictTools')
+    expect([...VERDICT_STATUSES]).toEqual(['confirmed', 'likely_noise', 'unreviewed'])
+  })
+})

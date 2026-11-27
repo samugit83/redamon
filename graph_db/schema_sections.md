@@ -1264,9 +1264,9 @@ not so you can query for one.
 - triage_base_state (string): `open` | `fixed` | `gone` | `inactive`, from the facts alone; never `false_positive`
 - triage_tier_inputs (string): JSON `{proven, kev}`, what the tier rules read besides the factors, plus `passive_unconfirmed: true` on a passive CVE no port scan confirmed open (a "real" review then raises its C to 0.6 at most), `public_client_key: true` on a key public by design, `agent_claim: true` on an agent finding (source "agent") nothing has demonstrated, and `gates`: the four report gates `{reachable_now, attributed, controlled, impactful}`, each true, false or null (unknown). The gates name a candidate's blocker and move no score; no `gates` key means a run before score model v3.10 scored it
 - triage_signals (list[string]): The readable fact chips: `KEV`, `EPSS 0.94`, `live endpoint`
-- triage_state (string): `open` | `fixed` | `gone` | `inactive` | `false_positive`. Only `open` is ranked. `false_positive` comes from a person's decision or a still-valid review
+- triage_state (string): `open` | `fixed` | `gone` | `inactive` | `false_positive` | `duplicate`. Only `open` is ranked. `false_positive` comes from a person's decision or a still-valid review; `duplicate` from a person's "Same as" on an agent finding, which the finding it names carries instead
 - triage_decided_by (string): Which layer set the final values: `rules` | `review` | `person`
-- triage_disposition (string): Can this go in a report? `reportable` (proven, or a person's Real) | `candidate` (might be real; `triage_blocker` says what is missing) | `info` (no impact even if real: nothing here has any impact, or a key public by design) | `excluded` (a person's False positive, or fixed / gone / inactive). An AI review's false positive is a `candidate`, never `excluded`. Absent on a node no v3.10 run has rescored: the webapp then computes it from the props above
+- triage_disposition (string): Can this go in a report? `reportable` (proven, or a person's Real) | `candidate` (might be real; `triage_blocker` says what is missing) | `info` (no impact even if real: nothing here has any impact, or a key public by design) | `excluded` (a person's False positive or "Same as", or fixed / gone / inactive). An AI review's false positive is a `candidate`, never `excluded`. Absent on a node no v3.10 run has rescored: the webapp then computes it from the props above
 - triage_blocker (string): What a `candidate` still lacks, null otherwise: `AI review: likely false positive` when a review called it one; else the first report gate that failed (`not reachable now`, `shared edge`, `failed its control check`, `no impact shown`); else the first one the run could not tell (`unknown: reachable now` | `unknown: attributed` | `unknown: controlled` | `unknown: impactful`), which on an undemonstrated agent finding is `the agent's claim, not demonstrated` instead; else the tier rule. `shared edge` says a CDN edge may be what answered, never that the target does not own it
 - triage_rescored_at (datetime): When the final values were last computed
 - triage_host (string): The host the model resolved and scored against, deterministically
@@ -1289,7 +1289,7 @@ not so you can query for one.
 - triage_ai_prompt_version (string): The prompt version of a built-in review
 - triage_ai_at (datetime): When
 - triage_fix_lever (string): The short phrase describing what would fix it, from the review
-- triage_status (string): `confirmed` | `likely_noise` | `unreviewed` (absent = unreviewed). Written by a person only
+- triage_status (string): `confirmed` | `likely_noise` | `duplicate` | `unreviewed` (absent = unreviewed). Written by a person only. `duplicate` is the board's "Same as": only on the RedAmon agent's own finding (source "agent"), only in the app, never over MCP; it is not a judgement of the detector, so it does not feed the detector's prior
 - triage_confidence (float): 1.0 while a person's decision exists
 - triage_reason (string): A person's one-line reason for their decision
 - triage_source (string): `human` while a person's decision exists; removed on Reset. Deliberately never a third value: a finding with `human` is kept by the rescan prune and guarded from Mute Rules. A legacy `ai` value is an old AI false positive and is not a decision
@@ -1297,6 +1297,8 @@ not so you can query for one.
 - triage_verdict_by (string): `user_id` of whoever the decision is attributed to, mirroring `muted_by`
 - triage_verdict_token (string): The access-token prefix of an `mcp` decision; never the token
 - triage_verdict_at (datetime): When the decision was made
+- triage_duplicate_of (string): With `triage_status = duplicate`: the id of the recon finding (never another agent finding) the agent finding is the same as. Written and removed with the decision; it may outlive its target, which a rescan can prune
+- triage_duplicate_of_label (string): That finding's label
 
 ## Relationships
 

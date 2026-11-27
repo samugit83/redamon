@@ -4,7 +4,9 @@
  * Why a finding sits where it does on the Priority Board: the result, the
  * rules that scored it, the review that corrected it, the decision that
  * overrides both, the evidence a reviewer read, and the findings it shares a
- * fix with.
+ * fix with. On the RedAmon agent's own finding a person can also mark it the
+ * same as a recon finding ("Same as"); a recon finding lists the agent
+ * findings marked the same as it.
  *
  * It is a side panel over the board rather than a page, so the board stays
  * usable behind it: an agent error here is an inline Retry, not a broken tab.
@@ -12,12 +14,13 @@
  * read, and the rest of the panel is useful without it.
  */
 
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { AlertTriangle, Check, Loader2, RotateCcw, X } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import Link from 'next/link'
+import { AlertTriangle, Check, Copy, Loader2, RotateCcw, X } from 'lucide-react'
 import {
   FACTOR_KEYS, FACTOR_NAMES, NOT_REVIEWABLE_TEXT, TIER_LABELS, asTier, baseLine,
   changedFactors, decisionChip, fmtWhen, formatFactor, parseFactors, parseJson,
-  personDecided, reviewChip, tierForScore, tierOf,
+  personDecided, personDuplicate, reviewChip, tierForScore, tierOf,
   type TriageFinding, type VerdictResult, type VerdictStatus,
 } from './triageLayers'
 import { DispositionLine } from './DispositionChip'
@@ -25,6 +28,7 @@ import { readDisposition } from '@/lib/triage/disposition'
 import { readAgentEvidence } from '@/lib/triage/agentEvidence'
 import { AgentEvidenceBody, type OpenChat } from './AgentEvidenceSection'
 import { triageBodyErrorText } from '@/lib/triage/errorText'
+import { priorityBoardHref } from '@/app/graph/deepLinks'
 import { toApiError } from '@/lib/apiError'
 import { useRefusal } from '@/hooks/useRefusal'
 import styles from './TriageDetailPanel.module.css'
@@ -39,6 +43,25 @@ interface GroupMember {
   host: string
 }
 
+/** The recon finding an agent finding's "Same as" names, as the detail read it. */
+interface DuplicateOfDetail {
+  id: string
+  label: string | null
+  name: string
+  muted: boolean
+  /** A rescan removed it; the decision stands until a person resets it. */
+  gone: boolean
+}
+
+/** An agent finding a person marked the same as this recon finding. */
+interface AgentDuplicate {
+  id: string
+  name: string
+  proven: boolean
+  observations: number
+  marked_at: string | null
+}
+
 interface FindingDetail {
   row: TriageFinding & { proven_now?: boolean; proof_types?: string[] }
   group: GroupMember[]
@@ -46,6 +69,10 @@ interface FindingDetail {
   review_survives_rescan?: boolean
   /** Only on the RedAmon agent's own findings: read with readAgentEvidence. */
   agent?: unknown
+  /** Only on an agent finding a person marked "Same as". */
+  duplicate_of?: DuplicateOfDetail
+  /** Only on a recon finding, when agent findings were marked the same as it. */
+  agent_duplicates?: AgentDuplicate[]
 }
 
 interface EvidenceAnswer {
@@ -68,6 +95,15 @@ export interface DetailTarget {
   name: string
 }
 
+/** The recon finding a "Same as" names. */
+export type DuplicateTarget = DetailTarget
+
+/** What the panel knows about a finding it asks the board to open. */
+export interface OpenHint {
+  /** Muted, so off the board: the board says so instead of opening it. */
+  muted?: boolean
+}
+
 interface TriageDetailPanelProps {
   projectId: string
   target: DetailTarget
@@ -75,12 +111,15 @@ interface TriageDetailPanelProps {
    *  from the panel or the row replaces it, and the panel follows. */
   row: TriageFinding | null
   onClose: () => void
-  onVerdict: (status: VerdictStatus, reason: string) => Promise<VerdictResult>
+  /** `duplicateOf` goes with `duplicate` ("Same as") only. */
+  onVerdict: (status: VerdictStatus, reason: string, duplicateOf?: DuplicateTarget) => Promise<VerdictResult>
   /** The finding no longer exists: drop it from the board. */
   onGone: () => void
   onReload: () => void
   /** Opens an agent finding's session chat, offered only on the viewer's own sessions. */
   openChat?: OpenChat
+  /** Opens another finding in this panel; without it, a link to the board. */
+  onOpenFinding?: (target: DetailTarget, hint?: OpenHint) => void
 }
 
 interface Corrections {
@@ -101,7 +140,7 @@ function failureText(body: Record<string, unknown>, what: string, status: number
 const NO_ANSWER = 'The findings service did not answer.'
 
 export function TriageDetailPanel({
-  projectId, target, row, onClose, onVerdict, onGone, onReload, openChat,
+  projectId, target, row, onClose, onVerdict, onGone, onReload, openChat, onOpenFinding,
 }: TriageDetailPanelProps) {
   const [detail, setDetail] = useState<Load<FindingDetail>>({ kind: 'loading' })
   const [evidence, setEvidence] = useState<Load<EvidenceAnswer>>({ kind: 'loading' })
@@ -115,6 +154,9 @@ export function TriageDetailPanel({
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState<VerdictStatus | null>(null)
   const [decisionError, setDecisionError] = useState<string | null>(null)
+  const [picking, setPicking] = useState(false)
+  /** The target a "Same as" just made names, until the detail is read again. */
+  const [chosen, setChosen] = useState<DuplicateTarget | null>(null)
 
   const query = `projectId=${encodeURIComponent(projectId)}` +
     `&findingId=${encodeURIComponent(target.id)}&label=${encodeURIComponent(target.label)}`
@@ -189,13 +231,18 @@ export function TriageDetailPanel({
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  const decide = useCallback(async (status: VerdictStatus) => {
+  const decide = useCallback(async (status: VerdictStatus, duplicateOf?: DuplicateTarget) => {
     setBusy(status)
     setDecisionError(null)
     try {
-      const result = await onVerdict(status, reason.trim())
-      if (result.ok) setReason('')
-      else if (!result.cancelled) setDecisionError(result.message)
+      const result = await onVerdict(status, reason.trim(), duplicateOf)
+      if (result.ok) {
+        setReason('')
+        if (duplicateOf) {
+          setChosen(duplicateOf)
+          setPicking(false)
+        }
+      } else if (!result.cancelled) setDecisionError(result.message)
     } finally {
       setBusy(null)
     }
@@ -277,7 +324,25 @@ export function TriageDetailPanel({
               error={decisionError}
               onDecide={decide}
               refusal={verdictRefusal}
+              projectId={projectId}
+              standing={sameAsTarget(view, detail.data.duplicate_of, chosen)}
+              demonstrated={agentEvidence?.proven === true ||
+                (view as { agent_proven?: unknown }).agent_proven === true}
+              sameAs={agentEvidence ? {
+                possible: agentEvidence.possibleDuplicates,
+                picking,
+                onPick: () => { setDecisionError(null); setPicking(true) },
+                onCancel: () => setPicking(false),
+              } : null}
+              onOpenFinding={onOpenFinding}
             />
+            {(detail.data.agent_duplicates ?? []).length > 0 && (
+              <AgentDuplicatesSection
+                projectId={projectId}
+                duplicates={detail.data.agent_duplicates ?? []}
+                onOpenFinding={onOpenFinding}
+              />
+            )}
             <EvidenceSection
               evidence={evidence}
               survivesRescan={detail.data.review_survives_rescan}
@@ -475,18 +540,83 @@ function ReviewSection({ row, evidence }: { row: TriageFinding; evidence: Load<E
   )
 }
 
+/** What "Same as" shows: the finding a standing decision names, or null. */
+interface SameAsTarget extends DetailTarget {
+  muted: boolean
+  gone: boolean
+}
+
+/**
+ * The finding a standing "Same as" names. The detail's read wins when it is of
+ * the same finding (it knows whether the finding is gone or muted); the one a
+ * person just picked comes next; else the row's own id.
+ */
+function sameAsTarget(row: TriageFinding, read: DuplicateOfDetail | undefined,
+                      chosen: DuplicateTarget | null): SameAsTarget | null {
+  const id = row.triage_duplicate_of
+  if (!personDuplicate(row) || !id) return null
+  if (read && read.id === id) {
+    return { id, label: read.label || row.triage_duplicate_of_label || 'Vulnerability',
+             name: read.name, muted: read.muted, gone: read.gone }
+  }
+  if (chosen && chosen.id === id) return { ...chosen, muted: false, gone: false }
+  return { id, label: row.triage_duplicate_of_label || 'Vulnerability', name: '', muted: false, gone: false }
+}
+
+/** A finding by name: opened in the panel when it can be, else a link to the board. */
+function FindingLink({ projectId, target, onOpen, hint }: {
+  projectId: string; target: DetailTarget; onOpen?: (target: DetailTarget, hint?: OpenHint) => void
+  hint?: OpenHint
+}) {
+  const text = target.name || target.id
+  if (onOpen) {
+    return (
+      <button
+        type="button" className={styles.linkButton} title="Open this finding"
+        onClick={() => onOpen({ id: target.id, label: target.label, name: text }, hint)}
+      >
+        {text}
+      </button>
+    )
+  }
+  return (
+    <Link className={styles.linkButton} href={priorityBoardHref(projectId, { finding: target.id, label: target.label })}
+      title="Open this finding on the Priority Board">
+      {text}
+    </Link>
+  )
+}
+
+interface SameAsProps {
+  /** The recon findings the agent's writer named as possible duplicates. */
+  possible: string[]
+  picking: boolean
+  onPick: () => void
+  onCancel: () => void
+}
+
 interface DecisionSectionProps {
   row: TriageFinding
   reason: string
   onReason: (value: string) => void
   busy: VerdictStatus | null
   error: string | null
-  onDecide: (status: VerdictStatus) => void
+  onDecide: (status: VerdictStatus, duplicateOf?: DuplicateTarget) => void
   /** Why this person cannot decide, or null. */
   refusal: string | null
+  projectId: string
+  /** The finding a standing "Same as" names, shown with or without the agent block. */
+  standing: SameAsTarget | null
+  /** The agent demonstrated this finding: a "Same as" leaves the proof here. */
+  demonstrated: boolean
+  /** Offered on the RedAmon agent's own findings only; null elsewhere. */
+  sameAs: SameAsProps | null
+  onOpenFinding?: (target: DetailTarget, hint?: OpenHint) => void
 }
 
-function DecisionSection({ row, reason, onReason, busy, error, onDecide, refusal }: DecisionSectionProps) {
+function DecisionSection({
+  row, reason, onReason, busy, error, onDecide, refusal, projectId, standing, demonstrated, sameAs, onOpenFinding,
+}: DecisionSectionProps) {
   const chip = decisionChip(row)
   const decided = personDecided(row)
   return (
@@ -494,6 +624,27 @@ function DecisionSection({ row, reason, onReason, busy, error, onDecide, refusal
       {chip ? (
         <>
           <span className={`${styles.chip} ${styles.decisionChip}`} title={chip.title}>{chip.text}</span>
+          {standing && (
+            <p className={styles.sameAsLine} data-testid="same-as">
+              Same as{' '}
+              {standing.gone
+                ? <span className={styles.groupName}>{standing.name || standing.id}</span>
+                : <FindingLink projectId={projectId} target={standing} onOpen={onOpenFinding}
+                    hint={{ muted: standing.muted }} />}
+              {standing.gone && (
+                <span className={styles.note}>
+                  {' '}Its target is gone: a rescan removed it. The decision stands until you reset it.
+                </span>
+              )}
+              {standing.muted && <span className={styles.muted}> (muted)</span>}
+            </p>
+          )}
+          {standing && demonstrated && (
+            <p className={styles.note} data-testid="same-as-demonstrated">
+              The demonstration stays with this finding and did not move to {standing.name || standing.id};
+              mark that finding Real if it should rank as proven.
+            </p>
+          )}
           {row.triage_verdict_at && <p className={styles.muted}>{fmtWhen(row.triage_verdict_at)}</p>}
           {row.triage_reason && <p>{row.triage_reason}</p>}
         </>
@@ -527,6 +678,16 @@ function DecisionSection({ row, reason, onReason, busy, error, onDecide, refusal
         >
           {busy === 'likely_noise' ? <Loader2 size={13} className={styles.spin} /> : <X size={13} />} False positive
         </button>
+        {sameAs && (
+          <button
+            type="button" className={styles.button} disabled={busy !== null || !!refusal || sameAs.picking}
+            onClick={sameAs.onPick} aria-expanded={sameAs.picking} aria-controls={SAME_AS_PICKER_ID}
+            title={refusal ?? 'Mark this the same finding as a scanner finding. That finding keeps its own rank; ' +
+              'this one leaves the ranking and the counts.'}
+          >
+            {busy === 'duplicate' ? <Loader2 size={13} className={styles.spin} /> : <Copy size={13} />} Same as…
+          </button>
+        )}
         {decided && (
           <button
             type="button" className={styles.button} disabled={busy !== null || !!refusal}
@@ -537,8 +698,175 @@ function DecisionSection({ row, reason, onReason, busy, error, onDecide, refusal
           </button>
         )}
       </div>
+      {sameAs?.picking && !refusal && (
+        <SameAsPicker
+          projectId={projectId}
+          possible={sameAs.possible}
+          demonstrated={demonstrated}
+          busy={busy !== null}
+          onPick={t => onDecide('duplicate', t)}
+          onCancel={sameAs.onCancel}
+        />
+      )}
       {refusal && <p className={styles.muted} role="note">{refusal}.</p>}
       {error && <p className={styles.inlineError} role="alert">{error}</p>}
+    </Section>
+  )
+}
+
+const PICKER_MATCHES = 20
+const SAME_AS_PICKER_ID = 'same-as-picker'
+
+/**
+ * Picks the recon finding an agent finding is the same as: the possible
+ * duplicates the agent's writer named come first, then a search over the
+ * project's scanner findings. Only findings on the board are offered (muted
+ * ones are not), and never another of the agent's: the agent refuses both.
+ */
+function SameAsPicker({ projectId, possible, demonstrated, busy, onPick, onCancel }: {
+  projectId: string
+  possible: string[]
+  demonstrated: boolean
+  busy: boolean
+  onPick: (target: DuplicateTarget) => void
+  onCancel: () => void
+}) {
+  const [load, setLoad] = useState<Load<TriageFinding[]>>({ kind: 'loading' })
+  const [attempt, setAttempt] = useState(0)
+  const [query, setQuery] = useState('')
+  const searchRef = useRef<HTMLInputElement>(null)
+
+  // The button that opened the picker is disabled while it is open, so the
+  // focus goes to the search once there is something to search.
+  useEffect(() => {
+    if (load.kind === 'ready') searchRef.current?.focus()
+  }, [load.kind])
+
+  // Mounted fresh each time the picker opens, so it starts loading; a Retry
+  // sets the spinner from its own click.
+  useEffect(() => {
+    let live = true
+    ;(async () => {
+      try {
+        const res = await fetch(`/api/triage/findings?projectId=${encodeURIComponent(projectId)}&foundBy=scanners`)
+        const body = await readJson(res)
+        if (!live) return
+        if (!res.ok) {
+          setLoad({ kind: 'error', message: failureText(body, 'scanner findings', res.status) })
+          return
+        }
+        const rows = Array.isArray(body.findings) ? body.findings as TriageFinding[] : []
+        setLoad({ kind: 'ready', data: rows.filter(f => f.source !== 'agent') })
+      } catch (e) {
+        if (live) setLoad({ kind: 'error', message: toApiError(e, NO_ANSWER).message })
+      }
+    })()
+    return () => { live = false }
+  }, [projectId, attempt])
+
+  const findings = load.kind === 'ready' ? load.data : []
+  const suggested = possible
+    .map(id => findings.find(f => f.id === id))
+    .filter((f): f is TriageFinding => f !== undefined)
+  const q = query.trim().toLowerCase()
+  const matches = q
+    ? findings.filter(f => [f.name, f.host, f.location, f.id]
+        .some(v => typeof v === 'string' && v.toLowerCase().includes(q))).slice(0, PICKER_MATCHES)
+    : []
+
+  const item = (f: TriageFinding) => (
+    <li key={`${f.label}:${f.id}`}>
+      <button
+        type="button" className={styles.sameAsItem} disabled={busy}
+        onClick={() => onPick({ id: f.id, label: f.label, name: f.name || f.id })}
+        title="Mark the agent's finding the same as this one"
+      >
+        <span className={styles.groupName}>{f.name || f.id}</span>
+        <span className={styles.muted}>{[f.host || f.location, f.severity, f.source, f.id].filter(Boolean).join(' · ')}</span>
+      </button>
+    </li>
+  )
+
+  return (
+    <div className={styles.sameAs} role="group" aria-label="Same as which finding" id={SAME_AS_PICKER_ID}>
+      <p className={styles.muted}>
+        Pick the scanner finding this is the same flaw as. That finding keeps its own rank; this one leaves
+        the ranking and the counts until you reset it.
+      </p>
+      {demonstrated && (
+        <p className={styles.note} role="note" data-testid="same-as-proof-warning">
+          The RedAmon agent demonstrated this finding. The demonstration stays with it and will not move to
+          the finding you pick; mark that finding Real if it should rank as proven.
+        </p>
+      )}
+      {load.kind === 'loading' && (
+        <p className={styles.muted} role="status">
+          <Loader2 size={13} className={styles.spin} /> Loading the scanner findings...
+        </p>
+      )}
+      {load.kind === 'error' && (
+        <div className={styles.errorBox} role="alert">
+          <AlertTriangle size={14} />
+          <span className={styles.errorText}>{load.message}</span>
+          <button
+            type="button" className={styles.button}
+            onClick={() => { setLoad({ kind: 'loading' }); setAttempt(n => n + 1) }}
+          >
+            Retry
+          </button>
+        </div>
+      )}
+      {load.kind === 'ready' && (
+        <>
+          {suggested.length > 0 && (
+            <>
+              <h5 className={styles.sameAsHeading}>Possible duplicates</h5>
+              <ul className={styles.sameAsList} aria-label="Possible duplicates">{suggested.map(item)}</ul>
+            </>
+          )}
+          <label className={styles.reasonLabel}>
+            Search the scanner findings
+            <input
+              ref={searchRef} type="search" className={styles.sameAsSearch} value={query} maxLength={200}
+              onChange={e => setQuery(e.target.value)} placeholder="Name, host or id"
+            />
+          </label>
+          {q && (matches.length > 0
+            ? <ul className={styles.sameAsList} aria-label="Matching findings">{matches.map(item)}</ul>
+            : <p className={styles.muted}>No scanner finding on the board matches.</p>)}
+        </>
+      )}
+      <div className={styles.decisionButtons}>
+        <button type="button" className={styles.button} onClick={onCancel} disabled={busy}>Cancel</button>
+      </div>
+    </div>
+  )
+}
+
+/** On a recon finding: the agent findings a person marked the same as it. */
+function AgentDuplicatesSection({ projectId, duplicates, onOpenFinding }: {
+  projectId: string
+  duplicates: AgentDuplicate[]
+  onOpenFinding?: (target: DetailTarget, hint?: OpenHint) => void
+}) {
+  return (
+    <Section title="Also found by the RedAmon agent">
+      <p className={styles.muted}>
+        A person marked these agent findings the same as this one, so they are counted here and not on their own.
+      </p>
+      <ul className={styles.groupList} data-testid="agent-duplicates">
+        {duplicates.map(d => (
+          <li key={d.id}>
+            <FindingLink projectId={projectId} target={{ id: d.id, label: 'Vulnerability', name: d.name }}
+              onOpen={onOpenFinding} />
+            <span className={styles.muted}>
+              {[d.proven ? 'demonstrated' : 'not demonstrated',
+                `seen ${d.observations} ${d.observations === 1 ? 'time' : 'times'}`,
+                d.marked_at ? `marked ${fmtWhen(d.marked_at)}` : ''].filter(Boolean).join(' · ')}
+            </span>
+          </li>
+        ))}
+      </ul>
     </Section>
   )
 }

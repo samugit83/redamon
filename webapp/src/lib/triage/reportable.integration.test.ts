@@ -38,6 +38,9 @@ const ROWS: Record<string, unknown>[] = [
   { triage_status: 'likely_noise' },
   { triage_status: 'confirmed', triage_source: 'human' },
   { triage_state: 'gone', triage_status: 'likely_noise', triage_source: 'human' },
+  { triage_state: 'duplicate', triage_status: 'duplicate', triage_source: 'human' },
+  { triage_status: 'duplicate', triage_source: 'ai' },
+  { triage_state: 'gone', triage_status: 'duplicate', triage_source: 'human' },
   { triage_state: 'needs_verification' },
   { triage_state: '' },
 ]

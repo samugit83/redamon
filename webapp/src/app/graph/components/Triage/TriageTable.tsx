@@ -31,7 +31,7 @@ import { TriageRunButton } from '@/components/triage/TriageRunButton'
 import { TriageRunBanner } from '@/components/triage/TriageRunBanner'
 import { MuteButton, MultiMuteButton, useMuteNode } from '../MuteNode'
 import { NodeIdCell, NodeIdTh } from '../RedZoneTables/nodeId'
-import { TriageDetailPanel, type DetailTarget } from './TriageDetailPanel'
+import { TriageDetailPanel, type DetailTarget, type DuplicateTarget, type OpenHint } from './TriageDetailPanel'
 import type { OpenChat } from './AgentEvidenceSection'
 import { DispositionChip } from './DispositionChip'
 import {
@@ -172,6 +172,8 @@ const REVIEW_TONE_CLASS: Record<string, string> = {
 const VERDICT_TOASTS: Record<VerdictStatus, string> = {
   confirmed: 'Marked real. It counts as 100% real, and no run changes your decision.',
   likely_noise: 'Marked a false positive. It is not muted, so you can undo it.',
+  duplicate: 'Marked the same as a scanner finding, which keeps its own rank. This one leaves the ranking ' +
+    'and the counts until you reset it.',
   unreviewed: 'Decision reset. The rules and any review rank it again.',
 }
 
@@ -517,7 +519,8 @@ export function TriageTable({ projectId, onViewMuted, deepLink, onDeepLinkApplie
    * row button.
    */
   const postVerdict = useCallback(
-    async (finding: TriageFinding, status: VerdictStatus, reason: string): Promise<VerdictResult> => {
+    async (finding: TriageFinding, status: VerdictStatus, reason: string,
+           duplicateOf?: DuplicateTarget): Promise<VerdictResult> => {
       if (!projectId) return { ok: false, message: 'Select a project first.' }
       if (status === 'unreviewed') {
         const ok = await dangerConfirm(
@@ -531,6 +534,9 @@ export function TriageTable({ projectId, onViewMuted, deepLink, onDeepLinkApplie
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             projectId, nodeId: finding.id, label: finding.label, status, reason,
+            ...(status === 'duplicate' && duplicateOf
+              ? { duplicateOf: duplicateOf.id, duplicateOfLabel: duplicateOf.label }
+              : {}),
           }),
         })
         const body = await res.json().catch(() => ({}))
@@ -593,14 +599,22 @@ export function TriageTable({ projectId, onViewMuted, deepLink, onDeepLinkApplie
   const closeDetail = useCallback(() => setSelected(null), [])
 
   const panelVerdict = useCallback(
-    (status: VerdictStatus, reason: string) => {
+    (status: VerdictStatus, reason: string, duplicateOf?: DuplicateTarget) => {
       if (!selected) return Promise.resolve<VerdictResult>({ ok: false, message: 'Nothing selected.' })
       const finding = selectedRow ??
         ({ id: selected.id, label: selected.label, name: selected.name } as TriageFinding)
-      return postVerdict(finding, status, reason)
+      return postVerdict(finding, status, reason, duplicateOf)
     },
     [selected, selectedRow, postVerdict],
   )
+
+  // In place only for a row this board holds: the panel closes on a finding
+  // the board does not list (see the effect above), so it would flash and go.
+  const openFinding = useCallback((target: DetailTarget, hint?: OpenHint) => {
+    if (findings.some(f => f.id === target.id && f.label === target.label)) setSelected(target)
+    else if (hint?.muted) toast.info('That finding is muted, so it is off the board. Unmute it in Muted nodes to open it.')
+    else toast.info('That finding is not in this view of the board. Clear the filter to open it.')
+  }, [findings, toast])
 
   const dropSelected = useCallback(() => {
     if (!selected) return
@@ -1036,6 +1050,7 @@ export function TriageTable({ projectId, onViewMuted, deepLink, onDeepLinkApplie
           onGone={dropSelected}
           onReload={() => void load()}
           openChat={openChat}
+          onOpenFinding={openFinding}
         />
       )}
 

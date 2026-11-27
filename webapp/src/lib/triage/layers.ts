@@ -10,7 +10,8 @@
  * rules-only ones so a moved factor can be pointed at.
  */
 
-export type TriageStatus = 'confirmed' | 'likely_noise' | 'unreviewed'
+/** `duplicate` is the board's "Same as", on the RedAmon agent's own findings only. */
+export type TriageStatus = 'confirmed' | 'likely_noise' | 'duplicate' | 'unreviewed'
 
 /**
  * The four tiers the score model assigns. These are no longer score BANDS: the
@@ -82,6 +83,9 @@ export interface TriageFinding {
   decided_via?: string
   triage_verdict_token?: string
   triage_verdict_at?: string | null
+  /** While a person's "Same as" stands: the recon finding it names, and its label. */
+  triage_duplicate_of?: string | null
+  triage_duplicate_of_label?: string | null
   triage_rescored_at?: string | null
   triage_ai_verdict?: string | null
   triage_ai_corrections?: string | null
@@ -179,11 +183,24 @@ export function factorEvidence(factors: Factors | null): string {
     .join('\n')
 }
 
-/** True while a person's Real / False positive stands. A Reset leaves status
- *  `unreviewed`, which is NOT a decision (B8). */
+/** True while a person's Real / False positive / Same as stands. A Reset leaves
+ *  status `unreviewed`, which is NOT a decision (B8). */
 export function personDecided(f: Pick<TriageFinding, 'triage_status' | 'triage_source'>): boolean {
   return f.triage_source === 'human' &&
-    (f.triage_status === 'confirmed' || f.triage_status === 'likely_noise')
+    (f.triage_status === 'confirmed' || f.triage_status === 'likely_noise' ||
+      f.triage_status === 'duplicate')
+}
+
+/** True while a person's "Same as" stands. */
+export function personDuplicate(f: Pick<TriageFinding, 'triage_status' | 'triage_source'>): boolean {
+  return f.triage_source === 'human' && f.triage_status === 'duplicate'
+}
+
+/** The finding a standing "Same as" names, as text: its id, else its label. */
+export function duplicateTargetText(
+  f: Pick<TriageFinding, 'triage_duplicate_of' | 'triage_duplicate_of_label'>,
+): string {
+  return f.triage_duplicate_of || f.triage_duplicate_of_label || 'another finding'
 }
 
 export interface Chip {
@@ -193,6 +210,13 @@ export interface Chip {
 
 export function decisionChip(f: TriageFinding): Chip | null {
   if (!personDecided(f)) return null
+  if (personDuplicate(f)) {
+    return {
+      text: 'You: Same as',
+      title: `You marked this the same finding as ${duplicateTargetText(f)}, which keeps its own rank. ` +
+        'This one is left out of the ranking and the counts; Reset to rank it again.',
+    }
+  }
   const outcome = f.triage_status === 'confirmed' ? 'Real' : 'False positive'
   if (f.decided_via === 'mcp') {
     const token = f.triage_verdict_token || 'token'

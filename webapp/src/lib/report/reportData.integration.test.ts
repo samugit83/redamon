@@ -146,6 +146,11 @@ describe('the board verdict in the report counts', () => {
                                       triage_state: 'false_positive', triage_decided_by: 'person' } },
           { id: 'inactive', props: { triage_state: 'inactive', triage_decided_by: 'rules' } },
           { id: 'ai-fp', props: { triage_state: 'false_positive', triage_decided_by: 'review' } },
+          // The agent's finding a person marked the same as a scanner finding:
+          // the scanner finding is the one counted.
+          { id: 'agent-same-as', props: { source: 'agent', triage_status: 'duplicate', triage_source: 'human',
+                                          triage_state: 'duplicate', triage_decided_by: 'person',
+                                          triage_duplicate_of: 'plain' } },
         ],
       },
     )
@@ -172,7 +177,7 @@ describe('the board verdict in the report counts', () => {
     expect(secrets.total).toBe(1)
 
     const overview = await queryGraphOverview(session, PID_JUDGED, UID)
-    expect(overview.judged).toEqual({ personFalsePositive: 2, resolved: 1, aiFlagged: 1 })
+    expect(overview.judged).toEqual({ personFalsePositive: 2, personDuplicate: 1, resolved: 1, aiFlagged: 1 })
     expect(overview.suppressedByPeople).toBe(1)
   })
 })

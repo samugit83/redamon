@@ -41,7 +41,8 @@ from typing import Optional
 
 # score_model, not graph_db: both stay stdlib-only, and graph_db's package
 # imports the neo4j driver.
-from .score_model import AGENT_SOURCE, PROOF_MIN_AGENT_CONFIDENCE, agent_confidence_level
+from .score_model import (AGENT_SOURCE, DECISION_STATUSES, PROOF_MIN_AGENT_CONFIDENCE,
+                          agent_confidence_level)
 
 #: Per-field caps. `raw_response` is the big one, and the one worth spending on:
 #: the difference between "nuclei matched" and "the response is the site's 404
@@ -406,13 +407,13 @@ SKIP_REVIEW_SOURCES = frozenset({"security_check", "osv", "retirejs", "serialize
 
 
 def person_decided(status, source) -> bool:
-    """Did a person make a decision (Real or False positive) on this finding?
+    """Did a person make a decision (Real, False positive or Same as) on this finding?
 
     `unreviewed` is the absence of a decision whatever the source says: a Reset
     before v3.2 left `triage_source = 'human'` behind it. A legacy `ai` source
     is never a decision.
     """
-    return (str(status or "") in ("confirmed", "likely_noise")
+    return (str(status or "") in DECISION_STATUSES
             and str(source or "") == "human")
 
 

@@ -924,6 +924,10 @@ STATE_FIXED = "fixed"
 STATE_GONE = "gone"
 STATE_INACTIVE = "inactive"
 STATE_FALSE_POSITIVE = "false_positive"
+#: A person marked the finding the same as another one ("Same as..."), which
+#: is ranked and counted. Like `false_positive`, an outcome of `combine_layers`,
+#: never of `finding_state`.
+STATE_DUPLICATE = "duplicate"
 
 #: States that leave the ranked section. They keep their facts and can come back
 #: to `open` on a later run.
@@ -2267,7 +2271,10 @@ def best_tier(tiers: Iterable[str]) -> str:
 
 REVIEW_CHANNELS = ("builtin", "mcp")
 REVIEW_VERDICTS = ("real", "doubtful", "false_positive", "unclear")
-DECISION_STATUSES = ("confirmed", "likely_noise")
+#: `duplicate` is the board's "Same as...", offered only on the agent's own
+#: findings and never over MCP. It is not a judgement of the detector, so the
+#: detector priors (fact_queries) read Real and False positive only.
+DECISION_STATUSES = ("confirmed", "likely_noise", "duplicate")
 
 DECIDED_BY_RULES = "rules"
 DECIDED_BY_REVIEW = "review"
@@ -2347,6 +2354,7 @@ DISPOSITIONS = ("reportable", "candidate", "info", "excluded")
 #: tier_rule's own strings, as the webapp reads them.
 TIER_RULE_PROVEN = "proven"
 TIER_RULE_NO_IMPACT = "nothing here has any impact"
+TIER_RULE_DUPLICATE = "marked by you as the same finding as another"
 
 BLOCKER_NOT_TRIAGED = "not triaged yet"
 BLOCKER_AI_FALSE_POSITIVE = "AI review: likely false positive"
@@ -2382,11 +2390,13 @@ def disposition_of(state: str, tier_rule: str, person_status: Optional[str],
                    inputs: TierInputs) -> tuple[str, Optional[str]]:
     """(disposition, blocker) from a finding's final values. Pure.
 
-    `person_status` is a person's decision only (`confirmed` | `likely_noise`).
-    A review never decides here: its false positive is a candidate that says so,
-    because the reviewer reads target-controlled text.
+    `person_status` is a person's decision only (`confirmed` | `likely_noise`
+    | `duplicate`). A review never decides here: its false positive is a
+    candidate that says so, because the reviewer reads target-controlled text.
+    A duplicate is excluded because the finding it is the same as is counted.
     """
-    if state in RESOLVED_STATES or person_status == "likely_noise":
+    if state in RESOLVED_STATES or state == STATE_DUPLICATE \
+            or person_status in ("likely_noise", "duplicate"):
         return "excluded", None
     if tier_rule == TIER_RULE_PROVEN or person_status == "confirmed":
         return "reportable", None
@@ -2525,6 +2535,13 @@ def _final_values(base: BaseLayer, review: Optional[ReviewLayer],
         return Final(score=0.0, tier="T4", tier_rule="marked a false positive by you",
                      risk=0.0, factors=factors_of(base_values),
                      state=STATE_FALSE_POSITIVE, decided_by=DECIDED_BY_PERSON)
+
+    # 1b. A person's "Same as": the finding it duplicates is the one ranked, so
+    # it leaves the ranking without being called false.
+    if status == "duplicate":
+        return Final(score=0.0, tier="T4", tier_rule=TIER_RULE_DUPLICATE,
+                     risk=0.0, factors=factors_of(base_values),
+                     state=STATE_DUPLICATE, decided_by=DECIDED_BY_PERSON)
 
     # 2. A valid review.
     values = dict(base_values)

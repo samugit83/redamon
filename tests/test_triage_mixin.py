@@ -1794,5 +1794,168 @@ class TestTheBoardRowNamesAgentLeads(unittest.TestCase):
         self.assertNotIn("agent_lead", TRIAGE_PROPS)
 
 
+class TestSameAs(unittest.TestCase):
+    """A person's "Same as" on a RedAmon agent finding: the DECISION layer
+    names the recon finding it duplicates, read under the agent finding's lock,
+    and combine alone turns it into final values."""
+
+    TARGET = {"id": "n-1", "label": "Vulnerability", "agent": False, "muted": False, "self": False}
+    ROW = {"triage_priority_score": 0.0, "section": 3, "triage_tier": "T4", "triage_state": "duplicate"}
+
+    def _client(self, props=None, check=None, **lock):
+        check = check if check is not None else {"source": "agent", "targets": [self.TARGET]}
+        return SeqClient([_lock_record(props=props or {}, **lock)], [check], [], [], [self.ROW])
+
+    def same_as(self, client, **kw):
+        kw.setdefault("duplicate_of", "n-1")
+        return client.set_human_verdict(UID, PID, "agent-1", "duplicate", **kw)
+
+    def test_it_needs_a_target_and_the_app(self):
+        client = SeqClient()
+        self.assertEqual(client.set_human_verdict(UID, PID, "agent-1", "duplicate")["reason"],
+                         "duplicate_of_required")
+        self.assertEqual(self.same_as(client, channel="mcp")["reason"], "duplicate_in_app_only")
+        self.assertEqual(client.queries, [], "refused before any lock")
+
+    def test_the_target_is_read_under_the_lock_in_the_tenant(self):
+        client = self._client()
+        result = self.same_as(client)
+        self.assertTrue(result["updated"])
+        lock, check, write = client.queries[:3]
+        self.assertIn("SET n._triage_lock = true", lock)
+        flat = " ".join(check.split())
+        self.assertIn("t.user_id = $user_id AND t.project_id = $project_id", flat)
+        self.assertIn("(t.id = $target OR t.finding_id = $target)", flat)
+        self.assertNotRegex(check, r"\b(SET|MERGE|CREATE|DELETE|REMOVE)\b", "the check writes nothing")
+        self.assertEqual((client.params[1]["target"], client.params[1]["user_id"], client.params[1]["project_id"]),
+                         ("n-1", UID, PID))
+        self.assertIn("n.triage_status = $status", write)
+        self.assertIn("n.triage_duplicate_of = $duplicate_of", write)
+        self.assertEqual((client.params[2]["status"], client.params[2]["duplicate_of"],
+                          client.params[2]["duplicate_of_label"]), ("duplicate", "n-1", "Vulnerability"))
+
+    def test_every_refusal_writes_nothing(self):
+        cases = (
+            ({"source": "nuclei", "targets": [self.TARGET]}, "not_agent"),
+            ({"source": "agent", "targets": []}, "duplicate_target_not_found"),
+            ({"source": "agent", "targets": [{**self.TARGET, "self": True, "agent": True}]}, "duplicate_self"),
+            ({"source": "agent", "targets": [{**self.TARGET, "agent": True}]}, "duplicate_target_agent"),
+            ({"source": "agent", "targets": [{**self.TARGET, "muted": True}]}, "duplicate_target_muted"),
+        )
+        for check, reason in cases:
+            client = self._client(check=check)
+            with self.subTest(reason=reason):
+                result = self.same_as(client)
+                self.assertEqual((result["updated"], result["reason"]), (False, reason))
+                self.assertEqual(len(client.queries), 2, "the lock and the check only")
+
+    def test_an_id_two_labels_share_is_ambiguous(self):
+        check = {"source": "agent", "targets": [self.TARGET, {**self.TARGET, "label": "Secret"}]}
+        client = self._client(check=check)
+        result = self.same_as(client)
+        self.assertEqual((result["reason"], result["labels"]),
+                         ("duplicate_target_ambiguous", ["Secret", "Vulnerability"]))
+        self.assertEqual(len(client.queries), 2)
+
+    def test_the_target_label_narrows_the_match_to_a_finding_label(self):
+        client = self._client()
+        self.same_as(client, duplicate_of_label="Secret")
+        self.assertIn("MATCH (t:Secret)", client.queries[1])
+        client = self._client()
+        self.same_as(client, duplicate_of_label="Domain")
+        self.assertNotIn("Domain", client.queries[1])
+        for label in MUTEABLE_LABELS:
+            self.assertIn(label, client.queries[1])
+
+    def test_any_other_decision_removes_the_pointer(self):
+        client = SeqClient([_lock_record(props={"triage_status": "duplicate", "triage_source": "human"})],
+                           [], [], [self.ROW])
+        client.set_human_verdict(UID, PID, "agent-1", "confirmed", duplicate_of="n-1")
+        self.assertEqual(len(client.queries), 4, "no target check for another decision")
+        self.assertEqual((client.params[1]["duplicate_of"], client.params[1]["duplicate_of_label"]), (None, None))
+
+    def test_a_reset_removes_the_pointer_with_the_decision(self):
+        client = SeqClient([_lock_record(props={"triage_status": "duplicate", "triage_source": "human"})],
+                           [], [], [self.ROW])
+        client.set_human_verdict(UID, PID, "agent-1", "unreviewed")
+        write = client.queries[1]
+        removed = write[write.index("REMOVE"):]
+        self.assertIn("n.triage_duplicate_of", removed)
+        self.assertIn("n.triage_duplicate_of_label", removed)
+
+    def test_combine_reads_the_decision_and_the_finals_come_from_it(self):
+        props = {"triage_run_id": "r1", "triage_base_factors": '{"C": {"value": 0.5}}'}
+        seen = []
+
+        def combine(p, proven_now):
+            seen.append(dict(p))
+            return {"score": 0.0, "tier": "T4", "tier_rule": "marked by you as the same finding as another",
+                    "risk": 0.0, "factors": {}, "state": "duplicate", "decided_by": "person"}
+
+        client = SeqClient([_lock_record(props=props)], [{"source": "agent", "targets": [self.TARGET]}],
+                           [], [], [self.ROW])
+        result = self.same_as(client, combine=combine)
+        self.assertTrue(result["rescored"])
+        self.assertEqual((seen[0]["triage_status"], seen[0]["triage_duplicate_of"]), ("duplicate", "n-1"))
+        self.assertEqual(client.params[3]["final"]["state"], "duplicate", "kept: duplicate is a valid state")
+
+    def test_without_a_base_it_still_leaves_the_ranking(self):
+        client = self._client(props={})
+        self.same_as(client)
+        no_base = client.queries[3]
+        self.assertIn("WHEN $status = 'duplicate' THEN 'duplicate'", no_base)
+        self.assertIn("WHEN $status IN ['likely_noise', 'duplicate'] THEN 0.0", no_base)
+        self.assertIn("WHEN was_state IN ['false_positive', 'duplicate'] THEN 'open'", no_base)
+
+    def test_mcp_cannot_change_a_same_as_made_in_the_app(self):
+        client = self._client(props={"triage_status": "duplicate", "triage_source": "human"})
+        result = client.set_human_verdict(UID, PID, "agent-1", "unreviewed", channel="mcp")
+        self.assertEqual(result["reason"], "decided_in_app")
+
+    def test_it_never_writes_updated_at_or_triaged_at(self):
+        client = self._client()
+        self.same_as(client)
+        for query in client.queries[1:-1]:
+            self.assertNotIn("n.updated_at =", query)
+            self.assertNotIn("n.triaged_at", query)
+
+    def test_the_section_is_resolved(self):
+        self.assertEqual(TriageMixin._section_of({"triage_state": "duplicate"}), triage_mixin.SECTION_RESOLVED)
+        self.assertEqual(TriageMixin._section_of({"triage_status": "duplicate", "triage_run_id": "r"}),
+                         triage_mixin.SECTION_RESOLVED)
+
+    def test_the_board_row_names_the_target_only_while_the_decision_stands(self):
+        row = " ".join(TriageMixin._board_row().split())
+        self.assertIn("CASE WHEN (coalesce(n.triage_source, '') = 'human' AND coalesce(n.triage_status, '') "
+                      "= 'duplicate') THEN n.triage_duplicate_of END AS triage_duplicate_of", row)
+
+    def test_the_detail_carries_the_target_and_says_when_it_is_gone(self):
+        row = {"label": "Vulnerability", "source": "agent", "id": "agent-1", "triage_group_key": "",
+               "triage_detector": "", "triage_duplicate_of": "n-1", "triage_duplicate_of_label": "Vulnerability",
+               "duplicate_target": {"id": "n-1", "label": "Vulnerability", "name": "SQLi", "muted": False},
+               "agent_duplicates": []}
+        detail = SeqClient([row], [{}]).get_triage_detail(UID, PID, "agent-1")
+        self.assertEqual(detail["duplicate_of"],
+                         {"id": "n-1", "label": "Vulnerability", "name": "SQLi", "muted": False, "gone": False})
+        self.assertNotIn("duplicate_target", detail["row"])
+        self.assertNotIn("agent_duplicates", detail)
+        gone = SeqClient([{**row, "duplicate_target": None}], [{}]).get_triage_detail(UID, PID, "agent-1")
+        self.assertTrue(gone["duplicate_of"]["gone"])
+        self.assertEqual(gone["duplicate_of"]["id"], "n-1")
+
+    def test_a_recon_finding_lists_the_agent_findings_marked_the_same_as_it(self):
+        dup = {"id": "agent-1", "name": "SQLi", "proven": True, "observations": 2, "marked_at": "2026-11-27"}
+        row = {"label": "Vulnerability", "source": "nuclei", "id": "n-1", "triage_group_key": "",
+               "triage_detector": "", "duplicate_target": None, "agent_duplicates": [dup]}
+        client = SeqClient([row])
+        detail = client.get_triage_detail(UID, PID, "n-1")
+        self.assertEqual(detail["agent_duplicates"], [dup])
+        self.assertNotIn("duplicate_of", detail)
+        flat = " ".join(client.queries[0].split())
+        self.assertIn("MATCH (a:Vulnerability {user_id: $user_id, project_id: $project_id, source: 'agent'})", flat)
+        self.assertIn("AND NOT a:Muted", flat)
+        self.assertEqual(len(client.queries), 1, "read in the detail's own query")
+
+
 if __name__ == "__main__":
     unittest.main()

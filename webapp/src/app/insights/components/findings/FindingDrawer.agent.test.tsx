@@ -47,6 +47,37 @@ function renderDrawer(onOpenFinding = vi.fn()) {
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
+describe("the Insights drawer on a person's Same as", () => {
+  // No run scored it: the decision moved it to Resolved with no stored tier rule.
+  const sameAs = {
+    ...row, section: 3, triage_state: 'duplicate', triage_status: 'duplicate', triage_source: 'human',
+    triage_decided_by: 'person', decided_via: 'app', triage_reason: 'nuclei found it first',
+    triage_duplicate_of: 'nuclei-sqli-1', triage_duplicate_of_label: 'Vulnerability', triage_tier_rule: '',
+  } as unknown as TriageFinding
+
+  test('names the finding it is the same as, never a false positive', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const body = url.startsWith('/api/conversations') ? []
+        : url.startsWith('/api/triage/finding') ? { row: sameAs, group: [], detector: { key: '', real: 0, fp: 0 } }
+          : { evidence: '', matches_last_run: true, reviewable: false, not_reviewable_because: null }
+      return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }))
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <FindingDrawer projectId="p1" row={sameAs} onClose={() => {}} onOpenFinding={vi.fn()} shareUrl="http://localhost/insights" />
+      </QueryClientProvider>,
+    )
+    const decision = within((await screen.findByRole('heading', { name: "A person's decision" })).parentElement!)
+    expect(decision.getByText('Same as nuclei-sqli-1')).toBeInTheDocument()
+    expect(decision.getByText(/nuclei found it first/)).toBeInTheDocument()
+    const closed = within(screen.getByRole('heading', { name: 'Resolved' }).parentElement!)
+    expect(closed.getByText('Same as nuclei-sqli-1')).toBeInTheDocument()
+    expect(screen.queryByText('False positive')).toBeNull()
+    expect(screen.queryByText(/marked a false positive/)).toBeNull()
+  })
+})
+
 describe('the Insights drawer on an agent finding', () => {
   test('shows the agent evidence; a possible duplicate opens in the drawer', async () => {
     answer({

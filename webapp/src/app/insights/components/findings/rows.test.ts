@@ -71,6 +71,23 @@ describe('the line under a disposition', () => {
     expect(dispositionLine(ROWS[4])).toBe('the scanner confirmed it is patched')
     expect(dispositionLine(ROWS[3])).toBe('AI review: likely false positive')
   })
+
+  test("a person's Same as names its target, scored or not, and is never called a false positive", () => {
+    const sameAs = { source: 'agent', section: 3, triage_state: 'duplicate', triage_status: 'duplicate' as const,
+                     triage_source: 'human', triage_decided_by: 'person', triage_duplicate_of: 'nuclei-sqli-1',
+                     triage_duplicate_of_label: 'Vulnerability' }
+    const scored = toWorkRow(f('agent-a', { ...sameAs, triage_tier_rule: 'marked by you as the same finding as another' }))
+    const noBase = toWorkRow(f('agent-b', { ...sameAs, triage_run_id: '', triage_tier_rule: '' }))
+    for (const row of [scored, noBase]) {
+      expect(row.disposition).toBe('excluded')
+      expect(dispositionLine(row)).toBe('Same as nuclei-sqli-1')
+    }
+    const labelOnly = toWorkRow(f('agent-c', { ...sameAs, triage_duplicate_of: null, triage_tier_rule: '' }))
+    expect(dispositionLine(labelOnly)).toBe('Same as Vulnerability')
+    const fp = toWorkRow(f('fp', { section: 2, triage_state: 'false_positive', triage_status: 'likely_noise',
+                                   triage_source: 'human', triage_tier_rule: '' }))
+    expect(dispositionLine(fp)).toBe('marked a false positive by a person')
+  })
 })
 
 describe('filters', () => {

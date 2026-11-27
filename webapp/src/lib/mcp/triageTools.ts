@@ -97,7 +97,8 @@ function agentProof(block: unknown): { agent?: Record<string, unknown> } {
 
 function personDecided(row: Record<string, unknown>): boolean {
   return row.triage_source === 'human' &&
-    (row.triage_status === 'confirmed' || row.triage_status === 'likely_noise')
+    (row.triage_status === 'confirmed' || row.triage_status === 'likely_noise' ||
+      row.triage_status === 'duplicate')
 }
 
 // ---------------------------------------------------------------------------
@@ -193,6 +194,11 @@ export async function getFindingTriage(
           token: str(row.triage_verdict_token) || null,
           at: row.triage_verdict_at ?? null,
           reason: str(row.triage_reason) || null,
+          // The app's "Same as" on an agent finding: the recon finding it names.
+          ...(row.triage_status === 'duplicate'
+            ? { duplicateOf: { id: str(row.triage_duplicate_of) || null,
+                               label: str(row.triage_duplicate_of_label) || null } }
+            : {}),
         }
       : null,
     detector: {

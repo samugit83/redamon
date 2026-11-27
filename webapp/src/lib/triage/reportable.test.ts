@@ -30,6 +30,22 @@ describe('reportBucket', () => {
     expect(isReportCountable(p)).toBe(false)
   })
 
+  test("a person's Same as is excluded: the finding it names is counted instead", () => {
+    const p = { source: 'agent', triage_status: 'duplicate', triage_source: 'human', triage_state: 'duplicate' }
+    expect(reportBucket(p)).toBe('person_duplicate')
+    expect(isReportCountable(p)).toBe(false)
+  })
+
+  test('a duplicate status no person wrote is no decision, so it stays counted', () => {
+    expect(reportBucket({ triage_status: 'duplicate' })).toBe('counted')
+    expect(reportBucket({ triage_status: 'duplicate', triage_source: 'ai' })).toBe('counted')
+  })
+
+  test('a resolved state wins over a Same as', () => {
+    expect(reportBucket({ triage_state: 'gone', triage_status: 'duplicate', triage_source: 'human' }))
+      .toBe('resolved')
+  })
+
   test.each(['fixed', 'gone', 'inactive'])('a rule-resolved %s finding is excluded', (state) => {
     expect(reportBucket({ triage_state: state })).toBe('resolved')
     expect(isReportCountable({ triage_state: state })).toBe(false)
@@ -75,6 +91,7 @@ describe('the Cypher halves', () => {
     const q = reportCountable('v')
     expect(q).toBe(
       "NOT (coalesce(v.triage_status, '') = 'likely_noise' AND coalesce(v.triage_source, '') = 'human')" +
+      " AND NOT (coalesce(v.triage_status, '') = 'duplicate' AND coalesce(v.triage_source, '') = 'human')" +
       " AND NOT coalesce(v.triage_state, 'open') IN ['fixed', 'gone', 'inactive']",
     )
     for (const s of RESOLVED_TRIAGE_STATES) expect(q).toContain(`'${s}'`)
@@ -88,7 +105,7 @@ describe('the Cypher halves', () => {
 
   test('the bucket CASE checks resolved first, then the person, then the AI', () => {
     const q = reportBucketCypher('n')
-    const order = ['resolved', 'person_false_positive', 'ai_flagged', 'counted']
+    const order = ['resolved', 'person_false_positive', 'person_duplicate', 'ai_flagged', 'counted']
       .map((b) => q.indexOf(`'${b}'`))
     expect(order.every((i) => i >= 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)

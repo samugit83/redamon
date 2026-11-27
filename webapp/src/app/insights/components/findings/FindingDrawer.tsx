@@ -9,8 +9,8 @@ import { copyText } from '@/lib/copyText'
 import { chatDeepLinkHref, graphNodeHref, priorityBoardHref } from '@/app/graph/deepLinks'
 import { useOwnChatSessions } from '@/hooks/useOwnChatSessions'
 import {
-  FACTOR_KEYS, FACTOR_NAMES, REVIEW_VERDICT_LABELS, formatFactor, parseFactors, parseJson, personDecided, reviewedVia,
-  type TriageFinding,
+  FACTOR_KEYS, FACTOR_NAMES, REVIEW_VERDICT_LABELS, duplicateTargetText, formatFactor, parseFactors, parseJson,
+  personDecided, personDuplicate, reviewedVia, type TriageFinding,
 } from '@/lib/triage/layers'
 import { GATES, GATE_BLOCKERS } from '@/lib/triage/disposition'
 import { readAgentEvidence } from '@/lib/triage/agentEvidence'
@@ -127,7 +127,8 @@ export function FindingDrawer({ projectId, row, proof, onClose, onOpenFinding, s
             <section className={cx('drawer-sec')}>
               <h4>A person&apos;s decision</h4>
               <p className={cx('para')}>
-                <b>{f.triage_status === 'confirmed' ? 'Real' : 'False positive'}</b> · via {f.decided_via === 'mcp' ? 'an MCP token' : 'the app'}
+                <b>{personDuplicate(f) ? `Same as ${duplicateTargetText(f)}`
+                  : f.triage_status === 'confirmed' ? 'Real' : 'False positive'}</b> · via {f.decided_via === 'mcp' ? 'an MCP token' : 'the app'}
                 {f.triage_reason ? <> — “{f.triage_reason}”</> : null}. A person&apos;s decision outranks every review.
               </p>
             </section>

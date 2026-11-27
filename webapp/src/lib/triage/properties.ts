@@ -17,6 +17,8 @@ export const TRIAGE_PROPERTIES = [
   'triage_verdict_by',
   'triage_verdict_token',
   'triage_verdict_at',
+  'triage_duplicate_of',
+  'triage_duplicate_of_label',
   // BASE: the rules, written only by a run's publish
   'triage_math_score',
   'triage_base_factors',

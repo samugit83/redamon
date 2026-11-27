@@ -40,6 +40,8 @@ from graph_db.agent_vulnerability import SOURCE as _AGENT_SOURCE
 
 #: How many of an agent finding's live sessions its detail lists.
 AGENT_DETAIL_SESSIONS = 20
+#: How many agent findings marked "Same as" a recon finding its detail lists.
+AGENT_DUPLICATES_LISTED = 20
 
 #: Labels a finding can be muted on. Asset and reference nodes (IP, Port,
 #: Domain, Endpoint, CVE, ...) are deliberately absent: they are context, and
@@ -88,6 +90,7 @@ _NODE_ID = "last(split(elementId(n), ':'))"
 #: mis-type the row. Everything reporting "what kind of finding is this" uses
 #: this instead.
 _FUNCTIONAL_LABEL = "[l IN labels(n) WHERE l <> 'Muted'][0]"
+_FUNCTIONAL_LABEL_T = "[l IN labels(t) WHERE l <> 'Muted'][0]"
 
 #: A mute written by a node-filter rule rather than a person. Rule mutes carry
 #: `muted_by = 'rule:<kind>/<rule id>'`; a person's mute carries their user id,
@@ -245,7 +248,7 @@ _SEVERITY_RANK = """CASE toLower(coalesce(n.severity, ''))
 #: that produces the FINAL values; everything else writes one layer.
 TRIAGE_PROPS = (
     # ---- DECISION: a person (UI, or an MCP token carrying their authority) ----
-    "triage_status",          # confirmed | likely_noise | unreviewed
+    "triage_status",          # confirmed | likely_noise | duplicate | unreviewed
     "triage_confidence",      # 1.0 on a decision
     "triage_reason",          # the person's reason
     "triage_source",          # 'human' while a decision exists; removed on Reset
@@ -253,6 +256,10 @@ TRIAGE_PROPS = (
     "triage_verdict_by",
     "triage_verdict_token",   # the token prefix of an MCP decision
     "triage_verdict_at",
+    # A "Same as" decision on an agent finding: the recon finding it duplicates,
+    # by id and label. Written and removed with the decision, never apart.
+    "triage_duplicate_of",
+    "triage_duplicate_of_label",
     # ---- BASE: the rules, written only by a run's publish ----
     "triage_math_score",      # the rules-only score
     "triage_base_factors",    # JSON: C, L, I, R with the evidence for each
@@ -302,13 +309,21 @@ TRIAGE_PROPS = (
 #: rather than removing.
 _DECISION_REMOVE = ("n.triage_source, n.triage_verdict_channel, n.triage_verdict_by, "
                     "n.triage_verdict_token, n.triage_verdict_at, n.triage_reason, "
-                    "n.triage_confidence")
+                    "n.triage_confidence, n.triage_duplicate_of, n.triage_duplicate_of_label")
 
 #: A person decided this finding. `unreviewed` is the absence of a decision,
 #: whatever source a pre-v3.2 Reset left behind it; a legacy `ai` source is
 #: never one.
 _PERSON_DECIDED = ("(coalesce(n.triage_source, '') = 'human' "
-                   "AND coalesce(n.triage_status, '') IN ['confirmed', 'likely_noise'])")
+                   "AND coalesce(n.triage_status, '') IN ['confirmed', 'likely_noise', 'duplicate'])")
+
+#: score_model.DECISION_STATUSES: what a person's decision may be.
+_DECISIONS = ("confirmed", "likely_noise", "duplicate")
+
+#: A person's "Same as" stands: the board row names the finding it duplicates
+#: only then, so a Reset or another verdict never leaves a stale pointer shown.
+_PERSON_DUPLICATE = ("(coalesce(n.triage_source, '') = 'human' "
+                     "AND coalesce(n.triage_status, '') = 'duplicate')")
 
 #: Proof read LIVE, so a finding proven after the last run cannot be talked
 #: down by a review. Mirrors `score_model.is_proven` and the chain-finding
@@ -439,12 +454,12 @@ def _legacy_cleanup(condition: str = "true") -> str:
 #: everything, because it was the safe-looking answer and nothing punished it,
 #: so it stopped meaning anything. The review's equivalent is `unclear`, which
 #: is recorded as an AI verdict and deliberately changes NOTHING about the rank.
-VALID_TRIAGE_STATUS = ("confirmed", "likely_noise", "unreviewed")
+VALID_TRIAGE_STATUS = ("confirmed", "likely_noise", "duplicate", "unreviewed")
 
 #: What `triage_state` may hold. Anything else is refused rather than stored,
 #: because the board's sections are driven by this and an unknown value would
 #: silently drop a finding out of every section.
-VALID_TRIAGE_STATE = ("open", "fixed", "gone", "inactive", "false_positive")
+VALID_TRIAGE_STATE = ("open", "fixed", "gone", "inactive", "false_positive", "duplicate")
 
 #: What the AI review may conclude.
 VALID_AI_VERDICT = ("real", "doubtful", "false_positive", "unclear", "not_reviewed")
@@ -1094,7 +1109,8 @@ class TriageMixin:
           0 Ranked            open, carries a triage_run_id, sorted by score
           1 Not triaged yet   open, never scored, sorted by severity
           2 Likely false pos  a person or a valid review called it noise
-          3 Resolved          fixed, gone or inactive
+          3 Resolved          fixed, gone or inactive, or a person marked it
+                              the same as another finding ("Same as")
         """
         return f"""
         OPTIONAL MATCH (parent)-[:HAS_VULNERABILITY|FOUND_AT|HAS_SECRET|HAS_FINDING]-(n)
@@ -1104,7 +1120,8 @@ class TriageMixin:
              coalesce(n.triage_status, 'unreviewed') AS status
         WITH n, decided_by, reviewed_via, review_state, parent, state, status,
              CASE
-               WHEN state IN ['fixed', 'gone', 'inactive'] THEN {SECTION_RESOLVED}
+               WHEN state IN ['fixed', 'gone', 'inactive', 'duplicate'] OR status = 'duplicate'
+                 THEN {SECTION_RESOLVED}
                WHEN state = 'false_positive' OR status = 'likely_noise'
                  THEN {SECTION_FALSE_POSITIVE}
                WHEN coalesce(n.triage_run_id, '') = '' THEN {SECTION_NOT_TRIAGED}
@@ -1165,6 +1182,9 @@ class TriageMixin:
                     THEN coalesce(n.triage_verdict_channel, 'app') ELSE '' END AS decided_via,
                CASE WHEN {_PERSON_DECIDED}
                     THEN coalesce(n.triage_verdict_token, '') ELSE '' END AS triage_verdict_token,
+               CASE WHEN {_PERSON_DUPLICATE} THEN n.triage_duplicate_of END AS triage_duplicate_of,
+               CASE WHEN {_PERSON_DUPLICATE} THEN n.triage_duplicate_of_label END
+                                                   AS triage_duplicate_of_label,
                toString(n.triage_verdict_at)       AS triage_verdict_at,
                toString(n.triage_rescored_at)      AS triage_rescored_at,
                coalesce(n.triage_ai_verdict, '')   AS triage_ai_verdict,
@@ -1339,7 +1359,8 @@ class TriageMixin:
              {_AGENT_UNTRIAGED} AS agent_untriaged
         WITH decided_by, reviewed_via, review_state, decided_via, tier, found_by, agent_untriaged,
              CASE
-               WHEN state IN ['fixed', 'gone', 'inactive'] THEN {SECTION_RESOLVED}
+               WHEN state IN ['fixed', 'gone', 'inactive', 'duplicate'] OR status = 'duplicate'
+                 THEN {SECTION_RESOLVED}
                WHEN state = 'false_positive' OR status = 'likely_noise'
                  THEN {SECTION_FALSE_POSITIVE}
                WHEN run_id = '' THEN {SECTION_NOT_TRIAGED}
@@ -1406,7 +1427,33 @@ class TriageMixin:
                     AND {_PROOF_CONFIDENCE} | cf.finding_type]
                  + CASE WHEN {_AGENT_PROVEN}
                         THEN [coalesce(n.agent_proof_type, 'agent_proven')] ELSE [] END
-                                                   AS proof_types"""
+                                                   AS proof_types,
+               // The recon finding a standing "Same as" names; null once a
+               // prune removed it (the decision stands until a Reset).
+               CASE WHEN {_PERSON_DUPLICATE} THEN head(COLLECT {{
+                 MATCH (t:{_MUTEABLE})
+                 WHERE (t.id = n.triage_duplicate_of OR t.finding_id = n.triage_duplicate_of)
+                   AND t.user_id = $user_id AND t.project_id = $project_id
+                   AND coalesce(n.triage_duplicate_of_label, '') IN ['', {_FUNCTIONAL_LABEL_T}]
+                 RETURN {{id: coalesce(t.id, t.finding_id), label: {_FUNCTIONAL_LABEL_T},
+                          name: coalesce(t.name, t.title, t.detector_name, t.secret_type, t.type, ''),
+                          muted: t:Muted}}
+               }}) END                             AS duplicate_target,
+               // On a recon finding: the agent findings a person marked the
+               // same as it. A muted one is left out, as everywhere here.
+               CASE WHEN coalesce(n.source, '') = '{_AGENT_SOURCE}' THEN [] ELSE COLLECT {{
+                 MATCH (a:Vulnerability {{user_id: $user_id, project_id: $project_id,
+                                         source: '{_AGENT_SOURCE}'}})
+                 WHERE a.triage_status = 'duplicate' AND a.triage_source = 'human'
+                   AND a.triage_duplicate_of = coalesce(n.id, n.finding_id)
+                   AND coalesce(a.triage_duplicate_of_label, {_FUNCTIONAL_LABEL}) = {_FUNCTIONAL_LABEL}
+                   AND NOT a:Muted
+                 WITH a ORDER BY a.triage_verdict_at DESC, a.id LIMIT {AGENT_DUPLICATES_LISTED}
+                 RETURN {{id: a.id, name: coalesce(a.name, ''),
+                          proven: coalesce(a.agent_proven, false) = true,
+                          observations: coalesce(a.agent_observations, 0),
+                          marked_at: toString(a.triage_verdict_at)}}
+               }} END                              AS agent_duplicates"""
         query = f"""
         MATCH (n:{label_expr})
         WHERE {_BY_ID} AND n.user_id = $user_id AND n.project_id = $project_id
@@ -1461,9 +1508,21 @@ class TriageMixin:
                                      project_id=project_id, cap=AGENT_DETAIL_SESSIONS).single()
                 agent = dict(record) if record else None
 
+        target = row.pop("duplicate_target", None)
+        agent_duplicates = list(row.pop("agent_duplicates", None) or [])
+        duplicate_of = None
+        if row.get("triage_duplicate_of"):
+            duplicate_of = ({**dict(target), "gone": False} if target else
+                            {"id": row["triage_duplicate_of"], "label": row.get("triage_duplicate_of_label"),
+                             "name": "", "muted": False, "gone": True})
+
         detail = {"found": True, "row": row, "group": group, "detector": detector}
         if agent is not None:
             detail["agent"] = agent
+        if duplicate_of is not None:
+            detail["duplicate_of"] = duplicate_of
+        if agent_duplicates:
+            detail["agent_duplicates"] = agent_duplicates
         return detail
 
     #: An agent finding's own facts, and the live sessions that saw it, newest
@@ -1546,7 +1605,7 @@ class TriageMixin:
     def _section_of(props: dict) -> int:
         state = props.get("triage_state") or "open"
         status = props.get("triage_status") or "unreviewed"
-        if state in ("fixed", "gone", "inactive"):
+        if state in ("fixed", "gone", "inactive", "duplicate") or status == "duplicate":
             return SECTION_RESOLVED
         if state == "false_positive" or status == "likely_noise":
             return SECTION_FALSE_POSITIVE
@@ -1897,6 +1956,7 @@ class TriageMixin:
                           channel: str = "", verdict_by: str = "",
                           refuse_muted: bool = False, combine=None,
                           token: str = "", label: str | None = None,
+                          duplicate_of: str = "", duplicate_of_label: str | None = None,
                           timeout: float = 15.0) -> dict:
         """Record a person's decision and rescore the finding in the same transaction.
 
@@ -1919,11 +1979,22 @@ class TriageMixin:
           verdict is a Mute Rules guard, so on a rule-muted finding it would
           release the mute at the next apply: an unmute by another name.
 
+        `duplicate` ("Same as") says the RedAmon agent's finding is the same
+        as the recon finding `duplicate_of` (`duplicate_of_label` when the id
+        is shared by two labels), which keeps its own rank: the agent row leaves
+        the ranking and the counts without being called false. It is offered in
+        the app only, and refused unless the finding is the agent's and the
+        target is one unmuted finding of the same project that is neither the
+        agent's nor the finding itself. The target is read under the agent
+        finding's lock but not locked: a prune that removes it later leaves the
+        decision standing until a person resets it.
+
         Matches EXACTLY one finding. An id shared by two labels is `ambiguous`
         (pass `label`) and nothing is written. `combine(props, proven_now)` is
         `score_model.combine_layers` over the stored layers; without a base
         layer (never scored, or scored before v3.2) the result is not
-        recomputed, except that a False positive still leaves the ranking.
+        recomputed, except that a False positive or a duplicate still leaves
+        the ranking.
 
         Never touches `triaged_at`: that says when a RUN last published.
         """
@@ -1932,6 +2003,13 @@ class TriageMixin:
         channel = str(channel or "app")[:32]
         verdict_by = str(verdict_by or user_id)[:128]
         token = str(token or "")[:40] if channel == "mcp" else ""
+        duplicate_of = str(duplicate_of or "").strip()[:200] if status == "duplicate" else ""
+        if status == "duplicate":
+            if channel != "app":
+                return {"updated": False, "reason": "duplicate_in_app_only"}
+            if not duplicate_of:
+                return {"updated": False, "reason": "duplicate_of_required"}
+        target_expr = duplicate_of_label if duplicate_of_label in MUTEABLE_LABELS else _MUTEABLE
 
         def work(tx):
             found = self._lock_findings(tx, user_id, project_id, node_id, label)
@@ -1945,10 +2023,23 @@ class TriageMixin:
             if refuse_muted and rec.get("muted"):
                 return {"updated": False, "reason": "muted", "label": rec.get("label")}
             decided = (props.get("triage_source") == "human"
-                       and props.get("triage_status") in ("confirmed", "likely_noise"))
+                       and props.get("triage_status") in _DECISIONS)
             if channel == "mcp" and decided and \
                     (props.get("triage_verdict_channel") or "app") == "app":
                 return {"updated": False, "reason": "decided_in_app", "label": rec.get("label")}
+
+            target = {"id": None, "label": None}
+            if status == "duplicate":
+                check = tx.run(self._DUPLICATE_TARGET.format(target_expr=target_expr),
+                               eid=rec.get("eid"), target=duplicate_of,
+                               user_id=user_id, project_id=project_id).single()
+                refusal = self._duplicate_refusal(check)
+                if refusal:
+                    out = {"updated": False, "reason": refusal, "label": rec.get("label")}
+                    if refusal == "duplicate_target_ambiguous":
+                        out["labels"] = sorted(str(t.get("label")) for t in check["targets"])
+                    return out
+                target = check["targets"][0]
 
             before = self._summary(props)
             if status == "unreviewed":
@@ -1959,7 +2050,7 @@ class TriageMixin:
         """, eid=rec.get("eid"))
                 for key in ("triage_source", "triage_verdict_channel", "triage_verdict_by",
                             "triage_verdict_token", "triage_verdict_at", "triage_reason",
-                            "triage_confidence"):
+                            "triage_confidence", "triage_duplicate_of", "triage_duplicate_of_label"):
                     props.pop(key, None)
                 props["triage_status"] = "unreviewed"
             else:
@@ -1972,12 +2063,19 @@ class TriageMixin:
             n.triage_verdict_by = $verdict_by,
             n.triage_verdict_token = CASE WHEN $token = '' THEN NULL ELSE $token END,
             n.triage_verdict_at = datetime(),
-            n.triage_confidence = 1.0
+            n.triage_confidence = 1.0,
+            // Null, so removed, for any other decision: a Real or a False
+            // positive after a "Same as" points at nothing.
+            n.triage_duplicate_of = $duplicate_of,
+            n.triage_duplicate_of_label = $duplicate_of_label
         """, eid=rec.get("eid"), status=status, reason=str(reason or "")[:500],
-                       channel=channel, verdict_by=verdict_by, token=token)
+                       channel=channel, verdict_by=verdict_by, token=token,
+                       duplicate_of=target["id"], duplicate_of_label=target["label"])
                 props.update(triage_status=status, triage_source="human",
                              triage_verdict_channel=channel, triage_verdict_by=verdict_by,
-                             triage_reason=str(reason or "")[:500])
+                             triage_reason=str(reason or "")[:500],
+                             triage_duplicate_of=target["id"],
+                             triage_duplicate_of_label=target["label"])
 
             blocker = self._rescore_blocker(props)
             rescored = False
@@ -1994,14 +2092,16 @@ class TriageMixin:
         MATCH (n) WHERE elementId(n) = $eid
         WITH n, n.triage_state AS was_state, n.triage_priority_score AS was_score
         SET n.triage_state = CASE WHEN $status = 'likely_noise' THEN 'false_positive'
-                                  WHEN was_state = 'false_positive' THEN 'open'
+                                  WHEN $status = 'duplicate' THEN 'duplicate'
+                                  WHEN was_state IN ['false_positive', 'duplicate'] THEN 'open'
                                   ELSE was_state END,
             n.triage_priority_score = CASE
-                WHEN $status = 'likely_noise' THEN 0.0
-                WHEN was_state = 'false_positive' THEN coalesce(n.triage_math_score,
+                WHEN $status IN ['likely_noise', 'duplicate'] THEN 0.0
+                WHEN was_state IN ['false_positive', 'duplicate'] THEN coalesce(n.triage_math_score,
                      CASE WHEN n.triage_run_id IS NULL THEN NULL ELSE was_score END)
                 ELSE was_score END,
-            n.triage_decided_by = CASE WHEN $status IN ['confirmed', 'likely_noise'] THEN 'person'
+            n.triage_decided_by = CASE WHEN $status IN ['confirmed', 'likely_noise', 'duplicate']
+                                       THEN 'person'
                                        WHEN n.triage_run_id IS NULL THEN NULL ELSE 'rules' END,
             n.triage_rescored_at = datetime()
         """, eid=rec.get("eid"), status=status)
@@ -2018,6 +2118,44 @@ class TriageMixin:
             return out
 
         return self._write_tx(self.driver, work, timeout)
+
+    #: The finding a "Same as" names, and the agent finding's own source, read
+    #: under the agent finding's lock. Every finding the id matches comes back,
+    #: so two labels sharing it are `duplicate_target_ambiguous`, not a guess.
+    _DUPLICATE_TARGET = """
+        MATCH (n) WHERE elementId(n) = $eid
+        OPTIONAL MATCH (t:{target_expr})
+          WHERE (t.id = $target OR t.finding_id = $target)
+            AND t.user_id = $user_id AND t.project_id = $project_id
+        RETURN n.source AS source,
+               collect(CASE WHEN t IS NULL THEN null ELSE {{
+                   id: coalesce(t.id, t.finding_id),
+                   label: [l IN labels(t) WHERE l <> 'Muted'][0],
+                   agent: coalesce(t.source, '') = '""" + _AGENT_SOURCE + """',
+                   muted: t:Muted,
+                   self: elementId(t) = $eid}} END) AS targets
+        """
+
+    @staticmethod
+    def _duplicate_refusal(check) -> str | None:
+        """Why this "Same as" is refused, or None. Only the RedAmon agent's own
+        finding is marked, and only as the same as a recon finding: one agent
+        finding pointing at another could close a loop that hides both."""
+        if not check or check.get("source") != _AGENT_SOURCE:
+            return "not_agent"
+        targets = list(check.get("targets") or [])
+        if not targets:
+            return "duplicate_target_not_found"
+        if len(targets) > 1:
+            return "duplicate_target_ambiguous"
+        target = targets[0]
+        if target.get("self"):
+            return "duplicate_self"
+        if target.get("agent"):
+            return "duplicate_target_agent"
+        if target.get("muted"):
+            return "duplicate_target_muted"
+        return None
 
     def write_review(self, user_id: str, project_id: str, node_id: str,
                      decide, combine, label: str | None = None,

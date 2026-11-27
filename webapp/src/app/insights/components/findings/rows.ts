@@ -11,7 +11,9 @@
  * `tierOf`, the server's `section`): nothing here ranks anything.
  */
 import { readDisposition, BLOCKER_NOT_TRIAGED, type Disposition } from '@/lib/triage/disposition'
-import { personDecided, tierOf, type TriageFinding, type TriageTier } from '@/lib/triage/layers'
+import {
+  duplicateTargetText, personDecided, personDuplicate, tierOf, type TriageFinding, type TriageTier,
+} from '@/lib/triage/layers'
 import { AGENT_PROOF_KIND, foundByOf, type DecidedBy } from '@/lib/insights/vocab'
 import type { InsightsState } from '../../insightsUrl'
 
@@ -131,6 +133,8 @@ export function dispositionLine(r: WorkRow, proofKind?: string | null): string {
   }
   if (r.disposition === 'candidate') return r.blocker ?? BLOCKER_NOT_TRIAGED
   if (r.disposition === 'info') return f.public_client_key ? 'public by design' : 'no impact, even if real'
+  // Before the tier rule: a Same as on a finding no run scored has none.
+  if (personDuplicate(f)) return `Same as ${duplicateTargetText(f)}`
   if (f.triage_tier_rule) return f.triage_tier_rule
   return personDecided(f) ? 'marked a false positive by a person' : `resolved (${f.triage_state ?? 'closed'})`
 }

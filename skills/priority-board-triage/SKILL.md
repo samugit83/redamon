@@ -104,8 +104,10 @@ For the Cypher itself, also follow `graph-db-writes`; for a new MCP tool,
   `tooling/scripts/triage_eval.py`.
 - **An AI review never removes a finding from a deliverable.** The report,
   Insights and the MCP analytics count through `reportable.ts`: only a person's
-  `likely_noise` (with `triage_source = 'human'`) or a resolved state takes a
-  finding out of their numbers. A reviewer reads target-controlled text, so its
+  `likely_noise` (with `triage_source = 'human'`), a person's `duplicate` (the
+  board's "Same as" on an agent finding, whose recon finding is counted instead)
+  or a resolved state takes a finding out of their numbers. A reviewer reads
+  target-controlled text, so its
   `false_positive` stays counted and is labelled. The same holds for a finding's
   disposition (`disposition.ts`, built on `reportable.ts`): an AI false positive
   is a `candidate` with a blocker, never `excluded` and never `reportable`.

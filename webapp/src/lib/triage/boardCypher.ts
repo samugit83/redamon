@@ -23,11 +23,11 @@ export const SECTION_NOT_TRIAGED = 1
 export const SECTION_FALSE_POSITIVE = 2
 export const SECTION_RESOLVED = 3
 
-/** A person's Real / False positive stands; a Reset (`unreviewed`) is no decision. */
+/** A person's Real / False positive / Same as stands; a Reset (`unreviewed`) is no decision. */
 export function personDecidedCypher(v: string): string {
   checked(v)
   return `(coalesce(${v}.triage_source, '') = 'human' ` +
-    `AND coalesce(${v}.triage_status, '') IN ['confirmed', 'likely_noise'])`
+    `AND coalesce(${v}.triage_status, '') IN ['confirmed', 'likely_noise', 'duplicate'])`
 }
 
 /**
@@ -42,11 +42,16 @@ export function decidedByCypher(v: string): string {
     `WHEN coalesce(${v}.triage_source, '') = 'ai' THEN 'review' ELSE 'rules' END)`
 }
 
-/** The board section of the finding bound to `v` (0 ranked, 1 not triaged, 2 likely FP, 3 resolved). */
+/**
+ * The board section of the finding bound to `v` (0 ranked, 1 not triaged, 2
+ * likely FP, 3 resolved). A person's "Same as" is in Resolved: the finding it
+ * names keeps its own rank and is the one counted.
+ */
 export function sectionCypher(v: string): string {
   checked(v)
   return 'CASE ' +
-    `WHEN coalesce(${v}.triage_state, 'open') IN ['fixed', 'gone', 'inactive'] THEN ${SECTION_RESOLVED} ` +
+    `WHEN coalesce(${v}.triage_state, 'open') IN ['fixed', 'gone', 'inactive', 'duplicate'] ` +
+    `OR coalesce(${v}.triage_status, 'unreviewed') = 'duplicate' THEN ${SECTION_RESOLVED} ` +
     `WHEN coalesce(${v}.triage_state, 'open') = 'false_positive' ` +
     `OR coalesce(${v}.triage_status, 'unreviewed') = 'likely_noise' THEN ${SECTION_FALSE_POSITIVE} ` +
     `WHEN coalesce(${v}.triage_run_id, '') = '' THEN ${SECTION_NOT_TRIAGED} ` +

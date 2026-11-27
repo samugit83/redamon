@@ -187,8 +187,17 @@ def _round(value):
     return None if value is None else round(value, 4)
 
 
+def is_person_duplicate(finding: dict) -> bool:
+    """A finding a person marked the same as another ("Same as"). The other
+    one is the board's row for that flaw and carries its grade; grading the
+    duplicate too would count one flaw twice, at the bottom of the board."""
+    return (str(finding.get("triage_status") or "").lower() == "duplicate"
+            and str(finding.get("triage_source") or "").lower() == "human")
+
+
 def evaluate(findings: list[dict], truth_entries: list[dict]) -> dict[str, Any]:
     """The full report for one project's findings, already in board order."""
+    findings = [f for f in findings if not is_person_duplicate(f)]
     graded: list[int] = []
     known: list[tuple[int, dict, int]] = []   # (board rank, finding, grade)
     for rank, finding in enumerate(findings, start=1):

@@ -257,6 +257,16 @@ describe('get_finding_triage', () => {
                                    at: null, reason: 'checked' })
   })
 
+  test("the app's Same as reads as a decision that names its target", async () => {
+    h.readFinding.mockResolvedValue({ found: true, row: { ...ROW, source: 'agent', triage_status: 'duplicate',
+      triage_source: 'human', decided_via: 'app', triage_reason: 'the scanner found it first',
+      triage_duplicate_of: 'nuclei-sqli-1', triage_duplicate_of_label: 'Vulnerability' }, group: [], detector: {} })
+    const out = await read()
+    expect(out.decision).toEqual({ status: 'duplicate', channel: 'app', token: null, at: null,
+                                   reason: 'the scanner found it first',
+                                   duplicateOf: { id: 'nuclei-sqli-1', label: 'Vulnerability' } })
+  })
+
   test('a refusal carries a stable prefix and its details go to the audit', async () => {
     h.readFinding.mockRejectedValue(new TriageActionError('two kinds', 'ambiguous', 409,
                                                           { labels: ['Secret', 'Vulnerability'] }))

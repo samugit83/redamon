@@ -62,7 +62,7 @@ export interface InsightsSummary {
   total: number | null
   disposition: DispositionCounts | null
   blockers: { blocker: string; count: number }[] | null
-  judged: { personFalsePositive: number; resolved: number; aiFlagged: number } | null
+  judged: { personFalsePositive: number; personDuplicate?: number; resolved: number; aiFlagged: number } | null
   infoSplit: { publicKeys: number } | null
   /** Ranked, not triaged yet, likely false positive, resolved; Priority Board data (triage:read). */
   sections: [number, number, number, number] | null

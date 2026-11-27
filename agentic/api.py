@@ -4632,6 +4632,13 @@ def _triage_request_error(body) -> Optional[str]:
     if body.op == "human_verdict" and body.source == "mcp" and body.token_prefix \
             and not _MCP_TOKEN_PREFIX_RE.fullmatch(body.token_prefix):
         return "token_prefix must be an MCP token prefix"
+    if body.duplicate_of is not None or body.duplicate_of_label is not None:
+        if body.op != "human_verdict" or body.status != "duplicate":
+            return "duplicate_of belongs to a human_verdict with status duplicate"
+        if not _FINDING_ID_RE.fullmatch(body.duplicate_of or ""):
+            return "duplicate_of must be a finding id"
+        if body.duplicate_of_label is not None and body.duplicate_of_label not in _FINDING_LABELS:
+            return "duplicate_of_label must be a finding label"
     if body.op == "submit_review":
         # An external agent's review, and nothing else: the built-in AI writes
         # its reviews through a run's publish, never through here.
@@ -4726,6 +4733,10 @@ class GraphTriageRequest(BaseModel):
     reviewed_via: Optional[str] = None    # builtin | mcp | none
     review_current: Optional[str] = None  # current | stale | none
     found_by: Optional[str] = None        # agent | scanners
+    #: `human_verdict` with status `duplicate` ("Same as"): the recon finding
+    #: the agent's finding is the same as, and its label when the id is shared.
+    duplicate_of: Optional[str] = None
+    duplicate_of_label: Optional[str] = None
 
 
 def _multi_mute_batch_write(body):
@@ -4903,7 +4914,9 @@ async def graph_triage(body: GraphTriageRequest):
                 refuse_muted=body.source == "mcp",
                 combine=combine_props,
                 token=(body.token_prefix or "") if body.source == "mcp" else "",
-                label=body.label)
+                label=body.label,
+                duplicate_of=body.duplicate_of or "",
+                duplicate_of_label=body.duplicate_of_label)
         if body.op == "finding_detail":
             from cypherfix_triage.evidence import review_survives_rescan
             detail = client.get_triage_detail(

@@ -377,6 +377,7 @@ describe('the counts honour the Priority Board', () => {
     const q = attackSurfaceCypher()
     for (const [key, bucket] of [
       ['judgedFalsePositiveVulnerabilities', 'person_false_positive'],
+      ['judgedDuplicateVulnerabilities', 'person_duplicate'],
       ['resolvedVulnerabilities', 'resolved'],
       ['aiFlaggedVulnerabilities', 'ai_flagged'],
     ]) {
@@ -423,6 +424,8 @@ describe('the counts honour the Priority Board', () => {
     const notes = r.notes.join(' ')
     expect(notes).toMatch(/a person judged a false positive/)
     expect(notes).toMatch(/judgedFalsePositiveVulnerabilities/)
+    expect(notes).toMatch(/"Same as": the scanner finding is the one counted/)
+    expect(notes).toMatch(/judgedDuplicateVulnerabilities/)
     expect(notes).toMatch(/AI review .* still counted/)
   })
 })

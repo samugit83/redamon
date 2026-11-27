@@ -30,7 +30,8 @@ export function DispositionCards({ s, onOpen }: { s: InsightsSummary; onOpen: (d
       return <span>{n == null ? 'public keys unknown' : `${fmt(n)} ${n === 1 ? 'key' : 'keys'} public by design`}</span>
     }
     const j = s.judged
-    return <span>{j ? `${fmt(j.personFalsePositive)} false positive (a person) · ${fmt(j.resolved)} resolved` : 'breakdown unknown'}</span>
+    return <span>{j ? `${fmt(j.personFalsePositive)} false positive (a person) · ${
+      j.personDuplicate ? `${fmt(j.personDuplicate)} same as another · ` : ''}${fmt(j.resolved)} resolved` : 'breakdown unknown'}</span>
   }
   return (
     <div className={cx('dcards')}>
