@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { ArrowLeft, Loader2 } from 'lucide-react'
 import { ActivityLog } from './ActivityLog'
 import { useCypherFixCodeFixWS } from '@/hooks/useCypherFixCodeFixWS'
@@ -33,6 +33,16 @@ export function DiffViewer({
   })
 
   const { ensureFeatureModel } = useFeatureModelGate()
+
+  // A run outlives the tab that started it: opening an item whose fix is in progress
+  // follows that run (its blocks, its pending review) instead of offering a new start.
+  const attachedRef = useRef(false)
+  const { attachFix } = codefix
+  useEffect(() => {
+    if (attachedRef.current || remediation.status !== 'in_progress') return
+    attachedRef.current = true
+    attachFix(remediation.id)
+  }, [attachFix, remediation.id, remediation.status])
 
   // CodeFix runs on the user's own CodeFix model; without one the agent
   // refuses the run, so it is asked for before the socket is opened.

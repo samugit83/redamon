@@ -116,3 +116,58 @@ describe('useCypherFixCodeFixWS failures', () => {
     unmount()
   })
 })
+
+/**
+ * A run outlives the tab that started it (CypherFix bug 7): a tab opened over it
+ * attaches and is replayed what the run sent, the review that waits included.
+ */
+describe('useCypherFixCodeFixWS attaching to a run already going', () => {
+  async function attached() {
+    const hook = renderHook(() => useCypherFixCodeFixWS({ userId: 'u1', projectId: 'p1' }))
+    act(() => { hook.result.current.attachFix('rem-1') })
+    await waitFor(() => expect(FakeSocket.instances).toHaveLength(1))
+    const sock = FakeSocket.instances[0]
+    act(() => { sock.onopen?.() })
+    act(() => { sock.receive({ type: 'connected', session_id: 's2' }) })
+    return { ...hook, sock }
+  }
+
+  test('it asks to attach, never to start a second run', async () => {
+    const { sock, unmount } = await attached()
+    expect(sock.sent.map(m => m.type)).toEqual(['init', 'attach'])
+    expect(sock.sent[1]).toEqual({ type: 'attach', payload: { remediation_id: 'rem-1' } })
+    unmount()
+  })
+
+  test('the replay brings back the blocks and the review waiting for this person', async () => {
+    const { result, sock, unmount } = await attached()
+    const block = {
+      block_id: 'b1', file_path: 'app.py', language: 'python', old_code: 'a', new_code: 'b',
+      context_before: '', context_after: '', start_line: 1, end_line: 1, description: 'd', status: 'pending',
+    }
+    act(() => {
+      sock.receive({ type: 'attached', payload: { remediation_id: 'rem-1', running: true, trimmed: 0 } })
+    })
+    expect(result.current.status).toBe('running')
+    act(() => {
+      sock.receive({ type: 'codefix_phase', payload: { phase: 'implementing_fix', description: '' } })
+      sock.receive({ type: 'diff_block', payload: block })
+      sock.receive({ type: 'codefix_phase', payload: { phase: 'awaiting_approval', description: '' } })
+    })
+    expect(result.current.status).toBe('awaiting_approval')
+    expect(result.current.diffBlocks).toEqual([block])
+    expect(result.current.activityLog.map(e => e.type)).toEqual(['phase', 'diff_block', 'phase'])
+    act(() => { result.current.sendBlockDecision('b1', 'accept') })
+    expect(sock.sent.at(-1)).toEqual({ type: 'block_decision', payload: { block_id: 'b1', decision: 'accept' } })
+    unmount()
+  })
+
+  test('no run to follow leaves the tab ready to start one, with no error', async () => {
+    const { result, sock, unmount } = await attached()
+    act(() => { sock.receive({ type: 'not_running', payload: { remediation_id: 'rem-1' } }) })
+    expect(result.current.status).toBe('connected')
+    expect(result.current.error).toBeNull()
+    expect(result.current.activityLog).toEqual([])
+    unmount()
+  })
+})

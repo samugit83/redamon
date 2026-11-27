@@ -113,6 +113,11 @@ CODEFIX_ERROR_MESSAGES = {
         "A fix is already running in this tab. Stop it, or wait for it to finish, "
         "before starting another."
     ),
+    "idle_timeout": (
+        "A proposed change waited 30 minutes for a review with nobody connected, so "
+        "the fix stopped. Nothing was pushed; the proposed changes are saved on the "
+        "remediation. Start the fix again."
+    ),
 }
 
 _GENERIC = "Something went wrong. The details are in the agent log."

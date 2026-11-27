@@ -8,7 +8,7 @@
  * Run: npx vitest run src/app/graph/components/CypherFixTab/RemediationDetail/CodeFixButton.test.tsx
  */
 import { describe, test, expect, vi, afterEach } from 'vitest'
-import { render, screen, cleanup } from '@testing-library/react'
+import { render, screen, cleanup, fireEvent } from '@testing-library/react'
 import type { Remediation } from '@/lib/cypherfix-types'
 import { CodeFixButton } from './CodeFixButton'
 import { RemediationTypeIcon } from '../RemediationDashboard/RemediationTypeIcon'
@@ -48,6 +48,18 @@ describe('Start CodeFix', () => {
     render(<CodeFixButton remediation={remediation({ remediationType: type })} onStartCodeFix={vi.fn()} />)
     expect(screen.queryByRole('button', { name: /Start CodeFix Agent/ })).toBeNull()
     expect(screen.getByText(`This remediation type (${label}) requires manual intervention.`)).toBeInTheDocument()
+  })
+})
+
+describe('a fix in progress (CypherFix bug 7)', () => {
+  test('it can be opened again, since the run goes on with no tab open', () => {
+    const onStartCodeFix = vi.fn()
+    render(<CodeFixButton remediation={remediation({ status: 'in_progress' })} onStartCodeFix={onStartCodeFix} />)
+    const open = screen.getByRole('button', { name: /Open the running CodeFix/ })
+    expect(open).toBeEnabled()
+    fireEvent.click(open)
+    expect(onStartCodeFix).toHaveBeenCalledWith('r1')
+    expect(screen.queryByRole('button', { name: /Start CodeFix Agent/ })).toBeNull()
   })
 })
 

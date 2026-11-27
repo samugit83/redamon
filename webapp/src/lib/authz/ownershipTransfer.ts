@@ -589,7 +589,8 @@ function busyResponse(busy: string): NextResponse {
  * What runs on the project now, or null. Fail closed: what cannot be verified is reported as running.
  * The graph writers (scans, partial recon, GVM, GitHub hunt, TruffleHog, supply chain, AI attack
  * surface, a triage run, a flagged agent session, a node-filter apply), the agent's own view (any run
- * it holds, flagged or not, and the CodeFix runs, which exist only as their socket), and the queue.
+ * it holds, flagged or not, and the CodeFix runs, open sockets and runs whose tab is closed alike, both
+ * counted in `codefix_sockets`), and the queue.
  */
 export async function transferBusy(projectId: string): Promise<string | null> {
   const writer = await describeLiveGraphWriters(projectId)

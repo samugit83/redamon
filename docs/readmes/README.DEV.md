@@ -328,7 +328,8 @@ redamon/
 │   └── cypherfix_codefix/          #   Automated code fix agent
 │       ├── orchestrator.py         #     Pure ReAct while-loop (Claude Code pattern)
 │       ├── state.py                #     DiffBlock, CodeFixSettings, CodeFixState
-│       ├── websocket_handler.py    #     WebSocket endpoint + streaming callback
+│       ├── runs.py                 #     Run registry: a run outlives its tab, sockets follow it
+│       ├── websocket_handler.py    #     WebSocket endpoint: start, attach, decide, stop
 │       ├── project_settings.py     #     CodeFix settings loader
 │       ├── prompts/                #     Dynamic system prompt + diff format instructions
 │       └── tools/                  #     11 code-aware tools (read, edit, grep, glob, bash, symbols, etc.)
@@ -587,6 +588,8 @@ Replicates **Claude Code's agentic design** — a pure ReAct while-loop where th
 4. Commits, pushes (force, to allow reruns), and opens a GitHub pull request (or updates an existing one).
 
 Builds and tests run in the isolated CodeFix build sandbox, never in the agent container. The sandbox image lists the tools it has in `/etc/codefix/runtimes` at build, and the agent's prompt names those and no others; a repository needing a toolchain the image lacks is fixed without being built.
+
+The agent process owns a run, not the tab: closing the tab leaves it going, and the same person re-attaches from another tab and is replayed its blocks and the review that waits. A review left with no tab open pauses the run for up to 30 minutes, then ends it with nothing pushed.
 
 > For the full architecture, tool specs, diff approval flow, and WebSocket protocols, see [README.CYPHERFIX_AGENTS.md](README.CYPHERFIX_AGENTS.md).
 

@@ -60,6 +60,16 @@ SEQUENTIAL_TOOLS = {"github_edit", "github_write", "github_bash"}
 # (CLAIM_STALE_MS in the codefix-claim route), so four beats can be missed.
 CLAIM_HEARTBEAT_SECONDS = 30
 
+# A tab that is open but never answers a block gets it rejected, never accepted:
+# an unattended tab must not land a change nobody looked at.
+APPROVAL_TIMEOUT_SECONDS = 300
+# With no tab open the block waits instead (the person may come back to it), up to
+# this long; then the run ends unfinished, pushing nothing.
+IDLE_DEADLINE_SECONDS = 30 * 60
+# Pauses before each resend of an ending that got no answer. All within the claim's
+# two minutes, after which the item is free and a late resend would change nothing.
+ENDING_RETRY_DELAYS = (2, 5, 10)
+
 #: Why a run that did not finish pushed nothing, written to the item's notes.
 UNFINISHED_NOTES = {
     "llm_error": "Nothing was pushed: the CodeFix model kept failing, so the run ended before it finished.",
@@ -67,6 +77,8 @@ UNFINISHED_NOTES = {
     "claim_lost": "Nothing was pushed: this session no longer held the item (another session took it over "
                   "after this one stopped checking in, or the item was deleted).",
     "stopped": "Nothing was pushed: the run was stopped before it finished.",
+    "idle": "Nothing was pushed: a proposed change waited {idle_minutes} minutes for a review with nobody "
+            "connected, so the run stopped before it finished.",
     "internal_error": "Nothing was pushed: the run ended on an internal error before it finished. "
                       "The details are in the agent log.",
 }
@@ -97,6 +109,22 @@ class RemediationLoadFailed(Exception):
         self.details = details
 
 
+class RunIdle(Exception):
+    """A block waited past IDLE_DEADLINE_SECONDS with no tab open to review it."""
+
+
+class _AlwaysAttended:
+    """The presence of a run nothing tracks (a test, a direct call): a tab is open,
+    so an unanswered block is rejected after APPROVAL_TIMEOUT_SECONDS, as always."""
+
+    def attended(self) -> bool:
+        return True
+
+    def next_change(self) -> asyncio.Event:
+        # Never set. A new one each time: an Event binds to the loop that first waits on it.
+        return asyncio.Event()
+
+
 #: GitHub's own short error titles ("Validation Failed", "Bad credentials").
 _GITHUB_MESSAGE = re.compile(r"^[A-Za-z][A-Za-z ,.'-]{0,79}$")
 
@@ -123,6 +151,10 @@ def _git_details(exc: BaseException) -> dict:
 class CodeFixOrchestrator:
     """Pure ReAct loop — the LLM is the sole controller."""
 
+    #: Whether a tab follows the run (runs.CodeFixRun sets its own), which decides
+    #: what an unanswered block does. A class default: some callers skip __init__.
+    presence = _AlwaysAttended()
+
     def __init__(self, state: CodeFixState, callback):
         self.state = state
         self.callback = callback
@@ -134,6 +166,12 @@ class CodeFixOrchestrator:
         # ending, and only once (the run's own ending, or cleanup's for a stop).
         self._claimed = False
         self._ended = False
+        # The ending decided (remediation id, body) and its write in flight, which
+        # cleanup() sees through.
+        self._ending: Optional[tuple[str, dict]] = None
+        self._ending_task: Optional[asyncio.Task] = None
+        # The clone's thread outlives a stop; cleanup() waits for it before removing the worktree.
+        self._clone_task: Optional[asyncio.Task] = None
         self._heartbeat_task: Optional[asyncio.Task] = None
         self._heartbeat_stop: Optional[asyncio.Event] = None
         #: The webapp answered a heartbeat with "another session holds this item".
@@ -285,9 +323,13 @@ class CodeFixOrchestrator:
                 branch_prefix=self.state.settings.branch_prefix,
             )
             logger.info(f"Cloning {self.repo_manager.repo} (branch: {self.state.settings.default_branch})...")
-            # Off the event loop: a clone may take its whole 120 s timeout, and the
-            # claim's heartbeat must keep beating meanwhile or the claim goes stale.
-            repo_path = await asyncio.to_thread(self.repo_manager.clone)
+            # Off the event loop: a clone may take three minutes (git's 120 s timeout,
+            # then the permission fix's 60 s), and the claim's heartbeat must keep
+            # beating meanwhile or the claim goes stale.
+            # Shielded and kept: a stop cannot end git's thread, so cleanup() waits
+            # for it rather than delete the worktree under a clone still writing it.
+            self._clone_task = asyncio.ensure_future(asyncio.to_thread(self.repo_manager.clone))
+            repo_path = await asyncio.shield(self._clone_task)
             self.state.repo_path = repo_path
             self.state.base_branch = self.state.settings.default_branch
             logger.info(f"Clone successful — path: {repo_path}")
@@ -475,7 +517,13 @@ class CodeFixOrchestrator:
                 if self.state.pending_approval and self.state.settings.require_approval:
                     await self.callback.on_phase("awaiting_approval", "Waiting for review...")
                     logger.info(f"[APPROVAL] Waiting for user decision on block {self.state.pending_block_id}...")
-                    decision = await self._await_block_approval()
+                    try:
+                        decision = await self._await_block_approval()
+                    except RunIdle:
+                        logger.warning(f"[APPROVAL] Block {self.state.pending_block_id} waited "
+                                       f"{IDLE_DEADLINE_SECONDS}s with nobody connected - ending the run")
+                        end_reason = "idle"
+                        break
 
                     block_id = self.state.pending_block_id
                     if decision and decision.get("decision") == "reject":
@@ -502,6 +550,8 @@ class CodeFixOrchestrator:
                     self.state.pending_block_id = None
                     await self.callback.on_phase("implementing_fix", "Continuing...")
 
+            if end_reason:
+                break
             messages.append({"role": "user", "content": tool_results})
 
         if not end_reason:
@@ -571,19 +621,37 @@ class CodeFixOrchestrator:
         """Undo a rejected change on disk; it never becomes committable."""
         reject_change(self.state, block_id)
 
-    async def _await_block_approval(self, timeout: float = 300) -> Optional[dict]:
-        """Wait for user to accept/reject a diff block."""
-        loop = asyncio.get_event_loop()
-        self.approval_future = loop.create_future()
+    async def _await_block_approval(self, timeout: Optional[float] = None) -> Optional[dict]:
+        """Wait for a person to accept or reject the block awaiting review.
+
+        While a tab follows the run, an unanswered block is rejected after
+        `timeout` (APPROVAL_TIMEOUT_SECONDS). With none, the run pauses instead,
+        and raises RunIdle once nobody has come back for IDLE_DEADLINE_SECONDS.
+        Each tab that comes or goes restarts the clock that applies, so a person
+        who comes back gets the whole review time.
+        """
+        if timeout is None:
+            timeout = APPROVAL_TIMEOUT_SECONDS
+        self.approval_future = asyncio.get_running_loop().create_future()
         try:
-            return await asyncio.wait_for(self.approval_future, timeout=timeout)
-        except asyncio.TimeoutError:
-            # Reject, never accept. An unattended tab must not be a way to land
-            # a change nobody looked at; the operator can rerun the fix.
-            logger.warning(
-                f"Diff block approval timed out after {timeout}s - rejecting"
-            )
-            return {"decision": "reject", "reason": "approval timed out"}
+            while True:
+                attended = self.presence.attended()
+                change = asyncio.ensure_future(self.presence.next_change().wait())
+                try:
+                    await asyncio.wait({self.approval_future, change},
+                                       timeout=timeout if attended else IDLE_DEADLINE_SECONDS,
+                                       return_when=asyncio.FIRST_COMPLETED)
+                finally:
+                    change.cancel()
+                if self.approval_future.done():
+                    return self.approval_future.result()
+                if change.done() and not change.cancelled():
+                    continue
+                if not attended:
+                    raise RunIdle()
+                # Reject, never accept; the operator can rerun the fix.
+                logger.warning(f"Diff block approval timed out after {timeout}s - rejecting")
+                return {"decision": "reject", "reason": "approval timed out"}
         finally:
             self.approval_future = None
 
@@ -740,9 +808,9 @@ class CodeFixOrchestrator:
     async def _end_unfinished(self, remediation_id: str, reason: str):
         """The ending of a run that did not finish: nothing pushed, the item back to pending."""
         await self._release_unfinished(remediation_id, reason)
-        if reason in ("max_iterations", "claim_lost"):
-            # An llm_error was told to the tab when the loop gave up.
-            code = "iteration_limit" if reason == "max_iterations" else "claim_lost"
+        # An llm_error was told to the tab when the loop gave up.
+        code = {"max_iterations": "iteration_limit", "claim_lost": "claim_lost", "idle": "idle_timeout"}.get(reason)
+        if code:
             await self.callback.on_error(safe_error(code, codefix=True), recoverable=False, code=code)
         await self.callback.on_complete(remediation_id, "incomplete")
 
@@ -772,7 +840,7 @@ class CodeFixOrchestrator:
             })
             return
         note = UNFINISHED_NOTES.get(reason, UNFINISHED_NOTES["stopped"]).format(
-            limit=self.state.settings.max_iterations)
+            limit=self.state.settings.max_iterations, idle_minutes=IDLE_DEADLINE_SECONDS // 60)
         if self.state.committable:
             note += (f" Changes to {len(self.state.committable)} file(s) were left out of any pull "
                      "request; every proposed block is kept on this item.")
@@ -859,8 +927,12 @@ class CodeFixOrchestrator:
         if task and not task.done():
             task.cancel()
 
-    async def _write_ending(self, remediation_id: str, ending: dict) -> bool:
-        """The run's one ending: marked written first, so cleanup never sends a second.
+    async def _write_ending(self, remediation_id: str, ending: dict) -> Optional[bool]:
+        """The run's one ending, decided once and written even when a stop lands meanwhile.
+
+        Marked decided first, so a later stop or cleanup never replaces it with a
+        second one. The write is shielded from a stop and kept, so cleanup()
+        finishes it, and resends it when it got no answer (_finish_ending).
 
         Every ending of a run that reached the review loop carries its review
         history, so after a reload a person still sees what was proposed,
@@ -871,14 +943,44 @@ class CodeFixOrchestrator:
         self._ended = True
         if self._reached_loop or self.state.diff_blocks:
             ending = {**ending, "fileChanges": serialize_file_changes(self.state.diff_blocks)}
-        return await self._release(remediation_id, ending)
+        self._ending = (remediation_id, ending)
+        self._ending_task = asyncio.ensure_future(self._release(remediation_id, ending))
+        return await asyncio.shield(self._ending_task)
 
-    async def _release(self, remediation_id: str, ending: dict) -> bool:
+    async def _finish_ending(self) -> None:
+        """See the decided ending through to the webapp before the run goes away.
+
+        Waits for a write still in flight (a stop cancelled the run during it),
+        then resends one that got no answer. A resend is safe: the webapp applies
+        an ending only to a row this session still holds, so one that already
+        landed answers 409 and changes nothing. Without it the item would stay
+        `in_progress` until its claim went stale, and its notes and review
+        history would be lost.
+        """
+        if self._ending is None:
+            return
+        task = self._ending_task
+        if task is not None and not task.done():
+            await asyncio.wait({task})
+        landed = None if task is None or task.cancelled() or task.exception() else task.result()
+        remediation_id, ending = self._ending
+        for delay in ENDING_RETRY_DELAYS:
+            if landed is not None:
+                return
+            await asyncio.sleep(delay)
+            landed = await self._release(remediation_id, ending)
+        if landed is None:
+            logger.error(f"CodeFix ending for remediation {remediation_id} got no answer after "
+                         f"{len(ENDING_RETRY_DELAYS) + 1} tries; the item stays in progress until its claim goes stale")
+
+    async def _release(self, remediation_id: str, ending: dict) -> Optional[bool]:
         """Write the ending and give the item back, only while this session holds it.
 
         The webapp applies it only to a row still `in_progress` under this
         session id, so a session whose claim went stale and was taken changes
-        nothing on the new holder's row. False when nothing was written.
+        nothing on the new holder's row. True: written. False: refused (another
+        session holds the item, or the body was refused), which a resend cannot
+        change. None: no answer (unreachable, a timeout, a 5xx).
         """
         try:
             async with httpx.AsyncClient(timeout=10.0) as client:
@@ -887,13 +989,13 @@ class CodeFixOrchestrator:
                     json={**ending, **self._claim_body()})
         except Exception as e:
             logger.error(f"Failed to write the CodeFix ending: {type(e).__name__}: {e}")
-            return False
+            return None
         if resp.status_code == 409:
             logger.warning(f"CodeFix ending not written: this session no longer holds remediation {remediation_id}")
             return False
         if not resp.is_success:
             logger.error(f"Failed to write the CodeFix ending: HTTP {resp.status_code}")
-            return False
+            return None if resp.status_code >= 500 else False
         return True
 
     async def _init_llm(self):
@@ -1052,6 +1154,16 @@ class CodeFixOrchestrator:
                 logger.info(f"Released remediation {self.state.remediation_id} (session interrupted)")
             except Exception as e:
                 logger.error(f"Failed to release remediation: {e}")
+        try:
+            await self._finish_ending()
+        except Exception as e:
+            logger.error(f"Failed to finish the CodeFix ending: {type(e).__name__}: {e}")
+
+        # Both teardowns below remove the worktree, which git may still be writing.
+        clone = self._clone_task
+        if clone is not None and not clone.done():
+            logger.info("Waiting for the stopped clone to end before removing its worktree")
+            await asyncio.wait({clone})
 
         # Tear down the build sandbox (and its worktree on the orchestrator side).
         if self.state.job_id:

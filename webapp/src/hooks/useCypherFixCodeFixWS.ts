@@ -3,6 +3,10 @@
  *
  * WebSocket hook for the CypherFix CodeFix agent.
  * Handles diff block streaming, block decisions, and PR creation.
+ *
+ * A run outlives the tab that started it: closing the socket leaves it going on
+ * the agent. `attachFix` follows a run already going and is replayed everything
+ * it sent; a `startFix` on an item whose run is yours attaches the same way.
  */
 
 import { useEffect, useRef, useCallback, useState } from 'react'
@@ -52,6 +56,8 @@ interface UseCypherFixCodeFixWSReturn {
   currentTool: { name: string; args: Record<string, unknown> } | null
   activityLog: ActivityEntry[]
   startFix: (remediationId: string) => void
+  /** Follow the run already going on an item and catch up on what it sent; idle when there is none. */
+  attachFix: (remediationId: string) => void
   sendBlockDecision: (blockId: string, decision: 'accept' | 'reject', reason?: string) => void
   sendGuidance: (message: string) => void
   stopFix: () => void
@@ -86,6 +92,7 @@ export function useCypherFixCodeFixWS({
   const isAuthenticatedRef = useRef(false)
   const pingIntervalRef = useRef<NodeJS.Timeout | null>(null)
   const pendingRemediationRef = useRef<string | null>(null)
+  const pendingAttachRef = useRef<string | null>(null)
   const logIdRef = useRef(0)
   // S4: guard the async connect() double-fire window (see triage hook).
   const connectingRef = useRef(false)
@@ -168,7 +175,21 @@ export function useCypherFixCodeFixWS({
               remediation_id: pendingRemediationRef.current,
             })
             pendingRemediationRef.current = null
+          } else if (pendingAttachRef.current) {
+            sendMessage(CypherFixCodeFixMessageType.ATTACH, {
+              remediation_id: pendingAttachRef.current,
+            })
           }
+          pendingAttachRef.current = null
+          break
+
+        case CypherFixCodeFixMessageType.ATTACHED:
+          // The replay that follows sets the phase; until it does, a live run is not idle.
+          if ((payload as { running?: boolean }).running) setStatus('running')
+          break
+
+        case CypherFixCodeFixMessageType.NOT_RUNNING:
+          setStatus('connected')
           break
 
         case CypherFixCodeFixMessageType.CODEFIX_PHASE: {
@@ -332,8 +353,8 @@ export function useCypherFixCodeFixWS({
     }
   }, [enabled, userId, projectId, getWebSocketUrl, sendMessage, pushLog, onDiffBlock, onPRCreated, onComplete, onError, status])
 
-  const startFix = useCallback((remediationId: string) => {
-    // Reset state
+  // A start or an attach shows one run from its beginning: an attach is replayed it whole.
+  const resetRun = useCallback(() => {
     setDiffBlocks([])
     setFixPlan(null)
     setPrData(null)
@@ -344,7 +365,10 @@ export function useCypherFixCodeFixWS({
     setErrorCode(null)
     setActivityLog([])
     logIdRef.current = 0
+  }, [])
 
+  const startFix = useCallback((remediationId: string) => {
+    resetRun()
     if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
       pendingRemediationRef.current = remediationId
       connect()
@@ -353,7 +377,19 @@ export function useCypherFixCodeFixWS({
         remediation_id: remediationId,
       })
     }
-  }, [connect, sendMessage])
+  }, [connect, sendMessage, resetRun])
+
+  const attachFix = useCallback((remediationId: string) => {
+    resetRun()
+    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
+      pendingAttachRef.current = remediationId
+      connect()
+    } else {
+      sendMessage(CypherFixCodeFixMessageType.ATTACH, {
+        remediation_id: remediationId,
+      })
+    }
+  }, [connect, sendMessage, resetRun])
 
   const sendBlockDecision = useCallback((blockId: string, decision: 'accept' | 'reject', reason?: string) => {
     sendMessage(CypherFixCodeFixMessageType.BLOCK_DECISION, {
@@ -399,6 +435,7 @@ export function useCypherFixCodeFixWS({
     currentTool,
     activityLog,
     startFix,
+    attachFix,
     sendBlockDecision,
     sendGuidance,
     stopFix,

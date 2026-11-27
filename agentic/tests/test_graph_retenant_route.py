@@ -279,6 +279,27 @@ class ProjectWorkRoute(_Base):
         self.assertEqual(body["codefix_sockets"], 2)
         self.assertTrue(body["triage_run"])
 
+    def test_a_codefix_run_whose_tab_is_closed_still_counts(self):
+        """A CodeFix run outlives its socket (CypherFix bug 7) and keeps its tenant
+        until it is torn down, so a transfer waits for it too."""
+        from cypherfix_codefix import runs
+        from cypherfix_codefix.state import CodeFixState
+
+        def run(remediation_id, pid, closed=False):
+            state = CodeFixState()
+            state.remediation_id, state.project_id = remediation_id, pid
+            made = runs.CodeFixRun(state)
+            if closed:
+                made.closed.set()
+            runs._RUNS[made.key] = made
+
+        saved = dict(runs._RUNS)
+        self.addCleanup(lambda: (runs._RUNS.clear(), runs._RUNS.update(saved)))
+        run("rem-1", "proj-1")
+        run("rem-2", "proj-2")
+        run("rem-3", "proj-1", closed=True)
+        self.assertEqual(self._get().json()["codefix_sockets"], 1)
+
     def test_a_project_is_required(self):
         self.assertEqual(self._get(pid=None).status_code, 422)
         self.assertEqual(self._get(pid="").status_code, 422)

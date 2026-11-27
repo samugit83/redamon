@@ -89,6 +89,8 @@ export enum CypherFixCodeFixMessageType {
   // Client → Server
   INIT = 'init',
   START_FIX = 'start_fix',
+  /** Follow the run already going on an item (it outlives the tab that started it). */
+  ATTACH = 'attach',
   BLOCK_DECISION = 'block_decision',
   GUIDANCE = 'guidance',
   STOP = 'stop',
@@ -96,6 +98,10 @@ export enum CypherFixCodeFixMessageType {
 
   // Server → Client
   CONNECTED = 'connected',
+  /** Now following a run; everything it sent so far is replayed next. */
+  ATTACHED = 'attached',
+  /** No run of yours on that item: start one. */
+  NOT_RUNNING = 'not_running',
   CODEFIX_PHASE = 'codefix_phase',
   THINKING = 'thinking',
   THINKING_CHUNK = 'thinking_chunk',

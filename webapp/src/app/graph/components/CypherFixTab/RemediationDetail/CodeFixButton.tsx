@@ -40,14 +40,17 @@ export const CodeFixButton = memo(function CodeFixButton({
     )
   }
 
-  // If currently in progress
+  // The run goes on with no tab open, so it can be opened again: a review may be waiting.
   if (remediation.status === 'in_progress') {
     return (
       <div className={styles.codeFixArea}>
-        <button className={styles.codeFixBtn} disabled>
+        <button className={styles.codeFixBtn} onClick={() => onStartCodeFix(remediation.id)}>
           <Code size={16} />
-          CodeFix in Progress...
+          Open the running CodeFix
         </button>
+        <p className={styles.codeFixHint}>
+          The fix keeps running after you close the tab. A change waiting for your review waits up to 30 minutes.
+        </p>
       </div>
     )
   }

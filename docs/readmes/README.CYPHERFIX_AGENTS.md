@@ -36,6 +36,7 @@ Both agents run inside the existing `agent` container and communicate with the f
    - [Orchestrator Workflow](#orchestrator-workflow)
    - [Tool System](#codefix-tool-system)
    - [Diff Block & Approval Flow](#diff-block--approval-flow)
+   - [A run outlives its tab](#a-run-outlives-its-tab)
    - [GitHub Integration](#github-integration)
    - [State Model](#codefix-state-model)
    - [WebSocket Protocol](#codefix-websocket-protocol)
@@ -607,7 +608,8 @@ agentic/cypherfix_codefix/
 ├── orchestrator.py            # Pure ReAct while-loop (Claude Code pattern)
 ├── state.py                   # DiffBlock, CodeFixSettings, CodeFixState
 ├── project_settings.py        # Load CypherFix settings from webapp API
-├── websocket_handler.py       # WebSocket endpoint + CodeFixStreamingCallback
+├── runs.py                    # The run registry: a run outlives its tab; sockets follow it
+├── websocket_handler.py       # WebSocket endpoint: start, attach, decide, stop
 ├── prompts/
 │   ├── __init__.py
 │   ├── system.py              # Dynamic system prompt with remediation context
@@ -655,7 +657,7 @@ flowchart TB
 
     EXEC_TOOLS --> EDIT_CHECK{Edit tool?\nApproval required?}
     EDIT_CHECK -->|Yes| DIFF[Generate DiffBlock\nStream to frontend]
-    DIFF --> WAIT[Wait for user decision\n5 min timeout]
+    DIFF --> WAIT[Wait for user decision\n5 min with a tab open\nup to 30 min with none]
     WAIT --> DECISION{Accept?}
     DECISION -->|Yes| NEXT_TOOL[Continue]
     DECISION -->|No| REJECT[Inject rejection reason\ninto conversation]
@@ -686,7 +688,7 @@ The `CodeFixOrchestrator.run()` method executes these phases:
 | 6. Init LLM | `_init_llm()` | Create LangChain client based on model provider |
 | 7. System Prompt | `build_codefix_system_prompt()` | Inject vulnerability details + repo structure + the sandbox's tools as it reported them (or that builds are unavailable) + tool rules |
 | 8. ReAct Loop | While loop (max 100 iterations) | LLM reasons → tools execute → results feed back. Each tool result is cut at `tool_output_max_chars`, and the conversation is compacted before a model call that would pass 80% of the model's window (see [Context compaction](#context-compaction)) |
-| 9. Finalize | Commit → Push → PR (or no_fix), only when the loop ended `finished` (the model stopped calling tools) | Any other end (`llm_error`, `max_iterations`, `claim_lost`, `stopped`, `internal_error`) commits and pushes nothing: the item goes back to `pending` with the reason and the number of files left out in `agentNotes`, every block kept in `fileChanges`. Every ending of a run that reached the loop writes `fileChanges` as its [review history](#review-history). A stop after the push says what reached GitHub instead: the PR it opened (the item records it as `pr_created`) or the branch it pushed. Every ending is a release (`DELETE` on the claim route) the webapp applies only for the session holding the item, so a stale session never resets a newer one's |
+| 9. Finalize | Commit → Push → PR (or no_fix), only when the loop ended `finished` (the model stopped calling tools) | Any other end (`llm_error`, `max_iterations`, `claim_lost`, `stopped`, `idle`, `internal_error`) commits and pushes nothing: the item goes back to `pending` with the reason and the number of files left out in `agentNotes`, every block kept in `fileChanges`. Every ending of a run that reached the loop writes `fileChanges` as its [review history](#review-history). A stop after the push says what reached GitHub instead: the PR it opened (the item records it as `pr_created`) or the branch it pushed. Every ending is a release (`DELETE` on the claim route) the webapp applies only for the session holding the item, so a stale session never resets a newer one's |
 
 ### CodeFix Tool System
 
@@ -750,7 +752,7 @@ flowchart LR
 
 Key properties:
 
-- **Per-job, ephemeral.** A `redamon-codefix-<job>` container is spawned at the start of a run and destroyed on completion / disconnect / TTL (a reaper cleans orphans).
+- **Per-job, ephemeral.** A `redamon-codefix-<job>` container is spawned at the start of a run and destroyed when the run ends or is stopped, or at its TTL (a reaper cleans orphans). Closing the tab does not end the run, so it does not destroy the sandbox either.
 - **No secrets.** The sandbox environment is empty — a full RCE during a build finds nothing to steal.
 - **No internal reach.** It sits on an isolated `codefix-net` bridge with NAT egress (so `npm`/`pip` installs work) but **no RedAmon peer** — it cannot reach webapp/Neo4j/Postgres/agent.
 - **Hardened runtime.** `cap_drop=ALL`, `security_opt=no-new-privileges`, read-only rootfs (writable tmpfs + worktree only), non-root user, CPU/memory/PID limits.
@@ -780,7 +782,7 @@ sequenceDiagram
 
     alt require_approval = true
         EditTool->>Orchestrator: Set pending_approval = true
-        Orchestrator->>Orchestrator: await approval_future (5 min timeout)
+        Orchestrator->>Orchestrator: await approval_future (rejected after 5 min with a tab open, paused up to 30 min with none)
         Frontend->>User: Show diff with Accept/Reject buttons
         User->>Frontend: Decision
         Frontend->>Orchestrator: WS: block_decision {block_id, decision, reason?}
@@ -807,6 +809,57 @@ sequenceDiagram
 | `start_line` | int | 1-indexed line number where change starts |
 | `end_line` | int | 1-indexed line number where change ends |
 | `status` | string | `pending` → `accepted` or `rejected` |
+
+### A run outlives its tab
+
+The agent process owns a CodeFix run, not the socket that started it
+([runs.py](../../agentic/cypherfix_codefix/runs.py)). A registry keyed by the ticket's project
+and the fix item holds the run's task, its orchestrator (with the item's claim and its
+heartbeat) and every event it has sent. A socket follows a run:
+
+- **Closing the tab detaches it.** The run goes on, its heartbeat still keeping the claim, and
+  a run that ends `finished` opens its PR with nobody connected.
+- **Coming back re-attaches.** Opening an item whose fix is `in_progress` sends `attach`; the
+  run answers `attached` and replays what it sent, in order: the phases, each block with its
+  current status, the review that waits. A `start_fix` by the same person on an item whose run
+  is live attaches the same way instead of starting a second run. Past about 1 MB the oldest
+  reasoning and tool lines are dropped from the replay (`trimmed` counts them); phases, blocks,
+  decisions and the outcome are kept.
+- **A finished run is kept 10 minutes**, for an `attach` that races its end: the item still
+  reads `in_progress` in the tab that opens it, and that tab is replayed the outcome instead of
+  answered `not_running`. The page attaches only to an item it shows `in_progress`, and a
+  `start_fix` on an item whose run has finished starts a new run, so past that race the
+  outcome is read from the item itself (its status, notes and review history).
+- **Only the run's person follows it.** The ticket that opens the socket is minted for the
+  person with a fresh `codefix:run` check on the project; the run then requires the same
+  project, tenant, person (`sub`) and acting admin (`act`) as the ticket that started it.
+  Anyone else's `attach` gets `not_running`, their `start_fix` `claim_held`, and their
+  decisions and Stop reach nothing. A ticket for another project never reaches the item's run
+  at all: the registry key holds its project, and the run it starts is refused at the
+  remediation load (`remediation_not_found`), as any id outside its project is. The claim
+  stays the starting session's.
+- **One run per item.** A `start_fix` on an item whose last run is still tearing down (the
+  ending's resends, a clone it interrupted, its sandbox: up to a few minutes) waits for it in
+  a task, so the tab's other frames (a Stop, which drops the waiting start) are still read.
+  It then reads the registry again, since another start may have taken the item meanwhile,
+  and the registry refuses to replace a run not yet torn down.
+- **A review with no tab open pauses the run** instead of being rejected. With a tab open an
+  unanswered block is rejected after 5 minutes, as before; with none it waits, and each tab
+  that comes or goes restarts the clock that applies. After 30 minutes with nobody connected
+  the run ends `idle`: nothing pushed, the item back to `pending`, the blocks kept
+  (`idle_timeout` on the socket).
+- **What ends a run:** its own end, Stop (at once, from any tab that follows it; every
+  following tab hears `stopped` once the run has written its ending and torn down), the idle
+  deadline, a loss of access (`POST /ws/close` stops the runs the person started, matched like
+  an agent run, tab or no tab), or a restart of the agent, whose claims then expire through the
+  heartbeat. An ownership transfer waits for a run until it is torn down (`codefix_sockets` in
+  `/agent-sessions/project-work` counts open runs as well as sockets).
+- **The ending is written whatever stops the run.** A Stop that lands during the ending's
+  write does not cut it short: cleanup finishes it, and resends one that got no answer (three
+  more tries, all within the claim's two minutes; a resend that finds the item no longer held
+  changes nothing). Cleanup also waits for a clone a Stop interrupted before it removes the
+  worktree git is still writing: up to three minutes (git's 120 s timeout, then the
+  permission fix's 60 s). The Stop's own ending is written first, without that wait.
 
 ### Review history
 
@@ -924,10 +977,11 @@ erDiagram
 | Type | Payload | Description |
 |------|---------|-------------|
 | `init` | `{user_id, project_id, session_id?}` | Initialize session |
-| `start_fix` | `{remediation_id}` | Launch CodeFix for a specific remediation. Refused (`fix_running`) while the socket's run is live; a new run on the socket starts from a fresh state |
-| `block_decision` | `{block_id, decision, reason?}` | Accept or reject a diff block |
+| `start_fix` | `{remediation_id}` | Launch CodeFix for a specific remediation. Refused (`fix_running`) while the run the socket follows is live or a start waits; attaches instead when the item's run is the same person's; waits (in a task) while the item's last run tears down; a new run starts from a fresh state |
+| `attach` | `{remediation_id}` | Follow the item's run, started by this person in another tab, and be replayed what it sent. `not_running` when there is none (or it is another person's) |
+| `block_decision` | `{block_id, decision, reason?}` | Accept or reject the block awaiting review; one naming another block is ignored |
 | `guidance` | `{message}` | Inject user guidance into next ReAct iteration |
-| `stop` | — | Cancel running fix |
+| `stop` | — | Cancel the run the socket follows, at once, or drop a start still waiting; closing the socket does not |
 | `ping` | — | Keepalive |
 
 **Outgoing messages:**
@@ -935,6 +989,8 @@ erDiagram
 | Type | Payload | Description |
 |------|---------|-------------|
 | `connected` | `{session_id}` | Session initialized |
+| `attached` | `{remediation_id, running, trimmed}` | Now following a run; its events so far are replayed next (`trimmed`: old reasoning and tool lines dropped from the replay) |
+| `not_running` | `{remediation_id}` | No run of this person on the item to follow |
 | `codefix_phase` | `{phase, description}` | Phase update (cloning_repo, exploring_codebase, implementing_fix, awaiting_approval) |
 | `thinking` | `{thought}` | Full LLM reasoning (up to 20K chars) |
 | `thinking_chunk` | `{chunk}` | Streaming reasoning chunk |
@@ -946,7 +1002,7 @@ erDiagram
 | `pr_created` | `{pr_url, pr_number, branch, title, files_changed, additions, deletions}` | PR opened on GitHub |
 | `codefix_complete` | `{remediation_id, status, pr_url?}` | Workflow complete (pr_created, no_fix, or error) |
 | `error` | `{message, recoverable}` | Error occurred |
-| `stopped` | — | Fix cancelled |
+| `stopped` | — | Fix cancelled, sent to every socket following the run |
 | `pong` | — | Keepalive response |
 
 ---

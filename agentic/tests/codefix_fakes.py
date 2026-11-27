@@ -165,6 +165,8 @@ class Session:
         self.webapp = FakeWebapp()
         self.callback = Callback()
         self.repos = []
+        #: The orchestrators the socket handler built (orchestrator_class).
+        self.built = []
         self.model_calls = []
         self.tools = {"fake_edit": fake_edit, "fake_read": fake_read, **(tools or {})}
         state = CodeFixState()
@@ -177,6 +179,29 @@ class Session:
     @property
     def repo(self):
         return self.repos[-1] if self.repos else None
+
+    def _adopt(self, orch):
+        """Point an orchestrator at this session's remediation and scripted model."""
+        async def remediation(_rid):
+            return {"projectId": "p1", "title": TITLE}
+
+        async def llm():
+            return object()
+
+        orch._load_remediation = remediation
+        orch._init_llm = llm
+        orch._call_llm = self._call_llm
+
+    def orchestrator_class(self):
+        """What the socket handler builds a run's orchestrator with, made this session's:
+        the handler's own state and callback, this session's model and remediation."""
+        def build(state, callback):
+            self.orch = module.CodeFixOrchestrator(state, callback)
+            self.state = state
+            self._adopt(self.orch)
+            self.built.append(self.orch)
+            return self.orch
+        return build
 
     async def _call_llm(self, system, messages):
         step = self.script[min(len(self.model_calls), len(self.script) - 1)]
@@ -201,9 +226,6 @@ class Session:
             return {"github_repo": "acme/app", "model": "fake/model", "max_iterations": self.max_iterations,
                     "require_approval": False, "settings_unavailable": False, **self.extra_settings}
 
-        async def remediation(_rid):
-            return {"projectId": "p1", "title": TITLE}
-
         async def nothing(*_a, **_k):
             return None
 
@@ -223,12 +245,7 @@ class Session:
             self.prompt_calls.append(kwargs)
             return "prompt"
 
-        async def llm():
-            return object()
-
-        self.orch._load_remediation = remediation
-        self.orch._init_llm = llm
-        self.orch._call_llm = self._call_llm
+        self._adopt(self.orch)
         with contextlib.ExitStack() as stack:
             for patch in (
                 mock.patch.object(module.httpx, "AsyncClient", self.webapp.client_class()),

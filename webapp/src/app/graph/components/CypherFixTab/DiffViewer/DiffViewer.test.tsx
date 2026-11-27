@@ -13,6 +13,7 @@ const gateSpies = vi.hoisted(() => ({ ensureFeatureModel: vi.fn() }))
 const codefix = vi.hoisted(() => ({
   state: {} as Record<string, unknown>,
   startFix: vi.fn(),
+  attachFix: vi.fn(),
 }))
 
 vi.mock('@/components/shared/FeatureModelGate', () => ({
@@ -28,15 +29,16 @@ import type { Remediation } from '@/lib/cypherfix-types'
 
 const REMEDIATION = { id: 'rem-1', title: 'Upgrade openssl' } as Remediation
 
-function renderViewer() {
+function renderViewer(remediation: Remediation = REMEDIATION) {
   return render(
-    <DiffViewer remediation={REMEDIATION} projectId="p1" userId="u1" onBack={vi.fn()} onRefresh={vi.fn()} />,
+    <DiffViewer remediation={remediation} projectId="p1" userId="u1" onBack={vi.fn()} onRefresh={vi.fn()} />,
   )
 }
 
 beforeEach(() => {
   gateSpies.ensureFeatureModel.mockReset()
   codefix.startFix.mockReset()
+  codefix.attachFix.mockReset()
   codefix.state = {
     status: 'connected',
     diffBlocks: [],
@@ -44,9 +46,29 @@ beforeEach(() => {
     error: null,
     errorCode: null,
     startFix: codefix.startFix,
+    attachFix: codefix.attachFix,
     sendBlockDecision: vi.fn(),
     stopFix: vi.fn(),
   }
+})
+
+describe('a fix already running (CypherFix bug 7)', () => {
+  test('opening an item whose fix is in progress follows that run, once, and starts nothing', () => {
+    const view = renderViewer({ ...REMEDIATION, status: 'in_progress' } as Remediation)
+    view.rerender(
+      <DiffViewer remediation={{ ...REMEDIATION, status: 'in_progress' } as Remediation}
+        projectId="p1" userId="u1" onBack={vi.fn()} onRefresh={vi.fn()} />,
+    )
+    expect(codefix.attachFix).toHaveBeenCalledTimes(1)
+    expect(codefix.attachFix).toHaveBeenCalledWith('rem-1')
+    expect(codefix.startFix).not.toHaveBeenCalled()
+    expect(gateSpies.ensureFeatureModel).not.toHaveBeenCalled()
+  })
+
+  test('an item with no fix running attaches to nothing', () => {
+    renderViewer({ ...REMEDIATION, status: 'pending' } as Remediation)
+    expect(codefix.attachFix).not.toHaveBeenCalled()
+  })
 })
 
 afterEach(cleanup)
