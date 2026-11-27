@@ -680,6 +680,7 @@ export const DOWNGRADE_COLUMNS = [
   { table: 'act_as_audit', column: 'reason', step: '2.1', unset: 'NULL', lost: 'the reason given for each act-as session' },
   { table: 'act_as_audit', column: 'duration_minutes', step: '2.1', unset: 'NULL', lost: 'the length asked for each act-as session' },
   { table: 'act_as_audit', column: 'ended_by', step: '2.1', unset: 'NULL', lost: 'who or what ended each act-as session' },
+  { table: 'projects', column: 'agent_vuln_promotion', step: null, feature: 'Agent findings on the Priority Board', unset: 'true', lost: "each project's switch that keeps the agent's chat findings off the Priority Board (on again after a re-upgrade)" },
   ...[
     ['ip_hostname_mode', "'ip_only'", "each IP-mode project's hostname policy"],
     ['ip_hostname_include', "'{}'", 'the hostnames an IP-mode project scans'],
