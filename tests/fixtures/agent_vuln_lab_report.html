@@ -1,0 +1,60 @@
+<!--
+  Real output of webapp/src/lib/report/reportTemplate.ts generateReportHtml (not hand-written):
+  rendered offline with reportTemplate.test.ts's makeReportData and two agent findings on the
+  documentation address 192.0.2.5 (a Candidate sqli, and a Demonstrated cmdi with a CVE, whose name
+  carries characters the template escapes), then cut to the parts agent_vuln_lab.py parses.
+  tests/test_agent_vuln_lab.py reads it, and pins the template fragments it relies on, so a markup
+  change in the template fails that test rather than the lab run.
+-->
+<!-- The executive summary's metric card -->
+<div class="metric-card-sm"><div class="metric-value-sm">0</div><div class="metric-label-sm">Confirmed Exploits</div></div>
+<!-- Section 5 to the heading of Section 6 -->
+<div class="section" id="vulnerability-details">
+  <h2 class="section-title">5. Other Vulnerability Details</h2>
+  <p>Total vulnerability nodes: <strong>2</strong></p>
+  
+    <h3 id="agent-verified">RedAmon agent (2)</h3>
+    <p class="muted">Weaknesses the RedAmon agent recorded from tests it ran in chat sessions. A Candidate is the agent's claim alone: nothing has demonstrated it and no person has confirmed it, so verify it before acting on it. The status words are defined in Appendix D.</p>
+    <table class="data-table">
+      <thead><tr><th>Name</th><th>Severity</th><th>Status</th><th>Target</th><th>Weakness</th><th>Parameter</th></tr></thead>
+      <tbody>
+      <tr>
+        <td>SQL injection on http://192.0.2.5:5000</td>
+        <td><span style="display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600;text-transform:uppercase;color:#fff;background:#ea580c">high</span></td>
+        <td><span style="display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600;color:#fff;background:#6b7280">Candidate</span></td>
+        <td>http://192.0.2.5:5000/api/product</td>
+        <td>sqli</td>
+        <td>id (GET)</td>
+      </tr>
+      <tr>
+        <td>OS command injection in host &lt;ping&gt; &amp; co</td>
+        <td><span style="display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600;text-transform:uppercase;color:#fff;background:#dc2626">critical</span></td>
+        <td><span style="display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600;color:#fff;background:#c2410c">Demonstrated</span></td>
+        <td>http://192.0.2.5:5000/ping</td>
+        <td>cmdi</td>
+        <td>host (GET)</td>
+      </tr></tbody>
+    </table>
+    
+</div>
+
+<div class="page-break"></div>
+<div class="section" id="attack-surface">
+  <h2 class="section-title">6. Attack Surface</h2>
+<!-- Section 7's heading and its Confirmed Exploits table -->
+<div class="section" id="cve-intelligence">
+  <h2 class="section-title">7. CVE Intelligence</h2>
+<h3>Confirmed Exploits (1)</h3>
+  <table class="data-table">
+    <thead><tr><th>Name</th><th>Severity</th><th>CVSS</th><th>Target</th><th>CISA KEV</th><th>CVEs</th><th>Source</th></tr></thead>
+    <tbody>
+    <tr style="background:#fef2f2">
+      <td>OS command injection in host &lt;ping&gt; &amp; co</td>
+      <td><span style="display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600;text-transform:uppercase;color:#fff;background:#dc2626">critical</span></td>
+      <td>-</td>
+      <td>http://192.0.2.5:5000/ping</td>
+      <td>-</td>
+      <td>CVE-2099-0002</td>
+      <td>RedAmon agent</td>
+    </tr></tbody>
+  </table>
