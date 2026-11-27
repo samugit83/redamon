@@ -100,6 +100,12 @@ class TestTheWrite(unittest.TestCase):
         self.assertIn("n.user_id = $user_id AND n.project_id = $project_id", self.q)
         self.assertEqual((self.p["user_id"], self.p["project_id"]), (UID, PID))
 
+    def test_a_finding_the_agent_demonstrated_is_proven_here_too(self):
+        """Its proof is a flag on the node, not a CONFIRMS edge: a Multi mute
+        seeded from a look-alike must still refuse it."""
+        proven = self.q.split("AS proven")[0].rsplit("WITH", 1)[1]
+        self.assertIn("n.source = 'agent' AND coalesce(n.agent_proven, false) = true", proven)
+
     def test_every_guard_is_re_checked(self):
         for predicate in ("proven", "kept_visible", "$ceiling.severity_rank",
                           "$ceiling.tier_rank", "n.stale_since IS NOT NULL",

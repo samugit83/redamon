@@ -114,6 +114,9 @@ function contentOf(rem: Record<string, unknown>) {
     cveIds: strArray(rem.cveIds, 50, 120),
     cweIds: strArray(rem.cweIds, 50, 120),
     evidence: str(rem.evidence, 5000),
+    // Where the item came from ("Found by the RedAmon agent in 2 sessions"):
+    // content, so it stays as written on a row somebody owns.
+    attackChainPath: str(rem.attackChainPath, 2000),
     exploitAvailable: rem.exploitAvailable === true,
     cisaKev: rem.cisaKev === true,
     cvssScore:

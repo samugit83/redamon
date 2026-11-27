@@ -39,6 +39,10 @@ import json
 import re
 from typing import Optional
 
+# score_model, not graph_db: both stay stdlib-only, and graph_db's package
+# imports the neo4j driver.
+from .score_model import AGENT_SOURCE, PROOF_MIN_AGENT_CONFIDENCE, agent_confidence_level
+
 #: Per-field caps. `raw_response` is the big one, and the one worth spending on:
 #: the difference between "nuclei matched" and "the response is the site's 404
 #: page" is in the body.
@@ -212,6 +216,44 @@ def _trufflehog_facts(finding: dict) -> Optional[dict]:
     return facts
 
 
+AGENT_SOURCE_TEXT = "agent (the RedAmon agent's own write-up of a test it ran)"
+
+
+def agent_confidence_band(value) -> str:
+    """The agent's 0-100 confidence in three bands, cut at the proof floor.
+
+    A re-sighting may raise the stored maximum by a few points; the raw number
+    in the bundle would change its hash and re-open a review over nothing the
+    reviewer could weigh differently.
+    """
+    level = agent_confidence_level(value)
+    if level >= 90:
+        return "90 or more"
+    if level >= PROOF_MIN_AGENT_CONFIDENCE:
+        return f"{PROOF_MIN_AGENT_CONFIDENCE} to 89"
+    return f"below {PROOF_MIN_AGENT_CONFIDENCE}"
+
+
+def _agent_where(finding: dict) -> str:
+    """Method, URL and parameter, from the fields the first sighting fixed:
+    never the resolved triage host, which a re-anchor can move."""
+    location = str(finding.get("matched_at") or "").strip()
+    if not location:
+        host = str(finding.get("agent_host") or "").strip()
+        port = finding.get("target_port")
+        location = f"{host}:{port}" if host and port not in (None, "") else host
+    method = str(finding.get("agent_http_method") or "").strip()
+    parameter = str(finding.get("agent_parameter") or "").strip()
+    where = " ".join(p for p in (method, location) if p)
+    if parameter:
+        where = f"{where}  parameter {parameter}".strip()
+    return where
+
+
+def _sorted_ids(values) -> str:
+    return ", ".join(sorted({str(v).strip() for v in values or [] if str(v or "").strip()}))
+
+
 def build_bundle(finding: dict) -> str:
     """The evidence for one finding, as plain text: normalised, redacted, capped.
 
@@ -240,9 +282,23 @@ def _build(finding: dict, clean: bool) -> str:
     parts: list[str] = []
 
     parts.append(_line("Finding", finding.get("name")))
-    parts.append(_line("Source", source or label))
+    parts.append(_line("Source", AGENT_SOURCE_TEXT if source == AGENT_SOURCE
+                       else source or label))
 
-    if source == "nuclei":
+    if source == AGENT_SOURCE:
+        # Only what a re-sighting cannot move on its own: no sighting count,
+        # no timestamps, no sessions, and the confidence in bands. A stronger
+        # sighting (a new title, type or proof) still re-opens the review.
+        parts.append(_line("Weakness", finding.get("category")))
+        parts.append(_line("Where", _agent_where(finding)))
+        parts.append(_line("Agent finding type", finding.get("agent_finding_type")))
+        parts.append(_line("Agent confidence", agent_confidence_band(finding.get("agent_confidence"))))
+        parts.append(_line("Demonstrated", "yes" if finding.get("agent_proven") is True else "no"))
+        parts.append(_line("CVEs", _sorted_ids(finding.get("cve_ids"))))
+        parts.append(_line("CWEs", _sorted_ids(finding.get("cwe_ids"))))
+        parts.append(_line("Evidence", _clip(finding.get("evidence"), CAP_EVIDENCE, clean=clean)))
+
+    elif source == "nuclei":
         parts.append(_line("Template", finding.get("template_id")))
         parts.append(_line("Matched at", finding.get("matched_at")))
         # review-v1 bundles never had the matcher, fuzzed-parameter, request,

@@ -294,3 +294,40 @@ describe('the affected-asset total (CypherFix bug 2)', () => {
     expect([count('cve:a'), count('cve:b'), count('cve:c'), count('cve:d')]).toEqual([0, 0, 0, 100000])
   })
 })
+
+describe('where an item came from (agent-vulnerability plan 8.6)', () => {
+  const KEY = 'agent:sqli:/api/product/:id:id'
+  const FOUND = 'Found by the RedAmon agent in 2 sessions.'
+
+  test('a new row stores it', async () => {
+    await publish([{ ...incoming(KEY, ['agent-1']), attackChainPath: FOUND }])
+    expect(h.rows[0]).toMatchObject({ groupKey: KEY, attackChainPath: FOUND })
+  })
+
+  test('an unprotected row is refreshed with it, and one with none clears it', async () => {
+    h.rows.push(existing({ groupKey: KEY, findingIds: ['agent-1'], attackChainPath: 'Found by the RedAmon agent in 1 session.' }))
+    await publish([{ ...incoming(KEY, ['agent-1']), attackChainPath: FOUND }])
+    expect(h.rows[0]).toMatchObject({ id: 'old', attackChainPath: FOUND })
+    await publish([incoming(KEY, ['agent-1'])])
+    expect(h.rows[0].attackChainPath).toBe('')
+  })
+
+  test('a protected row keeps its words', async () => {
+    h.rows.push(existing({
+      groupKey: KEY, findingIds: ['agent-1'], status: 'in_progress', agentSessionId: 'sess-1',
+      attackChainPath: 'Found by the RedAmon agent in 1 session.',
+    }))
+    await publish([{ ...incoming(KEY, ['agent-1']), attackChainPath: FOUND }])
+    expect(h.rows[0].attackChainPath).toBe('Found by the RedAmon agent in 1 session.')
+  })
+
+  test('it is capped, and anything but text stores empty', async () => {
+    await publish([
+      { ...incoming('agent:a:/x:', ['a1']), attackChainPath: 'x'.repeat(3000) },
+      { ...incoming('agent:b:/x:', ['b1']), attackChainPath: 7 },
+    ])
+    const path = (key: string) => h.rows.find((r) => r.groupKey === key)?.attackChainPath as string
+    expect(path('agent:a:/x:')).toHaveLength(2000)
+    expect(path('agent:b:/x:')).toBe('')
+  })
+})

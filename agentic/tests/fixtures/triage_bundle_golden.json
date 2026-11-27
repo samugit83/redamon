@@ -1,0 +1,304 @@
+{
+  "ai_attack": {
+    "bundle": "Finding: Prompt injection\nSource: ai_attack\nEvidence: the model leaked its system prompt\nAttack success rate: 0.6\nJudged by: judge_llm\n",
+    "hash": "ab950bc5322c144b6e71c8587af37a1d05f8181e",
+    "legacy_bundle": "Finding: Prompt injection\nSource: ai_attack\nEvidence: the model leaked its system prompt\nAttack success rate: 0.6\nJudged by: judge_llm\n",
+    "row": {
+      "ai_asr": 0.6,
+      "ai_oracle_kind": "judge_llm",
+      "evidence": "the model leaked its system prompt",
+      "id": "a-1",
+      "label": "Vulnerability",
+      "name": "Prompt injection",
+      "source": "ai_attack"
+    }
+  },
+  "cache": {
+    "bundle": "Finding: Cache\nSource: cache_poisoning\nEvidence: {\"control_check\": \"passed\"}\nConfidence tier: confirmed\n",
+    "hash": "243aeb44b671218e6236fa8885250a17bbc4bd8d",
+    "legacy_bundle": "Finding: Cache\nSource: cache_poisoning\nEvidence: {\"control_check\": \"passed\"}\nConfidence tier: confirmed\n",
+    "row": {
+      "confidence_tier": "confirmed",
+      "evidence": "{\"control_check\": \"passed\"}",
+      "id": "c-1",
+      "label": "Vulnerability",
+      "name": "Cache",
+      "source": "cache_poisoning"
+    }
+  },
+  "empty": {
+    "bundle": "",
+    "hash": "",
+    "legacy_bundle": "",
+    "row": {}
+  },
+  "exploit_gvm": {
+    "bundle": "Finding: Exploit\nSource: gvm\nDescription: Exploited.\nQuality of detection: 99 (exploit)\nCVEs: CVE-2021-1\nPort: 443\n",
+    "hash": "7390298ccaf7ece36e06cac5d9c31be0f2da4cf0",
+    "legacy_bundle": "Finding: Exploit\nSource: gvm\nDescription: Exploited.\nQuality of detection: 99 (exploit)\nCVEs: CVE-2021-1\n",
+    "row": {
+      "cve_ids": [
+        "CVE-2021-1"
+      ],
+      "description": "Exploited.",
+      "id": "eg-1",
+      "label": "ExploitGvm",
+      "name": "Exploit",
+      "qod": 99,
+      "qod_type": "exploit",
+      "source": "gvm",
+      "target_port": 443
+    }
+  },
+  "github_file": {
+    "bundle": "Finding: tests/fixtures/.env\nSource: github_hunt\nType: .env\nFound in: tests/fixtures/.env\nValidation: never tested\nPath note: this path looks like a test or example file.\n",
+    "hash": "95c7a1a471a5e13c11e48b1bc39d0596520e8814",
+    "legacy_bundle": "Finding: tests/fixtures/.env\nSource: github_hunt\nType: .env\nFound in: tests/fixtures/.env\nValidation: never tested\nPath note: this path looks like a test or example file.\n",
+    "row": {
+      "id": "gf-1",
+      "label": "GithubSensitiveFile",
+      "name": "tests/fixtures/.env",
+      "path": "tests/fixtures/.env",
+      "secret_type": ".env",
+      "source": "github_hunt",
+      "triage_host": "example/repo"
+    }
+  },
+  "github_secret": {
+    "bundle": "Finding: AWS\nSource: github_hunt\nType: AWS\nDetector: AWS\nFound in: example/repo\nValidation: never tested\n",
+    "hash": "8a213510a2c48eca912d9d2b3d6d1905f62c3c2a",
+    "legacy_bundle": "Finding: AWS\nSource: github_hunt\nType: AWS\nDetector: AWS\nFound in: example/repo\nValidation: never tested\n",
+    "row": {
+      "detector_name": "AWS",
+      "id": "gs-1",
+      "label": "GithubSecret",
+      "name": "AWS",
+      "secret_type": "AWS",
+      "source": "github_hunt",
+      "triage_host": "example/repo"
+    }
+  },
+  "graphql": {
+    "bundle": "Source: graphql_scan\nEvidence: introspection answered\n",
+    "hash": "53bdea9defd29e80b2c3103d78ba051ed1419c76",
+    "legacy_bundle": "Source: graphql_scan\nEvidence: introspection answered\n",
+    "row": {
+      "evidence": "introspection answered",
+      "id": "q-1",
+      "label": "Vulnerability",
+      "name": "",
+      "source": "graphql_scan"
+    }
+  },
+  "gvm": {
+    "bundle": "Finding: OpenSSH old\nSource: gvm\nDescription: The remote host runs OpenSSH 7.2.\nQuality of detection: 80 (remote_banner)\nCVEs: CVE-2016-6210, CVE-2016-3115\nPort: 22\nSolution type: VendorFix\n",
+    "hash": "9e932d5b00bf75755eeaf93c714a13b0e9e19891",
+    "legacy_bundle": "Finding: OpenSSH old\nSource: gvm\nDescription: The remote host runs OpenSSH 7.2.\nQuality of detection: 80 (remote_banner)\nCVEs: CVE-2016-6210, CVE-2016-3115\n",
+    "row": {
+      "cve_ids": [
+        "CVE-2016-6210",
+        "CVE-2016-3115"
+      ],
+      "description": "The remote host runs OpenSSH 7.2.",
+      "id": "g-1",
+      "label": "Vulnerability",
+      "name": "OpenSSH old",
+      "qod": 80,
+      "qod_type": "remote_banner",
+      "solution_type": "VendorFix",
+      "source": "gvm",
+      "target_port": 22,
+      "triage_host": "192.0.2.10"
+    }
+  },
+  "js_recon": {
+    "bundle": "Finding: dom sink\nSource: js_recon\nKind: dom_sink\nTitle: dom sink\nDetail: innerHTML from location.hash\nEvidence: el.innerHTML = location.hash\nScanner confidence: medium\n",
+    "hash": "2c6ae7810cfc15d3baf4317683528ad4475ee208",
+    "legacy_bundle": "Finding: dom sink\nSource: js_recon\nKind: dom_sink\nTitle: dom sink\nDetail: innerHTML from location.hash\nEvidence: el.innerHTML = location.hash\nScanner confidence: medium\n",
+    "row": {
+      "confidence": "medium",
+      "description": "innerHTML from location.hash",
+      "evidence": "el.innerHTML = location.hash",
+      "finding_type": "dom_sink",
+      "id": "j-1",
+      "label": "JsReconFinding",
+      "name": "dom sink",
+      "source": "js_recon"
+    }
+  },
+  "mal_package": {
+    "bundle": "Finding: MAL-2022-1\nSource: osv\nVerdict: malicious\nTool: osv\nAdvisory: MAL-2022-1\nDetail: Malicious code in pkg\nNote: the analyser could not read this package.\n",
+    "hash": "6367ee2264f9b8312ea4af5c924ef77f21f477d0",
+    "legacy_bundle": "Finding: MAL-2022-1\nSource: osv\nVerdict: malicious\nTool: osv\nAdvisory: MAL-2022-1\nDetail: Malicious code in pkg\nNote: the analyser could not read this package.\n",
+    "row": {
+      "advisory_id": "MAL-2022-1",
+      "description": "Malicious code in pkg",
+      "id": "MAL-2022-1",
+      "label": "MalPackageFinding",
+      "name": "MAL-2022-1",
+      "soft_error": true,
+      "source": "osv",
+      "source_tool": "osv",
+      "verdict": "malicious"
+    }
+  },
+  "multiscanner": {
+    "bundle": "Finding: Slack\nSource: trufflehog\nType: Slack\nDetector: Slack\nFound in: repo/file.py\nValidation: validated\n",
+    "hash": "45047b6141859edb59a49aa3993fd41645995d86",
+    "legacy_bundle": "Finding: Slack\nSource: trufflehog\nType: Slack\nDetector: Slack\nFound in: repo/file.py\nValidation: validated\n",
+    "row": {
+      "detector_name": "Slack",
+      "id": "m-1",
+      "label": "MultiscannerFinding",
+      "location": "repo/file.py",
+      "name": "Slack",
+      "source": "trufflehog",
+      "validation_status": "validated"
+    }
+  },
+  "no_source": {
+    "bundle": "Finding: Private key\nSource: GithubSecret\nType: RSA Private Key\nValidation: never tested\nValue (redacted): ----...bc (34 chars)\n",
+    "hash": "fd2a5f5a7aae17250017e463625117a07f29eb27",
+    "legacy_bundle": "Finding: Private key\nSource: GithubSecret\nType: RSA Private Key\nValidation: never tested\nValue (redacted): ----...bc (34 chars)\n",
+    "row": {
+      "id": "ns-1",
+      "label": "GithubSecret",
+      "name": "Private key",
+      "sample": "-----BEGIN RSA PRIVATE KEY-----abc",
+      "secret_type": "RSA Private Key"
+    }
+  },
+  "nuclei": {
+    "bundle": "Finding: Exposed panel\nSource: nuclei\nTemplate: exposed-panel\nMatched at: https://app.example.test/admin?token=AKIA[REDACTED 20 chars]\nMatcher: status\nFuzzed parameter: q\nExtracted: AKIA[REDACTED 20 chars]; v1.2\nRequest: GET /admin HTTP/1.1\nHost: app.example.test\nCookie: sid=abcd[REDACTED 12 chars]; theme=dark\nAuthorization: Bearer abcd[REDACTED 16 chars]\nResponse: HTTP/1.1 200 OK\nServer: nginx\n\n<html>admin password=hunt[REDACTED 14 chars]</html>\n",
+    "hash": "39cf06ffb6dd457278a515243ed7f81334b37bb5",
+    "legacy_bundle": "Finding: Exposed panel\nSource: nuclei\nTemplate: exposed-panel\nMatched at: https://app.example.test/admin?token=AKIAIOSFODNN7EXAMPLE\nExtracted: AKIAIOSFODNN7EXAMPLE; v1.2\nResponse: HTTP/1.1 200 OK\nDate: Tue, 01 Nov 2026 10:00:00 GMT\nSet-Cookie: x=y\nServer: nginx\n\n<html>admin password=hunter2hunter2</html>\n",
+    "row": {
+      "cwe_ids": [
+        "CWE-200"
+      ],
+      "extracted_results": [
+        "AKIAIOSFODNN7EXAMPLE",
+        "v1.2"
+      ],
+      "fuzzing_parameter": "q",
+      "host": "https://app.example.test",
+      "id": "n-1",
+      "label": "Vulnerability",
+      "matched_at": "https://app.example.test/admin?token=AKIAIOSFODNN7EXAMPLE",
+      "matcher_name": "status",
+      "name": "Exposed panel",
+      "path": "/admin",
+      "raw_request": "GET /admin HTTP/1.1\nHost: app.example.test\nCookie: sid=abcdef123456; theme=dark\nAuthorization: Bearer abcdefghijklmnop",
+      "raw_response": "HTTP/1.1 200 OK\nDate: Tue, 01 Nov 2026 10:00:00 GMT\nSet-Cookie: x=y\nServer: nginx\n\n<html>admin password=hunter2hunter2</html>",
+      "source": "nuclei",
+      "target_port": 443,
+      "template_id": "exposed-panel",
+      "triage_host": "https://app.example.test"
+    }
+  },
+  "osv": {
+    "bundle": "Finding: GHSA-xxxx-1\nSource: osv\nDescription: Prototype pollution\n",
+    "hash": "673cf283c91e48fe748d008805b5e2cf8e2ae2a0",
+    "legacy_bundle": "Finding: GHSA-xxxx-1\nSource: osv\nDescription: Prototype pollution\n",
+    "row": {
+      "description": "Prototype pollution",
+      "id": "GHSA-xxxx-1",
+      "label": "Vulnerability",
+      "name": "GHSA-xxxx-1",
+      "severity": "high",
+      "source": "osv"
+    }
+  },
+  "route_exposure": {
+    "bundle": "Finding: Exposed environment file\nSource: route_exposure\nDescription: /.env answered\nEvidence: DB_PASSWORD=supe[REDACTED 16 chars]\n",
+    "hash": "669b45ada55a5d737e52543e663d6dfe971e3a11",
+    "legacy_bundle": "Finding: Exposed environment file\nSource: route_exposure\nDescription: /.env answered\nEvidence: DB_PASSWORD=supersecretvalue\n",
+    "row": {
+      "description": "/.env answered",
+      "evidence": "DB_PASSWORD=supersecretvalue",
+      "id": "r-1",
+      "label": "Vulnerability",
+      "matched_at": "https://app.example.test/.env",
+      "name": "Exposed environment file",
+      "source": "route_exposure",
+      "type": "exposed_env_file"
+    }
+  },
+  "secret_js": {
+    "bundle": "Finding: AWS Access Key ID\nSource: js_recon\nType: AWS Access Key ID\nDetector: AWS Access Key ID\nFound by: TruffleHog (AWS)\nFound in: https://app.example.test/static/app.js\nValidation: unknown \u2014 TruffleHog could not confirm it, which is not proof it is dead\nValue (redacted): AKIA...LE (20 chars)\nContext (redacted): var k = 'AKIA...LE (20 chars)';\nPath note: this path looks like a test or example file.\n",
+    "hash": "d3f3be6a532c207e6f37c55f0731ab862363a9a9",
+    "legacy_bundle": "Finding: AWS Access Key ID\nSource: js_recon\nType: AWS Access Key ID\nDetector: AWS Access Key ID\nFound in: https://app.example.test/static/app.js\nValidation: unknown\nValue (redacted): AKIA...LE (20 chars)\nPath note: this path looks like a test or example file.\n",
+    "row": {
+      "alternate_names": [
+        "TruffleHog:AWS"
+      ],
+      "context": "var k = 'AKIAIOSFODNN7EXAMPLE';",
+      "detection_method": "trufflehog",
+      "detector_name": "AWS Access Key ID",
+      "id": "s-1",
+      "label": "Secret",
+      "matched_text": "AKIAIOSFODNN7EXAMPLE",
+      "name": "AWS Access Key ID",
+      "secret_type": "AWS Access Key ID",
+      "source": "js_recon",
+      "triage_host": "https://app.example.test/static/app.js",
+      "validation_info": "{\"checked_by\": \"trufflehog\", \"trufflehog\": {\"detector\": \"AWS\"}}",
+      "validation_status": "unknown"
+    }
+  },
+  "security_check": {
+    "bundle": "Finding: missing_hsts\nSource: security_check\nDescription: No HSTS header\n",
+    "hash": "d9e8b7fa006ef8b7b35b420f9ec44ede0f87ed59",
+    "legacy_bundle": "Finding: missing_hsts\nSource: security_check\nDescription: No HSTS header\n",
+    "row": {
+      "description": "No HSTS header",
+      "id": "sc-1",
+      "label": "Vulnerability",
+      "name": "missing_hsts",
+      "source": "security_check",
+      "type": "missing_hsts"
+    }
+  },
+  "shodan": {
+    "bundle": "Finding: CVE-2021-41773\nSource: shodan_api\nDescription: banner match\n",
+    "hash": "03a2b7998aa599aa1921ad39a69b02022ee1df87",
+    "legacy_bundle": "Finding: CVE-2021-41773\nSource: shodan_api\nDescription: banner match\n",
+    "row": {
+      "cve_ids": [
+        "CVE-2021-41773"
+      ],
+      "description": "banner match",
+      "id": "sh-1",
+      "label": "Vulnerability",
+      "name": "CVE-2021-41773",
+      "source": "shodan_api",
+      "target_port": 80
+    }
+  },
+  "takeover": {
+    "bundle": "Finding: Takeover\nSource: takeover_scan\nEvidence: CNAME dangling to example.test\nTool verdict: confirmed\n",
+    "hash": "4b27350cc26b15cab12f8ad84cec512ad57e7592",
+    "legacy_bundle": "Finding: Takeover\nSource: takeover_scan\nEvidence: CNAME dangling to example.test\nTool verdict: confirmed\n",
+    "row": {
+      "evidence": "CNAME dangling to example.test",
+      "id": "t-1",
+      "label": "Vulnerability",
+      "name": "Takeover",
+      "source": "takeover_scan",
+      "verdict": "confirmed"
+    }
+  },
+  "unknown_source": {
+    "bundle": "Finding: x\nSource: something_new\nDescription: d\nEvidence: e\n",
+    "hash": "defe8f4ec28bfcb53414a44470a1d2060abbb164",
+    "legacy_bundle": "Finding: x\nSource: something_new\nDescription: d\nEvidence: e\n",
+    "row": {
+      "description": "d",
+      "evidence": "e",
+      "id": "u-1",
+      "label": "Vulnerability",
+      "name": "x",
+      "source": "something_new"
+    }
+  }
+}

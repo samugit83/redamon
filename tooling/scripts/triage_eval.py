@@ -73,7 +73,30 @@ KEY_FIELDS = {
     "type": ("type", "name", "id", "category"),
     "oid": ("id", "oid"),
     "detector": ("detector_name", "secret_type", "name"),
+    # Matched by `_agent_match`, never as a substring: `type: sqli` would also
+    # grade every scanner finding whose category is sqli.
+    "agent": ("category", "triage_detector"),
 }
+
+#: The agent's own findings: Vulnerability {source: "agent"}.
+AGENT_SOURCE = "agent"
+#: score_model.detector_key's prefix for them, `agent:<weakness>`. A board
+#: row carries no category, but a ranked one carries its detector.
+AGENT_DETECTOR_PREFIX = "agent:"
+
+
+def _agent_weakness(finding: dict) -> str:
+    category = str(finding.get("category") or "").strip().lower()
+    if category:
+        return category
+    detector = str(finding.get("triage_detector") or "").strip().lower()
+    return detector[len(AGENT_DETECTOR_PREFIX):] if detector.startswith(AGENT_DETECTOR_PREFIX) else ""
+
+
+def _agent_match(finding: dict, weakness) -> bool:
+    """An `agent:` entry grades only the agent's findings of that weakness."""
+    return (str(finding.get("source") or "").strip().lower() == AGENT_SOURCE
+            and _agent_weakness(finding) == str(weakness).strip().lower())
 
 
 def _haystack(finding: dict, fields: tuple[str, ...]) -> str:
@@ -95,9 +118,13 @@ def grade_of(finding: dict, truth_entries: list[dict]) -> int | None:
     report says how many findings that was.
     """
     for entry in truth_entries:
+        if entry.get("agent"):
+            if _agent_match(finding, entry["agent"]):
+                return int(entry["grade"])
+            continue
         for key, fields in KEY_FIELDS.items():
             needle = entry.get(key)
-            if not needle:
+            if not needle or key == "agent":
                 continue
             hay = _haystack(finding, fields)
             needle = str(needle).lower()

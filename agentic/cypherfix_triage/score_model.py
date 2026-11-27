@@ -53,7 +53,7 @@ from urllib.parse import urlparse
 
 #: Bump on ANY change to a table, a threshold or a rule below. Stored with each
 #: run so two runs are only comparable when this matches.
-SCORE_MODEL_VERSION = "v3.12.0"
+SCORE_MODEL_VERSION = "v3.13.0"
 
 
 # ===========================================================================
@@ -549,6 +549,56 @@ EXPLOITABLE_CLASSES = frozenset({
     "file-upload", "xslt", "log4j", "jndi",
 })
 
+#: The agent's own findings (Vulnerability {source: "agent"}). These are
+#: graph_db.agent_vulnerability's, copied so this module stays stdlib-only: a
+#: host-side validator imports it with only agentic/ on its path, where graph_db
+#: (and the neo4j driver its package imports) is absent.
+#: agentic/tests/test_agent_vulnerability_triage.py pins every copy equal.
+AGENT_SOURCE = "agent"
+AGENT_CONFIRMED_TYPE = "vulnerability_confirmed"
+#: Outcomes: the only finding types that can prove an agent finding.
+AGENT_PROOF_TYPES = frozenset({
+    "exploit_success", "access_gained", "privilege_escalation", "credential_found",
+    "remote_code_execution", "data_exfiltration", "session_hijacked",
+})
+#: Promoted only above info; often a recon fact rather than a flaw.
+AGENT_OBSERVATION_TYPES = frozenset({"information_disclosure", "configuration_found"})
+AGENT_CUSTOM_TYPE = "custom"
+#: The closed weakness vocabulary; `other` is the word for "unknown".
+AGENT_WEAKNESSES = frozenset({
+    "sqli", "cmdi", "rce", "ssti", "ssrf", "xxe", "lfi", "rfi", "path_traversal",
+    "deserialization", "file_upload", "auth_bypass", "idor", "broken_access_control",
+    "xss", "open_redirect", "csrf", "cors_misconfig", "jwt_weakness",
+    "default_credentials", "weak_credentials", "credential_exposure", "sensitive_file",
+    "info_disclosure", "misconfiguration", "request_smuggling", "cache_poisoning",
+    "takeover", "dos", "other",
+})
+AGENT_UNKNOWN_WEAKNESS = "other"
+#: The re-anchor's state for a host recon no longer has.
+AGENT_ANCHOR_HOST_GONE = "host_gone"
+
+#: Each weakness takes the class a scanner finding of the same kind already
+#: gets, so an agent finding brings no prior of its own to calibrate and its
+#: parity with the scanner is testable. Anything not named here (xss, csrf,
+#: open_redirect, jwt_weakness, request_smuggling, dos, other) is CLASS_DEFAULT,
+#: which is what a nuclei XSS gets.
+AGENT_CLASSES = {
+    **{weakness: FindingClass(weakness, 0.7, 0.75) for weakness in (
+        "sqli", "cmdi", "rce", "ssti", "ssrf", "xxe", "lfi", "rfi", "path_traversal",
+        "deserialization", "auth_bypass", "takeover", "cache_poisoning")},
+    # EXPLOITABLE_CLASSES spells it as the scanners do.
+    "file_upload": FindingClass("file-upload", 0.7, 0.75),
+    "idor": ROUTE_EXPOSURE_CLASSES["unauthenticated_endpoint"],
+    "broken_access_control": ROUTE_EXPOSURE_CLASSES["unauthenticated_endpoint"],
+    "default_credentials": SECRET_CLASSES["credential"],
+    "weak_credentials": SECRET_CLASSES["credential"],
+    "credential_exposure": SECRET_CLASSES["credential"],
+    "sensitive_file": ROUTE_EXPOSURE_CLASSES["exposed_config_file"],
+    "info_disclosure": ROUTE_EXPOSURE_CLASSES["debug_error_page"],
+    "misconfiguration": ROUTE_EXPOSURE_CLASSES["cors_credentialed_origin_reflection"],
+    "cors_misconfig": ROUTE_EXPOSURE_CLASSES["cors_credentialed_origin_reflection"],
+}
+
 #: nuclei tags that mean "we identified software", not "we found a weakness".
 #: Impact is capped at info for these, so a fingerprint can never outrank a CVE.
 FINGERPRINT_TAGS = frozenset({"tech", "detect", "detection", "panel", "favicon"})
@@ -656,8 +706,11 @@ CONFIDENCE_BY_SOURCE = {
     "nvd": 0.4,
     "wappalyzer": 0.4,
     "typosquat": 0.4,
-    # the agent and the operator
-    "agent": 1.0,
+    # the agent's own claims are graded by `_agent_confidence`, before this
+    # table is read; the row keeps one per source, and is never 1.0: a claim
+    # is not a fact
+    "agent": 0.75,
+    # the operator
     "human": 1.0,
     "operator": 1.0,
     "user": 1.0,
@@ -756,6 +809,10 @@ class ProjectFacts:
     #: host -> the chain findings that proved something on it (X9 `triage_proof`)
     proof_by_host: dict = field(default_factory=dict)
     compromised_hosts: set = field(default_factory=set)
+    #: host -> the ids of the agent sightings that compromised it ('' for one
+    #: with no id). An agent finding's own sightings never count for it; a host
+    #: missing here is counted for every finding, as before this was read.
+    compromised_by: dict = field(default_factory=dict)
     threat_intel_hosts: set = field(default_factory=set)
     origin_exposed_hosts: set = field(default_factory=set)
     live_hosts: set = field(default_factory=set)
@@ -910,10 +967,25 @@ def finding_state(finding: dict, facts: ProjectFacts) -> tuple[str, str]:
         return STATE_INACTIVE, "the port scan found the port closed"
 
     host = finding.get("triage_host") or finding.get("host")
+    if _host_left_recon(finding, facts, host):
+        return STATE_GONE, "the host is no longer in the recon graph"
     if host and host in facts.gone_hosts:
         return STATE_GONE, "the host has no live endpoint and no open port"
 
     return STATE_OPEN, ""
+
+
+def _host_left_recon(finding: dict, facts: ProjectFacts, host) -> bool:
+    """An agent finding the re-anchor hung off its org Domain, because recon
+    no longer has its host. A host the run skipped was not re-checked, so its
+    absence proves nothing: as in the gone_hosts query, one skipped port of it
+    keeps the finding open."""
+    if not (_is_agent(finding)
+            and _lower(finding.get("agent_anchor_state")) == AGENT_ANCHOR_HOST_GONE):
+        return False
+    name = _gate_name(str(host or ""))
+    return not (name in facts.skipped_hosts
+                or any(skipped == name for skipped, _ in facts.skipped_ports))
 
 
 def _port_found_closed(finding: dict) -> bool:
@@ -1045,6 +1117,12 @@ def detector_key(finding: dict) -> str:
         owasp = part(finding.get("ai_owasp_llm_id"))
         return f"{source}:{owasp}" if owasp else source
 
+    if source == AGENT_SOURCE:
+        # Per weakness: a false positive on an agent SSRF says nothing about
+        # how far to trust its SQL injections.
+        weakness = part(finding.get("category"))
+        return f"agent:{weakness}" if weakness else source
+
     if source:
         return source
     return f"label:{part(label) or 'unknown'}"
@@ -1104,7 +1182,18 @@ def _rule_confidence(finding: dict, facts: ProjectFacts) -> Factor:
     label = str(finding.get("label") or "")
 
     if is_proven(finding, facts):
+        if _agent_demonstrated(finding):
+            proof = (_lower(finding.get("agent_proof_type"))
+                     or _lower(finding.get("agent_finding_type")))
+            return Factor(1.0, f"demonstrated by the RedAmon agent ({proof})" if proof
+                          else "demonstrated by the RedAmon agent")
         return Factor(1.0, "proven: an exploit or a validated credential")
+
+    # Before every per-source arm: an agent finding sets none of the properties
+    # they read (agent_vulnerability.FORBIDDEN_PROPERTIES), and the source row
+    # would rate its claim like a scanner's detection.
+    if _is_agent(finding):
+        return _agent_confidence(finding)
 
     # Keyed on the type, not the source: origin discovery and the security
     # check MERGE the same waf_bypass node, and `source` is set on create only.
@@ -1246,6 +1335,55 @@ def _security_check_confidence(finding: dict) -> Factor:
                   "a deterministic check, not a detection")
 
 
+def _is_agent(finding: dict) -> bool:
+    return _lower(finding.get("source")) == AGENT_SOURCE
+
+
+def _agent_demonstrated(finding: dict) -> bool:
+    """The agent's own proof, read as triage_mixin._LIVE_PROOF reads it: only a
+    stored boolean True counts."""
+    return _is_agent(finding) and finding.get("agent_proven") is True
+
+
+def agent_confidence_level(value: Any) -> int:
+    """The agent's 0-100 confidence, clamped; missing or unreadable is the
+    chain writer's default. graph_db.agent_vulnerability.agent_confidence, copied
+    (stdlib-only, see AGENT_SOURCE) and pinned equal by a test."""
+    try:
+        number = int(float(value))
+    except (TypeError, ValueError, OverflowError):
+        return AGENT_CONFIDENCE_DEFAULT
+    return max(0, min(100, number))
+
+
+def _agent_type_and_confidence(finding: dict) -> tuple:
+    return (_lower(finding.get("agent_finding_type")),
+            agent_confidence_level(finding.get("agent_confidence")))
+
+
+def _agent_confidence(finding: dict) -> Factor:
+    """C for an agent finding nothing has proven, first match wins.
+
+    One signal, the agent's own claim, so even a confirmed test stays just
+    below a scanner's matcher-confirmed 0.95: undemonstrated, an agent finding
+    never outranks the scanner's equivalent.
+    """
+    finding_type, level = _agent_type_and_confidence(finding)
+    if finding_type == AGENT_CONFIRMED_TYPE and level >= PROOF_MIN_AGENT_CONFIDENCE:
+        return Factor(0.9, f"the agent confirmed it in a test (confidence {level})")
+    if finding_type in AGENT_PROOF_TYPES:
+        # An outcome that failed the proof rule: below the proof confidence,
+        # or from a step that did not succeed.
+        return Factor(0.6, f"the agent reported {finding_type}, not demonstrated")
+    weakness = _lower(finding.get("category"))
+    observed = (finding_type in AGENT_OBSERVATION_TYPES
+                or (finding_type == AGENT_CUSTOM_TYPE and weakness in AGENT_WEAKNESSES
+                    and weakness != AGENT_UNKNOWN_WEAKNESS))
+    if observed and level >= PROOF_MIN_AGENT_CONFIDENCE:
+        return Factor(0.75, f"the agent observed it (confidence {level})")
+    return Factor(0.4, f"the agent's own estimate (confidence {level})")
+
+
 #: An agent's ChainFinding proves the finding it CONFIRMS only at this
 #: confidence (0-100) or above: below it the agent itself called the
 #: confirmation a guess. A missing value is the writer's default
@@ -1279,6 +1417,10 @@ def is_proven(finding: dict, facts: ProjectFacts) -> bool:
         return True
     if str(finding_id).upper().startswith("MAL-"):
         return True
+    if _is_agent(finding):
+        # Never through its CVEs: proven_cve_ids is built from the agent's own
+        # proof-typed ChainFindings, so its claim would prove itself.
+        return finding.get("agent_proven") is True
     cves = {str(c).upper() for c in _as_list(finding.get("cve_ids"))}
     return bool(cves & facts.proven_cve_ids)
 
@@ -1339,7 +1481,7 @@ def likelihood(finding: dict, facts: ProjectFacts, intel: dict,
 
     host = finding.get("triage_host") or finding.get("host") or ""
     hot = 1.0
-    if host and host in facts.compromised_hosts:
+    if _host_compromised(finding, facts, host):
         hot *= 1.3
         notes.append("the agent compromised this host")
     if host and host in facts.threat_intel_hosts:
@@ -1355,6 +1497,43 @@ def likelihood(finding: dict, facts: ProjectFacts, intel: dict,
         evidence = f"{evidence}; " + ", ".join(notes)
 
     return Factor(min(1.0, max(0.0, value)), evidence)
+
+
+def _host_compromised(finding: dict, facts: ProjectFacts, host: str) -> bool:
+    """Did the agent compromise this finding's host?
+
+    Not through the finding's own sightings: an agent finding's confirmed test
+    records its host as compromised, and counting that would let a claim raise
+    its own likelihood (a confirmed IDOR from T3 to T2). A compromise from any
+    other sighting counts, as it does for every source.
+    """
+    if not host or host not in facts.compromised_hosts:
+        return False
+    if not _is_agent(finding):
+        return True
+    by = facts.compromised_by.get(host)
+    if by is None:
+        return True
+    own = {str(s) for s in _as_list(finding.get("agent_sightings")) if s}
+    return any(sighting not in own for sighting in by)
+
+
+def host_proof(finding: dict, facts: Optional[ProjectFacts], host: str) -> Optional[list]:
+    """What a run stores as the finding's `triage_proof`: the agent's proof on
+    its host, or None.
+
+    The mute guards read a stored proof as un-hideable, so an agent finding
+    whose host only its own sightings compromised gets none: its claim would
+    otherwise forbid its own mute. Any other compromise of the host keeps the
+    whole proof (refusing a mute there is the safe direction). For every other
+    finding this is the host's proof as it always was.
+    """
+    if facts is None:
+        return None
+    proof = facts.proof_by_host.get(host) or None
+    if proof and _is_agent(finding) and not _host_compromised(finding, facts, host):
+        return None
+    return proof
 
 
 def _best_cve_intel(cve_ids: Iterable[str], intel: dict) -> dict:
@@ -1383,6 +1562,9 @@ def _is_exploitable_class(finding: dict, klass: FindingClass) -> bool:
         # A historical record: its type names what was seen, not a weakness a
         # tool reached ("takeover_page_seen" is not a takeover).
         return klass.name in EXPLOITABLE_CLASSES
+    if _is_agent(finding):
+        # Its weakness is from a closed list and AGENT_CLASSES already read it.
+        return klass.name in EXPLOITABLE_CLASSES
     if _lower(finding.get("type")) == "takeover_error_page":
         # A provider that now asks for a DNS verification record (Netlify,
         # Azure, Shopify, Fastly) leaves the name dangling, not claimable.
@@ -1401,6 +1583,12 @@ def _is_exploitable_class(finding: dict, klass: FindingClass) -> bool:
 
 
 def _is_tool_confirmed(finding: dict) -> bool:
+    if _is_agent(finding):
+        # It may set none of the scanner fields below. The wording changes, not
+        # the value: an exploitable class's prior is already 0.7.
+        finding_type, level = _agent_type_and_confidence(finding)
+        return ((finding_type == AGENT_CONFIRMED_TYPE or finding_type in AGENT_PROOF_TYPES)
+                and level >= PROOF_MIN_AGENT_CONFIDENCE)
     if _truthy(finding.get("matcher_status")):
         return True
     if _lower(finding.get("verdict")) == "confirmed":
@@ -1798,6 +1986,9 @@ class TierInputs:
     #: A key that is public by design: its disposition is info whatever its
     #: tier. Stored only when set.
     public_client_key: bool = False
+    #: An agent finding nothing demonstrated: its blocker names the claim
+    #: instead of an unknown gate (`gate_blocker`). Stored only when set.
+    agent_claim: bool = False
     #: {gate: True | False | None} for each of GATES. None as a whole on inputs
     #: stored before the gates were measured: unmeasured, which is not unknown.
     gates: Optional[dict] = None
@@ -1808,6 +1999,8 @@ class TierInputs:
             out["passive_unconfirmed"] = True
         if self.public_client_key:
             out["public_client_key"] = True
+        if self.agent_claim:
+            out["agent_claim"] = True
         if self.gates is not None:
             out["gates"] = {g: _gate_value(self.gates.get(g)) for g in GATES}
         return out
@@ -1819,6 +2012,7 @@ class TierInputs:
         return cls(proven=bool(value.get("proven")), kev=bool(value.get("kev")),
                    passive_unconfirmed=bool(value.get("passive_unconfirmed")),
                    public_client_key=bool(value.get("public_client_key")),
+                   agent_claim=value.get("agent_claim") is True,
                    gates=({g: _gate_value(gates.get(g)) for g in GATES}
                           if isinstance(gates, dict) else None))
 
@@ -1832,6 +2026,7 @@ def tier_inputs(finding: dict, facts: ProjectFacts, intel: dict) -> TierInputs:
                       passive_unconfirmed=_passive_unconfirmed(finding),
                       public_client_key=(_is_public_client_key(finding)
                                          or _truthy(finding.get("public_client_key"))),
+                      agent_claim=_is_agent(finding) and not proven,
                       gates=gate_facts(finding, facts, proven))
 
 
@@ -1936,6 +2131,11 @@ def _class_for(finding: dict) -> FindingClass:
     source = _lower(finding.get("source"))
     label = str(finding.get("label") or "")
 
+    # First: only the agent's writer MERGEs an agent node, and its constant
+    # `type` must never reach the type gate below.
+    if source == AGENT_SOURCE:
+        return AGENT_CLASSES.get(_lower(finding.get("category")), CLASS_DEFAULT)
+
     # Before the type-first gate below: no other writer MERGEs a route_exposure
     # node, so the reason that gate exists does not apply to it.
     if source == "route_exposure":
@@ -1995,7 +2195,9 @@ def _signals(finding, facts, intel, c, l, i, r, cvss, klass) -> list:
     """The readable chips behind the factors, for `triage_signals`."""
     chips = []
     if is_proven(finding, facts):
-        chips.append("proven")
+        chips.append("demonstrated by the agent" if _agent_demonstrated(finding) else "proven")
+    if _is_agent(finding):
+        chips.append("found by the agent")
     cves = [str(x).upper() for x in _as_list(finding.get("cve_ids"))]
     best = _best_cve_intel(cves, intel)
     if _truthy(finding.get("cisa_kev")) or best.get("kev"):
@@ -2007,7 +2209,7 @@ def _signals(finding, facts, intel, c, l, i, r, cvss, klass) -> list:
     host = finding.get("triage_host") or finding.get("host") or ""
     if host and host in facts.live_hosts:
         chips.append("live endpoint")
-    if host and host in facts.compromised_hosts:
+    if _host_compromised(finding, facts, host):
         chips.append("hot host")
     if host and host in facts.sensitive_hosts:
         chips.append("sensitive asset")
@@ -2148,6 +2350,9 @@ TIER_RULE_NO_IMPACT = "nothing here has any impact"
 
 BLOCKER_NOT_TRIAGED = "not triaged yet"
 BLOCKER_AI_FALSE_POSITIVE = "AI review: likely false positive"
+#: In place of the unknown gates of an agent finding nothing demonstrated:
+#: "unknown: controlled" says nothing about a claim no control check can test.
+BLOCKER_AGENT_CLAIM = "the agent's claim, not demonstrated"
 
 #: gate -> (its blocker when it fails, its blocker when it is unknown).
 GATE_BLOCKERS = {
@@ -2158,9 +2363,10 @@ GATE_BLOCKERS = {
 }
 
 
-def gate_blocker(gates: Optional[dict]) -> Optional[str]:
-    """The first gate that fails, else the first unknown one. None for
-    unmeasured gates, or when every gate passed."""
+def gate_blocker(gates: Optional[dict], agent_claim: bool = False) -> Optional[str]:
+    """The first gate that fails, else the first unknown one, which for an
+    agent's claim is BLOCKER_AGENT_CLAIM: a failed gate is the more specific
+    reason. None for unmeasured gates, or when every gate passed."""
     if gates is None:
         return None
     for gate in GATES:
@@ -2168,7 +2374,7 @@ def gate_blocker(gates: Optional[dict]) -> Optional[str]:
             return GATE_BLOCKERS[gate][0]
     for gate in GATES:
         if gates.get(gate) is None:
-            return GATE_BLOCKERS[gate][1]
+            return BLOCKER_AGENT_CLAIM if agent_claim else GATE_BLOCKERS[gate][1]
     return None
 
 
@@ -2188,7 +2394,8 @@ def disposition_of(state: str, tier_rule: str, person_status: Optional[str],
         return "info", None
     if state == STATE_FALSE_POSITIVE:
         return "candidate", BLOCKER_AI_FALSE_POSITIVE
-    return "candidate", gate_blocker(inputs.gates) or tier_rule or BLOCKER_NOT_TRIAGED
+    return ("candidate", gate_blocker(inputs.gates, inputs.agent_claim)
+            or tier_rule or BLOCKER_NOT_TRIAGED)
 
 
 def factor_values(factors: dict) -> dict:

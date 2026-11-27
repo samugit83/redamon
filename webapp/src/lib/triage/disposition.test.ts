@@ -12,6 +12,7 @@ import { describe, test, expect, vi } from 'vitest'
 import vectors from './disposition.vectors.json'
 import gateVectors from './disposition.gates.vectors.json'
 import {
+  BLOCKER_AGENT_CLAIM,
   BLOCKER_AI_FALSE_POSITIVE,
   BLOCKER_NOT_TRIAGED,
   DISPOSITIONS,
@@ -127,6 +128,29 @@ describe('the gates a run measured, over the shared gate vectors', () => {
     }
     expect(blockers.has(GATE_BLOCKERS.reachable_now.unknown)).toBe(true)
     expect(blockers.has(GATE_BLOCKERS.impactful.unknown)).toBe(true)
+    expect(blockers.has(BLOCKER_AGENT_CLAIM)).toBe(true)
+  })
+
+  test('an agent claim replaces the unknown gates only: a failed gate still wins', () => {
+    const rule = 'credible, with impact worth planning for'
+    const inputs = (gates: Record<string, boolean | null>, agentClaim: unknown) =>
+      JSON.stringify({ proven: false, kev: false, agent_claim: agentClaim, gates })
+    const unknown = { reachable_now: true, attributed: null, controlled: null, impactful: null }
+    expect(readSideDisposition({ triage_tier_rule: rule, triage_tier_inputs: inputs(unknown, true) }).blocker)
+      .toBe(BLOCKER_AGENT_CLAIM)
+    expect(readSideDisposition({ triage_tier_rule: rule, triage_tier_inputs: inputs(unknown, 'true') }).blocker)
+      .toBe(GATE_BLOCKERS.attributed.unknown)
+    expect(readSideDisposition({ triage_tier_rule: rule,
+      triage_tier_inputs: inputs({ ...unknown, attributed: false }, true) }).blocker)
+      .toBe(GATE_BLOCKERS.attributed.failed)
+    expect(readSideDisposition({ triage_tier_rule: rule,
+      triage_tier_inputs: inputs({ reachable_now: true, attributed: true, controlled: true, impactful: true }, true) }).blocker)
+      .toBe(rule)
+  })
+
+  test('the agent claim\'s words are score_model\'s', () => {
+    const src = readFileSync(SCORE_MODEL, 'utf8')
+    expect(src).toContain(`BLOCKER_AGENT_CLAIM = ${JSON.stringify(BLOCKER_AGENT_CLAIM)}`)
   })
 
   test('the gates, their order and their words are score_model\'s', () => {

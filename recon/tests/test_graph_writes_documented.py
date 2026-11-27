@@ -51,6 +51,12 @@ INTENTIONAL_PHANTOMS = {
     # The pre-unification spelling of HAS_BASE_URL. Readers match both until
     # tooling/scripts/triage_graph_migrate.py has rewritten every database.
     "HAS_BASEURL": "legacy alias of HAS_BASE_URL (drift-map 4.7)",
+    # (ChainFinding)-[:EVIDENCES]->(Vulnerability {source: 'agent'}). Triage
+    # reads it (the fact query's sessions, the finding detail) one phase before
+    # the agent's chain writer starts promoting findings: the score model has
+    # to exist before the first agent node does. Remove this entry with the
+    # writer; the stale-entry test below fails until then.
+    "EVIDENCES": "read by triage ahead of its writer (agent-vulnerability plan, phase 2)",
 }
 
 #: `-[r:A|B|:C*1..3]`: the type list after the colon, every member of it.

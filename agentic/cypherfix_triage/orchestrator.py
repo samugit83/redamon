@@ -781,7 +781,7 @@ class TriageOrchestrator:
             "_bundle": bundle,
             "triage_status": row.get("triage_status"),
             "triage_source": row.get("triage_source"),
-            "proof": (facts.proof_by_host.get(result.host) or None) if facts else None,
+            "proof": score_model.host_proof(row, facts, result.host),
             "model_version": score_model.SCORE_MODEL_VERSION,
             "base": score_model.BaseLayer.from_result(result),
             "_row": row,

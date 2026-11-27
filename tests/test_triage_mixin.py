@@ -356,7 +356,7 @@ class TestThePublishIsLayered(unittest.TestCase):
         lost at the next verdict's rescore. Every key set at once must fit."""
         import json
         fullest = {"proven": False, "kev": False, "passive_unconfirmed": True,
-                   "public_client_key": True,
+                   "public_client_key": True, "agent_claim": True,
                    "gates": {"reachable_now": False, "attributed": False,
                              "controlled": False, "impactful": False}}
         row = TriageMixin._clean_layer_row(_layer_row(tier_inputs=fullest))
@@ -852,6 +852,41 @@ class TestTheDetail(unittest.TestCase):
         self.assertIn("coalesce(n.triage_verdict_channel, 'app') = 'app'", client.queries[-1])
         self.assertIn("coalesce(n.triage_verdict_by, n.user_id) = $user_id", client.queries[-1])
 
+    def test_a_scanner_finding_has_no_agent_block(self):
+        row = {"label": "Vulnerability", "source": "nuclei", "id": "v1",
+               "triage_group_key": "", "triage_detector": ""}
+        client = SeqClient([row])
+        detail = client.get_triage_detail(UID, PID, "v1")
+        self.assertNotIn("agent", detail)
+        self.assertEqual(len(client.queries), 1)
+
+    def test_an_agent_finding_carries_its_proof_and_live_sessions(self):
+        row = {"label": "Vulnerability", "source": "agent", "id": "agent-1",
+               "triage_group_key": "", "triage_detector": ""}
+        block = {"proven": True, "proof_type": "exploit_success", "observations": 3,
+                 "anchor_state": "exact", "possible_duplicate_of": ["n-1"],
+                 "sessions": [{"chain_id": "chat-a", "chat_title": "test the ping",
+                               "finding_title": "command injection", "seen_at": "2026-11-01T10:00:00Z",
+                               "sightings": 2}], "session_count": 1}
+        client = SeqClient([row], [block])
+        detail = client.get_triage_detail(UID, PID, "agent-1")
+        self.assertEqual(detail["agent"], block)
+        query, params = client.queries[-1], client.params[-1]
+        self.assertEqual((params["finding_id"], params["user_id"], params["project_id"]),
+                         ("agent-1", UID, PID))
+        self.assertEqual(params["cap"], 20)
+        flat = " ".join(query.split())
+        # Tenant-scoped on every node the block reads.
+        self.assertIn("n.user_id = $user_id AND n.project_id = $project_id", flat)
+        self.assertIn("(cf:ChainFinding)-[:EVIDENCES]->(n) WHERE cf.user_id = $user_id "
+                      "AND cf.project_id = $project_id", flat)
+        self.assertIn("ac.user_id = $user_id AND ac.project_id = $project_id", flat)
+        self.assertIn("sessions[..$cap]", flat)
+        # Titles and times only: nothing stepContent.ts strips below Raw data.
+        for raw in ("commands_used", "password", "thought", "output_summary", "final_outcome"):
+            self.assertNotIn(raw, flat)
+        self.assertNotIn("SET ", flat)
+
 
 class TestTheLegacyCleanupOnUnmute(unittest.TestCase):
     """C16: a muted node is never published, so unmute retires the v3.1 shapes."""
@@ -1282,7 +1317,9 @@ class TestTheDelegatedMute(unittest.TestCase):
         client = SeqClient([])
         self.mute(client)
         proven = client.queries[-1].split("AS proven")[0].rsplit("WITH", 1)[1]
-        for guard in ("'confirmed'", "n.triage_proof IS NOT NULL", "[:CONFIRMS]"):
+        for guard in ("'confirmed'", "n.triage_proof IS NOT NULL", "[:CONFIRMS]",
+                      # an agent finding the agent demonstrated: proof on the node
+                      "n.source = 'agent' AND coalesce(n.agent_proven, false) = true"):
             self.assertIn(guard, proven)
         # A person calling it noise is a reason TO mute, so g_human is not a guard.
         self.assertNotIn("triage_source", client.queries[-1])

@@ -62,6 +62,55 @@ class TestGrading(unittest.TestCase):
         self.assertEqual(triage_eval.grade_of(finding, self.ENTRIES), -1)
 
 
+class TestTheAgentKey(unittest.TestCase):
+    """`agent: <weakness>` grades only the RedAmon agent's own findings
+    (agent-vulnerability plan 8.14): `type: sqli` would also grade every
+    scanner finding whose category is sqli."""
+
+    ENTRIES = [{"agent": "sqli", "grade": 3}, {"agent": "xss", "grade": 2}]
+
+    def test_it_matches_the_agent_s_finding_of_that_weakness(self):
+        self.assertEqual(triage_eval.grade_of(
+            {"id": "agent-1", "source": "agent", "category": "sqli"}, self.ENTRIES), 3)
+        self.assertEqual(triage_eval.grade_of(
+            {"id": "agent-2", "source": "agent", "category": "XSS"}, self.ENTRIES), 2)
+
+    def test_a_board_row_matches_through_its_detector(self):
+        """A board row carries no category; a ranked one carries its detector."""
+        row = {"id": "agent-1", "source": "agent", "triage_detector": "agent:sqli"}
+        self.assertEqual(triage_eval.grade_of(row, self.ENTRIES), 3)
+
+    def test_it_never_grades_a_scanner_finding_of_the_same_category(self):
+        for row in ({"id": "n-1", "source": "nuclei", "category": "sqli", "name": "sqli"},
+                    {"id": "n-2", "source": "nuclei", "triage_detector": "agent:sqli"},
+                    {"id": "n-3", "category": "sqli"}):
+            with self.subTest(row=row):
+                self.assertIsNone(triage_eval.grade_of(row, self.ENTRIES))
+
+    def test_the_weakness_is_matched_whole_not_as_a_substring(self):
+        self.assertIsNone(triage_eval.grade_of(
+            {"id": "agent-3", "source": "agent", "category": "nosqli"}, self.ENTRIES))
+        self.assertIsNone(triage_eval.grade_of(
+            {"id": "agent-4", "source": "agent", "triage_detector": "agent:sqli-blind"}, self.ENTRIES))
+
+    def test_an_agent_entry_never_matches_through_the_other_keys(self):
+        entry = [{"agent": "sqli", "cve": "CVE-2021-41773", "grade": 3}]
+        self.assertIsNone(triage_eval.grade_of(
+            {"id": "gvm-1", "source": "gvm", "cve_ids": ["CVE-2021-41773"]}, entry))
+
+    def test_the_other_keys_still_grade_an_agent_finding(self):
+        self.assertEqual(triage_eval.grade_of(
+            {"id": "agent-5", "source": "agent", "cve_ids": ["CVE-2021-41773"]},
+            [{"cve": "CVE-2021-41773", "grade": 3}]), 3)
+
+    def test_the_lab_is_graded_by_agent_keys_only(self):
+        section = triage_eval.load_truth()["proxy_brain_target"]
+        self.assertTrue(section["findings"])
+        for entry in section["findings"]:
+            with self.subTest(entry=entry):
+                self.assertEqual(set(entry) & set(triage_eval.KEY_FIELDS), {"agent"})
+
+
 class TestMetrics(unittest.TestCase):
     def test_the_ideal_order_scores_one(self):
         self.assertAlmostEqual(triage_eval.ndcg_at([3, 2, 2, 1, 0], 25), 1.0)

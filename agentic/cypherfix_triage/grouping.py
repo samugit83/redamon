@@ -33,6 +33,8 @@ from urllib.parse import urlparse
 # imports agentic.
 from graph_db.endpoint_paths import route_template
 
+from .score_model import AGENT_SOURCE
+
 #: Postgres indexes this as a unique key and Neo4j stores it as a property, so
 #: it is capped rather than left to whatever a scanner put in a title.
 MAX_KEY_LENGTH = 200
@@ -167,6 +169,11 @@ def group_key(finding: dict) -> str:
         return (f"js:{_slug(finding.get('finding_type'))}:"
                 f"{_slug(finding.get('name') or finding.get('package_name'), 100)}")[:MAX_KEY_LENGTH]
 
+    if source == AGENT_SOURCE:
+        key = _agent_key(finding)
+        if key:
+            return key[:MAX_KEY_LENGTH]
+
     if source == "route_exposure":
         # Only projected fields: type and matched_at (fact_queries.py).
         kind = _slug(finding.get("type"))
@@ -184,6 +191,30 @@ def group_key(finding: dict) -> str:
     # Nothing matched: the finding is its own group, so it still gets a
     # remediation rather than silently sharing one with an unrelated finding.
     return f"finding:{_slug(finding_id, 150)}"[:MAX_KEY_LENGTH]
+
+
+def _agent_key(finding: dict) -> str:
+    """One code fix per weakness and route (and parameter): the same flaw on
+    several hosts is one change to the application. One per weakness and port
+    for a finding with no URL. The host only when it named neither, since a
+    weakness alone would make every such finding one fix item.
+
+    Read from what the first sighting fixed (the concrete path, the port and
+    the host), so a re-anchor never moves a finding to another group.
+    """
+    weakness = _slug(finding.get("category")) or "other"
+    path = str(finding.get("agent_path") or "")
+    if path:
+        return (f"agent:{weakness}:{_slug(route_template(path), 100)}:"
+                f"{_slug(finding.get('agent_parameter'), 60)}")
+    try:
+        port = int(str(finding.get("target_port") or "").strip())
+    except ValueError:
+        port = 0
+    if 0 < port < 65536:
+        return f"agent:{weakness}:port:{port}"
+    host = _slug(finding.get("agent_host"), 100)
+    return f"agent:{weakness}:host:{host}" if host else ""
 
 
 def assign_groups(scored: list) -> dict:

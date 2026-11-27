@@ -620,6 +620,23 @@ class TestTheCypherBuilder(unittest.TestCase):
         self.assertIn("NOT EXISTS { MATCH (:ChainFinding)-[:CONFIRMS]->(n) }", q)
         self.assertIn("{`id`: row.key, user_id: $uid, project_id: $pid}", q)
 
+    def test_a_finding_the_agent_demonstrated_is_a_guard_in_all_three_places(self):
+        """Its proof is a flag on the node, so neither the CONFIRMS guard nor
+        the confirmed status covers it: projected (the preview can say why), re-
+        checked in the mute and the restamp, and kept by the stale-prune."""
+        from graph_db import agent_vulnerability as av
+        from graph_db.node_filters import guards
+        self.assertEqual(guards.AGENT_PROVEN, av.PROVEN_CYPHER)
+        agent = CAT.kind("vuln.agent")
+        q, _ = projection_query(agent, [])
+        self.assertIn(f"{av.PROVEN_CYPHER} AS g_agent", q)
+        for write in (mute_query(agent), restamp_query(agent), mute_query(self.NUCLEI)):
+            self.assertIn(f"AND NOT {av.PROVEN_CYPHER}", write)
+        self.assertIn(f"OR {av.PROVEN_CYPHER}", guards.GUARD_KEEP_CHECK)
+        self.assertIn("g_agent", guards.GUARD_KEYS)
+        self.assertEqual(guards.guard_reasons({"g_agent": True, "g_chain": False}), ["agent"])
+        self.assertTrue(guards.is_guarded({"g_agent": True}))
+
     def test_guard_check_before_lock_race(self):
         # Neo4j reads a WHERE under read committed, before the SET takes the
         # node's write lock. A person's mute or a verdict committed in between

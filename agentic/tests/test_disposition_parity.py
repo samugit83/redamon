@@ -87,6 +87,23 @@ class TestTheTwoHalvesAgree(unittest.TestCase):
             with self.subTest(blocker=failed):
                 self.assertIn(f"'{failed}'", ts)
                 self.assertIn(f"'{unknown}'", ts)
+        # Double-quoted there: it has an apostrophe.
+        self.assertIn(json.dumps(sm.BLOCKER_AGENT_CLAIM), ts)
+
+    def test_the_agent_vectors_are_there(self):
+        """Proven, a person's Real, an undemonstrated claim and host_gone, in
+        both files: the claim's blocker lives in the stored tier inputs, which
+        only the gate vectors carry."""
+        gates = [v for v in _load("disposition.gates.vectors.json")
+                 if v["props"].get("source") == "agent"]
+        read_side = [v for v in _load("disposition.vectors.json")
+                     if v["props"].get("source") == "agent"]
+        self.assertIn(sm.BLOCKER_AGENT_CLAIM, {v["blocker"] for v in gates})
+        self.assertIn("not reachable now", {v["blocker"] for v in gates})
+        for vectors in (gates, read_side):
+            self.assertIn("reportable", {v["disposition"] for v in vectors})
+        self.assertIn(("excluded", "gone"),
+                      {(v["disposition"], v["props"].get("triage_state")) for v in read_side})
 
 
 if __name__ == "__main__":

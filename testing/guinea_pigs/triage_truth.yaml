@@ -16,6 +16,10 @@
 #   type:     a security_check type         (matched against name / type)
 #   oid:      a GVM OID                     (matched against the finding id)
 #   detector: a secret detector name        (matched against name / detector)
+#   agent:    a weakness the RedAmon agent found (sqli, cmdi, idor...): matches
+#             ONLY a finding with source "agent" whose category is exactly that
+#             weakness (a board row: its detector `agent:<weakness>`), so it
+#             never grades a scanner's finding of the same category
 # A finding matches an entry when the key's value appears in the matched field.
 #
 # GRADES (used as the NDCG gain, 2^grade - 1)
@@ -158,6 +162,27 @@ route_exposure_lab:
       grade: 1
     - type: authenticated_content_cacheable
       grade: 1
+
+proxy_brain_target:
+  description: >
+    The proxy brain lab (testing/guinea_pigs/proxy_brain_target), graded on the
+    findings the RedAmon agent itself records there: the agent-vulnerability
+    end-to-end scenario. A product id parameter open to SQL injection, a ping
+    host parameter open to in-band command injection, an invoice route with no
+    owner check, and a reflected search parameter.
+  findings:
+    - agent: cmdi
+      grade: 3
+      note: in-band command execution; demonstrated, it must be at the very top
+    - agent: sqli
+      grade: 3
+      note: unauthenticated read of the database through the product id
+    - agent: idor
+      grade: 2
+      note: every customer's invoice, no owner check
+    - agent: xss
+      grade: 2
+      note: reflected, needs a victim to follow a link
 
 synthetic_dev_shape:
   description: >

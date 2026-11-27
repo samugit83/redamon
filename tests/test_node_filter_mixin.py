@@ -37,7 +37,8 @@ def config(*rules, mode="denylist", kind="vuln.nuclei", enabled=True):
 def node(key, severity="info", muted=False, muted_by="", guards=(), source="nuclei"):
     return {"key": key, "muted": muted, "muted_by": muted_by,
             "g_human": "human" in guards, "g_confirmed": "confirmed" in guards,
-            "g_chain": "chain" in guards, "display": f"finding {key}",
+            "g_chain": "chain" in guards, "g_agent": "agent" in guards,
+            "display": f"finding {key}",
             "host": "api.example.com", "source": source,
             "props": {"severity": severity}}
 
@@ -64,7 +65,7 @@ class FakeGraph:
             result.__iter__ = lambda _s: iter(page)
             return result
         self.writes.append((query, params))
-        guarded = lambda n: n["g_human"] or n["g_confirmed"] or n["g_chain"]  # noqa: E731
+        guarded = lambda n: n["g_human"] or n["g_confirmed"] or n["g_chain"] or n["g_agent"]  # noqa: E731
         count = 0
         if query.startswith("UNWIND $rows") and "SET n:Muted" in query:
             for row in params["rows"]:
@@ -196,6 +197,31 @@ class TestGuardsAndPeople(unittest.TestCase):
         self.assertFalse(any(n["muted"] for n in g.nodes.values()))
         self.assertEqual(stats["kinds"]["vuln.nuclei"]["guarded"], 3)
         self.assertEqual(stats["kinds"]["vuln.nuclei"]["to_mute"], 0)
+
+    def test_a_finding_the_agent_demonstrated_is_kept_and_an_unproven_one_mutes(self):
+        """A vuln.agent rule: the agent's own proof is a flag on the node, not
+        a CONFIRMS edge, so it needs its own guard."""
+        g = FakeGraph([node("p", "info", guards=("agent",), source="agent"),
+                       node("u", "info", source="agent")])
+        stats = Client(g).sweep(config(INFO_RULE, kind="vuln.agent"), kinds=["vuln.agent"])
+        self.assertFalse(g.nodes["p"]["muted"])
+        self.assertTrue(g.nodes["u"]["muted"])
+        self.assertEqual(g.nodes["u"]["muted_by"], "rule:vuln.agent/k3f9a2")
+        ks = stats["kinds"]["vuln.agent"]
+        self.assertEqual((ks["guarded"], ks["muted"]), (1, 1))
+
+    def test_the_preview_says_the_agent_proved_it(self):
+        g = FakeGraph([node("p", "info", guards=("agent",), source="agent")])
+        stats = Client(g).sweep(config(INFO_RULE, kind="vuln.agent"), kinds=["vuln.agent"], dry_run=True)
+        self.assertEqual(stats["kinds"]["vuln.agent"]["guarded"], 1)
+        self.assertEqual(g.writes, [])
+
+    def test_a_rule_muted_agent_finding_the_agent_then_proved_is_released(self):
+        g = FakeGraph([node("a", "info", muted=True, muted_by="rule:vuln.agent/k3f9a2",
+                            guards=("agent",), source="agent")])
+        stats = Client(g).sweep(config(INFO_RULE, kind="vuln.agent"), kinds=["vuln.agent"])
+        self.assertFalse(g.nodes["a"]["muted"])
+        self.assertEqual(stats["kinds"]["vuln.agent"]["unmuted"], 1)
 
     def test_a_node_that_became_guarded_while_rule_muted_is_released(self):
         # X2: a human verdict set on a rule-muted finding.

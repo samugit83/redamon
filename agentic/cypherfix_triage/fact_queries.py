@@ -165,6 +165,26 @@ RETURN cf.id AS chain_id, cf.finding_type AS finding_type,
 """,
     },
     {
+        "name": "compromise_sightings",
+        "description": "which sighting put each host in compromised_hosts",
+        # The proof query's selection and hosts, one row per sighting: its rows
+        # merge sightings that share a type, target and confidence, which says
+        # nothing about which of them touched which host. An agent finding
+        # leaves its own sightings out of its host's compromise (no self-proof).
+        "query": f"""
+MATCH (cf:ChainFinding {{user_id: $userId, project_id: $projectId}})
+WHERE cf.finding_type IN ['exploit_success', 'access_gained',
+                          'privilege_escalation', 'credential_found',
+                          'vulnerability_confirmed']
+  AND coalesce(toInteger(cf.confidence), {AGENT_CONFIDENCE_DEFAULT}) >= {PROOF_MIN_AGENT_CONFIDENCE}
+OPTIONAL MATCH (cf)-[:FOUND_ON]->(t)
+WITH cf, collect(DISTINCT coalesce(t.name, t.address, t.url)) AS hosts
+RETURN coalesce(cf.finding_id, cf.id) AS sighting, hosts,
+       coalesce(cf.target_host, cf.target_url, '') AS target_host,
+       cf.confidence AS confidence
+""",
+    },
+    {
         "name": "confirmed_exploits",
         "description": "GVM exploits that ran (ExploitGvm)",
         "query": """
@@ -359,7 +379,10 @@ RETURN v.id AS id, 'Vulnerability' AS label,
        v.stale_since AS stale_since, v.last_seen_at AS last_seen_at,
        v.matcher_status AS matcher_status, v.matched_at AS matched_at,
        v.matcher_name AS matcher_name, v.fuzzing_parameter AS fuzzing_parameter,
-       v.target_port AS target_port, v.solution_type AS solution_type,
+       // An agent finding stores its port as `port`; R's per-port facts and a
+       // skipped host:port key read `target_port`.
+       CASE WHEN v.source = 'agent' THEN v.port ELSE v.target_port END AS target_port,
+       v.solution_type AS solution_type,
        v.port_confirmed AS port_confirmed, v.control_check AS control_check,
        // A full run rebuilds the IP nodes, and a passive CVE on an IP that left
        // the run is kept until one re-checks it (D1): its port_confirmed is then
@@ -397,21 +420,57 @@ RETURN v.id AS id, 'Vulnerability' AS label,
        // urlscan history: the kind keys its detector (urlscan_leak:{type}:{kind}).
        coalesce(v.link_kind, v.file_kind, v.problem, v.provider, v.family) AS finding_kind,
        toString(v.updated_at) AS seen_updated_at,
+       // The agent's own findings (source 'agent'). The agent_* names exist on
+       // no other node; the shared names are read for agent rows only, so no
+       // other source's row changes (nuclei, for one, also stores cwe_ids).
+       v.agent_finding_type AS agent_finding_type, v.agent_confidence AS agent_confidence,
+       v.agent_proven AS agent_proven, v.agent_proof_type AS agent_proof_type,
+       v.agent_parameter AS agent_parameter, v.agent_http_method AS agent_http_method,
+       v.agent_observations AS agent_observations, v.agent_anchor_state AS agent_anchor_state,
+       CASE WHEN v.source = 'agent' THEN v.host END AS agent_host,
+       CASE WHEN v.source = 'agent' THEN v.path END AS agent_path,
+       CASE WHEN v.source = 'agent' THEN v.cwe_ids END AS cwe_ids,
+       // The live sessions that saw it, distinct: a deleted chat takes its
+       // ChainFindings, and so its EVIDENCES edges, with it.
+       CASE WHEN v.source = 'agent' THEN reduce(chains = [], chain IN
+              [(cf:ChainFinding)-[:EVIDENCES]->(v)
+               WHERE cf.user_id = $userId AND cf.project_id = $projectId | cf.chain_id]
+              | CASE WHEN chain IS NULL OR chain IN chains THEN chains ELSE chains + chain END)
+       END AS agent_chain_ids,
+       // Its own sightings, keyed as the proof query keys them: the compromise
+       // they record on its host must not raise its own likelihood.
+       CASE WHEN v.source = 'agent' THEN
+              [(cf2:ChainFinding)-[:EVIDENCES]->(v)
+               WHERE cf2.user_id = $userId AND cf2.project_id = $projectId
+               | coalesce(cf2.finding_id, cf2.id)]
+       END AS agent_sightings,
        // Host resolution, in the order of section 3.2.6.
        // A pattern comprehension takes ONE pattern, so each candidate is its
        // own chained pattern and the first non-null wins, in the order of the
-       // host-resolution table in section 3.2.6.
+       // host-resolution table in section 3.2.6. The agent arms are gated on
+       // the source, so no other finding resolves differently:
+       // - host_gone first: the parent is then the org Domain, whose name is
+       //   not the finding's host;
+       // - a Port parent before the parent arm, which reads name, address or
+       //   url, none of which a Port has;
+       // - the host the sighting named last, for an agent row nothing else names.
        head([
          host IN [
+           CASE WHEN v.source = 'agent' AND v.agent_anchor_state = 'host_gone' THEN v.host END,
            head([(v)-[:FOUND_AT]->(:Endpoint)<-[:HAS_ENDPOINT]-(b:BaseURL) | b.url]),
            head([(b2:BaseURL)-[:HAS_ENDPOINT]->(:Endpoint)-[:HAS_VULNERABILITY]->(v)
                  | b2.url]),
+           CASE WHEN v.source = 'agent' AND v.agent_anchor_label = 'Port'
+                THEN head([(po:Port)-[:HAS_VULNERABILITY]->(v)
+                           WHERE po.user_id = $userId AND po.project_id = $projectId
+                           | po.ip_address]) END,
            head([(parent)-[:HAS_VULNERABILITY]->(v)
                  | coalesce(parent.name, parent.address, parent.url)]),
            head([(v)-[:AFFECTS]->(:Port)<-[:HAS_PORT]-(ip:IP) | ip.address]),
            head([(anchor)-[:DEPENDS_ON]->(:Package)-[:HAS_VULNERABILITY]->(v)
                  | coalesce(anchor.url, anchor.name)]),
-           v.target_hostname, v.target_ip, v.matched_at
+           v.target_hostname, v.target_ip, v.matched_at,
+           CASE WHEN v.source = 'agent' THEN v.host END
          ] WHERE host IS NOT NULL AND host <> ''
        ]) AS triage_host,
        EXISTS {
@@ -773,6 +832,18 @@ def build_project_facts(raw: dict) -> ProjectFacts:
                 "chain_id": row.get("chain_id"),
                 "finding_type": row.get("finding_type"),
             })
+
+    for row in raw.get("compromise_sightings") or []:
+        if not agent_proof_counts(row.get("confidence")):
+            continue
+        hosts = _clean(row.get("hosts"))
+        target = str(row.get("target_host") or "").strip()
+        if target:
+            hosts.add(target)
+        # '' for a sighting with no id: nobody's own, so it counts for everyone.
+        sighting = str(row.get("sighting") or "").strip()
+        for host in hosts:
+            facts.compromised_by.setdefault(host, set()).add(sighting)
 
     for row in raw.get("detector_labels") or []:
         detector = str(row.get("detector") or "").strip()

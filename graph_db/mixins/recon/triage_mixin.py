@@ -35,6 +35,12 @@ See `docs/readmes/GRAPH.SCHEMA.md` for the label's schema contract, and
 `graph_db/tenant_filter.py` for how invisibility is enforced.
 """
 
+from graph_db.agent_vulnerability import PROVEN_CYPHER as _AGENT_PROVEN
+from graph_db.agent_vulnerability import SOURCE as _AGENT_SOURCE
+
+#: How many of an agent finding's live sessions its detail lists.
+AGENT_DETAIL_SESSIONS = 20
+
 #: Labels a finding can be muted on. Asset and reference nodes (IP, Port,
 #: Domain, Endpoint, CVE, ...) are deliberately absent: they are context, and
 #: muting one would orphan the real findings hanging off it.
@@ -196,10 +202,12 @@ def _within_ceiling(label: str | None = None) -> str:
 
 
 #: The evidence that makes a finding un-hideable by an agent: a confirmed
-#: verdict, a stored proof, or a chain finding that confirms it. The Mute Rules
-#: guards minus `g_human`: a person calling it noise is a reason TO mute.
-_PROVEN = """(coalesce(n.triage_status, '') = 'confirmed' OR n.triage_proof IS NOT NULL
-              OR EXISTS { MATCH (:ChainFinding)-[:CONFIRMS]->(n) })"""
+#: verdict, a stored proof, a chain finding that confirms it, or the agent's
+#: own demonstration of it. The Mute Rules guards minus `g_human`: a person
+#: calling it noise is a reason TO mute.
+_PROVEN = f"""(coalesce(n.triage_status, '') = 'confirmed' OR n.triage_proof IS NOT NULL
+              OR EXISTS {{ MATCH (:ChainFinding)-[:CONFIRMS]->(n) }}
+              OR {_AGENT_PROVEN})"""
 
 
 def _graph_id_session(driver):
@@ -329,8 +337,11 @@ _PUBLIC_CLIENT_KEY_TYPES = sorted({
 
 #: A validated public client key proves only that it works as designed, so like
 #: score_model.is_proven it is no proof. The finding's name lives in a different
-#: property per label: secret_type, key_type (js_recon) or detector_name.
-_LIVE_PROOF = f"""(n:ExploitGvm
+#: property per label: secret_type, key_type (js_recon) or detector_name. An
+#: agent finding's proof is its own stored flag; is_proven never proves one
+#: through its CVEs, and nothing here does.
+_LIVE_PROOF = f"""({_AGENT_PROVEN}
+          OR n:ExploitGvm
           OR coalesce(toInteger(n.confirmed_exploits), 0) > 0
           OR (toLower(coalesce(n.validation_status, '')) = 'validated'
               AND NONE(name IN [n.secret_type, n.key_type, n.detector_name]
@@ -1396,7 +1407,48 @@ class TriageMixin:
                     detector["real"] = int(record["real"] or 0)
                     detector["fp"] = int(record["fp"] or 0)
 
-        return {"found": True, "row": row, "group": group, "detector": detector}
+            agent = None
+            if row.get("label") == "Vulnerability" and row.get("source") == _AGENT_SOURCE:
+                record = session.run(self._AGENT_DETAIL, finding_id=row["id"], user_id=user_id,
+                                     project_id=project_id, cap=AGENT_DETAIL_SESSIONS).single()
+                agent = dict(record) if record else None
+
+        detail = {"found": True, "row": row, "group": group, "detector": detector}
+        if agent is not None:
+            detail["agent"] = agent
+        return detail
+
+    #: An agent finding's own facts, and the live sessions that saw it, newest
+    #: first. Read through EVIDENCES: a deleted chat takes its ChainFindings
+    #: with it, so it drops out with no chain id stored on the node. Only titles
+    #: and times: no step content, which stepContent.ts keeps from readers
+    #: below Raw data.
+    _AGENT_DETAIL = f"""
+        MATCH (n:Vulnerability)
+        WHERE n.id = $finding_id AND n.user_id = $user_id AND n.project_id = $project_id
+          AND n.source = '{_AGENT_SOURCE}' AND NOT n:Muted
+        OPTIONAL MATCH (cf:ChainFinding)-[:EVIDENCES]->(n)
+          WHERE cf.user_id = $user_id AND cf.project_id = $project_id
+        WITH n, cf ORDER BY cf.created_at DESC
+        WITH n, cf.chain_id AS chain_id, collect(cf) AS seen
+        WITH n, chain_id, head(seen) AS latest, size(seen) AS sightings
+        OPTIONAL MATCH (ac:AttackChain {{chain_id: chain_id}})
+          WHERE ac.user_id = $user_id AND ac.project_id = $project_id
+        WITH n, chain_id, latest, sightings, head(collect(ac.title)) AS chat_title
+        ORDER BY latest.created_at DESC, chain_id
+        WITH n, collect(CASE WHEN chain_id IS NULL THEN null ELSE {{
+               chain_id: chain_id, chat_title: chat_title, finding_title: latest.title,
+               seen_at: toString(latest.created_at), sightings: sightings}} END) AS sessions
+        RETURN coalesce(n.agent_proven, false) = true    AS proven,
+               n.agent_proof_type                        AS proof_type,
+               toString(n.agent_proven_at)               AS proven_at,
+               coalesce(n.agent_observations, 0)         AS observations,
+               n.agent_anchor_state                      AS anchor_state,
+               n.agent_anchor_label                      AS anchor_label,
+               coalesce(n.possible_duplicate_of, [])     AS possible_duplicate_of,
+               sessions[..$cap]                          AS sessions,
+               size(sessions)                            AS session_count
+        """
 
     # ------------------------------------------------------------------
     # Writes. Each one is ONE managed transaction (`execute_write`, which the
@@ -1772,7 +1824,10 @@ class TriageMixin:
             "base_tier": base_tier,
             "base_tier_rule": _text(r.get("base_tier_rule"), 200) or "",
             "base_state": base_state,
-            "tier_inputs": _json_text(r.get("tier_inputs"), 200) or "{}",
+            # Sized so every key TierInputs.as_dict can write fits at once (205
+            # characters with every flag set and every gate false): a cut string
+            # reads back as {}, losing proof and gates at the next rescore.
+            "tier_inputs": _json_text(r.get("tier_inputs"), 256) or "{}",
             "evidence_hash": _text(r.get("evidence_hash"), 80),
             "signals": [str(x)[:120] for x in signals][:30],
             "host": _text(r.get("host"), 300) or "",
