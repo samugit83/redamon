@@ -3,11 +3,6 @@
  "entries": [
   {
    "file": "docs/readmes/README.PLUGIN_SDK.md",
-   "path": "tests/conftest.py",
-   "item": "not a path: a file inside each plugin's own folder"
-  },
-  {
-   "file": "docs/readmes/README.PLUGIN_SDK.md",
    "path": "tests/test_main.py",
    "item": "not a path: a file inside each plugin's own folder"
   }
