@@ -8,7 +8,7 @@ import { EvidenceSection } from './EvidenceSection'
 import { SolutionSection } from './SolutionSection'
 import { ReviewHistorySection } from './ReviewHistorySection'
 import { CodeFixButton } from './CodeFixButton'
-import type { Remediation } from '@/lib/cypherfix-types'
+import { isAgentVerified, type Remediation } from '@/lib/cypherfix-types'
 import styles from './RemediationDetail.module.css'
 
 interface RemediationDetailProps {
@@ -74,6 +74,9 @@ export function RemediationDetail({
             <RemediationTypeIcon type={remediation.remediationType} />
             {remediation.cvssScore !== null && (
               <span className={styles.cvss}>CVSS {remediation.cvssScore.toFixed(1)}</span>
+            )}
+            {isAgentVerified(remediation) && (
+              <span className={styles.agentBadge} title="Fixes findings the RedAmon agent recorded itself">Agent-verified</span>
             )}
           </div>
           <h2 className={styles.detailTitle}>{remediation.title}</h2>

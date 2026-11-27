@@ -16,12 +16,13 @@ import { extractTextFromChildren } from './phaseConfig'
 import { parseNodeContextQuery } from '@/lib/agentQueryEnvelope'
 import { copyText } from '@/lib/copyText'
 import type { ChatItem, Message, FileDownloadItem, FireteamItem, LatsSearchItem } from './types'
-import type { ThinkingItem, ToolExecutionItem, PlanWaveItem, DeepThinkItem } from './AgentTimeline'
+import type { ThinkingItem, ToolExecutionItem, PlanWaveItem, DeepThinkItem, BoardFindingItem } from './AgentTimeline'
 import styles from './AIAssistantDrawer.module.css'
 import type { TodoItem } from '@/lib/websocket-types'
 import { LOOP_SETTINGS_URL, LOOP_WIKI_URL, type LoopDisplay } from './hooks/loopStatus'
 
-type TimelineGroupItem = ThinkingItem | ToolExecutionItem | PlanWaveItem | DeepThinkItem | FireteamItem | LatsSearchItem
+type TimelineGroupItem =
+  ThinkingItem | ToolExecutionItem | PlanWaveItem | DeepThinkItem | FireteamItem | LatsSearchItem | BoardFindingItem
 
 type GroupedItem = {
   type: 'message' | 'timeline' | 'file_download'

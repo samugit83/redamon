@@ -85,6 +85,24 @@ export enum MessageType {
   // The run's Kali sandbox is starting, ready or unavailable (SANDBOX_STATUS of
   // lib/sandbox/contract.ts). Sent only, never persisted.
   SANDBOX_STATUS = 'sandbox_status',
+
+  // A finding of this run reached the Priority Board as one of the agent's own
+  // vulnerabilities. Sent only, never persisted: the board holds the finding.
+  BOARD_FINDING = 'board_finding',
+}
+
+/** BOARD_FINDING's payload: ids, the cleaned title and flags only, never evidence. */
+export interface BoardFindingPayload {
+  finding_id: string
+  project_id: string
+  /** The run that found it: the drawer drops a tag from another session's run. */
+  session_id: string
+  title: string
+  /** This sighting's severity; the finding keeps the highest of all its sightings. */
+  sighting_severity: string
+  /** A new board row, or a sighting of one already there. */
+  created: boolean
+  proven: boolean
 }
 
 /**

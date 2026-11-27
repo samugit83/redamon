@@ -40,6 +40,11 @@ export function DispositionCards({ s, onOpen }: { s: InsightsSummary; onOpen: (d
           <div className={cx('dcard-top')}><span className={cx('dcard-label')}>{c.label}</span><span className={cx('dcard-icon')}><c.icon size={14} /></span></div>
           <div className={cx('dcard-value')}>{d ? fmt(d[c.key]) : '—'}</div>
           <div className={cx('dcard-meaning')}>{c.meaning}</div>
+          {c.key === 'reportable' && (s.agentFindings?.reportable ?? 0) > 0 && (
+            <div className={cx('dcard-meaning')} data-testid="reportable-by-agent">
+              {fmt(s.agentFindings!.reportable)} found by the RedAmon agent
+            </div>
+          )}
           <div className={cx('dcard-foot')}>{foot(c.key)}<ArrowRight size={13} className={cx('arrow')} /></div>
         </button>
       ))}
@@ -54,7 +59,7 @@ export function ScopeNote({ s }: { s: InsightsSummary }) {
       <span>{fmt(s.total)} counted: all eight finding types, muted and no-longer-reported excluded, Priority Board disposition rules</span>
       <span>·</span>
       <span>
-        not counted: {fmt(s.leadsPending)} agent leads awaiting confirmation, {fmt(s.stale)} no longer reported by their scanner, {fmt(s.muted)} muted
+        not counted: {fmt(s.leadsPending)} leads for the agent awaiting its confirmation, {fmt(s.stale)} no longer reported by their scanner, {fmt(s.muted)} muted
       </span>
     </div>
   )

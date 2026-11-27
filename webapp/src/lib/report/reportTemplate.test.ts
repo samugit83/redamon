@@ -1164,3 +1164,203 @@ describe('a fix item\'s affected assets (CypherFix bug 2)', () => {
     expect(html).not.toContain('&quot;a.example.test&quot;')
   })
 })
+
+describe('the RedAmon agent\'s own findings (agent vulnerabilities)', () => {
+  const base = {
+    severity: 'high', cvssScore: null, host: 'app.example.test', targetIp: null, targetPort: null,
+    target: 'https://app.example.test', parentType: 'BaseURL', endpointPath: '/orders', paramName: null,
+  }
+  const agentFinding = (over: Record<string, unknown> = {}) => ({
+    ...base, name: 'SQL injection in id', source: 'agent', category: 'sqli', findingSource: 'RedAmon agent',
+    matchedAt: 'https://app.example.test/orders/42', agentProven: true, personConfirmed: false,
+    agentParameter: 'id', agentHttpMethod: 'POST', cveIds: [], ...over,
+  })
+  const scannerFinding = {
+    ...base, name: 'Missing HSTS', source: 'security_check', category: 'headers', findingSource: 'Security Check',
+    matchedAt: null,
+  }
+  const withAgent = (findings: unknown[], over: Partial<ReportData> = {}) => makeReportData({
+    vulnerabilities: { severityDistribution: [], findings: findings as ReportData['vulnerabilities']['findings'], cvssHistogram: [], cveSeverity: [], gvmRemediation: [] },
+    ...over,
+  })
+  const section = (html: string, id: string) => {
+    const start = html.indexOf(`id="${id}"`)
+    const next = html.indexOf('<div class="page-break"></div>', start)
+    return html.slice(start, next === -1 ? undefined : next)
+  }
+
+  test('the agent subsection renders inside Section 5, and the TOC numbering is unchanged', () => {
+    const html = generateReportHtml(withAgent([agentFinding(), scannerFinding]), null)
+    const five = section(html, 'vulnerability-details')
+    expect(five).toContain('5. Other Vulnerability Details')
+    expect(five).toContain('A Candidate is the agent\'s claim alone: nothing has demonstrated it and no person has confirmed it')
+    expect(five).not.toContain('verified before it is reported')
+    expect(five).toContain('<h3 id="agent-verified">RedAmon agent (1)</h3>')
+    // Its own group, never "DAST", and the scanners' groups still follow it.
+    expect(five).toContain('<h3>Security Check (1)</h3>')
+    expect(five).not.toContain('DAST')
+    expect(html).toContain('5. Other Vulnerability Details</a>')
+    expect(html).toContain('6. Attack Surface</a>')
+    expect(html).toContain('7. CVE Intelligence</a>')
+    expect(html).toContain('8. Recommendations</a>')
+    expect(html).toContain('9. Appendix</a>')
+    expect(html).not.toMatch(/<a href="#agent-verified">/)
+  })
+
+  test('the agent table has Status and Parameter columns, with each status in Appendix D\'s words', () => {
+    const html = generateReportHtml(withAgent([
+      agentFinding(),
+      agentFinding({ name: 'IDOR on orders', agentProven: false, personConfirmed: true, agentParameter: null, agentHttpMethod: null }),
+      agentFinding({ name: 'Reflected XSS in q', agentProven: false, personConfirmed: false, agentParameter: 'q', agentHttpMethod: null }),
+    ]), null)
+    const five = section(html, 'vulnerability-details')
+    expect(five).toContain('<th>Name</th><th>Severity</th><th>Status</th><th>Target</th><th>Weakness</th><th>Parameter</th>')
+    expect(five).toContain('>Demonstrated</span>')
+    expect(five).toContain('>Confirmed by a person</span>')
+    expect(five).toContain('>Candidate</span>')
+    expect(five).toContain('<td>id (POST)</td>')
+    expect(five).toContain('<td>q</td>')
+    expect(five).toContain('<td>https://app.example.test/orders/42</td>')
+  })
+
+  test('no evidence text and no step content reach the agent table', () => {
+    const finding = agentFinding({ evidence: 'EVIDENCE-MARKER uid=0(root)', description: 'DESC-MARKER' })
+    const html = generateReportHtml(withAgent([finding]), null)
+    expect(html).not.toContain('EVIDENCE-MARKER')
+    expect(html).not.toContain('DESC-MARKER')
+  })
+
+  test('untrusted titles and parameters are escaped', () => {
+    const html = generateReportHtml(withAgent([agentFinding({ name: '<img src=x onerror=alert(1)>', agentParameter: '"><script>' })]), null)
+    expect(html).not.toContain('<img src=x onerror=alert(1)>')
+    expect(html).not.toContain('"><script>')
+    expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;')
+  })
+
+  test('the print rule keeps backgrounds on inline span badges, not only divs', () => {
+    const html = generateReportHtml(makeReportData(), null)
+    const print = html.slice(html.indexOf('@media print'), html.indexOf('@page'))
+    expect(print).toMatch(/span\[style\*="background"\][^{]*\{[^}]*print-color-adjust: exact/)
+    expect(print).toMatch(/div\[style\*="background"\]/)
+  })
+
+  test('Appendix B names the RedAmon agent; Appendix D defines the three statuses', () => {
+    const appendix = section(generateReportHtml(makeReportData(), null), 'appendix')
+    expect(appendix).toContain('<tr><td>RedAmon agent</td><td>Agent-led testing in chat sessions; records the weaknesses it demonstrated or confirmed</td></tr>')
+    expect(appendix).toContain('D. Finding status')
+    for (const word of ['Demonstrated', 'Confirmed by a person', 'Candidate']) expect(appendix).toContain(`>${word}</span>`)
+    expect(appendix.indexOf('C. Severity Definitions')).toBeLessThan(appendix.indexOf('D. Finding status'))
+  })
+
+  test('a fix item for agent findings carries the Agent-verified badge; others do not', () => {
+    const html = generateReportHtml(makeReportData({
+      remediations: [
+        { id: 'r1', title: 'Parameterise the orders query', description: '', severity: 'high', status: 'pending', category: 'injection', groupKey: 'agent:sqli:/orders/:id:id', affectedAssets: [] },
+        { id: 'r2', title: 'Upgrade example-lib', description: '', severity: 'high', status: 'pending', category: 'dependency', groupKey: 'cve:CVE-2099-0001', affectedAssets: [] },
+      ] as any,
+    }), null)
+    const four = section(html, 'findings')
+    expect(four.match(/>Agent-verified<\/span>/g)).toHaveLength(1)
+    const card = four.slice(four.indexOf('Parameterise the orders query') - 400, four.indexOf('Upgrade example-lib'))
+    expect(card).toContain('Agent-verified')
+  })
+
+  test('a fix item listing five of its hosts says how many there are', () => {
+    const hosts = ['a', 'b', 'c', 'd', 'e'].map(h => `${h}.example.test`)
+    const html = generateReportHtml(makeReportData({
+      remediations: [{ id: 'r1', title: 'Fix', description: '', severity: 'high', status: 'pending', category: 'x', affectedAssets: hosts, affectedAssetCount: 12 }] as any,
+    }), null)
+    expect(html).toContain(`${hosts.join('<br>')}<br><span class="muted">12 hosts, showing 5</span>`)
+  })
+
+  test('a fix item listing all its hosts adds no count', () => {
+    const html = generateReportHtml(makeReportData({
+      remediations: [{ id: 'r1', title: 'Fix', description: '', severity: 'high', status: 'pending', category: 'x', affectedAssets: ['a.example.test'], affectedAssetCount: 1 }] as any,
+    }), null)
+    expect(html).not.toContain('hosts, showing')
+  })
+
+  test('a CVE the agent demonstrated joins the exploited CVEs, with its source', () => {
+    const html = generateReportHtml(withAgent([agentFinding({ cveIds: ['CVE-2099-0002'] })], {
+      cveIntelligence: {
+        cveChains: [], githubSecrets: { repos: 0, secrets: 0, sensitiveFiles: 0 },
+        exploits: [{ name: 'GVM exploit', severity: 'critical', targetIp: '192.0.2.10', targetPort: 443, cvssScore: 9.8, cisaKev: false, evidence: null, cveIds: ['CVE-2099-0001'] }],
+      },
+    }), null)
+    const seven = section(html, 'cve-intelligence')
+    expect(seven).toContain('Confirmed Exploits (2)')
+    expect(seven).toContain('<th>CVEs</th><th>Source</th>')
+    expect(seven).toMatch(/CVE-2099-0001<\/td>\s*<td>GVM<\/td>/)
+    expect(seven).toMatch(/CVE-2099-0002<\/td>\s*<td>RedAmon agent<\/td>/)
+  })
+
+  test('an undemonstrated agent finding is not an exploited CVE', () => {
+    const html = generateReportHtml(withAgent([agentFinding({ agentProven: false, cveIds: ['CVE-2099-0003'] })]), null)
+    expect(section(html, 'cve-intelligence')).not.toContain('CVE-2099-0003')
+  })
+
+  test('the chain section shows what is on the board, and says why top findings leave some out', () => {
+    const success = (title: string, over: Record<string, unknown>) => ({
+      title, targetIp: '192.0.2.10', targetPort: 443, module: null, evidence: null, attackType: 'sqli', cveIds: [], ...over,
+    })
+    const html = generateReportHtml(makeReportData({
+      attackChains: {
+        chains: [{ title: 'Chat one', status: 'completed', steps: 3, findings: 2, failures: 0, boardFindings: 1 }],
+        exploitSuccesses: [
+          success('Dumped the orders table', { boardFinding: 'SQL injection in id', onBoard: true, countedElsewhere: true }),
+          success('Exploited the nuclei finding', { onBoard: true, confirms: true }),
+          success('Sighting of a dismissed finding', { onBoard: true }),
+          success('Nothing recorded it', { onBoard: false }),
+        ],
+        topFindings: [], totalChainFindings: 6, promotedChainFindings: 2, confirmingChainFindings: 1,
+        dismissedChainFindings: 1, boardFindings: 1,
+      },
+    }), null)
+    const chains = section(html, 'attack-chains')
+    expect(chains).toContain('<th>Findings</th><th>Board findings</th><th>Failures</th>')
+    expect(chains).toContain('<th>CVEs</th><th>On the board as</th>')
+    const cell = (title: string) => {
+      const row = chains.slice(chains.indexOf(title), chains.indexOf('</tr>', chains.indexOf(title)))
+      return row.slice(row.lastIndexOf('<td>') + 4, row.lastIndexOf('</td>'))
+    }
+    expect(cell('Dumped the orders table')).toBe('SQL injection in id')
+    expect(cell('Exploited the nuclei finding')).toBe('(confirms a scanner finding)')
+    expect(cell('Sighting of a dismissed finding')).toBe('(dismissed or resolved)')
+    expect(cell('Nothing recorded it')).toBe('-')
+    expect(chains).toContain('4 findings from these chains are on the Priority Board and not repeated here: '
+      + '2 recorded as 1 RedAmon agent vulnerability (see Section 5), 1 confirming a scanner finding, '
+      + '1 evidencing an agent finding since dismissed or resolved on the board.')
+  })
+
+  test('the top-findings note leaves out the groups that are empty', () => {
+    const html = generateReportHtml(makeReportData({
+      attackChains: {
+        chains: [{ title: 'Chat one', status: 'completed', steps: 1, findings: 1, failures: 0, boardFindings: 0 }],
+        exploitSuccesses: [], topFindings: [], totalChainFindings: 1,
+        promotedChainFindings: 0, confirmingChainFindings: 1, dismissedChainFindings: 0, boardFindings: 0,
+      },
+    }), null)
+    expect(section(html, 'attack-chains')).toContain('1 finding from these chains is on the Priority Board and not repeated here: 1 confirming a scanner finding.')
+  })
+
+  test('the posture radar counts each demonstrated exploit once', () => {
+    const html = generateReportHtml(withAgent([agentFinding()], {
+      agentVulnerabilities: { total: 1, proven: 1, personConfirmed: 0, bySeverity: [{ severity: 'high', count: 1 }], top: [] },
+      attackChains: {
+        chains: [], topFindings: [], totalChainFindings: 2,
+        exploitSuccesses: [
+          { title: 'promoted', targetIp: null, targetPort: null, module: null, evidence: null, attackType: null, cveIds: [], boardFinding: 'x', onBoard: true, countedElsewhere: true },
+          { title: 'confirms nuclei', targetIp: null, targetPort: null, module: null, evidence: null, attackType: null, cveIds: [], onBoard: true, confirms: true },
+          { title: 'off the board', targetIp: null, targetPort: null, module: null, evidence: null, attackType: null, cveIds: [], onBoard: false },
+        ],
+      },
+    }), null)
+    // The promoted success is the agent finding; the nuclei-confirming one and the unrecorded one count themselves.
+    expect(html).toContain('0 GVM, 1 agent, 2 chain, 0 KEV')
+  })
+
+  test('a report without agent findings has no agent subsection', () => {
+    const html = generateReportHtml(withAgent([scannerFinding]), null)
+    expect(html).not.toContain('id="agent-verified"')
+  })
+})

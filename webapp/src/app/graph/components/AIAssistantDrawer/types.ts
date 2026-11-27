@@ -8,6 +8,7 @@ import type {
   FireteamMemberPanel,
   FireteamMemberStatus,
   LatsSearchItem,
+  BoardFindingItem,
 } from './AgentTimeline'
 
 // Re-export AgentTimeline types so consumers only need one import path
@@ -21,6 +22,7 @@ export type {
   FireteamMemberPanel,
   FireteamMemberStatus,
   LatsSearchItem,
+  BoardFindingItem,
 }
 
 export type Phase = 'informational' | 'exploitation' | 'post_exploitation'
@@ -60,6 +62,7 @@ export type ChatItem =
   | DeepThinkItem
   | FireteamItem
   | LatsSearchItem
+  | BoardFindingItem
 
 export interface AIAssistantDrawerProps {
   isOpen: boolean
@@ -85,6 +88,15 @@ export interface AIAssistantDrawerProps {
   // `token` changes per request so re-selecting the same node re-fires.
   pendingNodeQuery?: PendingNodeQuery | null
   onPendingNodeQueryConsumed?: () => void
+  // A chat to open from elsewhere ("Open chat" on an agent finding, a ?chat= link).
+  // The `token` changes per request, so asking for the same chat again re-fires.
+  pendingChatOpen?: PendingChatOpen | null
+  onPendingChatOpenConsumed?: () => void
+}
+
+export interface PendingChatOpen {
+  token: number
+  sessionId: string
 }
 
 export interface PendingNodeQuery {

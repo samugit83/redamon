@@ -14,11 +14,15 @@
  *       opens the Priority Board with its filters set and, with `finding`, that
  *       finding's detail panel.
  *
+ *   /graph?project=<id>&chat=<session id>
+ *       opens the AI drawer on that chat, when it is one of the viewer's own.
+ *
  * Every value is validated: an unknown disposition or tier is dropped, never
  * passed on as a filter that matches nothing.
  */
 import { DISPOSITIONS, type Disposition } from '@/lib/triage/disposition'
 import { TIER_ORDER, type TriageTier } from '@/lib/triage/layers'
+import { isWsSessionId } from '@/lib/wsTicket'
 
 const MAX = 200
 const NODE_ID = /^\d{1,20}$/
@@ -99,4 +103,15 @@ export function parseBoardDeepLink(params: URLSearchParams): BoardDeepLink | nul
     label: text(params.get('label')),
   }
   return link.disposition || link.tier || link.q || link.finding ? link : null
+}
+
+/** A chat's link: the graph page opens the AI drawer on it (a chat of the viewer's own). */
+export function chatDeepLinkHref(projectId: string, sessionId: string): string {
+  return `/graph?${new URLSearchParams({ project: projectId, chat: sessionId }).toString()}`
+}
+
+/** The session id a chat link names, or null when it names none a socket would accept. */
+export function parseChatDeepLink(params: URLSearchParams): string | null {
+  const chat = params.get('chat')
+  return isWsSessionId(chat) ? chat : null
 }

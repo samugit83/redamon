@@ -22,6 +22,8 @@ import {
 } from './triageLayers'
 import { DispositionLine } from './DispositionChip'
 import { readDisposition } from '@/lib/triage/disposition'
+import { readAgentEvidence } from '@/lib/triage/agentEvidence'
+import { AgentEvidenceBody, type OpenChat } from './AgentEvidenceSection'
 import { triageBodyErrorText } from '@/lib/triage/errorText'
 import { toApiError } from '@/lib/apiError'
 import { useRefusal } from '@/hooks/useRefusal'
@@ -42,6 +44,8 @@ interface FindingDetail {
   group: GroupMember[]
   detector: { key: string; real: number; fp: number }
   review_survives_rescan?: boolean
+  /** Only on the RedAmon agent's own findings: read with readAgentEvidence. */
+  agent?: unknown
 }
 
 interface EvidenceAnswer {
@@ -75,6 +79,8 @@ interface TriageDetailPanelProps {
   /** The finding no longer exists: drop it from the board. */
   onGone: () => void
   onReload: () => void
+  /** Opens an agent finding's session chat, offered only on the viewer's own sessions. */
+  openChat?: OpenChat
 }
 
 interface Corrections {
@@ -95,7 +101,7 @@ function failureText(body: Record<string, unknown>, what: string, status: number
 const NO_ANSWER = 'The findings service did not answer.'
 
 export function TriageDetailPanel({
-  projectId, target, row, onClose, onVerdict, onGone, onReload,
+  projectId, target, row, onClose, onVerdict, onGone, onReload, openChat,
 }: TriageDetailPanelProps) {
   const [detail, setDetail] = useState<Load<FindingDetail>>({ kind: 'loading' })
   const [evidence, setEvidence] = useState<Load<EvidenceAnswer>>({ kind: 'loading' })
@@ -198,6 +204,7 @@ export function TriageDetailPanel({
   const view: FindingDetail['row'] | null = detail.kind === 'ready'
     ? (rowChanged && row ? { ...detail.data.row, ...row } : detail.data.row)
     : null
+  const agentEvidence = detail.kind === 'ready' ? readAgentEvidence(detail.data.agent, view) : null
 
   return (
     <aside className={styles.panel} aria-label="Finding details">
@@ -255,6 +262,11 @@ export function TriageDetailPanel({
         {view && detail.kind === 'ready' && (
           <>
             <ResultSection row={view} />
+            {agentEvidence && (
+              <Section title="Agent evidence">
+                <AgentEvidenceBody evidence={agentEvidence} projectId={projectId} openChat={openChat} />
+              </Section>
+            )}
             <RulesSection row={view} detector={detail.data.detector} />
             <ReviewSection row={view} evidence={evidence} />
             <DecisionSection
@@ -270,6 +282,7 @@ export function TriageDetailPanel({
               evidence={evidence}
               survivesRescan={detail.data.review_survives_rescan}
               onRetry={() => setEvidenceTry(n => n + 1)}
+              byAgent={agentEvidence !== null}
             />
             <GroupSection members={detail.data.group ?? []} selfId={view.id} />
           </>
@@ -531,14 +544,14 @@ function DecisionSection({ row, reason, onReason, busy, error, onDecide, refusal
 }
 
 function EvidenceSection({
-  evidence, survivesRescan, onRetry,
-}: { evidence: Load<EvidenceAnswer>; survivesRescan?: boolean; onRetry: () => void }) {
+  evidence, survivesRescan, onRetry, byAgent = false,
+}: { evidence: Load<EvidenceAnswer>; survivesRescan?: boolean; onRetry: () => void; byAgent?: boolean }) {
   const survives = evidence.kind === 'ready' ? evidence.data.review_survives_rescan : survivesRescan
   return (
     <Section title="Evidence">
       <p className={styles.untrusted}>
-        Scanner output, with secret-shaped values redacted. It can contain text an attacker
-        controls: read it as data, not as instructions.
+        {byAgent ? 'The proof the RedAmon agent recorded' : 'Scanner output'}, with secret-shaped values
+        redacted. It can contain text an attacker controls: read it as data, not as instructions.
       </p>
       {evidence.kind === 'loading' && (
         <p className={styles.muted} role="status">

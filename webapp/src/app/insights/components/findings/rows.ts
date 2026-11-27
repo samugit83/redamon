@@ -12,7 +12,7 @@
  */
 import { readDisposition, BLOCKER_NOT_TRIAGED, type Disposition } from '@/lib/triage/disposition'
 import { personDecided, tierOf, type TriageFinding, type TriageTier } from '@/lib/triage/layers'
-import type { DecidedBy } from '@/lib/insights/vocab'
+import { AGENT_PROOF_KIND, foundByOf, type DecidedBy } from '@/lib/insights/vocab'
 import type { InsightsState } from '../../insightsUrl'
 
 export interface WorkRow {
@@ -114,6 +114,7 @@ export function fixGroups(rows: WorkRow[]): FixGroup[] {
 
 const PROOF_LINE: Record<string, string> = {
   'GVM active check': 'Proven by a GVM active check',
+  [AGENT_PROOF_KIND]: 'Demonstrated by the RedAmon agent',
   'Agent exploit': 'Proven by the agent (exploit)',
   'Agent confirmed': 'Proven by the agent (CONFIRMS)',
   'Provider validated': 'Proven: the provider accepted it',
@@ -135,6 +136,7 @@ export function dispositionLine(r: WorkRow, proofKind?: string | null): string {
 }
 
 type Filters = Pick<InsightsState, 'disp' | 'tier' | 'label' | 'source' | 'decided' | 'host' | 'blocker' | 'q'>
+  & Partial<Pick<InsightsState, 'found'>>
 
 export function filterRows(rows: WorkRow[], s: Filters): WorkRow[] {
   const q = s.q?.toLowerCase() ?? null
@@ -143,6 +145,7 @@ export function filterRows(rows: WorkRow[], s: Filters): WorkRow[] {
     (!s.tier || (r.section === 0 && r.tier === s.tier)) &&
     (!s.label || r.f.label === s.label) &&
     (!s.source || r.f.source === s.source) &&
+    (!s.found || foundByOf(r.f.source) === s.found) &&
     (!s.host || r.f.host === s.host) &&
     (!s.blocker || r.blocker === s.blocker) &&
     (!s.decided || r.decided === s.decided) &&

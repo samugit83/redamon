@@ -52,7 +52,9 @@ Section guidelines:
 
   Keep it brief. Do not list every CVE or finding here; those details belong in the Risk Summary and Findings sections. The reader should be able to scan this in 60 seconds and understand the overall situation.
 
-- scopeNarrative: Describe the full scope of the engagement in detail. Cover: the target (a domain, or for a domain batch its scope groups: the scan roots and the registrable domains they belong to) and any subdomains enumerated, the number of IP addresses discovered and whether they are CDN-fronted or directly exposed, the total endpoints and parameters crawled, services and open ports identified, and technologies fingerprinted with their versions. If Rules of Engagement context is available (client name, engagement type, dates), incorporate it. Describe the methodology: automated reconnaissance (subdomain enumeration, port scanning, web crawling, technology fingerprinting), vulnerability correlation (CVE matching against detected technologies), exploit validation (confirmed exploitation attempts), and manual analysis. Mention the graph-based approach to mapping relationships between assets, vulnerabilities, and attack paths.
+  When agentVulnerabilities.total is above zero, say in one sentence how many findings the RedAmon agent recorded and how many it demonstrated (agentVulnerabilities.proven), and name the demonstrated ones as demonstrated by the RedAmon agent, apart from the scanner findings.
+
+- scopeNarrative: Describe the full scope of the engagement in detail. Cover: the target (a domain, or for a domain batch its scope groups: the scan roots and the registrable domains they belong to) and any subdomains enumerated, the number of IP addresses discovered and whether they are CDN-fronted or directly exposed, the total endpoints and parameters crawled, services and open ports identified, and technologies fingerprinted with their versions. If Rules of Engagement context is available (client name, engagement type, dates), incorporate it. Describe the methodology: automated reconnaissance (subdomain enumeration, port scanning, web crawling, technology fingerprinting), vulnerability correlation (CVE matching against detected technologies), exploit validation (confirmed exploitation attempts), and manual analysis. When agentVulnerabilities.total is above zero, describe the agent-led testing: the RedAmon agent tested the target in chat sessions and recorded agentVulnerabilities.total findings, agentVulnerabilities.proven of them demonstrated. Mention the graph-based approach to mapping relationships between assets, vulnerabilities, and attack paths.
 
 - riskNarrative: This is the DETAILED TECHNICAL ANALYSIS section. It expands on everything the Executive Summary only summarizes. It must be EXTENSIVE (8-12 paragraphs minimum). Structure as follows:
 
@@ -94,7 +96,12 @@ Section guidelines:
 
   TIER 5 — STRATEGIC RECOMMENDATIONS: Long-term program improvements — vulnerability management program, patch management cadence, WAF deployment, security monitoring, regular penetration testing schedule, security header policy, certificate lifecycle management, secret rotation policies, JavaScript supply chain security, threat intelligence integration.
 
+  Place each finding the RedAmon agent demonstrated (agentVulnerabilities.top entries with status "Demonstrated") in TIER 1 beside the confirmed exploitation successes, naming it as demonstrated by the RedAmon agent. A "Confirmed by a person" agent finding is real; rank it by its severity. A "Candidate" agent finding is the agent's claim only: recommend verifying it, and never describe it as confirmed or exploited.
+
   The output must be LONG and DETAILED — every CVE must be mentioned by ID, every finding must be addressed with specific remediation steps. Do not summarize or skip items. If there are 20 CVEs, discuss all 20. If there are 5 findings, discuss all 5. This section should be the longest section in the entire report. Write in flowing prose paragraphs, not bullet points.
+
+REDAMON AGENT FINDINGS:
+The `agentVulnerabilities` object, and the `allFindings` entries whose source is "RedAmon agent", are weaknesses the RedAmon agent recorded from tests it ran itself, not scanner output. Each carries a status: "Demonstrated" (the agent proved it with an exploit, access or a recovered credential), "Confirmed by a person" (a person marked the agent's claim real), or "Candidate" (the agent's claim, not yet demonstrated or confirmed). Write about them as findings of the RedAmon agent, apart from scanner findings, and keep each one's status: only a Demonstrated finding is called demonstrated or exploited.
 
 FIRETEAM (multi-agent) ATTRIBUTION GUIDANCE:
 When the input data includes a `fireteams` object with one or more deployments, reference specific fireteam members in your narratives. For example: "The Web Tester member confirmed two critical SQL injection vectors on the login endpoint, while the SSH Analyst independently identified an outdated OpenSSH version and flagged it for patching." This gives the reader visibility into which specialist reasoning produced each finding and builds operator confidence.
@@ -190,7 +197,9 @@ def _condense_for_llm(data: dict) -> dict:
     js_recon = data.get("jsRecon", {})
     otx = data.get("otx", {})
 
-    # ALL findings for comprehensive triage
+    # ALL findings for comprehensive triage. `status` is set only on the RedAmon
+    # agent's own findings (Demonstrated / Confirmed by a person / Candidate):
+    # without it the model cannot tell a demonstrated finding from a claim.
     all_findings = []
     for f in vulns.get("findings", []):
         all_findings.append({
@@ -200,6 +209,7 @@ def _condense_for_llm(data: dict) -> dict:
             "target": f.get("target") or f.get("host"),
             "category": f.get("category"),
             "cvssScore": f.get("cvssScore"),
+            "status": f.get("status"),
         })
 
     # ALL technologies with CVEs
@@ -228,6 +238,8 @@ def _condense_for_llm(data: dict) -> dict:
             "status": _get(r, "status"),
             "cvssScore": _get(r, "cvssScore"),
             "affectedAssets": _get(r, "affectedAssets"),
+            # affectedAssets lists at most five hosts; this is how many there are.
+            "affectedAssetCount": _get(r, "affectedAssetCount", None),
         })
 
     # ALL CVE chains (already deduplicated by webapp)
@@ -291,6 +303,7 @@ def _condense_for_llm(data: dict) -> dict:
             for e in chains.get("exploitSuccesses", [])
         ],
         "githubSecrets": cve_intel.get("githubSecrets", {}),
+        "agentVulnerabilities": _agent_vulnerabilities(data.get("agentVulnerabilities")),
         "allFindings": all_findings,
         "technologiesWithCVEs": all_tech,
         "remediations": all_remediations,
@@ -347,6 +360,45 @@ def _condense_for_llm(data: dict) -> dict:
         "engagementType": project.get("roeEngagementType", ""),
         "clientName": project.get("roeClientName", ""),
         "methodology": "",
+    }
+
+
+#: How many of the agent's findings reach the prompt one by one; the webapp caps it too.
+AGENT_TOP_CAP = 25
+
+
+def _agent_vulnerabilities(raw) -> dict:
+    """The RedAmon agent's findings, copied key by key like every other block.
+
+    A fixed copy, so a field the webapp adds later (or a text it should not
+    have sent) never reaches the model unreviewed; absent or malformed input
+    reads as none, never as an error.
+    """
+    block = raw if isinstance(raw, dict) else {}
+
+    def number(value) -> int:
+        return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+    top = block.get("top") if isinstance(block.get("top"), list) else []
+    by_severity = block.get("bySeverity") if isinstance(block.get("bySeverity"), list) else []
+    return {
+        "total": number(block.get("total")),
+        "proven": number(block.get("proven")),
+        "personConfirmed": number(block.get("personConfirmed")),
+        "bySeverity": [
+            {"severity": s.get("severity"), "count": number(s.get("count"))}
+            for s in by_severity if isinstance(s, dict)
+        ],
+        "top": [
+            {
+                "name": t.get("name"),
+                "severity": t.get("severity"),
+                "status": t.get("status"),
+                "target": t.get("target"),
+                "weakness": t.get("weakness"),
+            }
+            for t in top[:AGENT_TOP_CAP] if isinstance(t, dict)
+        ],
     }
 
 

@@ -86,6 +86,10 @@ export const getNodeSeverity = (node: GraphNode): string => {
   return (node.properties?.severity as string)?.toLowerCase() || 'unknown'
 }
 
+/** A Vulnerability the RedAmon agent recorded itself (`source: "agent"`): drawn with the agent ring. */
+export const isAgentFindingNode = (node: GraphNode): boolean =>
+  node.type === 'Vulnerability' && !node.isCluster && node.properties?.source === 'agent'
+
 /**
  * Check if a ChainFinding node represents a goal/outcome (exploit success, access gained, etc.)
  */

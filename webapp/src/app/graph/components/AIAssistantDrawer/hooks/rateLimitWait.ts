@@ -30,11 +30,12 @@ const PURPOSE_WORDS: Record<string, string> = {
 /**
  * Messages that say nothing about the run's progress, so a wait shown before
  * them is still current. Any other message means the run moved on (a parallel
- * Fireteam member still waiting announces its next retry again).
+ * Fireteam member still waiting announces its next retry again). A board tag
+ * comes from the chain writer's own thread, whenever an earlier write lands.
  */
 const KEEPS_WAIT: ReadonlySet<string> = new Set([
   MessageType.RATE_LIMIT_WAIT, MessageType.PONG, MessageType.CONNECTED,
-  MessageType.JOB_UPDATE, MessageType.LOOP_STATUS,
+  MessageType.JOB_UPDATE, MessageType.LOOP_STATUS, MessageType.BOARD_FINDING,
 ])
 
 export function endsRateLimitWait(type: string): boolean {

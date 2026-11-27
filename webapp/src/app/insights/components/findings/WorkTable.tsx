@@ -2,7 +2,7 @@
 
 import { Fragment, type ReactNode } from 'react'
 import { ArrowUpRight } from 'lucide-react'
-import { SECTION_NAMES } from '@/lib/insights/vocab'
+import { SECTION_NAMES, sourceLabel } from '@/lib/insights/vocab'
 import { DispChip, LabelTag, Signals, TierChip, activate } from '../../ui/primitives'
 import { cx } from '../../ui/cx'
 import { dispositionLine, type WorkRow } from './rows'
@@ -16,7 +16,7 @@ export function WorkRowView({ r, onOpen, proofKind, showDisp = true }: {
     <tr className={cx('click')} tabIndex={0} onClick={open} onKeyDown={activate(open)} aria-label={`${f.name || f.id}: open evidence`}
       data-finding={f.id}>
       <td style={{ maxWidth: 420 }}>
-        <div className={cx('t1')}>{f.name || f.id}{r.lead && <span className={cx('chip', 'infoc', 'sm', 'lead-chip')}>Agent lead · not counted</span>}</div>
+        <div className={cx('t1')}>{f.name || f.id}{r.lead && <span className={cx('chip', 'infoc', 'sm', 'lead-chip')}>Lead for the agent · not counted</span>}</div>
         <div className={cx('t2')}>{f.location || f.host || ''}</div>
       </td>
       <td style={{ whiteSpace: 'nowrap' }}>
@@ -30,7 +30,7 @@ export function WorkRowView({ r, onOpen, proofKind, showDisp = true }: {
           <span className={cx('sub')}>{dispositionLine(r, proofKind)}</span>
         </td>
       )}
-      <td><LabelTag label={f.label} /><span className={cx('sub')}>{f.source}</span></td>
+      <td><LabelTag label={f.label} /><span className={cx('sub')}>{sourceLabel(f.source)}</span></td>
       <td><Signals list={f.triage_signals} max={2} /></td>
       <td className={cx('r')}>
         <button type="button" className={cx('open-btn')} tabIndex={-1} aria-hidden="true"

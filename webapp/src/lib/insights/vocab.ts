@@ -28,17 +28,48 @@ export const DISPOSITION_TITLE: Record<Disposition, string> = {
   excluded: 'Excluded',
 }
 
+/** The `source` the RedAmon agent's own findings carry (graph_db/agent_vulnerability.py SOURCE). */
+export const AGENT_SOURCE = 'agent'
+
+/**
+ * A finding source in words, where the raw value would mislead: `agent` alone
+ * reads as "an agent lead" or "an external agent". Every other source shows as
+ * stored. Display only: filters and URLs keep the raw value.
+ */
+export const SOURCE_LABEL: Record<string, string> = {
+  [AGENT_SOURCE]: 'RedAmon agent',
+}
+
+export function sourceLabel(source: string | null | undefined): string {
+  if (!source) return ''
+  return SOURCE_LABEL[source] ?? source
+}
+
+/** The proof kind of a finding the RedAmon agent itself demonstrated (its stored `agent_proven`). */
+export const AGENT_PROOF_KIND = 'RedAmon agent'
+
+/** The board's "Found by" choice (the Priority Board filter of the same name): the agent, or every scanner. */
+export const FOUND_BY = ['agent', 'scanners'] as const
+export type FoundBy = (typeof FOUND_BY)[number]
+export const FOUND_BY_LABEL: Record<FoundBy, string> = { agent: 'The RedAmon agent', scanners: 'Scanners' }
+
+export function foundByOf(source: string | null | undefined): FoundBy {
+  return source === AGENT_SOURCE ? 'agent' : 'scanners'
+}
+
 /**
  * The findings the counts leave out, in the order the flow buckets them: a
  * muted finding is muted whatever else holds for it, then one a scanner no
- * longer reports, then an agent lead.
+ * longer reports, then a lead the agent has yet to confirm. "Leads for the
+ * agent", never "agent leads": the agent's own findings are counted, and the
+ * two must not read alike.
  */
 export const NOT_COUNTED = ['muted', 'stale', 'leads'] as const
 export type NotCounted = (typeof NOT_COUNTED)[number]
 export const NOT_COUNTED_LABEL: Record<NotCounted, string> = {
   muted: 'Muted',
   stale: 'No longer reported',
-  leads: 'Agent leads',
+  leads: 'Leads for the agent',
 }
 
 export const FLOW_TARGETS = [...DISPOSITIONS, ...NOT_COUNTED] as const

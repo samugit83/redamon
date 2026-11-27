@@ -282,6 +282,15 @@ export default function ReportsPage() {
                       <span className={styles.exploitCount}>{report.metrics.exploitableCount} exploitable</span>
                     </>
                   )}
+                  {(report.metrics.agentVulnerabilities ?? 0) > 0 && (
+                    <>
+                      <span className={styles.sep}>|</span>
+                      <span className={styles.agentCount} data-testid="report-agent-findings"
+                        title="Findings the RedAmon agent recorded itself; only the demonstrated ones are proven">
+                        {report.metrics.agentVulnerabilities} by the RedAmon agent · {report.metrics.agentProven ?? 0} demonstrated
+                      </span>
+                    </>
+                  )}
                 </div>
               </div>
               <div className={styles.rowActions}>

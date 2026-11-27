@@ -2,7 +2,7 @@
  * Insights' URL state (plan §5.7): every view, filter, open finding and the
  * portfolio scope is in the address, so a link reproduces the page.
  *
- *   ?project=&view=&disp=&tier=&label=&source=&decided=&host=&blocker=&q=&page=&mode=groups&leads=1&finding=
+ *   ?project=&view=&disp=&tier=&label=&source=&found=&decided=&host=&blocker=&q=&page=&mode=groups&leads=1&finding=
  *   ?scope=portfolio&projects=a,b
  *
  * Parsing validates every enum: an unknown value is dropped, never passed on as
@@ -10,7 +10,7 @@
  * had a Charts tab) lands on the Overview.
  */
 import { DISPOSITIONS, type Disposition } from '@/lib/triage/disposition'
-import { DECIDED_BY, FINDING_LABELS, TIERS, type DecidedBy, type Tier } from '@/lib/insights/vocab'
+import { DECIDED_BY, FINDING_LABELS, FOUND_BY, TIERS, type DecidedBy, type FoundBy, type Tier } from '@/lib/insights/vocab'
 
 export const VIEWS = ['overview', 'findings', 'cves', 'surface', 'chains'] as const
 export type View = (typeof VIEWS)[number]
@@ -22,6 +22,8 @@ export interface InsightsState {
   tier: Tier | null
   label: string | null
   source: string | null
+  /** The RedAmon agent's own findings, or every scanner's (the board's "Found by"). */
+  found: FoundBy | null
   decided: DecidedBy | null
   host: string | null
   blocker: string | null
@@ -36,7 +38,7 @@ export interface InsightsState {
 }
 
 /** The filters a chart click or a card replaces as one set. */
-export const FILTER_KEYS = ['disp', 'tier', 'label', 'source', 'decided', 'host', 'blocker', 'q'] as const
+export const FILTER_KEYS = ['disp', 'tier', 'label', 'source', 'found', 'decided', 'host', 'blocker', 'q'] as const
 
 const MAX_TEXT = 200
 
@@ -60,6 +62,7 @@ export function parseInsightsUrl(params: URLSearchParams): InsightsState {
     tier: oneOf(params.get('tier'), TIERS),
     label: oneOf(params.get('label'), FINDING_LABELS),
     source: text(params.get('source')),
+    found: oneOf(params.get('found'), FOUND_BY),
     decided: oneOf(params.get('decided'), DECIDED_BY),
     host: text(params.get('host')),
     blocker: text(params.get('blocker')),

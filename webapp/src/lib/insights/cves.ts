@@ -19,7 +19,7 @@ import {
   cveCitationsCypher, cveRowsCypher, proofEvidenceCountCypher, proofEvidenceCypher, provenCvesCypher, techHostsCypher,
   toNum, toNumOrNull, type TenantKeys,
 } from './queries'
-import { GRADES, SEVERITIES, type Grade } from './vocab'
+import { AGENT_PROOF_KIND, GRADES, SEVERITIES, type Grade } from './vocab'
 import type { CveCitation, CveRow, CvesAnswer, ProofEvidence } from './types'
 
 export const CVE_CAP = 5000
@@ -125,9 +125,22 @@ export async function readTechHosts(session: Session, keys: TenantKeys): Promise
   }))
 }
 
-/** Where a proven finding's proof came from, the way score_model.is_proven finds it. */
-export function proofKind(r: { label: string; gvm: boolean; cfType: string | null; validated: boolean; malicious: boolean }): string {
+/** "Demonstrated by the RedAmon agent (exploit success)": the agent arm's proof line. */
+export function agentProofText(proofType: string | null): string {
+  const type = proofType ? proofType.replace(/_/g, ' ') : ''
+  return `Demonstrated by the RedAmon agent${type ? ` (${type})` : ''}`
+}
+
+/**
+ * Where a proven finding's proof came from, the way score_model.is_proven finds
+ * it. An agent finding is never proven by a CONFIRMS edge (no chain confirms
+ * the agent's own claim): its proof is the flag the agent's writer stored.
+ */
+export function proofKind(r: {
+  label: string; gvm: boolean; cfType: string | null; validated: boolean; malicious: boolean; agentProven?: boolean
+}): string {
   if (r.gvm || r.label === 'ExploitGvm') return 'GVM active check'
+  if (r.agentProven) return AGENT_PROOF_KIND
   if (r.cfType) return r.cfType === 'exploit_success' ? 'Agent exploit' : 'Agent confirmed'
   if (r.validated) return 'Provider validated'
   if (r.malicious) return 'Malicious verdict'
@@ -147,6 +160,7 @@ export async function readProofEvidence(session: Session, keys: TenantKeys): Pro
     const row = {
       label: str(r.get('label')) ?? '', gvm: r.get('gvm') === true, cfType: str(r.get('cfType')),
       validated: r.get('validated') === true, malicious: r.get('malicious') === true,
+      agentProven: r.get('agentProven') === true,
     }
     const kind = proofKind(row)
     const cves = [...new Set(((r.get('cves') as unknown[]) ?? [])
@@ -159,7 +173,8 @@ export async function readProofEvidence(session: Session, keys: TenantKeys): Pro
       title: str(r.get('title')) ?? '',
       target: str(r.get('target')) ?? '',
       cves,
-      text: row.cfType ? (str(r.get('cfTitle')) ?? 'The agent confirmed it') : PROOF_TEXT[kind],
+      text: kind === AGENT_PROOF_KIND ? agentProofText(str(r.get('agentProofType')))
+        : row.cfType ? (str(r.get('cfTitle')) ?? 'The agent confirmed it') : PROOF_TEXT[kind],
     }
   })
 }

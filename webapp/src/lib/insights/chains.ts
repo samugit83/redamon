@@ -12,7 +12,9 @@
 import { int } from 'neo4j-driver'
 import { stripStepContent, readsStepContent, type StepContentNode } from '@/lib/authz/stepContent'
 import type { ProjectAccess } from '@/lib/authz/projectAccess'
-import { chainListCypher, proofChainFinding, tenant, toNum, FINDING_LABEL_EXPR, type TenantKeys } from './queries'
+import {
+  chainListCypher, proofChainFinding, standingAgentFinding, tenant, toNum, FINDING_LABEL_EXPR, type TenantKeys,
+} from './queries'
 import { block } from './summary'
 import { PROOF_TYPES } from './vocab'
 import type { ChainListRow, ChainStepRow, ChainsAnswer } from './types'
@@ -28,16 +30,22 @@ type Rec = { get: (key: string) => unknown }
 type Session = any
 type Access = Pick<ProjectAccess, 'level' | 'toggles'> | null
 
+/** The agent finding a ChainFinding (`cf`, a variable or `var:Label`) is on the board as (`standingAgentFinding`). */
+function boardFinding(cf: string, v: string): string {
+  return `(${cf})-[:EVIDENCES]->(${v}) WHERE ${standingAgentFinding(v)}`
+}
+
 export function chainTableCypher(): string {
   return `MATCH (ac:AttackChain) WHERE ${tenant('ac')}
      OPTIONAL MATCH (st:ChainStep {chain_id: ac.chain_id, user_id: ac.user_id, project_id: $pid})
      OPTIONAL MATCH (st)-[:PRODUCED]->(cf:ChainFinding)
      OPTIONAL MATCH (st)-[:FAILED_WITH]->(fl:ChainFailure)
+     OPTIONAL MATCH ${boardFinding('cf', 'bv')}
      RETURN ac.chain_id AS chainId, coalesce(ac.title, ac.chain_id) AS title, ac.status AS status,
             ac.attack_path_type AS pathType, coalesce(ac.phases_reached, []) AS phases,
             toString(ac.updated_at) AS updatedAt,
             count(DISTINCT st) AS steps, count(DISTINCT CASE WHEN st.success THEN st END) AS ok,
-            count(DISTINCT cf) AS findings, count(DISTINCT fl) AS failures
+            count(DISTINCT cf) AS findings, count(DISTINCT fl) AS failures, count(DISTINCT bv) AS boardFindings
      ORDER BY updatedAt DESC
      LIMIT $chainCap`
 }
@@ -47,6 +55,16 @@ export function confirmsCypher(): string {
   return `MATCH (cf:ChainFinding)-[:CONFIRMS]->(n:${FINDING_LABEL_EXPR}) WHERE ${tenant('cf')} AND ${tenant('n')}
      RETURN count(DISTINCT n) AS confirmed,
             count(DISTINCT CASE WHEN ${proofChainFinding('cf')} THEN n END) AS proven`
+}
+
+/**
+ * `promoted`: the agent's own vulnerabilities the chains' findings are on the
+ * board as (boardFinding's rule). A chain never CONFIRMS the agent's own
+ * finding, so this set and the confirmed one never share a node.
+ */
+export function promotedCypher(): string {
+  return `MATCH ${boardFinding('pf:ChainFinding', 'pv')} AND ${tenant('pf')}
+     RETURN count(DISTINCT pv) AS promoted`
 }
 
 /** Every step of every chain, and the ones that succeeded (steps keyed as the chain table keys them). */
@@ -98,9 +116,11 @@ export function chainStepsCypher(): string {
      OPTIONAL MATCH (st)-[:STEP_TARGETED]->(tg)
      OPTIONAL MATCH (st)-[:PRODUCED]->(cf:ChainFinding)
      OPTIONAL MATCH (cf)-[:CONFIRMS]->(n)
+     OPTIONAL MATCH ${boardFinding('cf', 'bv')}
      OPTIONAL MATCH (st)-[:FAILED_WITH]->(fl:ChainFailure)
      WITH st, collect(DISTINCT coalesce(tg.address, tg.name, toString(tg.number))) AS targets,
-          collect(DISTINCT {node: cf, confirms: coalesce(n.id, n.finding_id)}) AS produced, collect(DISTINCT fl) AS failures
+          collect(DISTINCT {node: cf, confirms: coalesce(n.id, n.finding_id), board: bv.name}) AS produced,
+          collect(DISTINCT fl) AS failures
      RETURN st AS node, targets, produced, failures
      ORDER BY st.iteration
      LIMIT $stepCap`
@@ -139,8 +159,8 @@ async function readChainDetail(session: Session, keys: TenantKeys, chain: string
   const nodes: StepContentNode[] = [asStepNode(head.get('node'), 'AttackChain')]
   const layout = rows.map(r => {
     const stepIdx = nodes.push(asStepNode(r.get('node'), 'ChainStep')) - 1
-    const produced = ((r.get('produced') as { node: unknown; confirms: unknown }[]) ?? []).filter(p => p?.node)
-      .map(p => ({ idx: nodes.push(asStepNode(p.node, 'ChainFinding')) - 1, confirms: str(p.confirms) }))
+    const produced = ((r.get('produced') as { node: unknown; confirms: unknown; board?: unknown }[]) ?? []).filter(p => p?.node)
+      .map(p => ({ idx: nodes.push(asStepNode(p.node, 'ChainFinding')) - 1, confirms: str(p.confirms), board: str(p.board) }))
     const failures = ((r.get('failures') as unknown[]) ?? []).filter(Boolean)
       .map(f => nodes.push(asStepNode(f, 'ChainFailure')) - 1)
     const targets = ((r.get('targets') as unknown[]) ?? []).filter((t): t is string => typeof t === 'string' && t !== '')
@@ -154,13 +174,15 @@ async function readChainDetail(session: Session, keys: TenantKeys, chain: string
       phase: str(p.phase), tool: str(p.tool_name), success: typeof p.success === 'boolean' ? p.success : null,
       targets: l.targets.slice(0, 5),
       output: stepOutput(p),
-      produced: l.produced.map(x => ({ type: str(safe[x.idx].properties.finding_type), title: str(safe[x.idx].properties.title), confirms: x.confirms })),
+      produced: l.produced.map(x => ({
+        type: str(safe[x.idx].properties.finding_type), title: str(safe[x.idx].properties.title), confirms: x.confirms, board: x.board,
+      })),
       failures: l.failures.map(i => ({ type: str(safe[i].properties.failure_type), tool: str(safe[i].properties.tool_name), lesson: str(safe[i].properties.lesson_learned) })),
     }
   })
   const findings = layout.flatMap(l => l.produced.map(x => ({
     type: str(safe[x.idx].properties.finding_type), title: str(safe[x.idx].properties.title),
-    severity: str(safe[x.idx].properties.severity), confirms: x.confirms,
+    severity: str(safe[x.idx].properties.severity), confirms: x.confirms, board: x.board,
   })))
   return {
     steps,
@@ -189,10 +211,11 @@ export function activitySeries(steps: Rec[], findings: Rec[], now: Date, days = 
 }
 
 export async function readChains(keys: TenantKeys, access: Access, chain: string | null, now = new Date()): Promise<ChainsAnswer> {
-  const [list, table, confirms, totals, tools, stepDays, findingDays, types, failures, detail] = await Promise.all([
+  const [list, table, confirms, promoted, totals, tools, stepDays, findingDays, types, failures, detail] = await Promise.all([
     block('chain counts', async s => (await s.run(chainListCypher(), { ...keys })).records as Rec[]),
     block('chain table', async s => (await s.run(chainTableCypher(), { ...keys, chainCap: int(CHAIN_CAP) })).records as Rec[]),
     block('confirms', async s => (await s.run(confirmsCypher(), { ...keys })).records[0] as Rec | undefined),
+    block('promoted', async s => (await s.run(promotedCypher(), { ...keys })).records[0] as Rec | undefined),
     block('step totals', async s => (await s.run(stepTotalsCypher(), { ...keys })).records[0] as Rec | undefined),
     block('tools', async s => (await s.run(toolsCypher(), { ...keys, toolCap: int(TOOL_CAP) })).records as Rec[]),
     block('step activity', async s => (await s.run(stepActivityCypher(), { ...keys, days: int(ACTIVITY_DAYS) })).records as Rec[]),
@@ -202,7 +225,7 @@ export async function readChains(keys: TenantKeys, access: Access, chain: string
     chain ? block('chain steps', s => readChainDetail(s, keys, chain, access)) : Promise.resolve(undefined),
   ])
   // Counts that could not be read would show as "no chains": the answer fails instead.
-  if (list === null || table === null || confirms === null || totals === null || tools === null || stepDays === null ||
+  if (list === null || table === null || confirms === null || promoted === null || totals === null || tools === null || stepDays === null ||
       findingDays === null || types === null || failures === null) {
     throw new Error('a chain block could not be read')
   }
@@ -215,6 +238,7 @@ export async function readChains(keys: TenantKeys, access: Access, chain: string
     chainId: String(r.get('chainId') ?? ''), title: String(r.get('title') ?? ''), status: str(r.get('status')),
     pathType: str(r.get('pathType')), phases: ((r.get('phases') as unknown[]) ?? []).filter((p): p is string => typeof p === 'string'),
     steps: toNum(r.get('steps')), ok: toNum(r.get('ok')), findings: toNum(r.get('findings')), failures: toNum(r.get('failures')),
+    boardFindings: toNum(r.get('boardFindings')),
     updatedAt: iso(r.get('updatedAt')),
   }))
   const stepsTotal = toNum(totals?.get('steps'))
@@ -232,6 +256,7 @@ export async function readChains(keys: TenantKeys, access: Access, chain: string
       findings: titled.reduce((n, r) => n + toNum(r.get('findings')), 0),
       confirms: toNum(confirms?.get('confirmed')),
       confirmsProof: toNum(confirms?.get('proven')),
+      promoted: toNum(promoted?.get('promoted')),
     },
     chains,
     findingTypes: typeRows.map(t => ({ ...t, proof: (PROOF_TYPES as readonly string[]).includes(t.type) })),

@@ -3,6 +3,9 @@ import { projectTargetLabel } from '@/lib/projectSummary'
 import prisma from '@/lib/prisma'
 import { gatherReportData } from '@/lib/report/reportData'
 import { reportHoldsStepContent } from '@/lib/report/stepContent'
+import {
+  AGENT_STATUS_LABELS, agentFindingStatus, isAgentFinding, summarizeAgentVulnerabilities,
+} from '@/lib/report/agentFindings'
 import { generateReportHtml, type LLMNarratives } from '@/lib/report/reportTemplate'
 import { writeFileSync, mkdirSync, existsSync } from 'fs'
 import path from 'path'
@@ -145,6 +148,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
           cveLowCount: reportData.metrics.cveLowCount,
           totalRemediations: reportData.metrics.totalRemediations,
           exploitableCount: reportData.metrics.exploitableCount,
+          agentVulnerabilities: reportData.metrics.agentVulnerabilities ?? 0,
+          agentProven: reportData.metrics.agentProven ?? 0,
           // Opening a report that holds fireteam step content needs Raw data & files (lib/report/stepContent.ts).
           stepContent: reportHoldsStepContent(reportData),
         },
@@ -217,8 +222,12 @@ function condenseForAgent(data: ReturnType<typeof gatherReportData> extends Prom
         target: f.target || f.host,
         category: f.category,
         cvssScore: f.cvssScore,
+        // Only the agent's own findings carry one; a scanner finding's absent status is no claim.
+        ...(isAgentFinding(f) ? { status: AGENT_STATUS_LABELS[agentFindingStatus(f)] } : {}),
       })),
     },
+    // The narratives name the agent's findings apart from the scanners': counts and names only.
+    agentVulnerabilities: data.agentVulnerabilities ?? summarizeAgentVulnerabilities(data.vulnerabilities.findings),
     cveIntelligence: {
       exploits: data.cveIntelligence.exploits.map(e => ({
         name: e.name,
@@ -253,6 +262,7 @@ function condenseForAgent(data: ReturnType<typeof gatherReportData> extends Prom
       status: r.status,
       cvssScore: r.cvssScore,
       affectedAssets: r.affectedAssets,
+      affectedAssetCount: r.affectedAssetCount,
     })),
     trufflehog: {
       totalFindings: data.trufflehog.totalFindings,

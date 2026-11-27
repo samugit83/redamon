@@ -5,7 +5,9 @@
  * dropped rather than becoming a filter that matches nothing.
  */
 import { describe, test, expect } from 'vitest'
-import { findLinkedNode, graphNodeHref, parseBoardDeepLink, parseNodeDeepLink, priorityBoardHref } from './deepLinks'
+import {
+  chatDeepLinkHref, findLinkedNode, graphNodeHref, parseBoardDeepLink, parseChatDeepLink, parseNodeDeepLink, priorityBoardHref,
+} from './deepLinks'
 
 const params = (href: string) => new URL(href, 'http://localhost').searchParams
 
@@ -68,5 +70,20 @@ describe('findLinkedNode', () => {
 
   test('nothing found is undefined, never another node', () => {
     expect(findLinkedNode(nodes, { node: '999', find: 'gone' })).toBeUndefined()
+  })
+})
+
+describe('the chat link', () => {
+  test('names the project and the session, and reads back the session', () => {
+    const href = chatDeepLinkHref('p1', 'session-1')
+    expect(href).toBe('/graph?project=p1&chat=session-1')
+    expect(parseChatDeepLink(new URLSearchParams(href.split('?')[1]))).toBe('session-1')
+  })
+
+  test('a session id a socket would refuse is no link', () => {
+    expect(parseChatDeepLink(new URLSearchParams('chat='))).toBeNull()
+    expect(parseChatDeepLink(new URLSearchParams(`chat=${'x'.repeat(201)}`))).toBeNull()
+    expect(parseChatDeepLink(new URLSearchParams('chat=a%0Ab'))).toBeNull()
+    expect(parseChatDeepLink(new URLSearchParams('project=p1'))).toBeNull()
   })
 })

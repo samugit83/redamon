@@ -1,10 +1,11 @@
 import { useState, useRef, useMemo } from 'react'
 import type { ChatItem, Message, FileDownloadItem, FireteamItem, LatsSearchItem } from '../types'
-import type { ThinkingItem, ToolExecutionItem, PlanWaveItem, DeepThinkItem } from '../AgentTimeline'
+import type { ThinkingItem, ToolExecutionItem, PlanWaveItem, DeepThinkItem, BoardFindingItem } from '../AgentTimeline'
 import type { TodoItem } from '@/lib/websocket-types'
 import type { Phase } from '../types'
 
-type TimelineGroupItem = ThinkingItem | ToolExecutionItem | PlanWaveItem | DeepThinkItem | FireteamItem | LatsSearchItem
+type TimelineGroupItem =
+  ThinkingItem | ToolExecutionItem | PlanWaveItem | DeepThinkItem | FireteamItem | LatsSearchItem | BoardFindingItem
 
 export function useChatState() {
   const [chatItems, setChatItems] = useState<ChatItem[]>([])
@@ -49,6 +50,8 @@ export function useChatState() {
           || item.type === 'deep_think'
           || item.type === 'fireteam'
           || item.type === 'lats_search'
+          // In the timeline, beside the step that found it, never splitting it in two.
+          || item.type === 'board_finding'
         )
       ) {
         currentTimelineGroup.push(item as TimelineGroupItem)

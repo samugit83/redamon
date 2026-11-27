@@ -225,8 +225,18 @@ export interface Remediation {
   /** The last CodeFix run's review history. A row from before it was grouped holds
    *  flat snake_case blocks: read it with fileChangesOf. */
   fileChanges: FileChange[]
+  /** The triage group the item fixes (one problem, one fix); null on a row from before it. */
+  groupKey?: string | null
   createdAt: string
   updatedAt: string
+}
+
+/** Triage groups the RedAmon agent's own findings under `agent:` keys (agentic/cypherfix_triage/grouping.py). */
+export const AGENT_GROUP_PREFIX = 'agent:'
+
+/** A fix item for findings the RedAmon agent recorded itself: the "Agent-verified" badge. */
+export function isAgentVerified(remediation: { groupKey?: string | null }): boolean {
+  return typeof remediation.groupKey === 'string' && remediation.groupKey.startsWith(AGENT_GROUP_PREFIX)
 }
 
 export type FileChangeBlockStatus = 'pending' | 'accepted' | 'rejected'

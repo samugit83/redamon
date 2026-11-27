@@ -70,3 +70,18 @@ describe('drillPatch', () => {
     expect(applyPatch(parse('view=findings'), drillPatch({ label: 'Vulnerability', leads: true })).leads).toBe(true)
   })
 })
+
+describe('the "Found by" filter', () => {
+  test('agent or scanners, an unknown value dropped, and it survives the round trip', () => {
+    expect(parse('found=agent').found).toBe('agent')
+    expect(parse('found=scanners').found).toBe('scanners')
+    expect(parse('found=me').found).toBeNull()
+    const qs = 'project=p1&view=findings&found=agent'
+    expect(insightsSearch(parse(qs))).toBe(qs)
+  })
+
+  test('a chart drill clears it like every other filter', () => {
+    const next = applyPatch(parse('view=findings&found=agent'), drillPatch({ tier: 'T1' }))
+    expect(next.found).toBeNull()
+  })
+})

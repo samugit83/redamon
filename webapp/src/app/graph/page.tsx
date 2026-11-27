@@ -12,7 +12,7 @@ import { GraphCanvas, AUTO_2D_THRESHOLD } from './components/GraphCanvas'
 import { GraphEmptyState } from './components/GraphEmptyState'
 import { NodeDrawer } from './components/NodeDrawer'
 import { AgentDrawer } from './components/AIAssistantDrawer'
-import type { PendingNodeQuery } from './components/AIAssistantDrawer/types'
+import type { PendingChatOpen, PendingNodeQuery } from './components/AIAssistantDrawer/types'
 import { PageBottomBar } from './components/PageBottomBar'
 import { ReconConfirmModal } from './components/ReconConfirmModal'
 import { GvmConfirmModal } from './components/GvmConfirmModal'
@@ -58,7 +58,10 @@ import { ActiveVersionOnlyNotice } from './components/VersionSwitch'
 import { VersionManager } from './components/VersionManager'
 import { ReconDeltaTable } from './components/ReconDelta'
 import { TriageTable } from './components/Triage/TriageTable'
-import { findLinkedNode, parseBoardDeepLink, parseNodeDeepLink, type BoardDeepLink, type NodeDeepLink } from './deepLinks'
+import {
+  findLinkedNode, parseBoardDeepLink, parseChatDeepLink, parseNodeDeepLink, type BoardDeepLink, type NodeDeepLink,
+} from './deepLinks'
+import { useOwnChatSessions } from '@/hooks/useOwnChatSessions'
 import { MutedNodesTable } from './components/MutedNodes/MutedNodesTable'
 import type { MutedNodesFocus } from './components/MutedNodes/mutedNodes'
 import { MuteNodeProvider } from './components/MuteNode'
@@ -149,6 +152,7 @@ export default function GraphPage() {
   const ownerCatalog = useProjectOwnerCatalog(projectId, useProjectAccess(projectId), { models: isAIOpen })
   const readsOwnerCatalog = ownerCatalog !== null
   const [pendingNodeQuery, setPendingNodeQuery] = useState<PendingNodeQuery | null>(null)
+  const [pendingChatOpen, setPendingChatOpen] = useState<PendingChatOpen | null>(null)
   const [isFileSystemOpen, setIsFileSystemOpen] = useState(false)
   const [isReconModalOpen, setIsReconModalOpen] = useState(false)
   const [activeLogsDrawer, setActiveLogsDrawer] = useState<'recon' | 'gvm' | 'githubHunt' | 'supplyChain' | `trufflehog:${string}` | `partialRecon:${string}` | null>(null)
@@ -203,6 +207,7 @@ export default function GraphPage() {
   useEffect(() => {
     setIsAIOpen(false)
     setPendingNodeQuery(null)
+    setPendingChatOpen(null)
     setActiveLogsDrawer(null)
     clearSelection()
   }, [projectId, clearSelection])
@@ -1265,6 +1270,20 @@ export default function GraphPage() {
 
   const handlePendingNodeQueryConsumed = useCallback(() => setPendingNodeQuery(null), [])
 
+  // "Open chat" on an agent finding, or a ?chat= link: the drawer opens that chat
+  // from the viewer's own list. Refused agent:chat: the drawer shows the refusal.
+  const handleOpenChat = useCallback((sessionId: string) => {
+    if (!agentRefused) setPendingChatOpen({ token: Date.now(), sessionId })
+    setIsAIOpen(true)
+  }, [agentRefused])
+  const handlePendingChatOpenConsumed = useCallback(() => setPendingChatOpen(null), [])
+  // Re-read on every open and close of the drawer: a chat started there is a new session of the viewer's.
+  const isOwnChat = useOwnChatSessions(agentRefused ? null : projectId, isAIOpen)
+  const openChat = useMemo(() => ({ isOwn: isOwnChat, onOpen: handleOpenChat }), [isOwnChat, handleOpenChat])
+  // Read by the deep-link effect, which must not re-run (and re-open the chat) when it changes.
+  const handleOpenChatRef = useRef(handleOpenChat)
+  useEffect(() => { handleOpenChatRef.current = handleOpenChat }, [handleOpenChat])
+
   const saveProjectField = useProjectFieldSave(projectId, currentProject, setCurrentProject)
 
   const handleToggleStealth = useCallback(
@@ -1323,6 +1342,12 @@ export default function GraphPage() {
     if (scanParam && projectId) {
       if (scanParam === 'gvm') { setGvmConfirmAttempted(false); setIsGvmModalOpen(true) }
       else setIsOtherScansModalOpen(true)
+      router.replace(`/graph?project=${projectId}`)
+    }
+    // An agent finding's "Open chat" from Insights: the drawer opens it if it is the viewer's own.
+    const chatLink = parseChatDeepLink(searchParams)
+    if (chatLink && projectId) {
+      handleOpenChatRef.current(chatLink)
       router.replace(`/graph?project=${projectId}`)
     }
     // AI Navigator's "Open the AI Agent": the drawer shows its own refusal when the agent is refused.
@@ -1950,6 +1975,7 @@ export default function GraphPage() {
             targetDomain={currentProject?.targetDomain}
             scopeGroups={isViewingPastVersion ? undefined : currentProject?.scopeGroups}
             onStartAgentSession={isViewingPastVersion ? undefined : handleStartAgentSession}
+            openChat={isViewingPastVersion ? undefined : openChat}
           />
         )}
 
@@ -2054,6 +2080,7 @@ export default function GraphPage() {
                 onViewMuted={() => { setDeepLinkSheet(null); setTableViewMode('muted') }}
                 deepLink={boardDeepLink}
                 onDeepLinkApplied={() => setBoardDeepLink(null)}
+                openChat={openChat}
               />
             ) : tableViewMode === 'muted' ? (
               // Mute state is live, like triage, so this also sits below the guard.
@@ -2274,6 +2301,8 @@ export default function GraphPage() {
         onOpenFileSystem={toggleFileSystemDrawer}
         pendingNodeQuery={pendingNodeQuery}
         onPendingNodeQueryConsumed={handlePendingNodeQueryConsumed}
+        pendingChatOpen={pendingChatOpen}
+        onPendingChatOpenConsumed={handlePendingChatOpenConsumed}
       />
       </OwnerCatalogContext.Provider>
 

@@ -9,6 +9,8 @@ import { COVERAGE_STAMP_PROPERTIES, coverageLines, recordedCoverageModules } fro
 import { copyText } from '@/lib/copyText'
 import { muteableLabel } from '@/lib/muteTarget'
 import { dispositionText, readDisposition } from '@/lib/triage/disposition'
+import { agentEvidenceFromGraph, isAgentFinding } from '@/lib/triage/agentEvidence'
+import { AgentEvidenceBody, type OpenChat } from '../Triage/AgentEvidenceSection'
 import { OWNERSHIP_PROPERTIES, ownershipLine } from '@/lib/ipOwnership'
 import { REASON_TEXT } from '@/lib/ipHostnameFilter'
 import type { IpHostnamePreview, SeenOn } from '@/lib/ipHostnamePreview'
@@ -180,6 +182,8 @@ interface NodeDrawerProps {
   scopeGroups?: ScopeGroup[]
   // Start a fresh agent session seeded with the node context + the request.
   onStartAgentSession?: (request: string, context: string, nodeLabel: string) => void
+  /** Opens an agent finding's session chat, offered only on the viewer's own sessions. */
+  openChat?: OpenChat
 }
 
 export function NodeDrawer({
@@ -195,6 +199,7 @@ export function NodeDrawer({
   targetDomain,
   scopeGroups,
   onStartAgentSession,
+  openChat,
 }: NodeDrawerProps) {
   const toast = useToast()
   const [isDeleting, setIsDeleting] = useState(false)
@@ -266,6 +271,10 @@ export function NodeDrawer({
   // Findings only: an asset or a reference node is never "reportable".
   const disposition = displayNode && muteableLabel([displayNode.type])
     ? readDisposition(displayNode.properties)
+    : null
+
+  const agentEvidence = displayNode && isAgentFinding(displayNode.properties, displayNode.type)
+    ? agentEvidenceFromGraph(displayNode, graphData)
     : null
 
   const trufflehogFields = displayNode?.type === 'MultiscannerFinding'
@@ -473,6 +482,17 @@ export function NodeDrawer({
               )
             })()}
           </div>
+
+          {agentEvidence && (
+            <section className={styles.section} data-testid="agent-evidence-section" aria-labelledby="agent-evidence-title">
+              <h3 id="agent-evidence-title" className={styles.sectionTitleProperties}>Agent evidence</h3>
+              <AgentEvidenceBody
+                evidence={agentEvidence}
+                projectId={typeof displayNode.properties?.project_id === 'string' ? displayNode.properties.project_id : ''}
+                openChat={openChat}
+              />
+            </section>
+          )}
 
           {ipHostname?.kind === 'recorded' && (
             <section className={styles.section} data-testid="ip-hostname-seen-on" aria-labelledby="ip-hostname-seen-on-title">

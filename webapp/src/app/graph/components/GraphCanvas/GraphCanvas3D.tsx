@@ -14,11 +14,12 @@ import {
   SELECTION_COLORS,
   CHAIN_SESSION_COLORS,
   GOAL_FINDING_COLORS,
+  AGENT_FINDING_COLORS,
   ANIMATION_CONFIG,
   THREE_CONFIG,
 } from '../../config'
 import { TIER_CONFIG, getAdaptiveForceConfig } from '../../config/graph'
-import { isGoalFinding } from '../../utils/nodeHelpers'
+import { isAgentFindingNode, isGoalFinding } from '../../utils/nodeHelpers'
 import { useAnimationFrame } from '../../hooks'
 import { useGraphRendering, type GraphInstance } from '../../hooks/useGraphRendering'
 
@@ -171,6 +172,21 @@ function buildFullDetail(
     glowRing.name = 'glowRing'
     glowRing.userData.glowLevel = glowLevel
     group.add(glowRing)
+  }
+
+  // Hugs the sphere inside the glow and selection rings, so all three stay readable.
+  if (isAgentFindingNode(graphNode)) {
+    const agentGeometry = new THREE.RingGeometry(sphereSize * 1.02, sphereSize * 1.14, ringSegments)
+    const agentMaterial = new THREE.MeshBasicMaterial({
+      color: AGENT_FINDING_COLORS.agentFindingRing,
+      transparent: true,
+      opacity: 0.95,
+      side: THREE.DoubleSide,
+    })
+    const agentRing = new THREE.Mesh(agentGeometry, agentMaterial)
+    agentRing.lookAt(0, 0, 1)
+    agentRing.name = 'agentFindingRing'
+    group.add(agentRing)
   }
 
   // Main geometry

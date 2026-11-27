@@ -33,6 +33,9 @@ export interface ReportMeta {
     cveLowCount?: number
     totalRemediations?: number
     exploitableCount?: number
+    /** The RedAmon agent's own findings in the report, and how many it demonstrated; absent on older reports. */
+    agentVulnerabilities?: number
+    agentProven?: number
   }
   hasNarratives: boolean
   createdAt: string

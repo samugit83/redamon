@@ -36,6 +36,7 @@ import { InsightsTabs } from './components/InsightsTabs'
 import { Worklist } from './components/findings/Worklist'
 import { toWorkRow } from './components/findings/rows'
 import { parseInsightsUrl } from './insightsUrl'
+import { DispositionCards } from './components/DispositionCards'
 import type { ChartColors } from '@/app/insights/utils/chartTheme'
 
 afterEach(cleanup)
@@ -50,7 +51,7 @@ function summary(over: Partial<InsightsSummary> = {}): InsightsSummary {
     blockers: [{ blocker: 'reachable now unknown', count: 5 }, { blocker: 'not triaged yet', count: 2 }],
     judged: { personFalsePositive: 1, resolved: 0, aiFlagged: 1 }, infoSplit: { publicKeys: 1 },
     sections: [8, 2, 1, 1], tiers: { T1: 2, T2: 3, T3: 2, T4: 1 }, reportableTiers: { T1: 2, T2: 0, T3: 0, T4: 0 },
-    decidedBy: { rules: 8, review: 1, person: 1 }, leadsPending: 3, stale: 1, muted: 2, flow: [],
+    decidedBy: { rules: 8, review: 1, person: 1 }, leadsPending: 3, stale: 1, muted: 2, agentFindings: { total: 0, reportable: 0 }, flow: [],
     cveSignals: { evidence: 2, kev: 1, epss50: 1, corroborated: 3, associationOnly: 9 },
     coverage: { nuclei: { recorded: true, complete: 3, partial: 1, no_input: 0, failed: 0, not_scanned: 1 }, js_recon: { recorded: false } },
     reconGaps: null, chains: 1, boardRead: true, access: { level: 'owner', raw: true },
@@ -119,8 +120,8 @@ describe('below raw-data access', () => {
   test('the chains keep their structure; their content reads "hidden below raw-data access"', () => {
     h.chains = {
       raw: false,
-      kpis: { chains: 1, active: 0, completed: 1, aborted: 0, steps: 2, ok: 1, failed: 1, findings: 1, confirms: 1, confirmsProof: 1 },
-      chains: [{ chainId: 'c1', title: 'A synthetic chain', status: 'completed', pathType: 'cve_exploit', phases: ['informational'], steps: 2, ok: 1, findings: 1, failures: 1, updatedAt: null }],
+      kpis: { chains: 1, active: 0, completed: 1, aborted: 0, steps: 2, ok: 1, failed: 1, findings: 1, confirms: 1, confirmsProof: 1, promoted: 0 },
+      chains: [{ chainId: 'c1', title: 'A synthetic chain', status: 'completed', pathType: 'cve_exploit', phases: ['informational'], steps: 2, ok: 1, findings: 1, failures: 1, boardFindings: 0, updatedAt: null }],
       findingTypes: [{ type: 'vulnerability_confirmed', count: 1, proof: true }],
       failures: [{ chainId: 'c1', chain: 'A synthetic chain', type: 'exploit_failed', tool: 'execute_curl', lesson: null }],
       tools: [], activity: [],
@@ -197,7 +198,7 @@ describe('the tabs', () => {
 })
 
 describe('the worklist footer', () => {
-  test('reconciles the board total: counted + agent leads + no longer reported', () => {
+  test('reconciles the board total: counted + leads for the agent + no longer reported', () => {
     const base = { severity: 'high', source: 'nuclei', triage_status: 'unreviewed', triage_confidence: null, triage_reason: null, label: 'Vulnerability' }
     const rows = [
       { ...base, id: 'a', name: 'a', section: 0, triage_run_id: 'r', triage_tier: 'T1', triage_disposition: 'reportable', triage_tier_rule: 'proven' },
@@ -206,8 +207,48 @@ describe('the worklist footer', () => {
     ] as TriageFinding[]
     render(<Worklist projectId="p1" rows={rows.map(toWorkRow)} boardTotal={3} showLeadsToggle s={summary({ total: 1, leadsPending: 1, stale: 1 })}
       state={parseInsightsUrl(new URLSearchParams('view=findings'))} set={() => {}} onOpen={() => {}} />)
-    expect(screen.getByText(/1 of 1 rows shown · board total 3 = 1 counted \+ 1 agent leads \+ 1 no longer reported/)).toBeInTheDocument()
-    expect(screen.getByText(/Show 1 agent leads \(not counted\)/)).toBeInTheDocument()
+    expect(screen.getByText(/1 of 1 rows shown · board total 3 = 1 counted \+ 1 leads for the agent \+ 1 no longer reported/)).toBeInTheDocument()
+    expect(screen.getByText(/Show 1 leads for the agent \(not counted\)/)).toBeInTheDocument()
     expect(screen.queryByText('gone')).toBeNull()
+  })
+})
+
+describe('the RedAmon agent\'s own findings on the page', () => {
+  test('the Reportable card says how many the RedAmon agent found', () => {
+    render(<DispositionCards s={summary({ agentFindings: { total: 4, reportable: 2 } })} onOpen={() => {}} />)
+    expect(screen.getByTestId('reportable-by-agent')).toHaveTextContent('2 found by the RedAmon agent')
+  })
+
+  test('no reportable agent finding, no line', () => {
+    render(<DispositionCards s={summary({ agentFindings: { total: 3, reportable: 0 } })} onOpen={() => {}} />)
+    expect(screen.queryByTestId('reportable-by-agent')).toBeNull()
+  })
+
+  test('the chain table has a Board findings column and the agent figure says how many are on the board', () => {
+    h.chains = {
+      raw: true,
+      kpis: { chains: 1, active: 0, completed: 1, aborted: 0, steps: 1, ok: 1, failed: 0, findings: 2, confirms: 0, confirmsProof: 0, promoted: 3 },
+      chains: [{ chainId: 'c1', title: 'A synthetic chain', status: 'completed', pathType: null, phases: [], steps: 1, ok: 1, findings: 2, failures: 0, boardFindings: 3, updatedAt: null }],
+      findingTypes: [], failures: [], tools: [], activity: [],
+    } satisfies ChainsAnswer
+    render(<ChainsTab projectId="p1" raw c={C} onOpenFinding={() => {}} />)
+    expect(screen.getByRole('columnheader', { name: 'Board findings' })).toBeInTheDocument()
+    const row = screen.getByText('A synthetic chain').closest('tr')!
+    expect(row.textContent).toContain('3')
+    expect(screen.getByText(/3 on the Priority Board as RedAmon agent findings/)).toBeInTheDocument()
+  })
+
+  test('a CVE an agent finding cites says so, and the grade explains what "scanner" covers', () => {
+    h.cves = {
+      kpis: { total: 1, kev: 0, epss50: 0, poc: 0, noIntel: 1, corroborated: 1, proven: 0 }, evidence: [], next: null, truncated: false,
+      rows: [{ id: 'CVE-2099-00002', cvss: 7.5, severity: 'high', kev: null, epss: null, has_poc: null, has_template: null, intelAt: null, cwe: null, cweName: null,
+        techNodeId: '1', tech: 'Synthetic httpd', version: '1.0', hosts: [], hostCount: 0, grade: 'scanner',
+        citedBy: [{ findingId: 'agent-1', label: 'Vulnerability', source: 'agent', disposition: 'candidate' }] }],
+      techs: [], ladder: [], cwes: [], scatter: [], severityGrade: [], hostsTop: [],
+    } satisfies CvesAnswer
+    render(<CvesTab projectId="p1" c={C} onOpenFinding={() => {}} />)
+    const row = document.querySelector('[data-cve="CVE-2099-00002"]')!
+    expect(row.textContent).toContain('cited by 1 · RedAmon agent')
+    expect(row.querySelector('[title="Cited by a finding (a scanner or the RedAmon agent)"]')).not.toBeNull()
   })
 })

@@ -59,6 +59,10 @@ describe('how a row reads', () => {
     expect(kindLabel(row({ label: 'MalPackageFinding', source: '' }))).toBe('MalPackageFinding')
   })
 
+  test("kind: the agent's own finding names the RedAmon agent, never a bare 'agent'", () => {
+    expect(kindLabel(row({ source: 'agent' }))).toBe('Vuln · RedAmon agent')
+  })
+
   test('muted by a person, you, a rule, or a deleted rule', () => {
     expect(mutedByText(row(), 'u1')).toBe('you')
     expect(mutedByText(row({ muted_by: 'u2' }), 'u1')).toBe('u2')

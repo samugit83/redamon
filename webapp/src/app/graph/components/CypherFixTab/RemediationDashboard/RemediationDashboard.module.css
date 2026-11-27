@@ -259,6 +259,20 @@
   vertical-align: middle;
 }
 
+/* The ChainFinding orange of the graph, so the agent's work reads the same everywhere. */
+.agentTag {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-orange-500, #f97316) 15%, transparent);
+  color: var(--color-orange-500, #f97316);
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  margin-left: var(--space-1-5);
+  vertical-align: middle;
+}
+
 .tdType {}
 .tdStatus {}
 

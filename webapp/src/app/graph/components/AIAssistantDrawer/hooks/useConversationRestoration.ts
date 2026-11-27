@@ -10,7 +10,7 @@ import type {
   ToolConfirmationTool,
   FireteamMemberAwaitingConfirmationPayload,
 } from '@/lib/websocket-types'
-import type { ChatItem, Message, FileDownloadItem, Phase } from '../types'
+import type { ChatItem, Message, FileDownloadItem, Phase, PendingChatOpen } from '../types'
 import type {
   ThinkingItem, ToolExecutionItem, PlanWaveItem, DeepThinkItem, FireteamItem, FireteamMemberPanel, FireteamMemberStatus,
 } from '../AgentTimeline'
@@ -198,6 +198,14 @@ interface ConversationRestorationDeps {
   updateConvMeta: (updates: Record<string, unknown>) => Promise<void>
   // Main component
   handleNewChat: () => void
+  // A chat to open from elsewhere ("Open chat" on an agent finding, a ?chat= link).
+  pendingChatOpen?: PendingChatOpen | null
+  onPendingChatOpenConsumed?: () => void
+}
+
+/** The viewer's own conversation for `sessionId`: a chat belongs to its author, so another person's is never opened from a link. */
+export function ownConversationFor(list: Conversation[], sessionId: string): Conversation | undefined {
+  return list.find((c) => c.sessionId === sessionId && (c.access ? c.access.mine : true))
 }
 
 export function useConversationRestoration(deps: ConversationRestorationDeps) {
@@ -216,6 +224,7 @@ export function useConversationRestoration(deps: ConversationRestorationDeps) {
     pendingApprovalToolId: pendingApprovalToolIdRef, pendingApprovalWaveId: pendingApprovalWaveIdRef,
     setActiveSkill, updateConvMeta,
     handleNewChat, notifyError,
+    pendingChatOpen, onPendingChatOpenConsumed,
   } = deps
 
   const [conversationId, setConversationId] = useState<string | null>(null)
@@ -1211,6 +1220,29 @@ export function useConversationRestoration(deps: ConversationRestorationDeps) {
     // projectId: the hook outlives a project switch, and a stale one saved a conversation as
     // the PREVIOUS project's session, so coming back opened a new chat instead of it.
   }, [loadConversation, onSwitchSession, projectId, userId, setActiveSkill, updateConvMeta, handleNewChat])
+
+  // A chat asked for from elsewhere: opened from the viewer's own list, once per request.
+  const handledChatTokenRef = useRef<number | null>(null)
+  useEffect(() => {
+    if (!pendingChatOpen || handledChatTokenRef.current === pendingChatOpen.token) return
+    handledChatTokenRef.current = pendingChatOpen.token
+    const { sessionId: wanted } = pendingChatOpen
+    void (async () => {
+      const list = await fetchConversations()
+      if (list instanceof ApiError) {
+        notifyError?.(`Could not open the chat: ${list.message}`)
+      } else {
+        const conv = ownConversationFor(Array.isArray(list) ? list : [], wanted)
+        if (conv) {
+          setShowHistory(false)
+          await handleSelectConversation(conv)
+        } else {
+          notifyError?.('That chat is not one of your sessions in this project, or it was deleted.')
+        }
+      }
+      onPendingChatOpenConsumed?.()
+    })()
+  }, [pendingChatOpen, fetchConversations, handleSelectConversation, notifyError, onPendingChatOpenConsumed])
 
   // Called when the agent socket (re)connects. If we just restored a running
   // session, re-read it now that the backend has flushed its persist queue and

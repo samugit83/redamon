@@ -16,6 +16,11 @@ import { type CoverageGap, currentScanRoots, gapInScope } from '@/lib/scanCovera
 import type { Project, Remediation } from '@prisma/client'
 import { corroborateAttackFindings } from './aiAttackFindings'
 import type { AiAttackFindingRecord, RawAttackRow } from './aiAttackFindings'
+import {
+  AGENT_FINDING_SOURCE, AGENT_SOURCE, chainTargetsCypher, dedupedExploitCount, offBoardExploitSuccesses,
+  readChainTargets, successFlags, summarizeAgentVulnerabilities, type AgentVulnerabilitySummary,
+} from './agentFindings'
+import { MUTEABLE_FINDING_LABELS } from '@/lib/mcp/findingLabels'
 import { currentDns } from '@/lib/graph/forwardDns'
 import { secretTail } from '@/lib/secrets/secretTail'
 import type { IpHostnamePolicyFields } from '@/lib/scopeGroups'
@@ -23,7 +28,7 @@ import { admittedByCurrentPolicy } from '@/lib/ipHostnamePreview'
 import {
   certificateCountsCypher, chainListCypher, endpointCountsCypher, ipCountsCypher, observedTechnologiesCypher,
   readCertificateCounts, readEndpointCounts, readIpCounts, readSubdomainCounts, securityHeadersCypher,
-  subdomainCountsCypher, techCveRowsCypher,
+  standingAgentFinding, subdomainCountsCypher, techCveRowsCypher,
 } from '@/lib/insights/queries'
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -68,6 +73,12 @@ export interface VulnFinding {
   endpointPath: string | null
   paramName: string | null
   findingSource: string
+  /** The RedAmon agent's own findings only (source 'agent'); absent on every other row. */
+  agentProven?: boolean
+  personConfirmed?: boolean
+  agentParameter?: string | null
+  agentHttpMethod?: string | null
+  cveIds?: string[]
 }
 
 export interface CveChain {
@@ -100,6 +111,8 @@ export interface AttackChainSummary {
   steps: number
   findings: number
   failures: number
+  /** The agent vulnerabilities this chain's findings are on the board as; absent from older data. */
+  boardFindings?: number
 }
 
 export interface ExploitSuccess {
@@ -110,6 +123,15 @@ export interface ExploitSuccess {
   evidence: string | null
   attackType: string | null
   cveIds: string[]
+  /** The agent vulnerability this success is on the Priority Board as, when it still stands. */
+  boardFinding?: string | null
+  /** It promoted to an agent vulnerability or confirms a scanner finding: the legacy risk sum counts that finding. */
+  onBoard?: boolean
+  /** It confirms a scanner finding (shown as such when it is on the board as no agent finding). */
+  confirms?: boolean
+  /** Left out of "Confirmed Exploits": that count already holds it (the demonstrated agent finding, the GVM
+   *  exploit), or a person dismissed (a run resolved) the finding it is tied to. */
+  countedElsewhere?: boolean
 }
 
 export interface TrufflehogFindingRecord {
@@ -551,7 +573,18 @@ export interface ReportData {
       evidence: string | null; targetHost: string | null
     }[]
     totalChainFindings: number
+    /** The chain findings left out of `topFindings`, in three disjoint groups: on the board as a
+     *  standing agent finding, else confirming a scanner finding, else evidencing an agent finding
+     *  a person dismissed or a run resolved. Absent from older data. */
+    promotedChainFindings?: number
+    confirmingChainFindings?: number
+    dismissedChainFindings?: number
+    /** The distinct standing agent findings the promoted ones are (Insights' `promoted`). */
+    boardFindings?: number
   }
+
+  /** The RedAmon agent's counted findings, summarised from `vulnerabilities.findings`. */
+  agentVulnerabilities?: AgentVulnerabilitySummary
 
   // Fireteam (multi-agent) deployments
   fireteams?: {
@@ -593,7 +626,10 @@ export interface ReportData {
     highCount: number
     mediumCount: number
     lowCount: number
+    /** One per demonstrated exploit: GVM, a demonstrated agent finding, or a chain success on neither. */
     exploitableCount: number
+    agentVulnerabilities?: number
+    agentProven?: number
     totalCves: number
     cveCriticalCount: number
     cveHighCount: number
@@ -616,8 +652,7 @@ export interface ReportData {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function queryTriageRisks(session: any, projectId: string) {
   const res = await session.run(
-    `MATCH (n:Vulnerability|JsReconFinding|Secret|MultiscannerFinding|GithubSecret
-            |GithubSensitiveFile|MalPackageFinding|ExploitGvm)
+    `MATCH (n:${MUTEABLE_FINDING_LABELS.join('|')})
      WHERE n.project_id = $projectId AND ${notMuted('n')}
        AND n.triage_risk IS NOT NULL
        AND coalesce(n.triage_state, 'open') = 'open'
@@ -830,8 +865,13 @@ export async function gatherReportData(projectId: string): Promise<ReportData> {
     const cveScore = cveCriticalCount * sevWeight('critical') + cveHighCount * sevWeight('high') + cveMediumCount * sevWeight('medium') + cveLowCount * sevWeight('low')
     const gvmExploitScore = cveIntelligence.exploits.length * 100
     const kevScore = cveIntelligence.exploits.filter((e: { cisaKev: boolean | null }) => e.cisaKev).length * 120
-    const chainExploitScore = attackChainData.exploitSuccesses.length * 100
+    // A chain finding already on the board (an agent vulnerability it promoted
+    // to, or a scanner finding it confirms) is in vulnScore through that
+    // finding; adding it again here would count one weakness twice. topFindings
+    // already leaves those out.
+    const chainExploitScore = offBoardExploitSuccesses(attackChainData.exploitSuccesses).length * 100
     const chainFindingsScore = attackChainData.topFindings.reduce((sum: number, f: { severity: string }) => sum + sevWeight(f.severity), 0)
+    const agentVulnerabilities = summarizeAgentVulnerabilities(vulnData.findings)
     const cvesWithCapec = new Set(cveIntelligence.cveChains.filter((c: { capecId: string | null }) => c.capecId).map((c: { cveId: string }) => c.cveId)).size
     const capecScore = cvesWithCapec * 15
     const secretsScore = (cveIntelligence.githubSecrets.secrets + secretsData.total) * 60
@@ -1030,6 +1070,7 @@ export async function gatherReportData(projectId: string): Promise<ReportData> {
       aiSurface: aiSurfaceData,
       otx: otxData,
       attackChains: attackChainData,
+      agentVulnerabilities,
       fireteams: fireteamsBlock,
       metrics: {
         riskScore,
@@ -1045,7 +1086,10 @@ export async function gatherReportData(projectId: string): Promise<ReportData> {
         cveHighCount,
         cveMediumCount,
         cveLowCount,
-        exploitableCount: cveIntelligence.exploits.length + attackChainData.exploitSuccesses.length,
+        exploitableCount: dedupedExploitCount(
+          cveIntelligence.exploits.length, agentVulnerabilities.proven, attackChainData.exploitSuccesses),
+        agentVulnerabilities: agentVulnerabilities.total,
+        agentProven: agentVulnerabilities.proven,
         cvssAverage: Math.round(cvssAverage * 10) / 10,
         attackSurfaceSize: graphOverview.endpointCoverage.endpoints + totalParams,
         secretsExposed: cveIntelligence.githubSecrets.secrets + cveIntelligence.githubSecrets.sensitiveFiles + secretsData.total + trufflehogData.totalFindings,
@@ -1309,6 +1353,20 @@ export async function queryAttackSurface(session: any, pid: string, uid: string)
   }
 }
 
+const textOrNull = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null)
+
+/** The fields only the agent's findings carry: what demonstrated it, where, and which CVEs it named. */
+function agentFields(r: ReportRecord): Partial<VulnFinding> {
+  const cves = r.get('cveIds')
+  return {
+    agentProven: r.get('agentProven') === true,
+    personConfirmed: r.get('personConfirmed') === true,
+    agentParameter: textOrNull(r.get('agentParameter')),
+    agentHttpMethod: textOrNull(r.get('agentHttpMethod')),
+    cveIds: Array.isArray(cves) ? cves.filter((c): c is string => typeof c === 'string' && c !== '') : [],
+  }
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function queryVulnerabilities(session: any, pid: string) {
   const sevRes = await session.run(
@@ -1318,6 +1376,8 @@ export async function queryVulnerabilities(session: any, pid: string) {
      RETURN v.severity AS severity, count(v) AS count`,
     { pid }
   )
+  // The agent's source arm comes before the endpoint's: an agent finding with a
+  // FOUND_AT endpoint is the agent's, never "DAST".
   const findingsRes = await session.run(
     `MATCH (v:Vulnerability {project_id: $pid})
     WHERE ${notMuted('v')} AND ${reportCountable('v')} AND ${agentCandidateConfirmedOrNA('v')}
@@ -1329,7 +1389,8 @@ export async function queryVulnerabilities(session: any, pid: string) {
           labels(parent)[0] AS parentType,
           ep.path AS endpointPath,
           param.name AS paramName,
-          CASE WHEN v.source = 'takeover_scan' THEN 'Subdomain Takeover'
+          CASE WHEN v.source = '${AGENT_SOURCE}' THEN '${AGENT_FINDING_SOURCE}'
+               WHEN v.source = 'takeover_scan' THEN 'Subdomain Takeover'
                WHEN v.source = 'vhost_sni_enum' THEN 'VHost & SNI'
                WHEN v.source = 'serialized_scan' THEN 'Insecure Deserialization'
                WHEN v.source = 'route_exposure' THEN 'Route Exposure'
@@ -1342,7 +1403,11 @@ export async function queryVulnerabilities(session: any, pid: string) {
             v.category AS category, v.cvss_score AS cvssScore,
             v.matched_at AS matchedAt, v.host AS host,
             v.target_ip AS targetIp, v.target_port AS targetPort,
-            target, parentType, endpointPath, paramName, findingSource
+            target, parentType, endpointPath, paramName, findingSource,
+            coalesce(v.agent_proven, false) = true AS agentProven,
+            coalesce(v.triage_status, '') = 'confirmed' AND coalesce(v.triage_source, '') = 'human' AS personConfirmed,
+            v.agent_parameter AS agentParameter, v.agent_http_method AS agentHttpMethod,
+            coalesce(v.cve_ids, []) AS cveIds
      ORDER BY CASE v.severity
        WHEN 'critical' THEN 0 WHEN 'high' THEN 1
        WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END`,
@@ -1372,7 +1437,8 @@ export async function queryVulnerabilities(session: any, pid: string) {
       severity: (r.get('severity') as string) || 'unknown',
       count: toNum(r.get('count')),
     })),
-    findings: findingsRes.records.map((r: ReportRecord) => ({
+    findings: findingsRes.records.map((r: ReportRecord): VulnFinding => ({
+      ...(r.get('source') === AGENT_SOURCE ? agentFields(r) : {}),
       name: (r.get('name') as string) || 'Unknown',
       severity: (r.get('severity') as string) || 'unknown',
       source: (r.get('source') as string) || 'unknown',
@@ -1455,6 +1521,11 @@ export async function queryCveIntelligence(session: any, pid: string, uid: strin
 export async function queryAttackChains(session: any, pid: string, uid: string) {
   // Shared with Insights' Agent chains tab (lib/insights/queries.ts): the same chains on both.
   const chainsRes = await session.run(chainListCypher(), { pid, uid })
+  // Each success returns the findings it is tied to (EVIDENCES, CONFIRMS);
+  // successFlags reads them: `onBoard` keeps it out of the legacy risk sum,
+  // which counts those findings, and `countedElsewhere` out of "Confirmed
+  // Exploits" when that count already holds it or a person dismissed (a run
+  // resolved) the finding it is tied to (heldOrDismissed).
   const exploitRes = await session.run(
     `MATCH (f:ChainFinding {project_id: $pid})
      WHERE f.finding_type IN ['exploit_success', 'access_gained', 'privilege_escalation', 'credential_found', 'data_exfiltration', 'lateral_movement', 'persistence_established', 'denial_of_service_success', 'social_engineering_success', 'remote_code_execution', 'session_hijacked']
@@ -1462,12 +1533,17 @@ export async function queryAttackChains(session: any, pid: string, uid: string) 
      WITH f, collect(cve.id) AS cveIds
      RETURN f.title AS title, f.target_ip AS targetIp, f.target_port AS targetPort,
             f.metasploit_module AS module,
-            f.evidence AS evidence, f.attack_type AS attackType, f.finding_type AS findingType, cveIds
+            f.evidence AS evidence, f.attack_type AS attackType, f.finding_type AS findingType, cveIds,
+            head([(f)-[:EVIDENCES]->(v) WHERE ${standingAgentFinding('v')} | v.name]) AS boardFinding,
+            ${chainTargetsCypher('f')} AS boardTargets
      ORDER BY f.created_at DESC`,
     { pid }
   )
+  // A chain finding already on the board is listed there and in Section 5;
+  // listing it here too would show one weakness twice.
   const topRes = await session.run(
     `MATCH (f:ChainFinding {project_id: $pid})
+     WHERE NOT (f)-[:EVIDENCES|CONFIRMS]->()
      OPTIONAL MATCH (f)-[:FOUND_ON]->(target)
      WITH f, COALESCE(target.address, target.name) AS targetHost
      RETURN f.title AS title, f.severity AS severity, f.finding_type AS findingType,
@@ -1476,9 +1552,25 @@ export async function queryAttackChains(session: any, pid: string, uid: string) 
      LIMIT 20`,
     { pid }
   )
+  // The chain findings top findings leaves out, in three disjoint groups: on the
+  // board as a standing agent finding (Insights' rule), else confirming a
+  // scanner finding, else evidencing one a person dismissed or a run resolved.
   const countRes = await session.run(
-    `MATCH (f:ChainFinding {project_id: $pid}) RETURN count(f) AS total`,
+    `MATCH (f:ChainFinding {project_id: $pid})
+     WITH f, EXISTS { (f)-[:EVIDENCES]->(v) WHERE ${standingAgentFinding('v')} } AS promoted,
+          EXISTS { (f)-[:CONFIRMS]->() } AS confirms, EXISTS { (f)-[:EVIDENCES]->() } AS evidences
+     RETURN count(f) AS total,
+            count(CASE WHEN promoted THEN 1 END) AS promoted,
+            count(CASE WHEN NOT promoted AND confirms THEN 1 END) AS confirming,
+            count(CASE WHEN NOT promoted AND NOT confirms AND evidences THEN 1 END) AS dismissed`,
     { pid }
+  )
+  // The distinct agent findings those are, keyed like Insights' `promoted` so the two agree.
+  const boardRes = await session.run(
+    `MATCH (f:ChainFinding {project_id: $pid, user_id: $uid})-[:EVIDENCES]->(v)
+     WHERE ${standingAgentFinding('v')}
+     RETURN count(DISTINCT v) AS boardFindings`,
+    { pid, uid }
   )
 
   return {
@@ -1490,6 +1582,7 @@ export async function queryAttackChains(session: any, pid: string, uid: string) 
         steps: toNum(r.get('steps')),
         findings: toNum(r.get('findings')),
         failures: toNum(r.get('failures')),
+        boardFindings: toNum(r.get('boardFindings')),
       })),
     exploitSuccesses: exploitRes.records.map((r: ReportRecord) => ({
       title: (r.get('title') as string) || 'Untitled',
@@ -1499,6 +1592,8 @@ export async function queryAttackChains(session: any, pid: string, uid: string) 
       evidence: r.get('evidence') as string | null,
       attackType: r.get('attackType') as string | null,
       cveIds: (r.get('cveIds') as string[]) || [],
+      boardFinding: textOrNull(r.get('boardFinding')),
+      ...successFlags(readChainTargets(r.get('boardTargets'))),
     })),
     topFindings: topRes.records.map((r: ReportRecord) => ({
       title: (r.get('title') as string) || 'Untitled',
@@ -1508,6 +1603,10 @@ export async function queryAttackChains(session: any, pid: string, uid: string) 
       targetHost: r.get('targetHost') as string | null,
     })),
     totalChainFindings: toNum(countRes.records[0]?.get('total')),
+    promotedChainFindings: toNum(countRes.records[0]?.get('promoted')),
+    confirmingChainFindings: toNum(countRes.records[0]?.get('confirming')),
+    dismissedChainFindings: toNum(countRes.records[0]?.get('dismissed')),
+    boardFindings: toNum(boardRes.records[0]?.get('boardFindings')),
   }
 }
 

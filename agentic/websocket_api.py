@@ -164,6 +164,9 @@ class MessageType(str, Enum):
     # The run's Kali sandbox is starting, ready or unavailable
     # (sandbox_contract.SANDBOX_STATUS). Sent, never persisted.
     SANDBOX_STATUS = "sandbox_status"
+    # A finding of this run reached the Priority Board as one of the agent's own
+    # vulnerabilities. Sent, never persisted: the board holds the finding.
+    BOARD_FINDING = "board_finding"
 
 
 # =============================================================================
@@ -1215,6 +1218,23 @@ class StreamingCallback:
         number `retry` of a `purpose` model call (think, report, ...). Sent only."""
         await self.connection.send_message(
             MessageType.RATE_LIMIT_WAIT, {"seconds": seconds, "retry": retry, "purpose": purpose})
+
+    async def on_board_finding(self, payload: dict, session_id: str = ""):
+        """A finding of the run of `session_id` is on the Priority Board (the
+        chain writer's promotion, chain_graph_writer.board_listener). Sent
+        only: the board holds the finding, and the drawer's tag links to it.
+        The session id lets the drawer drop a tag that lands after it moved to
+        another chat. Copied key by key, so nothing but ids, the cleaned title
+        and flags reaches the browser."""
+        await self.connection.send_message(MessageType.BOARD_FINDING, {
+            "finding_id": str(payload.get("finding_id") or ""),
+            "project_id": str(payload.get("project_id") or ""),
+            "session_id": str(session_id or ""),
+            "title": str(payload.get("title") or "")[:300],
+            "sighting_severity": str(payload.get("sighting_severity") or "info"),
+            "created": payload.get("created") is True,
+            "proven": payload.get("proven") is True,
+        })
 
     def _persist(self, msg_type: str, data: dict,
                  *, member_id_key: Optional[str] = None,

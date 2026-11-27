@@ -32,6 +32,7 @@ import { TriageRunBanner } from '@/components/triage/TriageRunBanner'
 import { MuteButton, MultiMuteButton, useMuteNode } from '../MuteNode'
 import { NodeIdCell, NodeIdTh } from '../RedZoneTables/nodeId'
 import { TriageDetailPanel, type DetailTarget } from './TriageDetailPanel'
+import type { OpenChat } from './AgentEvidenceSection'
 import { DispositionChip } from './DispositionChip'
 import {
   DISPOSITIONS, DISPOSITION_LABELS, readDisposition, type Disposition, type DispositionResult,
@@ -247,6 +248,8 @@ interface TriageTableProps {
   /** Filters and a finding to open from another page's link (Insights); applied once the rows load. */
   deepLink?: BoardDeepLink | null
   onDeepLinkApplied?: () => void
+  /** Opens an agent finding's session chat from the detail panel (the viewer's own sessions only). */
+  openChat?: OpenChat
 }
 
 /** A row matches the deep link's search text on its name, location, host, ids or detector. */
@@ -255,7 +258,7 @@ function matchesQuery(f: TriageFinding, q: string): boolean {
   return hay.toLowerCase().includes(q.toLowerCase())
 }
 
-export function TriageTable({ projectId, onViewMuted, deepLink, onDeepLinkApplied }: TriageTableProps) {
+export function TriageTable({ projectId, onViewMuted, deepLink, onDeepLinkApplied, openChat }: TriageTableProps) {
   // A read share reads the board and changes nothing on it (step 4.11): each row action says why.
   const verdictRefusal = useRefusal('triage:verdict', projectId)?.text ?? null
   const muteRefusal = useRefusal('triage:mute', projectId)?.text ?? null
@@ -1032,6 +1035,7 @@ export function TriageTable({ projectId, onViewMuted, deepLink, onDeepLinkApplie
           onVerdict={panelVerdict}
           onGone={dropSelected}
           onReload={() => void load()}
+          openChat={openChat}
         />
       )}
 

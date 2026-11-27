@@ -8,7 +8,7 @@
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { Check, ChevronDown } from 'lucide-react'
 import { getChartTokens, type ChartColors } from '@/app/insights/utils/chartTheme'
-import { DISPOSITION_TITLE, LABEL_SHORT, TIER_NAME, type Tier } from '@/lib/insights/vocab'
+import { DISPOSITION_TITLE, LABEL_SHORT, TIER_NAME, sourceLabel, type Tier } from '@/lib/insights/vocab'
 import type { Disposition } from '@/lib/triage/disposition'
 import { cx } from './cx'
 
@@ -80,7 +80,7 @@ export function LabelTag({ label, source }: { label: string; source?: string | n
     <span className={cx('label-tag')}>
       <i style={{ '--c': LABEL_COLOR[label] ?? 'var(--text-tertiary)' } as CSSProperties} />
       {LABEL_SHORT[label] ?? label}
-      {source ? <span className={cx('faint')}>· {source}</span> : null}
+      {source ? <span className={cx('faint')}>· {sourceLabel(source)}</span> : null}
     </span>
   )
 }

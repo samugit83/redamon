@@ -19,8 +19,8 @@ import { queryJudgedFindings } from '@/lib/triage/reportable'
 import { readsStepContent } from '@/lib/authz/stepContent'
 import type { ProjectAccess } from '@/lib/authz/projectAccess'
 import {
-  boardGroupingCypher, chainCountCypher, coverageCypher, flowCypher, notCountedCypher, reconGapsCypher, toNum,
-  MUTEABLE_FINDING_LABELS, type TenantKeys,
+  agentFindingsCypher, boardGroupingCypher, chainCountCypher, coverageCypher, flowCypher, notCountedCypher, reconGapsCypher,
+  toNum, MUTEABLE_FINDING_LABELS, type TenantKeys,
 } from './queries'
 import { cveKpis, gradedRows, readCveCore, readProofEvidenceCount } from './cves'
 import { DISPOSITIONS, FLOW_TARGETS, TIERS, type Disposition, type Tier } from './vocab'
@@ -76,6 +76,11 @@ export async function readBoardGrouping(session: Session, keys: TenantKeys): Pro
     if (r.get('disposition') === 'info' && r.get('publicKey') === true) out.publicKeys += c
   }
   return out
+}
+
+export async function readAgentFindings(session: Session, keys: TenantKeys) {
+  const rec = (await session.run(agentFindingsCypher(), { ...keys })).records[0] as Rec | undefined
+  return { total: toNum(rec?.get('total')), reportable: toNum(rec?.get('reportable')) }
 }
 
 export async function readNotCounted(session: Session, keys: TenantKeys) {
@@ -166,7 +171,7 @@ export interface SummaryOptions {
 }
 
 export async function readSummary(keys: TenantKeys, opts: SummaryOptions): Promise<InsightsSummary> {
-  const [run, live, disp, judged, grouping, notCounted, flow, cve, coverage, reconGaps, chains] = await Promise.all([
+  const [run, live, disp, judged, grouping, notCounted, flow, cve, coverage, reconGaps, chains, agentFindings] = await Promise.all([
     settle('run', readRun(keys.pid)),
     settle('live run', findLiveTriageRun(keys.pid)),
     block('disposition', s => queryDispositionSummary(s, keys.pid, keys.uid)),
@@ -183,6 +188,7 @@ export async function readSummary(keys: TenantKeys, opts: SummaryOptions): Promi
     block('coverage', s => readCoverage(s, keys)),
     block('recon gaps', s => readReconGaps(s, keys)),
     block('chains', async s => toNum((await s.run(chainCountCypher(), { ...keys })).records[0]?.get('chains'))),
+    block('agent findings', s => readAgentFindings(s, keys)),
   ])
 
   const disposition = disp
@@ -210,6 +216,7 @@ export async function readSummary(keys: TenantKeys, opts: SummaryOptions): Promi
     leadsPending: notCounted ? notCounted.leads : null,
     stale: notCounted ? notCounted.stale : null,
     muted: notCounted ? notCounted.muted : null,
+    agentFindings,
     flow,
     cveSignals: cve ? {
       evidence: cve.evidence,

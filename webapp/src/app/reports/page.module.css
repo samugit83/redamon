@@ -304,6 +304,12 @@
   font-weight: var(--font-semibold);
 }
 
+/* The graph's ChainFinding orange: the agent's work reads the same everywhere. */
+.agentCount {
+  color: var(--color-orange-500, #f97316);
+  font-weight: var(--font-semibold);
+}
+
 /* ── Row actions ── */
 
 .rowActions {

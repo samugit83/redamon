@@ -3,7 +3,9 @@
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Cell } from 'recharts'
 import type { ChartColors } from '@/app/insights/utils/chartTheme'
 import type { FindingsCharts } from '@/lib/insights/types'
-import { DISPOSITION_TITLE, DISPOSITIONS, LABEL_SHORT, SECRET_BUCKETS, TIER_NAME, TIERS, type DecidedBy, type Tier } from '@/lib/insights/vocab'
+import {
+  DISPOSITION_TITLE, DISPOSITIONS, LABEL_SHORT, SECRET_BUCKETS, TIER_NAME, TIERS, sourceLabel, type DecidedBy, type Tier,
+} from '@/lib/insights/vocab'
 import type { Disposition } from '@/lib/triage/disposition'
 import { Legend, SegBar, dispColor, tierColor } from '../../ui/primitives'
 import { cx } from '../../ui/cx'
@@ -112,7 +114,7 @@ export function FindingsAnalysis({ projectId, c, filter, open }: { projectId: st
   if (!d) return null
   const secKeys: Series[] = SECRET_BUCKETS.map(k => ({ key: k, label: SECRET_NAME[k][0], color: c[SECRET_NAME[k][1]] }))
   const byLabel = (d.byLabel ?? []).map(r => ({ ...r, name: LABEL_SHORT[r.label] ?? r.label }))
-  const sources = d.sources ?? []
+  const sources = (d.sources ?? []).map(r => ({ ...r, name: sourceLabel(r.source) }))
   const secretRows = (d.secretRows ?? []).map(r => ({ ...r, name: LABEL_SHORT[r.label] ?? r.label }))
   const fixes = (d.fixes ?? []).map(g => ({ ...g, name: short(g.fix ?? g.key, 40) }))
   const hosts = (d.hosts ?? []).map(h => ({ ...h, name: short(h.host || '(no host)', 30) }))
@@ -171,9 +173,9 @@ export function FindingsAnalysis({ projectId, c, filter, open }: { projectId: st
               : <div className={cx('empty')}>No counted finding.</div>}
           </ChartCard>
           <ChartCard span={4} source="Priority Board" q="Which tools found them?" sub="Top sources (finding.source), split by disposition." legend={disp} id="chart-sources"
-            table={{ cols: ['Source', ...disp.map(x => x.label)], rows: sources.map(r => [r.source, ...DISPOSITIONS.map(k => r[k])]), onRow: i => filter({ source: sources[i].source }) }}
+            table={{ cols: ['Source', ...disp.map(x => x.label)], rows: sources.map(r => [r.name, ...DISPOSITIONS.map(k => r[k])]), onRow: i => filter({ source: sources[i].source }) }}
             foot="A segment filters the worklist">
-            {d.sources === null ? <Unreadable /> : sources.length ? <HStack c={c} data={sources} cat="source" series={disp} catWidth={112} onClick={(r, key) => filter({ source: String(r.source), disp: key as Disposition })} />
+            {d.sources === null ? <Unreadable /> : sources.length ? <HStack c={c} data={sources} cat="name" series={disp} catWidth={112} onClick={(r, key) => filter({ source: String(r.source), disp: key as Disposition })} />
               : <div className={cx('empty')}>No counted finding.</div>}
           </ChartCard>
           <ChartCard span={4} source="Graph" q="Are leaked secrets live?" sub="validation_status, read per label: the two value sets differ. Never checked is not “not live”." id="chart-secrets"

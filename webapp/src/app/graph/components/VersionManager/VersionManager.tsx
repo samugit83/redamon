@@ -241,6 +241,9 @@ export function VersionManager({
             Each version is a point-in-time snapshot of this project&apos;s recon graph.
             <strong> View</strong> renders a snapshot read-only; <strong>Activate</strong> makes it the live
             graph the agent, RedZone analytics and partial recon work on.
+            <span className={styles.agentNote} data-testid="agent-findings-kept">
+              {' '}Agent findings are kept across versions: a snapshot never holds them, and activating one re-attaches them to its graph.
+            </span>
           </p>
           <button className={styles.saveCurrent} onClick={saveCurrent} disabled={savingCurrent || !!versionsRefusal}
             title={versionsRefusal ?? undefined}>

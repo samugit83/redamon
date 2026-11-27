@@ -83,6 +83,14 @@ describe('the active row reports what the live scan is doing', () => {
   })
 })
 
+describe('the agent\'s own findings and versions', () => {
+  test('the intro says agent findings are kept across versions, never held by a snapshot', () => {
+    render(<VersionManager {...props} />)
+    expect(screen.getByTestId('agent-findings-kept')).toHaveTextContent(
+      'Agent findings are kept across versions: a snapshot never holds them, and activating one re-attaches them to its graph.')
+  })
+})
+
 describe('affordances match what the server allows', () => {
   test('the current version cannot be activated or deleted', () => {
     render(<VersionManager {...props} />)

@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { ArrowUpRight, Bug, ChevronLeft, ChevronRight, Search, ShieldCheck } from 'lucide-react'
 import type { ChartColors } from '@/app/insights/utils/chartTheme'
 import type { CvesAnswer } from '@/lib/insights/types'
-import { GRADES, type Grade } from '@/lib/insights/vocab'
+import { AGENT_SOURCE, GRADES, sourceLabel, type Grade } from '@/lib/insights/vocab'
 import { Card, Segmented, activate, fmt } from '../../ui/primitives'
 import { cx } from '../../ui/cx'
 import { useCves } from '../../hooks/useInsights'
@@ -14,6 +14,12 @@ const EVIDENCE: Record<Grade, { cls: string; text: string }> = {
   proven: { cls: 'reportable', text: 'Proven on the target' },
   scanner: { cls: 'candidate', text: 'Scanner hit' },
   association: { cls: '', text: 'Association only' },
+}
+/** `scanner` means a counted finding cites the CVE, and that finding may be the agent's own. */
+const GRADE_TITLE: Record<Grade, string> = {
+  proven: 'Exploited on this target: a GVM active check or a proof-grade agent finding',
+  scanner: 'Cited by a finding (a scanner or the RedAmon agent)',
+  association: 'Known for a technology seen on the target; no finding cites it',
 }
 const FILTERS = [
   { value: 'all', label: 'All' }, { value: 'kev', label: 'KEV' }, { value: 'epss', label: 'EPSS ≥ 0.1' },
@@ -57,7 +63,7 @@ export function CvesTab({ projectId, c, onOpenFinding }: { projectId: string; c:
             ['In CISA KEV', k.kev, 'CVE.kev'],
             ['EPSS ≥ 0.5', k.epss50, 'CVE.epss_score'],
             ['Public PoC', k.poc, 'CVE.has_poc'],
-            ['Scanner hit on the target', k.corroborated, 'a counted finding cites it'],
+            ['Scanner hit on the target', k.corroborated, 'a counted finding (a scanner or the RedAmon agent) cites it'],
             ['Proven on the target', k.proven, 'EXPLOITED_CVE or agent proof'],
           ] as const).map(([l, n, d]) => (
             <div className={cx('stat')} key={l}><div className={cx('v')}>{fmt(n)}</div><div className={cx('l')}>{l}</div><div className={cx('d', 'mono')}>{d}</div></div>
@@ -153,8 +159,13 @@ export function CvesTab({ projectId, c, onOpenFinding }: { projectId: string; c:
                   <td><div className={cx('t1')} style={{ fontSize: 12, fontWeight: 500 }}>{r.tech ?? '—'}</div><div className={cx('t2')}>{r.version ?? ''}</div></td>
                   <td>{r.hosts.length ? <><div className={cx('mono')} style={{ fontSize: 11 }}>{r.hosts[0]}</div>{r.hostCount > 1 && <span className={cx('sub')}>+{r.hostCount - 1} more</span>}</> : <span className={cx('faint')}>not recorded</span>}</td>
                   <td>
-                    <span className={cx('chip', EVIDENCE[r.grade].cls)}>{EVIDENCE[r.grade].text}</span>
-                    {r.citedBy.length > 0 && <span className={cx('sub')}>cited by {r.citedBy.length}{r.citedBy.some(x => x.disposition === 'excluded') ? ' (some excluded)' : ''}</span>}
+                    <span className={cx('chip', EVIDENCE[r.grade].cls)} title={GRADE_TITLE[r.grade]}>{EVIDENCE[r.grade].text}</span>
+                    {r.citedBy.length > 0 && (
+                      <span className={cx('sub')}>
+                        cited by {r.citedBy.length}{r.citedBy.some(x => x.disposition === 'excluded') ? ' (some excluded)' : ''}
+                        {r.citedBy.some(x => x.source === AGENT_SOURCE) ? ` · ${sourceLabel(AGENT_SOURCE)}` : ''}
+                      </span>
+                    )}
                   </td>
                 </tr>
               ))}

@@ -21,10 +21,11 @@ import { currentDns } from '@/lib/graph/forwardDns'
 import { ipVersionIs } from '@/lib/ipVersion'
 import { MUTEABLE_FINDING_LABELS } from '@/lib/mcp/findingLabels'
 import { dispositionCypher } from '@/lib/triage/disposition'
+import { reportCountable } from '@/lib/triage/reportable'
 import { BOARD_PARENT_RELS, boardHostCypher, decidedByCypher, personDecidedCypher, sectionCypher } from '@/lib/triage/boardCypher'
 import { publicClientKeyCypher } from '@/lib/secrets/publicClientKeys'
 import { COVERAGE_MODULES, COVERAGE_STATUSES } from '@/lib/coverageStamps'
-import { PROOF_DEFAULT_CONFIDENCE, PROOF_MIN_CONFIDENCE, PROOF_TYPES } from './vocab'
+import { AGENT_SOURCE, PROOF_DEFAULT_CONFIDENCE, PROOF_MIN_CONFIDENCE, PROOF_TYPES } from './vocab'
 
 /** The tenant of a read: the project and its owner. */
 export interface TenantKeys {
@@ -223,6 +224,8 @@ export function techCveCountCypher(): string {
  * the agent's session id; the step is keyed on the chain's own tenant and the
  * project, so another project's step written under the same id never counts.
  * `HAS_STEP` links only the first step, so steps are read by `chain_id`.
+ * `boardFindings` counts the distinct agent vulnerabilities the chain's
+ * findings EVIDENCE that still stand (`standingAgentFinding`).
  */
 export function chainListCypher(): string {
   return `MATCH (ac:AttackChain) WHERE ${tenant('ac')}
@@ -233,8 +236,23 @@ export function chainListCypher(): string {
      WITH ac, step, count(f) AS sf
      OPTIONAL MATCH (step)-[:FAILED_WITH]->(fail:ChainFailure)
      WITH ac, step, sf, count(fail) AS sfl
+     WITH ac, count(step) AS steps, sum(sf) AS findings, sum(sfl) AS failures
+     OPTIONAL MATCH (bf:ChainFinding {chain_id: ac.chain_id, user_id: ac.user_id, project_id: $pid})-[:EVIDENCES]->(bv)
+       WHERE ${standingAgentFinding('bv')}
      RETURN ac.chain_id AS chainId, ac.title AS title, ac.status AS status,
-            count(step) AS steps, sum(sf) AS findings, sum(sfl) AS failures`
+            steps, findings, failures, count(DISTINCT bv) AS boardFindings`
+}
+
+/**
+ * The agent finding a chain finding is "on the board as": the agent's own
+ * Vulnerability, unmuted, not judged false by a person and not resolved. One
+ * rule for every "on the board" count, so the report's chain section and
+ * Insights' Chains tab never disagree. `v` is reached through EVIDENCES from a
+ * tenant-keyed ChainFinding.
+ */
+export function standingAgentFinding(v: string): string {
+  checked(v)
+  return `${v}:Vulnerability AND ${v}.source = '${AGENT_SOURCE}' AND ${notMuted(v)} AND ${reportCountable(v)}`
 }
 
 // ── Shared with the report: technologies and headers ─────────────────────────
@@ -439,10 +457,22 @@ export function proofEvidenceCypher(): string {
             toLower(coalesce(n.validation_status, '')) = 'validated' AND NOT ${publicClientKeyCypher('n')} AS validated,
             toLower(coalesce(n.verdict, '')) = 'malicious'
               OR toUpper(coalesce(n.finding_id, n.id, '')) STARTS WITH 'MAL-' AS malicious,
+            n.source = '${AGENT_SOURCE}' AND coalesce(n.agent_proven, false) = true AS agentProven,
+            n.agent_proof_type AS agentProofType,
             [(n)-[:INCLUDES_CVE|HAS_CVE|EXPLOITED_CVE]->(c:CVE) | c.id]
               + coalesce(n.cve_ids, []) + coalesce(n.cves, []) AS cves
      ORDER BY coalesce(n.triage_priority_score, 0) DESC, findingId
      LIMIT $evidenceCap`
+}
+
+/**
+ * The RedAmon agent's own counted findings, and how many of them are
+ * reportable: the Reportable card's "N found by the RedAmon agent" line.
+ */
+export function agentFindingsCypher(): string {
+  return `MATCH (n:Vulnerability) WHERE ${counted('n')} AND n.source = '${AGENT_SOURCE}'
+     WITH ${dispositionCypher('n')} AS disposition
+     RETURN count(*) AS total, count(CASE WHEN disposition = 'reportable' THEN 1 END) AS reportable`
 }
 
 // ── Insights only: the Findings tab's charts ─────────────────────────────────

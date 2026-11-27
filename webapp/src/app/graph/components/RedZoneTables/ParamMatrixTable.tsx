@@ -25,6 +25,7 @@ import {
   filterRowsByText,
 } from './formatters'
 import { normalizeSeverity } from './types'
+import { sourceLabel } from '@/lib/insights/vocab'
 import rowStyles from './RedZoneTableRow.module.css'
 
 interface ParamRow {
@@ -105,12 +106,17 @@ const COLUMNS: RedZoneFilterColumn[] = [
 
 interface Props { projectId: string | null }
 
+export function withSourceLabels<R extends { vulnSource: string | null }>(rows: R[]): R[] {
+  return rows.map(r => (r.vulnSource && sourceLabel(r.vulnSource) !== r.vulnSource ? { ...r, vulnSource: sourceLabel(r.vulnSource) } : r))
+}
+
 export const ParamMatrixTable = memo(function ParamMatrixTable({ projectId }: Props) {
   const { data, isLoading, error, refetch } = useRedZoneTable<ParamRow>('paramMatrix', projectId)
   const [search, setSearch] = useState('')
   const [limit, setLimit] = useState(PAGE_SIZE)
 
-  const rows = useMemo(() => data?.rows ?? [], [data])
+  // The source in words (the filter, the search and the export read it): `agent` alone reads like a lead.
+  const rows = useMemo(() => withSourceLabels(data?.rows ?? []), [data])
   const searched = useMemo(() => filterRowsByText(rows, search), [rows, search])
   const { filteredRows: filtered, filterUi } = useRedZoneFilters({
     rows: searched, columns: COLUMNS, projectId, slug: 'paramMatrix',

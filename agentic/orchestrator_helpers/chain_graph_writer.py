@@ -20,8 +20,9 @@ import time
 import uuid
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import replace
-from typing import Any, Dict, List, Optional
+from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 from neo4j import GraphDatabase, Query
 from neo4j.exceptions import ServiceUnavailable, SessionExpired
@@ -72,6 +73,58 @@ _pending_lock = threading.Lock()
 # and every tool of a plan wave, would pay the full STEP_WRITE_WAIT_S again
 # behind the same stuck write.
 _writer_stalled = False
+
+#: The running chat's "added to the Priority Board" sender: set around a
+#: streaming run (orchestrator._stream_graph) to its callback's
+#: on_board_finding. Promotion runs on the writer thread, which inherits no
+#: context, so fire_record_* binds it to the run's event loop when it queues.
+board_listener: ContextVar[Optional[Callable[[dict], Awaitable[None]]]] = ContextVar(
+    "chain_board_listener", default=None)
+
+
+def _board_notifier() -> Optional[Callable[[dict], None]]:
+    """A thread-safe sender for the current run's board tag; None outside a streaming run.
+
+    The tag is a courtesy: a closed loop or a failed send loses it, never the
+    write, which the board shows either way.
+    """
+    listener = board_listener.get()
+    if listener is None:
+        return None
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return None
+
+    def notify(payload: dict) -> None:
+        def send():
+            try:
+                task = asyncio.ensure_future(listener(payload))
+            except Exception:
+                logger.debug("board tag not sent", exc_info=True)
+                return
+            # The loop holds tasks weakly: without this a tag could be
+            # collected before it is sent.
+            _board_tasks.add(task)
+            task.add_done_callback(_board_task_done)
+        try:
+            loop.call_soon_threadsafe(send)
+        except RuntimeError:
+            logger.debug("board tag dropped: the run's loop is closed")
+    return notify
+
+
+#: The board tags being sent, touched only on the run's loop (send and the done callback).
+_board_tasks: set = set()
+
+
+def _board_task_done(task) -> None:
+    _board_tasks.discard(task)
+    if task.cancelled():
+        return
+    exc = task.exception()
+    if exc is not None:
+        logger.debug("board tag not sent: %s", type(exc).__name__)
 
 
 def _get_driver(uri: str, user: str, password: str):
@@ -924,6 +977,7 @@ def fire_record_finding(
         step_success=step_success is True,
         promote=bool(promote),
         known_secrets=[str(s) for s in (known_secrets or []) if s],
+        notify=_board_notifier() if promote else None,
     )
 
 
@@ -937,7 +991,7 @@ def _write_finding(
     agent_id="root", source_agent="root", fireteam_id=None,
     skill="", route_exposure_on=False,
     weakness="", url="", http_method="", parameter="", port=None, cwe_ids=None,
-    step_success=False, promote=False, known_secrets=None,
+    step_success=False, promote=False, known_secrets=None, notify=None,
 ):
     driver = _get_driver(uri, user, password)
     # MATCH step first so the finding is only created if the step exists
@@ -1004,7 +1058,7 @@ def _write_finding(
             weakness=weakness, url=url, http_method=http_method, parameter=parameter, port=port,
             related_cves=related_cves, related_ips=related_ips, cwe_ids=cwe_ids,
             step_success=step_success, title=title, evidence=evidence, description=description,
-            known_secrets=known_secrets, chain_id=chain_id, finding_id=finding_id,
+            known_secrets=known_secrets, chain_id=chain_id, finding_id=finding_id, notify=notify,
         )
 
     logger.debug("[%s/%s] ChainFinding created: %s (%s)", user_id, project_id, title[:60], finding_type)
@@ -1012,7 +1066,7 @@ def _write_finding(
 
 def _promote_sighting(session, user_id, project_id, *, enabled, confirms_landed=0,
                       sibling_finding_ids=None, skill="", route_exposure_on=False,
-                      **fields) -> str:
+                      notify=None, **fields) -> str:
     """Promote one ChainFinding into the agent's own Vulnerability. Never raises.
 
     The ChainFinding CREATE has committed by now, so an exception escaping into
@@ -1091,10 +1145,35 @@ def _promote_sighting(session, user_id, project_id, *, enabled, confirms_landed=
                     user_id, project_id, result.vulnerability_id,
                     "created" if result.created else "re-sighted", chain_id, finding_id,
                     result.anchor_state, result.proven)
+        _announce_board_finding(notify, project_id, sighting, result)
     else:
         logger.info("[%s/%s] promotion_skipped: %s chain=%s finding=%s",
                     user_id, project_id, result.outcome, chain_id, finding_id)
     return result.outcome
+
+
+def _announce_board_finding(notify, project_id, sighting, result) -> None:
+    """Tell the chat its finding reached the Priority Board. Never raises.
+
+    The title is the cleaned one promote stored (secrets masked, credential
+    findings templated), so the tag shows nothing the board does not; no
+    evidence or description is sent.
+    """
+    if notify is None:
+        return
+    try:
+        # promote does not return the stored severity (the maximum over every
+        # sighting), so the tag names this sighting's own.
+        notify({
+            "finding_id": result.vulnerability_id,
+            "project_id": project_id,
+            "title": (sighting.title or "")[:300],
+            "sighting_severity": sighting.severity or "info",
+            "created": bool(result.created),
+            "proven": bool(result.proven),
+        })
+    except Exception:
+        logger.debug("board tag not queued", exc_info=True)
 
 
 #: The finding labels a ChainFinding may CONFIRM. Kept in step with
@@ -1713,6 +1792,7 @@ def fire_record_exploit_success(
         route_exposure_on=bool(route_exposure_on),
         promote=bool(promote),
         known_secrets=[str(s) for s in (known_secrets or []) if s],
+        notify=_board_notifier() if promote else None,
     )
 
 
@@ -1724,7 +1804,7 @@ def _write_exploit_success(
     metasploit_module, payload, session_id, username,
     password_found, evidence, execution_trace, iteration,
     url="", weakness="", http_method="", parameter="", sibling_finding_ids=None, skill="",
-    route_exposure_on=False, promote=False, known_secrets=None,
+    route_exposure_on=False, promote=False, known_secrets=None, notify=None,
 ):
     driver = _get_driver(uri, user, password)
 
@@ -1897,7 +1977,7 @@ def _write_exploit_success(
             # a credential.
             credential_attack=bool(username or password_found
                                    or re.search(r"brute|credential|password|login", attack_type or "", re.I)),
-            chain_id=chain_id, finding_id=finding_id,
+            chain_id=chain_id, finding_id=finding_id, notify=notify,
         )
 
     logger.info(

@@ -13,7 +13,11 @@ import { IP_HOSTNAME_SECTION_LABEL, ipHostnameModeLabel } from '@/lib/ipHostname
 import { projectTargetLabel } from '@/lib/projectSummary'
 import { validationLabel } from '@/lib/secrets/validationStatus'
 import { ownershipLabel } from '@/lib/ipOwnership'
-import { affectedAssetLabels } from '@/lib/cypherfix-types'
+import { affectedAssetLabels, affectedAssetTotal, isAgentVerified } from '@/lib/cypherfix-types'
+import {
+  AGENT_FINDING_SOURCE, AGENT_STATUSES, AGENT_STATUS_LABELS, AGENT_STATUS_MEANINGS, agentFindingStatus, agentFindingTarget,
+  dedupedExploitCount, isAgentFinding, selfCountedExploitSuccesses, type AgentFindingStatus,
+} from './agentFindings'
 import {
   DISPOSITION_LABELS, DISPOSITION_MEANINGS, SCANNER_SEVERITY_LABEL, topBlockers,
   type DispositionSummary,
@@ -65,6 +69,19 @@ function sevBadge(severity: string): string {
   const s = severity?.toLowerCase() || 'unknown'
   return `<span style="display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600;text-transform:uppercase;color:#fff;background:${sevColor(s)}">${esc(s)}</span>`
 }
+
+const AGENT_STATUS_COLOR: Record<AgentFindingStatus, string> = {
+  demonstrated: '#c2410c',
+  person_confirmed: '#2563eb',
+  candidate: '#6b7280',
+}
+
+/** Same inline shape as sevBadge, so the print rule keeps its background too. */
+function agentStatusBadge(status: AgentFindingStatus): string {
+  return `<span style="display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600;color:#fff;background:${AGENT_STATUS_COLOR[status]}">${esc(AGENT_STATUS_LABELS[status])}</span>`
+}
+
+const AGENT_VERIFIED_BADGE = '<span style="display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600;color:#fff;background:#c2410c">Agent-verified</span>'
 
 function riskScoreColor(score: number): string {
   if (score >= 80) return '#e53935'
@@ -131,11 +148,14 @@ function computePostureScores(data: ReportData): { metric: string; value: number
   const chainFindingsCount = attackChains.totalChainFindings
   const vulnDensityRaw = totalVulns + totalCves + secretsCount + chainFindingsCount + data.jsRecon.totalFindings
 
-  // Exploitability
+  // Exploitability: each demonstrated exploit once (GVM, a demonstrated agent
+  // finding, or a chain success neither of those holds and no one dismissed).
   const gvmExploits = cveIntelligence.exploits.length
+  const agentProven = data.agentVulnerabilities?.proven ?? 0
+  const chainOnly = selfCountedExploitSuccesses(attackChains.exploitSuccesses).length
   const kevCount = cveIntelligence.exploits.filter(e => e.cisaKev).length
   const cvesWithCapec = new Set(cveIntelligence.cveChains.filter(c => c.capecId).map(c => c.cveId)).size
-  const exploitRaw = gvmExploits + attackChains.exploitSuccesses.length + kevCount + cvesWithCapec
+  const exploitRaw = dedupedExploitCount(gvmExploits, agentProven, attackChains.exploitSuccesses) + kevCount + cvesWithCapec
 
   // Cert Health
   const certTotal = graphOverview.certificateHealth.total
@@ -168,7 +188,7 @@ function computePostureScores(data: ReportData): { metric: string; value: number
   return [
     { metric: 'Attack Surface', value: logNorm(attackSurfaceRaw, 13), raw: attackSurfaceRaw, detail: `${graphOverview.subdomainStats.total} subs, ${graphOverview.infrastructureStats.totalIps} IPs, ${openPorts} ports` },
     { metric: 'Vuln Density', value: logNorm(vulnDensityRaw, 15), raw: vulnDensityRaw, detail: `${totalVulns} vulns, ${totalCves} CVEs` },
-    { metric: 'Exploitability', value: logNorm(exploitRaw, 25), raw: exploitRaw, detail: `${gvmExploits} GVM, ${attackChains.exploitSuccesses.length} chain, ${kevCount} KEV` },
+    { metric: 'Exploitability', value: logNorm(exploitRaw, 25), raw: exploitRaw, detail: `${gvmExploits} GVM, ${agentProven} agent, ${chainOnly} chain, ${kevCount} KEV` },
     { metric: 'Cert Health', value: certScore, raw: certHealthy, detail: `${certHealthy}/${certTotal} healthy` },
     { metric: 'Injectable', value: injectableScore, raw: injectableParams, detail: `${injectableParams}/${totalParams} params` },
     { metric: 'Sec Headers', value: secHeaderScore, raw: secHeaderScore, detail: `weighted coverage` },
@@ -990,7 +1010,14 @@ function renderFindings(data: ReportData, narrative?: string): string {
         if (rx.affectedAssets) {
           const assetLines = affectedAssetLabels(rx.affectedAssets)
           if (assetLines.length > 0) {
-            fields.push(`<tr><td>Affected Assets</td><td>${assetLines.map(l => esc(l)).join('<br>')}</td></tr>`)
+            // A fix item lists at most five hosts; the stored count says how many it covers.
+            const total = affectedAssetTotal({
+              affectedAssets: assetLines,
+              affectedAssetCount: typeof rx.affectedAssetCount === 'number' ? rx.affectedAssetCount : 0,
+            })
+            const more = total > assetLines.length
+              ? `<br><span class="muted">${total} hosts, showing ${assetLines.length}</span>` : ''
+            fields.push(`<tr><td>Affected Assets</td><td>${assetLines.map(l => esc(l)).join('<br>')}${more}</td></tr>`)
           }
         }
         if (rx.stepsToReproduce) fields.push(`<tr><td>Steps to Reproduce</td><td><pre class="pre-wrap">${esc(String(rx.stepsToReproduce))}</pre></td></tr>`)
@@ -1006,6 +1033,7 @@ function renderFindings(data: ReportData, narrative?: string): string {
             <span class="finding-num">${findingNum}.</span>
             ${sevBadge(sev)}
             <span class="finding-title">${esc(r.title)}</span>
+            ${isAgentVerified({ groupKey: typeof rx.groupKey === 'string' ? rx.groupKey : null }) ? AGENT_VERIFIED_BADGE : ''}
             ${statusBadge}
           </div>
           ${r.description ? `<p class="finding-desc">${esc(r.description)}</p>` : ''}
@@ -1037,15 +1065,17 @@ function renderVulnerabilityDetails(data: ReportData): string {
 </div>`
   }
 
-  // Group by source
+  // Group by source; the agent's own findings get their own subsection, first.
+  const agentItems = findings.filter(isAgentFinding)
   const bySource: Record<string, VulnFinding[]> = {}
   for (const f of findings) {
+    if (isAgentFinding(f)) continue
     const src = f.findingSource || 'Unknown'
     if (!bySource[src]) bySource[src] = []
     bySource[src].push(f)
   }
 
-  const sourceSections = Object.entries(bySource).map(([source, items]) => {
+  const sourceSections = (agentItems.length ? renderAgentFindings(agentItems) : '') + Object.entries(bySource).map(([source, items]) => {
     const rows = items.slice(0, 50).map(f => `
       <tr>
         <td>${esc(f.name)}</td>
@@ -1071,6 +1101,39 @@ function renderVulnerabilityDetails(data: ReportData): string {
   <p>Total vulnerability nodes: <strong>${findings.length}</strong></p>
   ${sourceSections}
 </div>`
+}
+
+/** "id (POST)": the parameter the agent named, never its value, with the method it used. */
+function agentParameterCell(f: VulnFinding): string {
+  const param = f.agentParameter || f.paramName
+  if (!param) return '-'
+  return f.agentHttpMethod ? `${param} (${f.agentHttpMethod})` : param
+}
+
+/**
+ * Section 5's RedAmon agent subsection: a subsection, not a numbered section,
+ * so Sections 5-7 keep their numbers. Name, severity, status, target, weakness
+ * and parameter only: no evidence text and no step content, so a report that
+ * holds agent findings needs no raw-data access to open.
+ */
+function renderAgentFindings(items: VulnFinding[]): string {
+  const rows = items.slice(0, 50).map(f => `
+      <tr>
+        <td>${esc(f.name)}</td>
+        <td>${sevBadge(f.severity)}</td>
+        <td>${agentStatusBadge(agentFindingStatus(f))}</td>
+        <td>${esc(agentFindingTarget(f) || '-')}</td>
+        <td>${esc(f.category || '-')}</td>
+        <td>${esc(agentParameterCell(f))}</td>
+      </tr>`).join('')
+  return `
+    <h3 id="agent-verified">${AGENT_FINDING_SOURCE} (${items.length})</h3>
+    <p class="muted">Weaknesses the RedAmon agent recorded from tests it ran in chat sessions. A Candidate is the agent's claim alone: nothing has demonstrated it and no person has confirmed it, so verify it before acting on it. The status words are defined in Appendix D.</p>
+    <table class="data-table">
+      <thead><tr><th>Name</th><th>Severity</th><th>Status</th><th>Target</th><th>Weakness</th><th>Parameter</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    ${items.length > 50 ? `<p class="muted">Showing 50 of ${items.length}.</p>` : ''}`
 }
 
 function renderAttackSurface(data: ReportData, narrative?: string): string {
@@ -1181,7 +1244,10 @@ function renderAttackSurface(data: ReportData, narrative?: string): string {
 
 function renderCveIntelligence(data: ReportData): string {
   const { cveChains, exploits } = data.cveIntelligence
-  if (cveChains.length === 0 && exploits.length === 0) {
+  // A CVE the agent itself demonstrated on the target is exploited as surely as a GVM active check's.
+  const agentExploited = data.vulnerabilities.findings
+    .filter(f => isAgentFinding(f) && f.agentProven === true && (f.cveIds?.length ?? 0) > 0)
+  if (cveChains.length === 0 && exploits.length === 0 && agentExploited.length === 0) {
     return `
 <div class="page-break"></div>
 <div class="section" id="cve-intelligence">
@@ -1230,6 +1296,16 @@ function renderCveIntelligence(data: ReportData): string {
       <td>${esc(e.targetIp || '-')}${e.targetPort ? `:${e.targetPort}` : ''}</td>
       <td>${e.cisaKev ? '<span style="color:#dc2626;font-weight:600">YES</span>' : 'No'}</td>
       <td>${e.cveIds.length > 0 ? e.cveIds.map(id => esc(id)).join(', ') : '-'}</td>
+      <td>GVM</td>
+    </tr>`).join('') + agentExploited.map(f => `
+    <tr style="background:${sevBg(f.severity)}">
+      <td>${esc(f.name)}</td>
+      <td>${sevBadge(f.severity)}</td>
+      <td>${f.cvssScore != null ? f.cvssScore.toFixed(1) : '-'}</td>
+      <td>${esc(agentFindingTarget(f) || '-')}</td>
+      <td>-</td>
+      <td>${(f.cveIds ?? []).map(id => esc(id)).join(', ')}</td>
+      <td>${AGENT_FINDING_SOURCE}</td>
     </tr>`).join('')
 
   return `
@@ -1256,9 +1332,9 @@ function renderCveIntelligence(data: ReportData): string {
   ${renderAttackFlowChains(data)}
 
   ${exploitRows ? `
-  <h3>Confirmed Exploits (${exploits.length})</h3>
+  <h3>Confirmed Exploits (${exploits.length + agentExploited.length})</h3>
   <table class="data-table">
-    <thead><tr><th>Name</th><th>Severity</th><th>CVSS</th><th>Target</th><th>CISA KEV</th><th>CVEs</th></tr></thead>
+    <thead><tr><th>Name</th><th>Severity</th><th>CVSS</th><th>Target</th><th>CISA KEV</th><th>CVEs</th><th>Source</th></tr></thead>
     <tbody>${exploitRows}</tbody>
   </table>` : ''}
 </div>`
@@ -1982,6 +2058,29 @@ function renderOtx(data: ReportData): string {
 </div>`
 }
 
+/** What an exploit success is on the Priority Board as: a standing agent finding, a scanner finding, or one since dismissed or resolved. */
+function boardAsCell(e: ReportData['attackChains']['exploitSuccesses'][number]): string {
+  if (e.boardFinding) return esc(e.boardFinding)
+  if (e.confirms) return '(confirms a scanner finding)'
+  return e.onBoard ? '(dismissed or resolved)' : '-'
+}
+
+/** Why top findings leaves some chain findings out, in the three groups the report counts them in. */
+function chainFindingsOnBoardNote(ac: ReportData['attackChains']): string {
+  const promoted = ac.promotedChainFindings ?? 0
+  const confirming = ac.confirmingChainFindings ?? 0
+  const dismissed = ac.dismissedChainFindings ?? 0
+  const total = promoted + confirming + dismissed
+  if (total === 0) return ''
+  const board = ac.boardFindings ?? 0
+  const parts = [
+    promoted ? `${promoted} recorded as ${board} ${AGENT_FINDING_SOURCE} ${board === 1 ? 'vulnerability' : 'vulnerabilities'} (see Section 5)` : '',
+    confirming ? `${confirming} confirming a scanner finding` : '',
+    dismissed ? `${dismissed} evidencing an agent finding since dismissed or resolved on the board` : '',
+  ].filter(Boolean)
+  return `<p class="muted" data-testid="chain-findings-on-board">${total} ${total === 1 ? 'finding' : 'findings'} from these chains ${total === 1 ? 'is' : 'are'} on the Priority Board and not repeated here: ${parts.join(', ')}.</p>`
+}
+
 function renderAttackChains(data: ReportData): string {
   const { chains, exploitSuccesses, topFindings } = data.attackChains
   if (chains.length === 0) return ''
@@ -1992,6 +2091,7 @@ function renderAttackChains(data: ReportData): string {
       <td><span class="chain-status chain-status-${c.status}">${esc(c.status)}</span></td>
       <td>${c.steps}</td>
       <td>${c.findings}</td>
+      <td>${c.boardFindings ?? 0}</td>
       <td>${c.failures}</td>
     </tr>`).join('')
 
@@ -2002,7 +2102,10 @@ function renderAttackChains(data: ReportData): string {
       <td>${esc(e.attackType || '-')}</td>
       <td>${esc(e.module || '-')}</td>
       <td>${e.cveIds.length > 0 ? e.cveIds.map(id => esc(id)).join(', ') : '-'}</td>
+      <td>${boardAsCell(e)}</td>
     </tr>`).join('')
+
+  const onBoardNote = chainFindingsOnBoardNote(data.attackChains)
 
   const findingRows = topFindings.slice(0, 15).map(f => `
     <tr>
@@ -2019,23 +2122,24 @@ function renderAttackChains(data: ReportData): string {
 
   <h3>Chain Summary (${chains.length})</h3>
   <table class="data-table">
-    <thead><tr><th>Title</th><th>Status</th><th>Steps</th><th>Findings</th><th>Failures</th></tr></thead>
+    <thead><tr><th>Title</th><th>Status</th><th>Steps</th><th>Findings</th><th>Board findings</th><th>Failures</th></tr></thead>
     <tbody>${chainRows}</tbody>
   </table>
 
   ${exploitRows ? `
   <h3>Exploit Successes (${exploitSuccesses.length})</h3>
   <table class="data-table">
-    <thead><tr><th>Title</th><th>Target</th><th>Type</th><th>Module</th><th>CVEs</th></tr></thead>
+    <thead><tr><th>Title</th><th>Target</th><th>Type</th><th>Module</th><th>CVEs</th><th>On the board as</th></tr></thead>
     <tbody>${exploitRows}</tbody>
   </table>` : ''}
 
-  ${findingRows ? `
+  ${findingRows || onBoardNote ? `
   <h3>Top Findings</h3>
-  <table class="data-table">
+  ${onBoardNote}
+  ${findingRows ? `<table class="data-table">
     <thead><tr><th>Title</th><th>Severity</th><th>Type</th><th>Target</th></tr></thead>
     <tbody>${findingRows}</tbody>
-  </table>` : ''}
+  </table>` : ''}` : ''}
 </div>`
 }
 
@@ -2151,6 +2255,7 @@ function renderAppendix(data: ReportData): string {
       <tr><td>Reconnaissance</td><td>Subfinder, HTTPX, Katana, Naabu, GAU</td></tr>
       <tr><td>Vulnerability Scanning</td><td>Nuclei, GreenBone (GVM)</td></tr>
       <tr><td>Exploitation</td><td>Metasploit Framework</td></tr>
+      <tr><td>${AGENT_FINDING_SOURCE}</td><td>Agent-led testing in chat sessions; records the weaknesses it demonstrated or confirmed</td></tr>
       <tr><td>Secret Detection</td><td>GitHub Hunt, Secret Multiscanner, jsluice, JS Recon</td></tr>
       <tr><td>JS Analysis</td><td>JS Recon (secret patterns with optional TruffleHog, dependency confusion, source maps, DOM sinks)</td></tr>
       <tr><td>Threat Intelligence</td><td>AlienVault OTX</td></tr>
@@ -2166,6 +2271,15 @@ function renderAppendix(data: ReportData): string {
       <tr><td>${sevBadge('high')}</td><td>7.0 – 8.9</td><td>Significant risk. Exploitation is feasible and could lead to substantial damage.</td></tr>
       <tr><td>${sevBadge('medium')}</td><td>4.0 – 6.9</td><td>Moderate risk. Exploitation requires specific conditions or user interaction.</td></tr>
       <tr><td>${sevBadge('low')}</td><td>0.1 – 3.9</td><td>Minor risk. Limited impact, difficult to exploit, or informational.</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="finding-status">D. Finding status</h3>
+  <p class="muted">The status of each ${AGENT_FINDING_SOURCE} finding in Section 5.</p>
+  <table class="data-table">
+    <thead><tr><th>Status</th><th>Meaning</th></tr></thead>
+    <tbody>
+      ${AGENT_STATUSES.map(s => `<tr><td>${agentStatusBadge(s)}</td><td>${esc(AGENT_STATUS_MEANINGS[s])}</td></tr>`).join('\n      ')}
     </tbody>
   </table>
 </div>`
@@ -2524,7 +2638,9 @@ h3 {
   a { color: inherit; text-decoration: none; }
   .narrative { border-left-color: #999; }
   svg { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-  div[style*="background"] { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  /* The badges are inline spans of white text on a coloured background: with
+     "Background graphics" off (the browser default) they would print white on white. */
+  div[style*="background"], span[style*="background"] { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
 
 @page {

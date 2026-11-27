@@ -94,6 +94,8 @@ export function AIAssistantDrawer({
   onOpenFileSystem,
   pendingNodeQuery,
   onPendingNodeQueryConsumed,
+  pendingChatOpen,
+  onPendingChatOpenConsumed,
 }: AIAssistantDrawerProps) {
   // ─── State hooks ─────────────────────────────────────────────────────────────
   const [activeSkill, setActiveSkill] = useState<ActiveSkill | null>(null)
@@ -281,6 +283,8 @@ export function AIAssistantDrawer({
     updateConvMeta: useCallback((updates: Record<string, unknown>) => updateConvMetaRef.current(updates), []),
     handleNewChat: useCallback(() => handleNewChatRef.current(), []),
     notifyError: useCallback((message: string) => toast.error(message), [toast]),
+    pendingChatOpen,
+    onPendingChatOpenConsumed,
   })
 
   const { saveMessage, updateConversation: updateConvMeta } = useChatPersistence(conversationId)
@@ -342,6 +346,7 @@ export function AIAssistantDrawer({
     setLoopStatus,
     setRateLimitWait,
     onSandboxStatus,
+    sessionId,
   })
 
   const {

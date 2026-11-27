@@ -6,19 +6,26 @@ import { Check, Copy, ExternalLink, HelpCircle, Minus, ShieldCheck, Workflow, X 
 import { Drawer } from '@/components/ui'
 import { fetchJson } from '@/lib/apiError'
 import { copyText } from '@/lib/copyText'
-import { graphNodeHref, priorityBoardHref } from '@/app/graph/deepLinks'
+import { chatDeepLinkHref, graphNodeHref, priorityBoardHref } from '@/app/graph/deepLinks'
+import { useOwnChatSessions } from '@/hooks/useOwnChatSessions'
 import {
   FACTOR_KEYS, FACTOR_NAMES, REVIEW_VERDICT_LABELS, formatFactor, parseFactors, parseJson, personDecided, reviewedVia,
   type TriageFinding,
 } from '@/lib/triage/layers'
 import { GATES, GATE_BLOCKERS } from '@/lib/triage/disposition'
+import { readAgentEvidence } from '@/lib/triage/agentEvidence'
+import { AgentEvidenceBody } from '@/app/graph/components/Triage/AgentEvidenceSection'
 import { SECTION_NAMES, TIERS, type Tier } from '@/lib/insights/vocab'
 import { DispChip, LabelTag, Signals, Sev, TierChip, activate } from '../../ui/primitives'
 import { cx } from '../../ui/cx'
 import { dispositionLine, toWorkRow } from './rows'
 
 interface GroupMember { id: string; label: string; name: string; state: string; score: number | null; tier: string; host: string }
-interface FindingDetail { row: TriageFinding & { proven_now?: boolean; proof_types?: string[] }; group: GroupMember[]; detector: { key: string; real: number; fp: number } }
+interface FindingDetail {
+  row: TriageFinding & { proven_now?: boolean; proof_types?: string[] }; group: GroupMember[]; detector: { key: string; real: number; fp: number }
+  /** Only on the RedAmon agent's own findings: read with readAgentEvidence. */
+  agent?: unknown
+}
 interface EvidenceAnswer { evidence: string; matches_last_run: boolean; reviewable: boolean; not_reviewable_because: string | null }
 
 const GATE_NAME: Record<string, string> = {
@@ -67,6 +74,8 @@ export function FindingDrawer({ projectId, row, proof, onClose, onOpenFinding, s
   const reviewVia = reviewedVia(f)
   const same = (detail.data?.group ?? []).filter(m => m.id !== f.id)
   const tier = (TIERS as readonly string[]).includes(f.triage_tier ?? '') ? (f.triage_tier as Tier) : null
+  const agentEvidence = readAgentEvidence(detail.data?.agent, f)
+  const isOwnChat = useOwnChatSessions(agentEvidence ? projectId : null)
   return (
     <>
       <div className={cx('scrim')} onClick={onClose} aria-hidden="true" />
@@ -104,6 +113,14 @@ export function FindingDrawer({ projectId, row, proof, onClose, onOpenFinding, s
                   </div>
                 </div>
               </div>
+            </section>
+          )}
+          {agentEvidence && (
+            <section className={cx('drawer-sec')}>
+              <h4>Agent evidence</h4>
+              <AgentEvidenceBody evidence={agentEvidence} projectId={projectId}
+                onOpenDuplicate={id => onOpenFinding(id, 'Vulnerability')}
+                openChat={{ isOwn: isOwnChat, href: sessionId => chatDeepLinkHref(projectId, sessionId) }} />
             </section>
           )}
           {personDecided(f) && (
@@ -146,7 +163,7 @@ export function FindingDrawer({ projectId, row, proof, onClose, onOpenFinding, s
           {f.agent_lead === true && (
             <section className={cx('drawer-sec')}>
               <div className={cx('callout')} style={{ margin: 0 }}>
-                <b>Agent lead.</b> A recon candidate (<span className={cx('mono')}>needs_agent_confirmation</span>) the agent has not confirmed.
+                <b>Lead for the agent.</b> A recon candidate (<span className={cx('mono')}>needs_agent_confirmation</span>) the agent has not confirmed.
                 Insights and the report do not count it; a <span className={cx('mono')}>CONFIRMS</span> edge from the agent promotes it.
               </div>
             </section>
@@ -222,7 +239,9 @@ export function FindingDrawer({ projectId, row, proof, onClose, onOpenFinding, s
               : evidence.isError ? <p className={cx('para')}>The evidence could not be read.</p>
                 : evidence.data?.evidence ? <pre className={cx('quote')} style={{ whiteSpace: 'pre-wrap', maxHeight: 240, overflow: 'auto' }}>{evidence.data.evidence}</pre>
                   : <p className={cx('para')}>No evidence text recorded.</p>}
-            <p className={cx('para')} style={{ marginTop: 4, fontSize: 11 }}>Scanner output, shown as untrusted text, secrets redacted.</p>
+            <p className={cx('para')} style={{ marginTop: 4, fontSize: 11 }}>
+              {agentEvidence ? 'The proof the RedAmon agent recorded' : 'Scanner output'}, shown as untrusted text, secrets redacted.
+            </p>
           </section>
           {detail.isError && <p className={cx('para')}>The finding detail could not be read; the row above is the board&apos;s own.</p>}
           <p className={cx('faint')} style={{ fontSize: 11 }}>{SECTION_NAMES[r.section] ?? ''} section on the Priority Board.</p>

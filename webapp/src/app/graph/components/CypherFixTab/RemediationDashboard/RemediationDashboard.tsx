@@ -14,7 +14,7 @@ import type {
   RemediationSeverity,
   RemediationStatus,
 } from '@/lib/cypherfix-types'
-import { SEVERITY_ORDER } from '@/lib/cypherfix-types'
+import { SEVERITY_ORDER, isAgentVerified } from '@/lib/cypherfix-types'
 import styles from './RemediationDashboard.module.css'
 import { UpdatedAtCell, UpdatedAtTh, sortByUpdatedAt, useUpdatedAtSortDir } from '@/app/graph/components/RedZoneTables/updatedAt'
 
@@ -177,6 +177,9 @@ export function RemediationDashboard({
                     )}
                     {rem.cisaKev && (
                       <span className={styles.kevTag}>KEV</span>
+                    )}
+                    {isAgentVerified(rem) && (
+                      <span className={styles.agentTag} title="Fixes findings the RedAmon agent recorded itself">Agent-verified</span>
                     )}
                   </td>
                   <td className={styles.tdType}>

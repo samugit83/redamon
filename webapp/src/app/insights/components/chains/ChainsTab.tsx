@@ -51,6 +51,7 @@ function ChainDetail({ projectId, chainId, raw, onOpenFinding }: { projectId: st
             <span className={cx('chip', 'sm', isProof(f.type) && 'reportable')}>{(f.type ?? 'finding').replace(/_/g, ' ')}</span>
             <span style={{ flex: 1 }}>{f.title ?? ''}</span>
             {f.confirms && <button type="button" className={cx('link')} onClick={() => onOpenFinding(f.confirms!)}><Link2 size={11} />CONFIRMS</button>}
+            {f.board && <span className={cx('muted')} data-testid="on-board-as">→ on the board as {f.board}</span>}
           </div>
         ))}
         {!d.chainFindings?.length && <div className={cx('faint')} style={{ fontSize: 12 }}>None recorded.</div>}
@@ -83,7 +84,7 @@ export function ChainsTab({ projectId, raw, c, onOpenFinding }: { projectId: str
         <div className={cx('stats')} style={{ '--cols': 4 } as React.CSSProperties}>
           <div className={cx('stat')}><div className={cx('v')}>{fmt(k.chains)}</div><div className={cx('l')}>Attack chains</div><div className={cx('d')}>{fmt(k.active)} active · {fmt(k.completed)} completed · {fmt(k.aborted)} aborted</div></div>
           <div className={cx('stat')}><div className={cx('v')}>{fmt(k.steps)}</div><div className={cx('l')}>Tool steps</div><div className={cx('d')}>{fmt(k.ok)} succeeded · {fmt(k.failed)} failed</div></div>
-          <div className={cx('stat')}><div className={cx('v')}>{fmt(k.findings)}</div><div className={cx('l')}>Agent findings (ChainFinding)</div><div className={cx('d')}>agent-reported; proof types are marked below</div></div>
+          <div className={cx('stat')}><div className={cx('v')}>{fmt(k.findings)}</div><div className={cx('l')}>Agent findings (ChainFinding)</div><div className={cx('d')}>agent-reported; proof types are marked below · {fmt(k.promoted)} on the Priority Board as RedAmon agent findings</div></div>
           <div className={cx('stat')}><div className={cx('v', 'proof-ink')}>{fmt(k.confirmsProof)}</div><div className={cx('l')}>Recon findings the agent proved</div><div className={cx('d')}>{fmt(k.confirms)} confirmed; proof needs a proof type and confidence ≥ 70</div></div>
         </div>
       </section>
@@ -109,7 +110,7 @@ export function ChainsTab({ projectId, raw, c, onOpenFinding }: { projectId: str
         foot={<><Info size={12} /><span>A successful tool step is execution evidence, not a vulnerability. {v.raw ? 'Step output is shown because your access reaches raw data (R*).' : 'Your access is below raw data (R*): step output, commands and lessons are not sent to this page.'}</span></>}>
         <div className={cx('tbl-wrap')}>
           <table className={cx('tbl')}>
-            <thead><tr><th style={{ width: 28 }} aria-label="Expand" /><th scope="col">Chain</th><th scope="col">Status</th><th scope="col">Phases reached</th><th scope="col" className={cx('r')}>Steps ok / total</th><th scope="col" className={cx('r')}>Findings</th><th scope="col" className={cx('r')}>Failures</th><th scope="col">Updated</th></tr></thead>
+            <thead><tr><th style={{ width: 28 }} aria-label="Expand" /><th scope="col">Chain</th><th scope="col">Status</th><th scope="col">Phases reached</th><th scope="col" className={cx('r')}>Steps ok / total</th><th scope="col" className={cx('r')}>Findings</th><th scope="col" className={cx('r')} title="The RedAmon agent's own findings this chain put on the Priority Board">Board findings</th><th scope="col" className={cx('r')}>Failures</th><th scope="col">Updated</th></tr></thead>
             <tbody>
               {v.chains.map(ch => {
                 const isOpen = open === ch.chainId
@@ -123,11 +124,12 @@ export function ChainsTab({ projectId, raw, c, onOpenFinding }: { projectId: str
                       <td><span className={cx('phase-pills')}>{PHASES.map(p => <span key={p} className={cx(ch.phases.includes(p) && 'on')}>{p.replace('_', ' ')}</span>)}</span></td>
                       <td className={cx('r', 'num')}>{ch.ok} / {ch.steps}</td>
                       <td className={cx('r', 'num')}>{ch.findings}</td>
+                      <td className={cx('r', 'num')}>{ch.boardFindings || <span className={cx('faint')}>0</span>}</td>
                       <td className={cx('r', 'num')}>{ch.failures}</td>
                       <td className={cx('muted')} style={{ whiteSpace: 'nowrap' }}>{ago(ch.updatedAt)}</td>
                     </tr>
                     {isOpen && (
-                      <tr className={cx('expander')}><td colSpan={8}>
+                      <tr className={cx('expander')}><td colSpan={9}>
                         <ChainDetail projectId={projectId} chainId={ch.chainId} raw={raw} onOpenFinding={onOpenFinding} />
                       </td></tr>
                     )}

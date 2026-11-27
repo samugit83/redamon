@@ -14,6 +14,7 @@ import { ToolExecutionCard } from './ToolExecutionCard'
 import { PlanWaveCard } from './PlanWaveCard'
 import { DeepThinkCard } from './DeepThinkCard'
 import { LatsSearchCard } from './LatsSearchCard'
+import { BoardFindingTag } from './BoardFindingTag'
 import type { LatsTreeSnapshot } from '@/lib/websocket-types'
 import { FireteamCard } from './FireteamCard'
 import type { TodoItem } from '@/lib/websocket-types'
@@ -179,6 +180,20 @@ export interface LatsSearchItem {
   history: LatsTreeSnapshot[]
 }
 
+/** A finding of this run reached the Priority Board (BOARD_FINDING): a small tag, live only. */
+export interface BoardFindingItem {
+  type: 'board_finding'
+  id: string
+  timestamp: Date
+  findingId: string
+  projectId: string
+  title: string
+  /** This sighting's severity: on a re-sighting the finding may hold a higher one. */
+  sightingSeverity: string
+  created: boolean
+  proven: boolean
+}
+
 export type TimelineItem =
   | ThinkingItem
   | ToolExecutionItem
@@ -186,6 +201,7 @@ export type TimelineItem =
   | DeepThinkItem
   | FireteamItem
   | LatsSearchItem
+  | BoardFindingItem
 
 export interface AgentTimelineProps {
   items: TimelineItem[]
@@ -267,6 +283,8 @@ export function AgentTimeline({ items, isStreaming, onItemExpand, missingApiKeys
               />
             ) : item.type === 'lats_search' ? (
               <LatsSearchCard item={item} />
+            ) : item.type === 'board_finding' ? (
+              <BoardFindingTag item={item} />
             ) : (
               <ToolExecutionCard
                 item={item}

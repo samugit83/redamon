@@ -5,7 +5,9 @@ import Link from 'next/link'
 import { ChevronLeft, ChevronRight, ExternalLink, Search, Wrench, X } from 'lucide-react'
 import { priorityBoardHref } from '@/app/graph/deepLinks'
 import type { InsightsSummary } from '@/lib/insights/types'
-import { DISPOSITION_TITLE, DISPOSITIONS, FINDING_LABELS, LABEL_SHORT, TIER_NAME, TIERS } from '@/lib/insights/vocab'
+import {
+  DISPOSITION_TITLE, DISPOSITIONS, FINDING_LABELS, FOUND_BY, FOUND_BY_LABEL, LABEL_SHORT, TIER_NAME, TIERS, foundByOf, sourceLabel,
+} from '@/lib/insights/vocab'
 import { Card, LabelTag, Segmented, Select, TierChip, activate, fmt } from '../../ui/primitives'
 import { cx } from '../../ui/cx'
 import type { InsightsState, StatePatch } from '../../insightsUrl'
@@ -58,8 +60,10 @@ export function Worklist({ projectId, rows, boardTotal, showLeadsToggle, s, stat
           options={[{ value: '', label: 'Any' }, ...TIERS.map(t => ({ value: t, label: `${t} · ${TIER_NAME[t]}`, meta: count(r => r.section === 0 && r.tier === t) }))]} />
         <Select label="Type" value={state.label ?? ''} onChange={v => f({ label: v || null })}
           options={[{ value: '', label: 'All eight' }, ...FINDING_LABELS.map(l => ({ value: l, label: LABEL_SHORT[l] ?? l, meta: count(r => r.f.label === l) }))]} />
+        <Select label="Found by" value={state.found ?? ''} onChange={v => f({ found: (v || null) as InsightsState['found'] })}
+          options={[{ value: '', label: 'Anyone' }, ...FOUND_BY.map(b => ({ value: b, label: FOUND_BY_LABEL[b], meta: count(r => foundByOf(r.f.source) === b) }))]} />
         <Select label="Source" value={state.source ?? ''} onChange={v => f({ source: v || null })}
-          options={[{ value: '', label: 'Any' }, ...sources.map(src => ({ value: src, label: src, meta: count(r => r.f.source === src) }))]} />
+          options={[{ value: '', label: 'Any' }, ...sources.map(src => ({ value: src, label: sourceLabel(src), meta: count(r => r.f.source === src) }))]} />
         <Select label="Decided by" value={state.decided ?? ''} onChange={v => f({ decided: (v || null) as InsightsState['decided'] })}
           options={[{ value: '', label: 'Anyone' }, { value: 'rules', label: 'Rules only' }, { value: 'review', label: 'A review' }, { value: 'person', label: 'A person' }]} />
         {chips.map(k => (
@@ -71,7 +75,7 @@ export function Worklist({ projectId, rows, boardTotal, showLeadsToggle, s, stat
         {showLeadsToggle && leadCount > 0 && (
           <label className={cx('link')} style={{ marginLeft: 'auto', gap: 6 }}>
             <input type="checkbox" checked={state.leads} onChange={e => f({ leads: e.target.checked })} />
-            Show {fmt(leadCount)} agent leads (not counted)
+            Show {fmt(leadCount)} leads for the agent (not counted)
           </label>
         )}
       </div>
@@ -82,7 +86,7 @@ export function Worklist({ projectId, rows, boardTotal, showLeadsToggle, s, stat
           <div className={cx('card-f')}>
             <span>
               {fmt(filtered.length)} of {fmt(all.length)} rows shown · board total {fmt(boardTotal)} = {fmt(s.total)} counted
-              {' + '}{fmt(s.leadsPending)} agent leads + {fmt(s.stale)} no longer reported · board order (section, score, severity, id)
+              {' + '}{fmt(s.leadsPending)} leads for the agent + {fmt(s.stale)} no longer reported · board order (section, score, severity, id)
               {boardTotal > rows.length ? ` · the board loaded ${fmt(rows.length)} of ${fmt(boardTotal)} rows (it returns at most ${fmt(BOARD_ROW_CAP)})` : ''}
             </span>
             <span className={cx('grow')} />

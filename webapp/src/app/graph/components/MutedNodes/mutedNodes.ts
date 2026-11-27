@@ -4,6 +4,7 @@
  */
 
 import { formatNodeId } from '../RedZoneTables/nodeId'
+import { sourceLabel } from '@/lib/insights/vocab'
 
 /**
  * Who muted a finding, as the table, the filter and the export tell it apart.
@@ -114,10 +115,10 @@ export function mutedQuery(
   return `/api/triage/muted?${q.toString()}`
 }
 
-/** "Vuln · nuclei": the functional label, plus the source when it adds something. */
+/** "Vuln · nuclei": the functional label, plus the source in words when it adds something. */
 export function kindLabel(row: Pick<MutedRow, 'label' | 'source'>): string {
   const short = row.label === 'Vulnerability' ? 'Vuln' : row.label
-  return row.source ? `${short} · ${row.source}` : short
+  return row.source ? `${short} · ${sourceLabel(row.source)}` : short
 }
 
 /**

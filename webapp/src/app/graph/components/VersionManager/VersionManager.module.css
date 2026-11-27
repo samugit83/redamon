@@ -29,6 +29,10 @@
   color: var(--text-primary);
 }
 
+.agentNote {
+  color: var(--text-tertiary);
+}
+
 .saveCurrent {
   display: inline-flex;
   align-items: center;

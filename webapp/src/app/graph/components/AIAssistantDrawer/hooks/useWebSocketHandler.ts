@@ -18,9 +18,10 @@ import {
   type FireteamCompletedPayload,
   type FireteamMemberAwaitingConfirmationPayload,
   type LoopStatusPayload,
+  type BoardFindingPayload,
 } from '@/lib/websocket-types'
 import type { ChatItem, Message, FileDownloadItem, Phase, FireteamItem, FireteamMemberPanel } from '../types'
-import type { ThinkingItem, ToolExecutionItem, PlanWaveItem, DeepThinkItem } from '../AgentTimeline'
+import type { ThinkingItem, ToolExecutionItem, PlanWaveItem, DeepThinkItem, BoardFindingItem } from '../AgentTimeline'
 import { findToolCardIndex, settleRunningTools } from './toolCardState'
 import { agentErrorText, isPersistFailedNotice, reopensPendingRequest, type AgentErrorPayload } from './agentErrorText'
 import {
@@ -88,6 +89,8 @@ interface WebSocketHandlerDeps {
   setRateLimitWait?: (wait: RateLimitWait | null) => void
   // The run's Kali sandbox status frame (sandboxStatus.ts; never persisted).
   onSandboxStatus?: (payload: unknown) => void
+  // The chat on screen: a board tag from another session's run is dropped.
+  sessionId?: string
 }
 
 export function useWebSocketHandler(deps: WebSocketHandlerDeps) {
@@ -102,12 +105,14 @@ export function useWebSocketHandler(deps: WebSocketHandlerDeps) {
     awaitingQuestionRef, isProcessingQuestion,
     awaitingToolConfirmationRef, isProcessingToolConfirmation,
     pendingApprovalToolId, pendingApprovalWaveId, answerUndo, setAnswerText, setSelectedOptions,
-    onGraphMutation, setLoopStatus, setRateLimitWait, onSandboxStatus,
+    onGraphMutation, setLoopStatus, setRateLimitWait, onSandboxStatus, sessionId,
   } = deps
 
   // Use a ref to avoid recreating the callback when todoList changes
   const todoListRef = useRef(todoList)
   useEffect(() => { todoListRef.current = todoList }, [todoList])
+  const sessionIdRef = useRef(sessionId)
+  useEffect(() => { sessionIdRef.current = sessionId }, [sessionId])
 
   // Debounced graph-refetch trigger. Ref-held so the stable handleWebSocketMessage
   // callback (deps: []) always hits the latest onGraphMutation.
@@ -985,6 +990,27 @@ export function useWebSocketHandler(deps: WebSocketHandlerDeps) {
           projectId: message.payload.projectId,
         }
         setChatItems(prev => [...prev, fileItem])
+        break
+      }
+
+      case MessageType.BOARD_FINDING: {
+        const p = (message.payload ?? {}) as Partial<BoardFindingPayload>
+        if (typeof p.finding_id !== 'string' || !p.finding_id) break
+        // A promotion lands on the writer thread, after the turn that queued it: the
+        // person may have opened another chat since, which must not get this tag.
+        if (!p.session_id || p.session_id !== sessionIdRef.current) break
+        const tag: BoardFindingItem = {
+          type: 'board_finding',
+          id: `board-${p.finding_id}-${Date.now()}-${itemIdCounter.current++}`,
+          timestamp: new Date(),
+          findingId: p.finding_id,
+          projectId: typeof p.project_id === 'string' ? p.project_id : '',
+          title: typeof p.title === 'string' ? p.title : '',
+          sightingSeverity: typeof p.sighting_severity === 'string' ? p.sighting_severity : 'info',
+          created: p.created === true,
+          proven: p.proven === true,
+        }
+        setChatItems(prev => [...prev, tag])
         break
       }
     }

@@ -1,0 +1,44 @@
+/* A one-line tag in the timeline, in the ChainFinding orange of the graph, so
+   the agent's board findings read the same in the chat, the graph and CypherFix. */
+.tag {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid color-mix(in srgb, var(--color-orange-500, #f97316) 45%, transparent);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-orange-500, #f97316) 10%, transparent);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+.icon {
+  flex-shrink: 0;
+  color: var(--color-orange-500, #f97316);
+}
+
+.text {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.title {
+  color: var(--text-primary);
+  font-weight: var(--font-medium);
+}
+
+.severity {
+  color: var(--text-tertiary);
+}
+
+.link {
+  flex-shrink: 0;
+  color: var(--color-orange-500, #f97316);
+  font-weight: var(--font-semibold);
+  text-decoration: none;
+}
+
+.link:hover {
+  text-decoration: underline;
+}

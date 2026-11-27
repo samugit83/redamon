@@ -112,6 +112,13 @@ export const SELECTION_COLORS = {
   ring: '#22c55e',
 } as const
 
+// A Vulnerability the RedAmon agent found (source "agent") keeps its severity
+// red and gains a ring in the ChainFinding orange, so the graph reads "a
+// vulnerability the agent found" without a new node colour.
+export const AGENT_FINDING_COLORS = {
+  agentFindingRing: NODE_COLORS.ChainFinding,
+} as const
+
 // Attack chain session colors
 export const CHAIN_SESSION_COLORS = {
   inactive: '#6b7280',          // Grey-500 - chains not in active session

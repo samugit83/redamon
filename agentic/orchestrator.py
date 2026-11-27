@@ -6,6 +6,7 @@ Supports phase tracking, LLM-managed todo lists, and checkpoint-based approval.
 """
 
 import asyncio
+import functools
 import os
 import logging
 from contextlib import asynccontextmanager
@@ -43,6 +44,7 @@ from orchestrator_helpers import (
 )
 from orchestrator_helpers.llm_setup import apply_project_settings
 from agent_context import current_llm, current_llm_wait_listener
+from orchestrator_helpers.chain_graph_writer import board_listener
 from agent_in_the_loop.broker import get_broker
 from agent_in_the_loop import is_loop_llm
 import sandbox_router
@@ -1071,6 +1073,11 @@ class AgentOrchestrator:
             # so it inherits this listener and a rate-limit wait reaches the drawer.
             listener = current_llm_wait_listener.set(
                 getattr(streaming_callback, "on_rate_limit_wait", None))
+            # Likewise a promotion the chain writer makes for this run reaches the
+            # drawer as an "added to the Priority Board" tag.
+            on_board = getattr(streaming_callback, "on_board_finding", None)
+            board = board_listener.set(
+                functools.partial(on_board, session_id=session_id) if on_board else None)
             try:
                 # The run's Kali tools take one sandbox lease, on the first call, released
                 # when the run ends (sandbox_router); its nodes and members share it.
@@ -1082,6 +1089,7 @@ class AgentOrchestrator:
                         scope.final_state = event
                         await emit_streaming_events(event, streaming_callback)
             finally:
+                board_listener.reset(board)
                 current_llm_wait_listener.reset(listener)
         return final_state
 

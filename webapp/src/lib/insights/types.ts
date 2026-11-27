@@ -72,6 +72,8 @@ export interface InsightsSummary {
   leadsPending: number | null
   stale: number | null
   muted: number | null
+  /** The RedAmon agent's own counted findings (`source: 'agent'`), and how many are reportable. */
+  agentFindings: { total: number; reportable: number } | null
   flow: FlowRow[] | null
   cveSignals: CveSignals | null
   coverage: Record<CoverageModule, CoverageCounts> | null
@@ -194,6 +196,8 @@ export interface ChainListRow {
   ok: number
   findings: number
   failures: number
+  /** The agent's own unmuted vulnerabilities this chain's findings are on the Priority Board as. */
+  boardFindings: number
   updatedAt: string | null
 }
 
@@ -205,7 +209,8 @@ export interface ChainStepRow {
   targets: string[]
   /** Step output; `null` below raw-data access (stripped), never an empty string. */
   output: string | null
-  produced: { type: string | null; title: string | null; confirms: string | null }[]
+  /** `board`: the name of the agent vulnerability the finding is on the Priority Board as. */
+  produced: { type: string | null; title: string | null; confirms: string | null; board: string | null }[]
   failures: { type: string | null; tool: string | null; lesson: string | null }[]
 }
 
@@ -214,6 +219,8 @@ export interface ChainsAnswer {
   kpis: {
     chains: number; active: number; completed: number; aborted: number
     steps: number; ok: number; failed: number; findings: number; confirms: number; confirmsProof: number
+    /** The agent's own vulnerabilities the chains' findings are on the Priority Board as. */
+    promoted: number
   }
   chains: ChainListRow[]
   findingTypes: { type: string; count: number; proof: boolean }[]
@@ -223,7 +230,7 @@ export interface ChainsAnswer {
   /** With `chain=`: that chain's ordered steps. */
   steps?: ChainStepRow[]
   /** With `chain=`: what that chain found, and its failures. */
-  chainFindings?: { type: string | null; title: string | null; severity: string | null; confirms: string | null }[]
+  chainFindings?: { type: string | null; title: string | null; severity: string | null; confirms: string | null; board: string | null }[]
   chainFailures?: { type: string | null; tool: string | null; lesson: string | null }[]
   finalOutcome?: string | null
 }
