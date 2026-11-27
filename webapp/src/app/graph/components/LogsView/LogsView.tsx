@@ -8,7 +8,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { RefreshCw, ScrollText, Settings } from 'lucide-react'
-import { CopyButton, useAlertModal, useToast } from '@/components/ui'
+import { CopyButton, useAlertModal, useToast, WikiInfoButton } from '@/components/ui'
 import { readApiError, toApiError } from '@/lib/apiError'
 import {
   LOG_GROUPS, LOG_STATUSES, type LogEntry, type LogGroup, type LogRefusal, type LogRefusalReason, type LogStatus,
@@ -237,6 +237,7 @@ export function LogsView({ projectId, initialLog = null }: LogsViewProps) {
             aria-label="Logging settings" title="What this project saves, at which level, for how long" aria-expanded={settingsOpen}>
             <Settings size={13} />
           </button>
+          <WikiInfoButton target="Logs" title="Open the Logs wiki page" />
         </div>
 
         <div className={styles.disk}>

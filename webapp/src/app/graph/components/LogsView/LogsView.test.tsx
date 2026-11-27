@@ -19,10 +19,11 @@ const ui = vi.hoisted(() => ({
   dangerConfirm: vi.fn(),
   success: vi.fn(),
 }))
-vi.mock('@/components/ui', () => ({
+vi.mock('@/components/ui', async () => ({
   useAlertModal: () => ({ alertError: ui.alertError, alertWarning: ui.alertWarning, dangerConfirm: ui.dangerConfirm }),
   useToast: () => ({ success: ui.success }),
   CopyButton: ({ text }: { text: string }) => <span data-testid="copy">{text}</span>,
+  WikiInfoButton: (await vi.importActual<typeof import('@/components/ui/WikiInfoButton')>('@/components/ui/WikiInfoButton')).WikiInfoButton,
 }))
 vi.mock('@/hooks/useRefusal', () => ({ useRefusal: () => null }))
 
@@ -90,6 +91,15 @@ describe('the deep link', () => {
 })
 
 describe('the tab', () => {
+  test('the header links the Logs wiki page, in a new tab', async () => {
+    list = projectLogs([])
+    render(<LogsView projectId="p1" />)
+    const link = await screen.findByRole('link', { name: 'Open the Logs wiki page' })
+    expect(link).toHaveAttribute('href', 'https://github.com/samugit83/redamon/wiki/Logs')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+  })
+
   test('the empty state says scans run before log saving have no saved log', async () => {
     list = projectLogs([])
     render(<LogsView projectId="p1" />)

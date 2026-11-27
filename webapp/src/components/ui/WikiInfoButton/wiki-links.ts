@@ -125,6 +125,7 @@ export const SECTION_WIKI: Record<string, { page: string; anchor?: string }> = {
   NodeFilters:      { page: 'Mute-Rules' },
   MutedNodes:       { page: 'Muted-Nodes' },
   VersionManager:   { page: 'Scan-Timeline', anchor: 'version-manager' },
+  Logs:             { page: 'Logs' },
   // Tool sections that have a TOOL_WIKI entry are also exposed here for convenience.
   ...({} as Record<string, { page: string; anchor?: string }>),
 }
