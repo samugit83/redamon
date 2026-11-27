@@ -760,7 +760,9 @@ A **Neo4j knowledge graph**, the single source of truth for the target's attack 
 
 A persistent, evolutionary graph tracking everything the AI agent does: tool executions, discoveries, failures, and strategic decisions. Structured chain context replaces flat execution traces, improving agent efficiency by 25%+. Cross-session memory means the agent never starts from zero.
 
-> **[Wiki: EvoGraph](https://github.com/samugit83/redamon/wiki/EvoGraph-Attack-Chain-Evolution)** | **[Technical: README.AGENTIC_SYSTEM.md](docs/readmes/README.AGENTIC_SYSTEM.md#evograph-evolutive-attack-chain-graph)**
+What the agent confirms or exploits on a host recon already mapped does not stay in the chat: it becomes a finding of its own on the Priority Board, ranked beside the scanners' findings, fixed through CypherFix and counted in Insights and the report. Each flaw is one finding however many sessions see it, and it counts as proven only when the exploit or access actually succeeded.
+
+> **[Wiki: EvoGraph](https://github.com/samugit83/redamon/wiki/EvoGraph-Attack-Chain-Evolution)** | **[Wiki: Agent findings](https://github.com/samugit83/redamon/wiki/Priority-Board#findings-the-redamon-agent-found)** | **[Technical: README.AGENTIC_SYSTEM.md](docs/readmes/README.AGENTIC_SYSTEM.md#evograph-evolutive-attack-chain-graph)**
 
 ### Multi-Session Parallel Attack Chains
 
