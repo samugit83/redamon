@@ -97,7 +97,7 @@ export function PageBottomBar({
 
   const visibleSessionCount = sessionChainIds.length - (hiddenSessions?.size ?? 0)
 
-  const hideBar = activeView === 'sessions' || activeView === 'terminal' || activeView === 'roe' || (activeView === 'table' && tableViewMode !== 'all')
+  const hideBar = activeView === 'sessions' || activeView === 'terminal' || activeView === 'roe' || activeView === 'logs' || (activeView === 'table' && tableViewMode !== 'all')
 
   if (hideBar) return null
 

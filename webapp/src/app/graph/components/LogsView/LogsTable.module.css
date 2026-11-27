@@ -1,0 +1,209 @@
+.wrap {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+
+.bulkBar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) 0 var(--space-2);
+  flex-shrink: 0;
+}
+
+.selectionNote {
+  flex: 1;
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+
+.bulkButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  background: transparent;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: var(--transition-all);
+}
+
+.bulkButton:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.bulkButton:focus-visible,
+.iconBtn:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+}
+
+.bulkButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.bulkDanger {
+  color: var(--status-error);
+}
+
+.bulkDanger:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.1);
+  border-color: var(--status-error);
+  color: var(--status-error);
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-default);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-xs);
+}
+
+.table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: var(--space-2);
+  background: var(--table-header-bg);
+  border-bottom: 1px solid var(--table-header-border);
+  text-align: left;
+  font-size: 10px;
+  font-weight: var(--font-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--table-header-fg);
+  white-space: nowrap;
+}
+
+.table td {
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--table-row-border);
+  color: var(--table-cell-fg);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.table tbody tr:nth-child(even) {
+  background: var(--table-row-zebra-bg);
+}
+
+.table tbody tr:hover,
+.table tbody tr:nth-child(even):hover {
+  background: var(--table-row-hover-bg);
+}
+
+.table tbody tr.rowSelected,
+.table tbody tr.rowSelected:nth-child(even) {
+  background: var(--bg-tertiary);
+}
+
+.table tbody tr.rowViewing td:first-child {
+  box-shadow: inset 3px 0 0 var(--accent-secondary);
+}
+
+.checkCol {
+  width: 28px;
+  text-align: center;
+}
+
+.checkCol input {
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+.runCell {
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.table th.num {
+  text-align: right;
+}
+
+.muted {
+  color: var(--text-tertiary);
+}
+
+.empty {
+  padding: var(--space-4) !important;
+  text-align: center;
+  color: var(--text-tertiary);
+}
+
+.status,
+.capped {
+  display: inline-block;
+  padding: 1px var(--space-1);
+  border-radius: var(--radius-sm);
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.statusRunning { background: rgba(59, 130, 246, 0.15); color: var(--status-info); }
+.statusDone { background: rgba(34, 197, 94, 0.15); color: var(--status-success); }
+.statusFailed { background: rgba(239, 68, 68, 0.15); color: var(--status-error); }
+.statusStopped { background: var(--bg-tertiary); color: var(--text-secondary); }
+
+.capped {
+  margin-left: var(--space-1);
+  background: rgba(245, 158, 11, 0.15);
+  color: var(--status-warning);
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.iconBtn {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-1);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+.iconBtn:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-primary); }
+.iconBtn:disabled { opacity: 0.4; cursor: not-allowed; }
+.iconBtn[aria-pressed='true'] { color: var(--accent-secondary); }
+.dangerBtn:hover:not(:disabled) { color: var(--status-error); }
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.spinner { animation: spin 1s linear infinite; }
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}

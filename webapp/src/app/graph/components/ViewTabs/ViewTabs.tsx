@@ -2,7 +2,7 @@
 
 import { memo, useState, useRef, useEffect, useCallback } from 'react'
 import Link from 'next/link'
-import { CalendarClock, GitCompare, Waypoints, Table2, Terminal, Shield, Search, Download, Loader2, SquareTerminal, Filter, Plus, Trash2, X, ChevronDown, Code, Target, Zap, Flag, Key, Server, Boxes, LockKeyhole, Bug, Network, Mail, ShieldAlert, Package, PackageSearch, History, Layers, Bot, Radiation, Swords, Droplets, DoorOpen, ListOrdered, EyeOff, SlidersHorizontal } from 'lucide-react'
+import { CalendarClock, GitCompare, Waypoints, Table2, Terminal, Shield, Search, Download, Loader2, SquareTerminal, Filter, Plus, Trash2, X, ChevronDown, Code, Target, Zap, Flag, Key, Server, Boxes, LockKeyhole, Bug, Network, Mail, ShieldAlert, Package, PackageSearch, History, Layers, Bot, Radiation, Swords, Droplets, DoorOpen, ListOrdered, EyeOff, SlidersHorizontal, ScrollText } from 'lucide-react'
 import { Toggle } from '@/components/ui'
 import { useCan, useRbacFlags } from '@/hooks/useCan'
 import { useProjectAccess } from '@/hooks/useRefusal'
@@ -10,7 +10,7 @@ import { myAccessMeets } from '@/lib/readOnlyProject'
 import { AUTO_2D_THRESHOLD } from '../GraphCanvas'
 import styles from './ViewTabs.module.css'
 
-export type ViewMode = 'graph' | 'graphViews' | 'table' | 'sessions' | 'terminal' | 'roe'
+export type ViewMode = 'graph' | 'graphViews' | 'table' | 'sessions' | 'terminal' | 'roe' | 'logs'
 
 export type TableViewMode =
   | 'nodeDetails'
@@ -273,6 +273,10 @@ export const ViewTabs = memo(function ViewTabs({
   // a Read + Write share with that toggle; a read share never offers it (step 4.11). No myAccess
   // (sharing off): the owner's own project, as before.
   const terminalForThisProject = myAccessMeets(useProjectAccess(), 'W+X')
+  // Saved logs are raw data: logs:read in the set, and Raw data & files (R*) on the open project.
+  // Both hooks run on every render; the routes decide every call the tab makes.
+  const canReadLogs = useCan('logs:read')
+  const logsForThisProject = myAccessMeets(useProjectAccess(), 'R*')
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const [tableMenuOpen, setTableMenuOpen] = useState(false)
   const dropdownRef = useRef<HTMLDivElement>(null)
@@ -699,6 +703,17 @@ export const ViewTabs = memo(function ViewTabs({
           <Shield size={14} />
           <span>RoE</span>
         </button>
+        {canReadLogs && logsForThisProject && (
+          <button
+            role="tab"
+            aria-selected={activeView === 'logs'}
+            className={`${styles.tab} ${activeView === 'logs' ? styles.tabActive : ''}`}
+            onClick={() => onViewChange('logs')}
+          >
+            <ScrollText size={14} />
+            <span>Logs</span>
+          </button>
+        )}
       </div>
 
       <div className={styles.rightSection}>

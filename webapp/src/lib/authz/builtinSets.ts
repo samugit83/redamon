@@ -49,7 +49,12 @@ const PROJECT_LIFECYCLE: PermissionId[] = ['project:create', 'project:import', '
  * would hand it to Automation (accounts that drive RedAmon over MCP do not use the UI).
  */
 const NAVIGATOR: PermissionId[] = ['navigator:use']
-const NAMED = new Set<PermissionId>([...SELF_SERVICE, ...READS, ...SCANS, ...EXPLOITATION, ...AGENT, ...PLUGINS, ...PROJECT_LIFECYCLE, ...NAVIGATOR])
+/**
+ * Deleting logs removes the record of who ran what (LOGS_MANAGEMENT §9.1): named so it does not fall
+ * into WRITES, which Automation takes whole. The sets built from MEMBER_SIDE still hold it.
+ */
+const LOG_DELETE: PermissionId[] = ['logs:delete']
+const NAMED = new Set<PermissionId>([...SELF_SERVICE, ...READS, ...SCANS, ...EXPLOITATION, ...AGENT, ...PLUGINS, ...PROJECT_LIFECYCLE, ...NAVIGATOR, ...LOG_DELETE])
 const WRITES = MEMBER_SIDE.filter((p) => !NAMED.has(p))
 
 function only(...groups: ReadonlyArray<readonly PermissionId[]>): readonly PermissionId[] {

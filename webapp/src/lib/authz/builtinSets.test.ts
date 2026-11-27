@@ -36,7 +36,7 @@ const inRegistryOrder = (ids: string[]): string[] => PERMISSION_IDS.filter((p) =
 
 /** §5.14 "Read everything (`*:read`, `graph:cypher`)" over the member side. */
 const READS = [
-  'roe:read', 'recon:read', 'workspace:read', 'graph:read', 'graph:cypher', 'triage:read', 'remediation:read',
+  'roe:read', 'recon:read', 'workspace:read', 'logs:read', 'graph:read', 'graph:cypher', 'triage:read', 'remediation:read',
   'reports:read', 'traffic:read', 'auth_profile:read',
 ]
 /** §5.14 "Scans (`recon:*`, `scan:*`)", the reads aside. */
@@ -119,7 +119,7 @@ describe('member sets (PE-14, §4.6, §5.14)', () => {
     const expected = PERMISSION_IDS.filter((p) => PERMISSIONS[p].kind === 'member' && !PERMISSIONS[p].crossTenant)
     expect(byId(DEFAULT_MEMBER_SET_ID).permissions).toEqual(expected)
     expect(expected).toEqual(MEMBER_SIDE)
-    expect(expected).toHaveLength(71)
+    expect(expected).toHaveLength(73)
     // OQ-46: the Kali sandbox stays in today's member abilities (each person's own sandbox, group 1).
     expect(held(DEFAULT_MEMBER_SET_ID).has('agent:kali_exec')).toBe(true)
   })
@@ -134,7 +134,7 @@ describe('member sets (PE-14, §4.6, §5.14)', () => {
     const analyst = byId('builtin:read-only-analyst')
     expect(analyst.permissions).toEqual(inRegistryOrder(['self:presets', ...READS, 'agent:assistants', 'navigator:use']))
     const ids = held(analyst.id)
-    for (const p of [...SCANS, ...WRITES, ...EXPLOITATION_TOGGLE, 'agent:chat', 'agent:fireteam', 'agent:loop']) {
+    for (const p of [...SCANS, ...WRITES, ...EXPLOITATION_TOGGLE, 'agent:chat', 'agent:fireteam', 'agent:loop', 'logs:delete']) {
       expect(ids.has(p), p).toBe(false)
     }
     for (const p of ['project:create', 'project:import', 'project:share', 'self:llm_providers', 'self:api_keys', 'self:mcp_tokens']) {
@@ -154,7 +154,7 @@ describe('member sets (PE-14, §4.6, §5.14)', () => {
     }
     expect(EXPLOITATION_TOGGLE).toEqual(['agent:approve_phase', 'agent:approve_dangerous', 'agent:sessions', 'agent:kali_exec', 'traffic:replay'])
     expect(byId('builtin:recon-operator').permissions).toEqual(MEMBER_SIDE.filter((p) => !EXPLOITATION_TOGGLE.includes(p)))
-    for (const p of [...SCANS, 'agent:chat', 'agent:fireteam', 'agent:loop', 'agent:assistants', 'project:create']) {
+    for (const p of [...SCANS, 'agent:chat', 'agent:fireteam', 'agent:loop', 'agent:assistants', 'project:create', 'logs:read', 'logs:delete']) {
       expect(recon.has(p), p).toBe(true)
     }
   })
@@ -177,6 +177,10 @@ describe('member sets (PE-14, §4.6, §5.14)', () => {
     expect(automation.permissions.filter((p) => p.startsWith('plugins:'))).toEqual([])
     // AI Navigator is a UI chat: an account that drives RedAmon over MCP does not use it.
     expect(held(automation.id).has('navigator:use')).toBe(false)
+    // Logs (LOGS_MANAGEMENT §9.1): read like traffic and the workspace (R*); deleting them, and the record of
+    // who ran what with them, is never an automation's.
+    expect(held(automation.id).has('logs:read')).toBe(true)
+    expect(held(automation.id).has('logs:delete')).toBe(false)
     // It drives RedAmon over MCP: every MCP scope but kali:exec (exploitation) stays usable.
     const mcpBacked = PERMISSION_IDS.filter((p) => PERMISSIONS[p].mcpScopes.length > 0 && p !== 'agent:kali_exec')
     expect(mcpBacked.filter((p) => !held(automation.id).has(p))).toEqual([])
@@ -193,6 +197,7 @@ describe('member sets (PE-14, §4.6, §5.14)', () => {
       READS, SCANS, WRITES,
       ['agent:chat', 'agent:fireteam', 'agent:loop', 'agent:assistants', 'agent:conversations_share'],
       ['navigator:use'],
+      ['logs:delete'],
       EXPLOITATION_TOGGLE,
       ['plugins:use', 'plugins:approve_overrides'],
     ].flat()

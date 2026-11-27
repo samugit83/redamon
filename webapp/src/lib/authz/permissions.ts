@@ -1,6 +1,6 @@
 /**
  * The permission registry: every permission a person can hold (feature document §5.1-§5.12,
- * 99 ids), with what the policy, the UI and the upgrade need to know about each one.
+ * 101 ids), with what the policy, the UI and the upgrade need to know about each one.
  *
  * One vocabulary for route checks, the permission screens, MCP token scopes and the built-in
  * sets (PE-02): `assertKnownPermission` rejects any other string. The plugin platform keeps its
@@ -196,6 +196,8 @@ const REGISTRY = {
   'workspace:read': project('R*', "Browse, preview, download and archive the agent's workspace."),
   'workspace:write': project('W', 'Upload, create folders, rename, delete and reset in the workspace; cancel background jobs.'),
   'workspace:import': project('W', 'Import into the workspace from a URL or GitHub.'),
+  'logs:read': project('R*', "List, view, download and zip this project's scan, agent, triage and CodeFix logs you may read.", NEW_FEATURE),
+  'logs:delete': project('M', "Delete this project's logs. The record of who ran what goes with them.", NEW_FEATURE),
 
   // §5.8 Graph, Insights and analytics
   'graph:read': project('R', 'See the graph, the Insights dashboards and attack chains.', { mcpScopes: ['recon:read'] }),

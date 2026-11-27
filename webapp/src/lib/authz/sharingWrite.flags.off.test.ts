@@ -245,6 +245,9 @@ describe('RBAC_SHARING_WRITE_ENABLED off (step 5.2a)', () => {
       // Step 5.12: the one reader and writer of ProjectTransfer; on completion it also clears the consent and moves the
       // conversations that follow the owner. Reached only past the transfer routes' 404 (the transfers block below).
       'src/lib/authz/ownershipTransfer.ts',
+      // Logs Management: a chat log's "by" names the deleted author of a reassigned conversation; Conversation.formerAuthor*
+      // is selected only with the switch on (conversationRetentionOn; the logs block at the end of this file).
+      'src/lib/logs/joins.ts',
     ]
     const NAMES = new RegExp(
       '\\b(projectAccessPolicy|ProjectAccessPolicy|project_access_policies|accessPolicy|conversationShares?|ConversationShare|' +
@@ -730,4 +733,156 @@ describe('the project lists with write sharing not in force (S4 consent fix)', (
     expect(out[0].myAccess).toMatchObject({ level: 'write', toggles: { rawData: true, runScans: true, useAgent: true, exploit: true, manage: true } })
     expect(consentList).toHaveBeenCalledTimes(1)
   })
+})
+
+// Logs Management (LOGS_MANAGEMENT §9.3): the project log routes read the write switch only through
+// readableConversationsWhere, an existing reader, so no READERS list grows. With write sharing not in force every
+// reader's agent entries are their own chats only: the list, the read and the zip give a collaborator (a write share
+// with Raw data, reading as Read + Raw) and the owner their own sessions and nothing of another person's, shared or
+// not; the policy table is never read. The real guard, can(), projectAccess() and the predicate decide, over this
+// file's Prisma double with a conversation table added; the orchestrator answers through its double.
+describe('the project log routes with write sharing not in force (LOGS_MANAGEMENT §9.3)', () => {
+  const policyRead = vi.fn(async () => null)
+  let rows: import('@/lib/logs/__testing__/conversationTable').ConversationRow[] = []
+  let table: ReturnType<typeof import('@/lib/logs/__testing__/conversationTable').conversationTable>
+
+  async function setUp({ reassigned = false } = {}) {
+    const [{ conversation, conversationTable }, { routeKey }] = await Promise.all([
+      import('@/lib/logs/__testing__/conversationTable'), import('@/lib/logs/ids'),
+    ])
+    rows = [
+      conversation({ id: 'c-owner', projectId: 'P-owner', userId: 'owner', sessionId: 's-owner', shared: true }),
+      conversation({ id: 'c-collab', projectId: 'P-owner', userId: 'collab', sessionId: 'chat.collab' }),
+      conversation({ id: 'c-bob', projectId: 'P-owner', userId: 'bob', sessionId: 's-bob' }),
+      conversation({ id: 'c-bob-shared', projectId: 'P-owner', userId: 'bob', sessionId: 's-bob-shared', shared: true }),
+    ]
+    // A deleted collaborator's chat, reassigned to the owner while the switch was on (conversationAccess.ts T24).
+    if (reassigned) {
+      rows.push(conversation({
+        id: 'c-reassigned', projectId: 'P-owner', userId: 'owner', sessionId: 's-reassigned', formerAuthorId: 'gone', formerAuthorLabel: 'Gone Person',
+      }))
+    }
+    const prisma = (await import('@/lib/prisma')).default as unknown as Record<string, unknown>
+    table = conversationTable(() => rows)
+    prisma.conversation = table
+    prisma.projectAccessPolicy = { findUnique: policyRead }
+    const collabKey = routeKey('chat.collab')
+    const entries = ['s-owner', collabKey, 's-bob', 's-bob-shared', ...(reassigned ? ['s-reassigned'] : [])].map((stem) => ({
+      id: `agent/${stem}`, group: 'agent', stem, bytes: 1, in_use: false, compressed: false, detail: 'none', meta: null,
+    }))
+    entries.push({ id: 'recon/r1', group: 'recon', stem: 'r1', bytes: 1, in_use: false, compressed: false, detail: 'none', meta: null })
+    writersOrchestrator.mockImplementation(async (url: string) => {
+      const path = new URL(url).pathname
+      if (path === '/logs/projects/P-owner') return new Response(JSON.stringify({ project_id: 'P-owner', available: true, usage_bytes: 5, entries }), { status: 200 })
+      if (path.endsWith('/content')) return new Response('text\n', { status: 200, headers: { 'X-Log-Next-Offset': '5' } })
+      if (path.endsWith('/zip')) return new Response('PK', { status: 200, headers: { 'Content-Type': 'application/zip' } })
+      return new Response('{"detail":"not_found"}', { status: 404 })
+    })
+    return { collabKey }
+  }
+
+  const signIn = (id: string) =>
+    catalogDoubles.identity.mockResolvedValue({ session: { userId: id, role: 'standard' }, principal: member(id), actingAs: null })
+  const params = <T extends Record<string, string>>(extra = {} as T) => ({ params: Promise.resolve({ id: 'P-owner', ...extra }) })
+  async function listedAgentEntries(): Promise<number | Array<{ group: string; stem: string; by: string | null }>> {
+    const [{ NextRequest }, { GET }] = await Promise.all([import('next/server'), import('@/app/api/projects/[id]/logs/route')])
+    const res = await GET(new NextRequest('http://x/api/projects/P-owner/logs'), params())
+    if (res.status !== 200) return res.status
+    const body = await res.json() as { entries: Array<{ group: string; stem: string; by: string | null }> }
+    return body.entries.filter((e) => e.group === 'agent')
+  }
+  async function listedAgentStems(): Promise<number | string[]> {
+    const entries = await listedAgentEntries()
+    return typeof entries === 'number' ? entries : entries.map((e) => e.stem).sort()
+  }
+  async function read(stem: string): Promise<number> {
+    const [{ NextRequest }, { GET }] = await Promise.all([import('next/server'), import('@/app/api/projects/[id]/logs/[group]/[stem]/route')])
+    return (await GET(new NextRequest(`http://x/api/projects/P-owner/logs/agent/${stem}`), params({ group: 'agent', stem }))).status
+  }
+  async function zip(stem: string): Promise<number> {
+    const [{ NextRequest }, { POST }] = await Promise.all([import('next/server'), import('@/app/api/projects/[id]/logs/zip/route')])
+    const req = new NextRequest('http://x/api/projects/P-owner/logs/zip', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ids: [`agent/${stem}`] }),
+    })
+    return (await POST(req, params())).status
+  }
+
+  beforeEach(() => {
+    db.share = { ...db.share, rawData: true }
+    policyRead.mockClear()
+    catalogDoubles.identity.mockReset()
+  })
+  afterEach(async () => {
+    writersOrchestrator.mockReset()
+    const prisma = (await import('@/lib/prisma')).default as unknown as Record<string, unknown>
+    delete prisma.conversation
+    delete prisma.projectAccessPolicy
+  })
+
+  test.each([
+    ['sharing on, the write switch off', { identity: true, permissions: true, sharing: true }, { enabled: true, maxLevel: 'write' }],
+    ["the write switch on, Root's policy at read", ALL_ON, { enabled: true, maxLevel: 'read' }],
+  ] as Array<[string, Partial<RbacFlags>, Record<string, unknown>]>)(
+    "%s: the list, the read and the zip give each reader their own chats only, never another person's shared one",
+    async (_what, flags, policy) => {
+      setFlagsForTests(flags)
+      db.policy = policy
+      const { collabKey } = await setUp()
+      signIn('collab')
+      expect(await listedAgentStems()).toEqual([collabKey])
+      expect([await read(collabKey), await read('s-owner'), await read('s-bob-shared')]).toEqual([200, 404, 404])
+      expect([await zip(collabKey), await zip('s-owner'), await zip('s-bob-shared')]).toEqual([200, 404, 404])
+      signIn('owner')
+      expect(await listedAgentStems()).toEqual(['s-owner'])
+      expect([await read('s-owner'), await read('s-bob-shared'), await read(collabKey)]).toEqual([200, 404, 404])
+      expect(await zip('s-bob-shared')).toBe(404)
+      expect(policyRead).not.toHaveBeenCalled()
+    },
+  )
+
+  test('every switch off: the owner reads their own chats only, the collaborator reaches nothing', async () => {
+    setFlagsForTests({})
+    const { collabKey } = await setUp()
+    signIn('owner')
+    expect(await listedAgentStems()).toEqual(['s-owner'])
+    expect(await read(collabKey)).toBe(404)
+    signIn('collab')
+    expect(await listedAgentStems()).toBe(404)
+    expect(policyRead).not.toHaveBeenCalled()
+  })
+
+  test("contrast, write sharing in force: the same collaborator lists and reads the shared chats (the cases above are not vacuous)", async () => {
+    setFlagsForTests(ALL_ON)
+    const { collabKey } = await setUp()
+    signIn('collab')
+    expect(await listedAgentStems()).toEqual([collabKey, 's-bob-shared', 's-owner'].sort())
+    expect([await read('s-owner'), await zip('s-bob-shared'), await read('s-bob')]).toEqual([200, 200, 404])
+  })
+
+  // A chat reassigned from a deleted account (T24) names that account as the conversation list does, and only with the
+  // switch on: off, Conversation.formerAuthor* is never selected and the chat reads as its present author's (the owner's).
+  // The reassignment follows the switch alone, so Root's policy at read still shows it.
+  test.each([
+    ['every switch off', {}, { enabled: true, maxLevel: 'write' }, false],
+    ['sharing on, the write switch off', { identity: true, permissions: true, sharing: true }, { enabled: true, maxLevel: 'write' }, false],
+    ["the write switch on, Root's policy at read", ALL_ON, { enabled: true, maxLevel: 'read' }, true],
+    ['write sharing in force', ALL_ON, { enabled: true, maxLevel: 'write' }, true],
+  ] as Array<[string, Partial<RbacFlags>, Record<string, unknown>, boolean]>)(
+    '%s: a reassigned chat\'s "by" and whether the reassignment columns are read',
+    async (_what, flags, policy, retained) => {
+      setFlagsForTests(flags)
+      db.policy = policy
+      await setUp({ reassigned: true })
+      signIn('owner')
+      const entries = await listedAgentEntries()
+      expect(typeof entries).not.toBe('number')
+      const by = (entries as Array<{ stem: string; by: string | null }>).find((e) => e.stem === 's-reassigned')?.by
+      expect(by).toBe(retained ? 'Gone Person (account deleted)' : 'owner name')
+      const selects = table.findMany.mock.calls.map(([arg]) => Object.keys(arg.select ?? {}))
+      expect(selects.length).toBeGreaterThan(0)
+      for (const keys of selects) {
+        expect(keys.includes('formerAuthorId') || keys.includes('formerAuthorLabel')).toBe(retained && keys.includes('title'))
+      }
+    },
+  )
 })

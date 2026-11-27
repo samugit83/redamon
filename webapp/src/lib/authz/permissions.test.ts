@@ -20,7 +20,7 @@ import { MCP_SCOPE_COPY } from '@/lib/mcp/scopeCopy'
 import { PLUGIN_PERMISSIONS } from '@/lib/plugins/permissions'
 import { ROUTE_MANIFEST } from './routeManifest'
 
-/** Feature document §5.1-§5.12, in its order (99 ids). */
+/** Feature document §5.1-§5.12, in its order (101 ids, the two logs permissions of LOGS_MANAGEMENT §9.1 included). */
 const CATALOG: Record<string, string[]> = {
   '5.1': [
     'users:read', 'users:create', 'users:edit', 'users:disable', 'users:delete', 'users:reset_credentials',
@@ -51,7 +51,7 @@ const CATALOG: Record<string, string[]> = {
     'agent:chat', 'agent:approve_phase', 'agent:approve_dangerous', 'agent:fireteam', 'agent:loop', 'agent:sessions',
     'agent:kali_exec', 'agent:assistants', 'agent:conversations_share', 'navigator:use',
   ],
-  '5.7': ['workspace:read', 'workspace:write', 'workspace:import'],
+  '5.7': ['workspace:read', 'workspace:write', 'workspace:import', 'logs:read', 'logs:delete'],
   '5.8': ['graph:read', 'graph:cypher', 'graph:views', 'graph:edit'],
   '5.9': [
     'triage:read', 'triage:verdict', 'triage:mute', 'triage:review', 'triage:run', 'node_filters:manage',
@@ -74,7 +74,7 @@ const PROJECT_LEVEL: Record<string, string> = {
   'agent:chat': 'W+A', 'agent:approve_phase': 'W+X', 'agent:approve_dangerous': 'W+X', 'agent:fireteam': 'W+A',
   'agent:loop': 'W+A', 'agent:sessions': 'W+X', 'agent:kali_exec': 'W+X', 'agent:assistants': 'W+A',
   'agent:conversations_share': 'W+A', 'navigator:use': 'R',
-  'workspace:read': 'R*', 'workspace:write': 'W', 'workspace:import': 'W',
+  'workspace:read': 'R*', 'workspace:write': 'W', 'workspace:import': 'W', 'logs:read': 'R*', 'logs:delete': 'M',
   'graph:read': 'R', 'graph:cypher': 'R', 'graph:views': 'W', 'graph:edit': 'M',
   'triage:read': 'R', 'triage:verdict': 'W', 'triage:mute': 'W', 'triage:review': 'W', 'triage:run': 'W+A',
   'node_filters:manage': 'W', 'remediation:read': 'R', 'remediation:write': 'W', 'codefix:run': 'W+A',
@@ -110,6 +110,7 @@ const MCP_MAP: Record<string, string[]> = {
 const LATER_PHASE_FEATURES = [
   'project:share', 'project:transfer', 'projects:oversee', 'projects:administer', 'audit:read', 'audit:export',
   'instance:quotas', 'agent:conversations_share', 'traffic:replay', 'platform:operations', 'navigator:use',
+  'logs:read', 'logs:delete',
 ]
 
 const FIELDS = [
@@ -120,9 +121,9 @@ const FIELDS = [
 const idsWhere = (pick: (id: PermissionId) => boolean) => PERMISSION_IDS.filter(pick).sort()
 
 describe('catalog complete', () => {
-  test('99 ids, exactly the feature document §5.1-§5.12, in its order', () => {
-    expect(ALL_IDS).toHaveLength(99)
-    expect(new Set(ALL_IDS).size).toBe(99)
+  test('101 ids, exactly the feature document §5.1-§5.12, in its order', () => {
+    expect(ALL_IDS).toHaveLength(101)
+    expect(new Set(ALL_IDS).size).toBe(101)
     expect([...PERMISSION_IDS]).toEqual(ALL_IDS)
     expect(Object.keys(PERMISSIONS)).toEqual(ALL_IDS)
   })
@@ -290,6 +291,16 @@ describe('labels', () => {
     expect(PERMISSIONS['agent:kali_exec'].description).toBe("Run commands in the Kali sandbox over MCP. Each person's commands run in their own Kali sandbox.")
     for (const id of PERMISSION_IDS) expect([id, PERMISSIONS[id].description]).not.toEqual([id, expect.stringMatching(/shared (sandbox|with every other project)|every user shares/i)])
     expect(PERMISSIONS['platform:emergency_stop'].description).toMatch(/Kali sandboxes/)
+  })
+
+  test('the logs permissions (LOGS_MANAGEMENT §9.1): a project read at R* and a delete at M, no MCP scope, no flag', () => {
+    for (const id of ['logs:read', 'logs:delete'] as PermissionId[]) {
+      expect([id, PERMISSIONS[id]]).toEqual([id, expect.objectContaining({
+        kind: 'member', scope: 'project', mcpScopes: [], crossTenant: false, sandboxShared: false,
+        takeoverEquivalent: false, rootOnly: false, closesCrossTenantHole: false, gatesExisting: false, introducedIn: UNRELEASED,
+      })])
+    }
+    expect([PERMISSIONS['logs:read'].level, PERMISSIONS['logs:delete'].level]).toEqual(['R*', 'M'])
   })
 
   test('closesCrossTenantHole implies crossTenant', () => {

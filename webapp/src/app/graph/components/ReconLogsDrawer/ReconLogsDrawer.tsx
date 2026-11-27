@@ -5,7 +5,7 @@ import { useNavigatorObstacle } from '@/components/navigator/obstacles'
 import { X, Terminal, CheckCircle, AlertCircle, Pause, Play, Trash2, Square, Loader2, Download } from 'lucide-react'
 import { RECON_TOTAL_PHASES, type ReconLogEvent, type ReconStatus } from '@/lib/recon-types'
 import styles from './ReconLogsDrawer.module.css'
-import { nodeFilterLineKind } from './nodeFilterLog'
+import { LogLines } from '../LogsView/LogLines'
 
 interface ReconLogsDrawerProps {
   isOpen: boolean
@@ -170,45 +170,6 @@ export function ReconLogsDrawer({
     URL.revokeObjectURL(url)
   }
 
-  const getLogClassName = (level: string) => {
-    switch (level) {
-      case 'error':
-        return styles.logError
-      case 'warning':
-        return styles.logWarning
-      case 'success':
-        return styles.logSuccess
-      case 'action':
-        return styles.logAction
-      default:
-        return styles.logInfo
-    }
-  }
-
-  // Highlight the union target-list breakdown emitted by build_target_urls
-  // (e.g. "[*][Targets] Merged 50 URLs: 2 additional httpx URLs + 48 unprobed
-  // subdomains"). Easy to spot when scrolling through verbose scan logs.
-  const isTargetsLine = (logText: string) =>
-    logText.includes('[Targets]') &&
-    (logText.includes('Merged ') || logText.includes('No targets'))
-
-  // Memory governor (Part 5): the pipeline emits "[RESOURCE-CAP] <tool> <PARAM>
-  // <env> -> <eff> ..." whenever it throttles a parameter to fit available RAM.
-  // Render those red so the user plainly sees when/what was capped.
-  const isResourceCapLine = (logText: string) => logText.includes('[RESOURCE-CAP]')
-
-  // Circuit breakers: the pipeline emits "[!][DEGRADED]..." when it could not
-  // fully re-check a source or host (a breaker opened, a host went unreachable).
-  // Render those amber so a partial run is plain in the log.
-  const isDegradedLine = (logText: string) => logText.includes('[!][DEGRADED]')
-
-  const nodeFilterClass = (logText: string) => {
-    const kind = nodeFilterLineKind(logText)
-    if (kind === 'summary') return ` ${styles.logNodeFilter}`
-    if (kind === 'problem') return ` ${styles.logNodeFilter} ${styles.logNodeFilterProblem}`
-    return ''
-  }
-
   return (
     <div ref={navigatorObstacleRef} className={`${styles.drawer} ${isOpen ? styles.drawerOpen : ''}`}>
       {/* Header */}
@@ -292,21 +253,7 @@ export function ReconLogsDrawer({
           </div>
         ) : (
           <>
-            {logs.map((log, index) => (
-              <div
-                key={index}
-                className={`${styles.logLine} ${getLogClassName(log.level)}${
-                  isTargetsLine(log.log) ? ` ${styles.logTargets}` : ''
-                }${isResourceCapLine(log.log) ? ` ${styles.logResourceCap}` : ''}${
-                  isDegradedLine(log.log) ? ` ${styles.logDegraded}` : ''
-                }${nodeFilterClass(log.log)}`}
-              >
-                <span className={styles.logTimestamp}>
-                  {new Date(log.timestamp).toLocaleTimeString()}
-                </span>
-                <span className={styles.logMessage}>{log.log}</span>
-              </div>
-            ))}
+            <LogLines lines={logs} />
             <div ref={logsEndRef} />
           </>
         )}

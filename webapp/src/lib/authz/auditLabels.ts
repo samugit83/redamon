@@ -90,6 +90,7 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, Readonly<AuditLabel>>>
     'project.roe.download': 'Downloaded the Rules of Engagement document',
     'project.roe.replace': 'Replaced the Rules of Engagement',
     'project.roe.remove': 'Removed the Rules of Engagement',
+    'project.logs.delete': "Deleted some of the project's logs",
     'roe.parse': 'Parsed a Rules of Engagement document',
     'node_filters.saved': 'Saved the node filters',
     'node_filters.mode_changed': 'Changed the node filter mode',

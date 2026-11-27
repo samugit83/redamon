@@ -1,0 +1,45 @@
+# Live RBAC route matrix: the project log routes (LOGS_MANAGEMENT §7.1, §9). Hand rows beside the generated
+# p3g/p4g/p5g-logs:* rows (webapp/scripts/gen-rbac-matrix-rows.mjs). Columns: id, since, actor, method, path,
+# body, expect, tags (see tests/rbac_matrix_live.sh).
+#
+# logs:read is R* and logs:delete M on the project. An agent entry is a chat's log: it is readable only for a
+# chat readableConversationsWhere opens (the person's own; with write sharing in force a shared one, or every
+# one for co-owners when the owner allows it, or Root's break-glass), and anything else answers exactly as an
+# entry that does not exist: 404 `not_found`, never a 403 that would say the chat exists. The seed writes no log
+# file and no chat on PSHARED, so these rows prove the answers' shape (who reaches the routes, the 404 of a chat
+# not readable, the origin and body checks); which chats each reader sees is route-tested
+# (webapp/src/app/api/projects/[id]/logs/*.test.ts). The list answers 502/503/504 when the orchestrator or its
+# logs folder is not there: the row proves the permission, not the archive.
+#
+# No row here can delete a log: the deletes send no ids (400 after the permission and origin checks, before the
+# audit row and any orchestrator call) or come from another origin. No row raises a share.
+lm-list-owner	logs.2a	member_c	GET	/api/projects/${PSHARED_ID}/logs	-	200|502|503|504;lacks="code":"forbidden"	req:LOGS-7.1
+lm-list-viewer-raw	logs.2a	viewer_raw	GET	/api/projects/${PSHARED_ID}/logs	-	200|502|503|504;lacks="code":"forbidden"	req:LOGS-9.2 sharing:on
+lm-list-viewer-raw-off	logs.2a	viewer_raw	GET	/api/projects/${PSHARED_ID}/logs	-	404	req:LOGS-9.2 sharing:off
+lm-list-stranger	logs.2a	member_a	GET	/api/projects/${PSHARED_ID}/logs	-	404	req:LOGS-9.3
+lm-list-anon	logs.2a	anon	GET	/api/projects/${PSHARED_ID}/logs	-	401	req:LOGS-9.3
+# Act-as (§9.2): as the owner, the owner's answer; as a collaborator, the share at Read, R* only with its Raw data.
+lm-list-acting-owner	logs.2a	admin_a_as_member_c	GET	/api/projects/${PSHARED_ID}/logs	-	200|502|503|504;lacks="code":"forbidden"	req:LOGS-9.2
+lm-list-acting-viewer-raw	logs.2a	admin_a_as_viewer_raw	GET	/api/projects/${PSHARED_ID}/logs	-	200|502|503|504;lacks="code":"forbidden"	req:LOGS-9.2 req:IM-07 sharing:on
+lm-list-acting-editor	logs.2a	admin_a_as_editor	GET	/api/projects/${PSHARED_ID}/logs	-	403;has=logs:read	req:LOGS-9.2 req:IM-07 sharing:on
+lm-delete-acting-coowner	logs.2a	admin_a_as_coowner	DELETE	/api/projects/${PSHARED_ID}/logs	{}	403;has=logs:delete	req:LOGS-9.2 sharing:on
+# An agent entry no readable chat maps to: 404 not_found, for a plain session id and for a hashed key alike.
+lm-agent-read-viewer-raw	logs.2a	viewer_raw	GET	/api/projects/${PSHARED_ID}/logs/agent/rbac-no-such-session	-	404;has="code":"not_found";lacks="code":"forbidden"	req:LOGS-7.1 sharing:on
+lm-agent-read-hashed	logs.2a	viewer_raw	GET	/api/projects/${PSHARED_ID}/logs/agent/h--0000000000000000000000000000000000000000	-	404;has="code":"not_found";lacks="code":"forbidden"	req:LOGS-7.1 sharing:on
+lm-agent-download-viewer-raw	logs.2a	viewer_raw	GET	/api/projects/${PSHARED_ID}/logs/agent/rbac-no-such-session/download	-	404;has="code":"not_found";lacks="code":"forbidden"	req:LOGS-7.1 sharing:on
+lm-agent-zip-viewer-raw	logs.2a	viewer_raw	POST	/api/projects/${PSHARED_ID}/logs/zip	{"ids":["agent/rbac-no-such-session"]}	404;has="code":"not_found"	req:LOGS-7.1 sharing:on
+# Another person's chats open only with write sharing in force: the co-owner then reaches R* and gets the chat's 404;
+# without it the same share reads as Read without Raw data and the route itself refuses.
+lm-agent-read-coowner	logs.2a	coowner	GET	/api/projects/${PSHARED_ID}/logs/agent/rbac-no-such-session	-	404;has="code":"not_found";lacks="code":"forbidden"	req:LOGS-9.2 sharing:on sharingwrite:on
+lm-agent-read-coowner-off	logs.2a	coowner	GET	/api/projects/${PSHARED_ID}/logs/agent/rbac-no-such-session	-	403;has=logs:read	req:LOGS-9.2 sharing:on sharingwrite:off
+lm-agent-zip-coowner	logs.2a	coowner	POST	/api/projects/${PSHARED_ID}/logs/zip	{"ids":["agent/rbac-no-such-session"]}	404;has="code":"not_found"	req:LOGS-9.2 sharing:on sharingwrite:on
+lm-agent-zip-coowner-off	logs.2a	coowner	POST	/api/projects/${PSHARED_ID}/logs/zip	{"ids":["agent/rbac-no-such-session"]}	403;has=logs:read	req:LOGS-9.2 sharing:on sharingwrite:off
+# Ids, queries and origins, checked after the permission and before any orchestrator call.
+lm-read-invalid-group	logs.2a	member_c	GET	/api/projects/${PSHARED_ID}/logs/system/agent	-	400;has="code":"invalid_id"	req:LOGS-4.5
+lm-read-tail-too-long	logs.2a	member_c	GET	/api/projects/${PSHARED_ID}/logs/recon/rbac-no-such-run?tail=5001	-	400;has="field":"tail"	req:LOGS-7.1
+lm-download-bad-bundle	logs.2a	member_c	GET	/api/projects/${PSHARED_ID}/logs/recon/rbac-no-such-run/download?bundle=2	-	400;has="field":"bundle"	req:LOGS-7.1
+lm-zip-no-ids	logs.2a	member_c	POST	/api/projects/${PSHARED_ID}/logs/zip	{}	400;has="field":"ids"	req:LOGS-7.1
+lm-zip-invalid-id	logs.2a	member_c	POST	/api/projects/${PSHARED_ID}/logs/zip	{"ids":["recon/../x"]}	400;has="code":"invalid_id"	req:LOGS-4.5
+lm-delete-no-ids	logs.2a	member_c	DELETE	/api/projects/${PSHARED_ID}/logs	{}	400;has="field":"ids"	req:LOGS-7.1
+lm-zip-cross-origin	logs.2a	member_c	POST	/api/projects/${PSHARED_ID}/logs/zip	{}	403;has=cross_origin	req:LOGS-7.1 origin:https://rbac-other-site.example
+lm-delete-cross-origin	logs.2a	member_c	DELETE	/api/projects/${PSHARED_ID}/logs	{}	403;has=cross_origin	req:LOGS-7.1 origin:https://rbac-other-site.example

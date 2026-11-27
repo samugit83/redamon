@@ -140,6 +140,10 @@ export const REPRESENTATIVES = {
   'agent:assistants': { method: 'POST', path: '/api/agent/text-to-cypher', route: '/api/agent/text-to-cypher', body: '{"project_id":"{P}"}', allow: '422;has="upstreamStatus":422' },
   'agent:sessions': { method: 'GET', path: '/api/agent/sessions', route: '/api/agent/sessions', body: '-', allow: `200|502|503${NOT_REFUSED}` },
   'workspace:read': { method: 'GET', path: '/api/agent/workspace/list?projectId={P}&path=.', route: '/api/agent/workspace/list', body: '-', allow: `200|404|502|503${NOT_REFUSED}` },
+  // LOGS_MANAGEMENT §9: the list reads only; the delete without ids is refused after the permission check,
+  // before the audit row or any orchestrator call, so the row can never delete a log.
+  'logs:read': { method: 'GET', path: '/api/projects/{P}/logs', route: '/api/projects/[id]/logs', body: '-', allow: `200|502|503|504${NOT_REFUSED}` },
+  'logs:delete': { method: 'DELETE', path: '/api/projects/{P}/logs', route: '/api/projects/[id]/logs', body: '{}', allow: `400;has="field":"ids"${NOT_REFUSED}` },
   'graph:read': { method: 'GET', path: '/api/insights/summary?projectId={P}', route: '/api/insights/summary', body: '-', allow: `200|500|503${NOT_REFUSED}` },
   'graph:cypher': { method: 'POST', path: '/api/graph-views/execute', route: '/api/graph-views/execute', body: '{"projectId":"{P}","cypherQuery":"CREATE (n:RbacProbe) RETURN n"}', allow: `400${NOT_REFUSED}` },
   'graph:edit': { method: 'DELETE', path: '/api/graph?projectId={P}&nodeId=rbac-no-such-node', route: '/api/graph', body: '-', allow: `400|404|500|503${NOT_REFUSED}` },

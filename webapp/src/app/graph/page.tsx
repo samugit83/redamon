@@ -46,6 +46,7 @@ import {
 } from './components/RedZoneTables'
 import { ActiveSessions } from './components/ActiveSessions'
 import { RoeViewer } from './components/RoeViewer'
+import { LogsView, parseLogParam } from './components/LogsView'
 import { KaliTerminal } from './components/KaliTerminal'
 import { GraphViews } from './components/GraphViews'
 import { GitHubStarBanner } from './components/GitHubStarBanner'
@@ -660,6 +661,8 @@ export default function GraphPage() {
   // Priority Board filters and an exact node from another page's link (Insights; deepLinks.ts).
   const [boardDeepLink, setBoardDeepLink] = useState<BoardDeepLink | null>(null)
   const [nodeDeepLink, setNodeDeepLink] = useState<NodeDeepLink | null>(null)
+  // The saved log a `?view=logs&log=<group>/<stem>` link opens; a new object per followed link.
+  const [logDeepLink, setLogDeepLink] = useState<{ id: string | null } | null>(null)
   // Mute Rules opens at a kind (and rule) when a Muted Nodes row links to it.
   const [nodeFilterFocus, setNodeFilterFocus] = useState<{ kind: string; ruleId?: string } | null>(null)
   const openNodeFilterRule = useCallback((kind: string, ruleId: string) => {
@@ -1324,6 +1327,13 @@ export default function GraphPage() {
     // AI Navigator's "Open the AI Agent": the drawer shows its own refusal when the agent is refused.
     if (searchParams.get('agent') === 'open' && projectId) {
       setIsAIOpen(true)
+      router.replace(`/graph?project=${projectId}`)
+    }
+    // The Logs tab, at the entry `log=` names; a malformed or unknown id just opens the tab, and
+    // the logs routes decide whether the person may read any of it.
+    if (searchParams.get('view') === 'logs' && projectId) {
+      setActiveView('logs')
+      setLogDeepLink({ id: parseLogParam(searchParams.get('log')) })
       router.replace(`/graph?project=${projectId}`)
     }
   }, [searchParams, projectId, router])
@@ -2122,6 +2132,8 @@ export default function GraphPage() {
               projectId={projectId || ''}
               project={fullProject || {}}
             />
+          ) : activeView === 'logs' && projectId ? (
+            <LogsView projectId={projectId} initialLog={logDeepLink} />
           ) : null}
         </div>
 
