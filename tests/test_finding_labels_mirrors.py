@@ -87,12 +87,35 @@ def _fact_query(name):
     return next(q["query"] for q in PROJECT_FACT_QUERIES if q["name"] == name)
 
 
+_SHARED_TS_LABELS = ("webapp/src/lib/mcp/findingLabels.ts", "MUTEABLE_FINDING_LABELS")
+_SHARED_TS_IMPORT = re.compile(
+    r"import\s*\{[^}]*\bMUTEABLE_FINDING_LABELS\b(?!\s+as\b)[^}]*\}\s*"
+    r"from\s*['\"]@/lib/mcp/findingLabels['\"]")
+
+
 def _report_risk_union():
-    src = _read("webapp/src/lib/report/reportData.ts")
+    """The labels queryTriageRisks matches: a literal union, or the shared list.
+
+    The query builds its union from MUTEABLE_FINDING_LABELS, itself a pinned
+    copy, so the labels it matches are that constant's, read from its file.
+    Any other spelling (a hand list missing a label, another constant, an
+    aliased import) fails here instead of going unchecked.
+    """
+    relpath = "webapp/src/lib/report/reportData.ts"
+    src = _read(relpath)
     start = src.find("function queryTriageRisks")
     if start < 0:
         raise AssertionError("queryTriageRisks not found in reportData.ts")
-    return _union(src[start:], "reportData.ts queryTriageRisks")
+    end = src.find("\n}\n", start)
+    body = src[start:] if end < 0 else src[start:end]
+    match = body.find("MATCH (n:")
+    if body.startswith("MATCH (n:${MUTEABLE_FINDING_LABELS.join('|')})", match):
+        if not _SHARED_TS_IMPORT.search(src):
+            raise AssertionError(
+                f"{relpath} must import MUTEABLE_FINDING_LABELS from "
+                "'@/lib/mcp/findingLabels', the copy this test pins")
+        return _ts_list(*_SHARED_TS_LABELS)
+    return _union(body, "reportData.ts queryTriageRisks")
 
 
 #: (copy, how to read it, what a missing label breaks).
@@ -132,7 +155,7 @@ TS_COPIES = (
      lambda: _ts_list("webapp/src/lib/triage/actions.ts", "FINDING_LABELS"),
      "the board's verdict, finding and evidence routes refuse that label"),
     ("webapp/src/lib/mcp/findingLabels.ts MUTEABLE_FINDING_LABELS",
-     lambda: _ts_list("webapp/src/lib/mcp/findingLabels.ts", "MUTEABLE_FINDING_LABELS"),
+     lambda: _ts_list(*_SHARED_TS_LABELS),
      "MCP tools, mute targets and the reportable counts skip that label"),
     ("webapp/src/lib/muteEnforcement.test.ts MUTEABLE",
      lambda: _ts_list("webapp/src/lib/muteEnforcement.test.ts", "MUTEABLE"),
