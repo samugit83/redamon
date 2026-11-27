@@ -54,7 +54,8 @@ TRIAGE_ERROR_MESSAGES = {
 
 CODEFIX_ERROR_MESSAGES = {
     "llm_error": (
-        "The AI model call failed. Check your CodeFix model in Global "
+        "The AI model call failed. Nothing was pushed; the proposed changes are "
+        "saved on the remediation. Check your CodeFix model in Global "
         "Settings > LLM Providers > Models by feature, then start the fix again."
     ),
     "model_required": (
@@ -91,6 +92,26 @@ CODEFIX_ERROR_MESSAGES = {
         "Nothing was pushed: RedAmon could not check that you may push to this "
         "project's repository. The changes are saved on the remediation; start the "
         "fix again in a moment."
+    ),
+    "claim_held": (
+        "Another session is fixing this item. Nothing was changed. Wait for it to "
+        "finish; a session that was closed lets the item go within two minutes."
+    ),
+    "claim_unavailable": (
+        "The fix did not start: RedAmon could not check that no other session is "
+        "fixing this item. Nothing was changed. Try again in a moment."
+    ),
+    "iteration_limit": (
+        "The fix reached its iteration limit before it finished. Nothing was pushed; "
+        "the proposed changes are saved on the remediation. Start the fix again."
+    ),
+    "claim_lost": (
+        "This session no longer holds the item: another session took it over after "
+        "this one stopped checking in, or the item was deleted. Nothing was pushed."
+    ),
+    "fix_running": (
+        "A fix is already running in this tab. Stop it, or wait for it to finish, "
+        "before starting another."
     ),
 }
 

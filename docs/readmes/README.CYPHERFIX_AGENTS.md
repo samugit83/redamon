@@ -680,13 +680,13 @@ The `CodeFixOrchestrator.run()` method executes these phases:
 |-------|--------|---------|
 | 1. Settings | `load_cypherfix_settings()` | Fetch project config from webapp API |
 | 2. Remediation | `GET /api/remediations/:id` | Load vulnerability details (title, CVEs, solution, evidence) |
-| 3. Status Update | `PUT /api/remediations/:id` | Set `status: "in_progress"`, clear previous `agentNotes` |
+| 3. Claim | `POST /api/remediations/:id/codefix-claim` | One session per item: sets `status: "in_progress"` and `agentSessionId`, clears `agentNotes`, only while no live session holds the item. A 409 (another session) or no answer stops the run before the clone; a claim whose answer was lost is given back. A heartbeat (`PATCH`, every 30 s, kept going during the clone) refreshes `agentHeartbeatAt`; a claim 2 minutes stale is free to take, and a heartbeat answered 409 or 404 (the item deleted) ends the run as `claim_lost`, with no push even if it lands during the last model call. The heartbeat and the release take the internal key only: a browser may claim (`codefix:run`), never keep alive or end another person's run |
 | 4. Clone | `GitHubRepoManager.clone()` | Shallow clone (`--depth 50`), create fix branch `cypherfix/{remediation_id}` |
 | 5. Explore | `github_list_dir()` | Get repo structure for system prompt |
 | 6. Init LLM | `_init_llm()` | Create LangChain client based on model provider |
 | 7. System Prompt | `build_codefix_system_prompt()` | Inject vulnerability details + repo structure + tool rules |
 | 8. ReAct Loop | While loop (max 100 iterations) | LLM reasons → tools execute → results feed back |
-| 9. Finalize | Commit → Push → PR (or no_fix) | Update remediation status in database |
+| 9. Finalize | Commit → Push → PR (or no_fix), only when the loop ended `finished` (the model stopped calling tools) | Any other end (`llm_error`, `max_iterations`, `claim_lost`, `stopped`, `internal_error`) commits and pushes nothing: the item goes back to `pending` with the reason and the number of files left out in `agentNotes`, every block kept in `fileChanges`. A stop after the push says what reached GitHub instead: the PR it opened (the item records it as `pr_created`) or the branch it pushed. Every ending is a release (`DELETE` on the claim route) the webapp applies only for the session holding the item, so a stale session never resets a newer one's |
 
 ### CodeFix Tool System
 
@@ -825,7 +825,7 @@ flowchart LR
 
 | Operation | Details |
 |-----------|---------|
-| **Clone** | Shallow clone to the shared work dir `{CODEFIX_WORK_BASE}/{job}/repo` (the build sandbox mounts this; `.git` mounted read-only). Token supplied via `GIT_ASKPASS` — **never in the clone URL or `.git/config`**. Removes existing dir, 120s timeout |
+| **Clone** | Shallow clone to the shared work dir `{CODEFIX_WORK_BASE}/{job}/repo`, `{job}` being `<remediation>_<session>_<hash of the session id>` (one worktree and one build sandbox per CodeFix session; the branch stays per item) (the build sandbox mounts this; `.git` mounted read-only). Token supplied via `GIT_ASKPASS` — **never in the clone URL or `.git/config`**. Removes existing dir, 120s timeout |
 | **Branch** | `git checkout -b cypherfix/{remediation_id}` |
 | **Commit** | Author: `CypherFix <cypherfix@redamon.io>`. **Stages only the LLM's approved files (`state.files_modified`) — never `git add -A`**, so build artifacts or files a malicious build slipped into the worktree cannot reach the PR |
 | **Push** | Force-push (allows re-runs on same branch). **Branch allow-list**: refused if the target is the default branch / `main` / `master`, or does not match the configured fix-branch prefix (closes T7). Token sanitized from errors |
@@ -849,7 +849,7 @@ erDiagram
         bool pending_approval
         string pending_block_id
         int iteration "Current ReAct iteration"
-        string status "initializing|in_progress|completed|error"
+        string status "initializing|in_progress|completed|incomplete|error"
     }
 
     CodeFixSettings {
@@ -891,7 +891,7 @@ erDiagram
 | Type | Payload | Description |
 |------|---------|-------------|
 | `init` | `{user_id, project_id, session_id?}` | Initialize session |
-| `start_fix` | `{remediation_id}` | Launch CodeFix for a specific remediation |
+| `start_fix` | `{remediation_id}` | Launch CodeFix for a specific remediation. Refused (`fix_running`) while the socket's run is live; a new run on the socket starts from a fresh state |
 | `block_decision` | `{block_id, decision, reason?}` | Accept or reject a diff block |
 | `guidance` | `{message}` | Inject user guidance into next ReAct iteration |
 | `stop` | — | Cancel running fix |

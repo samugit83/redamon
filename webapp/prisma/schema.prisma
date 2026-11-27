@@ -2748,6 +2748,9 @@ model Remediation {
   // ── Status tracking ──
   status            String   @default("pending")
   agentSessionId    String   @default("") @map("agent_session_id")
+  // The CodeFix session holding the item refreshes this every 30s; a claim two
+  // minutes stale is free to take, so a crashed agent never locks the item.
+  agentHeartbeatAt  DateTime? @map("agent_heartbeat_at")
   agentNotes        String   @default("") @map("agent_notes") @db.Text
 
   // ── File changes (populated by CodeFix agent) ──

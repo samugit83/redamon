@@ -12,6 +12,23 @@ from .state import CodeFixState
 
 logger = logging.getLogger(__name__)
 
+#: What a new run on the same socket keeps of the last one: who runs it, on what.
+_IDENTITY = ("user_id", "actor_user_id", "real_actor_user_id", "project_id",
+             "session_id", "streaming_callback")
+
+
+def next_run_state(previous: CodeFixState) -> CodeFixState:
+    """A new run's state on the same socket: the identity, none of the last run's changes.
+
+    A reused state would carry the last run's `committable` into the next run's
+    PR, so the changes of a run that ended unfinished, and pushed nothing, would
+    still ship.
+    """
+    state = CodeFixState()
+    for name in _IDENTITY:
+        setattr(state, name, getattr(previous, name))
+    return state
+
 
 class CodeFixStreamingCallback:
     """Streams CodeFix events to frontend via WebSocket."""
@@ -134,6 +151,17 @@ async def handle_codefix_websocket(websocket: WebSocket):
                 if not state:
                     await callback.on_error("Not initialized. Send init first.", recoverable=True)
                     continue
+
+                # Two tasks in one socket would share one state and one worktree;
+                # the person stops the running fix first.
+                if codefix_task and not codefix_task.done():
+                    await callback.on_error(safe_error("fix_running", codefix=True),
+                                            recoverable=True, code="fix_running")
+                    continue
+                if orchestrator:
+                    await orchestrator.cleanup()
+                if state.remediation_id:
+                    state = next_run_state(state)
 
                 payload = msg.get("payload", msg)
                 remediation_id = payload.get("remediation_id", "")

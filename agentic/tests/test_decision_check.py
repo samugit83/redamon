@@ -518,9 +518,9 @@ class CodeFixPush(unittest.TestCase):
         async def update(rid, data):
             updates.append(data)
 
-        orch._update_remediation = update
+        orch._release = update
         with mock.patch.object(module, "authorize_decision", check):
-            asyncio.run(orch._finalize("rem-1"))
+            asyncio.run(orch._finalize("rem-1", "finished"))
         return orch, updates
 
     def test_the_push_asks_for_the_person_who_runs_codefix_not_the_tenant(self):
@@ -563,9 +563,9 @@ class CodeFixPush(unittest.TestCase):
         async def update(*_a):
             return None
 
-        orch._update_remediation = update
+        orch._release = update
         with mock.patch.object(module, "authorize_decision", check):
-            asyncio.run(orch._finalize("rem-1"))
+            asyncio.run(orch._finalize("rem-1", "finished"))
         self.assertEqual(check.await_args.kwargs["user_id"], "owner-A")
         self.assertIsNone(check.await_args.kwargs["actor_id"])
 

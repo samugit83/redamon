@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   XCircle,
   AlertCircle,
+  AlertTriangle,
   ChevronRight,
   GitPullRequest,
   ExternalLink,
@@ -305,10 +306,14 @@ function ErrorEntry({ message }: { message: string }) {
 
 /* ── Complete entry ─────────────────────────────────── */
 
+/** The endings of a run that finished; `incomplete` (nothing pushed) and `error` are not one. */
+const FINISHED_STATUSES = new Set(['completed', 'pr_created', 'no_fix'])
+
 function CompleteEntry({ status }: { status: string }) {
+  const finished = FINISHED_STATUSES.has(status)
   return (
-    <div className={styles.completeEntry}>
-      <CheckCircle2 size={14} />
+    <div className={finished ? styles.completeEntry : styles.unfinishedEntry}>
+      {finished ? <CheckCircle2 size={14} /> : <AlertTriangle size={14} aria-label="not finished" />}
       CodeFix {status === 'completed' ? 'completed successfully' : status}
     </div>
   )

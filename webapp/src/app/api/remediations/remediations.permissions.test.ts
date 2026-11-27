@@ -1,7 +1,8 @@
 /**
  * Remediations and reports ask for their permission on the project (step 3.9; PE-19, PE-22):
  * reading a remediation `remediation:read`, creating, editing, deleting, batching one or saving its
- * file blocks `remediation:write`; listing and downloading reports `reports:read`, generating one
+ * file blocks `remediation:write`; claiming it for a CodeFix session `codefix:run` (its heartbeat
+ * and release are the agent's, internal key only); listing and downloading reports `reports:read`, generating one
  * `reports:generate`, deleting one `reports:delete`. A remediation names its project on its row,
  * read after the session and before the check; the list of every report spans the visible
  * projects, so it asks `reports:read` as a capability. CypherFix's internal key is unchanged (not
@@ -66,6 +67,11 @@ describeRoutePermissions('remediations and reports', [
     route: 'PUT /api/remediations/[id]/blocks', permission: 'remediation:write', params: { id: 'rem-1' },
     body: { fileChanges: [] }, arrange: savedRemediation,
     handler: handlerOf('PUT', () => import('./[id]/blocks/route')),
+  },
+  {
+    route: 'POST /api/remediations/[id]/codefix-claim', permission: 'codefix:run', params: { id: 'rem-1' },
+    body: { sessionId: 'codefix-1' }, arrange: savedRemediation,
+    handler: handlerOf('POST', () => import('./[id]/codefix-claim/route')),
   },
   {
     route: 'POST /api/remediations/batch', permission: 'remediation:write', params: {},

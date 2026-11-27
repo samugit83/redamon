@@ -46,8 +46,8 @@ class CodeFixState:
         self.real_actor_user_id: Optional[str] = None
         self.project_id: str = ""
         self.session_id: str = ""
-        # Identifies the per-job CodeFix build sandbox (T6/E10). Set in
-        # CodeFixOrchestrator.run(); used to route github_bash into the sandbox.
+        # Names the session's build sandbox and worktree (T6/E10): set by
+        # CodeFixOrchestrator._fix() from codefix_job_id(); github_bash runs there.
         self.job_id: str = ""
         self.repo_path: Optional[Path] = None
         self.repo_url: str = ""

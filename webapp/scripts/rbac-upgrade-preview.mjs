@@ -691,6 +691,7 @@ export const DOWNGRADE_COLUMNS = [
   ].map(([column, unset, lost]) => ({ table: 'projects', column, step: null, feature: 'IP hostname modes', unset, lost })),
   { table: 'projects', column: 'naabu_run_timeout', step: null, feature: 'Naabu run timeout (recon audit R-9)', unset: '1800', lost: "each project's Naabu run timeout" },
   { table: 'remediations', column: 'affected_asset_count', step: null, feature: 'CypherFix affected-asset total', unset: '0', lost: "how many hosts each fix item affects (the five it lists stay; the next triage run counts them again)" },
+  { table: 'remediations', column: 'agent_heartbeat_at', step: null, feature: 'CypherFix one session per fix item', unset: 'NULL', lost: "when each running CodeFix session last checked in (the older release does not stop a second session on the same item)" },
   ...[
     ['storage_mode', "'live'", 'whether each tradecraft resource keeps its pages (Stored) or reads them live'],
     ['forced_type', "''", "each tradecraft resource's forced site type"],

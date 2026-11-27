@@ -46,6 +46,16 @@ const UNPARSED_CALL_SITES: { at: string; literal: string; why: string; calls: [s
       ['POST', '/api/internal/node-filter-runs/x/finish'],
     ],
   },
+  {
+    at: 'agentic/cypherfix_codefix/orchestrator.py:741',
+    literal: '{WEBAPP_API_URL}/api/remediations/{remediation_id}/codefix-claim',
+    why: '_claim_url() is used whole by its callers: _claim() POSTs it, _heartbeat() PATCHes it and _release() DELETEs it',
+    calls: [
+      ['POST', '/api/remediations/x/codefix-claim'],
+      ['PATCH', '/api/remediations/x/codefix-claim'],
+      ['DELETE', '/api/remediations/x/codefix-claim'],
+    ],
+  },
 ]
 
 /**

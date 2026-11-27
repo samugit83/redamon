@@ -300,6 +300,7 @@
   {"path":"/api/remediations","guard":"project","methods":["GET","POST"],"permission":{"GET":"remediation:read","POST":"remediation:write"}},
   {"path":"/api/remediations/[id]","guard":"project","methods":["GET","PUT","DELETE"],"permission":{"GET":"remediation:read","PUT":"remediation:write","DELETE":"remediation:write"}},
   {"path":"/api/remediations/[id]/blocks","guard":"project","methods":["PUT"],"permission":"remediation:write"},
+  {"path":"/api/remediations/[id]/codefix-claim","guard":"project","methods":["POST","PATCH","DELETE"],"permission":{"POST":"codefix:run","PATCH":null,"DELETE":null}},
   {"path":"/api/remediations/batch","guard":"project","methods":["POST"],"permission":"remediation:write"},
   {"path":"/api/reports","guard":"session","methods":["GET"],"permission":"reports:read"},
   {"path":"/api/roe/parse","guard":"project","methods":["POST"],"permission":"roe:manage","note":"same-origin; roe:manage on the project the document is read for (a re-diff names it in its JSON body); a document read for a project being created (no projectId) needs project:create (step 3.8)"},

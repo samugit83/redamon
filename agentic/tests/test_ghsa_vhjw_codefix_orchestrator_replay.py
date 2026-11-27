@@ -174,6 +174,12 @@ class TestCodeFixSessionReplay(unittest.TestCase):
         async def update(_self, rid, data):
             updates.append(data)
 
+        async def claimed(_self, rid):
+            return "claimed", {}
+
+        async def held(_self, rid):
+            return True
+
         async def no_llm(_self):
             return None
 
@@ -204,7 +210,9 @@ class TestCodeFixSessionReplay(unittest.TestCase):
             mock.patch.object(orch_module.sandbox_client, "teardown", teardown),
             mock.patch.object(orch_module.sandbox_client, "run_bash", run_bash),
             mock.patch.object(CodeFixOrchestrator, "_load_remediation", remediation),
-            mock.patch.object(CodeFixOrchestrator, "_update_remediation", update),
+            mock.patch.object(CodeFixOrchestrator, "_claim", claimed),
+            mock.patch.object(CodeFixOrchestrator, "_heartbeat", held),
+            mock.patch.object(CodeFixOrchestrator, "_release", update),
             mock.patch.object(CodeFixOrchestrator, "_init_llm", no_llm),
             mock.patch.object(CodeFixOrchestrator, "_call_llm", scripted(steps)),
             mock.patch.object(CodeFixOrchestrator, "_await_block_approval", approval),
@@ -225,7 +233,8 @@ class TestCodeFixSessionReplay(unittest.TestCase):
         return done.stdout if done.returncode == 0 else None
 
     def worktree(self):
-        return self.work / "rem-1" / "repo"
+        # One worktree per CodeFix session (remediation rem-1, session s1).
+        return self.work / orch_module.codefix_job_id("rem-1", "s1") / "repo"
 
     # -- control -------------------------------------------------------------
 
