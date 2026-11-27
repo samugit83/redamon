@@ -2064,6 +2064,18 @@ ensure_logs_dir() {
 # Moved once into agentic/mcp-data with mv, never over a name already there; anything
 # else agentic/logs holds is old logs, named and left for the person to delete.
 _MCP_PRESET_DATA=(mcp_memory.json sandbox)
+
+# Docker made agentic/logs as root when it first mounted it, so the operator's mv is
+# refused there (and moving sandbox/ to another parent needs write on sandbox/ itself).
+# The same rename as root in a throwaway container, alpine as ensure_volume_ownership
+# uses. Its exit status is not trusted: the move counts only once the files have moved.
+_mcp_data_move_as_root() {
+    local name="$1" old="$SCRIPT_DIR/agentic/logs/$1" new="$SCRIPT_DIR/agentic/mcp-data/$1"
+    docker run --rm -u root --network none -v "$SCRIPT_DIR/agentic:/a" alpine \
+        sh -c '[ ! -e "$2" ] && [ ! -L "$2" ] && mv -- "$1" "$2"' sh "/a/logs/$name" "/a/mcp-data/$name" \
+        >/dev/null 2>&1 || return 1
+    [[ ! -e "$old" && ! -L "$old" ]] && [[ -e "$new" || -L "$new" ]]
+}
 _ensure_mcp_data_dir() {
     local data="$SCRIPT_DIR/agentic/mcp-data" old="$SCRIPT_DIR/agentic/logs"
     local name moved=() not_preset=()
@@ -2077,7 +2089,7 @@ _ensure_mcp_data_dir() {
         [[ -e "$old/$name" || -L "$old/$name" ]] || continue
         if [[ -e "$data/$name" || -L "$data/$name" ]]; then
             warn "agentic/logs/$name was not moved: agentic/mcp-data/$name already exists and is the one the agent uses"
-        elif mv -- "$old/$name" "$data/$name" 2>/dev/null; then
+        elif mv -- "$old/$name" "$data/$name" 2>/dev/null || _mcp_data_move_as_root "$name"; then
             moved+=("$name")
         else
             warn "Could not move agentic/logs/$name to agentic/mcp-data/ (owned by root?); move it yourself: sudo mv \"$old/$name\" \"$data/\""

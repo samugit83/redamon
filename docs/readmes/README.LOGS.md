@@ -529,7 +529,10 @@ and went with it.
 The MCP presets' data in that folder moves once. Before any `docker compose up`, `./redamon.sh`
 (`_ensure_mcp_data_dir`, called by `ensure_logs_dir`) moves `agentic/logs/mcp_memory.json` and
 `agentic/logs/sandbox/` into `agentic/mcp-data/` when that name is not there yet, never over one
-that is, and says what it moved. When `agentic/logs` still holds anything else, it prints a notice
+that is, and says what it moved. Docker made `agentic/logs` as root when it first mounted it, so
+when the invoking user's `mv` is refused the same rename runs as root in a throwaway `alpine`
+container (`_mcp_data_move_as_root`); the files keep their owner, and the move counts only once
+they are in place. If that fails too, it warns with the `sudo mv` to run. When `agentic/logs` still holds anything else, it prints a notice
 that those are old logs RedAmon no longer reads and the folder can be deleted. It never deletes
 anything itself.
 
@@ -592,4 +595,4 @@ log (it carried no run labels); full and partial recon scans are adopted.
 | Redaction | [log_redaction.py](../../agentic/log_redaction.py) and its copy | `tests/test_log_redaction_copies.py`, `agentic/tests/test_log_redaction_patterns.py` |
 | Scan detail | [tool_log.py](../../recon/helpers/tool_log.py), the four `detail_log.py` | `recon/tests/test_tool_log.py`, `test_tool_log_call_sites.py`, `tests/test_scanner_detail_log.py` and each scanner's `test_*_detail_log.py` |
 | Webapp | [lib/logs/](../../webapp/src/lib/logs/), the routes under `app/api/projects/[id]/logs/` and `app/api/internal/logs/`, `app/graph/components/LogsView/`, `LoggingSection.tsx` | Next to the source; the flags-off block in `sharingWrite.flags.off.test.ts` |
-| Control plane | `ensure_logs_dir`, `_ensure_mcp_data_dir`, `_purge_logs` in [redamon.sh](../../redamon.sh) | `tests/logs_layout_test.sh` |
+| Control plane | `ensure_logs_dir`, `_ensure_mcp_data_dir`, `_mcp_data_move_as_root`, `_purge_logs` in [redamon.sh](../../redamon.sh) | `tests/logs_layout_test.sh` |

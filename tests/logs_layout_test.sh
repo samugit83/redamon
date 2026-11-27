@@ -280,16 +280,63 @@ eq "agentic/mcp-data is made" "$([[ -d $MCPDATA ]] && echo made)" "made"
 eq "agentic/logs is not created" "$([[ -e $OLDLOGS ]] && echo present || echo absent)" "absent"
 eq "nothing is said" "$(n < "$MSGS")" "0"
 
-section "a refused move warns with the command, leaves the data and never stops the command"
+section "a refused mv (agentic/logs made by Docker as root) moves as root in a throwaway container"
 fresh
 mkdir -p "$OLDLOGS/sandbox"
 echo "memory" > "$OLDLOGS/mcp_memory.json"
-mv() { return 1; }
-( set -e; ensure_logs_dir ) >/dev/null 2>&1; rc=$?
-unset -f mv
+echo "db bytes" > "$OLDLOGS/sandbox/target.db"
+memory_inode="$(inode_of "$OLDLOGS/mcp_memory.json")"
+(
+    mv() { return 1; }
+    # The container: its sh runs here, with /a standing for the mounted agentic folder.
+    docker() {
+        record "docker $*"
+        [[ "$1" == run ]] || return 0
+        local a=("$@") i
+        for ((i = 0; i < ${#a[@]}; i++)); do
+            [[ "${a[i]}" == -c ]] || continue
+            sh -c "${a[i+1]}" sh "${a[i+3]/#\/a/$WORK/agentic}" "${a[i+4]/#\/a/$WORK/agentic}"
+            return $?
+        done
+        return 1
+    }
+    set -e; ensure_logs_dir
+) >/dev/null 2>&1; rc=$?
+eq "it returns 0 under set -e" "$rc" "0"
+eq "both are in agentic/mcp-data" "$(cat "$MCPDATA/mcp_memory.json" 2>/dev/null):$(cat "$MCPDATA/sandbox/target.db" 2>/dev/null)" "memory:db bytes"
+eq "moved, not copied: the same file" "$(inode_of "$MCPDATA/mcp_memory.json")" "$memory_inode"
+eq "neither is left in agentic/logs" \
+   "$([[ -e $OLDLOGS/mcp_memory.json || -e $OLDLOGS/sandbox ]] && echo left || echo gone)" "gone"
+runs="$(grep '^docker run ' "$CALLS")"
+eq "one container per name" "$(n <<<"$runs")" "2"
+has "as root" "-u root" "$runs"
+has "with no network" "--network none" "$runs"
+has "mounting only the agentic folder" "-v $WORK/agentic:/a alpine" "$runs"
+eq "the move is announced" "$(grep -c '^INFO Moved the MCP preset data (mcp_memory.json sandbox)' "$MSGS")" "1"
+eq "and nothing warns" "$(grep -c '^WARN' "$MSGS")" "0"
+
+section "no container either (no alpine, no network): it warns with the command and never stops"
+fresh
+mkdir -p "$OLDLOGS/sandbox"
+echo "memory" > "$OLDLOGS/mcp_memory.json"
+(
+    mv() { return 1; }
+    docker() { record "docker $*"; [[ "$1" == run ]] && return 125; return 0; }
+    set -e; ensure_logs_dir
+) >/dev/null 2>&1; rc=$?
 eq "it returns 0 under set -e" "$rc" "0"
 eq "both are left where they were" "$(cat "$OLDLOGS/mcp_memory.json"):$([[ -d $OLDLOGS/sandbox ]] && echo dir)" "memory:dir"
 eq "one warning each, naming the manual move" "$(grep '^WARN' "$MSGS" | grep -c 'sudo mv')" "2"
+eq "no move is announced" "$(grep -c 'Moved the MCP preset data' "$MSGS")" "0"
+
+section "a container that exits 0 without moving is not taken at its word"
+fresh
+mkdir -p "$OLDLOGS"
+echo "memory" > "$OLDLOGS/mcp_memory.json"
+( mv() { return 1; }; set -e; ensure_logs_dir ) >/dev/null 2>&1; rc=$?
+eq "it returns 0 under set -e" "$rc" "0"
+eq "the file is left where it was" "$(cat "$OLDLOGS/mcp_memory.json")" "memory"
+eq "it warns with the manual move" "$(grep '^WARN' "$MSGS" | grep -c 'sudo mv')" "1"
 eq "no move is announced" "$(grep -c 'Moved the MCP preset data' "$MSGS")" "0"
 
 # =============================================================================
