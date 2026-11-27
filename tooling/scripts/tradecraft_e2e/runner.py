@@ -51,7 +51,13 @@ HERE = Path(__file__).resolve().parent
 SCENARIOS = HERE / "scenarios.yaml"
 RUNS_DIR = REPO / "_local" / "tradecraft-e2e" / "runs"
 SNAPSHOT_DIR = REPO / "_local" / "tradecraft-e2e" / "library"
-LOGS_DIR = REPO / "agentic" / "logs"
+# The agent's logs root (./logs, mounted at /redamon-logs): a session's log is
+# projects/<pid>/agent/<session>/session.log there. A stack from before it wrote
+# agentic/logs/agent.<session>.log (mounted at /app/logs); both layouts are read.
+LOGS_ROOT = REPO / "logs"
+LEGACY_LOGS_DIR = REPO / "agentic" / "logs"
+LOGS_DIR = LOGS_ROOT if (LOGS_ROOT / "system").is_dir() or (LOGS_ROOT / "projects").is_dir() else LEGACY_LOGS_DIR
+AGENT_LOG_MOUNTS = ("/redamon-logs", "/app/logs")
 POSTGRES_CONTAINER = "redamon-postgres"
 WEBAPP_CONTAINER = "redamon-webapp"
 AGENT_CONTAINER = "redamon-agent"
@@ -1146,14 +1152,52 @@ def drive_loop(driver: LoopDriver, ask_args: Mapping, *, target_ip: str, timeout
 # The trace of a run
 # --------------------------------------------------------------------------------------
 
+def route_key(raw: str) -> str:
+    """The name the agent gives a session's log folder (CONTRACTS.md §1; the agent's
+    logging_config.route_key): the id itself when it is a safe name, else a hash of it,
+    so two session ids never share a folder."""
+    if re.fullmatch(r"[A-Za-z0-9_-]{1,120}", raw) and not raw.startswith("h--"):
+        return raw
+    return "h--" + hashlib.sha256(raw.encode("utf-8")).hexdigest()[:40]
+
+
+def _flat_names(session_id: str) -> list[str]:
+    """The names a flat agent.<name>.log may carry: route_key from an agent without its
+    logs root, the lossy filter of every release before it."""
+    return list(dict.fromkeys([route_key(session_id), re.sub(r"[^A-Za-z0-9_-]", "_", session_id)[:120]]))
+
+
+def _flat_path(session_id: str, logs_dir: Path, suffix: str) -> Path:
+    paths = [logs_dir / f"agent.{name}{suffix}" for name in _flat_names(session_id)]
+    return next((path for path in paths if path.exists()), paths[0])
+
+
+def session_folder(session_id: str, logs_dir: Path) -> Optional[Path]:
+    """The session's folder in the logs root layout (projects/<pid>/agent/<key>/), or
+    None when ``logs_dir`` has none for it (the flat layout of an older stack)."""
+    found = [p for p in logs_dir.glob(f"projects/*/agent/{route_key(session_id)}") if p.is_dir()]
+    if not found:
+        return None
+
+    def written(folder: Path) -> float:
+        try:
+            return (folder / "session.log").stat().st_mtime
+        except OSError:
+            return 0.0
+
+    return max(found, key=written)
+
+
 def session_log_path(session_id: str, logs_dir: Path) -> Path:
-    safe = re.sub(r"[^A-Za-z0-9_-]", "_", session_id)[:120]
-    return logs_dir / f"agent.{safe}.log"
+    folder = session_folder(session_id, logs_dir)
+    if folder is not None:
+        return folder / "session.log"
+    return _flat_path(session_id, logs_dir, ".log")
 
 
 def session_log_text(session_id: str, logs_dir: Path = LOGS_DIR) -> str:
     base = session_log_path(session_id, logs_dir)
-    rotated = sorted(logs_dir.glob(f"{base.name}.*"), key=lambda p: -int(p.suffix[1:]) if p.suffix[1:].isdigit() else 0)
+    rotated = sorted(base.parent.glob(f"{base.name}.*"), key=lambda p: -int(p.suffix[1:]) if p.suffix[1:].isdigit() else 0)
     text = ""
     for path in [*rotated, base]:
         try:
@@ -1164,10 +1208,11 @@ def session_log_text(session_id: str, logs_dir: Path = LOGS_DIR) -> str:
 
 
 def session_events(session_id: str, logs_dir: Path = LOGS_DIR) -> dict:
-    safe = re.sub(r"[^A-Za-z0-9_-]", "_", session_id)[:120]
+    folder = session_folder(session_id, logs_dir)
+    path = folder / "events.jsonl" if folder is not None else _flat_path(session_id, logs_dir, ".events.jsonl")
     iterations, tokens_in, tokens_out = 0, 0, 0
     try:
-        lines = (logs_dir / f"agent.{safe}.events.jsonl").read_text(encoding="utf-8", errors="replace").splitlines()
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
         return {}
     for line in lines:
@@ -1183,17 +1228,20 @@ def session_events(session_id: str, logs_dir: Path = LOGS_DIR) -> dict:
 
 
 def agent_logs_dir(run: Exec = subprocess.run, container: str = AGENT_CONTAINER) -> Optional[Path]:
-    """The host folder the agent writes its session logs to: the source of its ``/app/logs``
-    mount, which is the checkout the stack runs from, not necessarily the runner's."""
+    """The host folder the agent writes its session logs to: the source of its
+    ``/redamon-logs`` mount (the logs root), else of its ``/app/logs`` (a stack from before
+    it). The checkout the stack runs from, not necessarily the runner's."""
     done = run(["docker", "inspect", "--format", "{{json .Mounts}}", container], capture_output=True, text=True,
                check=False, timeout=30)
     try:
         mounts = json.loads(done.stdout or "[]")
     except ValueError:
         return None
-    for mount in mounts or []:
-        if isinstance(mount, dict) and mount.get("Destination") == "/app/logs" and mount.get("Source"):
-            return Path(mount["Source"])
+    sources = {m.get("Destination"): m.get("Source") for m in mounts or []
+               if isinstance(m, dict) and m.get("Source")}
+    for destination in AGENT_LOG_MOUNTS:
+        if sources.get(destination):
+            return Path(sources[destination])
     return None
 
 
@@ -1904,7 +1952,9 @@ def logs_dir_problem(logs_dir: Path) -> Optional[str]:
     be a run error, so the matrix does not start."""
     if not logs_dir.is_dir():
         return f"the agent's log folder {logs_dir} does not exist (pass --agent-logs)"
-    if not any(logs_dir.glob("agent.*.log")):
+    # The logs root: the agent writes system/agent/ from its first start, sessions under projects/.
+    logs_root = (logs_dir / "system" / "agent").is_dir() or any(logs_dir.glob("projects/*/agent/*/session.log"))
+    if not logs_root and not any(logs_dir.glob("agent.*.log")):
         return f"the agent's log folder {logs_dir} holds no session log: it is not the one the agent writes to"
     return None
 
@@ -2399,7 +2449,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--model", default="", help="the agent model of every run's project (required for a run): "
                     "one the e2e owner's provider serves")
     ap.add_argument("--agent-logs", default="", help="the host folder of the agent's session logs "
-                    "(default: the source of the agent container's /app/logs mount)")
+                    "(default: the source of the agent container's /redamon-logs mount, else of its /app/logs)")
     ap.add_argument("--no-restore", action="store_true", help="do not restore the library snapshot first")
     ap.add_argument("--no-build", action="store_true", help="do not build the lab images in the preflight")
     ap.add_argument("--no-layer1", action="store_true", help="skip the layer-1 checks")

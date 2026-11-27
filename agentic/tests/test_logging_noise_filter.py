@@ -44,9 +44,12 @@ class TestNoiseFilter(unittest.TestCase):
         self._saved_root_level = self._root.level
         self._saved_levels = {n: logging.getLogger(n).level for n in _SILENCED + _CHILDREN}
         self._saved_log_dir = logging_config.LOG_DIR
-        self._saved_module_logs = logging_config.MODULE_LOGS
-        logging_config.LOG_DIR = Path(tempfile.mkdtemp())
-        logging_config.MODULE_LOGS = []  # avoid the root-owned codefix/triage dirs
+        self._saved_log_root = logging_config.LOG_ROOT
+        self._saved_book = logging_config._BOOK
+        self._tmp = Path(tempfile.mkdtemp())
+        logging_config.LOG_DIR = self._tmp / "flat"
+        logging_config.LOG_ROOT = self._tmp / "root"
+        logging_config.LOG_ROOT.mkdir()
         # Start from "not configured", so the assertions prove setup_logging set them.
         for name in self._saved_levels:
             logging.getLogger(name).setLevel(logging.NOTSET)
@@ -64,7 +67,8 @@ class TestNoiseFilter(unittest.TestCase):
         for name, level in self._saved_levels.items():
             logging.getLogger(name).setLevel(level)
         logging_config.LOG_DIR = self._saved_log_dir
-        logging_config.MODULE_LOGS = self._saved_module_logs
+        logging_config.LOG_ROOT = self._saved_log_root
+        logging_config._BOOK = self._saved_book
 
     def _setup(self):
         logging_config.setup_logging(log_to_console=False, log_to_file=False)
@@ -96,6 +100,29 @@ class TestNoiseFilter(unittest.TestCase):
 
         messages = [r.getMessage() for r in capture.records]
         self.assertEqual(messages, ["kept: a warning still lands", "kept: the agent's own line"])
+
+    def test_no_line_of_the_fork_reaches_any_log_file(self):
+        logging_config.setup_logging(log_to_console=False, log_to_file=True)
+        import agent_context
+        token = agent_context.current_log_route.set(("p1", "agent", "session_NOISE"))
+        try:
+            logging.getLogger("httpcore2.http11").debug("send_request_headers.started")
+            logging.getLogger("httpx2").info('HTTP Request: POST <model-endpoint> "HTTP/1.1 200 OK"')
+            logging.getLogger("test.noise_filter.agent").info("kept: the agent's own line")
+        finally:
+            agent_context.current_log_route.reset(token)
+        for handler in self._root.handlers:
+            handler.flush()
+        written = {path: path.read_text(encoding="utf-8")
+                   for path in (self._tmp / "root").rglob("*") if path.is_file()}
+        session = self._tmp / "root" / "projects" / "p1" / "agent" / "session_NOISE" / "session.log"
+        self.assertIn("kept: the agent's own line", written.get(session, ""))
+        for path, text in written.items():
+            with self.subTest(file=str(path)):
+                # The logger-name column of the file format: "| httpcore2.http11 |".
+                self.assertNotRegex(text, r"\| (httpcore2|httpx2)[. ]")
+                self.assertNotIn("send_request_headers", text)
+                self.assertNotIn("HTTP Request", text)
 
 
 if __name__ == "__main__":

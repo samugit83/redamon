@@ -40,7 +40,7 @@ export type ConversationAction = 'list' | 'create' | 'delete' | 'load' | 'update
 
 /** A cleanup step the delete route could not do (the agent may still run, chain nodes may remain). */
 export interface ConversationDeleteWarning {
-  step: 'agent_stop' | 'graph_cleanup'
+  step: 'agent_stop' | 'graph_cleanup' | 'log_cleanup'
   code: string
   status?: number
 }

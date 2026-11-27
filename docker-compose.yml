@@ -541,6 +541,15 @@ services:
       - ./scanners/supply_chain_scan:/app/supply_chain_scan:ro
       - ./scanners/supply_chain_scan/output:/app/supply_chain_scan/output:rw
       - ./scanners/ai_attack_surface_scan:/app/ai_attack_surface_scan:ro
+      # Writable on its own (the source above stays read-only) so a project's delete
+      # removes its AI-attack runs' garak output. The webapp reads it at
+      # /data/ai-attack-output; the scan container binds the source folder itself.
+      - ./scanners/ai_attack_surface_scan/output:/app/ai_attack_surface_scan/output:rw
+      # The logs root: the LogArchiver saves every scan container's output here and the
+      # log file service lists, serves and deletes it (the agent writes its own part).
+      - ./logs:/redamon-logs:rw
+      # The agent's old flat logs, read once by the migration into ./logs. One release only.
+      - ./agentic/logs:/app/legacy-agent-logs:rw
       - ./mcp/nuclei-templates:/app/nuclei-templates:ro
       - /tmp/redamon:/tmp/redamon:rw
       # Shared with the agent: the orchestrator resolves this volume's host path
@@ -577,6 +586,10 @@ services:
       GVM_NO_PROGRESS_TIMEOUT: ${GVM_NO_PROGRESS_TIMEOUT:-}
       # Seconds between mid-scan scanner liveness re-checks (0 disables).
       GVM_LIVENESS_INTERVAL: ${GVM_LIVENESS_INTERVAL:-}
+      # The logs root's limits (.env.example): the instance quota in GB (0: none) and
+      # the cap on one saved scan log in MB. Empty keeps the code defaults (20, 256).
+      LOGS_QUOTA_GB: ${LOGS_QUOTA_GB:-}
+      LOGS_MAX_FILE_MB: ${LOGS_MAX_FILE_MB:-}
       # Per-user Kali sandboxes. All optional: empty keeps the defaults in
       # recon_orchestrator/sandbox_contract.py, and redamon.sh never writes them.
       KALI_SANDBOX_IDLE_MINUTES: ${KALI_SANDBOX_IDLE_MINUTES:-}
@@ -895,6 +908,9 @@ services:
       LLM_GUARD_RATE_CAPACITY: ${LLM_GUARD_RATE_CAPACITY:-}
       LLM_GUARD_RATE_REFILL_PER_SEC: ${LLM_GUARD_RATE_REFILL_PER_SEC:-}
       LLM_GUARD_DAILY_CALL_CAP: ${LLM_GUARD_DAILY_CALL_CAP:-}
+      # Where the agent writes its logs: the ./logs mount below. Without it (an older
+      # compose file) the agent keeps the flat layout under /app/logs.
+      REDAMON_LOGS_DIR: /redamon-logs
       # Fireteam requires AsyncPostgresSaver for safe mid-wave checkpointing.
       PERSISTENT_CHECKPOINTER: "true"
       DATABASE_URL: "postgresql://${POSTGRES_USER:-redamon}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set - run redamon.sh (STRIDE S13)}@postgres:5432/${POSTGRES_DB:-redamon}"
@@ -905,7 +921,12 @@ services:
     sysctls:
       net.ipv4.ip_forward: "0"
     volumes:
+      # The MCP presets' data (mcp_memory.json, sandbox/) and an older stack's agent
+      # logs. Saved MCP servers keep these /app/logs paths in their arguments.
       - ./agentic/logs:/app/logs
+      # The logs root: each chat session's, Triage run's and CodeFix session's log in
+      # its project's folder (agentic/logging_config.py); the orchestrator serves them.
+      - ./logs:/redamon-logs:rw
       - ./agentic/skills:/app/skills:ro
       - ./agentic/community-skills:/app/community-skills:ro
       # AI Navigator's docs route reads the wiki at answer time (index rebuilt within 60 s of a change).

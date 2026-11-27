@@ -985,10 +985,11 @@ async def close_sockets(manager: Optional[WebSocketManager], registry: ProxiedSo
     A ticket is checked once, at the handshake, so a revoke, a disabled account or
     a removed grant must end what is already open. Closing means, per kind:
     `agent` stops the session's run too (a run outlives its socket by design, so a
-    headless run of the user is stopped as well); `cypherfix-codefix` cancels its
-    run (its handler's `finally`); `cypherfix-triage` only detaches from the
-    project's run, which keeps going; `kali-terminal` ends the proxy, which closes
-    the sandbox's PTY. A socket that fails to close is still forgotten.
+    headless run of the user is stopped as well); `cypherfix-codefix` stops the
+    CodeFix runs the user started, which outlive their tab too (cypherfix_codefix/
+    runs.py); `cypherfix-triage` only detaches from the project's run, which keeps
+    going; `kali-terminal` ends the proxy, which closes the sandbox's PTY. A
+    socket that fails to close is still forgotten.
 
     Matching a `user_id`. An admin acting as a member opens sockets as the member
     (`sub`) with the admin as `act`; the ticket route checks the project for the
@@ -1046,6 +1047,13 @@ async def close_sockets(manager: Optional[WebSocketManager], registry: ProxiedSo
             logger.warning("[rbac] socket-close failed kind=%s: %s", entry.kind, type(e).__name__)
         registry.remove(entry.ws)
         by_kind[entry.kind] = by_kind.get(entry.kind, 0) + 1
+
+    if "cypherfix-codefix" in kinds:
+        from cypherfix_codefix.runs import stop_runs
+        # By who started the run (recorded at its start), like an agent run, so a
+        # run whose tab is already closed is still found.
+        stopped_runs += stop_runs(lambda run: ours(run.actor_user_id, run.real_actor_user_id)
+                                  and (project_id is None or run.project_id == project_id))
 
     return {"closed": sum(by_kind.values()), "by_kind": by_kind, "stopped_runs": stopped_runs}
 
@@ -2536,7 +2544,7 @@ class WebSocketHandler:
             # Get current state for the STOPPED message
             try:
                 config = create_config(connection.user_id, connection.project_id, connection.session_id,
-                                       connection.tenant_id)
+                                       connection.tenant_id, new_turn=False)
                 current_state = await self.orchestrator.graph.aget_state(config)
                 iteration = current_state.values.get("current_iteration", 0) if current_state and current_state.values else 0
                 phase = current_state.values.get("current_phase", "informational") if current_state and current_state.values else "informational"

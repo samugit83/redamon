@@ -294,7 +294,7 @@ DEFAULT_AGENT_SETTINGS: dict[str, Any] = {
     # True, each session's records go to logs/agent.<session_id>.log (with
     # agent.log kept as the fallback for unscoped records).
     'LOG_PER_SESSION': True,
-    # Emit the machine-readable per-session event stream (agent.<sid>.events.jsonl).
+    # Emit the machine-readable per-session event stream (events.jsonl in the session's log folder).
     'LOG_EVENT_STREAM': True,
     # When True, dump the full system prompt EVERY iteration and the raw LLM
     # response. Off by default: the full prompt is logged once (iteration 1) and
@@ -1074,6 +1074,10 @@ def load_project_settings(project_id: str) -> dict[str, Any]:
 
     # PRIMARY: bind to this asyncio task so concurrent sessions stay isolated.
     _settings_ctx.set(settings)
+    # The run's log file size, task-bound the same way: the log handlers never read
+    # get_setting, whose fallback outside this task is the last project loaded.
+    from agent_context import current_log_policy, log_policy_from_settings
+    current_log_policy.set(log_policy_from_settings(settings))
     # FALLBACK: last-loaded snapshot for out-of-task readers + test compatibility.
     _settings = settings
     _current_project_id = project_id

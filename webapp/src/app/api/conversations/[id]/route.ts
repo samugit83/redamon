@@ -6,12 +6,13 @@ import { requireEffectiveUser, requireConversationAccess } from '@/lib/access'
 import { requirePermission } from '@/lib/authz/guards'
 import { readOnlyConversationRefusal, requireConversationRead } from '@/lib/authz/conversationAccess'
 import { agentFetch, AgentUnreachableError } from '@/lib/agentFetch'
+import { deleteSessionLogs, logsFailure } from '@/lib/logs/orchestratorLogs'
 
 /** A cleanup step that failed while the conversation itself was deleted. */
 interface DeleteWarning {
-  step: 'agent_stop' | 'graph_cleanup'
+  step: 'agent_stop' | 'graph_cleanup' | 'log_cleanup'
   code: string
-  /** The agent's HTTP status, when it answered. */
+  /** The service's HTTP status, when it answered. */
   status?: number
 }
 
@@ -172,6 +173,15 @@ export async function DELETE(
     } catch (neo4jError) {
       console.error('Failed to delete attack chain nodes from Neo4j (continuing):', neo4jError)
       warnings.push({ step: 'graph_cleanup', code: safeErrorCode(neo4jError) })
+    }
+
+    // The session's agent log folder, once its run is stopped above. Best effort like the steps above:
+    // a folder left behind names a session with no conversation, which the orphan sweep finds.
+    try {
+      await deleteSessionLogs(conversation.projectId, conversation.sessionId)
+    } catch (logError) {
+      console.error('Failed to delete the conversation\'s agent logs (continuing):', logError)
+      warnings.push({ step: 'log_cleanup', ...logsFailure(logError) })
     }
 
     // Delete conversation + cascaded messages from Postgres

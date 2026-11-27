@@ -453,6 +453,105 @@ def test_the_trace_reads_the_agents_own_log_folder(tmp_path):
     assert runner.logs_dir_problem(logs) is None
 
 
+def _logs_root_session(root: Path, session: str, project: str = "cm000000000000000000000aa") -> Path:
+    folder = root / "projects" / project / "agent" / session
+    folder.mkdir(parents=True)
+    return folder
+
+
+def test_the_trace_reads_a_session_in_the_logs_root(tmp_path):
+    db = mock.Mock()
+    db.json.return_value = []
+    root = tmp_path / "logs"
+    folder = _logs_root_session(root, "session_x")
+    (folder / "session.log.1").write_text("2026-11-17 05:00:00 | INFO     | m | f | older half\n")
+    (folder / "session.log").write_text("2026-11-17 05:01:00 | INFO     | m | f | newer half\n")
+    (folder / "events.jsonl").write_text(json.dumps({"kind": "decision", "iteration": 4, "tokens_in": 10,
+                                                     "tokens_out": 3}) + "\n")
+    # Another session's flat file beside it is never read for this one.
+    (root / "agent.session_y.log").write_text("not this session\n")
+
+    found = runner.build_trace(db, "session_x", "u1", before=None, logs_dir=root)
+    assert found["log_read"] is True
+    assert found["log_path"] == str(folder / "session.log")
+    text = runner.session_log_text("session_x", root)
+    assert text.index("older half") < text.index("newer half")       # rotated part first
+    assert "not this session" not in text
+    assert found["events"] == {"iterations": 4, "tokens_in": 10, "tokens_out": 3}
+
+
+def test_the_flat_layout_is_still_read_when_the_session_has_no_folder(tmp_path):
+    root = tmp_path / "logs"
+    _logs_root_session(root, "session_other")
+    (root / "agent.session_x.log").write_text("flat line\n")
+    (root / "agent.session_x.events.jsonl").write_text(json.dumps({"kind": "decision", "iteration": 2}) + "\n")
+    assert runner.session_log_path("session_x", root) == root / "agent.session_x.log"
+    assert "flat line" in runner.session_log_text("session_x", root)
+    assert runner.session_events("session_x", root)["iterations"] == 2
+
+
+def test_a_hostile_session_id_stays_inside_the_logs_folder(tmp_path):
+    root = tmp_path / "logs"
+    key = runner.route_key("../../etc/x")
+    assert re.fullmatch(r"h--[0-9a-f]{40}", key)
+    folder = _logs_root_session(root, key)
+    (folder / "session.log").write_text("its own line\n")
+    assert runner.session_log_path("../../etc/x", root) == folder / "session.log"
+    assert runner.session_log_text("../../etc/x", root) == "its own line\n"
+    # An older stack named the flat file with the lossy filter: still read.
+    flat = tmp_path / "flat"
+    flat.mkdir()
+    (flat / "agent.______etc_x.log").write_text("old flat line\n")
+    assert runner.session_log_text("../../etc/x", flat) == "old flat line\n"
+
+
+def test_two_ids_one_filter_apart_never_read_each_others_log(tmp_path):
+    root = tmp_path / "logs"
+    (_logs_root_session(root, "session_abc") / "session.log").write_text("underscore\n")
+    (_logs_root_session(root, runner.route_key("session.abc")) / "session.log").write_text("dot\n")
+    assert runner.session_log_text("session_abc", root) == "underscore\n"
+    assert runner.session_log_text("session.abc", root) == "dot\n"
+
+
+def test_the_runner_names_a_folder_as_the_agent_does():
+    import logging_config  # the agent's, on the root-agent section's path
+
+    for raw in ("session_abc", "session.abc", "h--abc", "s" * 120, "s" * 121, "", "sessión", "a b"):
+        assert runner.route_key(raw) == logging_config.route_key(raw), raw
+    assert runner.route_key("session_abc") == "session_abc"
+    import hashlib
+    assert runner.route_key("h--abc") == "h--" + hashlib.sha256(b"h--abc").hexdigest()[:40]
+
+
+def test_agent_logs_dir_prefers_the_logs_root_mount():
+    both = json.dumps([{"Destination": "/app/logs", "Source": "/srv/stack/agentic/logs"},
+                       {"Destination": "/redamon-logs", "Source": "/srv/stack/logs"}])
+    inspect = mock.Mock(return_value=subprocess.CompletedProcess([], 0, stdout=both, stderr=""))
+    assert runner.agent_logs_dir(run=inspect) == Path("/srv/stack/logs")
+    old = json.dumps([{"Destination": "/app/logs", "Source": "/srv/stack/agentic/logs"}])
+    inspect = mock.Mock(return_value=subprocess.CompletedProcess([], 0, stdout=old, stderr=""))
+    assert runner.agent_logs_dir(run=inspect) == Path("/srv/stack/agentic/logs")
+    neither = json.dumps([{"Destination": "/workspace", "Source": "/srv/stack/agentic/agent-workspace"}])
+    inspect = mock.Mock(return_value=subprocess.CompletedProcess([], 0, stdout=neither, stderr=""))
+    assert runner.agent_logs_dir(run=inspect) is None
+
+
+def test_the_preflight_accepts_either_layout(tmp_path):
+    fresh_root = tmp_path / "fresh"
+    (fresh_root / "system" / "agent").mkdir(parents=True)        # an agent started, no chat yet
+    assert runner.logs_dir_problem(fresh_root) is None
+    with_session = tmp_path / "with_session"
+    (_logs_root_session(with_session, "session_x") / "session.log").write_text("x\n")
+    assert runner.logs_dir_problem(with_session) is None
+    flat = tmp_path / "flat"
+    flat.mkdir()
+    (flat / "agent.session_x.log").write_text("x\n")
+    assert runner.logs_dir_problem(flat) is None
+    unrelated = tmp_path / "unrelated"
+    (unrelated / "projects" / "p1" / "recon").mkdir(parents=True)
+    assert "holds no session log" in runner.logs_dir_problem(unrelated)
+
+
 def test_a_run_needs_a_model_chosen_for_it(capsys):
     with mock.patch.object(runner, "seed_accounts", side_effect=AssertionError("nothing is seeded")):
         assert runner.main(["--only", "L3-A-1"]) == 2

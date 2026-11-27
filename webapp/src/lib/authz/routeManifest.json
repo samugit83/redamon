@@ -148,6 +148,7 @@
   {"path":"/api/internal/job-queue/candidates","guard":"internal","methods":["GET"],"permission":null},
   {"path":"/api/internal/job-queue/reconcile","guard":"internal","methods":["POST"],"permission":null},
   {"path":"/api/internal/llm-usage","guard":"internal","methods":["GET","POST"],"permission":null},
+  {"path":"/api/internal/logs/lookup","guard":"internal","methods":["POST"],"permission":null},
   {"path":"/api/internal/mcp-tokens/prune","guard":"internal","methods":["POST"],"permission":null},
   {"path":"/api/internal/navigator/tools","guard":"internal","methods":["GET"],"permission":null,"note":"the master key AND a live AI Navigator run's credential (X-Redamon-Navigator, resolved in the webapp's run registry; anything else 404): the tools that run's person may use on its project now, every permission checked fresh with the act-as intersection"},
   {"path":"/api/internal/navigator/tools/[name]","guard":"internal","methods":["POST"],"permission":null,"note":"the master key AND a live AI Navigator run's credential; every id from the run entry, never the body; fresh: the person and acting admin, navigator:use and each of the tool's permissions with can() (act-as intersection), the level, the owner's policy, Root's switch, the tenant unchanged and the login still alive; read-only tools, args validated, results through the read views and masking; a refusal writes navigator.refused"},

@@ -1,10 +1,11 @@
 """
 Structured per-session event stream + flag detection.
 
-Two logging channels serve different consumers:
+Two logging channels serve different consumers, both in the session's folder
+(projects/<pid>/agent/<route_key(session_id)>/ under the logs root):
 
-  - agent.<session_id>.log        human-readable prose (decisions, analysis)
-  - agent.<session_id>.events.jsonl  one JSON object per event, machine-readable
+  - session.log     human-readable prose (decisions, analysis)
+  - events.jsonl    one JSON object per event, machine-readable
 
 ``log_event(kind, **fields)`` writes to the second channel via the dedicated
 ``session_events`` logger, which logging_config routes per session. This stream

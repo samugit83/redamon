@@ -67,6 +67,9 @@ const INTERNAL_ALLOWLIST: { method: string; pattern: RegExp }[] = [
   { method: 'POST', pattern: /^\/api\/internal\/plugins\/reconcile$/ },
   // The RBAC expiry sweep (step 4.15), driven by the same loop; the route re-checks the key.
   { method: 'POST', pattern: /^\/api\/internal\/rbac\/sweep$/ },
+  // The log service asks which sessions and projects still exist before it moves or deletes their
+  // logs (migration, orphan and gone-project sweeps); the route re-checks the key.
+  { method: 'POST', pattern: /^\/api\/internal\/logs\/lookup$/ },
   // AI Navigator tool callbacks from the agent: the master key AND a live run's credential, both
   // re-checked by the routes (lib/navigator/credential.ts).
   { method: 'GET', pattern: /^\/api\/internal\/navigator\/tools$/ },

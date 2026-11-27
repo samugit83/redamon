@@ -2048,6 +2048,15 @@ ensure_volume_ownership() {
         || warn "Could not repair $vol ownership; SBOM uploads may fail"
 }
 
+# The logs root the orchestrator and the agent mount at /redamon-logs. Made here, as
+# the user running this script and before any `docker compose up`: Docker would create
+# a missing bind source as root, and the writers give their files to the folder's owner.
+ensure_logs_dir() {
+    local logs="$SCRIPT_DIR/logs"
+    mkdir -p "$logs/projects" "$logs/system" "$logs/unassigned" 2>/dev/null \
+        || warn "Could not create $logs (owned by another user?); the orchestrator repairs its owner when it starts"
+}
+
 ensure_auth_secrets() {
     local env_file="$SCRIPT_DIR/.env"
     touch "$env_file"
@@ -3218,6 +3227,19 @@ _purge_kali_sandbox_output() {
     fi
 }
 
+# The logs root: every project's saved scan, agent, Triage and CodeFix logs (target
+# data among them). The writers give their files to the folder's owner, but a refused
+# chown (rootless Docker, Docker Desktop) leaves them root-owned, so a plain rm may fail.
+_purge_logs() {
+    local logs="$SCRIPT_DIR/logs"
+    [[ -e "$logs" ]] || return 0
+    if ! rm -rf -- "$logs" 2>/dev/null; then
+        warn "Root-owned logs detected, elevating with sudo..."
+        sudo rm -rf -- "$logs" \
+            || warn "Could not remove the logs; remove them manually: sudo rm -rf $logs"
+    fi
+}
+
 # The third-party tool images recon/entrypoint.sh pre-pulls (its IMAGES array),
 # one per line, read from that file so the list removed here is the list pulled.
 _recon_tool_images() {
@@ -3734,6 +3756,7 @@ cmd_install() {
         esac
         shift
     done
+    ensure_logs_dir
 
     print_banner
     check_prerequisites
@@ -4227,6 +4250,7 @@ cmd_update() {
     # otherwise, and the resulting errors point nowhere near the real cause.
     _assert_checkout_writable
     _warn_root_owned_runtime_files
+    ensure_logs_dir
 
     _migrate_reorg_layout
     _migrate_legacy_kbase_flag
@@ -4942,6 +4966,7 @@ verify_core_running() {
 }
 
 cmd_up_dev() {
+    ensure_logs_dir
     require_plugin_engine || exit 1
     _warn_update_pending
     _migrate_reorg_layout
@@ -5023,6 +5048,7 @@ cmd_up_dev() {
 }
 
 cmd_up() {
+    ensure_logs_dir
     require_plugin_engine || exit 1
     _warn_update_pending
     _migrate_reorg_layout
@@ -5190,6 +5216,7 @@ cmd_purge() {
     warn "  - All RedAmon containers and images"
     warn "  - ALL DATA: PostgreSQL, Neo4j, GVM feeds, reports, scan results"
     warn "  - Every person's Kali sandbox output (mcp/output/users) and reverse-shell port holds"
+    warn "  - Every project's saved logs (./logs: scans, agent chats, Triage and CodeFix runs)"
     warn "  - Host-side KB index state (FAISS index, manifest, last-ingest marker)"
     warn "  - KB dedup state (.manifest.json, .file_hashes.json)"
     warn "  - Downloaded source files under services/knowledge_base/data/cache are PRESERVED"
@@ -5230,6 +5257,7 @@ cmd_purge() {
     docker network rm "${TRUFFLEHOG_NETWORK:-redamon-trufflehog-net}" >/dev/null 2>&1 || true
     _purge_kali_sandbox_resources
     _purge_kali_sandbox_output
+    _purge_logs
     # No profile of the down above has a service on it (_ensure_pentest_net).
     docker network rm "${_proj}_pentest-net" >/dev/null 2>&1 || true
     # Per-run TruffleHog scratch dirs (job file + findings before publication).

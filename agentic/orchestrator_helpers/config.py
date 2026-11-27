@@ -12,21 +12,41 @@ if TYPE_CHECKING:
 _checkpointer: "MemorySaver | None" = None
 
 
-def _bind_log_session(session_id: str) -> None:
-    """Bind session_id for per-session log routing (best-effort, never raises).
+def _bind_log_session(session_id: str, project_id: str = "") -> None:
+    """Bind session_id and the session's log route (best-effort, never raises).
 
     Called from get_config_values so each node re-asserts the routing key in its
     own execution context, covering any node LangGraph runs outside the task that
-    ran create_config.
+    ran create_config. Re-asserting never reopens a route /agent-session/stop
+    closed: only create_config, a new turn, does.
     """
     if not session_id or session_id == "unknown":
         return
     try:
-        from agent_context import current_log_session_id
+        from agent_context import current_log_route, current_log_session_id
         if current_log_session_id.get() != session_id:
             current_log_session_id.set(session_id)
+        if project_id and project_id != "unknown":
+            route = (project_id, "agent", session_id)
+            if current_log_route.get() != route:
+                current_log_route.set(route)
     except Exception:
         pass
+
+
+def _bind_log_route(project_id: str, session_id: str, new_turn: bool) -> None:
+    """The session's log route: its folder in its project (never raises)."""
+    try:
+        from logging_config import bind_route
+    except Exception:
+        try:
+            from agent_context import current_log_route
+            current_log_route.set((project_id, "agent", session_id)
+                                  if project_id and session_id else None)
+        except Exception:
+            pass
+        return
+    bind_route(project_id, "agent", session_id, new_run=new_turn)
 
 
 def set_checkpointer(cp: "MemorySaver") -> None:
@@ -60,6 +80,8 @@ def create_config(
     project_id: str,
     session_id: str,
     tenant_user_id: Optional[str] = None,
+    *,
+    new_turn: bool = True,
 ) -> dict:
     """
     Create config for graph invocation with checkpointer thread_id.
@@ -77,6 +99,9 @@ def create_config(
         tenant_user_id: The project's owner (the ticket's `ten`), whose id the
             project's graph nodes, traffic and run credentials carry. None or empty
             is `user_id`: a ticket without `ten` came from an owner (RBAC T9).
+        new_turn: False for a caller that only reads the session's state (the Stop
+            handler): it never reopens a log route /agent-session/stop closed, so a
+            conversation delete's folder stays deleted. Every run start keeps True.
 
     Returns:
         Config dict for graph.invoke()
@@ -92,6 +117,7 @@ def create_config(
         current_log_session_id.set(session_id or "")
     except Exception:
         pass
+    _bind_log_route(project_id, session_id, new_turn)
 
     return {
         # LangGraph recursion limit - must be higher than MAX_ITERATIONS
@@ -143,7 +169,7 @@ def get_config_values(config) -> Tuple[str, str, str]:
     # Extract values from configurable
     if isinstance(configurable, dict):
         sid = configurable.get("session_id", "unknown")
-        _bind_log_session(sid)
+        _bind_log_session(sid, configurable.get("project_id", ""))
         return (
             configurable.get("user_id", "unknown"),
             configurable.get("project_id", "unknown"),
@@ -151,7 +177,7 @@ def get_config_values(config) -> Tuple[str, str, str]:
         )
     elif hasattr(configurable, 'get'):
         sid = configurable.get("session_id", "unknown")
-        _bind_log_session(sid)
+        _bind_log_session(sid, configurable.get("project_id", ""))
         return (
             configurable.get("user_id", "unknown"),
             configurable.get("project_id", "unknown"),
@@ -159,7 +185,7 @@ def get_config_values(config) -> Tuple[str, str, str]:
         )
     else:
         sid = getattr(configurable, "session_id", "unknown")
-        _bind_log_session(sid)
+        _bind_log_session(sid, getattr(configurable, "project_id", ""))
         return (
             getattr(configurable, "user_id", "unknown"),
             getattr(configurable, "project_id", "unknown"),

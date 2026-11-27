@@ -24,6 +24,7 @@ RUN mkdir -p /spool && chmod 0777 /spool
 
 # Copy application code
 COPY *.py ./
+COPY log_archive/ ./log_archive/
 # Shipped memory profile (per-scan-type envelopes). Compose bind-mounts the source
 # dir over /app anyway, but baking it in keeps the image correct on its own; the
 # host-specific resource_profile.json is gitignored and layers on top at runtime.

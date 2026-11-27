@@ -11,7 +11,7 @@
  * would keep the project folder mounted while it is purged. The authorization
  * records are archived before the row. The workspace goes only once the row is
  * gone, because the agent purges only a project the web app answers 404 for. The
- * files and the graph go last.
+ * files, the logs and the graph go last.
  *
  * Two steps stop the teardown: the archive (nothing has been deleted when it
  * fails) and the row delete. Every other step is best effort and only reports
@@ -28,6 +28,7 @@ import { getGraphSession } from '@/app/api/graph/neo4j'
 import { batchGroupFiles } from '@/lib/reconOutputFiles'
 import { clearProjectGraph } from '@/lib/graphRestore'
 import { orchestratorFetch } from '@/lib/orchestrator'
+import { deleteProjectLogs } from '@/lib/logs/orchestratorLogs'
 import { purgeProjectWorkspace } from '@/lib/workspacePurge'
 import { graphTriage } from '@/lib/triageClient'
 import { navigatorRuns } from '@/lib/navigator/runRegistry'
@@ -53,6 +54,7 @@ export const TEARDOWN_STEPS = [
   'purge_workspace',
   'gc_bodies',
   'delete_files',
+  'delete_logs',
   'clear_graph',
 ] as const
 
@@ -155,41 +157,85 @@ async function stopProjectSandboxes(projectId: string): Promise<boolean> {
   }
 }
 
-/** Delete the project's output JSON files: through the orchestrator, which can write them. */
-async function deleteOutputFiles(id: string): Promise<boolean> {
-  try {
-    const orchestratorResponse = await orchestratorFetch(`${RECON_ORCHESTRATOR_URL}/project/${id}/files`, {
-      method: 'DELETE',
-    })
-    if (orchestratorResponse.ok) {
-      const result = await orchestratorResponse.json()
-      console.log(`Orchestrator deleted files:`, result.deleted)
-      return true
-    }
-    console.warn(`Orchestrator failed to delete files: ${orchestratorResponse.status}`)
-    return false
-  } catch (orchestratorError) {
-    console.warn(`Failed to call orchestrator for file deletion: ${orchestratorError}`)
+// The orchestrator names an AI-attack run's output folder by its run id alone, a uuid4 it made, and
+// accepts nothing else as one.
+const AI_ATTACK_RUN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
-    // Fallback: try to delete locally (may fail in Docker due to read-only mounts)
-    const filesToDelete = [
-      { path: path.join(RECON_OUTPUT_PATH, `recon_${id}.json`), name: 'recon' },
-      ...(await batchGroupFiles(RECON_OUTPUT_PATH, id)).map(p => ({ path: p, name: 'recon group' })),
-      { path: path.join(GVM_OUTPUT_PATH, `gvm_${id}.json`), name: 'GVM' },
-      { path: path.join(GITHUB_HUNT_OUTPUT_PATH, `github_hunt_${id}.json`), name: 'GitHub hunt' },
-    ]
-    for (const file of filesToDelete) {
-      if (existsSync(file.path)) {
-        try {
-          await unlink(file.path)
-          console.log(`Deleted ${file.name} file locally: ${file.path}`)
-        } catch (err) {
-          console.warn(`Failed to delete ${file.name} file locally: ${err}`)
-        }
+/**
+ * The project's AI-attack run ids, read before the row's cascade takes their ScanJob rows: nothing
+ * else ties a run's output folder to the project. Null when they could not be read.
+ */
+async function collectAiAttackRunIds(projectId: string): Promise<string[] | null> {
+  try {
+    const rows = await prisma.scanJob.findMany({
+      where: { projectId, kind: 'ai_attack' },
+      select: { runId: true },
+    })
+    return [...new Set(rows.map(r => r.runId).filter((r): r is string => typeof r === 'string' && AI_ATTACK_RUN_ID.test(r)))]
+  } catch (e) {
+    console.warn('Could not read the AI-attack run ids; their output folders stay:', e)
+    return null
+  }
+}
+
+// The orchestrator refuses a body holding more than 10,000 run ids whole, the scans' own files with
+// it, so the ids go out well under that; each call after the first finds those files already gone.
+const AI_ATTACK_RUN_IDS_PER_CALL = 1000
+
+/** The fallback when the orchestrator is unreachable (may fail in Docker due to read-only mounts). */
+async function deleteOutputFilesLocally(id: string): Promise<void> {
+  const filesToDelete = [
+    { path: path.join(RECON_OUTPUT_PATH, `recon_${id}.json`), name: 'recon' },
+    ...(await batchGroupFiles(RECON_OUTPUT_PATH, id)).map(p => ({ path: p, name: 'recon group' })),
+    { path: path.join(GVM_OUTPUT_PATH, `gvm_${id}.json`), name: 'GVM' },
+    { path: path.join(GITHUB_HUNT_OUTPUT_PATH, `github_hunt_${id}.json`), name: 'GitHub hunt' },
+  ]
+  for (const file of filesToDelete) {
+    if (existsSync(file.path)) {
+      try {
+        await unlink(file.path)
+        console.log(`Deleted ${file.name} file locally: ${file.path}`)
+      } catch (err) {
+        console.warn(`Failed to delete ${file.name} file locally: ${err}`)
       }
     }
-    return false
   }
+}
+
+/**
+ * Delete the project's output files: through the orchestrator, which can write them. Failed when
+ * any call fails, and when the AI-attack run ids could not be read, since those runs' folders are
+ * then left behind. A refused call does not stop the next one; an orchestrator that does not answer
+ * does.
+ */
+async function deleteOutputFiles(id: string, aiAttackRunIds: string[] | null): Promise<boolean> {
+  const ids = aiAttackRunIds ?? []
+  const chunks: string[][] = []
+  for (let i = 0; i < ids.length; i += AI_ATTACK_RUN_IDS_PER_CALL) chunks.push(ids.slice(i, i + AI_ATTACK_RUN_IDS_PER_CALL))
+  if (chunks.length === 0) chunks.push([])
+
+  let ok = aiAttackRunIds !== null
+  for (const [i, chunk] of chunks.entries()) {
+    try {
+      const orchestratorResponse = await orchestratorFetch(`${RECON_ORCHESTRATOR_URL}/project/${id}/files`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ai_attack_run_ids: chunk }),
+      })
+      if (orchestratorResponse.ok) {
+        const result = await orchestratorResponse.json()
+        console.log(`Orchestrator deleted files:`, result.deleted)
+      } else {
+        console.warn(`Orchestrator failed to delete files: ${orchestratorResponse.status}`)
+        ok = false
+      }
+    } catch (orchestratorError) {
+      console.warn(`Failed to call orchestrator for file deletion: ${orchestratorError}`)
+      if (i === 0) await deleteOutputFilesLocally(id)
+      return false
+    }
+  }
+  return ok
 }
 
 export async function teardownProject(
@@ -302,7 +348,9 @@ export async function teardownProject(
     console.log(`[project-delete] archived ${archived.archived} authorization record(s) for ${id}`)
   }
 
-  // The row; its captured_http_transactions and job_queue rows cascade.
+  const aiAttackRunIds = await collectAiAttackRunIds(id)
+
+  // The row; its captured_http_transactions, job_queue and scan_jobs rows cascade.
   try {
     await prisma.project.delete({ where: { id } })
     record('delete_project', true)
@@ -344,8 +392,17 @@ export async function teardownProject(
     record('gc_bodies', 'skipped')
   }
 
-  // Recon, GVM and GitHub Secret Hunt output files.
-  record('delete_files', await deleteOutputFiles(id))
+  record('delete_files', await deleteOutputFiles(id, aiAttackRunIds))
+
+  // The project's log tree, once its scans and chats were stopped above; the orchestrator untracks
+  // any container still writing into it first.
+  try {
+    await deleteProjectLogs(id)
+    record('delete_logs', true)
+  } catch (e) {
+    console.warn(`[project-delete] log delete failed for ${id}:`, e)
+    record('delete_logs', false)
+  }
 
   try {
     const session = getGraphSession()

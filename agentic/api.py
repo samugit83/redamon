@@ -42,7 +42,7 @@ import sandbox_router
 import sandbox_runs
 import tools
 from sandbox_http import SandboxAnswerRefused, read_answer
-from logging_config import setup_logging
+from logging_config import close_route, copy_legacy_module_logs, setup_logging
 from agent_in_the_loop import is_loop_llm, is_loop_model, loop_enabled
 from agent_in_the_loop.broker import get_broker
 from agent_in_the_loop.errors import LoopModelNotSupportedHere
@@ -101,6 +101,10 @@ async def lifespan(app: FastAPI):
     os.umask(0)
 
     logger.info("Starting RedAmon Agent API...")
+
+    # The CodeFix and Triage logs an older image kept in its own writable layer, which
+    # the next recreate loses: copied once into the logs root. Never fails startup.
+    copy_legacy_module_logs()
 
     # Initialize orchestrator
     orchestrator = AgentOrchestrator()
@@ -1707,8 +1711,9 @@ async def close_open_sockets(body: WsCloseRequest):
     A ticket is checked only when its socket opens, so ending someone's access
     must also end the sockets they hold open; the webapp calls this when an
     admin removes a member's Kali terminal grant.
-    Closing an `agent` socket also stops its run. A user or a project is
-    required, so a caller's bug never closes every socket of the instance.
+    Closing an `agent` socket also stops its run, and `cypherfix-codefix` stops
+    the CodeFix runs the user started, which outlive their tab. A user or a
+    project is required, so a caller's bug never closes every socket of the instance.
 
     `scope` says what ended for `user_id`, which decides an admin's act-as
     sockets: `access` (default), something the user's own access gave, such as
@@ -1749,10 +1754,14 @@ async def stop_agent_session(body: SessionStopRequest):
         stopped = await ws_manager.stop_project_session(body.project_id, body.session_id)
         logger.info(f"Agent session stop requested for *:{body.project_id}:{body.session_id}: "
                     f"cancelled={stopped}")
-        return {"stopped": stopped}
-    session_key = f"{body.user_id}:{body.project_id}:{body.session_id}"
-    stopped = await ws_manager.stop_session(session_key)
-    logger.info(f"Agent session stop requested for {session_key}: cancelled={stopped}")
+    else:
+        session_key = f"{body.user_id}:{body.project_id}:{body.session_id}"
+        stopped = await ws_manager.stop_session(session_key)
+        logger.info(f"Agent session stop requested for {session_key}: cancelled={stopped}")
+    # The session's log files close, and a late record of the cancelled run goes to
+    # system/agent/ instead of recreating the folder a conversation delete removes
+    # next. The session's next turn logs to its folder again.
+    close_route(body.project_id, "agent", body.session_id)
     return {"stopped": stopped}
 
 
@@ -1806,11 +1815,17 @@ async def count_agent_sessions(user_id: str = Query(..., min_length=1)):
 def _project_work(project_id: str) -> dict:
     """What this agent runs on one project now: agent runs (whoever's), the project's
     triage run and its CodeFix runs. Each keeps the tenant it started with, so an
-    ownership transfer must wait for them. A CodeFix run lives only as its open socket."""
+    ownership transfer must wait for them.
+
+    `codefix_sockets` counts the open CodeFix sockets and the CodeFix runs not yet
+    torn down, which outlive their tab: the webapp's transfer check reads the field
+    by that name and refuses while it is above zero."""
     from cypherfix_triage.websocket_handler import _active_run
+    from cypherfix_codefix.runs import open_runs
     return {
         "session_ids": ws_manager.live_session_ids(project_id),
-        "codefix_sockets": len(PROXIED_SOCKETS.matching(kinds=("cypherfix-codefix",), project_id=project_id)),
+        "codefix_sockets": (len(PROXIED_SOCKETS.matching(kinds=("cypherfix-codefix",), project_id=project_id))
+                            + len(open_runs(project_id))),
         "triage_run": _active_run(project_id) is not None,
     }
 

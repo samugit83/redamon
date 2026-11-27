@@ -51,6 +51,7 @@ import resource_governor as rg
 import sandbox_contract as sc
 import sandbox_templates
 from container_manager import BROKER_OWNED_LABEL, join_host_path
+from log_archive.layout import open_dir_nofollow
 
 logger = logging.getLogger(__name__)
 
@@ -2012,39 +2013,10 @@ class SandboxManager:
         0755 (only the orchestrator adds to ``users/``), set through the descriptor
         so the umask cannot narrow them. ``tighten`` also narrows an existing last
         folder of the orchestrator's own to ``leaf_mode`` (one an older release made
-        0777). A link or a non-folder anywhere raises ``_UnsafeFolder``."""
-        flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
-        try:
-            fd = os.dup(base) if isinstance(base, int) else os.open(base, flags)
-        except OSError as e:
-            raise _UnsafeFolder(str(base)) from e
-        try:
-            for index, name in enumerate(parts):
-                made = False
-                if create:
-                    try:
-                        os.mkdir(name, 0o700, dir_fd=fd)
-                        made = True
-                    except FileExistsError:
-                        pass
-                try:
-                    child = os.open(name, flags, dir_fd=fd)
-                except OSError as e:
-                    raise _UnsafeFolder(name) from e
-                os.close(fd)
-                fd = child
-                if made:
-                    os.fchmod(fd, leaf_mode if index == len(parts) - 1 else 0o755)
-            st = os.fstat(fd)
-            if not stat.S_ISDIR(st.st_mode):
-                raise _UnsafeFolder(base)
-            if (tighten and parts and st.st_uid == os.geteuid()
-                    and stat.S_IMODE(st.st_mode) & ~leaf_mode):
-                os.fchmod(fd, stat.S_IMODE(st.st_mode) & leaf_mode)
-        except BaseException:
-            os.close(fd)
-            raise
-        return fd
+        0777). A link or a non-folder anywhere raises ``_UnsafeFolder``. The walk
+        lives in log_archive.layout, shared with the logs archive."""
+        return open_dir_nofollow(base, parts, create, leaf_mode=leaf_mode, tighten=tighten,
+                                 error=_UnsafeFolder)
 
     @classmethod
     def _walk(cls, base: str, parts, create: bool, leaf_mode: Optional[int] = None) -> tuple:

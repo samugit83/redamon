@@ -23,6 +23,15 @@ vi.mock('@/lib/sandbox/lifecycle', async (importOriginal) => {
   }
 })
 
+// The log deletes (src/lib/logs/orchestratorLogs.ts) call the recon orchestrator from every conversation
+// delete and project teardown, so a test that does not stub fetch would delete on whatever answers its
+// URL. Every test gets them answering "nothing there"; a test of these functions calls vi.unmock.
+vi.mock('@/lib/logs/orchestratorLogs', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/logs/orchestratorLogs')>()),
+  deleteSessionLogs: async () => ({ removed: false }),
+  deleteProjectLogs: async () => ({ removed: false, bytes: 0 }),
+}))
+
 // jsdom ships no ResizeObserver; components that measure their container via the
 // useDimensions hook (e.g. the Recon Delta graph overlay) reference it at render.
 // A no-op stub keeps them mountable — dimension math is exercised in the browser.

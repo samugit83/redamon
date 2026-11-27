@@ -84,3 +84,16 @@ describe('a collaborator deletes their conversation on a shared project', () => 
     expect(h.neo4jRun.mock.calls[0][1].userId).toBe('owner-1')
   })
 })
+
+describe('a test of this route sends nothing to a live orchestrator', () => {
+  test('the agent log delete is vitest.setup.ts\'s double: no request leaves', async () => {
+    const fetchSpy = vi.fn(async () => new Response('{}', { status: 500 }))
+    vi.stubGlobal('fetch', fetchSpy)
+    try {
+      expect(await (await del()).json()).toEqual({ success: true })
+      expect(fetchSpy).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+})

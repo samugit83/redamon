@@ -1,21 +1,27 @@
 """
 Unit + regression tests for per-session log routing.
 
+The flat layout (agent.<session_id>.log under /app/logs) is what the agent keeps when
+its logs root is missing (a compose file without the ./logs mount); the logs root's own
+layout is covered by test_logging_routes.py.
+
 Covers:
   - PerSessionRoutingHandler fans records out to agent.<session_id>.log based on
-    the current_log_session_id ContextVar, preserving interleaved order.
-  - Records with no bound session fall back to the shared agent.log.
+    the current_log_route ContextVar, preserving interleaved order.
+  - Records with no route fall back to the shared agent.log.
   - I5 secret redaction still runs on the per-session files.
   - Filenames from hostile session ids are sanitised.
   - Open file descriptors are bounded (LRU eviction), and the fallback is never
     evicted; files stay correct even after their handler was evicted.
-  - setup_logging honours the LOG_PER_SESSION toggle (routing vs single file).
+  - setup_logging honours the LOG_PER_SESSION toggle (routing vs single file), and
+    keeps the flat layout under LOG_DIR when the logs root is missing.
   - REGRESSION: current_log_session_id is a SEPARATE ContextVar from
     current_session_id, so the per-node set_tenant_context(user, project) call
     (which resets current_session_id to "") does NOT re-route a running
     session's logs. This is the whole reason the extra var exists.
-  - REGRESSION: create_config / get_config_values bind the routing key at the
-    graph entrypoint (image-only deps -> skipped on host, run in the gate).
+  - REGRESSION: create_config / get_config_values bind the routing key and the
+    session's route at the graph entrypoint (image-only deps -> skipped on host, run
+    in the gate).
 
 Run in the gate with: ./agentic/run_tests.sh tests/test_logging_per_session.py
 """
@@ -47,18 +53,15 @@ class _RoutingBase(unittest.TestCase):
 
     def setUp(self):
         agent_context.current_log_session_id.set("")
+        agent_context.current_log_route.set(None)
         self._tmp = tempfile.mkdtemp()
         self.dir = Path(self._tmp)
         fmt = logging.Formatter(
             logging_config.FILE_LOG_FORMAT, datefmt=logging_config.LOG_DATE_FORMAT
         )
+        self.book = logging_config._RouteBook(self.dir, "flat")
         self.handler = logging_config.PerSessionRoutingHandler(
-            log_dir=self.dir,
-            fallback_name="agent.log",
-            formatter=fmt,
-            max_bytes=10 * 1024 * 1024,
-            backup_count=2,
-            max_open=self.max_open,
+            self.book, "prose", fmt, max_open=self.max_open,
         )
         # A unique logger name per test id keeps handlers from leaking between tests.
         self.logger = logging.getLogger(f"test.persession.{self.id()}")
@@ -71,9 +74,10 @@ class _RoutingBase(unittest.TestCase):
         self.handler.close()
         self.logger.handlers.clear()
         agent_context.current_log_session_id.set("")
+        agent_context.current_log_route.set(None)
 
     def log_as(self, session_id: str, message: str):
-        agent_context.current_log_session_id.set(session_id)
+        agent_context.current_log_route.set(("p1", "agent", session_id))
         self.logger.info(message)
 
 
@@ -95,7 +99,7 @@ class TestRouting(_RoutingBase):
         self.assertLess(a.index("alpha one"), a.index("alpha two"))
 
     def test_unscoped_records_go_to_fallback(self):
-        # no session bound (default "")
+        # no route bound (default None)
         self.logger.info("startup, no session")
         self.log_as("session_ZZZ", "scoped line")
         self.handler.close()
@@ -104,6 +108,17 @@ class TestRouting(_RoutingBase):
         self.assertIn("startup, no session", fallback)
         self.assertNotIn("scoped line", fallback)
         self.assertIn("scoped line", _read(self.dir / "agent.session_ZZZ.log"))
+
+    def test_triage_and_codefix_routes_get_files_of_their_own(self):
+        agent_context.current_log_route.set(("p1", "triage", "abc123"))
+        self.logger.info("a triage line")
+        agent_context.current_log_route.set(("p1", "codefix", "session_CF"))
+        self.logger.info("a codefix line")
+        self.handler.close()
+        self.assertIn("a triage line", _read(self.dir / "triage.abc123.log"))
+        self.assertIn("a codefix line", _read(self.dir / "codefix.session_CF.log"))
+        self.assertFalse(any(n.endswith(".json") for n in os.listdir(self.dir)),
+                         "the flat layout writes no meta")
 
     def test_redaction_applies_to_per_session_files(self):
         self.log_as("session_SEC", "authorization: Bearer abcdef1234567890 trailing")
@@ -141,7 +156,7 @@ class TestEviction(_RoutingBase):
         # cache is bounded
         self.assertLessEqual(len(self.handler._handlers), self.max_open)
         # fallback is never evicted
-        self.assertIn("agent.log", self.handler._handlers)
+        self.assertIn(("agent.log",), self.handler._handlers)
         self.handler.close()
         # every session's file still exists with its content, even ones whose
         # in-memory handler was evicted mid-run
@@ -170,11 +185,14 @@ class TestSetupToggle(unittest.TestCase):
         self._saved_handlers = list(self._root.handlers)
         self._saved_level = self._root.level
         self._saved_log_dir = logging_config.LOG_DIR
-        self._saved_module_logs = logging_config.MODULE_LOGS
+        self._saved_log_root = logging_config.LOG_ROOT
+        self._saved_book = logging_config._BOOK
         self._saved_get_setting = logging_config.get_setting
         self._tmp = tempfile.mkdtemp()
+        agent_context.current_log_route.set(None)
         logging_config.LOG_DIR = Path(self._tmp)
-        logging_config.MODULE_LOGS = []  # avoid the root-owned codefix/triage dirs
+        # No logs root: the flat layout under LOG_DIR, as on an older compose file.
+        logging_config.LOG_ROOT = Path(self._tmp) / "no-logs-root"
 
     def tearDown(self):
         for h in list(self._root.handlers):
@@ -187,7 +205,8 @@ class TestSetupToggle(unittest.TestCase):
             self._root.addHandler(h)
         self._root.setLevel(self._saved_level)
         logging_config.LOG_DIR = self._saved_log_dir
-        logging_config.MODULE_LOGS = self._saved_module_logs
+        logging_config.LOG_ROOT = self._saved_log_root
+        logging_config._BOOK = self._saved_book
         logging_config.get_setting = self._saved_get_setting
 
     def _patch_setting(self, per_session: bool):
@@ -207,6 +226,22 @@ class TestSetupToggle(unittest.TestCase):
                               logging_config.PerSessionRoutingHandler))
         ]
 
+    def test_no_logs_root_keeps_the_flat_layout_under_log_dir(self):
+        self._patch_setting(True)
+        logging_config.setup_logging(log_to_console=False, log_to_file=True)
+        self.assertEqual(logging_config._BOOK.layout, "flat")
+        self.assertEqual(logging_config._BOOK.root, Path(self._tmp))
+        agent_context.current_log_route.set(("p1", "agent", "session_OLD"))
+        try:
+            logging.getLogger("test.persession.flat").info("kept in the old place")
+        finally:
+            agent_context.current_log_route.set(None)
+        for h in self._file_handlers():
+            h.flush()
+        self.assertIn("kept in the old place", _read(Path(self._tmp) / "agent.session_OLD.log"))
+        self.assertIn("no-logs-root", _read(Path(self._tmp) / "agent.log"),
+                      "the startup warning names the missing root")
+
     def test_toggle_on_installs_routing_handler(self):
         self._patch_setting(True)
         logging_config.setup_logging(log_to_console=False, log_to_file=True)
@@ -223,6 +258,10 @@ class TestSetupToggle(unittest.TestCase):
                              for h in fhs), fhs)
         self.assertTrue(all(isinstance(h, logging_config.RotatingFileHandler)
                             for h in fhs), fhs)
+        logging.getLogger("test.persession.single").info("one shared file")
+        for h in fhs:
+            h.flush()
+        self.assertIn("one shared file", _read(Path(self._tmp) / "agent.log"))
 
 
 class TestSeparateVarRegression(unittest.TestCase):
@@ -254,6 +293,10 @@ class TestConfigBindingRegression(unittest.TestCase):
 
     def setUp(self):
         agent_context.current_log_session_id.set("")
+        agent_context.current_log_route.set(None)
+
+    def tearDown(self):
+        agent_context.current_log_route.set(None)
 
     def _cfg(self):
         try:
@@ -279,9 +322,36 @@ class TestConfigBindingRegression(unittest.TestCase):
     def test_get_config_values_unknown_does_not_clobber(self):
         cfg = self._cfg()
         agent_context.current_log_session_id.set("session_KEEP")
+        agent_context.current_log_route.set(("p", "agent", "session_KEEP"))
         # a config missing session_id yields "unknown" and must NOT overwrite
         cfg.get_config_values({"configurable": {"user_id": "u", "project_id": "p"}})
         self.assertEqual(agent_context.current_log_session_id.get(), "session_KEEP")
+        self.assertEqual(agent_context.current_log_route.get(), ("p", "agent", "session_KEEP"))
+
+    def test_create_config_binds_the_session_route_in_its_project(self):
+        cfg = self._cfg()
+        cfg.create_config("person", "proj-1", "session_ROUTE", tenant_user_id="owner")
+        # The folder is the project's (the tenant's data); the person is not in the path.
+        self.assertEqual(agent_context.current_log_route.get(),
+                         ("proj-1", "agent", "session_ROUTE"))
+
+    def test_create_config_without_a_session_binds_no_route(self):
+        cfg = self._cfg()
+        agent_context.current_log_route.set(("p", "agent", "session_PREVIOUS"))
+        cfg.create_config("u", "p", "")
+        self.assertIsNone(agent_context.current_log_route.get())
+
+    def test_get_config_values_reasserts_the_route(self):
+        cfg = self._cfg()
+        cfg.get_config_values({"configurable": {"user_id": "u", "project_id": "proj-2",
+                                                "session_id": "session_NODE"}})
+        self.assertEqual(agent_context.current_log_route.get(),
+                         ("proj-2", "agent", "session_NODE"))
+
+    def test_an_unknown_project_never_becomes_a_route(self):
+        cfg = self._cfg()
+        cfg.get_config_values({"configurable": {"user_id": "u", "session_id": "session_NOPROJ"}})
+        self.assertIsNone(agent_context.current_log_route.get())
 
 
 class TestFlagDetection(unittest.TestCase):
@@ -337,12 +407,7 @@ class TestEventStream(_RoutingBase):
         self.events_logger.setLevel(__import__("logging").INFO)
         self.events_logger.propagate = False
         self.events_handler = logging_config.PerSessionRoutingHandler(
-            log_dir=self.dir,
-            fallback_name="agent.events.jsonl",
-            formatter=__import__("logging").Formatter("%(message)s"),
-            max_bytes=10 * 1024 * 1024,
-            backup_count=2,
-            name_template="agent.{session}.events.jsonl",
+            self.book, "events", __import__("logging").Formatter("%(message)s"),
         )
         self.events_logger.addHandler(self.events_handler)
 
@@ -356,7 +421,7 @@ class TestEventStream(_RoutingBase):
 
     def test_event_written_as_json_to_session_file(self):
         import json
-        agent_context.current_log_session_id.set("session_EVT")
+        agent_context.current_log_route.set(("p1", "agent", "session_EVT"))
         self.session_log.log_event("flag_captured", session="session_EVT",
                                    iteration=7, tool="execute_curl", flag="flag{x}")
         self.events_handler.close()
@@ -369,9 +434,9 @@ class TestEventStream(_RoutingBase):
         self.assertEqual(obj["iteration"], 7)
 
     def test_events_route_by_session_and_never_hit_prose_log(self):
-        agent_context.current_log_session_id.set("session_E1")
+        agent_context.current_log_route.set(("p1", "agent", "session_E1"))
         self.session_log.log_event("decision", action="plan_tools")
-        agent_context.current_log_session_id.set("session_E2")
+        agent_context.current_log_route.set(("p1", "agent", "session_E2"))
         self.session_log.log_event("decision", action="complete")
         self.events_handler.close()
         self.assertIn("plan_tools",
@@ -383,7 +448,7 @@ class TestEventStream(_RoutingBase):
 
     def test_secret_in_field_stays_valid_json_and_redacted(self):
         import json
-        agent_context.current_log_session_id.set("session_SECRET")
+        agent_context.current_log_route.set(("p1", "agent", "session_SECRET"))
         # an error field carrying a token shape that abuts the JSON closing quote
         self.session_log.log_event("tool_result", session="session_SECRET",
                                    error="Authorization=abcdef1234567890")
@@ -397,7 +462,7 @@ class TestEventStream(_RoutingBase):
 
     def test_log_event_never_raises(self):
         # non-serialisable value falls back to str(), still one line, no raise
-        agent_context.current_log_session_id.set("session_SAFE")
+        agent_context.current_log_route.set(("p1", "agent", "session_SAFE"))
         self.session_log.log_event("weird", obj=object())
         self.events_handler.close()
         self.assertTrue((self.dir / "agent.session_SAFE.events.jsonl").exists())

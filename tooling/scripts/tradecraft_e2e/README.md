@@ -35,8 +35,10 @@ checks on it), an arm (`A`, `B`, `A_search`, `single`), a lab and arm (`L3-A`) o
 (`S4`); it skips the layer-1 checks, unless one of its values is `layer1` (`--only layer1` runs
 them alone, to re-run that gate). `--no-build`, `--no-restore` and `--no-layer1` skip those
 steps. `--agent-logs` names the agent's session-log folder; by default it is the source of the
-agent container's `/app/logs` mount (the checkout the stack runs from), and the preflight stops
-when that folder holds no session log.
+agent container's `/redamon-logs` mount (the logs root, `logs/` of the checkout the stack runs
+from), or of its `/app/logs` mount on a stack from before the logs root. The preflight stops when
+that folder holds neither layout: no `system/agent/` or session folder of the logs root, and no
+`agent.<session>.log`.
 The report goes to `_local/tradecraft-e2e/runs/<date>/report.md`, one JSON file per run beside
 it (the trace the checks read); nothing under `_local/` is committed.
 
@@ -161,9 +163,10 @@ with a non-zero exit, never PASSED.
    run's whole lane time: the agent gets what is left of it after the lab started, less
    `budget.teardown_reserve_min` for the stop, the trace and the teardown.
 4. Reads the trace: the conversation's `tool_complete` and `assistant_message` rows, the
-   session's agent log (`agentic/logs/agent.<session>.log`: the full first prompt, the
-   `[tradecraft] library_now` lines and each think's thought; `.events.jsonl`:
-   iterations and tokens), the owner's
+   session's agent log (`logs/projects/<pid>/agent/<session>/session.log`, or
+   `agentic/logs/agent.<session>.log` on an older stack: the full first prompt, the
+   `[tradecraft] library_now` lines and each think's thought; `events.jsonl` beside it, or
+   `agent.<session>.events.jsonl`: iterations and tokens), the owner's
    page-store row counts before and after, and the cards of every page the run touched.
 5. Judges the oracle and the checks, removes the project and the lab instance, writes the
    run's JSON file. A run whose agent run did not happen (the question never sent, the socket

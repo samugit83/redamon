@@ -16,9 +16,9 @@ export const CONVERSATION_FAILURE_TITLE: Record<Exclude<ConversationAction, 'lis
 
 function warningText(w: ConversationDeleteWarning): string {
   const cause = [w.code, w.status ? `HTTP ${w.status}` : null].filter(Boolean).join(' · ')
-  return w.step === 'agent_stop'
-    ? `its agent could not be stopped and may still be running (${cause})`
-    : `its attack-chain nodes could not be removed from the graph (${cause})`
+  if (w.step === 'agent_stop') return `its agent could not be stopped and may still be running (${cause})`
+  if (w.step === 'log_cleanup') return `its agent logs could not be deleted (${cause})`
+  return `its attack-chain nodes could not be removed from the graph (${cause})`
 }
 
 /** "Session deleted, but its agent could not be stopped and may still be running (agent_unreachable)." */

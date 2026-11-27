@@ -10,6 +10,9 @@ The two shapes meet too: project `abc_github`'s old name is project `abc`'s
 GitHub file.
 """
 import asyncio
+import errno
+import json
+import os
 import re
 import unittest
 from pathlib import Path
@@ -20,6 +23,7 @@ from fastapi import HTTPException
 
 import api
 import container_manager as cm_mod
+from log_archive import archiver as log_archiver
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -209,6 +213,143 @@ class TestTheNamesAndFoldersMatchTheWriters(unittest.TestCase):
     def test_the_supply_chain_scan_writes_the_name_deleted(self):
         src = (REPO / "scanners/supply_chain_scan/main.py").read_text()
         self.assertIn('f"supply_chain_{project_id}.json"', src)
+
+
+# --- The AI attack run folders (the optional body) ---------------------------------------
+
+RUN_A = "0f0e0d0c-0b0a-4908-8706-050403020100"
+RUN_B = "11111111-2222-4333-8444-555555555555"
+RUN_OTHER = "99999999-8888-4777-8666-555555555555"
+RUN_ABSENT = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+KEY = "orchestrator-test-key"
+# Before any test patches it.
+AI_ATTACK_OUTPUT_DIR = api._AI_ATTACK_OUTPUT_DIR
+
+
+class _Body:
+    """The part of a Starlette Request the route reads."""
+
+    def __init__(self, body):
+        self._body = body if isinstance(body, bytes) else json.dumps(body).encode()
+
+    async def body(self):
+        return self._body
+
+
+async def _asgi_delete(path, body):
+    scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "DELETE",
+             "scheme": "http", "path": path, "raw_path": path.encode(), "query_string": b"",
+             "root_path": "", "client": ("127.0.0.1", 40000), "server": ("orchestrator", 8010),
+             "headers": [(b"content-type", b"application/json"), (b"x-orchestrator-key", KEY.encode())]}
+    pending = [{"type": "http.request", "body": json.dumps(body).encode(), "more_body": False}]
+
+    async def receive():
+        if pending:
+            return pending.pop(0)
+        await asyncio.Event().wait()
+    sent = []
+
+    async def send(message):
+        sent.append(message)
+    await api.app(scope, receive, send)
+    status = next(m["status"] for m in sent if m["type"] == "http.response.start")
+    data = b"".join(m.get("body", b"") for m in sent if m["type"] == "http.response.body")
+    return status, json.loads(data)
+
+
+class TestAiAttackRunFolders(_OutputDirs):
+    def setUp(self):
+        super().setUp()
+        self.ai = Path(self._tmp.name) / "ai_attack"
+        self.outside = Path(self._tmp.name) / "outside"
+        self.outside.mkdir()
+        (self.outside / "keep.txt").write_text("not the project's")
+        patcher = mock.patch.object(api, "_AI_ATTACK_OUTPUT_DIR", str(self.ai))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        for run in (RUN_A, RUN_B, RUN_OTHER):
+            (self.ai / run / "garak").mkdir(parents=True)
+            (self.ai / run / "garak" / "scan.report.jsonl").write_text("{}")
+
+    def delete_with(self, body):
+        return asyncio.run(api.delete_project_files(OWNER, _Body(body)))
+
+    def runs(self) -> set:
+        return {p.name for p in self.ai.iterdir()}
+
+    def test_each_named_run_folder_is_deleted(self):
+        result = self.delete_with({"ai_attack_run_ids": [RUN_A, RUN_B, RUN_ABSENT]})
+        self.assertTrue(result["success"], result)
+        self.assertEqual(set(result["deleted"]), {str(p) for p in self.owned}
+                         | {f"{self.ai}/{RUN_A}", f"{self.ai}/{RUN_B}"})
+        self.assertEqual(self.runs(), {RUN_OTHER})
+        self.assertEqual(self.remaining(), self.neighbours)
+
+    def test_anything_but_canonical_uuids_refuses_the_request_and_deletes_nothing(self):
+        before, runs = self.remaining(), self.runs()
+        for body in ({"ai_attack_run_ids": [RUN_A, "../" + RUN_OTHER]}, {"ai_attack_run_ids": [RUN_A.upper()]},
+                     {"ai_attack_run_ids": [RUN_A + "/"]}, {"ai_attack_run_ids": [RUN_A + "0"]},
+                     {"ai_attack_run_ids": [RUN_A.replace("-", "")]}, {"ai_attack_run_ids": ["."]},
+                     {"ai_attack_run_ids": [1]}, {"ai_attack_run_ids": RUN_A}, [RUN_A], b"not json"):
+            with self.subTest(body=body):
+                with self.assertRaises(HTTPException) as caught:
+                    self.delete_with(body)
+                self.assertEqual(caught.exception.status_code, 400)
+                self.assertEqual(caught.exception.detail["code"], "invalid_run_id")
+                self.assertEqual((self.remaining(), self.runs()), (before, runs))
+
+    def test_a_link_in_place_of_a_run_folder_is_not_followed(self):
+        os.symlink(self.outside, self.ai / RUN_ABSENT)
+        result = self.delete_with({"ai_attack_run_ids": [RUN_ABSENT]})
+        self.assertTrue(result["success"], result)
+        self.assertTrue((self.outside / "keep.txt").exists())
+        self.assertFalse(os.path.lexists(self.ai / RUN_ABSENT))
+
+    def test_a_folder_the_disk_refuses_is_reported_and_the_rest_go(self):
+        real = api.log_service.remove_tree
+
+        def read_only(parent_fd, name):
+            if name == RUN_A:
+                raise OSError(errno.EROFS, "Read-only file system")
+            return real(parent_fd, name)
+        with mock.patch.object(api.log_service, "remove_tree", read_only):
+            result = self.delete_with({"ai_attack_run_ids": [RUN_A, RUN_B]})
+        self.assertFalse(result["success"])
+        self.assertEqual(len(result["errors"]), 1)
+        self.assertIn(RUN_A, result["errors"][0])
+        self.assertEqual(self.runs(), {RUN_A, RUN_OTHER})
+        self.assertEqual(self.remaining(), self.neighbours)
+
+    def test_an_unmounted_output_folder_keeps_the_runs_and_says_so(self):
+        with mock.patch.object(api, "_AI_ATTACK_OUTPUT_DIR", str(self.ai / "absent")):
+            result = self.delete_with({"ai_attack_run_ids": [RUN_A]})
+        self.assertFalse(result["success"])
+        self.assertIn("1 run folder(s) kept", result["errors"][0])
+        self.assertEqual(self.remaining(), self.neighbours)
+
+    def test_an_empty_body_and_an_empty_list_delete_no_run(self):
+        for body in (b"", {}, {"ai_attack_run_ids": []}):
+            with self.subTest(body=body):
+                self.assertTrue(self.delete_with(body)["success"])
+                self.assertEqual(self.runs(), {RUN_A, RUN_B, RUN_OTHER})
+
+    def test_the_route_reads_the_body(self):
+        with mock.patch.object(api, "ORCHESTRATOR_API_KEY", KEY):
+            status, answer = asyncio.run(_asgi_delete(f"/project/{OWNER}/files",
+                                                      {"ai_attack_run_ids": [RUN_A]}))
+            self.assertEqual(status, 200)
+            self.assertIn(f"{self.ai}/{RUN_A}", answer["deleted"])
+            self.assertEqual(self.runs(), {RUN_B, RUN_OTHER})
+            status, answer = asyncio.run(_asgi_delete(f"/project/{OWNER}/files",
+                                                      {"ai_attack_run_ids": ["../x"]}))
+        self.assertEqual((status, answer["detail"]["code"]), (400, "invalid_run_id"))
+
+    def test_the_folder_is_the_orchestrators_rw_mount_and_the_archives_root(self):
+        self.assertEqual(AI_ATTACK_OUTPUT_DIR, log_archiver.AI_ATTACK_OUTPUT_ROOT)
+        compose = (REPO / "docker-compose.yml").read_text()
+        block = re.search(r"\n  recon-orchestrator:\n(.*?)(?=\n  [a-z][a-z0-9_-]*:\n)", compose, re.S).group(1)
+        self.assertIn(f"- ./scanners/ai_attack_surface_scan/output:{log_archiver.AI_ATTACK_OUTPUT_ROOT}:rw",
+                      block)
 
 
 if __name__ == "__main__":

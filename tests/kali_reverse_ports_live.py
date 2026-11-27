@@ -276,10 +276,11 @@ def e11(ctx: Ctx) -> None:
         ctx.out.check("E11.told", planted and not leaks and not slow,
                       "kali_output through each plant answers none of the agent's files and never hangs",
                       "; ".join(leaks + slow))
-        # job_runner.note_refusal: "[jobs] refused '<name>' in project ...", on stdout or in /app/logs.
+        # job_runner.note_refusal: "[jobs] refused '<name>' in project ...", on stdout or in the
+        # agent's log files: the logs root (/redamon-logs), or /app/logs on a stack from before it.
         names = [f"{ids[k]}.log" for k in ("cmdline", "hostname", "fifo")]
         log = L.logs_since(L.AGENT, since)
-        _, files = L.sh_in(L.AGENT, "grep -rhsF -- '[jobs] refused' /app/logs 2>/dev/null | tail -n 200")
+        _, files = L.sh_in(L.AGENT, "grep -rhsF -- '[jobs] refused' /redamon-logs /app/logs 2>/dev/null | tail -n 200")
         refused = [nm for nm in names if f"refused '{nm}'" in log + files]
         ctx.out.check("E11.landed", planted and len(refused) == len(names),
                       "the agent refused each planted log in Alice's folder (job_runner.note_refusal) instead of "

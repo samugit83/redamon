@@ -13,6 +13,7 @@ const h = vi.hoisted(() => ({
   events: [] as string[],
   capturedFindMany: vi.fn(),
   jobsUpdateMany: vi.fn(),
+  scanJobs: vi.fn(),
   conversations: vi.fn(),
   authorizationCount: vi.fn(),
   archiveSql: [] as { sql: string; params: unknown[] }[],
@@ -31,6 +32,7 @@ vi.mock('@/lib/prisma', () => ({
   default: {
     capturedHttpTransaction: { findMany: (...a: unknown[]) => h.capturedFindMany(...a) },
     jobQueue: { updateMany: (...a: unknown[]) => h.jobsUpdateMany(...a) },
+    scanJob: { findMany: (...a: unknown[]) => h.scanJobs(...a) },
     conversation: { findMany: (...a: unknown[]) => h.conversations(...a) },
     engagementAuthorization: { count: (...a: unknown[]) => h.authorizationCount(...a) },
     project: { delete: (...a: unknown[]) => h.projectDelete(...a) },
@@ -58,6 +60,8 @@ vi.mock('@/lib/sandbox/lifecycle', () => ({
   sandboxProjectDeleted: (...a: unknown[]) => h.sandboxProjectDeleted(...a),
   sandboxAccessChanged: (...a: unknown[]) => h.sandboxAccessChanged(...a),
 }))
+// The real logs client, over the orchestrator double above (vitest.setup.ts stubs it for every other test).
+vi.unmock('@/lib/logs/orchestratorLogs')
 
 import { readdirSync, readFileSync, statSync } from 'fs'
 import path from 'path'
@@ -80,6 +84,7 @@ beforeEach(() => {
   h.archiveFails = false
   h.capturedFindMany.mockImplementation(async () => { h.events.push('collect bodies'); return [] })
   h.jobsUpdateMany.mockImplementation(async () => { h.events.push('cancel jobs'); return { count: 0 } })
+  h.scanJobs.mockImplementation(async () => { h.events.push('read ai runs'); return [] })
   h.conversations.mockImplementation(async () => { h.events.push('read chats'); return [] })
   h.authorizationCount.mockResolvedValue(0)
   h.projectDelete.mockImplementation(async ({ where }: { where: { id: string } }) => {
@@ -88,6 +93,10 @@ beforeEach(() => {
   })
   h.orchestrator.mockImplementation(async (url: string, init?: { method?: string }) => {
     const path = new URL(url).pathname
+    if (path.startsWith('/logs/')) {
+      h.events.push('delete logs')
+      return { ok: true, status: 200, json: async () => ({ success: true, removed: true, bytes: 10 }) }
+    }
     if (path.endsWith('/files')) h.events.push('delete files')
     else if (path.endsWith('/partial/all')) h.events.push('list partials')
     else h.events.push(`stop ${path.split('/')[1]}`)
@@ -121,7 +130,8 @@ describe('the steps of the project delete, in its order', () => {
     expect(first('stop sandboxes')).toBeLessThan(first('delete p1'))
     expect(first('delete p1')).toBeLessThan(first('purge p1'))
     expect(first('purge p1')).toBeLessThan(first('delete files'))
-    expect(first('delete files')).toBeLessThan(first('clear graph'))
+    expect(first('delete files')).toBeLessThan(first('delete logs'))
+    expect(first('delete logs')).toBeLessThan(first('clear graph'))
   })
 
   test('the scan stops are the project-level ones the route always made', async () => {
@@ -132,6 +142,9 @@ describe('the steps of the project delete, in its order', () => {
       expect(urls.some(u => u.endsWith(stop))).toBe(true)
     }
     expect(urls.some(u => u.endsWith('/project/p1/files'))).toBe(true)
+    const logs = h.orchestrator.mock.calls.filter(c => String(c[0]).endsWith('/logs/projects/p1'))
+    expect(logs).toHaveLength(1)
+    expect(logs[0][1]).toMatchObject({ method: 'DELETE' })
   })
 
   test('captured bodies are listed before the delete and collected after it', async () => {
@@ -178,7 +191,7 @@ describe('best-effort steps report a failure and the teardown goes on', () => {
     expect(outcome).toMatchObject({
       collect_body_refs: 'failed', cancel_jobs: 'failed', stop_triage: 'failed', stop_chats: 'failed',
       stop_scans: 'failed', archive_authorizations: 'ok', delete_project: 'ok', purge_workspace: 'failed',
-      delete_files: 'failed', clear_graph: 'failed',
+      delete_files: 'failed', delete_logs: 'failed', clear_graph: 'failed',
     })
   })
 
@@ -200,6 +213,7 @@ describe('the two steps that stop the teardown', () => {
     expect(h.projectDelete).not.toHaveBeenCalled()
     expect(h.purge).not.toHaveBeenCalled()
     expect(h.events).not.toContain('delete files')
+    expect(h.events).not.toContain('delete logs')
     expect(h.events).not.toContain('clear graph')
   })
 
@@ -225,6 +239,131 @@ describe('the two steps that stop the teardown', () => {
     h.projectDelete.mockRejectedValue(boom)
     const result = await teardownProject(PROJECT, ACTOR)
     expect(result).toMatchObject({ ok: false, failedStep: 'delete_project', code: 'delete_failed', error: boom })
+  })
+})
+
+describe('the logs and the AI-attack outputs (LOGS_MANAGEMENT §7.1)', () => {
+  const RUN_A = '0f8e2c4a-1b3d-4e5f-8a9b-0c1d2e3f4a5b'
+  const RUN_B = 'a1b2c3d4-e5f6-4a7b-8c9d-e0f1a2b3c4d5'
+  const filesBodies = () => h.orchestrator.mock.calls
+    .filter(c => String(c[0]).endsWith('/project/p1/files'))
+    .map(c => JSON.parse((c[1] as { body: string }).body))
+
+  test('delete_logs comes right after delete_files and before clear_graph', () => {
+    const at = (step: string) => TEARDOWN_STEPS.indexOf(step as never)
+    expect(at('delete_logs')).toBe(at('delete_files') + 1)
+    expect(at('delete_logs')).toBeLessThan(at('clear_graph'))
+  })
+
+  test('the AI-attack run ids are read before the row goes and sent in the delete_files body; anything not a uuid is left out', async () => {
+    h.scanJobs.mockImplementation(async () => {
+      h.events.push('read ai runs')
+      return [{ runId: RUN_A }, { runId: '' }, { runId: null }, { runId: 'skeleton-1' }, { runId: RUN_B }, { runId: RUN_A },
+        { runId: `${RUN_A}/../x` }]
+    })
+    const result = await teardownProject(PROJECT, ACTOR)
+    expect(h.scanJobs).toHaveBeenCalledWith({ where: { projectId: 'p1', kind: 'ai_attack' }, select: { runId: true } })
+    expect(h.events.indexOf('read ai runs')).toBeLessThan(h.events.indexOf('delete p1'))
+    expect(filesBodies()).toEqual([{ ai_attack_run_ids: [RUN_A, RUN_B] }])
+    const filesCall = h.orchestrator.mock.calls.find(c => String(c[0]).endsWith('/project/p1/files'))!
+    expect(filesCall[1]).toMatchObject({ method: 'DELETE', headers: { 'Content-Type': 'application/json' } })
+    expect(result.steps.find(s => s.step === 'delete_files')?.outcome).toBe('ok')
+  })
+
+  test('a project with no AI-attack run sends an empty list', async () => {
+    await teardownProject(PROJECT, ACTOR)
+    expect(filesBodies()).toEqual([{ ai_attack_run_ids: [] }])
+  })
+
+  // Distinct canonical uuids; the orchestrator refuses a body over 10,000 whole.
+  const manyRunIds = (n: number) => Array.from({ length: n }, (_, i) => `${i.toString(16).padStart(8, '0')}-0000-4000-8000-000000000000`)
+
+  test('2,500 run ids go out in three calls of at most 1,000, each id exactly once', async () => {
+    const ids = manyRunIds(2500)
+    h.scanJobs.mockResolvedValue(ids.map(runId => ({ runId })))
+    const result = await teardownProject(PROJECT, ACTOR)
+    const sent = filesBodies().map(b => b.ai_attack_run_ids as string[])
+    expect(sent.map(c => c.length)).toEqual([1000, 1000, 500])
+    expect(sent.flat()).toEqual(ids)
+    expect(new Set(sent.flat()).size).toBe(2500)
+    expect(result.steps.find(s => s.step === 'delete_files')?.outcome).toBe('ok')
+  })
+
+  test('a refused chunk marks delete_files failed; the next chunk is still sent and the teardown goes on', async () => {
+    h.scanJobs.mockResolvedValue(manyRunIds(2500).map(runId => ({ runId })))
+    const base = h.orchestrator.getMockImplementation()!
+    let filesCalls = 0
+    h.orchestrator.mockImplementation(async (url: string, init?: { method?: string }) => {
+      if (!String(url).endsWith('/project/p1/files')) return base(url, init)
+      filesCalls += 1
+      return filesCalls === 2
+        ? { ok: false, status: 400, json: async () => ({ detail: { code: 'invalid_run_id' } }) }
+        : base(url, init)
+    })
+    const result = await teardownProject(PROJECT, ACTOR)
+    expect(result.ok).toBe(true)
+    expect(filesBodies()).toHaveLength(3)
+    const outcome = Object.fromEntries(result.steps.map(s => [s.step, s.outcome]))
+    expect(outcome).toMatchObject({ delete_files: 'failed', delete_logs: 'ok', clear_graph: 'ok' })
+  })
+
+  test('an orchestrator that stops answering mid-way: no more chunks, delete_files failed', async () => {
+    h.scanJobs.mockResolvedValue(manyRunIds(2500).map(runId => ({ runId })))
+    const base = h.orchestrator.getMockImplementation()!
+    let filesCalls = 0
+    h.orchestrator.mockImplementation(async (url: string, init?: { method?: string }) => {
+      if (!String(url).endsWith('/project/p1/files')) return base(url, init)
+      filesCalls += 1
+      if (filesCalls === 2) throw new TypeError('fetch failed')
+      return base(url, init)
+    })
+    const result = await teardownProject(PROJECT, ACTOR)
+    expect(result.ok).toBe(true)
+    expect(filesBodies()).toHaveLength(2)
+    expect(result.steps.find(s => s.step === 'delete_files')?.outcome).toBe('failed')
+  })
+
+  test('run ids that could not be read: the other files still go, and delete_files reports failed (those folders stay)', async () => {
+    h.scanJobs.mockRejectedValue(new Error('db'))
+    const result = await teardownProject(PROJECT, ACTOR)
+    expect(result.ok).toBe(true)
+    expect(h.projectDelete).toHaveBeenCalledOnce()
+    expect(filesBodies()).toEqual([{ ai_attack_run_ids: [] }])
+    expect(result.steps.find(s => s.step === 'delete_files')?.outcome).toBe('failed')
+  })
+
+  test('a failing delete_logs is reported like a failing delete_files, and the teardown goes on to the graph', async () => {
+    const answers = (logs: () => Promise<unknown>, files: () => Promise<unknown>) => {
+      const base = h.orchestrator.getMockImplementation()!
+      h.orchestrator.mockImplementation(async (url: string, init?: { method?: string }) => {
+        const path = new URL(url).pathname
+        if (path.startsWith('/logs/')) { h.events.push('delete logs'); return logs() }
+        if (path.endsWith('/files')) { h.events.push('delete files'); return files() }
+        return base(url, init)
+      })
+    }
+    const refusal = async () => ({ ok: false, status: 503, json: async () => ({ detail: 'logs_unavailable' }) })
+    const ok = async () => ({ ok: true, status: 200, json: async () => ({ deleted: [] }) })
+
+    answers(refusal, ok)
+    let result = await teardownProject(PROJECT, ACTOR)
+    expect(result.ok).toBe(true)
+    let outcome = Object.fromEntries(result.steps.map(s => [s.step, s.outcome]))
+    expect(outcome).toMatchObject({ delete_files: 'ok', delete_logs: 'failed', clear_graph: 'ok' })
+    expect(h.events.indexOf('clear graph')).toBeGreaterThan(h.events.indexOf('delete logs'))
+
+    h.events.length = 0
+    answers(async () => { throw new TypeError('fetch failed') }, refusal)
+    result = await teardownProject(PROJECT, ACTOR)
+    expect(result.ok).toBe(true)
+    outcome = Object.fromEntries(result.steps.map(s => [s.step, s.outcome]))
+    expect(outcome).toMatchObject({ delete_files: 'failed', delete_logs: 'failed', clear_graph: 'ok' })
+  })
+
+  test('a teardown stopped at the row never deletes the logs', async () => {
+    h.projectDelete.mockRejectedValue(Object.assign(new Error('timeout'), { code: 'P2024' }))
+    await teardownProject(PROJECT, ACTOR)
+    expect(h.events).not.toContain('delete logs')
   })
 })
 

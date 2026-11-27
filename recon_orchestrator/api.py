@@ -5,6 +5,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import socket
 import time
 import urllib.error
@@ -15,8 +16,9 @@ from typing import Optional
 import docker
 from fastapi import FastAPI, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from sse_starlette.sse import EventSourceResponse
+from starlette.concurrency import run_in_threadpool
 
 import sandbox_contract as sc
 import sandbox_templates
@@ -40,6 +42,7 @@ from local_llm_manager import LocalLlmManager
 from scan_scheduler import scan_scheduler_loop
 from job_dispatcher import job_dispatcher_loop, run_one_dispatch_tick
 from webapp_client import internal_key as _webapp_internal_key, request_json as _webapp_request, webapp_base as _webapp_base
+from log_archive import service as log_service
 from models import (
     HealthResponse,
     CaptureProxyConfig,
@@ -883,6 +886,28 @@ async def lifespan(app: FastAPI):
     templates = asyncio.create_task(sandbox_templates.refresh_loop(sandbox_manager))
     sandboxes = asyncio.create_task(
         _run_sandboxes(sandbox_manager, await _adopt_sandboxes(sandbox_manager)))
+    # ---- Log archive: start ---------------------------------------------------
+    # Before the reaper's first tick and the first request: both can remove a
+    # finished scan container, and a scan that outlived the restart must be
+    # adopted first or its last lines are lost. The /redamon-logs mount is
+    # optional: without it the archive stays off.
+    from log_archive import archiver as log_archive_archiver, layout as log_archive_layout
+    try:
+        logs_host_path = _get_host_path(_host_mounts, log_archive_layout.LOGS_MOUNT, "LOGS_PATH")
+    except RuntimeError:
+        logs_host_path = ""
+    log_archiver = await log_archive_archiver.start(container_manager.client, host_root=logs_host_path)
+    # ---- Log archive: end of start ---------------------------------------------
+    # ---- Log service: sweeper and migration -----------------------------------
+    # Only beside a running archive: without the root there is nothing to sweep
+    # or migrate into, and with more than one worker each would sweep the same
+    # files. Both run in the background; neither delays the first request.
+    from log_archive import migrate as log_archive_migrate, retention as log_archive_retention
+    log_sweeper = log_migration = None
+    if log_archiver is not None:
+        log_sweeper = log_archive_retention.start(log_archive_layout.LOGS_ROOT)
+        log_migration = log_archive_migrate.start(log_archive_layout.LOGS_ROOT)
+    # ---- Log service: end of start ----------------------------------------------
     reaper = asyncio.create_task(_ai_attack_reaper())
     capture_reconciler = asyncio.create_task(_capture_config_reconcile())
     # Scan Timeline (Section 7.2): the scheduler worker lives here because the
@@ -910,6 +935,22 @@ async def lifespan(app: FastAPI):
     if local_llm_manager:
         local_llm_manager.shutdown()
     await container_manager.cleanup()
+    # ---- Log service: shutdown ------------------------------------------------
+    if log_migration is not None:
+        log_migration.cancel()
+        try:
+            await log_migration
+        except (asyncio.CancelledError, Exception):  # noqa: BLE001 - shutting down
+            pass
+    if log_sweeper is not None:
+        await log_sweeper.stop()
+    # ---- Log service: end of shutdown --------------------------------------------
+    # ---- Log archive: shutdown ------------------------------------------------
+    # After cleanup(), whose stops finalize the scans they end; whatever is still
+    # tracked gets one last read and stays `running` for the next start to adopt.
+    if log_archiver is not None:
+        await log_archiver.stop()
+    # ---- Log archive: end of shutdown --------------------------------------------
 
 
 app = FastAPI(
@@ -1905,6 +1946,59 @@ async def delete_recon_data(project_id: str):
 # Compose mounts both rw into the orchestrator (the scan containers write them).
 _TRUFFLEHOG_OUTPUT_DIR = "/app/trufflehog_scan/output"
 _SUPPLY_CHAIN_OUTPUT_DIR = "/app/supply_chain_scan/output"
+# One folder per AI attack run id, written by the scan container.
+_AI_ATTACK_OUTPUT_DIR = "/app/ai_attack_surface_scan/output"
+# A run id names a folder, so only the canonical form of the uuid4 the spawn
+# makes is accepted: no dot, separator or upper case to tell apart.
+_AI_ATTACK_RUN_ID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+_MAX_AI_ATTACK_RUN_IDS = 10000
+
+
+async def _ai_attack_run_ids(request: Optional[Request]) -> list:
+    """The optional body's `ai_attack_run_ids`. Anything but a list of canonical
+    uuids refuses the whole request, before anything is deleted."""
+    raw = await request.body() if request is not None else b""
+    if not raw.strip():
+        return []
+    try:
+        body = json.loads(raw)
+    except ValueError:
+        body = None
+    ids = body.get("ai_attack_run_ids", []) if isinstance(body, dict) else None
+    if not isinstance(ids, list) or len(ids) > _MAX_AI_ATTACK_RUN_IDS \
+            or not all(isinstance(i, str) and _AI_ATTACK_RUN_ID.fullmatch(i) for i in ids):
+        raise HTTPException(status_code=400, detail={
+            "code": "invalid_run_id", "detail": "ai_attack_run_ids must be a list of lowercase uuids"})
+    return list(dict.fromkeys(ids))
+
+
+def _delete_ai_attack_outputs(run_ids: list) -> tuple:
+    """(deleted paths, errors) for each run's output folder. The scan container
+    writes that folder, so it is removed by descriptor and a link in a run's
+    place is unlinked, never followed. An absent folder is fine; a folder the
+    disk refuses (a read-only mount) is reported and the rest go on. Blocking."""
+    deleted, errors = [], []
+    if not run_ids:
+        return deleted, errors
+    try:
+        dir_fd = os.open(_AI_ATTACK_OUTPUT_DIR, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError as e:
+        errors.append(f"AI attack outputs unreachable at {_AI_ATTACK_OUTPUT_DIR} ({e.strerror}): "
+                      f"{len(run_ids)} run folder(s) kept")
+        return deleted, errors
+    try:
+        for run_id in run_ids:
+            path = f"{_AI_ATTACK_OUTPUT_DIR}/{run_id}"
+            try:
+                if log_service.remove_tree(dir_fd, run_id):
+                    deleted.append(path)
+                    logger.info(f"Deleted project folder: {path}")
+            except OSError as e:
+                errors.append(f"Failed to delete {path}: {e}")
+                logger.error(f"Failed to delete project folder {path}: {e}")
+    finally:
+        os.close(dir_fd)
+    return deleted, errors
 
 
 def _trufflehog_output_files(output_dir, project_id: str, source_ids) -> list:
@@ -1936,10 +2030,12 @@ def _trufflehog_output_files(output_dir, project_id: str, source_ids) -> list:
 
 
 @app.delete("/project/{project_id}/files")
-async def delete_project_files(project_id: str):
+async def delete_project_files(project_id: str, request: Request = None):
     """
     Delete all output files for a project (recon, GVM, GitHub hunt, TruffleHog,
-    supply chain).
+    supply chain), and the output folder of each AI attack run named in the
+    optional JSON body `{"ai_attack_run_ids": [...]}` (the teardown reads them
+    from the project's ScanJob rows, which only the webapp holds).
 
     Called when a project is deleted to clean up all associated JSON files.
     The orchestrator has write access to all output directories.
@@ -1953,6 +2049,7 @@ async def delete_project_files(project_id: str):
     if not sc.valid_project_id(project_id):
         raise HTTPException(status_code=400, detail={
             "code": sc.ERR_INVALID_PROJECT_ID, "detail": "not a valid project id"})
+    ai_attack_run_ids = await _ai_attack_run_ids(request)
 
     deleted_files = []
     errors = []
@@ -1987,6 +2084,10 @@ async def delete_project_files(project_id: str):
             except Exception as e:
                 errors.append(f"Failed to delete {file_path}: {e}")
                 logger.error(f"Failed to delete project file {file_path}: {e}")
+
+    run_deleted, run_errors = await run_in_threadpool(_delete_ai_attack_outputs, ai_attack_run_ids)
+    deleted_files += run_deleted
+    errors += run_errors
 
     # Clean up any running state for this project
     if container_manager:
@@ -2041,6 +2142,131 @@ async def upload_artifact(project_id: str, artifact_type: str, file: UploadFile)
     except Exception as e:
         logger.error(f"Failed to upload artifact: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
+
+# =============================================================================
+# Log file service (LOGS_MANAGEMENT §6)
+# =============================================================================
+# The webapp authorizes, then names entries by project, group and stem; only
+# log_service turns those into files. Every walk, read, decompression, zip and
+# delete runs in the threadpool, never on the event loop. Errors answer
+# {"detail": "invalid_id" | "not_found" | "logs_unavailable"} (400, 404, 503).
+
+
+async def _logs_call(fn, *args, **kwargs):
+    try:
+        return await run_in_threadpool(fn, *args, **kwargs)
+    except log_service.LogServiceError as e:
+        raise HTTPException(status_code=e.status, detail=e.code) from None
+
+
+async def _logs_body_ids(request: Request) -> list:
+    """The body's `ids`: a list of at most MAX_IDS strings, else 400."""
+    try:
+        body = await request.json()
+    except ValueError:
+        body = None
+    ids = body.get("ids") if isinstance(body, dict) else None
+    if not isinstance(ids, list) or len(ids) > log_service.MAX_IDS \
+            or not all(isinstance(i, str) for i in ids):
+        raise HTTPException(status_code=400, detail="invalid_request")
+    return ids
+
+
+def _logs_query_int(raw: Optional[str], minimum: int) -> Optional[int]:
+    if raw is None or raw == "":
+        return None
+    try:
+        value = int(raw)
+    except ValueError:
+        value = minimum - 1
+    if value < minimum:
+        raise HTTPException(status_code=400, detail="invalid_request")
+    return value
+
+
+def _attachment(filename: str) -> dict:
+    # Stems hold only [A-Za-z0-9_-], so the name needs no escaping.
+    return {"Content-Disposition": f'attachment; filename="{filename}"',
+            "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"}
+
+
+@app.get("/logs/usage")
+async def logs_usage():
+    """{"total_bytes", "quota_bytes", "projects": {pid: bytes}}."""
+    from log_archive.retention import quota_bytes
+    return await _logs_call(log_service.usage, quota_bytes())
+
+
+@app.get("/logs/projects/{project_id}")
+async def logs_list(project_id: str):
+    """{"project_id", "available", "usage_bytes", "entries": [{"id", "group",
+    "stem", "bytes", "in_use", "compressed", "detail", "meta"}]}."""
+    return await _logs_call(log_service.list_project, project_id)
+
+
+@app.get("/logs/projects/{project_id}/{group}/{stem}/content")
+async def logs_content(project_id: str, group: str, stem: str, offset: Optional[str] = None,
+                       limit: Optional[str] = None, tail: Optional[str] = None):
+    """The log's text: `tail=N` its last N lines (N capped at 5000), otherwise
+    the byte range `offset`/`limit` (limit capped at 2 MB) of the decompressed
+    text. `X-Log-Next-Offset` is where the text served ends."""
+    text, next_offset = await _logs_call(
+        log_service.read_content, project_id, group, stem,
+        offset=_logs_query_int(offset, 0), limit=_logs_query_int(limit, 1),
+        tail=_logs_query_int(tail, 1))
+    return Response(content=text, media_type="text/plain; charset=utf-8",
+                    headers={"X-Log-Next-Offset": str(next_offset),
+                             "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"})
+
+
+@app.get("/logs/projects/{project_id}/{group}/{stem}/download")
+async def logs_download(project_id: str, group: str, stem: str, bundle: Optional[str] = None):
+    """`bundle=0` (the default) the stored `.log` / `.log.gz` (agent:
+    session.log); `bundle=1` a zip of the entry's files, its redacted detail
+    and its artifacts."""
+    if bundle in (None, "", "0"):
+        filename, media, size, chunks = await _logs_call(log_service.open_download,
+                                                         project_id, group, stem)
+        return StreamingResponse(chunks, media_type=media,
+                                 headers={**_attachment(filename), "Content-Length": str(size)})
+    if bundle == "1":
+        filename, chunks = await _logs_call(log_service.open_bundle, project_id, group, stem)
+        return StreamingResponse(chunks, media_type="application/zip", headers=_attachment(filename))
+    raise HTTPException(status_code=400, detail="invalid_request")
+
+
+@app.post("/logs/projects/{project_id}/zip")
+async def logs_zip(project_id: str, request: Request):
+    """One zip of up to 500 entries `{"ids": ["<group>/<stem>", ...]}`, streamed;
+    an id that does not exist fails the whole request before any byte is sent."""
+    ids = await _logs_body_ids(request)
+    entries = await _logs_call(log_service.plan_zip, project_id, ids)
+    return StreamingResponse(log_service.stream_zip(project_id, entries), media_type="application/zip",
+                             headers=_attachment(f"logs_{project_id}.zip"))
+
+
+@app.delete("/logs/projects/{project_id}/entries")
+async def logs_delete_entries(project_id: str, request: Request):
+    """{"deleted": [id], "refused": [{"id", "reason"}]}, reasons `log_in_use`,
+    `not_found`, `invalid_id` and `io_error`; 200 for any valid body."""
+    ids = await _logs_body_ids(request)
+    return await _logs_call(log_service.delete_entries, project_id, ids)
+
+
+@app.delete("/logs/projects/{project_id}/agent/{session:path}")
+async def logs_delete_session(project_id: str, session: str):
+    """{"success": true, "removed": bool}. `session` is the RAW session id (a
+    `path` parameter, since an encoded `/` arrives decoded); it is mapped to a
+    folder by route_key, exactly as the agent maps it, and never used as a path."""
+    return await _logs_call(log_service.delete_agent_session, project_id, session)
+
+
+@app.delete("/logs/projects/{project_id}")
+async def logs_delete_project(project_id: str):
+    """{"success": true, "removed": bool, "bytes": int}: the project's
+    containers untracked first, then its whole tree removed."""
+    return await _logs_call(log_service.delete_project, project_id)
 
 
 # =============================================================================

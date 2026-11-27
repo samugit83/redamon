@@ -5,12 +5,14 @@ import json
 import logging
 import os
 import re
+import uuid
 from typing import Optional
 
 import httpx
 
 from cypherfix_errors import safe_error
 from llm_builder import provider_error_details
+from logging_config import DEFAULT_LOG_POLICY, bind_route, finish_route, update_route_meta
 from prompt_safety import wrap_untrusted
 from .state import TriageState, TriageFinding, RemediationDraft
 from .tools import TriageNeo4jToolManager
@@ -112,12 +114,23 @@ class TriageOrchestrator:
         self.review_failures = 0
         self.review_failure: dict = {}
         self.llm_setup_failure: dict = {}
+        #: The key of this run's log file; the TriageRun id, once authorize answers.
+        self.log_id = ""
+        self._log_run_id = ""
 
     async def run(self, state: TriageState) -> TriageState:
         """Authorise, work in memory, publish once, always record the outcome."""
         summary: dict = {}
         status = "failed"
         error_class = ""
+
+        # The run's own log, projects/<pid>/triage/<ts>_<log_id>.log. The TriageRun
+        # id exists only once authorize answers, so the file is keyed apart, and a
+        # run refused before that still leaves its log. Its records never take a
+        # chat's size policy from the task that started it.
+        self.log_id = uuid.uuid4().hex
+        bind_route(self.project_id, "triage", self.log_id, policy=DEFAULT_LOG_POLICY)
+        logger.info(f"Triage run started (log {self.log_id})")
 
         settings = await load_cypherfix_settings(self.project_id)
         state["settings"] = settings
@@ -169,12 +182,14 @@ class TriageOrchestrator:
                 # of leaving it `running` for ten minutes.
                 try:
                     await authorizing
+                    self._note_authorized()
                 except Exception:                                 # noqa: BLE001
                     pass
                 raise
             except TriageRunAborted as refused:
                 await self._notify("on_start_refused", refused.reason)
                 raise
+            self._note_authorized()
             await self._notify("on_authorized", self.run_client.run_id or "")
             self.run_client.start_heartbeat()
 
@@ -289,6 +304,16 @@ class TriageOrchestrator:
                 except Exception:                                 # noqa: BLE001
                     pass
                 self._log_run_event(status, summary, error_class)
+                finish_route(self.project_id, "triage", self.log_id,
+                             "completed" if status.startswith("completed") else "failed",
+                             **({"triage_run_id": self._log_run_id} if self._log_run_id else {}))
+
+    def _note_authorized(self) -> None:
+        """The TriageRun id goes in the log's meta as soon as authorize answers."""
+        self._log_run_id = (self.run_client.run_id if self.run_client else "") or ""
+        if self._log_run_id:
+            update_route_meta(self.project_id, "triage", self.log_id,
+                              triage_run_id=self._log_run_id)
 
     async def _phase(self, phase: str, description: str, progress: int) -> None:
         """Announce a phase to the tab, and to the webapp with the next heartbeat."""

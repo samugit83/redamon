@@ -13,6 +13,7 @@ import httpx
 from cypherfix_errors import safe_error
 from decision_check import UNAVAILABLE as DECISION_CHECK_UNAVAILABLE, authorize_decision
 from llm_builder import provider_error_details
+from logging_config import DEFAULT_LOG_POLICY, bind_route, finish_route, update_route_meta
 from . import sandbox_client
 from .state import CodeFixState, CodeFixSettings
 from .tools import CODEFIX_TOOLS
@@ -148,7 +149,20 @@ class CodeFixOrchestrator:
         self.last_llm_text: str = ""
 
     async def run(self, remediation_id: str):
-        """Main entry point."""
+        """Main entry point. The fix logs to its CodeFix session's own file,
+        projects/<pid>/codefix/<ts>_<session>.log, whose meta names the remediation."""
+        project_id, session_id = self.state.project_id, self.state.session_id
+        # Never the size policy of a chat whose task started this one.
+        bind_route(project_id, "codefix", session_id, policy=DEFAULT_LOG_POLICY)
+        update_route_meta(project_id, "codefix", session_id, remediation_id=remediation_id,
+                          status="running", finished_at=None)
+        try:
+            await self._run(remediation_id)
+        finally:
+            finish_route(project_id, "codefix", session_id,
+                         "completed" if self.state.status == "completed" else "failed")
+
+    async def _run(self, remediation_id: str):
         SEP = "=" * 80
         logger.info(f"\n{SEP}\n  CODEFIX SESSION START — {remediation_id}\n{SEP}")
 
