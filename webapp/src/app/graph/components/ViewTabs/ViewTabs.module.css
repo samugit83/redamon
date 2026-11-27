@@ -65,7 +65,9 @@
   padding: 0 4px;
   border-radius: 8px;
   background: var(--accent-primary);
-  color: var(--bg-primary);
+  /* White in both themes: --bg-primary turned the count dark on the red
+     accent in the dark theme. */
+  color: var(--text-on-accent);
   font-size: 9px;
   font-weight: var(--font-semibold);
   line-height: 1;
@@ -498,10 +500,6 @@
 
 .unseenBadge {
   composes: badge;
-  /* `.badge` paints its text in --bg-primary, which is near-white in the dark
-     theme and near-black in the light one - so the count flipped to dark text
-     on crimson whenever the user switched themes. This token is white in both. */
-  color: var(--text-on-accent);
   /* Pushed to the trailing edge so twenty badges line up in one column down the
      dropdown instead of jittering with each label's width. */
   margin-left: auto;
