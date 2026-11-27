@@ -1184,11 +1184,15 @@ Cypher Query:"""
             # Fixed, server-side query: a label census has no labelled pattern,
             # so it cannot go through the caller-supplied Cypher path. The tenant
             # filter and the mute/stale exclusions are written out by hand for
-            # the same reason the /graph/exec fixed ops are.
+            # the same reason the /graph/exec fixed ops are. An agent finding
+            # whose host left recon is resolved but has no `stale_since`, so its
+            # anchor state excludes it (api.py's census does the same).
             nodes_cypher = (
                 "MATCH (n) "
                 "WHERE n.user_id = $tenant_user_id AND n.project_id = $tenant_project_id "
                 "AND NOT n:Muted AND n.stale_since IS NULL "
+                "AND NOT (n:Vulnerability AND coalesce(n.source, '') = 'agent' "
+                "AND coalesce(n.agent_anchor_state, '') = 'host_gone') "
                 "UNWIND labels(n) AS label "
                 "RETURN label, count(*) AS count ORDER BY label"
             )
@@ -1197,6 +1201,10 @@ Cypher Query:"""
                 "WHERE a.user_id = $tenant_user_id AND a.project_id = $tenant_project_id "
                 "AND NOT a:Muted AND NOT b:Muted "
                 "AND a.stale_since IS NULL AND b.stale_since IS NULL "
+                "AND NOT (a:Vulnerability AND coalesce(a.source, '') = 'agent' "
+                "AND coalesce(a.agent_anchor_state, '') = 'host_gone') "
+                "AND NOT (b:Vulnerability AND coalesce(b.source, '') = 'agent' "
+                "AND coalesce(b.agent_anchor_state, '') = 'host_gone') "
                 "RETURN type(r) AS type, count(*) AS count ORDER BY type"
             )
             params = {"tenant_user_id": user_id, "tenant_project_id": project_id}

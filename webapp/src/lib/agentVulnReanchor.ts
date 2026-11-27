@@ -40,16 +40,20 @@ const count = (value: unknown): number => (typeof value === 'number' && Number.i
 
 /**
  * `ownerId` is the project's owner, the graph tenant every node carries; never
- * the person acting, whose id would select another (empty) graph.
+ * the person acting, whose id would select another (empty) graph. `timeoutMs`
+ * shortens the wait for a caller a person is waiting on; the agent finishes the
+ * re-anchor regardless, and a timeout is the same `reanchor_failed` outcome.
  */
-export async function reanchorAgentVulnerabilities(projectId: string, ownerId: string): Promise<ReanchorOutcome> {
+export async function reanchorAgentVulnerabilities(
+  projectId: string, ownerId: string, timeoutMs: number = REANCHOR_TIMEOUT_MS,
+): Promise<ReanchorOutcome> {
   let res: Response
   try {
     res = await agentFetch('/graph/agent-vulnerabilities/reanchor', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ project_id: projectId, user_id: ownerId }),
-    }, { timeoutMs: REANCHOR_TIMEOUT_MS })
+    }, { timeoutMs })
   } catch (err) {
     // agentFetch wraps the transport error; its own carries the errno or the abort.
     const cause = safeErrorCode((err as { cause_?: unknown })?.cause_ ?? err)

@@ -344,6 +344,16 @@ class SummaryOpTests(unittest.TestCase):
             self.assertIn("Muted", cypher)
             self.assertIn("stale_since IS NULL", cypher)
 
+    def test_an_agent_finding_whose_host_left_recon_is_excluded_on_every_end(self):
+        # Resolved like a stale finding, but with no stale_since. Null-safe, so a
+        # Vulnerability with no `source` stays counted; the same text as the
+        # agent tool's census (test_graph_companion_tools.py).
+        gone = ("AND NOT ({v}:Vulnerability AND coalesce({v}.source, '') = 'agent' "
+                "AND coalesce({v}.agent_anchor_state, '') = 'host_gone')")
+        self.assertIn(gone.format(v="n"), api._GRAPH_SUMMARY_NODES_CYPHER)
+        for end in ("a", "b"):
+            self.assertIn(gone.format(v=end), api._GRAPH_SUMMARY_RELS_CYPHER)
+
     def test_it_projects_counts_only_never_values(self):
         for cypher in (api._GRAPH_SUMMARY_NODES_CYPHER, api._GRAPH_SUMMARY_RELS_CYPHER):
             self.assertIn("count(*)", cypher)

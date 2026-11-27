@@ -20,6 +20,11 @@ sys.path.insert(0, _AGENTIC_DIR)
 import tools as tools_mod  # noqa: E402
 from tools import Neo4jToolManager  # noqa: E402
 
+#: The census exclusion of a resolved agent finding. Null-safe: a Vulnerability
+#: with no `source` must stay counted, and NOT(null) would drop it.
+HOST_GONE_AGENT_FINDING = ("AND NOT ({v}:Vulnerability AND coalesce({v}.source, '') = 'agent' "
+                           "AND coalesce({v}.agent_anchor_state, '') = 'host_gone')")
+
 
 class _FakeGraph:
     def __init__(self, nodes=None, rels=None, raises=False, coverage=None):
@@ -154,6 +159,18 @@ class GraphSummaryToolTests(unittest.IsolatedAsyncioTestCase):
         node_cypher = graph.queries[0]
         self.assertIn("NOT n:Muted", node_cypher)
         self.assertIn("stale_since IS NULL", node_cypher)
+
+    async def test_an_agent_finding_whose_host_left_recon_is_excluded_on_every_end(self):
+        # It is resolved, like a stale finding, but carries no stale_since. The
+        # same predicate text as api.py's census (test_graph_exec_bounds.py).
+        graph = _FakeGraph(nodes=[{"label": "IP", "count": 1}])
+        with _tenant():
+            await _call(_manager(graph).get_summary_tool())
+
+        node_cypher, rels_cypher = graph.queries[0], graph.queries[1]
+        self.assertIn(HOST_GONE_AGENT_FINDING.format(v="n"), node_cypher)
+        for end in ("a", "b"):
+            self.assertIn(HOST_GONE_AGENT_FINDING.format(v=end), rels_cypher)
 
     async def test_an_EMPTY_graph_says_not_looked_for_not_not_present(self):
         with _tenant():

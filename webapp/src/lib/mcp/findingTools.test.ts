@@ -200,6 +200,17 @@ describe('list_findings carries the layers', () => {
     expect(out.total).toBe(7)
     expect(out).not.toHaveProperty('totalIsPartial')
   })
+
+  test('Found by is pushed down like the layer filters, and absent when unset', async () => {
+    agentReturns({ findings: [finding()], total: 6 })
+    const out = await listFindings(ctx(), 'p1', { foundBy: 'agent' })
+    expect(JSON.parse(h.fetch.mock.calls[0][1].body)).toMatchObject({ op: 'list_findings', found_by: 'agent' })
+    expect(out.total).toBe(6)
+    expect(out).not.toHaveProperty('totalIsPartial')
+    agentReturns({ findings: [finding()], total: 9 })
+    await listFindings(ctx(), 'p1')
+    expect(JSON.parse(h.fetch.mock.calls[1][1].body)).not.toHaveProperty('found_by')
+  })
 })
 
 describe('list_findings projects the row down', () => {

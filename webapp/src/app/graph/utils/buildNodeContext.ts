@@ -49,6 +49,21 @@ export function nodeLabel(node: GraphNode): string {
   return `${node.type}: ${oneLine(node.name)}`
 }
 
+/**
+ * Where an agent finding came from, for the agent this context goes to: without
+ * it the agent reads its own earlier write-up as a graph fact and reasons in a
+ * circle. Its id is no re-test handle (a cited id counts for nothing; only the
+ * weakness, URL, method and parameter pick the finding), so it is not offered.
+ */
+function agentProvenance(node: GraphNode): string | null {
+  const props = node.properties || {}
+  if (node.type !== 'Vulnerability' || props.source !== 'agent') return null
+  const demonstrated = props.agent_proven === true ? 'yes' : 'no'
+  return `Found by the RedAmon agent in an earlier session (demonstrated: ${demonstrated}): ` +
+    "the RedAmon agent's own earlier finding, not independent evidence. " +
+    'Re-test the same URL, method and parameter.'
+}
+
 function propertyLines(node: GraphNode): string[] {
   const entries = Object.entries(node.properties || {})
     .filter(([key]) => !HIDDEN_KEYS.has(key) && !DROPPED_KEYS.has(key))
@@ -174,6 +189,8 @@ export function buildNodeContext(
   if (severity && severity !== 'unknown') identity.push(`Severity: ${severity}`)
   const url = getNodeUrl(agentView(node))
   if (url) identity.push(`URL: ${url}`)
+  const provenance = agentProvenance(node)
+  if (provenance) identity.push(provenance)
   sections.push(`## Node\n${identity.map(l => `- ${l}`).join('\n')}`)
 
   const props = propertyLines(node)

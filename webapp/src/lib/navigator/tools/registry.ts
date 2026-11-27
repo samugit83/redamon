@@ -22,6 +22,7 @@ import {
 } from '@/lib/mcp/tools'
 import { FINDING_SECTIONS, listFindings, listMuted } from '@/lib/mcp/findingTools'
 import { DISPOSITIONS } from '@/lib/triage/disposition'
+import { FOUND_BY } from '@/lib/triage/actions'
 import { getAttackSurfaceOverview, getBlastRadius, listExploitPaths } from '@/lib/mcp/analyticsTools'
 import { compareScanVersions, listScanVersions } from '@/lib/mcp/versionTools'
 import { getScanStatus, SCANNER_NAMES } from '@/lib/mcp/scannerTools'
@@ -80,17 +81,28 @@ const TOOLS: readonly NavigatorTool[] = [
         limit: { type: 'integer', minimum: 1, maximum: 100, description: 'How many (default 25).' },
         offset: { type: 'integer', minimum: 0, maximum: 10000 },
         severity: { type: 'string', enum: ['critical', 'high', 'medium', 'low', 'info'] },
-        section: { type: 'string', enum: FINDING_SECTIONS, description: '"resolved" means a scanner stopped reporting it, not that it was fixed.' },
+        section: {
+          type: 'string', enum: FINDING_SECTIONS,
+          description: '"resolved" means a scanner stopped reporting it or, for an agent finding, its host left the ' +
+            'recon graph; not that it was fixed.',
+        },
         disposition: { type: 'string', enum: DISPOSITIONS },
+        foundBy: {
+          type: 'string', enum: FOUND_BY,
+          description: '"agent": only the RedAmon agent\'s own findings from its chat sessions (source "agent"); ' +
+            '"scanners": only the scanners\'.',
+        },
       },
     },
-    description: 'What the scans FOUND on this project (vulnerabilities, CVE matches, secrets, misconfigurations...), ' +
-      'in triage order. Read `triageState`: "never_run" means nothing is scored yet and the order is scanner severity only. ' +
-      '`disposition` "reportable" means proven or confirmed by a person; "candidate" means verify first. ' +
-      `${COVERAGE_NOTE} ${UNTRUSTED_DATA_NOTE}`,
+    description: 'What the scans and the RedAmon agent found on this project (vulnerabilities, CVE matches, secrets, ' +
+      'misconfigurations...), in triage order. A finding with source "agent" is the RedAmon agent\'s own earlier ' +
+      'finding, not independent evidence. Read `triageState`: "never_run" means nothing is scored yet and the order is ' +
+      'scanner severity only. `disposition` "reportable" means proven or confirmed by a person; "candidate" means ' +
+      `verify first. ${COVERAGE_NOTE} ${UNTRUSTED_DATA_NOTE}`,
     handler: (c, a) => listFindings(c.mcp, c.projectId, {
       limit: num(a, 'limit'), offset: num(a, 'offset'), severity: str(a, 'severity'), section: str(a, 'section'),
       disposition: str(a, 'disposition') as (typeof DISPOSITIONS)[number] | undefined,
+      foundBy: str(a, 'foundBy') as (typeof FOUND_BY)[number] | undefined,
     }),
   },
   {

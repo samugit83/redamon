@@ -49,11 +49,14 @@ export const FINDING_ID_RE = /^[A-Za-z0-9_.:-]{1,200}$/
 export const DECIDED_BY = ['person', 'review', 'rules'] as const
 export const REVIEWED_VIA = ['builtin', 'mcp', 'none'] as const
 export const REVIEW_CURRENT = ['current', 'stale', 'none'] as const
+/** `agent`: the RedAmon agent's own findings (`source: 'agent'`); `scanners`: every other source. */
+export const FOUND_BY = ['agent', 'scanners'] as const
 
 export interface BoardFilters {
   decidedBy?: (typeof DECIDED_BY)[number]
   reviewedVia?: (typeof REVIEWED_VIA)[number]
   reviewCurrent?: (typeof REVIEW_CURRENT)[number]
+  foundBy?: (typeof FOUND_BY)[number]
 }
 
 /**
@@ -261,6 +264,7 @@ function filterArgs(filters: BoardFilters): Record<string, string> {
   if (filters.decidedBy) out.decided_by = filters.decidedBy
   if (filters.reviewedVia) out.reviewed_via = filters.reviewedVia
   if (filters.reviewCurrent) out.review_current = filters.reviewCurrent
+  if (filters.foundBy) out.found_by = filters.foundBy
   return out
 }
 

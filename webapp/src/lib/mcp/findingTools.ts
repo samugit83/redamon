@@ -182,6 +182,7 @@ export interface ListFindingsArgs {
   decidedBy?: 'person' | 'review' | 'rules'
   reviewedVia?: 'builtin' | 'mcp' | 'none'
   reviewCurrent?: 'current' | 'stale' | 'none'
+  foundBy?: 'agent' | 'scanners'
 }
 
 function clampLimit(raw: number | undefined): number {
@@ -238,6 +239,7 @@ export async function listFindings(
     ...(args.decidedBy ? { decided_by: args.decidedBy } : {}),
     ...(args.reviewedVia ? { reviewed_via: args.reviewedVia } : {}),
     ...(args.reviewCurrent ? { review_current: args.reviewCurrent } : {}),
+    ...(args.foundBy ? { found_by: args.foundBy } : {}),
   }
   const { findings: raw, total } = await listTriageFindings(project.userId, projectId, want, pushed)
   const triageState = await resolveTriageState(

@@ -48,6 +48,15 @@ describe('reanchorAgentVulnerabilities', () => {
     expect(timeout).toHaveBeenCalledWith(REANCHOR_TIMEOUT_MS)
   })
 
+  test('a caller may shorten the deadline, and the default stays the long one', async () => {
+    fetchMock.mockImplementation(async () => json(200, { ok: true, selected: 1, unanchored: 0 }))
+    const timeout = vi.spyOn(AbortSignal, 'timeout')
+    await reanchorAgentVulnerabilities('p1', 'owner-1', 15_000)
+    expect(timeout).toHaveBeenLastCalledWith(15_000)
+    await reanchorAgentVulnerabilities('p1', 'owner-1')
+    expect(timeout).toHaveBeenLastCalledWith(REANCHOR_TIMEOUT_MS)
+  })
+
   test('the deadline outlasts a re-anchor of thousands of findings (~13.5 ms each)', () => {
     // 5,000 agent findings re-anchored after a full rebuild, with room to spare:
     // a shorter deadline reported a false reanchor_failed on every activation.

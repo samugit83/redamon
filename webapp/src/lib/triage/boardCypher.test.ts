@@ -55,8 +55,15 @@ describe('the board fragments equal the triage mixin', () => {
 
   test("the host is the board row's own expression", () => {
     expect(squash(MIXIN)).toContain('OPTIONAL MATCH (parent)-[:HAS_VULNERABILITY|FOUND_AT|HAS_SECRET|HAS_FINDING]-(n)')
-    expect(MIXIN).toContain('coalesce(n.triage_host, parent.name, parent.address, parent.url, \'\') AS host')
-    expect(boardHostCypher('n', 'parent')).toBe("coalesce(n.triage_host, parent.name, parent.address, parent.url, '')")
+    // The mixin names the agent's source through its constant; the agent
+    // module defines it once.
+    const agentModule = readFileSync(resolve(__dirname, '../../../../graph_db/agent_vulnerability.py'), 'utf8')
+    expect(agentModule).toMatch(/^SOURCE = "agent"$/m)
+    expect(MIXIN).toContain('from graph_db.agent_vulnerability import SOURCE as _AGENT_SOURCE')
+    const row = squash(MIXIN).replaceAll('{_AGENT_SOURCE}', 'agent')
+    expect(row).toContain(`${boardHostCypher('n', 'parent')} AS host`)
+    expect(boardHostCypher('n', 'parent')).toBe(
+      "coalesce(n.triage_host, CASE WHEN n.source = 'agent' THEN n.host END, parent.name, parent.address, parent.url, '')")
   })
 
   test('a non-identifier is refused', () => {

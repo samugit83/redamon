@@ -53,11 +53,16 @@ export function sectionCypher(v: string): string {
     `ELSE ${SECTION_RANKED} END`
 }
 
-/** The board row's host (`_board_row`): the model's host, else the finding's parent asset. */
+/**
+ * The board row's host (`_board_row`): the model's host; else, for the RedAmon
+ * agent's own finding, the host it was tested on (its parent may be a url-less
+ * Endpoint, a Port or the org Domain); else the finding's parent asset.
+ */
 export const BOARD_PARENT_RELS = 'HAS_VULNERABILITY|FOUND_AT|HAS_SECRET|HAS_FINDING'
 
 export function boardHostCypher(v: string, parent: string): string {
   checked(v)
   checked(parent)
-  return `coalesce(${v}.triage_host, ${parent}.name, ${parent}.address, ${parent}.url, '')`
+  return `coalesce(${v}.triage_host, CASE WHEN ${v}.source = 'agent' THEN ${v}.host END, ` +
+    `${parent}.name, ${parent}.address, ${parent}.url, '')`
 }

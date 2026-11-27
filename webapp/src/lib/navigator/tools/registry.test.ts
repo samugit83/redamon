@@ -116,6 +116,38 @@ describe('the catalogue', () => {
   })
 })
 
+describe("list_findings names the RedAmon agent's own findings", () => {
+  const tool = navigatorTool('list_findings')!
+  const props = tool.parameters.properties as Record<string, { description?: string; enum?: readonly string[] }>
+
+  test('its description says the scans and the agent found them, and what an agent finding is', () => {
+    expect(tool.description).toContain('What the scans and the RedAmon agent found on this project')
+    expect(tool.description).toContain('the RedAmon agent\'s own earlier finding, not independent evidence')
+    expect(tool.description).not.toContain('What the scans FOUND')
+  })
+
+  test('"resolved" covers an agent finding whose host left recon', () => {
+    expect(props.section.description).toBe(
+      '"resolved" means a scanner stopped reporting it or, for an agent finding, its host left the recon graph; ' +
+      'not that it was fixed.')
+  })
+
+  test('foundBy takes the agent or the scanners, and nothing else', () => {
+    expect(props.foundBy.enum).toEqual(['agent', 'scanners'])
+    expect(validateArgs(tool.parameters, { foundBy: 'agent' }).ok).toBe(true)
+    expect(validateArgs(tool.parameters, { foundBy: 'scanners', severity: 'high' }).ok).toBe(true)
+    for (const bad of ['everyone', 'Agent', 1, true]) {
+      expect(validateArgs(tool.parameters, { foundBy: bad }).ok).toBe(false)
+    }
+  })
+
+  test('its permissions, scopes and level are unchanged: still a read', () => {
+    expect([...tool.permissions]).toEqual(['triage:read', 'graph:read'])
+    expect([...tool.mcpScopes]).toEqual(['recon:read'])
+    expect(tool.level).toBe('R')
+  })
+})
+
 describe('validateArgs', () => {
   const schema = navigatorTool('list_findings')!.parameters
   test.each([

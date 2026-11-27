@@ -238,6 +238,15 @@ describe('reads and runs', () => {
                                         review_current: 'stale' })
   })
 
+  test('listFindings sends Found by as found_by, and nothing when it is unset', async () => {
+    h.fetch.mockResolvedValueOnce(answer({ findings: [], total: 0 }))
+    h.fetch.mockResolvedValueOnce(answer({ findings: [], total: 0 }))
+    await listFindings(T, { filters: { foundBy: 'agent', decidedBy: 'rules' }, channel: 'app' })
+    expect(sent(0).body).toMatchObject({ op: 'list_findings', found_by: 'agent', decided_by: 'rules' })
+    await listFindings(T, { filters: {}, channel: 'app' })
+    expect(sent(1).body).not.toHaveProperty('found_by')
+  })
+
   test('readFinding turns an ambiguous id into a named refusal', async () => {
     h.fetch.mockResolvedValue(answer({ found: false, ambiguous: ['Secret', 'Vulnerability'] }))
     const err = await refusal(readFinding(T, 'v1', undefined, 'app'))

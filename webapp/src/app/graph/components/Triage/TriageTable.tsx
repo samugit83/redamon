@@ -85,11 +85,12 @@ interface Facets {
   decided_via?: Record<string, number>
   reviewed_via?: Record<string, number>
   review_current?: Record<string, number>
+  found_by?: Record<string, number>
   sections?: Record<string, number>
   tiers?: Record<string, number>
 }
 
-type FilterParam = 'decidedBy' | 'reviewedVia' | 'reviewCurrent'
+type FilterParam = 'decidedBy' | 'reviewedVia' | 'reviewCurrent' | 'foundBy'
 
 interface BoardFilter {
   param: FilterParam
@@ -100,6 +101,25 @@ const FACET_OF: Record<FilterParam, keyof Facets> = {
   decidedBy: 'decided_by',
   reviewedVia: 'reviewed_via',
   reviewCurrent: 'review_current',
+  foundBy: 'found_by',
+}
+
+/** The board row's agent columns; absent from an agent older than them. */
+type BoardRow = TriageFinding & { found_by?: string; agent_proven?: boolean | null }
+
+/**
+ * The RedAmon agent's own finding, not a scanner's. "Found by the agent" on the
+ * board, never just "agent": a recon lead waiting for the agent to confirm it
+ * is a different thing ("Lead for the agent"). `source` covers an agent older
+ * than the `found_by` column.
+ */
+export function foundByAgent(f: BoardRow): boolean {
+  return f.found_by === 'agent' || f.source === 'agent'
+}
+
+/** The agent demonstrated it (its own stored proof), so it counts as proven. */
+export function agentDemonstrated(f: BoardRow): boolean {
+  return foundByAgent(f) && f.agent_proven === true
 }
 
 /**
@@ -129,6 +149,13 @@ const FILTER_GROUPS: Array<{ label: string; options: Array<{ param: FilterParam;
     options: [
       { param: 'reviewCurrent', value: 'current', label: 'Review current' },
       { param: 'reviewCurrent', value: 'stale', label: 'Review out of date' },
+    ],
+  },
+  {
+    label: 'Found by',
+    options: [
+      { param: 'foundBy', value: 'agent', label: 'The RedAmon agent' },
+      { param: 'foundBy', value: 'scanners', label: 'Scanners' },
     ],
   },
 ]
@@ -239,6 +266,8 @@ export function TriageTable({ projectId, onViewMuted, deepLink, onDeepLinkApplie
   /** Server-side total of the filtered set, which can exceed what was returned. */
   const [total, setTotal] = useState(0)
   const [facets, setFacets] = useState<Facets | null>(null)
+  /** Agent findings no run has scored since they were last seen (the run hint). */
+  const [agentUntriaged, setAgentUntriaged] = useState(0)
   /** The run whose results the board shows, as the server names it from its
    *  run records (B9). Guessing it from the rows' newest `triaged_at` breaks
    *  on an imported project, which has scores but no runs. */
@@ -280,6 +309,7 @@ export function TriageTable({ projectId, onViewMuted, deepLink, onDeepLinkApplie
       setFindings(findingsBody.findings ?? [])
       setTotal(findingsBody.total ?? (findingsBody.findings ?? []).length)
       setFacets(findingsBody.facets ?? null)
+      setAgentUntriaged(typeof findingsBody.agentUntriaged === 'number' ? findingsBody.agentUntriaged : 0)
       setLatestRunId(findingsBody.latestRunId ?? null)
       setRowErrors({})
     } catch (e) {
@@ -630,7 +660,7 @@ export function TriageTable({ projectId, onViewMuted, deepLink, onDeepLinkApplie
             aria-label="Decided by"
             value={filterValue}
             onChange={e => onFilterChange(e.target.value)}
-            title="Filter the whole board by who decided each finding"
+            title="Filter the whole board by who decided, reviewed or found each finding"
           >
             <option value="">
               Decided by: anyone{typeof facets?.total === 'number' ? ` (${facets.total})` : ''}
@@ -724,6 +754,17 @@ export function TriageTable({ projectId, onViewMuted, deepLink, onDeepLinkApplie
           </div>
         )}
 
+        {/* A hint only: a run spends the owner's model credits and needs its own
+            permission, so the board never starts one by itself. */}
+        {agentUntriaged > 0 && triage.status !== 'running' && (
+          <div className={styles.agentNotice} role="status">
+            {agentUntriaged === 1
+              ? '1 agent finding arrived since the last triage run.'
+              : `${agentUntriaged} agent findings arrived since the last triage run.`}{' '}
+            Run triage to rank {agentUntriaged === 1 ? 'it' : 'them'}.
+          </div>
+        )}
+
         {visible.length === 0 ? (
           <div className={styles.empty}>
             {findings.length === 0 && !boardFilter
@@ -791,6 +832,26 @@ export function TriageTable({ projectId, onViewMuted, deepLink, onDeepLinkApplie
                             >
                               {f.name || f.id}
                             </button>
+                            {foundByAgent(f) && (
+                              <span
+                                className={styles.foundByChip}
+                                title={
+                                  'Found by the RedAmon agent in a chat session, not by a ' +
+                                  'scanner: its own claim. Until it is demonstrated or you ' +
+                                  'mark it Real, it is a candidate.'
+                                }
+                              >
+                                Found by the agent
+                              </span>
+                            )}
+                            {agentDemonstrated(f) && (
+                              <span
+                                className={styles.demonstratedChip}
+                                title="The agent demonstrated it (an exploit or access it achieved), so it counts as proven."
+                              >
+                                Demonstrated
+                              </span>
+                            )}
                             {stale && (
                               <span
                                 className={styles.staleTag}

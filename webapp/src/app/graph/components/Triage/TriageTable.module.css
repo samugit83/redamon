@@ -521,6 +521,41 @@
   white-space: nowrap;
 }
 
+/* The RedAmon agent's own finding: info-tinted, a provenance label rather than
+   a judgement. "Demonstrated" carries the danger tint the proven tier uses. */
+.foundByChip,
+.demonstratedChip {
+  display: inline-block;
+  margin-left: var(--space-1-5);
+  padding: 1px 7px;
+  border-radius: var(--radius-full);
+  font-size: 11px;
+  font-weight: var(--font-medium);
+  white-space: nowrap;
+}
+
+.foundByChip {
+  background: var(--pb-info-bg);
+  border: 1px solid var(--pb-info-bd);
+  color: var(--pb-info-fg);
+}
+
+.demonstratedChip {
+  background: var(--pb-danger-bg);
+  border: 1px solid var(--pb-danger-bd);
+  color: var(--pb-danger-fg);
+}
+
+.agentNotice {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--pb-info-bd);
+  border-radius: var(--radius-md);
+  background: var(--pb-info-bg);
+  color: var(--pb-info-fg);
+  font-size: var(--text-xs);
+  font-weight: var(--font-medium);
+}
+
 /* Same trap as .signalsCell: a display:flex <td> leaves table layout, so it
    stops picking up the row's background and the zebra stripe ended at the Why
    column. Inline-flex buttons inside a plain cell lay out identically. */

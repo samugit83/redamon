@@ -6,7 +6,7 @@ import { actionErrorResponse, parseBoardFilters } from '@/lib/triage/http'
 import { latestPublishedRunId, latestRunIdFrom } from '@/lib/triageRun'
 
 /**
- * GET /api/triage/findings?projectId=&decidedBy=&reviewedVia=&reviewCurrent=
+ * GET /api/triage/findings?projectId=&decidedBy=&reviewedVia=&reviewCurrent=&foundBy=
  *
  * The Priority Board: findings in triage scope, muted excluded, with the
  * filters applied in the graph before the cap (so `total` is exact), the
@@ -14,6 +14,11 @@ import { latestPublishedRunId, latestRunIdFrom } from '@/lib/triageRun'
  * results the board shows, which marks a row "not in the latest run". A project
  * imported without its runs falls back to the run id of its most recently
  * triaged finding.
+ *
+ * `agentUntriaged` counts the RedAmon agent's findings no triage run has scored
+ * since they were last seen, for the board's "run triage" hint. It never starts
+ * a run: a run spends the owner's model credits and needs `triage:run`. Read
+ * with the facets, so it is absent whenever they are.
  */
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams
@@ -29,11 +34,13 @@ export async function GET(request: NextRequest) {
       triageFacets(caller, 'app'),
       latestPublishedRunId(caller.projectId).catch(() => null),
     ])
+    const { agent_untriaged: agentUntriaged, ...counts } = facets ?? {}
     return NextResponse.json({
       findings: page.findings,
       total: page.total,
       // Display only: the filters still apply server-side without them.
-      ...(facets ? { facets } : {}),
+      ...(facets ? { facets: counts } : {}),
+      ...(typeof agentUntriaged === 'number' ? { agentUntriaged } : {}),
       latestRunId: published ?? latestRunIdFrom(page.findings),
     })
   } catch (err) {

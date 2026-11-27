@@ -44,6 +44,47 @@ describe('buildNodeContext', () => {
     expect(out).not.toContain('unmasked_url')
   })
 
+  describe("the RedAmon agent's own finding", () => {
+    const agentVuln = (props: Record<string, unknown> = {}) => node('21', 'Vulnerability', 'SQL injection in id', {
+      source: 'agent', type: 'agent_finding', severity: 'high', host: 'app.example.test',
+      matched_at: 'https://app.example.test/orders/42', agent_http_method: 'GET', agent_parameter: 'id',
+      description: 'The agent saw a database error.', evidence: "HTTP/1.1 500\nsyntax error near '",
+      ...props,
+    })
+    const nodeSection = (out: string) => out.slice(out.indexOf('## Node'), out.indexOf('## Properties'))
+
+    it('says where it came from, under the node, and that it was not demonstrated', () => {
+      const out = buildNodeContext(agentVuln({ agent_proven: false }), null)
+      expect(nodeSection(out)).toContain(
+        '- Found by the RedAmon agent in an earlier session (demonstrated: no): ' +
+        "the RedAmon agent's own earlier finding, not independent evidence. " +
+        'Re-test the same URL, method and parameter.')
+    })
+
+    it('says demonstrated: yes only on the stored flag', () => {
+      expect(nodeSection(buildNodeContext(agentVuln({ agent_proven: true }), null))).toContain('(demonstrated: yes)')
+      expect(nodeSection(buildNodeContext(agentVuln({ agent_proven: 'true' }), null))).toContain('(demonstrated: no)')
+      expect(nodeSection(buildNodeContext(agentVuln(), null))).toContain('(demonstrated: no)')
+    })
+
+    it('never offers its id as a re-test handle', () => {
+      expect(buildNodeContext(agentVuln(), null)).not.toMatch(/related_finding_ids|cite its id/)
+    })
+
+    it('keeps the description and evidence, which a reader may see anyway', () => {
+      const out = buildNodeContext(agentVuln(), null)
+      expect(out).toContain('- description: The agent saw a database error.')
+      expect(out).toContain('- evidence: HTTP/1.1 500')
+    })
+
+    it('a scanner finding, and any other node, carry no provenance line', () => {
+      const nuclei = node('22', 'Vulnerability', 'Missing header', { source: 'nuclei', severity: 'low' })
+      expect(buildNodeContext(nuclei, null)).not.toContain('Found by the RedAmon agent')
+      const notAVuln = node('23', 'ChainFinding', 'sqli', { source: 'agent' })
+      expect(buildNodeContext(notAVuln, null)).not.toContain('Found by the RedAmon agent')
+    })
+  })
+
   it('never hands over review or agent-written triage text (C1, B20)', () => {
     const vuln = node('9', 'Vulnerability', 'Exposed .env', {
       severity: 'high',

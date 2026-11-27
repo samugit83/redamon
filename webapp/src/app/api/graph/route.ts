@@ -7,7 +7,30 @@ import { GRAPH_PERF_DEBUG } from './config'
 import { requirePermission } from '@/lib/authz/guards'
 import { graphReadView } from '@/lib/authz/graphReadView'
 import { withRouteErrors } from '@/lib/routeErrors'
+import { REANCHOR_FAILED, reanchorAgentVulnerabilities } from '@/lib/agentVulnReanchor'
 import { graphError } from './graphErrors'
+
+/** The recon nodes an agent finding hangs off that DELETE may remove (a
+ *  Subdomain or Domain parent cannot be deleted here). */
+const AGENT_FINDING_PARENTS: ReadonlySet<string> = new Set(['BaseURL', 'Port', 'IP'])
+
+const NODE_DELETE_REANCHOR_WARNING =
+  "The node was deleted, but the RedAmon agent's findings attached to it could not be re-attached " +
+  `to the graph (${REANCHOR_FAILED}). They are kept; the next recon run or triage run re-attaches them.`
+
+/** A person waits on the delete, which already committed: past this the agent
+ *  finishes the re-anchor on its own and the answer is the same warning. */
+const NODE_DELETE_REANCHOR_TIMEOUT_MS = 15_000
+
+/** A Cypher count: a driver Integer, or a plain number from a test double. */
+function toCount(value: unknown): number {
+  if (typeof value === 'number') return value
+  if (value && typeof (value as { toNumber?: unknown }).toNumber === 'function') {
+    return (value as { toNumber: () => number }).toNumber()
+  }
+  const low = (value as { low?: unknown } | null | undefined)?.low
+  return typeof low === 'number' ? low : 0
+}
 
 // The ownership checks run before the query's try; a Prisma failure there
 // would otherwise be Next's empty-bodied 500.
@@ -145,40 +168,67 @@ export const DELETE = withRouteErrors('The node could not be deleted', async (re
   const auth = await requirePermission(request, 'graph:edit', { projectId })
   if (auth instanceof NextResponse) return auth
 
+  // The project's owner: the graph tenant every node of the project carries.
+  const tenant = auth.access!.project.userId
   const session = getGraphSession()
 
+  let deleted: number
+  let orphanedAgentFindings: boolean
   try {
-    // Delete any node except Domain and Subdomain (protected)
+    // Delete any node except Domain and Subdomain (protected). An agent
+    // finding itself is deleted like any node, whatever protects it: one
+    // deliberate act on one node.
+    //
+    // The labels and the agent findings this node parented are read in the
+    // same statement, before DETACH DELETE takes the parent edges with it.
     const result = await session.run(
       `
       MATCH (n)
       WHERE id(n) = toInteger($nodeId)
-        AND n.project_id = $projectId
+        AND n.project_id = $projectId AND n.user_id = $tenant
         AND NOT (n:Domain OR n:Subdomain)
+      WITH n, labels(n) AS nodeLabels,
+           size([(n)-[:HAS_VULNERABILITY]->(v:Vulnerability)
+                 WHERE v.project_id = $projectId AND v.user_id = $tenant
+                   AND v.source = 'agent' | v]) AS agentChildren
       DETACH DELETE n
-      RETURN count(n) as deleted
+      RETURN count(n) AS deleted, head(collect(nodeLabels)) AS labels, sum(agentChildren) AS agentChildren
       `,
-      { nodeId, projectId }
+      { nodeId, projectId, tenant }
     )
 
-    const deleted = result.records[0]?.get('deleted')?.low ?? 0
-
-    if (deleted === 0) {
-      return NextResponse.json(
-        { error: 'Node not found or not deletable' },
-        { status: 404 }
-      )
-    }
-
-    // Invalidate cache after deletion
-    invalidateCache(projectId)
-
-    return NextResponse.json({ success: true, deleted })
+    const record = result.records[0]
+    deleted = toCount(record?.get('deleted'))
+    const labels = (record?.get('labels') ?? []) as string[]
+    orphanedAgentFindings = toCount(record?.get('agentChildren')) > 0 &&
+      labels.some(l => AGENT_FINDING_PARENTS.has(l))
   } catch (error) {
     return graphError(error, 'Delete failed', 'Graph delete error')
   } finally {
     await session.close()
   }
+
+  if (deleted === 0) {
+    return NextResponse.json(
+      { error: 'Node not found or not deletable' },
+      { status: 404 }
+    )
+  }
+
+  invalidateCache(projectId)
+
+  // The agent findings this node parented have no parent now. Re-attach them
+  // (to the host's next recon node on the ladder) rather than wait for the next
+  // recon or triage run. The delete already committed, so a failure is a
+  // warning, never a failed delete; the findings are kept either way.
+  if (orphanedAgentFindings) {
+    const reanchor = await reanchorAgentVulnerabilities(projectId, tenant, NODE_DELETE_REANCHOR_TIMEOUT_MS)
+    if (!reanchor.ok) {
+      return NextResponse.json({ success: true, deleted, warnings: [NODE_DELETE_REANCHOR_WARNING] })
+    }
+  }
+
+  return NextResponse.json({ success: true, deleted })
 })
 
 // getNodeName and serializeProperties are now in ./format.ts

@@ -5,7 +5,7 @@
 import { NextResponse } from 'next/server'
 import { internalError } from '@/lib/routeErrors'
 import {
-  DECIDED_BY, FINDING_ID_RE, FINDING_LABELS, REVIEW_CURRENT, REVIEWED_VIA,
+  DECIDED_BY, FINDING_ID_RE, FINDING_LABELS, FOUND_BY, REVIEW_CURRENT, REVIEWED_VIA,
   TriageActionError, type BoardFilters,
 } from '@/lib/triage/actions'
 
@@ -41,6 +41,7 @@ export function parseBoardFilters(params: URLSearchParams): BoardFilters | NextR
     ['decidedBy', 'decidedBy', DECIDED_BY],
     ['reviewedVia', 'reviewedVia', REVIEWED_VIA],
     ['reviewCurrent', 'reviewCurrent', REVIEW_CURRENT],
+    ['foundBy', 'foundBy', FOUND_BY],
   ]
   for (const [key, param, allowed] of checks) {
     const value = params.get(param)

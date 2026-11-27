@@ -153,6 +153,49 @@ describe('the board', () => {
     expect(await res.json()).not.toHaveProperty('facets')
   })
 
+  test('Found by is pushed down to the page and its exact total', async () => {
+    for (const value of ['agent', 'scanners']) {
+      h.fetch.mockReset()
+      h.fetch.mockResolvedValueOnce(answer({ findings: [{ id: 'agent-1' }], total: 6 }))
+      h.fetch.mockResolvedValueOnce(answer({ total: 9, found_by: { agent: 6, scanners: 3 } }))
+      const res = await getFindings(get('findings', `&foundBy=${value}`))
+      expect(res.status).toBe(200)
+      expect(sentBody(0)).toMatchObject({ op: 'list_findings', user_id: OWNER, found_by: value })
+      expect(await res.json()).toMatchObject({ total: 6, facets: { found_by: { agent: 6, scanners: 3 } } })
+    }
+  })
+
+  test('an unknown Found by is a 400 naming the choices, before the agent is called', async () => {
+    for (const q of ['&foundBy=everyone', '&foundBy=Agent', '&foundBy=scanner']) {
+      const res = await getFindings(get('findings', q))
+      expect(res.status).toBe(400)
+      expect((await res.json()).error).toBe('foundBy must be one of agent, scanners')
+    }
+    expect(h.fetch).not.toHaveBeenCalled()
+  })
+
+  test('agentUntriaged is lifted out of the facets for the run-triage hint', async () => {
+    h.fetch.mockResolvedValueOnce(answer({ findings: [], total: 0 }))
+    h.fetch.mockResolvedValueOnce(answer({ total: 4, found_by: { agent: 3, scanners: 1 }, agent_untriaged: 2 }))
+    const body = await (await getFindings(get('findings'))).json()
+    expect(body.agentUntriaged).toBe(2)
+    expect(body.facets).toEqual({ total: 4, found_by: { agent: 3, scanners: 1 } })
+    // Read only: nothing but the list and the facets went to the agent, no run.
+    expect(h.fetch.mock.calls.map((_, i) => sentBody(i).op)).toEqual(['list_findings', 'triage_facets'])
+  })
+
+  test('without facets there is no agentUntriaged, never a made-up zero', async () => {
+    h.fetch.mockResolvedValueOnce(answer({ findings: [], total: 0 }))
+    h.fetch.mockResolvedValueOnce(answer({ error: 'boom' }, 500))
+    expect(await (await getFindings(get('findings'))).json()).not.toHaveProperty('agentUntriaged')
+  })
+
+  test('an agent older than the field sends none, and the route invents none', async () => {
+    h.fetch.mockResolvedValueOnce(answer({ findings: [], total: 0 }))
+    h.fetch.mockResolvedValueOnce(answer({ total: 0, decided_by: { person: 0 } }))
+    expect(await (await getFindings(get('findings'))).json()).not.toHaveProperty('agentUntriaged')
+  })
+
   test('an imported project with no runs falls back to its findings\' run id', async () => {
     h.latestRun.mockResolvedValue(null)
     h.fetch.mockResolvedValueOnce(answer({

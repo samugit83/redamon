@@ -25,6 +25,8 @@ _REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _REPO not in sys.path:
     sys.path.insert(0, _REPO)
 
+from graph_db.agent_vulnerability import PROVEN_CYPHER  # noqa: E402
+from graph_db.mixins.recon import triage_mixin  # noqa: E402
 from graph_db.mixins.recon.triage_mixin import (  # noqa: E402
     MUTEABLE_LABELS,
     TRIAGE_PROPS,
@@ -831,6 +833,124 @@ class TestTheBoardFilters(unittest.TestCase):
         self.assertEqual(facets["reviewed_via"]["mcp"], 1)
         self.assertEqual(facets["decided_via"]["app"], 2)
         self.assertEqual(facets["tiers"], {"T1": 2, "T2": 0, "T3": 1, "T4": 0})
+
+
+class TestTheAgentsOwnFindingsOnTheBoard(unittest.TestCase):
+    """The "Found by" filter, the host before the first run, the row's agent
+    columns, the facet counts and the "new agent findings" hint. Read-only:
+    none of these writes a triage layer. tests/test_agent_vulnerability_board_live.py
+    runs the same queries against Neo4j."""
+
+    def test_found_by_is_a_parameter_applied_before_the_limit(self):
+        client = FakeClient(records=[])
+        client.list_triage_findings(UID, PID, found_by="agent")
+        query = client.last
+        self.assertLess(query.index(f"{triage_mixin._FOUND_BY} = $f_found_by"),
+                        query.index("LIMIT $limit"))
+        self.assertEqual(client.params[-1]["f_found_by"], "agent")
+
+    def test_the_count_filters_found_by_exactly_like_the_page(self):
+        client = FakeClient(records=[{"total": 4}])
+        self.assertEqual(client.count_triage_findings(UID, PID, found_by="scanners"), 4)
+        self.assertIn(f"{triage_mixin._FOUND_BY} = $f_found_by", client.last)
+        self.assertEqual(client.params[-1]["f_found_by"], "scanners")
+
+    def test_it_combines_with_the_other_filters(self):
+        client = FakeClient(records=[])
+        client.list_triage_findings(UID, PID, decided_by="person", found_by="agent")
+        self.assertIn(f"decided_by = $f_decided_by AND {triage_mixin._FOUND_BY} = $f_found_by",
+                      client.last)
+
+    def test_an_unknown_found_by_raises_rather_than_returning_the_whole_board(self):
+        for value in ("everyone", "Agent", "scanner"):
+            with self.assertRaises(ValueError):
+                FakeClient().list_triage_findings(UID, PID, found_by=value)
+            with self.assertRaises(ValueError):
+                FakeClient().count_triage_findings(UID, PID, found_by=value)
+
+    def test_found_by_reads_the_source_and_a_missing_source_is_a_scanner(self):
+        self.assertEqual(triage_mixin.VALID_FOUND_BY, ("agent", "scanners"))
+        self.assertEqual(triage_mixin._FOUND_BY,
+                         "CASE WHEN coalesce(n.source, '') = 'agent' THEN 'agent' ELSE 'scanners' END")
+
+    def test_rows_carry_found_by_and_the_agent_s_own_proof(self):
+        for query in (TriageMixin._board_row(), TriageMixin._board_row(", 1 AS x")):
+            flat = " ".join(query.split())
+            self.assertIn(f"{triage_mixin._FOUND_BY} AS found_by", flat)
+            self.assertIn(f"{PROVEN_CYPHER} AS agent_proven", flat)
+
+    def test_before_a_run_an_agent_row_shows_its_own_host(self):
+        flat = " ".join(TriageMixin._board_row().split())
+        host = ("coalesce(n.triage_host, CASE WHEN n.source = 'agent' THEN n.host END, "
+                "parent.name, parent.address, parent.url, '') AS host")
+        # The model's host still wins once a run wrote one, and every other
+        # source keeps its parent fallback: the arm is null off an agent row.
+        self.assertIn(host, flat)
+
+    def test_an_agent_source_is_never_a_lead_source(self):
+        # An agent finding never sets needs_agent_confirmation; the source list
+        # is what keeps it out of `agent_lead` whatever the node carries.
+        self.assertNotIn("agent", triage_mixin.AGENT_CANDIDATE_SOURCES)
+        self.assertIn("n.source IN ['serialized_scan', 'route_exposure']", triage_mixin._AGENT_LEAD)
+
+    def test_facets_count_found_by_and_the_agent_findings_no_run_has_scored(self):
+        rows = [
+            {"decided_by": "rules", "reviewed_via": "none", "review_state": "none",
+             "decided_via": "", "section": 1, "tier": "", "found_by": "agent",
+             "agent_untriaged": True, "c": 3},
+            {"decided_by": "rules", "reviewed_via": "none", "review_state": "none",
+             "decided_via": "", "section": 0, "tier": "T1", "found_by": "agent",
+             "agent_untriaged": False, "c": 2},
+            {"decided_by": "rules", "reviewed_via": "none", "review_state": "none",
+             "decided_via": "", "section": 0, "tier": "T3", "found_by": "scanners",
+             "agent_untriaged": False, "c": 7},
+        ]
+        client = FakeClient(records=rows)
+        facets = client.triage_facets(UID, PID)
+        self.assertEqual(facets["found_by"], {"agent": 5, "scanners": 7})
+        self.assertEqual(facets["agent_untriaged"], 3)
+        self.assertEqual(facets["total"], 12)
+        flat = " ".join(client.last.split())
+        self.assertIn(f"{triage_mixin._FOUND_BY} AS found_by", flat)
+        self.assertIn(f"{triage_mixin._AGENT_UNTRIAGED} AS agent_untriaged", flat)
+        self.assertIn("NOT n:Muted", flat)
+
+    def test_a_reply_without_the_new_columns_still_counts(self):
+        # An older row shape counts nothing for the new keys instead of failing.
+        rows = [{"decided_by": "rules", "reviewed_via": "none", "review_state": "none",
+                 "decided_via": "", "section": 1, "tier": "", "c": 2}]
+        facets = FakeClient(records=rows).triage_facets(UID, PID)
+        self.assertEqual(facets["found_by"], {"agent": 0, "scanners": 0})
+        self.assertEqual(facets["agent_untriaged"], 0)
+        self.assertEqual(facets["total"], 2)
+
+    def test_untriaged_means_never_scored_or_seen_again_after_its_last_run(self):
+        flat = triage_mixin._AGENT_UNTRIAGED
+        self.assertIn("coalesce(n.source, '') <> 'agent' THEN false", flat)
+        self.assertIn("coalesce(n.triage_run_id, '') = '' THEN true", flat)
+        # Two datetimes compare as datetimes; anything else (a restored ISO
+        # string beside either) as text.
+        self.assertIn("n.last_seen_at IS :: ZONED DATETIME NOT NULL AND n.triaged_at IS :: "
+                      "ZONED DATETIME NOT NULL THEN n.last_seen_at > n.triaged_at", flat)
+        self.assertIn("coalesce(toString(n.last_seen_at) > toString(n.triaged_at), false)", flat)
+        self.assertNotIn("SET ", flat)
+
+    def test_untriaged_never_parses_a_stamp(self):
+        # datetime() on one unparseable string ('2026-02-30T10:00:00Z') raises,
+        # which failed the whole facets read: the board lost every count.
+        # tests/test_agent_vulnerability_board_live.py seeds such a string.
+        self.assertNotIn("datetime(", triage_mixin._AGENT_UNTRIAGED)
+
+    def test_the_detail_lists_the_agent_s_own_proof_type(self):
+        row = {"label": "Vulnerability", "source": "agent", "id": "agent-1",
+               "triage_group_key": "", "triage_detector": "", "proof_types": ["exploit_success"]}
+        client = SeqClient([row], [{"proven": True}])
+        client.get_triage_detail(UID, PID, "agent-1")
+        flat = " ".join(client.queries[0].split())
+        self.assertIn(f"+ CASE WHEN {PROVEN_CYPHER} THEN [coalesce(n.agent_proof_type, "
+                      "'agent_proven')] ELSE [] END AS proof_types", flat)
+        # The CONFIRMS list keeps its own confidence bar in front of it.
+        self.assertIn("AND cf.finding_type IN", flat)
 
 
 class TestTheDetail(unittest.TestCase):

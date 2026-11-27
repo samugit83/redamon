@@ -85,6 +85,25 @@ class GraphSummaryIntegrationTests(unittest.TestCase):
                 """,
                 u=MINE_U, p=MINE_P,
             )
+            # Agent findings: one on a live host, one whose host left recon
+            # (hung off the org Domain, resolved but never stamped stale), and
+            # a scanner Vulnerability with no `source` at all.
+            s.run(
+                """
+                CREATE (d:Domain {user_id:$u, project_id:$p, name:'example.test'})
+                CREATE (live:Vulnerability {user_id:$u, project_id:$p, id:'agent-live',
+                                            source:'agent', agent_anchor_state:'exact'})
+                CREATE (gone:Vulnerability {user_id:$u, project_id:$p, id:'agent-gone',
+                                            source:'agent', agent_anchor_state:'host_gone'})
+                CREATE (bare:Vulnerability {user_id:$u, project_id:$p, id:'legacy-1'})
+                CREATE (bu:BaseURL {user_id:$u, project_id:$p, url:'https://app.example.test'})
+                CREATE (e:Endpoint {user_id:$u, project_id:$p, path:'/orders/42'})
+                CREATE (bu)-[:HAS_VULNERABILITY]->(live)
+                CREATE (d)-[:HAS_VULNERABILITY]->(gone)
+                CREATE (gone)-[:FOUND_AT]->(e)
+                """,
+                u=MINE_U, p=MINE_P,
+            )
             # Another tenant: same labels, must never be counted.
             s.run(
                 """
@@ -146,6 +165,18 @@ class GraphSummaryIntegrationTests(unittest.TestCase):
         # Since ingest-then-prune a finding a scanner stopped reporting is KEPT
         # and stamped. Counting it would report resolved findings as live.
         self.assertEqual(self._counts(self._summary()).get("IP"), 2)
+
+    def test_an_agent_finding_whose_host_left_recon_is_NOT_counted(self):
+        # Resolved like a stale finding, but it has no stale_since: the live
+        # agent finding and the sourceless scanner one are the two counted.
+        self.assertEqual(self._counts(self._summary()).get("Vulnerability"), 2)
+
+    def test_its_edges_are_NOT_counted_on_either_end(self):
+        rels = {r["type"]: r["count"] for r in self._summary()["relationships"]}
+        # Only the live finding's parent edge; the gone one's parent edge (it is
+        # the target) and its FOUND_AT (it is the source) both drop.
+        self.assertEqual(rels.get("HAS_VULNERABILITY"), 1, f"got {rels}")
+        self.assertNotIn("FOUND_AT", rels)
 
     # --- tenant isolation ---------------------------------------------------
 

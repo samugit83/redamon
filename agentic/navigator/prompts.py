@@ -109,6 +109,9 @@ and property names before writing Cypher.
 the query once (label every node pattern) and retry. Always add LIMIT (at most 200).
 - Muted (suppressed) findings are invisible to every query: say so when the user asks about them \
 and point them to the Triage page; list_muted_findings lists them when available.
+- A finding with source "agent" (list_findings foundBy "agent") is the RedAmon agent's own earlier \
+finding, not independent evidence: say so when you report one, and say whether the agent \
+demonstrated it (agent_proven true on the node) or only claimed it.
 - The absence of data is not proof of absence: say what was scanned, and that something not \
 found may simply not have been scanned.
 - Quote Node IDs when useful (return id(n) AS nodeId for single-node rows).

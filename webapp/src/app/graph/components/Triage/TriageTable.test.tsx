@@ -825,3 +825,123 @@ describe('disposition on the board (plan 10.2b)', () => {
       .toHaveTextContent('Disposition: Candidate, blocked by shared edge')
   })
 })
+
+// ---------------------------------------------------------------------------
+// The RedAmon agent's own findings (Vulnerability {source: 'agent'}).
+// ---------------------------------------------------------------------------
+
+/** Found by the agent, never scored: the host is its own (the server sends it). */
+const agentRow = {
+  ...ranked,
+  id: 'agent-1', name: 'SQL injection in id', source: 'agent', found_by: 'agent',
+  agent_proven: false, section: 1, triage_run_id: '', triage_priority_score: null,
+  triage_tier: '', triage_factors: null, host: 'app.example.test',
+}
+const demonstratedRow = {
+  ...agentRow, id: 'agent-2', name: 'Command injection in ping', agent_proven: true,
+}
+/** A recon lead waiting for the agent: a different thing, never "found by the agent". */
+const leadRow = {
+  ...ranked, id: 'route-1', name: 'Admin route exposed', source: 'route_exposure',
+  found_by: 'scanners', agent_proven: false, agent_lead: true,
+}
+
+describe('the agent\'s own findings on the board', () => {
+  test('an agent row says "Found by the agent", a demonstrated one also "Demonstrated"', async () => {
+    serve({ findings: board([agentRow, demonstratedRow, ranked]) })
+    render(<TriageTable projectId="p1" />)
+    await screen.findByRole('button', { name: 'SQL injection in id' })
+    const plain = rowOf('SQL injection in id')
+    expect(within(plain).getByText('Found by the agent')).toBeInTheDocument()
+    expect(within(plain).queryByText('Demonstrated')).toBeNull()
+    expect(within(plain).getByText('Found by the agent').getAttribute('title')).toMatch(/candidate/)
+    const proven = rowOf('Command injection in ping')
+    expect(within(proven).getByText('Found by the agent')).toBeInTheDocument()
+    expect(within(proven).getByText('Demonstrated')).toBeInTheDocument()
+    // A scanner row carries neither.
+    const scanner = rowOf('Missing header')
+    expect(within(scanner).queryByText('Found by the agent')).toBeNull()
+    expect(within(scanner).queryByText('Demonstrated')).toBeNull()
+  })
+
+  test('the host the server sends before the first run is the one shown', async () => {
+    serve({ findings: board([agentRow]) })
+    render(<TriageTable projectId="p1" />)
+    await screen.findByRole('button', { name: 'SQL injection in id' })
+    expect(within(rowOf('SQL injection in id')).getByText('app.example.test')).toBeInTheDocument()
+  })
+
+  test('a lead for the agent is never labelled as found by it', async () => {
+    serve({ findings: board([leadRow]) })
+    render(<TriageTable projectId="p1" />)
+    await screen.findByRole('button', { name: 'Admin route exposed' })
+    expect(within(rowOf('Admin route exposed')).queryByText('Found by the agent')).toBeNull()
+  })
+
+  test('an agent older than found_by is still recognised by its source, and never demonstrated without the flag', async () => {
+    const older = Object.fromEntries(
+      Object.entries(agentRow).filter(([key]) => key !== 'found_by' && key !== 'agent_proven'))
+    serve({ findings: board([older]) })
+    render(<TriageTable projectId="p1" />)
+    await screen.findByRole('button', { name: 'SQL injection in id' })
+    expect(within(rowOf('SQL injection in id')).getByText('Found by the agent')).toBeInTheDocument()
+    expect(within(rowOf('SQL injection in id')).queryByText('Demonstrated')).toBeNull()
+  })
+
+  test('Found by is a server filter with the uncapped counts', async () => {
+    const fetchMock = serve({
+      findings: url => ({
+        body: url.includes('foundBy=agent')
+          ? { findings: [agentRow], total: 6, latestRunId: 'run-1' }
+          : {
+              findings: [agentRow, ranked], total: 9, latestRunId: 'run-1',
+              facets: { total: 9, found_by: { agent: 6, scanners: 3 } },
+            },
+      }),
+    })
+    render(<TriageTable projectId="p1" />)
+    await screen.findByRole('button', { name: 'Missing header' })
+    const menu = screen.getByRole('combobox', { name: 'Decided by' })
+    expect(within(menu).getByRole('group', { name: 'Found by' })).toBeInTheDocument()
+    expect(within(menu).getByRole('option', { name: 'The RedAmon agent (6)' })).toBeInTheDocument()
+    expect(within(menu).getByRole('option', { name: 'Scanners (3)' })).toBeInTheDocument()
+
+    fireEvent.change(menu, { target: { value: 'foundBy:agent' } })
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Missing header' })).toBeNull())
+    const urls = callsTo(fetchMock, '/api/triage/findings').map(c => String(c[0]))
+    expect(urls).toHaveLength(2)
+    expect(urls[1]).toContain('foundBy=agent')
+    expect(urls[1]).toContain('projectId=p1')
+    expect(screen.getByRole('button', { name: 'SQL injection in id' })).toBeInTheDocument()
+    // The cap note reads the server's filtered total, not the loaded rows.
+    expect(screen.getByText(/Showing the 1 highest-ranked findings of 6/)).toBeInTheDocument()
+  })
+
+  test('the board says how many agent findings arrived since the last run, and starts nothing', async () => {
+    const fetchMock = serve({ findings: board([agentRow], { agentUntriaged: 3 }) })
+    render(<TriageTable projectId="p1" />)
+    expect(await screen.findByText(/3 agent findings arrived since the last triage run\. Run triage to rank them\./))
+      .toBeInTheDocument()
+    // Only the board was read: no run was started on the person's behalf.
+    expect(fetchMock.mock.calls.every(c => String(c[0]).includes('/api/triage/findings'))).toBe(true)
+  })
+
+  test('one finding reads in the singular, and none shows no hint', async () => {
+    serve({ findings: board([agentRow], { agentUntriaged: 1 }) })
+    render(<TriageTable projectId="p1" />)
+    expect(await screen.findByText(/1 agent finding arrived since the last triage run\. Run triage to rank it\./))
+      .toBeInTheDocument()
+    cleanup()
+    serve({ findings: board([agentRow], { agentUntriaged: 0 }) })
+    render(<TriageTable projectId="p1" />)
+    await screen.findByRole('button', { name: 'SQL injection in id' })
+    expect(screen.queryByText(/arrived since the last triage run/)).toBeNull()
+  })
+
+  test('an answer without agentUntriaged (an older agent, or no facets) shows no hint', async () => {
+    serve({ findings: board([agentRow]) })
+    render(<TriageTable projectId="p1" />)
+    await screen.findByRole('button', { name: 'SQL injection in id' })
+    expect(screen.queryByText(/arrived since the last triage run/)).toBeNull()
+  })
+})

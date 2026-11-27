@@ -382,10 +382,30 @@ _REVIEW_STATE = (f"CASE WHEN NOT {_HAS_REVIEW} THEN 'none' "
                  "WHEN n.triage_ai_evidence_hash IS NOT NULL "
                  "AND n.triage_ai_evidence_hash = n.triage_evidence_hash THEN 'current' "
                  "ELSE 'stale' END")
+#: Who found it: the RedAmon agent's own finding, or a scanner's. Computed from
+#: `source` on read, never stored. A missing source is a scanner's.
+_FOUND_BY = (f"CASE WHEN coalesce(n.source, '') = '{_AGENT_SOURCE}' "
+             "THEN 'agent' ELSE 'scanners' END")
+#: An agent finding no run has scored since it was last seen: never scored, or
+#: seen again after the run that last published it (a run skips a node whose
+#: `updated_at` moved while it ran, so that sighting waits for the next run).
+#: Two datetimes compare as datetimes. An import or a version restore stores the
+#: stamps as ISO strings (and a re-sighting then writes a datetime beside one),
+#: which compare as UTC text, as the writer and the restore both spell them.
+#: Nothing is parsed: datetime() on one bad string would fail the whole facets
+#: read, and the board would lose every count with it.
+_AGENT_UNTRIAGED = (
+    f"CASE WHEN coalesce(n.source, '') <> '{_AGENT_SOURCE}' THEN false "
+    "WHEN coalesce(n.triage_run_id, '') = '' THEN true "
+    "WHEN n.last_seen_at IS :: ZONED DATETIME NOT NULL "
+    "AND n.triaged_at IS :: ZONED DATETIME NOT NULL THEN n.last_seen_at > n.triaged_at "
+    "ELSE coalesce(toString(n.last_seen_at) > toString(n.triaged_at), false) END"
+)
 
 VALID_DECIDED_BY = ("person", "review", "rules")
 VALID_REVIEWED_VIA = ("builtin", "mcp", "none")
 VALID_REVIEW_STATE = ("current", "stale", "none")
+VALID_FOUND_BY = ("agent", "scanners")
 
 
 def _legacy_cleanup(condition: str = "true") -> str:
@@ -1099,14 +1119,22 @@ class TriageMixin:
                coalesce(n.name, n.title, n.detector_name, n.secret_type, n.type, '') AS name,
                coalesce(n.severity, '')            AS severity,
                coalesce(n.source, '')              AS source,
+               {_FOUND_BY}                         AS found_by,
+               // The agent's proof of THIS finding, its own stored flag; false
+               // on every scanner row.
+               {_AGENT_PROVEN}                     AS agent_proven,
                coalesce(n.matched_at, n.url, n.endpoint, '') AS location,
                // The webapp's disposition reads these: a key that is public by
                // design is "info" whatever its tier (lib/triage/disposition.ts).
                coalesce(n.public_client_key, false) AS public_client_key,
                coalesce(n.secret_type, '')      AS secret_type,
                // The host the model actually used, not a non-deterministic pick
-               // from whichever parent Neo4j returned first (R5).
-               coalesce(n.triage_host, parent.name, parent.address, parent.url, '') AS host,
+               // from whichever parent Neo4j returned first (R5). Before a run,
+               // an agent finding's own `host` comes next: its parent here may
+               // be the FOUND_AT Endpoint or a Port (neither has a name, address
+               // or url), or the org Domain once its host left recon.
+               coalesce(n.triage_host, CASE WHEN n.source = '{_AGENT_SOURCE}' THEN n.host END,
+                        parent.name, parent.address, parent.url, '') AS host,
                section                             AS section,
                state                               AS triage_state,
                status                              AS triage_status,
@@ -1160,27 +1188,31 @@ class TriageMixin:
                 f"{_REVIEW_STATE} AS review_state")
 
     @staticmethod
-    def _triage_filter(decided_by=None, reviewed_via=None, review_current=None) -> tuple[str, dict]:
+    def _triage_filter(decided_by=None, reviewed_via=None, review_current=None,
+                       found_by=None) -> tuple[str, dict]:
         """The board's pushed-down filters, applied before LIMIT so a filtered
         page and its `total` are exact. Enum-checked: an unknown value raises
         rather than silently returning the unfiltered board."""
         clauses, params = [], {}
-        for value, valid, column, name in (
-                (decided_by, VALID_DECIDED_BY, "decided_by", "f_decided_by"),
-                (reviewed_via, VALID_REVIEWED_VIA, "reviewed_via", "f_reviewed_via"),
-                (review_current, VALID_REVIEW_STATE, "review_state", "f_review_state")):
+        for value, valid, column, expr, name in (
+                (decided_by, VALID_DECIDED_BY, "decided_by", "decided_by", "f_decided_by"),
+                (reviewed_via, VALID_REVIEWED_VIA, "reviewed_via", "reviewed_via", "f_reviewed_via"),
+                (review_current, VALID_REVIEW_STATE, "review_state", "review_state",
+                 "f_review_state"),
+                (found_by, VALID_FOUND_BY, "found_by", _FOUND_BY, "f_found_by")):
             if value in (None, ""):
                 continue
             if value not in valid:
                 raise ValueError(f"unknown {column} filter {value!r}")
-            clauses.append(f"{column} = ${name}")
+            clauses.append(f"{expr} = ${name}")
             params[name] = value
         where = ("\n        WHERE " + " AND ".join(clauses)) if clauses else ""
         return where, params
 
     def list_triage_findings(self, user_id: str, project_id: str, limit: int = 2000,
                              decided_by: str | None = None, reviewed_via: str | None = None,
-                             review_current: str | None = None) -> list:
+                             review_current: str | None = None,
+                             found_by: str | None = None) -> list:
         """Every finding in triage scope that is NOT muted, for the Priority Board.
 
         Within a section the key is (score DESC, severity, id), with the id as a
@@ -1192,7 +1224,7 @@ class TriageMixin:
         total so the table can say "showing N of M" rather than presenting a
         truncated list as the whole picture.
         """
-        where, params = self._triage_filter(decided_by, reviewed_via, review_current)
+        where, params = self._triage_filter(decided_by, reviewed_via, review_current, found_by)
         query = f"""
         MATCH (n:{_MUTEABLE})
         WHERE n.user_id = $user_id AND n.project_id = $project_id
@@ -1264,13 +1296,14 @@ class TriageMixin:
 
     def count_triage_findings(self, user_id: str, project_id: str,
                               decided_by: str | None = None, reviewed_via: str | None = None,
-                              review_current: str | None = None) -> int:
+                              review_current: str | None = None,
+                              found_by: str | None = None) -> int:
         """How many findings are in triage scope, ignoring the display cap.
 
         Same filters as `list_triage_findings`, so a filtered page's total is
         exact rather than "at least".
         """
-        where, params = self._triage_filter(decided_by, reviewed_via, review_current)
+        where, params = self._triage_filter(decided_by, reviewed_via, review_current, found_by)
         query = f"""
         MATCH (n:{_MUTEABLE})
         WHERE n.user_id = $user_id AND n.project_id = $project_id
@@ -1287,7 +1320,9 @@ class TriageMixin:
         """Uncapped counts behind the board's filters, in one read.
 
         `tiers` counts RANKED rows only: an untriaged or resolved row has no tier
-        worth counting under Track (U6).
+        worth counting under Track (U6). `agent_untriaged` is the board's "new
+        agent findings since the last run" hint: agent findings no run has
+        scored since they were last seen.
         """
         query = f"""
         MATCH (n:{_MUTEABLE})
@@ -1299,8 +1334,10 @@ class TriageMixin:
              coalesce(n.triage_state, 'open') AS state,
              coalesce(n.triage_status, 'unreviewed') AS status,
              coalesce(n.triage_run_id, '') AS run_id,
-             coalesce(n.triage_tier, '') AS tier
-        WITH decided_by, reviewed_via, review_state, decided_via, tier,
+             coalesce(n.triage_tier, '') AS tier,
+             {_FOUND_BY} AS found_by,
+             {_AGENT_UNTRIAGED} AS agent_untriaged
+        WITH decided_by, reviewed_via, review_state, decided_via, tier, found_by, agent_untriaged,
              CASE
                WHEN state IN ['fixed', 'gone', 'inactive'] THEN {SECTION_RESOLVED}
                WHEN state = 'false_positive' OR status = 'likely_noise'
@@ -1309,7 +1346,7 @@ class TriageMixin:
                ELSE {SECTION_RANKED}
              END AS section
         RETURN decided_by, reviewed_via, review_state, decided_via, section, tier,
-               count(*) AS c
+               found_by, agent_untriaged, count(*) AS c
         """
         out = {
             "total": 0,
@@ -1317,9 +1354,11 @@ class TriageMixin:
             "decided_via": {"app": 0, "mcp": 0},
             "reviewed_via": {k: 0 for k in VALID_REVIEWED_VIA},
             "review_current": {k: 0 for k in VALID_REVIEW_STATE},
+            "found_by": {k: 0 for k in VALID_FOUND_BY},
             "sections": {str(k): 0 for k in (SECTION_RANKED, SECTION_NOT_TRIAGED,
                                              SECTION_FALSE_POSITIVE, SECTION_RESOLVED)},
             "tiers": {t: 0 for t in ("T1", "T2", "T3", "T4")},
+            "agent_untriaged": 0,
         }
         with self.driver.session() as session:
             for r in session.run(query, user_id=user_id, project_id=project_id):
@@ -1328,12 +1367,15 @@ class TriageMixin:
                 for key, value in (("decided_by", r["decided_by"]),
                                    ("reviewed_via", r["reviewed_via"]),
                                    ("review_current", r["review_state"]),
-                                   ("decided_via", r["decided_via"])):
+                                   ("decided_via", r["decided_via"]),
+                                   ("found_by", r.get("found_by"))):
                     if value in out[key]:
                         out[key][value] += c
                 out["sections"][str(r["section"])] = out["sections"].get(str(r["section"]), 0) + c
                 if r["section"] == SECTION_RANKED and r["tier"] in out["tiers"]:
                     out["tiers"][r["tier"]] += c
+                if r.get("agent_untriaged") is True:
+                    out["agent_untriaged"] += c
         return out
 
     def get_triage_detail(self, user_id: str, project_id: str, node_id: str,
@@ -1355,10 +1397,16 @@ class TriageMixin:
                coalesce(n.triage_model_version, '') AS triage_model_version,
                n.triage_intel_date                 AS triage_intel_date,
                {_LIVE_PROOF}                       AS proven_now,
+               // An agent finding is proven by its own stored flag, never by a
+               // CONFIRMS, so its proof type is listed here too: otherwise a
+               // demonstrated one reads "proven, with no proof".
                [(cf:ChainFinding)-[:CONFIRMS]->(n)
                   WHERE cf.user_id = n.user_id AND cf.project_id = n.project_id
                     AND cf.finding_type IN {_PROOF_TYPES}
-                    AND {_PROOF_CONFIDENCE} | cf.finding_type] AS proof_types"""
+                    AND {_PROOF_CONFIDENCE} | cf.finding_type]
+                 + CASE WHEN {_AGENT_PROVEN}
+                        THEN [coalesce(n.agent_proof_type, 'agent_proven')] ELSE [] END
+                                                   AS proof_types"""
         query = f"""
         MATCH (n:{label_expr})
         WHERE {_BY_ID} AND n.user_id = $user_id AND n.project_id = $project_id

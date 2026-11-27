@@ -4255,11 +4255,16 @@ _GRAPH_TYPES_CYPHER = (
 # `stale_since IS NULL` matters as much as the mute exclusion: since
 # ingest-then-prune, a finding a scanner has stopped reporting is KEPT and
 # stamped rather than deleted, so counting it would report resolved findings as
-# live - the opposite of what a census is read for.
+# live - the opposite of what a census is read for. An agent finding whose host
+# left recon is resolved the same way but carries no `stale_since`, so it is
+# excluded by its anchor state. The coalesces keep a Vulnerability with no
+# `source` counted: a null inside NOT(...) would drop it.
 _GRAPH_SUMMARY_NODES_CYPHER = (
     "MATCH (n) "
     "WHERE n.user_id = $tenant_user_id AND n.project_id = $tenant_project_id "
     "AND NOT n:Muted AND n.stale_since IS NULL "
+    "AND NOT (n:Vulnerability AND coalesce(n.source, '') = 'agent' "
+    "AND coalesce(n.agent_anchor_state, '') = 'host_gone') "
     "UNWIND labels(n) AS label "
     "RETURN label, count(*) AS count ORDER BY label"
 )
@@ -4269,6 +4274,10 @@ _GRAPH_SUMMARY_RELS_CYPHER = (
     "WHERE a.user_id = $tenant_user_id AND a.project_id = $tenant_project_id "
     "AND NOT a:Muted AND NOT b:Muted "
     "AND a.stale_since IS NULL AND b.stale_since IS NULL "
+    "AND NOT (a:Vulnerability AND coalesce(a.source, '') = 'agent' "
+    "AND coalesce(a.agent_anchor_state, '') = 'host_gone') "
+    "AND NOT (b:Vulnerability AND coalesce(b.source, '') = 'agent' "
+    "AND coalesce(b.agent_anchor_state, '') = 'host_gone') "
     "RETURN type(r) AS type, count(*) AS count ORDER BY type"
 )
 
@@ -4511,6 +4520,7 @@ _TRIAGE_FILTERS = {
     "decided_by": ("person", "review", "rules"),
     "reviewed_via": ("builtin", "mcp", "none"),
     "review_current": ("current", "stale", "none"),
+    "found_by": ("agent", "scanners"),
 }
 
 #: What an MCP mute is stamped with: the display prefix of the access token,
@@ -4715,6 +4725,7 @@ class GraphTriageRequest(BaseModel):
     decided_by: Optional[str] = None      # person | review | rules
     reviewed_via: Optional[str] = None    # builtin | mcp | none
     review_current: Optional[str] = None  # current | stale | none
+    found_by: Optional[str] = None        # agent | scanners
 
 
 def _multi_mute_batch_write(body):
