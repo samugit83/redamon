@@ -156,6 +156,7 @@ files of 10 MB per service, emptied by a recreate.
 |---------|-------|-----|
 | `./logs` is root-owned and its files cannot be deleted without sudo | The stack was started with plain `docker compose up` before `./logs` existed | `./redamon.sh up` creates it as you first, and the orchestrator gives a root-owned `./logs` back to the checkout's owner at start; by hand, `sudo chown -R "$(id -u):$(id -g)" logs` |
 | Nothing is written to `./logs` on Fedora / RHEL / CentOS | SELinux refuses the unlabelled bind mount | Add `:z` to the two `./logs:/redamon-logs:rw` mounts (recon-orchestrator, agent) |
+| No chat, Triage or CodeFix log appears under `./logs` | The agent cannot write its logs root (no `./logs:/redamon-logs:rw` mount, a `:ro` one, SELinux), so it writes no log file, console only; `docker logs redamon-agent` shows one ERROR, *The logs root /redamon-logs is missing or not writable* | Check that `./logs` exists and the agent's mount is read-write, as `docker-compose.yml` ships it, then `./redamon.sh up`, which creates `./logs` |
 | A one-time *could not give … to the logs folder's owner* line | Docker Desktop's file sharing or rootless Docker refused the chown | Nothing to fix |
 | On Docker Desktop for Mac a chat's log is in `logs/system/agent/agent.log` instead of its folder | Two session ids differing only in case would share a folder on a case-insensitive disk | Expected |
 

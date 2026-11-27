@@ -1180,10 +1180,8 @@ its first lines. Normal keeps INFO; Verbose adds DEBUG (for CodeFix, every tool'
 output, sandbox output included: before this, the default kept them); Debug adds each Triage
 review's prompt and reply and each CodeFix model call's (`debug_logging()` in
 `logging_config.py`). Their events stay in `logs/system/agent/agent.events.jsonl`. The Logs tab lists
-both groups, joined to the TriageRun and the Remediation for display. The old
-`cypherfix_*/logs/` files of the container's own layer are copied once to
-`logs/system/agent/legacy/`. See [README.LOGS.md](README.LOGS.md) and the agent's
-[Logs](README.AGENTIC_SYSTEM.md#logs) chapter.
+both groups, joined to the TriageRun and the Remediation for display. See
+[README.LOGS.md](README.LOGS.md) and the agent's [Logs](README.AGENTIC_SYSTEM.md#logs) chapter.
 
 ### System Prompt
 

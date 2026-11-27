@@ -4617,9 +4617,10 @@ Every folder and file is opened by descriptor without following a link, and a na
 key only when its exact spelling is listed (a case-insensitive disk); a route that fails either
 check writes to `system/agent/` instead. Files are given to the owner of `./logs`.
 
-`./agentic/logs` stays mounted at `/app/logs` for the MCP presets' data (`mcp_memory.json`,
-`sandbox/`). When `/redamon-logs` is not writable the agent falls back to the old flat layout there
-(`agent.<key>.log`, `triage.<key>.log`, `codefix.<key>.log`).
+`/app/logs` is `./agentic/mcp-data`, the MCP presets' data (`mcp_memory.json`, `sandbox/`), not
+logs; the path stays because saved MCP servers name it. When `/redamon-logs` is missing or not
+writable the agent writes no log file anywhere: console (`docker logs redamon-agent`) only, plus
+one ERROR line at start naming the fix (mount `./logs` there, make it writable, `./redamon.sh up`).
 
 ---
 

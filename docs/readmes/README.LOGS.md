@@ -22,7 +22,7 @@ the `logs-management` skill ([SKILL.md](../../skills/logs-management/SKILL.md)).
 7. [Webapp routes and authorization](#7-webapp-routes-and-authorization)
 8. [Settings](#8-settings)
 9. [Configuration](#9-configuration)
-10. [The move from agentic/logs](#10-the-move-from-agenticlogs)
+10. [Upgrading from 7.x](#10-upgrading-from-7x)
 11. [Trust model](#11-trust-model)
 12. [Troubleshooting](#12-troubleshooting)
 13. [Code and tests](#13-code-and-tests)
@@ -47,9 +47,8 @@ logs/
     agent/<key>/    session.log  session.log.1 … session.log.N  events.jsonl  meta.json
     triage/         <ts>_<key>.log  (rotated <stem>.log.1 …)  <stem>.meta.json
     codefix/        <ts>_<key>.log  (rotated <stem>.log.1 …)  <stem>.meta.json
-  system/agent/     agent.log* and agent.events.jsonl* (records of no run), legacy/ (the old files)
+  system/agent/     agent.log* and agent.events.jsonl* (records of no run)
   unassigned/agent/<name>/   chat folders whose conversation is gone
-  .migrated-agent-logs-v1    the migration's marker
 ```
 
 **The ten groups** are fixed: `recon`, `partial_recon`, `gvm`, `github_hunt`, `trufflehog`,
@@ -102,7 +101,7 @@ never as an error for the whole list.
 |---|---|
 | Scan `<stem>.meta.json` | `schema` (1), `id`, `project_id`, `group`, `kind`, `run_id`, `log_id`, `container`, `actor_user_id`, `level`, `status` (`running`, `completed`, `failed`, `stopped`, `interrupted`, `unavailable`), `exit_code`, `oom_killed`, `started_at`, `finished_at`, `bytes`, `lines`, `truncated`, `compressed`, `redaction`, `detail` (`none`, `raw`, `redacted`, `oversize`), `artifacts` (AI attack only), `error` (when `unavailable`) |
 | Triage / CodeFix `<stem>.meta.json` | `schema`, `id`, `project_id`, `group`, `kind`, `log_id` or `codefix_session_id`, `triage_run_id` (once authorize answers) or `remediation_id`, `level`, `status` (`running`, then `completed` or `failed`), `started_at`, `finished_at`, `redaction` |
-| Agent `meta.json` | `schema`, `id` (`agent/<key>`), `project_id`, `group`, `session_id` (the raw id), `started_at`, `streams`, `migrated`, and `migrated_at` / `moved_at` when the migration or the sweeper moved it |
+| Agent `meta.json` | `schema`, `id` (`agent/<key>`), `project_id`, `group`, `session_id` (the raw id), `started_at`, `streams`, `migrated`, `moved_at` when the sweeper moved it, and `migrated_at` in a meta an earlier build's migration wrote (the sweeper still honours it) |
 
 For GVM, GitHub hunt and supply chain the scan meta's `run_id` is null and `log_id` set; for
 TruffleHog `run_id` is the source and `log_id` set; for recon, partial recon and AI attack
@@ -260,16 +259,17 @@ How a record is written:
   link or another non-file on a route's path sends that route's records to `system/agent/` (one
   warning). A Triage or CodeFix entry deleted after it was first written is never made again by
   the same run.
-- **No writable root.** When `/redamon-logs` is not a writable folder (a compose file without the
-  `./logs` mount), the agent keeps the flat layout under `/app/logs` (`agent.<key>.log`,
-  `triage.<key>.log`, `codefix.<key>.log`, no metas).
-- **The CodeFix and Triage files of older releases** lived in the container's own layer and were
-  lost at every recreate. At its first start with the logs root the agent copies whatever is left
-  of them to `system/agent/legacy/` (marker `.cypherfix-logs-copied-v1`).
+- **No writable root, no log file.** When `/redamon-logs` is missing or not a writable folder (a
+  compose file without the `./logs` mount, a read-only one, SELinux refusing it), the agent writes
+  no log file anywhere: its records reach only the console (`docker logs redamon-agent`),
+  and at start it logs one ERROR line, *The logs root /redamon-logs is missing or not writable*,
+  naming the fix (mount `./logs` there, make it writable, restart with `./redamon.sh up`, which
+  creates the folder). No other folder takes the files in its place.
 
-`/app/logs` (`./agentic/logs`) stays mounted in the agent: the MCP presets keep their data there
-(the Memory server's `mcp_memory.json`, the Filesystem server's `sandbox/` and its SQLite file),
-and every server saved from those presets keeps those paths in its arguments.
+`/app/logs` in the agent is `./agentic/mcp-data` and holds no logs: the MCP presets keep their
+data there (the Memory server's `mcp_memory.json`, the Filesystem server's `sandbox/` and its
+SQLite file). The container path stays `/app/logs` because every server saved from those presets
+keeps those paths in its arguments.
 
 `LOG_PER_SESSION` and `LOG_EVENT_STREAM` (code defaults in
 [project_settings.py](../../agentic/project_settings.py), read once at startup) stay as
@@ -346,7 +346,7 @@ of every running scan.
      CodeFix files are left as written, since the agent may still hold them open.
    - The clocks: a scan entry ages from its meta's `finished_at` (its files' newest mtime without
      one); an agent folder and a Triage or CodeFix entry from their files' newest mtime, but never
-     earlier than a `migrated_at` in their meta.
+     earlier than a `migrated_at` in their meta (which only an earlier build's migration wrote).
    - **An entry the archiver tracks is never compressed or deleted**, whatever its meta says.
 4. **Gone projects.** A project folder whose project no longer exists (the webapp's
    `POST /api/internal/logs/lookup`), untouched for 24 hours and with nothing of it tracked, is
@@ -392,10 +392,9 @@ Errors: 400 `invalid_id` (a pattern failed) or `invalid_request` (a bad body or 
 `not_found`, 503 `logs_unavailable` (no root, or the disk refused a delete). Deleting an entry or a
 chat folder takes the entry's lock, which the poll, the finalize and the sweeper take too, so none
 of them is half way through an entry another removes. The whole-project delete takes no entry lock:
-it marks the project as being deleted (a gzip in it lets go at its next chunk, and a migration still
-running sends that project's sessions to `unassigned/`), takes the project's lock (which the
-sweeper's per-project steps and the migration hold too), untracks the project's containers, then
-removes the tree, with one more pass when a late writer added a file meanwhile.
+it marks the project as being deleted (a gzip in it lets go at its next chunk), takes the
+project's lock (which the sweeper's per-project steps hold too), untracks the project's
+containers, then removes the tree, with one more pass when a late writer added a file meanwhile.
 
 ---
 
@@ -418,7 +417,7 @@ Navigator tool reads logs.
 | `GET /api/projects/[id]/logs/[group]/[stem]/download` | `logs:read` | The file or the bundle (`?bundle=1`), an attachment with `nosniff` |
 | `POST /api/projects/[id]/logs/zip` | `logs:read`, same origin | One zip; any id the caller cannot list answers 404 for the whole request. A POST only to carry the ids (`READ_LEVEL_WRITES` in `levelLessHelpers.test.ts`) |
 | `DELETE /api/projects/[id]/logs` | `logs:delete`, same origin | Only ids the caller can list; a chat whose agent runs is refused `log_in_use` (409 when every id is). The audit row `project.logs.delete` (`before: {ids, groups, bytes}`) is written first, in `auditedTransaction`; a row that failed means nothing is deleted |
-| `POST /api/internal/logs/lookup` | Internal key (the scanner key is refused) | `{sessions: {sid: pid}, projects: {pid: exists}}` for the migration and the sweeper |
+| `POST /api/internal/logs/lookup` | Internal key (the scanner key is refused) | `{sessions: {sid: pid}, projects: {pid: exists}}` for the sweeper (gone projects, orphan chats) |
 | `GET /api/internal/logs/policies` | Internal key | The 30 logging columns per project, `exists: false` for one that is gone |
 
 The streaming routes wait at most 30 s for the orchestrator's headers, then stream as long as the
@@ -501,45 +500,38 @@ does `0` for the three caps.
 | `LOGS_DETAIL_MAX_FILE_MB` | 32 | Cap on one detail file; handed to each Verbose/Debug scan |
 | `LOGS_DETAIL_MAX_RUN_MB` | 512 | Cap on one run's detail folder; a folder over it plus 8 MB is never served |
 
-Mounts in [docker-compose.yml](../../docker-compose.yml): the orchestrator has `./logs:/redamon-logs`,
-`./scanners/ai_attack_surface_scan/output:/app/ai_attack_surface_scan/output` (writable, so a
-project's delete removes its AI attack output) and, for one release, `./agentic/logs:/app/legacy-agent-logs`
-for the migration; the agent has `./logs:/redamon-logs` (`REDAMON_LOGS_DIR`) beside
-`./agentic/logs:/app/logs`. `LOGS_PATH` names the host path of the logs folder when the
-orchestrator cannot detect it from its own mounts; without it Verbose and Debug scans run at
-Normal. Compose does not forward it: set it in the recon-orchestrator's `environment:` block of
-`docker-compose.yml` (a value in `.env` alone never reaches the orchestrator) and recreate the
-orchestrator.
+Mounts in [docker-compose.yml](../../docker-compose.yml): the orchestrator has `./logs:/redamon-logs`
+and `./scanners/ai_attack_surface_scan/output:/app/ai_attack_surface_scan/output` (writable, so a
+project's delete removes its AI attack output); the agent has `./logs:/redamon-logs`
+(`REDAMON_LOGS_DIR`) beside `./agentic/mcp-data:/app/logs`, the MCP presets' data, not logs.
+`LOGS_PATH` names the host path of the logs folder when the orchestrator cannot detect it from its
+own mounts; without it Verbose and Debug scans run at Normal. Compose does not forward it: set it
+in the recon-orchestrator's `environment:` block of `docker-compose.yml` (a value in `.env` alone
+never reaches the orchestrator) and recreate the orchestrator.
 
-`./redamon.sh install`, `update`, `up` and `up-dev` create `logs/projects`, `logs/system` and
-`logs/unassigned` as the invoking user before any `docker compose up` (`ensure_logs_dir`).
-`./redamon.sh purge` deletes `./logs` (with a sudo fallback for root-owned files); `clean` and
-`down` keep it.
+`./redamon.sh install`, `update`, `up` and `up-dev` create `logs/projects`, `logs/system`,
+`logs/unassigned` and `agentic/mcp-data` as the invoking user before any `docker compose up`
+(`ensure_logs_dir`). `./redamon.sh purge` deletes `./logs` (with a sudo fallback for root-owned
+files) and keeps `agentic/mcp-data`; `clean` and `down` keep both.
 
 Docker's own copy of a compose service's output is bounded too (an `x-logging` anchor: json-file,
 10 MB × 3); that is `docker compose logs`, not this folder.
 
 ---
 
-## 10. The move from agentic/logs
+## 10. Upgrading from 7.x
 
-[log_archive/migrate.py](../../recon_orchestrator/log_archive/migrate.py) runs once, in the
-background at the orchestrator's start, retrying every 60 s until the webapp answers:
+Nothing is migrated. 7.x wrote the agent's logs flat in `agentic/logs/` (`agent.<sid>.log*`,
+`agent.<sid>.events.jsonl*`, `agent.log*`); those files stay where they are, unread, and the Logs
+tab never shows them. The CodeFix and Triage logs of 7.x lived in the agent container's own layer
+and went with it.
 
-- every session found in the old `agentic/logs/agent.<sid>.log*` and `agent.<sid>.events.jsonl*`
-  is looked up (batches of 500); a session with a conversation moves to
-  `projects/<pid>/agent/<route_key(sid)>/` as `session.log` (rotated suffixes kept) and
-  `events.jsonl`, with `migrated: true` and `migrated_at` in its meta;
-- a session with none goes to `unassigned/agent/<name>/` with `moved_at`, so the sweeper empties
-  it 30 days after the move; a name already shaped like a key (`h--` and 40 hex) is never looked up
-  and goes there as it is;
-- `agent.log*`, `agent.events.jsonl*` and the agent's flat `triage.*` / `codefix.*` fallbacks go
-  to `system/agent/legacy/`;
-- the two folders are different mounts, so each file is copied, fsynced, put in place without
-  overwriting, then unlinked; a name the live agent already took gets a `.legacy` infix;
-- the MCP presets' data stays in `agentic/logs`;
-- it writes `.migrated-agent-logs-v1` only when every file moved, so a failed run retries at the
-  next start.
+The MCP presets' data in that folder moves once. Before any `docker compose up`, `./redamon.sh`
+(`_ensure_mcp_data_dir`, called by `ensure_logs_dir`) moves `agentic/logs/mcp_memory.json` and
+`agentic/logs/sandbox/` into `agentic/mcp-data/` when that name is not there yet, never over one
+that is, and says what it moved. When `agentic/logs` still holds anything else, it prints a notice
+that those are old logs RedAmon no longer reads and the folder can be deleted. It never deletes
+anything itself.
 
 Scan logs from before the feature cannot be recovered: those containers were removed. A GVM,
 GitHub hunt, TruffleHog, supply-chain or AI attack scan that ran across the upgrade has no saved
@@ -577,6 +569,7 @@ log (it carried no run labels); full and partial recon scans are adopted.
 | The orchestrator or agent logs, once, *could not give … to the logs folder's owner* / *Could not give the agent's log files to the owner of …* | The disk refused the chown: Docker Desktop's file sharing, rootless Docker | Nothing to fix. Docker Desktop shows the files as yours anyway; under rootless Docker container root is you |
 | On Fedora / RHEL / CentOS nothing is saved in `./logs`, and the Logs tab reports `logs_unavailable` | SELinux in enforcing mode refuses an unlabelled bind mount | Add `:z` to the two `./logs:/redamon-logs:rw` mounts in `docker-compose.yml` (orchestrator and agent), as for every other bind on such a host; the detail folders made inside it take the folder's label |
 | A chat's log is missing from the list and its records are in `system/agent/agent.log`; the agent warned that the log *opens a folder or file listed under another spelling* | A case-insensitive disk (Docker Desktop on macOS) and two session ids that differ only in case | Expected: each person's log stays theirs. The diverted records are in the system log |
+| No chat, Triage or CodeFix log appears under `./logs`, and `docker logs redamon-agent` shows the ERROR *The logs root /redamon-logs is missing or not writable* | The agent was started without the `./logs:/redamon-logs:rw` mount, or the container cannot write it (a `:ro` mount, SELinux: the row above); it then writes no log file anywhere, console only | Keep the agent's mount as `docker-compose.yml` ships it, then `./redamon.sh up`, which creates `./logs` and recreates the agent |
 | Every logs route answers 503 `logs_unavailable`, and the orchestrator logged *`/redamon-logs` is not mounted* | The orchestrator was started from a compose file without the `./logs` mount | Recreate it from the shipped `docker-compose.yml` (`./redamon.sh up`) |
 | The tab lists the saved logs but says *The log archive is not available on this server* | The orchestrator runs more than one worker (`WEB_CONCURRENCY` above 1), so the archive stays off: nothing new is saved | Run one worker; `docker compose logs recon-orchestrator \| grep '\[logs\]'` says why it is off |
 | A scan set to Verbose or Debug has no detail, and its meta says `level: normal` | The orchestrator does not know the logs folder's host path (it warns at most once a minute: *the host path of /redamon-logs is unknown*) | Add `LOGS_PATH: <host path of ./logs>` to the recon-orchestrator's `environment:` block in `docker-compose.yml` (the orchestrator has no `env_file`, so a value in `.env` alone never reaches it), then recreate it (`docker compose up -d --force-recreate recon-orchestrator`) |
@@ -594,9 +587,9 @@ log (it carried no run labels); full and partial recon scans are adopted.
 |---|---|---|
 | Layout, descriptor walk, route key, exact names | [layout.py](../../recon_orchestrator/log_archive/layout.py) | `recon_orchestrator/tests/test_log_archive_layout.py` |
 | Archiver, writer, policy | [archiver.py](../../recon_orchestrator/log_archive/archiver.py), [writer.py](../../recon_orchestrator/log_archive/writer.py), [policy.py](../../recon_orchestrator/log_archive/policy.py) | `test_log_archiver.py`, `test_log_archive_writer.py`, `test_log_policy.py`, `test_log_archive_spawns.py`, `test_log_archive_stops.py`, `test_log_archive_removal.py`, `test_scan_containers_leave_no_volumes.py` |
-| File service, sweeper, migration | [service.py](../../recon_orchestrator/log_archive/service.py), [retention.py](../../recon_orchestrator/log_archive/retention.py), [migrate.py](../../recon_orchestrator/log_archive/migrate.py), [webapp.py](../../recon_orchestrator/log_archive/webapp.py) | `test_log_service.py`, `test_log_retention.py`, `test_log_migrate.py`, `test_log_detail_guard.py` |
+| File service, sweeper | [service.py](../../recon_orchestrator/log_archive/service.py), [retention.py](../../recon_orchestrator/log_archive/retention.py), [webapp.py](../../recon_orchestrator/log_archive/webapp.py) | `test_log_service.py`, `test_log_retention.py`, `test_log_detail_guard.py` |
 | Agent routing and levels | [logging_config.py](../../agentic/logging_config.py), [agent_context.py](../../agentic/agent_context.py) | `agentic/tests/test_logging_routes.py`, `test_logging_per_session.py`, `test_log_policy_levels.py`, `test_triage_codefix_log_routes.py`, `test_session_stop_closes_log_route.py` |
 | Redaction | [log_redaction.py](../../agentic/log_redaction.py) and its copy | `tests/test_log_redaction_copies.py`, `agentic/tests/test_log_redaction_patterns.py` |
 | Scan detail | [tool_log.py](../../recon/helpers/tool_log.py), the four `detail_log.py` | `recon/tests/test_tool_log.py`, `test_tool_log_call_sites.py`, `tests/test_scanner_detail_log.py` and each scanner's `test_*_detail_log.py` |
 | Webapp | [lib/logs/](../../webapp/src/lib/logs/), the routes under `app/api/projects/[id]/logs/` and `app/api/internal/logs/`, `app/graph/components/LogsView/`, `LoggingSection.tsx` | Next to the source; the flags-off block in `sharingWrite.flags.off.test.ts` |
-| Control plane | `ensure_logs_dir`, `_purge_logs` in [redamon.sh](../../redamon.sh) | `tests/logs_layout_test.sh` |
+| Control plane | `ensure_logs_dir`, `_ensure_mcp_data_dir`, `_purge_logs` in [redamon.sh](../../redamon.sh) | `tests/logs_layout_test.sh` |

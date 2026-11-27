@@ -354,8 +354,8 @@ drawer is open. [README.LOGS.md](README.LOGS.md) is the full design; in short:
   writer (`writer.py`), the archiver (`archiver.py`: `plan`, `track`, the 2 s
   poll on its own thread, `finalize_sync`, `adopt`), the project policies
   (`policy.py`), the file service (`service.py`), the hourly sweeper
-  (`retention.py`), the one-time move of the agent's old logs (`migrate.py`) and
-  the redaction copy (`redaction.py`).
+  (`retention.py`), the webapp lookups (`webapp.py`) and the redaction copy
+  (`redaction.py`).
 - **Every spawn** names its entry with `_log_plan` before `containers.run`
   (which binds the entry's detail folder at Verbose or Debug), passes the run
   labels and a `json-file` log driver, then calls `_archive`.

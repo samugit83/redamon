@@ -80,8 +80,10 @@ When performing these actions, ALWAYS invoke the corresponding skill FIRST:
 Python 3.11 · LangGraph / LangChain agent · pydantic. Source is **baked into the
 `redamon-agent` image** (NOT volume-mounted): a `.py` change needs
 `docker compose build agent && docker compose up -d agent`. Exceptions that
-hot-reload (read-only mounts): `agentic/logs`, `agentic/skills` (Chat Skills),
-`agentic/community-skills` (Community Agent Skills).
+hot-reload (read-only mounts): `agentic/skills` (Chat Skills),
+`agentic/community-skills` (Community Agent Skills). `agentic/mcp-data`, mounted
+at `/app/logs`, holds the MCP presets' data, not logs; the agent's logs go only
+to `./logs` (`/redamon-logs`).
 
 ## PROJECT STRUCTURE
 
