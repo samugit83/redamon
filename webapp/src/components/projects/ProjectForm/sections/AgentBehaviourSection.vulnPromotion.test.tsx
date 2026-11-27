@@ -1,5 +1,5 @@
 /**
- * The "Add Agent Findings to the Priority Board" toggle (agent-vulnerability plan §5.9).
+ * The "Add Agent Findings to the Priority Board" toggle.
  *
  * On by default in every layer: the Prisma column, AGENT_VULN_PROMOTION in
  * agentic/project_settings.py, and here. A project saved before the column

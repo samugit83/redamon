@@ -125,7 +125,7 @@ export async function sweepOrphanReferenceNodes(session: Session): Promise<void>
  * swept in between, a CVE only this project linked is gone before the restore
  * can link it back.
  *
- * `keepAgentFindings` keeps the agent's own findings (decision D4), only for a
+ * `keepAgentFindings` keeps the agent's own findings, only for a
  * version activation: they are not version state, and the activation
  * re-anchors them once the version is restored. The edges to the recon nodes
  * deleted here go with those nodes; their evidence edges stay. Import and

@@ -2,7 +2,7 @@
 
 A review is valid only while its evidence hash equals the finding's current
 one, and the hash is `bundle_hash(build_bundle(row))`. Adding a source's branch
-to `_build` (the agent's, agent-vulnerability plan 8.4) must leave every other
+to `_build` (as the agent's own findings' did) must leave every other
 bundle exactly as it was, or every stored review of that source expires at the
 next run and is paid for again.
 

@@ -3359,8 +3359,7 @@ def _apply_node_filters():
 
     The agent's findings are re-attached after the rules, with the same graph
     client. Here rather than in main()'s `finally`: a stopped run never reaches
-    that branch, and its stopper runs this same registered callable instead
-    (plan §4.4).
+    that branch, and its stopper runs this same registered callable instead.
     """
     if not UPDATE_GRAPH_DB:
         return

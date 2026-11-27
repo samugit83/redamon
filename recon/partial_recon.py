@@ -490,7 +490,7 @@ def _apply_node_filters(started_at):
 
     The agent's findings on the hosts this job's roots cover are re-attached
     after the rules, with the same graph client, since the job may have
-    written a better node for them (plan §4.4).
+    written a better node for them.
     """
     user_id = os.environ.get("USER_ID", "")
     project_id = os.environ.get("PROJECT_ID", "")

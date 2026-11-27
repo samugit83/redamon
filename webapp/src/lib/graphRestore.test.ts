@@ -60,7 +60,7 @@ describe('clearProjectGraph', () => {
       expect.arrayContaining(['AttackChain', 'ChainStep', 'CVE', 'MitreData', 'Capec']))
   })
 
-  test("keepAgentFindings keeps the agent's own findings (D4); without it they are deleted", async () => {
+  test("keepAgentFindings keeps the agent's own findings; without it they are deleted", async () => {
     const { session, calls } = fakeSession()
     await clearProjectGraph(session, 'p1', ['AttackChain'], { sweep: false, keepAgentFindings: true })
     expect(calls[0].cypher).toContain("NOT (n:Vulnerability AND coalesce(n.source, '') = 'agent')")

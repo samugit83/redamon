@@ -1,5 +1,5 @@
 /**
- * The webapp's call to the agent's re-anchor (plan §4.4): the master key, the
+ * The webapp's call to the agent's re-anchor: the master key, the
  * project's owner as the tenant, a deadline, and an outcome instead of a throw,
  * since its callers (activation, import) already committed their rebuild.
  *

@@ -1,4 +1,4 @@
-"""What of a sighting's text reaches the agent's own Vulnerability (plan §3.3, review B1).
+"""What of a sighting's text reaches the agent's own Vulnerability.
 
 The contract, decided per sighting rather than per substring:
 
@@ -272,8 +272,8 @@ class ACredentialBearingSightingIsTemplated(unittest.TestCase):
 
 
 class ADataExfiltrationIsAlwaysTemplated(unittest.TestCase):
-    """Review round 4, item 1: a dump's rows reach the board as nothing but a
-    fixed sentence, whatever they hold."""
+    """A dump's rows reach the board as nothing but a fixed sentence, whatever
+    they hold."""
 
     DUMPS = [
         "dumped users.csv:\nid,username,password\n1,admin,Winter2024!\n2,bob,Hunter#22",
@@ -427,7 +427,7 @@ class TheDetectorIsNarrow(unittest.TestCase):
                 self.assertFalse(fr.has_credential_signal(text))
 
     def test_an_arrow_or_slash_pair_needs_a_digit_or_a_symbol(self):
-        """Review round 5: `-> Welcome back` beside a login form is a page."""
+        """`-> Welcome back` beside a login form is a page."""
         self.assertFalse(fr.has_credential_signal("valid login -> Welcome back, admin"))
         self.assertFalse(fr.has_credential_signal("found admin / Dashboard"))
         for text in ("Found: admin -> Winter2024!", "creds found -> root:toor", "valid login admin / Hunter#22"):
@@ -441,8 +441,8 @@ class TheDetectorIsNarrow(unittest.TestCase):
                 self.assertFalse(fr.has_credential_signal(text))
 
     def test_a_password_field_needs_a_real_value(self):
-        """Review round 4, item 3: a dummy, an operator or an injection payload
-        in a password field is the proof of another flaw."""
+        """A dummy, an operator or an injection payload in a password field is
+        the proof of another flaw."""
         for text in ("&password=b", "&password=x' OR 1=1--", "&pass=", '"password":{"$ne":null}',
                      '"password":"x"', '"password":"\' or 1=1--"', "&password=%27%20OR%20%271%27%3D%271"):
             with self.subTest(text=text):

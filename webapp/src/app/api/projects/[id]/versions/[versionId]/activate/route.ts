@@ -10,7 +10,8 @@
  *      stored bytes - partial recon may have edited it since). If this fails we
  *      abort here: nothing has been deleted, nothing is lost (fail closed).
  *   2. clear the live recon graph (KEEPING agent session nodes, F1, and the
- *      agent's own findings, D4) and restore X through the shared import
+ *      agent's own findings, which are not version state either) and restore X
+ *      through the shared import
  *      restore path.
  *   3. only then move the current pointer, in one Postgres transaction, and
  *      re-anchor the kept agent findings to X's nodes (a failure is a warning).
@@ -218,7 +219,7 @@ async function activateUnderLock(
         const session = getGraphSession()
         try {
           // F1: agent session nodes are NOT version state - they survive the swap,
-          // and so do the agent's own findings (D4).
+          // and so do the agent's own findings.
           // The orphan sweep waits for the restore: run in between, it deletes a
           // CVE only this project linked, and the version's link to it is lost.
           await clearProjectGraph(session, id, SESSION_LABELS, { sweep: false, keepAgentFindings: true })

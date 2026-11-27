@@ -190,7 +190,7 @@ class TestTheRunOutlivesTheTab:
         with the_agent(session), mock.patch.object(module, "CLAIM_HEARTBEAT_SECONDS", 0.01):
             run = asyncio.run(scenario())
         assert session.model_calls == ["hold", "edit", "done"]
-        # It finished with nobody connected, and finished means a PR (Q6).
+        # It finished with nobody connected, and finished means a PR.
         assert session.repo.prs == [f"fix: {TITLE}"]
         (ending,) = session.releases()
         assert (ending["status"], ending["sessionId"]) == ("pr_created", "codefix-1")

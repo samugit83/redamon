@@ -1,4 +1,4 @@
-"""The agent-finding re-anchor at the end of full and partial recon (plan §4.4).
+"""The agent-finding re-anchor at the end of full and partial recon.
 
 Every full recon run deletes the recon nodes the agent's findings
 (`Vulnerability {source: 'agent'}`) hang off, so the run re-attaches them at

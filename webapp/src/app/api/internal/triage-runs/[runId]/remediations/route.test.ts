@@ -295,7 +295,7 @@ describe('the affected-asset total (CypherFix bug 2)', () => {
   })
 })
 
-describe('where an item came from (agent-vulnerability plan 8.6)', () => {
+describe('where an item came from: the agent\'s attack chain path', () => {
   const KEY = 'agent:sqli:/api/product/:id:id'
   const FOUND = 'Found by the RedAmon agent in 2 sessions.'
 

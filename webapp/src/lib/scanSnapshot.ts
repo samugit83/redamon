@@ -17,9 +17,10 @@
  * when their conversation goes away, so snapshotting them would both pollute
  * diffs and let an activation restore dead-session chains.
  *
- * The agent's own findings (`Vulnerability {source: 'agent'}`) are excluded too
- * (decision D4): they outlive a version switch like the chains that evidence
- * them, and the activation re-anchors them to whatever the restored version holds.
+ * The agent's own findings (`Vulnerability {source: 'agent'}`) are excluded too:
+ * they belong to the project, not to a scan, and outlive a version switch like
+ * the chains that evidence them; the activation re-anchors them to whatever the
+ * restored version holds.
  */
 import { gzipSync, gunzipSync } from 'zlib'
 import { randomUUID } from 'crypto'

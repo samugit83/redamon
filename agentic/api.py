@@ -1916,7 +1916,7 @@ class AgentVulnReanchorRequest(BaseModel):
 @app.post("/graph/agent-vulnerabilities/reanchor", tags=["Graph"],
           dependencies=[Depends(require_master_internal_auth)])
 async def graph_agent_vulnerabilities_reanchor(body: AgentVulnReanchorRequest):
-    """Re-attach a project's agent findings to the recon nodes it holds now (plan §4.4).
+    """Re-attach a project's agent findings to the recon nodes it holds now.
 
     The webapp calls it after a version activation and a project import, which
     rebuild every recon node; the Cypher lives once, in graph_db. Idempotent and

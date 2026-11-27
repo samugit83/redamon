@@ -59,8 +59,8 @@ const EXEMPT = new Map<string, string>([
   ['lib/agentVulnerabilities/sessionDelete.ts', 'reads muted agent vulnerabilities to decide which a delete keeps; not a display of findings'],
   // The version capture freezes the graph for a later restore, `:Muted` included
   // (graphRestore's other half); its one finding-label clause EXCLUDES the
-  // agent's findings (D4). Display readers of a version drop muted nodes in
-  // snapshotToGraphPayload.
+  // agent's findings, which are not version state. Display readers of a
+  // version drop muted nodes in snapshotToGraphPayload.
   ['lib/scanSnapshot.ts', 'captures muted nodes verbatim for restore; a version store, not a display read'],
   // The node delete counts the agent findings the deleted node parented, to
   // decide whether to re-anchor them. The re-anchor re-attaches muted ones too

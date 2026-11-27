@@ -63,9 +63,8 @@ class TestGrading(unittest.TestCase):
 
 
 class TestTheAgentKey(unittest.TestCase):
-    """`agent: <weakness>` grades only the RedAmon agent's own findings
-    (agent-vulnerability plan 8.14): `type: sqli` would also grade every
-    scanner finding whose category is sqli."""
+    """`agent: <weakness>` grades only the RedAmon agent's own findings:
+    `type: sqli` would also grade every scanner finding whose category is sqli."""
 
     ENTRIES = [{"agent": "sqli", "grade": 3}, {"agent": "xss", "grade": 2}]
 

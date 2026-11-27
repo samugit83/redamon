@@ -94,7 +94,7 @@ def test_an_empty_top_level_list_changes_nothing():
     assert _parse({"chain_findings": []}).output_analysis is None
 
 
-# --- The tested location (agent-vulnerability plan §5.1) ----------------------
+# --- The tested location ------------------------------------------------------
 # The chain writer keys the agent's own Vulnerability on these fields, so each
 # is cleaned before validation: a value the schema rejects would fail the whole
 # decision, and a token in a URL would reach a graph node. Placeholders only.

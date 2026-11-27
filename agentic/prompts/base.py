@@ -1366,7 +1366,8 @@ def with_step_naming_rule(library_rule: str) -> str:
 # agent's own Vulnerability on it (graph_db/agent_vulnerability.py). Spliced into
 # both root analysis sections, which are .format()-ed: no braces in here. The
 # weakness list is pinned equal to WEAKNESS_VOCABULARY by a test. A re-test is
-# matched on the tested location, never on a cited id (open question 18).
+# matched on the tested location, never on a cited id: a wrong citation would
+# add evidence to, and possibly prove, an unrelated finding.
 CHAIN_FINDING_KEY_FIELDS = """
 For a vulnerability you confirmed or an attack outcome, also fill these keys in that finding:
   "weakness":    one of sqli|cmdi|rce|ssti|ssrf|xxe|lfi|rfi|path_traversal|deserialization|

@@ -4,7 +4,7 @@
  * A version activation deletes every recon node and restores the version's; an
  * import restores a whole project. The agent's findings (`Vulnerability
  * {source: 'agent'}`) hang off those nodes, so both call the agent's master-key
- * `POST /graph/agent-vulnerabilities/reanchor` afterwards (plan §4.4), where the
+ * `POST /graph/agent-vulnerabilities/reanchor` afterwards, where the
  * Cypher lives once, beside the recon and triage re-anchors.
  *
  * Never throws and has a deadline: the rebuild already committed, so a failure

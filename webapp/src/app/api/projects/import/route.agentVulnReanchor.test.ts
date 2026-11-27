@@ -1,6 +1,6 @@
 /**
- * The import re-anchors the agent's findings once the graph is restored (plan
- * §4.4, §7.3): for the new project, under the importer (its owner, the graph
+ * The import re-anchors the agent's findings once the graph is restored: for
+ * the new project, under the importer (its owner, the graph
  * tenant). The restore already committed, so a failed or timed-out re-anchor
  * is a warning on a successful import, never a failed one.
  *

@@ -3,7 +3,7 @@
 A ChainFinding's raw fields are stripped for readers below Raw data
 (stepContent.ts), but a Vulnerability {source: "agent"} is read by every Read
 holder: the graph, the board, the report, MCP and the export, and it survives
-the session's delete (plan §3.3). Masking credentials shape by shape in free
+the session's delete. Masking credentials shape by shape in free
 text fails both ways: a new shape leaks, and a proof line that only looks like
 one (sqlmap's `-p id`, an `/etc/passwd` read, an auth-bypass payload) is
 destroyed. So the writer decides per sighting, not per substring:

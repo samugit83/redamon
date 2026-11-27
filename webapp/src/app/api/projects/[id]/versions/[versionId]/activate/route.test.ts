@@ -254,7 +254,7 @@ describe('the swap', () => {
     expect(h.store).toHaveBeenCalledWith('v2', expect.objectContaining({ nodeCount: 7 }))
   })
 
-  test('the clear preserves agent session nodes (F1) and the agent findings (D4)', async () => {
+  test('the clear preserves agent session nodes (F1) and the agent findings', async () => {
     await POST(req(), params('p1', 'v1'))
     expect(h.clearGraph).toHaveBeenCalledWith(expect.anything(), 'p1', SESSION_LABELS,
       { sweep: false, keepAgentFindings: true })
@@ -415,7 +415,7 @@ describe('failure modes', () => {
   })
 })
 
-describe('the agent findings (D4: not version state)', () => {
+describe('the agent findings (not version state)', () => {
   test('re-anchored for the project owner after the restore and the pointer move, before the cache refresh', async () => {
     const order: string[] = []
     h.restore.mockImplementation(async () => { order.push('restore'); return { nodes: 1, relationships: 0 } })

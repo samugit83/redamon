@@ -1084,7 +1084,8 @@ def _promote_sighting(session, user_id, project_id, *, enabled, confirms_landed=
 
     `sibling_finding_ids` serves the exploit success, which is queued before the
     findings of its own analysis: it lands no CONFIRMS of its own, so it asks
-    whether one of theirs would (open question 15).
+    whether one of theirs would: if so, that recon finding carries the board
+    row, and a promotion would be its duplicate.
 
     Returns the outcome, for the log and the tests.
     """
@@ -1463,7 +1464,7 @@ def confirming_ids(chain_findings, skipped_types=()) -> List[str]:
     The exploit success is queued before the findings of its own analysis and
     lands no CONFIRMS itself, so the think nodes hand it these ids to decide,
     before anything is queued, whether a sibling's CONFIRMS makes its board row
-    a duplicate (open question 15)."""
+    a duplicate."""
     ids: List[str] = []
     for cf in chain_findings or ():
         get = cf.get if isinstance(cf, dict) else (lambda name, default=None, _cf=cf: getattr(_cf, name, default))

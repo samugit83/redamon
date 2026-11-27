@@ -180,7 +180,7 @@ class VulnMixin:
 
         Every full recon run deletes the assets they hang off and a version
         activation rebuilds them all, so recon, the activation, the import and the
-        triage start call this (plan §4.4). `unsettled_only` and `roots` narrow it
+        triage start call this. `unsettled_only` and `roots` narrow it
         for the triage start and a partial recon; see agent_vulnerability.reanchor.
         """
         with self.driver.session() as session:

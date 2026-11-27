@@ -907,7 +907,7 @@ export async function POST(request: NextRequest) {
           await session.close()
         }
         // The agent's findings came with their parent edges, but a re-anchor is
-        // idempotent and cheap, and an export taken mid-recon has none (plan §7.3).
+        // idempotent and cheap, and an export taken mid-recon has none.
         reanchorFailed = !(await reanchorAgentVulnerabilities(newProject.id, userId)).ok
       }
     }

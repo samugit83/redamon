@@ -192,7 +192,7 @@ describe('captureGraphSnapshot', () => {
     expect(params.pid).toBe('p1')
   })
 
-  test("excludes the agent's own findings in the node query, with the activation's predicate (D4)", async () => {
+  test("excludes the agent's own findings in the node query, with the activation's predicate", async () => {
     await captureGraphSnapshot('p1')
     const [cypher] = mockRun.mock.calls[0]
     expect(cypher).toContain(AGENT_FINDING_PREDICATE('n'))

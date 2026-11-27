@@ -709,8 +709,8 @@ class TriageOrchestrator:
     # ── Step A: score every finding, in memory ────────────────────────────
 
     async def _reanchor_agent_vulnerabilities(self) -> None:
-        """The safety net under the recon, activation and import re-anchors (plan
-        §4.4): the agent findings left with no parent, or none as specific as
+        """The safety net under the recon, activation and import re-anchors: the
+        agent findings left with no parent, or none as specific as
         they name, are re-attached before the score reads their parent. Never
         writes `updated_at`, and never fails the run."""
         try:
