@@ -1,0 +1,23 @@
+# Live RBAC route matrix: the session delete's keep-or-delete choice (the preview route and the DELETE's
+# agentVulnerabilities mode). Hand rows; the routes ask agent:chat, whose generated p3g/p4g/p5g rows use another
+# representative. Columns: id, since, actor, method, path, body, expect, tags (see tests/rbac_matrix_live.sh).
+#
+# The preview and the DELETE admit the conversation's author only: anyone else, oversight included, gets the
+# conversation guard's 404 before any permission is asked, whatever the switches say. The seed's one conversation
+# (CONV_PA_ID) is member_a's on PA, with no attack chain, so the preview reads zero counts; its canDeleteFindings
+# is requireAlso(graph:edit), which every built-in set holding agent:chat also holds. The refusal of "Also delete"
+# to a collaborator who may chat but not manage (403 findings_delete_forbidden) needs a Use AI agent share with the
+# owner's consent, which the seed does not give: it is route-tested
+# (webapp/src/app/api/conversations/[id]/route.agentVulnerabilities.test.ts).
+#
+# No row here deletes the seeded conversation: the author's DELETE sends a mode the route refuses (400) after its
+# guards and before the run is stopped or anything deleted; every other DELETE is refused by the guard.
+av-preview-author	av.3	member_a	GET	/api/conversations/${CONV_PA_ID}/agent-vulnerabilities	-	200;has="canDeleteFindings":true;lacks="code":"forbidden"	req:AV-6.2
+av-preview-acting-author	av.3	admin_a_as_member_a	GET	/api/conversations/${CONV_PA_ID}/agent-vulnerabilities	-	200;lacks="code":"forbidden"	req:AV-6.6
+av-preview-stranger	av.3	member_b	GET	/api/conversations/${CONV_PA_ID}/agent-vulnerabilities	-	404	req:AV-6.6
+av-preview-oversight	av.3	admin_a	GET	/api/conversations/${CONV_PA_ID}/agent-vulnerabilities	-	404	req:AV-6.6
+av-preview-anon	av.3	anon	GET	/api/conversations/${CONV_PA_ID}/agent-vulnerabilities	-	401	req:AV-6.6
+av-delete-author-bad-mode	av.3	member_a	DELETE	/api/conversations/${CONV_PA_ID}	{"agentVulnerabilities":"purge"}	400;has="field":"agentVulnerabilities"	req:AV-6.3
+av-delete-stranger	av.3	member_b	DELETE	/api/conversations/${CONV_PA_ID}	{"agentVulnerabilities":"delete"}	404	req:AV-6.6
+av-delete-oversight	av.3	admin_a	DELETE	/api/conversations/${CONV_PA_ID}	{"agentVulnerabilities":"delete"}	404	req:AV-6.6
+av-delete-anon	av.3	anon	DELETE	/api/conversations/${CONV_PA_ID}	{"agentVulnerabilities":"delete"}	401	req:AV-6.6

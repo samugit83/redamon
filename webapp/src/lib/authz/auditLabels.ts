@@ -125,6 +125,7 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, Readonly<AuditLabel>>>
     'muted_nodes.muted': 'Muted a finding',
     'muted_nodes.multi_muted': 'Muted several findings',
     'muted_nodes.unmuted': 'Unmuted a finding',
+    'agent_vulnerabilities.deleted': 'Deleted the agent findings of a deleted session',
   }),
   ...g('agent', {
     'agent.approval': 'Answered an agent phase approval',

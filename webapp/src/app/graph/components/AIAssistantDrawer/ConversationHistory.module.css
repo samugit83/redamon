@@ -225,47 +225,86 @@
   color: #ef4444;
 }
 
-.confirmDelete {
+/* =============================================================================
+   DELETE SESSION MODAL (keep or also delete the agent's vulnerabilities)
+   ============================================================================= */
+
+.deleteText {
+  margin: 0 0 var(--space-3);
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+.deleteStatus {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  margin: 0 var(--space-2);
-  background: rgba(239, 68, 68, 0.08);
-  border: 1px solid rgba(239, 68, 68, 0.2);
-  border-radius: var(--radius-md);
+  font-size: 0.75rem;
+  color: var(--text-tertiary);
+}
+
+.deleteWarning {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 0.75rem;
+  color: var(--status-warning, #f59e0b);
+  overflow-wrap: anywhere;
+}
+
+.deleteChoice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  border: none;
+  margin: 0;
+  padding: 0;
+}
+
+.deleteOption {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-size: 0.8125rem;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.deleteOption input {
+  margin-top: 3px;
+}
+
+.deleteOptionDisabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.deleteOptionBody {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.deleteHint {
+  font-size: 0.75rem;
+  color: var(--text-tertiary);
+}
+
+.deleteList {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-4);
   font-size: 0.75rem;
   color: var(--text-secondary);
-  animation: slideIn 150ms ease-out;
 }
 
-.confirmDelete button {
-  padding: 2px 8px;
-  font-size: 0.6875rem;
-  font-weight: 500;
-  border-radius: 3px;
-  border: none;
+.deleteList summary {
   cursor: pointer;
-  transition: all 150ms ease;
-}
-
-.confirmYes {
-  background: #ef4444;
-  color: white;
-}
-
-.confirmYes:hover {
-  background: #dc2626;
-}
-
-.confirmNo {
-  background: var(--bg-tertiary);
   color: var(--text-secondary);
-  border: 1px solid var(--border-default) !important;
 }
 
-.confirmNo:hover {
-  background: var(--bg-primary);
+.deleteConfirm {
+  color: #ef4444;
+  border-color: #ef4444;
 }
 
 .listError {

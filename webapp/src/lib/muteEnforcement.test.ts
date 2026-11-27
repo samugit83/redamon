@@ -53,11 +53,19 @@ const EXEMPT = new Map<string, string>([
   // node exactly as it was, `:Muted` included, or a version-activate would
   // silently unmute everything. It reads no findings for display.
   ['lib/graphRestore.ts', 'restores muted nodes verbatim; a write path, not a read path'],
+  // The session delete decides which agent vulnerabilities "Also delete" may remove. A person's
+  // mute is a reason to KEEP one, so it must see muted nodes to count them as protected; a mute
+  // rule's is not a decision, so a rule-muted one is listed among the deletable and deleted.
+  ['lib/agentVulnerabilities/sessionDelete.ts', 'reads muted agent vulnerabilities to decide which a delete keeps; not a display of findings'],
   // The version capture freezes the graph for a later restore, `:Muted` included
   // (graphRestore's other half); its one finding-label clause EXCLUDES the
   // agent's findings (D4). Display readers of a version drop muted nodes in
   // snapshotToGraphPayload.
   ['lib/scanSnapshot.ts', 'captures muted nodes verbatim for restore; a version store, not a display read'],
+  // The node delete counts the agent findings the deleted node parented, to
+  // decide whether to re-anchor them. The re-anchor re-attaches muted ones too
+  // (a muted finding keeps its one parent), so a muted child must count.
+  ['app/api/graph/route.ts', 'counts the agent findings a deleted node parented, muted included, to re-anchor them; a write path, not a display read'],
 ])
 
 function walk(dir: string, out: string[] = []): string[] {

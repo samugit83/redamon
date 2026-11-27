@@ -3,6 +3,7 @@
 import { useState, useCallback, useRef, useEffect } from 'react'
 import { ApiError, readApiError, toApiError } from '@/lib/apiError'
 import type { ConversationView } from '@/lib/authz/conversationAccess'
+import type { AgentVulnerabilitiesDeleteResult, AgentVulnerabilityMode } from '@/lib/agentVulnerabilities/types'
 
 /**
  * Who wrote a listed or opened conversation and how it opens (step 5.8), sent only with write sharing on:
@@ -50,6 +51,8 @@ export interface UseConversationsOptions {
   onError?: (action: ConversationAction, error: ApiError) => void
   /** A delete that went through with steps that did not. */
   onDeleteWarnings?: (warnings: ConversationDeleteWarning[]) => void
+  /** A delete that also deleted agent vulnerabilities ("Also delete"): how many went and how many stayed. */
+  onAgentVulnerabilitiesDeleted?: (result: AgentVulnerabilitiesDeleteResult) => void
 }
 
 const FAILED: Record<ConversationAction, string> = {
@@ -140,13 +143,23 @@ export function useConversations(projectId: string, userId: string, options: Use
     }
   }, [projectId, userId, fail])
 
-  /** True when the conversation is gone; the caller keeps its chat otherwise. */
-  const deleteConversation = useCallback(async (id: string): Promise<boolean> => {
+  /**
+   * True when the conversation is gone; the caller keeps its chat otherwise. `mode` is what happens to the
+   * vulnerabilities the agent found in it: kept unless the person chose "Also delete".
+   */
+  const deleteConversation = useCallback(async (id: string, mode: AgentVulnerabilityMode = 'keep'): Promise<boolean> => {
     try {
-      const res = await fetch(`/api/conversations/${id}`, { method: 'DELETE' })
+      const res = await fetch(`/api/conversations/${id}`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ agentVulnerabilities: mode }),
+      })
       if (!res.ok) throw await readApiError(res, FAILED.delete)
       const body = await res.json().catch(() => null)
       setConversations(prev => prev.filter(c => c.id !== id))
+      if (body?.agentVulnerabilities) {
+        optionsRef.current.onAgentVulnerabilitiesDeleted?.(body.agentVulnerabilities as AgentVulnerabilitiesDeleteResult)
+      }
       if (Array.isArray(body?.warnings) && body.warnings.length > 0) {
         optionsRef.current.onDeleteWarnings?.(body.warnings as ConversationDeleteWarning[])
       }

@@ -1,8 +1,10 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState } from 'react'
 import { ArrowLeft, Plus, Trash2, MessageSquare, Loader2, AlertCircle, Share2, Lock } from 'lucide-react'
 import type { Conversation } from '@/hooks/useConversations'
+import type { AgentVulnerabilityMode } from '@/lib/agentVulnerabilities/types'
+import { DeleteSessionModal } from './DeleteSessionModal'
 import styles from './ConversationHistory.module.css'
 
 const PHASE_COLORS: Record<string, { color: string; bg: string }> = {
@@ -47,7 +49,8 @@ interface ConversationHistoryProps {
   currentSessionId: string
   onBack: () => void
   onSelect: (conversation: Conversation) => void
-  onDelete: (id: string) => void
+  /** Deletes a session; `mode` says whether the vulnerabilities the agent found in it go too. */
+  onDelete: (id: string, mode: AgentVulnerabilityMode) => void | Promise<void>
   onNewChat: () => void
   loading?: boolean
   /** The list could not be loaded: shown instead of "No sessions yet", or above a stale list. */
@@ -66,33 +69,19 @@ export function ConversationHistory({
   error = null,
   sharing = null,
 }: ConversationHistoryProps) {
-  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null)
-  const confirmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<Conversation | null>(null)
 
-  // Auto-dismiss delete confirmation after 5s
-  useEffect(() => {
-    if (deleteConfirmId) {
-      confirmTimerRef.current = setTimeout(() => setDeleteConfirmId(null), 5000)
-      return () => {
-        if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current)
-      }
+  const handleDeleteClick = (e: React.MouseEvent, conv: Conversation) => {
+    e.stopPropagation()
+    setDeleteTarget(conv)
+  }
+
+  const handleConfirmDelete = async (id: string, mode: AgentVulnerabilityMode) => {
+    try {
+      await onDelete(id, mode)
+    } finally {
+      setDeleteTarget(null)
     }
-  }, [deleteConfirmId])
-
-  const handleDeleteClick = (e: React.MouseEvent, id: string) => {
-    e.stopPropagation()
-    setDeleteConfirmId(id)
-  }
-
-  const handleConfirmDelete = (e: React.MouseEvent, id: string) => {
-    e.stopPropagation()
-    onDelete(id)
-    setDeleteConfirmId(null)
-  }
-
-  const handleCancelDelete = (e: React.MouseEvent) => {
-    e.stopPropagation()
-    setDeleteConfirmId(null)
   }
 
   return (
@@ -217,36 +206,27 @@ export function ConversationHistory({
                   {mine && (
                     <button
                       className={styles.deleteButton}
-                      onClick={(e) => handleDeleteClick(e, conv.id)}
+                      onClick={(e) => handleDeleteClick(e, conv)}
                       title="Delete session"
                     >
                       <Trash2 size={13} />
                     </button>
                   )}
                 </div>
-
-                {deleteConfirmId === conv.id && (
-                  <div className={styles.confirmDelete}>
-                    <span>Delete this session?</span>
-                    <button
-                      className={styles.confirmYes}
-                      onClick={(e) => handleConfirmDelete(e, conv.id)}
-                    >
-                      Delete
-                    </button>
-                    <button
-                      className={styles.confirmNo}
-                      onClick={handleCancelDelete}
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                )}
               </div>
             )
           })
         )}
       </div>
+
+      {deleteTarget && (
+        <DeleteSessionModal
+          key={deleteTarget.id}
+          conversation={deleteTarget}
+          onCancel={() => setDeleteTarget(null)}
+          onConfirm={(mode) => handleConfirmDelete(deleteTarget.id, mode)}
+        />
+      )}
     </div>
   )
 }

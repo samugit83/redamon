@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import type { Conversation, ConversationWithMessages } from '@/hooks/useConversations'
+import type { AgentVulnerabilityMode } from '@/lib/agentVulnerabilities/types'
 import { ApiError } from '@/lib/apiError'
 import type {
   TodoItem,
@@ -159,7 +160,7 @@ interface ConversationRestorationDeps {
   // From useConversations
   loadConversation: (id: string) => Promise<ConversationWithMessages | null>
   /** False when the delete failed: the chat on screen is then kept. */
-  deleteConversation: (id: string) => Promise<boolean | void>
+  deleteConversation: (id: string, mode?: AgentVulnerabilityMode) => Promise<boolean | void>
   /** The ApiError when the list could not be read. */
   fetchConversations: () => Promise<Conversation[] | ApiError | undefined>
   /** Shows a failure the person would otherwise not see (a toast). */
@@ -1262,10 +1263,10 @@ export function useConversationRestoration(deps: ConversationRestorationDeps) {
     handleNewChat()
   }, [handleNewChat])
 
-  const handleDeleteConversation = useCallback(async (id: string) => {
+  const handleDeleteConversation = useCallback(async (id: string, mode: AgentVulnerabilityMode = 'keep') => {
     // A failed delete leaves the conversation in place; clearing the chat would
     // only hide it until the next poll brings it back.
-    if ((await deleteConversation(id)) === false) return
+    if ((await deleteConversation(id, mode)) === false) return
     onRefetchGraph?.()
     if (id === conversationId || id === readOnlyView?.conversationId) {
       pendingResyncConvRef.current = null

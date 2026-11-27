@@ -9,6 +9,7 @@ import { ConversationHistory, type ConversationSharingControls } from './Convers
 import { formatTokenCount } from '@/lib/formatTokens'
 import { describeWsClose } from '@/hooks/agentWsClose'
 import type { Conversation } from '@/hooks/useConversations'
+import type { AgentVulnerabilityMode } from '@/lib/agentVulnerabilities/types'
 import type { ChatItem } from './types'
 import styles from './AIAssistantDrawer.module.css'
 
@@ -30,7 +31,7 @@ interface DrawerHeaderProps {
   conversations: Conversation[]
   conversationsLoading?: boolean
   handleSelectConversation: (conv: Conversation) => void
-  handleDeleteConversation: (id: string) => void
+  handleDeleteConversation: (id: string, mode: AgentVulnerabilityMode) => void | Promise<void>
   handleHistoryNewChat: () => void
   /** Why the socket is not connected (the hook's error). */
   connectionError?: string | null
