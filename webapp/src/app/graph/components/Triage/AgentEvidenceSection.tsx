@@ -69,11 +69,12 @@ export function AgentEvidenceBody({ evidence, projectId, openChat, onOpenDuplica
           {e.sessions.map(s => (
             <li key={s.chainId} className={styles.session}>
               <span className={styles.sessionText}>
-                <span className={styles.chat}>{s.chatTitle ?? 'Untitled chat'}</span>
-                <span className={styles.muted}>
-                  {[s.findingTitle, when(s.seenAt), s.sightings > 1 ? plural(s.sightings, 'sighting') : null]
-                    .filter(Boolean).join(' · ')}
-                </span>
+                <span className={styles.chat} title={s.chatTitle ?? undefined}>{s.chatTitle ?? 'Untitled chat'}</span>
+                {(() => {
+                  const meta = [s.findingTitle, when(s.seenAt), s.sightings > 1 ? plural(s.sightings, 'sighting') : null]
+                    .filter(Boolean).join(' · ')
+                  return meta ? <span className={`${styles.muted} ${styles.meta}`} title={meta}>{meta}</span> : null
+                })()}
               </span>
               {openChat?.isOwn(s.chainId) && (openChat.onOpen ? (
                 <button type="button" className={styles.button} onClick={() => openChat.onOpen!(s.chainId)}

@@ -5,6 +5,8 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
+  line-height: 1.45;
 }
 
 .body p {
@@ -22,16 +24,22 @@
   color: var(--text-tertiary);
 }
 
+/* The status pill wraps rather than overflow a narrow host (the Node
+   Inspector is a few hundred pixels wide). */
 .demonstrated,
 .claim {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  max-width: 100%;
   padding: 1px 8px;
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-lg);
   border: 1px solid var(--border-default);
   font-weight: var(--font-semibold);
-  white-space: nowrap;
+}
+
+.demonstrated svg {
+  flex-shrink: 0;
 }
 
 .demonstrated {
@@ -53,26 +61,42 @@
   gap: 4px;
 }
 
+/* A session is a small card: the chat's title and what it recorded, then the
+   button under them, so a long title never squeezes into a column beside it. */
 .session {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 8px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 6px 8px;
   border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle, var(--border-default));
   background: var(--bg-tertiary);
 }
 
 .sessionText {
   display: flex;
   flex-direction: column;
+  gap: 2px;
   min-width: 0;
-  flex: 1;
+  width: 100%;
+}
+
+/* A chat's title is its first message, often a long prompt: two lines, the
+   whole text on hover. */
+.chat,
+.meta {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
 }
 
 .chat {
   font-weight: var(--font-medium);
   color: var(--text-primary);
-  overflow-wrap: anywhere;
 }
 
 .button {

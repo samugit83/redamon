@@ -4,6 +4,13 @@
   margin-bottom: var(--space-4);
 }
 
+/* The shared agent-evidence block inherits its host's size: here, the size of
+   the property rows around it. */
+.agentEvidence {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
 .sectionHeader {
   display: flex;
   flex-direction: column;

@@ -323,6 +323,7 @@ export function NodeDrawer({
       onClose={onClose}
       position="left"
       mode="overlay"
+      width="380px"
       title={drawerTitle ? <DrawerTitle text={drawerTitle} /> : undefined}
     >
       {showList && listCluster && (
@@ -486,11 +487,13 @@ export function NodeDrawer({
           {agentEvidence && (
             <section className={styles.section} data-testid="agent-evidence-section" aria-labelledby="agent-evidence-title">
               <h3 id="agent-evidence-title" className={styles.sectionTitleProperties}>Agent evidence</h3>
-              <AgentEvidenceBody
-                evidence={agentEvidence}
-                projectId={typeof displayNode.properties?.project_id === 'string' ? displayNode.properties.project_id : ''}
-                openChat={openChat}
-              />
+              <div className={styles.agentEvidence}>
+                <AgentEvidenceBody
+                  evidence={agentEvidence}
+                  projectId={typeof displayNode.properties?.project_id === 'string' ? displayNode.properties.project_id : ''}
+                  openChat={openChat}
+                />
+              </div>
             </section>
           )}
 
