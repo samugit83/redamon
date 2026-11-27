@@ -919,6 +919,24 @@
    "unit": "none",
    "validator": "json_object"
   },
+  "agentVulnPromotion": {
+   "default": true,
+   "form_section": "AgentBehaviourSection",
+   "group": "agent",
+   "has_default": true,
+   "mcp": "settable",
+   "meaning": "Whether a weakness the agent confirms or exploits in a chat, on a host recon already has, also becomes a finding on the Priority Board (a Vulnerability with source \"agent\", ranked and reported like a scanner finding). Off keeps chat findings in the session's history only; the ones already on the board stay.",
+   "optional": false,
+   "phase": "standalone",
+   "prisma_type": "Boolean",
+   "roe_capped": false,
+   "roe_parse": "deny",
+   "runtime_key": null,
+   "tool": "agent",
+   "traffic": "active",
+   "type": "boolean",
+   "unit": "none"
+  },
   "aiInPipeline": {
    "default": false,
    "form_section": "TargetSection",

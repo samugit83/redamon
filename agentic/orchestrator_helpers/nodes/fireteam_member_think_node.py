@@ -449,6 +449,27 @@ Keep thought/reasoning concise. Prefer plan_tools when you can fire several inde
 {pending_output_section}"""
 
 
+# The root's CHAIN_FINDING_KEY_FIELDS (prompts/base.py), shortened: a member
+# writes its findings to the graph itself, so its findings are promoted the same
+# way. Spliced into .format()-ed sections: no braces in here.
+_MEMBER_FINDING_KEY_FIELDS = """
+For a confirmed vulnerability or an attack outcome, also fill: "weakness" (one of
+sqli|cmdi|rce|ssti|ssrf|xxe|lfi|rfi|path_traversal|deserialization|file_upload|
+auth_bypass|idor|broken_access_control|xss|open_redirect|csrf|cors_misconfig|
+jwt_weakness|default_credentials|weak_credentials|credential_exposure|
+sensitive_file|info_disclosure|misconfiguration|request_smuggling|
+cache_poisoning|takeover|dos|other), "url" (the exact URL tested,
+scheme://host[:port]/path, NEVER a token, password, session id or parameter
+value), "http_method", "parameter" (its name, never its value), "port" (for a
+network service) and "cwe_ids" when known. They put the finding on the Priority
+Board, attached to the host you tested. In related_finding_ids put only the id
+of a recon finding you PROVED, copied verbatim from the evidence you were given.
+Vulnerability nodes with source "agent" are the RedAmon agent's own earlier
+findings, not independent evidence: re-test one on the same weakness, url,
+http_method and parameter; citing its id counts for nothing.
+"""
+
+
 # Analysis section injected when a tool just finished and its output is
 # pending analysis. Mirrors the root agent's PENDING_OUTPUT_ANALYSIS_SECTION
 # but tailored to members' scope (they don't signal phase transitions, etc).
@@ -487,7 +508,14 @@ Include `output_analysis`:
             "evidence": "2-3 sentences grounded in the output above",
             "related_cves": [],
             "related_ips": [],
-            "confidence": 80
+            "related_finding_ids": [],
+            "confidence": 80,
+            "weakness": "",
+            "url": "",
+            "http_method": "",
+            "parameter": "",
+            "port": null,
+            "cwe_ids": []
         }}
     ],
     "productivity": {{
@@ -504,11 +532,12 @@ Emit chain_findings for EVERY notable signal in the output: new services,
 confirmed vulns, credentials, exploit outcomes. One finding per distinct fact.
 Do NOT hallucinate findings not in the output. Empty list is fine if the
 output shows nothing security-relevant.
-
+""" + _MEMBER_FINDING_KEY_FIELDS + """
 Set `exploit_succeeded = true` ONLY when output shows a Meterpreter session
 opened, cracked credentials returned, or a command proved RCE (uid=0, file
 read, etc.). When true, populate `exploit_details` with target_ip, cve_ids,
-and evidence.
+and evidence, plus url, weakness, http_method and parameter (as for a chain
+finding) when you know them; with a url, target_port is that URL's port.
 
 ### Productivity Verdict (REQUIRED, used for loop detection)
 
@@ -550,7 +579,9 @@ real time with YOUR attribution, anchored to each ChainStep in the wave.
         {{"finding_type": "service_identified|vulnerability_confirmed|...",
           "severity": "info|low|medium|high|critical",
           "title": "one-line", "evidence": "from output above",
-          "related_cves": [], "related_ips": [], "confidence": 80}}
+          "related_cves": [], "related_ips": [], "related_finding_ids": [], "confidence": 80,
+          "weakness": "", "url": "", "http_method": "", "parameter": "", "port": null,
+          "cwe_ids": []}}
     ],
     "productivity": {{
         "verdict": "new_info | confirmation | no_progress | blocked | duplicate",
@@ -564,7 +595,7 @@ real time with YOUR attribution, anchored to each ChainStep in the wave.
 
 One finding per distinct fact across ALL tools. Do NOT hallucinate — ground
 every finding in the raw output above.
-
+""" + _MEMBER_FINDING_KEY_FIELDS + """
 ### Productivity Verdict (REQUIRED across the wave)
 
 Classify the WAVE as a whole:
@@ -1265,10 +1296,12 @@ async def fireteam_member_think_node(
 
             # exploit_success: write first so the PRODUCED edge is distinct from
             # regular findings (mirrors root think_node's ordering).
+            _EXPLOIT_OVERLAP = {"exploit_success", "access_gained", "credential_found"}
+            exploit_queued = False
             if analysis.exploit_succeeded and analysis.exploit_details and current_phase == "exploitation":
                 details = analysis.exploit_details
                 try:
-                    chain_graph.fire_record_exploit_success(
+                    exploit_queued = bool(chain_graph.fire_record_exploit_success(
                         neo4j_uri, neo4j_user, neo4j_password,
                         chain_id=session_id,
                         step_id=prev_chain_step_id,
@@ -1279,18 +1312,27 @@ async def fireteam_member_think_node(
                         target_port=details.get("target_port"),
                         cve_ids=details.get("cve_ids", []),
                         session_id=details.get("session_id"),
+                        username=details.get("username"),
+                        password_found=details.get("password"),
                         evidence=details.get("evidence", "")[:10000],
-                    )
+                        **chain_graph.exploit_location(details, analysis.chain_findings),
+                        sibling_finding_ids=chain_graph.confirming_ids(analysis.chain_findings, _EXPLOIT_OVERLAP),
+                        skill=state.get("attack_path_type", ""),
+                        route_exposure_on=get_setting('ROUTE_EXPOSURE_ENABLED', False),
+                        promote=get_setting('AGENT_VULN_PROMOTION', True),
+                        known_secrets=chain_graph.analysis_secrets(analysis),
+                    ))
                 except Exception as e:
                     logger.warning("member exploit_success write failed: %s", e)
 
-            # Regular chain findings, skipping exploit-overlapping ones if
-            # exploit_success was already recorded (same dedup as root).
-            _EXPLOIT_OVERLAP = {"exploit_success", "access_gained", "credential_found"}
+            # Regular chain findings, skipping the exploit-overlapping ones only
+            # when the exploit success above was queued: without it they are the
+            # step's only record of the outcome (same dedup as root).
             step_iter = int(prev_step.get("iteration") or 0) if prev_step else 0
+            step_ok = bool(prev_step) and prev_step.get("success") is True
             member_findings_memory = list(state.get("chain_findings_memory") or [])
             for cf in (analysis.chain_findings or []):
-                if analysis.exploit_succeeded and cf.finding_type in _EXPLOIT_OVERLAP:
+                if exploit_queued and cf.finding_type in _EXPLOIT_OVERLAP:
                     continue
                 try:
                     chain_graph.fire_record_finding(
@@ -1314,6 +1356,11 @@ async def fireteam_member_think_node(
                         agent_id=member_id,
                         source_agent=member_name,
                         fireteam_id=fireteam_id,
+                        weakness=cf.weakness, url=cf.url, http_method=cf.http_method,
+                        parameter=cf.parameter, port=cf.port, cwe_ids=cf.cwe_ids,
+                        step_success=step_ok,
+                        promote=get_setting('AGENT_VULN_PROMOTION', True),
+                        known_secrets=chain_graph.analysis_secrets(analysis),
                     )
                 except Exception as e:
                     logger.warning("member chain_finding write failed: %s", e)
@@ -1560,10 +1607,12 @@ async def fireteam_member_think_node(
         if neo4j_creds and last_written_step_id and analysis is not None:
             neo4j_uri, neo4j_user, neo4j_password = neo4j_creds
 
+            _EXPLOIT_OVERLAP = {"exploit_success", "access_gained", "credential_found"}
+            exploit_queued = False
             if analysis.exploit_succeeded and analysis.exploit_details and current_phase == "exploitation":
                 details = analysis.exploit_details
                 try:
-                    chain_graph.fire_record_exploit_success(
+                    exploit_queued = bool(chain_graph.fire_record_exploit_success(
                         neo4j_uri, neo4j_user, neo4j_password,
                         chain_id=session_id,
                         step_id=last_written_step_id,
@@ -1574,14 +1623,24 @@ async def fireteam_member_think_node(
                         target_port=details.get("target_port"),
                         cve_ids=details.get("cve_ids", []),
                         session_id=details.get("session_id"),
+                        username=details.get("username"),
+                        password_found=details.get("password"),
                         evidence=details.get("evidence", "")[:10000],
-                    )
+                        **chain_graph.exploit_location(details, analysis.chain_findings),
+                        sibling_finding_ids=chain_graph.confirming_ids(analysis.chain_findings, _EXPLOIT_OVERLAP),
+                        skill=state.get("attack_path_type", ""),
+                        route_exposure_on=get_setting('ROUTE_EXPOSURE_ENABLED', False),
+                        promote=get_setting('AGENT_VULN_PROMOTION', True),
+                        known_secrets=chain_graph.analysis_secrets(analysis),
+                    ))
                 except Exception as e:
                     logger.warning("member wave exploit_success write failed: %s", e)
 
-            _EXPLOIT_OVERLAP = {"exploit_success", "access_gained", "credential_found"}
+            # The findings hang off the wave's last step, whichever tool
+            # produced them, so proof reads the whole wave.
+            wave_ok = chain_graph.wave_succeeded(plan_steps)
             for cf in (analysis.chain_findings or []):
-                if analysis.exploit_succeeded and cf.finding_type in _EXPLOIT_OVERLAP:
+                if exploit_queued and cf.finding_type in _EXPLOIT_OVERLAP:
                     continue
                 try:
                     chain_graph.fire_record_finding(
@@ -1605,6 +1664,11 @@ async def fireteam_member_think_node(
                         agent_id=member_id,
                         source_agent=member_name,
                         fireteam_id=fireteam_id,
+                        weakness=cf.weakness, url=cf.url, http_method=cf.http_method,
+                        parameter=cf.parameter, port=cf.port, cwe_ids=cf.cwe_ids,
+                        step_success=wave_ok,
+                        promote=get_setting('AGENT_VULN_PROMOTION', True),
+                        known_secrets=chain_graph.analysis_secrets(analysis),
                     )
                 except Exception as e:
                     logger.warning("member wave chain_finding write failed: %s", e)

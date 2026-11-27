@@ -1337,6 +1337,24 @@ fields:
     meaning: >-
       Per-project overrides for which engagement phase each agent tool belongs to.
     form_section: "ToolMatrixSection"
+  # roe_parse: deny because a target can supply the Rules of Engagement document,
+  # and this decides what reaches the board, not what the agent may do.
+  agentVulnPromotion:
+    tool: agent
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    roe_parse: deny
+    group: agent
+    meaning: >-
+      Whether a weakness the agent confirms or exploits in a chat, on a host recon
+      already has, also becomes a finding on the Priority Board (a Vulnerability
+      with source "agent", ranked and reported like a scanner finding). Off keeps
+      chat findings in the session's history only; the ones already on the board
+      stay.
   aiInPipeline:
     tool: pipeline_ai
     runtime_key: "AI_IN_PIPELINE"

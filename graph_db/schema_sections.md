@@ -731,7 +731,7 @@ Agent finding properties (source="agent"):
 - agent_observations (integer): how many sightings there were, including those in sessions since deleted
 - agent_anchor_state (string): "exact" (the parent is as specific as the finding), "coarse" (the finding named more than the parent holds, such as a URL whose BaseURL is gone), "host_gone" (recon no longer has the host, so it hangs off its org Domain and counts as resolved) or "unanchored"
 - agent_anchor_label (string): the parent's label: "BaseURL", "Port", "IP", "Subdomain" or "Domain"
-- possible_duplicate_of (list[string]): ids of recon findings on the same host and category, at most 10. A hint for a person, never a CONFIRMS
+- possible_duplicate_of (list[string]): ids of recon findings on the same host and category, or on the same host sharing a CVE, at most 10. A hint for a person, never a CONFIRMS
 - legacy_backfill (boolean): true on a row the one-off backfill made from an older ChainFinding
 - Relationship: `(bu:BaseURL)-[:HAS_VULNERABILITY]->(v:Vulnerability)` - EXACTLY ONE parent: the most specific recon node that exists, a BaseURL, else a Port, IP, Subdomain or the Domain (agent_anchor_label names it). Never two, so a join on the parent returns one row per finding
 - Relationship: `(cf:ChainFinding)-[:EVIDENCES]->(v:Vulnerability)` - one per sighting that promoted or re-saw it. The sessions that saw a finding are read from these edges, so a deleted chat drops out on its own; no chain id is stored on the node

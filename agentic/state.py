@@ -402,6 +402,17 @@ class ChainFindingExtract(BaseModel):
     # finding as proven.
     related_finding_ids: List[str] = Field(default_factory=list)
     confidence: int = 80
+    # What was tested, so the chain writer can key the agent's own Vulnerability
+    # on it: one node per weakness, host, port, route, method and parameter
+    # (graph_db/agent_vulnerability.py). parsing._normalize_chain_findings
+    # cleans each: a closed weakness term or "", a URL with no query values, a
+    # parameter name never its value.
+    weakness: str = ""
+    url: str = ""
+    http_method: str = ""
+    parameter: str = ""
+    port: Optional[int] = None
+    cwe_ids: List[str] = Field(default_factory=list)
     # Member think node stamps this with the producing ReAct iteration so the
     # parent's format_chain_context renders "(step N)" after fireteam roll-up.
     # Without this field declared, Pydantic drops the key when the deploy node

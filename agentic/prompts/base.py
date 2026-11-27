@@ -1362,6 +1362,32 @@ def with_step_naming_rule(library_rule: str) -> str:
     return f"{library_rule}\n{STEP_NAMING_RULE}" if library_rule else ""
 
 
+# What a chain finding names about the test, so the chain writer can key the
+# agent's own Vulnerability on it (graph_db/agent_vulnerability.py). Spliced into
+# both root analysis sections, which are .format()-ed: no braces in here. The
+# weakness list is pinned equal to WEAKNESS_VOCABULARY by a test. A re-test is
+# matched on the tested location, never on a cited id (open question 18).
+CHAIN_FINDING_KEY_FIELDS = """
+For a vulnerability you confirmed or an attack outcome, also fill these keys in that finding:
+  "weakness":    one of sqli|cmdi|rce|ssti|ssrf|xxe|lfi|rfi|path_traversal|deserialization|
+                 file_upload|auth_bypass|idor|broken_access_control|xss|open_redirect|csrf|
+                 cors_misconfig|jwt_weakness|default_credentials|weak_credentials|
+                 credential_exposure|sensitive_file|info_disclosure|misconfiguration|
+                 request_smuggling|cache_poisoning|takeover|dos|other
+  "url":         the exact URL you tested (scheme://host[:port]/path). NEVER include a token,
+                 password, session id or any parameter value.
+  "http_method": GET|POST|PUT|PATCH|DELETE|...
+  "parameter":   the parameter name, never its value
+  "port":        for a network service
+  "cwe_ids":     ["CWE-89"] when you know it
+These turn your finding into a ranked vulnerability on the Priority Board, attached to the host
+you tested. Findings already on the board from earlier sessions are Vulnerability nodes with
+source "agent": the RedAmon agent's own earlier findings, not independent evidence. To re-test
+one, report the same weakness, url, http_method and parameter: that is what makes it the same
+finding. Its id in related_finding_ids counts for nothing; that field is for recon findings only.
+"""
+
+
 # =============================================================================
 # PENDING OUTPUT ANALYSIS SECTION (injected into REACT_SYSTEM_PROMPT when tool output is pending)
 # =============================================================================
@@ -1439,14 +1465,19 @@ When `exploit_succeeded` is true, include `exploit_details`:
 "exploit_details": {{
     "attack_type": "cve_exploit or brute_force",
     "target_ip": "IP of compromised target",
-    "target_port": 80,
+    "target_port": 443,
     "cve_ids": ["CVE-XXXX-XXXXX"],
     "username": "compromised user or null",
     "password": "compromised pass or null",
     "session_id": 1,
-    "evidence": "Brief proof the exploit worked"
+    "evidence": "Brief proof the exploit worked",
+    "url": "https://sub.example.com/api/ping",
+    "weakness": "cmdi",
+    "http_method": "GET",
+    "parameter": "host"
 }}
 ```
+`url`, `weakness`, `http_method` and `parameter` are filled as for a chain finding (see Chain Findings): the exact URL exploited with no parameter values, the parameter's name and never its value, null when the exploit was not a web request. When you give a `url`, `target_port` must be that URL's port (443 for https and 80 for http unless the URL names another).
 
 ### Chain Findings
 
@@ -1465,11 +1496,17 @@ Use goal/outcome types when an attack objective is achieved: exploit_success, ac
     "related_cves": ["CVE-XXXX-XXXXX"],
     "related_ips": ["1.2.3.4", "sub.example.com"],
     "related_finding_ids": ["<id of a finding you PROVED, copied verbatim from the evidence you were given; omit if none>"],
-    "confidence": 90
+    "confidence": 90,
+    "weakness": "sqli",
+    "url": "https://sub.example.com/api/item",
+    "http_method": "GET",
+    "parameter": "id",
+    "port": 443,
+    "cwe_ids": ["CWE-89"]
   }}
 ]
 ```
-
+""" + CHAIN_FINDING_KEY_FIELDS + """
 Only include fields in `extracted_info` that have new information. Exception: ALWAYS include `primary_target` — it is required for graph linking.
 Analyze the output FIRST, then decide your next action as usual.
 """
@@ -1510,8 +1547,15 @@ Your `output_analysis` should cover ALL tool outputs holistically. Use this EXAC
         "title": "Short finding description",
         "evidence": "Raw evidence excerpt from output",
         "related_cves": ["CVE-XXXX-XXXXX"],
+        "related_ips": ["1.2.3.4", "sub.example.com"],
         "related_finding_ids": ["<id of a finding you PROVED, copied verbatim from the evidence; omit if none>"],
-        "confidence": 90
+        "confidence": 90,
+        "weakness": "sqli",
+        "url": "https://sub.example.com/api/item",
+        "http_method": "GET",
+        "parameter": "id",
+        "port": 443,
+        "cwe_ids": ["CWE-89"]
       }}
     ],
     "productivity": {{
@@ -1523,7 +1567,7 @@ Your `output_analysis` should cover ALL tool outputs holistically. Use this EXAC
     }}
 }}
 ```
-
+""" + CHAIN_FINDING_KEY_FIELDS + """
 ### Productivity Verdict (REQUIRED across the wave)
 
 Classify the WAVE as a whole using one of five verdicts:
@@ -1904,7 +1948,7 @@ When user asks "what vulnerabilities exist?" - query BOTH node types with UNION.
 A CVE is a shared reference node: reach it through this project's Technology
 that links to it (a bare `MATCH (c:CVE)` is rejected):
 ```cypher
-// Get ALL security issues - both scanner findings AND the known CVEs of this project's technologies
+// Get ALL security issues - both findings (scanner findings and the agent's own, told apart by v.source) AND the known CVEs of this project's technologies
 MATCH (v:Vulnerability)
 RETURN 'Vulnerability' as type, v.id as id, v.name as name, v.severity as severity, v.source as source
 UNION ALL
@@ -1915,9 +1959,9 @@ LIMIT 500
 
 ### Finding Scanner Vulnerabilities (Vulnerability nodes only)
 ```cypher
-// All critical scanner findings
+// All critical scanner findings (the agent's own findings carry source "agent")
 MATCH (v:Vulnerability)
-WHERE v.severity = "critical"
+WHERE v.severity = "critical" AND coalesce(v.source, '') <> 'agent'
 RETURN v.name, v.source, v.cvss_score
 LIMIT 500
 
@@ -1951,6 +1995,7 @@ LIMIT 500
 
 // CVEs this project's scanner findings cite
 MATCH (v:Vulnerability)-[:INCLUDES_CVE]->(c:CVE)
+WHERE coalesce(v.source, '') <> 'agent'
 RETURN DISTINCT v.name, c.id, c.severity, c.cvss
 LIMIT 500
 
@@ -2273,7 +2318,8 @@ LIMIT 500
 
 1. **CRITICAL - Query BOTH Vulnerability AND CVE nodes** when the user asks
    what vulnerabilities EXIST, or to list/count them in general:
-   - Vulnerability nodes = scanner findings (nuclei, gvm, security_check)
+   - Vulnerability nodes = scanner findings (nuclei, gvm, security_check) and the agent's own
+     findings (source="agent": the RedAmon agent's own earlier finding, not independent evidence)
    - CVE nodes = known CVEs linked to detected technologies
    - Use UNION ALL to combine results from both node types, reaching each CVE
      through the project's node that links to it (see the examples above)
@@ -2309,6 +2355,7 @@ LIMIT 500
    - source="security_check" -> DNS/email security checks (SPF, DMARC)
    - source="netlas" -> passive CVE detection via NVD (HAS_VULNERABILITY from Service)
    - source="route_exposure" -> recon's route exposure: candidates (needs_agent_confirmation) and signature findings (HAS_VULNERABILITY from Endpoint / BaseURL)
+   - source="agent" -> the RedAmon agent's own earlier findings from its chat sessions, not independent evidence: its claims, never a scanner's confirmation (HAS_VULNERABILITY from exactly one BaseURL, Port, IP, Subdomain or Domain; EVIDENCES from each ChainFinding that saw it; FOUND_AT Endpoint, AFFECTS_PARAMETER Parameter). agent_proven = true only when the agent demonstrated it
 7. **Case sensitivity**:
    - Vulnerability.severity is lowercase: "critical", "high", "medium", "low"
    - CVE.severity is uppercase: "CRITICAL", "HIGH", "MEDIUM", "LOW"

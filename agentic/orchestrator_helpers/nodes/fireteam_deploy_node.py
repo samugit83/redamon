@@ -309,8 +309,15 @@ def _result_from_final_state(final_state: dict, spec: dict, member_id: str, wall
                 evidence=f.get("evidence", ""),
                 related_cves=f.get("related_cves") or [],
                 related_ips=f.get("related_ips") or [],
+                related_finding_ids=f.get("related_finding_ids") or [],
                 confidence=f.get("confidence", 80),
                 step_iteration=int(f.get("step_iteration") or 0),
+                weakness=f.get("weakness") or "",
+                url=f.get("url") or "",
+                http_method=f.get("http_method") or "",
+                parameter=f.get("parameter") or "",
+                port=f.get("port"),
+                cwe_ids=f.get("cwe_ids") or [],
             ))
         except Exception as e:
             # Per-item try/except: one malformed dict no longer drops the

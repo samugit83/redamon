@@ -1485,6 +1485,10 @@ model Project {
   agentBruteForceMaxWordlistAttempts    Int      @default(3) @map("agent_brute_force_max_wordlist_attempts")
   agentBruteforceSpeed                  Int      @default(5) @map("agent_bruteforce_speed")
   agentGuardrailEnabled                 Boolean  @default(true) @map("agent_guardrail_enabled")
+  // A finding the agent records in a chat that names a weakness on a host recon
+  // knows becomes a Vulnerability {source: "agent"} on the Priority Board. On for
+  // every project, existing ones included (the column's default fills them).
+  agentVulnPromotion                    Boolean  @default(true) @map("agent_vuln_promotion")
 
   // Per-project switch for kali_exec over the INBOUND MCP server. On for new
   // projects so the sandbox works without a detour to the form; the token's

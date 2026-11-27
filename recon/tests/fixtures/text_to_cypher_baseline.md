@@ -853,7 +853,7 @@ Agent finding properties (source="agent"):
 - agent_observations (integer): how many sightings there were, including those in sessions since deleted
 - agent_anchor_state (string): "exact" (the parent is as specific as the finding), "coarse" (the finding named more than the parent holds, such as a URL whose BaseURL is gone), "host_gone" (recon no longer has the host, so it hangs off its org Domain and counts as resolved) or "unanchored"
 - agent_anchor_label (string): the parent's label: "BaseURL", "Port", "IP", "Subdomain" or "Domain"
-- possible_duplicate_of (list[string]): ids of recon findings on the same host and category, at most 10. A hint for a person, never a CONFIRMS
+- possible_duplicate_of (list[string]): ids of recon findings on the same host and category, or on the same host sharing a CVE, at most 10. A hint for a person, never a CONFIRMS
 - legacy_backfill (boolean): true on a row the one-off backfill made from an older ChainFinding
 
 **CVE / MitreData / Capec** - the PUBLIC NVD+MITRE catalogue. These three are
@@ -1662,7 +1662,7 @@ When user asks "what vulnerabilities exist?" - query BOTH node types with UNION.
 A CVE is a shared reference node: reach it through this project's Technology
 that links to it (a bare `MATCH (c:CVE)` is rejected):
 ```cypher
-// Get ALL security issues - both scanner findings AND the known CVEs of this project's technologies
+// Get ALL security issues - both findings (scanner findings and the agent's own, told apart by v.source) AND the known CVEs of this project's technologies
 MATCH (v:Vulnerability)
 RETURN 'Vulnerability' as type, v.id as id, v.name as name, v.severity as severity, v.source as source
 UNION ALL
@@ -1673,9 +1673,9 @@ LIMIT 500
 
 ### Finding Scanner Vulnerabilities (Vulnerability nodes only)
 ```cypher
-// All critical scanner findings
+// All critical scanner findings (the agent's own findings carry source "agent")
 MATCH (v:Vulnerability)
-WHERE v.severity = "critical"
+WHERE v.severity = "critical" AND coalesce(v.source, '') <> 'agent'
 RETURN v.name, v.source, v.cvss_score
 LIMIT 500
 
@@ -1709,6 +1709,7 @@ LIMIT 500
 
 // CVEs this project's scanner findings cite
 MATCH (v:Vulnerability)-[:INCLUDES_CVE]->(c:CVE)
+WHERE coalesce(v.source, '') <> 'agent'
 RETURN DISTINCT v.name, c.id, c.severity, c.cvss
 LIMIT 500
 
@@ -2031,7 +2032,8 @@ LIMIT 500
 
 1. **CRITICAL - Query BOTH Vulnerability AND CVE nodes** when the user asks
    what vulnerabilities EXIST, or to list/count them in general:
-   - Vulnerability nodes = scanner findings (nuclei, gvm, security_check)
+   - Vulnerability nodes = scanner findings (nuclei, gvm, security_check) and the agent's own
+     findings (source="agent": the RedAmon agent's own earlier finding, not independent evidence)
    - CVE nodes = known CVEs linked to detected technologies
    - Use UNION ALL to combine results from both node types, reaching each CVE
      through the project's node that links to it (see the examples above)
@@ -2067,6 +2069,7 @@ LIMIT 500
    - source="security_check" -> DNS/email security checks (SPF, DMARC)
    - source="netlas" -> passive CVE detection via NVD (HAS_VULNERABILITY from Service)
    - source="route_exposure" -> recon's route exposure: candidates (needs_agent_confirmation) and signature findings (HAS_VULNERABILITY from Endpoint / BaseURL)
+   - source="agent" -> the RedAmon agent's own earlier findings from its chat sessions, not independent evidence: its claims, never a scanner's confirmation (HAS_VULNERABILITY from exactly one BaseURL, Port, IP, Subdomain or Domain; EVIDENCES from each ChainFinding that saw it; FOUND_AT Endpoint, AFFECTS_PARAMETER Parameter). agent_proven = true only when the agent demonstrated it
 7. **Case sensitivity**:
    - Vulnerability.severity is lowercase: "critical", "high", "medium", "low"
    - CVE.severity is uppercase: "CRITICAL", "HIGH", "MEDIUM", "LOW"

@@ -20,6 +20,7 @@ import time
 import uuid
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import contextmanager
+from dataclasses import replace
 from typing import Any, Dict, List, Optional
 
 from neo4j import GraphDatabase, Query
@@ -244,8 +245,9 @@ def _run_with_retry(func, args, kwargs, max_retries, retry_delay, sync):
     )
 
 
-def _fire_and_forget(func, *args, max_retries: int = 1, retry_delay: float = 0.5, **kwargs):
-    """Queue *func* on the writer thread; retry on transient errors, then dead-letter."""
+def _fire_and_forget(func, *args, max_retries: int = 1, retry_delay: float = 0.5, **kwargs) -> bool:
+    """Queue *func* on the writer thread; retry on transient errors, then dead-letter.
+    False when the backlog was full and the write was dropped."""
     future = _submit(
         lambda: _run_with_retry(func, args, kwargs, max_retries, retry_delay, sync=False)
     )
@@ -255,6 +257,8 @@ def _fire_and_forget(func, *args, max_retries: int = 1, retry_delay: float = 0.5
             "Chain graph write dropped [%s]: %d writes already queued (Neo4j stalled?)",
             getattr(func, "__name__", str(func)), MAX_PENDING_WRITES,
         )
+        return False
+    return True
 
 
 def _uid() -> str:
@@ -872,10 +876,22 @@ def fire_record_finding(
     fireteam_id: Optional[str] = None,
     skill: str = "",
     route_exposure_on: bool = False,
-) -> None:
+    weakness: str = "",
+    url: str = "",
+    http_method: str = "",
+    parameter: str = "",
+    port: Optional[int] = None,
+    cwe_ids: Optional[List[str]] = None,
+    step_success: bool = False,
+    promote: bool = False,
+    known_secrets: Optional[List[str]] = None,
+) -> bool:
+    """Queue one ChainFinding (and its promotion); False when nothing was queued.
+    `known_secrets` are the passwords the analysis named, masked wherever they
+    appear in the promoted text."""
     if not neo4j_uri or not neo4j_password:
-        return
-    _fire_and_forget(
+        return False
+    return _fire_and_forget(
         _write_finding,
         neo4j_uri, neo4j_user, neo4j_password,
         finding_id=_uid(),
@@ -899,6 +915,15 @@ def fire_record_finding(
         fireteam_id=fireteam_id,
         skill=skill,
         route_exposure_on=route_exposure_on,
+        weakness=weakness or "",
+        url=url or "",
+        http_method=http_method or "",
+        parameter=parameter or "",
+        port=port,
+        cwe_ids=cwe_ids or [],
+        step_success=step_success is True,
+        promote=bool(promote),
+        known_secrets=[str(s) for s in (known_secrets or []) if s],
     )
 
 
@@ -911,6 +936,8 @@ def _write_finding(
     related_finding_ids=None,
     agent_id="root", source_agent="root", fireteam_id=None,
     skill="", route_exposure_on=False,
+    weakness="", url="", http_method="", parameter="", port=None, cwe_ids=None,
+    step_success=False, promote=False, known_secrets=None,
 ):
     driver = _get_driver(uri, user, password)
     # MATCH step first so the finding is only created if the step exists
@@ -965,14 +992,109 @@ def _write_finding(
         if result.single() is None:
             logger.warning("ChainStep %s not found — skipping finding %s", step_id, title[:60])
             return
-        _resolve_finding_bridges(
+        confirms_landed = _resolve_finding_bridges(
             session, finding_id, related_cves, related_ips, finding_type,
             user_id, project_id, evidence=evidence or "",
             related_finding_ids=related_finding_ids or [], skill=skill or "",
             route_exposure_on=bool(route_exposure_on),
         )
+        _promote_sighting(
+            session, user_id, project_id, enabled=promote, confirms_landed=confirms_landed,
+            finding_type=finding_type, severity=severity, confidence=confidence,
+            weakness=weakness, url=url, http_method=http_method, parameter=parameter, port=port,
+            related_cves=related_cves, related_ips=related_ips, cwe_ids=cwe_ids,
+            step_success=step_success, title=title, evidence=evidence, description=description,
+            known_secrets=known_secrets, chain_id=chain_id, finding_id=finding_id,
+        )
 
     logger.debug("[%s/%s] ChainFinding created: %s (%s)", user_id, project_id, title[:60], finding_type)
+
+
+def _promote_sighting(session, user_id, project_id, *, enabled, confirms_landed=0,
+                      sibling_finding_ids=None, skill="", route_exposure_on=False,
+                      **fields) -> str:
+    """Promote one ChainFinding into the agent's own Vulnerability. Never raises.
+
+    The ChainFinding CREATE has committed by now, so an exception escaping into
+    _run_with_retry would re-run the whole write: a second ChainFinding and a
+    second observation of the same sighting. execute_write already retries
+    transient errors inside its own transaction; anything left is logged with
+    ids only, and the next sighting repairs it.
+
+    `sibling_finding_ids` serves the exploit success, which is queued before the
+    findings of its own analysis: it lands no CONFIRMS of its own, so it asks
+    whether one of theirs would (open question 15).
+
+    Returns the outcome, for the log and the tests.
+    """
+    chain_id, finding_id = fields.get("chain_id"), fields.get("finding_id")
+    try:
+        from graph_db import agent_vulnerability as av
+
+        def listed(value):
+            return tuple(value or ()) if not isinstance(value, str) else (value,)
+
+        sighting = av.Sighting(
+            finding_type=fields.get("finding_type") or "",
+            severity=fields.get("severity") or "info",
+            confidence=fields.get("confidence"),
+            weakness=str(fields.get("weakness") or ""),
+            url=str(fields.get("url") or ""),
+            http_method=str(fields.get("http_method") or ""),
+            parameter=str(fields.get("parameter") or ""),
+            port=fields.get("port"),
+            related_cves=listed(fields.get("related_cves")),
+            related_ips=listed(fields.get("related_ips")),
+            target_ip=str(fields.get("target_ip") or ""),
+            step_success=fields.get("step_success") is True,
+            cwe_ids=listed(fields.get("cwe_ids")),
+            chain_id=chain_id or "",
+            finding_id=finding_id or "",
+        )
+        decision = av.promotion_decision(sighting, confirms_landed, enabled=bool(enabled))
+        if decision.promote and sibling_finding_ids:
+            landed = _confirmable_count(session, sibling_finding_ids, user_id, project_id,
+                                        skill=skill, route_exposure_on=route_exposure_on)
+            decision = av.promotion_decision(sighting, landed, enabled=bool(enabled))
+        if not decision.promote:
+            logger.debug("[%s/%s] promotion_skipped: %s chain=%s finding=%s",
+                         user_id, project_id, decision.reason, chain_id, finding_id)
+            return decision.reason
+
+        # Cleaned only now: most findings are never promoted. A credential-
+        # bearing sighting reaches the board as a template built from its key;
+        # any other keeps its text with the analysis' known passwords and the
+        # token shapes masked, before promote caps it, or a secret cut in half
+        # by the cap would no longer match and leak its first half.
+        from .finding_redaction import clean_finding_text, location_label
+        key = decision.key
+        clean = clean_finding_text(
+            fields.get("title"), fields.get("description"), fields.get("evidence"),
+            finding_type=sighting.finding_type, weakness=sighting.weakness, category=key.category,
+            credential_attack=fields.get("credential_attack") is True,
+            known_secrets=listed(fields.get("known_secrets")),
+            location=location_label(key.base_url, key.host, key.port),
+        )
+        sighting = replace(sighting, title=clean.title, description=clean.description, evidence=clean.evidence)
+        # _BoundedSession times run() only; execute_write passes through
+        # untouched, so the transaction function carries its own timeout, or a
+        # promotion queued behind a re-anchor's lock would hold the writer thread.
+        from neo4j import unit_of_work
+        work = unit_of_work(timeout=CHAIN_TX_TIMEOUT_S or None)(av.promote)
+        result = session.execute_write(work, user_id, project_id, sighting)
+    except Exception as exc:
+        logger.warning("[%s/%s] promotion_failed chain=%s finding=%s error=%s",
+                       user_id, project_id, chain_id, finding_id, type(exc).__name__)
+        return "promotion_failed"
+    if result.outcome == av.PROMOTED:
+        logger.info("[%s/%s] agent vulnerability %s %s (chain=%s finding=%s anchor=%s proven=%s)",
+                    user_id, project_id, result.vulnerability_id,
+                    "created" if result.created else "re-sighted", chain_id, finding_id,
+                    result.anchor_state, result.proven)
+    else:
+        logger.info("[%s/%s] promotion_skipped: %s chain=%s finding=%s",
+                    user_id, project_id, result.outcome, chain_id, finding_id)
+    return result.outcome
 
 
 #: The finding labels a ChainFinding may CONFIRM. Kept in step with
@@ -988,6 +1110,27 @@ _CONFIRMABLE_LABELS = (
 _MAX_CONFIRMS_IDS = 25
 #: The only skill whose CONFIRMS edge lands on a route exposure lead.
 ROUTE_EXPOSURE_LEAD_OWNER = "access_control"
+
+#: Which node of _CONFIRMABLE_LABELS a cited id may CONFIRM, on a bound
+#: `target_id`: the write in _resolve_finding_bridges and its read-only twin
+#: CONFIRMABLE_CYPHER both apply it, so they cannot disagree. It matches either
+#: key (findings use `id`, MalPackageFinding uses `finding_id`).
+#:
+#: - Never one of the agent's own findings: a chat must not prove its own
+#:   earlier claim. A re-test reaches it through promotion instead, which keys
+#:   on what was tested, never on the cited id.
+#: - A route exposure LEAD (needs_agent_confirmation) only against its proof
+#:   standard: the access_control skill's route exposure part, which renders
+#:   only while the module is on. A live session with access_control off
+#:   switched to rce and confirmed every lead on "200 with the predicted
+#:   content", a public-by-design route included; its CONFIRMS edges would have
+#:   promoted them all to T1. A signature finding is proven by recon already,
+#:   so any skill may still record its re-check.
+_CONFIRM_TARGET_WHERE = """(target.id = target_id OR target.finding_id = target_id)
+              AND coalesce(target.source, '') <> 'agent'
+              AND (($skill = $lead_owner AND $route_exposure_on)
+                   OR coalesce(target.source, '') <> 'route_exposure'
+                   OR coalesce(target.needs_agent_confirmation, false) = false)"""
 
 _CVE_REGEX = re.compile(r"\bCVE-\d{4}-\d{4,7}\b", re.IGNORECASE)
 _URL_PATH_REGEX = re.compile(r"(?<![\w/])(/[A-Za-z0-9][A-Za-z0-9_\-./]{0,200})")
@@ -1038,8 +1181,9 @@ def _resolve_finding_bridges(
     session, finding_id, related_cves, related_ips, finding_type, user_id, project_id,
     *, evidence: str = "", related_finding_ids=None, skill: str = "",
     route_exposure_on: bool = False,
-):
-    """Create bridge rels from ChainFinding to recon nodes.
+) -> int:
+    """Create bridge rels from ChainFinding to recon nodes; return how many
+    CONFIRMS edges landed, which decides whether the finding is promoted.
 
     Explicit `related_cves` / `related_ips` come from the LLM's structured
     extraction. Since the LLM often leaves those empty, we ALSO regex-scan
@@ -1058,40 +1202,31 @@ def _resolve_finding_bridges(
     # CONFIRMS -> the recon finding this step proved (K1). This is what makes a
     # finding "proven" on the Priority Board, so it is deliberately NOT
     # regex-guessed from evidence: only an id the agent explicitly reported is
-    # trusted. The MATCH is tenant-scoped and matches either key (findings use
-    # `id`, MalPackageFinding uses `finding_id`), and the edge is created only
-    # when the node exists, so a hallucinated id writes nothing.
-    #
-    # A route exposure LEAD (needs_agent_confirmation) is confirmed only against
-    # its proof standard: the access_control skill's route exposure part, which
-    # renders only while the module is on. A live session with access_control off
-    # switched to rce and confirmed every lead on "200 with the predicted
-    # content", a public-by-design route included; its CONFIRMS edges would have
-    # promoted them all to T1. A signature finding is proven by recon already, so
-    # any skill may still record its re-check.
+    # trusted. The MATCH is tenant-scoped, and the edge is created only when the
+    # node exists, so a hallucinated id writes nothing (_CONFIRM_TARGET_WHERE
+    # says which nodes qualify).
+    confirmed = 0
     finding_ids = [str(fid).strip() for fid in (related_finding_ids or [])
                    if fid and str(fid).strip()][:_MAX_CONFIRMS_IDS]
     if finding_ids:
         # The labels are in the pattern, not in a WHERE on labels(): an
         # unlabelled property match is a scan of every node in the database
         # per id, and this runs inside the agent process.
-        session.run(
+        confirmed = _count(session.run(
             f"""
             UNWIND $finding_ids AS target_id
             MATCH (f:ChainFinding {{finding_id: $fid}})
             OPTIONAL MATCH (target:{"|".join(_CONFIRMABLE_LABELS)}
                             {{user_id: $uid, project_id: $pid}})
-            WHERE (target.id = target_id OR target.finding_id = target_id)
-              AND (($skill = $lead_owner AND $route_exposure_on)
-                   OR coalesce(target.source, '') <> 'route_exposure'
-                   OR coalesce(target.needs_agent_confirmation, false) = false)
+            WHERE {_CONFIRM_TARGET_WHERE}
             FOREACH (_ IN CASE WHEN target IS NOT NULL THEN [1] ELSE [] END |
                 MERGE (f)-[:CONFIRMS]->(target))
+            RETURN count(target) AS confirmed
             """,
             {"fid": finding_id, "finding_ids": finding_ids, "uid": uid, "pid": pid,
              "skill": skill or "", "lead_owner": ROUTE_EXPOSURE_LEAD_OWNER,
              "route_exposure_on": bool(route_exposure_on)},
-        )
+        ), "confirmed")
 
     # FOUND_ON -> IP or Subdomain (pre-sort by type, then batch each)
     ip_addrs = []
@@ -1186,6 +1321,134 @@ def _resolve_finding_bridges(
             """,
             {"fid": finding_id, "evidence": evidence[:4000], "uid": uid, "pid": pid},
         )
+    return confirmed
+
+
+#: The read-only twin of the CONFIRMS write: how many edges these ids would land.
+CONFIRMABLE_CYPHER = f"""
+    UNWIND $finding_ids AS target_id
+    OPTIONAL MATCH (target:{"|".join(_CONFIRMABLE_LABELS)}
+                    {{user_id: $uid, project_id: $pid}})
+    WHERE {_CONFIRM_TARGET_WHERE}
+    RETURN count(target) AS confirmable
+"""
+
+
+def _cited_ids(related_finding_ids) -> List[str]:
+    """The ids one finding cites, as `_resolve_finding_bridges` reads them."""
+    return [str(fid).strip() for fid in (related_finding_ids or [])
+            if fid and str(fid).strip()][:_MAX_CONFIRMS_IDS]
+
+
+def _count(result, key: str) -> int:
+    record = result.single() if result is not None else None
+    try:
+        return int(record[key]) if record is not None else 0
+    except (KeyError, TypeError, ValueError):
+        return 0
+
+
+def _confirmable_count(session, finding_ids, user_id, project_id, *, skill="",
+                       route_exposure_on=False) -> int:
+    """How many CONFIRMS edges these ids would land, written by nothing. The
+    ids come from `confirming_ids`, already capped per finding."""
+    ids = [str(fid).strip() for fid in (finding_ids or ()) if fid and str(fid).strip()]
+    if not ids:
+        return 0
+    return _count(session.run(
+        CONFIRMABLE_CYPHER,
+        {"finding_ids": ids, "uid": user_id, "pid": project_id, "skill": skill or "",
+         "lead_owner": ROUTE_EXPOSURE_LEAD_OWNER, "route_exposure_on": bool(route_exposure_on)},
+    ), "confirmable")
+
+
+def confirming_ids(chain_findings, skipped_types=()) -> List[str]:
+    """Every id the analysis' findings cite that a CONFIRMS write will read:
+    each written finding's first ids, as `_resolve_finding_bridges` takes them.
+    A finding of a skipped type is not written, so its ids confirm nothing.
+
+    The exploit success is queued before the findings of its own analysis and
+    lands no CONFIRMS itself, so the think nodes hand it these ids to decide,
+    before anything is queued, whether a sibling's CONFIRMS makes its board row
+    a duplicate (open question 15)."""
+    ids: List[str] = []
+    for cf in chain_findings or ():
+        get = cf.get if isinstance(cf, dict) else (lambda name, default=None, _cf=cf: getattr(_cf, name, default))
+        if str(get("finding_type") or "").lower() in skipped_types:
+            continue
+        for fid in _cited_ids(get("related_finding_ids")):
+            if fid not in ids:
+                ids.append(fid)
+    return ids
+
+
+def exploit_location(details, chain_findings) -> Dict[str, str]:
+    """The exploit success's url, weakness, http_method and parameter.
+
+    The method and parameter are part of the agent finding's key, and a model
+    often names them only on the analysis' vulnerability_confirmed. An exploit
+    success that lacks one takes it from a finding of the same analysis on the
+    same url (host, port and route) and weakness, so the confirmation and the
+    exploit of one flaw land on one board row instead of two."""
+    from graph_db import agent_vulnerability as av
+    from graph_db.endpoint_paths import route_template
+
+    details = details if isinstance(details, dict) else {}
+    out = {name: str(details.get(name) or "").strip()
+           for name in ("url", "weakness", "http_method", "parameter")}
+
+    def where(url):
+        split = av.split_sighting_url(url)
+        return (split[1], split[2], route_template(split[4])) if split else None
+
+    here, weakness = where(out["url"]), out["weakness"].lower()
+    if here is None or not weakness or (out["http_method"] and out["parameter"]):
+        return out
+    for cf in chain_findings or ():
+        get = cf.get if isinstance(cf, dict) else (lambda name, default=None, _cf=cf: getattr(_cf, name, default))
+        if str(get("weakness") or "").lower() != weakness or where(get("url")) != here:
+            continue
+        method, parameter = str(get("http_method") or "").strip(), str(get("parameter") or "").strip()
+        if not (method or parameter):
+            continue
+        # A sibling that contradicts what the exploit named is another flaw.
+        if (out["http_method"] and method and method.upper() != out["http_method"].upper()) or \
+                (out["parameter"] and parameter and parameter.lower() != out["parameter"].lower()):
+            continue
+        out["http_method"] = out["http_method"] or method
+        out["parameter"] = out["parameter"] or parameter
+        break
+    return out
+
+
+def analysis_secrets(analysis) -> List[str]:
+    """The passwords an analysis names itself: its exploit's, and those of its
+    extracted credentials. Every finding of the analysis masks them, so a
+    credential_found sibling of a brute-force exploit never prints the password
+    the exploit recovered."""
+    found: List[str] = []
+
+    def add(value):
+        text = str(value or "").strip()
+        if text and text not in found:
+            found.append(text)
+
+    details = getattr(analysis, "exploit_details", None)
+    if isinstance(details, dict):
+        add(details.get("password"))
+    info = getattr(analysis, "extracted_info", None)
+    for credential in (getattr(info, "credentials", None) or []):
+        if isinstance(credential, dict):
+            for name, value in credential.items():
+                if re.search(r"pass|pwd|secret|hash", str(name), re.I):
+                    add(value)
+    return found
+
+
+def wave_succeeded(steps) -> bool:
+    """A plan wave's findings hang off its last step, so proof reads the wave."""
+    from graph_db.agent_vulnerability import wave_succeeded as succeeded
+    return succeeded(steps)
 
 
 # -------------------------------------------------------------------
@@ -1404,10 +1667,25 @@ def fire_record_exploit_success(
     evidence: str = "",
     execution_trace: Optional[List[Dict[str, Any]]] = None,
     iteration: Optional[int] = None,
-) -> None:
+    url: str = "",
+    weakness: str = "",
+    http_method: str = "",
+    parameter: str = "",
+    sibling_finding_ids: Optional[List[str]] = None,
+    skill: str = "",
+    route_exposure_on: bool = False,
+    promote: bool = False,
+    known_secrets: Optional[List[str]] = None,
+) -> bool:
+    """Queue the exploit success; False when nothing was queued.
+
+    The think nodes skip their analysis' own exploit_success, access_gained
+    and credential_found findings only when this returned True: they are proof
+    candidates, and a skip with no exploit success written dropped them.
+    """
     if not neo4j_uri or not neo4j_password:
-        return
-    _fire_and_forget(
+        return False
+    return _fire_and_forget(
         _write_exploit_success,
         neo4j_uri, neo4j_user, neo4j_password,
         chain_id=chain_id,
@@ -1426,6 +1704,15 @@ def fire_record_exploit_success(
         evidence=evidence,
         execution_trace=execution_trace,
         iteration=iteration,
+        url=url or "",
+        weakness=weakness or "",
+        http_method=http_method or "",
+        parameter=parameter or "",
+        sibling_finding_ids=list(sibling_finding_ids or []),
+        skill=skill or "",
+        route_exposure_on=bool(route_exposure_on),
+        promote=bool(promote),
+        known_secrets=[str(s) for s in (known_secrets or []) if s],
     )
 
 
@@ -1436,6 +1723,8 @@ def _write_exploit_success(
     attack_type, target_ip, target_port, cve_ids,
     metasploit_module, payload, session_id, username,
     password_found, evidence, execution_trace, iteration,
+    url="", weakness="", http_method="", parameter="", sibling_finding_ids=None, skill="",
+    route_exposure_on=False, promote=False, known_secrets=None,
 ):
     driver = _get_driver(uri, user, password)
 
@@ -1590,6 +1879,26 @@ def _write_exploit_success(
                 """,
                 {"step_id": step_id, "cves": cve_list, "uid": user_id, "pid": project_id},
             )
+
+        # Written only when the analysis set exploit_succeeded, so the step
+        # counts as succeeded for the proof rule.
+        _promote_sighting(
+            session, user_id, project_id, enabled=promote,
+            sibling_finding_ids=sibling_finding_ids, skill=skill,
+            route_exposure_on=route_exposure_on,
+            finding_type=props["finding_type"], severity=props["severity"],
+            confidence=props["confidence"], weakness=weakness, url=url, port=target_port,
+            http_method=http_method, parameter=parameter,
+            related_cves=cve_list, target_ip=target_ip, step_success=True,
+            title=props["title"], description=report, evidence=evidence,
+            known_secrets=[password_found, *(known_secrets or [])],
+            # A credential attack's report prints the pair; any other exploit
+            # (RCE, SQLi) keeps its text's shape unless the text itself is about
+            # a credential.
+            credential_attack=bool(username or password_found
+                                   or re.search(r"brute|credential|password|login", attack_type or "", re.I)),
+            chain_id=chain_id, finding_id=finding_id,
+        )
 
     logger.info(
         "[%s/%s] Exploit success recorded as ChainFinding: %s (%s, target=%s)",

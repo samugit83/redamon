@@ -126,6 +126,11 @@ DEFAULT_AGENT_SETTINGS: dict[str, Any] = {
     # Agent Guardrail
     'AGENT_GUARDRAIL_ENABLED': True,
 
+    # A chain finding that names a weakness on a host recon knows also becomes
+    # a Vulnerability {source: "agent"} on the Priority Board. Off keeps chat
+    # findings as session history only; the ones already promoted stay.
+    'AGENT_VULN_PROMOTION': True,
+
     # Fireteam (multi-agent deployment). Gated by PERSISTENT_CHECKPOINTER=true.
     'PERSISTENT_CHECKPOINTER': True,             # master prerequisite for FIRETEAM_ENABLED
     'FIRETEAM_ENABLED': True,                    # master switch, maps from Project.fireteamEnabled
@@ -553,6 +558,7 @@ AGENT_SETTING_COLUMNS: dict[str, str] = {
     'CAPTURE_PROXY_ENABLED': 'captureProxyEnabled',
     'STEALTH_MODE': 'stealthMode',
     'AGENT_GUARDRAIL_ENABLED': 'agentGuardrailEnabled',
+    'AGENT_VULN_PROMOTION': 'agentVulnPromotion',
     # Fireteam (multi-agent)
     'FIRETEAM_ENABLED': 'fireteamEnabled',
     'FIRETEAM_MAX_CONCURRENT': 'fireteamMaxConcurrent',

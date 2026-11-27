@@ -145,9 +145,12 @@ class AThinkTurnRecordsTheProof(unittest.IsolatedAsyncioTestCase):
         llm.ainvoke = AsyncMock(return_value=MagicMock(content=decision))
         findings, exploits = [], []
         base = "orchestrator_helpers.nodes.fireteam_member_think_node.chain_graph."
+        # The writer reports the exploit success queued: only then do the think
+        # nodes drop the analysis' own exploit_success finding.
         with patch(base + "fire_record_step", side_effect=lambda *a, **kw: None), \
                 patch(base + "fire_resolve_step_bridges", side_effect=lambda *a, **kw: None), \
-                patch(base + "fire_record_exploit_success", side_effect=lambda *a, **kw: exploits.append(kw)), \
+                patch(base + "fire_record_exploit_success",
+                      side_effect=lambda *a, **kw: exploits.append(kw) or True), \
                 patch(base + "fire_record_finding", side_effect=lambda *a, **kw: findings.append(kw)):
             await fireteam_member_think_node(self._state(), None, llm=llm,
                                              neo4j_creds=("bolt://x", "u", "p"), streaming_callbacks=None)

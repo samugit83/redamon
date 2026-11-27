@@ -4,6 +4,7 @@ import json
 import re
 import logging
 from typing import Optional, Tuple
+from urllib.parse import parse_qsl, urlsplit, urlunsplit
 
 from state import LLMDecision, OutputAnalysis, ExtractedTargetInfo, ToolPlan
 from .json_utils import extract_json, repair_trailing_json_delimiters
@@ -115,8 +116,113 @@ def _normalize_chain_findings(output_analysis: dict) -> None:
             f["confidence"] = int(f.get("confidence", 80))
         except (ValueError, TypeError):
             f["confidence"] = 80
+        _normalize_tested_location(f)
         normalized.append(f)
     output_analysis["chain_findings"] = normalized
+
+
+_HTTP_METHODS = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "TRACE", "CONNECT"})
+_CWE_ID = re.compile(r"^CWE-\d+$")
+_PARAMETER_MAX = 128
+_CWE_IDS_MAX = 25
+
+
+def _weakness(value) -> str:
+    from graph_db.agent_vulnerability import normalize_weakness
+    return normalize_weakness(value)
+
+
+def normalize_finding_url(value) -> Tuple[str, list]:
+    """(url, query parameter names): an http(s) URL with a host, rebuilt as
+    scheme://host[:port]/path, else ''.
+
+    The query, the fragment and any user:password are dropped, so no token or
+    secret a model copied into the URL reaches a graph node; the query's names
+    come back so the caller can keep the parameter that was tested.
+    """
+    text = str(value or "").strip()
+    if not text:
+        return "", []
+    try:
+        parsed = urlsplit(text)
+        host, port = parsed.hostname, parsed.port
+    except ValueError:
+        return "", []
+    scheme = (parsed.scheme or "").lower()
+    if scheme not in ("http", "https") or not host:
+        return "", []
+    netloc = f"[{host}]" if ":" in host else host
+    if port:
+        netloc = f"{netloc}:{port}"
+    names = [name for name, _ in parse_qsl(parsed.query, keep_blank_values=True) if name.strip()]
+    return urlunsplit((scheme, netloc, parsed.path or "", "", "")), names
+
+
+def _parameter_name(value) -> str:
+    """A parameter's name, never its value: `id=1` keeps `id`."""
+    if isinstance(value, (list, tuple)):
+        value = value[0] if value else ""
+    text = str(value or "").strip()
+    return text.split("=", 1)[0].strip()[:_PARAMETER_MAX]
+
+
+def _port(value):
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        port = int(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+    return port if 1 <= port <= 65535 else None
+
+
+def _cwe_ids(value) -> list:
+    values = [value] if isinstance(value, str) else (value if isinstance(value, list) else [])
+    out = []
+    for item in values:
+        text = str(item or "").strip().upper()
+        if _CWE_ID.match(text) and text not in out:
+            out.append(text)
+    return out[:_CWE_IDS_MAX]
+
+
+def _normalize_tested_location(f: dict) -> None:
+    """The fields the chain writer keys the agent's own Vulnerability on.
+
+    A value the schema would reject (a port of "443/tcp", a bare CWE string)
+    would fail the whole decision's validation, so each is coerced or emptied
+    here. An invented weakness becomes "": the key's category is a closed
+    vocabulary, and a free-text one would give the same flaw a new id at every
+    rewording.
+    """
+    if "method" in f and "http_method" not in f:
+        f["http_method"] = f.pop("method")
+    if "param" in f and "parameter" not in f:
+        f["parameter"] = f.pop("param")
+    if "weakness" in f:
+        f["weakness"] = _weakness(f["weakness"])
+    if "url" in f:
+        f["url"], names = normalize_finding_url(f["url"])
+        # Only an unambiguous name: with several, which one was tested is a guess.
+        if len(names) == 1 and not _parameter_name(f.get("parameter")):
+            f["parameter"] = names[0]
+    if "http_method" in f:
+        method = str(f["http_method"] or "").strip().upper()
+        f["http_method"] = method if method in _HTTP_METHODS else ""
+    if "parameter" in f:
+        f["parameter"] = _parameter_name(f["parameter"])
+    if "port" in f:
+        f["port"] = _port(f["port"])
+    if "cwe_ids" in f:
+        f["cwe_ids"] = _cwe_ids(f["cwe_ids"])
+
+
+def _normalize_exploit_details(output_analysis: dict) -> None:
+    """The exploit's url, weakness, http_method and parameter, cleaned like a
+    chain finding's: they key the same agent finding."""
+    details = output_analysis.get("exploit_details")
+    if isinstance(details, dict):
+        _normalize_tested_location(details)
 
 
 # What each action needs before the router acts on it (``AgentOrchestrator._route_after_think``):
@@ -297,6 +403,7 @@ def try_parse_llm_decision(response_text: str) -> Tuple[Optional[LLMDecision], O
         # Normalize chain_findings in output_analysis
         if data.get("output_analysis") and isinstance(data["output_analysis"], dict):
             _normalize_chain_findings(data["output_analysis"])
+            _normalize_exploit_details(data["output_analysis"])
 
         return LLMDecision.model_validate(data), None
     except json.JSONDecodeError as e:

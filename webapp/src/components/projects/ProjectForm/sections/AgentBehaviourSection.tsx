@@ -46,6 +46,10 @@ const FORBIDDEN_TOOLS = field('roeForbiddenTools')?.values ?? []
  */
 export const FIRETEAM_TIMEOUT_SEC_DEFAULT = 7200
 
+/** `agentVulnPromotion`'s Prisma default and AGENT_VULN_PROMOTION's in agentic/project_settings.py. */
+export const AGENT_VULN_PROMOTION_DEFAULT = true
+export const AGENT_VULN_PROMOTION_LABEL = 'Add Agent Findings to the Priority Board'
+
 // Payload Direction (FU-26). Each person's reverse shells land in their own Kali sandbox: with no
 // tunnel, only a port of the operator's pool reaches it from outside, and that port is the LPORT.
 export const OWN_TUNNEL_NEEDED =
@@ -755,6 +759,28 @@ export function AgentBehaviourSection({ data, updateField, detectedHostIp }: Age
                 />
                 <span className={styles.fieldHint}>Concurrent tools per plan wave (root + fireteam); extras queue</span>
               </div>
+            </div>
+          </div>
+
+          {/* The agent's own findings. Defaults to on, as the column does, so a
+              project saved before the column existed shows what the agent does. */}
+          <div className={styles.subSection}>
+            <h3 className={styles.subSectionTitle}>Agent Findings</h3>
+            <div className={styles.toggleRow}>
+              <div>
+                <span className={styles.toggleLabel}>{AGENT_VULN_PROMOTION_LABEL}</span>
+                <p className={styles.toggleDescription}>
+                  A weakness the agent confirms or exploits in a chat, on a host recon already has,
+                  also becomes a finding on the Priority Board, ranked and reported beside the
+                  scanners&apos; findings and marked as found by the agent. Off keeps chat findings in
+                  the session only; the ones already on the board stay.
+                </p>
+              </div>
+              <Toggle
+                aria-label={AGENT_VULN_PROMOTION_LABEL}
+                checked={data.agentVulnPromotion ?? AGENT_VULN_PROMOTION_DEFAULT}
+                onChange={(checked) => updateField('agentVulnPromotion', checked)}
+              />
             </div>
           </div>
 
