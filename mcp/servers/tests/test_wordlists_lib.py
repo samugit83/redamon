@@ -432,3 +432,84 @@ def test_the_prompt_map_counts_what_the_tree_shows(index, tree):
     del mapped["web/dirs"], shown["web/dirs"]
     assert mapped == shown
     assert mapped["web/vhosts"] == 2, "a list that also fits a category counts there"
+
+
+# --------------------------------------------------------------------------- general before product lists
+
+
+def _tree_with(tmp_path, extend):
+    t = fx.standard_tree(tmp_path)
+    extend(t)
+    fx.build(t)
+    return t, wl.load_index(str(t.root / "index.json"))
+
+
+def test_a_search_naming_no_product_lists_general_lists_before_product_ones(tmp_path):
+    # Smallest-first alone put a 4-line Tomcat list above a 10-line general one for "find hidden dirs".
+    _, index = _tree_with(tmp_path, lambda t: t.add_file("gen-words", "web/dirs", [f"w{i}" for i in range(10)]))
+    ids = _ids(wl.Catalog(index).search("web/dirs"))
+    assert ids.index("gen-words") < ids.index("sl-tomcat")
+
+
+def test_the_fallback_for_an_unlisted_product_offers_no_other_products_lists(index):
+    # tech=jenkins once offered the Tomcat and SSH default logins as "generic lists".
+    cat = wl.Catalog(index)
+    dirs = cat.search("web/dirs", tech="coldfusion")
+    assert "no list tagged 'coldfusion'" in dirs["notes"][0]
+    assert not {"sl-tomcat", "tr-tomcat"} & set(_ids(dirs))
+    combos = cat.search("creds/combos", tech="jenkins")
+    assert "sl-tomcat-betterdefaultpasslist" not in _ids(combos)
+    assert _ids(combos)[0] == "dc-defaultcreds-combos"
+
+
+def test_a_tagged_product_still_gets_only_its_own_lists(index):
+    assert _ids(wl.Catalog(index).search("creds/combos", tech="tomcat")) == ["sl-tomcat-betterdefaultpasslist"]
+
+
+def test_masks_join_a_rules_search_only_when_asked(tmp_path):
+    def add(t):
+        t.add_image("img-hashcat-masks-a", "cracking/rules", "hashcat/masks/a.hcmask", b"?d?d?d\n?l?l\n", format="mask")
+    _, index = _tree_with(tmp_path, add)
+    cat = wl.Catalog(index)
+    assert "img-hashcat-masks-a" not in _ids(cat.search("cracking/rules", limit=50)), "a mask is no -r rule"
+    assert _ids(cat.search("cracking/rules", fmt="mask")) == ["img-hashcat-masks-a"]
+    assert "img-hashcat-masks-a" in _ids(cat.search("cracking/rules", query="mask"))
+
+
+def test_named_rule_sets_rank_before_the_append_prepend_families(tmp_path):
+    def add(t):
+        t.add_image("img-hashcat-t0xlc", "cracking/rules", "hashcat/T0XlC.rule", fx._lines(["$1 $2", "c $!"]))
+        t.add_image("img-hashcat-toggles2", "cracking/rules", "hashcat/toggles2.rule", fx._lines(["T0", "T1"]))
+    _, index = _tree_with(tmp_path, add)
+    ids = _ids(wl.Catalog(index).search("cracking/rules", limit=50))
+    assert ids[:3] == ["img-hashcat-best66", "img-john-onerule", "img-hashcat-dive"]
+    families = [ids.index("img-hashcat-append-a"), ids.index("img-hashcat-toggles2")]
+    assert ids.index("img-hashcat-t0xlc") < min(families), "named sets first, though 'append' sorts before 't0xlc'"
+
+
+# --------------------------------------------------------------------------- links: remembered paths
+
+
+def test_links_are_built_resolve_and_never_become_a_starts_path(tmp_path):
+    remembered = tmp_path / "usr-share" / "seclists" / "Discovery" / "Web-Content" / "raft-small-files.txt"
+    hashcat_best64 = tmp_path / "pkg" / "hashcat" / "best64.rule"
+    real = tmp_path / "pkg" / "hashcat" / "real.rule"
+
+    def add(t):
+        start = next(e for e in t.files if e["id"] == "sl-raft-small-files")
+        start["links"] = [str(remembered)]
+        t.add_image("img-john-best64", "cracking/rules", "john/best64.rule", fx._lines([":", "r", "u"]),
+                    links=[str(hashcat_best64), str(real)])
+        real.parent.mkdir(parents=True, exist_ok=True)
+        real.write_bytes(b"a package's own file\n")
+
+    tree, index = _tree_with(tmp_path, add)
+    lib = tree.root / "files/src/web_files/sl-raft-small-files.txt"
+    assert os.path.islink(remembered) and os.path.realpath(remembered) == os.path.realpath(lib)
+    assert os.path.realpath(hashcat_best64) == os.path.realpath(tree.pkg / "john" / "best64.rule")
+    assert not os.path.islink(real) and real.read_bytes() == b"a package's own file\n", "a real file stays"
+    cat = wl.Catalog(index)
+    assert cat.entry(str(remembered))["id"] == "sl-raft-small-files"
+    assert cat.info(str(hashcat_best64))["id"] == "img-john-best64", "a link is an allowed path"
+    by = {c["category"]: c for c in cat.tree()["categories"]}
+    assert by["web/files"]["start_path"] != str(remembered), "an older image lacks the link: never shown as the start"

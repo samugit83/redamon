@@ -264,3 +264,74 @@ def test_tech_aliases_json_is_current():
     current = json.loads((LIB / "tech-aliases.json").read_text())
     assert tech_aliases(str(VOCAB), tech) == current, "regenerate it: tooling/scripts/wordlists/write_catalog.py"
     assert current["aliases"]["apache tomcat"] == "tomcat"
+
+
+# --------------------------------------------------------------------------- links, tags, descriptions
+
+
+def test_links_are_the_seclists_paths_of_shipped_lists_and_collide_with_nothing():
+    # A model types SecLists' own paths from memory; each shipped SecLists list answers there.
+    taken = {e.get("package_path") for e in IMAGE} | {a for e in FILES + IMAGE for a in e.get("aliases", [])}
+    seen = set()
+    for e in FILES:
+        up = e.get("upstream", {}).get("path", "")
+        # SecLists renamed directory-list-2.3-* to DirBuster-2007_directory-list-2.3-*: both names.
+        old = up.replace("/DirBuster-2007_", "/")
+        for link in e.get("links", []):
+            assert e["source"] == "seclists" and e["pack"] == "core", e["id"]
+            assert link in ("/usr/share/seclists/" + up, "/usr/share/seclists/" + old), e["id"]
+            assert not {"pairs-to-colon", "pass-user-to-colon"} & set(e["cleaning"]), f"{e['id']}: rewritten, not that file"
+            assert link not in taken and link not in seen, link
+            seen.add(link)
+    assert "/usr/share/seclists/Discovery/Web-Content/raft-large-directories.txt" in seen
+    assert "/usr/share/seclists/Discovery/Web-Content/directory-list-2.3-small.txt" in seen
+    assert "/usr/share/seclists/Discovery/Web-Content/DirBuster-2007_directory-list-2.3-small.txt" in seen
+    assert len(seen) > 300
+
+
+def test_image_links_give_johns_rule_files_a_hashcat_path():
+    links = {e["id"]: e["links"] for e in IMAGE if e.get("links")}
+    assert links["img-john-best64"] == ["/usr/share/hashcat/rules/best64.rule"]
+    assert links["img-john-oneruletorulethemall"] == ["/usr/share/hashcat/rules/OneRuleToRuleThemAll.rule"]
+    hashcat = {os.path.basename(p) for e in IMAGE for p in [e.get("package_path") or "", *e.get("aliases", [])]
+               if p.startswith("/usr/share/hashcat/rules/")}
+    for list_id, paths in links.items():
+        for p in paths:
+            assert p.startswith("/usr/share/hashcat/rules/") and os.path.basename(p) not in hashcat, (list_id, p)
+
+
+def test_every_hand_written_description_names_a_catalogued_list():
+    table = yaml.safe_load((TOOLING / "descriptions.yaml").read_text(encoding="utf-8"))["lists"]
+    ids = {e["id"] for e in FILES + IMAGE}
+    assert sorted(set(table) - ids) == [], "a description for a list the catalog no longer has"
+    by = {e["id"]: e for e in FILES + IMAGE}
+    for list_id, text in table.items():
+        assert by[list_id]["description"].startswith(text.rstrip(")").rstrip()[:40]), list_id
+
+
+def test_no_description_is_only_a_file_name():
+    # "Metasploit list: password" (88,406 lines) and "large (lib)" told the agent nothing.
+    weak = re.compile(r"^Metasploit list: |\((helpers|lib)\)$|^SVNDigger: |^[\w .-]+ \((hashcat|john)\)$")
+    assert [e["id"] for e in FILES + IMAGE if weak.search(e["description"])] == []
+
+
+def test_tags_are_unique_and_the_mis_filed_lists_are_where_they_belong():
+    for e in FILES + IMAGE:
+        assert len(e["tech"]) == len(set(e["tech"])), e["id"]
+    by = {e["id"]: e for e in FILES + IMAGE}
+    for list_id in ("sl-mirai-botnet", "sl-python-heralding-sep2019"):
+        assert (by[list_id]["category"], by[list_id]["format"]) == ("creds/combos", "combos"), list_id
+    assert "python" not in by["sl-python-heralding-sep2019"]["tech"], "the honeypot's language, not a target's"
+    assert "fdb-readme" not in by, "fuzzdb's README is notes and links, not passwords"
+    assert by["img-metasploit-namelist"]["category"] == "dns/subdomains", "enum_dns's host names, not passwords"
+
+
+def test_the_tech_searches_an_agent_runs_find_their_own_lists():
+    def tagged(category):
+        return {t for e in FILES + IMAGE if e["category"] == category for t in e["tech"]}
+    assert {"ssh", "tomcat", "postgresql", "mysql", "gitlab", "ubiquiti", "artifactory",
+            "axis-camera"} <= tagged("creds/combos")
+    assert "nextjs" not in tagged("creds/combos"), "NeXT workstations are not Next.js"
+    assert "apache-axis" not in tagged("creds/combos"), "Axis cameras are not Apache Axis"
+    assert {"git", "aspnet", "apache"} <= tagged("web/files")
+    assert "iot" in tagged("creds/passwords")

@@ -69,7 +69,9 @@ def _wordlists_description() -> str:
         '   - Map (category, lists, start):\n' + "\n".join(rows) + "\n"
         '   - Metasploit\'s `*_userpass.txt` are space-separated: `hydra -C` takes their `<id>-colon` copy '
         '(`/opt/wordlists/derived/`), Metasploit `USERPASS_FILE` the original.\n'
-        '   - This project\'s lists: workspace `wordlists/<category>/` and `uploads/*.txt` (ids `project:...`).\n'
+        '   - This project\'s lists: workspace `wordlists/<category>/` and `uploads/*.txt` (ids `project:...`). '
+        'Later runs take them as this project\'s own: put there only words harvested from this target '
+        '(cewl, OSINT names); a copy, merge or filtered cut of catalog lists, and any payload file, goes in `notes/`.\n'
         '   - Smallest list that fits first. Stealth mode: search defaults to `max_lines=5000`. '
         'In `kali_shell`: `$(wl path <id>)`.'
     )

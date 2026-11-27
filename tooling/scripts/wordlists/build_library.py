@@ -20,9 +20,9 @@ from collections import Counter, defaultdict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import wl_paths  # noqa: E402
-from wl_common import (CATEGORIES, COMBO_RE, JUNK_REASONS, SOURCE_TREE_RE, clean, csv_combos, decode_lines,  # noqa: E402
-                       detect_format, jaccard, load_vocab, norm_sha, profile, real_data_reason, sample, sketch,
-                       space_pair_to_colon, tech_from_tokens)
+from wl_common import (CATEGORIES, COMBO_RE, JUNK_REASONS, SOURCE_TREE_RE, blank_password, clean,  # noqa: E402
+                       csv_combos, decode_lines, detect_format, jaccard, load_vocab, norm_sha, pass_user_to_colon,
+                       profile, real_data_reason, sample, sketch, space_pair_to_colon, tech_from_tokens)
 import yaml  # noqa: E402
 
 _A = wl_paths.parse("Build the library: extract, clean, deduplicate, write files.")
@@ -71,6 +71,16 @@ def changeme_combos(repo: str, paths: list[str]) -> tuple[list[str], list[str]]:
 
 
 SPACE_PAIR_RE = re.compile(r"^\S+ \S*$")
+# The fewest entries a shipped list may have (tests/test_wordlist_catalog.py holds every list to it).
+MIN_LIST_LINES = 3
+# A product's default logins become their own list from the library's floor up: `wordlists
+# tech=gitlab` then answers with GitLab's pairs instead of the 2,373-line all-products list. A
+# product with fewer pairs stays in that list only.
+MIN_SPLIT_LINES = MIN_LIST_LINES
+# Product-name tokens whose technology alias means something else in a credential database:
+# "Axis" is the camera maker (not Apache Axis), "NeXT" the workstation (not Next.js).
+SPLIT_TOKEN_TECH = {"axis": ["axis-camera"], "next": []}
+
 
 
 def rel_out(e: dict) -> str:
@@ -130,12 +140,18 @@ for e in SEL["entries"]:
     cat = e["category"]
     nonempty = [x for x in lines if x.strip()]
     name_low = (e.get("path") or e.get("out_name") or "").lower()
-    if cat.startswith("creds/") and "userpass" in name_low and nonempty and \
+    if cat.startswith("creds/") and ("userpass" in name_low or "space-pairs" in e["tags"]) and nonempty and \
             sum(1 for x in nonempty if SPACE_PAIR_RE.match(x)) / len(nonempty) > 0.8:
-        lines = [space_pair_to_colon(x) if x.strip() else x for x in lines]
+        to_colon = (lambda x: blank_password(space_pair_to_colon(x))) if "space-pairs" in e["tags"] else space_pair_to_colon
+        lines = [to_colon(x) if x.strip() else x for x in lines]
         nonempty = [x for x in lines if x.strip()]
         cat = "creds/combos"
         e = {**e, "pairs_converted": True}
+    if "pass-user-csv" in e["tags"] and nonempty and sum(1 for x in nonempty if "," in x) / len(nonempty) > 0.95:
+        lines = [pass_user_to_colon(x) if x.strip() else x for x in lines]
+        nonempty = [x for x in lines if x.strip()]
+        cat = "creds/combos"
+        e = {**e, "pass_user_converted": True}
     if "auto-combos" in e["tags"] and nonempty:
         s = nonempty[:5000]
         if sum(1 for x in s if COMBO_RE.match(x) and ":" in x) / len(s) > 0.8:
@@ -151,7 +167,7 @@ for e in SEL["entries"]:
     junk = sum(1 for _, reason in removed if reason in JUNK_REASONS)
     if nonempty and junk / len(nonempty) > 0.3:
         dropped.append({"entry": label, "reason": f"low-quality ({junk}/{len(nonempty)} payload or junk lines)"}); continue
-    if len(kept) < 3:
+    if len(kept) < MIN_LIST_LINES:
         dropped.append({"entry": label, "reason": f"too-small ({len(kept)} entries)"}); continue
     if nonempty and len(real) / len(nonempty) > 0.5:
         dropped.append({"entry": label, "reason": f"mostly-real-world-data ({len(real)}/{len(nonempty)})"}); continue
@@ -191,14 +207,18 @@ for e in SEL["entries"]:
             if line not in keep_set:
                 continue
             toks = re.split(r"[^a-z0-9.+-]+", prod.lower())
-            for t in tech_from_tokens([prod.lower()] + toks, VOCAB):
+            techs = [t for tok in [prod.lower()] + toks
+                     for t in (SPLIT_TOKEN_TECH[tok] if tok in SPLIT_TOKEN_TECH else tech_from_tokens([tok], VOCAB))]
+            for t in dict.fromkeys(techs):
                 if line not in by_tech[t]:
                     by_tech[t].append(line)
         for t, tl in by_tech.items():
-            if len(tl) >= 5:
+            if len(tl) >= MIN_SPLIT_LINES:
                 splits.append({"parent": e, "tech": t, "lines": tl})
     if e.get("pairs_converted"):
         ops = ops + ["pairs-to-colon"]
+    if e.get("pass_user_converted"):
+        ops = ops + ["pass-user-to-colon"]
     results.append({**e, "category": cat, "rel": rel, "dest": dest, "bytes": len(body), "sha256": hashlib.sha256(body).hexdigest(),
                     "norm": norm_sha(kept), "sketch": sketch(kept), "profile": prof, "ops": ops,
                     "removed": len(removed), "removed_real": len(real), "decode": dstats, "upstream_sha256": hashlib.sha256(raw).hexdigest()})
@@ -246,10 +266,17 @@ for r in results:
                 drop(r, f"near-duplicate-of-image {path} (jaccard~{j:.2f})")
                 break
 
+def dedupe_key(r: dict) -> tuple:
+    """A per-product split answers `tech=<product>`: the same pairs under two products (Grafana's
+    and SonarQube's admin:admin) are two answers, not a duplicate."""
+    split = any(o.startswith("split:") for o in r["ops"])
+    return (r["norm"], tuple(r["tech"]) if split else ())
+
+
 alive = [r for r in results if "dropped" not in r]
-by_norm: dict[str, list[dict]] = defaultdict(list)
+by_norm: dict[tuple, list[dict]] = defaultdict(list)
 for r in alive:
-    by_norm[r["norm"]].append(r)
+    by_norm[dedupe_key(r)].append(r)
 for group in by_norm.values():
     if len(group) > 1:
         group.sort(key=lambda r: (r["status"] != "redistributable", PREF.get(r["source"], 99), len(r["rel"])))

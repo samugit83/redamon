@@ -299,3 +299,23 @@ def test_the_workspace_layout_teaches_the_folder():
 def test_the_all_parents_map_names_the_consumers():
     assert roe_gate.companion_tools_by_all_parents() == {
         project_settings.WORDLIST_CONSUMER_TOOLS: project_settings.WORDLIST_COMPANION_TOOLS}
+
+
+# --------------------------------------------------------------------------- what the prompts teach
+
+
+def test_the_description_keeps_catalog_copies_out_of_the_projects_lists():
+    # A run saved a 487,898-line merge of catalog lists in wordlists/; the next run swept it
+    # against the target as "this project's own list".
+    flat = " ".join(TOOL_REGISTRY["wordlists"]["description"].split())
+    assert "words harvested from this target (cewl, OSINT names)" in flat
+    assert "a copy, merge or filtered cut of catalog lists, and any payload file, goes in `notes/`" in flat
+
+
+def test_the_hydra_skill_leads_with_the_catalog_search():
+    from prompts.brute_force_credential_guess_prompts import HYDRA_BRUTE_FORCE_TOOLS, HYDRA_WORDLIST_GUIDANCE
+    lead = HYDRA_BRUTE_FORCE_TOOLS.index("Pick the list with the `wordlists` tool first")
+    assert lead < HYDRA_BRUTE_FORCE_TOOLS.index("#### SSH Brute Force Templates")
+    assert "/usr/share/metasploit-framework/data/wordlists/vnc_passwords.txt" not in HYDRA_BRUTE_FORCE_TOOLS, \
+        "vnc_passwords.txt holds one entry"
+    assert "namelist.txt" not in HYDRA_WORDLIST_GUIDANCE, "enum_dns's host names are not passwords"

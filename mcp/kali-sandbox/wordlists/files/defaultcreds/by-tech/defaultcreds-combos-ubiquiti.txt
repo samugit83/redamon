@@ -1,0 +1,3 @@
+ubnt:ubnt
+admin:admin
+root:ubnt

@@ -271,3 +271,11 @@ def test_assetnote_rows_cannot_write_outside_the_work_dir_or_read_local_files():
     for url in ("file:///etc/passwd", "http://example.test/x.txt", "ftp://example.test/x.txt"):
         assert fa.dest_for(out, "manual", "x.txt", url) is None, url
     assert fa.dest_for(out, "../x", "x.txt", ok) is None
+
+
+def test_pair_converters_for_the_two_login_lists_filed_as_passwords():
+    assert w.blank_password("root:(none)") == "root:"
+    assert w.blank_password("root:xc3511") == "root:xc3511"
+    assert w.pass_user_to_colon("!@#$%^&,ftpuser") == "ftpuser:!@#$%^&"
+    assert w.pass_user_to_colon("$BLANKPASS,bacula") == "bacula:"
+    assert w.pass_user_to_colon("a,b,c,admin") == "admin:a,b,c", "a password can hold commas, the user cannot"

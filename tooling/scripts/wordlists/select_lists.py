@@ -236,7 +236,10 @@ def seclists():
                 t = list(dict.fromkeys(t + ["ssh"]))
             if "WiFi-WPA" in p:
                 t = list(dict.fromkeys(t + ["wifi"]))
-            add("seclists", "creds/passwords", p, tech=t, desc=f"Passwords: {human(name)} (SecLists {human(rel.split('/')[0]) if '/' in rel else 'Passwords'})", tags=["auto-combos"])
+            # Two files of this folder hold logins, not passwords: Mirai's "user pass" lines and the
+            # heralding honeypot's "password,username" lines. build_library rewrites both as user:pass.
+            pair_tag = {"mirai-botnet": ["space-pairs"], "python-heralding-sep2019": ["pass-user-csv"]}.get(name.lower(), [])
+            add("seclists", "creds/passwords", p, tech=t, desc=f"Passwords: {human(name)} (SecLists {human(rel.split('/')[0]) if '/' in rel else 'Passwords'})", tags=["auto-combos", *pair_tag])
         elif p.startswith("Usernames/"):
             if "CommonAdminBase64" in p or ext not in (".txt", ".lst"):
                 continue
@@ -336,6 +339,8 @@ def r_fuzzdb(p):
         rel = p[len("wordlists-user-passwd/"):]
         if rel in ("passwds/phpbb.txt", "faithwriters.txt"):
             return None  # named breaches
+        if n.lower() == "readme":
+            return None  # the folder's notes and links, not a list
         folder = rel.split("/")[0] if "/" in rel else ""
         t = tech_for(folder, n)
         low = n.lower()

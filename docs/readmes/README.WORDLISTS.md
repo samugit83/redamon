@@ -66,6 +66,13 @@ agent: the tool's registry entry carries a short map (agentic/prompts/wordlists_
   spaces), a one-field line becomes `user:` (empty password), blank lines go, the file ends with
   LF. CSV and `user/pass` files (Oracle, SAP, nmap) get the same treatment. Metasploit's own
   `USERPASS_FILE` takes the space-separated original.
+- **Remembered paths (`links`).** A model types wordlist paths from its training, and the prompt's
+  "never guess a path" does not stop it. Each shipped SecLists list is therefore linked from its
+  SecLists path (`/usr/share/seclists/<upstream path>`, about 360 links; the DirBuster lists also
+  from their name before SecLists added the `DirBuster-2007_` prefix), and each hashcat-syntax
+  rule file of john's package that hashcat's folder lacks from `/usr/share/hashcat/rules/`
+  (`best64.rule`, `OneRuleToRuleThemAll.rule`...). A real file already at the path stays. Unlike an
+  alias, a link is never shown as a start's path: a sandbox on an older image has none.
 - **The build fails** on a missing committed file of the shipped pack, a sha256 or size mismatch,
   a missing licence file, a category outside the nine, a missing description, a duplicate id, and
   a missing required package file. A missing optional package file is logged and left out. A
@@ -105,11 +112,15 @@ Both call `mcp/servers/wordlists_lib.py` in process; neither runs the other.
 | `action="info", id=... or path=...` | `wl info <id\|path>` | size, format, warnings and the first 10 lines |
 | | `wl path <id>` | the path alone, for `$(wl path sl-common)` inside a `kali_shell` command |
 
-**Ranking.** Start and recommended lists first, then smallest first; lists that are mostly a
+**Ranking.** Start and recommended lists first; then general lists before product-specific ones
+(a search that names no product wants the general lists), smallest first; lists that are mostly a
 compiled stack's source tree (`source_tree`, for example trickest's Tomcat list, 68% `*.java`)
-after curated ones; rules in a curated order (best66, OneRuleToRuleThemAll, dive), since size
-means nothing for rules. `tech` is a filter: when no list carries it, the answer says "no list
-tagged X" and returns the generic lists. In stealth mode a search defaults to `max_lines=5000`.
+after curated ones; rules in a curated order (best66, OneRuleToRuleThemAll, dive), then the named
+rule sets, then the append/prepend/toggle families, since size means nothing for rules. Masks
+join a `cracking/rules` search only with `format="mask"` or a query naming masks (they drive
+`-a 3`, not `-r`). `tech` is a filter: when no list carries it, the answer says "no list tagged X"
+and returns only untagged lists, never another product's. In stealth mode a search defaults to
+`max_lines=5000`.
 
 **The agent side.** The tool is a companion of every tool that reads wordlists
 (`WORDLIST_CONSUMER_TOOLS` in `agentic/project_settings.py`): it is offered in a phase when ANY of
@@ -202,7 +213,9 @@ python3 -I $T/gen_prompt_map.py                                   # the agent's 
 1. A new source: add it to `repos.txt` and to `SOURCES` in `select_lists.py` with its SPDX id,
    licence file and status (`redistributable` only with a licence file you have read).
 2. A new list from a known source: a rule in that source's `r_<source>()` function: category,
-   technologies, description.
+   technologies, description. A description the file name cannot give goes in
+   `tooling/scripts/wordlists/descriptions.yaml` (written from a sample of the list); a technology
+   tag it cannot give, in `TECH_ADD` of `write_catalog.py`.
 3. Run the steps above, read `research/removed/` (lines the cleaning dropped) and the report,
    then run the tests below.
 4. Commit the library files in a commit of their own, then rebuild the Kali image.
@@ -228,7 +241,11 @@ Category-aware (`tooling/scripts/wordlists/wl_common.py`):
 | `creds/combos` | | every line must contain `:` | |
 
 A list that loses more than 30% of its lines to the payload, control and junk filters is dropped
-whole, and so is a list left with fewer than 3 entries. Duplicates of a package file (exact, or a
+whole, and so is a list left with fewer than 3 entries. The three default-login databases
+(DefaultCreds, many-passwords, changeme) are also split per product from that same floor of 3 pairs
+up, so `tech=gitlab` answers with GitLab's pairs; two products with the same pairs keep a list
+each. Two SecLists password files that hold logins become `creds/combos`: Mirai's `user pass`
+lines and the heralding honeypot's `password,username` lines, both rewritten as `user:pass`. Duplicates of a package file (exact, or a
 near-copy at Jaccard 0.95 on a stable bottom-k sketch) yield to the package's own path;
 near-duplicates between library lists (same category and technologies, within 15% in size,
 Jaccard 0.9) keep the preferred source.

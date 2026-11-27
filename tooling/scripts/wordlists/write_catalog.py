@@ -24,6 +24,7 @@ from wl_common import CATEGORIES, load_vocab, tech_aliases, tech_from_tokens  # 
 _A = wl_paths.parse("Write catalog.yaml, NOTICE.md, LICENSES/, tech-local.yaml and tech-aliases.json.")
 RES, LIB, PEND, VOCAB_PATH, REPO = _A.work_dir, _A.library_out, _A.pending_out, _A.vocab, _A.repo
 SHIPPED_PACKS = {"core"}
+SECLISTS_DIRBUSTER_PREFIX = "DirBuster-2007_"
 BR = json.load(open(os.path.join(RES, "profiles", "build_result.json")))
 SEL = json.load(open(os.path.join(RES, "profiles", "selection.json")))
 IMG = json.load(open(os.path.join(RES, "inventory-image.json")))
@@ -116,33 +117,70 @@ def licence_file_for(r):
 
 # --------------------------------------------------------------------------- descriptions
 
-DESC_OVERRIDES = {
-    "sl-common": "The standard first list for web content discovery: common directories and files (SecLists)",
-    "sl-quickhits": "Quick hits: high-value sensitive files, admin and debug paths (SecLists)",
-    "sl-big": "Big: a broad list of directories and files (SecLists)",
-    "sl-burp-parameter-names": "Common HTTP parameter names, ranked (Burp Suite list, via SecLists)",
-    "sl-top-usernames-shortlist": "The most common usernames (root, admin, test...) for a first try (SecLists)",
-    "sl-cirt-default-usernames": "Default usernames of devices and software (CIRT.net, via SecLists)",
-    "sl-10k-most-common": "The 10,000 most common passwords (SecLists)",
-    "sl-top-passwords-shortlist": "The most common passwords, a short list for a first try (SecLists)",
-    "sl-common-db-backups": "Common database backup file names (SecLists)",
-    "sl-combined-directories": "Combined directory list merged from several SecLists sources (SecLists)",
-    "sl-combined-words": "Combined word list merged from several SecLists sources (SecLists)",
-    "sl-common-directories": "Short list of very common directories (SecLists)",
-    "sl-uri-from-top-55-most-popular-apps": "URIs of the 55 most popular web applications (SecLists)",
-    "sl-versioning-metafiles": "Version-control and metadata files (.git, .svn, .hg, .DS_Store...) (SecLists)",
-    "sl-unixdotfiles": "Unix dotfiles exposed on web servers (SecLists)",
-    "sl-api-endpoints": "Common API endpoints (SecLists)",
-    "sl-api-endpoints-res": "API endpoints with resource names (SecLists)",
-    "sl-api-seen-in-wild": "API routes seen in the wild (SecLists)",
-    "bo0om-fuzz": "Sensitive files and paths, hand-curated and high-signal (Bo0oM fuzz.txt)",
-    "vhs-virtual-host-scanning": "Common virtual host names (VHostScan)",
-    "dc-defaultcreds-combos": "Default logins of about 3,600 products, user:pass (DefaultCreds cheat sheet)",
-    "nss-oneruletorulethemall": "OneRuleToRuleThemAll: the best-performing general hashcat rule set (NotSoSecure)",
-    "an-parameters-top-1m": "HTTP parameter names used by the top 1M sites (Assetnote, HTTP Archive Feb 2026)",
-    "sl-ssh-betterdefaultpasslist": "SSH default logins, user:pass (betterdefaultpasslist, via SecLists)",
-    "sl-tomcat-betterdefaultpasslist": "Tomcat Manager default logins, user:pass (betterdefaultpasslist, via SecLists)",
+_HERE = os.path.dirname(os.path.abspath(__file__))
+DESC_OVERRIDES = yaml.safe_load(open(os.path.join(_HERE, "descriptions.yaml"), encoding="utf-8"))["lists"]
+
+# Technology tags the selection rules cannot read from a file name: without one, `wordlists
+# tech=git` falls back to unrelated lists.
+TECH_ADD = {
+    "bf-workflows": ["github"],
+    "bf-git-config": ["git"], "ds-vcs": ["git"], "sl-versioning-metafiles": ["git"],
+    "bf-csproj": ["aspnet"], "sl-csproj": ["aspnet"], "sl-resx": ["aspnet"], "sl-sln": ["aspnet"],
+    "bf-htaccess": ["apache"], "sl-htaccess": ["apache"],
+    "sl-php3": ["php"], "sl-php5": ["php"], "sl-phpt": ["php"],
+    "sl-mdf": ["mssql"], "sl-mdb": ["ms-access"], "img-nuclei-templates-mdb-paths": ["ms-access"],
+    "bf-npmrc": ["nodejs"],
+    "sl-ntlm-directories": ["iis", "exchange"], "sl-activedirectory-small": ["active_directory", "exchange"],
+    "img-metasploit-lync-subdomains": ["lync"],
+    "img-metasploit-mirai-user": ["iot"], "img-metasploit-mirai-pass": ["iot"],
+    "img-metasploit-mirai-user-pass": ["iot"], "sl-mirai-botnet": ["iot"],
+    "img-metasploit-multi-vendor-cctv-dvr-users": ["ip-camera"], "img-metasploit-multi-vendor-cctv-dvr-pass": ["ip-camera"],
+    "img-metasploit-superset-secret-keys": ["superset"],
+    "img-metasploit-cms400net-default-userpass": ["cms400net"],
+    "sl-medical-devices": ["medical-devices"], "sl-cryptominers": ["cryptominer"],
 }
+
+
+# Tags read from a file name that name the tool, not the target: heralding is a honeypot written in
+# Python, its captures say nothing about Python targets.
+TECH_DROP = {"sl-python-heralding-sep2019": ["python"]}
+
+
+def tags_of(list_id: str, tech) -> list[str]:
+    drop = set(TECH_DROP.get(list_id, []))
+    return [t for t in dict.fromkeys([*(tech or []), *TECH_ADD.get(list_id, [])]) if t not in drop]
+
+
+# Classes of hashcat's hybrid append/prepend rules, by the letters of the file name.
+RULE_CLASSES = {"l": "lowercase letter", "u": "uppercase letter", "d": "digit", "s": "special character"}
+MASK_TIMES = {60: "1 minute", 1800: "30 minutes", 3600: "1 hour", 43200: "12 hours", 86400: "1 day",
+              864000: "10 days", 2592000: "30 days"}
+# SVNDigger's per-extension files; its other files group names by a word they contain.
+SVNDIGGER_EXT = {"asp", "aspx", "ascx", "c", "cfm", "conf", "config", "cpp", "cs", "csproj", "css", "htaccess", "html",
+                 "inc", "ini", "jar", "java", "js", "jsp", "log", "mdb", "mdf", "pdb", "php", "php3", "php5", "phpt", "pl",
+                 "properties", "py", "rb", "resx", "sh", "sln", "sql", "swf", "tpl", "vb", "wsdl", "xml"}
+
+
+def family_description(list_id: str) -> str | None:
+    """Descriptions of the families whose members differ only by a parameter in their name."""
+    m = re.fullmatch(r"img-hashcat-(append|prepend)-([a-z]+?)(-passthrough)?", list_id)
+    if m:
+        cls = m.group(2)
+        what = {"hl": "lowercase hex digit", "hu": "uppercase hex digit"}.get(cls)
+        if not what:
+            names = [RULE_CLASSES[c] for c in cls if c in RULE_CLASSES]
+            what = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " or " + names[-1]
+        keep = ", and also try the word unchanged" if m.group(3) else ""
+        return f"Hybrid rules: {m.group(1)} one {what} to each word{keep} (hashcat)"
+    m = re.fullmatch(r"img-hashcat-toggles(\d)", list_id)
+    if m:
+        n = int(m.group(1))
+        return f"Case toggles: flip the case of up to {n} character{'s' if n > 1 else ''} among the first 15 (hashcat)"
+    m = re.fullmatch(r"img-hashcat-rockyou-(\d)-(\d+)", list_id)
+    if m and int(m.group(2)) in MASK_TIMES:
+        return (f"Masks from rockyou (PACK) sized for about {MASK_TIMES[int(m.group(2))]} of cracking, "
+                f"level {m.group(1)} of 7 (hashcat)")
+    return None
 LANG = {"arabic": "Arabic", "cantonese": "Cantonese", "chinese": "Chinese", "crotian": "Croatian", "danish": "Danish",
         "dutch": "Dutch", "estonian": "Estonian", "finnish": "Finnish", "french": "French", "german": "German", "greek": "Greek",
         "hebrew": "Hebrew", "hindi": "Hindi", "hungarian": "Hungarian", "icelandic": "Icelandic", "indonesian": "Indonesian",
@@ -218,6 +256,11 @@ def describe(r):
         lvl = "every directory level" if st.endswith("-all-levels") else "base paths"
         return f"{name} paths from its source code, {lvl} (trickest)"
     d = r["description"]
+    m = re.fullmatch(r"SVNDigger: (.+) names found in public repositories \(SecLists\)", d or "")
+    if m:
+        word = m.group(1)
+        return (f".{word} file names from public source repositories (SVNDigger, SecLists)" if word in SVNDIGGER_EXT
+                else f"File names containing \"{word}\" from public source repositories (SVNDigger, SecLists)")
     return d[:1].upper() + d[1:] if d else d
 
 
@@ -274,7 +317,7 @@ def entry_yaml(r, base_dir):
     e = {"id": r["id"], "category": r["category"]}
     if r.get("also"):
         e["also"] = r["also"]
-    e["tech"] = r["tech"]
+    e["tech"] = tags_of(r["id"], r["tech"])
     e["description"] = DESCRIPTIONS.get(r["id"], r["description"])
     e["source"] = r["source"]
     e["licence"] = r["licence"]
@@ -411,6 +454,8 @@ def classify_image(path: str):
             return "web/dirs", t or tech_from_tokens([stem.split("_")[0].split("-")[0]], VOCAB), f"Metasploit list: {human(stem)}", {}
         if stem == "lync_subdomains":
             return "dns/subdomains", [], "Lync / Skype for Business subdomain labels (Metasploit)", {}
+        if stem == "namelist":  # enum_dns's host-name list (0, 01, www...), not passwords
+            return "dns/subdomains", [], "Common host names (Metasploit)", {}
         if re.search(r"users?$|_user_|_users_|usernames", stem):
             return "creds/users", t, f"Metasploit list: {human(stem)}", {}
         if re.search(r"pass|password|burnett|common_roots|keyboard|secret_keys|namelist", stem) or stem == "password":
@@ -460,7 +505,8 @@ for f in sorted(IMG["files"], key=lambda f: (not f["path"].startswith("/usr/shar
     e = {"id": iid, "category": cat}
     if cat == "dns/subdomains" and f["lines"] and f["lines"] <= 20000:
         e["also"] = ["web/vhosts"]
-    e.update({"tech": tech, "description": desc, "source": src})
+    e.update({"tech": tags_of(iid, tech), "description": DESC_OVERRIDES.get(iid) or family_description(iid) or desc,
+              "source": src})
     if extra.get("resolve"):
         e["package_resolve"] = extra["resolve"] + os.path.basename(p)
         e["resolved_today"] = p
@@ -529,7 +575,34 @@ for e in lib_entries:  # the image's best66 is the rules start: small and fast; 
     if e["category"] == "cracking/rules" and e.get("start"):
         e.pop("start", None); e.pop("required", None)
 pend_entries = ordered([entry_yaml(r, PEND) for r in alive if r["status"] != "redistributable"])
-local_tech = sorted({t for e in lib_entries + pend_entries + image_entries for t in e["tech"] if t not in VOCAB_IDS})
+
+# links: paths a model remembers from its training (SecLists' own layout, hashcat's rules folder),
+# linked to the list the image ships, so a guessed path works. Unlike aliases they are never shown
+# as a start's path: a sandbox on an older image has no such link.
+_taken = ({e.get("package_path") for e in image_entries}
+          | {a for e in image_entries + lib_entries for a in e.get("aliases", [])})
+for e in lib_entries:
+    up = (e.get("upstream") or {}).get("path")
+    if e["source"] != "seclists" or not up or e["pack"] not in SHIPPED_PACKS:
+        continue
+    if {"pairs-to-colon", "pass-user-to-colon"} & set(e.get("cleaning", [])):
+        continue  # rewritten as user:pass: no longer the file that path names
+    names = [up]
+    # SecLists added this prefix to the DirBuster lists; models still type the old name.
+    head, base = os.path.split(up)
+    if base.startswith(SECLISTS_DIRBUSTER_PREFIX):
+        names.append(os.path.join(head, base[len(SECLISTS_DIRBUSTER_PREFIX):]))
+    links = [lk for lk in ("/usr/share/seclists/" + n for n in names) if lk not in _taken]
+    if links:
+        e["links"] = links
+        _taken.update(links)
+_hashcat_rules = {os.path.basename(f["path"]) for f in IMG["files"] if f["path"].startswith("/usr/share/hashcat/rules/")}
+for e in image_entries:
+    pp = e.get("package_path") or ""
+    # john's package carries hashcat-syntax rule files hashcat's own folder lacks (best64, OneRule...).
+    if pp.startswith("/usr/share/john/rules/") and os.path.basename(pp) not in _hashcat_rules:
+        e["links"] = ["/usr/share/hashcat/rules/" + os.path.basename(pp)]
+local_tech =sorted({t for e in lib_entries + pend_entries + image_entries for t in e["tech"] if t not in VOCAB_IDS})
 
 header = {
     "schema_version": 1,
@@ -589,6 +662,7 @@ MOD_TEXT = {
     "dedupe": "duplicate lines removed (first occurrence kept)",
     "real-data": "lines naming real-world hosts, addresses or e-mail addresses removed",
     "pairs-to-colon": "space-separated user/password pairs rewritten as user:pass",
+    "pass-user-to-colon": "password,username lines rewritten as user:pass",
 }
 
 

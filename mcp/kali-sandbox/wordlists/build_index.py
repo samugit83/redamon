@@ -178,12 +178,23 @@ def place_link(link: str, target: str) -> None:
     os.symlink(target, link)
 
 
+def place_remembered_links(e: dict, target: str, allowed: set, log) -> None:
+    """An entry's `links`: paths a model remembers (SecLists' layout, hashcat's rules folder),
+    linked to the list. A real file already at the path is a package's own and stays."""
+    for link in e.get("links", []):
+        if os.path.lexists(link) and not os.path.islink(link):
+            log(f"[wordlists] {e['id']}: {link} is a real file, left as it is")
+            continue
+        place_link(link, target)
+        allowed.add(link)
+
+
 # --------------------------------------------------------------------------- build
 
 
 INDEX_FIELDS = ("also", "tech", "description", "source", "licence", "format", "tier", "pack", "warnings",
                 "start", "offline_start", "recommended", "required", "curated_rank", "use", "source_tree",
-                "aliases", "note", "attribution")
+                "aliases", "links", "note", "attribution")
 
 
 def build(root: str, log=print) -> dict:
@@ -254,6 +265,7 @@ def build(root: str, log=print) -> dict:
         for alias in e.get("aliases", []):
             place_link(alias, path)
             allowed.add(alias)
+        place_remembered_links(e, path, allowed, log)
 
     # Lists the image's packages ship.
     for e in catalog.get("image", []):
@@ -278,6 +290,7 @@ def build(root: str, log=print) -> dict:
                 (errors.append if e.get("required") else log)(f"{e['id']}: alias {alias} missing")
             else:
                 allowed.add(alias)
+        place_remembered_links(e, target, allowed, log)
         allowed.add(target)
         record(e, "image", target, profile(target))
         if e.get("derive_colon"):

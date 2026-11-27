@@ -110,6 +110,11 @@ Based on the target service, select the correct Hydra protocol string:
 3. Pre-configured flags: `{hydra_flags}` (always include, but respect thread limits)
 4. Target: `protocol://IP[:PORT]`
 
+**Pick the list with the `wordlists` tool first.** For a service's default logins, search
+`{{"action": "search", "category": "creds/combos", "tech": "<service>", "format": "combos"}}` and
+pass the first result with `-C`: these are the pairs that product ships with. The templates
+below are the fallback when that search finds no list tagged for the service.
+
 #### SSH Brute Force Templates (by attempt):
 
 **Attempt 1 — OS-aware single username:**
@@ -160,7 +165,7 @@ With domain: `-l "DOMAIN\\administrator" -P passwords.txt {hydra_flags} smb://<i
 
 #### VNC Brute Force Templates (password-only):
 ```
--p "" -P /usr/share/metasploit-framework/data/wordlists/vnc_passwords.txt {hydra_flags} vnc://<ip>
+-p "" -P /opt/wordlists/creds/passwords/sl-vnc-betterdefaultpasslist.txt {hydra_flags} vnc://<ip>
 ```
 
 #### MySQL Brute Force Templates:
@@ -354,12 +359,11 @@ In `/usr/share/metasploit-framework/data/wordlists/`:
 |------|-------------|-------------|
 | `unix_users.txt` | `-L` | Common Unix usernames (~170 entries) |
 | `unix_passwords.txt` | `-P` | Common Unix passwords (~1000 entries) |
-| `password.lst` | `-P` | General password list (~2000 entries) |
+| `password.lst` | `-P` | General password dictionary (~88,000 entries: too long for most online attacks) |
 | `burnett_top_1024.txt` | `-P` | Top 1024 most common passwords |
 | `burnett_top_500.txt` | `-P` | Top 500 most common passwords |
-| `common_roots.txt` | `-P` | Common root passwords |
-| `keyboard-patterns.txt` | `-P` | Keyboard pattern passwords (qwerty, 123456, etc.) |
-| `namelist.txt` | `-P` | Common names used as passwords |
+| `common_roots.txt` | `-P` | Common root passwords (~4,700 entries) |
+| `keyboard-patterns.txt` | `-P` | Keyboard pattern passwords (20: qwerty, 1qaz2wsx, etc.) |
 | `http_default_users.txt` | `-L` | HTTP default usernames |
 | `http_default_pass.txt` | `-P` | HTTP default passwords |
 | `tomcat_mgr_default_users.txt` | `-L` | Tomcat Manager usernames |
@@ -368,7 +372,7 @@ In `/usr/share/metasploit-framework/data/wordlists/`:
 | `postgres_default_pass.txt` | `-P` | PostgreSQL passwords |
 | `db2_default_user.txt` | `-L` | IBM DB2 usernames |
 | `db2_default_pass.txt` | `-P` | IBM DB2 passwords |
-| `vnc_passwords.txt` | `-P` | Common VNC passwords (password-only: use `-p "" -P`) |
+| `vnc_passwords.txt` | `-P` | One entry (`password`); VNC's default passwords are `sl-vnc-betterdefaultpasslist` (41) |
 | `snmp_default_pass.txt` | `-P` | SNMP community strings |
 
 For any other service, search the catalog with its `tech`; a search with no list tagged for it

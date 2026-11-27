@@ -22,12 +22,12 @@
   },
   {
    "category": "web/vhosts",
-   "lists": 27,
+   "lists": 28,
    "start": "/opt/wordlists/web/vhosts/vhs-virtual-host-scanning.txt"
   },
   {
    "category": "dns/subdomains",
-   "lists": 29,
+   "lists": 30,
    "start": "/opt/wordlists/dns/subdomains/sl-subdomains-top1million-5000.txt",
    "hint": "labels (permutation words only if asked)"
   },
@@ -38,13 +38,13 @@
   },
   {
    "category": "creds/passwords",
-   "lists": 165,
+   "lists": 161,
    "start": "/opt/wordlists/creds/passwords/sl-top-passwords-shortlist.txt",
    "offline_start": "/usr/share/wordlists/rockyou.txt"
   },
   {
    "category": "creds/combos",
-   "lists": 97,
+   "lists": 110,
    "start": "/opt/wordlists/creds/combos/dc-defaultcreds-combos.txt",
    "hint": "user:pass for hydra -C: search with tech=<service> (ssh, tomcat, postgres...)"
   },

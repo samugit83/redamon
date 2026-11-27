@@ -5,8 +5,8 @@
    "sha256": "28b6f067e75a85f8996005ab672a660b872628e13ab9f1f39b5f0440d0d26989"
   },
   "all_off/exploitation/brute_force_credential_guess": {
-   "chars": 17167,
-   "sha256": "6909f4d01cf417e64aebc999f05946b794b2363b0c946e363a3bdf12684efb85"
+   "chars": 17564,
+   "sha256": "936e5a640128ecde0d2706c3580d690da55165776b7e8c83c0ca12f9fbb1c20d"
   },
   "all_off/exploitation/crypto_attack": {
    "chars": 13722,
@@ -61,8 +61,8 @@
    "sha256": "28b6f067e75a85f8996005ab672a660b872628e13ab9f1f39b5f0440d0d26989"
   },
   "all_off/informational/brute_force_credential_guess": {
-   "chars": 17167,
-   "sha256": "6909f4d01cf417e64aebc999f05946b794b2363b0c946e363a3bdf12684efb85"
+   "chars": 17564,
+   "sha256": "936e5a640128ecde0d2706c3580d690da55165776b7e8c83c0ca12f9fbb1c20d"
   },
   "all_off/informational/crypto_attack": {
    "chars": 13722,
@@ -117,8 +117,8 @@
    "sha256": "253d629cb1ed7448d36f3c483304dbe304909ff7476d41e27bebdf3a28da9c6f"
   },
   "all_on/exploitation/brute_force_credential_guess": {
-   "chars": 17167,
-   "sha256": "fab2dba2524f085c816902cd496276a09401d84cfa18af42e7a342664c2acad6"
+   "chars": 17564,
+   "sha256": "91138171bdc5f897e28ad34a42a4b17ee8c43f582d0b7de493e26db3ed177242"
   },
   "all_on/exploitation/crypto_attack": {
    "chars": 13722,
@@ -173,8 +173,8 @@
    "sha256": "253d629cb1ed7448d36f3c483304dbe304909ff7476d41e27bebdf3a28da9c6f"
   },
   "all_on/informational/brute_force_credential_guess": {
-   "chars": 17167,
-   "sha256": "fab2dba2524f085c816902cd496276a09401d84cfa18af42e7a342664c2acad6"
+   "chars": 17564,
+   "sha256": "91138171bdc5f897e28ad34a42a4b17ee8c43f582d0b7de493e26db3ed177242"
   },
   "all_on/informational/crypto_attack": {
    "chars": 13722,
@@ -261,8 +261,8 @@
    "sha256": "28b6f067e75a85f8996005ab672a660b872628e13ab9f1f39b5f0440d0d26989"
   },
   "defaults/exploitation/brute_force_credential_guess": {
-   "chars": 17167,
-   "sha256": "6909f4d01cf417e64aebc999f05946b794b2363b0c946e363a3bdf12684efb85"
+   "chars": 17564,
+   "sha256": "936e5a640128ecde0d2706c3580d690da55165776b7e8c83c0ca12f9fbb1c20d"
   },
   "defaults/exploitation/crypto_attack": {
    "chars": 13722,
@@ -317,8 +317,8 @@
    "sha256": "28b6f067e75a85f8996005ab672a660b872628e13ab9f1f39b5f0440d0d26989"
   },
   "defaults/informational/brute_force_credential_guess": {
-   "chars": 17167,
-   "sha256": "6909f4d01cf417e64aebc999f05946b794b2363b0c946e363a3bdf12684efb85"
+   "chars": 17564,
+   "sha256": "936e5a640128ecde0d2706c3580d690da55165776b7e8c83c0ca12f9fbb1c20d"
   },
   "defaults/informational/crypto_attack": {
    "chars": 13722,
@@ -604,12 +604,12 @@
    "sha256": "c578f82078957e1659b98f3ea85ff863bb3c25eb02a1b31d20648b30313dc89e"
   },
   "all_off/brute_force_credential_guess": {
-   "chars": 17119,
+   "chars": 17516,
    "parts": [
-    "45476df8a864a25a742a3a9b22f82b2315456d2fc2fbc12e71e290f23d5a0b02",
-    "c7d6664e855fc9ef021bd4a2d2dd2bcf6d925e1fbdf53c8a690e9667625e93fb"
+    "b24fd0a388a3a27f3965c0a9ed88f6ab027fdb01a14bff8789d312276eb33300",
+    "a05d879794745f19d5c546f75c2b31055c0c48c32e708a4f544fe147180ec820"
    ],
-   "sha256": "735a70a116455e0ef9c0e824f9e55ffd1276b3cffa2c0775ac14a4bd31a8aa1e"
+   "sha256": "ed59cc88c76d1517ac4fef1aa835f416cc36f8e159c6fa29963371aeccfbd154"
   },
   "all_off/crypto_attack": {
    "chars": 13674,
@@ -722,12 +722,12 @@
    "sha256": "39da71670a6fbcec310d68650f8b00e48fc540ecf83bd36cb3b2ccea19622c4f"
   },
   "all_on/brute_force_credential_guess": {
-   "chars": 17119,
+   "chars": 17516,
    "parts": [
-    "3d566e846f9c8019ec4e4d62e180a252115fa49a84a9e23d86a1645e22c1352b",
-    "c7d6664e855fc9ef021bd4a2d2dd2bcf6d925e1fbdf53c8a690e9667625e93fb"
+    "ac7142f6a7d7cff69fb92c4e136bfcadfeacf4595ed1dd66c3f4da3bff7c129e",
+    "a05d879794745f19d5c546f75c2b31055c0c48c32e708a4f544fe147180ec820"
    ],
-   "sha256": "3d05d8b8a43b7d4faabde6544747c0c67cefabc839ad6f67c6ee521301da38af"
+   "sha256": "2fbdc0816f136d08c2383d6a7d129606a31f6116c6d640264039db39541e4959"
   },
   "all_on/crypto_attack": {
    "chars": 13674,
@@ -896,12 +896,12 @@
    "sha256": "c578f82078957e1659b98f3ea85ff863bb3c25eb02a1b31d20648b30313dc89e"
   },
   "defaults/brute_force_credential_guess": {
-   "chars": 17119,
+   "chars": 17516,
    "parts": [
-    "45476df8a864a25a742a3a9b22f82b2315456d2fc2fbc12e71e290f23d5a0b02",
-    "c7d6664e855fc9ef021bd4a2d2dd2bcf6d925e1fbdf53c8a690e9667625e93fb"
+    "b24fd0a388a3a27f3965c0a9ed88f6ab027fdb01a14bff8789d312276eb33300",
+    "a05d879794745f19d5c546f75c2b31055c0c48c32e708a4f544fe147180ec820"
    ],
-   "sha256": "735a70a116455e0ef9c0e824f9e55ffd1276b3cffa2c0775ac14a4bd31a8aa1e"
+   "sha256": "ed59cc88c76d1517ac4fef1aa835f416cc36f8e159c6fa29963371aeccfbd154"
   },
   "defaults/crypto_attack": {
    "chars": 13674,

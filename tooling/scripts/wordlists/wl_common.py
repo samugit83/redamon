@@ -215,6 +215,22 @@ def space_pair_to_colon(line: str) -> str:
     return f"{user}:{password}" if sep else f"{line}:"
 
 
+def blank_password(combo: str) -> str:
+    """user:(none) and the other blank markers of BLANK as user: (an empty password)."""
+    user, _, password = combo.partition(":")
+    return f"{user}:" if password.strip().lower() in BLANK else combo
+
+
+HERALDING_BLANK = "$BLANKPASS"
+
+
+def pass_user_to_colon(line: str) -> str:
+    """A `password,username` line (the heralding honeypot's captures) as `username:password`.
+    The username is the last field: a password can hold commas, the captured usernames do not."""
+    password, _, user = line.rpartition(",")
+    return f"{user}:{'' if password == HERALDING_BLANK else password}"
+
+
 # Lines of a source tree that a deployed server of a compiled stack never serves: Java, .NET and
 # Go sources and build files (most of trickest's tomcat list). Test folders are not
 # counted: a PHP site serves its tests/ folder, and finding one exposed is worth it.

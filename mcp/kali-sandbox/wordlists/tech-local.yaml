@@ -1,4 +1,4 @@
-# Wordlist-local technology ids: products agentic/tradecraft/vocab.json does not have (plan O6).
+# Wordlist-local technology ids: products agentic/tradecraft/vocab.json does not have.
 technologies:
 - id: adfs
   lists: 1
@@ -15,8 +15,12 @@ technologies:
 - id: apache-axis
   lists: 3
 - id: api
-  lists: 31
+  lists: 27
+- id: artifactory
+  lists: 1
 - id: avaya
+  lists: 2
+- id: axis-camera
   lists: 2
 - id: bagisto
   lists: 2
@@ -38,6 +42,8 @@ technologies:
   lists: 3
 - id: citrix
   lists: 1
+- id: cms400net
+  lists: 1
 - id: codeigniter
   lists: 1
 - id: coldfusion
@@ -48,6 +54,8 @@ technologies:
   lists: 2
 - id: crater
   lists: 2
+- id: cryptominer
+  lists: 1
 - id: d-link
   lists: 3
 - id: db2
@@ -77,13 +85,17 @@ technologies:
 - id: forkcms
   lists: 2
 - id: fortinet
-  lists: 1
+  lists: 2
 - id: frontpage
   lists: 4
 - id: ftp
-  lists: 3
+  lists: 4
 - id: ghost
   lists: 2
+- id: git
+  lists: 3
+- id: github
+  lists: 1
 - id: glassfish
   lists: 2
 - id: golang
@@ -99,9 +111,9 @@ technologies:
 - id: idrac
   lists: 2
 - id: iot
-  lists: 1
+  lists: 5
 - id: ip-camera
-  lists: 3
+  lists: 5
 - id: iplanet
   lists: 2
 - id: ipmi
@@ -117,7 +129,7 @@ technologies:
 - id: jrun
   lists: 3
 - id: juniper
-  lists: 1
+  lists: 2
 - id: jwt
   lists: 4
 - id: kentico
@@ -132,14 +144,20 @@ technologies:
   lists: 2
 - id: lotus-domino
   lists: 9
+- id: lync
+  lists: 1
 - id: matomo
   lists: 1
 - id: mautic
   lists: 2
 - id: mcp-server
   lists: 1
+- id: medical-devices
+  lists: 1
 - id: modx
   lists: 3
+- id: ms-access
+  lists: 2
 - id: netgear
   lists: 2
 - id: netware
@@ -185,9 +203,9 @@ technologies:
 - id: pyrocms
   lists: 2
 - id: python
-  lists: 6
+  lists: 5
 - id: rdp
-  lists: 1
+  lists: 2
 - id: roundcube
   lists: 2
 - id: routers
@@ -199,7 +217,7 @@ technologies:
 - id: salesforce
   lists: 1
 - id: sap
-  lists: 9
+  lists: 10
 - id: scada
   lists: 1
 - id: shiro
@@ -224,6 +242,8 @@ technologies:
   lists: 2
 - id: suitecrm
   lists: 2
+- id: superset
+  lists: 1
 - id: swagger
   lists: 5
 - id: sylius
@@ -232,6 +252,8 @@ technologies:
   lists: 1
 - id: telnet
   lists: 6
+- id: ubiquiti
+  lists: 1
 - id: umbraco
   lists: 3
 - id: vault

@@ -1,0 +1,4 @@
+anonymous:
+ftp:ftp
+guest:guest
+devicehaecived:1234

@@ -415,7 +415,7 @@ class Catalog:
         if ref in self.by_id:
             return self.by_id[ref]
         for e in self.builtin:
-            if ref in (e["path"], e.get("target")) or ref in e.get("aliases", []):
+            if ref in (e["path"], e.get("target")) or ref in e.get("aliases", []) or ref in e.get("links", []):
                 return e
         for e in self.project:
             if ref in (e["id"], e["path"]):
@@ -459,6 +459,8 @@ class Catalog:
             include_permutation = True
         notes: list[str] = []
         pool = [e for e in self.in_category(category) if include_permutation or e.get("use") != "permutation"]
+        if category == "cracking/rules" and fmt != "mask" and not any("mask" in w for w in words):
+            pool = [e for e in pool if e.get("format") != "mask"]  # masks drive -a 3, not -r
         pool = _filter(pool, max_lines=max_lines, fmt=fmt, pack=pack)
         tid = self.tech_id(tech) if tech else None
         if tid:
@@ -466,6 +468,8 @@ class Catalog:
             if tagged:
                 pool = tagged
             else:
+                # Another product's list is no answer for this one: only untagged lists follow.
+                pool = [e for e in pool if not _product_specific(e)] or pool
                 start = self.start_of(category)
                 notes.append(f"no list tagged {tid!r} in {category}; generic lists follow"
                              + (f" (start: {start['id']})" if start else ""))
@@ -541,15 +545,29 @@ def _haystack(e: dict) -> str:
                      e.get("use", "")]).lower()
 
 
+# Tags that name a tool or a technique rather than the product a target runs: a list carrying only
+# these is still a general list.
+GENERAL_TAGS = frozenset({"hashcat", "john"})
+RULE_FAMILY_RE = re.compile(r"-(append|prepend)-[a-z]+(-passthrough)?$|-toggles\d$")
+
+
+def _product_specific(e: dict) -> bool:
+    return any(t not in GENERAL_TAGS for t in e.get("tech", []))
+
+
 def _rank(e: dict, category: str) -> tuple:
-    """Starts and recommended lists first, then smallest first; lists that are mostly a source
-    tree after curated ones; rules by their curated order, since size means nothing for rules."""
+    """Starts and recommended lists first; then general lists before product-specific ones (a
+    search that names no product wants the general lists; one that does has only its product's
+    lists left), smallest first; lists that are mostly a source tree after curated ones; rules by
+    their curated order, since size means nothing for rules."""
     home = e["category"] == category
     if category == "cracking/rules":
-        return (e.get("curated_rank") or 99, not e.get("start"), not e.get("recommended"), e["id"])
+        # The append/prepend/toggle families are building blocks: named rule sets come first.
+        family = bool(RULE_FAMILY_RE.search(e["id"]))
+        return (e.get("curated_rank") or 99, not e.get("start"), not e.get("recommended"), family, e["id"])
     lines = e.get("lines")
     return (not (home and e.get("start")), not e.get("recommended"), bool(e.get("source_tree")),
-            not home, lines if lines is not None else float("inf"), e["id"])
+            not home, _product_specific(e), lines if lines is not None else float("inf"), e["id"])
 
 
 def _display_path(e: dict) -> str:

@@ -1,0 +1,4 @@
+root:
+root:pass
+root:admin
+root:root
