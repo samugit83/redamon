@@ -468,12 +468,15 @@ def test_the_truth_file_grades_the_scenario_through_agent_keys():
 class FakeDocker:
     """Answers the docker commands the driver runs; records them and what the state file held."""
 
-    def __init__(self, state_file: Path, ip_forward: str = "0", curl: str = "200", disconnect_ok: bool = True):
+    def __init__(self, state_file: Path, ip_forward: str = "0", curl: str = '{"app": "proxy_brain guinea pig"}',
+                 disconnect_ok: bool = True, port_busy: bool = False, left: str = ""):
         self.state_file = state_file
         self.nets = {"redamon_pentest-net": "172.28.0.5", "redamon-network": "172.25.0.98"}
-        self.ip_forward, self.curl, self.disconnect_ok = ip_forward, curl, disconnect_ok
+        self.ip_forward, self.curl, self.disconnect_ok, self.port_busy = ip_forward, curl, disconnect_ok, port_busy
+        self.left = left
         self.calls: list[list[str]] = []
         self.recorded_before_connect: list[bool] = []
+        self.instances = ["redamon-kali-k1-1|k1"]
 
     def __call__(self, *cmd, timeout=60):
         cmd = list(cmd)
@@ -497,9 +500,13 @@ class FakeDocker:
             out = "true"
         elif cmd[:2] == ["docker", "ps"]:
             assert "label=redamon.sandbox.view=own" in cmd
-            out = "redamon-kali-k1-1|k1"
+            out = "\n".join(self.instances)
         elif "ip_forward" in " ".join(cmd):
             out = self.ip_forward
+        elif "echo addr" in " ".join(cmd):
+            out = self.left
+        elif "/net/tcp" in " ".join(cmd):
+            out = "busy" if self.port_busy else "free"
         elif "curl" in cmd:
             out = self.curl
         return lab.subprocess.CompletedProcess(cmd, code, out.encode(), b"")
@@ -534,10 +541,14 @@ def test_the_bridge_lasts_the_chat_and_is_recorded_before_it_exists(fake_lab):
     driver, fake = fake_lab()
     with driver.sandbox_bridge("2", "the owner", "u1", {}):
         assert "redamon-sbx-k1" in fake.nets
-        assert fake.ran("ip", "route", "replace", "172.25.0.98/32", "via", "10.214.0.6")
+        assert fake.ran("ip", "addr", "add", "172.25.0.98/32", "dev", "lo")
+        relay = [c for c in fake.calls if "-d" in c and "sh" in c][0]
+        assert "socat TCP-LISTEN:5000,bind=172.25.0.98,fork,reuseaddr TCP:10.214.0.6:5000" in relay[-1]
     assert fake.recorded_before_connect == [True]
     assert "redamon-sbx-k1" not in fake.nets
-    assert fake.ran("ip", "route", "del", "172.25.0.98/32")
+    assert any(c[-1] == lab.relay_stop_command(lab.relay_record("redamon-kali-k1-1", "172.25.0.98", "10.214.0.6"))
+               for c in fake.calls)
+    assert fake.ran("ip", "addr", "del", "172.25.0.98/32", "dev", "lo")
     assert driver.state["lab"]["routes"] == [] and driver.state["lab"]["connected"] == []
     assert any(c.status == lab.PASS and "reaches the recon address" in c.name for c in driver.results.items)
 
@@ -560,7 +571,7 @@ def test_a_lab_that_forwards_packets_is_never_bridged(fake_lab):
 
 
 def test_an_unreachable_lab_starts_no_chat_and_leaves_nothing(fake_lab):
-    driver, fake = fake_lab(curl="000")
+    driver, fake = fake_lab(curl="<html>some other service</html>")
     with pytest.raises(lab.Abort):
         with driver.sandbox_bridge("2", "the owner", "u1", {}):
             pytest.fail("the chat ran")
@@ -580,7 +591,7 @@ def test_teardown_fails_loudly_when_a_removal_fails(fake_lab, capsys):
 
 def test_a_signal_or_a_timeout_ends_the_run_through_the_cleanup(fake_lab, monkeypatch):
     driver, fake = fake_lab()
-    driver.state["lab"]["routes"] = [{"container": "redamon-kali-k1-1", "dest": "172.25.0.98/32", "via": "10.214.0.6"}]
+    driver.state["lab"]["routes"] = [lab.relay_record("redamon-kali-k1-1", "172.25.0.98", "10.214.0.6")]
     driver.save()
 
     def interrupted(self, checks_only):
@@ -755,7 +766,7 @@ def test_a_rerun_removes_the_earlier_collaborator_first_and_starts_its_bookkeepi
 
 def test_a_killed_runs_bridge_goes_before_the_first_step(fake_lab, monkeypatch):
     driver, fake = fake_lab()
-    driver.state["lab"]["routes"] = [{"container": "redamon-kali-k1-1", "dest": "172.25.0.98/32", "via": "10.214.0.6"}]
+    driver.state["lab"]["routes"] = [lab.relay_record("redamon-kali-k1-1", "172.25.0.98", "10.214.0.6")]
     driver.state["lab"]["connected"] = ["redamon-sbx-k1"]
     fake.nets["redamon-sbx-k1"] = "10.214.0.6"
     driver.save()
@@ -780,3 +791,209 @@ def test_the_state_is_written_whole_or_not_at_all(tmp_path):
 def test_the_dry_run_prints_the_users_body_as_json():
     actions = " ".join(lab.STEP_PLAN["3c"]["actions"])
     assert "requirePasswordChange: false}" in actions and "}}" not in actions
+
+
+def test_the_lab_container_is_created_with_forwarding_off():
+    """The bridge refuses a lab that forwards, and an unprivileged container cannot turn it off at run
+    time: the lab's compose file must pin it, or every chat step aborts before it starts."""
+    import yaml
+    compose = yaml.safe_load((LAB_DIR / "docker-compose.yml").read_text())
+    sysctls = compose["services"][lab.LAB_CONTAINER]["sysctls"]
+    assert "net.ipv4.ip_forward=0" in sysctls or (isinstance(sysctls, dict) and str(sysctls.get("net.ipv4.ip_forward")) == "0")
+
+
+def test_a_busy_port_in_the_sandbox_starts_no_relay(fake_lab):
+    driver, fake = fake_lab(port_busy=True)
+    with pytest.raises(lab.Abort):
+        with driver.sandbox_bridge("2", "the owner", "u1", {}):
+            pytest.fail("the chat ran")
+    assert not [c for c in fake.calls if "-d" in c], "no relay was started"
+    assert "redamon-sbx-k1" not in fake.nets
+
+
+def test_an_earlier_scripts_host_route_is_still_removed(fake_lab):
+    driver, fake = fake_lab()
+    driver.state["lab"]["routes"] = [{"container": "redamon-kali-k1-1", "dest": "172.25.0.98/32", "via": "10.214.0.6"}]
+    driver.save()
+    assert driver.undo_sandbox_bridge()
+    assert fake.ran("ip", "route", "del", "172.25.0.98/32") and driver.state["lab"]["routes"] == []
+
+
+def test_the_relay_commands():
+    relay = lab.relay_record("c", "172.25.0.98", "10.214.0.6")
+    assert lab.relay_command(relay) == ("echo $$ > /tmp/avlab-relay-172.25.0.98-5000.pid; exec socat "
+                                        "TCP-LISTEN:5000,bind=172.25.0.98,fork,reuseaddr TCP:10.214.0.6:5000")
+    stop = lab.relay_stop_command(relay)
+    assert '"socat TCP-LISTEN:5000,bind=172.25.0.98,"*)' in stop and "$(cat" not in stop
+    assert ":1388 " in lab.port_listening_probe(5000)
+
+
+@pytest.mark.parametrize("name", ["AGENT_NODES", "RECON_SURFACE", "CHAIN_FINDINGS", "UNANCHORED", "EXPLOIT_ROWS",
+                                  "GVM_EXPLOITS", "PROVEN_AGENT"])
+def test_a_query_that_aggregates_in_its_return_orders_by_its_own_columns(name):
+    """Neo4j refuses an ORDER BY that reaches past an aggregating RETURN (the live run hit it)."""
+    query = getattr(lab, name)
+    tail = query[query.rindex("RETURN"):]
+    if not re.search(r"\b(collect|count|sum|min|max|avg)\(", tail):
+        return
+    order = re.search(r"ORDER BY (.+)", tail)
+    if order:
+        assert "." not in order.group(1), f"{name} orders by {order.group(1)!r}, past its aggregation"
+
+
+def test_a_sandbox_instance_started_during_the_chat_gets_the_relay_too(fake_lab):
+    """The live run's first chat on a new project started a new instance mid-chat: without the
+    relay there the agent went to the lab's sandbox-network address, which no finding anchors on."""
+    driver, fake = fake_lab()
+    with driver.sandbox_bridge("2", "the owner", "u1", {}) as keep_up:
+        fake.instances.append("redamon-kali-k1-2|k1")
+        keep_up()
+        keep_up()
+        relays = [c for c in fake.calls if "-d" in c and "sh" in c]
+        assert [c[c.index("-u") + 2] for c in relays] == ["redamon-kali-k1-1", "redamon-kali-k1-2"]
+        assert {r["container"] for r in driver.state["lab"]["routes"]} == {"redamon-kali-k1-1", "redamon-kali-k1-2"}
+    assert driver.state["lab"]["routes"] == [] and "redamon-sbx-k1" not in fake.nets
+
+
+def test_the_watched_chat_calls_keep_up_until_it_ends_and_kills_it_past_the_timeout(fake_lab, monkeypatch):
+    driver, _fake = fake_lab()
+
+    class FakeProc:
+        def __init__(self, ticks):
+            self.ticks, self.returncode, self.killed = ticks, None, False
+
+        def communicate(self, timeout=None):
+            if self.ticks:
+                self.ticks -= 1
+                raise lab.subprocess.TimeoutExpired("x", timeout)
+            self.returncode = 0
+            return b"", b""
+
+        def poll(self):
+            return self.returncode
+
+        def kill(self):
+            self.killed = True
+
+        def wait(self):
+            return 0
+
+    calls = []
+    proc = FakeProc(ticks=3)
+    monkeypatch.setattr(lab.subprocess, "Popen", lambda *a, **kw: proc)
+    r = driver.agent_client_watched({}, lambda: calls.append(1), "run", every=0)
+    assert r.returncode == 0 and len(calls) == 3
+
+    stuck = FakeProc(ticks=10 ** 6)
+    monkeypatch.setattr(lab.subprocess, "Popen", lambda *a, **kw: stuck)
+    with pytest.raises(lab.subprocess.TimeoutExpired):
+        driver.agent_client_watched({}, lambda: None, "run", timeout=0, every=0)
+    assert stuck.killed
+
+
+def test_the_collaborator_can_answer_confirmations_yet_never_reaches_graph_edit():
+    """The live run's chat C stalled at its first dangerous-tool confirmation under W+A."""
+    terms = lab.collaborator_share_terms("pw")
+    assert terms["access"] == "write" and terms["useAgent"] is True and terms["exploit"] is True
+    assert terms["stepUpPassword"] == "pw" and terms.get("manage") is not True
+    permissions = (REPO / "webapp" / "src" / "lib" / "authz" / "permissions.ts").read_text(encoding="utf-8")
+    assert "'agent:approve_dangerous': project('W+X'," in permissions
+    assert re.search(r"'graph:edit': project\('M'", permissions), "graph:edit stays a manager's"
+
+
+def test_the_share_asks_exploitation_with_the_owners_step_up(collab_lab):
+    web = FakeWeb([])
+    driver = collab_lab(web)
+    driver.ensure_collaborator()
+    share = [b for m, p, b in web.calls if m == "POST" and p.endswith("/collaborators")][0]
+    assert share["exploit"] is True and share["stepUpPassword"] == "owner-password-for-the-test"
+
+
+def test_a_snapshot_is_judged_only_when_the_route_answers_one():
+    """The live run read the activated (current) version and got the live graph, which holds them."""
+    watched = ["agent-1", "agent-2"]
+    assert lab.snapshot_verdict(200, {"nodes": [{"id": "agent-1"}], "live": True}, watched)[0] == lab.SKIP
+    assert lab.snapshot_verdict(200, {"nodes": [{"id": "n"}], "live": False}, watched)[0] == lab.PASS
+    assert lab.snapshot_verdict(200, {"nodes": [{"id": "agent-2"}], "live": False}, watched) == (lab.FAIL, "ids found: ['agent-2']")
+    assert lab.snapshot_verdict(404, {}, watched)[0] == lab.FAIL
+
+
+
+# --------------------------------------------------------------------------- the relay's shell, run for real on a fake /proc
+
+
+def _fake_proc(root: Path, processes: dict, tcp: str = "", tcp6: str = "") -> Path:
+    for pid, argv in processes.items():
+        (root / str(pid)).mkdir(parents=True)
+        (root / str(pid) / "cmdline").write_bytes(b"\0".join(a.encode() for a in argv) + b"\0")
+    (root / "net").mkdir(parents=True, exist_ok=True)
+    header = "  sl  local_address rem_address   st\n"
+    (root / "net" / "tcp").write_text(header + tcp)
+    if tcp6:
+        (root / "net" / "tcp6").write_text(header + tcp6)
+    return root
+
+
+def _sh(script: str, proc: Path, stubs: str = "") -> str:
+    import shutil
+    if shutil.which("sh") is None or shutil.which("tr") is None:
+        pytest.skip("needs sh and tr")
+    return lab.subprocess.run(["sh", "-c", stubs + script], capture_output=True, text=True,
+                              env={"AVLAB_PROC": str(proc), "PATH": "/usr/bin:/bin"}).stdout
+
+
+RELAY = lab.relay_record("c", "10.9.8.7", "10.214.0.6")
+OURS = ["socat", "TCP-LISTEN:5000,bind=10.9.8.7,fork,reuseaddr", "TCP:10.214.0.6:5000"]
+
+
+def test_the_stop_kills_only_this_relays_socat_never_what_the_pidfile_names(tmp_path):
+    proc = _fake_proc(tmp_path / "proc", {
+        101: OURS,
+        102: OURS,                                                            # a connection's child
+        103: ["socat", "TCP-LISTEN:5000,bind=10.9.8.77,fork,reuseaddr", "TCP:x:5000"],   # another bind
+        104: ["python3", "app.py"],                                           # what a stale pidfile names
+    })
+    out = _sh(lab.relay_stop_command(RELAY), proc, 'kill() { echo "KILL $1"; }; ')
+    assert sorted(out.split("\n")) == ["", "KILL 101", "KILL 102"]
+
+
+def test_the_relay_is_gone_only_when_address_socat_and_listener_are_all_gone(tmp_path):
+    no_address = 'ip() { echo "1: lo    inet 127.0.0.1/8 scope host lo"; }; '
+    with_address = 'ip() { echo "1: lo    inet 10.9.8.7/32 scope global lo"; }; '
+    clean = _fake_proc(tmp_path / "clean", {104: ["python3", "app.py"]})
+    assert _sh(lab.relay_left_probe(RELAY), clean, no_address).split() == []
+    assert _sh(lab.relay_left_probe(RELAY), clean, with_address).split() == ["addr"]
+    alive = _fake_proc(tmp_path / "alive", {101: OURS},
+                       tcp="   0: 0709080A:1388 00000000:0000 0A 00000000:00000000\n")
+    assert _sh(lab.relay_left_probe(RELAY), alive, no_address).split() == ["socat", "port"]
+
+
+def test_the_port_check_sees_an_ipv6_dual_stack_listener(tmp_path):
+    v6 = "   0: 00000000000000000000000000000000:1388 00000000000000000000000000000000:0000 0A 0\n"
+    assert _sh(lab.port_listening_probe(5000), _fake_proc(tmp_path / "v6", {}, tcp6=v6), "").strip() == "busy"
+    other = "   0: 00000000:1F40 00000000:0000 0A 0\n"
+    assert _sh(lab.port_listening_probe(5000), _fake_proc(tmp_path / "v4", {}, tcp=other), "").strip() == "free"
+    established = "   0: 0100007F:1388 0100007F:9C40 01 0\n"
+    assert _sh(lab.port_listening_probe(5000), _fake_proc(tmp_path / "est", {}, tcp=established), "").strip() == "free"
+
+
+def test_a_relay_with_something_left_is_not_counted_removed(fake_lab):
+    driver, fake = fake_lab(left="socat")
+    driver.state["lab"]["routes"] = [lab.relay_record("redamon-kali-k1-1", "172.25.0.98", "10.214.0.6")]
+    driver.save()
+    assert driver.undo_sandbox_bridge() is False
+    assert len(driver.state["lab"]["routes"]) == 1, "the record stays for --teardown"
+
+
+def test_a_new_instance_whose_relay_does_not_answer_is_reported(fake_lab):
+    driver, fake = fake_lab()
+    with driver.sandbox_bridge("2", "the owner", "u1", {}) as keep_up:
+        fake.instances.append("redamon-kali-k1-2|k1")
+        fake.curl = "<html>the sandbox's own service</html>"
+        keep_up()
+    assert any(c.status == lab.FAIL and "new instance" in c.name for c in driver.results.items)
+
+
+def test_a_missing_endpoint_says_when_it_is_the_labs_json_index():
+    assert "the lab's index lists its routes in a JSON body" in lab.endpoint_miss_detail({"/"})
+    assert lab.endpoint_miss_detail({"/", "/x"}) == "endpoints recon wrote: ['/', '/x']"

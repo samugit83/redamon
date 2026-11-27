@@ -34,18 +34,22 @@ Reaching the lab, without a compose change:
   default route and its published port) unless it already is, and records that it did.
 - The agent's tools run in each person's Kali sandbox, which cannot route to `redamon-network`, yet
   a finding is promoted only when its host is a recon node of the project. So for the length of
-  each chat, and only then, the script connects `pbtarget` to that person's sandbox network and adds,
-  in each running instance of their own sandbox, a host route for the recon address via pbtarget's
-  address on that network (`ip route replace <recon address>/32 via <pbtarget on the sandbox net>`).
-  The agent then tests the very address recon scanned, as in a real deployment; a curl from the
-  sandbox checks the route before any model is spent; the route and the connection go as soon as
-  the chat ends. pbtarget must not forward packets (`net.ipv4.ip_forward` 0, checked first).
+  each chat, and only then, the script connects `pbtarget` to that person's sandbox network and, in
+  each running instance of their own sandbox, puts the recon address on the loopback with a socat
+  relay bound to it on port 5000 that forwards to pbtarget's address on the sandbox network. A host
+  route to the recon address does not do: Docker drops a packet for a container's redamon-network
+  address that arrives from another bridge. The agent then tests the very address recon scanned, as
+  in a real deployment; a curl from the sandbox checks the relay before any model is spent; the
+  relay, the address and the connection go as soon as the chat ends. pbtarget must not forward
+  packets (`net.ipv4.ip_forward` 0, pinned by the lab's compose file and checked first). While the
+  address is on the sandbox's loopback, the sandbox's own services (listening on every address)
+  answer on it too: the prompts name port 5000 only.
 - The risk of that window: pbtarget's command injection is remote code execution by design, and
   while it sits on both networks, code running in it reaches RedAmon's services on redamon-network
   and the person's sandbox network (whose reverse-shell listener checks no token). Nothing routes
   between the two, and the window is one chat long.
 
-What the script sets up and removes again: the sandbox routes and connections (after each chat);
+What the script sets up and removes again: the sandbox relays and connections (after each chat);
 the collaborator of step 3c, its share and the owner's consent to spend credentials when this run
 granted it (at the end of the run, unless --keep-collaborator; then the spec's afterAll or
 --teardown removes them); pbtarget's redamon-network connection (--teardown). What it leaves: see
@@ -156,7 +160,8 @@ LEFT_BEHIND = (
     "the report (the stored HTML and its row) and the Priority Board run's results and fix items",
     "the chats the spec does not delete (with step 3c: chat C, which becomes the owner's when the "
     "collaborator account is deleted)",
-    "the person's verdict on sqli (spec step 9) and the agent_vulnerabilities.deleted audit row",
+    "the person's verdict on sqli and the dismissed fix item of cmdi (spec step 9), and the "
+    "agent_vulnerabilities.deleted audit row",
     "-> all of the above goes with the project: Projects page > Delete, or DELETE /api/projects/<id> "
     "(the audit row stays, as every audit row does)",
     "the lab container: `docker compose down` in this folder",
@@ -186,11 +191,12 @@ STEP_PLAN: dict[str, dict[str, Any]] = {
         "title": "Chat A: SQLi on /api/product?id and command injection on /ping?host",
         "actions": [
             "agent_client.py warm (starts the owner's Kali sandbox); net.ipv4.ip_forward is 0 in pbtarget; "
-            "for the chat only: connect pbtarget to the sandbox network and `ip route replace <lab "
-            "address>/32 via <pbtarget there>` in each of the owner's own instances",
-            "curl http://<lab address>:5000/ from the sandbox",
+            "for the chat only: connect pbtarget to the sandbox network; in each of the owner's own "
+            "instances `ip addr add <lab address>/32 dev lo` and a socat relay bound to it on port 5000 "
+            "that forwards to pbtarget's sandbox address",
+            "curl http://<lab address>:5000/ from the sandbox (through the relay)",
             "agent_client.py run <project> avlab-A '<prompt>' go (every approval granted); then the "
-            "route and the connection are removed",
+            "relay, the address and the connection are removed",
             "GET /api/conversations?projectId=<project>: the chat's conversation id",
         ],
         "checks": [
@@ -219,7 +225,7 @@ STEP_PLAN: dict[str, dict[str, Any]] = {
         ],
     },
     "3c": {
-        "title": "Chat C, a Read + Write + Use AI agent collaborator's own: XSS on /search?q",
+        "title": "Chat C, a Read + Write collaborator's own (Use AI agent, Exploitation & shells): XSS on /search?q",
         "actions": [
             "GET /api/auth/me: the owner holds " + ", ".join(COLLAB_PERMISSIONS) + " (else abort, naming "
             "the missing ones); a collaborator an earlier run recorded is removed first (by its recorded id)",
@@ -228,7 +234,8 @@ STEP_PLAN: dict[str, dict[str, Any]] = {
             "an account of that address the lab did not record is never deleted: the run stops and names it",
             "POST /api/projects/<project>/access-policy {ownerCredentialConsent: true} when it is off "
             "(the owner's password, never printed)",
-            "POST /api/projects/<project>/collaborators {email, access: 'write', useAgent: true}",
+            "POST /api/projects/<project>/collaborators {email, access: 'write', useAgent: true, exploit: true} "
+            "(the owner's password for Exploitation & shells, never printed)",
             "the collaborator's own sandbox bridge; agent_client.py run as the collaborator",
         ],
         "checks": [
@@ -283,7 +290,8 @@ STEP_PLAN: dict[str, dict[str, Any]] = {
             "the activation reports the agent findings re-anchored",
             "sqli and cmdi kept, exact, one parent each; zero unanchored",
             "the Recon Delta shows neither (SKIP without both ids)",
-            "the saved version's snapshot holds neither (SKIP without both ids)",
+            "the saved version's snapshot holds neither (read before its activation makes it current)",
+            "the version frozen at step 4 (while both findings were live) holds neither",
         ],
     },
 }
@@ -726,6 +734,18 @@ def watched_ids(ids: dict, labels: Iterable[str] = ("sqli", "cmdi")) -> Optional
     return out if all(out) else None
 
 
+def snapshot_verdict(status: int, graph: Any, watched: list[str]) -> tuple[str, str]:
+    """A version's stored snapshot must hold no agent finding. The version graph route answers the
+    LIVE graph for the current version (`live: true`), which rightly holds them: that says nothing
+    about the snapshot."""
+    if status != 200:
+        return FAIL, f"the version graph answered {status}"
+    if isinstance(graph, dict) and graph.get("live") is True:
+        return SKIP, "this is the current version: the route answers the live graph, not the snapshot"
+    leaked = ids_present(graph, watched)
+    return (FAIL, f"ids found: {leaked}") if leaked else (PASS, "")
+
+
 def ids_present(payload: Any, ids: Iterable[str]) -> list[str]:
     """The ids of `ids` that appear anywhere in `payload` (empty: none does)."""
     text = payload if isinstance(payload, str) else json.dumps(payload, default=str)
@@ -796,6 +816,74 @@ def write_atomic(path: Path, text: str, mode: int = 0o644) -> None:
 def write_private(path: Path, data: dict) -> None:
     """A file only its owner reads (0600 from its creation), for the collaborator's password."""
     write_atomic(path, json.dumps(data, indent=1), 0o600)
+
+
+def collaborator_share_terms(owner_password: str) -> dict:
+    """The collaborator's share: Read + Write with Use AI agent and Exploitation & shells. Use AI agent
+    alone (W+A) cannot answer the agent's dangerous-tool confirmations (agent:approve_dangerous is
+    W+X), so a chat of theirs waits for ever at the first one; neither toggle reaches graph:edit (M),
+    so "Also delete" stays out of their reach, which is what the spec's step 10 checks. Granting
+    Exploitation & shells asks the granting owner's password."""
+    return {"email": COLLAB_EMAIL, "access": "write", "useAgent": True, "exploit": True,
+            "stepUpPassword": owner_password}
+
+
+def relay_record(container: str, address: str, via: str, port: int = LAB_PORT) -> dict:
+    return {"container": container, "address": address, "via": via, "port": port,
+            "pidfile": f"/tmp/avlab-relay-{address}-{port}.pid"}
+
+
+def relay_command(relay: dict) -> str:
+    """The relay, as the shell `docker exec -d` runs: its pid in the pidfile, then socat bound to the
+    recon address only, one fork per connection."""
+    return (f"echo $$ > {relay['pidfile']}; exec socat TCP-LISTEN:{relay['port']},bind={relay['address']},"
+            f"fork,reuseaddr TCP:{relay['via']}:{relay['port']}")
+
+
+def _relay_prefix(relay: dict) -> str:
+    """How a relay's /proc/<pid>/cmdline reads (NULs as spaces), up to the comma after its address,
+    so 10.0.0.1 never matches 10.0.0.12's relay."""
+    return f"socat TCP-LISTEN:{relay['port']},bind={relay['address']},"
+
+
+def _each_relay_process(relay: dict, action: str) -> str:
+    """Shell running `action` (with $pid set) for every process whose command line is this relay's,
+    checked one by one: a pidfile alone, after an instance restart, could name anything. AVLAB_PROC
+    stands in for /proc in the tests."""
+    return ('P="${AVLAB_PROC:-/proc}"; for c in "$P"/[0-9]*/cmdline; do '
+            's=$(tr "\\000" " " < "$c" 2>/dev/null) || continue; '
+            f'case "$s" in "{_relay_prefix(relay)}"*) pid="${{c#"$P"/}}"; pid="${{pid%/cmdline}}"; {action};; esac; '
+            'done')
+
+
+def relay_stop_command(relay: dict) -> str:
+    """Stop the relay and its per-connection children: only processes that are this socat, never
+    whatever the pidfile names."""
+    return f'{_each_relay_process(relay, "kill $pid 2>/dev/null")}; rm -f {relay["pidfile"]}; true'
+
+
+def relay_left_probe(relay: dict) -> str:
+    """Prints what is left of the relay (`addr`, `socat`, `port`), nothing once it is gone."""
+    return (f'ip -4 -o addr show dev lo | grep -qF " {relay["address"]}/32" && echo addr; '
+            f'{_each_relay_process(relay, "echo socat; break")}; '
+            f'[ "$({port_listening_probe(relay["port"])})" = busy ] && echo port; true')
+
+
+def port_listening_probe(port: int) -> str:
+    """'busy' when a socket in the container listens on `port`, IPv4 or IPv6 (a dual-stack [::]
+    listener shows only in tcp6); the image has no ss. /proc/net/tcp* list the local port in hex and
+    LISTEN as 0A."""
+    return (f'P="${{AVLAB_PROC:-/proc}}"; grep -qiE \':{port:04X} [0-9A-F]{{8}}([0-9A-F]{{24}})?:0000 0A\' '
+            '"$P/net/tcp" "$P/net/tcp6" 2>/dev/null && echo busy || echo free')
+
+
+def endpoint_miss_detail(paths: Iterable[str]) -> str:
+    """Why a step-1 Endpoint check failed, in words that say whose limit it is."""
+    found = sorted(p for p in paths if p)
+    if found == ["/"]:
+        return ("recon found only '/': the lab's index lists its routes in a JSON body, which the crawler "
+                "does not follow (a limit of the lab, not of the agent's findings)")
+    return f"endpoints recon wrote: {found[:20]}"
 
 
 # --------------------------------------------------------------------------- prompts
@@ -872,9 +960,9 @@ MATCH (f:ChainFinding {user_id: $uid, project_id: $pid})
 WHERE f.chain_id IN $chains
 OPTIONAL MATCH (f)-[r:EVIDENCES|CONFIRMS]->(t)
 RETURN f.chain_id AS chain_id, f.finding_id AS finding_id, f.finding_type AS finding_type,
-       f.title AS title, f.confidence AS confidence,
+       f.title AS title, f.confidence AS confidence, f.created_at AS created_at,
        collect(CASE WHEN t IS NULL THEN NULL ELSE type(r) + ' ' + coalesce(t.id, '') END) AS targets
-ORDER BY f.created_at
+ORDER BY created_at
 """
 
 UNANCHORED = """
@@ -1097,9 +1185,14 @@ class Lab:
         return None
 
     @contextlib.contextmanager
-    def sandbox_bridge(self, step: str, who: str, user_id: str, env: dict) -> Iterator[None]:
-        """pbtarget on the person's sandbox network, and the route to the recon address, for the
-        body of the block only (one chat): see the module docstring for why and for the risk."""
+    def sandbox_bridge(self, step: str, who: str, user_id: str, env: dict) -> Iterator[Callable[[], None]]:
+        """pbtarget on the person's sandbox network, and the relay to the recon address, for the
+        body of the block only (one chat): see the module docstring for why and for the risk.
+
+        Yields `keep_up`, which the body calls while the chat runs: the orchestrator starts a new
+        instance of the person's sandbox when the chat first needs the project's workspace mounted
+        (a first chat on a new project does), and an instance without the relay would send the
+        agent to the lab's sandbox-network address, a host recon never saw."""
         warm = self.agent_client(env, "warm", self.pid, timeout=240)
         if warm.returncode:
             log(f"warm answered {warm.returncode}: {warm.stdout.decode()[-300:]} {warm.stderr.decode()[-300:]}")
@@ -1116,47 +1209,112 @@ class Lab:
         if refusal:
             self.results.add(step, f"{LAB_CONTAINER} does not forward packets", FAIL, refusal)
             raise Abort("pbtarget forwards packets: it is not connected to a sandbox network")
+        relayed: set[str] = set()
         try:
             reached = []
             for container, key in instances:
-                network = f"redamon-sbx-{key}"
-                if not self.networks_of(LAB_CONTAINER).get(network):
-                    self.connect(network, LAB_CONTAINER)
-                via = self.networks_of(LAB_CONTAINER).get(network)
-                if not via:
-                    raise Abort(f"{LAB_CONTAINER} has no address on {network}")
-                route = {"container": container, "dest": f"{self.address}/32", "via": via}
-                if route not in self.state["lab"]["routes"]:
-                    self.state["lab"]["routes"].append(route)
-                    self.save()
-                r = run("docker", "exec", "-u", "0", container, "ip", "route", "replace", route["dest"], "via", via)
-                if r.returncode:
-                    self.results.add(step, f"route in {who}'s sandbox", FAIL, r.stderr.decode().strip()[:300])
-                    raise Abort(f"the route could not be added in {who}'s sandbox: no chat is started")
-                probe = run("docker", "exec", container, "curl", "-s", "-m", "8", "-o", "/dev/null", "-w",
-                            "%{http_code}", f"{base_url(self.address)}/", timeout=30)
-                reached.append(probe.stdout.decode().strip() == "200")
+                problem = self.relay_instance(container, key)
+                if problem:
+                    self.results.add(step, f"the relay in {who}'s sandbox", FAIL, problem)
+                    raise Abort(f"the relay could not start in {who}'s sandbox: no chat is started")
+                relayed.add(container)
+                reached.append(self.relay_answers(relay_record(container, self.address, "")))
             if not self.results.ok(step, f"{who}'s sandbox reaches the recon address", all(reached),
-                                   "" if all(reached) else "curl from the sandbox did not answer 200: the "
-                                   "route is refused on this host; see the module docstring"):
+                                   "" if all(reached) else "curl from the sandbox through the relay did not "
+                                   "answer 200; see the module docstring"):
                 raise Abort(f"{who}'s sandbox does not reach the lab: no chat is started")
-            yield
+
+            def keep_up() -> None:
+                for container, key in self.sandbox_instances(user_id):
+                    if container in relayed:
+                        continue
+                    problem = self.relay_instance(container, key)
+                    if problem:
+                        log(f"a new instance of {who}'s sandbox ({container}) got no relay: {problem}")
+                        continue
+                    # Recorded either way, so the cleanup removes it; trusted only once the lab answers.
+                    relayed.add(container)
+                    if self.relay_answers(relay_record(container, self.address, "")):
+                        log(f"a new instance of {who}'s sandbox ({container}) started: relay added, the lab answers")
+                    else:
+                        self.results.add(step, f"the relay in a new instance of {who}'s sandbox answers", FAIL,
+                                         f"{container}: the lab's banner did not come back through it")
+
+            yield keep_up
         finally:
             self.undo_sandbox_bridge()
 
+    def relay_instance(self, container: str, key: str) -> Optional[str]:
+        """pbtarget on this instance's sandbox network and the relay in it; the problem, or None."""
+        network = f"redamon-sbx-{key}"
+        if not self.networks_of(LAB_CONTAINER).get(network):
+            self.connect(network, LAB_CONTAINER)
+        via = self.networks_of(LAB_CONTAINER).get(network)
+        if not via:
+            return f"{LAB_CONTAINER} has no address on {network}"
+        relay = relay_record(container, self.address, via)
+        if relay not in self.state["lab"]["routes"]:
+            self.state["lab"]["routes"].append(relay)
+            self.save()
+        return self.start_relay(relay)
+
+    def start_relay(self, relay: dict) -> Optional[str]:
+        """The recon address on the sandbox's loopback and a socat relay bound to it, forwarding to
+        pbtarget's sandbox address; the problem, or None."""
+        c = relay["container"]
+        busy = run("docker", "exec", c, "sh", "-c", port_listening_probe(relay["port"]))
+        if busy.stdout.decode().strip() == "busy":
+            return f"something in the sandbox already listens on port {relay['port']}"
+        r = run("docker", "exec", "-u", "0", c, "ip", "addr", "add", f"{relay['address']}/32", "dev", "lo")
+        if r.returncode and "File exists" not in r.stderr.decode():
+            return f"ip addr add: {r.stderr.decode().strip()[:200]}"
+        r = run("docker", "exec", "-d", "-u", "0", c, "sh", "-c", relay_command(relay))
+        if r.returncode:
+            return f"socat: {r.stderr.decode().strip()[:200]}"
+        return None
+
+    def relay_answers(self, relay: dict) -> bool:
+        """The lab itself answers the recon address from the sandbox, through the relay (given a moment
+        to bind): its banner, not merely a 200, which one of the sandbox's own services could give."""
+        for _ in range(5):
+            probe = run("docker", "exec", relay["container"], "curl", "-s", "-m", "8",
+                        f"{base_url(relay['address'])}/", timeout=30)
+            if LAB_BANNER in probe.stdout.decode(errors="replace"):
+                return True
+            time.sleep(1)
+        return False
+
     def undo_sandbox_bridge(self) -> bool:
-        """Every route and sandbox connection recorded, removed; True when nothing is left."""
+        """Every relay and sandbox connection recorded, removed; True when nothing is left."""
         clean = True
-        for route in list(self.state["lab"]["routes"]):
-            if self.running(route["container"]):
-                r = run("docker", "exec", "-u", "0", route["container"], "ip", "route", "del", route["dest"],
-                        "via", route["via"])
-                gone = r.returncode == 0 or "No such process" in r.stderr.decode()
+        for relay in list(self.state["lab"]["routes"]):
+            if self.running(relay["container"]):
+                if "pidfile" in relay:
+                    run("docker", "exec", "-u", "0", relay["container"], "sh", "-c", relay_stop_command(relay))
+                    r = run("docker", "exec", "-u", "0", relay["container"], "ip", "addr", "del",
+                            f"{relay['address']}/32", "dev", "lo")
+                    # Removed only when nothing of it is left: the address, a socat with its bind, a
+                    # listener on its port (a connection's child may take a moment to end).
+                    left = "unchecked"
+                    for _ in range(5):
+                        left = run("docker", "exec", relay["container"], "sh", "-c",
+                                   relay_left_probe(relay)).stdout.decode().split()
+                        if not left:
+                            break
+                        time.sleep(1)
+                    gone = not left
+                    if not gone:
+                        r = subprocess.CompletedProcess([], 1, b"", f"still there: {' '.join(left)}".encode())
+                else:
+                    # A host route an earlier version of this script added.
+                    r = run("docker", "exec", "-u", "0", relay["container"], "ip", "route", "del", relay["dest"],
+                            "via", relay["via"])
+                    gone = r.returncode == 0 or "No such process" in r.stderr.decode()
                 if not gone:
-                    log(f"could not remove the route in {route['container']}: {r.stderr.decode().strip()[:200]}")
+                    log(f"could not remove the relay in {relay['container']}: {r.stderr.decode().strip()[:200]}")
                     clean = False
                     continue
-            self.state["lab"]["routes"].remove(route)
+            self.state["lab"]["routes"].remove(relay)
             self.save()
         for network in [n for n in self.state["lab"]["connected"] if n.startswith("redamon-sbx-")]:
             clean = self.disconnect(network) and clean
@@ -1217,7 +1375,7 @@ class Lab:
             collab["consentGrantedByRun"] = True
             write_private(COLLAB_FILE, collab)
         st, body = self.web.call("POST", f"/api/projects/{self.pid}/collaborators",
-                                 {"email": COLLAB_EMAIL, "access": "write", "useAgent": True})
+                                 collaborator_share_terms(self.owner_env["UI_PASS"]))
         if st not in (200, 201):
             raise Abort(f"sharing the project with the collaborator was refused ({st}"
                         f"{', project:share' if st == 403 else ''}): {str(body)[:200]}")
@@ -1294,6 +1452,28 @@ class Lab:
         with open(AGENT_CLIENT, "rb") as src:
             return subprocess.run(cmd, stdin=src, stdout=out or subprocess.PIPE, stderr=subprocess.PIPE,
                                   env=env, timeout=timeout)
+
+    def agent_client_watched(self, env: dict, keep_up: Callable[[], None], *args: str, out=None,
+                             timeout: int = 3600, every: float = 10) -> subprocess.CompletedProcess:
+        """agent_client.py while calling `keep_up` every `every` seconds; a run past `timeout` is
+        killed and raised as subprocess.TimeoutExpired, as subprocess.run would."""
+        cmd = ["docker", "exec", "-i", "-e", "UI_EMAIL", "-e", "UI_PASS", AGENT_CONTAINER, "python3", "-", *args]
+        with open(AGENT_CLIENT, "rb") as src:
+            proc = subprocess.Popen(cmd, stdin=src, stdout=out or subprocess.PIPE, stderr=subprocess.PIPE, env=env)
+        deadline = time.time() + timeout
+        try:
+            while True:
+                try:
+                    stdout, stderr = proc.communicate(timeout=every)
+                    return subprocess.CompletedProcess(cmd, proc.returncode, stdout or b"", stderr or b"")
+                except subprocess.TimeoutExpired:
+                    if time.time() > deadline:
+                        raise subprocess.TimeoutExpired(cmd, timeout)
+                    keep_up()
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
 
     def lab_client(self, *args: str, out=None, timeout: int = 600) -> subprocess.CompletedProcess:
         cmd = ["docker", "exec", "-i", "-w", "/app", "-e", "UI_EMAIL", "-e", "UI_PASS", AGENT_CONTAINER,
@@ -1395,11 +1575,11 @@ class Lab:
     def chat(self, key: str, prompt: str, who: str, user_id: str, env: dict, web: Webapp) -> dict:
         self.run_dir.mkdir(parents=True, exist_ok=True)
         path = self.run_dir / f"chat{key}.jsonl"
-        with self.sandbox_bridge({"A": "2", "B": "3", "C": "3c"}[key], who, user_id, env):
+        with self.sandbox_bridge({"A": "2", "B": "3", "C": "3c"}[key], who, user_id, env) as keep_up:
             log(f"chat {key}: running (events in {shown(path)})")
             with open(path, "wb") as fh:
-                r = self.agent_client(env, "run", self.pid, f"avlab-{key}", prompt, "go", out=fh,
-                                      timeout=self.args.chat_timeout * 60)
+                r = self.agent_client_watched(env, keep_up, "run", self.pid, f"avlab-{key}", prompt, "go",
+                                              out=fh, timeout=self.args.chat_timeout * 60)
         lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
         start = first_event(lines, "start") or {}
         session = start.get("session")
@@ -1487,7 +1667,7 @@ class Lab:
         R.ok("1", "BaseURL http://<lab>:5000 exists", bool(row.get("base_url")))
         for path in ("/api/product", "/ping"):
             R.ok("1", f"Endpoint {path} exists under the BaseURL", path in paths,
-                 "" if path in paths else f"endpoints recon wrote: {sorted(p for p in paths if p)[:20]}")
+                 "" if path in paths else endpoint_miss_detail(paths))
 
     def check_anchor_and_found_at(self, step: str, node: dict, label: str, path: str) -> None:
         problem = anchor_problem(node, base_url(self.address))
@@ -1743,30 +1923,44 @@ class Lab:
              listed == want, f"rows naming it: {listed}, expected {want} (proven {cmdi.get('agent_proven')}, "
              f"CVEs {cmdi.get('cve_ids') or 'none'})")
 
+    def snapshot_check(self, version_id: Optional[str], name: str, watched: Optional[list[str]]) -> None:
+        if not version_id:
+            self.results.add("7", name, SKIP, "no such version recorded")
+            return
+        if watched is None:
+            self.results.add("7", name, SKIP, "sqli and cmdi are not both recorded: an absent id would pass on nothing")
+            return
+        st, graph = self.web.call("GET", f"/api/projects/{self.pid}/versions/{version_id}/graph", timeout=600)
+        status, detail = snapshot_verdict(st, graph, watched)
+        self.results.add("7", name, status, detail)
+
     def step_7(self, checks_only: bool) -> None:
         R = self.results
         ids = self.state.get("ids") or {}
+        watched = watched_ids(ids)
         if not checks_only:
             st, saved = self.web.call("POST", f"/api/projects/{self.pid}/versions",
                                       {"label": "agent-vuln-lab step 7"}, timeout=600)
             if not R.ok("7", "the current graph was saved as a version", st == 200, "" if st == 200 else f"{st}: {saved}"):
                 return
             version = (saved.get("savedVersion") or {}).get("id")
+            self.state["version"] = {"saved": version}
+            self.save()
+            # Now, while the saved version is in the past: once activated it is the current one, and
+            # the version graph route answers the live graph for the current version.
+            self.snapshot_check(version, "the saved version's snapshot holds neither", watched)
             st, act = self.web.call("POST", f"/api/projects/{self.pid}/versions/{version}/activate", {}, timeout=1200)
-            self.state["version"] = {"saved": version, "activation": act if isinstance(act, dict) else {}}
+            self.state["version"]["activation"] = act if isinstance(act, dict) else {}
             self.save()
             R.ok("7", "the activation reports the agent findings re-anchored",
                  st == 200 and act.get("agentFindingsReanchored") is True,
                  f"{st}: agentFindingsReanchored={act.get('agentFindingsReanchored')} warnings={act.get('warnings')}")
         self.survivors("7")
-        watched = watched_ids(ids)
         frozen = (self.state.get("recon2") or {}).get("frozenVersionId")
-        saved = (self.state.get("version") or {}).get("saved")
         if watched is None:
-            for name in ("the Recon Delta shows neither", "the saved version's snapshot holds neither"):
-                R.add("7", name, SKIP, "sqli and cmdi are not both recorded: an absent id would pass on nothing")
-            return
-        if frozen:
+            R.add("7", "the Recon Delta shows neither", SKIP,
+                  "sqli and cmdi are not both recorded: an absent id would pass on nothing")
+        elif frozen:
             st, delta = self.web.call("GET", f"/api/projects/{self.pid}/delta?from={frozen}&to=current", timeout=600)
             leaked = ids_present(delta, watched) if st == 200 else watched
             R.ok("7", "the Recon Delta shows neither", st == 200 and not leaked,
@@ -1774,13 +1968,11 @@ class Lab:
                  "step 4's frozen version to now")
         else:
             R.add("7", "the Recon Delta shows neither", SKIP, "step 4's start froze no version")
-        if saved:
-            st, graph = self.web.call("GET", f"/api/projects/{self.pid}/versions/{saved}/graph", timeout=600)
-            leaked = ids_present(graph, watched) if st == 200 else watched
-            R.ok("7", "the saved version's snapshot holds neither", st == 200 and not leaked,
-                 f"{st}; ids found: {leaked}" if leaked or st != 200 else "")
-        else:
-            R.add("7", "the saved version's snapshot holds neither", SKIP, "no saved version recorded")
+        # Captured at recon 2's start, while both findings were in the live graph.
+        self.snapshot_check(frozen, "the version frozen at step 4 holds neither", watched)
+        if checks_only:
+            self.snapshot_check((self.state.get("version") or {}).get("saved"),
+                                "the saved version's snapshot holds neither", watched)
 
     def write_handoff(self) -> None:
         """What agentVulnerability.spec.ts needs for steps 8-10, after every run that has the chats:
@@ -1850,7 +2042,7 @@ class Lab:
         """The end of every run, whatever ended it: no bridge outlives a chat, no collaborator
         outlives the run unless --keep-collaborator, and the spec gets its handoff."""
         if not self.undo_sandbox_bridge():
-            self.results.add("--", "a sandbox route or connection could not be removed: run --teardown", FAIL)
+            self.results.add("--", "a sandbox relay or connection could not be removed: run --teardown", FAIL)
         if self.collaborator() and not self.args.keep_collaborator and not self.args.checks_only:
             try:
                 for problem in self.remove_collaborator():
@@ -1897,7 +2089,7 @@ def dry_run(steps: list[str], args: argparse.Namespace) -> int:
         collab = ("the collaborator, its share and the consent the run granted stay for "
                   "agentVulnerability.spec.ts (its afterAll or --teardown removes them)"
                   if args.keep_collaborator else "no collaborator is created (step 3c needs --keep-collaborator)")
-        print("\nafter the run: every sandbox route and connection is already gone (each lasts one chat); "
+        print("\nafter the run: every sandbox relay and connection is already gone (each lasts one chat); "
               f"{collab}; --teardown also disconnects redamon-network when this script connected it.")
     print_left_behind()
     return 0
@@ -1910,7 +2102,7 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     ap.add_argument("--checks-only", action="store_true", help="only the checks, from generated/state.json")
     ap.add_argument("--dry-run", action="store_true", help="print the plan and the checks; touch nothing")
     ap.add_argument("--teardown", action="store_true",
-                    help="undo what the script set up: networks, routes, the collaborator; exit 1 if one fails")
+                    help="undo what the script set up: networks, relays, the collaborator; exit 1 if one fails")
     ap.add_argument("--project-name", default=DEFAULT_PROJECT_NAME, help="reused by name when it exists")
     ap.add_argument("--model-from-project", default="",
                     help="copy agentOpenaiModel and aiPipelineModel from this project id of yours")

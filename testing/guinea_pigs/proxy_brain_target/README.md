@@ -120,23 +120,36 @@ python3 -I agent_vuln_lab.py --teardown           # what the script set up and i
 default route and published port) unless it is already there. The agent's tools run in each
 person's Kali sandbox, which cannot route to `redamon-network`, and a finding is promoted only on a
 host recon knows. So for the length of each chat, and only then, the script connects `pbtarget` to
-that person's sandbox network and adds a host route for the recon address via `pbtarget`'s sandbox
-address inside each running instance of that person's own sandbox (never an admin's act-as one),
-checks it with a curl from the sandbox before any model is spent, and removes both as soon as the
-chat ends, an interrupt (Ctrl-C, SIGTERM, SIGHUP) or a timeout included. Every connection is
+that person's sandbox network and, inside each running instance of that person's own sandbox (never
+an admin's act-as one), puts the recon address on the loopback with a `socat` relay bound to it on
+port 5000 that forwards to `pbtarget`'s sandbox address. (A host route to the recon address does not
+do: Docker drops a packet for a container's `redamon-network` address that arrives from another
+bridge.) An instance the orchestrator starts during the chat, as a first chat on a new project
+does, gets its relay too. A curl from the sandbox checks the relay before any model is spent; relay,
+address and connection go as soon as the chat ends, an interrupt (Ctrl-C, SIGTERM, SIGHUP) or a
+timeout included. The relay is checked by the lab's banner, not merely a 200, and it is counted removed
+only once the address, every socat bound to it and its listener are gone; the stop kills only
+processes whose command line is that exact socat, never whatever a pidfile names. While the address
+is on the sandbox's loopback, any other port on it reaches the sandbox's own services (they listen on
+every address): the prompts name port 5000 only. The sandbox image has no iptables, so a DNAT rule,
+which would avoid both the relay and this caveat, is not an option. Every connection is
 recorded before Docker makes it, so `--teardown` finds it whatever stopped the run. No compose file
 changes.
 
 **The risk of that window.** `pbtarget`'s command injection is remote code execution by design.
 While it sits on `redamon-network` and a sandbox network at once, code running in it reaches
 RedAmon's services and the person's sandbox, whose reverse-shell listener checks no token. The
-script refuses to bridge unless `net.ipv4.ip_forward` is 0 inside `pbtarget` (nothing routes
-between the two networks), and the bridge lasts one chat. Its `redamon-network` connection alone
+compose file pins `net.ipv4.ip_forward=0` (Docker leaves forwarding on in a container on this kind of
+host, and an unprivileged one cannot turn it off later), the script refuses to bridge unless it
+reads 0 inside `pbtarget` (nothing routes between the two networks), and the bridge lasts one chat. Its `redamon-network` connection alone
 (between the steps, until `--teardown`) is what any recon lab on that network has: run the
 scenario on a stack nobody else depends on, and tear it down when done.
 
 **The collaborator (step 3c).** Created through the product's routes (`POST /api/users` with a
-random password, the project's access policy and collaborators), never in the database by hand. The
+random password, the project's access policy and collaborators), never in the database by hand. Its
+share is Read + Write with Use AI agent and Exploitation & shells: Use AI agent alone cannot answer
+the agent's dangerous-tool confirmations (`agent:approve_dangerous` is W+X), so its chat would wait
+at the first one; neither toggle reaches `graph:edit` (Manage), which is what step 10 checks. The
 owner must hold `users:create`, `users:read`, `users:delete` and `project:share`: the run checks
 `/api/auth/me` first and stops naming what is missing. The password lives only in
 `generated/collaborator.json` (0600, written atomically) and is never printed. The lab deletes an
@@ -154,8 +167,10 @@ naming the permission it needed, and its record is kept for the next `--teardown
 - the lab project with its graph (recon, the agent's findings, the chat chains), its scan versions
   (one frozen at each recon start, plus step 7's saved one), the report (stored HTML and row), the
   Priority Board run's results and fix items, the chats the spec does not delete (with 3c, chat C,
-  which becomes the owner's when the collaborator is deleted), and the verdict of the spec's step 9:
-  all of it goes with the project (Projects page > Delete, or `DELETE /api/projects/<id>`);
+  which becomes the owner's when the collaborator is deleted), the verdict of the spec's step 9 and
+  the fix item it dismisses (step 5's Priority Board run makes one for cmdi, and a live fix item
+  protects an agent finding from "Also delete"): all of it goes with the project (Projects page >
+  Delete, or `DELETE /api/projects/<id>`);
 - the `agent_vulnerabilities.deleted` audit row of step 9, as every audit row stays;
 - the lab container: `docker compose down` here.
 

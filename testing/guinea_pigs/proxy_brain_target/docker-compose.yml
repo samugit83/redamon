@@ -11,6 +11,12 @@ services:
       - "127.0.0.1:9009:5000"
     networks:
       - pentest
+    # agent_vuln_lab.py attaches this RCE-by-design app to redamon-network and a
+    # person's sandbox network at once: it must never route between them. Docker
+    # leaves forwarding on in a container here, and an unprivileged one cannot
+    # turn it off at run time, so it is pinned at creation.
+    sysctls:
+      - net.ipv4.ip_forward=0
     restart: unless-stopped
 
 networks:
