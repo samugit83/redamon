@@ -51,6 +51,48 @@ labels.
 
 `TenancyMixin.retenant_project(project_id, from_user_id, to_user_id)` ([graph_db/mixins/tenancy_mixin.py](../../graph_db/mixins/tenancy_mixin.py), RBAC step 5.12) changes the tenant key of every node of one project, in batches: every label keyed on `(user_id, project_id)` or indexed so (41, checked against the schema catalog), then a label-free sweep for labels an older release wrote, then relationships stamped with the tenant; only `user_id` changes, node ids stay (Postgres rows reference them). A key collision with a node the new owner already holds is refused before any write (`retenant_conflict`); a failed write moves back what it moved (`retenant_failed`); a failed move back raises `retenant_rollback_failed` with what moved, and the same call again completes it. The agent's `POST /graph/retenant` (master key) runs it for an ownership transfer; `tests/rbac_retenant_live.sh` runs it on a live database.
 
+### The agent's own findings
+
+The AI agent records what it finds as `ChainFinding` nodes: session history, a
+new node at every sighting, deleted with its chat. A sighting that names a
+weakness on a host recon knows is also **promoted** into one
+`Vulnerability {source: "agent", type: "agent_finding"}`, so the Priority Board,
+triage, the report, Insights and the mute rules read it like any scanner's
+finding. All of it lives in
+[graph_db/agent_vulnerability.py](../../graph_db/agent_vulnerability.py):
+
+- **Decision and key.** `promotion_decision` says whether a sighting is promoted
+  (its type, confidence, severity and weakness; whether its `CONFIRMS` already
+  proved a recon finding, which then carries the board row; the project's
+  `agentVulnPromotion` switch). The node id is a hash of weakness, host, port,
+  route template, method, parameter and CVE (`finding_key`), so every later
+  sighting of the same weakness lands on the same node, across sessions and
+  scans. An id the model cites never picks the node.
+- **Anchor.** `resolve_anchor` walks a ladder of the project's own recon nodes
+  (BaseURL, Port, IP, Subdomain, the apex Domain), looked up on their uniqueness
+  keys. No anchor, no promotion: the agent never creates a recon node, so the
+  ladder is also its scope check. The node keeps exactly one `HAS_VULNERABILITY`
+  parent, at most one `FOUND_AT` Endpoint and one `AFFECTS_PARAMETER`, and the
+  sighting's `(ChainFinding)-[:EVIDENCES]->(v)`.
+- **Write.** `promote` runs on the chain writer's thread, in a transaction of
+  its own, after the sighting's `ChainFinding` has committed. So it locks the
+  session's `AttackChain` first (a chat deleted in between promotes nothing),
+  then MERGEs the node, locks it and reads it. Proof (`agent_proven`), confidence and the
+  observation count only ever rise; `updated_at` is this writer's "last seen"
+  stamp.
+- **Re-anchor.** A full recon deletes every asset and a version activation
+  rebuilds them, so `reanchor` re-attaches each agent finding afterwards: a host
+  recon no longer has moves to its org Domain as `host_gone`, nothing to hang off
+  leaves it `unanchored` with its edges kept. It runs at the end of a full or
+  partial recon, after an activation or import, at the start of a triage run,
+  and when the Graph page deletes an asset that held one; in pages of 200, each
+  node locked before it is read. It never deletes a finding and never writes
+  `updated_at`.
+
+`agent` is in `NON_RECON_SOURCES` ([schema.py](../../graph_db/schema.py)), so
+recon's clears and prune never touch these nodes, and a recon version neither
+captures nor deletes them: they belong to the project, not to a scan.
+
 ## Configuration
 
 The graph is automatically populated after each recon scan phase completes. Graph updates are controlled by the `UPDATE_GRAPH_DB` setting in the project configuration. GitHub Secret Hunt results are also ingested into the graph after scan completion.

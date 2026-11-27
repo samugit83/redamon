@@ -166,6 +166,18 @@ const CENSUS: CensusEntry[] = [
       "NOT (coalesce(b7.triage_status, '') = 'likely_noise' AND coalesce(b7.triage_source, '') = 'human') " +
       "AND NOT coalesce(b7.triage_state, 'open') IN ['fixed', 'gone', 'inactive']",
   },
+  // The RedAmon agent's own findings that it demonstrated: counted inside the
+  // severity buckets above too, never as knownExploits (GVM's records). The
+  // agent test is graph_db/agent_vulnerability.py PROVEN_CYPHER written out,
+  // pinned to it by analyticsTools.test.ts.
+  {
+    key: 'agentDemonstrated',
+    pattern: 'b11:Vulnerability',
+    where: "b11.stale_since IS NULL AND " +
+      "(b11.source = 'agent' AND coalesce(b11.agent_proven, false) = true) AND " +
+      "NOT (coalesce(b11.triage_status, '') = 'likely_noise' AND coalesce(b11.triage_source, '') = 'human') " +
+      "AND NOT coalesce(b11.triage_state, 'open') IN ['fixed', 'gone', 'inactive']",
+  },
   {
     key: 'judgedFalsePositiveVulnerabilities',
     pattern: 'b8:Vulnerability',
@@ -279,6 +291,12 @@ const BOARD_NOTE =
   'resolvedVulnerabilities. A finding only an AI review flagged as a false positive is still ' +
   'counted (aiFlaggedVulnerabilities says how many), because a reviewer reads target-controlled text.'
 
+const AGENT_DEMONSTRATED_NOTE =
+  'The vulnerability counts include the findings the RedAmon agent recorded in its own sessions. ' +
+  'agentDemonstrated counts those the agent demonstrated (Vulnerability.agent_proven): an exploit, ' +
+  'access or a credential its own tool step achieved. They are already in the severity buckets, ' +
+  'and they are not knownExploits, which counts GVM exploit records only.'
+
 const EXPLOIT_BOARD_NOTE =
   'An exploit record a person judged a false positive, or the Priority Board resolved, does not ' +
   'count as a known exploit.'
@@ -323,6 +341,7 @@ export async function getAttackSurfaceOverview(ctx: McpContext, projectId: strin
       'endpoints and parameters count what a tool observed. declaredEndpoints and ' +
         'declaredParameters count what only an API specification declares: documented, not ' +
         'confirmed reachable (Endpoint.openapi_declared_only).',
+      AGENT_DEMONSTRATED_NOTE,
     ],
   }
 }

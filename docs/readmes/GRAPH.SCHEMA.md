@@ -120,8 +120,9 @@ Four tests, and they fail rather than warn:
 ### What this document still covers
 
 The parts a generator cannot produce: why the graph is shaped the way it is,
-the multi-tenant strategy, the `Muted` label's rationale, and how Scan Timeline
-versions live in Postgres rather than in the graph.
+the multi-tenant strategy, the `Muted` label's rationale, how Scan Timeline
+versions live in Postgres rather than in the graph, and why the AI agent's own
+findings reuse `Vulnerability`.
 
 For query GUIDANCE - how to phrase a traversal, which node types to union, the
 gotchas - read the text-to-cypher prompt's rule sections in
@@ -487,7 +488,37 @@ scan scheduler — in both directions.
 
 **Only the recon graph is versioned.** GVM/secret-scan output files, remediations,
 reports and captured HTTP traffic are project-level and always reflect the latest
-scan, whichever version is active.
+scan, whichever version is active. The AI agent's own findings
+(`Vulnerability {source: "agent"}`, below) are project-level too: a capture
+leaves them out, step 2 never deletes them, and they are re-anchored to whatever
+the restored version holds.
+
+---
+
+## 🤖 The agent's own findings reuse `Vulnerability`
+
+When the AI agent finds a weakness on a host recon knows, it is promoted from
+session history (`ChainFinding`) into a `Vulnerability` with `source: "agent"`,
+not into a label of its own. About twenty sources already share
+`Vulnerability`, and `source` tells them apart, so:
+
+- every reader of findings (the Priority Board, triage, the report, Insights, the
+  mute rules, the MCP and Navigator tools) already includes it, with no reader
+  learning a ninth finding label;
+- recon's clear never deletes a finding label, and its prune names only its own
+  sources, so another subsystem's findings in that label survive recon; `agent`
+  sits in `NON_RECON_SOURCES` beside GVM's, the supply chain's and the AI
+  attack-surface scanners';
+- agent-only facts carry an `agent_` prefix (`agent_proven`,
+  `agent_anchor_state`, ...), and the properties a scanner's reader would
+  misread on it are never set.
+
+A `ChainFinding` stays what it was: one node per sighting, deleted with its chat.
+The `Vulnerability` is one node per weakness, host, port, route, method,
+parameter and CVE, with exactly one recon parent, so it is never disconnected
+from the surface it describes and every later sighting lands on the same node.
+How it is written and re-attached is in
+[README.GRAPH_DB.md](README.GRAPH_DB.md#the-agents-own-findings).
 
 ---
 

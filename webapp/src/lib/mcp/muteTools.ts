@@ -298,6 +298,9 @@ export async function muteFindings(
       'Each mute is marked as an agent\'s, with this token\'s prefix, and a person can undo it in ' +
         'Muted Nodes.',
       '"proven" and "kept_visible" are refusals a person decides on, in RedAmon. Do not retry them.',
+      '"proven" also covers a finding the RedAmon agent demonstrated (foundBy "agent", ' +
+        'agent_proven true). The way to disagree with one is a person\'s False positive verdict, ' +
+        'never a mute.',
       'If every finding of a remediation is muted, the next triage run removes that remediation.',
     ],
   }

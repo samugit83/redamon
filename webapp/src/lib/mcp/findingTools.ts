@@ -1,5 +1,5 @@
 /**
- * What the scans actually found.
+ * What the scans and the RedAmon agent found.
  *
  * The single biggest gap in the shipped surface. The only route to a finding
  * was `query_graph`, which forces an external agent to already know that "a
@@ -105,6 +105,12 @@ function projectFinding(raw: TriageFinding, includeQuote: boolean): Record<strin
   }
   const section = typeof raw.section === 'number' ? raw.section : null
   if (section !== null) out.sectionName = SECTION_NAMES[section] ?? 'unknown'
+  // Who found it, in the `foundBy` filter's words. An agent finding is
+  // RedAmon's own claim, so whether the agent demonstrated it travels with it;
+  // a scanner row has no such flag to carry. An agent older than the field
+  // sends neither, and the row says nothing rather than guess.
+  if (raw.found_by === 'agent' || raw.found_by === 'scanners') out.foundBy = raw.found_by
+  if (raw.found_by === 'agent') out.agent_proven = raw.agent_proven === true
   // Can it go in a report? The same answer the report and the board give.
   const d = disposition(raw)
   out.disposition = d.disposition

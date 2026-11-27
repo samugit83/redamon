@@ -71,6 +71,30 @@ function num(value: unknown): number | null {
 
 const str = (value: unknown): string => (typeof value === 'string' ? value : '')
 
+/**
+ * The RedAmon agent's own proof of a finding it recorded, from the detail's
+ * `agent` block (present only on an agent finding). Counts and enums only: the
+ * sessions' chat titles and ids stay off this surface, so no session can be
+ * addressed from a triage:read token.
+ */
+function agentProof(block: unknown): { agent?: Record<string, unknown> } {
+  if (!block || typeof block !== 'object') return {}
+  const a = block as Record<string, unknown>
+  return {
+    agent: {
+      proven: a.proven === true,
+      proofType: str(a.proof_type) || null,
+      provenAt: str(a.proven_at) || null,
+      observations: num(a.observations) ?? 0,
+      liveSessions: num(a.session_count) ?? 0,
+      anchorState: str(a.anchor_state) || null,
+      possibleDuplicateOf: Array.isArray(a.possible_duplicate_of)
+        ? (a.possible_duplicate_of as unknown[]).filter((id): id is string => typeof id === 'string')
+        : [],
+    },
+  }
+}
+
 function personDecided(row: Record<string, unknown>): boolean {
   return row.triage_source === 'human' &&
     (row.triage_status === 'confirmed' || row.triage_status === 'likely_noise')
@@ -182,7 +206,8 @@ export async function getFindingTriage(
     // `count` is proof of THIS finding. `triage_proof` records proof on its
     // host, which says the host is compromised, not that this finding is real.
     proof: { count: proofTypes.length, labels: proofTypes,
-             provenNow: row.proven_now === true, onProvenHost: Boolean(row.triage_proof) },
+             provenNow: row.proven_now === true, onProvenHost: Boolean(row.triage_proof),
+             ...agentProof(detail.agent) },
     run: {
       runId: str(row.triage_run_id) || null,
       triagedAt: row.triaged_at ?? null,
@@ -349,6 +374,9 @@ export async function getTriageStatus(ctx: McpContext, projectId: string) {
       mcpRunsPerDay: MCP_RUNS_PER_DAY,
     },
     decidedByCounts: (facets?.decided_by as Record<string, number> | undefined) ?? null,
+    // The RedAmon agent's own findings against everyone else's; an agent older
+    // than the facet sends none.
+    foundByCounts: (facets?.found_by as Record<string, number> | undefined) ?? null,
     blocking: preflight.liveRun ? RUN_BLOCKS : [],
     notes: [
       'A live run holds up version activation, Recon Delta on the current graph, Mute Rules ' +

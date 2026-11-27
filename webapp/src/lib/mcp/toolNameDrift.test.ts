@@ -79,6 +79,10 @@ const AGENT_FACING = [
   'muteTools.ts',
   'verdictTools.ts',
   'findingTools.ts',
+  // The triage and analytics tools' result notes tell an agent what the counts
+  // and proof mean and what to call next.
+  'triageTools.ts',
+  'analyticsTools.ts',
   // update_project_scope's refusals and result note point the agent at the
   // next call (preflight_scope_check), so they go stale like any description.
   'scopeTools.ts',
@@ -235,6 +239,10 @@ describe('P8: every tool named in an agent-facing string exists', () => {
       // Per-user sandboxes (group 1) stop when unused and start again with an
       // empty /tmp, so files there last only while the sandbox runs.
       /Files persist in \/tmp between calls, so/i,
+      // list_findings stopped being scanner output alone once the RedAmon agent's
+      // own findings (source "agent") joined the board.
+      /what the scans actually found/i,
+      /written by eight different scanners/i,
     ]
     const problems: string[] = []
     for (const file of AGENT_FACING) {

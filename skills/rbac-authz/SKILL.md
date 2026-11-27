@@ -16,7 +16,7 @@ description: >
 license: MIT
 metadata:
   author: redamon
-  version: "1.1.0"
+  version: "1.1.1"
   scope: [root, webapp, agentic]
   auto_invoke:
     - "Editing webapp/src/lib/authz, a route's permission guard, or the route manifest"
@@ -50,7 +50,7 @@ triage write, `redamon-testing` for the tests.
   | You need | Call (all in `webapp/src/lib/authz/`) |
   | --- | --- |
   | a route's permission, on a project or the instance | `requirePermission(request, perm, { projectId })` or `withPermission(perm, handler, { projectId })` ([guards.ts](../../webapp/src/lib/authz/guards.ts)) |
-  | a second permission in the same request | `requireAlso(auth, perm)` (guards.ts) |
+  | a second permission in the same request | `requireAlso(auth, perm)` (guards.ts); e.g. a chat delete that also deletes the agent's findings asks `graph:edit` ([conversations/[id]](../../webapp/src/app/api/conversations/[id]/route.ts)) |
   | a level beyond the permission's own (raw data is `'R*'`) | `requireLevel(auth, level)` (guards.ts) |
   | a project outside a route (a lib, a job, a socket) | `projectAccess(subject, id, opts)`, then `meetsLevel(access, level)` ([projectAccess.ts](../../webapp/src/lib/authz/projectAccess.ts), [levelTable.ts](../../webapp/src/lib/authz/levelTable.ts)) |
   | a per-user row (preset, conversation author, token, user scope) | `ownsRow(subject, row.userId)`; a list: `rowOwnerFilter(subject)` ([rowOwner.ts](../../webapp/src/lib/authz/rowOwner.ts)) |

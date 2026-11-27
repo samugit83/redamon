@@ -6,13 +6,13 @@ description: >
   that sets a final score itself, or touches another layer, silently undoes a
   review or a person's verdict at the next run.
   Trigger: editing agentic/cypherfix_triage/ (score_model, layers, evidence,
-  orchestrator, finding_ops, prompts/review.py); editing triage_mixin.py; editing
-  webapp/src/lib/triage/, the /api/triage routes, the Triage board components, or
-  the MCP triage tools (triageTools.ts, verdictTools.ts).
+  fact_queries, orchestrator, finding_ops, prompts/review.py); editing
+  triage_mixin.py; editing webapp/src/lib/triage/, the /api/triage routes, the
+  Triage board components, or the MCP triage tools (triageTools.ts, verdictTools.ts).
 license: MIT
 metadata:
   author: redamon
-  version: "1.1.0"
+  version: "1.2.0"
   scope: [root, agentic, webapp]
   auto_invoke:
     - "Changing how a triage score, review or verdict is computed or written"
@@ -63,6 +63,17 @@ For the Cypher itself, also follow `graph-db-writes`; for a new MCP tool,
   on the finding's HOST. Reading it lifted every finding on a compromised host
   to T1 "proven" at its next rescore. (The mute guards' `_PROVEN` does read it,
   on purpose: refusing a mute on a compromised host is the safe direction.)
+- **An agent finding (`source: 'agent'`) is proven only by its own `agent_proven`.**
+  `_LIVE_PROOF`, `_PROVEN` and the rule sweep's `g_agent`
+  ([guards.py](../../graph_db/node_filters/guards.py)) all carry the
+  `PROVEN_CYPHER` arm of [agent_vulnerability.py](../../graph_db/agent_vulnerability.py),
+  equal to `is_proven` (`_LIVE_PROOF` and `_PROVEN`:
+  [test_fix_triage_proof_mirror.py](../../tests/test_fix_triage_proof_mirror.py); guards.py's
+  `AGENT_PROVEN` copy: [test_node_filters_engine.py](../../tests/test_node_filters_engine.py)):
+  without it a verdict drops a demonstrated agent finding out of T1, and a mute
+  hides it. `is_proven` never proves one through `proven_cve_ids`, which is built
+  from the same agent's claims. `agent_proven` is base data the agent's writer
+  owns (monotonic): no triage writer sets or clears it.
 - **An `app` decision is never changed or reset over MCP** (`decided_in_app`).
   Only the owner's own `app`-channel decisions teach a detector's prior
   (`coalesce(triage_verdict_by, user_id)` is the owner, in

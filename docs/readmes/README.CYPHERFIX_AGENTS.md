@@ -27,6 +27,7 @@ Both agents run inside the existing `agent` container and communicate with the f
    - [Tools](#triage-tools)
    - [Score model v3](#score-model-v3)
    - [Grouping, review and remediation](#grouping-review-and-remediation)
+   - [The agent's own findings](#the-agents-own-findings)
    - [The run protocol](#the-run-protocol)
    - [State Model](#triage-state-model)
    - [WebSocket Protocol](#triage-websocket-protocol)
@@ -469,6 +470,41 @@ v3.0.0 on a graph nobody has clicked. Tests:
 - **Remediate** (`cypherfix_triage/remediation.py`): every field that decides
   anything is computed in code. `targetRepo` comes from project settings and
   never from model output, because it decides where CodeFix pushes.
+
+### The agent's own findings
+
+The AI agent promotes the weaknesses it finds into
+`Vulnerability {source: "agent"}` nodes
+([README.GRAPH_DB.md](README.GRAPH_DB.md#the-agents-own-findings)). Triage
+reads them like any finding, with these branches:
+
+- **Re-anchor first.** Before Step A reads the graph, the run re-attaches the
+  agent findings left with no parent, or a coarser one than they name
+  (`reanchor_agent_vulnerabilities(..., unsettled_only=True)`), so the score
+  reads the host they belong to. It never writes `updated_at`, and a failure is
+  a warning, never a failed run. Recon, version activation and import re-anchor
+  too; this is the safety net under them.
+- **Fact query.** The `vulnerabilities` row of an agent finding reads its port
+  from `v.port`, its CWE ids, the `agent_*` properties and the live sessions
+  that saw it (`EVIDENCES`). Its host is a Port parent's address, else the host
+  the sighting named; a finding whose host left recon (`host_gone`) keeps that
+  name and scores as gone.
+- **Score.** An agent finding is proven only by its own `agent_proven` (an
+  outcome its own tool step reached at confidence 70 or more), never through the
+  project's proven CVEs, which come from the same agent's claims: proven, it is
+  T1 and reportable. Undemonstrated, its Real factor is the agent's own ladder
+  (a confirmed test 0.9, an observation 0.75, an unconfirmed outcome 0.6, an
+  estimate 0.4), so it never outranks a scanner's matcher-confirmed equivalent.
+  Its class is the scanner's for the same weakness; its own sightings never
+  count as compromising its host; its detector is `agent:<weakness>`.
+- **Bundle.** The review sees where it was found, the agent's finding type, a
+  banded confidence and whether it was demonstrated: fields a repeat sighting
+  does not change, so a review survives the agent seeing the finding again.
+- **Group and remediate.** One fix item per weakness and route template (and
+  parameter), so the same flaw on several hosts is one change; a shared CVE
+  still groups first. A misconfiguration defaults to `config_change`, a
+  credential weakness to `manual_review`, every other weakness to `code_fix`.
+  `attackChainPath` names how many live sessions found it, in a fixed sentence.
 
 ### The run protocol
 

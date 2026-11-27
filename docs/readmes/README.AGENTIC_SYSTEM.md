@@ -2974,6 +2974,17 @@ Findings are **not** re-extracted here. Each member writes its own `ChainStep` a
 
 The regex scan exists because the LLM frequently leaves the structured `related_cves` / `related_ips` fields empty while naming CVEs, paths, and ports inline in evidence prose. All MATCHes are tenant-scoped (`user_id`, `project_id`) and missing targets are silently skipped, a finding never fails due to a missing bridge.
 
+#### Finding -> Priority Board: promotion
+
+A `ChainFinding` is session history: a new node at every sighting, deleted with its chat. So the writer also **promotes** a sighting that names a weakness to fix into the agent's own `Vulnerability {source: "agent"}`, which the Priority Board, triage, the report, Insights and the mute rules read like any scanner's finding. The model never writes that node: the writer decides its id, its source and its proof.
+
+- **What the model fills.** Each `ChainFindingExtract` also carries what was tested: `weakness` (a closed vocabulary; anything else becomes `""`), `url` (its query values dropped), `http_method`, `parameter` (a name, never its value), `port` and `cwe_ids`. `parsing._normalize_chain_findings` cleans them, and the fireteam roll-up keeps them.
+- **Which sightings.** `promotion_decision` ([graph_db/agent_vulnerability.py](../../graph_db/agent_vulnerability.py)) promotes outcomes and confirmed vulnerabilities at confidence 50 or more, promotes an information disclosure, a configuration finding or a `custom` one (with a known weakness) only from low severity up, and never promotes a recon fact or a flaw's consequence (a service, a defence, an exploit module, lateral movement, persistence, denial of service, social engineering). A sighting whose `CONFIRMS` already proved a recon finding is not promoted: that finding carries the board row. The project switch `agentVulnPromotion` (on by default) turns promotion off.
+- **Key and anchor.** One node per weakness, host, port, route template, method, parameter and CVE, so every later sighting, in any session, lands on the same node. It hangs off a recon node the project already holds (BaseURL, Port, IP, Subdomain, the apex Domain); with none, the sighting stays a ChainFinding only. The sighting links to it with `(ChainFinding)-[:EVIDENCES]->(Vulnerability)`.
+- **Proof.** `agent_proven` is set when an outcome type (exploit success, access gained, privilege escalation, credential found, remote code execution, data exfiltration, session hijacked) reaches confidence 70 from a step that succeeded: a plan wave counts when any of its steps succeeded, and `_write_exploit_success` passes success itself. It never goes back to false, so deleting the chat that proved a finding does not lower its score. An outside brain driving the run (Agent in the Loop) cannot demonstrate a finding by saying so: proof needs RedAmon's own tool step to succeed.
+- **Where it runs.** Inside `_write_finding` and `_write_exploit_success`, on the chain writer's thread, in a transaction of its own after the ChainFinding and its bridges have committed, with the evidence secret-redacted first. A promotion error is logged and never retried, so a failure never writes a second ChainFinding. The promotion locks the session's `AttackChain` first, so one that lands after its chat was deleted writes nothing.
+- **Deleting a session** asks whether to keep the findings the agent found in it (the default) or also delete the ones only that session saw; deleting them needs `graph:edit`. A finding another session also saw, or one a person decided, muted or put in a fix item, is always kept.
+
 ### Streaming Event Vocabulary
 
 The WebSocket protocol is strictly additive, v1 clients simply ignore unknown events. Every fireteam event carries `wave_id` and (where applicable) `member_id` so the UI can route into the right panel.
@@ -3996,7 +4007,8 @@ classDiagram
 | `FOUND_ON` | ChainFinding → IP / Subdomain | Where the finding was discovered |
 | `FINDING_RELATES_CVE` | ChainFinding → CVE | CVE related to the finding |
 | `FINDING_AFFECTS_ENDPOINT` / `_PORT` / `_TECH` | ChainFinding → Endpoint / Port / Technology | Regex-matched from the finding's evidence text |
-| `CONFIRMS` | ChainFinding → a recon finding | The agent proved this specific finding, so the Priority Board scores it as proven (from a reported id only, tenant-scoped) |
+| `CONFIRMS` | ChainFinding → a recon finding | The agent proved this specific finding, so the Priority Board scores it as proven (from a reported id only, tenant-scoped). Never aimed at the agent's own Vulnerability, so a chat cannot prove its own earlier claim: a re-test reaches that node through promotion, keyed on what was tested |
+| `EVIDENCES` | ChainFinding → Vulnerability `{source: "agent"}` | This sighting is one of the agent's own finding's evidence (see [promotion](#finding---priority-board-promotion)). The finding's live sessions are read through it, so a deleted chat drops out on its own |
 
 ```mermaid
 flowchart LR

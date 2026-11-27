@@ -213,6 +213,38 @@ describe('list_findings carries the layers', () => {
   })
 })
 
+describe('list_findings says who found each finding', () => {
+  test('an agent row carries foundBy and whether the agent demonstrated it', async () => {
+    agentReturns({
+      findings: [
+        finding({ id: 'a1', source: 'agent', found_by: 'agent', agent_proven: true }),
+        finding({ id: 'a2', source: 'agent', found_by: 'agent', agent_proven: false }),
+        finding({ id: 's1', found_by: 'scanners', agent_proven: false }),
+      ],
+      total: 3,
+    })
+    const rows = (await listFindings(ctx(), 'p1')).findings as Array<Record<string, unknown>>
+    expect(rows.map(r => [r.id, r.foundBy, r.agent_proven]))
+      .toEqual([['a1', 'agent', true], ['a2', 'agent', false], ['s1', 'scanners', undefined]])
+    // A scanner row has no agent flag to carry, not a false one.
+    expect(rows[2]).not.toHaveProperty('agent_proven')
+  })
+
+  test('an agent older than the field sends neither, and the row does not guess', async () => {
+    agentReturns({ findings: [finding({ source: 'agent' })], total: 1 })
+    const [row] = (await listFindings(ctx(), 'p1')).findings as Array<Record<string, unknown>>
+    expect(row).not.toHaveProperty('foundBy')
+    expect(row).not.toHaveProperty('agent_proven')
+  })
+
+  test('an unknown found_by value is not passed on', async () => {
+    agentReturns({ findings: [finding({ found_by: 'someone', agent_proven: true })], total: 1 })
+    const [row] = (await listFindings(ctx(), 'p1')).findings as Array<Record<string, unknown>>
+    expect(row).not.toHaveProperty('foundBy')
+    expect(row).not.toHaveProperty('agent_proven')
+  })
+})
+
 describe('list_findings projects the row down', () => {
   test('the UI-sized blobs never reach the caller', async () => {
     agentReturns({ findings: [finding()], total: 1 })

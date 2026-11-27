@@ -201,6 +201,53 @@ describe('get_finding_triage', () => {
     expect(out.proof).toMatchObject({ count: 0, provenNow: false, onProvenHost: true })
   })
 
+  test('a demonstrated agent finding reads as proven, with its proof named and counted', async () => {
+    // The detail lists the agent's proof type with any CONFIRMS proof: without
+    // it a demonstrated agent finding read "proven, with no proof".
+    h.readFinding.mockResolvedValue({
+      found: true,
+      row: { ...ROW, source: 'agent', proof_types: ['exploit_success'], proven_now: true },
+      group: [], detector: {},
+      agent: {
+        proven: true, proof_type: 'exploit_success', proven_at: '2026-11-20T10:00:00Z',
+        observations: 3, anchor_state: 'exact', anchor_label: 'BaseURL',
+        possible_duplicate_of: ['nuclei-1'], session_count: 2,
+        sessions: [{ chain_id: 'SESSION-ID-MARKER', chat_title: 'CHAT-TITLE-MARKER',
+                     finding_title: 'FINDING-TITLE-MARKER', seen_at: '2026-11-20T10:00:00Z', sightings: 2 }],
+      },
+    })
+    const out = await read()
+    expect(out.proof.labels).toEqual(['exploit_success'])
+    expect(out.proof).toMatchObject({ count: 1, provenNow: true, onProvenHost: false })
+    expect(out.proof.agent).toEqual({
+      proven: true, proofType: 'exploit_success', provenAt: '2026-11-20T10:00:00Z',
+      observations: 3, liveSessions: 2, anchorState: 'exact', possibleDuplicateOf: ['nuclei-1'],
+    })
+  })
+
+  test('the agent block never carries a session\'s id or its titles, quotes or not', async () => {
+    h.readFinding.mockResolvedValue({
+      found: true, row: { ...ROW, source: 'agent', proof_types: [] }, group: [], detector: {},
+      agent: {
+        proven: false, proof_type: null, observations: 1, anchor_state: 'host_gone',
+        possible_duplicate_of: [], session_count: 1,
+        sessions: [{ chain_id: 'SESSION-ID-MARKER', chat_title: 'CHAT-TITLE-MARKER',
+                     finding_title: 'FINDING-TITLE-MARKER', seen_at: null, sightings: 1 }],
+      },
+    })
+    for (const includeQuotes of [false, true]) {
+      const out = await read(includeQuotes)
+      expect(out.proof.agent).toMatchObject({ proven: false, proofType: null, anchorState: 'host_gone',
+                                              liveSessions: 1 })
+      expect(JSON.stringify(out)).not.toMatch(/SESSION-ID-MARKER|CHAT-TITLE-MARKER|FINDING-TITLE-MARKER/)
+    }
+  })
+
+  test('a scanner finding has no agent block', async () => {
+    const out = await read()
+    expect(out.proof).not.toHaveProperty('agent')
+  })
+
   test('a person\'s decision is its own layer', async () => {
     h.readFinding.mockResolvedValue({ found: true, row: { ...ROW, triage_status: 'confirmed',
       triage_source: 'human', decided_via: 'mcp', triage_verdict_token: 'rdmn_mcp_0a1b2c3d',
@@ -282,6 +329,15 @@ describe('get_triage_status', () => {
     expect(out.decidedByCounts).toEqual({ person: 1, review: 2, rules: 37 })
     expect(out.blocking).toContain('Mute Rules apply')
     expect(h.rate).toHaveBeenCalledWith('read')
+  })
+
+  test('who found the findings is counted beside who decided them, and absent from an older agent', async () => {
+    h.facets.mockResolvedValue({ decided_by: { person: 1, review: 2, rules: 37 },
+                                 found_by: { agent: 4, scanners: 36 } })
+    expect((await getTriageStatus(ctx(['triage:read']), 'p1')).foundByCounts)
+      .toEqual({ agent: 4, scanners: 36 })
+    h.facets.mockResolvedValue({ decided_by: { person: 1, review: 2, rules: 37 } })
+    expect((await getTriageStatus(ctx(['triage:read']), 'p1')).foundByCounts).toBeNull()
   })
 
   test('an imported project reports imported (C17)', async () => {

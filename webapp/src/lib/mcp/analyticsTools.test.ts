@@ -24,6 +24,8 @@
  * @vitest-environment node
  */
 import { describe, test, expect, beforeEach, vi } from 'vitest'
+import { readFileSync } from 'fs'
+import { resolve } from 'path'
 
 const h = vi.hoisted(() => ({
   findProject: vi.fn(),
@@ -390,6 +392,30 @@ describe('the counts honour the Priority Board', () => {
     for (const q of [EXPLOIT_PATHS_CYPHER, BLAST_RADIUS_CYPHER]) {
       expect(q).toContain(`WHERE ex.stale_since IS NULL AND ${reportCountable('ex')}\n`)
     }
+  })
+
+  test('agentDemonstrated counts the agent\'s demonstrated findings, on the agent module\'s own test', () => {
+    // graph_db/agent_vulnerability.py defines the agent's proof once; the
+    // census line is that text written out for its own variable.
+    const agentModule = readFileSync(resolve(__dirname, '../../../../graph_db/agent_vulnerability.py'), 'utf8')
+    expect(agentModule).toMatch(/^SOURCE = "agent"$/m)
+    const proven = agentModule.match(/^PROVEN_CYPHER = f"(.*)"$/m)
+    expect(proven, 'PROVEN_CYPHER not found').not.toBeNull()
+    const agentTest = proven![1].replaceAll('{SOURCE}', 'agent').replaceAll('n.', 'b11.')
+
+    const lines = attackSurfaceCypher().split('\n')
+    const i = lines.findIndex((l) => l.startsWith('OPTIONAL MATCH (b11:Vulnerability)'))
+    expect(i).toBeGreaterThanOrEqual(0)
+    expect(lines[i]).toBe(
+      `OPTIONAL MATCH (b11:Vulnerability) WHERE b11.stale_since IS NULL AND ${agentTest} AND ${reportCountable('b11')}`)
+    expect(lines[i + 1]).toMatch(/count\(b11\) AS agentDemonstrated$/)
+  })
+
+  test('the overview says agentDemonstrated is inside the severity buckets and not a known exploit', async () => {
+    const notes = (await getAttackSurfaceOverview(ctx(), 'p1')).notes.join(' ')
+    expect(notes).toMatch(/agentDemonstrated/)
+    expect(notes).toMatch(/already in the severity buckets/)
+    expect(notes).toMatch(/not knownExploits/)
   })
 
   test('the tool says what it excluded and where it is counted', async () => {

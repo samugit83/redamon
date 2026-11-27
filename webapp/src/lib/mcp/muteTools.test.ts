@@ -293,6 +293,24 @@ describe('mute_findings: outcomes', () => {
     expect(r.notFound).toEqual(['gone', '901'])
   })
 
+  test('a finding the RedAmon agent demonstrated is refused as proven, and the way to dispute it is named', async () => {
+    // The graph's _PROVEN guard carries the agent arm; the refusal reaches the
+    // caller as the existing `proven` outcome, with nothing muted or released.
+    agent.mute_many = {
+      items: [muteItem({ ref: 'agent-v1', key: 'agent-v1', name: 'SSRF via url', severity: 'high', outcome: 'proven' }),
+              muteItem({ ref: 'agent-v2', key: 'agent-v2', name: 'Verbose error', severity: 'low' })],
+      not_found: [], mcp_gated: true,
+    }
+    const r = await mute({ findingIds: ['agent-v1', 'agent-v2'] })
+    expect(r.refused).toEqual([{ ref: 'agent-v1', reason: 'proven', label: 'Vulnerability' }])
+    expect(r.muted).toEqual([
+      { findingId: 'agent-v2', nodeId: '812', label: 'Vulnerability', name: 'Verbose error', severity: 'low' }])
+    expect(sent('unmute_many')).toEqual([])
+    const audit = h.writeAudit.mock.calls.map(c => c[0])[0] as { after: { items: unknown[] } }
+    expect(audit.after.items).toContainEqual({ key: 'agent-v1', label: 'Vulnerability', outcome: 'proven' })
+    expect(r.notes.join(' ')).toMatch(/demonstrated .*False positive verdict, never a mute/)
+  })
+
   test('the cache is dropped only when something was muted', async () => {
     agent.mute_many = { items: [muteItem({ outcome: 'proven' })], not_found: [], mcp_gated: true }
     await mute()

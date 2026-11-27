@@ -9,11 +9,12 @@ description: >
   update_graph_from_* method; writing a Cypher MERGE/CREATE that adds a node,
   relationship or property; adding a new node label to the graph; editing the
   restore of an import or version (webapp/src/lib/graphRestore.ts) or the
-  re-tenant of an ownership transfer (graph_db/mixins/tenancy_mixin.py).
+  re-tenant of an ownership transfer (graph_db/mixins/tenancy_mixin.py); editing
+  the agent's own findings (graph_db/agent_vulnerability.py).
 license: MIT
 metadata:
   author: redamon
-  version: "1.3.0"
+  version: "1.4.0"
   scope: [root]
   auto_invoke:
     - "Writing to the Neo4j graph or editing a graph_db mixin"
@@ -124,6 +125,27 @@ graph-write rules it depends on.
   `Subdomain {is_scan_root: true}`, never a Domain; only
   `update_graph_from_domain_discovery`, `update_graph_from_ip_recon` and
   `ensure_root_domains` may MERGE a Domain (`tests/test_no_stray_domain_merge.py`).
+- **NEVER create, MERGE or re-parent a `Vulnerability {source: 'agent'}` outside
+  [graph_db/agent_vulnerability.py](../../graph_db/agent_vulnerability.py)** (`promote`,
+  `reanchor`; the backfill reuses `promote`). Its id comes from the finding's key, never a
+  cited id; it lands only on a recon node the project holds (the agent creates none); it keeps
+  exactly one `HAS_VULNERABILITY` parent and at most one `FOUND_AT` / `AFFECTS_PARAMETER`
+  (the report joins on them: a second prints the row twice); `promote` MERGEs, locks
+  (`SET v._agent_lock = true REMOVE v._agent_lock`), then reads, and `reanchor` locks
+  before it reads. `agent` is in
+  `NON_RECON_SOURCES` ([schema.py](../../graph_db/schema.py)), so recon's clears and prune
+  spare it. The other writers touch only their part:
+
+  | Writer | May |
+  | --- | --- |
+  | session delete ([sessionDelete.ts](../../webapp/src/lib/agentVulnerabilities/sessionDelete.ts)) | `DETACH DELETE` the ones only that chat evidences and no person touched, after the chain's `_agent_lock` and each node's `_prune_lock` |
+  | import restore and activation ([graphRestore.ts](../../webapp/src/lib/graphRestore.ts)) | MERGE an imported one on its key plus tenant; an activation's clear keeps them (`AGENT_FINDING_PREDICATE`, [scanSnapshot.ts](../../webapp/src/lib/scanSnapshot.ts)); both call `reanchor` after |
+  | triage ([triage_mixin.py](../../graph_db/mixins/recon/triage_mixin.py)) | its `triage_*` layers, never `updated_at` or an `agent_*` property |
+  | mutes (a person's, MCP, Multi mute, rules) | `:Muted` and its `muted_*` stamp; MCP, Multi and rule mutes refuse a demonstrated one |
+  | re-tenant ([tenancy_mixin.py](../../graph_db/mixins/tenancy_mixin.py)) | `user_id` only |
+
+  A new path that deletes or rebuilds the assets it hangs off calls `reanchor` afterwards, as
+  recon, triage start and the Graph page's node delete do.
 - **NEVER write an unscoped `MATCH` for an entity node.** Uniqueness is the
   `(id, user_id, project_id)` triple, so a natural id is NOT unique across the
   database and `MATCH (n {id: $id})` can read or write another project's node.
