@@ -40,6 +40,10 @@ PREV = yaml.safe_load(open(_PREV_PATH)) if os.path.exists(_PREV_PATH) else {}
 PREV_FILES = {e["id"]: e for e in PREV.get("files", [])}
 PREV_IMAGE = {e["id"]: e for e in PREV.get("image", [])}
 CORE_MAX_BYTES = 1024 * 1024  # A list is core when it is 1 MiB or less, or a start or recommended list
+# Larger lists a model types from memory ship too, so the path it remembers works. The lab's agent
+# runs reached for the DirBuster medium list by its SecLists path again and again; not recommended,
+# since a 220,000-line list must not lead a search.
+REMEMBERED = {"sl-dirbuster-2007-directory-list-2-3-medium"}
 
 
 # The clones are partial (blobs over 5 MiB were never fetched): a missing blob must fail, not be
@@ -301,7 +305,7 @@ def upstream(r):
 
 
 def pack(r):
-    if r.get("start") or r.get("recommended"):
+    if r.get("start") or r.get("recommended") or r["id"] in REMEMBERED:
         return "core"
     return "core" if r["bytes"] <= CORE_MAX_BYTES else "extended"
 
@@ -345,6 +349,8 @@ def entry_yaml(r, base_dir):
         e["warnings"] = p["warnings"]
     if r.get("recommended"):
         e["recommended"] = True
+    if r["id"] in REMEMBERED:
+        e["remembered"] = True
     if r.get("start"):
         e["start"] = True
     if r.get("required"):
@@ -612,7 +618,7 @@ header = {
     "notes": [
         "files: committed, cleaned copies under files/<source>/; each has its sha256 and its upstream reference.",
         "image: lists already in the Kali image (package_path, or package_resolve for paths that move with Python).",
-        "pack: core = 1 MiB or less, or a start or recommended list; extended = the rest (only core ships, O4).",
+        "pack: core = 1 MiB or less, or a start, recommended or remembered list; extended = the rest (only core ships, O4).",
         "tech ids come from agentic/tradecraft/vocab.json, plus the wordlist-local ids of tech-local.yaml.",
         "No payload list is ever catalogued.",
     ],

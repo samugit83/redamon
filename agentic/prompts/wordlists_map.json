@@ -5,7 +5,7 @@
  "categories": [
   {
    "category": "web/dirs",
-   "lists": 328,
+   "lists": 329,
    "start": "/usr/share/seclists/Discovery/Web-Content/common.txt"
   },
   {

@@ -94,7 +94,17 @@ def test_recommended_lists_ship():
 def test_core_pack_is_decided_by_bytes():
     for e in FILES:
         small = e["bytes"] <= 1024 * 1024
-        assert (e["pack"] == "core") == (small or bool(e.get("start")) or bool(e.get("recommended"))), e["id"]
+        kept = bool(e.get("start")) or bool(e.get("recommended")) or bool(e.get("remembered"))
+        assert (e["pack"] == "core") == (small or kept), e["id"]
+
+
+def test_a_remembered_list_ships_at_the_path_models_type():
+    remembered = [e for e in FILES if e.get("remembered")]
+    assert [e["id"] for e in remembered] == ["sl-dirbuster-2007-directory-list-2-3-medium"]
+    for e in remembered:
+        assert not e.get("recommended"), "a large remembered list must not lead a search"
+        assert (LIB / e["file"]).is_file(), e["id"]
+    assert "/usr/share/seclists/Discovery/Web-Content/directory-list-2.3-medium.txt" in remembered[0]["links"]
 
 
 def test_the_required_paths_prompts_name_are_all_catalogued():

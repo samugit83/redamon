@@ -16,7 +16,7 @@ categories:
 notes:
 - 'files: committed, cleaned copies under files/<source>/; each has its sha256 and its upstream reference.'
 - 'image: lists already in the Kali image (package_path, or package_resolve for paths that move with Python).'
-- 'pack: core = 1 MiB or less, or a start or recommended list; extended = the rest (only core ships, O4).'
+- 'pack: core = 1 MiB or less, or a start, recommended or remembered list; extended = the rest (only core ships, O4).'
 - tech ids come from agentic/tradecraft/vocab.json, plus the wordlist-local ids of tech-local.yaml.
 - No payload list is ever catalogued.
 sources:
@@ -4298,7 +4298,11 @@ files:
   bytes: 1953402
   format: words
   tier: large
-  pack: extended
+  pack: core
+  remembered: true
+  links:
+  - /usr/share/seclists/Discovery/Web-Content/DirBuster-2007_directory-list-2.3-medium.txt
+  - /usr/share/seclists/Discovery/Web-Content/directory-list-2.3-medium.txt
 - id: sl-dirbuster-2007-directory-list-2-3-small
   category: web/dirs
   tech: []

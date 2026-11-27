@@ -22,7 +22,7 @@ described set of lists, and gives the agent one read-only tool to find the right
 ## How it fits together
 
 ```
-mcp/kali-sandbox/wordlists/                committed (the core pack, about 74 MB)
+mcp/kali-sandbox/wordlists/                committed (the core pack, about 75 MB)
   catalog.yaml        the source of truth: every committed list, every list the image's packages ship
   files/<source>/...  the committed lists, cleaned, sha256-pinned in catalog.yaml
   LICENSES/  NOTICE.md  tech-local.yaml  tech-aliases.json
@@ -187,7 +187,9 @@ RedAmon distributes no list without a licence; a person may add lists they have 
   library that lives outside git.
 - **Real-world data**: hosts, public addresses and e-mail addresses of real people.
 - **The extended pack**: lists over 1 MiB that are neither a start nor recommended. They stay
-  listed in `catalog.yaml` with `pack: extended` and are not committed.
+  listed in `catalog.yaml` with `pack: extended` and are not committed. A larger list a model types
+  from memory ships anyway (`REMEMBERED` in `write_catalog.py`: the DirBuster medium list), so the
+  path it remembers works.
 
 ## Adding or refreshing lists
 
