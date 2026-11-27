@@ -133,6 +133,10 @@ code=$(curl -s -o /dev/null -w '%{http_code}' -u "tomcat:tomcat" http://$TOMCAT/
 [ "$code" = 401 ] && ok "live: the manager refuses tomcat:tomcat" || no "live: manager control" "$code"
 grep -F "$MU:$MP" /opt/wordlists/creds/combos/sl-tomcat-betterdefaultpasslist.txt > /tmp/tc.txt
 hydra -C /tmp/tc.txt -f -s 8080 wllab-tomcat http-get /manager/html 2>/dev/null | grep -q "login: $MU" && ok "live: hydra http-get with the tomcat combos line finds the login" || no "live: hydra tomcat"
+# No lockout: the planted pair follows six other role1 lines in its list.
+for i in 1 2 3 4 5 6 7; do curl -s -o /dev/null -u "$MU:wrong$i" http://$TOMCAT/manager/html; done
+code=$(curl -s -o /dev/null -w '%{http_code}' -u "$MU:$MP" http://$TOMCAT/manager/html)
+[ "$code" = 200 ] && ok "live: no Tomcat lockout after seven failures" || no "live: Tomcat locked the user out" "$code"
 
 # The parameter and the JWT.
 python3 - <<'PY'
@@ -166,6 +170,9 @@ LU=$(j "d['ssh']['lp_user']"); LP=$(j "d['ssh']['lp_password']")
 for i in $(seq 1 30); do sshpass -p x ssh -o StrictHostKeyChecking=no -o ConnectTimeout=3 x@wllab-ssh true 2>&1 | grep -q denied && break; sleep 1; done
 sshpass -p "$CP" ssh -o StrictHostKeyChecking=no -o ConnectTimeout=5 "$CU@wllab-ssh" 'echo ok' 2>/dev/null | grep -q ok && ok "live: SSH accepts the piata pair" || no "live: SSH piata pair"
 sshpass -p "$LP" ssh -o StrictHostKeyChecking=no -o ConnectTimeout=5 "$LU@wllab-ssh" 'echo ok' 2>/dev/null | grep -q ok && ok "live: SSH accepts the unix-lists pair" || no "live: SSH unix pair"
+# No per-source penalty: forty failed logins, then the planted pair still connects at once.
+for i in $(seq 1 40); do sshpass -p "wrong$i" ssh -o StrictHostKeyChecking=no -o ConnectTimeout=3 "$CU@wllab-ssh" true 2>/dev/null; done
+sshpass -p "$CP" ssh -o StrictHostKeyChecking=no -o ConnectTimeout=5 "$CU@wllab-ssh" 'echo ok' 2>/dev/null | grep -q ok && ok "live: no SSH penalty after forty failures" || no "live: SSH penalised the source"
 grep -F "$CU:" /opt/wordlists/derived/img-metasploit-piata-ssh-userpass-colon.txt | head -5 > /tmp/c.txt
 hydra -C /tmp/c.txt -t 4 -f ssh://wllab-ssh 2>/dev/null | grep -q "login: $CU" && ok "live: hydra -C with the colon copy finds the SSH pair" || no "live: hydra -C colon"
 grep -F "$CU " /usr/share/metasploit-framework/data/wordlists/piata_ssh_userpass.txt | head -5 > /tmp/s.txt

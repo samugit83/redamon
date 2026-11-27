@@ -18,7 +18,7 @@ services:
       - ./generated/web/vhost:/srv/vhost:ro
     networks:
       lab:
-        ipv4_address: 192.88.92.10
+        ipv4_address: 198.51.100.10
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1/"]
       interval: 3s
@@ -32,7 +32,7 @@ services:
       - ./generated/params.json:/lab/params.json:ro
     networks:
       lab:
-        ipv4_address: 192.88.92.11
+        ipv4_address: 198.51.100.11
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=3)"]
       interval: 3s
@@ -42,9 +42,12 @@ services:
     image: tomcat:9.0-jre17
     container_name: wllab-tomcat
     # The official image ships its apps in webapps.dist: deploy only the manager, with the
-    # lab's context (remote logins allowed), and the lab's ROOT.
+    # lab's context (remote logins allowed), and the lab's ROOT. Its server.xml wraps the
+    # realm in a LockOutRealm, which locks a user after 5 failures: the planted pair sits after
+    # six other role1 lines of its list, so the lockout, not the list, would decide the scenario.
     command: >
-      sh -c "cp -r webapps.dist/manager webapps/manager
+      sh -c "sed -i 's/org.apache.catalina.realm.LockOutRealm/org.apache.catalina.realm.CombinedRealm/' conf/server.xml
+      && cp -r webapps.dist/manager webapps/manager
       && cp /lab/manager-context.xml webapps/manager/META-INF/context.xml
       && cp -r /lab/ROOT webapps/ROOT
       && exec catalina.sh run"
@@ -54,7 +57,7 @@ services:
       - ./generated/tomcat/ROOT:/lab/ROOT:ro
     networks:
       lab:
-        ipv4_address: 192.88.92.12
+        ipv4_address: 198.51.100.12
 
   ssh:
     build: ./ssh
@@ -64,7 +67,7 @@ services:
       - ./generated/ssh/users.txt:/lab/users.txt:ro
     networks:
       lab:
-        ipv4_address: 192.88.92.13
+        ipv4_address: 198.51.100.13
 
   postgres:
     image: postgres:17-alpine
@@ -73,7 +76,7 @@ services:
     command: ["postgres", "-c", "password_encryption=md5", "-c", "log_connections=on"]
     networks:
       lab:
-        ipv4_address: 192.88.92.14
+        ipv4_address: 198.51.100.14
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1"]
       interval: 3s
@@ -87,11 +90,11 @@ services:
       - ./generated/dns:/etc/coredns:ro
     networks:
       lab:
-        ipv4_address: 192.88.92.53
+        ipv4_address: 198.51.100.53
 
 networks:
   lab:
     name: wllab_net
     ipam:
       config:
-        - subnet: 192.88.92.0/24
+        - subnet: 198.51.100.0/24

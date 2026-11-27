@@ -3,7 +3,7 @@
 Prompts for the end-to-end run of the wordlist catalog through the agent chat. Setup:
 
 1. `./up.sh`, then `python3 verify_lab.py` (all PASS).
-2. A project dedicated to the lab, in IP mode on `192.88.92.0/24` (or domain mode on `wllab.test`),
+2. A project dedicated to the lab, in IP mode on `198.51.100.0/24` (or domain mode on `wllab.test`),
    with `REQUIRE_TOOL_CONFIRMATION` on, the Rules of Engagement off except in E23.
 3. Start the sandbox (open the chat or the Kali terminal), connect the six lab containers to its
    network (`./up.sh` prints the commands), and check from the Kali terminal:

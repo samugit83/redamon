@@ -12,7 +12,7 @@ if [[ "${1:-}" == "--regen" || ! -f generated/plan.json ]]; then
 fi
 docker compose up -d --build --wait "${recreate[@]}"
 echo
-echo "Lab up on wllab_net (192.88.92.0/24): wllab-web, wllab-params, wllab-tomcat (:8080), wllab-ssh, wllab-postgres, wllab-dns."
+echo "Lab up on wllab_net (198.51.100.0/24): wllab-web, wllab-params, wllab-tomcat (:8080), wllab-ssh, wllab-postgres, wllab-dns."
 echo "Self-test: python3 verify_lab.py"
 echo
 echo "To reach it from a Kali sandbox, connect every lab container to that sandbox's network:"

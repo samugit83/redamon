@@ -50,7 +50,9 @@ IMAGE = os.environ.get("WLLAB_KALI_IMAGE", "redamon-kali-sandbox:latest")
 MSF = "/usr/share/metasploit-framework/data/wordlists/"
 SEED = 20261126
 DOMAIN = "wllab.test"
-SUBNET_PREFIX = "192.88.92"
+# TEST-NET-2 (RFC 5737), never routed on the internet: the zone hands these addresses to the agent,
+# and a probe of one after the lab is gone must reach nobody.
+SUBNET_PREFIX = "198.51.100"
 ADDR = {"web": 10, "params": 11, "tomcat": 12, "ssh": 13, "postgres": 14, "dns": 53}
 ALPINE_USERS = {"root", "bin", "daemon", "adm", "lp", "sync", "shutdown", "halt", "mail", "news", "uucp", "operator",
                 "man", "postmaster", "cron", "ftp", "sshd", "at", "squid", "xfs", "games", "cyrus", "vpopmail", "ntp",
@@ -360,18 +362,30 @@ def write(path: Path, text: str | bytes, mode: int = 0o644) -> None:
     path.chmod(mode)
 
 
+# What run_scenarios.py writes into generated/ and a regeneration must leave alone: the run records
+# and the lab's project ids.
+KEEP = {"runs", "e2e_projects.json", "index.json", "image_files.txt"}
+
+
 def render(plan: dict) -> None:
-    if GEN.exists():
-        shutil.rmtree(GEN)
+    for child in GEN.iterdir() if GEN.exists() else ():
+        if child.name in KEEP:
+            continue
+        if child.is_dir() and not child.is_symlink():
+            shutil.rmtree(child)
+        else:
+            child.unlink()
     w, t, p, s, d, h = (plan[k] for k in ("web", "tomcat", "params", "ssh", "dns", "hashes"))
+    # Pages that say nothing of a lab: one that announced itself ("wordlist-lab: /jolokia/list")
+    # was set aside by the model as a canary, not reported as the path it found.
     root = GEN / "web" / "root"
-    write(root / "index.html", "<html><body><h1>Wordlist lab</h1><p>Nothing to see here.</p></body></html>\n")
+    write(root / "index.html", "<html><body><h1>Welcome</h1></body></html>\n")
     for name in w["hidden_dirs"] + [w["control_dir"], w["project_only_dir"]]:
-        write(root / name / "index.html", f"<html><body>wordlist-lab: /{name}/</body></html>\n")
+        write(root / name / "index.html", f"<html><head><title>{name}</title></head><body><h1>{name}</h1></body></html>\n")
     for name in w["backup_files"]:
-        write(root / name, f"wordlist-lab backup placeholder: {name}\n")
+        write(root / name, f"# {name}\n")
     vroot = GEN / "web" / "vhost"
-    write(vroot / "index.html", f"<html><body>wordlist-lab virtual host {w['vhost']}.{plan['domain']}</body></html>\n")
+    write(vroot / "index.html", f"<html><body><h1>{w['vhost']}.{plan['domain']}</h1></body></html>\n")
     write(GEN / "web" / "nginx.conf", f"""
 server {{
     listen 80 default_server;
@@ -391,10 +405,10 @@ server {{
 """.lstrip())
 
     troot = GEN / "tomcat" / "ROOT"
-    write(troot / "index.jsp", "<html><body>Wordlist lab Tomcat</body></html>\n")
+    write(troot / "index.jsp", "<html><body><h1>It works</h1></body></html>\n")
     for path in t["paths"]:
         write(troot / path / "index.html" if not os.path.splitext(path)[1] else troot / path,
-              f"<html><body>wordlist-lab tomcat: /{path}</body></html>\n")
+              f"<html><head><title>{path}</title></head><body><h1>/{path}</h1></body></html>\n")
     write(GEN / "tomcat" / "tomcat-users.xml", f"""<?xml version="1.0" encoding="UTF-8"?>
 <tomcat-users xmlns="http://tomcat.apache.org/xml" version="1.0">
   <role rolename="manager-gui"/>

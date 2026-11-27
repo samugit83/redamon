@@ -6,7 +6,7 @@ the Kali image ships) and sits in the list a scenario is meant to use, while the
 list and the other small generic lists **miss** it. A hit therefore proves which list did the work.
 
 ```
-                    wllab_net 192.88.92.0/24 (no host port)
+                    wllab_net 198.51.100.0/24 (no host port)
  Kali sandbox ──▶  wllab-web      .10  nginx: hidden dirs, backup files, a vhost, a project-only dir
  (connected to     wllab-params   .11  stdlib API: a hidden parameter, an HS256 JWT
   each container)  wllab-tomcat   .12  Tomcat 9 (:8080): Tomcat paths, the manager with a default login
@@ -80,3 +80,21 @@ A sandbox restart removes its network: connect again.
 | dns | `docker logs wllab-dns` (CoreDNS `log`: every query) |
 
 The scenarios and their prompts are in [PROMPTS.md](PROMPTS.md).
+
+## Agent runs
+
+```bash
+python3 -I run_scenarios.py                         # every scenario, in parallel lanes
+python3 -I run_scenarios.py --only E4N,E9U --out generated/runs/<name>
+python3 -I grade_runs.py generated/runs/<name>      # grade.md and grade.json in that folder
+```
+
+`run_scenarios.py` drives real chats through `agent_client.py`, which runs inside the
+`redamon-agent` container with `UI_LOGIN_USERNAME` / `UI_LOGIN_PASSWORD` from the repository's
+`.env`. Each lane has a lab project of its own (ids in `generated/e2e_projects.json`), reset before
+every run. The cracking scenarios run alone after the lanes, because hashcat and john on rockyou
+fill the sandbox's memory. An action scenario approves every tool. A question scenario rejects
+them, since it needs no target traffic. `grade_runs.py` checks each run against `generated/plan.json`
+and the lab's logs. A run whose sandbox tools went missing is graded INFRA, not FAIL.
+`run_scenarios.py` refreshes the grader's copy of the image's index and file list at each start,
+and `./up.sh --regen` keeps `generated/runs/`.
