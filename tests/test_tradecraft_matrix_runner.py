@@ -513,6 +513,27 @@ def test_two_ids_one_filter_apart_never_read_each_others_log(tmp_path):
     assert runner.session_log_text("session.abc", root) == "dot\n"
 
 
+def test_a_session_reached_only_through_another_spelling_is_not_read(tmp_path):
+    # A case-insensitive disk: the path lookup of session_x succeeds on the folder the disk
+    # stored as SESSION_X, another person's chat. Simulated by the listing's spelling.
+    root = tmp_path / "logs"
+    (_logs_root_session(root, "session_x") / "session.log").write_text("the other person's chat\n")
+    flat = tmp_path / "flat"
+    flat.mkdir()
+    (flat / "agent.session_x.log").write_text("the other person's flat chat\n")
+    real = runner.os.listdir
+    stored = {str(root / "projects" / "cm000000000000000000000aa" / "agent"): ["SESSION_X"],
+              str(flat): ["agent.SESSION_X.log"]}
+    with mock.patch.object(runner.os, "listdir", side_effect=lambda p=".": stored.get(str(p)) or real(p)):
+        assert runner.session_folder("session_x", root) is None
+        assert runner.session_log_text("session_x", root) == ""
+        assert runner.session_log_text("session_x", flat) == ""
+        assert runner.session_events("session_x", flat) == {}
+    # On a case-sensitive disk the same files are this session's own.
+    assert runner.session_log_text("session_x", root) == "the other person's chat\n"
+    assert runner.session_log_text("session_x", flat) == "the other person's flat chat\n"
+
+
 def test_the_runner_names_a_folder_as_the_agent_does():
     import logging_config  # the agent's, on the root-agent section's path
 

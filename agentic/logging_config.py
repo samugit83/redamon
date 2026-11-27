@@ -206,14 +206,27 @@ def _own_fd(fd: int, mode: int, root: Path, refused: Callable[[str], None]) -> N
                 f"({exc.__class__.__name__}); they stay owned by the agent's user")
 
 
-def _open_folder(root: Path, folders: tuple, create: bool, own: Callable[[int], None]) -> int:
+def _exact_name_at(dir_fd: int, name: str) -> bool:
+    """Whether the folder lists `name` with exactly this spelling. On a case-insensitive
+    disk (Docker Desktop on macOS) an open of `session_x` succeeds on `SESSION_X`, which
+    route_key keeps apart: another person's folder (CONTRACTS.md §1)."""
+    try:
+        return name in os.listdir(dir_fd)
+    except OSError:
+        return False
+
+
+def _open_folder(root: Path, folders: tuple, create: bool, own: Callable[[int], None],
+                 exact_last: bool = False) -> int:
     """A descriptor of root/<folders>, each component opened without following a link
     and, when `create`, made (0755, owned) when missing. A link or a file in a folder's
     place raises _RouteRefused("link"); a missing folder, when not `create`,
-    _RouteRefused("vanished")."""
+    _RouteRefused("vanished"). With `exact_last` (a name made from a route key), a last
+    folder that already existed must be listed with its exact spelling, else
+    _RouteRefused("case")."""
     fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
     try:
-        for part in folders:
+        for index, part in enumerate(folders):
             made = False
             if create:
                 try:
@@ -231,6 +244,9 @@ def _open_folder(root: Path, folders: tuple, create: bool, own: Callable[[int], 
                 if exc.errno in _REFUSED_ERRNOS:
                     raise _RouteRefused("link") from exc
                 raise
+            if exact_last and not made and index == len(folders) - 1 and not _exact_name_at(fd, part):
+                os.close(child)
+                raise _RouteRefused("case")
             os.close(fd)
             fd = child
             if made:
@@ -241,8 +257,10 @@ def _open_folder(root: Path, folders: tuple, create: bool, own: Callable[[int], 
         raise
 
 
-def _open_file(dir_fd: int, name: str, create: bool):
-    """(descriptor, created) of a regular file in an open folder, never through a link."""
+def _open_file(dir_fd: int, name: str, create: bool, exact: bool = False):
+    """(descriptor, created) of a regular file in an open folder, never through a link.
+    With `exact` (a name made from a route key), a file that already existed must be
+    listed with its exact spelling, else _RouteRefused("case")."""
     for _attempt in range(2):
         if create:
             try:
@@ -262,6 +280,9 @@ def _open_file(dir_fd: int, name: str, create: bool):
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             os.close(fd)
             raise _RouteRefused("link")
+        if exact and not _exact_name_at(dir_fd, name):
+            os.close(fd)
+            raise _RouteRefused("case")
         return fd, False
     raise FileNotFoundError(name)
 
@@ -272,6 +293,14 @@ def _exists_at(dir_fd: int, name: str) -> bool:
         return True
     except FileNotFoundError:
         return False
+
+
+def _presence_at(dir_fd: int, name: str) -> str:
+    """"absent", "exact", or "other": a name of another spelling answers for it (a
+    case-insensitive disk)."""
+    if not _exists_at(dir_fd, name):
+        return "absent"
+    return "exact" if _exact_name_at(dir_fd, name) else "other"
 
 
 def _remove_at(dir_fd: int, name: str) -> None:
@@ -389,6 +418,20 @@ class _RouteBook:
                              f"A link or another non-file sits in the path of the {route[1]} log "
                              f"{route_key(route[2])} of project {route[0]}: its records go to "
                              f"system/agent/ instead")
+        elif reason == "case":
+            self.notice_once(f"case:{route}",
+                             f"The {route[1]} log {route_key(route[2])} of project {route[0]} "
+                             f"opens a folder or file listed under another spelling (a "
+                             f"case-insensitive disk): its records go to system/agent/ instead")
+
+    def exact_names(self, route) -> tuple:
+        """(the last folder, the file) of a route's paths whose names come from its key,
+        and so must be listed with their exact spelling."""
+        if route is None:
+            return False, False
+        if self.layout == "flat" or route[1] != "agent":
+            return False, True
+        return True, False
 
     def begin(self, route) -> None:
         """A new run of the route: a closed or diverted route logs to its own place
@@ -431,7 +474,8 @@ class _RouteBook:
         except OSError:
             return False
         try:
-            return _exists_at(fd, entry["meta"]) or _exists_at(fd, entry["files"]["prose"])
+            return (_presence_at(fd, entry["meta"]) == "exact"
+                    or _presence_at(fd, entry["files"]["prose"]) == "exact")
         finally:
             os.close(fd)
 
@@ -459,8 +503,8 @@ class _RouteBook:
     def own_fd(self, fd: int, mode: int) -> None:
         _own_fd(fd, mode, self.root, lambda text: self.notice_once("chown", text))
 
-    def open_folder(self, folders: tuple, create: bool = True) -> int:
-        return _open_folder(self.root, folders, create, lambda fd: self.own_fd(fd, 0o755))
+    def open_folder(self, folders: tuple, create: bool = True, exact_last: bool = False) -> int:
+        return _open_folder(self.root, folders, create, lambda fd: self.own_fd(fd, 0o755), exact_last)
 
     def notice_once(self, key: str, text: str) -> None:
         with self._lock:
@@ -525,9 +569,14 @@ class _RouteBook:
             entry = self._entry(route)
             stream_name = entry["files"].get(kind)
             state = self._state(route)
-            fd = self.open_folder(entry["folder"], create=True)
+            exact_folder, exact_file = self.exact_names(route)
+            fd = self.open_folder(entry["folder"], create=True, exact_last=exact_folder)
             try:
-                missing = not _exists_at(fd, entry["meta"])
+                presence = _presence_at(fd, entry["meta"])
+                if presence == "other" and exact_file:
+                    # Another entry's meta answers for this stem: never written over.
+                    raise _RouteRefused("case")
+                missing = presence == "absent"
                 meta = None if missing else _read_json_at(fd, entry["meta"])
                 if meta is None:
                     if missing and state["meta_written"] and route[1] != "agent":
@@ -558,12 +607,20 @@ class _RouteBook:
         with self._lock:
             state = self._state(route)
             entry = self._entry(route)
+            exact_folder, exact_file = self.exact_names(route)
             try:
-                fd = self.open_folder(entry["folder"], create=not state["meta_written"])
-            except _RouteRefused:
+                fd = self.open_folder(entry["folder"], create=not state["meta_written"],
+                                      exact_last=exact_folder)
+            except _RouteRefused as refused:
+                if refused.reason == "case":
+                    self.divert(route, "case")
                 return False
             try:
-                missing = not _exists_at(fd, entry["meta"])
+                presence = _presence_at(fd, entry["meta"])
+                if presence == "other" and exact_file:
+                    self.divert(route, "case")
+                    return False
+                missing = presence == "absent"
                 meta = None if missing else _read_json_at(fd, entry["meta"])
                 if meta is None:
                     if missing and state["meta_written"]:
@@ -601,16 +658,20 @@ class WatchedRotatingFileHandler(RotatingFileHandler):
     Its folder comes from `open_folder(create)` and every open, rename and removal is
     relative to that descriptor, so no link in the path is followed. `may_create` says
     whether a missing file may be made (an entry deleted after its first write may not);
-    `own(fd)` gets a created file; `opened(created)` hears each open; `failed(exc,
-    record)` hears a write that raised, instead of logging's traceback on stderr."""
+    `exact_name`: the file's name comes from a route key, so an existing file must be
+    listed with that exact spelling (checked once per open, not per record); `own(fd)`
+    gets a created file; `opened(created)` hears each open; `failed(exc, record)` hears
+    a write that raised, instead of logging's traceback on stderr."""
 
     def __init__(self, filename: str, max_bytes: int, backups: int,
                  open_folder: Callable[[bool], int],
                  may_create: Optional[Callable[[], bool]] = None,
                  own: Optional[Callable[[int], None]] = None,
                  opened: Optional[Callable[[bool], None]] = None,
-                 failed: Optional[Callable[[BaseException, logging.LogRecord], None]] = None):
+                 failed: Optional[Callable[[BaseException, logging.LogRecord], None]] = None,
+                 exact_name: bool = False):
         self._dev = self._ino = -1
+        self._exact_name = exact_name
         self._open_folder = open_folder
         self._may_create = may_create
         self._own = own
@@ -632,7 +693,7 @@ class WatchedRotatingFileHandler(RotatingFileHandler):
         create = self._rotated or self._may_create is None or self._may_create()
         dir_fd = self._open_folder(create)
         try:
-            fd, created = _open_file(dir_fd, self._name, create)
+            fd, created = _open_file(dir_fd, self._name, create, exact=self._exact_name)
         finally:
             os.close(dir_fd)
         self._rotated = False
@@ -646,7 +707,11 @@ class WatchedRotatingFileHandler(RotatingFileHandler):
             os.close(fd)
             raise
         if self._opened is not None:
-            self._opened(created)
+            try:
+                self._opened(created)
+            except BaseException:
+                stream.close()
+                raise
         return stream
 
     def _reopen_if_needed(self) -> None:
@@ -732,13 +797,15 @@ class PerSessionRoutingHandler(logging.Handler):
                 if route is not None:
                     book.opened(route, kind, policy.level)
 
+            exact_folder, exact_file = book.exact_names(route)
             handler = WatchedRotatingFileHandler(
                 str(book.root.joinpath(*parts)), policy.max_bytes, policy.backups,
-                open_folder=lambda create: book.open_folder(parts[:-1], create),
+                open_folder=lambda create: book.open_folder(parts[:-1], create, exact_folder),
                 may_create=lambda: book.may_create(route),
                 own=lambda fd: book.own_fd(fd, 0o644),
                 opened=opened,
                 failed=lambda exc, record: self._failed(exc, record, route),
+                exact_name=exact_file,
             )
             handler.setLevel(FILE_LOG_LEVEL)
             handler.setFormatter(self._formatter)

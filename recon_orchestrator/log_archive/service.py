@@ -117,11 +117,29 @@ def parse_id(entry_id) -> tuple:
 
 
 def open_dir(base, parts) -> Optional[int]:
-    """A folder's descriptor, or None when it is missing, a link or not a folder."""
+    """A folder's descriptor, or None when it is missing, a link or not a folder.
+    For names taken from a listing; a name a caller gave goes through open_exact."""
     try:
         return layout.open_dir_nofollow(base, parts)
     except OSError:
         return None
+
+
+def open_exact(base, parts) -> Optional[int]:
+    """open_dir for a path built from a request: each component must be in its
+    parent's listing as written, so on a case-insensitive disk `session_x` never
+    opens another person's `SESSION_X` (CONTRACTS §1)."""
+    try:
+        return layout.open_dir_exact(base, parts)
+    except OSError:
+        return None
+
+
+def _listing(dir_fd: int) -> set:
+    try:
+        return set(os.listdir(dir_fd))
+    except OSError:
+        return set()
 
 
 def lstat_at(dir_fd: int, name: str) -> Optional[os.stat_result]:
@@ -269,17 +287,12 @@ def scan_group(group_fd: int, group: str) -> dict:
 
 
 def find_entry(group_fd: int, group: str, stem: str) -> Optional[Found]:
-    """One entry of a group folder, or None."""
+    """One entry of a group folder, or None. Built from the folder's listing, so
+    only names spelt exactly like the stem count (CONTRACTS §1)."""
+    names = _listing(group_fd)
     if group == "agent":
-        return _agent_found(group_fd, stem)
+        return _agent_found(group_fd, stem) if stem in names else None
     found: dict = {}
-    if group in layout.SCAN_GROUPS:
-        names = [f"{stem}{s}" for s in (".log", ".log.gz", ".meta.json", ".detail")]
-    else:
-        try:
-            names = os.listdir(group_fd)
-        except OSError:
-            return None
     for name in names:
         _add(found, group, group_fd, name, stem)
     return found.get(stem)
@@ -339,14 +352,14 @@ def list_project(project_id: str) -> dict:
     root_fd = open_root()
     entries, usage_bytes = [], 0
     try:
-        projects_fd = open_dir(root_fd, ("projects",))
-        project_fd = open_dir(projects_fd, (project_id,)) if projects_fd is not None else None
+        projects_fd = open_exact(root_fd, ("projects",))
+        project_fd = open_exact(projects_fd, (project_id,)) if projects_fd is not None else None
         try:
             if project_fd is not None:
                 usage_bytes = walk_stats(projects_fd, project_id)[0]
                 tracked = tracked_ids(project_id)
                 for group in layout.GROUPS:
-                    group_fd = open_dir(project_fd, (group,))
+                    group_fd = open_exact(project_fd, (group,))
                     if group_fd is None:
                         continue
                     try:
@@ -424,14 +437,16 @@ def _open_log(project_id: str, group: str, stem: str) -> Optional[_Opened]:
     root_fd = open_root()
     try:
         parts = ("projects", project_id, group) + ((stem,) if group == "agent" else ())
-        dir_fd = open_dir(root_fd, parts)
+        dir_fd = open_exact(root_fd, parts)
     finally:
         os.close(root_fd)
     if dir_fd is None:
         raise NotFound()
     try:
+        # Only names spelt exactly so: a case variant is another entry.
+        names = _listing(dir_fd)
         for name, compressed in _log_candidates(group, stem):
-            if lstat_at(dir_fd, name) is None:
+            if name not in names or lstat_at(dir_fd, name) is None:
                 continue
             fd = open_file(dir_fd, name)
             if fd is None:
@@ -439,7 +454,8 @@ def _open_log(project_id: str, group: str, stem: str) -> Optional[_Opened]:
                 raise NotFound()
             running = is_tracked(project_id, group, stem) or group in AGENT_GROUPS
             return _Opened(fd, compressed, os.fstat(fd).st_size, running and not compressed)
-        if group == "agent" or _is_reg(dir_fd, f"{stem}.meta.json"):
+        meta_name = f"{stem}.meta.json"
+        if group == "agent" or (meta_name in names and _is_reg(dir_fd, meta_name)):
             return None
         raise NotFound()
     finally:
@@ -736,11 +752,11 @@ def _zip_artifacts(zf, sink, meta, stem: str, prefix: str) -> Iterator[bytes]:
     descriptor walk (the scan container writes there); a link or a missing file
     is left out."""
     for parts in artifact_paths(meta, stem):
-        dir_fd = open_dir(archiver_mod.AI_ATTACK_OUTPUT_ROOT, parts[:-1])
+        dir_fd = open_exact(archiver_mod.AI_ATTACK_OUTPUT_ROOT, parts[:-1])
         if dir_fd is None:
             continue
         try:
-            fd = open_file(dir_fd, parts[-1])
+            fd = open_file(dir_fd, parts[-1]) if layout.exact_name(dir_fd, parts[-1]) else None
         finally:
             os.close(dir_fd)
         if fd is not None:
@@ -749,7 +765,7 @@ def _zip_artifacts(zf, sink, meta, stem: str, prefix: str) -> Iterator[bytes]:
 
 def _zip_entry(zf, sink, root_fd: int, project_id: str, group: str, stem: str,
                prefix: str) -> Iterator[bytes]:
-    group_fd = open_dir(root_fd, ("projects", project_id, group))
+    group_fd = open_exact(root_fd, ("projects", project_id, group))
     if group_fd is None:
         return
     try:
@@ -788,7 +804,7 @@ def plan_zip(project_id: str, ids: Iterable) -> list:
     try:
         for group, stem in wanted:
             if group not in groups:
-                groups[group] = open_dir(root_fd, ("projects", project_id, group))
+                groups[group] = open_exact(root_fd, ("projects", project_id, group))
             if groups[group] is None or find_entry(groups[group], group, stem) is None:
                 raise NotFound()
     finally:
@@ -888,7 +904,7 @@ def delete_entries(project_id: str, ids: list) -> dict:
                 if is_tracked(project_id, group, stem):
                     refused.append({"id": entry_id, "reason": "log_in_use"})
                     continue
-                group_fd = open_dir(root_fd, ("projects", project_id, group))
+                group_fd = open_exact(root_fd, ("projects", project_id, group))
                 try:
                     f = find_entry(group_fd, group, stem) if group_fd is not None else None
                     if f is not None and remove_entry(group_fd, f):
@@ -908,21 +924,22 @@ def delete_entries(project_id: str, ids: list) -> dict:
 def delete_agent_session(project_id: str, session_id) -> dict:
     """Remove one chat session's folder, named from its RAW session id by
     `layout.route_key` exactly as the agent names it, never used as a path. An
-    empty id is InvalidId."""
+    empty id is InvalidId. A folder only a case variant of the key matches is
+    another session's and stays (CONTRACTS §1)."""
     check_pid(project_id)
     if not isinstance(session_id, str) or not session_id:
         raise InvalidId()
     folder = layout.route_key(session_id)
     root_fd = open_root()
     try:
-        agent_fd = open_dir(root_fd, ("projects", project_id, "agent"))
+        agent_fd = open_exact(root_fd, ("projects", project_id, "agent"))
     finally:
         os.close(root_fd)
     if agent_fd is None:
         return {"success": True, "removed": False}
     try:
         with layout.entry_lock(project_id, "agent", folder):
-            st = lstat_at(agent_fd, folder)
+            st = lstat_at(agent_fd, folder) if layout.exact_name(agent_fd, folder) else None
             if st is None or not stat.S_ISDIR(st.st_mode):
                 return {"success": True, "removed": False}
             try:
@@ -946,12 +963,14 @@ def delete_project(project_id: str) -> dict:
             arch.untrack_project(project_id)
         root_fd = open_root()
         try:
-            projects_fd = open_dir(root_fd, ("projects",))
+            projects_fd = open_exact(root_fd, ("projects",))
         finally:
             os.close(root_fd)
         if projects_fd is None:
             return {"success": True, "removed": False, "bytes": 0}
         try:
+            if not layout.exact_name(projects_fd, project_id):
+                return {"success": True, "removed": False, "bytes": 0}
             size = walk_stats(projects_fd, project_id)[0]
             try:
                 removed = remove_tree(projects_fd, project_id, retry_not_empty=True)

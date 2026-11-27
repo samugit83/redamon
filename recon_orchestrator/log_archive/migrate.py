@@ -107,7 +107,7 @@ class _Run:
         self.src_fd = src_fd
         self.now = _iso(clock())
         self.summary = {"sessions": 0, "unassigned": 0, "system": 0, "files": 0,
-                        "already": 0, "errors": 0}
+                        "already": 0, "errors": 0, "case_clashes": 0}
 
     def _failed(self, what: str, err: Exception) -> None:
         if not self.summary["errors"]:
@@ -237,28 +237,57 @@ class _Run:
         folder = layout.route_key(sid)
         if layout.valid_pid(project_id):
             with layout.project_lock(project_id):
-                if not layout.project_gone(project_id):
-                    self._session_to(("projects", project_id, "agent", folder), project_id,
-                                     sid, folder, files)
+                if not layout.project_gone(project_id) and self._session_to(
+                        ("projects", project_id, "agent", folder), project_id, sid, folder, files):
                     self.summary["sessions"] += 1
                     return
-        self._session_to(("unassigned", "agent", folder), None, sid, folder, files)
-        self.summary["unassigned"] += 1
+        self._unassigned(sid, folder, files)
 
     def keyed_session(self, name: str, files: list) -> None:
         """A session whose file name is already key-shaped: unassigned/agent/<name>/,
         never asked about (see _KEY_NAME); its raw id is unknown."""
-        self._session_to(("unassigned", "agent", name), None, None, name, files)
-        self.summary["unassigned"] += 1
+        self._unassigned(None, name, files)
+
+    def _unassigned(self, sid: Optional[str], folder: str, files: list) -> None:
+        if self._session_to(("unassigned", "agent", folder), None, sid, folder, files):
+            self.summary["unassigned"] += 1
+            return
+        # A case variant holds the folder there too: the files keep their old
+        # names in the legacy folder rather than join another session's.
+        self.summary["case_clashes"] += 1
+        self.system_files([src for src, _dst in files])
+
+    def _session_folder(self, parts: tuple) -> Optional[int]:
+        """The descriptor of a session's folder, made when missing; None when only
+        a case variant of its name exists (CONTRACTS §1): on a case-insensitive
+        disk the open would reach another session's folder. Raises OSError."""
+        parent = self._dest(parts[:-1])
+        try:
+            name = parts[-1]
+            # Over a case variant the mkdir fails and the open reaches the
+            # variant, which nothing has changed yet: the check after refuses it.
+            fd = layout.open_dir_nofollow(
+                parent, (name,), create=True, leaf_mode=layout.DIR_MODE,
+                on_create=lambda made: layout.chown_to_root_owner(made, root=self.root))
+            if not layout.exact_name(parent, name):
+                os.close(fd)
+                return None
+            return fd
+        finally:
+            os.close(parent)
 
     def _session_to(self, parts: tuple, project_id: Optional[str], sid: Optional[str], folder: str,
-                    files: list) -> None:
+                    files: list) -> bool:
+        """Move the session's files into `parts`. False only when a case variant
+        holds that folder name; a failure of the disk is counted and is True."""
         with layout.entry_lock(project_id or "", "agent", folder):
             try:
-                dst_fd = self._dest(parts)
+                dst_fd = self._session_folder(parts)
             except OSError as e:
                 self._failed("/".join(parts), e)
-                return
+                return True
+            if dst_fd is None:
+                return False
             try:
                 # The meta first: a run cut short still leaves migrated_at, so
                 # retention never ages the moved files by their old mtimes.
@@ -272,6 +301,7 @@ class _Run:
                 self._failed(f"the meta of {'/'.join(parts)}", e)
             finally:
                 os.close(dst_fd)
+        return True
 
     def _write_meta(self, dst_fd: int, sid: Optional[str], folder: str, project_id: Optional[str],
                     files: list) -> None:

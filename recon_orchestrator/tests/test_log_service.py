@@ -722,6 +722,104 @@ class TestRouteKey(unittest.TestCase):
                 self.assertEqual(agent(raw), key)
 
 
+class _CaseInsensitiveView:
+    """The disk as a case-insensitive filesystem shows it when each of `names`
+    is stored with its case swapped: an open by the name still succeeds, but
+    the folder's listing holds only the variant."""
+
+    def __init__(self, *names):
+        self.names = set(names)
+        self.real = os.listdir
+
+    def listdir(self, path="."):
+        return [n.swapcase() if n in self.names else n for n in self.real(path)]
+
+    def __enter__(self):
+        self._patch = mock.patch.object(os, "listdir", self.listdir)
+        self._patch.start()
+        return self
+
+    def __exit__(self, *exc):
+        self._patch.stop()
+        return False
+
+
+class TestExactNamesOnCaseInsensitiveDisks(_Root):
+    """CONTRACTS §1: route_key keeps `SESSION_X` and `session_x` apart, a
+    case-insensitive disk does not. A name only a case variant matches is
+    another person's entry: never served, never deleted."""
+
+    def assert_not_found(self, method, path, **kw):
+        status, _h, body = call(method, path, **kw)
+        self.assertEqual((status, json.loads(body)), (404, {"detail": "not_found"}), path)
+
+    def test_an_agent_folder_only_a_case_variant_matches(self):
+        folder = self.agent_entry("victim_sess")
+        before = sorted(p.name for p in folder.iterdir())
+        with _CaseInsensitiveView("victim_sess"):
+            self.assert_not_found("GET", f"/logs/projects/{PID}/agent/victim_sess/content")
+            self.assert_not_found("GET", f"/logs/projects/{PID}/agent/victim_sess/download")
+            self.assert_not_found("GET", f"/logs/projects/{PID}/agent/victim_sess/download", query=b"bundle=1")
+            self.assert_not_found("POST", f"/logs/projects/{PID}/zip", body={"ids": ["agent/victim_sess"]})
+            status, _h, body = call("DELETE", f"/logs/projects/{PID}/entries", body={"ids": ["agent/victim_sess"]})
+            self.assertEqual(json.loads(body), {"deleted": [], "refused": [
+                {"id": "agent/victim_sess", "reason": "not_found"}]})
+            status, _h, body = call("DELETE", f"/logs/projects/{PID}/agent/victim_sess")
+            self.assertEqual((status, json.loads(body)), (200, {"success": True, "removed": False}))
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), before)
+
+    def test_scan_and_triage_files_only_a_case_variant_matches(self):
+        d = self.scan_entry("recon", STEM)
+        triage = self.group_dir("triage")
+        for name in ("20260102T030405Z_t1.log", "20260102T030405Z_t1.log.1", "20260102T030405Z_t1.meta.json"):
+            (triage / name).write_text("{}")
+        hidden = [f"{STEM}.log", f"{STEM}.meta.json", "20260102T030405Z_t1.log",
+                  "20260102T030405Z_t1.log.1", "20260102T030405Z_t1.meta.json"]
+        with _CaseInsensitiveView(*hidden):
+            for group, stem in (("recon", STEM), ("triage", "20260102T030405Z_t1")):
+                with self.subTest(group=group):
+                    self.assert_not_found("GET", f"/logs/projects/{PID}/{group}/{stem}/content")
+                    self.assert_not_found("GET", f"/logs/projects/{PID}/{group}/{stem}/download")
+                    self.assert_not_found("POST", f"/logs/projects/{PID}/zip", body={"ids": [f"{group}/{stem}"]})
+            answer = service.delete_entries(PID, [f"recon/{STEM}", "triage/20260102T030405Z_t1"])
+        self.assertEqual(answer["deleted"], [])
+        self.assertEqual({r["reason"] for r in answer["refused"]}, {"not_found"})
+        self.assertEqual(sorted(p.name for p in d.iterdir()), [f"{STEM}.log", f"{STEM}.meta.json"])
+        self.assertEqual(len(list(triage.iterdir())), 3)
+
+    def test_a_detail_folder_only_a_case_variant_matches_is_not_the_entrys(self):
+        d = self.scan_entry("recon", STEM, meta={"detail": "redacted"})
+        (d / f"{STEM}.detail").mkdir()
+        (d / f"{STEM}.detail" / "tools.jsonl").write_text("{}")
+        with _CaseInsensitiveView(f"{STEM}.detail"):
+            members = _unzip(b"".join(service.stream_zip(PID, service.plan_zip(PID, [f"recon/{STEM}"]))))
+            self.assertEqual(set(members), {f"recon/{STEM}.log", f"recon/{STEM}.meta.json"})
+            self.assertEqual(service.delete_entries(PID, [f"recon/{STEM}"])["deleted"], [f"recon/{STEM}"])
+        self.assertEqual(sorted(p.name for p in d.iterdir()), [f"{STEM}.detail"])
+
+    def test_a_project_folder_only_a_case_variant_matches(self):
+        self.scan_entry()
+        with _CaseInsensitiveView(PID):
+            self.assertEqual(service.list_project(PID)["entries"], [])
+            self.assertEqual(service.delete_project(PID), {"success": True, "removed": False, "bytes": 0})
+            self.assert_not_found("GET", f"/logs/projects/{PID}/recon/{STEM}/content")
+        self.assertTrue((self.group_dir("recon") / f"{STEM}.log").exists())
+
+    def test_the_helpers(self):
+        self.agent_entry("Session_X")
+        agent = os.open(self.group_dir("agent"), os.O_RDONLY)
+        try:
+            self.assertTrue(layout.exact_name(agent, "Session_X"))
+            self.assertFalse(layout.exact_name(agent, "session_x"))
+            with _CaseInsensitiveView("Session_X"):
+                self.assertFalse(layout.exact_name(agent, "Session_X"))
+                with self.assertRaises(FileNotFoundError):
+                    layout.open_dir_exact(agent, ("Session_X",))
+            os.close(layout.open_dir_exact(agent, ("Session_X",)))
+        finally:
+            os.close(agent)
+
+
 class TestDeletingAProject(_Root):
     def test_its_containers_are_untracked_before_its_tree_goes(self):
         self.scan_entry()

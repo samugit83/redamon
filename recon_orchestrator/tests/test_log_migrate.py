@@ -271,6 +271,55 @@ class TestTheMove(_Folders):
         self.assertEqual(leftovers, [])
 
 
+class TestCaseInsensitiveDisks(_Folders):
+    """CONTRACTS §1: on a case-insensitive disk a session folder made under a
+    name that only a case variant holds would be another session's folder. The
+    view below shows a folder's listing with chosen names case-swapped, as such
+    a disk does, while an open by the name still succeeds."""
+
+    def view(self, *folders):
+        hidden = {os.path.realpath(f) for f in folders}
+        real = os.listdir
+
+        def listdir(path="."):
+            where = os.readlink(f"/proc/self/fd/{path}") if isinstance(path, int) else os.path.realpath(path)
+            names = real(path)
+            return [n.swapcase() if where in hidden and n == "victim_s" else n for n in names]
+        return mock.patch.object(os, "listdir", listdir)
+
+    def victim(self, *parts) -> Path:
+        folder = self.at(*parts, "victim_s")
+        folder.mkdir(parents=True)
+        (folder / "session.log").write_text("the victim's own log\n")
+        return folder
+
+    def test_a_case_clash_in_the_project_sends_the_session_to_unassigned(self):
+        victim = self.victim("projects", PID, "agent")
+        self.put("agent.victim_s.log", b"incoming\n")
+        self.owners = {"victim_s": PID}
+        with self.view(self.at("projects", PID, "agent")):
+            summary = self.run_once()
+        self.assertEqual(sorted(os.listdir(victim)), ["session.log"])
+        self.assertEqual((victim / "session.log").read_text(), "the victim's own log\n")
+        self.assertEqual(self.at("unassigned", "agent", "victim_s", "session.log").read_bytes(), b"incoming\n")
+        self.assertEqual((summary["sessions"], summary["unassigned"], summary["errors"]), (0, 1, 0))
+
+    def test_a_case_clash_everywhere_keeps_the_files_flat_in_the_legacy_folder(self):
+        in_project = self.victim("projects", PID, "agent")
+        in_unassigned = self.victim("unassigned", "agent")
+        self.put("agent.victim_s.log", b"incoming\n")
+        self.owners = {"victim_s": PID}
+        with self.view(self.at("projects", PID, "agent"), self.at("unassigned", "agent")):
+            summary = self.run_once()
+        for folder in (in_project, in_unassigned):
+            self.assertEqual(sorted(os.listdir(folder)), ["session.log"])
+            self.assertEqual((folder / "session.log").read_text(), "the victim's own log\n")
+        self.assertEqual(self.at("system", "agent", "legacy", "agent.victim_s.log").read_bytes(), b"incoming\n")
+        self.assertEqual((summary["case_clashes"], summary["errors"]), (1, 0))
+        self.assertEqual(self.src_names(), set())
+        self.assertTrue(self.at(migrate.MARKER).exists())
+
+
 class TestRunsAndResumes(_Folders):
     def test_the_marker_makes_a_second_run_a_no_op(self):
         self.put("agent.s1.log")

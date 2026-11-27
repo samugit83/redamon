@@ -209,6 +209,35 @@ def open_dir_nofollow(base, parts: Iterable[str], create: bool = False,
     return fd
 
 
+def exact_name(dir_fd: int, name: str) -> bool:
+    """`name` itself, byte for byte, is in the folder's listing. On a
+    case-insensitive disk (Docker Desktop on macOS) an open of `session_x` also
+    reaches `SESSION_X`, which route_key keeps distinct: a name derived from a
+    route key or a stem is only ever opened, made or deleted after this check
+    (CONTRACTS §1). On a case-sensitive disk it never fails for a name that exists."""
+    try:
+        return name in os.listdir(dir_fd)
+    except OSError:
+        return False
+
+
+def open_dir_exact(base, parts: Iterable[str]) -> int:
+    """open_dir_nofollow, each component first checked with exact_name: a
+    component only a case variant matches is missing (FileNotFoundError)."""
+    fd = open_dir_nofollow(base, ())
+    try:
+        for name in parts:
+            if not exact_name(fd, name):
+                raise FileNotFoundError(errno.ENOENT, f"no folder named exactly {name!r}")
+            child = open_dir_nofollow(fd, (name,))
+            os.close(fd)
+            fd = child
+    except BaseException:
+        os.close(fd)
+        raise
+    return fd
+
+
 def entry_dir_parts(project_id: str, group: str) -> tuple:
     """The components of a group's folder below the root."""
     return ("projects", project_id, group)

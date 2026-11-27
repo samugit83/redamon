@@ -931,5 +931,118 @@ class TestOnlyARealTurnReopensAClosedRoute(_Book):
         self.assertIn("the next turn", _read(self.session_dir("session_U") / "session.log"))
 
 
+# -----------------------------------------------------------------------------
+class TestCaseInsensitiveDisks(_Book):
+    """route_key keeps mixed-case safe ids, and on a case-insensitive disk (Docker Desktop
+    on macOS) `session_x` opens `SESSION_X`: another person's chat. A name made from a
+    route key is used only when its folder lists that exact spelling (CONTRACTS.md §1);
+    otherwise the route goes to system/agent/, once warned.
+
+    Simulated here: the open succeeds on a real folder or file (it stands for the
+    victim's, reached through the other spelling) while os.listdir of its parent
+    reports the spelling the disk stored."""
+
+    def listing_says(self, folder: Path, names):
+        real = os.listdir
+        folder = os.path.realpath(folder)
+
+        def listdir(path="."):
+            if isinstance(path, int) and os.readlink(f"/proc/self/fd/{path}") == folder:
+                return list(names)
+            return real(path)
+
+        return mock.patch.object(lc.os, "listdir", side_effect=listdir)
+
+    def system_log(self):
+        return _read(self.root / "system" / "agent" / "agent.log")
+
+    def test_a_case_variant_session_diverts_and_the_victims_folder_gets_nothing(self):
+        victim = self.session_dir("session_x")
+        victim.mkdir(parents=True)
+        (victim / "session.log").write_text("the victim's line\n")
+        victim_meta = {"schema": 1, "id": "agent/SESSION_X", "session_id": "SESSION_X"}
+        (victim / "meta.json").write_text(json.dumps(victim_meta))
+        with self.listing_says(victim.parent, ["SESSION_X"]), \
+                self.assertLogs(lc._logger, level="WARNING") as said:
+            self.log((PID, "agent", "session_x"), "the attacker's first line")
+            self.log((PID, "agent", "session_x"), "the attacker's second line")
+            self.log((PID, "agent", "session_x"), '{"kind": "decision"}', events=True)
+            self.assertFalse(lc.update_route_meta(PID, "agent", "session_x", note="x"))
+        self.flush()
+        self.assertEqual(_read(victim / "session.log"), "the victim's line\n")
+        self.assertEqual(_meta(victim / "meta.json"), victim_meta)
+        self.assertFalse((victim / "events.jsonl").exists())
+        self.assertIn("the attacker's first line", self.system_log())
+        self.assertIn("the attacker's second line", self.system_log())
+        self.assertIn("decision", _read(self.root / "system" / "agent" / "agent.events.jsonl"))
+        self.assertEqual(len([m for m in said.output if "another spelling" in m]), 1, said.output)
+
+    def test_a_case_variant_stem_diverts_and_the_victims_entry_gets_nothing(self):
+        stamp = "20260101T000000Z"
+        folder = self.root / "projects" / PID / "codefix"
+        folder.mkdir(parents=True)
+        (folder / f"{stamp}_cf_x.log").write_text("the victim's fix\n")
+        (folder / f"{stamp}_cf_x.meta.json").write_text('{"codefix_session_id": "CF_X"}')
+        with mock.patch.object(lc, "_utc_stamp", return_value=stamp), \
+                self.listing_says(folder, [f"{stamp}_CF_X.log", f"{stamp}_CF_X.meta.json"]):
+            self.log((PID, "codefix", "cf_x"), "the attacker's fix")
+            self.assertFalse(lc.update_route_meta(PID, "codefix", "cf_x", remediation_id="rem-9"))
+        self.flush()
+        self.assertEqual(_read(folder / f"{stamp}_cf_x.log"), "the victim's fix\n")
+        self.assertEqual(_meta(folder / f"{stamp}_cf_x.meta.json"), {"codefix_session_id": "CF_X"})
+        self.assertIn("the attacker's fix", self.system_log())
+
+    def test_a_case_variant_meta_alone_is_never_written_over(self):
+        stamp = "20260101T000000Z"
+        folder = self.root / "projects" / PID / "codefix"
+        folder.mkdir(parents=True)
+        (folder / f"{stamp}_cf_y.meta.json").write_text('{"codefix_session_id": "CF_Y"}')
+        with mock.patch.object(lc, "_utc_stamp", return_value=stamp), \
+                self.listing_says(folder, [f"{stamp}_CF_Y.meta.json"]):
+            self.assertFalse(lc.update_route_meta(PID, "codefix", "cf_y", remediation_id="rem-9"))
+            self.log((PID, "codefix", "cf_y"), "after the refused update")
+        self.flush()
+        self.assertEqual(_meta(folder / f"{stamp}_cf_y.meta.json"), {"codefix_session_id": "CF_Y"})
+        self.assertFalse((folder / f"{stamp}_cf_y.log").exists())
+        self.assertIn("after the refused update", self.system_log())
+
+    def test_the_flat_layout_checks_the_exact_name_too(self):
+        flat_root = self.root / "flat"
+        flat_root.mkdir()
+        (flat_root / "agent.session_x.log").write_text("the victim's line\n")
+        book = lc._RouteBook(flat_root, "flat")
+        handler = lc.PerSessionRoutingHandler(book, "prose", logging.Formatter("%(message)s"))
+        self.addCleanup(handler.close)
+        logger = self._logger(f"test.routes.flatcase.{self.id()}", handler)
+        with self.listing_says(flat_root, ["agent.SESSION_X.log"]):
+            current_log_route.set((PID, "agent", "session_x"))
+            logger.info("the attacker's line")
+        handler.flush()
+        self.assertEqual(_read(flat_root / "agent.session_x.log"), "the victim's line\n")
+        self.assertIn("the attacker's line", _read(flat_root / "agent.log"))
+
+    def test_on_a_case_sensitive_disk_both_spellings_keep_their_own_folders(self):
+        with self.assertNoLogs(lc._logger, level="WARNING"):
+            self.log((PID, "agent", "SESSION_X"), "upper")
+            self.log((PID, "agent", "session_x"), "lower")
+        self.flush()
+        self.assertEqual(_read(self.session_dir("SESSION_X") / "session.log").strip(), "upper")
+        self.assertEqual(_read(self.session_dir("session_x") / "session.log").strip(), "lower")
+        self.assertFalse((self.root / "system").exists())
+
+    def test_the_spelling_is_checked_once_per_open_not_per_record(self):
+        self.session_dir("session_c").mkdir(parents=True)       # it exists: its name is checked
+        real = os.listdir
+        with mock.patch.object(lc.os, "listdir", side_effect=real) as listdir:
+            self.log((PID, "agent", "session_c"), "first")
+            after_open = listdir.call_count
+            for i in range(50):
+                self.log((PID, "agent", "session_c"), f"line {i}")
+        self.flush()
+        self.assertGreater(after_open, 0, "the open did check the spelling")
+        self.assertEqual(listdir.call_count, after_open, "no listing per record")
+        self.assertIn("line 49", _read(self.session_dir("session_c") / "session.log"))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

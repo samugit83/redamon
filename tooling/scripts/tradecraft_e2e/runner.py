@@ -1167,15 +1167,27 @@ def _flat_names(session_id: str) -> list[str]:
     return list(dict.fromkeys([route_key(session_id), re.sub(r"[^A-Za-z0-9_-]", "_", session_id)[:120]]))
 
 
+def _listed(folder: Path, name: str) -> bool:
+    """Whether ``folder`` lists ``name`` with exactly this spelling. On a case-insensitive
+    disk (Docker Desktop on macOS) a path lookup of `session_x` finds `SESSION_X`, another
+    session's log (CONTRACTS.md §1)."""
+    try:
+        return name in os.listdir(folder)
+    except OSError:
+        return False
+
+
 def _flat_path(session_id: str, logs_dir: Path, suffix: str) -> Path:
-    paths = [logs_dir / f"agent.{name}{suffix}" for name in _flat_names(session_id)]
-    return next((path for path in paths if path.exists()), paths[0])
+    names = [f"agent.{name}{suffix}" for name in _flat_names(session_id)]
+    return next((logs_dir / name for name in names if _listed(logs_dir, name)), logs_dir / names[0])
 
 
 def session_folder(session_id: str, logs_dir: Path) -> Optional[Path]:
     """The session's folder in the logs root layout (projects/<pid>/agent/<key>/), or
     None when ``logs_dir`` has none for it (the flat layout of an older stack)."""
-    found = [p for p in logs_dir.glob(f"projects/*/agent/{route_key(session_id)}") if p.is_dir()]
+    key = route_key(session_id)
+    found = [agent / key for agent in logs_dir.glob("projects/*/agent")
+             if _listed(agent, key) and (agent / key).is_dir()]
     if not found:
         return None
 
@@ -1197,9 +1209,10 @@ def session_log_path(session_id: str, logs_dir: Path) -> Path:
 
 def session_log_text(session_id: str, logs_dir: Path = LOGS_DIR) -> str:
     base = session_log_path(session_id, logs_dir)
+    # glob lists the folder and matches the spelling; the base is read only when listed.
     rotated = sorted(base.parent.glob(f"{base.name}.*"), key=lambda p: -int(p.suffix[1:]) if p.suffix[1:].isdigit() else 0)
     text = ""
-    for path in [*rotated, base]:
+    for path in [*rotated, *([base] if _listed(base.parent, base.name) else [])]:
         try:
             text += path.read_text(encoding="utf-8", errors="replace")
         except OSError:
@@ -1210,6 +1223,8 @@ def session_log_text(session_id: str, logs_dir: Path = LOGS_DIR) -> str:
 def session_events(session_id: str, logs_dir: Path = LOGS_DIR) -> dict:
     folder = session_folder(session_id, logs_dir)
     path = folder / "events.jsonl" if folder is not None else _flat_path(session_id, logs_dir, ".events.jsonl")
+    if not _listed(path.parent, path.name):
+        return {}
     iterations, tokens_in, tokens_out = 0, 0, 0
     try:
         lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
