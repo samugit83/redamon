@@ -109,6 +109,32 @@ default back rather than an empty list.
 `SUBDOMAIN_LIST` and `TARGET_IPS` strip every entry and drop the empty ones.
 Small, and the code has to do it.
 
+## The logging settings
+
+The `logging` tool (`phase: standalone`, `traffic: none`, `form_section: LoggingSection`) holds 30
+fields, `group: logging`: for each of the ten log groups a switch (`log{G}Enabled`), a level
+(`log{G}Level`, `values: [normal, verbose, debug]` in that order) and a retention
+(`log{G}RetentionDays`, `bounds: {min: 0, max: 3650}`). No recon runtime key reads them
+(`runtime_key: null`): the orchestrator fetches them over HTTP for the scans and the sweeper, and the
+agent maps the chat's two through `AGENT_SETTING_COLUMNS` ([README.LOGS.md](README.LOGS.md#8-settings)).
+Four choices differ from what the neighbouring fields do, each on purpose:
+
+- **`mcp: never`, `deny_reason: not-tuning`.** They are neither written nor read over MCP
+  (`get_recon_settings` drops every `never` field), and `not-tuning` also keeps them out of every
+  preset. They carry no `roe_parse` key: only settable fields enter the RoE catalogue, so a RoE
+  document never sets them anyway.
+- **`zero_means: disabled` on a retention, not `unlimited`.** `unlimited` is the rate class (the
+  fastest value, which the build requires to be `roe_capped`); a retention's 0 keeps logs forever,
+  which its `meaning` says in words.
+- **`share: gate`, judged by direction.** `settingsRisk.ts` derives each field's direction from its
+  shape (`loggingDirection`): a switch is `disable`, a level `higher` (up its ordered `values`), a
+  retention the one direction added for it, **`shorten`**: lowering widens, because what is kept
+  goes sooner, and since 0 means forever, `0 → N` shortens and `N → 0` lengthens. `raise`, which a
+  cap uses, judges the opposite way. Widening any of them needs Manage on a shared project. A
+  logging field of another shape gets no direction, and the test that every gate is judged fails.
+- **The agent's `agentLogMaxMb` / `agentLogBackupCount`** moved to the same form section but stay
+  ordinary `mcp: settable` agent fields.
+
 ## Ordering is load-bearing
 
 `get_settings()` in `recon/project_settings.py` runs the passes in this order:

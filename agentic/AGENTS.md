@@ -30,13 +30,17 @@ When performing these actions, ALWAYS invoke the corresponding skill FIRST:
 | Editing agent skill classification, phase injection, or the attack-skill UI | `builtin-agent-skill` |
 | Editing model-id routing or provider credential handling | `llm-provider-integration` |
 | Editing the Agent in the Loop broker, adapter, routes or loop MCP tools | `agent-in-the-loop` |
+| Editing the Logs tab, its routes, lib/logs or a logging setting | `logs-management` |
 | Editing the Priority Board, the triage graph mixin, or the MCP triage tools | `priority-board-triage` |
 | Editing the agent tool registry, phase map, or PhaseAwareToolExecutor dispatch | `agentic-tool-integration` |
+| Editing the agent's log routing or levels, or a scan's detail writer (tool_log.py, detail_log.py) | `logs-management` |
 | Editing the caller-supplied Cypher filters (injectProjectFilter.ts, graph_db/tenant_filter.py) | `rbac-authz` |
+| Editing the log archive, the logs file service or the sweeper (recon_orchestrator/log_archive) | `logs-management` |
 | Editing the plugin platform: the plugins lib or routes, the plugin runner, or the Gateway | `plugin-platform` |
 | Editing the wordlists tool, wl, wordlists_lib or the wordlist map | `wordlist-catalog` |
 | Editing webapp/src/lib/authz, a route's permission guard, or the route manifest | `rbac-authz` |
 | Naming a wordlist path in a prompt, skill or tool description | `wordlist-catalog` |
+| Removing a scan container, or editing _discard, in recon_orchestrator/container_manager.py | `logs-management` |
 
 ---
 

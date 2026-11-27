@@ -27,13 +27,17 @@ When performing these actions, ALWAYS invoke the corresponding skill FIRST:
 | Editing AI Navigator (agentic/navigator, lib/navigator, the navigator routes or components) | `navigator` |
 | Editing Tradecraft (agentic/tradecraft, lib/tradecraft, the tradecraft routes or components) | `tradecraft-library` |
 | Editing the Agent in the Loop broker, adapter, routes or loop MCP tools | `agent-in-the-loop` |
+| Editing the Logs tab, its routes, lib/logs or a logging setting | `logs-management` |
 | Editing the Priority Board, the triage graph mixin, or the MCP triage tools | `priority-board-triage` |
+| Editing the agent's log routing or levels, or a scan's detail writer (tool_log.py, detail_log.py) | `logs-management` |
 | Editing the caller-supplied Cypher filters (injectProjectFilter.ts, graph_db/tenant_filter.py) | `rbac-authz` |
+| Editing the log archive, the logs file service or the sweeper (recon_orchestrator/log_archive) | `logs-management` |
 | Editing the plugin platform: the plugins lib or routes, the plugin runner, or the Gateway | `plugin-platform` |
 | Editing the wordlists tool, wl, wordlists_lib or the wordlist map | `wordlist-catalog` |
 | Editing webapp/src/lib/authz, a route's permission guard, or the route manifest | `rbac-authz` |
 | Investigating a red, skipped or xfailed test | `redamon-testing` |
 | Naming a wordlist path in a prompt, skill or tool description | `wordlist-catalog` |
+| Removing a scan container, or editing _discard, in recon_orchestrator/container_manager.py | `logs-management` |
 | Writing to the Neo4j graph or editing a graph_db mixin | `graph-db-writes` |
 
 ---
@@ -208,3 +212,4 @@ Maintained by hand (not touched by `sync.sh`). One row per skill.
 | `tradecraft-library` | Tradecraft, each account's library of knowledge sites: every page-store statement keyed by owner and resource, reads never write, page text always untrusted, a login only to its own host and its owner's runs, one catalog policy, model calls labelled and never retried, settings only in the generated spec | [SKILL.md](skills/tradecraft-library/SKILL.md) |
 | `rbac-authz` | Authorization: every check through lib/authz (the helper per case), the read views for non-owners, the Cypher allowlists, tenant vs actor in every hop, onAccessReduced on every access loss, audit inside auditedTransaction, a switch with its flags-off test, the route manifest | [SKILL.md](skills/rbac-authz/SKILL.md) |
 | `wordlist-catalog` | The Kali sandbox's wordlist catalog: licensed lists only, no payloads, breach corpora or real data (checked by an independent scan), catalog.yaml the source of truth with every prompt path required, the index after the Metasploit refresh, a read-only companion tool that sees only the run's project | [SKILL.md](skills/wordlist-catalog/SKILL.md) |
+| `logs-management` | The per-project logs in ./logs: detail never on a scan's stdout, every container removal through `_discard`, ids walked by descriptor (injective route keys, exact names), the database decides who reads a chat's log, the two redaction copies identical, no detail redacted or served while its scan runs, logging settings closed to MCP, the agent's policy never from `get_setting`, a group off writes nothing, diff the schema before a webapp rebuild | [SKILL.md](skills/logs-management/SKILL.md) |

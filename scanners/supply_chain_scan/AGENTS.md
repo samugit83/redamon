@@ -13,7 +13,11 @@ When performing these actions, ALWAYS invoke the corresponding skill FIRST:
 
 | Action | Skill |
 | ------ | ----- |
+| Editing the Logs tab, its routes, lib/logs or a logging setting | `logs-management` |
+| Editing the agent's log routing or levels, or a scan's detail writer (tool_log.py, detail_log.py) | `logs-management` |
+| Editing the log archive, the logs file service or the sweeper (recon_orchestrator/log_archive) | `logs-management` |
 | Editing the supply-chain scanner or its offline OSV database handling | `supply-chain-scan` |
+| Removing a scan container, or editing _discard, in recon_orchestrator/container_manager.py | `logs-management` |
 
 ---
 

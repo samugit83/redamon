@@ -18,6 +18,10 @@ When performing these actions, ALWAYS invoke the corresponding skill FIRST:
 | Editing SECTION_INPUT_MAP or the partial-recon modal wiring | `add-partial-recon` |
 | Editing a Prisma @default, a Python settings default, or the /defaults endpoint | `project-settings-cascade` |
 | Editing recon execution groups, enrichment modules, or the recon image list | `recon-tool-integration` |
+| Editing the Logs tab, its routes, lib/logs or a logging setting | `logs-management` |
+| Editing the agent's log routing or levels, or a scan's detail writer (tool_log.py, detail_log.py) | `logs-management` |
+| Editing the log archive, the logs file service or the sweeper (recon_orchestrator/log_archive) | `logs-management` |
+| Removing a scan container, or editing _discard, in recon_orchestrator/container_manager.py | `logs-management` |
 | Wiring an LLM into a recon tool's decisions (AI in pipeline) | `recon-ai-enrichment` |
 
 ---

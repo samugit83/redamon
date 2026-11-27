@@ -1108,7 +1108,7 @@ whose `platform` range excludes the new version incompatible ([README.PLUGINS.md
 
 ### Debugging the Agent
 
-The agent logs to stdout inside the container. All reasoning steps, tool calls, and errors are logged.
+The agent logs to stdout inside the container. All reasoning steps, tool calls, and errors are logged. Each chat, Triage run and CodeFix session also has its own saved log under `logs/projects/<pid>/` (the graph page's **Logs** tab; records of no run in `logs/system/agent/agent.log`); a chat's file keeps INFO unless the project's Logging tab sets Verbose or Debug ([README.LOGS.md](README.LOGS.md)).
 
 ```bash
 # Live agent logs (most useful for debugging)
@@ -1264,6 +1264,19 @@ A switch turned off is the roll-back inside the release; going back to 7.7.2 is 
 
 `docker compose exec webapp node scripts/rbac-upgrade-preview.mjs --downgrade` is the read-only report on the running install (every table and column with its rows, the accounts whose rights change, the accounts that cannot sign in, the revoked sessions, the projects on an instance model, the backup command; exit 10 when something would be lost). `--downgrade-sql` prints the statements that reset the `instance/` model ids, without reading the database. The operator's procedure is on the wiki page [Deploying-to-a-Server](https://github.com/samugit83/redamon/wiki/Deploying-to-a-Server#going-back-to-772-after-the-rbac-release): back up, switches off, report, reset the model ids, a new `AUTH_SECRET` when a session was revoked, then check out 7.7.2 and `./redamon.sh install` (`update` would pull the newest release again). Upgrading again recreates the defaults, because every RBAC backfill skips only when its marker and its data are both there and the downgrade leaves the marker: Root is chosen again (unconfirmed), the instance settings are copied again from the account rows, legacy grants are derived again minus those an admin removed, and a disabled or invited account comes back active without a password (`./redamon.sh reset-password`). `bash tests/rbac_upgrade_live.sh downgrade` runs the whole path against the pinned `redamon-webapp:rbac-7.7.2` image.
 
+### Logs (orchestrator)
+
+The limits of the per-project logs in `./logs` ([README.LOGS.md](README.LOGS.md)). Each is optional and reaches the orchestrator through its compose `environment:` block as `${VAR:-}` (it has no `env_file`); an empty or invalid value keeps the default, and so does `0` for the three caps. `.env.example` carries each one commented.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `LOGS_QUOTA_GB` | `20` | Instance quota for `./logs`. Past it the hourly sweep deletes finished entries, the oldest of the project using the most space first, until usage is under 90% of it. `0` turns the quota off |
+| `LOGS_MAX_FILE_MB` | `256` | Cap on one saved scan log; past it the file ends with `[log truncated at N MB]` and its meta says `truncated` |
+| `LOGS_DETAIL_MAX_FILE_MB` | `32` | Cap on one file of a Verbose/Debug scan's detail folder; the orchestrator hands it to each scan |
+| `LOGS_DETAIL_MAX_RUN_MB` | `512` | Cap on one run's detail folder, handed to each scan; a folder over it plus 8 MB is marked `oversize` and never served |
+
+`LOGS_PATH` (no default) is the host path of `./logs`, needed only when the orchestrator cannot read it from its own `/redamon-logs` mount; without it Verbose and Debug scans run at Normal. Unlike the four above, compose does not forward it: add `LOGS_PATH: <host path>` to the recon-orchestrator's `environment:` block in `docker-compose.yml`, since a value in `.env` alone never reaches the orchestrator, and recreate it. The agent's `REDAMON_LOGS_DIR` is set by compose (`/redamon-logs`).
+
 ### Audit forwarding (webapp)
 
 `AUDIT_FORWARD` (default `off` in `docker-compose.yml`, read by [`webapp/src/lib/auditForward.ts`](../../webapp/src/lib/auditForward.ts), independent of the RBAC switches). Set to `stdout`, the webapp prints every row it writes to `audit_log`, `act_as_audit` and `fireteam_settings_audit` once, as one line: `[audit-forward] {"table":"audit_log","id":...,"createdAt":...,"action":...}`, the row as stored. Ship the webapp container's log to a store the database cannot rewrite, and a row edited or deleted later no longer matches its copy (tamper evidence). A row written in a transaction is printed only after that transaction commits, so a refused change leaves no line. `off`, blank or any other value prints nothing (another value logs one `[audit-forward]` warning). The short `[audit] <action> ...` line every row already prints stays. Recreate the webapp after a change (`./redamon.sh up`).
@@ -1316,6 +1329,7 @@ All deep-dive documentation lives in the `docs/readmes/` folder alongside this f
 | [TECH_STACK.md](TECH_STACK.md) | Detailed technology role descriptions organized by layer |
 | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | OS-specific issues and fixes (Linux, Windows, macOS) |
 | [README.TESTING.md](README.TESTING.md) | How the tests run (the per-file Docker gate, tiers) and how to write them |
+| [README.LOGS.md](README.LOGS.md) | Every project's logs in `./logs`: the scan log archive, the agent's per-run logs, levels, redaction, retention, the file service, who reads what |
 | [README.MEMORY_GOVERNOR.md](README.MEMORY_GOVERNOR.md) | How RedAmon keeps one host from running out of RAM while scans and agent sessions run at once |
 | [README.SECURITY_POSTURE.md](README.SECURITY_POSTURE.md) | The defense-in-depth control catalog: every security layer in the product, with its evidence |
 | [README.TM.SYSTEM_OVERVIEW.md](README.TM.SYSTEM_OVERVIEW.md) | Threat model: assets, architecture, data flow, trust boundaries, entry points, network surface |

@@ -145,6 +145,23 @@ by hand, set `REDAMON_NO_AUTO_RESET=1`.
 | A stopped scan left noise the rules should have muted | A stopped scan exits without its end-of-run sweep | **Apply… → Current graph**, or let the next scan finish |
 | A rule-muted finding vanished from Muted Nodes after a scan | The scan no longer reported it, and a rule mute is pruned like any other finding (a person's mute is kept and marked stale) | Nothing to fix. Mute it by hand if it must stay on record |
 
+## Where the logs are, and why one is missing
+
+Each project's scan, agent chat, Triage and CodeFix logs are files in `./logs/projects/<project>/`,
+listed in the graph page's **Logs** tab ([README.LOGS.md](README.LOGS.md)). `docker compose logs
+<service>` is something else: each service's own console output, Docker's copy, at most three
+files of 10 MB per service, emptied by a recreate.
+
+| Symptom | Cause | Fix |
+|---------|-------|-----|
+| `./logs` is root-owned and its files cannot be deleted without sudo | The stack was started with plain `docker compose up` before `./logs` existed | `./redamon.sh up` creates it as you first, and the orchestrator gives a root-owned `./logs` back to the checkout's owner at start; by hand, `sudo chown -R "$(id -u):$(id -g)" logs` |
+| Nothing is written to `./logs` on Fedora / RHEL / CentOS | SELinux refuses the unlabelled bind mount | Add `:z` to the two `./logs:/redamon-logs:rw` mounts (recon-orchestrator, agent) |
+| A one-time *could not give … to the logs folder's owner* line | Docker Desktop's file sharing or rootless Docker refused the chown | Nothing to fix |
+| On Docker Desktop for Mac a chat's log is in `logs/system/agent/agent.log` instead of its folder | Two session ids differing only in case would share a folder on a case-insensitive disk | Expected |
+
+The other cases (the archive off, no Verbose/Debug detail, the quota) are in
+[README.LOGS.md](README.LOGS.md#12-troubleshooting).
+
 ## Saving a plugin's proposal for one of your own skills is refused
 
 A plugin such as Skiller can propose a new version of one of your own Agent Skills; **Save as new

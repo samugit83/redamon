@@ -1119,6 +1119,9 @@ CypherFix settings are stored per-project in the PostgreSQL `Project` model and 
 | Branch Prefix | `cypherfixBranchPrefix` | `cypherfix/` | CodeFix (fix branch naming) |
 | Require Approval | `cypherfixRequireApproval` | `true` | CodeFix (user must approve each edit) |
 | LLM Model | `cypherfixLlmModel` | — | Both agents (fallback: `agentOpenaiModel`) |
+| Triage log on / level | `logTriageEnabled`, `logTriageLevel` | `true`, `normal` | Triage (read once per run; see [Logs](#logs)) |
+| CodeFix log on / level | `logCodefixEnabled`, `logCodefixLevel` | `true`, `normal` | CodeFix (read once per run) |
+| Triage / CodeFix log retention | `logTriageRetentionDays`, `logCodefixRetentionDays` | `30` | The orchestrator's hourly log sweep (0 keeps forever) |
 
 ### Environment Variables
 
@@ -1160,6 +1163,27 @@ agent:
 ```
 
 The `cypherfix-repos` named volume provides persistent storage for cloned repositories during CodeFix runs. Repos are cleaned up after each session.
+
+### Logs
+
+Each Triage run and each CodeFix session writes its own log under the project, in the logs root
+(`./logs`, mounted in the agent at `/redamon-logs`), so it survives an agent recreate:
+
+| Agent | File | Meta |
+|---|---|---|
+| Triage | `logs/projects/<pid>/triage/<ts>_<key>.log` (rotated `.log.1` …), `<key>` from a `logId` made when the run starts | `<stem>.meta.json`: `log_id`, then `triage_run_id` once the webapp authorizes the run (a run refused before that has none), `status` `running` then `completed` or `failed` |
+| CodeFix | `logs/projects/<pid>/codefix/<ts>_<key>.log`, `<key>` from the CodeFix session id | `<stem>.meta.json`: `codefix_session_id`, `remediation_id`, `status` |
+
+Each run reads its switch and level from its own `load_cypherfix_settings` (`log_enabled`,
+`log_level`) before it binds its log route, so a run whose group is off writes nothing, not even
+its first lines. Normal keeps INFO; Verbose adds DEBUG (for CodeFix, every tool's full input and
+output, sandbox output included: before this, the default kept them); Debug adds each Triage
+review's prompt and reply and each CodeFix model call's (`debug_logging()` in
+`logging_config.py`). Their events stay in `logs/system/agent/agent.events.jsonl`. The Logs tab lists
+both groups, joined to the TriageRun and the Remediation for display. The old
+`cypherfix_*/logs/` files of the container's own layer are copied once to
+`logs/system/agent/legacy/`. See [README.LOGS.md](README.LOGS.md) and the agent's
+[Logs](README.AGENTIC_SYSTEM.md#logs) chapter.
 
 ### System Prompt
 

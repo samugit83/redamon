@@ -11,6 +11,7 @@ The Recon Orchestrator acts as a bridge between the webapp and the recon Docker 
 - **Phase Detection** - The pipeline's own group headers set each scan's phase (see Phase Detection)
 - **Status Tracking** - Track running/completed/error states per project
 - **Kali Sandboxes** - Start, lease, stop and adopt one Kali sandbox container per person (see [Kali Sandbox Endpoints](#kali-sandbox-endpoints))
+- **Log Archive** - Saves every scan container's output under its project in `./logs`, and is the only service that lists, serves and deletes those files (see [Log Archive](#log-archive))
 
 ## Architecture
 
@@ -191,7 +192,9 @@ task (`_end_run_container` in `container_manager.py`) ends the run:
    never by image name, so another project's scan is never touched.
 3. When the container exits, or after `RECON_STOP_GRACE_S` (default 45 s, set
    in the orchestrator's `environment:` block), SIGKILL. The exit code is
-   logged (`[stop] ... exited with code 143`), then the container is removed.
+   logged (`[stop] ... exited with code 143`), then the container is removed
+   through `_discard`, which saves the end of its log first (the run was marked
+   as stopping before the SIGTERM, so its saved log reads `stopped`).
 
 While a run is `stopping` it is live everywhere: its exit code is not read as
 `error`, it keeps its memory reservation, and a new full or partial start is
@@ -340,6 +343,49 @@ which outlive a restart) and each view's copy of its person's custom nuclei
 templates (`templates/<key>`), both gitignored; a sandbox mounts only its own
 view's copy, read-only, and never the holds.
 
+## Log Archive
+
+The orchestrator saves the output of every scan container (full recon, partial
+recon, GVM, GitHub hunt, TruffleHog, supply chain, AI attack surface) to
+`logs/projects/<pid>/<group>/<stem>.log` with a `.meta.json`, whether or not a
+drawer is open. [README.LOGS.md](README.LOGS.md) is the full design; in short:
+
+- **`log_archive/`** holds the layout and descriptor walk (`layout.py`), the
+  writer (`writer.py`), the archiver (`archiver.py`: `plan`, `track`, the 2 s
+  poll on its own thread, `finalize_sync`, `adopt`), the project policies
+  (`policy.py`), the file service (`service.py`), the hourly sweeper
+  (`retention.py`), the one-time move of the agent's old logs (`migrate.py`) and
+  the redaction copy (`redaction.py`).
+- **Every spawn** names its entry with `_log_plan` before `containers.run`
+  (which binds the entry's detail folder at Verbose or Debug), passes the run
+  labels and a `json-file` log driver, then calls `_archive`.
+- **Every removal** of a scan container goes through `_discard`, which finalizes
+  the entry (last read, exit code, OOM flag, status) and removes the container
+  with its anonymous volumes. A stop marks the container first (`_mark_stopping`),
+  so its end reads `stopped`.
+  `recon_orchestrator/tests/test_scan_containers_leave_no_volumes.py` fails on
+  any other removal.
+- **After a crash** `adopt()` takes the labelled scan containers back and resumes
+  each entry from its file's last stamps. A graceful shutdown stops the scans
+  (`cleanup`), so their entries read `stopped`.
+
+The file service's routes, behind the same `X-Orchestrator-Key`:
+
+| Method & path | Does |
+|---|---|
+| `GET /logs/projects/{pid}` | Every entry of the project (meta, size, `in_use`, detail state) and its usage |
+| `GET /logs/projects/{pid}/{group}/{stem}/content` | The text: `tail=N` (≤ 5,000 lines) or `offset`/`limit` (≤ 2 MB), with `X-Log-Next-Offset` |
+| `GET /logs/projects/{pid}/{group}/{stem}/download?bundle=0\|1` | The stored file, or a zip of the entry with its redacted detail and artifacts |
+| `POST /logs/projects/{pid}/zip` | One streamed zip of up to 500 entries |
+| `DELETE /logs/projects/{pid}/entries` | Per-id delete: `{deleted, refused}` (`log_in_use`, `not_found`, `invalid_id`, `io_error`) |
+| `DELETE /logs/projects/{pid}/agent/{session}` | One chat's folder, named by `route_key` of the raw session id (conversation delete) |
+| `DELETE /logs/projects/{pid}` | The project's whole tree (project teardown) |
+| `GET /logs/usage` | Total and per-project bytes, and the quota |
+
+Errors are `{"detail": "invalid_id" | "invalid_request" | "not_found" | "logs_unavailable"}`
+(400, 400, 404, 503). `DELETE /project/{id}/files` also takes
+`{"ai_attack_run_ids": [...]}` and removes those runs' AI attack output.
+
 ## Phase Detection
 
 A full scan's progress label comes from the pipeline's own group headers,
@@ -380,6 +426,8 @@ a stream attached later replays the log without rewinding it.
 | `RECON_PATH` | `/app/recon` | Path to recon module |
 | `RECON_IMAGE` | `redamon-recon:latest` | Docker image for recon |
 | `ORCHESTRATOR_API_KEY` | (generated) | Required `X-Orchestrator-Key` on every route except `/health`; shared only with the webapp (auto-generated in `.env`) |
+| `LOGS_QUOTA_GB`, `LOGS_MAX_FILE_MB`, `LOGS_DETAIL_MAX_FILE_MB`, `LOGS_DETAIL_MAX_RUN_MB` | 20, 256, 32, 512 | The log archive's limits ([README.LOGS.md](README.LOGS.md#9-configuration)) |
+| `LOGS_PATH` | (auto-detected) | Host path of `./logs`, when it cannot be read from the orchestrator's own `/redamon-logs` mount; without it Verbose and Debug scans run at Normal. Not forwarded by compose: add it to this service's `environment:` block |
 
 ### Docker Compose
 
