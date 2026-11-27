@@ -48,7 +48,7 @@ from recon.helpers import (
     resolve_cname_target,
     score_finding,
 )
-from recon.helpers import request_pacer
+from recon.helpers import request_pacer, tool_log
 from recon.helpers.docker_helpers import run_tool_container, tool_container_name
 from recon.helpers.takeover_helpers import (
     is_placeholder_provider,
@@ -624,6 +624,7 @@ def _run_subjack(
 
     # Subjack is long-running under pathological conditions -- hard cap.
     run_timeout = max(60, int(settings.get("SUBJACK_RUN_TIMEOUT", 900)))
+    started = time.monotonic()
     try:
         proc = subprocess.run(
             cmd,
@@ -632,7 +633,10 @@ def _run_subjack(
             timeout=run_timeout,
             check=False,
         )
-    except subprocess.TimeoutExpired:
+    except subprocess.TimeoutExpired as expired:
+        tool_log.record("subjack", cmd, rc=None, duration_s=time.monotonic() - started,
+                        stdout=expired.stdout, stderr=expired.stderr, timed_out=True,
+                        files=[str(output_file)])
         # It never says which names it reached, so every one stays unchecked;
         # the rows it already wrote are still real findings.
         print(f"[!][Takeover][Subjack] run timed out after {run_timeout}s")
@@ -642,6 +646,8 @@ def _run_subjack(
         print("[!][Takeover][Subjack] binary not available")
         _note_layer_unchecked("Subjack", subdomains, "binary not available")
         return []
+    tool_log.record("subjack", cmd, rc=proc.returncode, duration_s=time.monotonic() - started,
+                    stdout=proc.stdout, stderr=proc.stderr, files=[str(output_file)])
 
     if proc.returncode not in (0, None):
         # Subjack sometimes exits non-zero when nothing is vulnerable, so the

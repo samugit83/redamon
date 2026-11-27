@@ -14,7 +14,7 @@ import { CopyButton } from '@/components/ui'
 import { ApiError, errorMessage, readApiError } from '@/lib/apiError'
 import { LOG_NEXT_OFFSET_HEADER, MAX_TAIL_LINES, SCAN_LOG_GROUPS, type LogEntry } from '@/lib/logs/types'
 import { LogLines, lineLevel, type LogLineData, type LogLineLevel } from './LogLines'
-import { GROUP_LABELS, STATUS_LABELS, entryDiskPath, entryUrl, isEntryLive, runLabel } from './logsDisplay'
+import { DETAIL_LABELS, GROUP_LABELS, STATUS_LABELS, entryDiskPath, entryUrl, isEntryLive, runLabel } from './logsDisplay'
 import styles from './LogViewer.module.css'
 
 export const TAIL_POLL_MS = 3_000
@@ -346,6 +346,7 @@ export function LogViewer({ projectId, entry, onClose, onDownload, maxLines = VI
       {entry.truncated && (
         <p className={styles.notice}>The writer stopped at its size cap: the rest of the run is not in this log.</p>
       )}
+      {DETAIL_LABELS[entry.detail] && <p className={styles.notice}>{DETAIL_LABELS[entry.detail]}</p>}
       {followError && <p className={styles.error} role="alert">Following stopped working: {followError}</p>}
       {earlier.error && <p className={styles.error} role="alert">{earlier.error}</p>}
 

@@ -165,9 +165,13 @@ class _FakeContainers:
             raise self.list_error
         wanted = (filters or {}).get("label", [])
         wanted = [wanted] if isinstance(wanted, str) else list(wanted)
+        statuses = (filters or {}).get("status")
+        statuses = [statuses] if isinstance(statuses, str) else statuses
         out = []
         for c in self.items.values():
             if c.gone or (not all and c.status != "running"):
+                continue
+            if statuses is not None and c.status not in statuses:
                 continue
             ok = True
             for w in wanted:

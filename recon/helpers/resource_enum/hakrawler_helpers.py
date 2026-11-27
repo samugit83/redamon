@@ -13,6 +13,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Dict, List, Mapping, Optional, Tuple
 from urllib.parse import urlparse
 
+from recon.helpers import tool_log
 from recon.helpers.docker_helpers import kill_container, pull_image_or_use_local, tool_container_name
 from recon.helpers.js_recon.urls import is_js_url
 from recon.helpers.resource_enum import tool_health
@@ -89,6 +90,7 @@ def _crawl_single_url(
     stderr_text = ""
     raised = False
     start_time = time.time()
+    hakrawler_out = tool_log.StreamCapture()
 
     # --net=host is ALWAYS passed so Hakrawler can reach loopback / local-lab
     # targets. See recon/helpers/resource_enum/katana_helpers.py for the long
@@ -185,6 +187,7 @@ def _crawl_single_url(
                 line = process.stdout.readline()
                 if not line:
                     break
+                hakrawler_out.add(line)
 
                 url = line.strip()
                 if not url:
@@ -245,6 +248,9 @@ def _crawl_single_url(
             stderr_file.close()
         except Exception:  # noqa: BLE001
             pass
+    tool_log.record("hakrawler", cmd, rc=None if overran.is_set() else return_code,
+                    duration_s=time.time() - start_time, stdout=hakrawler_out,
+                    stderr=stderr_text, timed_out=overran.is_set())
 
     if lines_seen == 0 and not capped:
         verdict = tool_health.check_empty(

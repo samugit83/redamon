@@ -13,20 +13,27 @@ can pick them up, mirroring the gvm/trufflehog log conventions.
 from __future__ import annotations
 
 import logging
+import os
 import re
 import sys
 from pathlib import Path
 
+import detail_log
 from config import load_config
 from graph import make_driver, verify_connection
 from normalizer import make_dummy_finding, write_finding
 from safety import SafetyError, enforce
 from target_loader import ScopeRefused, ip_mode_scope, load_targets
 
+# The console keeps INFO whatever the scanner logger's level: a Verbose run lowers
+# "ai-attack-surface" to DEBUG for scanner.log alone.
+_console = logging.StreamHandler()
+_console.setLevel(logging.INFO)
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(message)s",
     datefmt="%H:%M:%S",
+    handlers=[_console],
 )
 log = logging.getLogger("ai-attack-surface")
 
@@ -216,13 +223,45 @@ def run() -> int:
         driver.close()
 
 
+def garak_log_path() -> str:
+    """Where garak keeps the DEBUG log it writes on every run: GARAK_LOG_FILE, else
+    garak.log in its xdg-base-dirs data folder ($XDG_DATA_HOME when absolute, else
+    ~/.local/share), as garak 0.15.1 resolves it. The runner hands garak this
+    process's environment, so both resolve the same path."""
+    explicit = os.environ.get("GARAK_LOG_FILE")
+    if explicit:
+        return explicit
+    data = os.environ.get("XDG_DATA_HOME") or ""
+    base = data if os.path.isabs(data) else os.path.join(os.path.expanduser("~"), ".local", "share")
+    return os.path.join(base, "garak", "garak.log")
+
+
+def _size(path: str) -> int:
+    try:
+        return os.path.getsize(path)
+    except OSError:
+        return 0
+
+
 def main() -> int:
+    detail = detail_log.attach(("ai-attack-surface",))
+    # At Debug, garak's own DEBUG log joins the detail: the part of it this run
+    # appends, copied at the end. garak's environment is left alone, so it prints
+    # the same "logging to" line it prints at normal. Not garak's -v either: that
+    # prints each failing target reply on garak's stdout, which proc.run_streamed
+    # streams to ours.
+    garak_log = garak_log_path() if detail.debug else None
+    garak_start = _size(garak_log) if garak_log else 0
     try:
         return run()
     except Exception as e:  # never crash silently; surface to the orchestrator logs
         log.exception("AI Attack Surface scan crashed")
         print(f"[!] Unexpected error: {e}")
         return 1
+    finally:
+        if garak_log and _size(garak_log) > garak_start:
+            detail.copy(garak_log, "garak.log", start=garak_start)
+        detail.close()
 
 
 if __name__ == "__main__":

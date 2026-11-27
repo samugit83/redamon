@@ -45,6 +45,17 @@ afterEach(() => {
 })
 
 describe('LogViewer', () => {
+  test('the detail state: oversize is named as over the cap and not served; no detail says nothing', async () => {
+    fetchMock.mockResolvedValue(textResponse('one\n', 4))
+    viewer({ ...FINISHED, detail: 'oversize' })
+    await flush()
+    expect(screen.getByText(/Verbose \/ Debug detail over the size cap, not served/)).toBeInTheDocument()
+    cleanup()
+    viewer(FINISHED)
+    await flush()
+    expect(screen.queryByText(/Verbose \/ Debug detail/)).toBeNull()
+  })
+
   test('a finished entry: its tail, scan stamps split off, levels coloured, never polled', async () => {
     const text = '2026-11-26T19:01:12.123456789Z [!] boom\n2026-11-26T19:01:13.000000000Z [+] ok\n'
     fetchMock.mockResolvedValueOnce(textResponse(text, new TextEncoder().encode(text).length))

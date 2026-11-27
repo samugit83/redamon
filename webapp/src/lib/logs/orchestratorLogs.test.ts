@@ -197,6 +197,11 @@ describe('listProjectLogs', () => {
     expect(entries).toEqual([{ id: ENTRY.id, group: 'recon', stem: ENTRY.stem, bytes: 10, inUse: false, compressed: false, detail: 'none', meta: null }])
   })
 
+  test.each(['none', 'raw', 'redacted', 'oversize'])('detail %s is passed through as it is (CONTRACTS §2)', async (detail) => {
+    fetchMock.mockResolvedValue(json(200, { available: true, usage_bytes: 0, entries: [{ ...ENTRY, detail }] }))
+    expect((await listProjectLogs('p1')).entries.map((e) => e.detail)).toEqual([detail])
+  })
+
   test.each([
     ['no entries list', { available: true, usage_bytes: 0 }],
     ['no available', { usage_bytes: 0, entries: [] }],

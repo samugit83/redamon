@@ -744,8 +744,13 @@ def run_knockpy(domain: str, bruteforce: bool = False, settings: dict = None) ->
     if bruteforce:
         command.append('--bruteforce')
 
+    from recon.helpers import tool_log
+    started = time.monotonic()
     try:
         result = subprocess.run(command, capture_output=True, text=True, timeout=600)
+        tool_log.record("knockpy", command, rc=result.returncode,
+                        duration_s=time.monotonic() - started,
+                        stdout=result.stdout, stderr=result.stderr)
 
         # A non-zero exit means the tool failed; parsing its stdout would print
         # "Found 0 subdomains" and hide the failure. Record it and stop here.
@@ -773,7 +778,9 @@ def run_knockpy(domain: str, bruteforce: bool = False, settings: dict = None) ->
         else:
             print(f"[*][Knockpy] Found 0 subdomains")
 
-    except subprocess.TimeoutExpired:
+    except subprocess.TimeoutExpired as expired:
+        tool_log.record("knockpy", command, rc=None, duration_s=time.monotonic() - started,
+                        stdout=expired.stdout, stderr=expired.stderr, timed_out=True)
         print("[!][Knockpy] Timed out")
         _source_record("knockpy", _outcome("TRANSIENT"), detail="timeout")
     except FileNotFoundError:

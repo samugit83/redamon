@@ -12,10 +12,12 @@ separate, clean step.
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import subprocess
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -240,6 +242,21 @@ class TrufflehogRunner:
 
     # -- execution ------------------------------------------------------------
 
+    def _on_stderr_line(self, line: str) -> bool:
+        """Each stderr line as TruffleHog writes it, on the drain thread. Returns
+        whether the line joins the stderr parsed once the process ends."""
+        return True
+
+    def _drain_stderr(self, stream, kept: list) -> None:
+        try:
+            # A stream that offers only read() is read whole, still on this thread.
+            lines = stream if hasattr(stream, "__iter__") else io.StringIO(stream.read())
+            for line in lines:
+                if self._on_stderr_line(line):
+                    kept.append(line)
+        except Exception:
+            pass
+
     def _run_command(self, cmd: list[str]) -> None:
         self._log(f"[*] Running: {reg.safe_command(cmd, self.env)}")
 
@@ -255,6 +272,16 @@ class TrufflehogRunner:
         except FileNotFoundError:
             self._log(f"[!] ERROR: {self.binary} binary not found")
             raise
+
+        # stderr is read while stdout is parsed: read only after stdout closes, a
+        # log bigger than the pipe buffer blocks TruffleHog mid-scan, with this
+        # loop still waiting on stdout.
+        kept: list[str] = []
+        stream = getattr(process, "stderr", None)
+        drain = None
+        if stream is not None:
+            drain = threading.Thread(target=self._drain_stderr, args=(stream, kept), daemon=True)
+            drain.start()
 
         for line in process.stdout:
             line = line.strip()
@@ -282,7 +309,9 @@ class TrufflehogRunner:
         process.wait()
         self._exit_codes.append(process.returncode)
 
-        stderr_output = process.stderr.read()
+        if drain is not None:
+            drain.join()
+        stderr_output = "".join(kept)
         if stderr_output:
             for err_line in stderr_output.strip().split("\n"):
                 err_line = err_line.strip()

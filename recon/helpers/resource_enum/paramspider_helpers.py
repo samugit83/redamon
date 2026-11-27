@@ -45,6 +45,7 @@ def run_paramspider_for_domain(
     """
     cmd = ['paramspider', '-d', domain, '-s', '-p', placeholder]
 
+    from recon.helpers import tool_log
     from recon.helpers.resource_enum import tool_health
     started = time.time()
     try:
@@ -55,6 +56,10 @@ def run_paramspider_for_domain(
             timeout=timeout,
             cwd=str(tmp_dir) if tmp_dir else None,
         )
+        tool_log.record("paramspider", cmd, rc=result.returncode,
+                        duration_s=time.time() - started, stdout=result.stdout,
+                        stderr=result.stderr,
+                        files=[str(tmp_dir / 'results' / f'{domain}.txt')] if tmp_dir else ())
 
         urls = set()
 
@@ -81,7 +86,9 @@ def run_paramspider_for_domain(
                                     stderr=result.stderr, elapsed_s=time.time() - started)
         return sorted(urls)
 
-    except subprocess.TimeoutExpired:
+    except subprocess.TimeoutExpired as expired:
+        tool_log.record("paramspider", cmd, rc=None, duration_s=time.time() - started,
+                        stdout=expired.stdout, stderr=expired.stderr, timed_out=True)
         print(f"[!][ParamSpider] Timeout after {timeout}s for {domain}")
         tool_health.report_empty("paramspider", tool_health.FAILURE, return_code=None, seeds=1,
                                  elapsed_s=time.time() - started)

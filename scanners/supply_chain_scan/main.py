@@ -32,6 +32,182 @@ except ImportError:
     from project_settings import get_setting, load_project_settings
     from supply_chain_runner import SupplyChainRunner
 
+_MB = 1024 * 1024
+_TOOLS_LOG = "tools.jsonl"
+_STDERR_TAIL = 4096
+#: Masked in every recorded argv, as recon's tool_log masks them: the value of a
+#: header flag, and the argument after a credential flag.
+_HEADER_FLAGS = {"-H", "--header", "-header"}
+_SECRET_FLAGS = {"-key", "--api-key", "-token", "--token", "--registry-token",
+                 "--service-account", "-auth"}
+
+
+def _masked_argv(argv) -> list:
+    out, pending = [], None
+    for arg in map(str, argv):
+        if pending:
+            out.append(_masked_value(pending, arg))
+            pending = None
+            continue
+        flag, eq, value = arg.partition("=")
+        if eq and flag in _HEADER_FLAGS | _SECRET_FLAGS:
+            out.append(f"{flag}={_masked_value(flag, value)}")
+            continue
+        if arg in _HEADER_FLAGS | _SECRET_FLAGS:
+            pending = arg
+        out.append(arg)
+    return out
+
+
+def _masked_value(flag: str, value: str) -> str:
+    name, colon, _ = value.partition(":")
+    return f"{name}: [REDACTED]" if flag in _HEADER_FLAGS and colon else "[REDACTED]"
+
+
+def _env_cap(name: str, default_mb: int) -> int:
+    try:
+        mb = float(os.environ.get(name) or default_mb)
+    except ValueError:
+        mb = default_mb
+    return int((mb if mb > 0 else default_mb) * _MB)
+
+
+def _byte_len(text) -> int:
+    if text is None:
+        return 0
+    return len(text) if isinstance(text, bytes) else len(str(text).encode("utf-8", "replace"))
+
+
+def _tail(text) -> str:
+    if not text:
+        return ""
+    data = text if isinstance(text, bytes) else str(text).encode("utf-8", "replace")
+    return data[-_STDERR_TAIL:].decode("utf-8", "replace")
+
+
+class _JobRecorder:
+    """The analyzer jobs of a Verbose / Debug run: one line each in tools.jsonl,
+    the line recon's tool_log writes, and at Debug a copy of each job's artifact.
+    Every file stops at LOGS_DETAIL_MAX_FILE_MB and the folder at
+    LOGS_DETAIL_MAX_RUN_MB, with a marker. Called by run_analyzer_job; never raises
+    and never prints."""
+
+    def __init__(self, folder: str, debug: bool):
+        self._folder = folder
+        self._debug = debug
+        self._seq = 0
+        self._capped: set = set()
+
+    @classmethod
+    def from_env(cls):
+        level = (os.environ.get("REDAMON_LOG_LEVEL") or "").strip().lower()
+        folder = os.environ.get("REDAMON_DETAIL_DIR") or ""
+        if level not in ("verbose", "debug") or not folder or not os.path.isdir(folder):
+            return None
+        return cls(folder, level == "debug")
+
+    def __call__(self, *, tool, argv, rc, duration_s, stdout=None, stderr=None,
+                 timed_out=False, files=()):
+        try:
+            self._seq += 1
+            sizes = [os.path.getsize(f) for f in files or () if os.path.isfile(f)]
+            line = {"seq": self._seq, "tool": tool, "argv": _masked_argv(argv or ()),
+                    "rc": rc, "timed_out": bool(timed_out),
+                    "duration_s": round(float(duration_s or 0), 3),
+                    "stdout_bytes": _byte_len(stdout), "stderr_tail": _tail(stderr),
+                    "artifact_bytes": sum(sizes) if sizes else None}
+            self._write(_TOOLS_LOG, [(json.dumps(line) + "\n").encode()],
+                        json.dumps({"capped": True}).encode() + b"\n")
+            if self._debug:
+                for path in files or ():
+                    if os.path.isfile(path):
+                        self._copy(path, f"{self._seq}_{tool}_{os.path.basename(path)}")
+        except Exception:
+            pass
+
+    def _room(self, name: str) -> int:
+        used = 0
+        for entry in os.scandir(self._folder):
+            if entry.is_file(follow_symlinks=False):
+                used += entry.stat(follow_symlinks=False).st_size
+        own = os.path.getsize(os.path.join(self._folder, name)) \
+            if os.path.isfile(os.path.join(self._folder, name)) else 0
+        return min(_env_cap("LOGS_DETAIL_MAX_FILE_MB", 32) - own,
+                   _env_cap("LOGS_DETAIL_MAX_RUN_MB", 512) - used)
+
+    def _write(self, name: str, chunks, marker: bytes) -> None:
+        if name in self._capped:
+            return
+        path = os.path.join(self._folder, name)
+        room = self._room(name)
+        left = room - len(marker)
+        if room <= 0:
+            self._capped.add(name)
+            return
+        fresh = not os.path.exists(path)
+        with open(path, "ab") as fh:
+            if left < 0:
+                # Too little room for the whole marker: as much of it as fits, so
+                # the cap still shows.
+                fh.write(marker[:room])
+                self._capped.add(name)
+                chunks = ()
+            for chunk in chunks:
+                if len(chunk) > left:
+                    fh.write(marker)
+                    self._capped.add(name)
+                    break
+                fh.write(chunk)
+                left -= len(chunk)
+        if fresh:
+            self._own(path)
+
+    def _copy(self, src: str, name: str) -> None:
+        def chunks():
+            with open(src, "rb") as fh:
+                while chunk := fh.read(_MB):
+                    yield chunk
+        self._write(name, chunks(), b"\n[redamon] detail cap reached: the rest was not copied\n")
+
+    def _own(self, path: str) -> None:
+        try:
+            st = os.stat(self._folder)
+            os.chown(path, st.st_uid, st.st_gid)
+        except OSError:
+            pass
+        try:
+            os.chmod(path, 0o644)
+        except OSError:
+            pass
+
+
+class _RecordedDispatch:
+    """analyzer_dispatch, with the run's recorder on every job."""
+
+    def __init__(self, dispatch, recorder):
+        self._dispatch = dispatch
+        self._recorder = recorder
+
+    def __getattr__(self, name):
+        return getattr(self._dispatch, name)
+
+    def run_analyzer_job(self, *args, **kwargs):
+        kwargs.setdefault("recorder", self._recorder)
+        return self._dispatch.run_analyzer_job(*args, **kwargs)
+
+
+def _analyzer_dispatch():
+    """At Verbose / Debug, the dispatch deep_analyze sends its jobs through; None
+    (its own default) at normal or with no usable detail folder."""
+    try:
+        recorder = _JobRecorder.from_env()
+        if recorder is None:
+            return None
+        from supply_chain_common import analyzer_dispatch
+        return _RecordedDispatch(analyzer_dispatch, recorder)
+    except Exception:
+        return None
+
 
 def run_supply_chain_scan(project_id: str) -> dict:
     # There is no SUPPLY_CHAIN_ENABLED gate. The scan is launched explicitly
@@ -132,7 +308,7 @@ def run_supply_chain_scan(project_id: str) -> dict:
                 from deep_analysis import deep_analyze, flagged_specs, _soft_error
             from supply_chain_common.security import validate_artifact, ArtifactError
             from supply_chain_common.deep_recovery import recover_invalid_deep_artifact
-            artifact, deep_stats = deep_analyze(artifact)
+            artifact, deep_stats = deep_analyze(artifact, dispatch=_analyzer_dispatch())
             try:
                 # GuardDog output quotes attacker-authored package source, so it
                 # must clear the boundary gate too.

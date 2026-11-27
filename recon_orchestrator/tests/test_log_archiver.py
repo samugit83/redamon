@@ -271,8 +271,13 @@ class TestThePoll(_Base):
         self.addCleanup(shutil.rmtree, out, True)
         run_dir = os.path.join(out, RUN_ID, "garak")
         os.makedirs(run_dir)
-        for name in ("x.report.jsonl", "x.hitlog.jsonl", "notes.txt"):
+        # A name outside the safe characters (a backslash path a Windows unzip would
+        # follow, a space) is never listed, nor anything under such a folder.
+        for name in ("x.report.jsonl", "x.hitlog.jsonl", "notes.txt", "..\\..\\x.report.jsonl",
+                     "a b.hitlog.jsonl"):
             open(os.path.join(run_dir, name), "w").close()
+        os.makedirs(os.path.join(out, RUN_ID, "bad dir"))
+        open(os.path.join(out, RUN_ID, "bad dir", "y.report.jsonl"), "w").close()
         os.symlink("/etc/hostname", os.path.join(run_dir, "evil.report.jsonl"))
         elsewhere = tempfile.mkdtemp(prefix="elsewhere-")
         self.addCleanup(shutil.rmtree, elsewhere, True)
@@ -567,6 +572,140 @@ class TestShutdown(_Base):
                 self.assertLogs(arch.logger, logging.WARNING):
             self.assertIsNone(asyncio.run(arch.start(self.client, root=None)))
         self.assertIsNone(arch.current())
+
+
+class TestPlan(_Base):
+    """The entry named before the spawn (plan), and track() keeping it."""
+
+    HOST = "/srv/redamon/logs"
+
+    def setUp(self):
+        super().setUp()
+        self.archiver.host_root = self.HOST
+
+    def at(self, level, enabled=True):
+        policy.set_fetcher(lambda ids: {p: {"gvm": GroupPolicy(enabled=enabled, level=level)} for p in ids})
+
+    def test_debug_makes_the_detail_folder_and_track_keeps_the_plans_stem(self):
+        self.at("debug")
+        plan = self.archiver.plan("gvm", PID, LOG_ID)
+        folder = os.path.join(self.group_dir(), f"{plan.stem}.detail")
+        self.assertTrue(os.path.isdir(folder))
+        self.assertEqual(os.stat(folder).st_mode & 0o777, 0o755)
+        self.assertEqual(plan.detail_host_path, f"{self.HOST}/projects/{PID}/gvm/{plan.stem}.detail")
+        self.assertEqual((plan.level, plan.detail, plan.enabled), ("debug", "raw", True))
+        self.assertRegex(plan.stem, rf"^\d{{8}}T\d{{6}}Z_{LOG_ID}$")
+        c = self.add(gvm_container())
+        c.emit(stamp(0), "a")
+        # A later second must not rename the entry: the folder is already bound.
+        with mock.patch.object(arch, "make_stem", side_effect=AssertionError("named twice")):
+            entry = self.archiver.track(c, "gvm", PID, LOG_ID, "u1", plan=plan)
+        self.assertEqual(entry, f"gvm/{plan.stem}")
+        self.archiver.tick()
+        m = self.meta(entry)
+        self.assertEqual((m["level"], m["detail"]), ("debug", "raw"))
+        self.assertEqual(m["started_at"], layout.iso_utc(plan.started))
+        self.assertTrue(self.archiver.detail_running())
+        c.exit(0)
+        self.archiver.tick()
+        self.assertFalse(self.archiver.detail_running(), "its run ended: nothing writes detail")
+
+    def test_normal_and_an_unknown_host_path_make_nothing(self):
+        for level, host in (("normal", self.HOST), ("verbose", "")):
+            with self.subTest(level=level, host=host):
+                self.at(level)
+                self.archiver.host_root = host
+                plan = self.archiver.plan("gvm", PID, LOG_ID)
+                self.assertEqual((plan.level, plan.detail, plan.volumes), ("normal", "none", {}))
+                self.assertEqual(plan.environment, {"REDAMON_LOG_LEVEL": "normal"})
+                self.assertTrue(plan.enabled and plan.stem)
+        self.assertFalse(os.path.exists(os.path.join(self.root, "projects")))
+
+    def test_a_group_turned_off_plans_nothing_and_track_follows_the_plan(self):
+        self.at("debug", enabled=False)
+        plan = self.archiver.plan("gvm", PID, LOG_ID)
+        self.assertFalse(plan.enabled)
+        self.assertEqual(plan.volumes, {})
+        # The policy changing between the plan and the track does not undo the plan.
+        self.at("debug", enabled=True)
+        self.assertIsNone(self.archiver.track(self.add(gvm_container()), "gvm", PID, LOG_ID, plan=plan))
+        self.assertEqual(self.archiver.tracked_ids(), set())
+        self.assertFalse(os.path.exists(os.path.join(self.root, "projects")))
+
+    def test_an_existing_folder_of_that_name_is_never_bound(self):
+        self.at("debug")
+        os.makedirs(self.group_dir())
+        fixed = f"20260102T030405Z_{LOG_ID}"
+        planted = os.path.join(self.group_dir(), f"{fixed}.detail")
+        elsewhere = tempfile.mkdtemp(prefix="elsewhere-")
+        self.addCleanup(shutil.rmtree, elsewhere, True)
+        os.symlink(elsewhere, planted)
+        with mock.patch.object(arch, "make_stem", return_value=fixed), \
+                self.assertLogs(arch.logger, logging.WARNING):
+            plan = self.archiver.plan("gvm", PID, LOG_ID)
+        self.assertEqual((plan.level, plan.detail_host_path), ("normal", ""))
+        self.assertTrue(os.path.islink(planted))
+
+    def test_a_link_on_the_way_is_refused(self):
+        self.at("debug")
+        outside = tempfile.mkdtemp(prefix="logs-outside-")
+        self.addCleanup(shutil.rmtree, outside, True)
+        os.makedirs(os.path.join(self.root, "projects", PID))
+        os.symlink(outside, self.group_dir())
+        with self.assertLogs(arch.logger, logging.WARNING):
+            plan = self.archiver.plan("gvm", PID, LOG_ID)
+        self.assertEqual(plan.detail, "none")
+        self.assertEqual(os.listdir(outside), [])
+
+    def test_a_kind_project_or_id_it_cannot_name_plans_nothing(self):
+        self.at("debug")
+        for args in (("codefix", PID, LOG_ID), ("gvm", "../etc", LOG_ID), ("gvm", PID, "../x")):
+            with self.subTest(args=args):
+                self.assertIs(self.archiver.plan(*args), arch.NO_ENTRY)
+        self.assertFalse(os.path.exists(os.path.join(self.root, "projects")))
+
+    def test_the_end_of_a_detail_entry_is_announced_once(self):
+        # The sweeper looks once a minute; a scan shorter than that would otherwise
+        # be neither running nor waiting at its next look, and wait for the hourly sweep.
+        self.at("debug")
+        plan = self.archiver.plan("gvm", PID, LOG_ID)
+        c = self.add(gvm_container())
+        c.emit(stamp(0), "a")
+        self.archiver.track(c, "gvm", PID, LOG_ID, plan=plan)
+        self.archiver.tick()
+        self.assertFalse(self.archiver.take_detail_ended())
+        c.exit(0)
+        self.archiver.tick()
+        self.assertTrue(self.archiver.take_detail_ended())
+        self.assertFalse(self.archiver.take_detail_ended(), "read once")
+        self.at("normal")
+        other = "e" * 32
+        quiet = self.add(gvm_container("c-quiet", log_id=other))
+        self.archiver.track(quiet, "gvm", PID, other, plan=self.archiver.plan("gvm", PID, other))
+        quiet.exit(0)
+        self.archiver.finalize_sync(quiet)
+        self.assertFalse(self.archiver.take_detail_ended(), "an entry with no detail ends silently")
+
+    def test_live_runs_lists_the_labelled_live_containers(self):
+        self.add(gvm_container("c-live"))
+        self.add(FakeLogContainer("c-paused", "redamon-recon-p2",
+                                  cm.run_labels("p2", RUN_ID, "full_recon"), status="paused"))
+        self.add(FakeLogContainer("c-done", "redamon-gvm-p3",
+                                  cm.run_labels("p3", "d" * 32, "gvm"), status="exited"))
+        self.add(FakeLogContainer("c-plain", "someone-else"))
+        self.assertEqual(self.archiver.live_runs(), {PID: {LOG_ID}, "p2": {RUN_ID}})
+        self.client.containers.list_error = RuntimeError("daemon not answering")
+        with self.assertLogs(arch.logger, logging.WARNING):
+            self.assertIsNone(self.archiver.live_runs())
+
+    def test_a_plan_for_another_run_is_ignored_by_track(self):
+        self.at("debug")
+        plan = self.archiver.plan("gvm", PID, LOG_ID)
+        other = "f" * 32
+        entry = self.archiver.track(self.add(gvm_container(log_id=other)), "gvm", PID, other, plan=plan)
+        self.assertNotEqual(entry, f"gvm/{plan.stem}")
+        self.archiver.tick()
+        self.assertEqual(self.meta(entry)["detail"], "none")
 
 
 class TestKinds(unittest.TestCase):

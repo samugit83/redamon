@@ -15,7 +15,9 @@ Usage:
     docker compose --profile scanner up python-scanner
 """
 
+import logging
 import os
+import re
 import signal
 import sys
 import time
@@ -36,6 +38,11 @@ try:
     from gvm_scan.project_settings import get_setting, load_project_settings
 except ImportError:
     from project_settings import get_setting, load_project_settings
+
+try:
+    from gvm_scan import detail_log
+except ImportError:
+    import detail_log
 
 from gvm_scan.gvm_scanner import (
     GVMScanner,
@@ -551,9 +558,53 @@ def _prune_gvm_findings(graph_stats, project_id, keep_hosts=()):
         print(f"    [!] Could not prune stale GVM findings: {e}")
 
 
+#: The first GMP command is <authenticate>, which carries gvmd's password in clear.
+_GMP_PASSWORD = re.compile(r"(<password>).*?(</password>)", re.S)
+
+
+def _mask_gmp_password(record: logging.LogRecord) -> bool:
+    message = record.getMessage()
+    masked = _GMP_PASSWORD.sub(r"\1[REDACTED]\2", message)
+    if masked != message:
+        record.msg, record.args = masked, ()
+    return True
+
+
+def _log_gmp_exchange(detail) -> None:
+    """At Debug, every GMP read and write goes through python-gvm's DebugConnection,
+    which logs it on gvm.connections.debug: the plain socket connection the scanner
+    opens logs nothing. The password is masked before any handler sees the record."""
+    try:
+        from gvm.connections import DebugConnection
+        from gvm_scan import gvm_scanner
+    except ImportError:
+        return
+    plain = getattr(gvm_scanner, "UnixSocketConnection", None)
+    if plain is None:
+        return
+    gmp_log = logging.getLogger("gvm.connections.debug")
+    gmp_log.addFilter(_mask_gmp_password)
+    gvm_scanner.UnixSocketConnection = lambda *a, **kw: DebugConnection(plain(*a, **kw))
+
+    def undo():
+        gvm_scanner.UnixSocketConnection = plain
+        gmp_log.removeFilter(_mask_gmp_password)
+
+    detail.defer(undo)
+
+
 def main():
     """Main entry point."""
+    detail = detail_log.attach(("gvm_scan", "project_settings"), debug_loggers=("gvm",))
+    if detail.debug:
+        _log_gmp_exchange(detail)
+    try:
+        return _run_main()
+    finally:
+        detail.close()
 
+
+def _run_main():
     if not PROJECT_ID:
         print("[!] ERROR: PROJECT_ID environment variable not set")
         return 1

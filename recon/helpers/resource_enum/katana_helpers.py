@@ -14,7 +14,7 @@ import uuid
 from typing import Dict, List, Mapping, Optional, Tuple
 from urllib.parse import urlparse, urlsplit
 
-from recon.helpers import request_pacer
+from recon.helpers import request_pacer, tool_log
 from recon.helpers.docker_helpers import kill_container, pull_image_or_use_local, tool_container_name
 from recon.helpers.system_resolvers import resolver_args
 from recon.helpers.js_recon.urls import is_js_url
@@ -204,6 +204,9 @@ def run_katana_crawler(
             )
 
             cut = False
+            timed_out = False
+            katana_out = tool_log.StreamCapture()
+            stderr_output = ""
             try:
                 start_time = time.time()
                 deadline = start_time + timeout + 60
@@ -216,14 +219,14 @@ def run_katana_crawler(
                     if time.time() > deadline:
                         print(f"[!][Katana] Overall timeout reached")
                         process.kill()
-                        cut = True
+                        cut = timed_out = True
                         break
 
                     # Check idle timeout (no output for too long)
                     if time.time() - last_output_time > idle_timeout:
                         print(f"[!][Katana] Idle timeout ({idle_timeout}s with no output)")
                         process.kill()
-                        cut = True
+                        cut = timed_out = True
                         break
 
                     # Poll stdout with 10s timeout so we can re-check deadlines
@@ -237,6 +240,7 @@ def run_katana_crawler(
                     line = process.stdout.readline()
                     if not line:  # EOF -- process finished
                         break
+                    katana_out.add(line)
 
                     last_output_time = time.time()
                     url = line.strip()
@@ -331,6 +335,11 @@ def run_katana_crawler(
                     else:
                         print("[!][Katana]   (no stderr output - the crawl ran "
                               "but the target returned no crawlable links)")
+                # Its stderr is read above only when the crawl found nothing.
+                tool_log.record("katana", cmd,
+                                rc=None if timed_out else process.returncode,
+                                duration_s=elapsed, stdout=katana_out,
+                                stderr=stderr_output, timed_out=timed_out)
 
         except Exception as e:
             crawl_failed = True

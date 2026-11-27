@@ -388,6 +388,16 @@ def _read_js_contents(combined_result, settings=None):
     return contents
 
 
+def _tool_recorder():
+    """tool_log.record for each analyzer job, or None where recon.helpers is not
+    importable (the root tests load this module by path, without the package)."""
+    try:
+        from recon.helpers import tool_log
+        return tool_log.record
+    except Exception:  # noqa: BLE001 - no detail log, the job still runs
+        return None
+
+
 def _guarddog_via_analyzer(spec, *, timeout, image=None, gd_mod=None,
                            dispatch=None, sc_common_path=None):
     """One GuardDog package, through the SAME analyzer job contract as retire.js.
@@ -411,7 +421,8 @@ def _guarddog_via_analyzer(spec, *, timeout, image=None, gd_mod=None,
                                     "name": spec["name"],
                                     "version": spec["version"]}]},
             job_dir, sc_common_path or _SC_COMMON_PATH,
-            image=image, allow_registry_egress=True, timeout=timeout)
+            image=image, allow_registry_egress=True, timeout=timeout,
+            recorder=_tool_recorder())
     finally:
         shutil.rmtree(job_dir, ignore_errors=True)
 
@@ -483,7 +494,8 @@ def retire_js_harvest(combined_result, *, sc_common_path=None, timeout=_RETIRE_T
     try:
         res = ad.run_analyzer_job(
             {"mode": "js-dir", "target": _in_work(job_dir, work_dir)},
-            job_dir, sc_common_path or _SC_COMMON_PATH, timeout=timeout)
+            job_dir, sc_common_path or _SC_COMMON_PATH, timeout=timeout,
+            recorder=_tool_recorder())
     except Exception as exc:
         stats["error"] = "retire dispatch failed: {}".format(exc)
         return None, stats

@@ -23,6 +23,7 @@ files, so it is importable (and unit-testable) from every container.
 
 import json
 import os
+import time
 import uuid
 
 from ._run import run_argv
@@ -211,7 +212,8 @@ def ensure_network(name=None, runner=None):
 def run_analyzer_job(job, work_dir, sc_common_host_path, *,
                      job_scratch_host_path=None, image=None,
                      osv_db_volume="redamon-osv-db", network=None,
-                     allow_registry_egress=False, timeout=600, runner=None):
+                     allow_registry_egress=False, timeout=600, runner=None,
+                     recorder=None):
     """Write the job, run the analyzer, return {artifact, exit_code, error}.
 
     `work_dir` is where THIS process writes job.json / reads out.json.
@@ -222,6 +224,11 @@ def run_analyzer_job(job, work_dir, sc_common_host_path, *,
 
     `artifact` is None when the analyzer produced nothing usable; the caller
     decides how to surface that (never as a clean result).
+
+    `recorder`, when given, is called once per job with keyword arguments
+    tool (the job mode), argv, rc, duration_s, stdout, stderr, timed_out and
+    files (the artifact path), for the run's detail log. One that raises is
+    ignored: a log never changes the job's result.
     """
     write_job(work_dir, job)
     if not network:
@@ -234,7 +241,17 @@ def run_analyzer_job(job, work_dir, sc_common_host_path, *,
         image=image, osv_db_volume=osv_db_volume, network=network,
         allow_registry_egress=allow_registry_egress)
 
+    started = time.monotonic()
     res = (runner or run_argv)(argv, timeout=timeout)
+    duration = time.monotonic() - started
+    if recorder is not None:
+        try:
+            recorder(tool=job.get("mode"), argv=list(argv), rc=res.get("exit_code"),
+                     duration_s=duration, stdout=res.get("stdout"), stderr=res.get("stderr"),
+                     timed_out=bool(res.get("timed_out")),
+                     files=[os.path.join(work_dir, "out.json")])
+        except Exception:
+            pass
     error = res.get("error")
     if error is None and res.get("exit_code") not in (0,):
         error = "analyzer exit {}: {}".format(

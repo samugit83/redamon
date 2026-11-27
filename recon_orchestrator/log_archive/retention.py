@@ -1,9 +1,18 @@
-"""The hourly sweeper: retention, compression, gone projects, orphan sessions and
-the instance quota (LOGS_MANAGEMENT §10).
+"""The hourly sweeper: detail redaction, retention, compression, gone projects,
+orphan sessions and the instance quota (LOGS_MANAGEMENT §10).
 
 One asyncio loop, every SWEEP_INTERVAL_S, and each sweep on the sweeper's OWN
 single-thread executor: on the archiver's, gzipping a 256 MB log would stall the
 capture of every running scan.
+
+Scans write their Verbose/Debug detail raw (`<stem>.detail/`), and the file
+service serves it only once its meta says `detail: redacted`. So the detail step
+also runs every DETAIL_INTERVAL_S between sweeps while anything waits for it (a
+scan still writing detail, or a finished one not redacted yet): each finished
+entry's files are rewritten through the redaction module, a temp file then a
+rename, walked by descriptor; a link, FIFO or other non-regular file in the
+folder is deleted, never followed. A folder larger than LOGS_DETAIL_MAX_RUN_MB
+(plus a margin) is marked `oversize` and left as it is, unserved.
 
 The sweeper never deletes on missing information. When the project policies
 cannot be fetched (PolicyUnavailable) the whole sweep is skipped; when the
@@ -22,6 +31,8 @@ from __future__ import annotations
 
 import asyncio
 import gzip
+import io
+import json
 import logging
 import math
 import os
@@ -32,13 +43,15 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
-from typing import Callable, Optional
+from typing import Callable, Iterator, Optional
 
 from . import layout, policy, service, webapp
+from .redaction import redact_text
 
 logger = logging.getLogger(__name__)
 
 SWEEP_INTERVAL_S = 3600.0
+DETAIL_INTERVAL_S = 60.0
 # The first sweep waits for the startup to settle and the webapp to come up.
 FIRST_SWEEP_DELAY_S = 300.0
 DAY_S = 86400.0
@@ -58,6 +71,24 @@ STALE_TMP_S = 3600.0
 _GZ_TMP = re.compile(r"^\.[A-Za-z0-9_-]{1,160}\.log\.gz\.[0-9a-f]{8}\.tmp$")
 # The lock key of an unassigned folder: no project id is empty.
 _UNASSIGNED = ""
+
+# A detail folder with more entries than this, or nested deeper than
+# layout.DETAIL_MAX_DEPTH, is refused like an oversize one: no byte cap bounds
+# the cost of walking and rewriting it.
+MAX_DETAIL_FILES = 50000
+# A redaction that failed this many times in a row is retried hourly, not every minute.
+MAX_DETAIL_ATTEMPTS = 3
+# Detail is redacted a line at a time, so memory stays bounded: a run longer
+# than this without a newline is cut, at its last blank when it has one.
+MAX_REDACT_LINE = 4 * 1024 * 1024
+REDACT_READ = 1024 * 1024
+# A .json file up to this size is redacted value by value as one document.
+MAX_JSON_DOC = 4 * 1024 * 1024
+JSON_LINES_SUFFIXES = (".jsonl", ".ndjson")
+_MARKER = "[REDACTED]"
+# Docker's list of live runs is asked at most once per detail step; this marks
+# a step that has not asked yet.
+_UNLISTED = object()
 
 
 def quota_bytes() -> int:
@@ -110,6 +141,182 @@ def session_of(f: service.Found, meta: Optional[dict]) -> Optional[str]:
     return f.stem if layout.route_key(f.stem) == f.stem else None
 
 
+# --- Redacting one detail file -----------------------------------------------------------
+
+def redact_bytes(data: bytes) -> bytes:
+    """Text redaction that keeps every byte it does not replace, UTF-8 or not."""
+    return redact_text(data.decode("utf-8", "surrogateescape")).encode("utf-8", "surrogateescape")
+
+
+def _redact_string(value: str, key) -> str:
+    """A JSON string, redacted alone and, when that finds nothing, as
+    `<key>: <value>`: under a "Cookie" key a bare `a=1` has no shape of its own."""
+    red = redact_text(value)
+    if red != value or not isinstance(key, str) or not key:
+        return red
+    prefix = f"{key}: "
+    joined = redact_text(prefix + value)
+    if joined == prefix + value:
+        return value
+    return joined[len(prefix):] if joined.startswith(prefix) else _MARKER
+
+
+def redact_json_value(value, key=None):
+    """A parsed JSON value with every string redacted, keys included."""
+    if isinstance(value, str):
+        return _redact_string(value, key)
+    if isinstance(value, list):
+        return [redact_json_value(v, key) for v in value]
+    if isinstance(value, dict):
+        return {redact_text(k): redact_json_value(v, k) for k, v in value.items()}
+    return value
+
+
+def redact_json_line(line: bytes) -> bytes:
+    """One line of a JSON-lines file, redacted value by value so it stays valid
+    JSON (a token shape at the end of a string would take the closing quote with
+    it on the raw text). A line that is not JSON is redacted as text."""
+    body = line.rstrip(b"\r\n")
+    try:
+        obj = json.loads(body.decode("utf-8"))
+        red = redact_json_value(obj)
+    except (UnicodeDecodeError, ValueError, RecursionError):
+        return redact_bytes(line)
+    if red == obj:
+        return line
+    return json.dumps(red).encode("ascii") + line[len(body):]
+
+
+def _redact_json_document(data: bytes) -> Optional[bytes]:
+    try:
+        obj = json.loads(data.decode("utf-8"))
+        red = redact_json_value(obj)
+    except (UnicodeDecodeError, ValueError, RecursionError):
+        return None
+    if red == obj:
+        return data
+    indent = 2 if b"\n" in data.strip() else None
+    return json.dumps(red, indent=indent).encode("ascii") + (b"\n" if data.endswith(b"\n") else b"")
+
+
+def _cut_point(window: bytes) -> int:
+    blank = max(window.rfind(b" "), window.rfind(b"\t"), window.rfind(b"\r"))
+    return blank + 1 if blank >= len(window) // 2 else len(window)
+
+
+def _lines(read: Callable[[int], bytes], check: Callable[[], None]) -> Iterator[bytes]:
+    """The lines `read` gives, each with its newline, holding at most
+    MAX_REDACT_LINE + REDACT_READ bytes at once."""
+    pending = b""
+    while True:
+        check()
+        chunk = read(REDACT_READ)
+        if not chunk:
+            break
+        pending += chunk
+        start = 0
+        while (nl := pending.find(b"\n", start)) >= 0:
+            yield pending[start:nl + 1]
+            start = nl + 1
+        pending = pending[start:]
+        while len(pending) > MAX_REDACT_LINE:
+            cut = _cut_point(pending[:MAX_REDACT_LINE])
+            yield pending[:cut]
+            pending = pending[cut:]
+    if pending:
+        yield pending
+
+
+def _read_up_to(fd: int, n: int) -> bytes:
+    chunks, left = [], n
+    while left > 0:
+        chunk = os.read(fd, min(left, REDACT_READ))
+        if not chunk:
+            break
+        chunks.append(chunk)
+        left -= len(chunk)
+    return b"".join(chunks)
+
+
+def redact_stream(src_fd: int, sink, name: str, size: int,
+                  check: Callable[[], None] = lambda: None) -> None:
+    """Write the redacted text of an open detail file to `sink`. JSON lines
+    (`.jsonl`) and a `.json` document up to MAX_JSON_DOC are redacted value by
+    value; anything else, and a line that is not JSON, as text."""
+    read = lambda n: os.read(src_fd, n)  # noqa: E731
+    lower = name.lower()
+    if lower.endswith(".json") and size <= MAX_JSON_DOC:
+        data = _read_up_to(src_fd, MAX_JSON_DOC + 1)
+        doc = _redact_json_document(data) if len(data) <= MAX_JSON_DOC else None
+        if doc is not None:
+            sink.write(doc)
+            return
+        head = io.BytesIO(data)
+        read = lambda n: head.read(n) or os.read(src_fd, n)  # noqa: E731
+    as_json = lower.endswith(JSON_LINES_SUFFIXES)
+    for line in _lines(read, check):
+        sink.write(redact_json_line(line) if as_json else redact_bytes(line))
+
+
+def detail_over_limits(detail_fd: int) -> bool:
+    """What the redaction would keep (safe names, folders nested at most
+    DETAIL_MAX_DEPTH) holds more than the run cap (plus margin) in regular files,
+    or the walk meets more than MAX_DETAIL_FILES entries. Walked by descriptor,
+    never following a link; stops as soon as a limit is passed."""
+    limit, total, count = layout.detail_oversize_bytes(), 0, 0
+    stack = [(os.dup(detail_fd), 0)]
+    try:
+        while stack:
+            fd, depth = stack.pop()
+            try:
+                for name in os.listdir(fd):
+                    st = service.lstat_at(fd, name)
+                    if st is None:
+                        continue
+                    count += 1
+                    if not layout.safe_name(name):
+                        pass
+                    elif stat.S_ISREG(st.st_mode):
+                        total += st.st_size
+                    elif stat.S_ISDIR(st.st_mode) and depth < layout.DETAIL_MAX_DEPTH:
+                        child = service.open_dir(fd, (name,))
+                        if child is not None:
+                            stack.append((child, depth + 1))
+                    if total > limit or count > MAX_DETAIL_FILES:
+                        return True
+            finally:
+                os.close(fd)
+    finally:
+        for fd, _depth in stack:
+            os.close(fd)
+    return False
+
+
+def _detail_stems(group_fd: int) -> list:
+    """The stems of the detail folders in a scan group's folder (links left out)."""
+    try:
+        names = os.listdir(group_fd)
+    except OSError:
+        return []
+    out = []
+    for name in sorted(names):
+        if name.startswith(".") or not name.endswith(layout.DETAIL_SUFFIX):
+            continue
+        stem = name[:-len(layout.DETAIL_SUFFIX)]
+        st = service.lstat_at(group_fd, name)
+        if layout.valid_stem(stem) and st is not None and stat.S_ISDIR(st.st_mode):
+            out.append(stem)
+    return out
+
+
+def _wants_redaction(meta: Optional[dict], recheck_oversize: bool) -> bool:
+    """A finished entry whose detail is raw; an oversize one too on the hourly
+    sweep, in case the cap was raised since."""
+    if not isinstance(meta, dict) or meta.get("status") == "running":
+        return False
+    return meta.get("detail") == "raw" or (recheck_oversize and meta.get("detail") == "oversize")
+
+
 class _Stopped(Exception):
     """The orchestrator is shutting down: the sweep ends where it is."""
 
@@ -121,16 +328,23 @@ class _ProjectDeleting(Exception):
 class Sweeper:
     def __init__(self, root: str, *, interval: float = SWEEP_INTERVAL_S,
                  first_delay: float = FIRST_SWEEP_DELAY_S,
+                 detail_interval: float = DETAIL_INTERVAL_S,
                  lookup: Optional[Callable[..., Optional[dict]]] = None,
                  clock: Callable[[], float] = time.time):
         self.root = root
         self.interval = interval
         self.first_delay = first_delay
+        self.detail_interval = detail_interval
         self._lookup = lookup or webapp.lookup
         self._clock = clock
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="log-sweeper")
         self._task: Optional[asyncio.Task] = None
         self._stopping = threading.Event()
+        # How many detail folders the last look left waiting, and the failed
+        # attempts of each entry whose redaction keeps failing.
+        self._detail_waiting = 0
+        self._detail_failures: dict = {}
+        self._step_live = _UNLISTED
 
     def _check(self, project_id: Optional[str] = None) -> None:
         if self._stopping.is_set():
@@ -142,8 +356,10 @@ class Sweeper:
 
     def sweep(self) -> dict:
         """Every step once. Blocking: runs on `executor`. Never raises."""
-        summary = {"skipped": None, "expired": 0, "compressed": 0, "gone_projects": 0,
-                   "orphans_moved": 0, "unassigned_removed": 0, "quota_deleted": 0}
+        summary = {"skipped": None, "detail_redacted": 0, "detail_oversize": 0,
+                   "detail_waiting": 0, "stray_details": 0, "expired": 0, "compressed": 0,
+                   "gone_projects": 0, "orphans_moved": 0, "unassigned_removed": 0,
+                   "quota_deleted": 0}
         try:
             root_fd = service.open_root(self.root)
         except service.Unavailable:
@@ -161,6 +377,14 @@ class Sweeper:
         return summary
 
     def _sweep(self, root_fd: int, summary: dict) -> None:
+        # First, and whatever the webapp answers: it needs no policy and deletes nothing.
+        try:
+            self._redact_details(root_fd, summary, recheck_oversize=True)
+        except _Stopped:
+            raise
+        except Exception as e:  # noqa: BLE001 - retention still runs
+            logger.warning(f"[logs] detail redaction failed: {type(e).__name__}: {e}")
+        self._check()
         now = self._clock()
         projects_fd = service.open_dir(root_fd, ("projects",))
         try:
@@ -252,10 +476,15 @@ class Sweeper:
             self._check(pid)
             if service.is_tracked(pid, group, stem):
                 continue
+            if f.scan and f.detail and not (f.log or f.gz or f.meta):
+                # Made for a spawn that then failed: its scan never ran.
+                if now - f.newest > STALE_TMP_S and self._delete(group_fd, pid, group, stem) is not None:
+                    summary["stray_details"] += 1
+                continue
             meta = service.read_meta(group_fd, f)
             clock = entry_clock(f, meta)
             if days > 0 and now - clock > days * DAY_S:
-                if self._delete(group_fd, pid, group, stem):
+                if self._delete(group_fd, pid, group, stem) is not None:
                     summary["expired"] += 1
                 continue
             if f.scan and f.log and now - clock >= COMPRESS_AFTER_S:
@@ -266,20 +495,20 @@ class Sweeper:
                 if sid is not None and webapp.askable(sid):
                     orphans.append((pid, stem, sid))
 
-    def _delete(self, group_fd: int, pid: str, group: str, stem: str) -> int:
-        """Delete an entry under its lock; the bytes freed, 0 when it was tracked,
-        gone or could not be removed."""
+    def _delete(self, group_fd: int, pid: str, group: str, stem: str) -> Optional[int]:
+        """Delete an entry under its lock; the bytes freed (0 for an empty one),
+        None when it was tracked, gone or could not be removed."""
         with layout.entry_lock(pid, group, stem):
             if service.is_tracked(pid, group, stem):
-                return 0
+                return None
             f = service.find_entry(group_fd, group, stem)
             if f is None:
-                return 0
+                return None
             try:
                 service.remove_entry(group_fd, f)
             except OSError as e:
                 logger.warning(f"[logs] could not delete {pid}/{f.entry_id}: {e}")
-                return 0
+                return None
             return f.bytes
 
     def _drop_stale_tmp(self, group_fd: int, now: float) -> None:
@@ -354,6 +583,244 @@ class Sweeper:
                 except OSError as e:
                     logger.warning(f"[logs] could not mark {pid}/{group}/{stem} compressed: {e}")
             return True
+
+    # --- Detail redaction ------------------------------------------------------------------
+
+    def detail_due(self) -> bool:
+        """Something waits for the detail step: an entry the last look left
+        unredacted, a running scan writing detail that will need it, or a scan
+        with detail that ended since the last look (however short it was)."""
+        return self._detail_waiting > 0 or service.detail_running() or service.take_detail_ended()
+
+    def _live_runs(self) -> Optional[dict]:
+        """The live runs, asked of Docker once per step and only when an entry is
+        about to be redacted."""
+        if self._step_live is _UNLISTED:
+            self._step_live = service.live_runs()
+        return self._step_live
+
+    def redact_details(self) -> dict:
+        """The detail step on its own, between sweeps. Blocking: runs on
+        `executor`. Never raises."""
+        summary = {"detail_redacted": 0, "detail_oversize": 0, "detail_waiting": 0}
+        try:
+            root_fd = service.open_root(self.root)
+        except service.Unavailable:
+            return summary
+        try:
+            self._redact_details(root_fd, summary, recheck_oversize=False)
+        except _Stopped:
+            pass
+        except Exception as e:  # noqa: BLE001
+            logger.warning(f"[logs] detail redaction failed: {type(e).__name__}: {e}")
+        finally:
+            os.close(root_fd)
+        return summary
+
+    def _redact_details(self, root_fd: int, summary: dict, *, recheck_oversize: bool) -> None:
+        """Redact the raw detail of every finished scan entry, and count what is
+        left waiting: a tracked entry writing detail, an entry of a run Docker
+        still lists as live, or one whose redaction failed."""
+        waiting = 0
+        self._step_live = _UNLISTED
+        projects_fd = service.open_dir(root_fd, ("projects",))
+        if projects_fd is not None:
+            try:
+                for pid in self._project_ids(projects_fd):
+                    self._check()
+                    waiting += self._redact_project(projects_fd, pid, summary, recheck_oversize)
+            finally:
+                os.close(projects_fd)
+        self._detail_waiting = summary["detail_waiting"] = waiting
+
+    def _redact_project(self, projects_fd: int, pid: str, summary: dict, recheck_oversize: bool) -> int:
+        waiting, todo = 0, []
+        for group in layout.SCAN_GROUPS:
+            group_fd = service.open_dir(projects_fd, (pid, group))
+            if group_fd is None:
+                continue
+            try:
+                for stem in _detail_stems(group_fd):
+                    if service.is_tracked(pid, group, stem):
+                        waiting += 1
+                    elif _wants_redaction(layout.read_json_nofollow(group_fd, f"{stem}.meta.json"),
+                                          recheck_oversize):
+                        todo.append((group, stem))
+            finally:
+                os.close(group_fd)
+        if not todo:
+            return waiting
+        with layout.project_lock(pid):
+            try:
+                for group, stem in todo:
+                    self._check(pid)
+                    group_fd = service.open_dir(projects_fd, (pid, group))
+                    if group_fd is None:
+                        continue
+                    try:
+                        if not self._redact_entry(group_fd, pid, group, stem, summary, recheck_oversize):
+                            waiting += 1
+                    finally:
+                        os.close(group_fd)
+            except _ProjectDeleting:
+                pass
+        return waiting
+
+    def _redact_entry(self, group_fd: int, pid: str, group: str, stem: str, summary: dict,
+                      recheck_oversize: bool) -> bool:
+        """Redact one entry's detail under its lock, then mark the meta
+        `redacted`; or mark it `oversize` and leave its files as they are. False
+        while it must be tried again: a tracked entry, a run Docker still lists
+        as live (an untracked scan may still be writing: one adoption skipped, or
+        whose writer failed) or cannot be asked about, a failed attempt."""
+        key = (pid, group, stem)
+        meta_name = f"{stem}.meta.json"
+        with layout.entry_lock(pid, group, stem):
+            if service.is_tracked(pid, group, stem):
+                return False
+            meta = layout.read_json_nofollow(group_fd, meta_name)
+            if not _wants_redaction(meta, recheck_oversize):
+                return True
+            live = self._live_runs()
+            # Every stem ends with its run's id (archiver.make_stem).
+            if live is None or stem.rsplit("_", 1)[-1] in live.get(pid, ()):
+                return False
+            detail_fd = service.open_dir(group_fd, (f"{stem}{layout.DETAIL_SUFFIX}",))
+            if detail_fd is None:
+                return True
+            try:
+                try:
+                    if detail_over_limits(detail_fd):
+                        self._give_back(detail_fd)
+                        if meta.get("detail") != "oversize":
+                            meta["detail"] = "oversize"
+                            layout.write_json_atomic(group_fd, meta_name, meta, root=self.root)
+                            summary["detail_oversize"] += 1
+                            logger.warning(f"[logs] the detail folder of {pid}/{group}/{stem} is over "
+                                           f"LOGS_DETAIL_MAX_RUN_MB: kept as it is, never redacted nor "
+                                           f"served (raise the cap or delete the entry)")
+                        return True
+                    try:
+                        self._redact_tree(detail_fd, pid, 0)
+                    except OSError:
+                        self._give_back(detail_fd)
+                        raise
+                finally:
+                    os.close(detail_fd)
+                meta["detail"] = "redacted"
+                layout.write_json_atomic(group_fd, meta_name, meta, root=self.root)
+            except OSError as e:
+                attempts = self._detail_failures.get(key, 0) + 1
+                self._detail_failures[key] = attempts
+                logger.warning(f"[logs] could not redact the detail of {pid}/{group}/{stem} "
+                               f"(attempt {attempts}): {e}")
+                return attempts >= MAX_DETAIL_ATTEMPTS
+        self._detail_failures.pop(key, None)
+        summary["detail_redacted"] += 1
+        return True
+
+    def _redact_tree(self, dir_fd: int, pid: str, depth: int) -> None:
+        """Rewrite every regular file under a detail folder through the
+        redaction module; delete everything else: a link, a FIFO, a socket, a
+        device, a name outside the safe characters (a temp file a crash left
+        included), a folder nested past DETAIL_MAX_DEPTH. Each folder is given
+        back to the root's owner, 0755: a non-root scan's folder was its own."""
+        for name in sorted(os.listdir(dir_fd)):
+            self._check(pid)
+            st = service.lstat_at(dir_fd, name)
+            if st is None:
+                continue
+            is_dir = stat.S_ISDIR(st.st_mode)
+            if is_dir and layout.safe_name(name) and depth < layout.DETAIL_MAX_DEPTH:
+                child = service.open_dir(dir_fd, (name,))
+                if child is None:
+                    # Swapped for a link since the lstat.
+                    os.unlink(name, dir_fd=dir_fd)
+                    continue
+                try:
+                    self._redact_tree(child, pid, depth + 1)
+                finally:
+                    os.close(child)
+            elif is_dir:
+                service.remove_tree(dir_fd, name)
+            elif stat.S_ISREG(st.st_mode) and layout.safe_name(name):
+                self._redact_file(dir_fd, name, pid)
+            else:
+                os.unlink(name, dir_fd=dir_fd)
+        os.fchmod(dir_fd, layout.DIR_MODE)
+        layout.chown_to_root_owner(dir_fd, root=self.root)
+
+    def _give_back(self, detail_fd: int) -> None:
+        """Give a detail folder and the folders under it back to the root's
+        owner, 0755, when it is not redacted (oversize, or a failed attempt): a
+        non-root scan's folder is its own, or open to everyone, until then. Its
+        files are left as they are. Never raises."""
+        stack = [(os.dup(detail_fd), 0)]
+        try:
+            while stack:
+                fd, depth = stack.pop()
+                try:
+                    os.fchmod(fd, layout.DIR_MODE)
+                    layout.chown_to_root_owner(fd, root=self.root)
+                    if depth < layout.DETAIL_MAX_DEPTH:
+                        for name in os.listdir(fd):
+                            st = service.lstat_at(fd, name)
+                            if st is not None and stat.S_ISDIR(st.st_mode):
+                                child = service.open_dir(fd, (name,))
+                                if child is not None:
+                                    stack.append((child, depth + 1))
+                except OSError as e:
+                    logger.warning(f"[logs] could not give a detail folder back to the logs "
+                                   f"folder's owner: {e}")
+                finally:
+                    os.close(fd)
+        finally:
+            for fd, _depth in stack:
+                os.close(fd)
+
+    def _redact_file(self, dir_fd: int, name: str, pid: str) -> None:
+        """One file through redact_stream into a temp file, renamed over it; the
+        original's times are kept. Opened without following a link and without
+        blocking on a FIFO; anything that is not a regular file once open is
+        deleted instead."""
+        try:
+            src = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC,
+                          dir_fd=dir_fd)
+        except FileNotFoundError:
+            return
+        except OSError:
+            st = service.lstat_at(dir_fd, name)
+            if st is not None and not stat.S_ISREG(st.st_mode):
+                os.unlink(name, dir_fd=dir_fd)
+                return
+            raise
+        try:
+            st = os.fstat(src)
+            if not stat.S_ISREG(st.st_mode):
+                os.unlink(name, dir_fd=dir_fd)
+                return
+            tmp = f".{name[:100]}.{secrets.token_hex(4)}.redact.tmp"
+            out = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC,
+                          layout.FILE_MODE, dir_fd=dir_fd)
+            try:
+                try:
+                    os.fchmod(out, layout.FILE_MODE)
+                    layout.chown_to_root_owner(out, root=self.root)
+                    with os.fdopen(out, "wb", closefd=False) as sink:
+                        redact_stream(src, sink, name, st.st_size, lambda: self._check(pid))
+                    os.utime(out, ns=(st.st_atime_ns, st.st_mtime_ns))
+                    os.fsync(out)
+                finally:
+                    os.close(out)
+                os.replace(tmp, name, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
+            except BaseException:
+                try:
+                    os.unlink(tmp, dir_fd=dir_fd)
+                except OSError:
+                    pass
+                raise
+        finally:
+            os.close(src)
 
     # --- Gone projects, orphans, unassigned ------------------------------------------------
 
@@ -590,24 +1057,33 @@ class Sweeper:
             if group_fd is None:
                 return 0
             try:
-                return self._delete(group_fd, pid, group, stem)
+                return self._delete(group_fd, pid, group, stem) or 0
             finally:
                 os.close(group_fd)
 
     # --- The loop ---------------------------------------------------------------------------
 
     async def _run(self) -> None:
+        """A sweep every `interval`; between sweeps, the detail step every
+        `detail_interval` while something waits for it."""
         loop = asyncio.get_running_loop()
         await asyncio.sleep(self.first_delay)
+        next_sweep = time.monotonic()
         while True:
             try:
-                summary = await loop.run_in_executor(self.executor, self.sweep)
-                logger.info(f"[logs] sweep done: {summary}")
+                if time.monotonic() >= next_sweep:
+                    summary = await loop.run_in_executor(self.executor, self.sweep)
+                    logger.info(f"[logs] sweep done: {summary}")
+                    next_sweep = time.monotonic() + self.interval
+                elif self.detail_due():
+                    summary = await loop.run_in_executor(self.executor, self.redact_details)
+                    if summary["detail_redacted"] or summary["detail_oversize"]:
+                        logger.info(f"[logs] detail step done: {summary}")
             except asyncio.CancelledError:
                 raise
             except Exception as e:  # noqa: BLE001 - the loop must outlive one bad sweep
                 logger.warning(f"[logs] sweep failed: {type(e).__name__}: {e}")
-            await asyncio.sleep(self.interval)
+            await asyncio.sleep(max(0.0, min(self.detail_interval, next_sweep - time.monotonic())))
 
     def start(self) -> asyncio.Task:
         if self._task is None or self._task.done():

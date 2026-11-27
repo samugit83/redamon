@@ -406,6 +406,7 @@ def run_masscan_scan(recon_data: dict, output_file: Path = None, settings: dict 
         print(f"[*][Masscan] Retries: {settings.get('MASSCAN_RETRIES', 1)}")
         print(f"[*][Masscan] Banners: {MASSCAN_BANNERS}")
 
+        from recon.helpers import tool_log
         start_time = datetime.now()
 
         process = subprocess.Popen(
@@ -415,10 +416,12 @@ def run_masscan_scan(recon_data: dict, output_file: Path = None, settings: dict 
             text=True,
         )
 
-        _, stderr = process.communicate(timeout=1800)
+        stdout, stderr = process.communicate(timeout=1800)
 
         end_time = datetime.now()
         duration = (end_time - start_time).total_seconds()
+        tool_log.record("masscan", cmd, rc=process.returncode, duration_s=duration,
+                        stdout=stdout, stderr=stderr, files=[str(masscan_output)])
 
         if process.returncode != 0 and not masscan_output.exists():
             if "permission" in (stderr or "").lower() or "raw socket" in (stderr or "").lower():
@@ -479,6 +482,9 @@ def run_masscan_scan(recon_data: dict, output_file: Path = None, settings: dict 
             process.wait(timeout=10)
         except Exception:
             pass
+        tool_log.record("masscan", cmd, rc=None,
+                        duration_s=(datetime.now() - start_time).total_seconds(),
+                        stdout=None, stderr=None, timed_out=True, files=[str(masscan_output)])
         return recon_data
     except Exception as e:
         print(f"[!][Masscan] Error during scan: {e}")

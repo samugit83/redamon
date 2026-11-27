@@ -11,11 +11,19 @@ that stops passing one of them fails here:
   * the explicit json-file driver keeps every scan's log readable whatever the
     daemon's default driver is, and bounds Docker's own copy;
   * `_archive` gets the kind, the project, the run or log id and the ACTOR (the
-    person who started the scan, not the project's owner).
+    person who started the scan, not the project's owner), and the entry plan
+    the spawn made BEFORE `containers.run`;
+  * at Verbose or Debug, with the logs root's host path known, the entry's detail
+    folder exists before the spawn and is bound at /app/run-logs with the level
+    and the caps in the environment; in every other case nothing is bound and
+    the scan is told `normal`, so Docker never makes a root-owned empty folder.
 """
 import asyncio
 import os
 import re
+import shutil
+import stat
+import tempfile
 import types
 import unittest
 from unittest import mock
@@ -24,6 +32,8 @@ from docker.errors import NotFound
 from docker.types import LogConfig
 
 import container_manager as cm
+from log_archive import layout, policy
+from log_archive.policy import GroupPolicy
 from models import (GithubHuntState, GithubHuntStatus, GvmState, GvmStatus, ReconState,
                     ReconStatus, SupplyChainState, SupplyChainStatus, TrufflehogState,
                     TrufflehogStatus)
@@ -82,10 +92,14 @@ STARTS = {
 }
 
 
-def _spawn(start: str):
-    """Run one start; the containers.run kwargs, the _archive call, and the state."""
+def _skip_without_trufflehog(start: str) -> None:
     if start == "start_trufflehog" and cm.th_sources is None:
         raise unittest.SkipTest("the TruffleHog source registry is not mounted in this image")
+
+
+def _spawn(start: str):
+    """Run one start; the containers.run kwargs, the _archive call, and the state."""
+    _skip_without_trufflehog(start)
     os.makedirs("/tmp/redamon", exist_ok=True)
     captured: list = []
     m = _manager(captured)
@@ -98,6 +112,11 @@ def _spawn(start: str):
     return kwargs, archive, state
 
 
+def _detail_binds(kwargs) -> dict:
+    return {src: spec for src, spec in kwargs["volumes"].items()
+            if isinstance(spec, dict) and spec.get("bind") == layout.DETAIL_MOUNT}
+
+
 class TestEverySpawn(unittest.TestCase):
     def check(self, start, kind, expect_id, tool=None):
         kwargs, archive, state = _spawn(start)
@@ -108,9 +127,14 @@ class TestEverySpawn(unittest.TestCase):
         self.assertEqual(kwargs["log_config"], JSON_FILE)
         container = archive.call_args.args[0]
         self.assertEqual(container.id, state.container_id)
-        expected = mock.call(container, kind, PID, ident, ACTOR, tool=tool) if tool is not None \
-            else mock.call(container, kind, PID, ident, ACTOR)
-        self.assertEqual(archive.call_args_list, [expected])
+        # The archive is off here: the plan names nothing, and the scan runs at normal.
+        extra = {"plan": cm.log_archiver.NO_ENTRY}
+        if tool is not None:
+            extra["tool"] = tool
+        self.assertEqual(archive.call_args_list, [mock.call(container, kind, PID, ident, ACTOR, **extra)])
+        self.assertEqual(kwargs["environment"]["REDAMON_LOG_LEVEL"], "normal")
+        self.assertNotIn("REDAMON_DETAIL_DIR", kwargs["environment"])
+        self.assertEqual(_detail_binds(kwargs), {})
         return kwargs, ident, state
 
     def test_full_recon(self):
@@ -156,12 +180,171 @@ class TestArchiveHelper(unittest.TestCase):
             cm.ContainerManager._archive(object(), "gvm", PID, "a" * 32, ACTOR)
         archiver.track.assert_called_once()
 
-    def test_it_passes_the_tool(self):
+    def test_it_passes_the_tool_and_the_plan(self):
         archiver = mock.MagicMock()
-        c = object()
+        c, plan = object(), object()
         with mock.patch.object(cm.log_archiver, "current", return_value=archiver):
-            cm.ContainerManager._archive(c, "partial_recon", PID, "r1", ACTOR, tool="Naabu")
-        archiver.track.assert_called_once_with(c, "partial_recon", PID, "r1", ACTOR, tool="Naabu")
+            cm.ContainerManager._archive(c, "partial_recon", PID, "r1", ACTOR, tool="Naabu", plan=plan)
+        archiver.track.assert_called_once_with(c, "partial_recon", PID, "r1", ACTOR, tool="Naabu",
+                                               plan=plan)
+
+    def test_the_plan_is_normal_when_the_archive_is_off_or_fails(self):
+        with mock.patch.object(cm.log_archiver, "current", return_value=None):
+            self.assertIs(cm.ContainerManager._log_plan("gvm", PID, "a" * 32), cm.log_archiver.NO_ENTRY)
+        archiver = mock.MagicMock()
+        archiver.plan.side_effect = RuntimeError("disk on fire")
+        with mock.patch.object(cm.log_archiver, "current", return_value=archiver):
+            plan = cm.ContainerManager._log_plan("gvm", PID, "a" * 32)
+        self.assertIs(plan, cm.log_archiver.NO_ENTRY)
+        self.assertEqual((plan.environment, plan.volumes), ({"REDAMON_LOG_LEVEL": "normal"}, {}))
+
+
+HOST_ROOT = "/srv/redamon/logs"
+WINDOWS_HOST_ROOT = "C:\\Users\\someone\\redamon\\logs"
+# start method: (run kind, log group, tool)
+KINDS = {
+    "start_recon": ("full_recon", "recon", None),
+    "start_partial_recon": ("partial_recon", "partial_recon", "Naabu"),
+    "start_ai_attack_surface": ("ai_attack", "ai_attack", "garak"),
+    "start_gvm_scan": ("gvm", "gvm", None),
+    "start_github_hunt": ("github_hunt", "github_hunt", None),
+    "start_supply_chain": ("supply_chain", "supply_chain", None),
+    "start_trufflehog": ("trufflehog", "trufflehog", "docker"),
+}
+NO_CAPS = {k: "" for k in ("LOGS_DETAIL_MAX_FILE_MB", "LOGS_DETAIL_MAX_RUN_MB")}
+
+
+class TestDetailBind(unittest.TestCase):
+    """The seven spawns through a real archive: the detail folder, its bind, the
+    environment and the meta, decided by the group's level and the host path."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="logs-root-")
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.addCleanup(policy.set_fetcher, None)
+        self.addCleanup(cm.log_archiver.uninstall)
+        os.makedirs("/tmp/redamon", exist_ok=True)
+
+    def spawn(self, start, *, level="normal", enabled=True, host_root=HOST_ROOT):
+        """One start with the group at `level`; (kwargs, tracked entry or None,
+        whether the bound folder existed when containers.run was called)."""
+        _skip_without_trufflehog(start)
+        kind, group, _tool = KINDS[start]
+        policy.set_fetcher(lambda ids: {p: {group: GroupPolicy(enabled=enabled, level=level)} for p in ids})
+        archiver = cm.log_archiver.LogArchiver(mock.MagicMock(), self.root, host_root=host_root)
+        self.addCleanup(archiver.executor.shutdown, False)
+        cm.log_archiver.install(archiver)
+        captured, existed = [], []
+        m = _manager(captured)
+
+        def run(image, **kwargs):
+            captured.append(kwargs)
+            for src in _detail_binds(kwargs):
+                rel = src[len(host_root):].lstrip("/\\")
+                existed.append(os.path.isdir(os.path.join(self.root, *re.split(r"[\\/]", rel))))
+            return types.SimpleNamespace(id=f"cid-{len(captured)}", name=kwargs.get("name"))
+
+        m.client.containers.run.side_effect = run
+        with mock.patch.object(cm, "classify_host", return_value=(True, "93.184.216.34", "ok")):
+            state = asyncio.run(getattr(m, start)(**COMMON, **STARTS[start]))
+        self.assertIn(getattr(state, "error", None), (None, ""), f"{start} failed")
+        (kwargs,) = captured
+        tracked = list(archiver._tracked.values())
+        self.assertLessEqual(len(tracked), 1)
+        return kwargs, (tracked[0] if tracked else None), existed
+
+    def detail_folders(self) -> list:
+        out = []
+        for top, dirs, _files in os.walk(self.root):
+            out += [os.path.join(top, d) for d in dirs if d.endswith(layout.DETAIL_SUFFIX)]
+        return out
+
+    def test_verbose_and_debug_bind_the_entrys_detail_folder(self):
+        for start, (kind, group, _tool) in KINDS.items():
+            for level in ("verbose", "debug"):
+                with self.subTest(start=start, level=level), mock.patch.dict(os.environ, NO_CAPS):
+                    kwargs, t, existed = self.spawn(start, level=level)
+                    self.assertIsNotNone(t)
+                    self.assertEqual(t.kind, kind)
+                    binds = _detail_binds(kwargs)
+                    expected = cm.join_host_path(HOST_ROOT, "projects", PID, group, f"{t.stem}.detail")
+                    self.assertEqual(binds, {expected: {"bind": "/app/run-logs", "mode": "rw"}})
+                    self.assertEqual(existed, [True], "made before containers.run, never by Docker")
+                    folder = os.path.join(self.root, "projects", PID, group, f"{t.stem}.detail")
+                    self.assertEqual(stat.S_IMODE(os.lstat(folder).st_mode), 0o755)
+                    env = kwargs["environment"]
+                    self.assertEqual(env["REDAMON_LOG_LEVEL"], level)
+                    self.assertEqual(env["REDAMON_DETAIL_DIR"], "/app/run-logs")
+                    self.assertEqual((env["LOGS_DETAIL_MAX_FILE_MB"], env["LOGS_DETAIL_MAX_RUN_MB"]),
+                                     ("32", "512"))
+                    meta = t.writer.meta()
+                    self.assertEqual((meta["level"], meta["detail"]), (level, "raw"))
+                    self.assertTrue(t.detail)
+
+    def test_the_orchestrators_caps_reach_the_scan(self):
+        with mock.patch.dict(os.environ, {"LOGS_DETAIL_MAX_FILE_MB": "7", "LOGS_DETAIL_MAX_RUN_MB": "90"}):
+            kwargs, _t, _e = self.spawn("start_gvm_scan", level="debug")
+        env = kwargs["environment"]
+        self.assertEqual((env["LOGS_DETAIL_MAX_FILE_MB"], env["LOGS_DETAIL_MAX_RUN_MB"]), ("7", "90"))
+
+    def test_normal_binds_nothing_and_says_normal(self):
+        for start in KINDS:
+            with self.subTest(start=start):
+                kwargs, t, existed = self.spawn(start, level="normal")
+                self.assertEqual(_detail_binds(kwargs), {})
+                self.assertEqual(existed, [])
+                self.assertEqual(kwargs["environment"]["REDAMON_LOG_LEVEL"], "normal")
+                for key in ("REDAMON_DETAIL_DIR", "LOGS_DETAIL_MAX_FILE_MB", "LOGS_DETAIL_MAX_RUN_MB"):
+                    self.assertNotIn(key, kwargs["environment"])
+                meta = t.writer.meta()
+                self.assertEqual((meta["level"], meta["detail"]), ("normal", "none"))
+        self.assertEqual(self.detail_folders(), [])
+
+    def test_an_unknown_host_path_binds_nothing_and_forces_normal(self):
+        for start in KINDS:
+            with self.subTest(start=start):
+                kwargs, t, _e = self.spawn(start, level="debug", host_root="")
+                self.assertEqual(_detail_binds(kwargs), {})
+                self.assertEqual(kwargs["environment"]["REDAMON_LOG_LEVEL"], "normal")
+                self.assertNotIn("REDAMON_DETAIL_DIR", kwargs["environment"])
+                meta = t.writer.meta()
+                self.assertEqual((meta["level"], meta["detail"]), ("normal", "none"))
+        self.assertEqual(self.detail_folders(), [], "no folder Docker could not be told about")
+
+    def test_a_group_turned_off_binds_nothing_and_tracks_nothing(self):
+        for start in KINDS:
+            with self.subTest(start=start):
+                kwargs, t, _e = self.spawn(start, level="debug", enabled=False)
+                self.assertIsNone(t)
+                self.assertEqual(_detail_binds(kwargs), {})
+                self.assertEqual(kwargs["environment"]["REDAMON_LOG_LEVEL"], "normal")
+        self.assertEqual(self.detail_folders(), [])
+
+    def test_a_windows_host_root_is_joined_with_its_own_separator(self):
+        kwargs, t, existed = self.spawn("start_gvm_scan", level="verbose", host_root=WINDOWS_HOST_ROOT)
+        expected = f"{WINDOWS_HOST_ROOT}\\projects\\{PID}\\gvm\\{t.stem}.detail"
+        self.assertEqual(list(_detail_binds(kwargs)), [expected])
+        self.assertEqual(existed, [True])
+
+    def test_trufflehogs_detail_folder_belongs_to_its_non_root_uid(self):
+        chowned = []
+        with mock.patch.object(layout.os, "fchown", lambda fd, uid, gid: chowned.append((uid, gid))):
+            kwargs, t, existed = self.spawn("start_trufflehog", level="debug")
+        self.assertEqual(existed, [True])
+        self.assertIn((cm.TRUFFLEHOG_CONTAINER_UID, cm.TRUFFLEHOG_CONTAINER_UID), chowned)
+        # Still no cap_drop change, no tmpfs added: only the bind and the env.
+        self.assertEqual(kwargs["cap_drop"], ["ALL"])
+        self.assertNotIn(layout.DETAIL_MOUNT, kwargs["tmpfs"])
+        self.assertEqual(t.writer.meta()["detail"], "raw")
+
+    def test_no_spawn_adds_a_hardening_flag(self):
+        for start in KINDS:
+            with self.subTest(start=start):
+                kwargs, _t, _e = self.spawn(start, level="debug")
+                self.assertNotIn("security_opt", kwargs)
+                if start != "start_trufflehog":
+                    self.assertNotIn("cap_drop", kwargs)
+                    self.assertNotIn("tmpfs", kwargs)
 
 
 if __name__ == "__main__":

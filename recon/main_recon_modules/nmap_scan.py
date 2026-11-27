@@ -636,6 +636,8 @@ def run_nmap_scan(recon_data: dict, output_file: Path = None, settings: dict = N
 
         print(f"[*][Nmap] Scanning {target_ip} ({idx}/{total})...")
 
+        from recon.helpers import tool_log
+        started = datetime.now()
         try:
             process = subprocess.Popen(
                 cmd,
@@ -645,6 +647,9 @@ def run_nmap_scan(recon_data: dict, output_file: Path = None, settings: dict = N
             )
 
             stdout, stderr = process.communicate(timeout=nmap_timeout)
+            tool_log.record("nmap", cmd, rc=process.returncode,
+                            duration_s=(datetime.now() - started).total_seconds(),
+                            stdout=stdout, stderr=stderr, files=[xml_output])
 
             if process.returncode != 0 and not Path(xml_output).exists():
                 print(f"[!][Nmap] Scan failed for {target_ip}: {(stderr or '')[:200]}")
@@ -657,6 +662,9 @@ def run_nmap_scan(recon_data: dict, output_file: Path = None, settings: dict = N
                 process.wait(timeout=10)
             except Exception:
                 pass
+            tool_log.record("nmap", cmd, rc=None,
+                            duration_s=(datetime.now() - started).total_seconds(),
+                            stdout=None, stderr=None, timed_out=True, files=[xml_output])
             return None
         except Exception as e:
             print(f"[!][Nmap] Error scanning {target_ip}: {e}")

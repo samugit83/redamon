@@ -49,7 +49,7 @@ from helpers.ai_signal_catalog import (
     match_ai_title,
     match_ai_body_fingerprint,
 )
-from recon.helpers import request_pacer
+from recon.helpers import request_pacer, tool_log
 
 # Settings are passed from main.py to avoid multiple database queries
 
@@ -2270,8 +2270,9 @@ def run_http_probe(recon_data: dict, output_file: Path = None, settings: dict = 
             safety_timeout = httpx_budget(len(urls), HTTPX_THREADS, HTTPX_TIMEOUT,
                                           settings.get('HTTPX_RETRIES', 2))
         timed_out = False
+        stdout = ""
         try:
-            _, stderr = process.communicate(timeout=safety_timeout)
+            stdout, stderr = process.communicate(timeout=safety_timeout)
         except subprocess.TimeoutExpired:
             # httpx streams one JSON line per URL into the bind-mounted output,
             # so what it probed before the budget ran out is parsed below like
@@ -2282,6 +2283,9 @@ def run_http_probe(recon_data: dict, output_file: Path = None, settings: dict = 
 
         end_time = datetime.now()
         duration = (end_time - start_time).total_seconds()
+        tool_log.record("httpx", cmd, rc=None if timed_out else process.returncode,
+                        duration_s=duration, stdout=stdout, stderr=stderr,
+                        timed_out=timed_out, files=[str(httpx_output)])
 
         if timed_out and not httpx_output.exists():
             print("[!][httpx] Nothing was written before the budget ran out")

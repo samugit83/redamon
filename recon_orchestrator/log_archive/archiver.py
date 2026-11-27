@@ -1,9 +1,11 @@
 """The scan log archiver: saves every scan container's output under its project.
 
-Each of the seven scan spawns hands its container to `track()`. One asyncio task
-then reads every tracked container every POLL_INTERVAL_S, on its own
-single-thread executor (never the docker-op or log-stream pools, so capture and
-status calls cannot starve each other), and appends the new lines to the entry.
+Each of the seven scan spawns names its entry first (`plan()`, which also makes
+the entry's detail folder at Verbose or Debug, for the spawn to bind), then hands
+the container to `track()`. One asyncio task then reads every tracked container
+every POLL_INTERVAL_S, on its own single-thread executor (never the docker-op or
+log-stream pools, so capture and status calls cannot starve each other), and
+appends the new lines to the entry.
 A container is finalized when the poll sees it exit, in `finalize_sync()` (which
 `_discard` runs before every removal, on the caller's thread), or as
 `interrupted` when it has vanished. Capture never depends on anyone having a
@@ -32,6 +34,7 @@ import stat
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -163,9 +166,54 @@ def _driver_cannot_read(err: APIError) -> bool:
     return getattr(err, "status_code", None) == 501 or "does not support reading" in str(err)
 
 
+@dataclass(frozen=True)
+class EntryPlan:
+    """A scan's entry, named before its container exists, so the spawn can bind
+    the entry's detail folder and tell the scan its level. Built by
+    LogArchiver.plan; NO_ENTRY when nothing will be archived."""
+    kind: Optional[str] = None
+    project_id: Optional[str] = None
+    run_id: Optional[str] = None
+    tool: Optional[str] = None
+    group: Optional[str] = None
+    stem: Optional[str] = None
+    started: Optional[datetime] = None
+    enabled: bool = False
+    # What the scan is told: `normal` unless its detail folder is bound.
+    level: str = "normal"
+    # The detail folder's path on the Docker host; empty when none is bound.
+    detail_host_path: str = ""
+
+    @property
+    def detail(self) -> str:
+        return "raw" if self.detail_host_path else "none"
+
+    @property
+    def environment(self) -> dict:
+        if not self.detail_host_path:
+            return {"REDAMON_LOG_LEVEL": "normal"}
+        return {"REDAMON_LOG_LEVEL": self.level,
+                "REDAMON_DETAIL_DIR": layout.DETAIL_MOUNT,
+                "LOGS_DETAIL_MAX_FILE_MB": str(layout.detail_max_file_mb()),
+                "LOGS_DETAIL_MAX_RUN_MB": str(layout.detail_max_run_mb())}
+
+    @property
+    def volumes(self) -> dict:
+        if not self.detail_host_path:
+            return {}
+        return {self.detail_host_path: {"bind": layout.DETAIL_MOUNT, "mode": "rw"}}
+
+    def matches(self, kind: str, project_id: str, run_id: str) -> bool:
+        return self.stem is not None and (self.kind, self.project_id, self.run_id) == \
+            (kind, project_id, run_id)
+
+
+NO_ENTRY = EntryPlan()
+
+
 class _Tracked:
     __slots__ = ("container", "kind", "project_id", "group", "stem", "writer",
-                 "last_key", "n_at_last_key", "stopping", "done")
+                 "last_key", "n_at_last_key", "stopping", "done", "detail")
 
     def __init__(self, container, kind, project_id, group, stem, writer,
                  last_key: str = "", n_at_last_key: int = 0):
@@ -179,6 +227,7 @@ class _Tracked:
         self.n_at_last_key = n_at_last_key
         self.stopping = False
         self.done = False
+        self.detail = writer.meta().get("detail") == "raw"
 
     @property
     def entry_id(self) -> str:
@@ -202,6 +251,8 @@ class LogArchiver:
         self._registry = threading.Lock()
         self._task: Optional[asyncio.Task] = None
         self._last_warnings: dict = {}
+        # Set when an entry with detail ends, for the sweeper's next one-minute look.
+        self._detail_ended = threading.Event()
 
     # --- Who is tracked ------------------------------------------------------------
 
@@ -230,16 +281,92 @@ class LogArchiver:
         return {t.entry_id for t in self._snapshot()
                 if project_id is None or t.project_id == project_id}
 
+    def detail_running(self) -> bool:
+        """A tracked scan writes a detail folder: the sweeper redacts it once the
+        scan ends, so it checks every minute meanwhile."""
+        return any(t.detail and not t.done for t in self._snapshot())
+
+    def take_detail_ended(self) -> bool:
+        """An entry with detail ended since the last call. A scan shorter than
+        the sweeper's minute is neither running nor waiting at its next look,
+        so without this it would wait for the hourly sweep."""
+        if self._detail_ended.is_set():
+            self._detail_ended.clear()
+            return True
+        return False
+
+    def live_runs(self) -> Optional[dict]:
+        """{project id: run ids} of every labelled scan container Docker lists as
+        live now (running, paused or restarting), or None when Docker cannot be
+        asked. The sweeper never redacts the detail of a live run, whether or not
+        this archive tracks it. Broker-owned containers count too: a wrong label
+        only delays a redaction."""
+        cm = _cm()
+        try:
+            listed = self.client.containers.list(
+                all=True, filters={"label": cm.RUN_KIND_LABEL, "status": list(LIVE)},
+                ignore_removed=True)
+        except Exception as e:  # noqa: BLE001
+            self._warn("live-runs", f"[logs] could not list the live scan containers ({e}); "
+                                    f"no detail is redacted until they can be")
+            return None
+        runs: dict = {}
+        for container in listed:
+            labels = getattr(container, "labels", None) or {}
+            pid, run_id = labels.get(cm.RUN_PROJECT_LABEL), labels.get(cm.RUN_ID_LABEL)
+            if isinstance(pid, str) and isinstance(run_id, str):
+                runs.setdefault(pid, set()).add(run_id)
+        return runs
+
     # --- Spawn, stop, removal --------------------------------------------------------
 
+    def plan(self, kind: str, project_id: str, run_id: str, *, tool: Optional[str] = None,
+             owner_uid: Optional[int] = None) -> EntryPlan:
+        """Name a scan's entry before its container is spawned. At Verbose or
+        Debug, and only when the logs root's host path is known, make the
+        entry's empty detail folder (given to `owner_uid` for a scan that runs as
+        that non-root user) so the spawn binds it: Docker would otherwise create a
+        missing bind source itself, root-owned and empty. In every other case the
+        scan runs at `normal` with nothing bound. Hand the result to track().
+        Never raises."""
+        group = KIND_GROUPS.get(kind)
+        if group is None or not layout.valid_pid(project_id) \
+                or not isinstance(run_id, str) or not _ID_RE.fullmatch(run_id):
+            return NO_ENTRY
+        gp = policy.group_policy(project_id, group)
+        started = datetime.now(timezone.utc)
+        base = {"kind": kind, "project_id": project_id, "run_id": run_id, "tool": tool,
+                "group": group, "stem": make_stem(kind, started, run_id, tool),
+                "started": started, "enabled": gp.enabled}
+        if not gp.enabled or gp.level not in layout.DETAIL_LEVELS:
+            return EntryPlan(**base)
+        if not self.host_root:
+            self._warn("detail-host", f"[logs] the host path of {layout.LOGS_MOUNT} is unknown: "
+                                      f"Verbose and Debug scans run at normal, with no detail "
+                                      f"folder (set LOGS_PATH for the recon-orchestrator)")
+            return EntryPlan(**base)
+        try:
+            layout.make_detail_dir(self.root, project_id, group, base["stem"], owner_uid=owner_uid)
+        except OSError as e:
+            self._warn("detail-dir", f"[logs] could not make a detail folder for a {kind} scan "
+                                     f"of {project_id} ({e}); it runs at normal")
+            return EntryPlan(**base)
+        host = _cm().join_host_path(self.host_root, *layout.entry_dir_parts(project_id, group),
+                                    f"{base['stem']}{layout.DETAIL_SUFFIX}")
+        return EntryPlan(**base, level=gp.level, detail_host_path=host)
+
     def track(self, container, kind: str, project_id: str, run_id: str,
-              actor_user_id: Optional[str] = None, *, tool: Optional[str] = None) -> Optional[str]:
+              actor_user_id: Optional[str] = None, *, tool: Optional[str] = None,
+              plan: Optional[EntryPlan] = None) -> Optional[str]:
         """Start saving a just-spawned scan container's output. `run_id` is the
         run's id, or the log id the spawn made for the kinds that have none
         (LOG_ID_KINDS); `tool` is the partial or AI attack tool, or TruffleHog's
-        source. Nothing is tracked when the project's policy turns the group off.
-        Touches no disk: the entry is opened by the next poll. Returns the
-        entry's id, or None."""
+        source. `plan` is what plan() gave the spawn: the entry keeps its stem,
+        its policy decision, the level the scan was told and whether a detail
+        folder was bound. Without one the entry is named now, at the policy's
+        level, with no detail. Nothing is tracked when the group is off. Touches
+        no disk: the entry is opened by the next poll. Returns the entry's id,
+        or None."""
         group = KIND_GROUPS.get(kind)
         cid = getattr(container, "id", None)
         if group is None or not cid or not layout.valid_pid(project_id) \
@@ -247,13 +374,18 @@ class LogArchiver:
             self._warn("track", f"[logs] not archiving a {kind} container: kind, project or run id "
                                 f"is not one the archive can name")
             return None
-        gp = policy.group_policy(project_id, group)
-        if not gp.enabled:
-            return None
-        started = datetime.now(timezone.utc)
-        stem = make_stem(kind, started, run_id, tool)
+        if plan is not None and plan.matches(kind, project_id, run_id):
+            if not plan.enabled:
+                return None
+            started, stem, level, detail = plan.started, plan.stem, plan.level, plan.detail
+        else:
+            gp = policy.group_policy(project_id, group)
+            if not gp.enabled:
+                return None
+            started = datetime.now(timezone.utc)
+            stem, level, detail = make_stem(kind, started, run_id, tool), gp.level, "none"
         meta = {"kind": kind, **_ids(kind, run_id, tool), "container": _name(container),
-                "actor_user_id": actor_user_id or None, "level": gp.level,
+                "actor_user_id": actor_user_id or None, "level": level, "detail": detail,
                 "started_at": layout.iso_utc(started)}
         t = _Tracked(container, kind, project_id, group, stem,
                      LogWriter(self.root, project_id, group, stem, meta=meta))
@@ -459,12 +591,15 @@ class LogArchiver:
                           finished_at=finished, artifacts=artifacts)
         t.done = True
         self._forget(t)
+        if t.detail:
+            self._detail_ended.set()
 
     def _artifacts(self, t: _Tracked) -> list:
         """garak's report and hit log of an AI attack run, relative to the
         scanner's output root. Listed, never copied. The scan container writes
         that folder, so the walk holds a descriptor per folder and lists regular
-        files only: a planted link is neither followed nor listed."""
+        files only: a planted link is neither followed nor listed, nor is a name
+        outside the safe characters (layout.safe_name), nor anything under one."""
         run_id = t.writer.meta().get("run_id")
         if not isinstance(run_id, str) or not _ID_RE.fullmatch(run_id):
             return []
@@ -473,9 +608,9 @@ class LogArchiver:
         try:
             for dirpath, dirs, files, dir_fd in os.fwalk(os.path.join(root, run_id),
                                                          follow_symlinks=False):
-                dirs.sort()
+                dirs[:] = sorted(d for d in dirs if layout.safe_name(d))
                 for name in sorted(files):
-                    if not name.endswith(ARTIFACT_SUFFIXES):
+                    if not name.endswith(ARTIFACT_SUFFIXES) or not layout.safe_name(name):
                         continue
                     try:
                         st = os.stat(name, dir_fd=dir_fd, follow_symlinks=False)
@@ -578,16 +713,21 @@ class LogArchiver:
         if not layout.valid_pid(project_id) or not isinstance(run_id, str) \
                 or not _ID_RE.fullmatch(run_id):
             return "skipped"
-        if self._lookup(container) is not None or not policy.group_policy(project_id, group).enabled:
+        if self._lookup(container) is not None:
             return "skipped"
         found = self._find_entry(project_id, group, run_id)
         if found is not None:
+            # Resumed whatever the group's switch says now: the switch decides
+            # new entries, and an entry left untracked while its scan runs would
+            # look finished to the sweeper, which would redact a detail folder
+            # the scan still writes into.
             stem, meta = found
             if meta is not None and meta.get("status") != "running":
                 return "skipped"
             outcome = "resumed"
             meta = meta or {"kind": kind, **_ids(kind, run_id, None), "container": _name(container)}
-        elif getattr(container, "status", None) not in LIVE:
+        elif getattr(container, "status", None) not in LIVE \
+                or not policy.group_policy(project_id, group).enabled:
             # A finished container with no entry may be one whose log a person
             # deleted while it waited for its status poll to remove it: a new
             # entry would bring the deleted log back.

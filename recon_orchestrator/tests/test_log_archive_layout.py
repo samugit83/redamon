@@ -7,6 +7,7 @@ archive makes must belong to the root's owner.
 import json
 import logging
 import os
+import shutil
 import stat
 import tempfile
 import threading
@@ -246,6 +247,62 @@ class TestJson(_Tmp):
             self.assertIsNone(layout.read_json_nofollow(fd, "link.meta.json"))
         finally:
             os.close(fd)
+
+
+class TestDetailFolder(_Tmp):
+    def setUp(self):
+        super().setUp()
+        layout._detail_fallback_logged = False
+
+    def folder(self, stem="20260102T030405Z_r1"):
+        return os.path.join(self.root, "projects", "p1", "gvm", f"{stem}.detail")
+
+    def test_the_caps_and_their_defaults(self):
+        keys = ("LOGS_DETAIL_MAX_FILE_MB", "LOGS_DETAIL_MAX_RUN_MB")
+        for raw, file_mb, run_mb in (("", 32, 512), ("7", 7, 7), ("0", 32, 512), ("-1", 32, 512),
+                                     ("lots", 32, 512)):
+            with self.subTest(raw=raw), mock.patch.dict(os.environ, {k: raw for k in keys}):
+                self.assertEqual((layout.detail_max_file_mb(), layout.detail_max_run_mb()), (file_mb, run_mb))
+        with mock.patch.dict(os.environ, {"LOGS_DETAIL_MAX_RUN_MB": "2"}):
+            self.assertEqual(layout.detail_oversize_bytes(), 2 * 1024 * 1024 + layout.DETAIL_OVERSIZE_MARGIN)
+
+    def test_it_makes_a_new_folder_0755_for_the_roots_owner(self):
+        chowned = []
+        with mock.patch.object(layout, "chown_to_root_owner",
+                               lambda target, root=None: chowned.append(root)):
+            layout.make_detail_dir(self.root, "p1", "gvm", "20260102T030405Z_r1")
+        self.assertEqual(stat.S_IMODE(os.lstat(self.folder()).st_mode), 0o755)
+        self.assertEqual(os.listdir(self.folder()), [])
+        # The group's folders and the detail folder itself.
+        self.assertEqual(chowned, [self.root] * 4)
+
+    def test_owner_uid_takes_the_folder(self):
+        calls = []
+        with mock.patch.object(layout.os, "fchown", lambda fd, uid, gid: calls.append((uid, gid))):
+            layout.make_detail_dir(self.root, "p1", "gvm", "20260102T030405Z_r1", owner_uid=10001)
+        self.assertEqual(calls[-1], (10001, 10001))
+        self.assertEqual(stat.S_IMODE(os.lstat(self.folder()).st_mode), 0o755)
+
+    def test_a_refused_owner_uid_opens_the_folder_rather_than_lock_the_scan_out(self):
+        def fchown(fd, uid, gid):
+            if uid == 10001:
+                raise PermissionError(1, "not permitted")
+        with mock.patch.object(layout.os, "fchown", fchown), \
+                self.assertLogs(layout.logger, logging.WARNING):
+            layout.make_detail_dir(self.root, "p1", "gvm", "20260102T030405Z_r1", owner_uid=10001)
+        self.assertEqual(stat.S_IMODE(os.lstat(self.folder()).st_mode), 0o777)
+
+    def test_an_existing_name_is_refused(self):
+        os.makedirs(self.folder())
+        open(os.path.join(self.folder(), "planted.out"), "w").close()
+        with self.assertRaises(FileExistsError):
+            layout.make_detail_dir(self.root, "p1", "gvm", "20260102T030405Z_r1")
+        outside = tempfile.mkdtemp(prefix="outside-")
+        self.addCleanup(shutil.rmtree, outside, True)
+        os.symlink(outside, self.folder("20260102T030405Z_r2"))
+        with self.assertRaises(FileExistsError):
+            layout.make_detail_dir(self.root, "p1", "gvm", "20260102T030405Z_r2")
+        self.assertEqual(os.listdir(outside), [])
 
 
 class TestEntryLock(unittest.TestCase):

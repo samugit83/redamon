@@ -562,6 +562,7 @@ def run_tlsx_enrichment(combined_result: dict, settings: dict) -> dict:
         targets_file = str(scan_temp_dir / "tlsx_targets.txt")
         Path(targets_file).write_text("\n".join(lines) + "\n")
 
+        from recon.helpers import tool_log
         from recon.helpers.docker_helpers import kill_container, tool_container_name
         container_name = tool_container_name("tlsx")
         cmd = build_tlsx_command(targets_file, str(scan_temp_dir), settings,
@@ -571,11 +572,14 @@ def run_tlsx_enrichment(combined_result: dict, settings: dict) -> dict:
 
         started = datetime.now(timezone.utc)
         stdout = ""
+        stderr = ""
         failure = ""
         timed_out = False
+        launched = False
         try:
             process = subprocess.Popen(cmd, stdout=subprocess.PIPE,
                                        stderr=subprocess.PIPE, text=True)
+            launched = True
             stdout, stderr = process.communicate(timeout=run_timeout)
             if process.returncode not in (0, None):
                 failure = f"tlsx exited {process.returncode}"
@@ -598,6 +602,10 @@ def run_tlsx_enrichment(combined_result: dict, settings: dict) -> dict:
             failure = "tlsx runner missing"
             _print("!", f"{failure}: {e}")
         duration = (datetime.now(timezone.utc) - started).total_seconds()
+        if launched:
+            tool_log.record("tlsx", cmd, rc=None if timed_out else process.returncode,
+                            duration_s=duration, stdout=stdout, stderr=stderr,
+                            timed_out=timed_out)
 
         by_target = _parse_tlsx_output(stdout, meta,
                                        ip_hostnames=_hostnames_by_ip(combined_result))

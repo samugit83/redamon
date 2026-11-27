@@ -9,6 +9,7 @@ import json
 import shutil
 import ssl
 import subprocess
+import time
 import urllib.request
 import uuid
 from pathlib import Path
@@ -16,6 +17,7 @@ from typing import Dict, List, Optional, Set, Tuple
 from urllib.parse import urlparse, urljoin
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+from recon.helpers import tool_log
 from recon.helpers.docker_helpers import run_tool_container
 from recon.helpers.js_recon.urls import accept_js_response, is_js_url
 
@@ -689,6 +691,7 @@ def _run_jsluice_urls(
         "--concurrency", str(concurrency),
     ] + filepaths
 
+    started = time.monotonic()
     try:
         result = subprocess.run(
             cmd,
@@ -696,6 +699,9 @@ def _run_jsluice_urls(
             text=True,
             timeout=timeout,
         )
+        tool_log.record("jsluice-urls", cmd, rc=result.returncode,
+                        duration_s=time.monotonic() - started,
+                        stdout=result.stdout, stderr=result.stderr)
 
         entries = []
         for line in result.stdout.strip().split('\n'):
@@ -708,7 +714,9 @@ def _run_jsluice_urls(
                 continue
 
         return entries
-    except subprocess.TimeoutExpired:
+    except subprocess.TimeoutExpired as expired:
+        tool_log.record("jsluice-urls", cmd, rc=None, duration_s=time.monotonic() - started,
+                        stdout=expired.stdout, stderr=expired.stderr, timed_out=True)
         print(f"[!][jsluice] URL extraction timed out after {timeout}s")
         return []
     except Exception as e:
@@ -727,6 +735,7 @@ def _run_jsluice_secrets(
         "--concurrency", str(concurrency),
     ] + filepaths
 
+    started = time.monotonic()
     try:
         result = subprocess.run(
             cmd,
@@ -734,6 +743,10 @@ def _run_jsluice_secrets(
             text=True,
             timeout=timeout,
         )
+        # Its stdout is the secrets it found, so only its size reaches the log.
+        tool_log.record("jsluice-secrets", cmd, rc=result.returncode,
+                        duration_s=time.monotonic() - started,
+                        stdout=tool_log.withheld(result.stdout), stderr=result.stderr)
 
         entries = []
         for line in result.stdout.strip().split('\n'):
@@ -749,7 +762,10 @@ def _run_jsluice_secrets(
             print(f"[!][jsluice] Secret extraction exited with code {result.returncode}")
             _note_secrets_not_rechecked(f"secret extraction exited {result.returncode}")
         return entries
-    except subprocess.TimeoutExpired:
+    except subprocess.TimeoutExpired as expired:
+        tool_log.record("jsluice-secrets", cmd, rc=None, duration_s=time.monotonic() - started,
+                        stdout=tool_log.withheld(expired.stdout), stderr=expired.stderr,
+                        timed_out=True)
         print(f"[!][jsluice] Secret extraction timed out after {timeout}s")
         _note_secrets_not_rechecked(f"secret extraction timed out after {timeout}s")
         return []

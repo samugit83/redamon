@@ -590,6 +590,11 @@ services:
       # the cap on one saved scan log in MB. Empty keeps the code defaults (20, 256).
       LOGS_QUOTA_GB: ${LOGS_QUOTA_GB:-}
       LOGS_MAX_FILE_MB: ${LOGS_MAX_FILE_MB:-}
+      # The caps a Verbose/Debug scan puts on its detail folder, in MB: one file and the
+      # whole run. Handed to each scan; the sweeper refuses a folder over the run cap.
+      # Empty keeps the code defaults (32, 512).
+      LOGS_DETAIL_MAX_FILE_MB: ${LOGS_DETAIL_MAX_FILE_MB:-}
+      LOGS_DETAIL_MAX_RUN_MB: ${LOGS_DETAIL_MAX_RUN_MB:-}
       # Per-user Kali sandboxes. All optional: empty keeps the defaults in
       # recon_orchestrator/sandbox_contract.py, and redamon.sh never writes them.
       KALI_SANDBOX_IDLE_MINUTES: ${KALI_SANDBOX_IDLE_MINUTES:-}

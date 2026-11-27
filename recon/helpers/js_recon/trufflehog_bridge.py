@@ -45,6 +45,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Callable, Optional
 
+from recon.helpers import tool_log
 from recon.helpers.js_recon import patterns
 
 TRUFFLEHOG_IMAGE = "redamon-trufflehog:latest"
@@ -410,7 +411,13 @@ def run_sidecar(argv: list, *, name: str, budget_s: float,
         t.join(timeout=5)
 
     stderr = "".join(err_chunks)
-    result = SidecarResult(status or "ran", reason, "".join(out_lines), proc.returncode,
+    stdout = "".join(out_lines)
+    # Its stdout is the findings, raw secrets included: only their size is logged.
+    tool_log.record("trufflehog", argv,
+                    rc=None if status == "timed_out" else proc.returncode,
+                    duration_s=clock() - started, stdout=tool_log.withheld(stdout),
+                    stderr=stderr, timed_out=status == "timed_out")
+    result = SidecarResult(status or "ran", reason, stdout, proc.returncode,
                            round(clock() - started, 1), _tail(stderr))
     if status:
         return result

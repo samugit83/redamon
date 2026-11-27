@@ -7,7 +7,7 @@
  */
 import { describe, test, expect } from 'vitest'
 import {
-  compareNewestFirst, entryDiskPath, entryDuration, formatBytes, isEntryLive, parseLogParam, runLabel, withinWindow,
+  DETAIL_LABELS, compareNewestFirst, entryDiskPath, entryDuration, formatBytes, isEntryLive, parseLogParam, runLabel, withinWindow,
 } from './logsDisplay'
 import { STEM_A, entry } from './__testing__/logEntries'
 
@@ -55,6 +55,15 @@ describe('the entry columns', () => {
     expect(isEntryLive({ inUse: true, status: null })).toBe(true)
     expect(isEntryLive({ inUse: false, status: 'running' })).toBe(true)
     expect(isEntryLive({ inUse: false, status: 'completed' })).toBe(false)
+  })
+})
+
+describe('the detail state (CONTRACTS §2)', () => {
+  test('every state but none has a label; oversize says it is over the cap and not served', () => {
+    expect(DETAIL_LABELS.none).toBeNull()
+    for (const d of ['raw', 'redacted', 'oversize'] as const) expect([d, typeof DETAIL_LABELS[d]]).toEqual([d, 'string'])
+    expect(DETAIL_LABELS.oversize).toMatch(/over the size cap, not served/)
+    expect(new Set(Object.values(DETAIL_LABELS)).size).toBe(4)
   })
 })
 

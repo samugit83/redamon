@@ -698,6 +698,7 @@ def run_port_scan(recon_data: dict, output_file: Path = None, settings: dict = N
         start_time = datetime.now()
 
         # Execute scan with fallback mechanism
+        from recon.helpers import tool_log
         from recon.helpers.docker_helpers import kill_container, tool_container_name
         scan_succeeded = False
         timed_out = False
@@ -719,6 +720,7 @@ def run_port_scan(recon_data: dict, output_file: Path = None, settings: dict = N
                 cmd = build_naabu_command(str(targets_file), str(naabu_output), settings,
                                           container_name=container_name)
 
+            attempt_start = datetime.now()
             process = subprocess.Popen(
                 cmd,
                 stdout=subprocess.PIPE,
@@ -727,20 +729,28 @@ def run_port_scan(recon_data: dict, output_file: Path = None, settings: dict = N
             )
 
             try:
-                _, stderr = process.communicate(timeout=run_timeout)
+                stdout, stderr = process.communicate(timeout=run_timeout)
             except subprocess.TimeoutExpired:
                 # Killing the docker CLI alone leaves the container scanning.
                 # No CONNECT retry: the budget is spent.
                 print(f"[!][Naabu] Scan timed out after {run_timeout}s -- stopping it, "
                       f"keeping the ports it wrote")
                 kill_container(container_name)
+                stdout = stderr = ""
                 try:
                     process.kill()
-                    process.communicate(timeout=10)
+                    stdout, stderr = process.communicate(timeout=10)
                 except Exception:  # noqa: BLE001
                     pass
                 timed_out = True
+                tool_log.record("naabu", cmd, rc=None,
+                                duration_s=(datetime.now() - attempt_start).total_seconds(),
+                                stdout=stdout, stderr=stderr, timed_out=True,
+                                files=[str(naabu_output)])
                 break
+            tool_log.record("naabu", cmd, rc=process.returncode,
+                            duration_s=(datetime.now() - attempt_start).total_seconds(),
+                            stdout=stdout, stderr=stderr, files=[str(naabu_output)])
 
             # Check for SIGSEGV crash (common in SYN mode)
             if 'SIGSEGV' in stderr or 'segmentation' in stderr.lower():

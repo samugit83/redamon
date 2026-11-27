@@ -482,6 +482,82 @@ class TestDownloadsAndZips(_Root):
         self.assertIn(b"'raw'", members[f"recon/{STEM}.detail.txt"])
         self.assertNotIn(b"secret", b"".join(members.values()))
 
+    def bundle(self, group="recon", stem=STEM) -> dict:
+        status, headers, body = call("GET", f"/logs/projects/{PID}/{group}/{stem}/download", query=b"bundle=1")
+        self.assertEqual((status, headers["content-type"]), (200, "application/zip"))
+        return _unzip(body)
+
+    def test_a_bundle_leaves_raw_detail_out_with_a_note_and_carries_redacted_detail(self):
+        d = self.scan_entry("gvm", STEM, meta={"detail": "raw"})
+        (d / f"{STEM}.detail").mkdir()
+        (d / f"{STEM}.detail" / "scanner.log").write_bytes(b"Cookie: sid=not-redacted-yet\n")
+        members = self.bundle("gvm")
+        self.assertEqual(set(members), {f"{STEM}.log", f"{STEM}.meta.json", f"{STEM}.detail.txt"})
+        self.assertNotIn(b"not-redacted-yet", b"".join(members.values()))
+        meta = json.loads((d / f"{STEM}.meta.json").read_text())
+        meta["detail"] = "redacted"
+        (d / f"{STEM}.meta.json").write_text(json.dumps(meta))
+        (d / f"{STEM}.detail" / "scanner.log").write_bytes(b"Cookie: [REDACTED]\n")
+        members = self.bundle("gvm")
+        self.assertEqual(members[f"{STEM}.detail/scanner.log"], b"Cookie: [REDACTED]\n")
+        self.assertNotIn(f"{STEM}.detail.txt", members)
+
+    def test_an_oversize_detail_is_listed_as_such_and_never_served(self):
+        d = self.scan_entry("recon", STEM, meta={"detail": "oversize"})
+        (d / f"{STEM}.detail").mkdir()
+        (d / f"{STEM}.detail" / "big.out").write_bytes(b"raw\n")
+        (entry,) = service.list_project(PID)["entries"]
+        self.assertEqual(entry["detail"], "oversize")
+        members = self.bundle()
+        self.assertNotIn(f"{STEM}.detail/big.out", members)
+        self.assertIn(b"LOGS_DETAIL_MAX_RUN_MB", members[f"{STEM}.detail.txt"])
+
+    def test_a_tracked_entry_never_serves_its_detail_whatever_its_meta_says(self):
+        d = self.scan_entry("recon", STEM, meta={"detail": "redacted", "status": "running"})
+        (d / f"{STEM}.detail").mkdir()
+        (d / f"{STEM}.detail" / "tools.jsonl").write_bytes(b'{"stderr_tail": "Cookie: sid=still-raw"}\n')
+        self.arch.tracked.add((PID, "recon", STEM))
+        members = self.bundle()
+        self.assertNotIn(f"{STEM}.detail/tools.jsonl", members)
+        self.assertIn(b"still running", members[f"{STEM}.detail.txt"])
+        self.assertNotIn(b"still-raw", b"".join(members.values()))
+
+    def test_the_zip_skips_unsafe_names_and_paths_deeper_than_allowed(self):
+        d = self.scan_entry("recon", STEM, meta={"detail": "redacted"})
+        folder = d / f"{STEM}.detail"
+        folder.mkdir()
+        for name in ("ok.out", "..\\..\\Startup\\x.bat", "a b.out", ".hidden"):
+            (folder / name).write_bytes(b"x\n")
+        (folder / "bad dir").mkdir()
+        (folder / "bad dir" / "in.out").write_bytes(b"x\n")
+        (folder / "l1" / "l2" / "l3").mkdir(parents=True)
+        (folder / "l1" / "one.out").write_bytes(b"x\n")
+        (folder / "l1" / "l2" / "two.out").write_bytes(b"x\n")
+        (folder / "l1" / "l2" / "l3" / "three.out").write_bytes(b"x\n")
+        with mock.patch.object(layout, "DETAIL_MAX_DEPTH", 2):
+            members = self.bundle()
+        self.assertEqual(sorted(n for n in members if n.startswith(f"{STEM}.detail/")),
+                         [f"{STEM}.detail/l1/l2/two.out", f"{STEM}.detail/l1/one.out",
+                          f"{STEM}.detail/ok.out"])
+
+    def test_an_artifact_with_an_unsafe_name_is_never_served(self):
+        bad = [f"{RUN_ID}/garak/..\\..\\x.report.jsonl", f"{RUN_ID}/bad dir/y.report.jsonl",
+               f"{RUN_ID}/garak/a b.hitlog.jsonl"]
+        self.assertEqual(service.artifact_paths({"artifacts": bad + [f"{RUN_ID}/garak/ok.report.jsonl"]},
+                                                AI_STEM),
+                         [[RUN_ID, "garak", "ok.report.jsonl"]])
+
+    def test_a_redacted_folder_over_the_run_cap_is_refused_too(self):
+        d = self.scan_entry("recon", STEM, meta={"detail": "redacted"})
+        (d / f"{STEM}.detail").mkdir()
+        (d / f"{STEM}.detail" / "big.out").write_bytes(b"x" * 2048)
+        with mock.patch.object(layout, "detail_oversize_bytes", return_value=1024):
+            (entry,) = service.list_project(PID)["entries"]
+            members = self.bundle()
+        self.assertEqual(entry["detail"], "oversize")
+        self.assertNotIn(f"{STEM}.detail/big.out", members)
+        self.assertIn(f"{STEM}.detail.txt", members)
+
     def test_a_running_member_is_cut_at_the_size_read_when_it_starts(self):
         big = b"".join(b"%07d %s\n" % (i, b"z" * 60) for i in range(10000))  # over one read chunk
         d = self.scan_entry(text=big, meta={"status": "running"})

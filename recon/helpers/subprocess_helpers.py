@@ -15,7 +15,7 @@ the partial recon SSE stream automatically.
 import subprocess
 import threading
 import time
-from typing import List, Optional
+from typing import List, Optional, Sequence
 
 
 def run_with_heartbeat(
@@ -24,6 +24,7 @@ def run_with_heartbeat(
     interval: int = 30,
     timeout: Optional[int] = None,
     text: bool = True,
+    files: Sequence[str] = (),
 ) -> subprocess.CompletedProcess:
     """
     Run `cmd` and emit a heartbeat every `interval` seconds while it runs.
@@ -39,10 +40,14 @@ def run_with_heartbeat(
         interval: Seconds between heartbeats. Default 30.
         timeout: Hard timeout in seconds; raises subprocess.TimeoutExpired.
         text: Whether to decode output as text (default True).
+        files: Output files the tool writes, copied into the run's detail log
+            at Debug (tool_log). Each run is recorded there under `label`.
 
     Returns:
         subprocess.CompletedProcess with returncode, stdout, stderr, args.
     """
+    from recon.helpers import tool_log
+
     proc = subprocess.Popen(
         cmd,
         stdout=subprocess.PIPE,
@@ -72,6 +77,8 @@ def run_with_heartbeat(
             stdout, stderr = "" if text else b"", "" if text else b""
         stop.set()
         t.join(timeout=1)
+        tool_log.record(label.lower(), cmd, rc=None, duration_s=time.monotonic() - start,
+                        stdout=stdout, stderr=stderr, timed_out=True, files=files)
         raise subprocess.TimeoutExpired(
             cmd, timeout, output=stdout, stderr=stderr
         )
@@ -79,6 +86,8 @@ def run_with_heartbeat(
         stop.set()
         t.join(timeout=1)
 
+    tool_log.record(label.lower(), cmd, rc=proc.returncode, duration_s=time.monotonic() - start,
+                    stdout=stdout, stderr=stderr, files=files)
     return subprocess.CompletedProcess(
         args=cmd,
         returncode=proc.returncode,

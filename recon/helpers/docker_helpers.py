@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
@@ -143,7 +144,8 @@ def _text(data) -> str:
 
 def run_tool_container(cmd: Sequence[str], *, tool: str, timeout: float,
                        input: Optional[str] = None,
-                       name: Optional[str] = None) -> ToolContainerRun:
+                       name: Optional[str] = None,
+                       record: bool = True) -> ToolContainerRun:
     """Run a `docker run` argv to completion or `timeout`, never leaving its container behind.
 
     A timeout on `subprocess.run` kills only the docker CLI: the daemon-owned
@@ -157,19 +159,31 @@ def run_tool_container(cmd: Sequence[str], *, tool: str, timeout: float,
     Returns the exit code and output; on timeout, ``timed_out`` and the output
     read so far, for the caller to parse and to record what went unchecked.
     A failure to start (no docker binary) raises as `subprocess.run` does.
+
+    Each run goes to the run's detail log (tool_log) unless ``record`` is
+    False, which only housekeeping that scans nothing passes.
     """
+    from recon.helpers import tool_log
+
     cmd = list(cmd)
     if len(cmd) < 2 or cmd[0] != "docker" or cmd[1] != "run":
         raise ValueError("run_tool_container takes a `docker run` argv")
     name = name or tool_container_name(tool)
     argv = _with_name(cmd, name)
+    started = time.monotonic()
     try:
         done = subprocess.run(argv, capture_output=True, text=True, timeout=timeout,
                               input=input, check=False)
     except subprocess.TimeoutExpired as expired:
         kill_container(name)
-        return ToolContainerRun(name, None, _text(expired.stdout), _text(expired.stderr), True)
-    return ToolContainerRun(name, done.returncode, done.stdout or "", done.stderr or "", False)
+        result = ToolContainerRun(name, None, _text(expired.stdout), _text(expired.stderr), True)
+    else:
+        result = ToolContainerRun(name, done.returncode, done.stdout or "", done.stderr or "",
+                                  False)
+    if record:
+        tool_log.record(tool, argv, rc=result.returncode, duration_s=time.monotonic() - started,
+                        stdout=result.stdout, stderr=result.stderr, timed_out=result.timed_out)
+    return result
 
 
 def get_real_user_ids() -> tuple:
@@ -268,7 +282,7 @@ def ensure_templates_volume(docker_image: str, auto_update: bool = False) -> boo
                  "-v", f"{NUCLEI_TEMPLATES_VOLUME}:/root/nuclei-templates",
                  "alpine",
                  "sh", "-c", "find /root/nuclei-templates -name '*.yaml' 2>/dev/null | head -5 | wc -l"],
-                tool="nuclei-templates-count", timeout=30)
+                tool="nuclei-templates-count", timeout=30, record=False)
             if check_result.timed_out:
                 print("[!][Docker] Timeout while counting the nuclei templates")
                 return False
@@ -291,7 +305,7 @@ def ensure_templates_volume(docker_image: str, auto_update: bool = False) -> boo
                  docker_image,
                  "-ut"],  # Update templates
                 tool="nuclei-update", timeout=600,  # 10 minutes for initial download
-                name=f"redamon-nuclei-update-{uuid.uuid4().hex[:12]}")
+                name=f"redamon-nuclei-update-{uuid.uuid4().hex[:12]}", record=False)
             if update_result.timed_out:
                 # Stopped mid-write, the volume can hold half-updated templates
                 # that fail to load, so Nuclei is skipped (its findings kept)

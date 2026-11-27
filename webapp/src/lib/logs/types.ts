@@ -24,8 +24,11 @@ export const SCAN_LOG_GROUPS: readonly LogGroup[] = LOG_GROUPS.slice(0, 7)
 export const LOG_STATUSES = ['running', 'completed', 'failed', 'stopped', 'interrupted', 'unavailable'] as const
 export type LogStatus = (typeof LOG_STATUSES)[number]
 
-/** A scan's Verbose / Debug detail: none kept, kept but not redacted yet (not served), or redacted. */
-export type LogDetail = 'none' | 'raw' | 'redacted'
+/**
+ * A scan's Verbose / Debug detail: none kept, kept but not redacted yet (not served), redacted, or
+ * over the size cap (never served; a bundle carries a note saying why).
+ */
+export type LogDetail = 'none' | 'raw' | 'redacted' | 'oversize'
 
 /** Why one id of a delete was not deleted: `log_in_use` also covers a chat whose agent run is going on. */
 export const LOG_REFUSAL_REASONS = ['log_in_use', 'not_found', 'invalid_id', 'io_error'] as const

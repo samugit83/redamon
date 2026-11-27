@@ -103,6 +103,7 @@ def _fuzz_single_target(
             label="FFuf",
             interval=30,
             timeout=max_time + 60,
+            files=[output_file],
         )
 
         # No output file at all is an FFuf that never got to write one, not a

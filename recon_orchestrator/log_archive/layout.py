@@ -50,6 +50,23 @@ STAMP_FORMAT = "%Y%m%dT%H%M%SZ"
 DIR_MODE = 0o755
 FILE_MODE = 0o644
 
+# A scan entry's Verbose/Debug detail: `<stem>.detail/`, bound into the scan
+# container at DETAIL_MOUNT (LOGS_MANAGEMENT §5.2).
+DETAIL_SUFFIX = ".detail"
+DETAIL_MOUNT = "/app/run-logs"
+DETAIL_LEVELS = ("verbose", "debug")
+DEFAULT_DETAIL_MAX_FILE_MB = 32
+DEFAULT_DETAIL_MAX_RUN_MB = 512
+# The scans enforce the run cap themselves and stop after a marker, so a folder
+# slightly over it is still one they capped; past this margin it is refused.
+DETAIL_OVERSIZE_MARGIN = 8 * 1024 * 1024
+# Folders a detail folder may nest; deeper is never redacted nor served.
+DETAIL_MAX_DEPTH = 16
+# A name a scan container chose (a detail file, an AI attack artifact) is served
+# only when it is this: a backslash path that a Windows unzip would follow, or a
+# hidden or control-character name, never reaches a zip.
+_SAFE_NAME = re.compile(r"^[A-Za-z0-9_-][A-Za-z0-9._-]{0,254}$")
+
 _DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 
 
@@ -81,6 +98,11 @@ def valid_stem(stem) -> bool:
     return isinstance(stem, str) and STEM_RE.fullmatch(stem) is not None
 
 
+def safe_name(name) -> bool:
+    """A file or folder name a scan container made that may be redacted and served."""
+    return isinstance(name, str) and _SAFE_NAME.fullmatch(name) is not None
+
+
 def utc_stamp(at: Optional[datetime] = None) -> str:
     """The compact UTC time a filename starts with, so names sort by time."""
     return (at or datetime.now(timezone.utc)).astimezone(timezone.utc).strftime(STAMP_FORMAT)
@@ -89,6 +111,31 @@ def utc_stamp(at: Optional[datetime] = None) -> str:
 def iso_utc(at: Optional[datetime] = None) -> str:
     """ISO 8601 UTC with `Z`, whole seconds: the meta's time format."""
     return (at or datetime.now(timezone.utc)).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _env_mb(name: str, default: int) -> int:
+    """A positive whole number of MB from the environment; blank or invalid is the default."""
+    raw = (os.environ.get(name) or "").strip()
+    try:
+        mb = int(raw) if raw else default
+    except ValueError:
+        mb = default
+    return mb if mb > 0 else default
+
+
+def detail_max_file_mb() -> int:
+    """LOGS_DETAIL_MAX_FILE_MB: the cap a scan puts on one detail file."""
+    return _env_mb("LOGS_DETAIL_MAX_FILE_MB", DEFAULT_DETAIL_MAX_FILE_MB)
+
+
+def detail_max_run_mb() -> int:
+    """LOGS_DETAIL_MAX_RUN_MB: the cap a scan puts on its whole detail folder."""
+    return _env_mb("LOGS_DETAIL_MAX_RUN_MB", DEFAULT_DETAIL_MAX_RUN_MB)
+
+
+def detail_oversize_bytes() -> int:
+    """A detail folder above this is never redacted nor served."""
+    return detail_max_run_mb() * 1024 * 1024 + DETAIL_OVERSIZE_MARGIN
 
 
 # --- Ownership -----------------------------------------------------------------
@@ -249,6 +296,46 @@ def open_entry_dir(root: str, project_id: str, group: str, create: bool = False)
     return open_dir_nofollow(
         root, entry_dir_parts(project_id, group), create, leaf_mode=DIR_MODE,
         on_create=lambda fd: chown_to_root_owner(fd, root=root))
+
+
+_detail_fallback_logged = False
+
+
+def make_detail_dir(root: str, project_id: str, group: str, stem: str, *,
+                    owner_uid: Optional[int] = None) -> None:
+    """Make a scan entry's empty `<stem>.detail/`, 0755, given to the root's
+    owner. A scan that runs as a non-root user with every capability dropped
+    (TruffleHog) cannot write a folder of the host user's, so `owner_uid` gives
+    the folder to that uid instead; if the disk refuses the chown, the folder is
+    opened to everyone (as that scan's job folder already is) rather than left
+    unwritable. The sweeper gives it back to the root's owner once the scan has
+    ended, whether it then redacts the folder or not.
+
+    The name must be new: a folder already there was made by someone else (the
+    agent writes under the same root) and is never bound. Raises OSError."""
+    global _detail_fallback_logged
+    group_fd = open_entry_dir(root, project_id, group, create=True)
+    try:
+        name = f"{stem}{DETAIL_SUFFIX}"
+        os.mkdir(name, 0o700, dir_fd=group_fd)
+        fd = os.open(name, _DIR_FLAGS, dir_fd=group_fd)
+        try:
+            os.fchmod(fd, DIR_MODE)
+            if owner_uid is None:
+                chown_to_root_owner(fd, root=root)
+                return
+            try:
+                os.fchown(fd, owner_uid, owner_uid)
+            except OSError as e:
+                os.fchmod(fd, 0o777)
+                if not _detail_fallback_logged:
+                    _detail_fallback_logged = True
+                    logger.warning(f"[logs] could not give a detail folder to uid {owner_uid} ({e}); "
+                                   f"it is world-writable until the sweeper redacts it. Logged once.")
+        finally:
+            os.close(fd)
+    finally:
+        os.close(group_fd)
 
 
 def read_json_nofollow(dir_fd: int, name: str, max_bytes: int = 1024 * 1024) -> Optional[dict]:

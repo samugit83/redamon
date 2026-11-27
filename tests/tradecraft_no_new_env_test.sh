@@ -118,6 +118,9 @@ AGENT_BASE="$AGENT_BASE TUNNEL_AUTH_TOKEN"
 # limits, documented commented out.
 AGENT_BASE="$AGENT_BASE REDAMON_LOGS_DIR"
 ENV_EXAMPLE_BASE="$ENV_EXAMPLE_BASE LOGS_QUOTA_GB LOGS_MAX_FILE_MB"
+# Phase 4 (plan §5.2): the caps on a scan run's Verbose/Debug detail, optional variables of
+# the orchestrator, documented commented out.
+ENV_EXAMPLE_BASE="$ENV_EXAMPLE_BASE LOGS_DETAIL_MAX_FILE_MB LOGS_DETAIL_MAX_RUN_MB"
 
 check() {  # <name> <base list> <current list>
     local added

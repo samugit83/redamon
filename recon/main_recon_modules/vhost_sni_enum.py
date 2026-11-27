@@ -36,7 +36,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterable, NamedTuple, Optional
 
-from recon.helpers import request_pacer
+from recon.helpers import request_pacer, tool_log
 from recon.helpers.roe_scope import _is_roe_excluded
 from recon.helpers.catchall import canonical_bytes, replace_hostnames as _replace_hostnames
 
@@ -736,6 +736,7 @@ def _curl_probe(
     # keeps the whole worker pool, with every other in-process requester,
     # under the ceiling. Inert with no ceiling.
     request_pacer.acquire()
+    started = time.monotonic()
     try:
         proc = subprocess.run(
             cmd,
@@ -744,8 +745,14 @@ def _curl_probe(
             timeout=timeout * 3 + 2,
             check=False,
         )
-    except (subprocess.TimeoutExpired, FileNotFoundError):
+    except subprocess.TimeoutExpired as expired:
+        tool_log.record("curl", cmd, rc=None, duration_s=time.monotonic() - started,
+                        stdout=expired.stdout, stderr=expired.stderr, timed_out=True)
         return None
+    except FileNotFoundError:
+        return None
+    tool_log.record("curl", cmd, rc=proc.returncode, duration_s=time.monotonic() - started,
+                    stdout=proc.stdout, stderr=proc.stderr)
 
     raw = proc.stdout or b""
     has_meta = _PROBE_META_SENTINEL in raw

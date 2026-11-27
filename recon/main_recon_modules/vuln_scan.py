@@ -82,6 +82,7 @@ from recon.helpers import (
     # Security checks
     run_security_checks,
 )
+from recon.helpers import tool_log
 from recon.helpers.security_checks import page_content_enabled
 from recon.helpers.isolated_result import TopLevelKeys
 from recon.helpers.target_admission import admission_context, admit_urls
@@ -246,6 +247,10 @@ def _execute_nuclei_pass(cmd: list, output_file: str, label: str,
         if watchdog is not None:
             watchdog.cancel()
     duration = (datetime.now() - start_time).total_seconds()
+    # stderr is merged into this pipe, and its tail is what explains a failed pass.
+    tool_log.record("nuclei", cmd, rc=None if truncated["hit"] else process.returncode,
+                    duration_s=duration, stdout=None, stderr="\n".join(stderr_lines),
+                    timed_out=truncated["hit"], files=[output_file])
 
     if truncated["hit"]:
         try:

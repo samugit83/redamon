@@ -3,7 +3,7 @@
  * (LOGS_MANAGEMENT §7.3). Every field formatted here is display data: it comes from a meta file
  * anyone with access to the host can edit (§4.1.3), so nothing here decides anything.
  */
-import { LOG_GROUPS, type LogEntry, type LogGroup, type LogStatus } from '@/lib/logs/types'
+import { LOG_GROUPS, type LogDetail, type LogEntry, type LogGroup, type LogStatus } from '@/lib/logs/types'
 
 export const GROUP_LABELS: Readonly<Record<LogGroup, string>> = {
   recon: 'Recon',
@@ -25,6 +25,14 @@ export const STATUS_LABELS: Readonly<Record<LogStatus, string>> = {
   stopped: 'Stopped',
   interrupted: 'Interrupted',
   unavailable: 'Unavailable',
+}
+
+/** What the viewer says of a scan's Verbose / Debug detail; nothing when none was kept. */
+export const DETAIL_LABELS: Readonly<Record<LogDetail, string | null>> = {
+  none: null,
+  raw: 'Verbose / Debug detail kept, not redacted yet: the .zip download leaves it out until it is.',
+  redacted: 'Verbose / Debug detail kept and redacted: the .zip download includes it.',
+  oversize: 'Verbose / Debug detail over the size cap, not served: the .zip download carries a note saying why.',
 }
 
 // lib/logs/ids.ts holds the same rule, but it imports node:crypto, which a browser bundle cannot.

@@ -121,7 +121,7 @@ export interface OrchestratorLogList {
   entries: OrchestratorLogEntry[]
 }
 
-const DETAILS: ReadonlySet<string> = new Set(['none', 'raw', 'redacted'])
+const DETAILS: ReadonlySet<string> = new Set(['none', 'raw', 'redacted', 'oversize'])
 const REFUSAL_REASONS: ReadonlySet<string> = new Set(LOG_REFUSAL_REASONS)
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0
 const isObject = (v: unknown): v is Json => !!v && typeof v === 'object' && !Array.isArray(v)

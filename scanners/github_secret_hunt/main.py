@@ -15,6 +15,7 @@ Usage:
     PROJECT_ID=xxx WEBAPP_API_URL=http://localhost:3000 python github_secret_hunt/main.py
 """
 
+import logging
 import os
 import signal
 import sys
@@ -36,17 +37,62 @@ except ImportError:
     from project_settings import get_setting, load_project_settings
 
 try:
-    from github_secret_hunt.github_secret_hunt import GitHubSecretHunter
+    from github_secret_hunt.github_secret_hunt import GitHubSecretHunter, redact_sample
 except ImportError:
-    from github_secret_hunt import GitHubSecretHunter
+    from github_secret_hunt import GitHubSecretHunter, redact_sample
+
+try:
+    from github_secret_hunt import detail_log
+except ImportError:
+    import detail_log
+
+_detail = logging.getLogger("github_secret_hunt.detail")
+
+#: PyGithub logs every request on this logger at DEBUG. Importing PyGithub (2.10.0
+#: in the shipped image) sets the parent "github" logger to INFO and adds a
+#: StreamHandler on stderr to it, not a NullHandler.
+_REQUESTER_LOGGER = "github.Requester"
 
 
-def run_github_secret_hunt(project_id: str) -> dict:
+def _request_line(record: logging.LogRecord) -> bool:
+    """PyGithub's per-request DEBUG record holds the request headers and the whole
+    response body: file contents, so secrets. Only the method, URL, status and
+    rate-limit headers are written, and no DEBUG record of it reaches a handler."""
+    if record.levelno > logging.DEBUG:
+        return True
+    try:
+        verb, scheme, host, url, _sent, _body, status, headers, _output = record.args
+        rate = " ".join(f"{k}={v}" for k, v in sorted((headers or {}).items())
+                        if str(k).lower().startswith("x-ratelimit-")
+                        or str(k).lower() == "retry-after")
+        _detail.debug("%s %s://%s%s -> %s %s", verb, scheme, host, url, status, rate)
+    except Exception:
+        pass
+    return False
+
+
+def _log_matches(hunter) -> None:
+    """Each match's redacted sample, at Debug. A finding also keeps `value`, the raw
+    match, for the artifact: only redact_sample of it is ever logged."""
+    add_finding = hunter._add_finding
+
+    def _add_finding(finding_type, repo, path, secret_type, details=None, *args, **kwargs):
+        value = (details or {}).get("sample") or (details or {}).get("value")
+        _detail.debug("match %s %s in %s:%s%s", finding_type, secret_type, repo, path,
+                      f" sample={redact_sample(str(value))}" if value else "")
+        return add_finding(finding_type, repo, path, secret_type, details, *args, **kwargs)
+
+    hunter._add_finding = _add_finding
+
+
+def run_github_secret_hunt(project_id: str,
+                           detail: "detail_log.Detail | None" = None) -> dict:
     """
     Run GitHub secret hunting with settings from the webapp API.
 
     Args:
         project_id: Project ID for output file naming and settings lookup
+        detail: this run's Verbose / Debug detail, from main()
 
     Returns:
         Dictionary with scan results or error info
@@ -104,6 +150,8 @@ def run_github_secret_hunt(project_id: str) -> dict:
         project_id=project_id,
         settings=settings,
     )
+    if detail is not None and detail.debug:
+        _log_matches(hunter)
 
     findings = hunter.run()
 
@@ -166,7 +214,19 @@ def _install_sigterm_handler():
 
 def main():
     """Main entry point."""
+    detail = detail_log.attach(("github_secret_hunt", "project_settings"),
+                               debug_loggers=(_REQUESTER_LOGGER,))
+    if detail.debug:
+        requester = logging.getLogger(_REQUESTER_LOGGER)
+        requester.addFilter(_request_line)
+        detail.defer(lambda: requester.removeFilter(_request_line))
+    try:
+        return _run_main(detail)
+    finally:
+        detail.close()
 
+
+def _run_main(detail):
     if not PROJECT_ID:
         print("[!] ERROR: PROJECT_ID environment variable not set")
         return 1
@@ -180,7 +240,7 @@ def main():
     start_time = datetime.now()
 
     try:
-        results = run_github_secret_hunt(project_id=PROJECT_ID)
+        results = run_github_secret_hunt(project_id=PROJECT_ID, detail=detail)
 
         if "error" in results:
             print(f"\n[!] Scan failed: {results['error']}")

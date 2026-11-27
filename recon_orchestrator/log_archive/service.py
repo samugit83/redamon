@@ -53,7 +53,9 @@ MAX_LINE_SCAN = 8 * 1024 * 1024
 AGENT_GROUPS = ("agent", "triage", "codefix")
 SESSION_LOG = "session.log"
 AGENT_META = "meta.json"
-DETAIL_STATES = ("none", "raw", "redacted")
+# `oversize`: larger than LOGS_DETAIL_MAX_RUN_MB allows, so the sweeper neither
+# redacted it nor lets it be served.
+DETAIL_STATES = ("none", "raw", "redacted", "oversize")
 
 _FILE_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
 _DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
@@ -194,6 +196,7 @@ class Found:
     gz: bool = False         # <stem>.log.gz
     meta: bool = False
     detail: bool = False     # <stem>.detail/
+    detail_bytes: int = 0
 
     @property
     def entry_id(self) -> str:
@@ -262,6 +265,8 @@ def _add(found: dict, group: str, group_fd: int, name: str, stem_wanted: Optiona
     f.files.append(name)
     f.bytes += size
     f.newest = max(f.newest, newest)
+    if role == "detail":
+        f.detail_bytes = size
     if role != "part":
         setattr(f, role, True)
 
@@ -324,10 +329,32 @@ def tracked_ids(project_id: Optional[str] = None) -> set:
     return arch.tracked_ids(project_id) if arch is not None else set()
 
 
+def detail_running() -> bool:
+    """A live scan container writes a detail folder."""
+    arch = archiver_mod.current()
+    return arch is not None and arch.detail_running()
+
+
+def take_detail_ended() -> bool:
+    """An entry with detail ended since the last call (read once)."""
+    arch = archiver_mod.current()
+    return arch is not None and arch.take_detail_ended()
+
+
+def live_runs() -> Optional[dict]:
+    """{project id: run ids} Docker lists as live, or None when it cannot be
+    asked, or when no archive (and so no Docker client) runs."""
+    arch = archiver_mod.current()
+    return arch.live_runs() if arch is not None else None
+
+
 # --- List and usage -------------------------------------------------------------------
 
 def detail_state(meta: Optional[dict], f: Found) -> str:
     value = (meta or {}).get("detail")
+    if value == "redacted" and f.detail_bytes > layout.detail_oversize_bytes():
+        # Redacted under a larger cap, or a meta edited on the host: still refused.
+        return "oversize"
     if value in DETAIL_STATES:
         return value
     # A detail folder no meta vouches for counts as not redacted.
@@ -711,11 +738,17 @@ def _zip_file(zf: zipfile.ZipFile, sink: _ZipSink, name: str, fd: int) -> Iterat
 
 
 def _zip_tree(zf, sink, parent_fd: int, folder: str, prefix: str) -> Iterator[bytes]:
-    """Every regular file under a folder, as members under `prefix`."""
+    """Every regular file under a folder, as members under `prefix`. A scan
+    container chose these names, so one outside the safe characters
+    (layout.safe_name), anything under such a folder, and anything nested past
+    DETAIL_MAX_DEPTH folders is left out."""
     for top, dirs, files, dir_fd in os.fwalk(folder, dir_fd=parent_fd, follow_symlinks=False):
-        dirs.sort()
         rel = os.path.relpath(top, folder)
+        depth = 0 if rel == "." else rel.count("/") + 1
+        dirs[:] = sorted(d for d in dirs if layout.safe_name(d)) if depth < layout.DETAIL_MAX_DEPTH else []
         for leaf in sorted(files):
+            if not layout.safe_name(leaf):
+                continue
             fd = open_file(dir_fd, leaf)
             if fd is not None:
                 member = leaf if rel == "." else f"{rel}/{leaf}"
@@ -723,6 +756,15 @@ def _zip_tree(zf, sink, parent_fd: int, folder: str, prefix: str) -> Iterator[by
 
 
 def detail_note(state: str) -> str:
+    if state == "running":
+        return ("This entry's detail folder is not included: its scan is still running. A "
+                "detail folder is served once its scan has ended and the folder has been "
+                "redacted. Download the entry again then.\n")
+    if state == "oversize":
+        return ("This entry's detail folder is not included: it is larger than "
+                "LOGS_DETAIL_MAX_RUN_MB allows (detail: 'oversize'), so it was neither redacted "
+                "nor served. Raise LOGS_DETAIL_MAX_RUN_MB and the next hourly sweep redacts it, "
+                "or delete the entry.\n")
     return (f"This entry's detail folder is not included: its meta says detail is {state!r}, "
             f"and a detail folder is served only once it has been redacted "
             f"(detail: 'redacted'). Download the entry again after the next sweep.\n")
@@ -739,7 +781,7 @@ def artifact_paths(meta: Optional[dict], stem: str) -> list:
         if not isinstance(rel, str) or len(rel) > 1024 or not rel.endswith(archiver_mod.ARTIFACT_SUFFIXES):
             continue
         parts = rel.split("/")
-        if len(parts) < 2 or parts[0] != run_id or any(p in ("", ".", "..") for p in parts):
+        if len(parts) < 2 or parts[0] != run_id or not all(layout.safe_name(p) for p in parts):
             continue
         out.append(parts)
         if len(out) >= archiver_mod.MAX_ARTIFACTS:
@@ -783,9 +825,12 @@ def _zip_entry(zf, sink, root_fd: int, project_id: str, group: str, stem: str,
         if not f.scan:
             return
         state = detail_state(meta, f)
+        if is_tracked(project_id, group, stem):
+            # Its scan may still write into the folder, whatever the meta says.
+            state = "running"
         if f.detail and state == "redacted":
             yield from _zip_tree(zf, sink, group_fd, f"{stem}.detail", f"{prefix}{stem}.detail/")
-        elif f.detail or state == "raw":
+        elif f.detail or state in ("raw", "oversize"):
             zf.writestr(_zip_info(f"{prefix}{stem}.detail.txt", time.time(), True), detail_note(state))
             yield sink.take()
         if group == "ai_attack":

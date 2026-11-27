@@ -105,6 +105,7 @@ def _run_arjun_single_method(
             env["HTTP_PROXY"] = _cap_url
             env["HTTPS_PROXY"] = _cap_url
 
+        from recon.helpers import tool_log
         from recon.helpers.resource_enum import tool_health
         started = time.time()
         stdout, stderr = "", ""
@@ -138,6 +139,9 @@ def _run_arjun_single_method(
                 stderr_lines = stderr.strip().split('\n')
                 for line in stderr_lines[-3:]:
                     print(f"[!][Arjun/{method}] {line}")
+        tool_log.record("arjun", cmd, rc=None if timed_out else proc.returncode,
+                        duration_s=time.time() - started, stdout=stdout, stderr=stderr,
+                        timed_out=timed_out, files=[output_file])
 
         # Parse output file (full results or partial after graceful shutdown)
         if not os.path.exists(output_file):
