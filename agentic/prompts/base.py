@@ -496,8 +496,10 @@ def build_tool_args_section(allowed_tools):
         return ""
 
     lines = ["### Tool Arguments:"]
+    # The section reaches the prompt as a str.format value, never as template text: a doubled
+    # brace here would reach the model as `{{...}}`.
     for name, info in visible:
-        lines.append(f"- {name}: {{{{{info['args_format']}}}}}")
+        lines.append(f"- {name}: {{{info['args_format']}}}")
     return "\n".join(lines)
 
 

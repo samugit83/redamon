@@ -160,6 +160,18 @@ class TestRenderPipeline(unittest.TestCase):
         for name in names:
             self.assertIn(f"\n- {name}: ", out, msg=f"{name} not in args section")
 
+    def test_args_section_shows_the_json_shape_with_single_braces(self):
+        out = build_tool_args_section(["kali_shell", "execute_curl"])
+        self.assertIn('\n- kali_shell: {"command": "full shell command to execute"}', out)
+        self.assertNotIn("{{", out)
+        self.assertNotIn("}}", out)
+
+    def test_kali_shell_keeps_cracking_in_the_sandbox(self):
+        # A lab run sent its hashes to two lookup sites: on an engagement those are the client's secrets.
+        desc = TOOL_REGISTRY["kali_shell"]["description"]
+        cracking = desc[desc.index("**Password cracking:**"):]
+        self.assertIn("never submit a target's hashes", cracking[:300])
+
     def test_compact_list_emits_purpose_for_each(self):
         names = _new_tool_names()
         out = build_compact_tool_list(names)
