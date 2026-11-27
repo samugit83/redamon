@@ -169,6 +169,7 @@ const SPEND_FEATURE_TEXT: Record<string, string> = {
   triage_run: 'triage runs',
   agent_session: 'agent sessions',
   codefix_session: 'CodeFix sessions',
+  code_brief: 'white-box code briefs',
   shell_session: 'Kali terminal sessions',
   plugin_llm: 'plugin model calls',
 }

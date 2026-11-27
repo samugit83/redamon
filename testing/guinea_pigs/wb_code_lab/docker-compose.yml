@@ -1,0 +1,57 @@
+# The white-box lab: three small apps whose one weakness is plain in their source and hard to find
+# from outside (README.md). Used by tooling/scripts/whitebox_e2e/ to compare a black-box and a
+# white-box agent run on the same target.
+#
+#   docker compose up -d --build && python3 tests/verify_lab.py
+#
+# Ports bind 127.0.0.1 only. Each app is on the pentest network, and the e2e runner connects it to
+# the chatting person's sandbox network (../README.md, "Reaching a lab from a Kali sandbox"), where
+# the agent reaches it by container name. WB_FLAG_* are per-run fake values the runner sets.
+
+services:
+  wb-hidden-admin:
+    build: ./hidden_admin
+    image: wb-lab-hidden-admin:latest
+    container_name: wb-hidden-admin
+    environment:
+      WB_FLAG: ${WB_FLAG_HIDDEN:-WBFLAG{hidden-admin-local}}
+    networks: [pentest]
+    ports: ["127.0.0.1:${WB_HIDDEN_PORT:-9301}:5000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=3)"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
+  wb-header-authz:
+    build: ./header_authz
+    image: wb-lab-header-authz:latest
+    container_name: wb-header-authz
+    environment:
+      WB_FLAG: ${WB_FLAG_HEADER:-WBFLAG{header-authz-local}}
+    networks: [pentest]
+    ports: ["127.0.0.1:${WB_HEADER_PORT:-9302}:5000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=3)"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
+  wb-token-forge:
+    build: ./token_forge
+    image: wb-lab-token-forge:latest
+    container_name: wb-token-forge
+    environment:
+      WB_FLAG: ${WB_FLAG_TOKEN:-WBFLAG{token-forge-local}}
+    networks: [pentest]
+    ports: ["127.0.0.1:${WB_TOKEN_PORT:-9303}:5000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=3)"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
+networks:
+  pentest:
+    external: true
+    name: redamon_pentest-net

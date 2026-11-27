@@ -1140,6 +1140,12 @@ class AgentState(TypedDict):
     _diagnostic_progress_streak: int
     _previous_priority_order: Optional[List[str]]
     tested_axes: dict  # axis_key (str) -> list of {iteration, verdict, tool} dicts
+    # White-box (code_intel/): the ledger's seeded (route, class) pairs, the snapshot they were
+    # seeded for, and the iteration a black-box session was upgraded at (None: white-box from
+    # the start). The ledger itself is recomputed every turn from the trace (code_intel/ledger.py).
+    wb_seeds: List[dict]
+    wb_seeded_for: Optional[str]
+    wb_upgraded_at: Optional[int]
     _last_productivity_score: Optional[dict]  # diagnostic: last computed score + components
     # Why the harness downgraded the model's last productivity verdict; the next
     # think turn shows it in the prompt. None when the last claim held.

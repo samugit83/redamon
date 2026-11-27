@@ -119,7 +119,7 @@ describe('member sets (PE-14, §4.6, §5.14)', () => {
     const expected = PERMISSION_IDS.filter((p) => PERMISSIONS[p].kind === 'member' && !PERMISSIONS[p].crossTenant)
     expect(byId(DEFAULT_MEMBER_SET_ID).permissions).toEqual(expected)
     expect(expected).toEqual(MEMBER_SIDE)
-    expect(expected).toHaveLength(73)
+    expect(expected).toHaveLength(75)
     // OQ-46: the Kali sandbox stays in today's member abilities (each person's own sandbox, group 1).
     expect(held(DEFAULT_MEMBER_SET_ID).has('agent:kali_exec')).toBe(true)
   })
@@ -195,9 +195,10 @@ describe('member sets (PE-14, §4.6, §5.14)', () => {
       MEMBER_SIDE.filter((p) => p.startsWith('self:')),
       ['project:create', 'project:import', 'project:share'],
       READS, SCANS, WRITES,
-      ['agent:chat', 'agent:fireteam', 'agent:loop', 'agent:assistants', 'agent:conversations_share'],
+      ['agent:chat', 'agent:fireteam', 'agent:loop', 'agent:assistants', 'agent:conversations_share', 'agent:white_box'],
       ['navigator:use'],
       ['logs:delete'],
+      ['project:source_code'],
       EXPLOITATION_TOGGLE,
       ['plugins:use', 'plugins:approve_overrides'],
     ].flat()

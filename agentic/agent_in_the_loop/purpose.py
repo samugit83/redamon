@@ -13,9 +13,13 @@ from agent_context import current_llm_purpose
 # tradecraft_ingest and tradecraft_librarian label calls that refuse a loop model (their
 # builders call refuse_loop_model), so no driver ever sees them: they name the calls in
 # logs and the daily budget only, and the driver guide and CONTRACT_VERSION stay as they are.
+# code_analyst runs inside a chat run (white-box), so in a loop session its steps reach the driver.
+# code_brief labels the brief job's calls, which refuse a loop model outside a chat run
+# (code_intel/jobs.py), so no driver sees them.
 PURPOSES = (
     "think", "deep_think", "lats_expand", "fireteam_member", "classify",
-    "scope_guardrail", "cypher", "report", "tradecraft_ingest", "tradecraft_librarian", "other",
+    "scope_guardrail", "cypher", "report", "tradecraft_ingest", "tradecraft_librarian",
+    "code_analyst", "code_brief", "other",
 )
 
 ANSWER_FORMAT = {
@@ -29,6 +33,8 @@ ANSWER_FORMAT = {
     "report": "markdown",
     "tradecraft_ingest": "json",
     "tradecraft_librarian": "json",
+    "code_analyst": "json",
+    "code_brief": "json",
     "other": "text",
 }
 

@@ -152,6 +152,8 @@ const REGISTRY = {
   'project:share': entry('member', 'instance', 'M', 'Share your projects and manage their members.', NEW_FEATURE),
   'project:settings': project('W', 'Edit the recon pipeline and agent settings of a project.', { mcpScopes: ['recon:settings'] }),
   'project:rescope': project('M', "Change a project's targets and scope.", { mcpScopes: ['project:rescope'] }),
+  // Attaching code sends it to the owner's model (the brief) and to every white-box session's model.
+  'project:source_code': project('W+A', "Attach, refresh and remove the project's source code for white-box sessions, and rebuild its brief (spends the owner's model credits).", NEW_FEATURE),
   'engagement:authorize': project('M', 'Record engagement authorizations.', { mcpScopes: ['engagement:authorize'] }),
   'roe:read': project('R', 'Read the rules of engagement document.'),
   'roe:manage': project('M', 'Upload, replace, remove and parse the rules of engagement document.'),
@@ -187,6 +189,9 @@ const REGISTRY = {
   'agent:kali_exec': project('W+X', "Run commands in the Kali sandbox over MCP. Each person's commands run in their own Kali sandbox.", { sandboxShared: false, mcpScopes: ['kali:exec'] }),
   'agent:assistants': project('W+A', 'Use the text-to-Cypher and command assistants (spends LLM credits).'),
   'agent:conversations_share': project('W+A', 'Share your conversations with the members of the project.', NEW_FEATURE),
+  // White-box mode reads the project's attached source code through the agent's answers, so it is
+  // its own decision, apart from chatting.
+  'agent:white_box': project('W+A', "Switch your own conversations to white-box, where the agent reads the project's attached source code.", NEW_FEATURE),
   'navigator:use': project('R',
     "Ask AI Navigator about RedAmon's documentation and about this project's data. It reads only " +
     'what you may read, runs on your own model, and on a project shared with you only when its owner allows it.',

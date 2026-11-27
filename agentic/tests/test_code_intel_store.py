@@ -1,0 +1,106 @@
+"""White-box snapshot store and materializer: ids, exclusions, the signed manifest, and the
+copy that never follows a symlink out of the source folder."""
+import json
+import os
+import sys
+
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from code_intel_fakes import FLASK_APP, PID, SID, build_snapshot, tmp, workspace, write_tree  # noqa: E402
+from code_intel import materialize, store  # noqa: E402
+
+
+def test_ids_never_carry_a_dot_or_a_separator():
+    assert store.valid_id("cm4abcdefgh12345")
+    for bad in ("..", ".code", "a/b", "ABCdefgh123", "short", "x" * 65, "abc.defgh12"):
+        assert not store.valid_id(bad)
+    with pytest.raises(store.SnapshotError):
+        store.snapshot_dir(PID, "../escape00")
+
+
+def test_exclusions_drop_deps_vcs_binaries_and_avoid_globs_but_keep_lockfiles():
+    assert store.is_excluded("node_modules/a/b.js") == "dir:node_modules"
+    assert store.is_excluded("src/.git/config") == "dir:.git"
+    assert store.is_excluded("img/logo.png") == "binary"
+    assert store.is_excluded("dist/app.min.js") == "dir:dist"
+    assert store.is_excluded("web/app.min.js") == "generated"
+    assert store.is_excluded("package-lock.json") is None
+    assert store.is_excluded("requirements.txt") is None
+    assert store.is_excluded("tests/test_x.py", ["tests/**"]).startswith("avoid:")
+    assert store.is_excluded("src/tests/a.py", ["tests"]) is None
+    assert store.clean_globs(["../x", "ok/**", "", "a" * 300, "/lead"]) == ["ok/**", "lead"]
+
+
+def test_snapshot_copies_code_skips_excluded_and_signs_the_manifest():
+    with tmp() as d, workspace(d):
+        snap = build_snapshot(d, FLASK_APP)
+        src = store.src_dir(PID, SID)
+        assert (src / "app.py").is_file()
+        assert (src / "requirements.txt").is_file()
+        assert not (src / "node_modules").exists()
+        assert not (src / ".git").exists()
+        assert not (src / "static" / "logo.png").exists()
+        manifest = store.read_manifest(PID, SID, expected_hash=snap.manifest_sha256)
+        paths = sorted(f["path"] for f in manifest["files"])
+        assert paths == ["README.md", "app.py", "requirements.txt"]
+        assert manifest["manifestSha256"] == store.manifest_hash(manifest["files"])
+        assert manifest["excluded"]["counts"]["dir"] == 2
+
+
+def test_a_tampered_or_foreign_manifest_does_not_verify(monkeypatch):
+    monkeypatch.setenv("INTERNAL_API_KEY", "k" * 64)
+    with tmp() as d, workspace(d):
+        snap = build_snapshot(d, FLASK_APP)
+        path = store.snapshot_dir(PID, SID) / "snapshot.json"
+        data = json.loads(path.read_text())
+        data["commitSha"] = "deadbeef"
+        path.write_text(json.dumps(data))
+        with pytest.raises(store.SnapshotError) as e:
+            store.read_manifest(PID, SID)
+        assert e.value.code == "snapshot_tampered"
+        build_snapshot(d, FLASK_APP)
+        with pytest.raises(store.SnapshotError) as e:
+            store.read_manifest(PID, SID, expected_hash="0" * 64)
+        assert e.value.code == "snapshot_mismatch"
+        assert store.read_manifest(PID, SID, expected_hash=snap.manifest_sha256)["projectId"] == PID
+
+
+def test_the_copy_never_follows_a_symlink(tmp_path):
+    secret = tmp_path / "outside.txt"
+    secret.write_text("NEO4J_PASSWORD=hunter2")
+    src = tmp_path / "src"
+    write_tree(src, {"a.py": "print(1)\n"})
+    os.symlink(secret, src / "link.py")
+    os.symlink(tmp_path, src / "dirlink")
+    report = materialize.copy_tree(src, tmp_path / "out")
+    assert [f["path"] for f in report.files] == ["a.py"]
+    assert report.skipped_symlinks == 2
+    assert not (tmp_path / "out" / "link.py").exists()
+
+
+def test_a_workspace_folder_must_stay_inside_the_project():
+    with tmp() as d, workspace(d):
+        (os.path.join(d, PID, "ok") and os.makedirs(os.path.join(d, PID, "ok")))
+        assert materialize.workspace_source_path(PID, "ok").name == "ok"
+        with pytest.raises(materialize.MaterializeError):
+            materialize.workspace_source_path(PID, "../other")
+        with pytest.raises(materialize.MaterializeError):
+            materialize.workspace_source_path(PID, "missing")
+
+
+def test_an_empty_source_is_refused(tmp_path):
+    src = tmp_path / "src"
+    write_tree(src, {"node_modules/a.js": "x", "logo.png": "y"})
+    with pytest.raises(materialize.MaterializeError) as e:
+        materialize.copy_tree(src, tmp_path / "out")
+    assert e.value.code == "empty_source"
+
+
+def test_the_file_cap_truncates_instead_of_failing(tmp_path, monkeypatch):
+    monkeypatch.setenv("WHITE_BOX_MAX_FILES", "3")
+    src = tmp_path / "src"
+    write_tree(src, {f"f{i}.py": "x\n" for i in range(6)})
+    report = materialize.copy_tree(src, tmp_path / "out")
+    assert len(report.files) == 3 and report.truncated

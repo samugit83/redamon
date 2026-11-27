@@ -45,6 +45,9 @@ export const BUILTIN_RESERVED_TOOL_NAMES: ReadonlySet<string> = new Set([
   'fs_symbols', 'fs_symlink_read', 'fs_hash', 'fs_diff', 'fs_extract', 'fs_archive',
   // Background-job tools
   'job_spawn', 'job_status', 'job_wait', 'job_cancel', 'job_list',
+  // White-box code tools (agentic/code_intel), offered only in a white-box session
+  'code_analyst', 'code_brief', 'code_routes', 'code_locate', 'code_tree', 'code_find',
+  'code_grep', 'code_read', 'code_symbols', 'code_definition', 'code_references', 'code_coverage',
 ])
 
 /** Server IDs reserved by system MCP servers - user IDs must not collide. */

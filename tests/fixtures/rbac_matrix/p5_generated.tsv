@@ -54,6 +54,10 @@ p5g-editor-logs:read	5.2	editor	GET	/api/projects/${PSHARED_ID}/logs	-	200|502|5
 p5g-editor-off-logs:read	5.2	editor	GET	/api/projects/${PSHARED_ID}/logs	-	403;has=logs:read	req:SH-02 req:DV-30 probe:generated sharing:on sharingwrite:off
 p5g-editor-logs:delete	5.2	editor	DELETE	/api/projects/${PSHARED_ID}/logs	{}	403;has=logs:delete	req:SH-02 req:SH-03 probe:generated sharing:on sharingwrite:on
 p5g-editor-off-logs:delete	5.2	editor	DELETE	/api/projects/${PSHARED_ID}/logs	{}	403;has=logs:delete	req:SH-02 req:DV-30 probe:generated sharing:on sharingwrite:off
+p5g-editor-project:source_code	5.2	editor	PUT	/api/projects/${PSHARED_ID}/source-code	{"kind":"rbac-bogus"}	403;has=project:source_code	req:SH-02 req:SH-03 probe:generated sharing:on sharingwrite:on
+p5g-editor-off-project:source_code	5.2	editor	PUT	/api/projects/${PSHARED_ID}/source-code	{"kind":"rbac-bogus"}	403;has=project:source_code	req:SH-02 req:DV-30 probe:generated sharing:on sharingwrite:off
+p5g-editor-agent:white_box	5.2	editor	PUT	/api/projects/${PSHARED_ID}/agent-sessions/rbac-probe-wb/testing-mode	{"mode":"rbac-bogus"}	403;has=agent:white_box	req:SH-02 req:SH-03 probe:generated sharing:on sharingwrite:on
+p5g-editor-off-agent:white_box	5.2	editor	PUT	/api/projects/${PSHARED_ID}/agent-sessions/rbac-probe-wb/testing-mode	{"mode":"rbac-bogus"}	403;has=agent:white_box	req:SH-02 req:DV-30 probe:generated sharing:on sharingwrite:off
 p5g-editor-graph:read	5.2	editor	GET	/api/insights/summary?projectId=${PSHARED_ID}	-	200|500|503;lacks="code":"forbidden"	req:SH-02 req:SH-03 probe:generated sharing:on sharingwrite:on
 p5g-editor-off-graph:read	5.2	editor	GET	/api/insights/summary?projectId=${PSHARED_ID}	-	200|500|503;lacks="code":"forbidden"	req:SH-02 req:DV-30 probe:generated sharing:on sharingwrite:off
 p5g-editor-graph:cypher	5.2	editor	POST	/api/graph-views/execute	{"projectId":"${PSHARED_ID}","cypherQuery":"CREATE (n:RbacProbe) RETURN n"}	400;lacks="code":"forbidden"	req:SH-02 req:SH-03 probe:generated sharing:on sharingwrite:on
@@ -101,6 +105,8 @@ p5g-operator-agent:assistants	5.2	woperator	POST	/api/agent/text-to-cypher	{"pro
 p5g-operator-workspace:read	5.2	woperator	GET	/api/agent/workspace/list?projectId=${PSHARED_ID}&path=.	-	200|404|502|503;lacks="code":"forbidden"	req:SH-02 req:SH-03 probe:generated sharing:on sharingwrite:on
 p5g-operator-logs:read	5.2	woperator	GET	/api/projects/${PSHARED_ID}/logs	-	200|502|503|504;lacks="code":"forbidden"	req:SH-02 req:SH-03 probe:generated sharing:on sharingwrite:on
 p5g-operator-logs:delete	5.2	woperator	DELETE	/api/projects/${PSHARED_ID}/logs	{}	403;has=logs:delete	req:SH-02 req:SH-03 probe:generated sharing:on sharingwrite:on
+p5g-operator-project:source_code	5.2	woperator	PUT	/api/projects/${PSHARED_ID}/source-code	{"kind":"rbac-bogus"}	403;has=project:source_code	req:SH-02 req:SH-03 probe:generated sharing:on sharingwrite:on
+p5g-operator-agent:white_box	5.2	woperator	PUT	/api/projects/${PSHARED_ID}/agent-sessions/rbac-probe-wb/testing-mode	{"mode":"rbac-bogus"}	403;has=agent:white_box	req:SH-02 req:SH-03 probe:generated sharing:on sharingwrite:on
 p5g-operator-graph:read	5.2	woperator	GET	/api/insights/summary?projectId=${PSHARED_ID}	-	200|500|503;lacks="code":"forbidden"	req:SH-02 req:SH-03 probe:generated sharing:on sharingwrite:on
 p5g-operator-graph:cypher	5.2	woperator	POST	/api/graph-views/execute	{"projectId":"${PSHARED_ID}","cypherQuery":"CREATE (n:RbacProbe) RETURN n"}	400;lacks="code":"forbidden"	req:SH-02 req:SH-03 probe:generated sharing:on sharingwrite:on
 p5g-operator-graph:edit	5.2	woperator	DELETE	/api/graph?projectId=${PSHARED_ID}&nodeId=rbac-no-such-node	-	403;has=graph:edit	req:SH-02 req:SH-03 probe:generated sharing:on sharingwrite:on
@@ -136,6 +142,8 @@ p5g-redteamer-agent:assistants	5.2	redteamer	POST	/api/agent/text-to-cypher	{"pr
 p5g-redteamer-workspace:read	5.2	redteamer	GET	/api/agent/workspace/list?projectId=${PSHARED_ID}&path=.	-	200|404|502|503;lacks="code":"forbidden"	req:SH-02 req:SH-03 probe:generated sharing:on sharingwrite:on
 p5g-redteamer-logs:read	5.2	redteamer	GET	/api/projects/${PSHARED_ID}/logs	-	200|502|503|504;lacks="code":"forbidden"	req:SH-02 req:SH-03 probe:generated sharing:on sharingwrite:on
 p5g-redteamer-logs:delete	5.2	redteamer	DELETE	/api/projects/${PSHARED_ID}/logs	{}	403;has=logs:delete	req:SH-02 req:SH-03 probe:generated sharing:on sharingwrite:on
+p5g-redteamer-project:source_code	5.2	redteamer	PUT	/api/projects/${PSHARED_ID}/source-code	{"kind":"rbac-bogus"}	403;has=project:source_code	req:SH-02 req:SH-03 probe:generated sharing:on sharingwrite:on
+p5g-redteamer-agent:white_box	5.2	redteamer	PUT	/api/projects/${PSHARED_ID}/agent-sessions/rbac-probe-wb/testing-mode	{"mode":"rbac-bogus"}	403;has=agent:white_box	req:SH-02 req:SH-03 probe:generated sharing:on sharingwrite:on
 p5g-redteamer-graph:read	5.2	redteamer	GET	/api/insights/summary?projectId=${PSHARED_ID}	-	200|500|503;lacks="code":"forbidden"	req:SH-02 req:SH-03 probe:generated sharing:on sharingwrite:on
 p5g-redteamer-graph:cypher	5.2	redteamer	POST	/api/graph-views/execute	{"projectId":"${PSHARED_ID}","cypherQuery":"CREATE (n:RbacProbe) RETURN n"}	400;lacks="code":"forbidden"	req:SH-02 req:SH-03 probe:generated sharing:on sharingwrite:on
 p5g-redteamer-graph:edit	5.2	redteamer	DELETE	/api/graph?projectId=${PSHARED_ID}&nodeId=rbac-no-such-node	-	403;has=graph:edit	req:SH-02 req:SH-03 probe:generated sharing:on sharingwrite:on
@@ -171,6 +179,8 @@ p5g-coowner-agent:assistants	5.2	coowner	POST	/api/agent/text-to-cypher	{"projec
 p5g-coowner-workspace:read	5.2	coowner	GET	/api/agent/workspace/list?projectId=${PSHARED_ID}&path=.	-	200|404|502|503;lacks="code":"forbidden"	req:SH-02 req:SH-03 probe:generated sharing:on sharingwrite:on
 p5g-coowner-logs:read	5.2	coowner	GET	/api/projects/${PSHARED_ID}/logs	-	200|502|503|504;lacks="code":"forbidden"	req:SH-02 req:SH-03 probe:generated sharing:on sharingwrite:on
 p5g-coowner-logs:delete	5.2	coowner	DELETE	/api/projects/${PSHARED_ID}/logs	{}	400;has="field":"ids";lacks="code":"forbidden"	req:SH-02 req:SH-03 probe:generated sharing:on sharingwrite:on
+p5g-coowner-project:source_code	5.2	coowner	PUT	/api/projects/${PSHARED_ID}/source-code	{"kind":"rbac-bogus"}	403;has=project:source_code	req:SH-02 req:SH-03 probe:generated sharing:on sharingwrite:on
+p5g-coowner-agent:white_box	5.2	coowner	PUT	/api/projects/${PSHARED_ID}/agent-sessions/rbac-probe-wb/testing-mode	{"mode":"rbac-bogus"}	403;has=agent:white_box	req:SH-02 req:SH-03 probe:generated sharing:on sharingwrite:on
 p5g-coowner-graph:read	5.2	coowner	GET	/api/insights/summary?projectId=${PSHARED_ID}	-	200|500|503;lacks="code":"forbidden"	req:SH-02 req:SH-03 probe:generated sharing:on sharingwrite:on
 p5g-coowner-graph:cypher	5.2	coowner	POST	/api/graph-views/execute	{"projectId":"${PSHARED_ID}","cypherQuery":"CREATE (n:RbacProbe) RETURN n"}	400;lacks="code":"forbidden"	req:SH-02 req:SH-03 probe:generated sharing:on sharingwrite:on
 p5g-coowner-graph:edit	5.2	coowner	DELETE	/api/graph?projectId=${PSHARED_ID}&nodeId=rbac-no-such-node	-	400|404|500|503;lacks="code":"forbidden"	req:SH-02 req:SH-03 probe:generated sharing:on sharingwrite:on

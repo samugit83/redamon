@@ -56,6 +56,14 @@ WORDLIST_CONSUMER_TOOLS = frozenset({
 })
 WORDLIST_COMPANION_TOOLS = frozenset({"wordlists"})
 
+# White-box code tools (code_intel/__init__.py CODE_TOOL_NAMES): `code_analyst` is the Tool Matrix
+# row and the ten primitives follow it, for the same reasons as the graph companions. Spelled out
+# here so this module imports nothing heavy; tests/test_code_intel_gate.py keeps the two equal.
+_CODE_TOOL_NAMES = frozenset({
+    "code_analyst", "code_brief", "code_routes", "code_locate", "code_tree", "code_find", "code_grep",
+    "code_read", "code_symbols", "code_definition", "code_references", "code_coverage",
+})
+
 # =============================================================================
 # DANGEROUS TOOLS — require manual confirmation before execution
 # =============================================================================
@@ -352,6 +360,9 @@ DEFAULT_AGENT_SETTINGS: dict[str, Any] = {
         'shodan': ['informational', 'exploitation', 'post_exploitation'],
         'google_dork': ['informational'],
         'tradecraft_lookup': ['informational', 'exploitation', 'post_exploitation'],
+        # White-box: the row every code_* tool follows (CODE_COMPANION_TOOLS). Offered only in a
+        # session a person switched to white-box with a bound snapshot; read-only, no target traffic.
+        'code_analyst': ['informational', 'exploitation', 'post_exploitation'],
     },
 
     # User-managed MCP servers (UI-driven, see /settings/mcp). Stored as raw
@@ -1442,6 +1453,12 @@ def is_tool_allowed_in_phase(tool_name: str, phase: str) -> bool:
     if tool_name in WORDLIST_COMPANION_TOOLS:
         return any(is_tool_allowed_in_phase(t, phase) for t in WORDLIST_CONSUMER_TOOLS)
 
+    # White-box code tools follow the `code_analyst` row, and exist only in a session whose
+    # snapshot is bound (code_intel.session). A black-box session never sees them, so its
+    # prompt and tool list stay byte-identical.
+    if tool_name in _CODE_TOOL_NAMES:
+        return code_tools_allowed(phase)
+
     tool_phase_map = get_setting('TOOL_PHASE_MAP', {})
     if tool_name in tool_phase_map:
         return phase in tool_phase_map[tool_name]
@@ -1519,7 +1536,25 @@ def get_allowed_tools_for_phase(phase: str) -> list:
     except Exception:
         pass
 
+    # The code tools: all of them where the white-box gate allows the phase, none elsewhere,
+    # including the `code_analyst` key the stored map itself carries.
+    allowed.difference_update(_CODE_TOOL_NAMES)
+    if code_tools_allowed(phase):
+        allowed.update(_CODE_TOOL_NAMES)
+
     return list(allowed)
+
+
+def code_tools_allowed(phase: str) -> bool:
+    """White-box AND a bound snapshot AND the project's `code_analyst` row allows `phase`."""
+    try:
+        from code_intel import session as _code_session
+    except Exception:
+        return False
+    if _code_session.bound() is None:
+        return False
+    row = (get_setting('TOOL_PHASE_MAP', {}) or {}).get('code_analyst')
+    return isinstance(row, list) and phase in row
 
 
 def get_hydra_flags_from_settings() -> str:

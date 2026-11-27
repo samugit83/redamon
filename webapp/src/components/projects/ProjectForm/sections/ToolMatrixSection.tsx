@@ -46,6 +46,7 @@ type FormData = Omit<Project, 'id' | 'userId' | 'createdAt' | 'updatedAt' | 'use
 export const TOOL_ROW_NOTES: Readonly<Record<string, string>> = {
   kali_shell: 'Also wordlists (the read-only wordlist catalog search): offered whenever any tool that reads wordlists is on in that phase.',
   tradecraft_lookup: 'Also tradecraft_search and tradecraft_ask: the three tradecraft tools share this row and its phases.',
+  code_analyst: 'White-box only: also the ten code_* tools (code_read, code_grep, code_routes, ...). Offered only in a conversation switched to white-box, on the source code attached in the Source Code tab.',
 }
 
 /** Tool → settings field name + human label + signup URL */
@@ -311,6 +312,7 @@ export function ToolMatrixSection({ data, updateField }: ToolMatrixSectionProps)
               { id: 'metasploit_console', label: 'metasploit_console' },
               { id: 'msf_restart', label: 'msf_restart' },
               { id: 'tradecraft_lookup', label: 'tradecraft_lookup' },
+              { id: 'code_analyst', label: 'code_analyst' },
             ].map(tool => {
               const phaseMap = (typeof data.agentToolPhaseMap === 'string'
                 ? JSON.parse(data.agentToolPhaseMap)

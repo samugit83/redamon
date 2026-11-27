@@ -83,7 +83,7 @@ class WaitAndAnswer(BrokerCase):
         step = await self.open(scope)
         got = await self.wait()
         self.assertEqual(got["step"]["stepId"], step.id)
-        self.assertEqual(got["step"]["contractVersion"], 2)
+        self.assertEqual(got["step"]["contractVersion"], 3)
         self.assertEqual(got["step"]["answerFormat"], "json")
         self.assertEqual(step.state, "claimed")
         self.assertEqual(step.claimed_by, "t1:cc-a")

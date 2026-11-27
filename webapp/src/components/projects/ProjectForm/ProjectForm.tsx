@@ -77,6 +77,7 @@ import { CveLookupSection } from './sections/CveLookupSection'
 import { MitreSection } from './sections/MitreSection'
 import { SecurityChecksSection } from './sections/SecurityChecksSection'
 import { GithubSection } from './sections/GithubSection'
+import { SourceCodeSection } from './sections/SourceCodeSection'
 import { TrufflehogSection } from './sections/TrufflehogSection'
 import { SupplyChainReconSection } from './sections/SupplyChainReconSection'
 import { SupplyChainScanSection } from './sections/SupplyChainScanSection'
@@ -196,6 +197,7 @@ const TAB_GROUPS = [
       { id: 'agent', label: 'Agent Behaviour' },
       { id: 'toolmatrix', label: 'Tool Matrix' },
       { id: 'attack', label: 'Agent Skills' },
+      { id: 'sourcecode', label: 'Source Code' },
     ],
   },
   {
@@ -1772,6 +1774,10 @@ export function ProjectForm({
         {activeTab === 'attack' && (
           <AttackSkillsSection data={formData} updateField={updateField} projectId={mode === 'edit' ? projectId : null}
                                onOpenRoe={() => setActiveTab('roe' as TabId)} />
+        )}
+
+        {activeTab === 'sourcecode' && (
+          <SourceCodeSection data={formData} projectId={mode === 'edit' ? projectId ?? null : null} readOnly={readOnly} />
         )}
 
         {activeTab === 'cypherfix' && (

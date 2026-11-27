@@ -37,6 +37,7 @@ from graph_db.tenant_filter import (
 import workspace_fs
 import job_runner
 import output_offload
+from code_intel import CODE_TOOL_NAMES
 from neo4j_read_pool import run_neo4j_read
 from kali_auth import note_kali_refusal
 import mcp_registry
@@ -2870,6 +2871,12 @@ class PhaseAwareToolExecutor:
             return await self._dispatch_fs_tool(tool_name, tool_args)
         if tool_name in job_runner.JOB_TOOL_NAMES:
             return await self._dispatch_job_tool(tool_name, tool_args)
+        # White-box code tools run in-process against the run's bound snapshot (the phase
+        # check above already refused them outside a white-box session). Every executor path
+        # (single tool, plan wave, fireteam member) reaches them here.
+        if tool_name in CODE_TOOL_NAMES:
+            from code_intel.tools import dispatch as _code_dispatch
+            return await _code_dispatch(tool_name, tool_args)
 
         # A system Kali tool runs in the sandbox of the person doing the work, resolved
         # below once its arguments are complete; every other tool is the executor's own.

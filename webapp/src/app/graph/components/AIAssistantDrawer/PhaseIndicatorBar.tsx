@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react'
 import { Wrench, Swords, Check, Settings, Server, Bug, BookOpen } from 'lucide-react'
 import { StealthIcon } from '@/components/icons/StealthIcon'
+import { TestingModeChip } from './TestingModeChip'
 import { Tooltip } from '@/components/ui/Tooltip/Tooltip'
 import { useProject } from '@/providers/ProjectProvider'
 import { PluginBadge } from '@/components/plugins/PluginBadge'
@@ -276,6 +277,8 @@ export function PhaseIndicatorBar({
           <StealthIcon size={11} />
         </span>
       ) : null}
+
+      <TestingModeChip projectId={projectId} sessionId={sessionId} readOnly={!onToggleStealth} />
 
       <div className={styles.settingsWrapper} ref={settingsDropdownRef}>
         <button

@@ -445,7 +445,24 @@ async def initialize_node(state: AgentState, config, *, llm, neo4j_creds) -> dic
     if updates.get("_guardrail_blocked") is False:
         state = {**state, "_guardrail_blocked": False}
     result = await _initialize(state, config, llm=llm, neo4j_creds=neo4j_creds)
+    result = {**result, **_white_box_seed(state, result)}
     return {**result, **updates, **_roe_warning_update(user_id, project_id, session_id)}
+
+
+def _white_box_seed(state, result: dict) -> dict:
+    """Once per pinned snapshot: the ledger's starting (route, class) pairs and their TODOs,
+    merged into the agent's own list (never replacing it). {} in a black-box session."""
+    from code_intel import prompting as code_prompting
+
+    merged = {**state, **result}
+    objectives = merged.get("conversation_objectives") or []
+    idx = merged.get("current_objective_index", 0) or 0
+    objective = objectives[idx].get("content", "") if idx < len(objectives) else ""
+    try:
+        return code_prompting.seed_updates(merged, objective) or {}
+    except Exception as e:
+        logger.warning("[white-box] seeding skipped: %s", type(e).__name__)
+        return {}
 
 
 async def _initialize(state: AgentState, config, *, llm, neo4j_creds) -> dict:

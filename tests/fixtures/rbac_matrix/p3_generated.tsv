@@ -97,6 +97,12 @@ p3g-logs:read-off	3.9	noaccess	GET	/api/projects/${PNOACCESS_ID}/logs	-	200|502|
 p3g-logs:delete-allow	3.9	operator	DELETE	/api/projects/${POPERATOR_ID}/logs	{}	400;has="field":"ids";lacks="code":"forbidden"	req:PE-19 req:PE-22 probe:generated
 p3g-logs:delete-deny	3.9	analyst	DELETE	/api/projects/${PANALYST_ID}/logs	{}	403;has=logs:delete	req:PE-19 req:PE-22 probe:generated permissions:on
 p3g-logs:delete-off	3.9	analyst	DELETE	/api/projects/${PANALYST_ID}/logs	{}	400;has="field":"ids";lacks="code":"forbidden"	req:PE-19 req:PE-22 probe:generated permissions:off
+p3g-project:source_code-allow	3.9	operator	PUT	/api/projects/${POPERATOR_ID}/source-code	{"kind":"rbac-bogus"}	400;has="field":"kind";lacks="code":"forbidden"	req:PE-19 req:PE-22 probe:generated
+p3g-project:source_code-deny	3.9	analyst	PUT	/api/projects/${PANALYST_ID}/source-code	{"kind":"rbac-bogus"}	403;has=project:source_code	req:PE-19 req:PE-22 probe:generated permissions:on
+p3g-project:source_code-off	3.9	analyst	PUT	/api/projects/${PANALYST_ID}/source-code	{"kind":"rbac-bogus"}	400;has="field":"kind";lacks="code":"forbidden"	req:PE-19 req:PE-22 probe:generated permissions:off
+p3g-agent:white_box-allow	3.9	operator	PUT	/api/projects/${POPERATOR_ID}/agent-sessions/rbac-probe-wb/testing-mode	{"mode":"rbac-bogus"}	400;has="field":"mode";lacks="code":"forbidden"	req:PE-19 req:PE-22 probe:generated
+p3g-agent:white_box-deny	3.9	analyst	PUT	/api/projects/${PANALYST_ID}/agent-sessions/rbac-probe-wb/testing-mode	{"mode":"rbac-bogus"}	403;has=agent:white_box	req:PE-19 req:PE-22 probe:generated permissions:on
+p3g-agent:white_box-off	3.9	analyst	PUT	/api/projects/${PANALYST_ID}/agent-sessions/rbac-probe-wb/testing-mode	{"mode":"rbac-bogus"}	400;has="field":"mode";lacks="code":"forbidden"	req:PE-19 req:PE-22 probe:generated permissions:off
 p3g-graph:read-allow	3.9	operator	GET	/api/insights/summary?projectId=${POPERATOR_ID}	-	200|500|503;lacks="code":"forbidden"	req:PE-19 req:PE-22 probe:generated
 p3g-graph:read-deny	3.9	noaccess	GET	/api/insights/summary?projectId=${PNOACCESS_ID}	-	403;has=graph:read	req:PE-19 req:PE-22 probe:generated permissions:on
 p3g-graph:read-off	3.9	noaccess	GET	/api/insights/summary?projectId=${PNOACCESS_ID}	-	200|500|503;lacks="code":"forbidden"	req:PE-19 req:PE-22 probe:generated permissions:off

@@ -220,6 +220,9 @@ from navigator import runs as navigator_runs  # noqa: E402
 app.include_router(navigator_router)
 # Tradecraft 2.0: ingestion jobs, Check URL, preview, read now (master internal key).
 app.include_router(tradecraft_v2_router)
+# White-box: project source snapshots and their briefs (master internal key; webapp-authorized).
+from code_intel.http_routes import router as code_intel_router  # noqa: E402
+app.include_router(code_intel_router)
 
 
 # =============================================================================

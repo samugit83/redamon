@@ -27,6 +27,7 @@ model User {
   role          String            @default("standard")
   projects      Project[]
   conversations Conversation[]
+  agentSessionModes AgentSessionMode[]
   capturedHttpTransactions CapturedHttpTransaction[]
   llmProviders  UserLlmProvider[]
   attackSkills  UserAttackSkill[]
@@ -1513,7 +1514,7 @@ model Project {
   logCodefixEnabled                     Boolean  @default(true) @map("log_codefix_enabled")
   logCodefixLevel                       String   @default("normal") @map("log_codefix_level")
   logCodefixRetentionDays               Int      @default(30) @map("log_codefix_retention_days")
-  agentToolPhaseMap                     Json     @default("{\"query_graph\":[\"informational\",\"exploitation\",\"post_exploitation\"],\"proxy_brain\":[\"informational\",\"exploitation\",\"post_exploitation\"],\"web_search\":[\"informational\",\"exploitation\",\"post_exploitation\"],\"cve_intel\":[\"informational\",\"exploitation\",\"post_exploitation\"],\"shodan\":[\"informational\",\"exploitation\",\"post_exploitation\"],\"google_dork\":[\"informational\"],\"execute_curl\":[\"informational\",\"exploitation\",\"post_exploitation\"],\"execute_naabu\":[\"informational\",\"exploitation\"],\"execute_httpx\":[\"informational\",\"exploitation\"],\"execute_subfinder\":[\"informational\",\"exploitation\"],\"execute_wpscan\":[\"informational\",\"exploitation\"],\"execute_jsluice\":[\"informational\",\"exploitation\"],\"execute_amass\":[\"informational\",\"exploitation\"],\"execute_katana\":[\"informational\",\"exploitation\"],\"execute_arjun\":[\"informational\",\"exploitation\"],\"execute_ffuf\":[\"informational\",\"exploitation\"],\"execute_gau\":[\"informational\",\"exploitation\"],\"execute_nmap\":[\"informational\",\"exploitation\",\"post_exploitation\"],\"execute_nuclei\":[\"informational\",\"exploitation\"],\"kali_shell\":[\"informational\",\"exploitation\",\"post_exploitation\"],\"execute_code\":[\"informational\",\"exploitation\",\"post_exploitation\"],\"execute_playwright\":[\"informational\",\"exploitation\",\"post_exploitation\"],\"execute_hydra\":[\"exploitation\",\"post_exploitation\"],\"metasploit_console\":[\"exploitation\",\"post_exploitation\"],\"msf_restart\":[\"exploitation\",\"post_exploitation\"],\"tradecraft_lookup\":[\"informational\",\"exploitation\",\"post_exploitation\"],\"execute_osv_scanner\":[\"informational\",\"exploitation\",\"post_exploitation\"],\"execute_guarddog\":[\"informational\",\"exploitation\"]}") @map("agent_tool_phase_map")
+  agentToolPhaseMap                     Json     @default("{\"query_graph\":[\"informational\",\"exploitation\",\"post_exploitation\"],\"proxy_brain\":[\"informational\",\"exploitation\",\"post_exploitation\"],\"web_search\":[\"informational\",\"exploitation\",\"post_exploitation\"],\"cve_intel\":[\"informational\",\"exploitation\",\"post_exploitation\"],\"shodan\":[\"informational\",\"exploitation\",\"post_exploitation\"],\"google_dork\":[\"informational\"],\"execute_curl\":[\"informational\",\"exploitation\",\"post_exploitation\"],\"execute_naabu\":[\"informational\",\"exploitation\"],\"execute_httpx\":[\"informational\",\"exploitation\"],\"execute_subfinder\":[\"informational\",\"exploitation\"],\"execute_wpscan\":[\"informational\",\"exploitation\"],\"execute_jsluice\":[\"informational\",\"exploitation\"],\"execute_amass\":[\"informational\",\"exploitation\"],\"execute_katana\":[\"informational\",\"exploitation\"],\"execute_arjun\":[\"informational\",\"exploitation\"],\"execute_ffuf\":[\"informational\",\"exploitation\"],\"execute_gau\":[\"informational\",\"exploitation\"],\"execute_nmap\":[\"informational\",\"exploitation\",\"post_exploitation\"],\"execute_nuclei\":[\"informational\",\"exploitation\"],\"kali_shell\":[\"informational\",\"exploitation\",\"post_exploitation\"],\"execute_code\":[\"informational\",\"exploitation\",\"post_exploitation\"],\"execute_playwright\":[\"informational\",\"exploitation\",\"post_exploitation\"],\"execute_hydra\":[\"exploitation\",\"post_exploitation\"],\"metasploit_console\":[\"exploitation\",\"post_exploitation\"],\"msf_restart\":[\"exploitation\",\"post_exploitation\"],\"tradecraft_lookup\":[\"informational\",\"exploitation\",\"post_exploitation\"],\"code_analyst\":[\"informational\",\"exploitation\",\"post_exploitation\"],\"execute_osv_scanner\":[\"informational\",\"exploitation\",\"post_exploitation\"],\"execute_guarddog\":[\"informational\",\"exploitation\"]}") @map("agent_tool_phase_map")
   agentKaliInstallEnabled               Boolean  @default(false) @map("agent_kali_install_enabled")
   agentKaliInstallAllowedPackages       String   @default("") @map("agent_kali_install_allowed_packages")
   agentKaliInstallForbiddenPackages     String   @default("") @map("agent_kali_install_forbidden_packages")
@@ -1880,9 +1881,83 @@ model Project {
   // The owner's tradecraft resources turned off in this project (Tradecraft 2.0, §3.4): a
   // relation, so the settings form's whole-row PUT never sees it.
   tradecraftChoices                 TradecraftProjectChoice[]
+  // White-box mode: the project's attached source code, its snapshots and the sessions that
+  // pinned one. Relations, so the settings form's whole-row PUT never sees them.
+  codeSource                        ProjectCodeSource?
+  codeSnapshots                     CodeSnapshot[]
+  agentSessionModes                 AgentSessionMode[]
 
   @@index([jevProviderId])
   @@map("projects")
+}
+
+/// White-box mode: where the project's source code comes from (one source per project). The
+/// person who attaches or refreshes it uses their own GitHub token; none is stored here.
+model ProjectCodeSource {
+  id                String   @id @default(cuid())
+  projectId         String   @unique @map("project_id")
+  project           Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  kind              String                                   // workspace | github
+  sourceRef         Json     @default("{}") @map("source_ref") // {path} | {owner, repo, ref, subpath}
+  excludes          Json     @default("[]")                     // avoid globs, never copied
+  label             String   @default("")
+  /// The snapshot new white-box sessions pin; set only once that snapshot is `ready`.
+  currentSnapshotId String?  @map("current_snapshot_id")
+  updatedById       String   @map("updated_by_id")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  @@map("project_code_sources")
+}
+
+/// One frozen copy of the project's source, under /workspace/.code/<projectId>/<id>/ on the agent
+/// (outside every project folder, never mounted in a sandbox). Sessions pin a snapshot; a refresh
+/// makes a new one, and an old one is deleted once no session pins it.
+model CodeSnapshot {
+  id             String   @id @default(cuid())
+  projectId      String   @map("project_id")
+  project        Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// The person whose GitHub token fetched it (or who attached the workspace folder).
+  createdById    String   @map("created_by_id")
+  kind           String                                     // workspace | github
+  sourceRef      Json     @default("{}") @map("source_ref")
+  label          String   @default("")
+  commitSha      String   @default("") @map("commit_sha")
+  status         String   @default("pending")               // pending|materializing|indexing|ready|failed
+  manifestSha256 String   @default("") @map("manifest_sha256")
+  stats          Json     @default("{}")
+  excluded       Json     @default("{}")
+  briefStatus    String   @default("none") @map("brief_status") // none|building|ready|failed|loop_deferred
+  briefModel     String   @default("") @map("brief_model")
+  briefStats     Json     @default("{}") @map("brief_stats")
+  error          String   @default("") @db.Text
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@index([projectId])
+  @@map("code_snapshots")
+}
+
+/// A chat session's testing mode. Keyed by sessionId because the mode can be set before the
+/// session's conversation row exists; userId is the session's owner (a session id comes from the
+/// browser, so the row must say whose it is). The mode only ratchets black_box -> white_box.
+model AgentSessionMode {
+  id          String   @id @default(cuid())
+  sessionId   String   @unique @map("session_id")
+  projectId   String   @map("project_id")
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  userId      String   @map("user_id")
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mode        String   @default("black_box")              // black_box | white_box
+  /// The pinned snapshot (set by the server from the project's current one, never by the client).
+  snapshotId  String?  @map("snapshot_id")
+  history     Json     @default("[]")                     // [{mode, snapshotId, byId, at}]
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([projectId, userId])
+  @@index([snapshotId])
+  @@map("agent_session_modes")
 }
 
 /// A person's AI Navigator conversation on one project (D6, D13). Private to `userId`:

@@ -128,6 +128,12 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, Readonly<AuditLabel>>>
     'agent_vulnerabilities.deleted': 'Deleted the agent findings of a deleted session',
   }),
   ...g('agent', {
+    // White-box mode: the project's source code, who attached it and which model it was sent to.
+    'source_code.attach': "Attached the project's source code for white-box sessions",
+    'source_code.refresh': "Refreshed the project's source code",
+    'source_code.remove': "Removed the project's source code",
+    'source_code.brief_rebuild': "Rebuilt the source code's brief",
+    'agent.white_box_enabled': 'Switched a conversation to white-box',
     'agent.approval': 'Answered an agent phase approval',
     'agent.tool_confirmation': 'Answered an agent tool confirmation',
     'agent.decision_refused': 'An answer to the agent was refused when it was made',

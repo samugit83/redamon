@@ -210,6 +210,10 @@ async def generate_response_node(
             target_info=target_info_str,
             todo_list=format_todo_list(state.get("todo_list", [])),
         )
+        # White-box: methodology, root cause in code, open code observations, divergences,
+        # coverage. "" in a black-box session.
+        from code_intel import prompting as code_prompting
+        report_prompt += code_prompting.report_block(state)
 
     trace = state.get("execution_trace", [])
     total = len(trace)

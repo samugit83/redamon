@@ -880,9 +880,14 @@ class AgentOrchestrator:
                 "messages": [HumanMessage(content=fence_node_context(question))]
             }
 
-            async with self._mcp_toolset_lease(tenant_user_id or user_id):
-                async with sandbox_router.run_scope(session_id):
-                    final_state = await self.graph.ainvoke(input_data, config)
+            from code_intel import session as code_session
+            code_token = await code_session.bind_for_run(user_id, project_id, session_id)
+            try:
+                async with self._mcp_toolset_lease(tenant_user_id or user_id):
+                    async with sandbox_router.run_scope(session_id):
+                        final_state = await self.graph.ainvoke(input_data, config)
+            finally:
+                code_session.reset(code_token)
 
             return self._build_response(final_state)
 
@@ -1054,6 +1059,27 @@ class AgentOrchestrator:
 
     async def _stream_graph(self, graph_input, config, streaming_callback,
                             user_id: str, project_id: str, session_id: str, on_admitted=None):
+        """Bind this run's testing mode (white-box snapshot or none), then stream the graph.
+
+        The webapp is asked at the start of EVERY run (code_intel.session): the person is
+        re-authorized and the pinned snapshot verified, so a revoked access or a removed
+        source takes effect at the next message. The binding is set in this task, so every
+        node and Fireteam member task astream creates inherits it.
+        """
+        from code_intel import session as code_session
+        from decision_check import current_run_actor
+
+        actor = current_run_actor.get()
+        code_token = await code_session.bind_for_run(
+            user_id, project_id, session_id, actor.actor_id if actor else None)
+        try:
+            return await self._stream_graph_bound(graph_input, config, streaming_callback,
+                                                  user_id, project_id, session_id, on_admitted)
+        finally:
+            code_session.reset(code_token)
+
+    async def _stream_graph_bound(self, graph_input, config, streaming_callback,
+                                  user_id: str, project_id: str, session_id: str, on_admitted=None):
         """Run the graph with streaming inside a run scope; return the final state.
 
         The scope lets an Agent in the Loop model open steps for this session

@@ -15,7 +15,7 @@ logger = logging.getLogger("agent_in_the_loop")
 LOOP_PREFIX = "loop/"
 LOOP_MODEL_ID = "loop/mcp"
 LOOP_MODEL_LABEL = "Agent in the Loop"
-CONTRACT_VERSION = 2
+CONTRACT_VERSION = 3
 
 
 def is_loop_model(model_id: str | None) -> bool:

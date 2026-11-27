@@ -92,14 +92,17 @@ class TradecraftLabels(unittest.TestCase):
     def test_the_driver_guide_and_the_contract_version_are_unchanged(self):
         from pathlib import Path
         from agent_in_the_loop import CONTRACT_VERSION
-        self.assertEqual(CONTRACT_VERSION, 2)
+        # 3: the white-box code_analyst purpose reaches the driver (tradecraft never does).
+        self.assertEqual(CONTRACT_VERSION, 3)
         guide = Path(__file__).resolve().parents[2] / "webapp" / "src" / "lib" / "mcp" / "loopSkill.ts"
         if not guide.exists():
             self.skipTest("webapp/ is not mounted next to agentic/")
         text = guide.read_text(encoding="utf-8")
         self.assertNotIn("tradecraft_ingest", text)
         self.assertNotIn("tradecraft_librarian", text)
-        self.assertIn("LOOP_CONTRACT_VERSION = 2", text)
+        self.assertIn("LOOP_CONTRACT_VERSION = 3", text)
+        self.assertIn("`code_analyst`", text)
+        self.assertNotIn("code_brief", text)
 
 
 PROMPT = (f"persona {CACHE_TIER0_END} skills {CACHE_TIER1_END} "

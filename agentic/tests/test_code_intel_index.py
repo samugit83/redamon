@@ -1,0 +1,132 @@
+"""White-box deterministic index: routes per framework, params, leads (secrets redacted), deps."""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from code_intel_fakes import write_tree  # noqa: E402
+from code_intel import index  # noqa: E402
+
+
+def _build(tmp_path, files):
+    write_tree(tmp_path, files)
+    manifest = [{"path": p, "size": len(c), "sha256": "0" * 64} for p, c in files.items()]
+    return index.build_index(tmp_path, manifest)
+
+
+def _ids(idx):
+    return {r["id"] for r in idx["routes"]}
+
+
+def test_norm_path_unifies_parameter_spellings():
+    assert index.norm_path("/users/<int:uid>/") == "/users/:uid"
+    assert index.norm_path("/users/{uid}") == "/users/:uid"
+    assert index.norm_path("users/[uid]") == "/users/:uid"
+    assert index.norm_path("//a//b/") == "/a/b"
+
+
+def test_flask_routes_methods_guards_and_params(tmp_path):
+    idx = _build(tmp_path, {"app.py": (
+        "from flask import Flask, Blueprint, request\n"
+        "app = Flask(__name__)\n"
+        "bp = Blueprint('api', __name__, url_prefix='/api')\n"
+        "@app.route('/preview')\n"
+        "def preview():\n"
+        "    return request.args.get('url')\n"
+        "@bp.route('/items/<int:item_id>', methods=['GET', 'DELETE'])\n"
+        "@login_required\n"
+        "def item(item_id):\n"
+        "    return request.form['note']\n"
+        "@app.post('/login')\n"
+        "def login():\n"
+        "    return request.json.get('user')\n"
+    )})
+    by = {r["id"]: r for r in idx["routes"]}
+    assert {"GET /preview", "GET /api/items/:item_id", "DELETE /api/items/:item_id", "POST /login"} <= set(by)
+    assert by["GET /preview"]["params"] == ["url"] and by["GET /preview"]["auth"] == "none seen"
+    assert by["DELETE /api/items/:item_id"]["auth"].startswith("guard: login_required")
+    assert by["DELETE /api/items/:item_id"]["params"] == ["note"]
+    assert by["POST /login"]["handler"] == "login" and by["POST /login"]["line"] == 11
+    assert "Flask" in idx["frameworks"]
+
+
+def test_fastapi_router_prefix_and_depends(tmp_path):
+    idx = _build(tmp_path, {
+        "main.py": "from fastapi import FastAPI\nfrom routes import users\napp = FastAPI()\napp.include_router(users.router, prefix='/v1')\n",
+        "routes/users.py": (
+            "from fastapi import APIRouter, Depends\n"
+            "router = APIRouter()\n"
+            "@router.get('/users/{uid}')\n"
+            "async def get_user(uid: int, me=Depends(current_user)):\n"
+            "    return uid\n"),
+    })
+    by = {r["id"]: r for r in idx["routes"]}
+    assert "GET /v1/users/:uid" in by
+    assert by["GET /v1/users/:uid"]["auth"].startswith("guard: current_user")
+    assert by["GET /v1/users/:uid"]["framework"] == "fastapi"
+
+
+def test_express_routes_middleware_and_mounts(tmp_path):
+    idx = _build(tmp_path, {
+        "server.js": "const express = require('express')\nconst admin = require('./routes/admin')\nconst app = express()\n"
+                     "app.use('/admin', admin)\napp.get('/health', (req, res) => res.send('ok'))\n"
+                     "app.post('/api/orders/:id/refund', requireAuth, refundOrder)\n",
+        "routes/admin.js": "const router = express.Router()\nrouter.get('/export', isAdmin, (req, res) => res.json(req.query.fmt))\nmodule.exports = router\n",
+    })
+    by = {r["id"]: r for r in idx["routes"]}
+    assert by["POST /api/orders/:id/refund"]["handler"] == "refundOrder"
+    assert by["POST /api/orders/:id/refund"]["auth"] == "guard: requireAuth"
+    assert "GET /admin/export" in by and by["GET /admin/export"]["params"] == ["fmt"]
+    assert by["GET /health"]["auth"] == "none seen"
+
+
+def test_next_go_php_and_django(tmp_path):
+    idx = _build(tmp_path, {
+        "app/api/users/[id]/route.ts": "export async function GET(req) {}\nexport async function DELETE(req) {}\n",
+        "main.go": 'package main\nfunc main(){ r.GET("/ping", ping)\n http.HandleFunc("/debug/vars", vars) }\n',
+        "routes/web.php": "<?php\nRoute::get('/reports/{id}', [ReportController::class, 'show']);\n",
+        "urls.py": "urlpatterns = [\n    path('accounts/<int:pk>/', views.account),\n]\n",
+    })
+    ids = _ids(idx)
+    assert {"GET /api/users/:id", "DELETE /api/users/:id", "GET /ping", "ANY /debug/vars",
+            "GET /reports/:id", "ANY /accounts/:pk"} <= ids
+
+
+def test_plain_php_files_are_routes_when_no_router(tmp_path):
+    idx = _build(tmp_path, {"public/index.php": "<?php echo $_GET['page'];", "public/admin/upload.php": "<?php ?>"})
+    by = {r["id"]: r for r in idx["routes"]}
+    assert by["ANY /index.php"]["params"] == ["page"]
+    assert "ANY /admin/upload.php" in by
+
+
+def test_leads_find_sinks_and_redact_secret_values(tmp_path):
+    idx = _build(tmp_path, {"app.py": (
+        "import subprocess, pickle, yaml\n"
+        "API_KEY = 'AKIAABCDEFGHIJKLMNOP'\n"
+        "DB = 'postgres://admin:SuperSecret1@db/app'\n"
+        "password = os.environ.get('PW')\n"
+        "token = 'changeme'\n"
+        "def run(cmd):\n"
+        "    subprocess.run(cmd, shell=True)\n"
+        "    cur.execute(f\"SELECT * FROM t WHERE id={cmd}\")\n"
+        "    pickle.loads(cmd)\n"
+        "    yaml.load(cmd)\n"
+    )})
+    classes = {(d["kind"], d["class"]) for d in idx["leads"]}
+    assert ("sink", "cmd") in classes and ("sink", "sqli") in classes and ("sink", "deser") in classes
+    secrets = [d for d in idx["leads"] if d["kind"] == "secret"]
+    assert {d["rule"] for d in secrets} >= {"aws access key", "credential in URL"}
+    blob = " ".join(d["snippet"] for d in idx["leads"])
+    assert "SuperSecret1" not in blob and "AKIAABCDEFGHIJKLMNOP" not in blob
+    assert not any(d.get("name", "").lower() == "token" for d in secrets)  # placeholder skipped
+    assert not any("os.environ" in d["snippet"] for d in secrets)
+
+
+def test_dependency_purls(tmp_path):
+    idx = _build(tmp_path, {
+        "requirements.txt": "Flask==2.3.2\nrequests>=2.31.0\n# c\n-e .\n",
+        "package.json": '{"dependencies": {"express": "^4.18.2"}, "devDependencies": {"jest": "29.0.0"}}',
+        "go.mod": "module x\nrequire (\n  github.com/gin-gonic/gin v1.9.1\n)\n",
+    })
+    assert {"pkg:pypi/flask@2.3.2", "pkg:pypi/requests@2.31.0", "pkg:npm/express@4.18.2",
+            "pkg:npm/jest@29.0.0", "pkg:golang/github.com/gin-gonic/gin@v1.9.1"} <= set(idx["deps"])

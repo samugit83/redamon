@@ -20,7 +20,7 @@ import { MCP_SCOPE_COPY } from '@/lib/mcp/scopeCopy'
 import { PLUGIN_PERMISSIONS } from '@/lib/plugins/permissions'
 import { ROUTE_MANIFEST } from './routeManifest'
 
-/** Feature document §5.1-§5.12, in its order (101 ids, the two logs permissions of LOGS_MANAGEMENT §9.1 included). */
+/** Feature document §5.1-§5.12, in its order (103 ids, the two logs permissions of LOGS_MANAGEMENT §9.1 and the two white-box permissions included). */
 const CATALOG: Record<string, string[]> = {
   '5.1': [
     'users:read', 'users:create', 'users:edit', 'users:disable', 'users:delete', 'users:reset_credentials',
@@ -38,7 +38,7 @@ const CATALOG: Record<string, string[]> = {
     'self:chat_skills', 'self:tradecraft', 'self:presets',
   ],
   '5.4': [
-    'project:create', 'project:import', 'project:share', 'project:settings', 'project:rescope',
+    'project:create', 'project:import', 'project:share', 'project:settings', 'project:rescope', 'project:source_code',
     'engagement:authorize', 'roe:read', 'roe:manage', 'auth_profile:manage', 'project:export', 'project:delete',
     'project:transfer',
   ],
@@ -49,7 +49,7 @@ const CATALOG: Record<string, string[]> = {
   ],
   '5.6': [
     'agent:chat', 'agent:approve_phase', 'agent:approve_dangerous', 'agent:fireteam', 'agent:loop', 'agent:sessions',
-    'agent:kali_exec', 'agent:assistants', 'agent:conversations_share', 'navigator:use',
+    'agent:kali_exec', 'agent:assistants', 'agent:conversations_share', 'agent:white_box', 'navigator:use',
   ],
   '5.7': ['workspace:read', 'workspace:write', 'workspace:import', 'logs:read', 'logs:delete'],
   '5.8': ['graph:read', 'graph:cypher', 'graph:views', 'graph:edit'],
@@ -66,14 +66,14 @@ const ADMIN_SECTIONS = ['5.1', '5.2']
 
 /** The project level each project permission needs (§5.4-§5.12 "Level" columns). */
 const PROJECT_LEVEL: Record<string, string> = {
-  'project:settings': 'W', 'project:rescope': 'M', 'engagement:authorize': 'M', 'roe:read': 'R', 'roe:manage': 'M',
+  'project:settings': 'W', 'project:rescope': 'M', 'project:source_code': 'W+A', 'engagement:authorize': 'M', 'roe:read': 'R', 'roe:manage': 'M',
   'auth_profile:manage': 'M', 'project:export': 'M', 'project:delete': 'O', 'project:transfer': 'O',
   'recon:read': 'R', 'recon:scan': 'W+S', 'recon:partial': 'W+S', 'recon:overwrite': 'W+S', 'recon:schedule': 'W+S',
   'scan:gvm': 'W+S', 'scan:secrets': 'W+S', 'scan:supply_chain': 'W+S', 'scan:ai_attack': 'W+S', 'scan:uploads': 'W',
   'scan:custom_templates': 'W', 'scan:versions': 'W', 'scan:versions_delete': 'M', 'preset:apply': 'W',
   'agent:chat': 'W+A', 'agent:approve_phase': 'W+X', 'agent:approve_dangerous': 'W+X', 'agent:fireteam': 'W+A',
   'agent:loop': 'W+A', 'agent:sessions': 'W+X', 'agent:kali_exec': 'W+X', 'agent:assistants': 'W+A',
-  'agent:conversations_share': 'W+A', 'navigator:use': 'R',
+  'agent:conversations_share': 'W+A', 'agent:white_box': 'W+A', 'navigator:use': 'R',
   'workspace:read': 'R*', 'workspace:write': 'W', 'workspace:import': 'W', 'logs:read': 'R*', 'logs:delete': 'M',
   'graph:read': 'R', 'graph:cypher': 'R', 'graph:views': 'W', 'graph:edit': 'M',
   'triage:read': 'R', 'triage:verdict': 'W', 'triage:mute': 'W', 'triage:review': 'W', 'triage:run': 'W+A',
@@ -110,7 +110,7 @@ const MCP_MAP: Record<string, string[]> = {
 const LATER_PHASE_FEATURES = [
   'project:share', 'project:transfer', 'projects:oversee', 'projects:administer', 'audit:read', 'audit:export',
   'instance:quotas', 'agent:conversations_share', 'traffic:replay', 'platform:operations', 'navigator:use',
-  'logs:read', 'logs:delete',
+  'logs:read', 'logs:delete', 'project:source_code', 'agent:white_box',
 ]
 
 const FIELDS = [
@@ -122,8 +122,8 @@ const idsWhere = (pick: (id: PermissionId) => boolean) => PERMISSION_IDS.filter(
 
 describe('catalog complete', () => {
   test('101 ids, exactly the feature document §5.1-§5.12, in its order', () => {
-    expect(ALL_IDS).toHaveLength(101)
-    expect(new Set(ALL_IDS).size).toBe(101)
+    expect(ALL_IDS).toHaveLength(103)
+    expect(new Set(ALL_IDS).size).toBe(103)
     expect([...PERMISSION_IDS]).toEqual(ALL_IDS)
     expect(Object.keys(PERMISSIONS)).toEqual(ALL_IDS)
   })

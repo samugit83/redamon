@@ -146,7 +146,7 @@ class Flow(RouteCase):
         data = resp.json()
         view = data["step"]
         self.assertEqual(view["stepId"], step.id)
-        self.assertEqual(view["contractVersion"], 2)
+        self.assertEqual(view["contractVersion"], 3)
         self.assertEqual((view["purpose"], view["iteration"], view["answerFormat"]), ("think", 1, "json"))
         self.assertEqual(view["sessionId"], "session_ab")
         self.assertTrue(data["hint"].startswith("Answer this step with loop_submit_step"))

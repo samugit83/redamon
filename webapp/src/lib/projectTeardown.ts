@@ -30,6 +30,7 @@ import { clearProjectGraph } from '@/lib/graphRestore'
 import { orchestratorFetch } from '@/lib/orchestrator'
 import { deleteProjectLogs } from '@/lib/logs/orchestratorLogs'
 import { purgeProjectWorkspace } from '@/lib/workspacePurge'
+import { deleteProjectCode } from '@/lib/sourceCode/server'
 import { graphTriage } from '@/lib/triageClient'
 import { navigatorRuns } from '@/lib/navigator/runRegistry'
 import { sandboxAccessChanged, sandboxProjectDeleted } from '@/lib/sandbox/lifecycle'
@@ -371,6 +372,8 @@ export async function teardownProject(
   // project the web app answers 404 for.
   try {
     await purgeProjectWorkspace(id)
+    // White-box snapshots live beside the workspace, in /workspace/.code/<id>/ (best effort, never throws).
+    await deleteProjectCode(id)
     record('purge_workspace', true)
   } catch (e) {
     console.warn(`[project-delete] workspace purge failed for ${id}:`, e)

@@ -52,6 +52,7 @@ import { actorScanRefusal, actorScanRefusalReason, noticeSchedulePaused, type Ac
 import { cancelUserTradecraftJobs } from '@/lib/tradecraft/deleteCleanup'
 import { sandboxAccessChanged, sandboxAccountEnded, type AccountEndReason, type SandboxHookOutcome } from '@/lib/sandbox/lifecycle'
 import type { SandboxActor } from '@/lib/sandbox/gateway'
+import { cancelPersonJobs } from '@/lib/sourceCode/server'
 
 /** What ended the person's access to one project. */
 export type ProjectReduction =
@@ -86,6 +87,8 @@ export interface LiveWorkStopped {
   tradecraft?: Counted<'cancelled'>
   /** The person's Kali sandbox instances stopped; absent when the plan leaves them. */
   sandbox?: Counted<'stopped'>
+  /** White-box snapshot and brief jobs the person started, cancelled; absent when none ran. */
+  code?: Counted<'cancelled'>
   /** The steps that failed, each logged. */
   failed: RevocationStep[]
 }
@@ -357,6 +360,12 @@ export async function onAccessReduced(
     out.schedules = await attempt('pause_schedules', 'paused', () => pauseSchedules(userId, projectId, reason, refused))
   }
   if (plan.triage) out.triage = await attempt('stop_triage_run', 'stopped', () => stopTriageRuns(userId, projectId, ownerId))
+  if (plan.stopRuns) {
+    // White-box: the snapshot and brief jobs the person started stop with their runs (they spend the
+    // owner's model credits). Never throws; reported only when one was running.
+    const cancelled = await cancelPersonJobs(projectId, userId)
+    if (cancelled > 0) out.code = { cancelled }
+  }
   if (plan.tradecraftJobs) {
     const { flagged } = await cancelUserTradecraftJobs(userId)
     out.tradecraft = typeof flagged === 'number' ? { cancelled: flagged } : fail('cancel_tradecraft_jobs', flagged.error)
@@ -368,12 +377,12 @@ export async function onAccessReduced(
 
   const n = (c: Counted<string> | undefined) => (c && !('error' in c) ? Object.values(c)[0] : 0)
   const total = n(out.runs) + n(out.sockets) + n(out.scans) + n(out.schedules) + n(out.triage) + n(out.navigator) + n(out.tradecraft)
-    + n(out.sandbox)
+    + n(out.sandbox) + n(out.code)
   if (total > 0) {
     console.info(
       `[rbac] revocation ${where} runs=${n(out.runs)} sockets=${n(out.sockets)} scans=${n(out.scans)} `
       + `schedules=${n(out.schedules)} triage=${n(out.triage)} navigator=${n(out.navigator)} tradecraft=${n(out.tradecraft)}`
-      + ` sandbox=${n(out.sandbox)}`
+      + ` sandbox=${n(out.sandbox)} code=${n(out.code)}`
       + `${out.failed.length ? ` failed=${out.failed.join(',')}` : ''}`,
     )
   }

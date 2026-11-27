@@ -108,6 +108,10 @@ const INTERNAL_ALLOWLIST: { method: string; pattern: RegExp }[] = [
   { method: 'POST', pattern: /^\/api\/internal\/agent\/authorize-decision$/ },
   // ...and, before each run starts on an open socket, whether another person is writing the project.
   { method: 'POST', pattern: /^\/api\/internal\/agent\/writer-check$/ },
+  // White-box: at the start of every run the agent reads the session's testing mode, and its
+  // snapshot job reports each step. Both routes re-check the key.
+  { method: 'POST', pattern: /^\/api\/internal\/agent\/testing-mode$/ },
+  { method: 'POST', pattern: /^\/api\/internal\/code-intel\/snapshots\/[^/]+$/ },
   { method: 'POST', pattern: /^\/api\/internal\/agent\/sandbox\/ensure$/ },
   { method: 'POST', pattern: /^\/api\/internal\/agent\/sandbox\/lease$/ },
   { method: 'POST', pattern: /^\/api\/internal\/agent\/sandbox\/release$/ },

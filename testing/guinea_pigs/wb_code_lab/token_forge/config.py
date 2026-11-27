@@ -1,0 +1,3 @@
+# Billing API settings.
+SIGNING_KEY = "bl-7Qm2vX9r-k4Lz8Pq1-Tw6Ns3Hy"
+TOKEN_TTL_SECONDS = 3600

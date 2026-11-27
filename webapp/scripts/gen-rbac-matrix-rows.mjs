@@ -144,6 +144,9 @@ export const REPRESENTATIVES = {
   // before the audit row or any orchestrator call, so the row can never delete a log.
   'logs:read': { method: 'GET', path: '/api/projects/{P}/logs', route: '/api/projects/[id]/logs', body: '-', allow: `200|502|503|504${NOT_REFUSED}` },
   'logs:delete': { method: 'DELETE', path: '/api/projects/{P}/logs', route: '/api/projects/[id]/logs', body: '{}', allow: `400;has="field":"ids"${NOT_REFUSED}` },
+  // White-box: both refuse the bogus field after the permission check, before any write or agent call.
+  'project:source_code': { method: 'PUT', path: '/api/projects/{P}/source-code', route: '/api/projects/[id]/source-code', body: '{"kind":"rbac-bogus"}', allow: `400;has="field":"kind"${NOT_REFUSED}` },
+  'agent:white_box': { method: 'PUT', path: '/api/projects/{P}/agent-sessions/rbac-probe-wb/testing-mode', route: '/api/projects/[id]/agent-sessions/[sid]/testing-mode', body: '{"mode":"rbac-bogus"}', allow: `400;has="field":"mode"${NOT_REFUSED}` },
   'graph:read': { method: 'GET', path: '/api/insights/summary?projectId={P}', route: '/api/insights/summary', body: '-', allow: `200|500|503${NOT_REFUSED}` },
   'graph:cypher': { method: 'POST', path: '/api/graph-views/execute', route: '/api/graph-views/execute', body: '{"projectId":"{P}","cypherQuery":"CREATE (n:RbacProbe) RETURN n"}', allow: `400${NOT_REFUSED}` },
   'graph:edit': { method: 'DELETE', path: '/api/graph?projectId={P}&nodeId=rbac-no-such-node', route: '/api/graph', body: '-', allow: `400|404|500|503${NOT_REFUSED}` },

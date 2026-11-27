@@ -50,9 +50,15 @@ When performing these actions, ALWAYS invoke the corresponding skill FIRST:
      discover it from the file being edited. Component patterns belong in a
      scoped skill. See the root AGENTS.md for repo-wide rules. -->
 
-- **NEVER** give the agent white-box knowledge of a target. RedAmon agents
-  operate black-box (no source access to the systems they test); prompts,
-  skills, and tools must not assume target internals.
+- **NEVER** give a black-box session knowledge of a target's internals. Sessions
+  are black-box by default; prompts, skills and tools must not assume target
+  internals. The only source of code knowledge is the snapshot a person attached
+  to the project (Project Settings > Source Code), read through `code_intel/`
+  and only in a session a person switched to white-box: the snapshot root comes
+  from the run's ContextVar (`code_intel/session.py`), never from a tool argument,
+  and the snapshot store (`/workspace/.code/`) stays outside every project
+  folder, so no fs_* tool and no Kali sandbox reaches it. A black-box prompt and
+  tool list stay byte-identical with white-box off (`tests/test_code_intel_*`).
 - **ALWAYS** read user attack skills through `get_enabled_user_skills()`
   ([project_settings.py](project_settings.py)), never `USER_ATTACK_SKILLS`
   directly. A skill with no key in `ATTACK_SKILL_CONFIG.user` is OFF (only an
@@ -128,5 +134,5 @@ docker compose build agent && docker compose up -d agent
 - [ ] `./agentic/run_tests.sh` green (per-file isolation gate).
 - [ ] New or changed behaviour is covered by a test (see the `redamon-testing` skill for where + how).
 - [ ] Rebuilt the `agent` image if you changed a baked `.py` (skills/ & community-skills/ are exempt).
-- [ ] No white-box target assumptions introduced (black-box only).
+- [ ] No target internals reach a black-box session (code knowledge only through `code_intel/` in a white-box session).
 - [ ] New agent tool / skill wired through every layer it requires.

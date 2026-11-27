@@ -743,16 +743,20 @@ async def think_node(state: AgentState, config, *, llm, guidance_queues, neo4j_c
     from tradecraft.library.hints import library_rule
     from tradecraft.overlay import args_examples
     from tradecraft.runtime import bound_catalog
+    # White-box: every block is "" in a black-box session, so its prompt stays byte-identical.
+    from code_intel import prompting as code_prompting
+    from project_settings import code_tools_allowed
+    _code_tools_offered = code_tools_allowed(phase)
 
     system_prompt = REACT_SYSTEM_PROMPT.format(
         current_phase=phase,
         workspace_rules=build_workspace_rules_block(project_id),
         stealth_rules=_stealth_rules_text,
         phase_definitions=build_phase_definitions(),
-        informational_guidance=build_informational_guidance(phase),
+        informational_guidance=build_informational_guidance(phase) + code_prompting.tier2_note(_code_tools_offered),
         attack_path_type=attack_path_type,
         attack_path_behavior=build_attack_path_behavior(attack_path_type),
-        skill_selection_guide=build_skill_menu(get_enabled_builtin_skills(), get_enabled_user_skills()),
+        skill_selection_guide=build_skill_menu(get_enabled_builtin_skills(), get_enabled_user_skills()) + code_prompting.tier1(),
         available_tools=available_tools,
         tool_name_enum=build_tool_name_enum(allowed_tools),
         tool_args_section=build_tool_args_section(allowed_tools),
@@ -794,6 +798,7 @@ async def think_node(state: AgentState, config, *, llm, guidance_queues, neo4j_c
     _imports_block = build_imports_block(project_id)
     if _imports_block:
         system_prompt += "\n\n" + _imports_block
+    system_prompt += code_prompting.suffix(state, code_tools_offered=_code_tools_offered)
     if _session_config_text:
         system_prompt += "\n\n" + _session_config_text
     if get_setting('STEALTH_MODE', False):
