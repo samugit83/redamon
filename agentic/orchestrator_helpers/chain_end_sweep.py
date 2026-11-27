@@ -4,7 +4,10 @@ Recon's end-of-run sweep reaches only recon's own sources, so the findings the
 agent promotes (`Vulnerability {source: "agent"}`) were reached by a rule only
 through "Apply to current graph". When a chat's attack chain is closed, this
 applies the project's rules that are active on new scans to the agent findings
-that chain touched: `source = 'agent'`, `updated_at` since the chain started.
+seen since the chat began: `source = 'agent'` and `updated_at` at or after the
+chain's `created_at`. That window also holds what another chat of the project
+recorded meanwhile; a finding a failed sweep missed is reached again only when
+this chat's next task, or "Apply to current graph", re-reads it.
 
 Three things are load-bearing:
 
@@ -23,7 +26,7 @@ Three things are load-bearing:
   the sweep reads; the sweep itself runs on its own worker, bounded by a
   deadline.
 - **Housekeeping, so it never raises.** A failure is logged and returned; the
-  next chain end or "Apply to current graph" reconciles what it missed.
+  same chat's next task or "Apply to current graph" reconciles what it missed.
 
 The recon package is not in the agent image, so recon/helpers/node_filter_sweep.py
 is mirrored here, not imported.
@@ -144,7 +147,7 @@ def run_chain_end_sweep(user_id: str, project_id: str, chain_id: str, *,
                         fetch: Optional[Callable[[str], dict]] = None,
                         client_factory: Optional[Callable[[], object]] = None,
                         deadline_s: float = SWEEP_DEADLINE_S) -> dict:
-    """Apply the project's armed rules to the agent findings this chain touched.
+    """Apply the project's armed rules to the agent findings seen since this chat began.
 
     `user_id` is the tenant (the project's owner); `fetch(project_id)` returns
     the project answer. Never raises.

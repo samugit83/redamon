@@ -12,11 +12,15 @@ destroyed. So the writer decides per sighting, not per substring:
   gets a title built from the structured fields, a fixed sentence and no
   evidence; the username is not written either. The ChainFinding keeps the
   full text in the session, where it was always readable.
-- Any other sighting keeps its text. Only the passwords the analysis itself
-  named (structured fields, never guessed from text) are masked, in every
+- Any other sighting keeps its text. Only known passwords are masked, in every
   spelling, then the token shapes of cypherfix_triage.evidence.
   redact_secret_shapes, which is not changed here: the review bundle's hash is
-  built on it.
+  built on it. The known passwords come from structured fields, never guessed
+  from text: the ones the analysis itself named, and the ones recorded earlier
+  in the same chat (another step's exploit, the run's accumulated credentials),
+  of which the weak ones are dropped (`strong_earlier_secrets`). A password
+  recovered only after a finding was promoted does not re-mask the text that
+  finding already stored; only later sightings are masked with it.
 
 The detector errs on the side of templating. A false positive costs a finding
 its prose on the board; a false negative leaks a credential to every reader.
@@ -59,6 +63,31 @@ _COMMON = frozenset({
     "tomcat", "oracle", "postgres", "mysql", "default", "changeme", "letmein", "welcome",
     "manager", "toor", "qwerty", "secret", "login", "true", "false", "null", "none", "empty",
 })
+
+#: A password recorded EARLIER in the chat (another step's exploit, the run's
+#: accumulated credentials) is dropped, neither masked nor a template trigger,
+#: when it is weak (`_weak`: short, a common word, all digits) or, below this
+#: length, a plain lowercase word (`_looks_secret` fails: `shadow`, `monkey`).
+#: Such a default also appears in proof lines that have nothing to do with it
+#: (`/admin/item.php`, `root:x:0:0`, a port), and masking it there would blank
+#: an unrelated finding. A short value that looks like a password (`Summer1`,
+#: `abc123`, `Xk9#mQ2`) is kept. The current analysis's own passwords keep the
+#: looser rule: they belong to the finding at hand.
+EARLIER_SECRET_MIN_LENGTH = 8
+
+
+def strong_earlier_secrets(values) -> List[str]:
+    """The earlier-in-the-chat passwords strong enough to mask; the rest are dropped."""
+    kept: List[str] = []
+    for value in values or ():
+        text = str(value or "").strip()
+        if not text or text in kept or _weak(text):
+            continue
+        if len(text) < EARLIER_SECRET_MIN_LENGTH and not _looks_secret(text):
+            continue
+        kept.append(text)
+    return kept
+
 
 _KW = r"(?:password|passwd|passphrase|pwd)"
 _CREDENTIAL_TOOLS = re.compile(r"(?i)\b(?:hydra|medusa|ncrack|sshpass|crackmapexec|nxc|evil-winrm|mysql|mariadb)\b")

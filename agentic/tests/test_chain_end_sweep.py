@@ -9,7 +9,9 @@ What is pinned:
     project's owner is not the sweep's tenant;
   - it never raises, and a failed queueing never leaks a queue slot;
   - it never runs on the chain writer's thread: the writer only hands it off,
-    after the writes queued before it, and returns at once.
+    after the writes queued before it, and returns at once;
+  - fire_update_chain_status, at a chain's end, is the one place that queues it,
+    and a sweep that cannot be queued never raises into the writer.
 
 Run: ./agentic/run_tests.sh tests/test_chain_end_sweep.py
 """
@@ -306,6 +308,87 @@ class NeverOnTheWriterThread(unittest.TestCase):
         with mock.patch.object(ces, "_pending", ces.MAX_PENDING_SWEEPS):
             self.assertIsNone(ces.schedule_chain_end_sweep(TENANT, PROJECT, CHAIN,
                                                            fetch=mock.Mock(), client_factory=FakeClient))
+
+
+class TheChainWriterQueuesItAtChainEnd(unittest.TestCase):
+    """The one call site, fire_update_chain_status, on the real writer thread."""
+
+    @classmethod
+    def setUpClass(cls):
+        import orchestrator_helpers.chain_graph_writer as cg
+        cls.cg = cg
+
+    def drain(self):
+        deadline = time.monotonic() + 10
+        while (self.cg.pending_writes() or ces.pending_sweeps()) and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertEqual((self.cg.pending_writes(), ces.pending_sweeps()), (0, 0))
+
+    def close_chain(self, **over):
+        kwargs = dict(chain_id=CHAIN, user_id=TENANT, project_id=PROJECT, status="completed")
+        kwargs.update(over)
+        self.cg.fire_update_chain_status("bolt://neo4j:7687", "neo4j", "pw", **kwargs)
+
+    def test_queued_behind_the_chain_s_writes_and_run_off_the_writer_thread(self):
+        order, threads = [], {}
+        gate = threading.Event()
+
+        def promotion():
+            gate.wait(5)
+            order.append("promotion")
+
+        def status_write(*args, **kwargs):
+            order.append("status")
+            threads["status"] = threading.current_thread().name
+
+        def sweep_run(user_id, project_id, chain_id, **kwargs):
+            order.append("sweep")
+            threads["sweep"] = threading.current_thread().name
+            self.assertEqual((user_id, project_id, chain_id), (TENANT, PROJECT, CHAIN))
+            return {"skipped": "not armed"}
+
+        with mock.patch.object(self.cg, "_write_chain_status", side_effect=status_write), \
+                mock.patch.object(ces, "run_chain_end_sweep", side_effect=sweep_run):
+            self.cg._submit(promotion)
+            self.close_chain()
+            time.sleep(0.05)
+            self.assertEqual(order, [])
+            gate.set()
+            self.drain()
+        self.assertEqual(order, ["promotion", "status", "sweep"])
+        self.assertTrue(threads["status"].startswith("chain-graph-writer"), threads)
+        self.assertTrue(threads["sweep"].startswith("chain-end-sweep"), threads)
+
+    def test_only_a_chain_end_queues_it(self):
+        import inspect
+        source = inspect.getsource(self.cg)
+        self.assertEqual(source.count("queue_behind_writes("), 1)
+        body = inspect.getsource(self.cg.fire_update_chain_status)
+        self.assertIn("queue_behind_writes(_submit, user_id, project_id, chain_id)", body)
+
+    def test_no_tenant_or_no_graph_queues_nothing(self):
+        with mock.patch.object(self.cg, "queue_behind_writes") as queued, \
+                mock.patch.object(self.cg, "_fire_and_forget"):
+            with self.assertLogs(self.cg.logger, "WARNING"):
+                self.close_chain(user_id="")
+            self.cg.fire_update_chain_status("", "neo4j", "", chain_id=CHAIN,
+                                             user_id=TENANT, project_id=PROJECT)
+            queued.assert_not_called()
+            self.close_chain()
+            queued.assert_called_once_with(self.cg._submit, TENANT, PROJECT, CHAIN)
+
+    def test_a_sweep_that_cannot_be_queued_never_raises_into_the_writer(self):
+        broken = mock.Mock()
+        broken.submit.side_effect = RuntimeError("cannot schedule new futures after shutdown")
+        after = []
+        with mock.patch.object(self.cg, "_write_chain_status"), \
+                mock.patch.object(ces, "_get_pool", return_value=broken):
+            self.close_chain()
+            later = self.cg._submit(lambda: after.append("next write"))
+            self.assertIsNone(later.exception(timeout=5))
+            self.drain()
+        self.assertEqual(after, ["next write"])
+        self.assertEqual(broken.submit.call_count, 1)
 
 
 if __name__ == "__main__":

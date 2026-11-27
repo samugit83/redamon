@@ -27,6 +27,8 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional
 from neo4j import GraphDatabase, Query
 from neo4j.exceptions import ServiceUnavailable, SessionExpired
 
+from .chain_end_sweep import queue_behind_writes
+
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
@@ -938,10 +940,13 @@ def fire_record_finding(
     step_success: bool = False,
     promote: bool = False,
     known_secrets: Optional[List[str]] = None,
+    chat_secrets: Optional[List[str]] = None,
 ) -> bool:
     """Queue one ChainFinding (and its promotion); False when nothing was queued.
     `known_secrets` are the passwords the analysis named, masked wherever they
-    appear in the promoted text."""
+    appear in the promoted text; `chat_secrets` the ones recorded earlier in the
+    chat (the run's accumulated credentials), masked unless weak
+    (finding_redaction.strong_earlier_secrets)."""
     if not neo4j_uri or not neo4j_password:
         return False
     return _fire_and_forget(
@@ -977,6 +982,7 @@ def fire_record_finding(
         step_success=step_success is True,
         promote=bool(promote),
         known_secrets=[str(s) for s in (known_secrets or []) if s],
+        chat_secrets=[str(s) for s in (chat_secrets or []) if s],
         notify=_board_notifier() if promote else None,
     )
 
@@ -991,7 +997,7 @@ def _write_finding(
     agent_id="root", source_agent="root", fireteam_id=None,
     skill="", route_exposure_on=False,
     weakness="", url="", http_method="", parameter="", port=None, cwe_ids=None,
-    step_success=False, promote=False, known_secrets=None, notify=None,
+    step_success=False, promote=False, known_secrets=None, chat_secrets=None, notify=None,
 ):
     driver = _get_driver(uri, user, password)
     # MATCH step first so the finding is only created if the step exists
@@ -1058,7 +1064,8 @@ def _write_finding(
             weakness=weakness, url=url, http_method=http_method, parameter=parameter, port=port,
             related_cves=related_cves, related_ips=related_ips, cwe_ids=cwe_ids,
             step_success=step_success, title=title, evidence=evidence, description=description,
-            known_secrets=known_secrets, chain_id=chain_id, finding_id=finding_id, notify=notify,
+            known_secrets=known_secrets, chat_secrets=chat_secrets, chain_id=chain_id,
+            finding_id=finding_id, notify=notify,
         )
 
     logger.debug("[%s/%s] ChainFinding created: %s (%s)", user_id, project_id, title[:60], finding_type)
@@ -1117,16 +1124,23 @@ def _promote_sighting(session, user_id, project_id, *, enabled, confirms_landed=
 
         # Cleaned only now: most findings are never promoted. A credential-
         # bearing sighting reaches the board as a template built from its key;
-        # any other keeps its text with the analysis' known passwords and the
-        # token shapes masked, before promote caps it, or a secret cut in half
-        # by the cap would no longer match and leak its first half.
-        from .finding_redaction import clean_finding_text, location_label
+        # any other keeps its text with the known passwords and the token
+        # shapes masked, before promote caps it, or a secret cut in half by the
+        # cap would no longer match and leak its first half. The known
+        # passwords are this analysis' own and the strong ones recorded earlier
+        # in the chat (the run's credentials, any step's exploit): a later step
+        # quotes what an earlier one recovered, often with no credential
+        # wording. A failed read promotes nothing.
+        from .finding_redaction import clean_finding_text, location_label, strong_earlier_secrets
         key = decision.key
+        earlier = strong_earlier_secrets(listed(fields.get("chat_secrets")) + av.chain_passwords(
+            session, user_id, project_id, chain_id or ""))
+        known_secrets = listed(fields.get("known_secrets")) + tuple(earlier)
         clean = clean_finding_text(
             fields.get("title"), fields.get("description"), fields.get("evidence"),
             finding_type=sighting.finding_type, weakness=sighting.weakness, category=key.category,
             credential_attack=fields.get("credential_attack") is True,
-            known_secrets=listed(fields.get("known_secrets")),
+            known_secrets=known_secrets,
             location=location_label(key.base_url, key.host, key.port),
         )
         sighting = replace(sighting, title=clean.title, description=clean.description, evidence=clean.evidence)
@@ -1500,27 +1514,47 @@ def exploit_location(details, chain_findings) -> Dict[str, str]:
     return out
 
 
-def analysis_secrets(analysis) -> List[str]:
-    """The passwords an analysis names itself: its exploit's, and those of its
-    extracted credentials. Every finding of the analysis masks them, so a
-    credential_found sibling of a brute-force exploit never prints the password
-    the exploit recovered."""
+def _credential_passwords(credentials, add) -> None:
+    for credential in credentials or []:
+        if isinstance(credential, dict):
+            for name, value in credential.items():
+                if re.search(r"pass|pwd|secret|hash", str(name), re.I):
+                    add(value)
+
+
+def _secret_list():
     found: List[str] = []
 
     def add(value):
         text = str(value or "").strip()
         if text and text not in found:
             found.append(text)
+    return found, add
 
+
+def analysis_secrets(analysis) -> List[str]:
+    """The passwords an analysis names itself: its exploit's, and those of its
+    extracted credentials. Every finding of the analysis masks them, so a
+    credential_found sibling of a brute-force exploit never prints the password
+    the exploit recovered."""
+    found, add = _secret_list()
     details = getattr(analysis, "exploit_details", None)
     if isinstance(details, dict):
         add(details.get("password"))
     info = getattr(analysis, "extracted_info", None)
-    for credential in (getattr(info, "credentials", None) or []):
-        if isinstance(credential, dict):
-            for name, value in credential.items():
-                if re.search(r"pass|pwd|secret|hash", str(name), re.I):
-                    add(value)
+    _credential_passwords(getattr(info, "credentials", None), add)
+    return found
+
+
+def state_secrets(target_info) -> List[str]:
+    """The passwords of the credentials the run accumulated before this step
+    (its `target_info`, a dict or a TargetInfo). An earlier step's
+    credential_found stores its password nowhere else, and a later step may
+    quote it bare. The writer drops the weak ones (strong_earlier_secrets)."""
+    found, add = _secret_list()
+    credentials = (target_info.get("credentials") if isinstance(target_info, dict)
+                   else getattr(target_info, "credentials", None))
+    _credential_passwords(credentials, add)
     return found
 
 
@@ -1755,6 +1789,7 @@ def fire_record_exploit_success(
     route_exposure_on: bool = False,
     promote: bool = False,
     known_secrets: Optional[List[str]] = None,
+    chat_secrets: Optional[List[str]] = None,
 ) -> bool:
     """Queue the exploit success; False when nothing was queued.
 
@@ -1792,6 +1827,7 @@ def fire_record_exploit_success(
         route_exposure_on=bool(route_exposure_on),
         promote=bool(promote),
         known_secrets=[str(s) for s in (known_secrets or []) if s],
+        chat_secrets=[str(s) for s in (chat_secrets or []) if s],
         notify=_board_notifier() if promote else None,
     )
 
@@ -1804,7 +1840,7 @@ def _write_exploit_success(
     metasploit_module, payload, session_id, username,
     password_found, evidence, execution_trace, iteration,
     url="", weakness="", http_method="", parameter="", sibling_finding_ids=None, skill="",
-    route_exposure_on=False, promote=False, known_secrets=None, notify=None,
+    route_exposure_on=False, promote=False, known_secrets=None, chat_secrets=None, notify=None,
 ):
     driver = _get_driver(uri, user, password)
 
@@ -1972,6 +2008,7 @@ def _write_exploit_success(
             related_cves=cve_list, target_ip=target_ip, step_success=True,
             title=props["title"], description=report, evidence=evidence,
             known_secrets=[password_found, *(known_secrets or [])],
+            chat_secrets=chat_secrets,
             # A credential attack's report prints the pair; any other exploit
             # (RCE, SQLi) keeps its text's shape unless the text itself is about
             # a credential.
@@ -2026,6 +2063,10 @@ def fire_update_chain_status(
         failed_steps=failed_steps,
         phases_reached=phases_reached,
     )
+    # The project's mute rules that are active on new scans, over the agent
+    # findings this chain touched: handed off behind the writes queued so far,
+    # so its last promotions are in the graph, and run on the sweep's own worker.
+    queue_behind_writes(_submit, user_id, project_id, chain_id)
 
 
 def _write_chain_status(

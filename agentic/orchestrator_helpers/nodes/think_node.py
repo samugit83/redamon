@@ -1607,6 +1607,7 @@ async def think_node(state: AgentState, config, *, llm, guidance_queues, neo4j_c
                         route_exposure_on=get_setting('ROUTE_EXPOSURE_ENABLED', False),
                         promote=get_setting('AGENT_VULN_PROMOTION', True),
                         known_secrets=chain_graph.analysis_secrets(analysis),
+                        chat_secrets=chain_graph.state_secrets(state.get("target_info")),
                     ))
                     logger.info(f"[{user_id}/{project_id}/{session_id}] Exploit success detected - ChainFinding created")
                 except Exception as e:
@@ -1640,6 +1641,7 @@ async def think_node(state: AgentState, config, *, llm, guidance_queues, neo4j_c
                     step_success=step_ok,
                     promote=get_setting('AGENT_VULN_PROMOTION', True),
                     known_secrets=chain_graph.analysis_secrets(analysis),
+                    chat_secrets=chain_graph.state_secrets(state.get("target_info")),
                 )
 
             # 6. Fire-and-forget: write ChainFailure if failed
@@ -1982,6 +1984,7 @@ async def think_node(state: AgentState, config, *, llm, guidance_queues, neo4j_c
                         route_exposure_on=get_setting('ROUTE_EXPOSURE_ENABLED', False),
                         promote=get_setting('AGENT_VULN_PROMOTION', True),
                         known_secrets=chain_graph.analysis_secrets(analysis),
+                        chat_secrets=chain_graph.state_secrets(state.get("target_info")),
                     ))
                     logger.info(f"[{user_id}/{project_id}/{session_id}] Wave exploit success detected - ChainFinding created")
                 except Exception as e:
@@ -2019,6 +2022,7 @@ async def think_node(state: AgentState, config, *, llm, guidance_queues, neo4j_c
                     step_success=wave_ok,
                     promote=get_setting('AGENT_VULN_PROMOTION', True),
                     known_secrets=chain_graph.analysis_secrets(analysis),
+                    chat_secrets=chain_graph.state_secrets(state.get("target_info")),
                 )
 
         # Update state

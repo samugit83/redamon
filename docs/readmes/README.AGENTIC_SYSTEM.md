@@ -100,8 +100,9 @@ Engineers wanting to extend the platform should focus on the LangGraph chapter, 
 26. [Report Summarizer (Narrative Synthesis)](#report-summarizer-narrative-synthesis)
 27. [Companion Orchestrators (Cypherfix)](#companion-orchestrators-cypherfix)
 28. [Error Handling & Resilience](#error-handling--resilience)
-29. [Codebase Layout](#codebase-layout)
-30. [Configuration Reference](#configuration-reference)
+29. [Logs](#logs)
+30. [Codebase Layout](#codebase-layout)
+31. [Configuration Reference](#configuration-reference)
 
 ---
 
@@ -2984,6 +2985,7 @@ A `ChainFinding` is session history: a new node at every sighting, deleted with 
 - **Proof.** `agent_proven` is set when an outcome type (exploit success, access gained, privilege escalation, credential found, remote code execution, data exfiltration, session hijacked) reaches confidence 70 from a step that succeeded: a plan wave counts when any of its steps succeeded, and `_write_exploit_success` passes success itself. It never goes back to false, so deleting the chat that proved a finding does not lower its score. An outside brain driving the run (Agent in the Loop) cannot demonstrate a finding by saying so: proof needs RedAmon's own tool step to succeed.
 - **Where it runs.** Inside `_write_finding` and `_write_exploit_success`, on the chain writer's thread, in a transaction of its own after the ChainFinding and its bridges have committed, with the evidence secret-redacted first. A promotion error is logged and never retried, so a failure never writes a second ChainFinding. The promotion locks the session's `AttackChain` first, so one that lands after its chat was deleted writes nothing.
 - **Deleting a session** asks whether to keep the findings the agent found in it (the default) or also delete the ones only that session saw; deleting them needs `graph:edit`. A finding another session also saw, or one a person decided, muted or put in a fix item, is always kept.
+- **Mute rules at chain end.** Recon's end-of-scan mute sweep reaches only recon's own sources, so when `fire_update_chain_status` closes a chain it hands the agent findings to the project's mute rules ([chain_end_sweep.py](../../agentic/orchestrator_helpers/chain_end_sweep.py)). The hand-off is queued on the writer thread behind the chain's earlier writes, so the last promotions are in the graph, and it only schedules the sweep on a worker of its own: the sweep's project read (30 s timeout) and paged sweep never hold the writer. The sweep reads the project with the internal key and runs only when the rules are active on new scans (`applyToScans`), when the answer carries an exemptions list (none would re-mute what a person unmuted), and when the project's owner is still the tenant. It then calls `apply_node_filters` with the exemptions, `sources=['agent']`, `touched_since` = the chain's `created_at` (so it reaches every agent finding seen since the chat began, another chat's in that window included) and a 60 s deadline; a demonstrated finding is kept by the `g_agent` guard. It never raises: a failure is logged, and the same chat's next task or "Apply to current graph" reconciles it.
 
 ### Streaming Event Vocabulary
 
@@ -4562,6 +4564,65 @@ While a call waits, the drawer replaces its loading word with a countdown ("Prov
 
 ---
 
+## Logs
+
+Each run of the agent writes its own log file under the logs root, `./logs` mounted at
+`/redamon-logs` (`REDAMON_LOGS_DIR`), never into the image or the container's own layer.
+[README.LOGS.md](README.LOGS.md) is the full design, shared with the orchestrator's scan logs;
+this is the agent's part ([logging_config.py](../../agentic/logging_config.py)).
+
+| Run | File |
+|---|---|
+| Chat session | `projects/<pid>/agent/<key>/session.log` (rotated `session.log.1` …), `events.jsonl`, `meta.json` |
+| Triage run | `projects/<pid>/triage/<ts>_<key>.log` with `<stem>.meta.json`; the key is a `logId` made at start, and the meta gains `triage_run_id` once the webapp authorizes the run |
+| CodeFix session | `projects/<pid>/codefix/<ts>_<key>.log` with `<stem>.meta.json` naming the remediation |
+| No run (AI Navigator, Tradecraft ingestion jobs, the Neo4j read pool, websocket housekeeping) | `system/agent/agent.log` |
+
+`<key>` is `route_key(id)`: the id itself when it matches `[A-Za-z0-9_-]{1,120}` and does not start
+with `h--`, else `h--` and 40 hex of its SHA-256, so two sessions never share a folder.
+
+**Routing.** Two ContextVars in [agent_context.py](../../agentic/agent_context.py) decide every
+record: `current_log_route` = `(project_id, stream, key)`, set where each run starts
+(`create_config` for a chat turn, the start of a Triage or CodeFix run), and
+`current_log_policy` = `LogPolicy(enabled, level, max_bytes, backups)`, set with that run's own
+settings. The handler never reads `get_setting`, whose answer outside a run's task is whichever
+project loaded last: a record outside every run takes the defaults.
+
+**Levels.** Per project, in the settings' Logging tab: `LOG_AGENT_ENABLED` and `LOG_AGENT_LEVEL`
+for chats (read every turn), `logTriage*` and `logCodefix*` for Triage and CodeFix (read once per
+run by their `load_cypherfix_settings`).
+
+- `normal` (the default) keeps INFO and up: each decision, tool calls with a 4,000-character head of
+  their output, the full system prompt at the first iteration, approvals and errors.
+- `verbose` keeps DEBUG too: the classification prompt and the nodes' internals; for CodeFix every
+  tool's full input and output.
+- `debug` also sets `LOG_LLM_VERBOSE` and `LOG_TOOL_OUTPUT_MAX_CHARS=1_000_000` in that run's
+  settings only (the full prompt every iteration, the raw reply, a tool's whole output on the
+  single-tool path); Triage logs each review's prompt and reply, CodeFix each model call's. On the
+  console a debug run's record is cut to 4 KB and each route prints at most 64 KB a minute.
+- Off writes nothing for that run: no file, no events, no meta.
+
+The events stream follows the chat's switch only. A record logged before its project's first
+policy is known (since the agent started) is held, at most 500 records or 1 MB, and written or
+dropped when a run of that project loads one. `agentLogMaxMb` / `agentLogBackupCount` set each
+chat file's size and copies; Triage and CodeFix files keep the defaults (10 MB, 5).
+
+**Closing.** `/agent-session/stop` calls `close_route`, which closes the route's files and sends a
+late record of that session to `system/agent/` for 10 minutes, so a conversation delete (which
+asks the orchestrator to remove the folder next) does not see it made again. A new turn lifts it.
+
+**Safety.** Every record passes the redaction filter
+([log_redaction.py](../../agentic/log_redaction.py), byte-identical to the orchestrator's copy).
+Every folder and file is opened by descriptor without following a link, and a name derived from a
+key only when its exact spelling is listed (a case-insensitive disk); a route that fails either
+check writes to `system/agent/` instead. Files are given to the owner of `./logs`.
+
+`./agentic/logs` stays mounted at `/app/logs` for the MCP presets' data (`mcp_memory.json`,
+`sandbox/`). When `/redamon-logs` is not writable the agent falls back to the old flat layout there
+(`agent.<key>.log`, `triage.<key>.log`, `codefix.<key>.log`).
+
+---
+
 ## Codebase Layout
 
 This section is a **map of the source tree** for engineers who need to find a specific piece of behaviour quickly. Each entry points to the file or directory that owns the corresponding responsibility. For the *narrative* of what each subsystem does and why it exists, see [Core Components](#core-components) and the per-feature chapters that follow it.
@@ -4587,7 +4648,8 @@ This section is a **map of the source tree** for engineers who need to find a sp
 | `orchestrator_helpers/chat_persistence.py` | Async Postgres helpers for `ChatMessage` and conversation rows |
 | `orchestrator_helpers/key_rotation.py` | Round-robin API key rotator for rate-limit avoidance |
 | `orchestrator_helpers/model_providers.py` | LLM provider factory (Anthropic / OpenAI / etc.) |
-| `logging_config.py` | Structured logging with rotation |
+| `logging_config.py` | Per-run log routing (chat, Triage, CodeFix) under the logs root, levels, rotation ([Logs](#logs)) |
+| `log_redaction.py` | The log redaction patterns; byte-identical copy in `recon_orchestrator/log_archive/redaction.py` |
 | `prompts/` | System prompts package (phase-aware, attack-path-specific) |
 | `prompts/base.py` | Core ReAct, analysis, Deep Think, and report prompts |
 | `prompts/classification.py` | Attack path classification prompt |
@@ -4702,7 +4764,7 @@ classDiagram
 
 This chapter is the **canonical reference for every setting that controls agent behaviour**. Configuration in RedAmon is **database-driven**: when `PROJECT_ID` and `WEBAPP_API_URL` are set, the agent fetches its settings from PostgreSQL via the webapp API at startup, so each project can have its own values without redeploying the agent container. When these env vars are not set (development, standalone use, automated tests), `DEFAULT_AGENT_SETTINGS` provides fallback values. The implication is that operators rarely edit code or environment files to change agent behaviour, they edit project settings in the webapp UI, and the changes take effect on the next session.
 
-The settings span twelve thematic groups: model and prompt selection (`OPENAI_MODEL`, custom system prompts per phase), iteration and budget caps (`MAX_ITERATIONS`, `EXECUTION_TRACE_MEMORY_STEPS`, `TOOL_OUTPUT_MAX_CHARS`), human-in-the-loop approvals (`REQUIRE_APPROVAL_FOR_*`, `REQUIRE_TOOL_CONFIRMATION`), Deep Think and stealth toggles, fireteam knobs (concurrency cap, member iteration budget, wave timeout), guardrail flags (`AGENT_GUARDRAIL_ENABLED`, `IP_MODE`, `TARGET_DOMAIN`), tool registry overrides (`TOOL_PHASE_MAP`, `KALI_INSTALL_*`), per-attack-skill toggles (XSS dalfox, SQLi sqlmap level/risk, DoS limits, Hydra threading), Knowledge Base settings (`KB_*` family), Rules of Engagement (the ~35 `ROE_*` settings encoding a customer engagement contract), session config for stateful exploitation (`LHOST`, `LPORT`, `BIND_PORT_ON_TARGET`, `PAYLOAD_USE_HTTPS`, tunnel toggles), and observability (`LOG_MAX_MB`, `LOG_BACKUP_COUNT`).
+The settings span twelve thematic groups: model and prompt selection (`OPENAI_MODEL`, custom system prompts per phase), iteration and budget caps (`MAX_ITERATIONS`, `EXECUTION_TRACE_MEMORY_STEPS`, `TOOL_OUTPUT_MAX_CHARS`), human-in-the-loop approvals (`REQUIRE_APPROVAL_FOR_*`, `REQUIRE_TOOL_CONFIRMATION`), Deep Think and stealth toggles, fireteam knobs (concurrency cap, member iteration budget, wave timeout), guardrail flags (`AGENT_GUARDRAIL_ENABLED`, `IP_MODE`, `TARGET_DOMAIN`), tool registry overrides (`TOOL_PHASE_MAP`, `KALI_INSTALL_*`), per-attack-skill toggles (XSS dalfox, SQLi sqlmap level/risk, DoS limits, Hydra threading), Knowledge Base settings (`KB_*` family), Rules of Engagement (the ~35 `ROE_*` settings encoding a customer engagement contract), session config for stateful exploitation (`LHOST`, `LPORT`, `BIND_PORT_ON_TARGET`, `PAYLOAD_USE_HTTPS`, tunnel toggles), and observability (`LOG_AGENT_ENABLED`, `LOG_AGENT_LEVEL`, `LOG_MAX_MB`, `LOG_BACKUP_COUNT`).
 
 The tables below list every setting with its default value and a one-line description. For settings whose meaning is non-obvious from the name, the relevant feature chapter (linked from the description) provides the detailed explanation. The environment variables section at the end lists the OS-level variables that must be set for the agent to start at all (LLM API keys, Neo4j credentials, MCP server URLs).
 
@@ -4803,8 +4865,10 @@ flowchart LR
 | `SHODAN_ENABLED` | `true` | Enable Shodan integration in recon tools |
 | `PHISHING_SMTP_CONFIG` | `""` | Free-text SMTP config for phishing email delivery |
 | `BRUTEFORCE_SPEED` | `5` | Brute force speed/aggressiveness preset |
-| `LOG_MAX_MB` | `10` | Max size of agent log before rotation |
-| `LOG_BACKUP_COUNT` | `5` | Number of rotated logs to keep |
+| `LOG_AGENT_ENABLED` | `true` | Save this project's chat logs at all ([Logs](#logs)) |
+| `LOG_AGENT_LEVEL` | `normal` | `normal`, `verbose` or `debug` for chat logs |
+| `LOG_MAX_MB` | `10` | Size of each chat's `session.log` before it rolls over |
+| `LOG_BACKUP_COUNT` | `5` | Rolled-over copies of each chat's log kept |
 | `KB_ENABLED` | `null` (yaml) | Knowledge base lookup master switch (null inherits `kb_config.yaml`) |
 | `KB_SCORE_THRESHOLD` | `null` (yaml) | Minimum cosine score for a KB hit |
 | `KB_TOP_K` | `null` (yaml) | KB chunks per query |
@@ -4876,6 +4940,7 @@ flowchart LR
 | `NEO4J_PASSWORD` | Yes | Neo4j password |
 | `PROJECT_ID` | For DB settings | Project ID to fetch settings for |
 | `WEBAPP_API_URL` | For DB settings | Webapp base URL (e.g., `http://localhost:3000`) |
+| `REDAMON_LOGS_DIR` | No (compose sets `/redamon-logs`) | The logs root the agent writes its run logs under |
 
 No variable names a Kali MCP server: the agent gets each person's sandbox address and token from the orchestrator through the webapp, and builds that sandbox's five servers from `_SYSTEM_SERVERS` in `agentic/tools.py` (`_build_system_mcp_servers(host, token)`, ports from the sandbox contract).
 

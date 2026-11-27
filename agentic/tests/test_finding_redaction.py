@@ -380,6 +380,31 @@ class TheKnownPasswords(unittest.TestCase):
         self.assertEqual((clean.credential_bearing, clean.evidence), (False, text))
 
 
+class TheEarlierPasswordsAreOnlyTheStrongOnes(unittest.TestCase):
+    """A password recorded earlier in the chat is dropped when it is weak (short,
+    a common word, all digits) or, under eight characters, a plain lowercase
+    word: a public default would blank unrelated proof lines. A short value
+    that looks like a password is kept."""
+
+    def test_defaults_and_plain_words_are_dropped(self):
+        self.assertEqual(fr.strong_earlier_secrets(
+            ["admin", "root", "x", "tomcat", "8080", "password", "Password", "12345678", "toor",
+             "shadow", "monkey", "123456", "letmein", "", None]), [])
+
+    def test_short_values_that_look_like_passwords_are_kept(self):
+        self.assertEqual(fr.strong_earlier_secrets(["Summer1", "abc123", "Xk9#mQ2", "Summer24"]),
+                         ["Summer1", "abc123", "Xk9#mQ2", "Summer24"])
+
+    def test_long_values_are_kept_once_in_order(self):
+        self.assertEqual(fr.strong_earlier_secrets(["Winter2024!", "  Spr1ngTide#88 ", "Winter2024!", "admin"]),
+                         ["Winter2024!", "Spr1ngTide#88"])
+
+    def test_a_plain_word_of_eight_or_more_is_kept(self):
+        # From eight characters a lowercase word is kept: it is no default.
+        self.assertEqual(fr.EARLIER_SECRET_MIN_LENGTH, 8)
+        self.assertEqual(fr.strong_earlier_secrets(["sunflower", "monkeys"]), ["sunflower"])
+
+
 class TheTextOnlyView(unittest.TestCase):
     """redact_finding_text(s), for a caller with no structured fields to build
     a title from: a credential is withheld whole, anything else kept."""

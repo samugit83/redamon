@@ -820,7 +820,10 @@ class TheChainStatusWritesAreScoped(unittest.TestCase):
     """Two writers matched an AttackChain by chain id alone; they now match the tenant's chain."""
 
     def test_the_fire_functions_pass_the_tenant_and_write_nothing_without_it(self):
-        with mock.patch.object(cg, "_fire_and_forget") as fire:
+        # The chain-end mute sweep is pinned in test_chain_end_sweep.py; here it
+        # would reach for the webapp.
+        with mock.patch.object(cg, "_fire_and_forget") as fire, \
+                mock.patch.object(cg, "queue_behind_writes"):
             cg.fire_update_chain_status(*NEO4J, chain_id=SID, user_id=OWNER, project_id=PID)
             cg.fire_update_chain_attack_path(*NEO4J, chain_id=SID, attack_path_type="xss",
                                              user_id=OWNER, project_id=PID)

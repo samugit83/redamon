@@ -2506,7 +2506,7 @@
         }
       ],
       "notes": [
-        "The agent's own findings, promoted from what it reported in a chat: its claims, not a scanner's evidence. No scan prunes them, so a rule reaches them through \"Apply to current graph\"."
+        "The agent's own findings, promoted from what it reported in a chat: its claims, not a scanner's evidence. No scan writes them, so the end-of-scan pass never reaches them: rules active on new scans apply when an agent chat finishes a task, to the agent findings seen since that chat began, and \"Apply to current graph\" reaches them all."
       ]
     },
     "js.finding": {

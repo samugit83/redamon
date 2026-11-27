@@ -1321,6 +1321,7 @@ async def fireteam_member_think_node(
                         route_exposure_on=get_setting('ROUTE_EXPOSURE_ENABLED', False),
                         promote=get_setting('AGENT_VULN_PROMOTION', True),
                         known_secrets=chain_graph.analysis_secrets(analysis),
+                        chat_secrets=chain_graph.state_secrets(state.get("target_info") or state.get("parent_target_info")),
                     ))
                 except Exception as e:
                     logger.warning("member exploit_success write failed: %s", e)
@@ -1361,6 +1362,7 @@ async def fireteam_member_think_node(
                         step_success=step_ok,
                         promote=get_setting('AGENT_VULN_PROMOTION', True),
                         known_secrets=chain_graph.analysis_secrets(analysis),
+                        chat_secrets=chain_graph.state_secrets(state.get("target_info") or state.get("parent_target_info")),
                     )
                 except Exception as e:
                     logger.warning("member chain_finding write failed: %s", e)
@@ -1632,6 +1634,7 @@ async def fireteam_member_think_node(
                         route_exposure_on=get_setting('ROUTE_EXPOSURE_ENABLED', False),
                         promote=get_setting('AGENT_VULN_PROMOTION', True),
                         known_secrets=chain_graph.analysis_secrets(analysis),
+                        chat_secrets=chain_graph.state_secrets(state.get("target_info") or state.get("parent_target_info")),
                     ))
                 except Exception as e:
                     logger.warning("member wave exploit_success write failed: %s", e)
@@ -1669,6 +1672,7 @@ async def fireteam_member_think_node(
                         step_success=wave_ok,
                         promote=get_setting('AGENT_VULN_PROMOTION', True),
                         known_secrets=chain_graph.analysis_secrets(analysis),
+                        chat_secrets=chain_graph.state_secrets(state.get("target_info") or state.get("parent_target_info")),
                     )
                 except Exception as e:
                     logger.warning("member wave chain_finding write failed: %s", e)
