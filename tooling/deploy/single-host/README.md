@@ -66,7 +66,9 @@ RedAmon is heavy. `redamon.sh` enforces a hard **8 GB** Docker-visible RAM floor
 images ~61 GB + build cache ~20 GB + the ~0.3 GB offline OSV database volume) and **~121 GB with
 GVM** (its images plus the vulnerability-feed volumes/DB add ~25-30 GB, and those grow on every
 feed update). On top of that, budget **~100 GB of free space for operational data** - the Neo4j
-attack graph, scan artifacts/outputs, Postgres, and container logs all grow with use. That lands
+attack graph, scan artifacts/outputs and Postgres grow with use, and so do the saved logs in
+`./logs`, up to `LOGS_QUOTA_GB` (20 GB unless set; Docker's own copy of each container's output
+stops at 30 MB). That lands
 at **200 GB without GVM, 250 GB with GVM**, each leaving roughly 100 GB free for operations. gp3
 EBS resizes online, so you can start smaller and grow in place. `install` and `update` now drop the
 cache each build orphans, which holds that ~20 GB line item near its floor instead of letting it
@@ -187,6 +189,7 @@ flag it manages. Control KB with `ENABLE_KB` only.
 | `CAPTURE_IOC_IGNORE_SUFFIXES` | Hosts excluded from that match. Blank -> the five OAST providers the catalog lists as indicators, so your own Burp Collaborator callbacks are not flagged. |
 | `API_USAGE_CHECK_ENABLED` | `false` (or `0`, `no`, `off`, any case) turns off **Settings > API Keys > Check API usage** on an **air-gapped** host: the check makes the webapp call each provider's account/usage endpoint with the saved keys, on demand. The last saved report stays readable. Blank -> `true`. |
 | `WORKSPACE_URL_IMPORT_ENABLED` | `false` turns off **Import from URL** in the Agent Workspace for every user (folder and archive uploads stay). Blank -> on. See below. |
+| `LOGS_QUOTA_GB` | Quota in GB on `./logs`, every project's saved scan, agent, Triage and CodeFix logs: past it the hourly sweep deletes the oldest finished logs of the project using the most space. `0` = no quota. Blank keeps the server's value (20 unless set). Lower it on a small disk. |
 
 LLM provider keys are configured in the UI, not here.
 
@@ -593,6 +596,22 @@ The first `update` onto per-user Kali sandboxes replaces the shared `redamon-kal
   sandboxes, so remove it with `docker rm -f redamon-kali` (or rerun `./deploy.sh update`).
 - If an engagement was open, run `./deploy.sh revshell-close` once: it stops the old `4444`
   forwarder and deletes its ufw rules, which carried no tag.
+
+### Hosts deployed before the logs folder (8.0.0)
+
+- The first `update` makes `./logs` in the checkout on the server, as the deploy user, before
+  the stack restarts. Every scan, chat, Triage and CodeFix run saves its log there, within
+  `LOGS_QUOTA_GB`.
+- It also moves the MCP presets' data (`agentic/logs/mcp_memory.json` and
+  `agentic/logs/sandbox/`) into `agentic/mcp-data`. Docker made `agentic/logs` as root, so the
+  move runs as root in a throwaway `alpine` container (pulled if the host lacks it). If the
+  update log warns `Could not move agentic/logs/...` instead, run the `sudo mv` it prints:
+  until then a saved Memory, Filesystem or SQLite MCP server starts empty. Nothing reads the
+  old agent logs left in `agentic/logs`; remove them with `sudo rm -rf agentic/logs` when you
+  no longer need them.
+- `update` does not recreate the KB refresh sidecar (`ENABLE_KB_REFRESH`), so it keeps
+  unbounded Docker logs and the agent image it started from. Recreate it in the checkout on
+  the server: `docker compose --profile kb-refresh up -d --no-deps kb-refresh`.
 
 ## Troubleshooting and FAQ
 

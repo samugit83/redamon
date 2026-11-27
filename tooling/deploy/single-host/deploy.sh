@@ -149,6 +149,8 @@ CERT_BASE="${LEGACY_CERT_DIR:-$SCRIPT_DIR}"
 : "${AGENT_IN_THE_LOOP_ENABLED:=true}"; : "${MCP_RATE_LOOP_PER_MIN:=}"
 # Empty keeps the app's default (on): the server fetches public URLs a signed-in user names.
 : "${WORKSPACE_URL_IMPORT_ENABLED:=}"
+# Empty keeps the server's value: the app's 20 GB quota on ./logs unless one was set.
+: "${LOGS_QUOTA_GB:=}"
 : "${MCP_DISABLED_TOOLS:=}"
 : "${MCP_TOKEN_PRUNE_INTERVAL:=}"
 : "${ADMIN_NAME:=}"; : "${ADMIN_EMAIL:=}"; : "${ADMIN_PASSWORD:=}"
@@ -288,6 +290,10 @@ preflight_validate() {
     || die "KALI_SANDBOX_IDLE_MINUTES ('${KALI_SANDBOX_IDLE_MINUTES}') must be a whole number of minutes, at least 1 (blank: 20)"
   [[ -z "${KALI_SANDBOX_PORT_HOLD_HOURS}" || "${KALI_SANDBOX_PORT_HOLD_HOURS}" =~ ^[0-9]{1,9}$ ]] \
     || die "KALI_SANDBOX_PORT_HOLD_HOURS ('${KALI_SANDBOX_PORT_HOLD_HOURS}') must be a whole number of hours (0: a stopped sandbox's pool port is free at once; blank: 24)"
+  # The orchestrator would quietly fall back to 20 GB on anything else, while the operator
+  # believes the folder is capped where they said.
+  [[ -z "${LOGS_QUOTA_GB}" || "${LOGS_QUOTA_GB}" =~ ^[0-9]{1,6}(\.[0-9]{1,3})?$ ]] \
+    || die "LOGS_QUOTA_GB ('${LOGS_QUOTA_GB}') must be a number of GB (0: no quota; blank: the server's value, 20 unless set)"
 
   case "${ACCESS_MODE}" in
     *-domain) [[ -n "${DOMAIN}" ]] || die "ACCESS_MODE=${ACCESS_MODE} requires DOMAIN" ;;
@@ -493,7 +499,7 @@ build_deploy_env() {
              MCP_RATE_COMPARE_PER_WINDOW MCP_RATE_COMPARE_WINDOW_MS \
              MCP_KALI_EXEC_ENABLED MCP_RATE_EXEC_PER_MIN \
              AGENT_IN_THE_LOOP_ENABLED MCP_RATE_LOOP_PER_MIN \
-             WORKSPACE_URL_IMPORT_ENABLED \
+             WORKSPACE_URL_IMPORT_ENABLED LOGS_QUOTA_GB \
              MCP_DISABLED_TOOLS \
              MCP_PUBLIC_ORIGIN \
              ADMIN_NAME ADMIN_EMAIL ADMIN_PASSWORD \
@@ -673,6 +679,7 @@ seed MCP_RATE_EXEC_PER_MIN "\${MCP_RATE_EXEC_PER_MIN}"
 seed AGENT_IN_THE_LOOP_ENABLED "\${AGENT_IN_THE_LOOP_ENABLED}"
 seed MCP_RATE_LOOP_PER_MIN "\${MCP_RATE_LOOP_PER_MIN}"
 seed WORKSPACE_URL_IMPORT_ENABLED "\${WORKSPACE_URL_IMPORT_ENABLED}"
+seed LOGS_QUOTA_GB "\${LOGS_QUOTA_GB}"
 seed MCP_DISABLED_TOOLS "\${MCP_DISABLED_TOOLS}"
 seed MCP_TOKEN_PRUNE_INTERVAL "\${MCP_TOKEN_PRUNE_INTERVAL}"
 # The webapp validates the request Origin against its own URL, which nginx
@@ -1120,6 +1127,7 @@ seed MCP_RATE_EXEC_PER_MIN "\${MCP_RATE_EXEC_PER_MIN}"
 seed AGENT_IN_THE_LOOP_ENABLED "\${AGENT_IN_THE_LOOP_ENABLED}"
 seed MCP_RATE_LOOP_PER_MIN "\${MCP_RATE_LOOP_PER_MIN}"
 seed WORKSPACE_URL_IMPORT_ENABLED "\${WORKSPACE_URL_IMPORT_ENABLED}"
+seed LOGS_QUOTA_GB "\${LOGS_QUOTA_GB}"
 seed MCP_DISABLED_TOOLS "\${MCP_DISABLED_TOOLS}"
 seed MCP_TOKEN_PRUNE_INTERVAL "\${MCP_TOKEN_PRUNE_INTERVAL}"
 seed_or_unset KALI_SANDBOX_PORT_POOL "\${KALI_SANDBOX_PORT_POOL}"

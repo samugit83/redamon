@@ -94,6 +94,8 @@ BLOCKED=(
     /api/internal/agent/sandbox/ensure /api/internal/agent/sandbox/lease
     /api/internal/agent/sandbox/list /api/internal/agent/sandbox/release
     /api/internal//agent/sandbox/list /api/internal/agent/%73andbox/list
+    # The log service's: who owns each log, and every project's logging settings.
+    /api/internal/logs/lookup /api/internal/logs/policies
     /api/%69nternal/capture-config /api//internal/capture-config
     /api/global/tunnel-config /api/global/tunnel-config?x=1 /api/global/tunnel-config/
     /api/global//tunnel-config /api/global/tunnel-config/sync /api/global/tunnel-config/sync/
