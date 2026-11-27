@@ -1,0 +1,12 @@
+# Logs Management phase 3 (plan §8.5, §13): a write share may tighten a logging setting but needs
+# Manage to switch a group off, raise a level or shorten a retention. member_c owns PSHARED and
+# sets each starting state; the last row puts the defaults back.
+ls-owner-start	logs.3	member_c	PUT	/api/projects/${PSHARED_ID}	{"logReconEnabled":true,"logReconLevel":"normal","logReconRetentionDays":30}	200	req:LOGS-8.5 sharing:on
+ls-editor-off	logs.3	editor	PUT	/api/projects/${PSHARED_ID}	{"logReconEnabled":false}	403;has=logReconEnabled	req:LOGS-8.5 sharing:on sharingwrite:on
+ls-editor-raise	logs.3	editor	PUT	/api/projects/${PSHARED_ID}	{"logReconLevel":"verbose"}	403;has=logReconLevel	req:LOGS-8.5 sharing:on sharingwrite:on
+ls-editor-shorten	logs.3	editor	PUT	/api/projects/${PSHARED_ID}	{"logReconRetentionDays":7}	403;has=logReconRetentionDays	req:LOGS-8.5 sharing:on sharingwrite:on
+ls-editor-lengthen	logs.3	editor	PUT	/api/projects/${PSHARED_ID}	{"logReconRetentionDays":90}	200	req:LOGS-8.5 sharing:on sharingwrite:on
+ls-owner-verbose-off	logs.3	member_c	PUT	/api/projects/${PSHARED_ID}	{"logReconLevel":"verbose","logReconEnabled":false}	200	req:LOGS-8.5 sharing:on
+ls-editor-lower	logs.3	editor	PUT	/api/projects/${PSHARED_ID}	{"logReconLevel":"normal"}	200	req:LOGS-8.5 sharing:on sharingwrite:on
+ls-editor-on	logs.3	editor	PUT	/api/projects/${PSHARED_ID}	{"logReconEnabled":true}	200	req:LOGS-8.5 sharing:on sharingwrite:on
+ls-owner-restore	logs.3	member_c	PUT	/api/projects/${PSHARED_ID}	{"logReconEnabled":true,"logReconLevel":"normal","logReconRetentionDays":30}	200	req:LOGS-8.5 sharing:on
