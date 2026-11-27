@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [7.11.0] - 2026-11-25
+## [8.0.0] - 2026-11-27
 
 ### Added
 
@@ -88,6 +88,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **CodeFix's prompt lists only the runtimes the build sandbox has** (`go`, `mvn` and `php` were offered and missing).
 - **A CodeFix run outlives its tab.** Closing the tab leaves it running and the person who started it re-opens it from any tab; a change awaiting review with nobody connected pauses the run for up to 30 minutes, then it ends with nothing pushed.
 - **An exploit success no longer takes the target's whole CVE list** when the model names none; those CVEs also made recon findings sharing them read as proven.
+- **The node inspector's Agent evidence reads cleanly.** A long chat title was squeezed into a column beside **Open chat** and the status pill ran past the drawer's edge; each session is now a small card whose title and details take two lines at most (the whole text on hover), and the node inspector is a little wider.
+- **Tab badges are readable in the dark theme.** The count on a tab's red badge was dark on red; it is white in both themes.
 
 ## [7.10.1] - 2026-11-25
 
