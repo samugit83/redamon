@@ -14,3 +14,9 @@ export function nodeDeleteNotice(body: unknown): NodeDeleteNotice {
   const first = Array.isArray(warnings) ? warnings.find(w => typeof w === 'string' && w.trim()) : undefined
   return typeof first === 'string' ? { kind: 'warning', message: first } : { kind: 'success' }
 }
+
+/** The notice from a successful delete's answer. A body that is not JSON is
+ *  read as plain success, never thrown: the delete already happened. */
+export async function readNodeDeleteNotice(res: Response): Promise<NodeDeleteNotice> {
+  return nodeDeleteNotice(await res.json().catch(() => null))
+}

@@ -99,7 +99,7 @@ import styles from './page.module.css'
 import { deriveRoeEnabled } from '@/lib/engagement'
 import { groupLabel } from '@/lib/scopeGroups'
 import { staleViewNote } from './utils/staleViewNote'
-import { nodeDeleteNotice } from './utils/nodeDeleteNotice'
+import { readNodeDeleteNotice } from './utils/nodeDeleteNotice'
 
 // A saved (past) version is read-only, and GVM/GitHub-Hunt/TruffleHog write to the
 // LIVE/active graph. Starting one while viewing an old version would silently add
@@ -1407,7 +1407,7 @@ export default function GraphPage() {
       alertError((await readApiError(res, 'Failed to delete node')).message)
       return
     }
-    const notice = nodeDeleteNotice(await res.json().catch(() => null))
+    const notice = await readNodeDeleteNotice(res)
     if (notice.kind === 'warning') toast.warning(notice.message, 'Node deleted')
     else toast.success('Node deleted')
     refetchGraph()
