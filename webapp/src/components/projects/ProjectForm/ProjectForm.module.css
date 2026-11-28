@@ -2501,6 +2501,10 @@
   --btn-accent: var(--form-warning);
 }
 
+.actionButtonDanger {
+  --btn-accent: var(--form-danger);
+}
+
 /* The "Run partial recon" button in a tool's section header. */
 .runPartialButton {
   composes: actionButton actionButtonSuccess;
@@ -3062,6 +3066,14 @@
   --chip-accent: var(--form-ink-muted);
 }
 
+.statusBadge[data-tone="info"] {
+  --chip-accent: var(--form-info);
+}
+
+.statusBadge[data-tone="danger"] {
+  --chip-accent: var(--form-danger);
+}
+
 /* ---- Skin: Agent Skills ---- */
 
 /* One panel per skill: its switch row, then, while the skill is on, its
@@ -3339,4 +3351,277 @@ details[open] > .disclosureSummary {
   margin: 0;
   padding: 0;
   min-width: 0;
+}
+
+/* ---- Skin: Source Code (white-box) ---- */
+
+/* The source picker sits in a .subSection, whose gap already spaces it. */
+.subSection > .inputSourceToggle {
+  margin-bottom: 0;
+}
+
+/* One snapshot: what it is and its state on one line, what it holds under it. */
+.snapshotCard {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  background: var(--form-field-bg);
+  border: 1px solid var(--form-field-border);
+  border-radius: var(--radius-default);
+}
+
+.snapshotHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+}
+
+.snapshotHeading {
+  font-size: 10px;
+  font-weight: var(--font-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--form-ink-muted);
+}
+
+.snapshotName {
+  font-family: var(--font-mono, monospace);
+  font-size: var(--text-xs);
+  color: var(--form-ink);
+  overflow-wrap: anywhere;
+}
+
+.snapshotBadge {
+  composes: statusBadge;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.snapshotMeta {
+  font-size: 11px;
+  color: var(--form-ink-muted);
+}
+
+.snapshotOlder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* A destructive control pushed to the far end of a .controlRow. */
+.controlRowEnd {
+  margin-left: auto;
+}
+
+.briefView {
+  max-height: 420px;
+  margin: 0;
+  padding: 10px 12px;
+  overflow: auto;
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  color: var(--form-ink);
+  background: var(--form-field-bg);
+  border: 1px solid var(--form-field-border);
+  border-radius: var(--radius-default);
+}
+
+/* A running snapshot or brief job. Every animation here is indeterminate: the
+   agent reports a step, never a percentage. */
+.buildProgress {
+  --bp-accent: var(--form-info);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--bp-accent) 7%, var(--form-field-bg));
+  border: 1px solid color-mix(in srgb, var(--bp-accent) 35%, transparent);
+  border-radius: var(--radius-default);
+}
+
+.buildProgress::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--bp-accent) 9%, transparent) 50%, transparent 70%);
+  transform: translateX(-100%);
+  animation: bpSheen 3s ease-in-out infinite;
+}
+
+.buildProgressHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  color: var(--bp-accent);
+}
+
+.buildProgressTitle {
+  font-size: 13px;
+  font-weight: var(--font-semibold);
+  color: var(--form-ink);
+}
+
+.buildProgressTime {
+  margin-left: auto;
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--form-ink-muted);
+}
+
+.buildProgressBar {
+  position: relative;
+  height: 3px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--bp-accent) 15%, transparent);
+  border-radius: 2px;
+}
+
+.buildProgressBar > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 35%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, transparent, var(--bp-accent), transparent);
+  animation: bpSlide 1.4s ease-in-out infinite;
+}
+
+.buildSteps {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.buildStep {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+/* The connector from the previous step's dot to this one's. */
+.buildStep + .buildStep::before {
+  content: '';
+  position: absolute;
+  top: 6px;
+  left: calc(-50% + 11px);
+  right: calc(50% + 11px);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--form-field-border);
+}
+
+.buildStep[data-state="done"]::before {
+  background: var(--form-success);
+}
+
+.buildStep[data-state="active"]::before {
+  background: linear-gradient(90deg, var(--form-success), var(--bp-accent));
+}
+
+.buildStepDot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  color: #fff;
+  background: var(--form-field-bg);
+  border: 2px solid var(--form-field-border);
+  border-radius: 50%;
+}
+
+.buildStep[data-state="done"] .buildStepDot {
+  background: var(--form-success);
+  border-color: var(--form-success);
+}
+
+.buildStep[data-state="active"] .buildStepDot {
+  background: color-mix(in srgb, var(--bp-accent) 30%, var(--form-field-bg));
+  border-color: var(--bp-accent);
+  animation: bpPulse 1.6s ease-out infinite;
+}
+
+.buildStepLabel {
+  font-size: 10px;
+  color: var(--form-ink-faint);
+}
+
+.buildStep[data-state="done"] .buildStepLabel {
+  color: var(--form-ink-muted);
+}
+
+.buildStep[data-state="active"] .buildStepLabel {
+  font-weight: var(--font-semibold);
+  color: var(--bp-accent);
+}
+
+/* The same job on the section header, so it shows while the section is folded. */
+.headerBusy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: var(--space-1);
+  padding: 1px 8px;
+  font-size: 10px;
+  font-weight: var(--font-medium);
+  color: var(--form-info);
+  background: color-mix(in srgb, var(--form-info) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--form-info) 35%, transparent);
+  border-radius: 999px;
+}
+
+.headerBusyDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: bpBlink 1.2s ease-in-out infinite;
+}
+
+@keyframes bpSlide {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(300%); }
+}
+
+@keyframes bpSheen {
+  to { transform: translateX(100%); }
+}
+
+@keyframes bpPulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--bp-accent) 55%, transparent); }
+  100% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--bp-accent) 0%, transparent); }
+}
+
+@keyframes bpBlink {
+  50% { opacity: 0.25; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .buildProgress::after,
+  .buildStep[data-state="active"] .buildStepDot,
+  .headerBusyDot {
+    animation: none;
+  }
+
+  .buildProgressBar > span {
+    width: 100%;
+    opacity: 0.6;
+    animation: none;
+  }
 }
