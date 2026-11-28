@@ -27,6 +27,7 @@
 <p align="center">
   <a href="https://github.com/samugit83/redamon/stargazers"><img height="24" src="https://img.shields.io/github/stars/samugit83/redamon?style=flat&color=2E8B57&label=Stars" alt="GitHub Stars"/></a>
   <img height="24" src="https://img.shields.io/badge/v8.0.0-release-2E8B57?style=flat" alt="Version 8.0.0"/>
+  <a href="https://github.com/samugit83/redamon/wiki/White-Box-Mode"><img height="24" src="https://img.shields.io/badge/BLACK--BOX-WHITE--BOX-FFFFFF?style=flat&labelColor=000000" alt="Black-box and White-box testing"/></a>
   <img height="24" src="https://img.shields.io/badge/WARNING-SECURITY%20TOOL-B22222?style=flat" alt="Security Tool Warning"/>
   <img height="24" src="https://img.shields.io/badge/LICENSE-MIT-4169A1?style=flat" alt="MIT License"/>
   <img height="24" src="https://img.shields.io/badge/AI-AUTONOMOUS%20AGENT-6A5ACD?style=flat&logo=openai&logoColor=white" alt="AI Powered"/>
@@ -731,6 +732,14 @@ The agent gets **24 filesystem tools** (`fs_read`, `fs_write`, `fs_edit`, `fs_mu
 Path validation rejects every traversal trick (project-id injection, symlink escape, zip-slip, tar-slip, protected-folder bypass via normalization) and is server-enforced. Jobs survive agent restart via on-disk metadata: orphan running jobs flip to `interrupted` on boot so the UI never shows a forever-spinning row.
 
 > **Full operator manual** (every drawer feature, all 29 workspace tools, the auto-offload policy map, the four protected folders, fireteam coordination patterns via `fs_diff vs_last_read`, and the path-validation safety model): **[Agent Workspace wiki page](https://github.com/samugit83/redamon/wiki/Agent-Workspace)**.
+
+### White-Box Mode: The Agent Reads the Source Code
+
+Conversations are black-box by default: the agent knows only what it observes. Attach the target's source code to a project (**Project Settings → AI Agent → Source Code**: a folder of the project's workspace, or a github.com repository at a branch, tag or commit) and switch a conversation to **White-box** with the drawer's chip. RedAmon freezes the code into a read-only, signed snapshot, your agent model writes a **Code Intelligence Brief** (stack, routes, authentication, sinks, blind spots), and the agent gets twelve read-only code tools plus `code_analyst`, a sub-agent that answers one focused question with verified `file:line` citations.
+
+**Code is evidence, the live target is proof.** The agent reads the code to decide what to test, sends the smallest live request that checks it, and reports only what the target confirms; when the two disagree, the target wins and the agent investigates the divergence. White-box findings carry their **root cause in code** (file and line) to the Priority Board, the report and CypherFix, whose CodeFix agent starts its fix there. The snapshot sits outside every project folder, no sandbox or file tool reaches it, and a black-box conversation's prompt and tools stay byte-identical whether or not code is attached. A conversation switched after it has run is reported as **Grey-box**, and the switch never goes back. GitHub Enterprise Server repositories are not supported yet.
+
+> **[Wiki: White-Box Mode](https://github.com/samugit83/redamon/wiki/White-Box-Mode)**
 
 ### Fireteam: Parallel Specialist Sub-Agents
 
