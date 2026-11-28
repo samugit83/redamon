@@ -11,6 +11,7 @@ import { Readable } from 'stream'
 import { projectPresetForRead } from '@/lib/reconPresets/server'
 import { PROJECT_EXPORT_EXCLUDED, PROJECT_EXPORT_EXCLUDED_REASON } from '@/lib/projectExport/pluginExclusion'
 import { exportProjectGraph, type ExportedGraph } from '@/lib/projectExport/graph'
+import { CODE_SOURCE_BUNDLE_PATH, CODE_SOURCE_EXPORT_NOTE, exportCodeSource } from '@/lib/projectExport/codeSource'
 import { REFERENCE_LINKS_BUNDLE_PATH } from '@/lib/graphReferenceLinks'
 import { exportRevision, REVISIONS_BUNDLE_PATH } from '@/lib/roe/revisionBundle'
 import { internalError } from '@/lib/routeErrors'
@@ -71,6 +72,9 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       where: { projectId: id },
       orderBy: { createdAt: 'asc' },
     })
+
+    // 2b'. White-box source settings: where the code comes from, never the code.
+    const codeSource = await exportCodeSource(id)
 
     // 2c. Fetch reports
     const reports = await prisma.report.findMany({
@@ -167,6 +171,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       // Deliberately left out, not forgotten (OQ-18): plugin rows belong to a plugin install.
       excluded: [...PROJECT_EXPORT_EXCLUDED],
       excludedReason: PROJECT_EXPORT_EXCLUDED_REASON,
+      sourceCode: CODE_SOURCE_EXPORT_NOTE,
       stats: {
         conversations: conversations.length,
         chatMessages: messages.length,
@@ -182,6 +187,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
         scanSchedules: scanSchedules.length,
         engagementAuthorizations: engagementAuthorizations.length,
         roeRevisions: roeRevisions.length,
+        codeSource: codeSource ? 1 : 0,
         artifacts: 0,
       },
     }
@@ -246,6 +252,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     archive.append(Buffer.from(JSON.stringify(conversations, null, 2)), { name: 'conversations/conversations.json' })
     archive.append(Buffer.from(JSON.stringify(messages, null, 2)), { name: 'conversations/messages.json' })
     archive.append(Buffer.from(JSON.stringify(remediations, null, 2)), { name: 'remediations/remediations.json' })
+    if (codeSource) archive.append(Buffer.from(JSON.stringify(codeSource, null, 2)), { name: CODE_SOURCE_BUNDLE_PATH })
 
     // Append report metadata and HTML files
     const reportMeta = reports.map(r => ({

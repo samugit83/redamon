@@ -52,6 +52,7 @@ describe('WHITE_BOX_ENABLED=false', () => {
       'app/api/projects/[id]/source-code/brief/route.ts',      // off: POST 404; GET reads an existing brief at R*
       'app/api/projects/[id]/source-code/refresh/route.ts',    // off: 404
       'app/api/projects/[id]/source-code/route.ts',            // off: PUT 404; GET enabled:false; DELETE removes
+      'lib/projectExport/codeSource.ts',                       // export/import: the settings row only, never a snapshot, either way
       'lib/sourceCode/server.ts',                              // the helpers those routes call
     ])
   })

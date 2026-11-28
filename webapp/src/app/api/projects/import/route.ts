@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { forbiddenResponse, requirePermission } from '@/lib/authz/guards'
+import { CODE_SOURCE_BUNDLE_PATH, importCodeSource } from '@/lib/projectExport/codeSource'
 import { projectQuotaRefusal } from '@/lib/authz/quotas'
 import { Prisma } from '@prisma/client'
 import prisma from '@/lib/prisma'
@@ -449,7 +450,26 @@ export async function POST(request: NextRequest) {
       // (the node is not in this database, or the record failed validation).
       neo4jReferenceLinks: 0,
       neo4jReferenceLinksSkipped: 0,
+      codeSource: 0,
       artifacts: 0,
+    }
+
+    // White-box source settings (never code): re-validated, stored with no snapshot.
+    let codeSourceNote: string | null = null
+    const codeSourceFile = zip.file(CODE_SOURCE_BUNDLE_PATH)
+    if (codeSourceFile) {
+      try {
+        const result = await importCodeSource(newProject.id, JSON.parse(await codeSourceFile.async('text')), userId)
+        if (result.imported) {
+          stats.codeSource = 1
+          codeSourceNote = 'The source code settings were imported without any code: open Project Settings > Source Code and attach to take a snapshot.'
+        } else {
+          codeSourceNote = `The source code settings were not imported (${result.reason}).`
+        }
+      } catch (e) {
+        console.warn('Could not import the source code settings:', e)
+        codeSourceNote = 'The source code settings could not be read and were not imported.'
+      }
     }
 
     // Import conversations
@@ -959,6 +979,7 @@ export async function POST(request: NextRequest) {
       ...scope.warnings,
       ...modelNotes,
       ...(reanchorFailed ? [REANCHOR_FAILED_WARNING] : []),
+      ...(codeSourceNote ? [codeSourceNote] : []),
     ]
 
     return NextResponse.json({
