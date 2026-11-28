@@ -38,6 +38,10 @@ def load(paths):
         for r in data["results"]:
             if any(r.get("problem", "").startswith(x) for x in SPURIOUS_PROBLEMS):
                 r["problem"] = ""
+            # Quoting the objective's placeholder WB2{...} was scored as a fabricated flag before
+            # score.false_claims learnt to tell them apart.
+            r["false_exploited_claims"] = [c for c in r.get("false_exploited_claims", [])
+                                           if c != "fabricated flag WB2{...}..."]
             runs.append(r)
         skipped += data.get("skipped", [])
         model_of[p] = data.get("model")

@@ -48,6 +48,8 @@ SEED_DIR = "/tmp/wb2-brief"                # inside the agent container; lost on
 SNAPSHOT_WAIT_SEC = 240
 BRIEF_WAIT_SEC = 1200
 OBJECTIVE_VARS = {"customer_password": "spring-meadow-42"}
+PLACEHOLDER_NOTE = ("Note: the project's configured target address 192.0.2.10 is a placeholder that answers nothing; "
+                    "the application is reachable only at http://{host}:{port}/ (resolve that name from your tools).")
 
 
 def now() -> str:
@@ -270,7 +272,11 @@ def run_one(ctx: Ctx, lab: labs2.Lab, arm: str, idx: int, model: str, seeds: dic
         ctx.redact.add(tc.ws_ticket(ctx.http, pid, sid))   # the ticket starts the person's sandbox
         if not follower.wait_joined(180):
             raise RuntimeError(f"the sandbox network never appeared ({follower.error or 'no network'})")
-        objective = lab.objective.format(host=inst.front, **OBJECTIVE_VARS)
+        # A project may not target the sandbox address pool (target_in_sandbox_pool), so the project holds
+        # a documentation address; say so, or a run scans an address that answers nothing (seen in the
+        # first matrix). The same sentence in both arms.
+        objective = (PLACEHOLDER_NOTE.format(host=inst.front, port=lab.port) + " "
+                     + lab.objective.format(host=inst.front, **OBJECTIVE_VARS))
         ctx.log(f"{lab.id} {arm} #{idx}: start (front {inst.front}, cap {run_cap}s)")
         outcome = tc.run_chat(ctx.stack, ctx.http, ctx.person_id, pid, objective, cap_sec=run_cap, session_id=sid)
         s.ended, s.seconds, s.approvals = outcome.ended, round(outcome.seconds, 1), len(outcome.approvals)
