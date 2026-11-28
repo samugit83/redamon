@@ -22,10 +22,9 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import shutil
 from typing import Optional
 
-from code_intel import analyst, session, store
+from code_intel import analyst, index as index_mod, session, store
 from prompt_safety import wrap_untrusted
 
 logger = logging.getLogger(__name__)
@@ -239,9 +238,41 @@ async def build(snap, llm, *, label: str = "code_brief") -> dict:
         session.reset(token)
 
 
+def snapshot_secret_values(snap, idx: dict) -> list[str]:
+    """The literal secret values in the snapshot's files the index flagged, longest first. Read
+    here, never stored: they exist only to be scrubbed from model-written text."""
+    files = sorted({d["file"] for d in (idx.get("leads") or []) if d.get("kind") == "secret"})[:200]
+    values: set[str] = set()
+    for rel in files:
+        try:
+            text = (snap.src / rel).read_text(encoding="utf-8", errors="replace")[:512 * 1024]
+        except OSError:
+            continue
+        values.update(index_mod.secret_values(text))
+    return sorted(values, key=len, reverse=True)
+
+
+def scrub(obj, values: list[str]):
+    """`obj` with every string redacted: the index's secret patterns, then each known value. The
+    synthesis prompt asks the model to leave values out; this makes sure."""
+    if isinstance(obj, str):
+        out = index_mod.redact(obj)
+        for v in values:
+            if v in out:
+                out = out.replace(v, f"<redacted {len(v)} chars>")
+        return out
+    if isinstance(obj, list):
+        return [scrub(x, values) for x in obj]
+    if isinstance(obj, dict):
+        return {k: scrub(v, values) for k, v in obj.items()}
+    return obj
+
+
 def store_brief(snap, result: dict, model: str) -> None:
     root = store.snapshot_dir(snap.project_id, snap.snapshot_id)
     idx = snap.index()
+    values = snapshot_secret_values(snap, idx)
+    result = dict(result, brief=scrub(result["brief"], values), md=scrub(result["md"], values))
     data = dict(result["brief"], model=model, stats=result.get("stats", {}))
     store.write_json(root / "brief.json", data)
     (root / "brief.md").write_text(result["md"], encoding="utf-8")
@@ -259,8 +290,12 @@ def reuse_cached(snap) -> Optional[str]:
     if not isinstance(data, dict) or not (cache / "brief.md").is_file():
         return None
     root = store.snapshot_dir(snap.project_id, snap.snapshot_id)
-    shutil.copyfile(cache / "brief.json", root / "brief.json")
-    shutil.copyfile(cache / "brief.md", root / "brief.md")
+    idx = snap.index()
+    # Scrubbed again on reuse: a cached brief may predate the scrub, or another snapshot's secrets differ.
+    values = snapshot_secret_values(snap, idx)
+    data = scrub(data, values)
+    store.write_json(root / "brief.json", data)
+    (root / "brief.md").write_text(scrub((cache / "brief.md").read_text(encoding="utf-8"), values), encoding="utf-8")
     brief = {k: v for k, v in data.items() if k not in ("model", "stats")}
-    (root / "brief_block.txt").write_text(render_block(snap, snap.index(), coerce_brief(brief, snap)), encoding="utf-8")
+    (root / "brief_block.txt").write_text(render_block(snap, idx, coerce_brief(brief, snap)), encoding="utf-8")
     return str(data.get("model") or "")

@@ -130,3 +130,46 @@ def test_dependency_purls(tmp_path):
     })
     assert {"pkg:pypi/flask@2.3.2", "pkg:pypi/requests@2.31.0", "pkg:npm/express@4.18.2",
             "pkg:npm/jest@29.0.0", "pkg:golang/github.com/gin-gonic/gin@v1.9.1"} <= set(idx["deps"])
+
+
+# --- review 2026-11-28: no secret value in a lead, and the usual Flask form is a lead (M3) ----------
+
+def test_lead_snippets_never_carry_a_secret_value():
+    lines = {
+        "AWS_KEY = 'AKIAIOSFODNN7EXAMPLE'": "IOSFODNN7EXAMPLE",
+        "app.config['SECRET_KEY'] = 'Zq9-very-real-signing-key'": "Zq9-very-real",
+        "settings[\"JWT_SECRET\"] = \"jwt-key-material-42\"": "jwt-key-material",
+        "r = requests.get(u, headers={'Authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.e30.sig123'})": "eyJhbGciOiJIUzI1NiJ9",
+        "DATABASE_URL = 'postgres://app:pw-hunter22@db:5432/app'": "pw-hunter22",
+        "GITHUB = 'ghp_abcdefghijklmnopqrstuvwxyz0123456789'": "ghp_abcdefghij",
+    }
+    for line, secret in lines.items():
+        leads = index.leads_in("app.py", line, "python")
+        assert leads, line
+        assert secret not in repr(leads), (line, leads)
+
+
+def test_secret_values_finds_what_redact_hides():
+    text = "app.config['SECRET_KEY'] = 'Zq9-very-real-signing-key'\nAPI_KEY = 'changeme'\n"
+    assert index.secret_values(text) == ["Zq9-very-real-signing-key"]
+
+
+def test_the_brief_is_scrubbed_of_the_snapshot_secrets_whatever_the_model_wrote():
+    import json
+    from code_intel_fakes import FLASK_APP, bound, build_snapshot, tmp, workspace
+    from code_intel import brief, store
+    files = {**FLASK_APP, "config.py": "app.config['SECRET_KEY'] = 'Zq9-very-real-signing-key'\n"}
+    with tmp() as d, workspace(d):
+        snap = build_snapshot(d, files)
+        leaky = brief.coerce_brief({"enablers": [{"kind": "hardcoded secret", "location": {"file": "config.py", "line": 1},
+                                                  "note": "SECRET_KEY is Zq9-very-real-signing-key"}],
+                                    "auth_model": "sessions signed with s3cr3t-signing-key"}, snap)
+        md = brief.render_md(leaky, snap, snap.index())
+        with bound(snap):
+            brief.store_brief(snap, {"brief": leaky, "md": md, "stats": {}}, "fake-model")
+        root = store.snapshot_dir(snap.project_id, snap.snapshot_id)
+        for name in ("brief.json", "brief.md", "brief_block.txt"):
+            text = (root / name).read_text()
+            assert "Zq9-very-real-signing-key" not in text and "s3cr3t-signing-key" not in text, name
+        assert "<redacted" in json.loads((root / "brief.json").read_text())["enablers"][0]["note"]
+

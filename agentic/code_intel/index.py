@@ -379,25 +379,60 @@ SINK_RULES: list[tuple[str, str, re.Pattern]] = [
 SECRET_RULES: list[tuple[str, re.Pattern]] = [
     ("aws access key", re.compile(r"\b(AKIA|ASIA)[0-9A-Z]{16}\b")),
     ("private key", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----")),
+    # Provider tokens with a fixed prefix: a lead whatever the variable is called (whole match redacted).
+    ("provider token", re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}"
+                                  r"|xox[abpr]-[A-Za-z0-9-]{10,}|sk_live_[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{35})")),
     ("credential in URL", re.compile(r"\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|amqp|mssql)://[^:\s/'\"]+:[^@\s'\"]+@")),
     ("hardcoded secret", re.compile(
         r"(?i)\b([\w.-]*(?:secret|passw(?:or)?d|pwd|api[_-]?key|apikey|access[_-]?key|auth[_-]?token|token|jwt[_-]?key|signing[_-]?key|private[_-]?key)[\w.-]*)['\"]?\s*[:=]\s*[rbu]?['\"]([^'\"\s]{4,})['\"]")),
     ("flask secret_key", re.compile(r"(?i)\bsecret_key\s*=\s*['\"]([^'\"]{3,})['\"]")),
+    # config['SECRET_KEY'] = '...', settings["JWT_SECRET"] = "...": the key is a subscript.
+    ("hardcoded secret", re.compile(
+        r"(?i)\[\s*['\"]([\w.-]*(?:secret|passw(?:or)?d|pwd|api[_-]?key|apikey|access[_-]?key|token|"
+        r"signing[_-]?key|private[_-]?key)[\w.-]*)['\"]\s*\]\s*=\s*[rbu]?['\"]([^'\"]{4,})['\"]")),
+]
+#: Token shapes redacted in every snippet, whatever rule made the line a lead.
+_TOKEN_SHAPES = [
+    re.compile(r"(?i)\b(?:bearer|basic|token)\s+([A-Za-z0-9._~+/=-]{8,})"),
+    re.compile(r"\b(eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*)"),
+    re.compile(r"\b((?:gh[pousr]|github_pat|glpat|xox[abpr]|sk|sk_live|rk_live)[-_][A-Za-z0-9_-]{10,})"),
 ]
 _PLACEHOLDER = re.compile(r"(?i)^(x+|\*+|changeme|change-me|your[_-]?\w*|example\w*|<[^>]+>|\$\{[^}]+\}|%\(\w+\)s|\{\{.*\}\}|todo|none|null|test|dummy)$")
 
 
+#: Rules whose last group is the secret value; any other rule's whole match is the secret.
+_VALUE_GROUP_RULES = frozenset({"hardcoded secret", "flask secret_key"})
+
+
 def redact(line: str) -> str:
     out = line
-    for _label, rx in SECRET_RULES:
-        def _r(m):
+    for label, rx in SECRET_RULES:
+        def _r(m, label=label):
             whole = m.group(0)
-            val = m.group(m.lastindex) if m.lastindex else whole
+            val = m.group(m.lastindex) if (label in _VALUE_GROUP_RULES and m.lastindex) else whole
             if not val or len(val) < 3:
                 return whole
             return whole.replace(val, f"<redacted {len(val)} chars>")
         out = rx.sub(_r, out)
+    for rx in _TOKEN_SHAPES:
+        out = rx.sub(lambda m: m.group(0).replace(m.group(1), f"<redacted {len(m.group(1))} chars>"), out)
     return out
+
+
+def secret_values(text: str) -> list[str]:
+    """The literal secret values the rules find in `text` (for scrubbing model-written text)."""
+    found = []
+    for line in text.splitlines():
+        if len(line) > 2000:
+            continue
+        for label, rx in SECRET_RULES:
+            for m in rx.finditer(line):
+                val = m.group(m.lastindex) if (label in _VALUE_GROUP_RULES and m.lastindex) else m.group(0)
+                if val and len(val) >= 6 and not _PLACEHOLDER.match(val):
+                    found.append(val)
+        for rx in _TOKEN_SHAPES:
+            found += [m.group(1) for m in rx.finditer(line)]
+    return found
 
 
 def leads_in(rel: str, text: str, lang: str) -> list[dict]:
