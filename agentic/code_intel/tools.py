@@ -161,7 +161,9 @@ def code_grep(pattern: str, path: str = ".", glob: Optional[str] = None, context
         raise CodeToolError("`pattern` is required.")
     target = resolve(snap.src, path)
     ctx = max(0, min(_int_arg(context, 0, "context"), 10))
-    cmd = [*RG_BASE, "--no-heading", "-n", "--color", "never", "--max-count", "50",
+    # --sort path: the same search lists its files in the same order every time (ripgrep's threads
+    # otherwise decide it), so the first MAX_GREP_MATCHES shown and the answers built on them are stable.
+    cmd = [*RG_BASE, "--no-heading", "-n", "--color", "never", "--sort", "path", "--max-count", "50",
            "--max-filesize", "1M", "--max-columns", "400", "--max-columns-preview"]
     if literal:
         cmd.append("-F")

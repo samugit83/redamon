@@ -2,6 +2,7 @@
 absent (an error, never another root) when the run has no snapshot."""
 import asyncio
 import os
+import re
 import sys
 
 import pytest
@@ -46,6 +47,31 @@ def test_code_grep_runs_ripgrep_without_following_links(snap):
     out = ct.code_grep("blocked", context=1)
     assert "app.py:6:" in out and "app.py:13:" in out
     assert "No matches" in ct.code_grep("zzz_not_there")
+
+
+def test_grep_lists_files_in_path_order_every_time():
+    files = {f"{d}/m{i}.py": "needle = 1\n" for d in ("zeta", "alpha", "mid") for i in range(30)}
+    with tmp() as d, workspace(d):
+        s = build_snapshot(d, files)
+        with bound(s):
+            runs = {re.sub(r"id=[0-9a-f]{16}", "id=N", ct.code_grep("needle")) for _ in range(5)}
+            assert len(runs) == 1, "the same search gave different orders"
+            listed = [ln.split(":", 1)[0] for ln in runs.pop().splitlines() if ":1:" in ln]
+            assert listed == sorted(listed) and len(listed) == 90
+
+
+def test_grep_asks_ripgrep_to_sort(snap, monkeypatch):
+    seen = {}
+
+    def fake_run(cmd, **kw):
+        seen["cmd"] = cmd
+        raise FileNotFoundError
+
+    monkeypatch.setattr(ct.subprocess, "run", fake_run)
+    with pytest.raises(ct.CodeToolError):
+        ct.code_grep("x")
+    i = seen["cmd"].index("--sort")
+    assert seen["cmd"][i + 1] == "path" and "--no-follow" in seen["cmd"]
 
 
 def test_code_routes_and_locate_map_live_paths_to_handlers(snap):
