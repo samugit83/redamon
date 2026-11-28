@@ -18,6 +18,7 @@ let mockAdmin = true
 let mockGranted = new Set<string>(['users:read'])
 // What /api/auth/me answered for the switches; null until read (the header then shows Phase 3's links).
 let mockFlags: Record<string, boolean> | null = null
+let mockProjectId: string | null = null
 
 vi.mock('next/navigation', () => ({
   usePathname: () => mockPathname,
@@ -70,7 +71,7 @@ vi.mock('@/providers/ProjectProvider', () => ({
   useProject: () => ({
     currentProject: null,
     setCurrentProject: vi.fn(),
-    projectId: null,
+    projectId: mockProjectId,
     userId: null,
     setUserId: vi.fn(),
     isLoading: false,
@@ -100,6 +101,7 @@ beforeEach(() => {
   mockAdmin = true
   mockGranted = new Set(['users:read'])
   mockFlags = null
+  mockProjectId = null
 })
 
 afterEach(() => {
@@ -187,6 +189,35 @@ describe('GlobalHeader – structure', () => {
       const link = screen.getByRole('link', { name: new RegExp(label, 'i') })
       expect(link).toBeDefined()
     }
+  })
+})
+
+/* ------------------------------------------------------------------ */
+/*  Ops Config: the project's settings page                           */
+/* ------------------------------------------------------------------ */
+
+describe('GlobalHeader – Ops Config link', () => {
+  const opsConfigLink = () => screen.queryByRole('link', { name: /^ops config$/i })
+
+  test('with a project selected, "Ops Config" opens that project\'s settings', () => {
+    mockProjectId = 'proj-1'
+    render(<GlobalHeader />)
+    const link = opsConfigLink()!
+    expect(link.getAttribute('href')).toBe('/projects/proj-1/settings')
+    expect(link.querySelector('svg.lucide-sliders-horizontal')).not.toBeNull()
+    expect(screen.queryByRole('link', { name: /recon pipeline/i })).toBeNull()
+  })
+
+  test('directly after Red Zone, in the core nav group', () => {
+    mockProjectId = 'proj-1'
+    render(<GlobalHeader />)
+    const redZone = screen.getByRole('link', { name: /^red zone$/i })
+    expect(redZone.nextElementSibling).toBe(opsConfigLink())
+  })
+
+  test('absent with no project selected', () => {
+    render(<GlobalHeader />)
+    expect(opsConfigLink()).toBeNull()
   })
 })
 

@@ -6,7 +6,7 @@ import Image from 'next/image'
 // navigating, so header links prompt when a dirty form would lose edits.
 import { GuardedLink as Link } from '@/components/GuardedLink'
 import { usePathname } from 'next/navigation'
-import { Crosshair, FolderOpen, Shield, BookOpen, TrendingUp, FileText, Settings, Users, GitBranch, Network, Puzzle, LayoutDashboard } from 'lucide-react'
+import { Crosshair, FolderOpen, Shield, BookOpen, TrendingUp, FileText, Settings, Users, SlidersHorizontal, Network, Puzzle, LayoutDashboard } from 'lucide-react'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { ProjectSelector } from './ProjectSelector'
 import { UserSelector } from './UserSelector'
@@ -31,7 +31,7 @@ export function GlobalHeader() {
   const coreNav: Array<{ label: string; href: string; icon: ReactNode; isNew?: boolean }> = [
     { label: 'Red Zone', href: '/graph', icon: <Crosshair size={14} /> },
     ...(projectId
-      ? [{ label: 'Recon Pipeline', href: `/projects/${projectId}/settings`, icon: <GitBranch size={14} /> }]
+      ? [{ label: 'Ops Config', href: `/projects/${projectId}/settings`, icon: <SlidersHorizontal size={14} /> }]
       : []),
     { label: 'CypherFix', href: '/cypherfix', icon: <Shield size={14} /> },
     { label: 'Insights', href: '/insights', icon: <TrendingUp size={14} /> },
