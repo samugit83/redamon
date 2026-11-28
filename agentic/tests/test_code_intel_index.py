@@ -191,3 +191,94 @@ def test_routes_in_the_forms_the_first_extractors_missed(tmp_path):
     assert "POST /orders" not in ids and "GET /profile/:id" not in ids
     legacy = next(r for r in idx["routes"] if r["id"] == "POST /legacy")
     assert legacy["handler"] == "h" and legacy["file"] == "flask_add.py" and legacy["line"] == 4
+
+
+#: The shape of a spec-first (connexion) API such as VAmPI: the routes live in the OpenAPI file, the
+#: handlers are plain functions named by operationId.
+SPEC_FIRST = {
+    "config.py": "import connexion\nvuln_app = connexion.App(__name__, specification_dir='./openapi_specs')\n"
+                 "vuln_app.add_api('openapi3.yml')\n",
+    "api_views/__init__.py": "",
+    "api_views/users.py": (
+        "from flask import jsonify\n"
+        "\n"
+        "def get_all_users():\n"
+        "    return jsonify([])\n"
+        "\n"
+        "def debug():\n"
+        "    return jsonify({'users': []})\n"
+        "\n"
+        "def get_by_username(username):\n"
+        "    return username\n"
+        "\n"
+        "def update_password(username):\n"
+        "    return 'ok'\n"
+    ),
+    "openapi_specs/openapi3.yml": (
+        "openapi: 3.0.1\n"
+        "info: {title: shop, version: '1'}\n"
+        "servers:\n"
+        "  - url: http://localhost:5000/api\n"
+        "paths:\n"
+        "  /users/v1:\n"
+        "    get:\n"
+        "      operationId: api_views.users.get_all_users\n"
+        "  /users/v1/_debug:\n"
+        "    get:\n"
+        "      operationId: api_views.users.debug\n"
+        "  /users/v1/{username}:\n"
+        "    parameters:\n"
+        "      - {name: username, in: path, required: true, schema: {type: string}}\n"
+        "    get:\n"
+        "      operationId: api_views.users.get_by_username\n"
+        "  /users/v1/{username}/password:\n"
+        "    put:\n"
+        "      operationId: api_views.users.update_password\n"
+        "      security:\n"
+        "        - bearerAuth: []\n"
+        "      parameters:\n"
+        "        - {name: username, in: path, required: true, schema: {type: string}}\n"
+        "  /books/v1:\n"
+        "    get:\n"
+        "      operationId: controllers.elsewhere.list_books\n"
+    ),
+}
+
+
+def test_an_openapi_spec_declares_routes_mapped_to_their_handlers(tmp_path):
+    idx = _build(tmp_path, SPEC_FIRST)
+    by_id = {r["id"]: r for r in idx["routes"]}
+    assert {"GET /api/users/v1", "GET /api/users/v1/_debug", "GET /api/users/v1/:username",
+            "PUT /api/users/v1/:username/password", "GET /api/books/v1"} <= set(by_id)
+    debug = by_id["GET /api/users/v1/_debug"]
+    assert (debug["file"], debug["handler"], debug["framework"], debug["auth"]) == \
+        ("api_views/users.py", "debug", "openapi", "none seen")
+    if idx["symbols"]:   # tree-sitter present: the def's own line
+        assert debug["line"] == 6
+    assert by_id["GET /api/users/v1/:username"]["params"] == ["username"]
+    assert by_id["PUT /api/users/v1/:username/password"]["auth"].startswith("guard: openapi security: bearerAuth")
+    # A handler the snapshot does not hold points at the spec, never at a guessed file.
+    assert by_id["GET /api/books/v1"]["file"] == "openapi_specs/openapi3.yml"
+
+
+def test_a_route_the_code_declares_wins_and_a_file_that_is_no_spec_gives_nothing(tmp_path):
+    files = dict(SPEC_FIRST)
+    files["app.py"] = ("from flask import Flask\napp = Flask(__name__)\n\n"
+                       "@app.route('/api/users/v1/_debug')\ndef real_debug():\n    return 'x'\n")
+    files["docker-compose.yaml"] = "services:\n  web:\n    paths: [a]\n"
+    files["broken.yml"] = "openapi: 3.0.0\npaths: {: ::\n"
+    idx = _build(tmp_path, files)
+    debug = [r for r in idx["routes"] if r["id"] == "GET /api/users/v1/_debug"]
+    assert [(r["file"], r["handler"]) for r in debug] == [("app.py", "real_debug")]
+    assert not any(r["file"] in ("docker-compose.yaml", "broken.yml") for r in idx["routes"])
+
+
+def test_code_locate_maps_a_live_url_to_the_spec_declared_handler(tmp_path):
+    from code_intel_fakes import bound, build_snapshot, tmp, workspace
+    from code_intel import tools as ct
+    with tmp() as d, workspace(d):
+        snap = build_snapshot(d, SPEC_FIRST)
+        with bound(snap):
+            out = ct.code_locate(method="GET", path="http://app:5000/api/users/v1/flagkeeper")
+            assert "get_by_username" in out and "api_views/users.py" in out
+            assert "GET    /api/users/v1/_debug" in ct.code_routes("debug")

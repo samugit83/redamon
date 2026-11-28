@@ -655,6 +655,90 @@ def symbols_of(src: Path, files: list[dict]) -> dict:
     return out
 
 
+# --------------------------------------------------------------------------- OpenAPI
+
+_OPENAPI_HEAD = re.compile(r"""(?m)^\s*["']?(openapi|swagger)["']?\s*:""")
+_OPENAPI_METHODS = ("get", "post", "put", "patch", "delete", "head", "options")
+MAX_SPEC_FILES = 20
+
+
+def _spec_prefix(spec: dict) -> str:
+    """The base path every route gets: Swagger 2's basePath, else the path of OpenAPI 3's first server."""
+    base = spec.get("basePath")
+    if isinstance(base, str) and base.startswith("/"):
+        return base
+    servers = spec.get("servers")
+    url = servers[0].get("url") if isinstance(servers, list) and servers and isinstance(servers[0], dict) else ""
+    if isinstance(url, str) and url:
+        path = re.sub(r"^[a-z][a-z0-9+.-]*://[^/]*", "", url) if "://" in url else url
+        if path.startswith("/") and "{" not in path:
+            return path
+    return ""
+
+
+def _handler_location(op_id: str, spec_rel: str, files: set, symbols: dict) -> tuple:
+    """`api_views.users.get_by_username` -> (api_views/users.py, the def's line). A handler the snapshot
+    does not hold (a controller in another repo) points at the spec itself."""
+    if "." in op_id:
+        module, func = op_id.rsplit(".", 1)
+        base = module.replace(".", "/")
+        spec_dir = os.path.dirname(spec_rel)
+        for cand in (f"{base}.py", f"{base}/__init__.py", f"{spec_dir}/{base}.py" if spec_dir else ""):
+            if cand and cand in files:
+                for loc in symbols.get(func, []):
+                    if loc[0] == cand:
+                        return cand, int(loc[1]), func
+                return cand, 1, func
+    return spec_rel, 0, op_id
+
+
+def openapi_routes(src: Path, manifest_files: list[dict], symbols: dict) -> list[dict]:
+    """Routes an OpenAPI or Swagger file declares (connexion and every spec-first framework route from it,
+    not from decorators): method and path from the spec, the handler from operationId, the parameters it
+    names, and its security requirement. Never raises; a file that is not a spec gives nothing."""
+    import yaml
+
+    names = {f["path"] for f in manifest_files}
+    routes: list[dict] = []
+    specs = 0
+    for f in manifest_files:
+        rel = f["path"]
+        if lang_of(rel) not in ("yaml", "json") or f["size"] > MAX_TEXT_BYTES or specs >= MAX_SPEC_FILES:
+            continue
+        text = _read_text(src / rel)
+        if not text or not _OPENAPI_HEAD.search(text[:4000]) or "paths" not in text:
+            continue
+        try:
+            spec = json.loads(text) if rel.endswith(".json") else yaml.safe_load(text)
+        except Exception:
+            continue
+        if not isinstance(spec, dict) or not isinstance(spec.get("paths"), dict):
+            continue
+        specs += 1
+        prefix = _spec_prefix(spec)
+        lines = text.splitlines()
+        global_security = spec.get("security")
+        for path, item in spec["paths"].items():
+            if not isinstance(path, str) or not isinstance(item, dict):
+                continue
+            shared = [p for p in item.get("parameters") or [] if isinstance(p, dict)]
+            spec_line = next((i + 1 for i, ln in enumerate(lines) if ln.strip().strip("\"'").startswith(path)), 0)
+            for method in _OPENAPI_METHODS:
+                op = item.get(method)
+                if not isinstance(op, dict):
+                    continue
+                op_id = str(op.get("operationId") or "")
+                file, line, handler = _handler_location(op_id, rel, names, symbols) if op_id else (rel, 0, "")
+                params = [str(p.get("name")) for p in shared + [p for p in op.get("parameters") or [] if isinstance(p, dict)]
+                          if p.get("name")]
+                security = op.get("security", global_security)
+                schemes = sorted({k for req in security or [] if isinstance(req, dict) for k in req})
+                mw = [f"openapi security: {', '.join(schemes)}"] if schemes else []
+                routes.append(_route(method, join_paths(prefix, path), handler or f"{method} {path}",
+                                     file, line or spec_line, "openapi", middleware=mw, params=params))
+    return routes
+
+
 # --------------------------------------------------------------------------- build
 
 def build_index(src: Path, manifest_files: list[dict]) -> dict:
@@ -709,6 +793,13 @@ def build_index(src: Path, manifest_files: list[dict]) -> dict:
             logger.debug("route extraction failed for %s: %s", rel, e)
     if not routes and any(f["path"].endswith(".php") for f in files):
         routes = plain_php_routes(files, texts)
+    symbols = symbols_of(src, manifest_files)
+    # A route the code declares wins over the same route a spec declares: the code is what runs.
+    declared = {(r["method"], r["path"]) for r in routes}
+    try:
+        routes += [r for r in openapi_routes(src, manifest_files, symbols) if (r["method"], r["path"]) not in declared]
+    except Exception as e:
+        logger.debug("OpenAPI route extraction failed: %s", e)
     seen = set()
     uniq = []
     for r in routes:
@@ -737,7 +828,7 @@ def build_index(src: Path, manifest_files: list[dict]) -> dict:
         "frameworks": frameworks_of(deps, texts, files),
         "routes": uniq[:MAX_ROUTES],
         "routesTruncated": len(uniq) > MAX_ROUTES,
-        "symbols": symbols_of(src, manifest_files),
+        "symbols": symbols,
         "leads": leads[:MAX_LEADS],
         "deps": deps,
     }
