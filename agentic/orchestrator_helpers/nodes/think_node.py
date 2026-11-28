@@ -577,6 +577,10 @@ async def think_node(state: AgentState, config, *, llm, guidance_queues, neo4j_c
                 session_config=_session_config,
                 roe_section=_roe_section,
             )
+            # White-box: the code map and the coverage ledger for the strategy step. "" in a
+            # black-box session, so its Deep Think prompt is unchanged.
+            from code_intel import prompting as _dt_code_prompting
+            deep_think_prompt += _dt_code_prompting.deep_think_block(state)
 
             with llm_purpose("deep_think", iteration=iteration):
                 dt_response = await retry_llm_call(

@@ -106,6 +106,30 @@ def member_block() -> str:
     return "\n\n" + PROTOCOL.format(label=snap.label, sha7=snap.sha7)
 
 
+DEEP_THINK_RULE = ("## WHITE-BOX CONTEXT\n"
+                   "This session can read the target's source code ({label}@{sha7}). Competing hypotheses may cite "
+                   "code (file:line) as evidence, and code_analyst can settle what the code does; the disambiguating "
+                   "probe that decides between them is always a live request. Code that no live answer supports is "
+                   "a hypothesis, never a finding.")
+
+
+def deep_think_block(state: dict) -> str:
+    """The code map and the coverage ledger for Deep Think in a white-box run whose snapshot is bound."""
+    snap = session.bound()
+    if snap is None:
+        return ""
+    from code_intel import ledger as led_mod
+
+    led = led_mod.compute(state, snap.index().get("routes") or [])
+    parts = ["\n\n" + DEEP_THINK_RULE.format(label=snap.label, sha7=snap.sha7)]
+    if snap.brief_block:
+        parts.append(snap.brief_block)
+    parts.append(led_mod.render(led, snap.sha7))
+    if led.pending_divergence or led.suspected_divergence:
+        parts.append(f"Open divergence: {led.pending_divergence or led.suspected_divergence}.")
+    return "\n\n".join(parts)
+
+
 def tier2_note(code_tools_offered: bool) -> str:
     snap = session.bound()
     if snap is None or code_tools_offered:

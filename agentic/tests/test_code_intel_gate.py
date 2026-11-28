@@ -130,7 +130,8 @@ def _black_box_render(phase):
 def _white_box_hooks():
     return [prompting.tier1(), prompting.tier2_note(False), prompting.tier2_note(True),
             prompting.suffix({"execution_trace": []}, code_tools_offered=False), prompting.member_block(),
-            prompting.report_block({}), prompting.seed_updates({"execution_trace": []})]
+            prompting.report_block({}), prompting.seed_updates({"execution_trace": []}),
+            prompting.deep_think_block({"execution_trace": []})]
 
 
 def test_a_black_box_prompt_is_byte_identical_to_the_pre_feature_one():
@@ -158,7 +159,7 @@ def test_a_black_box_prompt_is_byte_identical_to_the_pre_feature_one():
         assert post == pre, phase
         assert "code_" not in post.replace("execute_code", "").replace("code_fix", ""), phase
     # The hooks the think node, the member prompt, the report and initialize call add nothing.
-    assert _white_box_hooks() == ["", "", "", "", "", "", None]
+    assert _white_box_hooks() == ["", "", "", "", "", "", None, ""]
 
 
 def test_a_fireteam_member_of_a_white_box_run_gets_the_protocol_and_a_black_box_one_does_not():
@@ -178,3 +179,21 @@ def test_a_fireteam_member_of_a_white_box_run_gets_the_protocol_and_a_black_box_
         assert "code_analyst" in white  # the tools it is now told how to use
     finally:
         ps._settings_ctx.reset(token)
+
+
+def test_deep_think_gets_the_code_map_and_ledger_only_in_white_box():
+    state = {"execution_trace": [{"tool_name": "execute_curl", "iteration": 1, "tool_args": {}, "tool_output": ""}]}
+    assert prompting.deep_think_block(state) == ""          # black-box: Deep Think prompt unchanged
+    with tmp() as d, workspace(d):
+        snap = build_snapshot(d, FLASK_APP)
+        from code_intel import brief
+        brief.write_index_block(snap, snap.index())
+        st = session._snapshot_from_answer(snap.project_id, {"snapshot": {"id": snap.snapshot_id,
+                                                                          "manifestSha256": snap.manifest_sha256}})
+        token = session.bind(st)
+        try:
+            block = prompting.deep_think_block(state)
+        finally:
+            session.reset(token)
+    assert "## WHITE-BOX CONTEXT" in block and "always a live request" in block
+    assert "<<<UNTRUSTED_CODE_BRIEF" in block and "WHITE-BOX COVERAGE" in block
