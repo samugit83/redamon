@@ -911,104 +911,11 @@ Full project backup and restore through the web interface: settings, conversatio
 
 ## System Architecture
 
-```mermaid
-flowchart TB
-    subgraph User["👤 User Layer"]
-        Browser[Web Browser]
-        CLI[Terminal/CLI]
-    end
+<p align="center">
+  <a href="https://www.redamon.org/how-redamon-is-built"><img height="34" src="https://img.shields.io/badge/%E2%96%B6_Interactive_Walkthrough-How_RedAmon_Is_Built-A01025?style=for-the-badge&labelColor=000000" alt="Interactive walkthrough: How RedAmon Is Built"/></a>
+</p>
 
-    subgraph Frontend["🖥️ Frontend Layer"]
-        Webapp[Next.js Webapp<br/>:3000]
-    end
-
-    subgraph Backend["⚙️ Backend Layer"]
-        Agent[AI Agent Orchestrator<br/>FastAPI + LangGraph<br/>:8090]
-        ReconOrch[Recon Orchestrator<br/>FastAPI + Docker SDK<br/>:8010]
-        PluginRunner[Plugin Runner<br/>isolated network, no internet]
-    end
-
-    subgraph Tools["🔧 MCP Tools Layer"]
-        NetworkRecon[Network Recon Server<br/>Curl + Naabu<br/>:8000]
-        Nuclei[Nuclei Server<br/>:8002]
-        Metasploit[Metasploit Server<br/>:8003]
-        Nmap[Nmap Server<br/>:8004]
-    end
-
-    subgraph Scanning["🔍 Scanning Layer"]
-        Recon[Recon Pipeline<br/>Docker Container]
-        GVM[GVM/OpenVAS Scanner<br/>Network Vuln Assessment]
-        GHHunt[GitHub Secret Hunter<br/>Credential Scanning]
-        Multiscanner[Secret Multiscanner<br/>14 Sources · 1060 Detectors]
-    end
-
-    subgraph Data["💾 Data Layer"]
-        Neo4j[(Neo4j Graph DB<br/>:7474/:7687)]
-        Postgres[(PostgreSQL<br/>Project Settings<br/>:5432)]
-    end
-
-    subgraph LLMProviders["🧠 LLM Providers"]
-        OpenAI[OpenAI]
-        Anthropic[Anthropic]
-        LocalLLM[Local Models<br/>Ollama · vLLM · LM Studio]
-        OpenRouter[OpenRouter<br/>300+ Models]
-        Bedrock[AWS Bedrock]
-    end
-
-    subgraph External["🌐 External APIs"]
-        GitHubAPI[GitHub API<br/>Repos & Code Search]
-        SourceAPIs[Secret Sources<br/>GitLab · Docker · S3 · GCS<br/>Hugging Face · CI · ...]
-    end
-
-    subgraph Targets["🎯 Target Layer"]
-        Target[Target Systems]
-        GuineaPigs[Guinea Pigs<br/>Test VMs]
-    end
-
-    Browser --> Webapp
-    CLI --> Recon
-    Webapp <-->|WebSocket| Agent
-    Webapp -->|REST + SSE| ReconOrch
-    PluginRunner <-->|Gateway, via plugin-gateway proxy| Webapp
-    Webapp --> Neo4j
-    Webapp --> Postgres
-    ReconOrch -->|Docker SDK| Recon
-    ReconOrch -->|Docker SDK| GVM
-    ReconOrch -->|Docker SDK| GHHunt
-    ReconOrch -->|Docker SDK, one per source| Multiscanner
-    ReconOrch -->|Multiscanner ingest| Neo4j
-    Recon -->|Fetch Settings| Webapp
-    GHHunt -->|GitHub API| GitHubAPI
-    Multiscanner -->|GitHub API| GitHubAPI
-    Multiscanner --> SourceAPIs
-    Agent -->|API| OpenAI
-    Agent -->|API| Anthropic
-    Agent -->|API| LocalLLM
-    Agent -->|API| OpenRouter
-    Agent -->|API| Bedrock
-    Agent --> Neo4j
-    Agent -->|MCP Protocol| NetworkRecon
-    Agent -->|MCP Protocol| Nuclei
-    Agent -->|MCP Protocol| Metasploit
-    Agent -->|MCP Protocol| Nmap
-    Recon --> Neo4j
-    GVM -->|Reads Recon Output| Recon
-    GVM --> Neo4j
-    GVM --> Target
-    GVM --> GuineaPigs
-    NetworkRecon --> Target
-    Nuclei --> Target
-    Metasploit --> Target
-    Nmap --> Target
-    NetworkRecon --> GuineaPigs
-    Nuclei --> GuineaPigs
-    Metasploit --> GuineaPigs
-    Nmap --> GuineaPigs
-```
-
-> **Full architecture diagrams** (data flow, Docker containers, recon pipeline, agent workflow, MCP integration): **[ARCHITECTURE.md](docs/readmes/ARCHITECTURE.md)**
->
-> **Technology stack** (70+ technologies across frontend, backend, AI, databases, security tools): **[TECH_STACK.md](docs/readmes/TECH_STACK.md)**
+How RedAmon's services fit together: the Next.js webapp, the LangGraph agent, the recon orchestrator and the scan containers it spawns, the MCP tool servers, the plugin runner, and the Neo4j and PostgreSQL data layer. The full walkthrough is on redamon.org: **[How RedAmon Is Built](https://www.redamon.org/how-redamon-is-built)**.
 
 ---
 
