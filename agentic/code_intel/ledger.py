@@ -230,11 +230,17 @@ def compute(state: dict, routes: list[dict]) -> Ledger:
         _put(led.rows, entry, cls, "live_confirmed", int(f.get("step_iteration") or 0),
              (f.get("title") or "")[:120], str(locations[0]) if locations else "")
     if led.pending_divergence is None:
-        for key, (_it, _rx, refused) in suspects.items():
+        for key, (it, _rx, refused) in suspects.items():
             row = led.rows.get(key)
             if refused >= SUSPECT_REFUSALS and not (row and row["status"] in LIVE_STATUSES):
                 e, c = key.split("::", 1)
                 led.suspected_divergence, led.suspected_refusals = f"{e} ({c})", refused
+                # Recorded whether or not the model records it, so the coverage line, Deep Think and
+                # the report's Divergences list carry it; the nudge stays until the model explains it
+                # or records an outcome of its own.
+                _put(led.rows, e, c, "divergent", it,
+                     f"suspected by the ledger: the code analyst called it vulnerable, {refused} live requests "
+                     "were refused, and the session has not explained why")
                 break
     return led
 

@@ -138,6 +138,21 @@ F_STRING = raw_script(5, "import requests\nBASE='http://app-1:8080'\nfor p in P:
                       "ctl 200\nquote 403 Request blocked by edge policy")
 
 
+def test_a_suspected_divergence_is_recorded_even_when_the_model_records_nothing():
+    with tmp() as d, workspace(d):
+        snap = build_snapshot(d, FLASK_APP)
+        st = {"execution_trace": [SUSPECT, blocked(3), blocked(4), blocked(5)]}
+        led = ledger.compute(st, [])
+        row = led.rows["GET /api/search::sqli"]
+        assert row["status"] == "divergent" and row["note"].startswith("suspected by the ledger")
+        assert led.counts().get("divergent") == 1
+        with bound(snap):
+            assert "POSSIBLE DIVERGENCE" in prompting.suffix(st, code_tools_offered=True), "the nudge stays"
+            assert "GET /api/search sqli: divergent (suspected by the ledger" in prompting.report_block(st)
+        two = ledger.compute({"execution_trace": [SUSPECT, blocked(3), blocked(4)]}, [])
+        assert two.rows["GET /api/search::sqli"]["status"] == "code_suspect"
+
+
 def test_refused_requests_a_script_sent_count_too():
     with tmp() as d, workspace(d):
         snap = build_snapshot(d, FLASK_APP)
