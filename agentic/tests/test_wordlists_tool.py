@@ -139,9 +139,12 @@ def test_the_rule_runs_after_the_lockout_addition():
 
 
 def test_companion_tools_by_parent_is_unchanged():
+    # The catalog rides on several parents (companion_tools_by_all_parents), never on one. The
+    # code_analyst row joined in the white-box review (its eleven code_* primitives).
     assert roe_gate.companion_tools_by_parent() == {
         "query_graph": project_settings.GRAPH_COMPANION_TOOLS,
         "tradecraft_lookup": project_settings.TRADECRAFT_COMPANION_TOOLS,
+        "code_analyst": project_settings.CODE_COMPANION_TOOLS,
     }
 
 
