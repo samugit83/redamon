@@ -11,8 +11,9 @@
  */
 
 import Link from 'next/link'
-import { MessageSquare, ShieldCheck } from 'lucide-react'
+import { FileCode2, MessageSquare, ShieldCheck } from 'lucide-react'
 import { priorityBoardHref } from '@/app/graph/deepLinks'
+import { codePlace, codeRoleText, evidenceBasisText, parseCodeLocation } from '@/lib/codeLocations'
 import { anchorText, proofTypeText, type AgentEvidence } from '@/lib/triage/agentEvidence'
 import styles from './AgentEvidenceSection.module.css'
 
@@ -63,6 +64,30 @@ export function AgentEvidenceBody({ evidence, projectId, openChat, onOpenDuplica
         Seen {plural(e.observations, 'time')}, chats since deleted included · {plural(e.sessionCount, 'live session')}
       </p>
       <p className={styles.muted} data-testid="agent-anchor">{anchorText(e.anchorState, e.anchorLabel, e.triageState)}</p>
+      {e.evidenceBasis && (
+        <p className={e.evidenceBasis === 'code' ? styles.basisCode : styles.muted} data-testid="agent-evidence-basis">
+          {evidenceBasisText(e.evidenceBasis)}
+        </p>
+      )}
+
+      {e.codeLocations.length > 0 && (
+        <div className={styles.code} data-testid="agent-code-locations">
+          <span className={styles.muted}><FileCode2 size={12} /> Root cause in code</span>
+          <ul className={styles.codeList}>
+            {e.codeLocations.map(raw => {
+              const loc = parseCodeLocation(raw)
+              const meta = [codeRoleText(loc.role), loc.symbol].filter(Boolean).join(' · ')
+              return (
+                <li key={raw} className={styles.codeItem}>
+                  <code className={styles.codePlace} title={raw}>{codePlace(loc)}</code>
+                  {meta && <span className={styles.muted}> {meta}</span>}
+                </li>
+              )
+            })}
+          </ul>
+          <span className={styles.muted}>Checked against the source attached when the agent recorded it.</span>
+        </div>
+      )}
 
       {e.sessions.length > 0 ? (
         <ul className={styles.sessions}>

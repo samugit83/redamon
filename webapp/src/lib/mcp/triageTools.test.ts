@@ -243,6 +243,23 @@ describe('get_finding_triage', () => {
     }
   })
 
+  test('a white-box agent finding adds its code locations and basis; a black-box one keeps its shape', async () => {
+    h.readFinding.mockResolvedValue({
+      found: true, row: { ...ROW, source: 'agent', proof_types: [] }, group: [], detector: {},
+      agent: { proven: false, observations: 1, session_count: 1, possible_duplicate_of: [], sessions: [],
+               code_locations: ['app/db.py:21 (sink search)', 3], evidence_basis: 'both' },
+    })
+    expect((await read()).proof.agent).toMatchObject({ codeLocations: ['app/db.py:21 (sink search)'], evidenceBasis: 'both' })
+    h.readFinding.mockResolvedValue({
+      found: true, row: { ...ROW, source: 'agent', proof_types: [] }, group: [], detector: {},
+      agent: { proven: false, observations: 1, session_count: 1, possible_duplicate_of: [], sessions: [],
+               code_locations: [], evidence_basis: null },
+    })
+    const black = (await read()).proof.agent
+    expect(black).not.toHaveProperty('codeLocations')
+    expect(black).not.toHaveProperty('evidenceBasis')
+  })
+
   test('a scanner finding has no agent block', async () => {
     const out = await read()
     expect(out.proof).not.toHaveProperty('agent')

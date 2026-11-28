@@ -56,6 +56,21 @@ def build_commands_section(sandbox_ready: bool) -> str:
     )
 
 
+def _code_locations_section(locations) -> str:
+    """Where a white-box session of the RedAmon agent placed the flaw, or "" (every finding
+    found black-box), so a fix item without them gets the prompt it always had."""
+    items = [str(x).strip() for x in (locations or []) if str(x or "").strip()][:20]
+    if not items:
+        return ""
+    listed = wrap_untrusted("\n".join(f"  - {x}" for x in items), "CODE_LOCATIONS")
+    return f"""
+Code Locations (path:line, then the role and symbol when known). The RedAmon agent checked each
+against the source attached to the project during a white-box session; this repository or branch
+may differ from that code, so read each place before relying on it. Start your investigation here:
+{listed}
+"""
+
+
 def build_codefix_system_prompt(remediation: dict, repo_structure: str, settings, *,
                                 sandbox_ready: bool = False,
                                 runtimes: Optional[list[tuple[str, str]]] = None) -> str:
@@ -70,6 +85,7 @@ def build_codefix_system_prompt(remediation: dict, repo_structure: str, settings
     solution = wrap_untrusted(
         remediation.get('solution', 'No solution provided.'), "SUGGESTED_SOLUTION"
     )
+    code_locations = _code_locations_section(remediation.get('codeLocations'))
 
     return f"""You are CodeFix, an automated vulnerability remediation agent. You fix security
 vulnerabilities in code repositories by reading, understanding, and editing source code.
@@ -112,7 +128,7 @@ AI-Suggested Solution:
 
 Evidence:
 {wrap_untrusted(remediation.get('evidence', 'No evidence provided.'), "EVIDENCE")}
-
+{code_locations}
 # Repository Structure (top-level)
 {repo_structure}
 

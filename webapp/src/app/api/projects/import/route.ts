@@ -121,6 +121,8 @@ interface ExportedRemediation {
   cveIds: string[]
   cweIds: string[]
   capecIds: string[]
+  /** Absent in an export made before the column existed: the default [] applies. */
+  codeLocations?: string[]
   evidence: string
   attackChainPath: string
   exploitAvailable: boolean

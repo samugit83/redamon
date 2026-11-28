@@ -1,8 +1,9 @@
 'use client'
 
 import { memo } from 'react'
-import { AlertTriangle, Link, Terminal } from 'lucide-react'
+import { AlertTriangle, FileCode2, Link, Terminal } from 'lucide-react'
 import { ExternalLink } from '@/components/ui'
+import { codePlace, codeRoleText, parseCodeLocation } from '@/lib/codeLocations'
 import { capecToUrl, cveToUrl, cweToUrl } from '@/lib/url-utils'
 import { affectedAssetLabels, affectedAssetTotal, type Remediation } from '@/lib/cypherfix-types'
 import styles from './RemediationDetail.module.css'
@@ -56,6 +57,32 @@ export const EvidenceSection = memo(function EvidenceSection({ remediation }: Ev
               <span key={id} className={styles.capecTag}><ExternalLink href={capecToUrl(id)}>{id}</ExternalLink></span>
             ))}
           </div>
+        </div>
+      )}
+
+      {/* White-box only: where the agent placed the flaw in the attached source */}
+      {(remediation.codeLocations?.length ?? 0) > 0 && (
+        <div className={styles.subsection} data-testid="remediation-code-locations">
+          <h5 className={styles.subsectionTitle}>
+            <FileCode2 size={12} />
+            Root cause in code ({remediation.codeLocations!.length})
+          </h5>
+          <div className={styles.assetList}>
+            {remediation.codeLocations!.map(raw => {
+              const loc = parseCodeLocation(raw)
+              const meta = [codeRoleText(loc.role), loc.symbol].filter(Boolean).join(' · ')
+              return (
+                <div key={raw} className={styles.assetItem} title={raw}>
+                  <code className={styles.assetName}>{codePlace(loc)}</code>
+                  {meta && <span className={styles.codeMeta}>{meta}</span>}
+                </div>
+              )
+            })}
+          </div>
+          <p className={styles.codeNote}>
+            From a white-box session of the RedAmon agent, checked against the source attached then.
+            CodeFix starts from these places and reads each one first, since the repository may have changed.
+          </p>
         </div>
       )}
 

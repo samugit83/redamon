@@ -113,6 +113,8 @@ function contentOf(rem: Record<string, unknown>) {
     affectedAssets: strArray(rem.affectedAssets),
     cveIds: strArray(rem.cveIds, 50, 120),
     cweIds: strArray(rem.cweIds, 50, 120),
+    // White-box only; content, so a row somebody owns keeps the hints it started from.
+    codeLocations: strArray(rem.codeLocations, 20, 600),
     evidence: str(rem.evidence, 5000),
     // Where the item came from ("Found by the RedAmon agent in 2 sessions"):
     // content, so it stays as written on a row somebody owns.

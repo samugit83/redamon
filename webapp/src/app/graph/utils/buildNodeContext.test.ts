@@ -106,6 +106,18 @@ describe('buildNodeContext', () => {
     expect(out).toContain('- triage_tier: T2')
   })
 
+  it('never hands a white-box finding\'s code locations to the chat, which may be black-box', () => {
+    const vuln = node('10', 'Vulnerability', 'SQLi in q', {
+      source: 'agent', severity: 'high', agent_code_locations: ['app/db.py:21 (sink search)'], agent_evidence_basis: 'both',
+    })
+    const finding = node('11', 'ChainFinding', 'SQLi', { code_locations: ['app/db.py:21'], evidence_basis: 'both', severity: 'high' })
+    for (const out of [buildNodeContext(vuln, null), buildNodeContext(finding, null)]) {
+      expect(out).not.toContain('app/db.py')
+      expect(out).not.toContain('evidence_basis')
+      expect(out).toContain('- severity: high')
+    }
+  })
+
   it('never leaks the internal scoping keys', () => {
     const out = buildNodeContext(cve, null)
     expect(out).not.toContain('p-secret')

@@ -12,6 +12,8 @@
  *
  * Titles are agent- and target-influenced text: callers render them as text.
  */
+import { codeLocationList, readEvidenceBasis, type EvidenceBasis } from '@/lib/codeLocations'
+
 /** The parts of the graph payload's node and link shapes this module reads. */
 interface GraphNodeLike { id: string; name?: string; type: string; properties?: Record<string, unknown> }
 interface GraphLike {
@@ -43,6 +45,10 @@ export interface AgentEvidence {
   sessionCount: number
   /** The finding's board state; `gone` once a triage run resolved a host that left recon. */
   triageState: string | null
+  /** White-box only: verified places in the attached source (lib/codeLocations.ts); [] otherwise. */
+  codeLocations: string[]
+  /** White-box only: what the finding rests on; null for a finding no white-box session saw. */
+  evidenceBasis: EvidenceBasis | null
 }
 
 const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v : null)
@@ -85,6 +91,8 @@ export function readAgentEvidence(raw: unknown, row?: { triage_state?: unknown }
     sessions,
     sessionCount: Math.max(count(a.session_count), sessions.length),
     triageState: text(row?.triage_state),
+    codeLocations: codeLocationList(a.code_locations),
+    evidenceBasis: readEvidenceBasis(a.evidence_basis),
   }
 }
 
@@ -141,6 +149,8 @@ export function agentEvidenceFromGraph(node: GraphNodeLike, graph: GraphLike | n
     sessions: sessions.slice(0, AGENT_SESSION_CAP),
     sessionCount: sessions.length,
     triageState: text(p.triage_state),
+    codeLocations: codeLocationList(p.agent_code_locations),
+    evidenceBasis: readEvidenceBasis(p.agent_evidence_basis),
   }
 }
 

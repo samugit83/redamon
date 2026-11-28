@@ -4,6 +4,7 @@
  */
 
 import prisma from '@/lib/prisma'
+import { codeLocationList, readEvidenceBasis, type EvidenceBasis } from '@/lib/codeLocations'
 import { getGraphSession } from '@/app/api/graph/neo4j'
 import { RISK_TOP_N, projectRisk } from '@/lib/projectRisk'
 import { notMuted, agentCandidateConfirmedOrNA } from '@/lib/graphMute'
@@ -79,6 +80,9 @@ export interface VulnFinding {
   agentParameter?: string | null
   agentHttpMethod?: string | null
   cveIds?: string[]
+  /** White-box only: verified places in the attached source (lib/codeLocations.ts). */
+  agentCodeLocations?: string[]
+  agentEvidenceBasis?: EvidenceBasis | null
 }
 
 export interface CveChain {
@@ -1364,6 +1368,8 @@ function agentFields(r: ReportRecord): Partial<VulnFinding> {
     agentParameter: textOrNull(r.get('agentParameter')),
     agentHttpMethod: textOrNull(r.get('agentHttpMethod')),
     cveIds: Array.isArray(cves) ? cves.filter((c): c is string => typeof c === 'string' && c !== '') : [],
+    agentCodeLocations: codeLocationList(r.get('agentCodeLocations')),
+    agentEvidenceBasis: readEvidenceBasis(r.get('agentEvidenceBasis')),
   }
 }
 
@@ -1407,7 +1413,8 @@ export async function queryVulnerabilities(session: any, pid: string) {
             coalesce(v.agent_proven, false) = true AS agentProven,
             coalesce(v.triage_status, '') = 'confirmed' AND coalesce(v.triage_source, '') = 'human' AS personConfirmed,
             v.agent_parameter AS agentParameter, v.agent_http_method AS agentHttpMethod,
-            coalesce(v.cve_ids, []) AS cveIds
+            coalesce(v.cve_ids, []) AS cveIds,
+            coalesce(v.agent_code_locations, []) AS agentCodeLocations, v.agent_evidence_basis AS agentEvidenceBasis
      ORDER BY CASE v.severity
        WHEN 'critical' THEN 0 WHEN 'high' THEN 1
        WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END`,

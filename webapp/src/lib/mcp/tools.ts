@@ -394,8 +394,8 @@ export async function listRemediations(
         capecIds: true, exploitAvailable: true, cisaKev: true, fixComplexity: true,
         estimatedFiles: true, groupKey: true, findingIds: true, stillDetected: true,
         prStatus: true, createdAt: true, updatedAt: true,
-        // @db.Text, so only on request.
-        ...(args.detail === true ? { solution: true, description: true } : {}),
+        // @db.Text, so only on request; the white-box code locations travel with the fix text.
+        ...(args.detail === true ? { solution: true, description: true, codeLocations: true } : {}),
       },
       orderBy: sort === 'severity'
         ? [{ priorityScore: 'desc' as const }, { priority: 'desc' as const }]

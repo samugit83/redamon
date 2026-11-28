@@ -120,6 +120,19 @@ describe('the finding source', () => {
     expect(scanner.agentProven).toBeUndefined()
     expect(scanner.cveIds).toBeUndefined()
   })
+
+  test('a white-box finding brings its code locations and basis; a black-box one an empty list', async () => {
+    const session = { run: vi.fn(async (q: string) => { h.queries.push(q); return { records: [] } }) }
+    await queryVulnerabilities(session, 'p1')
+    const list = h.queries.find(q => q.includes('v.cvss_score AS cvssScore'))!
+    expect(list).toContain('coalesce(v.agent_code_locations, []) AS agentCodeLocations')
+    expect(list).toContain('v.agent_evidence_basis AS agentEvidenceBasis')
+    h.findings = [agentRow({ agentCodeLocations: ['app/db.py:21 (sink search)', 7], agentEvidenceBasis: 'both' }), agentRow()]
+    const data = await gatherReportData('p1')
+    const [white, black] = data.vulnerabilities.findings
+    expect(white).toMatchObject({ agentCodeLocations: ['app/db.py:21 (sink search)'], agentEvidenceBasis: 'both' })
+    expect(black).toMatchObject({ agentCodeLocations: [], agentEvidenceBasis: null })
+  })
 })
 
 describe('the legacy risk (no triage run)', () => {

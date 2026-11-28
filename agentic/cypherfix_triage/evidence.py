@@ -235,6 +235,14 @@ def agent_confidence_band(value) -> str:
     return f"below {PROOF_MIN_AGENT_CONFIDENCE}"
 
 
+#: The agent's evidence basis (code_intel/locations.py), as the reviewer reads it.
+AGENT_BASIS_TEXT = {
+    "live": "tested live",
+    "both": "tested live, and the attached source code shows where",
+    "code": "source code only, never tested live",
+}
+
+
 def _agent_where(finding: dict) -> str:
     """Method, URL and parameter, from the fields the first sighting fixed:
     never the resolved triage host, which a re-anchor can move."""
@@ -297,6 +305,12 @@ def _build(finding: dict, clean: bool) -> str:
         parts.append(_line("Demonstrated", "yes" if finding.get("agent_proven") is True else "no"))
         parts.append(_line("CVEs", _sorted_ids(finding.get("cve_ids"))))
         parts.append(_line("CWEs", _sorted_ids(finding.get("cwe_ids"))))
+        # White-box only, so a black-box finding's bundle (and hash) is
+        # unchanged; never in the legacy bundle, which predates them.
+        if clean:
+            parts.append(_line("Evidence basis",
+                               AGENT_BASIS_TEXT.get(str(finding.get("agent_evidence_basis") or ""), "")))
+            parts.append(_line("Root cause in code", _sorted_ids(finding.get("agent_code_locations"))))
         parts.append(_line("Evidence", _clip(finding.get("evidence"), CAP_EVIDENCE, clean=clean)))
 
     elif source == "nuclei":

@@ -91,6 +91,7 @@ export async function POST(request: NextRequest) {
             cveIds: strArray(rem.cveIds),
             cweIds: strArray(rem.cweIds),
             capecIds: strArray(rem.capecIds),
+            codeLocations: strArray(rem.codeLocations, 20, 600),
             evidence: str(rem.evidence, 5000),
             attackChainPath: str(rem.attackChainPath, 2000),
             exploitAvailable: rem.exploitAvailable === true,

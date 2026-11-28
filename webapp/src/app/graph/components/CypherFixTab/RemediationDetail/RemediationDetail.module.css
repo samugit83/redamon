@@ -193,6 +193,21 @@
   font-weight: var(--font-medium);
 }
 
+code.assetName {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.codeMeta {
+  color: var(--text-tertiary);
+}
+
+.codeNote {
+  margin: var(--space-1) 0 0;
+  color: var(--text-tertiary);
+  font-size: var(--text-xs);
+}
+
 .assetUrl,
 .assetIp {
   color: var(--text-tertiary);

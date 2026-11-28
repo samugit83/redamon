@@ -430,6 +430,8 @@ RETURN v.id AS id, 'Vulnerability' AS label,
        CASE WHEN v.source = 'agent' THEN v.host END AS agent_host,
        CASE WHEN v.source = 'agent' THEN v.path END AS agent_path,
        CASE WHEN v.source = 'agent' THEN v.cwe_ids END AS cwe_ids,
+       // White-box only: where a session's verified code places the flaw.
+       v.agent_code_locations AS agent_code_locations, v.agent_evidence_basis AS agent_evidence_basis,
        // The live sessions that saw it, distinct: a deleted chat takes its
        // ChainFindings, and so its EVIDENCES edges, with it.
        CASE WHEN v.source = 'agent' THEN reduce(chains = [], chain IN

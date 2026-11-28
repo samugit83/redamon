@@ -191,6 +191,23 @@ def agent_chain_path(rows) -> str:
             f"session{'' if len(sessions) == 1 else 's'}.")
 
 
+MAX_CODE_LOCATIONS = 20
+
+
+def code_locations_of(rows) -> list:
+    """Where the members' white-box sessions placed the flaw in the attached
+    source, each once, in member order: the CodeFix agent's starting points.
+    Each was checked against a snapshot when the agent recorded it, so it names
+    a real file of the code that was attached then."""
+    out: list = []
+    for row in rows:
+        for location in row.get("agent_code_locations") or []:
+            text = str(location or "").strip()
+            if text and text not in out:
+                out.append(text)
+    return out[:MAX_CODE_LOCATIONS]
+
+
 def build_remediation(group: dict, rank: int, run_id: str, target_repo: str,
                       target_branch: str, prose: dict | None = None) -> dict:
     """One remediation row. Every field except the prose is computed here."""
@@ -207,6 +224,7 @@ def build_remediation(group: dict, rank: int, run_id: str, target_repo: str,
 
     cve_ids = sorted({c for row in rows for c in (row.get("cve_ids") or [])})
     cwe_ids = sorted({str(c) for row in rows for c in (row.get("cwe_ids") or []) if c})
+    code_locations = code_locations_of(rows)
 
     cvss_scores = [row.get("cvss_score") for row in rows]
     cvss_scores = [float(c) for c in cvss_scores
@@ -248,6 +266,7 @@ def build_remediation(group: dict, rank: int, run_id: str, target_repo: str,
         "affectedAssetCount": len(hosts),
         "cveIds": cve_ids,
         "cweIds": cwe_ids,
+        "codeLocations": code_locations,
         "cvssScore": max(cvss_scores) if cvss_scores else None,
         "cisaKev": kev,
         "exploitAvailable": exploit,

@@ -1197,6 +1197,26 @@ describe('the RedAmon agent\'s own findings (agent vulnerabilities)', () => {
     return html.slice(start, next === -1 ? undefined : next)
   }
 
+  test('a white-box finding adds the Root cause in code column; a black-box report has none', () => {
+    const black = section(generateReportHtml(withAgent([agentFinding()]), null), 'vulnerability-details')
+    expect(black).not.toContain('Root cause in code')
+    const white = section(generateReportHtml(withAgent([
+      agentFinding({ agentCodeLocations: ['app/db.py:21 (sink search)', 'app/routes.py:18', 'a.py:1', 'b.py:2'], agentEvidenceBasis: 'both' }),
+      agentFinding({ name: 'IDOR', agentProven: false, agentEvidenceBasis: 'code' }),
+      agentFinding({ name: 'XSS' }),
+    ]), null), 'vulnerability-details')
+    expect(white).toContain('<th>Root cause in code</th>')
+    expect(white).toContain('<td>app/db.py:21 (sink search); app/routes.py:18; a.py:1; and 1 more</td>')
+    expect(white).toContain('<td>Source code only, never tested live.</td>')
+    expect(white.match(/<td>-<\/td>/g)?.length).toBeGreaterThanOrEqual(1)
+  })
+
+  test('a file name in the code column is escaped', () => {
+    const html = generateReportHtml(withAgent([agentFinding({ agentCodeLocations: ['<script>x</script>.py:1'] })]), null)
+    expect(html).not.toContain('<script>x</script>')
+    expect(html).toContain('&lt;script&gt;x&lt;/script&gt;.py:1')
+  })
+
   test('the agent subsection renders inside Section 5, and the TOC numbering is unchanged', () => {
     const html = generateReportHtml(withAgent([agentFinding(), scannerFinding]), null)
     const five = section(html, 'vulnerability-details')

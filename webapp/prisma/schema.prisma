@@ -2842,6 +2842,10 @@ model Remediation {
   cveIds            String[] @default([]) @map("cve_ids")
   cweIds            String[] @default([]) @map("cwe_ids")
   capecIds          String[] @default([]) @map("capec_ids")
+  // White-box only: where the members' agent sessions placed the flaw in the
+  // project's attached source, `path:line[-end] (role symbol)`, each checked
+  // against that snapshot; the CodeFix agent starts from them.
+  codeLocations     String[] @default([]) @map("code_locations")
   evidence          String   @default("") @db.Text
   attackChainPath   String   @default("") @map("attack_chain_path") @db.Text
   exploitAvailable  Boolean  @default(false) @map("exploit_available")

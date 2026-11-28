@@ -206,6 +206,8 @@ export interface Remediation {
   cveIds: string[]
   cweIds: string[]
   capecIds: string[]
+  /** White-box only: `path:line[-end] (role symbol)` places in the attached source (lib/codeLocations.ts). */
+  codeLocations?: string[]
   evidence: string
   attackChainPath: string
   exploitAvailable: boolean

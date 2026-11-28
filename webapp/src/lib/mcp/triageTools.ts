@@ -26,6 +26,7 @@
  * row through `McpToolError`'s `audit` argument.
  */
 import { requireScope, assertMcpProjectAccess, mcpProjectAccess } from '@/lib/mcpAuth'
+import { codeLocationList, readEvidenceBasis } from '@/lib/codeLocations'
 import { McpToolError } from '@/lib/mcp/errors'
 import { enforceRate, type McpContext } from '@/lib/mcp/tools'
 import {
@@ -91,6 +92,10 @@ function agentProof(block: unknown): { agent?: Record<string, unknown> } {
       possibleDuplicateOf: Array.isArray(a.possible_duplicate_of)
         ? (a.possible_duplicate_of as unknown[]).filter((id): id is string => typeof id === 'string')
         : [],
+      // White-box only, so a black-box finding's block keeps its shape: where in the
+      // project's attached source the agent placed it, and what it rests on.
+      ...(codeLocationList(a.code_locations).length ? { codeLocations: codeLocationList(a.code_locations) } : {}),
+      ...(readEvidenceBasis(a.evidence_basis) ? { evidenceBasis: readEvidenceBasis(a.evidence_basis) } : {}),
     },
   }
 }

@@ -14,6 +14,7 @@ import { projectTargetLabel } from '@/lib/projectSummary'
 import { validationLabel } from '@/lib/secrets/validationStatus'
 import { ownershipLabel } from '@/lib/ipOwnership'
 import { affectedAssetLabels, affectedAssetTotal, isAgentVerified } from '@/lib/cypherfix-types'
+import { codeLocationsLine } from '@/lib/codeLocations'
 import {
   AGENT_FINDING_SOURCE, AGENT_STATUSES, AGENT_STATUS_LABELS, AGENT_STATUS_MEANINGS, agentFindingStatus, agentFindingTarget,
   dedupedExploitCount, isAgentFinding, selfCountedExploitSuccesses, type AgentFindingStatus,
@@ -1113,27 +1114,40 @@ function agentParameterCell(f: VulnFinding): string {
   return f.agentHttpMethod ? `${param} (${f.agentHttpMethod})` : param
 }
 
+/** White-box only: where the agent placed the flaw in the attached source, and a code-only basis said plainly. */
+function agentCodeCell(f: VulnFinding): string {
+  const codeOnly = f.agentEvidenceBasis === 'code' ? 'Source code only, never tested live. ' : ''
+  const locations = f.agentCodeLocations ?? []
+  if (locations.length === 0) return codeOnly.trim() || '-'
+  return codeOnly + codeLocationsLine(locations, 3)
+}
+
 /**
  * Section 5's RedAmon agent subsection: a subsection, not a numbered section,
  * so Sections 5-7 keep their numbers. Name, severity, status, target, weakness
  * and parameter only: no evidence text and no step content, so a report that
- * holds agent findings needs no raw-data access to open.
+ * holds agent findings needs no raw-data access to open. A white-box session's
+ * findings add where the code places them (file and line, never code); the
+ * column appears only when one does, so a black-box report is unchanged.
  */
 function renderAgentFindings(items: VulnFinding[]): string {
-  const rows = items.slice(0, 50).map(f => `
+  const shown = items.slice(0, 50)
+  const withCode = shown.some(f => (f.agentCodeLocations?.length ?? 0) > 0 || f.agentEvidenceBasis === 'code')
+  const rows = shown.map(f => `
       <tr>
         <td>${esc(f.name)}</td>
         <td>${sevBadge(f.severity)}</td>
         <td>${agentStatusBadge(agentFindingStatus(f))}</td>
         <td>${esc(agentFindingTarget(f) || '-')}</td>
         <td>${esc(f.category || '-')}</td>
-        <td>${esc(agentParameterCell(f))}</td>
+        <td>${esc(agentParameterCell(f))}</td>${withCode ? `
+        <td>${esc(agentCodeCell(f))}</td>` : ''}
       </tr>`).join('')
   return `
     <h3 id="agent-verified">${AGENT_FINDING_SOURCE} (${items.length})</h3>
     <p class="muted">Weaknesses the RedAmon agent recorded from tests it ran in chat sessions. A Candidate is the agent's claim alone: nothing has demonstrated it and no person has confirmed it, so verify it before acting on it. The status words are defined in Appendix D.</p>
     <table class="data-table">
-      <thead><tr><th>Name</th><th>Severity</th><th>Status</th><th>Target</th><th>Weakness</th><th>Parameter</th></tr></thead>
+      <thead><tr><th>Name</th><th>Severity</th><th>Status</th><th>Target</th><th>Weakness</th><th>Parameter</th>${withCode ? '<th>Root cause in code</th>' : ''}</tr></thead>
       <tbody>${rows}</tbody>
     </table>
     ${items.length > 50 ? `<p class="muted">Showing 50 of ${items.length}.</p>` : ''}`

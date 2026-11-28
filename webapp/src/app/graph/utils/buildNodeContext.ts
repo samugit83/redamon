@@ -5,14 +5,16 @@ import { getNodeId } from './linkHelpers'
 import { getNodeSeverity, getNodeUrl } from './nodeHelpers'
 import { TRIAGE_TEXT_PROPERTIES } from '@/lib/triage/properties'
 import { DISPLAY_ONLY_PROPS } from '@/lib/secrets/secretProps'
+import { CODE_LOCATION_PROPS } from '@/lib/codeLocations'
 import { type ScopeGroup, groupLabel } from '@/lib/scopeGroups'
 
 // Text a review model or an external MCP agent wrote, and the JSON blobs that
 // carry it. The agent this context goes to has tools, so none of it is handed
 // over; the agent fences the rest as untrusted too (prompt_safety).
 // A secret and a full link with its secret in it are for the operator's UI:
-// the agent reads the masked fields, as its graph queries do.
-const DROPPED_KEYS: ReadonlySet<string> = new Set([...TRIAGE_TEXT_PROPERTIES, ...DISPLAY_ONLY_PROPS])
+// the agent reads the masked fields, as its graph queries do. A white-box
+// finding's code locations stay out too: the chat may be black-box.
+const DROPPED_KEYS: ReadonlySet<string> = new Set([...TRIAGE_TEXT_PROPERTIES, ...DISPLAY_ONLY_PROPS, ...CODE_LOCATION_PROPS])
 
 /** The node as the agent may see it: no display-only property, so its URL is the masked one. */
 function agentView(node: GraphNode): GraphNode {

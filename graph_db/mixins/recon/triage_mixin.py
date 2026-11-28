@@ -1553,6 +1553,8 @@ class TriageMixin:
                n.agent_anchor_state                      AS anchor_state,
                n.agent_anchor_label                      AS anchor_label,
                coalesce(n.possible_duplicate_of, [])     AS possible_duplicate_of,
+               coalesce(n.agent_code_locations, [])      AS code_locations,
+               n.agent_evidence_basis                    AS evidence_basis,
                sessions[..$cap]                          AS sessions,
                size(sessions)                            AS session_count
         """

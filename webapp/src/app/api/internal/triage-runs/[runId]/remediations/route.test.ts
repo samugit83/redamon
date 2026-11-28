@@ -331,3 +331,28 @@ describe('where an item came from: the agent\'s attack chain path', () => {
     expect(path('agent:b:/x:')).toBe('')
   })
 })
+
+describe('root cause in code (white-box code locations)', () => {
+  const KEY = 'agent:sqli:/api/search:q'
+  const SINK = 'app/db.py:21 (sink search)'
+
+  test('a new row stores them; a row without any stores []', async () => {
+    await publish([{ ...incoming(KEY, ['agent-1']), codeLocations: [SINK, 7] }, incoming('cve:x', ['s1'])])
+    expect(h.rows.find((r) => r.groupKey === KEY)).toMatchObject({ codeLocations: [SINK] })
+    expect(h.rows.find((r) => r.groupKey === 'cve:x')).toMatchObject({ codeLocations: [] })
+  })
+
+  test('a protected row keeps the hints its fix started from', async () => {
+    h.rows.push(existing({ groupKey: KEY, findingIds: ['agent-1'], status: 'in_progress', agentSessionId: 'sess-1',
+      codeLocations: ['app/old.py:3'] }))
+    await publish([{ ...incoming(KEY, ['agent-1']), codeLocations: [SINK] }])
+    expect(h.rows[0].codeLocations).toEqual(['app/old.py:3'])
+  })
+
+  test('they are capped in number and length', async () => {
+    await publish([{ ...incoming(KEY, ['agent-1']), codeLocations: Array.from({ length: 30 }, (_, i) => `f${i}.py:1${'x'.repeat(700)}`) }])
+    const stored = h.rows[0].codeLocations as string[]
+    expect(stored).toHaveLength(20)
+    expect(stored[0]).toHaveLength(600)
+  })
+})

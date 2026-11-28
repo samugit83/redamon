@@ -158,3 +158,46 @@
   color: var(--text-primary);
   border-color: var(--border-strong);
 }
+
+/* White-box only: where the agent placed the flaw in the attached source. */
+.code {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 2px;
+}
+
+.code > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.codeList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.codeItem {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.codePlace {
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  color: var(--text-primary);
+}
+
+/* A code-only finding was never tested live: said plainly, in the claim's dashed style. */
+.basisCode {
+  align-self: flex-start;
+  padding: 1px 8px;
+  border-radius: var(--radius-lg);
+  border: 1px dashed var(--border-default);
+  color: var(--text-secondary);
+}

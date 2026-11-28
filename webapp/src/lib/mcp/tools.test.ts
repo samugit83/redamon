@@ -1192,6 +1192,14 @@ describe('list_remediations', () => {
     expect(h.findRemediations.mock.calls[1][0].select.solution).toBe(true)
   })
 
+  test('the white-box code locations come with the detail, never by default', async () => {
+    await listRemediations(ctx(['triage:read']), 'p1')
+    expect(h.findRemediations.mock.calls[0][0].select.codeLocations).toBeUndefined()
+    __resetRateLimiter()
+    await listRemediations(ctx(['triage:read']), 'p1', { detail: true })
+    expect(h.findRemediations.mock.calls[1][0].select.codeLocations).toBe(true)
+  })
+
   test('an unknown sort is refused by name rather than silently ignored', async () => {
     await expect(listRemediations(ctx(['triage:read']), 'p1', { sort: 'whatever' }))
       .rejects.toThrow(/one of/i)

@@ -69,3 +69,22 @@ describe('affected assets', () => {
     expect(screen.queryByText(/Affected Assets/)).toBeNull()
   })
 })
+
+describe('root cause in code (white-box)', () => {
+  test('each place renders with its role and symbol', () => {
+    render(<EvidenceSection remediation={remediation({ codeLocations: ['app/db.py:21 (sink search)', 'app/routes.py:18-20'] })} />)
+    const block = screen.getByTestId('remediation-code-locations')
+    expect(block.textContent).toContain('Root cause in code (2)')
+    expect(block.textContent).toContain('app/db.py:21')
+    expect(block.textContent).toContain('sink · search')
+    expect(block.textContent).toContain('app/routes.py:18-20')
+  })
+
+  test('a fix item without any, or from an older row, shows no such block', () => {
+    render(<EvidenceSection remediation={remediation({})} />)
+    expect(screen.queryByTestId('remediation-code-locations')).toBeNull()
+    cleanup()
+    render(<EvidenceSection remediation={remediation({ codeLocations: [] })} />)
+    expect(screen.queryByTestId('remediation-code-locations')).toBeNull()
+  })
+})
