@@ -429,3 +429,17 @@ class NoExecutorPathSkipsTheGate(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CodeToolsFollowTheirRow(unittest.TestCase):
+    """The roeForbiddenTools vocabulary offers only the `code_analyst` row (review 2026-11-28): an
+    engagement that forbids it must not still read the code with code_read, code_grep, ...."""
+
+    def test_forbidding_code_analyst_forbids_every_code_tool(self):
+        from code_intel import CODE_TOOL_NAMES
+        with _roe(ROE_FORBIDDEN_TOOLS=["code_analyst"]):
+            for name in sorted(CODE_TOOL_NAMES):
+                refusal = roe_gate.check_tool_call(name, {}, "informational", 1)
+                self.assertIsNotNone(refusal, name)
+        with _roe(ROE_FORBIDDEN_TOOLS=[]):
+            self.assertIsNone(roe_gate.check_tool_call("code_read", {}, "informational", 1))

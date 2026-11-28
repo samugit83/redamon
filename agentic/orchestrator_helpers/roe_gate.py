@@ -69,11 +69,12 @@ def companion_tools_by_parent() -> dict[str, frozenset[str]]:
     forbade tradecraft_lookup still ran tradecraft_search and tradecraft_ask. The
     sets are read from project_settings, so a companion added there is covered here.
     """
-    from project_settings import GRAPH_COMPANION_TOOLS, TRADECRAFT_COMPANION_TOOLS
+    from project_settings import CODE_COMPANION_TOOLS, GRAPH_COMPANION_TOOLS, TRADECRAFT_COMPANION_TOOLS
 
     return {
         'query_graph': GRAPH_COMPANION_TOOLS,
         'tradecraft_lookup': TRADECRAFT_COMPANION_TOOLS,
+        'code_analyst': CODE_COMPANION_TOOLS,
     }
 
 

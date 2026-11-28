@@ -1059,27 +1059,6 @@ class AgentOrchestrator:
 
     async def _stream_graph(self, graph_input, config, streaming_callback,
                             user_id: str, project_id: str, session_id: str, on_admitted=None):
-        """Bind this run's testing mode (white-box snapshot or none), then stream the graph.
-
-        The webapp is asked at the start of EVERY run (code_intel.session): the person is
-        re-authorized and the pinned snapshot verified, so a revoked access or a removed
-        source takes effect at the next message. The binding is set in this task, so every
-        node and Fireteam member task astream creates inherits it.
-        """
-        from code_intel import session as code_session
-        from decision_check import current_run_actor
-
-        actor = current_run_actor.get()
-        code_token = await code_session.bind_for_run(
-            user_id, project_id, session_id, actor.actor_id if actor else None)
-        try:
-            return await self._stream_graph_bound(graph_input, config, streaming_callback,
-                                                  user_id, project_id, session_id, on_admitted)
-        finally:
-            code_session.reset(code_token)
-
-    async def _stream_graph_bound(self, graph_input, config, streaming_callback,
-                                  user_id: str, project_id: str, session_id: str, on_admitted=None):
         """Run the graph with streaming inside a run scope; return the final state.
 
         The scope lets an Agent in the Loop model open steps for this session
@@ -1088,36 +1067,51 @@ class AgentOrchestrator:
         toolset for as long as it streams, and streams only once its owner's set is
         loaded (_mcp_toolset_lease). `on_admitted` runs once the run is admitted and
         its set loaded: a resume saves the person's answer there, never before.
+
+        First it binds the run's testing mode (white-box snapshot or none): the webapp is
+        asked at the start of EVERY run (code_intel.session), the person re-authorized and the
+        pinned snapshot verified, so a revoked access or a removed source takes effect at the
+        next message. The binding is set in this task, so every node and Fireteam member task
+        astream creates inherits it; it is reset when the run ends.
         """
-        uses_loop = is_loop_llm(self.llm)
-        final_state = None
-        tenant_id = (config.get("configurable") or {}).get("tenant_user_id") or user_id
-        async with self._mcp_toolset_lease(tenant_id):
-            if on_admitted is not None:
-                on_admitted()
-            # Every node and Fireteam member runs in a task created inside astream,
-            # so it inherits this listener and a rate-limit wait reaches the drawer.
-            listener = current_llm_wait_listener.set(
-                getattr(streaming_callback, "on_rate_limit_wait", None))
-            # Likewise a promotion the chain writer makes for this run reaches the
-            # drawer as an "added to the Priority Board" tag.
-            on_board = getattr(streaming_callback, "on_board_finding", None)
-            board = board_listener.set(
-                functools.partial(on_board, session_id=session_id) if on_board else None)
-            try:
-                # The run's Kali tools take one sandbox lease, on the first call, released
-                # when the run ends (sandbox_router); its nodes and members share it.
-                async with sandbox_router.run_scope(session_id), get_broker().run_scope(
-                        user_id, project_id, session_id, streaming_callback, uses_loop=uses_loop,
-                        tool_confirmation=bool(get_setting('REQUIRE_TOOL_CONFIRMATION', True))) as scope:
-                    async for event in self.graph.astream(graph_input, config, stream_mode="values"):
-                        final_state = event
-                        scope.final_state = event
-                        await emit_streaming_events(event, streaming_callback)
-            finally:
-                board_listener.reset(board)
-                current_llm_wait_listener.reset(listener)
-        return final_state
+        from code_intel import session as code_session
+        from decision_check import current_run_actor
+
+        actor = current_run_actor.get()
+        code_token = await code_session.bind_for_run(
+            user_id, project_id, session_id, actor.actor_id if actor else None)
+        try:
+            uses_loop = is_loop_llm(self.llm)
+            final_state = None
+            tenant_id = (config.get("configurable") or {}).get("tenant_user_id") or user_id
+            async with self._mcp_toolset_lease(tenant_id):
+                if on_admitted is not None:
+                    on_admitted()
+                # Every node and Fireteam member runs in a task created inside astream,
+                # so it inherits this listener and a rate-limit wait reaches the drawer.
+                listener = current_llm_wait_listener.set(
+                    getattr(streaming_callback, "on_rate_limit_wait", None))
+                # Likewise a promotion the chain writer makes for this run reaches the
+                # drawer as an "added to the Priority Board" tag.
+                on_board = getattr(streaming_callback, "on_board_finding", None)
+                board = board_listener.set(
+                    functools.partial(on_board, session_id=session_id) if on_board else None)
+                try:
+                    # The run's Kali tools take one sandbox lease, on the first call, released
+                    # when the run ends (sandbox_router); its nodes and members share it.
+                    async with sandbox_router.run_scope(session_id), get_broker().run_scope(
+                            user_id, project_id, session_id, streaming_callback, uses_loop=uses_loop,
+                            tool_confirmation=bool(get_setting('REQUIRE_TOOL_CONFIRMATION', True))) as scope:
+                        async for event in self.graph.astream(graph_input, config, stream_mode="values"):
+                            final_state = event
+                            scope.final_state = event
+                            await emit_streaming_events(event, streaming_callback)
+                finally:
+                    board_listener.reset(board)
+                    current_llm_wait_listener.reset(listener)
+            return final_state
+        finally:
+            code_session.reset(code_token)
 
     async def invoke_with_streaming(
         self,

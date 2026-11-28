@@ -63,6 +63,9 @@ _CODE_TOOL_NAMES = frozenset({
     "code_analyst", "code_brief", "code_routes", "code_locate", "code_tree", "code_find", "code_grep",
     "code_read", "code_symbols", "code_definition", "code_references", "code_coverage",
 })
+#: The primitives that ride on the `code_analyst` row (the Tool Matrix and the RoE vocabulary
+#: name only the row, so forbidding it forbids them: roe_gate.companion_tools_by_parent).
+CODE_COMPANION_TOOLS = _CODE_TOOL_NAMES - {"code_analyst"}
 
 # =============================================================================
 # DANGEROUS TOOLS — require manual confirmation before execution
