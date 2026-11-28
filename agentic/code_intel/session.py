@@ -120,9 +120,13 @@ def _snapshot_from_answer(project_id: str, data: dict) -> ModeState:
     label = str(snap.get("label") or "source")[:120]
     try:
         manifest = store.read_manifest(project_id, sid, expected_hash=expected)
+        store.verify_files(project_id, sid, manifest)
     except store.SnapshotError as e:
         logger.warning("[white-box] snapshot %s does not verify: %s", sid, e.code)
         return ModeState("white_box", None, f"White-box code tools are off for this run: {e}")
+    except OSError as e:
+        logger.warning("[white-box] snapshot %s cannot be read: %s", sid, type(e).__name__)
+        return ModeState("white_box", None, "White-box code tools are off for this run: the snapshot cannot be read.")
     brief_path = store.snapshot_dir(project_id, sid) / "brief_block.txt"
     brief_block = ""
     if brief_path.is_file():
@@ -170,7 +174,10 @@ async def fetch_mode(user_id: str, project_id: str, session_id: str, actor_id: O
     if isinstance(refused, dict):
         msg = str(refused.get("message") or "access to the project's source code was withdrawn")[:300]
         return ModeState("white_box", None, f"White-box code tools are off for this run: {msg}")
-    return _snapshot_from_answer(project_id, data)
+    # Hashing the snapshot's files can take a moment on a large one: never on the event loop.
+    import asyncio
+
+    return await asyncio.to_thread(_snapshot_from_answer, project_id, data)
 
 
 async def bind_for_run(user_id: str, project_id: str, session_id: str, actor_id: Optional[str] = None):

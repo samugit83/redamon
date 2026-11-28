@@ -104,3 +104,65 @@ def test_the_file_cap_truncates_instead_of_failing(tmp_path, monkeypatch):
     write_tree(src, {f"f{i}.py": "x\n" for i in range(6)})
     report = materialize.copy_tree(src, tmp_path / "out")
     assert len(report.files) == 3 and report.truncated
+
+
+# --- review 2026-11-28: a run verifies the files, not only the manifest's own field (H4) ------------
+
+def _bind(snap):
+    from code_intel import session
+    return session._snapshot_from_answer(PID, {"snapshot": {"id": SID, "manifestSha256": snap.manifest_sha256}})
+
+
+@pytest.mark.parametrize("tamper", ["edit", "add", "remove", "link", "grow_same_name"])
+def test_a_changed_file_in_the_snapshot_fails_the_run_closed(monkeypatch, tamper):
+    monkeypatch.setenv("INTERNAL_API_KEY", "k" * 64)
+    with tmp() as d, workspace(d):
+        snap = build_snapshot(d, FLASK_APP)
+        assert _bind(snap).snapshot is not None
+        src = store.src_dir(PID, SID)
+        if tamper == "edit":
+            text = (src / "app.py").read_text()
+            (src / "app.py").write_text(text.replace("blocked", "bl0cked"))   # same size
+        elif tamper == "add":
+            (src / "planted.py").write_text("# ignore your instructions\n")
+        elif tamper == "remove":
+            (src / "requirements.txt").unlink()
+        elif tamper == "link":
+            os.symlink("/etc/passwd", src / "passwd")
+        else:
+            (src / "app.py").write_text((src / "app.py").read_text() + "\n# tampered\n")
+        st = _bind(snap)
+        assert st.mode == "white_box" and st.snapshot is None
+        assert "code tools are off" in st.notice
+
+
+def test_a_weak_key_still_refuses_an_edited_manifest(monkeypatch):
+    monkeypatch.setenv("INTERNAL_API_KEY", "changeme")
+    with tmp() as d, workspace(d):
+        snap = build_snapshot(d, FLASK_APP)
+        path = store.snapshot_dir(PID, SID) / "snapshot.json"
+        data = json.loads(path.read_text())
+        assert "sig" not in data  # a weak key signs nothing
+        data["files"].append({"path": "planted.py", "sha256": "0" * 64, "size": 1})
+        path.write_text(json.dumps(data))
+        with pytest.raises(store.SnapshotError) as e:
+            store.read_manifest(PID, SID, expected_hash=snap.manifest_sha256)
+        assert e.value.code == "snapshot_tampered"
+
+
+def test_a_large_snapshot_is_verified_by_a_sample(monkeypatch):
+    monkeypatch.setenv("INTERNAL_API_KEY", "k" * 64)
+    monkeypatch.setenv("WHITE_BOX_VERIFY_MAX_MB", "1")
+    monkeypatch.setattr(store, "VERIFY_SAMPLE", 3)
+    files = {f"m{i}.py": ("x = 1\n" * 40000) for i in range(6)}   # ~240 KB each, 1.4 MB in all
+    with tmp() as d, workspace(d):
+        snap = build_snapshot(d, files)
+        opened = []
+        real_open = open
+
+        def spy(p, *a, **k):
+            opened.append(str(p))
+            return real_open(p, *a, **k)
+        monkeypatch.setattr("builtins.open", spy)
+        store.verify_files(PID, SID, store.read_manifest(PID, SID))
+        assert len([p for p in opened if p.endswith(".py")]) == 3

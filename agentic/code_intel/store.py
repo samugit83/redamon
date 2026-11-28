@@ -28,6 +28,7 @@ import json
 import os
 import re
 import shutil
+import stat
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Optional
@@ -218,9 +219,58 @@ def read_manifest(project_id: str, snapshot_id: str, *, expected_hash: Optional[
             raise SnapshotError("snapshot_tampered", "The snapshot manifest does not verify.")
     if payload.get("projectId") != project_id or payload.get("snapshotId") != snapshot_id:
         raise SnapshotError("snapshot_tampered", "The snapshot belongs to another project.")
+    files = payload.get("files")
+    if not isinstance(files, list) or not all(isinstance(f, dict) and isinstance(f.get("path"), str)
+                                              and isinstance(f.get("sha256"), str) for f in files):
+        raise SnapshotError("snapshot_unreadable", "The snapshot manifest has no valid file list.")
+    # The file list itself must hash to the recorded value: with a weak key there is no signature,
+    # and the database's manifestSha256 is then the only root of trust.
+    if manifest_hash(files) != payload.get("manifestSha256"):
+        raise SnapshotError("snapshot_tampered", "The snapshot's file list does not match its hash.")
     if expected_hash and payload.get("manifestSha256") != expected_hash:
         raise SnapshotError("snapshot_mismatch", "The snapshot does not match the one this session pinned.")
     return payload
+
+
+def verify_max_bytes() -> int:
+    return _int_env("WHITE_BOX_VERIFY_MAX_MB", 64) * 1024 * 1024
+
+
+VERIFY_SAMPLE = 400
+
+
+def verify_files(project_id: str, snapshot_id: str, manifest: dict) -> None:
+    """The files under src/ are exactly the manifest's: the same paths and sizes, no link, and the
+    recorded sha256 for every file (or for a random sample of VERIFY_SAMPLE files when the snapshot
+    is larger than WHITE_BOX_VERIFY_MAX_MB, so a run never hashes hundreds of megabytes).
+    Raises SnapshotError("snapshot_tampered") on any difference."""
+    import random
+
+    src = src_dir(project_id, snapshot_id)
+    expected = {f["path"]: f for f in manifest.get("files") or []}
+    seen: dict[str, int] = {}
+    for dirpath, dirnames, filenames in os.walk(src, followlinks=False):
+        for name in dirnames + filenames:
+            full = os.path.join(dirpath, name)
+            st = os.lstat(full)
+            if stat.S_ISLNK(st.st_mode):
+                raise SnapshotError("snapshot_tampered", "The snapshot holds a link it was never given.")
+            if stat.S_ISREG(st.st_mode):
+                seen[os.path.relpath(full, src).replace(os.sep, "/")] = st.st_size
+    if set(seen) != set(expected):
+        raise SnapshotError("snapshot_tampered", "Files were added to or removed from the snapshot.")
+    if any(seen[p] != int(expected[p].get("size", -1)) for p in seen):
+        raise SnapshotError("snapshot_tampered", "A file of the snapshot changed size.")
+    paths = sorted(seen)
+    if sum(seen.values()) > verify_max_bytes() and len(paths) > VERIFY_SAMPLE:
+        paths = random.SystemRandom().sample(paths, VERIFY_SAMPLE)
+    for rel in paths:
+        h = hashlib.sha256()
+        with open(src / rel, "rb") as fh:
+            for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+                h.update(chunk)
+        if h.hexdigest() != expected[rel]["sha256"]:
+            raise SnapshotError("snapshot_tampered", "A file of the snapshot changed.")
 
 
 # --------------------------------------------------------------------------- json helpers
