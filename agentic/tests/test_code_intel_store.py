@@ -166,3 +166,20 @@ def test_a_large_snapshot_is_verified_by_a_sample(monkeypatch):
         monkeypatch.setattr("builtins.open", spy)
         store.verify_files(PID, SID, store.read_manifest(PID, SID))
         assert len([p for p in opened if p.endswith(".py")]) == 3
+
+
+def test_another_projects_snapshot_replayed_into_this_project_is_refused(monkeypatch):
+    """A snapshot copied from project A into project B's store (same code, so the same
+    manifestSha256 and a valid signature over A's ids) must never bind in B."""
+    import shutil
+    monkeypatch.setenv("INTERNAL_API_KEY", "k" * 64)
+    with tmp() as d, workspace(d):
+        snap = build_snapshot(d, FLASK_APP)
+        other = "projotherxx0002"
+        shutil.copytree(store.snapshot_dir(PID, SID), store.snapshot_dir(other, SID))
+        with pytest.raises(store.SnapshotError) as e:
+            store.read_manifest(other, SID, expected_hash=snap.manifest_sha256)
+        assert e.value.code == "snapshot_tampered"
+        shutil.copytree(store.snapshot_dir(PID, SID), store.snapshot_dir(PID, "snapreplay0002"))
+        with pytest.raises(store.SnapshotError):
+            store.read_manifest(PID, "snapreplay0002", expected_hash=snap.manifest_sha256)

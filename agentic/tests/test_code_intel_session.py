@@ -159,3 +159,21 @@ def test_the_switch_iteration_is_read_from_the_answer():
         assert st.snapshot is not None and st.upgraded_after == 4
         st = session._snapshot_from_answer(PID, {"snapshot": {"id": SID, "manifestSha256": snap.manifest_sha256}})
         assert st.upgraded_after is None
+
+
+def test_the_tier1_block_is_byte_stable_across_turns():
+    """The brief block is fenced once when built: re-fencing it per turn (a fresh nonce) would change
+    Tier 1 on every turn and void the prompt cache."""
+    from code_intel import prompting
+    from code_intel_fakes import bound
+    with tmp() as d, workspace(d):
+        snap = build_snapshot(d, FLASK_APP)
+        brief.write_index_block(snap, snap.index())
+        st = session._snapshot_from_answer(PID, {"snapshot": {"id": SID, "manifestSha256": snap.manifest_sha256}})
+        assert st.snapshot.brief_block
+        token = session.bind(st)
+        try:
+            first, second = prompting.tier1(), prompting.tier1()
+        finally:
+            session.reset(token)
+        assert first == second and st.snapshot.brief_block in first
