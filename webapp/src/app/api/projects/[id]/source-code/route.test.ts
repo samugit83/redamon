@@ -51,6 +51,10 @@ vi.mock('@/lib/authz/ownerSpend', () => ({
     return null
   }),
 }))
+vi.mock('@/lib/authz/actAsRefusals', () => ({
+  refuseWhileActingAs: vi.fn(async (_ctx: unknown, action: string) => (h.actingAs
+    ? NextResponse.json({ code: 'not_while_acting_as', action }, { status: 403 }) : null)),
+}))
 vi.mock('@/lib/workspaceImport/githubToken', () => ({ githubTokenForImport: vi.fn(async () => h.token) }))
 vi.mock('@/lib/auditActor', () => ({ auditActorOf: () => ({ actorId: h.person }), sessionActor: () => ({}) }))
 vi.mock('@/lib/audit', () => ({ writeAuditTx: async (_tx: unknown, row: Record<string, unknown>) => { h.audit.push(row) } }))
@@ -176,12 +180,19 @@ describe('PUT /source-code (attach)', () => {
     expect(stored).not.toContain(TOKEN)
   })
 
-  test('under act-as no token is sent (public repositories only)', async () => {
+  test('act-as is Read only: no attach, refresh, rebuild or remove, and no token sent (review 2026-11-28)', async () => {
     h.token = TOKEN
     h.actingAs = true
-    const res = await attach({ kind: 'github', owner: 'acme/shop' })
-    expect((await res.json()).tokenUsed).toBe(false)
-    expect(h.agent[0].body).not.toHaveProperty('githubToken')
+    h.source = { projectId: 'P1', kind: 'github', sourceRef: { owner: 'acme', repo: 'shop', ref: '', subpath: '' }, excludes: [],
+                 currentSnapshotId: 'snapA', label: 'acme/shop' }
+    h.snaps = [{ id: 'snapA', projectId: 'P1', status: 'ready', briefStatus: 'ready', label: 'x' }]
+    for (const res of [await attach({ kind: 'github', owner: 'acme/shop' }), await REFRESH(req('POST', '/refresh'), params),
+                       await BRIEF_POST(req('POST', '/brief'), params), await DELETE(req('DELETE'), params)]) {
+      expect(res.status).toBe(403)
+      expect(await res.json()).toMatchObject({ code: 'not_while_acting_as', action: 'use_source_code' })
+    }
+    expect([h.agent.length, h.audit.length, h.spends.length, h.snaps.length]).toEqual([0, 0, 0, 1])
+    expect(h.source).not.toBeNull()
   })
 
   test('a refused owner spend stops the attach before any write', async () => {

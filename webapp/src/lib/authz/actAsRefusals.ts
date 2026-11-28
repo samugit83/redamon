@@ -37,6 +37,8 @@ const ACTIONS = {
   add_mcp_server: 'adding an MCP server',
   change_mcp_endpoint: "changing where an MCP server sends their keys and data",
   change_llm_endpoint: "changing an LLM provider's endpoint, type or key",
+  // White-box: attaching code sends it to the owner's model, and act-as is Read only there.
+  use_source_code: "attaching, refreshing, rebuilding or removing a project's source code, or switching a conversation to white-box",
 } as const
 
 export type ActingAsAction = keyof typeof ACTIONS

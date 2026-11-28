@@ -18,6 +18,7 @@ import { auditActorOf, sessionActor } from '@/lib/auditActor'
 import { readJsonBody } from '@/lib/jsonBody'
 import { crossOriginResponse, sameOrigin } from '@/lib/plugins/sameOrigin'
 import { withRouteErrors } from '@/lib/routeErrors'
+import { refuseWhileActingAs } from '@/lib/authz/actAsRefusals'
 import { requirePermission } from '@/lib/authz/guards'
 import { recordFeatureSpend } from '@/lib/authz/ownerSpend'
 import { collectGarbage, deleteProjectCode, parseSource, startSnapshot, statusView, whiteBoxEnabled } from '@/lib/sourceCode/server'
@@ -40,6 +41,8 @@ export const PUT = withRouteErrors('Could not attach the source code', async (re
   const auth = await requirePermission(request, 'project:source_code', { projectId: id, fresh: true })
   if (auth instanceof NextResponse) return auth
   if (!sameOrigin(request)) return crossOriginResponse(request)
+  const acting = await refuseWhileActingAs({ session: auth.session, targetUserId: auth.effective.userId }, 'use_source_code')
+  if (acting) return acting
   const parsed = await readJsonBody(request)
   if (parsed instanceof NextResponse) return parsed
   const source = parseSource(parsed.body)
@@ -88,6 +91,8 @@ export const DELETE = withRouteErrors('Could not remove the source code', async 
   const auth = await requirePermission(request, 'project:source_code', { projectId: id, fresh: true })
   if (auth instanceof NextResponse) return auth
   if (!sameOrigin(request)) return crossOriginResponse(request)
+  const acting = await refuseWhileActingAs({ session: auth.session, targetUserId: auth.effective.userId }, 'use_source_code')
+  if (acting) return acting
   const actor = auditActorOf(sessionActor(auth.session), auth.effective.userId)
   const removed = await auditedTransaction(prisma, async (tx) => {
     const before = await tx.projectCodeSource.findUnique({ where: { projectId: id } })

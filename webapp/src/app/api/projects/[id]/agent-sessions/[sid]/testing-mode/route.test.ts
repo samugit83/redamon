@@ -19,12 +19,16 @@ const h = vi.hoisted(() => ({
   audit: [] as Array<Record<string, unknown>>,
   person: 'alice',
   allowed: true,
+  actingAs: false,
 }))
 
 vi.mock('@/lib/authz/guards', () => ({
   requirePermission: vi.fn(async (_req: unknown, permission: string) => (h.allowed
     ? { permission, effective: { userId: h.person }, session: { userId: h.person }, access: { level: 'owner', project: { id: 'P1', userId: 'alice' } } }
     : NextResponse.json({ code: 'forbidden', permission }, { status: 403 }))),
+}))
+vi.mock('@/lib/authz/actAsRefusals', () => ({
+  refuseWhileActingAs: vi.fn(async () => (h.actingAs ? NextResponse.json({ code: 'not_while_acting_as' }, { status: 403 }) : null)),
 }))
 vi.mock('@/lib/auditActor', () => ({ auditActorOf: () => ({ actorId: h.person }), sessionActor: () => ({}) }))
 vi.mock('@/lib/audit', () => ({ writeAuditTx: async (_tx: unknown, row: Record<string, unknown>) => { h.audit.push(row) } }))
@@ -60,6 +64,7 @@ beforeEach(() => {
   h.audit = []
   h.person = 'alice'
   h.allowed = true
+  h.actingAs = false
   h.source = { currentSnapshotId: 'snap1' }
   h.snaps.set('snap1', { id: 'snap1', label: 'lab/app', commitSha: '', manifestSha256: MANIFEST, status: 'ready', briefStatus: 'ready' })
   vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -134,5 +139,14 @@ describe('switching a session to white-box', () => {
   test('a malformed session id or mode is a 400', async () => {
     expect((await put('white_box', 'a\nb')).status).toBe(400)
     expect((await put('purple')).status).toBe(400)
+  })
+
+  test('an admin acting as the person cannot switch a session (act-as is Read only; review 2026-11-28)', async () => {
+    h.actingAs = true
+    const res = await put('white_box')
+    expect(res.status).toBe(403)
+    expect((await res.json()).code).toBe('not_while_acting_as')
+    expect(h.modes.size).toBe(0)
+    expect(h.audit).toEqual([])
   })
 })

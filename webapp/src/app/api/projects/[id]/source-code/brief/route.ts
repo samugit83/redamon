@@ -14,6 +14,7 @@ import { auditedTransaction } from '@/lib/auditForward'
 import { auditActorOf, sessionActor } from '@/lib/auditActor'
 import { crossOriginResponse, sameOrigin } from '@/lib/plugins/sameOrigin'
 import { upstreamFailureResponse, withRouteErrors } from '@/lib/routeErrors'
+import { refuseWhileActingAs } from '@/lib/authz/actAsRefusals'
 import { requireLevel, requirePermission } from '@/lib/authz/guards'
 import { recordFeatureSpend } from '@/lib/authz/ownerSpend'
 import { whiteBoxEnabled } from '@/lib/sourceCode/server'
@@ -58,6 +59,8 @@ export const POST = withRouteErrors('Could not rebuild the code brief', async (r
   const auth = await requirePermission(request, 'project:source_code', { projectId: id, fresh: true })
   if (auth instanceof NextResponse) return auth
   if (!sameOrigin(request)) return crossOriginResponse(request)
+  const acting = await refuseWhileActingAs({ session: auth.session, targetUserId: auth.effective.userId }, 'use_source_code')
+  if (acting) return acting
   const snap = await snapshotFor(id, null)
   if (!snap || snap.status !== 'ready') {
     return NextResponse.json({ error: 'The project has no ready snapshot to brief.', code: 'source_code_not_ready' }, { status: 409 })

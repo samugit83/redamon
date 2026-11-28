@@ -11,6 +11,7 @@ import { auditedTransaction } from '@/lib/auditForward'
 import { auditActorOf, sessionActor } from '@/lib/auditActor'
 import { crossOriginResponse, sameOrigin } from '@/lib/plugins/sameOrigin'
 import { withRouteErrors } from '@/lib/routeErrors'
+import { refuseWhileActingAs } from '@/lib/authz/actAsRefusals'
 import { requirePermission } from '@/lib/authz/guards'
 import { recordFeatureSpend } from '@/lib/authz/ownerSpend'
 import { parseSource, startSnapshot, whiteBoxEnabled } from '@/lib/sourceCode/server'
@@ -26,6 +27,8 @@ export const POST = withRouteErrors('Could not refresh the source code', async (
   const auth = await requirePermission(request, 'project:source_code', { projectId: id, fresh: true })
   if (auth instanceof NextResponse) return auth
   if (!sameOrigin(request)) return crossOriginResponse(request)
+  const acting = await refuseWhileActingAs({ session: auth.session, targetUserId: auth.effective.userId }, 'use_source_code')
+  if (acting) return acting
   const row = await prisma.projectCodeSource.findUnique({ where: { projectId: id } })
   if (!row) {
     return NextResponse.json({ error: 'This project has no source code attached.', code: 'no_source_code' }, { status: 404 })

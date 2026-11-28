@@ -19,6 +19,7 @@ import { readJsonBody } from '@/lib/jsonBody'
 import { crossOriginResponse, sameOrigin } from '@/lib/plugins/sameOrigin'
 import { logValue, withRouteErrors } from '@/lib/routeErrors'
 import { isWsSessionId } from '@/lib/wsTicket'
+import { refuseWhileActingAs } from '@/lib/authz/actAsRefusals'
 import { requirePermission } from '@/lib/authz/guards'
 import { sessionTicketRefusal } from '@/lib/authz/conversationRun'
 import { ownsRow } from '@/lib/authz/rowOwner'
@@ -60,6 +61,8 @@ export const PUT = withRouteErrors('Could not change the session mode', async (r
   const auth = await requirePermission(request, 'agent:white_box', { projectId: id, fresh: true })
   if (auth instanceof NextResponse) return auth
   if (!sameOrigin(request)) return crossOriginResponse(request)
+  const acting = await refuseWhileActingAs({ session: auth.session, targetUserId: auth.effective.userId }, 'use_source_code')
+  if (acting) return acting
   if (!isWsSessionId(sid)) return badSession()
   const parsed = await readJsonBody(request)
   if (parsed instanceof NextResponse) return parsed
