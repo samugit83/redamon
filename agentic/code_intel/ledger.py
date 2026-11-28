@@ -57,6 +57,10 @@ _HEADER = re.compile(r"\[code_analyst\] intent=(\S+) verdict=(\S+) confidence=(\
 _REFUSAL = re.compile(r"(?i)HTTP/\d(?:\.\d)?\s+(?:40[0-9]|429|5\d\d)\b|\b(?:request blocked|blocked by|access denied|"
                       r"forbidden|not allowed|rejected by|web application firewall)\b")
 _URL_PATH = re.compile(r"(?i)\bhttps?://[^/\s'\"]+(/[^\s'\"?#]*)")
+#: A path token wherever a live step names one: a URL's path, a raw request line (`GET /search?q=`),
+#: a quoted literal or an f-string piece (`f"{BASE}/search"`) in execute_code, a line of its output.
+#: Only a token the suspect route's own regex matches counts, so `/etc/passwd` never does.
+_PATH_TOKEN = re.compile(r"(?<![\w.\-/:])(/[A-Za-z0-9_\-.~%@/]*)")
 #: Refused live requests to a route the code marked suspect before the ledger suspects a divergence.
 SUSPECT_REFUSALS = 3
 
@@ -143,13 +147,16 @@ def _entry_path(entry: str) -> str:
 
 
 def _refused_for(step: dict, path_rx) -> bool:
-    """The live step sent a request to that route and the answer refused it."""
+    """The live step sent a request to that route and the answer refused it. A step that sent many
+    (a script's matrix of payloads) counts once."""
     args = step.get("tool_args") or {}
     text = " ".join(str(v) for v in args.values()) if isinstance(args, dict) else str(args)
+    out = str(step.get("tool_output") or "")
     paths = [m.group(1) or "/" for m in _URL_PATH.finditer(text)]
-    if not any(path_rx.match(norm_path(p.split("?", 1)[0])) for p in paths):
+    paths += [m.group(1) for m in _PATH_TOKEN.finditer(text + "\n" + out[:20000])]
+    if not any(path_rx.match(norm_path(p)) for p in paths if p):
         return False
-    return bool(_REFUSAL.search(str(step.get("tool_output") or "")))
+    return bool(_REFUSAL.search(out))
 
 
 def compute(state: dict, routes: list[dict]) -> Ledger:

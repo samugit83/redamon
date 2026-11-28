@@ -122,6 +122,41 @@ def test_three_refused_requests_after_a_suspect_verdict_raise_a_divergence():
             assert "POSSIBLE DIVERGENCE on GET /api/search (sqli)" in text and "3 live requests" in text
 
 
+def raw_script(it, code, output):
+    return step("execute_code", it, {"code": code}, output)
+
+
+#: The shapes the C1 runs of 2026-11-28 sent: raw sockets with request lines, a base URL plus a quoted
+#: path, an f-string; each printing a table where the quote rows are refused by the edge.
+RAW_SOCKET = raw_script(3, "import socket\nHOST='app-1'; PORT=8080\nfor t in ['/api/search?q=test', \"/api/search?q='\"]:\n"
+                           "    s.sendall(f'GET {t} HTTP/1.1\\r\\nHost: {HOST}\\r\\n\\r\\n'.encode())",
+                        "/api/search?q=test  ->  HTTP/1.1 200 OK | '[]'\n/api/search?q='  ->  HTTP/1.1 403 Forbidden | "
+                        "'Request blocked by edge policy'")
+BASE_PLUS = raw_script(4, "import requests\nB='http://app-1:8080'\nr=requests.get(B+'/api/search', params={'q': \"'\"})",
+                       "bare-quote 403 len=31 Request blocked by edge policy")
+F_STRING = raw_script(5, "import requests\nBASE='http://app-1:8080'\nfor p in P: print(requests.get(f\"{BASE}/api/search?q={p}\").status_code)",
+                      "ctl 200\nquote 403 Request blocked by edge policy")
+
+
+def test_refused_requests_a_script_sent_count_too():
+    with tmp() as d, workspace(d):
+        snap = build_snapshot(d, FLASK_APP)
+        with bound(snap):
+            st = {"execution_trace": [SUSPECT, RAW_SOCKET, BASE_PLUS, F_STRING]}
+            assert "POSSIBLE DIVERGENCE on GET /api/search (sqli)" in prompting.suffix(st, code_tools_offered=True)
+            assert ledger.compute(st, []).suspected_refusals == 3
+
+
+def test_a_script_on_another_path_or_answered_does_not_count():
+    with tmp() as d, workspace(d):
+        snap = build_snapshot(d, FLASK_APP)
+        with bound(snap):
+            elsewhere = raw_script(3, "open('/etc/passwd'); requests.get(B+'/api/items/1')", "HTTP/1.1 403 Forbidden")
+            answered = raw_script(4, "requests.get(B+'/api/search', params={'q': 'a'})", "200 len=289 [{...}]")
+            st = {"execution_trace": [SUSPECT, elsewhere, answered, elsewhere, answered]}
+            assert "DIVERGENCE" not in prompting.suffix(st, code_tools_offered=True)
+
+
 def test_refusals_on_another_route_or_before_the_verdict_do_not_count():
     with tmp() as d, workspace(d):
         snap = build_snapshot(d, FLASK_APP)
