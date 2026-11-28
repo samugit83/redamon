@@ -129,10 +129,15 @@ _PY_DEF = re.compile(r"^(\s*)(?:async\s+)?def\s+([A-Za-z_]\w*)\s*\(")
 _PY_BP = re.compile(r"(\w+)\s*=\s*(?:Blueprint|APIRouter)\((.*)\)")
 _PY_PREFIX = re.compile(r"(?:url_prefix|prefix)\s*=\s*['\"]([^'\"]*)['\"]")
 _PY_INCLUDE = re.compile(r"\.(?:register_blueprint|include_router)\(\s*([\w.]+)(.*)\)")
+_PY_ADD_RULE = re.compile(r"\b(\w+)\.add_url_rule\(\s*[rbuf]?(['\"])(.*?)\2(.*)$")
+_PY_VIEW_FUNC = re.compile(r"view_func\s*=\s*([\w.]+)")
 _DJ_PATH = re.compile(r"\b(path|re_path|url)\(\s*r?(['\"])(.*?)\2\s*,\s*([\w.]+)")
 
 _JS_ROUTE = re.compile(
     r"\b([A-Za-z_$][\w$]*)\.(get|post|put|delete|patch|all|options|head)\(\s*(['\"`])(/[^'\"`]*)\3\s*(,.*)?$")
+_JS_ROUTE_OPEN = re.compile(r"\b([A-Za-z_$][\w$]*)\.(get|post|put|delete|patch|all|options|head)\(\s*$")
+_JS_ROUTE_CHAIN = re.compile(r"\b([A-Za-z_$][\w$]*)\.route\(\s*(['\"`])(/[^'\"`]*)\2\s*\)")
+_JS_CHAINED_VERB = re.compile(r"\.(get|post|put|delete|patch|all|options|head)\(")
 _JS_USE = re.compile(r"\b([A-Za-z_$][\w$]*)\.use\(\s*(['\"`])(/[^'\"`]*)\2\s*,\s*(.*)\)")
 _JS_ROUTER_DECL = re.compile(r"(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:express\.)?Router\(")
 _JS_REQUIRE = re.compile(r"(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*require\(\s*['\"]([^'\"]+)['\"]\s*\)")
@@ -144,8 +149,10 @@ _GO_ROUTE = re.compile(
     r"\b(\w+)\.(GET|POST|PUT|DELETE|PATCH|Get|Post|Put|Delete|Patch|HandleFunc|Handle|Any)\(\s*\"(/[^\"]*)\"\s*,\s*([\w.]+)")
 _GO_METHODS = re.compile(r"\.Methods\(\s*\"([A-Z]+)\"")
 _JAVA_MAP = re.compile(r"@(Get|Post|Put|Delete|Patch|Request)Mapping\(\s*(?:value\s*=\s*|path\s*=\s*)?\{?\s*\"([^\"]*)\"")
+_JAVA_MAP_BARE = re.compile(r"@(Get|Post|Put|Delete|Patch)Mapping\b(?:\s*\(\s*\)|\s*\((?![^)]*(?:value|path)\s*=)[^)\"]*\)|(?!\s*\())")
 _JAVA_METHOD = re.compile(r"(?:public|private|protected)\s+[\w<>\[\], ?]+\s+(\w+)\s*\(")
 _PHP_LARAVEL = re.compile(r"Route::(get|post|put|delete|patch|any|match)\(\s*['\"](/?[^'\"]*)['\"]\s*,\s*(.*)\)")
+_RB_RESOURCES = re.compile(r"^\s*(resources?)\s+:(\w+)(.*)$")
 _RB_ROUTE = re.compile(r"^\s*(get|post|put|patch|delete)\s+['\"](/[^'\"]*)['\"](?:\s*,\s*to:\s*['\"]([^'\"]+)['\"])?(\s+do)?")
 
 
@@ -222,6 +229,18 @@ def extract_python(rel: str, text: str, prefixes: dict) -> list[dict]:
         for meth in methods:
             routes.append(_route(meth, join_paths(prefix, path), handler, rel, line_no, framework, decorators, params))
         i = j if j > i else i + 1
+    for idx, ln in enumerate(lines):
+        m = _PY_ADD_RULE.search(ln)
+        if not m:
+            continue
+        obj, _, path, rest = m.groups()
+        mm = _PY_METHODS.search(rest)
+        methods = re.findall(r"['\"](\w+)['\"]", mm.group(1)) if mm else ["GET"]
+        vf = _PY_VIEW_FUNC.search(rest)
+        handler = vf.group(1) if vf else ""
+        prefix = local_prefix.get(obj, "") or prefixes.get(obj, "")
+        for meth in methods:
+            routes.append(_route(meth, join_paths(prefix, path), handler, rel, idx + 1, "flask"))
     for m in _DJ_PATH.finditer(text):
         if "urlpatterns" not in text:
             break
@@ -237,7 +256,22 @@ def extract_js(rel: str, text: str, mounts: dict) -> list[dict]:
     lines = text.splitlines()
     for idx, ln in enumerate(lines):
         m = _JS_ROUTE.search(ln)
+        if not m and _JS_ROUTE_OPEN.search(ln):
+            # app.get(\n  '/path',\n  handler): the path on a following line.
+            m = _JS_ROUTE.search(ln.rstrip() + " " + " ".join(x.strip() for x in lines[idx + 1: idx + 4]))
         if not m:
+            ch = _JS_ROUTE_CHAIN.search(ln)
+            if ch and ch.group(1) not in ("axios", "http", "https", "fetch", "request", "superagent", "got", "client", "api", "$", "cy"):
+                # app.route('/x').get(h).post(h2): the verbs chained on this and the following lines.
+                tail = ln[ch.end():]
+                j = idx + 1
+                while j < len(lines) and j < idx + 12 and lines[j].lstrip().startswith("."):
+                    tail += " " + lines[j]
+                    j += 1
+                prefix = mounts.get(ch.group(1), "")
+                for verb in dict.fromkeys(_JS_CHAINED_VERB.findall(tail)):
+                    routes.append(_route(verb, join_paths(prefix, ch.group(3)), "(anonymous)", rel, idx + 1, "express",
+                                         (), params_in("\n".join(lines[idx: idx + 40]))))
             continue
         obj, verb, _, path, rest = m.groups()
         if obj in ("axios", "http", "https", "fetch", "request", "superagent", "got", "client", "api", "$", "cy"):
@@ -289,9 +323,13 @@ def extract_other(rel: str, text: str, lang: str) -> list[dict]:
         class_prefix = ""
         for idx, ln in enumerate(lines):
             m = _JAVA_MAP.search(ln)
-            if not m:
-                continue
-            kind, path = m.groups()
+            if m:
+                kind, path = m.groups()
+            else:
+                bare = _JAVA_MAP_BARE.search(ln)
+                if not bare:
+                    continue
+                kind, path = bare.group(1), ""   # the class prefix alone
             nxt = "\n".join(lines[idx + 1: idx + 6])
             if re.search(r"\bclass\s+\w+", nxt) and kind == "Request":
                 class_prefix = path
@@ -308,11 +346,40 @@ def extract_other(rel: str, text: str, lang: str) -> list[dict]:
                                      "/" + m.group(2).lstrip("/"), m.group(3)[:80], rel, idx + 1, "laravel"))
     elif lang == "ruby":
         for idx, ln in enumerate(lines):
+            rm = _RB_RESOURCES.match(ln) if rel.endswith("routes.rb") else None
+            if rm:
+                routes += _rails_resources(rm.group(1), rm.group(2), rm.group(3), rel, idx + 1)
+                continue
             m = _RB_ROUTE.match(ln)
             if m:
                 routes.append(_route(m.group(1), m.group(2), m.group(3) or "(block)", rel, idx + 1,
                                      "sinatra" if m.group(4) else "rails", (), params_in("\n".join(lines[idx: idx + 30]))))
     return routes
+
+
+_RAILS_ACTIONS = (  # action, method, suffix (plural resources)
+    ("index", "GET", ""), ("new", "GET", "/new"), ("create", "POST", ""), ("show", "GET", "/:id"),
+    ("edit", "GET", "/:id/edit"), ("update", "PATCH", "/:id"), ("update", "PUT", "/:id"), ("destroy", "DELETE", "/:id"),
+)
+
+
+def _rails_resources(kind: str, name: str, rest: str, rel: str, line: int) -> list[dict]:
+    """`resources :users` (and `resource :profile`) -> the conventional routes, honouring only:/except:.
+    Nesting under a `do` block is not followed (best effort)."""
+    only = re.search(r"only:\s*\[([^\]]*)\]|only:\s*:(\w+)", rest)
+    excp = re.search(r"except:\s*\[([^\]]*)\]|except:\s*:(\w+)", rest)
+    names = lambda m: set(re.findall(r"\w+", (m.group(1) or m.group(2) or ""))) if m else None  # noqa: E731
+    keep, drop = names(only), names(excp) or set()
+    out = []
+    for action, method, suffix in _RAILS_ACTIONS:
+        if kind == "resource":  # singular: no index, no :id
+            if action == "index":
+                continue
+            suffix = suffix.replace("/:id", "")
+        if (keep is not None and action not in keep) or action in drop:
+            continue
+        out.append(_route(method, f"/{name}{suffix}", f"{name}#{action}", rel, line, "rails"))
+    return out
 
 
 def plain_php_routes(files: list[dict], texts: dict) -> list[dict]:

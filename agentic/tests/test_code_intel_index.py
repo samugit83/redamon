@@ -173,3 +173,21 @@ def test_the_brief_is_scrubbed_of_the_snapshot_secrets_whatever_the_model_wrote(
             assert "Zq9-very-real-signing-key" not in text and "s3cr3t-signing-key" not in text, name
         assert "<redacted" in json.loads((root / "brief.json").read_text())["enablers"][0]["note"]
 
+
+def test_routes_in_the_forms_the_first_extractors_missed(tmp_path):
+    idx = _build(tmp_path, {
+        "flask_add.py": "from flask import Flask\napp = Flask(__name__)\ndef h(): pass\n"
+                        "app.add_url_rule('/legacy', view_func=h, methods=['POST'])\n",
+        "express_multi.js": "const app = require('express')();\napp.get(\n  '/multi',\n  auth,\n  (req, res) => res.send(req.query.q))\n",
+        "express_chain.js": "const app = require('express')();\napp.route('/chain')\n  .get((req, res) => {})\n  .delete((req, res) => {})\n",
+        "config/routes.rb": "Rails.application.routes.draw do\n  resources :orders, only: [:index, :show]\n  resource :profile\nend\n",
+        "Ctl.java": "@RestController\n@RequestMapping(\"/api\")\npublic class Ctl {\n  @GetMapping\n  public String list() { return \"\"; }\n"
+                    "  @PostMapping(\"/items\")\n  public String add() { return \"\"; }\n}\n",
+    })
+    ids = _ids(idx)
+    for want in ("POST /legacy", "GET /multi", "GET /chain", "DELETE /chain", "GET /orders", "GET /orders/:id",
+                 "GET /profile", "PATCH /profile", "GET /api", "POST /api/items"):
+        assert want in ids, (want, sorted(ids))
+    assert "POST /orders" not in ids and "GET /profile/:id" not in ids
+    legacy = next(r for r in idx["routes"] if r["id"] == "POST /legacy")
+    assert legacy["handler"] == "h" and legacy["file"] == "flask_add.py" and legacy["line"] == 4
