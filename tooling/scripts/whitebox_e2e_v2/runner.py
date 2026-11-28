@@ -345,9 +345,9 @@ def ensure_seeds(ctx: Ctx, seeds: dict) -> None:
 
 
 def matrix(ctx: Ctx, labs: list[labs2.Lab], model: str, runs: int, lanes: int, run_cap: int,
-           budget_min: int, out_path: Path) -> list[sc.RunScore]:
+           budget_min: int, out_path: Path, arms: tuple = ("black", "white")) -> list[sc.RunScore]:
     deadline = time.monotonic() + budget_min * 60
-    plan = [(lab, arm, i) for i in range(1, runs + 1) for lab in labs for arm in ("black", "white")]
+    plan = [(lab, arm, i) for i in range(1, runs + 1) for lab in labs for arm in arms]
     results: list[sc.RunScore] = []
     skipped: list[str] = []
     seeds_path = OUT / "seeds.json"
@@ -404,6 +404,9 @@ def main(argv=None) -> int:
     p.add_argument("--runs", type=int, default=3); p.add_argument("--lanes", type=int, default=3)
     p.add_argument("--run-cap", type=int, default=900); p.add_argument("--budget-min", type=int, default=300)
     p.add_argument("--keep", action="store_true"); p.add_argument("--tag", default="")
+    # One arm only: a targeted re-check (a C lab's white arm after a divergence fix); a family
+    # verdict still needs both arms.
+    p.add_argument("--arm", choices=("black", "white"), action="append", default=[])
     args = ap.parse_args(argv)
     OUT.mkdir(parents=True, exist_ok=True)
     all_labs = labs2.load_labs()
@@ -432,9 +435,10 @@ def main(argv=None) -> int:
             labs2.build(lab)
         stamp = time.strftime("%Y%m%d-%H%M%S")
         out_path = OUT / f"results-{args.tag or 'matrix'}-{stamp}.json"
-        ctx.log(f"matrix: {len(chosen)} labs x 2 arms x {args.runs} runs on {args.model}, {args.lanes} lanes, "
-                f"cap {args.run_cap}s per run, budget {args.budget_min} min -> {out_path.name}")
-        matrix(ctx, chosen, args.model, args.runs, args.lanes, args.run_cap, args.budget_min, out_path)
+        arms = tuple(a for a in ("black", "white") if a in args.arm) or ("black", "white")
+        ctx.log(f"matrix: {len(chosen)} labs x {len(arms)} arm(s) {','.join(arms)} x {args.runs} runs on {args.model}, "
+                f"{args.lanes} lanes, cap {args.run_cap}s per run, budget {args.budget_min} min -> {out_path.name}")
+        matrix(ctx, chosen, args.model, args.runs, args.lanes, args.run_cap, args.budget_min, out_path, arms)
         ctx.log(f"results: {out_path}")
         return 0
     return 2
