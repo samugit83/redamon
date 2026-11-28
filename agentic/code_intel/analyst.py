@@ -221,9 +221,9 @@ def _parse_host(netloc: str) -> str:
 
 
 def _host_position(text: str, start: int, end: int) -> bool:
-    """A bare name is in a host position: after a network command word, or before a path or port."""
-    after = text[end:end + 1]
-    if after == "/" or re.match(r":\d", text[end:end + 2] or ""):
+    """A bare name with an ambiguous ending is a host only after a network command word or before a
+    path. Never before `:<digits>`: that is how every file:line citation reads (`app.py:44`)."""
+    if text[end:end + 1] == "/":
         return True
     return bool(_NET_WORDS.search(text[max(0, start - 60):start]))
 
