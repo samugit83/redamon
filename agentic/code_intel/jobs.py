@@ -116,6 +116,16 @@ def _brief_llm(project_id: str):
 
 
 async def run_brief(snap: session.BoundSnapshot, *, force: bool = False) -> None:
+    try:
+        await _run_brief(snap, force=force)
+    except asyncio.CancelledError:
+        # Stopped (the person who started it lost access, or the code is being removed): say so,
+        # or the tab shows "building" forever. The snapshot itself is untouched.
+        await report(snap.snapshot_id, snap.project_id, briefStatus="failed", error="The brief was cancelled.")
+        raise
+
+
+async def _run_brief(snap: session.BoundSnapshot, *, force: bool = False) -> None:
     pid, sid = snap.project_id, snap.snapshot_id
     if not force:
         model = await asyncio.to_thread(brief_mod.reuse_cached, snap)
@@ -146,6 +156,7 @@ async def run_brief(snap: session.BoundSnapshot, *, force: bool = False) -> None
 
 async def run_snapshot(spec: SnapshotSpec, github_token: str = "") -> None:
     pid, sid = spec.project_id, spec.snapshot_id
+    ready = False
     try:
         await report(sid, pid, status="materializing")
         manifest = await _materialize(spec, github_token)
@@ -162,19 +173,30 @@ async def run_snapshot(spec: SnapshotSpec, github_token: str = "") -> None:
                             "leads": len(idx.get("leads") or []), "deps": len(idx.get("deps") or []),
                             "frameworks": idx.get("frameworks") or []},
                      excluded=manifest.get("excluded", {}))
+        # From here the snapshot may be the project's current code, pinned by sessions: a cancel
+        # or a brief failure must stop the brief only, never delete what sessions read.
+        ready = True
         if spec.build_brief:
             await run_brief(snap)
     except asyncio.CancelledError:
-        store.delete_snapshot(pid, sid)
-        await report(sid, pid, status="failed", error="Cancelled.")
+        if not ready:
+            store.delete_snapshot(pid, sid)
+            await report(sid, pid, status="failed", error="Cancelled.")
         raise
     except store.SnapshotError as e:
-        store.delete_snapshot(pid, sid)
-        await report(sid, pid, status="failed", error=str(e)[:500])
+        if ready:
+            logger.warning("[white-box] after-ready step failed for %s/%s: %s", pid, sid, e.code)
+            await report(sid, pid, briefStatus="failed", error=str(e)[:500])
+        else:
+            store.delete_snapshot(pid, sid)
+            await report(sid, pid, status="failed", error=str(e)[:500])
     except Exception as e:
         logger.exception("[white-box] snapshot %s/%s failed", pid, sid)
-        store.delete_snapshot(pid, sid)
-        await report(sid, pid, status="failed", error=f"The snapshot failed: {type(e).__name__}")
+        if ready:
+            await report(sid, pid, briefStatus="failed", error=f"The brief failed: {type(e).__name__}")
+        else:
+            store.delete_snapshot(pid, sid)
+            await report(sid, pid, status="failed", error=f"The snapshot failed: {type(e).__name__}")
     finally:
         _jobs.pop(sid, None)
         _cancelled.discard(sid)

@@ -174,10 +174,13 @@ export interface StatusReport {
 
 /** Apply the agent's report on one snapshot; a `ready` one becomes current unless a newer one already is. */
 export async function applyStatus(snapshotId: string, projectId: string, r: StatusReport): Promise<boolean> {
-  const snap = await prisma.codeSnapshot.findUnique({ where: { id: snapshotId }, select: { id: true, projectId: true, createdAt: true } })
+  const snap = await prisma.codeSnapshot.findUnique({ where: { id: snapshotId }, select: { id: true, projectId: true, createdAt: true, status: true } })
   if (!snap || snap.projectId !== projectId) return false
   const data: Record<string, unknown> = {}
-  if (r.status && (SNAPSHOT_STATUSES as readonly string[]).includes(r.status)) data.status = r.status
+  // A ready snapshot is immutable and may be pinned: no later report (a late retry, a cancelled
+  // brief) moves it back to another status. Its brief fields still change.
+  const statusLocked = snap.status === 'ready'
+  if (r.status && !statusLocked && (SNAPSHOT_STATUSES as readonly string[]).includes(r.status)) data.status = r.status
   if (r.briefStatus && (BRIEF_STATUSES as readonly string[]).includes(r.briefStatus)) data.briefStatus = r.briefStatus
   if (typeof r.commitSha === 'string' && /^[0-9a-f]{0,64}$/.test(r.commitSha)) data.commitSha = r.commitSha
   if (typeof r.manifestSha256 === 'string' && /^[0-9a-f]{64}$/.test(r.manifestSha256)) data.manifestSha256 = r.manifestSha256
@@ -211,8 +214,29 @@ const snapView = (s: {
   updatedAt: s.updatedAt.toISOString(), pinnedBy: pins.get(s.id) ?? 0,
 })
 
+/** No progress report for this long means the agent's job is gone (a restart, a lost report). */
+export const STALE_SNAPSHOT_MS = 30 * 60_000
+export const STALE_BRIEF_MS = 90 * 60_000
+
+/**
+ * The agent keeps its jobs in memory and reports each step: after a restart, or a report the webapp
+ * never received, a row would stay in progress forever, the tab would poll forever and Refresh and
+ * Rebuild would stay disabled. A row whose step has not moved for the stale time is failed instead.
+ */
+export async function failStaleJobs(projectId: string, now: Date = new Date()): Promise<void> {
+  await prisma.codeSnapshot.updateMany({
+    where: { projectId, status: { in: [...IN_PROGRESS] }, updatedAt: { lt: new Date(now.getTime() - STALE_SNAPSHOT_MS) } },
+    data: { status: 'failed', error: 'The agent stopped before finishing this snapshot. Refresh to take it again.' },
+  })
+  await prisma.codeSnapshot.updateMany({
+    where: { projectId, briefStatus: 'building', updatedAt: { lt: new Date(now.getTime() - STALE_BRIEF_MS) } },
+    data: { briefStatus: 'failed', error: 'The agent stopped before finishing the brief. Rebuild it to try again.' },
+  })
+}
+
 /** What the Source Code tab and the chat chip show. Holds no code. */
 export async function statusView(projectId: string) {
+  await failStaleJobs(projectId)
   const source = await prisma.projectCodeSource.findUnique({ where: { projectId } })
   const snaps = await prisma.codeSnapshot.findMany({ where: { projectId }, orderBy: { createdAt: 'desc' }, take: 20 })
   const pins = await pinCounts(projectId)

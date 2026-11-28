@@ -34,13 +34,22 @@ vi.mock('@/lib/prisma', () => {
         update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => { Object.assign(find(where.id)!, data) },
         create: async ({ data }: { data: Record<string, unknown> }) => { const row = { id: `snap${h.snaps.length + 1}`, ...data, createdAt: new Date() }; h.snaps.push(row); return row },
         delete: async ({ where }: { where: { id: string } }) => { h.snaps = h.snaps.filter((s) => s.id !== where.id) },
+        updateMany: async ({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
+          const w = where as { projectId: string; status?: { in: string[] }; briefStatus?: string; updatedAt: { lt: Date } }
+          for (const s of h.snaps) {
+            if (s.projectId !== w.projectId || !((s.updatedAt as Date) < w.updatedAt.lt)) continue
+            if (w.status && !w.status.in.includes(s.status as string)) continue
+            if (w.briefStatus && s.briefStatus !== w.briefStatus) continue
+            Object.assign(s, data)
+          }
+        },
       },
       agentSessionMode: { groupBy: async () => h.pins },
     },
   }
 })
 
-import { applyStatus, collectGarbage, parseSource, startSnapshot } from './server'
+import { applyStatus, collectGarbage, failStaleJobs, parseSource, startSnapshot } from './server'
 
 const at = (min: number) => new Date(Date.UTC(2026, 10, 27, 10, min))
 
@@ -120,5 +129,38 @@ describe('snapshots', () => {
     h.agentOk = false
     expect(await collectGarbage('P1')).toEqual([])
     expect(h.snaps).toHaveLength(1)
+  })
+})
+
+describe('review 2026-11-28', () => {
+  test('a ready snapshot never goes back to another status (a cancelled brief, a late retry)', async () => {
+    h.source = { currentSnapshotId: 'snapA' }
+    h.snaps = [{ id: 'snapA', projectId: 'p1', createdAt: at(1), status: 'ready', briefStatus: 'building' }]
+    expect(await applyStatus('snapA', 'p1', { status: 'failed', briefStatus: 'failed', error: 'The brief was cancelled.' })).toBe(true)
+    expect(h.snaps[0]).toMatchObject({ status: 'ready', briefStatus: 'failed', error: 'The brief was cancelled.' })
+    await applyStatus('snapA', 'p1', { status: 'materializing' })
+    expect(h.snaps[0].status).toBe('ready')
+    expect(h.source?.currentSnapshotId).toBe('snapA')
+  })
+})
+
+describe('stale jobs (review 2026-11-28)', () => {
+  test('a step that has not moved for the stale time is failed, so the tab stops polling and Refresh comes back', async () => {
+    const now = new Date(Date.UTC(2026, 10, 27, 12, 0))
+    const minutesAgo = (m: number) => new Date(now.getTime() - m * 60_000)
+    h.snaps = [
+      { id: 'stuck', projectId: 'p1', status: 'materializing', briefStatus: 'none', updatedAt: minutesAgo(31) },
+      { id: 'moving', projectId: 'p1', status: 'indexing', briefStatus: 'none', updatedAt: minutesAgo(5) },
+      { id: 'briefStuck', projectId: 'p1', status: 'ready', briefStatus: 'building', updatedAt: minutesAgo(91) },
+      { id: 'briefSlow', projectId: 'p1', status: 'ready', briefStatus: 'building', updatedAt: minutesAgo(45) },
+      { id: 'other', projectId: 'p2', status: 'pending', briefStatus: 'none', updatedAt: minutesAgo(600) },
+    ]
+    await failStaleJobs('p1', now)
+    const by = Object.fromEntries(h.snaps.map((s) => [s.id, s]))
+    expect(by.stuck).toMatchObject({ status: 'failed' })
+    expect(by.moving).toMatchObject({ status: 'indexing' })
+    expect(by.briefStuck).toMatchObject({ status: 'ready', briefStatus: 'failed' })
+    expect(by.briefSlow).toMatchObject({ briefStatus: 'building' })
+    expect(by.other).toMatchObject({ status: 'pending' })
   })
 })
