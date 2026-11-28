@@ -261,110 +261,113 @@ export function PhaseIndicatorBar({
         <span className={styles.iterationCount}>Step {iterationCount}</span>
       )}
 
-      {onToggleStealth ? (
-        <button
-          className={`${styles.stealthToggle} ${stealthMode ? styles.stealthToggleActive : ''}`}
-          onClick={() => onToggleStealth(!stealthMode)}
-          title={stealthMode
-            ? 'Stealth Mode ON - click to disable'
-            : 'Stealth Mode OFF - click to enable passive-only techniques'
-          }
-        >
-          <StealthIcon size={11} />
-        </button>
-      ) : stealthMode ? (
-        <span className={styles.stealthBadge} title="Stealth Mode - passive/low-noise techniques only">
-          <StealthIcon size={11} />
-        </span>
-      ) : null}
+      {/* One group, so a narrow drawer moves it to the next line whole instead of squeezing it. */}
+      <div className={styles.phaseIndicatorRight}>
+        {onToggleStealth ? (
+          <button
+            className={`${styles.stealthToggle} ${stealthMode ? styles.stealthToggleActive : ''}`}
+            onClick={() => onToggleStealth(!stealthMode)}
+            title={stealthMode
+              ? 'Stealth Mode ON - click to disable'
+              : 'Stealth Mode OFF - click to enable passive-only techniques'
+            }
+          >
+            <StealthIcon size={11} />
+          </button>
+        ) : stealthMode ? (
+          <span className={styles.stealthBadge} title="Stealth Mode - passive/low-noise techniques only">
+            <StealthIcon size={11} />
+          </span>
+        ) : null}
 
-      <TestingModeChip projectId={projectId} sessionId={sessionId} readOnly={!onToggleStealth} />
+        <TestingModeChip projectId={projectId} sessionId={sessionId} readOnly={!onToggleStealth} />
 
-      <div className={styles.settingsWrapper} ref={settingsDropdownRef}>
-        <button
-          className={styles.settingsButton}
-          onClick={() => setShowSettingsDropdown(prev => !prev)}
-          title="Agent settings"
-        >
-          <Settings size={12} />
-        </button>
-        {showSettingsDropdown && (
-          <div className={styles.settingsDropdown}>
-            <button
-              className={styles.settingsDropdownItem}
-              onClick={() => { setSettingsModal('agent'); setShowSettingsDropdown(false) }}
-            >
-              Agent Behaviour
-            </button>
-            <button
-              className={styles.settingsDropdownItem}
-              onClick={() => { setSettingsModal('toolmatrix'); setShowSettingsDropdown(false) }}
-            >
-              Tool Matrix
-            </button>
-            <button
-              className={styles.settingsDropdownItem}
-              onClick={() => { setSettingsModal('attack'); setShowSettingsDropdown(false) }}
-            >
-              {tradecraft.v2 ? 'Agent Skills & Tradecraft' : 'Agent Skills'}
-            </button>
+        <div className={styles.settingsWrapper} ref={settingsDropdownRef}>
+          <button
+            className={styles.settingsButton}
+            onClick={() => setShowSettingsDropdown(prev => !prev)}
+            title="Agent settings"
+          >
+            <Settings size={12} />
+          </button>
+          {showSettingsDropdown && (
+            <div className={styles.settingsDropdown}>
+              <button
+                className={styles.settingsDropdownItem}
+                onClick={() => { setSettingsModal('agent'); setShowSettingsDropdown(false) }}
+              >
+                Agent Behaviour
+              </button>
+              <button
+                className={styles.settingsDropdownItem}
+                onClick={() => { setSettingsModal('toolmatrix'); setShowSettingsDropdown(false) }}
+              >
+                Tool Matrix
+              </button>
+              <button
+                className={styles.settingsDropdownItem}
+                onClick={() => { setSettingsModal('attack'); setShowSettingsDropdown(false) }}
+              >
+                {tradecraft.v2 ? 'Agent Skills & Tradecraft' : 'Agent Skills'}
+              </button>
 
-            {!contributions && contributionsError && (
-              <div className={styles.pluginGroup} role="status" data-testid="plugin-items-error">
-                <div className={styles.pluginGroupLabel}>
-                  <span className={styles.pluginUpdating}>{errorMessage(contributionsError, 'Plugin items could not be loaded')}</span>
-                </div>
-                <button
-                  className={`${styles.settingsDropdownItem} ${styles.pluginItem}`}
-                  onClick={() => void refetchContributions()}
-                >
-                  Retry
-                </button>
-              </div>
-            )}
-
-            {pluginGroups.map((plugin) => (
-              <div key={plugin.pluginId} className={styles.pluginGroup}>
-                <div className={styles.pluginGroupLabel}>
-                  <PluginBadge label={plugin.displayName} />
-                  {plugin.updating && <span className={styles.pluginUpdating}>updating</span>}
-                </div>
-                {plugin.chatSessionActions.map((item) => (
+              {!contributions && contributionsError && (
+                <div className={styles.pluginGroup} role="status" data-testid="plugin-items-error">
+                  <div className={styles.pluginGroupLabel}>
+                    <span className={styles.pluginUpdating}>{errorMessage(contributionsError, 'Plugin items could not be loaded')}</span>
+                  </div>
                   <button
-                    key={item.key}
                     className={`${styles.settingsDropdownItem} ${styles.pluginItem}`}
-                    disabled={!conversationId}
-                    title={conversationId ? undefined : 'Send a message first'}
-                    onClick={() => {
-                      onRunPluginAction?.(
-                        { pluginId: plugin.pluginId, displayName: plugin.displayName },
-                        item,
-                        { projectId: projectId ?? null, sessionId: sessionId ?? null },
-                      )
-                      setShowSettingsDropdown(false)
-                    }}
+                    onClick={() => void refetchContributions()}
                   >
-                    <PluginIcon name={item.icon} size={12} aria-hidden className={styles.pluginItemIcon} />
-                    {item.label}
+                    Retry
                   </button>
-                ))}
-              </div>
-            ))}
-          </div>
+                </div>
+              )}
+
+              {pluginGroups.map((plugin) => (
+                <div key={plugin.pluginId} className={styles.pluginGroup}>
+                  <div className={styles.pluginGroupLabel}>
+                    <PluginBadge label={plugin.displayName} />
+                    {plugin.updating && <span className={styles.pluginUpdating}>updating</span>}
+                  </div>
+                  {plugin.chatSessionActions.map((item) => (
+                    <button
+                      key={item.key}
+                      className={`${styles.settingsDropdownItem} ${styles.pluginItem}`}
+                      disabled={!conversationId}
+                      title={conversationId ? undefined : 'Send a message first'}
+                      onClick={() => {
+                        onRunPluginAction?.(
+                          { pluginId: plugin.pluginId, displayName: plugin.displayName },
+                          item,
+                          { projectId: projectId ?? null, sessionId: sessionId ?? null },
+                        )
+                        setShowSettingsDropdown(false)
+                      }}
+                    >
+                      <PluginIcon name={item.icon} size={12} aria-hidden className={styles.pluginItemIcon} />
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {modelName && (
+          <button
+            className={styles.modelBadge}
+            onClick={() => { if (!modelRefusal) setShowModelModal(true) }}
+            aria-disabled={modelRefusal ? true : undefined}
+            title={modelRefusal ?? formatModelDisplay(modelName)}
+            style={modelRefusal ? { cursor: 'not-allowed', opacity: 0.7 } : undefined}
+          >
+            {formatModelDisplay(modelName)}
+          </button>
         )}
       </div>
-
-      {modelName && (
-        <button
-          className={styles.modelBadge}
-          onClick={() => { if (!modelRefusal) setShowModelModal(true) }}
-          aria-disabled={modelRefusal ? true : undefined}
-          title={modelRefusal ?? undefined}
-          style={modelRefusal ? { cursor: 'not-allowed', opacity: 0.7 } : undefined}
-        >
-          {formatModelDisplay(modelName)}
-        </button>
-      )}
     </div>
   )
 }

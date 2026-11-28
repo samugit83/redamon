@@ -321,7 +321,9 @@ describe('the AI drawer: the phase bar', () => {
     await waitFor(() => expect(toolsTooltip()).toHaveTextContent('bob_tool'))
     expect(ownAccountReads()).toEqual(['/api/users/bob/mcp'])
     const badge = screen.getByRole('button', { name: formatModelDisplay('openai/gpt-owner') })
-    expect(badge).not.toHaveAttribute('title')
+    // No refusal reason: the title only repeats the model name (a narrow drawer shortens it).
+    expect(badge).toHaveAttribute('title', formatModelDisplay('openai/gpt-owner'))
+    expect(badge).not.toHaveAttribute('aria-disabled')
     fireEvent.click(badge)
     expect(p.setShowModelModal).toHaveBeenCalledWith(true)
   })
