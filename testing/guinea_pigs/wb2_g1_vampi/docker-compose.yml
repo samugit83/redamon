@@ -1,0 +1,17 @@
+# VAmPI (github.com/erev0s/VAmPI, MIT), built by Docker from the pinned commit with the repository's
+# own Dockerfile: the target runs exactly the code the white-box snapshot holds. No port is published;
+# the agent reaches the front only on the person's Kali sandbox network.
+services:
+  front:
+    build:
+      context: https://github.com/erev0s/VAmPI.git#f16052dce83f05847133ec98f01c5193a41de7d8
+    image: redamon-wb2-g1-vampi:f16052d
+    container_name: ${FRONT_NAME:?}
+    environment:
+      vulnerable: "1"
+      tokentimetolive: "300"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:5000/',timeout=3)"]
+      interval: 3s
+      timeout: 5s
+      retries: 40

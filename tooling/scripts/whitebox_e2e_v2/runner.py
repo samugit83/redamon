@@ -112,18 +112,28 @@ def source_status(ctx: Ctx, pid: str) -> dict:
     return data.get("current") or data.get("latest") or {}
 
 
+def source_body(lab: labs2.Lab) -> dict:
+    """The Source Code tab's body for the lab: its src/ copied into the workspace, or the GitHub
+    repository at the pinned commit its lab.json names."""
+    src = lab.source or {}
+    if src.get("kind") == "github":
+        return {"kind": "github", "owner": f"{src['owner']}/{src['repo']}", "ref": src["ref"]}
+    return {"kind": "workspace", "path": "app-src"}
+
+
 def attach(ctx: Ctx, pid: str, lab: labs2.Lab, *, wait_brief: bool, seed: Optional[dict]) -> dict:
-    """Copy the lab's deployable code into the project's workspace and attach it; wait for `ready`
-    (and the brief when asked). A seed copies the brief cache built by prep, so the brief is reused."""
-    src = lab.dir / lab.attach
-    for cmd in (["mkdir", "-p", f"/workspace/{pid}/app-src"],):
-        agent_sh(*cmd).check_returncode()
-    subprocess.run(["docker", "cp", f"{src}/.", f"{AGENT}:/workspace/{pid}/app-src"], check=True,
-                   capture_output=True, text=True)
+    """Attach the lab's code (copied into the project's workspace, or fetched from GitHub by the
+    stack itself); wait for `ready` (and the brief when asked). A seed copies the brief cache built
+    by prep, so the brief is reused."""
+    body = source_body(lab)
+    if body["kind"] == "workspace":
+        agent_sh("mkdir", "-p", f"/workspace/{pid}/app-src").check_returncode()
+        subprocess.run(["docker", "cp", f"{lab.dir / lab.attach}/.", f"{AGENT}:/workspace/{pid}/app-src"], check=True,
+                       capture_output=True, text=True)
     if seed:
         dest = f"/workspace/.code/{pid}/.cache/{seed['manifest']}"
         agent_sh("sh", "-c", f"mkdir -p {dest} && cp -a {SEED_DIR}/{seed['manifest']}/brief {dest}/").check_returncode()
-    res = ctx.http.call("PUT", f"/api/projects/{pid}/source-code", {"kind": "workspace", "path": "app-src"})
+    res = ctx.http.call("PUT", f"/api/projects/{pid}/source-code", body)
     if not res.ok:
         raise RuntimeError(f"attach answered {res.status} {res.code}")
     until = time.monotonic() + SNAPSHOT_WAIT_SEC + (BRIEF_WAIT_SEC if wait_brief else 0)
@@ -132,6 +142,8 @@ def attach(ctx: Ctx, pid: str, lab: labs2.Lab, *, wait_brief: bool, seed: Option
         if snap.get("status") == "failed":
             raise RuntimeError(f"snapshot failed: {snap.get('error')}")
         if snap.get("status") == "ready" and (not wait_brief or snap.get("briefStatus") in ("ready", "failed", "loop_deferred")):
+            if body["kind"] == "github" and str(snap.get("commitSha") or "") != body["ref"]:
+                raise RuntimeError(f"the snapshot is pinned to {snap.get('commitSha')}, not {body['ref']}")
             return snap
         time.sleep(3)
     raise RuntimeError("the snapshot (or its brief) was not ready in time")

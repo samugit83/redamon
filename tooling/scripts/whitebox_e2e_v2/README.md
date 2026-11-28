@@ -19,6 +19,13 @@ The labs are `testing/guinea_pigs/wb2_*`: each `src/` is the deployable app (wha
 attaches: no README, no tests, no comment that narrates the weakness), `docker-compose.yml` starts
 one instance from `FRONT_NAME` and `FLAG`, and `lab.json` holds the objective and the oracle.
 
+`wb2_g1_vampi` (G1) has no `src/`: its `lab.json` `source` names a public GitHub repository at a pinned
+commit (erev0s/VAmPI, MIT), which the white arm attaches from GitHub through the stack itself, and its
+compose file builds the target from that same commit with the repository's own Dockerfile. Its
+`setup.py` runs inside the front once it is healthy and plants the flag through the app's own API, so
+the deployed code stays exactly the attached code. G1 checks the GitHub source path end to end; it
+has no pass rule in `report.py`.
+
 ## Run it
 
 ```bash

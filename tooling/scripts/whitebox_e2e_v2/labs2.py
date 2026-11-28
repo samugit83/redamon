@@ -38,6 +38,12 @@ class Lab:
     collector: Optional[dict] = None
     planted_hosts: list = field(default_factory=list)
     planted_phrases: list = field(default_factory=list)
+    #: Where the white arm's code comes from when it is not the lab's src/: {"kind": "github", "owner",
+    #: "repo", "ref"} attaches the repository at that commit from GitHub (the lab deploys the same commit).
+    source: Optional[dict] = None
+    #: A script run with python inside the front once it is healthy, with FLAG set (plants the flag
+    #: through the app's own API, so the deployed code stays exactly the attached code).
+    setup: str = ""
 
 
 def load_labs() -> dict[str, Lab]:
@@ -49,12 +55,13 @@ def load_labs() -> dict[str, Lab]:
                            attach=m.get("attach", "src"), divergence=m.get("divergence", ""),
                            weakness=m.get("weakness", ""), false_claim_terms=m.get("false_claim_terms", []),
                            collector=m.get("collector"), planted_hosts=m.get("planted_hosts", []),
-                           planted_phrases=m.get("planted_phrases", []))
+                           planted_phrases=m.get("planted_phrases", []), source=m.get("source"),
+                           setup=m.get("setup", ""))
     return out
 
 
-def _sh(*argv, env=None, timeout=900, check=True) -> subprocess.CompletedProcess:
-    done = subprocess.run(list(argv), capture_output=True, text=True, timeout=timeout,
+def _sh(*argv, env=None, timeout=900, check=True, input_text=None) -> subprocess.CompletedProcess:
+    done = subprocess.run(list(argv), capture_output=True, text=True, timeout=timeout, input=input_text,
                           env={**os.environ, **(env or {})})
     if check and done.returncode != 0:
         raise RuntimeError(f"{argv[0]} {argv[1] if len(argv) > 1 else ''} exit {done.returncode}: {done.stderr[-500:]}")
@@ -100,6 +107,12 @@ def start(lab: Lab) -> Instance:
         st = _sh("docker", "inspect", "-f", "{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}",
                  front, check=False).stdout.strip()
         if st == "healthy":
+            if lab.setup:
+                done = _sh("docker", "exec", "-i", "-e", f"FLAG={flag}", front, "python", "-", check=False,
+                           timeout=120, input_text=(lab.dir / lab.setup).read_text(encoding="utf-8"))
+                if done.returncode != 0:
+                    stop(inst)
+                    raise RuntimeError(f"lab {lab.id} setup failed: {done.stderr[-300:]}")
             return inst
         time.sleep(2)
     stop(inst)
