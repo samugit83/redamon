@@ -130,6 +130,7 @@ def _snapshot_from_answer(project_id: str, data: dict) -> ModeState:
     try:
         manifest = store.read_manifest(project_id, sid, expected_hash=expected)
         store.verify_files(project_id, sid, manifest)
+        store.verify_derived(project_id, sid)
     except store.SnapshotError as e:
         logger.warning("[white-box] snapshot %s does not verify: %s", sid, e.code)
         return ModeState("white_box", None, f"White-box code tools are off for this run: {e}", after)

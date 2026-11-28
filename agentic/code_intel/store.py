@@ -273,6 +273,77 @@ def verify_files(project_id: str, snapshot_id: str, manifest: dict) -> None:
             raise SnapshotError("snapshot_tampered", "A file of the snapshot changed.")
 
 
+# --------------------------------------------------------------------------- sealing
+
+#: Files written beside src/ after the manifest (index, brief): fingerprinted in derived.json.
+DERIVED_FILES = ("index.json", "brief.json", "brief.md", "brief_block.txt")
+
+
+def seal_src(project_id: str, snapshot_id: str) -> None:
+    """Make the copied code read-only (files 0444, folders 0555). The agent writes the store with a
+    permissive umask (sandboxes share project folders), so without this any local process could edit
+    a snapshot; a change is still caught at the next run (verify_files)."""
+    src = src_dir(project_id, snapshot_id)
+    for dirpath, dirnames, filenames in os.walk(src, topdown=False, followlinks=False):
+        for name in filenames:
+            full = os.path.join(dirpath, name)
+            if not os.path.islink(full):
+                os.chmod(full, 0o444)
+        os.chmod(dirpath, 0o555)
+
+
+def _sha_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def write_derived(project_id: str, snapshot_id: str) -> None:
+    """Fingerprint the derived files present now (index, brief) in derived.json, signed like the
+    manifest, and make them read-only. Called by every writer of those files."""
+    root = snapshot_dir(project_id, snapshot_id)
+    files = {name: _sha_file(root / name) for name in DERIVED_FILES if (root / name).is_file()}
+    record = {"projectId": project_id, "snapshotId": snapshot_id, "files": files}
+    key = _key()
+    payload = dict(record)
+    if key is not None:
+        payload["sig"] = hmac.new(key, _canonical(record), hashlib.sha256).hexdigest()
+    path = root / "derived.json"
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(payload, sort_keys=True), encoding="utf-8")
+    os.replace(tmp, path)
+    for name in files:
+        os.chmod(root / name, 0o444)
+
+
+def verify_derived(project_id: str, snapshot_id: str) -> None:
+    """The index and brief are the ones their writers fingerprinted. A snapshot made before
+    derived.json existed has none and is accepted as it is. Raises SnapshotError otherwise."""
+    root = snapshot_dir(project_id, snapshot_id)
+    path = root / "derived.json"
+    if not path.is_file():
+        return
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise SnapshotError("snapshot_tampered", "The snapshot's index or brief fingerprint cannot be read.")
+    sig = payload.pop("sig", None)
+    key = _key()
+    if key is not None:
+        good = hmac.new(key, _canonical(payload), hashlib.sha256).hexdigest()
+        if not isinstance(sig, str) or not hmac.compare_digest(sig, good):
+            raise SnapshotError("snapshot_tampered", "The snapshot's index or brief fingerprint does not verify.")
+    if payload.get("projectId") != project_id or payload.get("snapshotId") != snapshot_id:
+        raise SnapshotError("snapshot_tampered", "The snapshot's index or brief belongs to another snapshot.")
+    files = payload.get("files") or {}
+    for name in DERIVED_FILES:
+        present = (root / name).is_file()
+        if present != (name in files) or (present and _sha_file(root / name) != files[name]):
+            raise SnapshotError("snapshot_tampered", "The snapshot's index or brief changed.")
+
+
 # --------------------------------------------------------------------------- json helpers
 
 def write_json(path: Path, data) -> None:

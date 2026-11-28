@@ -144,6 +144,7 @@ def render_block(snap, index: dict, brief: Optional[dict]) -> str:
 def write_index_block(snap, index: dict) -> None:
     root = store.snapshot_dir(snap.project_id, snap.snapshot_id)
     (root / "brief_block.txt").write_text(render_block(snap, index, None), encoding="utf-8")
+    store.write_derived(snap.project_id, snap.snapshot_id)
 
 
 SYNTH_PROMPT = """You turn four code-analysis answers about one application into a structured brief for a penetration tester.
@@ -277,6 +278,7 @@ def store_brief(snap, result: dict, model: str) -> None:
     store.write_json(root / "brief.json", data)
     (root / "brief.md").write_text(result["md"], encoding="utf-8")
     (root / "brief_block.txt").write_text(render_block(snap, idx, result["brief"]), encoding="utf-8")
+    store.write_derived(snap.project_id, snap.snapshot_id)
     cache = store.cache_dir(snap.project_id, snap.manifest_sha256) / "brief"
     cache.mkdir(parents=True, exist_ok=True)
     store.write_json(cache / "brief.json", data)
@@ -298,4 +300,5 @@ def reuse_cached(snap) -> Optional[str]:
     (root / "brief.md").write_text(scrub((cache / "brief.md").read_text(encoding="utf-8"), values), encoding="utf-8")
     brief = {k: v for k, v in data.items() if k not in ("model", "stats")}
     (root / "brief_block.txt").write_text(render_block(snap, idx, coerce_brief(brief, snap)), encoding="utf-8")
+    store.write_derived(snap.project_id, snap.snapshot_id)
     return str(data.get("model") or "")

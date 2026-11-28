@@ -248,4 +248,6 @@ def build_snapshot_from_dir(project_id: str, snapshot_id: str, folder: Path, *, 
                   "skippedSymlinks": report.skipped_symlinks, "truncated": report.truncated},
         "excluded": {"counts": report.excluded, "avoid": list(avoid)},
     }
-    return store.write_manifest(project_id, snapshot_id, record)
+    manifest = store.write_manifest(project_id, snapshot_id, record)
+    store.seal_src(project_id, snapshot_id)
+    return manifest
