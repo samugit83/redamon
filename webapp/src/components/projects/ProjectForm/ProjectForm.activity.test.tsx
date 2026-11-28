@@ -16,7 +16,7 @@ const nav = vi.hoisted(() => ({ push: vi.fn() }))
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: nav.push, replace: vi.fn(), back: vi.fn(), refresh: vi.fn() }) }))
 vi.mock('next/dynamic', () => ({ default: () => () => null }))
-vi.mock('@/providers/ProjectProvider', () => ({ useProject: () => ({ userId: 'alice' }) }))
+vi.mock('@/providers/ProjectProvider', () => ({ useProject: () => ({ userId: 'alice' }), useOptionalProject: () => ({ userId: 'alice' }) }))
 vi.mock('@/hooks/useReconStatus', () => ({ default: () => ({ state: null }) }))
 vi.mock('@/hooks/useScanControls', () => ({
   useScanControls: () => ({ otherScansOpen: false, gvm: {}, githubHunt: {}, trufflehog: { runs: [] }, supplyChain: {} }),

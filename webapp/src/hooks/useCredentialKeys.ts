@@ -83,11 +83,16 @@ function reentryOf(err: ApiError): SecretReentryPrompt | null {
 }
 
 
-export function useCredentialKeys(): CredentialKeysApi {
+/**
+ * `forUserId` names the account where no ProjectProvider does (Global Settings' own tabs);
+ * inside a project the provider's user is used.
+ */
+export function useCredentialKeys(forUserId?: string): CredentialKeysApi {
   // Optional on purpose: this hook is embedded in scan cards that also render
   // outside a ProjectProvider, and a throw here would blank the whole surface
   // rather than degrade one input.
-  const userId = useOptionalProject()?.userId ?? null
+  const projectUserId = useOptionalProject()?.userId ?? null
+  const userId = forUserId || projectUserId
   const owner = useOwnerCatalogSource()
   const ownerForm = owner !== null
   const [values, setValues] = useState<Record<string, string>>({})

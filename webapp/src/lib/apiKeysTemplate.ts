@@ -84,37 +84,10 @@ export const ALLOWED_TUNNEL_FIELDS = [
 ] as const
 
 /**
- * Labels for the keys the API Keys tab renders inline. The keys that live in a
- * credential drawer take their label from the catalogue instead, so there is
- * exactly one place to change any given one.
+ * Labels for the tunnel settings, which are not credentials of a tool. Every other key takes
+ * its label from the catalogue, so there is exactly one place to change any given one.
  */
 const INLINE_KEY_LABELS: Record<string, string> = {
-  tavilyApiKey: 'Tavily API Key',
-  shodanApiKey: 'Shodan API Key',
-  serpApiKey: 'SerpAPI Key',
-  wpscanApiToken: 'WPScan API Token',
-  pdcpApiKey: 'PDCP API Key',
-  nvdApiKey: 'NVD API Key',
-  vulnersApiKey: 'Vulners API Key',
-  urlscanApiKey: 'URLScan API Key',
-  censysApiToken: 'Censys API Token',
-  censysOrgId: 'Censys Organization ID',
-  fofaApiKey: 'FOFA API Key',
-  otxApiKey: 'AlienVault OTX Key',
-  netlasApiKey: 'Netlas API Key',
-  virusTotalApiKey: 'VirusTotal API Key',
-  zoomEyeApiKey: 'ZoomEye API Key',
-  criminalIpApiKey: 'Criminal IP API Key',
-  securitytrailsApiKey: 'SecurityTrails API Key',
-  viewdnsApiKey: 'ViewDNS API Key',
-  quakeApiKey: 'Quake API Key',
-  hunterApiKey: 'Hunter API Key',
-  publicWwwApiKey: 'PublicWWW API Key',
-  hunterHowApiKey: 'HunterHow API Key',
-  googleApiKey: 'Google Custom Search API Key',
-  googleApiCx: 'Google Custom Search CX',
-  onypheApiKey: 'Onyphe API Key',
-  driftnetApiKey: 'Driftnet API Key',
   ngrokAuthtoken: 'ngrok Auth Token',
   chiselServerUrl: 'Chisel Server URL',
   chiselAuth: 'Chisel Auth',

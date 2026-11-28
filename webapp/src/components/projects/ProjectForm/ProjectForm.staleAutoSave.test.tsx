@@ -23,7 +23,7 @@ vi.mock('next/dynamic', () => ({
       ? <button type="button" onClick={() => props.onAutoSaveField!('naabuRateLimit', 25)}>auto-save-field</button>
       : null,
 }))
-vi.mock('@/providers/ProjectProvider', () => ({ useProject: () => ({ userId: 'alice' }) }))
+vi.mock('@/providers/ProjectProvider', () => ({ useProject: () => ({ userId: 'alice' }), useOptionalProject: () => ({ userId: 'alice' }) }))
 vi.mock('@/hooks/useReconStatus', () => ({ default: () => ({ state: null }) }))
 vi.mock('@/hooks/useScanControls', () => ({
   useScanControls: () => ({ otherScansOpen: false, gvm: {}, githubHunt: {}, trufflehog: { runs: [] }, supplyChain: {} }),

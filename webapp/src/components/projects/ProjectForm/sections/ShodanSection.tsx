@@ -1,11 +1,11 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState } from 'react'
 import { ChevronDown, Radar, AlertTriangle, Info, Play } from 'lucide-react'
 import { Toggle, WikiInfoButton } from '@/components/ui'
 import type { Project } from '@prisma/client'
-import { useProject } from '@/providers/ProjectProvider'
-import { readKeySettings, useOwnerKeys } from '@/hooks/useOwnerCatalog'
+import { CredentialShortcut } from '@/components/settings/CredentialShortcut'
+import { useCredentialKeys } from '@/hooks/useCredentialKeys'
 import { ipHostnameOverrides } from '@/lib/ipHostnameOverrides'
 import styles from '../ProjectForm.module.css'
 import { NodeInfoTooltip } from '../NodeInfoTooltip'
@@ -21,25 +21,10 @@ interface ShodanSectionProps {
 
 export function ShodanSection({ data, updateField, onRun }: ShodanSectionProps) {
   const [isOpen, setIsOpen] = useState(true)
-  const { userId } = useProject()
-  // A collaborator's form: the project owner's keys, whose scans these are (step 5.7).
-  const ownerKeys = useOwnerKeys()
-  const [hasApiKey, setHasApiKey] = useState<boolean | null>(null) // null = loading
-
-  const checkApiKey = useCallback(() => {
-    if (!userId) return
-    readKeySettings(userId, ownerKeys)
-      .then(settings => {
-        if (settings) {
-          setHasApiKey(!!settings.shodanApiKey)
-        }
-      })
-      .catch(() => setHasApiKey(false))
-  }, [userId, ownerKeys])
-
-  useEffect(() => { checkApiKey() }, [checkApiKey])
-
-  const noKey = hasApiKey === false || hasApiKey === null
+  // In a collaborator's form these are the project owner's keys, whose scans these are (step 5.7).
+  const keys = useCredentialKeys()
+  // Unknown while loading counts as no key, so nothing offers what may be unavailable.
+  const noKey = !keys.isSet('shodanApiKey')
   // An IP-mode project's hostname mode can force Reverse DNS off at scan start
   // (apply_ip_hostname_overrides); the stored value is kept but never used, so
   // the toggle shows the forced value and cannot be flipped.
@@ -94,9 +79,10 @@ export function ShodanSection({ data, updateField, onRun }: ShodanSectionProps) 
           {noKey && (
             <div className={`${styles.callout} ${styles.calloutInfo}`}>
               <Info size={16} />
-              No Shodan API key configured - Host Lookup, Reverse DNS, and Passive CVEs will use InternetDB (free fallback: ports, hostnames, CPEs, CVEs, tags). For full data (geolocation, banners, services) and Domain DNS, add your key in Global Settings.
+              No Shodan API key configured - Host Lookup, Reverse DNS, and Passive CVEs will use InternetDB (free fallback: ports, hostnames, CPEs, CVEs, tags). For full data (geolocation, banners, services) and Domain DNS, add your key below.
             </div>
           )}
+          <CredentialShortcut settingsKey="shodanApiKey" keys={keys} optional />
 
           <div className={styles.fieldRow}>
             <div className={styles.fieldGroup}>

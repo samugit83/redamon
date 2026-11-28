@@ -2,7 +2,7 @@
  * A 2.0 resource card: the stage of its job, Refresh that becomes Cancel, the badges, the date.
  */
 import { describe, test, expect, vi, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, within } from '@testing-library/react'
+import { render, screen, cleanup, fireEvent, within, waitFor } from '@testing-library/react'
 import { IngestionReport } from '@/lib/tradecraft/agentContract'
 import type { ResourceView } from '@/lib/tradecraft/client'
 import { CVE_INDEX_WHY, CVE_REFRESH_TEXT, CVE_TOKEN_TEXT, LEGACY_TEXT, ResourceCard, STALE_TEXT } from './ResourceCard'
@@ -103,7 +103,7 @@ describe('ResourceCard: a CVE archive with no index (NQ-9)', () => {
   test('the wording', () => {
     expect(CVE_REFRESH_TEXT).toBe('Refresh to index this archive')
     expect(CVE_TOKEN_TEXT).toBe(
-      'Add a GitHub token to index this archive: the GitHub Access Token in Global Settings > API Keys, or the GitHub token override in Edit > Access, then refresh',
+      'Add a GitHub token to index this archive: save the GitHub Access Token below, or set the GitHub token override in Edit > Access, then refresh',
     )
     expect(CVE_INDEX_WHY).toBe('An index lets search and Library now find the CVEs this archive holds; without one, a CVE is read only by its id.')
   })
@@ -119,12 +119,18 @@ describe('ResourceCard: a CVE archive with no index (NQ-9)', () => {
     expect(screen.queryByText(STALE_TEXT)).toBeNull()
   })
 
-  test('a report with cve_index_needs_token asks for a GitHub token, and says where one goes in its visible text', () => {
+  test('a report with cve_index_needs_token asks for a GitHub token and carries its field', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ githubAccessToken: '' }), { status: 200 })))
     render(<ResourceCard resource={{ ...ARCHIVE, report: NEEDS_TOKEN_REPORT }} {...handlers()} />)
     const hint = screen.getByTestId('tc-cve-index-hint')
     // In the text, not only in the tooltip: a keyboard or touch user never sees a title.
     expect(hint.textContent).toBe(CVE_TOKEN_TEXT)
-    expect(hint.textContent).toMatch(/GitHub Access Token in Global Settings > API Keys.*GitHub token override in Edit > Access/)
+    expect(hint.textContent).toMatch(/GitHub Access Token below.*GitHub token override in Edit > Access/)
+    // The field itself, read and saved for this account, not a trip to the API Keys tab.
+    const field = screen.getByTestId('tc-cve-token-field')
+    expect(within(field).getByLabelText('GitHub Access Token')).toBeInTheDocument()
+    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledWith('/api/users/user-1/settings'))
+    vi.unstubAllGlobals()
     expect(hint).toHaveAttribute('title', CVE_INDEX_WHY)
     expect(hint.className).toMatch(/badgeInfo/)
     expect(screen.queryByText(CVE_REFRESH_TEXT)).toBeNull()

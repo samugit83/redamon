@@ -15,7 +15,7 @@ import { ShodanSection } from './ShodanSection'
 import { TlsxSection } from './TlsxSection'
 import { VhostSniSection } from './VhostSniSection'
 
-vi.mock('@/providers/ProjectProvider', () => ({ useProject: () => ({ userId: 'u1' }) }))
+vi.mock('@/providers/ProjectProvider', () => ({ useProject: () => ({ userId: 'u1' }), useOptionalProject: () => ({ userId: 'u1' }) }))
 
 beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ shodanApiKey: 'set' }), { status: 200 })))

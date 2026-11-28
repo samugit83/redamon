@@ -7,8 +7,6 @@ import type { Project } from '@prisma/client'
 import styles from '../ProjectForm.module.css'
 import { NodeInfoTooltip } from '../NodeInfoTooltip'
 import { TimeEstimate } from '../TimeEstimate'
-import Link from 'next/link'
-import { SETTINGS_KEYS_HREF } from '@/lib/settingsLinks'
 import { CredentialShortcut } from '@/components/settings/CredentialShortcut'
 import { useCredentialKeys } from '@/hooks/useCredentialKeys'
 
@@ -57,11 +55,7 @@ export function GithubSection({ data, updateField, hasGithubToken = false, actio
           </p>
 
           <p className={styles.sectionRequirement}>
-            Requires a GitHub Access Token in{' '}
-            <Link href={SETTINGS_KEYS_HREF}>
-              Global Settings
-            </Link>
-            . Mandatory even for public repositories: without one GitHub allows 60 requests
+            Requires the GitHub Access Token below. Mandatory even for public repositories: without one GitHub allows 60 requests
             per hour, which this scan exhausts immediately. Private repositories additionally
             need a token with repo scope, and only an organization you belong to exposes them
             (a personal account is read through its public profile).

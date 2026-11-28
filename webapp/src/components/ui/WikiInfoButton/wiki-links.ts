@@ -105,6 +105,7 @@ export const SECTION_WIKI: Record<string, { page: string; anchor?: string }> = {
   ToolMatrix:       { page: 'AI-Agent-Guide' },
   AttackSkills:     { page: 'Agent-Skills' },
   CypherFixSettings:{ page: 'CypherFix-Automated-Remediation' },
+  SourceCode:       { page: 'White-Box-Mode' },
   EndpointAiClassifier: { page: 'Adversarial-AI-Recon', anchor: 'endpoint-ai-classifier' },
   Github:           { page: 'GitHub-Secret-Hunting' },
   Trufflehog:       { page: 'Secret-Multiscanner' },

@@ -15,6 +15,8 @@ import { errorMessage, fetchJson, formatApiError, readApiError, toApiError } fro
 import type { GraphInputs, PartialReconParams, UserTargets } from '@/lib/recon-types'
 import { useOpenApiSourceLabels } from '@/hooks/useOpenApiSourceLabels'
 import { readKeySettings, useOwnerKeys } from '@/hooks/useOwnerCatalog'
+import { useCredentialKeys } from '@/hooks/useCredentialKeys'
+import { CredentialShortcut } from '@/components/settings/CredentialShortcut'
 import { publicDocumentUrl, type OpenApiSourceRow } from '@/lib/openapiSourceStatus'
 import { SECTION_INPUT_MAP, SECTION_NODE_MAP, SECTION_ENRICH_MAP } from '../nodeMapping'
 import { WORKFLOW_TOOLS } from './workflowDefinition'
@@ -75,6 +77,11 @@ const TOOL_API_KEYS: Record<string, ApiKeyReq[]> = {
     { key: 'nvdApiKey', label: 'NVD', impact: 'CVE lookup rate-limited (no key).' },
     { key: 'vulnersApiKey', label: 'Vulners', impact: 'Vulners CVE enrichment disabled.' },
   ],
+}
+
+/** The stored keys behind a requirement: Censys reads a token and an organization id. */
+function keyNamesOf(req: ApiKeyReq): string[] {
+  return req.key === 'censysApiToken' ? ['censysApiToken', 'censysOrgId'] : [req.key]
 }
 
 export const TOOL_DESCRIPTIONS: Record<string, string> = {
@@ -452,6 +459,8 @@ export function PartialReconModal({
   const [userSettings, setUserSettings] = useState<Record<string, unknown> | null>(null)
   // A collaborator's form: the run spends the project owner's keys (step 5.7).
   const ownerKeys = useOwnerKeys()
+  // The inline editors' reader/writer: a key saved below leaves the missing list at once.
+  const keys = useCredentialKeys()
   const [customSubdomains, setCustomSubdomains] = useState('')
   const [ipHostnames, setIpHostnames] = useState<{ mode: string; recorded: number | null } | null>(null)
   // The SAVED project's hostname policy (04_ui_spec.md §5): what the
@@ -745,8 +754,10 @@ export function PartialReconModal({
   // Compute missing API keys for the current tool
   const missingApiKeys = useMemo(() => {
     if (!toolId || !userSettings || !TOOL_API_KEYS[toolId]) return []
-    return TOOL_API_KEYS[toolId].filter(req => !userSettings[req.key])
-  }, [toolId, userSettings])
+    return TOOL_API_KEYS[toolId].filter(req => keyNamesOf(req).some(name => !userSettings[name] && !keys.isSet(name)))
+  }, [toolId, userSettings, keys])
+  const missingKeyNames = [...new Set(missingApiKeys.flatMap(keyNamesOf))]
+    .filter(name => !userSettings?.[name] && !keys.isSet(name))
 
   // Build dropdown options: graph subdomains + custom subdomains (live). In IP
   // mode only a target's own label: the link is written as a RESOLVES_TO that
@@ -1072,7 +1083,12 @@ export function PartialReconModal({
               </div>
             ))}
             <div style={{ fontSize: '10px', color: 'var(--text-muted, #64748b)', marginTop: '2px' }}>
-              Configure API keys in Global Settings to get full results.
+              Add them here to get full results. Each one is saved for all your projects.
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '4px' }}>
+              {missingKeyNames.map(name => (
+                <CredentialShortcut key={name} settingsKey={name} keys={keys} optional compact />
+              ))}
             </div>
           </div>
         )}

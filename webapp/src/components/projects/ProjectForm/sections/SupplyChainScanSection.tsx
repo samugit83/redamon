@@ -1,14 +1,12 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import Link from 'next/link'
 import {
   Building2, ChevronDown, FileText, Github, Loader2, PackageSearch, Trash2, Upload,
 } from 'lucide-react'
 import { WikiInfoButton } from '@/components/ui'
 import type { Project } from '@prisma/client'
 import styles from '../ProjectForm.module.css'
-import { SETTINGS_KEYS_HREF } from '@/lib/settingsLinks'
 import { CredentialShortcut } from '@/components/settings/CredentialShortcut'
 import { useCredentialKeys } from '@/hooks/useCredentialKeys'
 import { isValidGitRef, parseGithubRepo } from '@/lib/validation/supplyChainInput'
@@ -300,11 +298,7 @@ export function SupplyChainScanSection({
                   <p className={styles.fieldHint}>
                     CycloneDX / SPDX SBOMs and lockfiles (package-lock.json, yarn.lock, poetry.lock,
                     go.sum, Gemfile.lock, ...). Max 10 MB. Uploading is immediate and a new upload
-                    replaces the current file. No API key is needed for an upload; keys and tokens
-                    live in{' '}
-                    <Link href={SETTINGS_KEYS_HREF}>
-                      Global Settings
-                    </Link>.
+                    replaces the current file. No API key is needed for an upload.
                   </p>
                 </>
               )
@@ -336,14 +330,11 @@ export function SupplyChainScanSection({
                   </p>
                 </div>
                 <p className={styles.fieldHint}>
-                  What you type decides which credential is used, both set in{' '}
-                  <Link href={SETTINGS_KEYS_HREF}>
-                    Global Settings
-                  </Link>:
+                  What you type decides which credential is used, both set under Credentials below:
                 </p>
                 <ul className={styles.inputHintList}>
                   <li>
-                    An org name or a github.com URL uses the GitHub Access Token. Public repos
+                    An org name or a github.com URL uses the Supply Chain GitHub Token. Public repos
                     don&apos;t need it; private repos do, and it lifts the anonymous rate limit.
                   </li>
                   <li>
@@ -377,7 +368,7 @@ export function SupplyChainScanSection({
                     {repoInvalid && (
                       <span className={styles.fieldHintWarning}>
                         Must be a repository as owner/repo, or its https URL on github.com or a GitHub
-                        Enterprise host you configured in Global Settings.
+                        Enterprise host set as the GitHub Enterprise Host under Credentials below.
                       </span>
                     )}
                   </div>
@@ -400,11 +391,8 @@ export function SupplyChainScanSection({
                 </div>
                 <p className={styles.fieldHint}>
                   The repository is cloned shallowly inside the scan sandbox and its lockfiles are
-                  audited. Public repos clone anonymously; private ones use the GitHub Access Token
-                  from{' '}
-                  <Link href={SETTINGS_KEYS_HREF}>
-                    Global Settings
-                  </Link>.
+                  audited. Public repos clone anonymously; private ones use the Supply Chain GitHub
+                  Token, set under Credentials below.
                 </p>
               </>
             )}

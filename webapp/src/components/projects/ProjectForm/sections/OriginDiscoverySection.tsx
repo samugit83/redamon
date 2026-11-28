@@ -1,11 +1,11 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState } from 'react'
 import { ChevronDown, Globe, Info, Play } from 'lucide-react'
 import { Toggle, WikiInfoButton } from '@/components/ui'
 import type { Project } from '@prisma/client'
-import { useProject } from '@/providers/ProjectProvider'
-import { readKeySettings, useOwnerKeys } from '@/hooks/useOwnerCatalog'
+import { CredentialShortcut } from '@/components/settings/CredentialShortcut'
+import { useCredentialKeys } from '@/hooks/useCredentialKeys'
 import styles from '../ProjectForm.module.css'
 import { NodeInfoTooltip } from '../NodeInfoTooltip'
 
@@ -31,39 +31,37 @@ interface KeyStatus {
   urlscan: boolean
 }
 
+/** The stored keys each source needs; Censys needs both of its two. */
+const SCANNER_KEYS: Record<keyof KeyStatus, string[]> = {
+  shodan: ['shodanApiKey'],
+  censys: ['censysApiToken', 'censysOrgId'],
+  fofa: ['fofaApiKey'],
+  zoomEye: ['zoomEyeApiKey'],
+  otx: ['otxApiKey'],
+  virusTotal: ['virusTotalApiKey'],
+  securitytrails: ['securitytrailsApiKey'],
+  viewdns: ['viewdnsApiKey'],
+  urlscan: ['urlscanApiKey'],
+}
+
 export function OriginDiscoverySection({ data, updateField, onRun }: OriginDiscoverySectionProps) {
   const [isOpen, setIsOpen] = useState(true)
-  const { userId } = useProject()
-  // A collaborator's form: the project owner's keys, whose scans these are (step 5.7).
-  const ownerKeys = useOwnerKeys()
-  const [keyStatus, setKeyStatus] = useState<KeyStatus | null>(null) // null = loading
-
-  const checkApiKeys = useCallback(() => {
-    if (!userId) return
-    readKeySettings(userId, ownerKeys)
-      .then(settings => {
-        if (settings) {
-          setKeyStatus({
-            shodan:         !!settings.shodanApiKey,
-            censys:         !!(settings.censysApiToken && settings.censysOrgId),
-            fofa:           !!settings.fofaApiKey,
-            zoomEye:        !!settings.zoomEyeApiKey,
-            otx:            !!settings.otxApiKey,
-            virusTotal:     !!settings.virusTotalApiKey,
-            securitytrails: !!settings.securitytrailsApiKey,
-            viewdns:        !!settings.viewdnsApiKey,
-            urlscan:        !!settings.urlscanApiKey,
-          })
-        }
-      })
-      // Fail to "no keys" rather than flicker — the keyless group still works.
-      .catch(() => setKeyStatus({
-        shodan: false, censys: false, fofa: false, zoomEye: false,
-        otx: false, virusTotal: false, securitytrails: false, viewdns: false, urlscan: false,
-      }))
-  }, [userId, ownerKeys])
-
-  useEffect(() => { checkApiKeys() }, [checkApiKeys])
+  // In a collaborator's form these are the project owner's keys, whose scans these are (step 5.7).
+  const keys = useCredentialKeys()
+  // A failed read answers "no keys" rather than flickering: the keyless group still works.
+  const keyStatus: KeyStatus | null = keys.loading ? null : Object.fromEntries(
+    (Object.keys(SCANNER_KEYS) as Array<keyof KeyStatus>).map(k => [k, SCANNER_KEYS[k].every(name => keys.isSet(name))]),
+  ) as unknown as KeyStatus
+  /** The inline editors for the keys a source is still missing; a saved one leaves the list. */
+  const missingKeyFields = (sources: Array<keyof KeyStatus>) => {
+    const names = sources.flatMap(s => SCANNER_KEYS[s]).filter(name => !keys.isSet(name))
+    if (!keyStatus || names.length === 0) return null
+    return (
+      <div className={styles.credentialStack} style={{ marginTop: '6px' }}>
+        {names.map(name => <CredentialShortcut key={name} settingsKey={name} keys={keys} optional compact />)}
+      </div>
+    )
+  }
 
   // OTX is intentionally NOT here: its passive-DNS endpoint works without a key
   // (a key only raises the rate limit), so it is never "skipped for want of a key".
@@ -158,10 +156,11 @@ export function OriginDiscoverySection({ data, updateField, onRun }: OriginDisco
                   <p className={styles.fieldHint} style={{ marginTop: '4px' }}>
                     {keyStatus === null ? 'Checking configured keys...' : (
                       <>Live now (key set): {liveScanners.length ? liveScanners.join(', ') : 'none'}; OTX runs without a key.
-                      {missingScanners.length ? ` No key, skipped: ${missingScanners.join(', ')}. Add keys in Global Settings to widen coverage.` : ''}</>
+                      {missingScanners.length ? ` No key, skipped: ${missingScanners.join(', ')}. Add keys below to widen coverage.` : ''}</>
                     )}
                   </p>
                 )}
+                {data.originDiscoveryScanners && missingKeyFields(keyRequiredScanners.map(([k]) => k))}
               </div>
               <Toggle
                 checked={data.originDiscoveryScanners}
@@ -179,10 +178,11 @@ export function OriginDiscoverySection({ data, updateField, onRun }: OriginDisco
                   <p className={styles.fieldHint} style={{ marginTop: '4px' }}>
                     {keyStatus === null ? 'Checking configured keys...' : (
                       <>SecurityTrails {keyStatus.securitytrails ? 'live (key set)' : 'no key, skipped'}, ViewDNS {keyStatus.viewdns ? 'live (key set)' : 'no key, skipped'}.
-                      {(!keyStatus.securitytrails || !keyStatus.viewdns) ? ' Add keys in Global Settings.' : ''}</>
+                      {(!keyStatus.securitytrails || !keyStatus.viewdns) ? ' Add keys below.' : ''}</>
                     )}
                   </p>
                 )}
+                {data.originDiscoveryPassiveDns && missingKeyFields(['securitytrails', 'viewdns'])}
               </div>
               <Toggle
                 checked={data.originDiscoveryPassiveDns}
@@ -206,9 +206,10 @@ export function OriginDiscoverySection({ data, updateField, onRun }: OriginDisco
                   <p className={styles.fieldHint} style={{ marginTop: '4px' }}>
                     {keyStatus === null ? 'Checking configured keys...' : keyStatus.urlscan
                       ? 'urlscan key set.'
-                      : 'No urlscan key: only the last 30 days. Add a key in Global Settings to reach older addresses.'}
+                      : 'No urlscan key: only the last 30 days. Add a key below to reach older addresses.'}
                   </p>
                 )}
+                {data.urlscanEnabled && (data.originDiscoveryUrlscan ?? true) && missingKeyFields(['urlscan'])}
               </div>
               <Toggle
                 checked={data.originDiscoveryUrlscan ?? true}

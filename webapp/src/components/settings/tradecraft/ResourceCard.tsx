@@ -3,6 +3,8 @@
 import { useState } from 'react'
 import { List, Loader2, Pencil, RotateCw, Square, Trash2 } from 'lucide-react'
 import { Toggle } from '@/components/ui'
+import { CredentialShortcut } from '@/components/settings/CredentialShortcut'
+import { useCredentialKeys } from '@/hooks/useCredentialKeys'
 import { cveIndexHint, isRunning, jobLabel, lastRefreshedOf, relTime, type ResourceView } from '@/lib/tradecraft/client'
 import { useEnabledImpactConfirm } from './EnabledImpactAlert'
 import { IngestionReport } from './IngestionReport'
@@ -14,9 +16,20 @@ export const LEGACY_TEXT = 'Ingested before 2.0: refresh for headings, descripti
 export const CVE_REFRESH_TEXT = 'Refresh to index this archive'
 // Where a token goes is in the text itself, not only in the tooltip: a keyboard or touch user never sees a title.
 export const CVE_TOKEN_TEXT =
-  'Add a GitHub token to index this archive: the GitHub Access Token in Global Settings > API Keys, or the GitHub token override in Edit > Access, then refresh'
+  'Add a GitHub token to index this archive: save the GitHub Access Token below, or set the GitHub token override in Edit > Access, then refresh'
 export const CVE_INDEX_WHY = 'An index lets search and Library now find the CVEs this archive holds; without one, a CVE is read only by its id.'
 const CVE_HINT_TEXT = { refresh: CVE_REFRESH_TEXT, token: CVE_TOKEN_TEXT } as const
+
+/** The GitHub Access Token field a CVE archive needs. Its own component, so only a card that
+ *  asks for the token reads the saved keys. */
+function CveTokenField({ userId }: { userId: string }) {
+  const keys = useCredentialKeys(userId)
+  return (
+    <div className={css.cardTokenField} data-testid="tc-cve-token-field">
+      <CredentialShortcut settingsKey="githubAccessToken" keys={keys} optional compact />
+    </div>
+  )
+}
 
 export interface ResourceCardProps {
   /** The account: the Enabled alert reads its projects. */
@@ -88,6 +101,7 @@ export function ResourceCard({ userId, resource: r, busy = false, onRefresh, onC
         </div>
       </div>
       <span className={css.cardUrl}>{r.url}</span>
+      {cveHint === 'token' && <CveTokenField userId={userId} />}
       {r.job && running && (
         <div className={css.stage} role="status">
           <Loader2 size={12} className={css.spin} /> {jobLabel(r.job)}

@@ -1,11 +1,11 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState } from 'react'
 import { ChevronDown, ShieldCheck, Info, Play } from 'lucide-react'
 import { Toggle, WikiInfoButton } from '@/components/ui'
 import type { Project } from '@prisma/client'
-import { useProject } from '@/providers/ProjectProvider'
-import { readKeySettings, useOwnerKeys } from '@/hooks/useOwnerCatalog'
+import { CredentialShortcut } from '@/components/settings/CredentialShortcut'
+import { useCredentialKeys } from '@/hooks/useCredentialKeys'
 import styles from '../ProjectForm.module.css'
 import { NodeInfoTooltip } from '../NodeInfoTooltip'
 
@@ -18,45 +18,44 @@ interface OsintEnrichmentSectionProps {
   onRunUncover?: () => void
 }
 
-interface KeyStatus {
-  censys: boolean
-  fofa: boolean
-  otx: boolean
-  netlas: boolean
-  virusTotal: boolean
-  zoomEye: boolean
-  criminalIp: boolean
-}
+/** The stored keys each source needs; Censys needs both of its two. */
+const SOURCE_KEYS = {
+  censys: ['censysApiToken', 'censysOrgId'],
+  fofa: ['fofaApiKey'],
+  otx: ['otxApiKey'],
+  netlas: ['netlasApiKey'],
+  virusTotal: ['virusTotalApiKey'],
+  zoomEye: ['zoomEyeApiKey'],
+  criminalIp: ['criminalIpApiKey'],
+} as const
+
+type KeyedSource = keyof typeof SOURCE_KEYS
+
+/** Uncover's engines and the keys each reads (recon/main_recon_modules/uncover_enrich.py). */
+const UNCOVER_ENGINE_KEYS: ReadonlyArray<readonly string[]> = [
+  ['shodanApiKey'], ['censysApiToken', 'censysOrgId'], ['fofaApiKey'], ['zoomEyeApiKey'], ['netlasApiKey'],
+  ['criminalIpApiKey'], ['quakeApiKey'], ['hunterApiKey'], ['publicWwwApiKey'], ['hunterHowApiKey'],
+  ['googleApiKey', 'googleApiCx'], ['onypheApiKey'], ['driftnetApiKey'],
+]
 
 export function OsintEnrichmentSection({ data, updateField, onRun, onRunUncover }: OsintEnrichmentSectionProps) {
   const [isOpen, setIsOpen] = useState(true)
-  const { userId } = useProject()
-  // A collaborator's form: the project owner's keys, whose scans these are (step 5.7).
-  const ownerKeys = useOwnerKeys()
-  const [keyStatus, setKeyStatus] = useState<KeyStatus | null>(null)
-
-  const checkApiKeys = useCallback(() => {
-    if (!userId) return
-    readKeySettings(userId, ownerKeys)
-      .then(settings => {
-        if (settings) {
-          setKeyStatus({
-            censys:     !!(settings.censysApiToken && settings.censysOrgId),
-            fofa:       !!settings.fofaApiKey,
-            otx:        !!settings.otxApiKey,
-            netlas:     !!settings.netlasApiKey,
-            virusTotal: !!settings.virusTotalApiKey,
-            zoomEye:    !!settings.zoomEyeApiKey,
-            criminalIp: !!settings.criminalIpApiKey,
-          })
-        }
-      })
-      .catch(() => setKeyStatus({ censys: false, fofa: false, otx: false, netlas: false, virusTotal: false, zoomEye: false, criminalIp: false }))
-  }, [userId, ownerKeys])
-
-  useEffect(() => { checkApiKeys() }, [checkApiKeys])
-
-  const noKey = (tool: keyof KeyStatus) => !keyStatus || !keyStatus[tool]
+  // In a collaborator's form these are the project owner's keys, whose scans these are (step 5.7).
+  const keys = useCredentialKeys()
+  // Unknown while loading counts as no key, so no toggle offers a source that may not run.
+  const noKey = (source: KeyedSource) => !SOURCE_KEYS[source].every(name => keys.isSet(name))
+  /** The inline editors for what a source is missing; a key once saved leaves the list. */
+  const missingKeyFields = (source: KeyedSource) => {
+    if (keys.loading || !noKey(source)) return null
+    return (
+      <div className={styles.credentialStack}>
+        {SOURCE_KEYS[source].filter(name => !keys.isSet(name)).map(name => (
+          <CredentialShortcut key={name} settingsKey={name} keys={keys} optional={source === 'otx'} compact />
+        ))}
+      </div>
+    )
+  }
+  const enginesReady = UNCOVER_ENGINE_KEYS.filter(names => names.every(name => keys.isSet(name))).length
 
   return (
     <div className={`${styles.section} ${styles.formSkin}`}>
@@ -97,7 +96,7 @@ export function OsintEnrichmentSection({ data, updateField, onRun, onRunUncover 
           <p className={styles.sectionDescription}>
             Passive OSINT enrichment using external threat intelligence APIs. All tools run in
             parallel after domain discovery, without sending any traffic to your targets. Each tool
-            requires an API key configured in Global Settings. Enable or disable each source
+            needs its own API key, which you can save right in its panel. Enable or disable each source
             independently per project.
           </p>
 
@@ -115,7 +114,7 @@ export function OsintEnrichmentSection({ data, updateField, onRun, onRunUncover 
                 {noKey('censys') && (
                   <div className={`${styles.callout} ${styles.calloutWarning}`}>
                     <Info size={16} />
-                    No Censys API credentials - add API Token &amp; Organization ID in Global Settings to enable.
+                    No Censys API credentials - add API Token &amp; Organization ID below to enable.
                   </div>
                 )}
               </div>
@@ -125,6 +124,7 @@ export function OsintEnrichmentSection({ data, updateField, onRun, onRunUncover 
                 disabled={noKey('censys')}
               />
             </div>
+            {missingKeyFields('censys')}
             {data.censysEnabled && !noKey('censys') && (
               <div className={styles.fieldRow}>
                 <div className={styles.fieldGroup}>
@@ -155,7 +155,7 @@ export function OsintEnrichmentSection({ data, updateField, onRun, onRunUncover 
                 {noKey('fofa') && (
                   <div className={`${styles.callout} ${styles.calloutWarning}`}>
                     <Info size={16} />
-                    No FOFA API key - add it in Global Settings to enable.
+                    No FOFA API key - add it below to enable.
                   </div>
                 )}
               </div>
@@ -165,6 +165,7 @@ export function OsintEnrichmentSection({ data, updateField, onRun, onRunUncover 
                 disabled={noKey('fofa')}
               />
             </div>
+            {missingKeyFields('fofa')}
             {data.fofaEnabled && !noKey('fofa') && (
               <div className={styles.fieldRow}>
                 <div className={styles.fieldGroup}>
@@ -203,7 +204,7 @@ export function OsintEnrichmentSection({ data, updateField, onRun, onRunUncover 
                 <p className={styles.toggleDescription}>
                   Retrieve threat intelligence pulses, passive DNS records, and reputation data for
                   discovered IPs and the target domain from AlienVault OTX.
-                  {noKey('otx') && <em> Works with limited public data without a key; add one in Global Settings for full pulse data.</em>}
+                  {noKey('otx') && <em> Works with limited public data without a key; add one below for full pulse data.</em>}
                 </p>
               </div>
               <Toggle
@@ -211,6 +212,7 @@ export function OsintEnrichmentSection({ data, updateField, onRun, onRunUncover 
                 onChange={(checked) => updateField('otxEnabled', checked)}
               />
             </div>
+            {data.otxEnabled && missingKeyFields('otx')}
             {data.otxEnabled && (
               <div className={styles.fieldRow}>
                 <div className={styles.fieldGroup}>
@@ -241,7 +243,7 @@ export function OsintEnrichmentSection({ data, updateField, onRun, onRunUncover 
                 {noKey('netlas') && (
                   <div className={`${styles.callout} ${styles.calloutWarning}`}>
                     <Info size={16} />
-                    No Netlas API key - add it in Global Settings to enable.
+                    No Netlas API key - add it below to enable.
                   </div>
                 )}
               </div>
@@ -251,6 +253,7 @@ export function OsintEnrichmentSection({ data, updateField, onRun, onRunUncover 
                 disabled={noKey('netlas')}
               />
             </div>
+            {missingKeyFields('netlas')}
             {data.netlasEnabled && !noKey('netlas') && (
               <div className={styles.fieldRow}>
                 <div className={styles.fieldGroup}>
@@ -276,12 +279,12 @@ export function OsintEnrichmentSection({ data, updateField, onRun, onRunUncover 
                 <span className={styles.toggleLabel}>VirusTotal</span>
                 <p className={styles.toggleDescription}>
                   Fetch multi-engine reputation scores, malicious detection counts, and category
-                  labels for the target domain and discovered IPs. Free tier: 4 req/min. Add an API key in Global Settings to enable.
+                  labels for the target domain and discovered IPs. Free tier: 4 req/min.
                 </p>
                 {noKey('virusTotal') && (
                   <div className={`${styles.callout} ${styles.calloutWarning}`}>
                     <Info size={16} />
-                    No VirusTotal API key - add it in Global Settings to enable.
+                    No VirusTotal API key - add it below to enable.
                   </div>
                 )}
               </div>
@@ -291,6 +294,7 @@ export function OsintEnrichmentSection({ data, updateField, onRun, onRunUncover 
                 disabled={noKey('virusTotal')}
               />
             </div>
+            {missingKeyFields('virusTotal')}
             {data.virusTotalEnabled && !noKey('virusTotal') && (
               <div className={styles.fieldRow}>
                 <div className={styles.fieldGroup}>
@@ -321,7 +325,7 @@ export function OsintEnrichmentSection({ data, updateField, onRun, onRunUncover 
                 {noKey('zoomEye') && (
                   <div className={`${styles.callout} ${styles.calloutWarning}`}>
                     <Info size={16} />
-                    No ZoomEye API key - add it in Global Settings to enable.
+                    No ZoomEye API key - add it below to enable.
                   </div>
                 )}
               </div>
@@ -331,6 +335,7 @@ export function OsintEnrichmentSection({ data, updateField, onRun, onRunUncover 
                 disabled={noKey('zoomEye')}
               />
             </div>
+            {missingKeyFields('zoomEye')}
             {data.zoomEyeEnabled && !noKey('zoomEye') && (
               <div className={styles.fieldRow}>
                 <div className={styles.fieldGroup}>
@@ -373,7 +378,7 @@ export function OsintEnrichmentSection({ data, updateField, onRun, onRunUncover 
                 {noKey('criminalIp') && (
                   <div className={`${styles.callout} ${styles.calloutWarning}`}>
                     <Info size={16} />
-                    No Criminal IP API key - add it in Global Settings to enable.
+                    No Criminal IP API key - add it below to enable.
                   </div>
                 )}
               </div>
@@ -383,6 +388,7 @@ export function OsintEnrichmentSection({ data, updateField, onRun, onRunUncover 
                 disabled={noKey('criminalIp')}
               />
             </div>
+            {missingKeyFields('criminalIp')}
             {data.criminalIpEnabled && !noKey('criminalIp') && (
               <div className={styles.fieldRow}>
                 <div className={styles.fieldGroup}>
@@ -410,7 +416,7 @@ export function OsintEnrichmentSection({ data, updateField, onRun, onRunUncover 
                   ProjectDiscovery Uncover - searches Shodan, Censys, FOFA, ZoomEye, Netlas,
                   CriminalIP, Quake, Hunter, and more simultaneously for target expansion.
                   Discovers additional IPs, subdomains, and open ports before port scanning.
-                  Configure API keys for each engine in Global Settings.
+                  An engine runs only once its key is set: the keys are listed below.
                 </p>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -445,6 +451,21 @@ export function OsintEnrichmentSection({ data, updateField, onRun, onRunUncover 
                   <span className={styles.fieldHint}>Maximum total results across all engines (1–10 000)</span>
                 </div>
               </div>
+            )}
+            {data.uncoverEnabled && (
+              <details data-testid="uncover-engine-keys">
+                <summary className={styles.disclosureSummary}>
+                  Engine keys
+                  <span className={styles.disclosureMeta}>
+                    {keys.loading ? 'checking…' : `${enginesReady} of ${UNCOVER_ENGINE_KEYS.length} engines ready`}
+                  </span>
+                </summary>
+                <div className={styles.credentialStack}>
+                  {UNCOVER_ENGINE_KEYS.flat().map(name => (
+                    <CredentialShortcut key={name} settingsKey={name} keys={keys} optional compact />
+                  ))}
+                </div>
+              </details>
             )}
           </div>
 

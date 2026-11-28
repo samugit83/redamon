@@ -12,8 +12,9 @@ import {
   AlertTriangle, Check, ChevronDown, Code2, FileText, FolderOpen, Github, Info, Loader2, Paperclip, RefreshCw, Sparkles, Trash2,
 } from 'lucide-react'
 import type { Project } from '@prisma/client'
-import { useAlertModal } from '@/components/ui'
-import { useProject } from '@/providers/ProjectProvider'
+import { useAlertModal, WikiInfoButton } from '@/components/ui'
+import { CredentialShortcut } from '@/components/settings/CredentialShortcut'
+import { useCredentialKeys } from '@/hooks/useCredentialKeys'
 import { fetchJson, readApiError } from '@/lib/apiError'
 import styles from '../ProjectForm.module.css'
 
@@ -49,6 +50,19 @@ const STATUS_TEXT: Record<string, string> = {
 const BRIEF_TEXT: Record<string, string> = {
   none: 'no brief yet', building: 'building the brief', ready: 'brief ready', failed: 'brief failed',
   loop_deferred: 'brief deferred',
+}
+
+/** The GitHub failures the person's own token can fix, by the code the agent's error carries
+ *  (`GitHub: auth_failed`, `GitHub download: rate_limited`; agentic/code_intel/materialize.py). */
+const GITHUB_TOKEN_FIXES: Record<string, string> = {
+  auth_failed: 'GitHub refused your GitHub Access Token: it is expired, revoked, or cannot read this repository.',
+  not_found: 'GitHub found no such repository. If the name is right, it is private and needs a GitHub Access Token that can read it.',
+  rate_limited: "GitHub's hourly limit for requests without a token is used up. A GitHub Access Token lifts it.",
+}
+
+export function githubTokenFix(error: string): string | null {
+  const code = /^GitHub(?: download| archive)?: ([a-z_]+)/.exec((error ?? '').trim())?.[1]
+  return (code && GITHUB_TOKEN_FIXES[code]) || null
 }
 
 type Tone = 'success' | 'danger' | 'info' | 'muted'
@@ -177,8 +191,8 @@ interface Props {
 }
 
 export function SourceCodeSection({ data, projectId, readOnly = false }: Props) {
-  const { userId } = useProject()
   const { confirm, dangerConfirm, alertError } = useAlertModal()
+  const keys = useCredentialKeys()
   const [isOpen, setIsOpen] = useState(true)
   const [status, setStatus] = useState<SourceCodeStatus | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -189,7 +203,6 @@ export function SourceCodeSection({ data, projectId, readOnly = false }: Props) 
   const [subpath, setSubpath] = useState('')
   const [excludes, setExcludes] = useState('')
   const [folders, setFolders] = useState<string[]>([])
-  const [hasToken, setHasToken] = useState<boolean | null>(null)
   const [working, setWorking] = useState(false)
   const [brief, setBrief] = useState<string | null>(null)
   const loadedSource = useRef(false)
@@ -243,14 +256,6 @@ export function SourceCodeSection({ data, projectId, readOnly = false }: Props) 
       })
       .catch(() => setFolders([]))
   }, [projectId])
-
-  useEffect(() => {
-    if (!userId) return
-    fetch(`/api/users/${encodeURIComponent(userId)}/settings`, { cache: 'no-store' })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((s) => setHasToken(s ? Boolean(s.githubAccessToken) : null))
-      .catch(() => setHasToken(null))
-  }, [userId])
 
   const cypherfixRepo = (data.cypherfixDefaultRepo ?? '').trim()
   const model = data.agentOpenaiModel ?? ''
@@ -331,6 +336,9 @@ export function SourceCodeSection({ data, projectId, readOnly = false }: Props) 
   const latest = status?.latest ?? null
   const older = status?.older ?? []
   const active = activeSnapshot(status)
+  // A failed download the token can fix carries the token field itself; the Source panel then
+  // leaves its own out, so the page never shows two boxes for one key.
+  const tokenFix = latest && latest !== active ? githubTokenFix(latest.error) : null
   const canAttach = kind === 'workspace' ? Boolean(path.trim()) : Boolean(repo.trim())
 
   return (
@@ -339,6 +347,7 @@ export function SourceCodeSection({ data, projectId, readOnly = false }: Props) 
         <h2 className={styles.sectionTitle}>
           <Code2 size={16} />
           Source Code (white-box)
+          <WikiInfoButton target="SourceCode" />
           {active && (
             <span className={styles.headerBusy} data-testid="sc-header-busy">
               <span className={styles.headerBusyDot} />
@@ -437,18 +446,14 @@ export function SourceCodeSection({ data, projectId, readOnly = false }: Props) 
                                onChange={(e) => setSubpath(e.target.value)} />
                       </div>
                     </div>
-                    {hasToken === false ? (
-                      <div className={`${styles.callout} ${styles.calloutWarning}`} data-testid="sc-token">
-                        <AlertTriangle size={14} />
-                        <span>
-                          <strong>No GitHub Access Token.</strong> Public repositories work (60 requests an hour); a private one
-                          needs your token, set in Settings &gt; API Keys.
+                    {!tokenFix && (
+                      <div className={styles.fieldGroup} data-testid="sc-token">
+                        <CredentialShortcut settingsKey="githubAccessToken" keys={keys} optional compact />
+                        <span className={styles.fieldHint}>
+                          A public repository downloads without it (60 requests an hour); a private one needs it. Sent once for
+                          the download, never stored with the snapshot.
                         </span>
                       </div>
-                    ) : (
-                      <p className={styles.fieldHint} data-testid="sc-token">
-                        Uses your own GitHub Access Token (Settings &gt; API Keys), sent once for the download and never stored.
-                      </p>
                     )}
                   </>
                 )}
@@ -502,6 +507,26 @@ export function SourceCodeSection({ data, projectId, readOnly = false }: Props) 
                   {latest && latest !== active && (
                     <SnapshotCard heading="Latest" snap={latest} testId="sc-latest">
                       {latest.error && <span className={styles.inlineError}>{latest.error}</span>}
+                      {tokenFix && (
+                        <div className={styles.tokenFix} data-testid="sc-token-fix">
+                          <div className={`${styles.callout} ${styles.calloutDanger}`}>
+                            <AlertTriangle size={14} />
+                            <span>
+                              {tokenFix}{' '}
+                              {keys.readOnly
+                                ? 'Only the project owner can replace it.'
+                                : <>Save a token that can read it here, then press <strong>Refresh</strong>.</>}
+                            </span>
+                          </div>
+                          <CredentialShortcut settingsKey="githubAccessToken" keys={keys} optional compact />
+                          {!readOnly && status?.source && (
+                            <button type="button" className={styles.actionButton} disabled={working || busy(status)}
+                                    onClick={() => void refresh()} data-testid="sc-token-fix-refresh">
+                              <RefreshCw size={14} /> Refresh with the saved token
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </SnapshotCard>
                   )}
                   {older.length > 0 && (

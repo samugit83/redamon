@@ -6,8 +6,6 @@ import { Toggle, WikiInfoButton } from '@/components/ui'
 import type { Project } from '@prisma/client'
 import styles from '../ProjectForm.module.css'
 import { numericDefault } from '../formDefaults'
-import Link from 'next/link'
-import { SETTINGS_KEYS_HREF } from '@/lib/settingsLinks'
 import { CredentialShortcut } from '@/components/settings/CredentialShortcut'
 import { useCredentialKeys, type CredentialKeysApi } from '@/hooks/useCredentialKeys'
 import { SCAN_TARGET_FOLDERS } from '@/lib/trufflehogSources'
@@ -820,11 +818,8 @@ function ProfileEditor({
 
           {missing.length > 0 && (
             <p className={styles.sectionRequirement}>
-              {src.label} requires {missing.map(m => m.label).join(', ')}. Set it below, or in{' '}
-              <Link href={`${SETTINGS_KEYS_HREF}#trufflehog-keys`}>
-                Global Settings &gt; API Keys &gt; Secret Multiscanner
-              </Link>
-              . Until then this source cannot start.
+              {src.label} requires {missing.map(m => m.label).join(', ')}. Set it below; until then this source
+              cannot start.
             </p>
           )}
 

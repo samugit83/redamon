@@ -820,9 +820,8 @@
   color: var(--accent-danger, #e57373);
 }
 
-.transferKeysLink {
-  color: var(--accent-primary);
-  white-space: nowrap;
+.transferTokenFix {
+  margin-top: 6px;
 }
 
 .transferNote {

@@ -133,7 +133,7 @@ export const SHARED_SCANNER_KEY_FIELDS: CredentialField[] = [
   {
     name: 'githubAccessToken', label: 'GitHub Access Token', source: 'github-secret-hunt',
     signupUrl: 'https://github.com/settings/tokens',
-    hint: 'One github.com token for three features. Required for GitHub Secret Hunt, which searches public GitHub for secrets mentioning your target: unauthenticated GitHub search is rate-limited to the point of being unusable. Optional for Tradecraft Lookup, which fetches resources from GitHub with it, and for Workspace URL import, where it imports private GitHub repositories and lifts GitHub\'s limit of 60 requests an hour without a token. A read-only token is enough; importing a private repository needs the repo scope (classic token) or read access to Contents (fine-grained token).',
+    hint: 'One github.com token for four features. Required for GitHub Secret Hunt, which searches public GitHub for secrets mentioning your target: unauthenticated GitHub search is rate-limited to the point of being unusable. Optional for Tradecraft Lookup, which fetches resources from GitHub with it, and for Workspace URL import and White-box source code, which download private GitHub repositories with it and lift GitHub\'s limit of 60 requests an hour without a token. A read-only token is enough; a private repository needs the repo scope (classic token) or read access to Contents (fine-grained token).',
   },
   {
     name: 'supplyChainGithubToken', label: 'Supply Chain GitHub Token', source: 'supply-chain',
@@ -152,7 +152,66 @@ export const SHARED_SCANNER_KEY_FIELDS: CredentialField[] = [
   },
 ]
 
-const ALL_FIELDS: CredentialField[] = [...TRUFFLEHOG_KEY_FIELDS, ...SHARED_SCANNER_KEY_FIELDS]
+/**
+ * The agent's and the recon pipeline's tool keys: one box each on the API Keys tab, and the
+ * inline editor of every section that uses one, so a key is set where it is missing.
+ */
+export const TOOL_KEY_FIELDS: CredentialField[] = [
+  { name: 'tavilyApiKey', label: 'Tavily API Key', signupUrl: 'https://app.tavily.com/home',
+    hint: 'Enables web_search tool for CVE research and exploit lookups' },
+  { name: 'shodanApiKey', label: 'Shodan API Key', signupUrl: 'https://account.shodan.io/',
+    hint: 'Enables the shodan tool for internet-wide OSINT (search, host info, DNS, count)' },
+  { name: 'serpApiKey', label: 'SerpAPI Key', signupUrl: 'https://serpapi.com/manage-api-key',
+    hint: 'Enables google_dork tool for Google dorking OSINT (site:, inurl:, filetype:). Free: 250 searches/month' },
+  { name: 'wpscanApiToken', label: 'WPScan API Token', signupUrl: 'https://wpscan.com/register',
+    hint: 'Enriches execute_wpscan results with vulnerability data from the WPScan database. Free: 25 requests/day' },
+  { name: 'pdcpApiKey', label: 'PDCP API Key', signupUrl: 'https://cloud.projectdiscovery.io',
+    hint: "Optional. Enriches the cve_intel tool by lifting the 10 req/min anonymous rate limit on ProjectDiscovery's CVE database (vulnx)." },
+  { name: 'nvdApiKey', label: 'NVD API Key', signupUrl: 'https://nvd.nist.gov/developers/request-an-api-key',
+    hint: 'NIST NVD API key - increases CVE lookup rate limit from 5 to 120 requests/30s' },
+  { name: 'vulnersApiKey', label: 'Vulners API Key', signupUrl: 'https://vulners.com/#register',
+    hint: 'Vulners CVE database - alternative to NVD for vulnerability lookups with richer exploit data' },
+  { name: 'urlscanApiKey', label: 'URLScan API Key', signupUrl: 'https://urlscan.io/user/signup',
+    hint: "Optional - used by the recon pipeline's URLScan.io enrichment for higher rate limits, and passed to the agent's execute_gau for its URLScan source. Works without a key (public results only)" },
+  { name: 'censysApiToken', label: 'Censys API Token', signupUrl: 'https://accounts.censys.io/settings/personal-access-tokens',
+    hint: 'Censys Platform personal access token - used by Recon Pipeline and Uncover engine' },
+  { name: 'censysOrgId', label: 'Censys Organization ID', signupUrl: 'https://accounts.censys.io/settings/personal-access-tokens',
+    hint: 'Censys Organization ID - paired with API Token above. Found on your Censys account page' },
+  { name: 'fofaApiKey', label: 'FOFA API Key', signupUrl: 'https://en.fofa.info/',
+    hint: 'FOFA cyberspace search - asset discovery by banner, certificate, domain. Key format: email:key' },
+  { name: 'otxApiKey', label: 'AlienVault OTX Key', signupUrl: 'https://otx.alienvault.com/settings',
+    hint: 'Open Threat Exchange - threat intelligence pulses, malware indicators, passive DNS, reputation scoring' },
+  { name: 'netlasApiKey', label: 'Netlas API Key', signupUrl: 'https://app.netlas.io/profile/',
+    hint: 'Netlas.io - internet-wide scan data with banners, certificates, and WHOIS info' },
+  { name: 'virusTotalApiKey', label: 'VirusTotal API Key', signupUrl: 'https://www.virustotal.com/gui/my-apikey',
+    hint: 'Multi-engine reputation for IPs and domains. Free tier: 4 lookups/min, 500/day' },
+  { name: 'zoomEyeApiKey', label: 'ZoomEye API Key', signupUrl: 'https://www.zoomeye.ai/profile',
+    hint: 'ZoomEye cyberspace search - host/device discovery with port, banner, and geo data' },
+  { name: 'criminalIpApiKey', label: 'Criminal IP API Key', signupUrl: 'https://search.criminalip.io/mypage/information',
+    hint: 'AI-powered threat intelligence - IP/domain risk scoring, vulnerability detection, proxy/VPN/Tor identification' },
+  { name: 'securitytrailsApiKey', label: 'SecurityTrails API Key', signupUrl: 'https://securitytrails.com/corp/api',
+    hint: "SecurityTrails DNS history - reveals a domain's pre-CDN origin IPs. Used by Origin Discovery. Free tier available" },
+  { name: 'viewdnsApiKey', label: 'ViewDNS API Key', signupUrl: 'https://viewdns.info/api/',
+    hint: 'ViewDNS.info IP history - historical A records exposing the origin behind a CDN. Used by Origin Discovery' },
+  { name: 'quakeApiKey', label: 'Quake API Key', signupUrl: 'https://quake.360.net/quake/#/index',
+    hint: '360 Quake cyberspace search - asset discovery by service, certificate, and banner' },
+  { name: 'hunterApiKey', label: 'Hunter API Key', signupUrl: 'https://hunter.qianxin.com/',
+    hint: 'Qianxin Hunter cyberspace search - Chinese threat intelligence platform' },
+  { name: 'publicWwwApiKey', label: 'PublicWWW API Key', signupUrl: 'https://publicwww.com/profile/signup.html',
+    hint: 'Search engine for source code - find websites using specific technologies, scripts, or snippets' },
+  { name: 'hunterHowApiKey', label: 'HunterHow API Key', signupUrl: 'https://hunter.how/',
+    hint: 'hunter.how internet search - asset discovery and reconnaissance' },
+  { name: 'googleApiKey', label: 'Google Custom Search API Key', signupUrl: 'https://developers.google.com/custom-search/v1/introduction',
+    hint: 'Google Custom Search JSON API - for Uncover Google search engine (different from SerpAPI)' },
+  { name: 'googleApiCx', label: 'Google Custom Search CX', signupUrl: 'https://programmablesearchengine.google.com/controlpanel/create',
+    hint: 'Programmable Search Engine ID - paired with Google API Key above' },
+  { name: 'onypheApiKey', label: 'Onyphe API Key', signupUrl: 'https://search.onyphe.io/signup',
+    hint: 'Onyphe - cyber defense search engine for exposed assets, threat detection, and attack surface management' },
+  { name: 'driftnetApiKey', label: 'Driftnet API Key', signupUrl: 'https://driftnet.io/auth?state=signup',
+    hint: 'Driftnet - fast internet-wide port and service discovery' },
+]
+
+const ALL_FIELDS: CredentialField[] = [...TRUFFLEHOG_KEY_FIELDS, ...SHARED_SCANNER_KEY_FIELDS, ...TOOL_KEY_FIELDS]
 
 const BY_NAME: Record<string, CredentialField> = Object.fromEntries(
   ALL_FIELDS.map(f => [f.name, f]),
@@ -249,10 +308,10 @@ export function trufflehogKeyGroups(): KeyGroupSpec[] {
  * needs one for a private repository.
  */
 const GITHUB_GROUPS: { source: string; label: string; requirement: CredentialRequirement; alsoUsedBy: string[] }[] = [
-  // The requirement is Secret Hunt's; the two others work without the token,
+  // The requirement is Secret Hunt's; the others work without the token,
   // so the row names them beside it rather than under a "Required" of its own.
   { source: 'github-secret-hunt', label: 'GitHub Secret Hunt', requirement: 'required',
-    alsoUsedBy: ['Tradecraft Lookup', 'Workspace URL import'] },
+    alsoUsedBy: ['Tradecraft Lookup', 'Workspace URL import', 'White-box source code'] },
   { source: 'supply-chain', label: 'Supply Chain', requirement: 'conditional', alsoUsedBy: [] },
   { source: 'github-enterprise', label: 'GitHub Enterprise', requirement: 'optional', alsoUsedBy: [] },
 ]

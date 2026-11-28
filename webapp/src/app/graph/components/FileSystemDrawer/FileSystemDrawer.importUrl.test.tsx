@@ -358,8 +358,8 @@ describe('FileSystemDrawer: imported folders', () => {
   })
 })
 
-describe('FileSystemDrawer: GitHub failures link to API Keys', () => {
-  test('a github import failing with not_found, rate_limited or auth_failed links to API Keys', async () => {
+describe('FileSystemDrawer: GitHub failures offer the token field', () => {
+  test('a github import failing with not_found, rate_limited or auth_failed offers the GitHub Access Token field', async () => {
     await renderDrawer()
     const outcomes: Array<[string, string]> = [
       ['repo-private', 'not_found'], ['repo-limited', 'rate_limited'], ['repo-refused', 'auth_failed'], ['repo-slow', 'timeout'],
@@ -370,13 +370,15 @@ describe('FileSystemDrawer: GitHub failures link to API Keys', () => {
       await within(transferRow(name)).findByRole('alert')
     }
     for (const [name] of outcomes.slice(0, 3)) {
-      const link = within(transferRow(name)).getByRole('link', { name: 'Open API Keys' })
-      expect(link).toHaveAttribute('href', '/settings?tab=keys')
-      expect(link).toHaveAttribute('target', '_blank')
+      const row = transferRow(name)
+      expect(within(row).getByLabelText('GitHub Access Token')).toBeInTheDocument()
+      expect(within(row).getByRole('alert')).toHaveTextContent('Save a GitHub Access Token that can read it below')
+      // Nothing sends the person away from the graph page to set it.
+      expect(within(row).queryAllByRole('link').filter(a => (a.getAttribute('href') ?? '').startsWith('/settings'))).toHaveLength(0)
     }
     expect(within(transferRow('repo-private')).getByRole('alert')).toHaveTextContent('(not_found)')
-    // A failure a token cannot fix gets no link.
-    expect(within(transferRow('repo-slow')).queryByRole('link')).not.toBeInTheDocument()
+    // A failure a token cannot fix gets no field.
+    expect(within(transferRow('repo-slow')).queryByLabelText('GitHub Access Token')).not.toBeInTheDocument()
 
     // Nor does another forge: this version sends it no token.
     resolveAnswer = () => json({
@@ -387,10 +389,10 @@ describe('FileSystemDrawer: GitHub failures link to API Keys', () => {
     const gitlab = await importLink('https://gitlab.com/example-group/gl-private')
     await act(async () => gitlab.resolve(job(gitlab.jobId, 'failed', { error: 'not_found' })))
     await within(transferRow('gl-private')).findByRole('alert')
-    expect(within(transferRow('gl-private')).queryByRole('link')).not.toBeInTheDocument()
+    expect(within(transferRow('gl-private')).queryByLabelText('GitHub Access Token')).not.toBeInTheDocument()
   })
 
-  test('a github re-sync failing with rate_limited links to API Keys', async () => {
+  test('a github re-sync failing with rate_limited offers the GitHub Access Token field', async () => {
     fetchHandler = async (url, init) => url === '/api/agent/workspace/import-url/resync'
       ? json({ jobId: 'e'.repeat(32), kind: 'github-repo', destDir: 'uploads', name: 'example-repo' }, 202)
       : defaultHandler(url, init)
@@ -398,6 +400,6 @@ describe('FileSystemDrawer: GitHub failures link to API Keys', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Re-sync example-repo' }))
     await waitFor(() => expect(pendingJobs).toHaveLength(1))
     await act(async () => pendingJobs[0].resolve(job(pendingJobs[0].jobId, 'failed', { error: 'rate_limited' })))
-    expect(await within(transferRow('example-repo')).findByRole('link', { name: 'Open API Keys' })).toBeInTheDocument()
+    expect(await within(transferRow('example-repo')).findByLabelText('GitHub Access Token')).toBeInTheDocument()
   })
 })

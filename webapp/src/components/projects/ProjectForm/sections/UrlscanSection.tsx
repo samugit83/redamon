@@ -1,11 +1,11 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState } from 'react'
 import { ChevronDown, Globe, Info, Play, ShieldCheck } from 'lucide-react'
 import { Toggle, WikiInfoButton } from '@/components/ui'
 import type { Project } from '@prisma/client'
-import { useProject } from '@/providers/ProjectProvider'
-import { readKeySettings, useOwnerKeys } from '@/hooks/useOwnerCatalog'
+import { CredentialShortcut } from '@/components/settings/CredentialShortcut'
+import { useCredentialKeys } from '@/hooks/useCredentialKeys'
 import styles from '../ProjectForm.module.css'
 import { NodeInfoTooltip } from '../NodeInfoTooltip'
 
@@ -40,23 +40,9 @@ function UrlscanToggle({ checked, onChange, label, description, hint }: {
 
 export function UrlscanSection({ data, updateField, onRun }: UrlscanSectionProps) {
   const [isOpen, setIsOpen] = useState(true)
-  const { userId } = useProject()
-  // A collaborator's form: the project owner's keys, whose scans these are (step 5.7).
-  const ownerKeys = useOwnerKeys()
-  const [hasApiKey, setHasApiKey] = useState<boolean | null>(null)
-
-  const checkApiKey = useCallback(() => {
-    if (!userId) return
-    readKeySettings(userId, ownerKeys)
-      .then(settings => {
-        if (settings) {
-          setHasApiKey(!!settings.urlscanApiKey)
-        }
-      })
-      .catch(() => setHasApiKey(false))
-  }, [userId, ownerKeys])
-
-  useEffect(() => { checkApiKey() }, [checkApiKey])
+  // In a collaborator's form these are the project owner's keys, whose scans these are (step 5.7).
+  const keys = useCredentialKeys()
+  const hasApiKey = keys.isSet('urlscanApiKey')
 
   return (
     <div className={`${styles.section} ${styles.formSkin}`}>
@@ -105,8 +91,9 @@ export function UrlscanSection({ data, updateField, onRun }: UrlscanSectionProps
             <Info size={16} />
             {hasApiKey
               ? 'URLScan API key configured. How far back you can see depends on your urlscan plan.'
-              : "No API key: urlscan returns only the last 30 days of visits, 100 per search, without urlscan's verdicts; RedAmon reads at most 1,000. Add a key in Global Settings to reach older visits, where the rare leaks are."}
+              : "No API key: urlscan returns only the last 30 days of visits, 100 per search, without urlscan's verdicts; RedAmon reads at most 1,000. Add your key below to reach older visits, where the rare leaks are."}
           </div>
+          <CredentialShortcut settingsKey="urlscanApiKey" keys={keys} optional />
 
           {data.urlscanEnabled && (
             <>

@@ -205,3 +205,8 @@
     transform: rotate(360deg);
   }
 }
+
+/* A CVE archive that needs the GitHub Access Token carries the field itself. */
+.cardTokenField {
+  max-width: 560px;
+}

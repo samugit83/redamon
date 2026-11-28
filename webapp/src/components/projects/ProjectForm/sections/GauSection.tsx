@@ -4,6 +4,8 @@ import { useState } from 'react'
 import { ChevronDown, Link, Play } from 'lucide-react'
 import { Toggle, WikiInfoButton } from '@/components/ui'
 import type { Project } from '@prisma/client'
+import { CredentialShortcut } from '@/components/settings/CredentialShortcut'
+import { useCredentialKeys } from '@/hooks/useCredentialKeys'
 import styles from '../ProjectForm.module.css'
 import { NodeInfoTooltip } from '../NodeInfoTooltip'
 import { TimeEstimate } from '../TimeEstimate'
@@ -21,6 +23,7 @@ const PROVIDER_OPTIONS = ['wayback', 'commoncrawl', 'otx', 'urlscan']
 
 export function GauSection({ data, updateField, onRun }: GauSectionProps) {
   const [isOpen, setIsOpen] = useState(true)
+  const keys = useCredentialKeys()
 
   const toggleProvider = (provider: string) => {
     const current = data.gauProviders ?? []
@@ -69,7 +72,7 @@ export function GauSection({ data, updateField, onRun }: GauSectionProps) {
         <div className={styles.sectionContent}>
           <p className={styles.sectionDescription}>
             Passive URL discovery using GetAllUrls (GAU). Retrieves historical URLs from web archives and threat intelligence sources without touching the target directly. Complements Katana&apos;s active crawling with archived data.
-            GAU works without any API keys. To get higher rate limits and more results from URLScan, you can set a URLScan API key in <strong>Settings &gt; Tool API Keys</strong>.
+            GAU works without any API keys. A URLScan API key, set under Providers while urlscan is on, gets higher rate limits and more results from URLScan.
           </p>
 
           {data.gauEnabled && (
@@ -90,6 +93,9 @@ export function GauSection({ data, updateField, onRun }: GauSectionProps) {
                     </label>
                   ))}
                 </div>
+                {(data.gauProviders ?? []).includes('urlscan') && (
+                  <CredentialShortcut settingsKey="urlscanApiKey" keys={keys} optional />
+                )}
               </div>
 
               <div className={styles.fieldRow}>

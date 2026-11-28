@@ -2,7 +2,6 @@
 
 import { Play, Pause, Square, Terminal, Download, Loader2, Github, Search, AlertTriangle, PackageSearch, Settings } from 'lucide-react'
 import Link from 'next/link'
-import { SETTINGS_KEYS_HREF } from '@/lib/settingsLinks'
 import { CredentialShortcut } from '@/components/settings/CredentialShortcut'
 import { useCredentialKeys } from '@/hooks/useCredentialKeys'
 import { TRUFFLEHOG_SOURCES } from '@/lib/trufflehogSources'
@@ -405,7 +404,7 @@ export function OtherScansModal({
                 : missing.length
                 ? (credentialKeys.readOnly
                   ? `The project owner has not set ${missing.map(m => m.label).join(', ')}`
-                  : `Set ${missing.map(m => m.label).join(', ')} in Global Settings > API Keys`)
+                  : `Set ${missing.map(m => m.label).join(', ')} below`)
                 : invalid ? 'This source is not fully configured'
                 : scanBlocked ? blockedTitle : ''
 
@@ -460,13 +459,7 @@ export function OtherScansModal({
                 {missing.length > 0 && (
                   <span className={styles.missingKeyNote}>
                     <AlertTriangle size={12} />
-                    {credentialKeys.readOnly ? (
-                      <span>{missing.map(m => m.label).join(', ')} required</span>
-                    ) : (
-                      <Link href={`${SETTINGS_KEYS_HREF}#trufflehog-keys`} style={{ color: 'inherit' }}>
-                        {missing.map(m => m.label).join(', ')} required
-                      </Link>
-                    )}
+                    <span>{missing.map(m => m.label).join(', ')} required</span>
                   </span>
                 )}
 

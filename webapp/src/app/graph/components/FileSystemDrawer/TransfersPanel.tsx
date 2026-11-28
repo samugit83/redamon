@@ -8,7 +8,8 @@ import {
   X,
   XCircle,
 } from 'lucide-react'
-import { SETTINGS_KEYS_HREF } from '@/lib/settingsLinks'
+import { CredentialShortcut } from '@/components/settings/CredentialShortcut'
+import { useCredentialKeys } from '@/hooks/useCredentialKeys'
 import { isGithubFamilyHost } from '@/lib/workspaceImport/githubHosts'
 import { isActive, type Transfer, type TransferKind } from './useTransfers'
 import { formatBytes, phaseLabel, stopReasonLabel } from './transferMessages'
@@ -35,6 +36,19 @@ const TOKEN_FAILURES = new Set(['not_found', 'rate_limited', 'auth_failed'])
 function needsGithubToken(t: Transfer): boolean {
   if (t.kind !== 'import' || !t.errorCode || !TOKEN_FAILURES.has(t.errorCode)) return false
   return isGithubFamilyHost(t.sourceHost) || (t.sourceKind ?? '').startsWith('github-')
+}
+
+/**
+ * The GitHub Access Token field on a failed import it can fix. Its own component so the saved
+ * keys are read only when a row needs them, not once per transfer.
+ */
+function GithubTokenFix() {
+  const keys = useCredentialKeys()
+  return (
+    <div className={styles.transferTokenFix} data-testid="transfer-token-fix">
+      <CredentialShortcut settingsKey="githubAccessToken" keys={keys} optional compact />
+    </div>
+  )
 }
 
 function stateLabel(t: Transfer): string {
@@ -127,17 +141,10 @@ function TransferRow({ t, onCancel, onDismiss, onOpen }: { t: Transfer } & Omit<
       {t.status === 'failed' && (
         <div className={styles.transferError} role="alert">
           {t.error}
-          {needsGithubToken(t) && (
-            <>
-              {' '}
-              {/* A new tab: leaving the graph page would stop following the other transfers. */}
-              <a className={styles.transferKeysLink} href={SETTINGS_KEYS_HREF} target="_blank" rel="noopener noreferrer">
-                Open API Keys
-              </a>
-            </>
-          )}
+          {needsGithubToken(t) && ' Save a GitHub Access Token that can read it below, then try again.'}
         </div>
       )}
+      {t.status === 'failed' && needsGithubToken(t) && <GithubTokenFix />}
       {t.status === 'cancelled' && (
         <div className={styles.transferNote}>{t.cancelReason ? `Cancelled: ${t.cancelReason}` : 'Cancelled'}</div>
       )}

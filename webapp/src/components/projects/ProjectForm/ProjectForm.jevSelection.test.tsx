@@ -8,7 +8,7 @@ import { MINIMAL_DEFAULTS } from './formDefaults'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), refresh: vi.fn() }) }))
 vi.mock('next/dynamic', () => ({ default: () => WorkflowProbe }))
-vi.mock('@/providers/ProjectProvider', () => ({ useProject: () => ({ userId: 'actor' }) }))
+vi.mock('@/providers/ProjectProvider', () => ({ useProject: () => ({ userId: 'actor' }), useOptionalProject: () => ({ userId: 'actor' }) }))
 vi.mock('@/hooks/useReconStatus', () => ({ default: () => ({ state: null }) }))
 vi.mock('@/hooks/useScanControls', () => ({
   useScanControls: () => ({ otherScansOpen: false, gvm: {}, githubHunt: {}, trufflehog: { runs: [] }, supplyChain: {} }),

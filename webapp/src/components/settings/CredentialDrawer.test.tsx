@@ -190,7 +190,7 @@ describe('CredentialDrawer: GitHub & Supply Chain', () => {
     renderGithub()
     const row = document.getElementById('github-keys-github-secret-hunt')!
     expect(row.textContent).toContain('GitHub Access Token')
-    expect(row.textContent).toContain('+ Tradecraft Lookup, Workspace URL import')
+    expect(row.textContent).toContain('+ Tradecraft Lookup, Workspace URL import, White-box source code')
     expect(row.textContent).toContain('Required for GitHub Secret Hunt')
   })
 

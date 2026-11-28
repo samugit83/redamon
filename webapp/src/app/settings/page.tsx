@@ -8,7 +8,7 @@ import { useVersionCheck } from '@/hooks/useVersionCheck'
 // Shared with the inline shortcuts the scan sections render, so a key cannot be
 // described one way here and another way on the card that asks for it.
 import { CredentialDrawer } from '@/components/settings/CredentialDrawer'
-import { githubKeyGroups, trufflehogKeyGroups, TRUFFLEHOG_KEY_FIELDS } from '@/lib/credentialFields'
+import { credentialField, githubKeyGroups, trufflehogKeyGroups, TRUFFLEHOG_KEY_FIELDS } from '@/lib/credentialFields'
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard'
 import { LlmProviderForm } from '@/components/settings/LlmProviderForm'
 import McpServersTab from '@/components/settings/mcp/McpServersTab'
@@ -1321,9 +1321,7 @@ export default function SettingsPage() {
             />
 
             <SecretField
-              label="Tavily API Key"
-              hint="Enables web_search tool for CVE research and exploit lookups"
-              signupUrl="https://app.tavily.com/home"
+              {...keyText('tavilyApiKey')}
               badges={['AI Agent']}
               value={settings.tavilyApiKey}
               visible={!!visibleFields.tavilyApiKey}
@@ -1333,9 +1331,7 @@ export default function SettingsPage() {
               rotationInfo={rotationConfigs.tavily || null}
             />
             <SecretField
-              label="Shodan API Key"
-              hint="Enables the shodan tool for internet-wide OSINT (search, host info, DNS, count)"
-              signupUrl="https://account.shodan.io/"
+              {...keyText('shodanApiKey')}
               badges={['AI Agent', 'Recon Pipeline', 'Standalone + Uncover']}
               value={settings.shodanApiKey}
               visible={!!visibleFields.shodanApiKey}
@@ -1345,9 +1341,7 @@ export default function SettingsPage() {
               rotationInfo={rotationConfigs.shodan || null}
             />
             <SecretField
-              label="SerpAPI Key"
-              hint="Enables google_dork tool for Google dorking OSINT (site:, inurl:, filetype:). Free: 250 searches/month"
-              signupUrl="https://serpapi.com/manage-api-key"
+              {...keyText('serpApiKey')}
               badges={['AI Agent']}
               value={settings.serpApiKey}
               visible={!!visibleFields.serpApiKey}
@@ -1357,9 +1351,7 @@ export default function SettingsPage() {
               rotationInfo={rotationConfigs.serp || null}
             />
             <SecretField
-              label="WPScan API Token"
-              hint="Enriches execute_wpscan results with vulnerability data from the WPScan database. Free: 25 requests/day"
-              signupUrl="https://wpscan.com/register"
+              {...keyText('wpscanApiToken')}
               badges={['AI Agent']}
               value={settings.wpscanApiToken}
               visible={!!visibleFields.wpscanApiToken}
@@ -1369,9 +1361,7 @@ export default function SettingsPage() {
               rotationInfo={rotationConfigs.wpscan || null}
             />
             <SecretField
-              label="PDCP API Key"
-              hint="Optional. Enriches the cve_intel tool by lifting the 10 req/min anonymous rate limit on ProjectDiscovery's CVE database (vulnx)."
-              signupUrl="https://cloud.projectdiscovery.io"
+              {...keyText('pdcpApiKey')}
               badges={['AI Agent']}
               value={settings.pdcpApiKey}
               visible={!!visibleFields.pdcpApiKey}
@@ -1381,9 +1371,7 @@ export default function SettingsPage() {
               rotationInfo={rotationConfigs.pdcp || null}
             />
             <SecretField
-              label="NVD API Key"
-              hint="NIST NVD API key - increases CVE lookup rate limit from 5 to 120 requests/30s"
-              signupUrl="https://nvd.nist.gov/developers/request-an-api-key"
+              {...keyText('nvdApiKey')}
               badges={['Recon Pipeline']}
               value={settings.nvdApiKey}
               visible={!!visibleFields.nvdApiKey}
@@ -1393,9 +1381,7 @@ export default function SettingsPage() {
               rotationInfo={rotationConfigs.nvd || null}
             />
             <SecretField
-              label="Vulners API Key"
-              hint="Vulners CVE database - alternative to NVD for vulnerability lookups with richer exploit data"
-              signupUrl="https://vulners.com/#register"
+              {...keyText('vulnersApiKey')}
               badges={['Recon Pipeline']}
               value={settings.vulnersApiKey}
               visible={!!visibleFields.vulnersApiKey}
@@ -1405,9 +1391,7 @@ export default function SettingsPage() {
               rotationInfo={rotationConfigs.vulners || null}
             />
             <SecretField
-              label="URLScan API Key"
-              hint="Optional - used by the recon pipeline's URLScan.io enrichment for higher rate limits, and passed to the agent's execute_gau for its URLScan source. Works without a key (public results only)"
-              signupUrl="https://urlscan.io/user/signup"
+              {...keyText('urlscanApiKey')}
               badges={['AI Agent', 'Recon Pipeline']}
               value={settings.urlscanApiKey}
               visible={!!visibleFields.urlscanApiKey}
@@ -1418,9 +1402,7 @@ export default function SettingsPage() {
             />
 
             <SecretField
-              label="Censys API Token"
-              hint="Censys Platform personal access token - used by Recon Pipeline and Uncover engine"
-              signupUrl="https://accounts.censys.io/settings/personal-access-tokens"
+              {...keyText('censysApiToken')}
               badges={['Recon Pipeline', 'Standalone + Uncover']}
               value={settings.censysApiToken}
               visible={!!visibleFields.censysApiToken}
@@ -1428,9 +1410,7 @@ export default function SettingsPage() {
               onChange={v => updateSetting('censysApiToken', v)}
             />
             <SecretField
-              label="Censys Organization ID"
-              hint="Censys Organization ID - paired with API Token above. Found on your Censys account page"
-              signupUrl="https://accounts.censys.io/settings/personal-access-tokens"
+              {...keyText('censysOrgId')}
               badges={['Recon Pipeline', 'Standalone + Uncover']}
               value={settings.censysOrgId}
               visible={!!visibleFields.censysOrgId}
@@ -1438,9 +1418,7 @@ export default function SettingsPage() {
               onChange={v => updateSetting('censysOrgId', v)}
             />
             <SecretField
-              label="FOFA API Key"
-              hint="FOFA cyberspace search - asset discovery by banner, certificate, domain. Key format: email:key"
-              signupUrl="https://en.fofa.info/"
+              {...keyText('fofaApiKey')}
               badges={['Recon Pipeline', 'Standalone + Uncover']}
               value={settings.fofaApiKey}
               visible={!!visibleFields.fofaApiKey}
@@ -1450,9 +1428,7 @@ export default function SettingsPage() {
               rotationInfo={rotationConfigs.fofa || null}
             />
             <SecretField
-              label="AlienVault OTX Key"
-              hint="Open Threat Exchange - threat intelligence pulses, malware indicators, passive DNS, reputation scoring"
-              signupUrl="https://otx.alienvault.com/settings"
+              {...keyText('otxApiKey')}
               badges={['Recon Pipeline']}
               value={settings.otxApiKey}
               visible={!!visibleFields.otxApiKey}
@@ -1462,9 +1438,7 @@ export default function SettingsPage() {
               rotationInfo={rotationConfigs.otx || null}
             />
             <SecretField
-              label="Netlas API Key"
-              hint="Netlas.io - internet-wide scan data with banners, certificates, and WHOIS info"
-              signupUrl="https://app.netlas.io/profile/"
+              {...keyText('netlasApiKey')}
               badges={['Recon Pipeline', 'Standalone + Uncover']}
               value={settings.netlasApiKey}
               visible={!!visibleFields.netlasApiKey}
@@ -1474,9 +1448,7 @@ export default function SettingsPage() {
               rotationInfo={rotationConfigs.netlas || null}
             />
             <SecretField
-              label="VirusTotal API Key"
-              hint="Multi-engine reputation for IPs and domains. Free tier: 4 lookups/min, 500/day"
-              signupUrl="https://www.virustotal.com/gui/my-apikey"
+              {...keyText('virusTotalApiKey')}
               badges={['Recon Pipeline']}
               value={settings.virusTotalApiKey}
               visible={!!visibleFields.virusTotalApiKey}
@@ -1486,9 +1458,7 @@ export default function SettingsPage() {
               rotationInfo={rotationConfigs.virustotal || null}
             />
             <SecretField
-              label="ZoomEye API Key"
-              hint="ZoomEye cyberspace search - host/device discovery with port, banner, and geo data"
-              signupUrl="https://www.zoomeye.ai/profile"
+              {...keyText('zoomEyeApiKey')}
               badges={['Recon Pipeline', 'Standalone + Uncover']}
               value={settings.zoomEyeApiKey}
               visible={!!visibleFields.zoomEyeApiKey}
@@ -1498,9 +1468,7 @@ export default function SettingsPage() {
               rotationInfo={rotationConfigs.zoomeye || null}
             />
             <SecretField
-              label="Criminal IP API Key"
-              hint="AI-powered threat intelligence - IP/domain risk scoring, vulnerability detection, proxy/VPN/Tor identification"
-              signupUrl="https://search.criminalip.io/mypage/information"
+              {...keyText('criminalIpApiKey')}
               badges={['Recon Pipeline', 'Standalone + Uncover']}
               value={settings.criminalIpApiKey}
               visible={!!visibleFields.criminalIpApiKey}
@@ -1510,9 +1478,7 @@ export default function SettingsPage() {
               rotationInfo={rotationConfigs.criminalip || null}
             />
             <SecretField
-              label="SecurityTrails API Key"
-              hint="SecurityTrails DNS history - reveals a domain's pre-CDN origin IPs. Used by Origin Discovery. Free tier available"
-              signupUrl="https://securitytrails.com/corp/api"
+              {...keyText('securitytrailsApiKey')}
               badges={['Recon Pipeline']}
               value={settings.securitytrailsApiKey}
               visible={!!visibleFields.securitytrailsApiKey}
@@ -1522,9 +1488,7 @@ export default function SettingsPage() {
               rotationInfo={rotationConfigs.securitytrails || null}
             />
             <SecretField
-              label="ViewDNS API Key"
-              hint="ViewDNS.info IP history - historical A records exposing the origin behind a CDN. Used by Origin Discovery"
-              signupUrl="https://viewdns.info/api/"
+              {...keyText('viewdnsApiKey')}
               badges={['Recon Pipeline']}
               value={settings.viewdnsApiKey}
               visible={!!visibleFields.viewdnsApiKey}
@@ -1541,9 +1505,7 @@ export default function SettingsPage() {
               </p>
             </div>
             <SecretField
-              label="Quake API Key"
-              hint="360 Quake cyberspace search - asset discovery by service, certificate, and banner"
-              signupUrl="https://quake.360.net/quake/#/index"
+              {...keyText('quakeApiKey')}
               badges={['Uncover', 'Recon Pipeline']}
               value={settings.quakeApiKey}
               visible={!!visibleFields.quakeApiKey}
@@ -1553,9 +1515,7 @@ export default function SettingsPage() {
               rotationInfo={rotationConfigs.quake || null}
             />
             <SecretField
-              label="Hunter API Key"
-              hint="Qianxin Hunter cyberspace search - Chinese threat intelligence platform"
-              signupUrl="https://hunter.qianxin.com/"
+              {...keyText('hunterApiKey')}
               badges={['Uncover', 'Recon Pipeline']}
               value={settings.hunterApiKey}
               visible={!!visibleFields.hunterApiKey}
@@ -1565,9 +1525,7 @@ export default function SettingsPage() {
               rotationInfo={rotationConfigs.hunter || null}
             />
             <SecretField
-              label="PublicWWW API Key"
-              hint="Search engine for source code - find websites using specific technologies, scripts, or snippets"
-              signupUrl="https://publicwww.com/profile/signup.html"
+              {...keyText('publicWwwApiKey')}
               badges={['Uncover', 'Recon Pipeline']}
               value={settings.publicWwwApiKey}
               visible={!!visibleFields.publicWwwApiKey}
@@ -1577,9 +1535,7 @@ export default function SettingsPage() {
               rotationInfo={rotationConfigs.publicwww || null}
             />
             <SecretField
-              label="HunterHow API Key"
-              hint="hunter.how internet search - asset discovery and reconnaissance"
-              signupUrl="https://hunter.how/"
+              {...keyText('hunterHowApiKey')}
               badges={['Uncover', 'Recon Pipeline']}
               value={settings.hunterHowApiKey}
               visible={!!visibleFields.hunterHowApiKey}
@@ -1589,9 +1545,7 @@ export default function SettingsPage() {
               rotationInfo={rotationConfigs.hunterhow || null}
             />
             <SecretField
-              label="Google Custom Search API Key"
-              hint="Google Custom Search JSON API - for Uncover Google search engine (different from SerpAPI)"
-              signupUrl="https://developers.google.com/custom-search/v1/introduction"
+              {...keyText('googleApiKey')}
               badges={['Uncover', 'Recon Pipeline']}
               value={settings.googleApiKey}
               visible={!!visibleFields.googleApiKey}
@@ -1599,9 +1553,7 @@ export default function SettingsPage() {
               onChange={v => updateSetting('googleApiKey', v)}
             />
             <SecretField
-              label="Google Custom Search CX"
-              hint="Programmable Search Engine ID - paired with Google API Key above"
-              signupUrl="https://programmablesearchengine.google.com/controlpanel/create"
+              {...keyText('googleApiCx')}
               badges={['Uncover', 'Recon Pipeline']}
               value={settings.googleApiCx}
               visible={!!visibleFields.googleApiCx}
@@ -1609,9 +1561,7 @@ export default function SettingsPage() {
               onChange={v => updateSetting('googleApiCx', v)}
             />
             <SecretField
-              label="Onyphe API Key"
-              hint="Onyphe - cyber defense search engine for exposed assets, threat detection, and attack surface management"
-              signupUrl="https://search.onyphe.io/signup"
+              {...keyText('onypheApiKey')}
               badges={['Uncover', 'Recon Pipeline']}
               value={settings.onypheApiKey}
               visible={!!visibleFields.onypheApiKey}
@@ -1621,9 +1571,7 @@ export default function SettingsPage() {
               rotationInfo={rotationConfigs.onyphe || null}
             />
             <SecretField
-              label="Driftnet API Key"
-              hint="Driftnet - fast internet-wide port and service discovery"
-              signupUrl="https://driftnet.io/auth?state=signup"
+              {...keyText('driftnetApiKey')}
               badges={['Uncover', 'Recon Pipeline']}
               value={settings.driftnetApiKey}
               visible={!!visibleFields.driftnetApiKey}
@@ -2166,6 +2114,12 @@ const TUNNEL_SETTING_KEYS = ['tunnelsEnabled', 'ngrokAuthtoken', 'chiselServerUr
 
 /** The id of a SecretField input; CredentialDrawer rows use `credential-key-<name>`. */
 const secretFieldId = (name: string) => `settings-secret-${name}`
+
+/** A tool key's label, hint and signup link: the catalogue's, which every inline editor reads too. */
+function keyText(name: string): { label: string; hint: string; signupUrl?: string } {
+  const f = credentialField(name)
+  return f ? { label: f.label, hint: f.hint, signupUrl: f.signupUrl } : { label: name, hint: '' }
+}
 
 /** Scroll to the input of a stored secret and focus it, wherever the page renders it. */
 function focusSecretField(name: string) {

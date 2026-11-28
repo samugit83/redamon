@@ -17,7 +17,7 @@ import type { MyAccess } from '@/lib/authz/projectAccess'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), refresh: vi.fn() }) }))
 vi.mock('next/dynamic', () => ({ default: () => () => null }))
-vi.mock('@/providers/ProjectProvider', () => ({ useProject: () => ({ userId: 'bob' }) }))
+vi.mock('@/providers/ProjectProvider', () => ({ useProject: () => ({ userId: 'bob' }), useOptionalProject: () => ({ userId: 'bob' }) }))
 vi.mock('@/hooks/useReconStatus', () => ({ default: () => ({ state: null }) }))
 vi.mock('@/hooks/useScanControls', () => ({
   useScanControls: () => ({ otherScansOpen: false, gvm: {}, githubHunt: {}, trufflehog: { runs: [] }, supplyChain: {} }),

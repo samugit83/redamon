@@ -6,9 +6,13 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, cleanup, act, within } from '@testing-library/react'
 
-vi.mock('@/providers/ProjectProvider', () => ({ useProject: () => ({ userId: 'user-1' }) }))
+vi.mock('@/providers/ProjectProvider', () => ({
+  useProject: () => ({ userId: 'user-1' }),
+  useOptionalProject: () => ({ userId: 'user-1' }),
+}))
 vi.mock('@/components/ui/AlertModal', () => ({
   useAlertModal: () => ({ confirm: vi.fn(), dangerConfirm: vi.fn(), alertError: vi.fn() }),
+  useOptionalAlertModal: () => null,
 }))
 
 import { SourceCodeSection, type SnapshotView, type SourceCodeStatus } from './SourceCodeSection'

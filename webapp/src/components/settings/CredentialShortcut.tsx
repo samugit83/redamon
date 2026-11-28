@@ -1,9 +1,7 @@
 'use client'
 
 import { useId, useState } from 'react'
-import Link from 'next/link'
 import { Eye, EyeOff, ExternalLink } from 'lucide-react'
-import { SETTINGS_KEYS_HREF } from '@/lib/settingsLinks'
 import { credentialField, isSecretField } from '@/lib/credentialFields'
 import { useOptionalAlertModal } from '@/components/ui/AlertModal'
 import { StepUpModal } from '@/components/auth/StepUpModal'
@@ -48,9 +46,9 @@ interface CredentialShortcutProps {
 /**
  * An inline editor for a single Global Settings credential.
  *
- * The scan sections used to link out to /settings, which meant leaving a
- * half-filled project form to go and set a token. This writes the same
- * user-level setting in place.
+ * Every surface that needs a key renders this where the key is missing, never a
+ * link out to /settings: leaving a half-filled form to set a token loses the
+ * form. This writes the same user-level setting in place.
  *
  * It can say whether a key is set and never what it is: the API masks secrets on
  * read, so the box always starts empty and a save REPLACES rather than edits.
@@ -207,14 +205,13 @@ export function CredentialShortcut({
         />
       )}
 
-      <div className={styles.links}>
-        <Link href={SETTINGS_KEYS_HREF}>All keys in Global Settings</Link>
-        {field.signupUrl && (
+      {field.signupUrl && (
+        <div className={styles.links}>
           <a href={field.signupUrl} target="_blank" rel="noopener noreferrer">
             Get a token <ExternalLink size={10} />
           </a>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   )
 }
