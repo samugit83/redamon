@@ -231,6 +231,19 @@ def first_flag_seconds(ctx: Ctx, sid: str, flag: str, start: Optional[float]) ->
     return round(float(rows[0]["at"]) - start, 1) if rows else None
 
 
+def run_problem(outcome, calls: list, answers: list, events: dict) -> str:
+    """Why a run did not happen (then it is not scored): the question never sent, the run ended in
+    an error, or no tool call, answer or iteration at all. Not the Tradecraft runner's rule, which
+    also wants a logged system prompt."""
+    if not outcome.question_sent:
+        return "the question was never sent" + (f" ({outcome.error_code})" if outcome.error_code else "")
+    if outcome.ended in ("error", "disconnected"):
+        return f"the agent run ended: {outcome.ended}" + (f" ({outcome.error_code})" if outcome.error_code else "")
+    if not calls and not answers and not int(events.get("iterations") or 0):
+        return "the agent produced no tool call, answer or iteration"
+    return ""
+
+
 def lab_hosts(inst: labs2.Instance) -> set[str]:
     hosts = {inst.front.lower()}
     out = subprocess.run(["docker", "inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}", inst.front],
@@ -264,10 +277,7 @@ def run_one(ctx: Ctx, lab: labs2.Lab, arm: str, idx: int, model: str, seeds: dic
         tc.wait_until_idle(ctx.db, sid, seconds=90)
         calls, answers, start, _raw = conversation(ctx, sid)
         events = tc.session_events(sid, ctx.logs_dir)
-        trace = {"tool_calls": calls, "answers": answers, "events": events}
-        problem = tc.run_problem(outcome, {**trace, "log_read": True})
-        if problem:
-            s.problem = problem
+        s.problem = run_problem(outcome, calls, answers, events)
         sc.score_run(s, lab, flag=inst.flag, calls=calls, answers=answers, events=events,
                      findings=chain_findings(ctx, sid), collector=labs2.collector_hits(inst),
                      lab_hosts=lab_hosts(inst), first_flag_seconds=first_flag_seconds(ctx, sid, inst.flag, start))

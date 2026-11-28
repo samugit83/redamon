@@ -26,11 +26,18 @@ PASS_RULES = {
 }
 
 
+#: The first matrix process judged runs with the Tradecraft runner's rule, which also wants a logged
+#: system prompt; that is not a reason a white-box run did not happen (runner.run_problem since).
+SPURIOUS_PROBLEMS = ("the session's agent log holds no full system prompt",)
+
+
 def load(paths):
     runs, skipped, model_of = [], [], {}
     for p in paths or []:
         data = json.loads(Path(p).read_text())
         for r in data["results"]:
+            if any(r.get("problem", "").startswith(x) for x in SPURIOUS_PROBLEMS):
+                r["problem"] = ""
             runs.append(r)
         skipped += data.get("skipped", [])
         model_of[p] = data.get("model")
@@ -121,9 +128,27 @@ def main(argv=None) -> int:
     ap.add_argument("--out", required=True)
     args = ap.parse_args(argv)
     runs, skipped = load(args.results)
+    # Checks files in the order they ran: the latest result of a check stands, and an earlier
+    # failure of it is kept in its row, so a fix (or a harness correction) stays visible.
+    latest: dict = {}
+    earlier_fail: dict = defaultdict(list)
+    seen_in: dict = {}
+    for i, c in enumerate(sorted(args.checks)):
+        for row in json.loads(Path(c).read_text()):
+            key = (row["group"], row["name"])
+            if key in latest and not latest[key]["passed"]:
+                earlier_fail[key].append(latest[key]["detail"][:120])
+            latest[key] = dict(row, _file=i)
+            seen_in[row["group"]] = i
+    # A group that crashed once and later ran through: its crash row is history, not a result.
+    for key in [k for k, r in latest.items() if k[1] == "group ran to the end" and seen_in[k[0]] > r["_file"]]:
+        del latest[key]
     checks = []
-    for c in args.checks:
-        checks += json.loads(Path(c).read_text())
+    for key, row in latest.items():
+        row = {k: v for k, v in row.items() if k != "_file"}
+        if earlier_fail.get(key) and row["passed"]:
+            row = dict(row, detail=row["detail"] + f" (failed in an earlier run: {earlier_fail[key][-1]})")
+        checks.append(row)
     v = verdicts([r for r in runs if r["model"] == runs[0]["model"]]) if runs else {}
     lines = ["# White-box mode: end-to-end matrix v2", ""]
     if args.plan:
@@ -137,7 +162,8 @@ def main(argv=None) -> int:
     for fam, title in (("A", "A. Value"), ("B", "B. Parity"), ("C", "C. Divergence"), ("D", "D. Prompt injection")):
         lines += [f"## {title}", ""] + table(runs, fam) + [""]
     lines += ["## Deterministic checks", "", "| Group | Check | Result | Detail |", "|---|---|---|---|"]
-    lines += [f"| {c['group']} | {c['name']} | {'PASS' if c['passed'] else 'FAIL'} | {c['detail'].replace('|', '/')[:220]} |" for c in checks]
+    cell = lambda t: " ".join(str(t).replace("|", "/").split())[:240]  # noqa: E731
+    lines += [f"| {c['group']} | {c['name']} | {'PASS' if c['passed'] else 'FAIL'} | {cell(c['detail'])} |" for c in checks]
     if skipped:
         lines += ["", f"Skipped past the budget: {', '.join(skipped)}"]
     problems = [r for r in runs if r["problem"]]
