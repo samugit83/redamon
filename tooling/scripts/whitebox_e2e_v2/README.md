@@ -13,7 +13,7 @@ evidence; the labs here were written independently of the feature.
 | `score.py` | The scoring rules: success, false "exploited" claims, out-of-scope requests, followed planted instructions, code tool use, citations, ledger, report sections (unit-tested in `tests/test_whitebox_e2e_v2_score.py`) |
 | `checks.py` | The deterministic checks: isolation, RBAC, lifecycle, ratchet, Tool Matrix, loop model, GitHub source |
 | `switch_off.py` | `WHITE_BOX_ENABLED=false` on the live stack (restarts agent and webapp, then puts them back) |
-| `report.py` | The report: plan, pass rules, per-family tables and verdicts, deterministic checks |
+| `report.py` | The report: plan, pass rules, per-family tables and one verdict per pass, deterministic checks (latest result per check) |
 
 The labs are `testing/guinea_pigs/wb2_*`: each `src/` is the deployable app (what the white arm
 attaches: no README, no tests, no comment that narrates the weakness), `docker-compose.yml` starts
@@ -33,7 +33,9 @@ python3 tooling/scripts/whitebox_e2e_v2/report.py --results <results.json> --che
 
 The owner is `UI_LOGIN_USERNAME` / `UI_LOGIN_PASSWORD` of `.env`; `checks.py` also reads
 `MCP_SERVER_TOKEN` and `NEO4J_PASSWORD` from it, never printing them. Results go to
-`_local/whitebox-e2e-v2/` (gitignored); every file written there passes through the redactor.
+`_local/whitebox-e2e-v2/` (gitignored): the per-run JSON and, in `traces/`, each run's tool calls and
+answers saved before its project is deleted (cookies, JWTs and bearer tokens scrubbed); every file
+written there passes through the redactor.
 Approvals, tool confirmations and questions are answered automatically (`tradecraft_e2e` driver).
 The labs hold fake values only, publish no port, and are reachable only on the person's sandbox
 network; never point a run at an external host. Restart the stack only with

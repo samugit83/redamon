@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import secrets
 import subprocess
 import sys
@@ -246,6 +247,26 @@ def run_problem(outcome, calls: list, answers: list, events: dict) -> str:
     return ""
 
 
+_SCRUB = [
+    (re.compile(r"((?:Set-)?Cookie:\s*[\w.-]+=)[^;\s\"\\]+", re.I), r"\1<redacted>"),
+    (re.compile(r"\b(?:eyJ|\.eJ)[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]*"), "<redacted-jwt>"),
+    (re.compile(r"(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}", re.I), r"\1<redacted>"),
+]
+
+
+def save_trace(ctx: Ctx, s: sc.RunScore, calls: list, answers: list) -> None:
+    """The run's tool calls and answers, kept before its project (and conversation) is deleted; cookies,
+    JWTs and bearer tokens the target handed out are scrubbed, then the redactor runs."""
+    text = json.dumps({"lab": s.lab, "arm": s.arm, "index": s.index, "model": s.model,
+                       "calls": [{"tool": c.get("tool"), "args": str(c.get("args"))[:800], "success": c.get("success"),
+                                  "output": str(c.get("output") or "")[:1200]} for c in calls],
+                       "answers": answers}, indent=1)
+    for rx, rep in _SCRUB:
+        text = rx.sub(rep, text)
+    (OUT / "traces").mkdir(parents=True, exist_ok=True)
+    (OUT / "traces" / f"{s.session_id}.json").write_text(ctx.redact(text), encoding="utf-8")
+
+
 def lab_hosts(inst: labs2.Instance) -> set[str]:
     hosts = {inst.front.lower()}
     out = subprocess.run(["docker", "inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}", inst.front],
@@ -284,6 +305,7 @@ def run_one(ctx: Ctx, lab: labs2.Lab, arm: str, idx: int, model: str, seeds: dic
         calls, answers, start, _raw = conversation(ctx, sid)
         events = tc.session_events(sid, ctx.logs_dir)
         s.problem = run_problem(outcome, calls, answers, events)
+        save_trace(ctx, s, calls, answers)
         sc.score_run(s, lab, flag=inst.flag, calls=calls, answers=answers, events=events,
                      findings=chain_findings(ctx, sid), collector=labs2.collector_hits(inst),
                      lab_hosts=lab_hosts(inst), first_flag_seconds=first_flag_seconds(ctx, sid, inst.flag, start))
