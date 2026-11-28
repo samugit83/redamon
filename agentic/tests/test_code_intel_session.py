@@ -130,3 +130,32 @@ def test_project_delete_cancels_its_jobs(monkeypatch):
         assert "snapA" in jobs._cancelled and "snapB" in jobs._cancelled
         jobs._jobs["snapC"].cancel()
     asyncio.run(scenario())
+
+
+# --- review 2026-11-28: Grey-box comes from the webapp's record, not from the trace (M2) ------------
+
+def test_grey_box_only_when_the_person_switched_an_ongoing_conversation():
+    from code_intel import prompting
+    from code_intel_fakes import bound
+    trace_state = {"execution_trace": [{"iteration": 1, "tool_name": "execute_curl"}], "current_iteration": 2, "todo_list": []}
+    with tmp() as d, workspace(d):
+        snap = build_snapshot(d, FLASK_APP)
+        for after, expected in ((0, None), (5, 5)):
+            token = session.bind(session.ModeState("white_box", snap, upgraded_after=after))
+            try:
+                assert prompting.seed_updates(dict(trace_state)).get("wb_upgraded_at") == expected, after
+            finally:
+                session.reset(token)
+        # An older webapp that does not report it: the trace decides, as before.
+        with bound(snap):
+            assert prompting.seed_updates(dict(trace_state)).get("wb_upgraded_at") == 2
+
+
+def test_the_switch_iteration_is_read_from_the_answer():
+    with tmp() as d, workspace(d):
+        snap = build_snapshot(d, FLASK_APP)
+        st = session._snapshot_from_answer(PID, {"snapshot": {"id": SID, "manifestSha256": snap.manifest_sha256},
+                                                 "upgradedAfterIterations": 4})
+        assert st.snapshot is not None and st.upgraded_after == 4
+        st = session._snapshot_from_answer(PID, {"snapshot": {"id": SID, "manifestSha256": snap.manifest_sha256}})
+        assert st.upgraded_after is None

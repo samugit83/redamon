@@ -153,6 +153,12 @@ def seed_updates(state: dict, objective: str = "") -> Optional[dict]:
         if t["description"] not in existing:
             todos.append(t)
     updates = {"wb_seeds": seeds, "wb_seeded_for": snap.snapshot_id, "todo_list": todos}
-    if state.get("execution_trace") and state.get("wb_upgraded_at") is None:
-        updates["wb_upgraded_at"] = int(state.get("current_iteration") or len(state["execution_trace"]))
+    if state.get("wb_upgraded_at") is None:
+        after = session.mode().upgraded_after
+        if after is None:
+            # A webapp that does not report it: a trace before the first seeding means an upgrade.
+            if state.get("execution_trace"):
+                updates["wb_upgraded_at"] = int(state.get("current_iteration") or len(state["execution_trace"]))
+        elif after > 0:
+            updates["wb_upgraded_at"] = after
     return updates

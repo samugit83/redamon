@@ -101,7 +101,8 @@ describe('internal testing-mode check', () => {
   test('the owner of a white-box session gets the pinned, ready snapshot', async () => {
     const { status, body } = await ask()
     expect(status).toBe(200)
-    expect(body).toEqual({ mode: 'white_box', snapshot: { id: 'snap1', label: 'lab/app', commitSha: '', manifestSha256: MANIFEST, briefStatus: 'ready' } })
+    expect(body).toEqual({ mode: 'white_box', snapshot: { id: 'snap1', label: 'lab/app', commitSha: '', manifestSha256: MANIFEST, briefStatus: 'ready' },
+                           upgradedAfterIterations: 0 })
   })
 
   test('no row, a black-box row, another person or another project is black-box', async () => {
@@ -143,5 +144,14 @@ describe('internal testing-mode check', () => {
   test('a malformed body is a 400', async () => {
     expect((await ask({ sessionId: '' })).status).toBe(400)
     expect((await ask({ userId: 5 })).status).toBe(400)
+  })
+
+  test('the iteration count at the switch tells an upgrade from white-box from the start (review 2026-11-28)', async () => {
+    db.modes.set('sess-1', { sessionId: 'sess-1', projectId: 'P-alice', userId: 'alice', mode: 'white_box', snapshotId: 'snap1',
+                             history: [{ mode: 'white_box', snapshotId: 'snap1', afterIterations: 7 }] })
+    expect((await ask()).body.upgradedAfterIterations).toBe(7)
+    db.modes.set('sess-1', { sessionId: 'sess-1', projectId: 'P-alice', userId: 'alice', mode: 'white_box', snapshotId: 'snap1',
+                             history: [{ mode: 'white_box', snapshotId: 'snap1', afterIterations: 0 }] })
+    expect((await ask()).body.upgradedAfterIterations).toBe(0)
   })
 })

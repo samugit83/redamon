@@ -68,9 +68,16 @@ export const POST = withRouteErrors('Could not read the session testing mode', a
   const snap = row.snapshotId ? await prisma.codeSnapshot.findUnique({ where: { id: row.snapshotId } }) : null
   if (!snap || snap.projectId !== projectId) return refused('source_code_removed', "the project's source code was removed")
   if (snap.status !== 'ready' || !snap.manifestSha256) return refused('source_code_not_ready', 'the pinned snapshot is not ready')
+  // How many iterations the conversation had when its person switched it: 0 is white-box from the
+  // start, more is a Grey-box upgrade. The agent cannot tell from its own trace, since a run that
+  // failed closed (snapshot still indexing, webapp briefly away) also leaves a trace behind.
+  const firstWhite = (Array.isArray(row.history) ? row.history as Array<{ mode?: string; afterIterations?: unknown }> : [])
+    .find((e) => e?.mode === 'white_box')
+  const after = typeof firstWhite?.afterIterations === 'number' ? Math.max(0, Math.floor(firstWhite.afterIterations)) : 0
   return NextResponse.json({
     mode: 'white_box',
     snapshot: { id: snap.id, label: snap.label, commitSha: snap.commitSha, manifestSha256: snap.manifestSha256,
                 briefStatus: snap.briefStatus },
+    upgradedAfterIterations: after,
   })
 })

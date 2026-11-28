@@ -64,6 +64,9 @@ class ModeState:
     mode: str = "black_box"
     snapshot: Optional[BoundSnapshot] = None
     notice: str = ""
+    #: Iterations the conversation had when its person switched it to white-box (the webapp's
+    #: record): 0 = white-box from the start, more = a Grey-box upgrade, None = not reported.
+    upgraded_after: Optional[int] = None
 
 
 current_mode: ContextVar[ModeState] = ContextVar("current_code_mode", default=ModeState())
@@ -113,8 +116,14 @@ def reset(token) -> None:
         pass
 
 
+def _upgraded_after(data: dict) -> Optional[int]:
+    v = data.get("upgradedAfterIterations")
+    return max(0, int(v)) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
 def _snapshot_from_answer(project_id: str, data: dict) -> ModeState:
     snap = data.get("snapshot") or {}
+    after = _upgraded_after(data)
     sid = snap.get("id") or ""
     expected = snap.get("manifestSha256") or ""
     label = str(snap.get("label") or "source")[:120]
@@ -123,10 +132,11 @@ def _snapshot_from_answer(project_id: str, data: dict) -> ModeState:
         store.verify_files(project_id, sid, manifest)
     except store.SnapshotError as e:
         logger.warning("[white-box] snapshot %s does not verify: %s", sid, e.code)
-        return ModeState("white_box", None, f"White-box code tools are off for this run: {e}")
+        return ModeState("white_box", None, f"White-box code tools are off for this run: {e}", after)
     except OSError as e:
         logger.warning("[white-box] snapshot %s cannot be read: %s", sid, type(e).__name__)
-        return ModeState("white_box", None, "White-box code tools are off for this run: the snapshot cannot be read.")
+        return ModeState("white_box", None, "White-box code tools are off for this run: the snapshot cannot be read.",
+                         after)
     brief_path = store.snapshot_dir(project_id, sid) / "brief_block.txt"
     brief_block = ""
     if brief_path.is_file():
@@ -142,7 +152,7 @@ def _snapshot_from_answer(project_id: str, data: dict) -> ModeState:
         stack=tuple((idx.get("frameworks") or [])[:8]),
         brief_status="ready" if brief_block else str(snap.get("briefStatus") or "none"),
         brief_block=brief_block,
-    ))
+    ), upgraded_after=after)
 
 
 async def fetch_mode(user_id: str, project_id: str, session_id: str, actor_id: Optional[str] = None) -> ModeState:
@@ -173,7 +183,7 @@ async def fetch_mode(user_id: str, project_id: str, session_id: str, actor_id: O
     refused = data.get("refused")
     if isinstance(refused, dict):
         msg = str(refused.get("message") or "access to the project's source code was withdrawn")[:300]
-        return ModeState("white_box", None, f"White-box code tools are off for this run: {msg}")
+        return ModeState("white_box", None, f"White-box code tools are off for this run: {msg}", _upgraded_after(data))
     # Hashing the snapshot's files can take a moment on a large one: never on the event loop.
     import asyncio
 
