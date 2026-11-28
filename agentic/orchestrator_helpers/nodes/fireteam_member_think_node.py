@@ -848,6 +848,11 @@ def _build_member_prompt(state: FireteamMemberState) -> str:
         # the members inherit).
         tradecraft_args=args_examples(),
     )
+    # A member of a white-box run is offered the code tools (the run's snapshot binding is
+    # inherited), so it gets the protocol too: code is evidence not proof, scope does not grow with
+    # the code. "" in a black-box run, so a black-box member's prompt is unchanged.
+    from code_intel import prompting as code_prompting
+    rendered += code_prompting.member_block()
     # Prepend the budget prefix (if any). Sits ABOVE the mission header so the
     # LLM reads it before anything else.
     return budget_prefix + rendered

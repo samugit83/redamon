@@ -89,6 +89,15 @@ def tier1() -> str:
     return "\n\n" + text
 
 
+def member_block() -> str:
+    """The protocol for a Fireteam member of a white-box run whose snapshot is bound (the member is
+    offered the code tools). No brief: members stay small and ask code_analyst instead."""
+    snap = session.bound()
+    if snap is None:
+        return ""
+    return "\n\n" + PROTOCOL.format(label=snap.label, sha7=snap.sha7)
+
+
 def tier2_note(code_tools_offered: bool) -> str:
     snap = session.bound()
     if snap is None or code_tools_offered:

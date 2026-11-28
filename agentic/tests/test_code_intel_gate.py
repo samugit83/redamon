@@ -100,3 +100,81 @@ def test_a_failed_binding_keeps_the_label_but_no_tools():
         assert "tools are off for this run" in prompting.suffix({}, code_tools_offered=False)
     finally:
         session.reset(tok)
+
+
+# --- review 2026-11-28 -----------------------------------------------------------------------------
+
+def _with_settings(tpm):
+    """Run settings: the defaults with this Tool Matrix (the per-task ContextVar the agent uses)."""
+    import copy
+    s = copy.deepcopy(ps.DEFAULT_AGENT_SETTINGS)
+    s["TOOL_PHASE_MAP"] = tpm
+    return ps._settings_ctx.set(s)
+
+
+def _black_box_render(phase):
+    """Everything a phase's tool section in the black-box prompt is built from."""
+    from prompts import get_phase_tools
+    from prompts.base import build_tool_args_section, build_tool_name_enum, build_compact_tool_list
+    allowed = sorted(ps.get_allowed_tools_for_phase(phase))
+    return "\n=====\n".join([
+        "\n".join(allowed),
+        get_phase_tools(phase, attack_path_type="sql_injection"),
+        get_phase_tools(phase, attack_path_type="cve_exploit"),
+        build_tool_args_section(allowed),
+        build_tool_name_enum(allowed),
+        build_compact_tool_list(allowed),
+    ])
+
+
+def _white_box_hooks():
+    return [prompting.tier1(), prompting.tier2_note(False), prompting.tier2_note(True),
+            prompting.suffix({"execution_trace": []}, code_tools_offered=False), prompting.member_block(),
+            prompting.report_block({}), prompting.seed_updates({"execution_trace": []})]
+
+
+def test_a_black_box_prompt_is_byte_identical_to_the_pre_feature_one():
+    """M8: the pre-feature state is the registry without the 12 code tools and a Tool Matrix
+    without the `code_analyst` row; the post-feature state, with nothing bound, must render the
+    same bytes for every phase: the tool list, the per-skill tool tables, the args section, the
+    name enum, the compact list, and every white-box hook."""
+    from prompts import tool_registry
+    post_map = dict(ps.DEFAULT_AGENT_SETTINGS["TOOL_PHASE_MAP"])
+    pre_map = {k: v for k, v in post_map.items() if k != "code_analyst"}
+    assert "code_analyst" in post_map
+    for phase in ALL:
+        token = _with_settings(post_map)
+        try:
+            post = _black_box_render(phase)
+        finally:
+            ps._settings_ctx.reset(token)
+        stripped = {k: v for k, v in tool_registry.TOOL_REGISTRY.items() if k not in CODE_TOOL_NAMES}
+        token = _with_settings(pre_map)
+        try:
+            with mock.patch.dict(tool_registry.TOOL_REGISTRY, stripped, clear=True):
+                pre = _black_box_render(phase)
+        finally:
+            ps._settings_ctx.reset(token)
+        assert post == pre, phase
+        assert "code_" not in post.replace("execute_code", "").replace("code_fix", ""), phase
+    # The hooks the think node, the member prompt, the report and initialize call add nothing.
+    assert _white_box_hooks() == ["", "", "", "", "", "", None]
+
+
+def test_a_fireteam_member_of_a_white_box_run_gets_the_protocol_and_a_black_box_one_does_not():
+    import importlib
+    tn = importlib.import_module("orchestrator_helpers.nodes.fireteam_member_think_node")
+    member_state = {"current_phase": "exploitation", "task": "check the login form", "attack_path_type": "xss",
+                    "tools": [], "max_iterations": 5}
+    token = _with_settings(dict(ps.DEFAULT_AGENT_SETTINGS["TOOL_PHASE_MAP"]))
+    try:
+        black = tn._build_member_prompt(dict(member_state))
+        assert "WHITE-BOX SESSION" not in black and "code_analyst" not in black
+        with tmp() as d, workspace(d):
+            snap = build_snapshot(d, FLASK_APP)
+            with bound(snap):
+                white = tn._build_member_prompt(dict(member_state))
+        assert "WHITE-BOX SESSION" in white and "Scope does not grow with the code" in white
+        assert "code_analyst" in white  # the tools it is now told how to use
+    finally:
+        ps._settings_ctx.reset(token)
