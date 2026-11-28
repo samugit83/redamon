@@ -117,8 +117,19 @@ def _normalize_chain_findings(output_analysis: dict) -> None:
         except (ValueError, TypeError):
             f["confidence"] = 80
         _normalize_tested_location(f)
+        _normalize_code_locations(f)
         normalized.append(f)
     output_analysis["chain_findings"] = normalized
+
+
+def _normalize_code_locations(f: dict) -> None:
+    """Reshape the model's code_locations into stored strings; the think node
+    checks them against the snapshot. The evidence basis is decided from the
+    step there, so whatever the model wrote is dropped."""
+    if "code_locations" in f:
+        from code_intel.locations import coerce
+        f["code_locations"] = coerce(f["code_locations"])
+    f.pop("evidence_basis", None)
 
 
 _HTTP_METHODS = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "TRACE", "CONNECT"})

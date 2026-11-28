@@ -733,6 +733,8 @@ Agent finding properties (source="agent"):
 - agent_anchor_label (string): the parent's label: "BaseURL", "Port", "IP", "Subdomain" or "Domain"
 - possible_duplicate_of (list[string]): ids of recon findings on the same host and category, or on the same host sharing a CVE, at most 10. A hint for a person, never a CONFIRMS
 - legacy_backfill (boolean): true on a row the one-off backfill made from an older ChainFinding
+- agent_code_locations (list[string]): white-box only. Where in the project's attached source the sightings placed the flaw, each `path:line` or `path:start-end`, optionally followed by ` (role symbol)` with role one of root_cause, sink, source, missing_check, related; every one was checked against the session's snapshot (the file exists and has the line). The union over sightings, at most 10. Absent on a finding no white-box session saw
+- agent_evidence_basis (string): white-box only. "both" once a live sighting came with verified code locations (never lowered), else "live" (tested live, no code location), or "code" (only code tools ran: nothing was tested live, so it proves nothing). Absent on a finding no white-box session saw
 - Relationship: `(bu:BaseURL)-[:HAS_VULNERABILITY]->(v:Vulnerability)` - EXACTLY ONE parent: the most specific recon node that exists, a BaseURL, else a Port, IP, Subdomain or the Domain (agent_anchor_label names it). Never two, so a join on the parent returns one row per finding
 - Relationship: `(cf:ChainFinding)-[:EVIDENCES]->(v:Vulnerability)` - one per sighting that promoted or re-saw it. The sessions that saw a finding are read from these edges, so a deleted chat drops out on its own; no chain id is stored on the node
 - Relationship: `(v:Vulnerability)-[:FOUND_AT]->(e:Endpoint)` - at most one, when recon has the Endpoint (the method the agent used, else GET)
@@ -860,6 +862,8 @@ Additional properties present on this node type, not yet described:
   - session_id (integer), username (string), password (string)
   - report (string), commands_used (string[])
 - created_at (datetime)
+- code_locations (string[]): white-box only. The verified places in the session's source snapshot behind the finding, each `path:line[-end]` optionally followed by ` (role symbol)`; absent in black-box
+- evidence_basis (string): white-box only. "live" (the step sent traffic, no verified code location), "both" (a live step and verified code locations) or "code" (only code tools ran: the finding confirms and proves nothing); absent in black-box
 - Promotion: a sighting that names a weakness to fix (a confirmed vulnerability or a demonstrated outcome, at confidence 50 or more) on a host recon already has is also recorded as one `Vulnerability {source: "agent"}`, keyed on its weakness and location and linked from here by EVIDENCES. The ChainFinding stays the session's history and is deleted with it; the Vulnerability is not
 Additional properties present on this node type, not yet described:
 - agent_id (string)

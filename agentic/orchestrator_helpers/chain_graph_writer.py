@@ -905,6 +905,18 @@ def _resolve_step_bridges(session, step_id, extracted_info, user_id, project_id)
 # 3. ChainFinding
 # -------------------------------------------------------------------
 
+def _code_props(code_locations, evidence_basis) -> dict:
+    """The white-box properties of a ChainFinding, only when set: a black-box
+    finding is written with exactly the properties it always had."""
+    props = {}
+    locations = [str(c) for c in (code_locations or []) if c]
+    if locations:
+        props["code_locations"] = locations
+    if evidence_basis:
+        props["evidence_basis"] = str(evidence_basis)
+    return props
+
+
 def fire_record_finding(
     neo4j_uri: str,
     neo4j_user: str,
@@ -941,6 +953,8 @@ def fire_record_finding(
     promote: bool = False,
     known_secrets: Optional[List[str]] = None,
     chat_secrets: Optional[List[str]] = None,
+    code_locations: Optional[List[str]] = None,
+    evidence_basis: str = "",
 ) -> bool:
     """Queue one ChainFinding (and its promotion); False when nothing was queued.
     `known_secrets` are the passwords the analysis named, masked wherever they
@@ -983,6 +997,8 @@ def fire_record_finding(
         promote=bool(promote),
         known_secrets=[str(s) for s in (known_secrets or []) if s],
         chat_secrets=[str(s) for s in (chat_secrets or []) if s],
+        code_locations=[str(c) for c in (code_locations or []) if c],
+        evidence_basis=str(evidence_basis or ""),
         notify=_board_notifier() if promote else None,
     )
 
@@ -998,6 +1014,7 @@ def _write_finding(
     skill="", route_exposure_on=False,
     weakness="", url="", http_method="", parameter="", port=None, cwe_ids=None,
     step_success=False, promote=False, known_secrets=None, chat_secrets=None, notify=None,
+    code_locations=None, evidence_basis="",
 ):
     driver = _get_driver(uri, user, password)
     # MATCH step first so the finding is only created if the step exists
@@ -1023,6 +1040,7 @@ def _write_finding(
         created_at:   datetime()
     })
     SET f.updated_at = datetime()
+    SET f += $code_props
     MERGE (s)-[:PRODUCED]->(f)
     RETURN f.finding_id AS fid
     """
@@ -1043,7 +1061,12 @@ def _write_finding(
         "agent_id": agent_id or "root",
         "source_agent": source_agent or "root",
         "fireteam_id": fireteam_id,
+        "code_props": _code_props(code_locations, evidence_basis),
     }
+    # A finding only code tools produced was never tested live: it proves no
+    # recon finding (CONFIRMS) and no agent finding (promote).
+    if evidence_basis == "code":
+        related_finding_ids = []
 
     with _session(driver) as session:
         if _chain_held_elsewhere(session, chain_id, user_id, project_id, "ChainFinding"):
@@ -1066,6 +1089,7 @@ def _write_finding(
             step_success=step_success, title=title, evidence=evidence, description=description,
             known_secrets=known_secrets, chat_secrets=chat_secrets, chain_id=chain_id,
             finding_id=finding_id, notify=notify,
+            code_locations=code_locations, evidence_basis=evidence_basis,
         )
 
     logger.debug("[%s/%s] ChainFinding created: %s (%s)", user_id, project_id, title[:60], finding_type)
@@ -1112,6 +1136,8 @@ def _promote_sighting(session, user_id, project_id, *, enabled, confirms_landed=
             cwe_ids=listed(fields.get("cwe_ids")),
             chain_id=chain_id or "",
             finding_id=finding_id or "",
+            code_locations=listed(fields.get("code_locations")),
+            evidence_basis=str(fields.get("evidence_basis") or ""),
         )
         decision = av.promotion_decision(sighting, confirms_landed, enabled=bool(enabled))
         if decision.promote and sibling_finding_ids:
@@ -1791,6 +1817,8 @@ def fire_record_exploit_success(
     promote: bool = False,
     known_secrets: Optional[List[str]] = None,
     chat_secrets: Optional[List[str]] = None,
+    code_locations: Optional[List[str]] = None,
+    evidence_basis: str = "",
 ) -> bool:
     """Queue the exploit success; False when nothing was queued.
 
@@ -1829,6 +1857,8 @@ def fire_record_exploit_success(
         promote=bool(promote),
         known_secrets=[str(s) for s in (known_secrets or []) if s],
         chat_secrets=[str(s) for s in (chat_secrets or []) if s],
+        code_locations=[str(c) for c in (code_locations or []) if c],
+        evidence_basis=str(evidence_basis or ""),
         notify=_board_notifier() if promote else None,
     )
 
@@ -1842,6 +1872,7 @@ def _write_exploit_success(
     password_found, evidence, execution_trace, iteration,
     url="", weakness="", http_method="", parameter="", sibling_finding_ids=None, skill="",
     route_exposure_on=False, promote=False, known_secrets=None, chat_secrets=None, notify=None,
+    code_locations=None, evidence_basis="",
 ):
     driver = _get_driver(uri, user, password)
 
@@ -1893,6 +1924,7 @@ def _write_exploit_success(
         props["username"] = username
     if password_found:
         props["password"] = password_found
+    props.update(_code_props(code_locations, evidence_basis))
 
     with _session(driver) as session:
         if _chain_held_elsewhere(session, chain_id, user_id, project_id, "exploit success"):
@@ -2016,6 +2048,7 @@ def _write_exploit_success(
             credential_attack=bool(username or password_found
                                    or re.search(r"brute|credential|password|login", attack_type or "", re.I)),
             chain_id=chain_id, finding_id=finding_id, notify=notify,
+            code_locations=code_locations, evidence_basis=evidence_basis,
         )
 
     logger.info(

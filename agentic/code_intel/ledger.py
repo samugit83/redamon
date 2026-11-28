@@ -213,12 +213,15 @@ def compute(state: dict, routes: list[dict]) -> Ledger:
         url = f.get("url") or ""
         if not url or (f.get("finding_type") or "") not in _CONFIRMING_TYPES:
             continue
+        if f.get("evidence_basis") == "code":   # only code tools ran: nothing was confirmed live
+            continue
         path = urlsplit(url).path if "://" in url else url
         cls = norm_class(f.get("weakness") or f.get("title") or f.get("finding_type") or "")
         rid = match_route(routes, f.get("http_method") or "ANY", path or "/")
         entry = rid or norm_entry(f"{(f.get('http_method') or 'ANY')} {path or '/'}")
+        locations = f.get("code_locations") or []
         _put(led.rows, entry, cls, "live_confirmed", int(f.get("step_iteration") or 0),
-             (f.get("title") or "")[:120])
+             (f.get("title") or "")[:120], str(locations[0]) if locations else "")
     if led.pending_divergence is None:
         for key, (_it, _rx, refused) in suspects.items():
             row = led.rows.get(key)

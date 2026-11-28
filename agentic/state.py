@@ -413,6 +413,12 @@ class ChainFindingExtract(BaseModel):
     parameter: str = ""
     port: Optional[int] = None
     cwe_ids: List[str] = Field(default_factory=list)
+    # White-box only: where in the bound snapshot the finding lives, as
+    # `path:line[-end] (role symbol)` strings the think node verified, and
+    # whether it rests on a live step, on code alone, or on both
+    # (code_intel/locations.py). Both stay empty in black-box.
+    code_locations: List[str] = Field(default_factory=list)
+    evidence_basis: str = ""
     # Member think node stamps this with the producing ReAct iteration so the
     # parent's format_chain_context renders "(step N)" after fireteam roll-up.
     # Without this field declared, Pydantic drops the key when the deploy node
@@ -1811,6 +1817,13 @@ def format_chain_context(
                 meta_parts.append(f"IPs: {', '.join(ips[:5])}")
             if meta_parts:
                 lines.append(f"    {' | '.join(meta_parts)}")
+            # White-box only: absent from every black-box finding. File names
+            # come from the target's code, so they are fenced like it.
+            code_locations = f.get("code_locations") or []
+            if code_locations:
+                lines.append("    Code:\n" + wrap_untrusted(", ".join(str(c) for c in code_locations[:6]), "SOURCE_CODE"))
+            if f.get("evidence_basis") == "code":
+                lines.append("    Basis: code only, not tested live")
         lines.append("")
 
     # ── Failed Attempts ─────────────────────────────────

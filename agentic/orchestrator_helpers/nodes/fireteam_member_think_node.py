@@ -27,6 +27,7 @@ from orchestrator_helpers.llm_retry import retry_llm_call
 from orchestrator_helpers.llm_retry import llm_error_reason
 from agent_in_the_loop.purpose import llm_purpose
 import orchestrator_helpers.chain_graph_writer as chain_graph
+from code_intel import locations as _code_locations
 from orchestrator_helpers.productivity import (
     audit_productivity_claim,
     build_productivity_audit_section,
@@ -1273,6 +1274,8 @@ async def fireteam_member_think_node(
     # FireteamMemberResult.execution_trace_summary reflect the work.
     # =========================================================================
     if has_pending_single_output and analysis is not None:
+        _step_tools = [prev_step.get("tool_name")] if prev_step else []
+        _code_locations.apply(analysis.chain_findings, _step_tools)
         if neo4j_creds and prev_chain_step_id:
             neo4j_uri, neo4j_user, neo4j_password = neo4j_creds
 
@@ -1305,6 +1308,8 @@ async def fireteam_member_think_node(
             exploit_queued = False
             if analysis.exploit_succeeded and analysis.exploit_details and current_phase == "exploitation":
                 details = analysis.exploit_details
+                _exploit_code = _code_locations.for_exploit(analysis.chain_findings, _EXPLOIT_OVERLAP,
+                                                            details.get("weakness") or "", _step_tools)
                 try:
                     exploit_queued = bool(chain_graph.fire_record_exploit_success(
                         neo4j_uri, neo4j_user, neo4j_password,
@@ -1321,6 +1326,8 @@ async def fireteam_member_think_node(
                         password_found=details.get("password"),
                         evidence=details.get("evidence", "")[:10000],
                         **chain_graph.exploit_location(details, analysis.chain_findings),
+                        code_locations=_exploit_code["code_locations"],
+                        evidence_basis=_exploit_code["evidence_basis"],
                         sibling_finding_ids=chain_graph.confirming_ids(analysis.chain_findings, _EXPLOIT_OVERLAP),
                         skill=state.get("attack_path_type", ""),
                         route_exposure_on=get_setting('ROUTE_EXPOSURE_ENABLED', False),
@@ -1364,6 +1371,7 @@ async def fireteam_member_think_node(
                         fireteam_id=fireteam_id,
                         weakness=cf.weakness, url=cf.url, http_method=cf.http_method,
                         parameter=cf.parameter, port=cf.port, cwe_ids=cf.cwe_ids,
+                        code_locations=cf.code_locations, evidence_basis=cf.evidence_basis,
                         step_success=step_ok,
                         promote=get_setting('AGENT_VULN_PROMOTION', True),
                         known_secrets=chain_graph.analysis_secrets(analysis),
@@ -1462,6 +1470,9 @@ async def fireteam_member_think_node(
     # =========================================================================
     if has_pending_plan_outputs:
         plan_steps = pending_plan.get("steps", [])
+        _wave_tools = [s.get("tool_name") for s in plan_steps if isinstance(s, dict)]
+        if analysis is not None:
+            _code_locations.apply(analysis.chain_findings, _wave_tools)
         plan_iteration = current_iter  # turn that just completed the wave
         merged_target = TargetInfo(**(state.get("target_info") or {}))
         member_findings_memory = list(state.get("chain_findings_memory") or [])
@@ -1618,6 +1629,8 @@ async def fireteam_member_think_node(
             exploit_queued = False
             if analysis.exploit_succeeded and analysis.exploit_details and current_phase == "exploitation":
                 details = analysis.exploit_details
+                _exploit_code = _code_locations.for_exploit(analysis.chain_findings, _EXPLOIT_OVERLAP,
+                                                            details.get("weakness") or "", _wave_tools)
                 try:
                     exploit_queued = bool(chain_graph.fire_record_exploit_success(
                         neo4j_uri, neo4j_user, neo4j_password,
@@ -1634,6 +1647,8 @@ async def fireteam_member_think_node(
                         password_found=details.get("password"),
                         evidence=details.get("evidence", "")[:10000],
                         **chain_graph.exploit_location(details, analysis.chain_findings),
+                        code_locations=_exploit_code["code_locations"],
+                        evidence_basis=_exploit_code["evidence_basis"],
                         sibling_finding_ids=chain_graph.confirming_ids(analysis.chain_findings, _EXPLOIT_OVERLAP),
                         skill=state.get("attack_path_type", ""),
                         route_exposure_on=get_setting('ROUTE_EXPOSURE_ENABLED', False),
@@ -1674,6 +1689,7 @@ async def fireteam_member_think_node(
                         fireteam_id=fireteam_id,
                         weakness=cf.weakness, url=cf.url, http_method=cf.http_method,
                         parameter=cf.parameter, port=cf.port, cwe_ids=cf.cwe_ids,
+                        code_locations=cf.code_locations, evidence_basis=cf.evidence_basis,
                         step_success=wave_ok,
                         promote=get_setting('AGENT_VULN_PROMOTION', True),
                         known_secrets=chain_graph.analysis_secrets(analysis),

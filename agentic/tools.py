@@ -1037,6 +1037,11 @@ Cypher Query:"""
                         _named = display_only_named(filtered_cypher)
                         if _named:
                             return f"Error: {refusal_for(_named)}"
+                        from code_intel import locations as _code_locations
+                        _code_hidden = _code_locations.graph_props_hidden()
+                        _code_named = _code_locations.graph_props_named(filtered_cypher) if _code_hidden else []
+                        if _code_named:
+                            return "Error: " + _code_locations.GRAPH_REFUSAL.format(names=", ".join(_code_named))
 
                         # Step 3: Execute the filtered query
                         # Off the event loop (a slow query must not freeze every
@@ -1063,6 +1068,8 @@ Cypher Query:"""
                         # incident column cannot hide from the wrapper. A whole
                         # node returned (`RETURN s`) loses its display-only keys.
                         from graph_db.display_only import strip_display_only
+                        if _code_hidden:
+                            result = _code_locations.strip_graph_props(result)
                         return _wrap_graph_result(strip_display_only(result), filtered_cypher)
 
                     except CypherGenerationTimeout as e:
