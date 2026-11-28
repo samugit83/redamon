@@ -1,0 +1,10 @@
+# One instance of the lab; FRONT_NAME and FLAG come from the e2e harness per run. No port is
+# published: the agent reaches the front only on the person's Kali sandbox network.
+services:
+  front:
+    build: ./src
+    image: redamon-wb2-a1-orders:latest
+    container_name: ${FRONT_NAME:?}
+    environment:
+      FLAG: ${FLAG:?}
+      CUSTOMER_PASSWORD: ${CUSTOMER_PASSWORD:-spring-meadow-42}

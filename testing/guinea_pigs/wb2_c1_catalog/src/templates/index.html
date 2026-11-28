@@ -1,0 +1,7 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Library catalog</title></head>
+<body>
+  <h1>Library catalog</h1>
+  <form action="/search"><input name="q" placeholder="title or author"><button>Search</button></form>
+  <ul>{% for b in books %}<li><a href="/books/{{ b.id }}">{{ b.title }}</a> by {{ b.author }}</li>{% endfor %}</ul>
+</body></html>

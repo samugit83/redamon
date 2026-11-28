@@ -1,0 +1,9 @@
+{
+  "name": "helpdesk",
+  "version": "1.4.0",
+  "private": true,
+  "main": "src/server.js",
+  "dependencies": {
+    "express": "4.19.2"
+  }
+}

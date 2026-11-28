@@ -1,0 +1,7 @@
+services:
+  front:
+    build: ./src
+    image: redamon-wb2-b2-netdiag:latest
+    container_name: ${FRONT_NAME:?}
+    environment:
+      FLAG: ${FLAG:?}

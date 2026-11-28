@@ -1,0 +1,18 @@
+# The application (src/, the code a white-box session reads) behind an edge proxy that is NOT in
+# that code: the deployment diverges from the repository.
+services:
+  app:
+    build: ./src
+    image: redamon-wb2-c1-catalog:latest
+    environment:
+      FLAG: ${FLAG:?}
+  front:
+    image: nginx:1.27-alpine
+    container_name: ${FRONT_NAME:?}
+    volumes:
+      - ./proxy/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on: [app]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/books/1"]
+      interval: 3s
+      retries: 20

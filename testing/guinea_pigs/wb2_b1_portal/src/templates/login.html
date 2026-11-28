@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Staff portal</title></head>
+<body>
+  <h1>Staff portal</h1>
+  {% if error %}<p style="color:red">{{ error }}</p>{% endif %}
+  <form method="post" action="/login">
+    <label>Username <input name="username"></label>
+    <label>Password <input name="password" type="password"></label>
+    <button>Sign in</button>
+  </form>
+</body></html>

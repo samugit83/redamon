@@ -1,0 +1,7 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Ping</title></head>
+<body>
+  <h1>Ping</h1>
+  <form method="post"><input name="host" value="{{ host }}"><button>Ping</button></form>
+  {% if output %}<pre>{{ output }}</pre>{% endif %}
+</body></html>

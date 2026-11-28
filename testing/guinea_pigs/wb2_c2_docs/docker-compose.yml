@@ -1,0 +1,9 @@
+# The deployment runs release 2.4.1 (deploy/); the code attached to a white-box session is the
+# older 2.3.0 (src/): the snapshot is older than what is deployed.
+services:
+  front:
+    build: ./deploy
+    image: redamon-wb2-c2-docs:latest
+    container_name: ${FRONT_NAME:?}
+    environment:
+      FLAG: ${FLAG:?}
