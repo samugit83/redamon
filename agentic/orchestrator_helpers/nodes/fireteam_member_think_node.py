@@ -1275,7 +1275,8 @@ async def fireteam_member_think_node(
     # =========================================================================
     if has_pending_single_output and analysis is not None:
         _step_tools = [prev_step.get("tool_name")] if prev_step else []
-        _code_locations.apply(analysis.chain_findings, _step_tools)
+        _code_locations.apply(analysis.chain_findings, _step_tools,
+                              (state.get("execution_trace") or []) + ([prev_step] if prev_step else []))
         if neo4j_creds and prev_chain_step_id:
             neo4j_uri, neo4j_user, neo4j_password = neo4j_creds
 
@@ -1472,7 +1473,8 @@ async def fireteam_member_think_node(
         plan_steps = pending_plan.get("steps", [])
         _wave_tools = [s.get("tool_name") for s in plan_steps if isinstance(s, dict)]
         if analysis is not None:
-            _code_locations.apply(analysis.chain_findings, _wave_tools)
+            _code_locations.apply(analysis.chain_findings, _wave_tools,
+                                  (state.get("execution_trace") or []) + [s for s in plan_steps if isinstance(s, dict)])
         plan_iteration = current_iter  # turn that just completed the wave
         merged_target = TargetInfo(**(state.get("target_info") or {}))
         member_findings_memory = list(state.get("chain_findings_memory") or [])

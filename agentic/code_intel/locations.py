@@ -13,9 +13,11 @@ dropped and the basis stays empty, so black-box findings are written exactly as 
 """
 from __future__ import annotations
 
+import json
 import logging
 import re
 from typing import Iterable, Optional
+from urllib.parse import urlsplit
 
 logger = logging.getLogger(__name__)
 
@@ -191,9 +193,52 @@ def _set(cf, name, value) -> None:
         setattr(cf, name, value)
 
 
-def apply(findings, tool_names: Iterable = ()) -> None:
+#: The code analyst's roles (analyst.CodeLocation) in a finding's words.
+_ANALYST_ROLES = {"sink": "sink", "source": "source", "guard": "missing_check", "sanitizer": "missing_check",
+                  "entrypoint": "related", "config": "related"}
+_ANALYSIS = re.compile(r"<<<UNTRUSTED_CODE_ANALYSIS id=(\w+)>>>\n(.*?)\n<<<END_UNTRUSTED_CODE_ANALYSIS id=\1>>>", re.S)
+
+
+def from_analyst(trace, url: str) -> list:
+    """The verified citations of the latest code_analyst answer about the route `url` names, as stored
+    strings (unverified here: `apply` checks them against the snapshot again). A finding the model wrote
+    without code_locations still points at the code the analyst traced for it. An answer that called the
+    route safe gives none: its citations are not a root cause."""
+    from code_intel.index import norm_path
+    from code_intel.ledger import _route_regex
+
+    text = str(url or "")
+    path = urlsplit(text).path if "://" in text else text.split("?", 1)[0]
+    if not path.startswith("/"):
+        return []
+    path = norm_path(path)
+    for step in reversed(list(trace or [])):
+        if not isinstance(step, dict) or step.get("tool_name") != "code_analyst":
+            continue
+        args = step.get("tool_args") or {}
+        entry = str(args.get("entrypoint") or "") if isinstance(args, dict) else ""
+        route = entry.split(" ", 1)[1] if " " in entry else entry
+        if not route.startswith("/") or not _route_regex(norm_path(route)).match(path):
+            continue
+        m = _ANALYSIS.search(str(step.get("tool_output") or ""))
+        try:
+            answer = json.loads(m.group(2)) if m else {}
+        except ValueError:
+            answer = {}
+        if not isinstance(answer, dict) or answer.get("verdict") not in ("vulnerable", "inconclusive"):
+            continue
+        cited = [{"file": c.get("file"), "line": c.get("start_line"), "end_line": c.get("end_line"),
+                  "role": _ANALYST_ROLES.get(str(c.get("role") or ""), "related"), "symbol": c.get("symbol")}
+                 for c in answer.get("code_locations") or [] if isinstance(c, dict) and c.get("verified") is True]
+        return coerce(cited)
+    return []
+
+
+def apply(findings, tool_names: Iterable = (), trace=None) -> None:
     """Verify each finding's code_locations against the run's snapshot and stamp its
-    evidence basis, in place. Black-box: locations emptied, basis empty."""
+    evidence basis, in place. A finding with none of its own, on a route the code analyst traced
+    (`trace`: the run's steps), takes that answer's verified citations. Black-box: locations
+    emptied, basis empty."""
     if not findings:
         return
     snap = _bound()
@@ -201,6 +246,8 @@ def apply(findings, tool_names: Iterable = ()) -> None:
     for cf in findings:
         try:
             locs = verify(snap, _get(cf, "code_locations") or []) if snap is not None else []
+            if snap is not None and not locs and trace:
+                locs = verify(snap, from_analyst(trace, _get(cf, "url") or ""))
         except Exception as exc:  # noqa: BLE001 - a failed check keeps no location, never fails the step
             logger.warning("code location check failed: %s", type(exc).__name__)
             locs = []

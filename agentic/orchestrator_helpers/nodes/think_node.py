@@ -1521,7 +1521,8 @@ async def think_node(state: AgentState, config, *, llm, guidance_queues, neo4j_c
             # White-box: keep only the code locations the snapshot holds, and
             # stamp each finding's evidence basis from this step's tool.
             _step_tools = [pending_step.get("tool_name")]
-            _code_locations.apply(analysis.chain_findings, _step_tools)
+            _code_locations.apply(analysis.chain_findings, _step_tools,
+                                  (state.get("execution_trace") or []) + [pending_step])
             if analysis.chain_findings:
                 for cf in analysis.chain_findings:
                     finding_dict = cf.model_dump() if hasattr(cf, 'model_dump') else (cf if isinstance(cf, dict) else {})
@@ -1825,7 +1826,8 @@ async def think_node(state: AgentState, config, *, llm, guidance_queues, neo4j_c
             merged_target = merged_target.merge_from(new_target)
 
             # Chain findings (once, from combined analysis)
-            _code_locations.apply(analysis.chain_findings, _wave_tools)
+            _code_locations.apply(analysis.chain_findings, _wave_tools,
+                                  (state.get("execution_trace") or []) + [s for s in plan_steps if isinstance(s, dict)])
             if analysis.chain_findings:
                 for cf in analysis.chain_findings:
                     finding_dict = cf.model_dump() if hasattr(cf, 'model_dump') else (cf if isinstance(cf, dict) else {})

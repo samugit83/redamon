@@ -130,6 +130,53 @@ def test_the_exploit_success_takes_the_locations_of_the_findings_it_stands_for()
             assert locations.for_exploit(fs, {"exploit_success"}, "", ["execute_curl"])["evidence_basis"] == "live"
 
 
+def _analyst_step(entrypoint, verdict="vulnerable", citations=None):
+    from code_intel import analyst
+    locs = citations if citations is not None else [
+        analyst.CodeLocation(file="app.py", start_line=18, end_line=19, role="entrypoint", symbol="search", verified=True),
+        analyst.CodeLocation(file="app.py", start_line=22, role="sink", symbol="search", verified=True),
+        analyst.CodeLocation(file="ghost.py", start_line=3, role="guard", verified=False),
+    ]
+    run = analyst.AnalystRun(answer=analyst.AnalystAnswer(intent="trace_flow", verdict=verdict, confidence="high",
+                                                          code_locations=locs))
+    return {"tool_name": "code_analyst", "tool_args": {"intent": "trace_flow", "entrypoint": entrypoint,
+                                                       "vuln_class": "sqli"},
+            "tool_output": analyst.render(run), "iteration": 2}
+
+
+def test_a_finding_without_locations_takes_the_analyst_s_verified_citations_for_its_route():
+    with tmp() as d, workspace(d):
+        snap = build_snapshot(d, FLASK_APP)
+        trace = [_analyst_step("GET /preview"), _analyst_step("GET /api/search"),
+                 {"tool_name": "execute_curl", "tool_args": {"args": "x"}, "tool_output": "HTTP/1.1 200 OK"}]
+        fs = [ChainFindingExtract(finding_type="vulnerability_confirmed", title="SQLi", weakness="sqli",
+                                  url="http://app.test:8080/api/search?q=x")]
+        with bound(snap):
+            locations.apply(fs, ["execute_curl"], trace)
+        assert fs[0].code_locations == ["app.py:18-19 (related search)", "app.py:22 (sink search)"]
+        assert fs[0].evidence_basis == "both"
+
+
+def test_the_fallback_keeps_the_model_s_own_locations_and_skips_safe_or_other_routes():
+    with tmp() as d, workspace(d):
+        snap = build_snapshot(d, FLASK_APP)
+        with bound(snap):
+            own = _findings("app.py:12 (source preview)")
+            own[0].url = "http://app.test/api/search"
+            locations.apply(own, ["execute_curl"], [_analyst_step("GET /api/search")])
+            assert own[0].code_locations == ["app.py:12 (source preview)"]
+            for trace in ([_analyst_step("GET /api/search", verdict="safe")], [_analyst_step("GET /admin/export")],
+                          [{"tool_name": "code_analyst", "tool_args": {"entrypoint": "GET /api/search"},
+                            "tool_output": "[code_analyst] intent=trace_flow verdict=vulnerable ... no fence"}]):
+                fs = [ChainFindingExtract(finding_type="vulnerability_confirmed", title="x",
+                                          url="http://app.test/api/search")]
+                locations.apply(fs, ["execute_curl"], trace)
+                assert (fs[0].code_locations, fs[0].evidence_basis) == ([], "live")
+    fs = [ChainFindingExtract(finding_type="vulnerability_confirmed", title="x", url="http://app.test/api/search")]
+    locations.apply(fs, ["execute_curl"], [_analyst_step("GET /api/search")])
+    assert (fs[0].code_locations, fs[0].evidence_basis) == ([], ""), "black-box: never"
+
+
 # --------------------------------------------------------------------------- the writer
 
 
