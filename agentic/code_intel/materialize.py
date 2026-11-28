@@ -160,7 +160,29 @@ def workspace_provenance(project_id: str, folder: Path) -> dict:
 async def fetch_github(owner: str, repo: str, ref: str, subpath: str, token: str, dest_dir: Path,
                        cancel_event=None) -> dict:
     """Download owner/repo at the commit `ref` resolves to into `dest_dir` (an empty folder).
-    Returns {commitSha, ref, private, subpath}. The token lives only in this call."""
+    Returns {commitSha, ref, private, subpath, tokenRefused}. The token lives only in this call.
+
+    A token GitHub refuses (expired, revoked, scoped to other repositories) fails every request, a
+    public repository's too; a public repository needs none, so the fetch is tried once without it.
+    A private repository then answers not_found, and the token's refusal is the truer error."""
+    try:
+        return {**await _fetch_github(owner, repo, ref, subpath, token, dest_dir, cancel_event), "tokenRefused": False}
+    except MaterializeError as e:
+        if not token or e.code != "auth_failed":
+            raise
+        refused = e
+    shutil.rmtree(dest_dir, ignore_errors=True)
+    try:
+        got = await _fetch_github(owner, repo, ref, subpath, "", dest_dir, cancel_event)
+    except MaterializeError as e:
+        if e.code == "not_found":
+            raise refused
+        raise
+    return {**got, "tokenRefused": True}
+
+
+async def _fetch_github(owner: str, repo: str, ref: str, subpath: str, token: str, dest_dir: Path,
+                        cancel_event=None) -> dict:
     from workspace_import import github
     from workspace_import.errors import ImportFailure
     from workspace_import.extract import safe_extract

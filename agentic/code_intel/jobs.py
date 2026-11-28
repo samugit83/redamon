@@ -92,7 +92,8 @@ async def _materialize(spec: SnapshotSpec, github_token: str) -> dict:
         try:
             got = await materialize.fetch_github(spec.owner, spec.repo, spec.ref, spec.subpath, github_token, tmp / "out")
             source = {"kind": "github", "owner": spec.owner, "repo": spec.repo, "ref": got["ref"],
-                      "subpath": got["subpath"], "commitSha": got["commitSha"], "private": bool(got["private"])}
+                      "subpath": got["subpath"], "commitSha": got["commitSha"], "private": bool(got["private"]),
+                      "tokenRefused": bool(got.get("tokenRefused"))}
             return await asyncio.to_thread(materialize.build_snapshot_from_dir, spec.project_id, spec.snapshot_id,
                                            tmp / "out", source=source, avoid=avoid, cancel=cancel)
         finally:

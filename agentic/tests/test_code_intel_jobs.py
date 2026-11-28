@@ -111,3 +111,36 @@ def test_a_cancelled_standalone_brief_says_so():
         with mock.patch.object(jobs, "report", fake_report), _slow_brief_model():
             asyncio.run(scenario())
         assert reports[-1] == {"briefStatus": "failed", "error": "The brief was cancelled."}
+
+
+# --- review 2026-11-28: a refused token never blocks a public repository -----------------------------
+
+def test_a_refused_github_token_falls_back_to_an_anonymous_fetch(tmp_path):
+    from code_intel import materialize
+    seen = []
+
+    async def fake(owner, repo, ref, subpath, token, dest_dir, cancel_event=None):
+        seen.append(bool(token))
+        if token:
+            raise materialize.MaterializeError("auth_failed", "GitHub: auth_failed")
+        return {"commitSha": "a" * 40, "ref": ref, "private": False, "subpath": ""}
+
+    with mock.patch.object(materialize, "_fetch_github", fake):
+        got = asyncio.run(materialize.fetch_github("o", "r", "main", "", "ghp_" + "x" * 36, tmp_path / "out"))
+    assert seen == [True, False] and got["tokenRefused"] is True and got["commitSha"] == "a" * 40
+
+
+def test_a_private_repository_keeps_the_token_refusal_as_its_error(tmp_path):
+    from code_intel import materialize
+
+    async def fake(owner, repo, ref, subpath, token, dest_dir, cancel_event=None):
+        raise materialize.MaterializeError("auth_failed" if token else "not_found")
+
+    with mock.patch.object(materialize, "_fetch_github", fake):
+        with pytest.raises(materialize.MaterializeError) as e:
+            asyncio.run(materialize.fetch_github("o", "r", "main", "", "ghp_" + "x" * 36, tmp_path / "out"))
+    assert e.value.code == "auth_failed"
+    with mock.patch.object(materialize, "_fetch_github", fake):
+        with pytest.raises(materialize.MaterializeError) as e:
+            asyncio.run(materialize.fetch_github("o", "r", "main", "", "", tmp_path / "out"))
+    assert e.value.code == "not_found"   # no token, no retry
