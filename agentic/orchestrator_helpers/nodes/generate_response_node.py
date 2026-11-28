@@ -210,8 +210,10 @@ async def generate_response_node(
             target_info=target_info_str,
             todo_list=format_todo_list(state.get("todo_list", [])),
         )
+    if tier in ("summary", "full_report"):
         # White-box: methodology, root cause in code, open code observations, divergences,
-        # coverage. "" in a black-box session.
+        # coverage. "" in a black-box session. The summary tier needs it too: a session that never
+        # reached exploitation (every divergence) still read the code and must say so.
         from code_intel import prompting as code_prompting
         report_prompt += code_prompting.report_block(state)
 
