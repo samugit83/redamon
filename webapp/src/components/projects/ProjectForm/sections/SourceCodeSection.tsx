@@ -241,7 +241,8 @@ export function SourceCodeSection({ data, projectId, readOnly = false }: Props) 
           )}
           {loadError && <p className={styles.fieldHintWarning} role="alert">{loadError}</p>}
 
-          {projectId && (
+          {/* Switch off: the notice above only; every write route answers 404. */}
+          {projectId && status?.enabled !== false && (
             <>
               <div className={styles.subSection}>
                 <h3 className={styles.subSectionTitle}>Source</h3>
