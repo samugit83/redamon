@@ -85,3 +85,55 @@ def test_dispatch_turns_bad_arguments_into_an_error(snap):
     assert out["success"] is True  # unknown keys are dropped, not passed through
     out = asyncio.run(ct.dispatch("code_find", {}))
     assert out["success"] is False and "glob" in out["error"]
+
+
+# --- review 2026-11-28 -----------------------------------------------------------------------------
+
+def test_a_bad_argument_is_a_tool_error_never_an_exception_out_of_dispatch(snap):
+    # The tool nodes catch only CancelledError: an exception here would end the agent's whole run.
+    for name, args in (("code_read", {"path": "app.py", "start_line": "40-60"}),
+                       ("code_read", {"path": "app.py", "end_line": "end"}),
+                       ("code_tree", {"depth": "deep"}),
+                       ("code_grep", {"pattern": "x", "context": "lots"}),
+                       ("code_read", {"path": "a/" * 3000 + "x"}),
+                       ("code_read", {"path": "app\x00.py"})):
+        out = asyncio.run(ct.dispatch(name, args))
+        assert out["success"] is False and out["error"], (name, args)
+    # Numbers given as strings still work.
+    out = asyncio.run(ct.dispatch("code_read", {"path": "app.py", "start_line": "6", "end_line": "8"}))
+    assert out["success"] and "app.py lines 6-8" in out["output"]
+
+
+def test_an_unexpected_error_inside_a_tool_is_reported_not_raised(snap, monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("disk on fire")
+    monkeypatch.setitem(ct._SYNC, "code_routes", boom)
+    out = asyncio.run(ct.dispatch("code_routes", {}))
+    assert out["success"] is False and "RuntimeError" in out["error"] and "disk on fire" not in out["error"]
+
+
+def test_a_loop_model_error_still_ends_the_run(snap, monkeypatch):
+    class LoopGone(Exception):
+        no_retry = True
+
+    async def gone(args):
+        raise LoopGone("driver left")
+    from code_intel import analyst
+    monkeypatch.setattr(analyst, "run_tool", gone)
+    with pytest.raises(LoopGone):
+        asyncio.run(ct.dispatch("code_analyst", {"question": "q"}))
+
+
+def test_grep_sees_dotfiles_and_ignores_ignore_files_planted_in_the_code():
+    files = {**FLASK_APP, ".env": "DB_PASSWORD=hunter2hunter2\n", ".github/workflows/ci.yml": "token: zz-ci-marker\n",
+             ".ignore": "hidden_route.py\n", ".rgignore": "*.js\n",
+             "hidden_route.py": "@app.route('/zz-internal-debug')\ndef zz(): pass\n", "web/x.js": "zz_js_marker()\n"}
+    with tmp() as d, workspace(d):
+        s = build_snapshot(d, files)
+        with bound(s):
+            assert ".env:1:" in ct.code_grep("hunter2")
+            assert "ci.yml:1:" in ct.code_grep("zz-ci-marker")
+            assert "hidden_route.py:1:" in ct.code_grep("zz-internal-debug")
+            assert "x.js:1:" in ct.code_grep("zz_js_marker")
+            assert "hidden_route.py" in ct.code_references("zz")
+            assert "hidden_route.py" in ct.code_locate(error_text="error near '/zz-internal-debug' handler")

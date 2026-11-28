@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import fnmatch
+import logging
 import os
 import re
 import subprocess
@@ -19,12 +20,18 @@ from typing import Optional
 from code_intel import session, store
 from prompt_safety import wrap_untrusted
 
+logger = logging.getLogger(__name__)
+
 MAX_READ_LINES = 300
 MAX_OUTPUT_CHARS = 64 * 1024
 MAX_GREP_MATCHES = 200
 MAX_TREE_ENTRIES = 500
 MAX_FIND = 300
 GREP_TIMEOUT_S = 25
+#: Every ripgrep call. The snapshot is attacker-influenced code: a planted `.ignore`/`.rgignore`
+#: would otherwise hide files from the search, and dotfiles (`.env`, `.github/`) would never be
+#: searched although the index lists them. `--no-config` keeps RIPGREP_CONFIG_PATH out.
+RG_BASE = ("rg", "--no-config", "--no-follow", "--hidden", "--no-ignore")
 
 COVERAGE_STATUSES = ("code_safe", "code_suspect", "live_confirmed", "live_refuted", "divergent",
                      "live_blocked", "untestable", "untested")
@@ -42,9 +49,14 @@ def _snap():
     return snap
 
 
+MAX_PATH_CHARS = 1024
+
+
 def resolve(src: Path, rel: Optional[str], *, allow_root: bool = True) -> Path:
     base = src.resolve()
     text = (rel or "").strip()
+    if len(text) > MAX_PATH_CHARS or "\x00" in text:
+        raise CodeToolError(f"Path is longer than {MAX_PATH_CHARS} characters or holds a NUL byte.")
     if text in ("", ".", "./", "/"):
         if allow_root:
             return base
@@ -62,6 +74,16 @@ def resolve(src: Path, rel: Optional[str], *, allow_root: bool = True) -> Path:
 def _rel(src: Path, p: Path) -> str:
     base = src.resolve()
     return "." if p == base else str(p.relative_to(base))
+
+
+def _int_arg(value, default: int, name: str) -> int:
+    """A whole number from a model argument ("12", 12, 12.0), or a CodeToolError saying which one."""
+    if value is None or value == "":
+        return default
+    try:
+        return int(float(value)) if isinstance(value, (int, float)) else int(str(value).strip())
+    except (TypeError, ValueError):
+        raise CodeToolError(f"`{name}` must be a whole number, not {str(value)[:40]!r}.")
 
 
 def _cap(text: str, limit: int = MAX_OUTPUT_CHARS) -> str:
@@ -82,7 +104,7 @@ def code_tree(path: str = ".", depth: int = 3) -> str:
     root = resolve(snap.src, path)
     if not root.is_dir():
         raise CodeToolError(f"'{path}' is not a folder in the snapshot.")
-    depth = max(1, min(int(depth or 3), 8))
+    depth = max(1, min(_int_arg(depth, 3, "depth"), 8))
     lines: list[str] = []
     count = 0
 
@@ -138,8 +160,8 @@ def code_grep(pattern: str, path: str = ".", glob: Optional[str] = None, context
     if not pattern:
         raise CodeToolError("`pattern` is required.")
     target = resolve(snap.src, path)
-    ctx = max(0, min(int(context or 0), 10))
-    cmd = ["rg", "--no-follow", "--no-heading", "-n", "--color", "never", "--max-count", "50",
+    ctx = max(0, min(_int_arg(context, 0, "context"), 10))
+    cmd = [*RG_BASE, "--no-heading", "-n", "--color", "never", "--max-count", "50",
            "--max-filesize", "1M", "--max-columns", "400", "--max-columns-preview"]
     if literal:
         cmd.append("-F")
@@ -187,8 +209,8 @@ def read_lines(snap, path: str, start_line: int = 1, end_line: Optional[int] = N
         raise CodeToolError(f"'{path}' cannot be read.")
     lines = text.splitlines()
     total = len(lines)
-    start = max(1, int(start_line or 1))
-    end = int(end_line) if end_line else start + MAX_READ_LINES - 1
+    start = max(1, _int_arg(start_line, 1, "start_line"))
+    end = _int_arg(end_line, 0, "end_line") or start + MAX_READ_LINES - 1
     end = min(total, end, start + MAX_READ_LINES - 1)
     width = len(str(end or 1))
     body = "\n".join(f"{i:>{width}}  {lines[i - 1][:500]}" for i in range(start, end + 1)) if total else ""
@@ -307,7 +329,7 @@ def code_locate(method: str = "", path: str = "", param: str = "", error_text: s
         out.append(f"Routes that read parameter '{param}':")
         out += [f"  {_route_line(r)}" for r in users[:10]] or ["  none indexed"]
         try:
-            g = subprocess.run(["rg", "--no-follow", "-n", "--max-count", "5", "--color", "never", "-e",
+            g = subprocess.run([*RG_BASE, "-n", "--max-count", "5", "--color", "never", "-e",
                                 rf"""['"]{re.escape(param)}['"]|\.{re.escape(param)}\b""", str(snap.src.resolve())],
                                capture_output=True, text=True, timeout=GREP_TIMEOUT_S)
             base = str(snap.src.resolve()) + "/"
@@ -339,7 +361,7 @@ def code_locate(method: str = "", path: str = "", param: str = "", error_text: s
                         key=len, reverse=True)[:3]
         for chunk in chunks:
             try:
-                g = subprocess.run(["rg", "--no-follow", "-n", "-F", "--max-count", "5", "--color", "never",
+                g = subprocess.run([*RG_BASE, "-n", "-F", "--max-count", "5", "--color", "never",
                                     "-e", chunk[:200], str(snap.src.resolve())],
                                    capture_output=True, text=True, timeout=GREP_TIMEOUT_S)
             except Exception:
@@ -437,3 +459,11 @@ async def dispatch(tool_name: str, args: dict) -> dict:
         return {"success": False, "output": None, "error": str(e)}
     except TypeError as e:
         return {"success": False, "output": None, "error": f"{tool_name}: bad arguments ({e})"}
+    except Exception as e:
+        # A loop model's error must end the run (never retried, never swallowed).
+        if getattr(e, "no_retry", False):
+            raise
+        # The tool nodes catch only CancelledError, so anything else would end the whole run,
+        # as fs_* avoids in _dispatch_fs_tool. The class only: a message can quote the code.
+        logger.exception("[white-box] %s raised", tool_name)
+        return {"success": False, "output": None, "error": f"{tool_name} failed ({type(e).__name__})."}
