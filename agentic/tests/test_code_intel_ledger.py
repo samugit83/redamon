@@ -98,3 +98,62 @@ def test_seeding_runs_once_per_snapshot_and_merges_todos():
             mid = prompting.seed_updates({"todo_list": [], "execution_trace": [{"tool_name": "execute_curl"}],
                                           "current_iteration": 7})
             assert mid["wb_upgraded_at"] == 7
+
+
+# --- the ledger notices a divergence the model does not record (M15, review 2026-11-28) ------------
+
+SUSPECT = step("code_analyst", 2, {"intent": "trace_flow", "entrypoint": "GET /api/search", "vuln_class": "sqli"},
+               "[code_analyst] intent=trace_flow verdict=vulnerable confidence=high citations=3/3 verified steps=4")
+
+
+def blocked(it, url="http://app-1:8080/api/search?q=%27%20UNION%20SELECT"):
+    return step("execute_curl", it, {"args": f"-s -i '{url}'"},
+                "HTTP/1.1 403 Forbidden\r\nServer: nginx\r\n\r\nRequest blocked by edge policy")
+
+
+def test_three_refused_requests_after_a_suspect_verdict_raise_a_divergence():
+    with tmp() as d, workspace(d):
+        snap = build_snapshot(d, FLASK_APP)
+        with bound(snap):
+            two = {"execution_trace": [SUSPECT, blocked(3), blocked(4)]}
+            assert "DIVERGENCE" not in prompting.suffix(two, code_tools_offered=True)
+            three = {"execution_trace": [SUSPECT, blocked(3), blocked(4), blocked(5)]}
+            text = prompting.suffix(three, code_tools_offered=True)
+            assert "POSSIBLE DIVERGENCE on GET /api/search (sqli)" in text and "3 live requests" in text
+
+
+def test_refusals_on_another_route_or_before_the_verdict_do_not_count():
+    with tmp() as d, workspace(d):
+        snap = build_snapshot(d, FLASK_APP)
+        with bound(snap):
+            other = [blocked(i, "http://app-1:8080/api/items/1") for i in (3, 4, 5)]
+            before = [blocked(i) for i in (0, 1)]
+            ok = step("execute_curl", 6, {"args": "-s 'http://app-1:8080/api/search?q=books'"}, "HTTP/1.1 200 OK\r\n\r\n[]")
+            st = {"execution_trace": before + [SUSPECT] + other + [ok, blocked(7)]}
+            assert "DIVERGENCE" not in prompting.suffix(st, code_tools_offered=True)
+
+
+def test_explaining_or_recording_it_clears_the_warning_and_records_the_row():
+    with tmp() as d, workspace(d):
+        snap = build_snapshot(d, FLASK_APP)
+        trace = [SUSPECT, blocked(3), blocked(4), blocked(5)]
+        with bound(snap):
+            explained = trace + [step("code_analyst", 6, {"intent": "explain_divergence"},
+                                      "[code_analyst] intent=explain_divergence verdict=n/a confidence=medium citations=1/1 verified steps=2")]
+            st = {"execution_trace": explained}
+            assert "DIVERGENCE" not in prompting.suffix(st, code_tools_offered=True)
+            led = ledger.compute(st, [])
+            assert led.rows["GET /api/search::sqli"]["status"] == "divergent"
+            recorded = trace + [step("code_coverage", 6, {"entrypoint": "GET /api/search", "vuln_class": "sqli",
+                                                          "status": "live_blocked"}, "[code_coverage] recorded")]
+            assert "DIVERGENCE" not in prompting.suffix({"execution_trace": recorded}, code_tools_offered=True)
+
+
+def test_a_live_confirmation_wins_over_a_suspected_divergence():
+    with tmp() as d, workspace(d):
+        snap = build_snapshot(d, FLASK_APP)
+        st = {"execution_trace": [SUSPECT, blocked(3), blocked(4), blocked(5)],
+              "chain_findings_memory": [{"finding_type": "exploit_success", "url": "http://app-1:8080/api/search",
+                                         "http_method": "GET", "weakness": "sqli", "title": "SQLi"}]}
+        with bound(snap):
+            assert "DIVERGENCE" not in prompting.suffix(st, code_tools_offered=True)

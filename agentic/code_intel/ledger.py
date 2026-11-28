@@ -53,6 +53,12 @@ _CONFIRMING_TYPES = {"vulnerability_confirmed", "exploit_success", "access_gaine
                      "credential_found", "data_exfiltration", "remote_code_execution", "session_hijacked",
                      "information_disclosure", "lateral_movement"}
 _HEADER = re.compile(r"\[code_analyst\] intent=(\S+) verdict=(\S+) confidence=(\S+)")
+#: A live answer that refuses: a 4xx/5xx status line or a blocking page's wording.
+_REFUSAL = re.compile(r"(?i)HTTP/\d(?:\.\d)?\s+(?:40[0-9]|429|5\d\d)\b|\b(?:request blocked|blocked by|access denied|"
+                      r"forbidden|not allowed|rejected by|web application firewall)\b")
+_URL_PATH = re.compile(r"(?i)\bhttps?://[^/\s'\"]+(/[^\s'\"?#]*)")
+#: Refused live requests to a route the code marked suspect before the ledger suspects a divergence.
+SUSPECT_REFUSALS = 3
 
 
 def norm_class(text: str) -> str:
@@ -109,6 +115,10 @@ class Ledger:
     code_calls: int = 0
     analyst_calls: int = 0
     pending_divergence: Optional[str] = None
+    #: A route the code marked suspect whose later live requests were all refused, and how often: the
+    #: model may not notice the contradiction itself, so the ledger raises it (M15).
+    suspected_divergence: Optional[str] = None
+    suspected_refusals: int = 0
     seeds: list = field(default_factory=list)
 
     def counts(self) -> dict:
@@ -128,8 +138,24 @@ def _put(rows: dict, entry: str, cls: str, status: str, iteration: int, note: st
                  "note": note[:160] or (row or {}).get("note", ""), "code_ref": code_ref or (row or {}).get("code_ref", "")}
 
 
+def _entry_path(entry: str) -> str:
+    return entry.split(" ", 1)[1] if " " in entry else entry
+
+
+def _refused_for(step: dict, path_rx) -> bool:
+    """The live step sent a request to that route and the answer refused it."""
+    args = step.get("tool_args") or {}
+    text = " ".join(str(v) for v in args.values()) if isinstance(args, dict) else str(args)
+    paths = [m.group(1) or "/" for m in _URL_PATH.finditer(text)]
+    if not any(path_rx.match(norm_path(p.split("?", 1)[0])) for p in paths):
+        return False
+    return bool(_REFUSAL.search(str(step.get("tool_output") or "")))
+
+
 def compute(state: dict, routes: list[dict]) -> Ledger:
     led = Ledger(routes_total=len(routes), seeds=list(state.get("wb_seeds") or []))
+    # key "METHOD /path::cls" -> [iteration the code marked it suspect, path regex, refusals since]
+    suspects: dict[str, list] = {}
     for s in led.seeds:
         _put(led.rows, s["entrypoint"], s["vuln_class"], "untested", 0, s.get("why", ""), s.get("code_ref", ""))
     for step in state.get("execution_trace") or []:
@@ -147,23 +173,38 @@ def compute(state: dict, routes: list[dict]) -> Ledger:
         else:
             led.live_probes += 1
             led.code_calls_since_live = 0
+            for sus in suspects.values():
+                if it >= sus[0] and _refused_for(step, sus[1]):
+                    sus[2] += 1
         if tool == "code_analyst":
             led.analyst_calls += 1
             m = _HEADER.search(out)
             intent = (args.get("intent") or (m.group(1) if m else "")).strip()
-            if intent == "explain_divergence":
-                led.pending_divergence = None
             ent, cls = args.get("entrypoint"), args.get("vuln_class")
-            if m and ent and cls:
+            if intent == "explain_divergence":
+                # Asking why the live target disagrees is recording the divergence: on the route the
+                # call names, else on the one the ledger suspected.
+                led.pending_divergence = None
+                key = f"{norm_entry(ent)}::{norm_class(cls)}" if ent and cls else _suspected_key(suspects)
+                if key:
+                    e, c = key.split("::", 1)
+                    _put(led.rows, e, c, "divergent", it, "explained by code_analyst")
+                    suspects.pop(key, None)
+            elif m and ent and cls:
                 verdict, conf = m.group(2), m.group(3)
                 status = {"vulnerable": "code_suspect", "inconclusive": "code_suspect", "safe": "code_safe"}.get(verdict)
                 if status:
-                    _put(led.rows, norm_entry(ent), norm_class(cls), status, it, f"analyst: {verdict}/{conf}")
+                    e, c = norm_entry(ent), norm_class(cls)
+                    _put(led.rows, e, c, status, it, f"analyst: {verdict}/{conf}")
+                    if status == "code_suspect":
+                        suspects.setdefault(f"{e}::{c}", [it, _route_regex(_entry_path(e)), 0])
         elif tool == "code_coverage" and step.get("success", True) and out.startswith("[code_coverage]"):
             ent, cls, st = args.get("entrypoint"), args.get("vuln_class"), (args.get("status") or "").lower()
             if ent and cls and st:
                 key_entry, key_cls = norm_entry(ent), norm_class(cls)
                 _put(led.rows, key_entry, key_cls, st, it, (args.get("note") or "")[:160])
+                if st in LIVE_STATUSES:
+                    suspects.pop(f"{key_entry}::{key_cls}", None)   # an outcome is recorded
                 led.pending_divergence = f"{key_entry} ({key_cls})" if st == "divergent" else (
                     None if led.pending_divergence == f"{key_entry} ({key_cls})" else led.pending_divergence)
     for f in state.get("chain_findings_memory") or []:
@@ -178,7 +219,20 @@ def compute(state: dict, routes: list[dict]) -> Ledger:
         entry = rid or norm_entry(f"{(f.get('http_method') or 'ANY')} {path or '/'}")
         _put(led.rows, entry, cls, "live_confirmed", int(f.get("step_iteration") or 0),
              (f.get("title") or "")[:120])
+    if led.pending_divergence is None:
+        for key, (_it, _rx, refused) in suspects.items():
+            row = led.rows.get(key)
+            if refused >= SUSPECT_REFUSALS and not (row and row["status"] in LIVE_STATUSES):
+                e, c = key.split("::", 1)
+                led.suspected_divergence, led.suspected_refusals = f"{e} ({c})", refused
+                break
     return led
+
+
+def _suspected_key(suspects: dict) -> Optional[str]:
+    """The suspect route with the most refused live requests, if any was refused at all."""
+    best = max(suspects.items(), key=lambda kv: kv[1][2], default=None)
+    return best[0] if best and best[1][2] > 0 else None
 
 
 def render(led: Ledger, sha7: str, *, limit_rows: int = 4) -> str:

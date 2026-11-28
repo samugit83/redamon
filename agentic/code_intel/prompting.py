@@ -60,6 +60,14 @@ DIVERGENCE_NUDGE = ("DIVERGENCE on {what}: the code predicted one thing and the 
                     "config or a feature flag? Then call code_analyst(intent=\"explain_divergence\", live_context=<the "
                     "response>). The live result decides the verdict.")
 
+SUSPECTED_DIVERGENCE_NUDGE = ("POSSIBLE DIVERGENCE on {what}: the code analyst said it is vulnerable, but {n} live requests "
+                              "to it were refused. Do not keep retrying payloads. Check, in order: did the request reach "
+                              "this handler? a layer not in the snapshot (WAF, proxy, gateway)? a different deployed version "
+                              "(version headers, changed behaviour)? config or a feature flag? Then call "
+                              "code_analyst(intent=\"explain_divergence\", entrypoint=..., vuln_class=..., live_context=<a refused "
+                              "response>), or record the outcome with code_coverage(status=\"divergent\" or \"live_blocked\"). "
+                              "The live result decides the verdict; the report lists the divergence.")
+
 REPORT_BLOCK = """
 
 ## WHITE-BOX REPORT REQUIREMENTS
@@ -122,6 +130,8 @@ def suffix(state: dict, *, code_tools_offered: bool) -> str:
         parts.append(PARALYSIS_NUDGE.format(n=led.code_calls_since_live))
     if led.pending_divergence:
         parts.append(DIVERGENCE_NUDGE.format(what=led.pending_divergence))
+    elif led.suspected_divergence:
+        parts.append(SUSPECTED_DIVERGENCE_NUDGE.format(what=led.suspected_divergence, n=led.suspected_refusals))
     return "\n\n" + "\n".join(parts)
 
 
