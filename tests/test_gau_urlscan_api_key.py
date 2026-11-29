@@ -491,8 +491,10 @@ class TestSourceIntegrity(unittest.TestCase):
 
     def test_settings_page_has_urlscan_field(self):
         source = (REPO_ROOT / "webapp" / "src" / "app" / "settings" / "page.tsx").read_text()
-        self.assertIn("URLScan API Key", source)
-        self.assertIn("urlscanApiKey", source)
+        self.assertIn("{...keyText('urlscanApiKey')}", source)
+        # The label comes from the credential catalogue, shared with the inline key editors.
+        catalogue = (REPO_ROOT / "webapp" / "src" / "lib" / "credentialFields.ts").read_text()
+        self.assertIn("name: 'urlscanApiKey', label: 'URLScan API Key'", catalogue)
 
     def test_settings_page_has_badges(self):
         source = (REPO_ROOT / "webapp" / "src" / "app" / "settings" / "page.tsx").read_text()
@@ -503,8 +505,8 @@ class TestSourceIntegrity(unittest.TestCase):
     def test_gau_section_has_info_note(self):
         source = (REPO_ROOT / "webapp" / "src" / "components" / "projects" / "ProjectForm" / "sections" / "GauSection.tsx").read_text()
         self.assertIn("GAU works without any API keys", source)
-        self.assertIn("Settings", source)
-        self.assertIn("Tool API Keys", source)
+        # The URLScan key is set in place, while the urlscan provider is on, not in Settings.
+        self.assertIn('settingsKey="urlscanApiKey"', source)
 
 
 if __name__ == "__main__":

@@ -107,27 +107,36 @@ class TestSettingsPageUI(unittest.TestCase):
         self.assertEqual(count, 2,
                         f"Expected 2 fetchSettings handlers with wpscanApiToken, found {count}")
 
+    # The page takes each tool key's label, hint and signup link from the credential
+    # catalogue (keyText), which the inline key editors around the app read too.
+    CATALOGUE = os.path.join(BASE_DIR, 'webapp', 'src', 'lib', 'credentialFields.ts')
+
+    def _catalogue(self):
+        with open(self.CATALOGUE) as f:
+            return f.read()
+
     def test_secret_field_exists(self):
         """SecretField for WPScan API Token must exist."""
-        self.assertIn('label="WPScan API Token"', self.content)
+        self.assertIn("{...keyText('wpscanApiToken')}", self.content)
+        self.assertIn("name: 'wpscanApiToken', label: 'WPScan API Token'", self._catalogue())
 
     def test_secret_field_has_signup_url(self):
         """SecretField must link to WPScan registration."""
-        self.assertIn('signupUrl="https://wpscan.com/register"', self.content)
+        self.assertRegex(self._catalogue(), r"name: 'wpscanApiToken'[^}]*signupUrl: 'https://wpscan\.com/register'")
 
     def test_secret_field_has_agent_badge(self):
         """SecretField must have AI Agent badge."""
         # Find the WPScan SecretField block
-        wpscan_start = self.content.index('label="WPScan API Token"')
+        wpscan_start = self.content.index("{...keyText('wpscanApiToken')}")
         wpscan_end = self.content.index('/>', wpscan_start)
         wpscan_block = self.content[wpscan_start:wpscan_end]
         self.assertIn("badges={['AI Agent']}", wpscan_block)
 
     def test_secret_field_position(self):
         """WPScan SecretField should appear after SerpAPI and before NVD."""
-        serp_pos = self.content.index('label="SerpAPI Key"')
-        wpscan_pos = self.content.index('label="WPScan API Token"')
-        nvd_pos = self.content.index('label="NVD API Key"')
+        serp_pos = self.content.index("{...keyText('serpApiKey')}")
+        wpscan_pos = self.content.index("{...keyText('wpscanApiToken')}")
+        nvd_pos = self.content.index("{...keyText('nvdApiKey')}")
         self.assertGreater(wpscan_pos, serp_pos)
         self.assertLess(wpscan_pos, nvd_pos)
 

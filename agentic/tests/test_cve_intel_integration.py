@@ -589,9 +589,13 @@ class TestPdcpApiKeyPlumbing(unittest.TestCase):
         self.assertIn('pdcpApiKey: string', content)
         self.assertIn("pdcpApiKey: ''", content)
         self.assertIn("pdcpApiKey: data.pdcpApiKey", content)
-        self.assertIn('label="PDCP API Key"', content)
+        self.assertIn("{...keyText('pdcpApiKey')}", content)
         # AI Agent badge (per user requirement)
-        self.assertRegex(content, r'label="PDCP API Key"[\s\S]{0,400}badges=\{\[.*AI Agent.*\]\}')
+        self.assertRegex(content, r"\{\.\.\.keyText\('pdcpApiKey'\)\}[\s\S]{0,400}badges=\{\[.*AI Agent.*\]\}")
+        # Its label lives in the credential catalogue, which the inline key editors read too.
+        catalogue = os.path.join(_repo_root, 'webapp', 'src', 'lib', 'credentialFields.ts')
+        with open(catalogue, 'r') as f:
+            self.assertIn("name: 'pdcpApiKey', label: 'PDCP API Key'", f.read())
 
     def test_tool_matrix_has_cve_intel_key_entry(self):
         tsx = os.path.join(
