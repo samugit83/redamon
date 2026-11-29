@@ -695,13 +695,15 @@ the bind mount.
 
 Coverage runs **serially with `--cov-append`** (parallel appends can corrupt the
 data file). The floor is enforced with `--cov-fail-under`; set it per section via
-`REDAMON_COV_FLOOR` (or the section spec in `redamon.sh`).
+`REDAMON_COV_FLOOR` (an override for every section), or use the defaults in
+`tooling/coverage-floors.sh`. The agent floor is 79; every other section has
+an explicit 0, pending measurement.
 
 To **ratchet** a floor: run coverage, read the section total, set the floor to
 `floor(total) - 2`. Measured agentic total (unit+integration) is **81%** — once
 the import-time pollution was fixed, real coverage was far above the depressed
 41% the old polluted `discover` run reported — so the agentic floor is **79**
-(`REDAMON_COV_FLOOR`, default in `agentic/run_tests.sh`). supply_chain baseline
+(shared by both runners). supply_chain baseline
 to beat is 72%.
 
 > **The floor guards against rot, not quality.** Because an AI writes these tests,
