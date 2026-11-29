@@ -29,7 +29,29 @@ Keywords (specific to this workflow): existing foothold, local privilege escalat
 - [Linux Privesc](../skills/post_exploitation/linux_privesc.md), available as `/skill linux_privesc`, owns Linux enumeration commands, staging and vector recipes.
 - [Windows Privesc](../skills/post_exploitation/windows_privesc.md), available as `/skill windows_privesc`, owns Windows enumeration commands, staging and vector recipes.
 
-Load the matching reference when entering its branch. The links identify repository content; they are not paths on the target. Use the reference's relevant section rather than executing its entire playbook. This workflow controls selection, verification and stopping conditions.
+You cannot load these references yourself: `/skill <name>` is a chat command only the operator types. When a branch needs one and it is not already in the conversation, ask the operator to run `/skill linux_privesc` or `/skill windows_privesc`, and use the baseline triage below until then. The links identify repository content; they are not paths on the target. Use the reference's relevant section rather than executing its entire playbook. This workflow controls selection, verification and stopping conditions.
+
+### Baseline triage (run through the target session, never in `kali_shell`)
+
+Linux: identity, platform, delegated commands, SUID binaries, capabilities, scheduled jobs and container context.
+
+```bash
+id; uname -a; cat /etc/os-release
+sudo -n -l 2>/dev/null
+find / -xdev -perm -4000 -type f 2>/dev/null
+getcap -r / 2>/dev/null
+ls -la /etc/cron* /var/spool/cron 2>/dev/null
+head -5 /proc/1/cgroup 2>/dev/null
+```
+
+Windows: token, privileges, groups, build, services and scheduled tasks.
+
+```
+whoami /all
+systeminfo
+sc query state= all
+schtasks /query /fo LIST /v
+```
 
 ## Workflow
 
