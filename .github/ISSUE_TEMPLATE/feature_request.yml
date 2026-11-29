@@ -22,9 +22,9 @@ body:
   - type: textarea
     id: roadmap
     attributes:
-      label: Related Roadmap Item
-      description: "Is this related to an existing roadmap issue? Link it here."
-      placeholder: "e.g., Relates to #42 (Cloud Security Assessment)"
+      label: Related Issue
+      description: "Is this related to an existing issue? Link it here."
+      placeholder: "e.g., Relates to #123"
     validations:
       required: false
 

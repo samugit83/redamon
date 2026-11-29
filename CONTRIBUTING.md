@@ -86,9 +86,8 @@ Open `http://localhost:3000` -- you should see the dashboard. See the [README Qu
 Three starting points, ordered by difficulty:
 
 1. **Good First Issues** — look for the `good-first-issue` label on [GitHub Issues](https://github.com/samugit83/redamon/issues)
-2. **"Up for Grabs" column** on the [Project Board](https://github.com/users/samugit83/projects/1)
-3. **Bug you found** — file an issue first, then fix it
-4. **Your own idea** — have a feature or improvement that's not on the roadmap? Just open a PR! All contributions are welcome, even if they're outside the current project plan
+2. **Bug you found** — file an issue first, then fix it
+3. **Your own idea** — have a feature or improvement in mind? Open an issue to discuss it, or just open a PR! All contributions are welcome
 
 ### Step 2 — Claim it
 
@@ -153,7 +152,7 @@ Test PRs before they merge — pull the branch, run it, verify it works. Test ag
 
 **Difficulty:** Intermediate to Advanced | **Components:** `webapp/`, `recon_orchestrator/`, `agentic/`, `mcp/servers/`
 
-Pick items from the [Roadmap Project Board](https://github.com/users/samugit83/projects/1). Major features include attack paths, cloud security, AD chains, and agent intelligence. Smaller features include new CPE mappings, new MCP tool servers, and new recon modules.
+Open an [issue](https://github.com/samugit83/redamon/issues) describing the feature first, so it can be discussed before you build it. Features range from new attack paths and agent capabilities to smaller additions such as new CPE mappings, new MCP tool servers, and new recon modules.
 
 **Examples:**
 - Implement a new attack path visualization

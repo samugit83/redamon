@@ -26,7 +26,7 @@
 
 <p align="center">
   <a href="https://github.com/samugit83/redamon/stargazers"><img height="24" src="https://img.shields.io/github/stars/samugit83/redamon?style=flat&color=2E8B57&label=Stars" alt="GitHub Stars"/></a>
-  <img height="24" src="https://img.shields.io/badge/v8.0.0-release-2E8B57?style=flat" alt="Version 8.0.0"/>
+  <img height="24" src="https://img.shields.io/badge/v8.0.1-release-2E8B57?style=flat" alt="Version 8.0.1"/>
   <a href="https://github.com/samugit83/redamon/wiki/White-Box-Mode"><img height="24" src="https://img.shields.io/badge/BLACK--BOX-WHITE--BOX-FFFFFF?style=flat&labelColor=000000" alt="Black-box and White-box testing"/></a>
   <img height="24" src="https://img.shields.io/badge/WARNING-SECURITY%20TOOL-B22222?style=flat" alt="Security Tool Warning"/>
   <img height="24" src="https://img.shields.io/badge/LICENSE-MIT-4169A1?style=flat" alt="MIT License"/>
@@ -94,10 +94,9 @@ RedAmon doesn't stop at finding vulnerabilities, it fixes them. The pipeline sta
 
 ---
 
-## Roadmap & Community Contributions
+## Community Contributions
 
-We maintain a public **[Project Board](https://github.com/users/samugit83/projects/1)** with upcoming features open for community contributions. Pick a task and submit a PR!
-
+Contributions are welcome. To propose a new feature, open an [issue](https://github.com/samugit83/redamon/issues) first so it can be discussed; to fix something, open a PR.
 
 > **Want to contribute?** See [CONTRIBUTING.md](CONTRIBUTING.md) for how to get started.
 

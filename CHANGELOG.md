@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.0.1] - 2026-11-29
+
+### Added
+
+- **Two importable agent playbooks: local privilege escalation and Active Directory.** `local_privilege_escalation` takes an existing Linux or Windows foothold to root or SYSTEM: one auditor at a time, misconfigurations before exploits, and the identity checked again after every change. `active_directory_attack` routes by what is verified (no credential, a domain user, local admin, replication rights) to AS-REP roasting, Kerberoasting, BloodHound, AD-CS or a one-account DCSync proof, and leaves capture and relay out. Each carries its first commands and asks you to load the matching reference with `/skill` when it needs more. Import them from Global Settings → Agent Skills → Import from Community. Contributed by [@jav1er8](https://github.com/jav1er8) (#247).
+- **The reports list loads in pages.** The Reports page shows the newest 100 reports and a **Load more** button, and its counter says `100+` while more are left. `GET /api/reports` takes `limit` (1-200, default 100), `cursor`, `projectId`, `from` and `to`, and returns the next cursor in the `X-Next-Cursor` header. A script that read every report in one call now gets the first 100 and follows the cursor for the rest. Contributed by [@jav1er8](https://github.com/jav1er8) (#248).
+- **Dialogs and side panels work from the keyboard.** A dialog keeps Tab inside itself, gives focus back when it closes, and closes on Escape one layer at a time when dialogs are stacked. The page behind it cannot be clicked or reached by a screen reader, while notifications stay readable and clickable. A resizable side panel, such as the traffic page's transaction detail, resizes with the arrow keys (Shift for bigger steps, Home and End for the limits) as well as with a mouse or a touch screen. Contributed by [@jav1er8](https://github.com/jav1er8) (#251).
+- **`tooling/scripts/sync_sandbox_contract.py` keeps the three copies of the Kali sandbox contract equal.** Edit `recon_orchestrator/sandbox_contract.py` only and run the script: it copies the file to the agent and sets the constants of `webapp/src/lib/sandbox/contract.ts`. `--check` fails on drift. Contributed by [@jav1er8](https://github.com/jav1er8) (#254).
+
+### Changed
+
+- **Deleting traffic says what to delete.** `DELETE /api/traffic/{projectId}` takes `{ids}` (1 to 1,000), a non-empty `{filter}` or `{all: true}`, and answers 400 `invalid_delete_body` to anything else. An unknown or mistyped filter key used to be ignored, which deleted all of the project's traffic. The page's **Delete all matching** with no filter now sends `{all: true}`, and a large delete runs in batches of 500. Contributed by [@jav1er8](https://github.com/jav1er8) (#246).
+- **The "AI Tool-Arg Path Resolver" setting is retired.** The toggle never controlled anything. It is gone from the Resource Enum AI section and closed over MCP, so 703 fields are settable now. The database column stays, and a preset or project import that still carries it is accepted and ignores it. `./redamon.sh update` rebuilds the agent, which must match the new settings registry. Contributed by [@jav1er8](https://github.com/jav1er8) (#253).
+- **One table holds the test coverage floors.** `./redamon.sh test coverage` and `./agentic/run_tests.sh coverage` both read `tooling/coverage-floors.sh`, so `./redamon.sh test coverage` now also requires 79% on the agent section, as the agent's own runner always did. Contributed by [@jav1er8](https://github.com/jav1er8) (#258).
+
+### Fixed
+
+- **A failed traffic export no longer writes the internal error into the file.** The JSON or CSV now ends with `Failed to export traffic` (`export_failed`), and the error itself goes to the webapp log. The export also reads one page at a time as the download proceeds and stops when it is cancelled, instead of loading up to 50,000 rows into memory first. Contributed by [@jav1er8](https://github.com/jav1er8) (#246).
+- **Twelve tests that were marked as known failures now check real behaviour:** the WPScan token injection, the Nuclei two-pass scan and the vhost/SNI graph reader (#253). The read-snapshot cache test now checks that the oldest entries are evicted (#257). Contributed by [@jav1er8](https://github.com/jav1er8).
+
 ## [8.0.0] - 2026-11-27
 
 ### Added
