@@ -98,8 +98,12 @@ export function Drawer({
     const el = drawerRef.current
     el?.focus()
     const onKey = (e: KeyboardEvent) => {
-      // A Modal opened from inside this drawer handles its own keys first; one Escape closes one layer.
+      // A Modal open above this drawer owns the keyboard, so one Escape closes one layer. The
+      // drawer's listener was added first and runs first, so it must step aside on its own.
       if (e.defaultPrevented) return
+      const modalAbove = Array.from(document.querySelectorAll('[data-modal-overlay="true"]'))
+        .some(overlay => !overlay.contains(el))
+      if (modalAbove) return
       if (e.key === 'Escape') {
         e.preventDefault()
         onCloseRef.current()

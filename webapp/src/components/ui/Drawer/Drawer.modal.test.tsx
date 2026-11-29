@@ -8,6 +8,7 @@ import { afterEach, describe, test, expect, vi } from 'vitest'
 import { cleanup, render, screen, fireEvent } from '@testing-library/react'
 import { useState } from 'react'
 import { Drawer } from './Drawer'
+import { Modal } from '../Modal/Modal'
 
 vi.mock('@/components/navigator/obstacles', () => ({ useNavigatorObstacle: () => {} }))
 afterEach(cleanup)
@@ -55,6 +56,37 @@ describe('Drawer modal', () => {
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(document.activeElement).toBe(opener)
+  })
+
+  test('Escape in a Modal opened from the drawer closes the Modal only', () => {
+    function Layered() {
+      const [drawerOpen, setDrawerOpen] = useState(true)
+      const [modalOpen, setModalOpen] = useState(false)
+      if (!drawerOpen) return null
+      return (
+        <Drawer isOpen onClose={() => setDrawerOpen(false)} mode="overlay" position="right" modal ariaLabel="Evidence">
+          <button onClick={() => setModalOpen(true)}>ask</button>
+          <Modal isOpen={modalOpen} onClose={() => setModalOpen(false)} title="Confirm">
+            <button>confirm</button>
+          </Modal>
+        </Drawer>
+      )
+    }
+    render(<Layered />)
+    fireEvent.click(screen.getByText('ask'))
+    fireEvent.keyDown(screen.getByText('confirm'), { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Confirm' })).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'Evidence' })).toBeInTheDocument()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Evidence' })).toBeNull()
+
+    // Focus outside the Modal: the drawer's document listener runs before the Modal's.
+    render(<Layered />)
+    fireEvent.click(screen.getByText('ask'))
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Confirm' })).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'Evidence' })).toBeInTheDocument()
   })
 
   test('a plain drawer is no dialog and leaves focus and Escape alone', () => {
