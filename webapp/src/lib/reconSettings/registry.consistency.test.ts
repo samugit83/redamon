@@ -428,6 +428,7 @@ describe('T16 exactly the documented columns are closed', () => {
     jsReconStandaloneCrawlDepth: 'internal',
     jsReconStandaloneCrawlScope: 'internal',
     aiSurfaceReconCacheEnabled: 'internal',
+    resourceEnumAiToolArgPathEnabled: 'internal',
   }
 
   // The logging settings are closed by class too (LOGS_MANAGEMENT D7): what a project saves to its
