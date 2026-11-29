@@ -2,6 +2,7 @@ import { describe, test, expect, vi, afterEach } from 'vitest'
 import { render, screen, fireEvent, cleanup } from '@testing-library/react'
 import React, { useState } from 'react'
 import { Modal } from './Modal'
+import { ToastProvider, useToast } from '../Toast/Toast'
 
 afterEach(() => {
   cleanup()
@@ -218,6 +219,33 @@ describe('Modal: background inert & stacked modals', () => {
     } finally {
       liveToast.remove()
     }
+  })
+
+  test('the real toast stack stays live while a modal is open', () => {
+    // The stack is a plain body-level div; role="alert" sits on each toast inside it.
+    function Harness() {
+      const toast = useToast()
+      const [open, setOpen] = useState(false)
+      return (
+        <>
+          <button type="button" onClick={() => toast.info('Saved before')}>Notify</button>
+          <button type="button" onClick={() => setOpen(true)}>Open</button>
+          <Modal isOpen={open} onClose={() => setOpen(false)} title="Confirm">
+            <button type="button" onClick={() => toast.info('Shown during')}>Notify inside</button>
+          </Modal>
+        </>
+      )
+    }
+    render(<ToastProvider defaultDuration={0}><Harness /></ToastProvider>)
+    fireEvent.click(screen.getByText('Notify'))
+    fireEvent.click(screen.getByText('Open'))
+    fireEvent.click(screen.getByText('Notify inside'))
+
+    const before = screen.getByText('Saved before').closest('[role="alert"]') as HTMLElement
+    const during = screen.getByText('Shown during').closest('[role="alert"]') as HTMLElement
+    expect(before.closest('[inert]')).toBeNull()
+    expect(during.closest('[inert]')).toBeNull()
+    expect(screen.getByText('Notify').closest('[inert]')).not.toBeNull()
   })
 
   test('Escape closes only the topmost stacked modal and restores body overflow only when all close', () => {

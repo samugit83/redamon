@@ -135,7 +135,7 @@ function ToastContainer({ toasts, onRemove }: ToastContainerProps) {
   }
 
   return createPortal(
-    <div className={styles.container}>
+    <div className={styles.container} data-modal-passthrough="true">
       {toasts.map((toast) => (
         <ToastItem key={toast.id} toast={toast} onRemove={onRemove} />
       ))}

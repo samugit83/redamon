@@ -18,8 +18,11 @@ const inertBeforeModal = new Map<HTMLElement, boolean>()
 let savedBodyOverflow: string | null = null
 
 const INERT_SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'TEMPLATE', 'LINK', 'NOSCRIPT'])
+// data-modal-passthrough marks a body-level container whose live role sits on its
+// children (the toast stack): inert on the container would silence and freeze every
+// toast shown while a modal is open.
 const LIVE_OR_OVERLAY_SELECTOR =
-  '[role="alert"], [role="status"], [aria-live], [role="tooltip"], [role="menu"]'
+  '[role="alert"], [role="status"], [aria-live], [role="tooltip"], [role="menu"], [data-modal-passthrough="true"]'
 
 const FOCUSABLE_SELECTOR = [
   'a[href]',
