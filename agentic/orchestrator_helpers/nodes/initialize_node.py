@@ -465,6 +465,43 @@ def _white_box_seed(state, result: dict) -> dict:
         return {}
 
 
+async def _load_prior_chain_context(state, neo4j_creds, tenant_id, user_id, project_id, session_id) -> dict:
+    """The project's earlier sessions for this chat's prompt, as a state update ({} when not due).
+
+    Read once per chat, on its first turn. The empty trace alone does not say
+    "first turn": a chat whose first answer used no tool, or a tool confirmation
+    of its first step, comes back with an empty trace, so the marker stops a
+    second read. A failed or slow read still sets it: the chat goes on with "No
+    prior sessions." and no later turn waits PRIOR_CHAINS_WAIT_S again.
+    """
+    if state.get("execution_trace") or state.get("_prior_chains_loaded"):
+        return {}
+    neo4j_uri, neo4j_user, neo4j_password = neo4j_creds
+    update = {"_prior_chains_loaded": True}
+    try:
+        # Off the event loop and bounded: this read runs before the first
+        # think turn, and a slow Neo4j here froze every session on the agent.
+        prior_chains = await asyncio.wait_for(
+            run_neo4j_read(
+                chain_graph.query_prior_chains,
+                neo4j_uri, neo4j_user, neo4j_password,
+                tenant_id, project_id, session_id,
+            ),
+            timeout=PRIOR_CHAINS_WAIT_S,
+        )
+    except Exception as exc:  # noqa: BLE001 - the context is optional, the chat is not
+        logger.warning(f"[{user_id}/{project_id}/{session_id}] Prior attack chains unreadable, "
+                       f"the chat starts without them: {type(exc).__name__}")
+        return update
+    prior_chains = prior_chains or []
+    # Ids and a count only: titles, outcomes and lessons can carry target data.
+    logger.info(f"[{user_id}/{project_id}/{session_id}] loaded {len(prior_chains)} prior attack chains "
+                f"for cross-session context: {[c.get('chain_id') for c in prior_chains]}")
+    if prior_chains:
+        update["_prior_chain_context"] = format_prior_chains(prior_chains)
+    return update
+
+
 async def _initialize(state: AgentState, config, *, llm, neo4j_creds) -> dict:
     """
     Initialize state for new conversation or update for continuation.
@@ -602,6 +639,11 @@ async def _initialize(state: AgentState, config, *, llm, neo4j_creds) -> dict:
                 target_cves=target_cves,
             )
 
+            # A new chat's first message always lands in this branch, so the
+            # prior sessions are read here too, not only on the continue path.
+            prior = await _load_prior_chain_context(
+                state, neo4j_creds, tenant_id, user_id, project_id, session_id)
+
             # CRITICAL: Preserve ALL context (user preference)
             return {
                 "conversation_objectives": objectives,
@@ -631,6 +673,7 @@ async def _initialize(state: AgentState, config, *, llm, neo4j_creds) -> dict:
                 "chain_waves_memory": state.get("chain_waves_memory", []),
                 "_last_chain_step_id": state.get("_last_chain_step_id"),
                 "_prior_chain_context": state.get("_prior_chain_context"),
+                **prior,
             }
 
     # Otherwise, continue with current objective
@@ -681,24 +724,6 @@ async def _initialize(state: AgentState, config, *, llm, neo4j_creds) -> dict:
         "_last_chain_step_id": state.get("_last_chain_step_id"),
         "_prior_chain_context": state.get("_prior_chain_context"),
     }
-
-    # Load prior chain context on first invocation (empty trace)
-    if not state.get("execution_trace"):
-        try:
-            # Off the event loop and bounded: this read runs before the first
-            # think turn, and a slow Neo4j here froze every session on the agent.
-            # The context is optional, so a slow read is skipped, not awaited.
-            prior_chains = await asyncio.wait_for(
-                run_neo4j_read(
-                    chain_graph.query_prior_chains,
-                    neo4j_uri, neo4j_user, neo4j_password,
-                    tenant_id, project_id, session_id,
-                ),
-                timeout=PRIOR_CHAINS_WAIT_S,
-            )
-            if prior_chains:
-                updates["_prior_chain_context"] = format_prior_chains(prior_chains)
-        except Exception as exc:
-            logger.warning("Failed to load prior chain context: %s", exc)
-
+    updates.update(await _load_prior_chain_context(
+        state, neo4j_creds, tenant_id, user_id, project_id, session_id))
     return updates
