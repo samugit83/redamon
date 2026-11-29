@@ -100,3 +100,21 @@ describe('reports page failures', () => {
     await waitFor(() => expect(h.toast.error).toHaveBeenCalledWith('Report generation failed (non_json_response · HTTP 504)'))
   })
 })
+
+describe('reports page paging', () => {
+  test('with more pages to load the count says so and Load more fetches the next page', () => {
+    const loadMore = vi.fn()
+    h.reports = { ...h.reports, hasNextPage: true, loadMore, isLoadingMore: false }
+    const { container } = render(<ReportsPage />)
+    expect(container.querySelector('h2 + span')).toHaveTextContent(/^1\+$/)
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
+    expect(loadMore).toHaveBeenCalledTimes(1)
+  })
+
+  test('the last page shows the exact count and no Load more', () => {
+    h.reports = { ...h.reports, hasNextPage: false, loadMore: vi.fn(), isLoadingMore: false }
+    const { container } = render(<ReportsPage />)
+    expect(container.querySelector('h2 + span')).toHaveTextContent(/^1$/)
+    expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull()
+  })
+})

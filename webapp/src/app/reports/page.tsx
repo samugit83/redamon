@@ -129,7 +129,8 @@ export default function ReportsPage() {
         <div className={styles.headerLeft}>
           <FileText size={18} />
           <h2 className={styles.title}>Pentest Reports</h2>
-          <span className={styles.count}>{reports.length}</span>
+          {/* Only the loaded pages are counted, so a list with more to load says so. */}
+          <span className={styles.count}>{reports.length}{hasNextPage ? '+' : ''}</span>
           <WikiInfoButton target="reports" title="Open Pentest Reports wiki page" />
         </div>
 
