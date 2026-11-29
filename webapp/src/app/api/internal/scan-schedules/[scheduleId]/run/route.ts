@@ -53,6 +53,7 @@ async function enqueueOccurrence(schedule: { id: string; projectId: string; user
   return { ok: enq.ok, id: enq.id, alreadyQueued: false }
 }
 import { NextRequest, NextResponse } from 'next/server'
+import { internalError } from '@/lib/routeErrors'
 import prisma from '@/lib/prisma'
 import { isInternalRequest } from '@/lib/session'
 import { startFullScan } from '@/lib/startFullScan'
@@ -307,10 +308,6 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       nextRunAt,
     })
   } catch (error) {
-    console.error('[scanScheduler] run failed:', error)
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Failed to run the schedule' },
-      { status: 500 }
-    )
+    return internalError(error, 'Failed to run the schedule', { log: '[scanScheduler] run failed' })
   }
 }
