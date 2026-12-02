@@ -20,6 +20,8 @@ const h = vi.hoisted(() => ({
   reconcileRuns: vi.fn(),
   findUnique: vi.fn(),
   run: vi.fn(),
+  existsSync: vi.fn(),
+  readFile: vi.fn(),
 }))
 
 vi.mock('@/lib/authz/guards', () => import('@/lib/authz/__testing__/routeGuardDoubles').then(m => m.overGuardProject()))
@@ -30,6 +32,9 @@ vi.mock('@/lib/scanTimeline', () => ({
   reconcileRunScanJobs: (...a: unknown[]) => h.reconcileRuns(...a),
 }))
 vi.mock('@/lib/prisma', () => ({ default: { project: { findUnique: (...a: unknown[]) => h.findUnique(...a) } } }))
+// Only the download route touches the file system: its failure comes from reading the output file.
+vi.mock('fs', async (orig) => ({ ...(await orig<typeof import('fs')>()), existsSync: (...a: unknown[]) => h.existsSync(...a) }))
+vi.mock('fs/promises', async (orig) => ({ ...(await orig<typeof import('fs/promises')>()), readFile: (...a: unknown[]) => h.readFile(...a) }))
 vi.mock('@/app/api/graph/neo4j', () => ({
   getGraphSession: () => ({ run: (...a: unknown[]) => h.run(...a), close: async () => {} }),
 }))
@@ -180,10 +185,11 @@ describe('the log streams answer a readable error', () => {
 
 describe('reads that are not the orchestrator', () => {
   test('a recon download that fails answers a fixed sentence and the code', async () => {
-    h.findUnique.mockRejectedValue(Object.assign(new Error('connect to db at 10.0.0.9 failed'), { code: 'P1001' }))
+    h.existsSync.mockReturnValue(true)
+    h.readFile.mockRejectedValue(Object.assign(new Error("EACCES: permission denied, open '/data/recon-output/recon_p1.json'"), { code: 'EACCES' }))
     const res = await download(req(), project)
     expect(res.status).toBe(500)
-    expect(await res.json()).toEqual({ error: 'Failed to read the recon data', code: 'P1001' })
+    expect(await res.json()).toEqual({ error: 'Failed to read the recon data', code: 'EACCES' })
   })
 
   test('graph inputs the graph could not give are flagged, not passed off as zero counts', async () => {
