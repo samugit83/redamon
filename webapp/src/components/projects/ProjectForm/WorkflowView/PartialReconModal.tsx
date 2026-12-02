@@ -437,7 +437,15 @@ function RootsSummary({ roots }: { roots: readonly string[] }) {
 
 // --- Component ---
 
-export function PartialReconModal({
+/**
+ * Mounted only while open: its hooks read the account's keys (`users/:uid/settings`), which the
+ * closed modal of every project settings visit never shows. Each open starts from a fresh state.
+ */
+export function PartialReconModal(props: PartialReconModalProps) {
+  return props.isOpen && props.toolId ? <OpenPartialReconModal {...props} /> : null
+}
+
+function OpenPartialReconModal({
   isOpen,
   toolId,
   onClose,

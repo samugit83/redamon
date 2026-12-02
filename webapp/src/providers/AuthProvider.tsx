@@ -1,6 +1,7 @@
 'use client'
 
 import { useContext, useState, useEffect, useCallback, useMemo, useRef, ReactNode } from 'react'
+import { QueryClientContext } from '@tanstack/react-query'
 import { type ApiError, readApiError, toApiError } from '@/lib/apiError'
 import { readRetryingNoAnswer } from '@/lib/noAnswerRetry'
 import type { PermissionId } from '@/lib/authz/permissions'
@@ -109,6 +110,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [sessionError, setSessionError] = useState<ApiError | null>(null)
   const hydrated = useRef(false)
   const mounted = useRef(false)
+  const queryClient = useContext(QueryClientContext)
+  // Each read of the session takes a number, and only the latest one started sets the user: after two
+  // quick act-as switches the first switch's answer, landing last, must not show the wrong account.
+  const sessionReads = useRef(0)
+  // The session as last shown: an answer that changes nothing re-renders no useAuth or useCan reader.
+  const shownUser = useRef('null')
+  const showUser = useCallback((next: AuthUser | null) => {
+    const json = JSON.stringify(next)
+    if (json === shownUser.current) return
+    shownUser.current = json
+    setUser(next)
+  }, [])
 
   // Hydrate session once on mount. A read that gets no answer is tried again (bounded) while the
   // page keeps loading; only then does it become the session error. An unmount stops the tries;
@@ -118,6 +131,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const unmount = () => { mounted.current = false }
     if (hydrated.current) return unmount
     hydrated.current = true
+    const mine = ++sessionReads.current
 
     readRetryingNoAnswer<AuthUser>('/api/auth/me', undefined, { keepTrying: () => mounted.current })
       .then(async ({ res, body }) => {
@@ -138,23 +152,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return null
       })
       .then(data => {
-        if (data?.id) setUser(data)
+        if (data?.id && mine === sessionReads.current) showUser(data)
       })
       .catch(err => setSessionError(toApiError(err, 'Could not read your session')))
       .finally(() => setIsLoading(false))
     return unmount
-  }, [])
+  }, [showUser])
 
   const refresh = useCallback(async () => {
+    const mine = ++sessionReads.current
     try {
       const res = await fetch('/api/auth/me', { cache: 'no-store' })
-      if (!res.ok) return
+      if (!res.ok || mine !== sessionReads.current) return
       const data = await res.json()
-      if (data?.id) setUser(data)
+      if (data?.id && mine === sessionReads.current) showUser(data)
     } catch {
       // The next page load reads the session again; what is shown stays until then.
     }
-  }, [])
+  }, [showUser])
 
   const login = useCallback(async (email: string, password: string) => {
     const res = await fetch('/api/auth/login', {
@@ -168,11 +183,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     const data = await res.json()
-    setUser(data)
+    ++sessionReads.current
+    showUser(data)
     // The login answer carries the account, not what it may use.
     await refresh()
     return {}
-  }, [refresh])
+  }, [refresh, showUser])
 
   const identityOn = user?.flags?.identity === true || user?.flags?.permissions === true
   const logout = useCallback(async () => {
@@ -180,25 +196,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // on the browser's remembered pick goes too (review of step 3.16c). Off: kept, as before (DV-30).
     if (identityOn) forgetActAsPick()
     await fetch('/api/auth/logout', { method: 'POST' })
-    setUser(null)
+    ++sessionReads.current
+    showUser(null)
+    // Nothing the signed-out account read stays in memory while the sign-in page loads. The full load
+    // of /login that follows is the refresh: it drops the client router's cache and the server tree.
+    queryClient?.clear()
     window.location.href = '/login'
-  }, [identityOn])
+  }, [identityOn, showUser, queryClient])
 
   const capabilities = useMemo(() => new Set<PermissionId>(user?.capabilities ?? []), [user])
 
+  const value = useMemo<AuthContextValue>(() => ({
+    user,
+    isLoading,
+    capabilities,
+    flags: user?.flags ?? null,
+    sessionError,
+    login,
+    logout,
+    refresh,
+  }), [user, isLoading, capabilities, sessionError, login, logout, refresh])
+
   return (
-    <AuthContext.Provider
-      value={{
-        user,
-        isLoading,
-        capabilities,
-        flags: user?.flags ?? null,
-        sessionError,
-        login,
-        logout,
-        refresh,
-      }}
-    >
+    <AuthContext.Provider value={value}>
       {children}
     </AuthContext.Provider>
   )

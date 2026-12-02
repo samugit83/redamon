@@ -1310,12 +1310,12 @@ export default function GraphPage() {
 
     if (searchParams.get('autostart') === 'true' && projectId) {
       setIsReconModalOpen(true)
-      router.replace(`/graph?project=${projectId}`)
+      window.history.replaceState(null, '', `/graph?project=${projectId}`)
     }
     const openLogs = searchParams.get('openlogs')
     if (openLogs && projectId) {
       setActiveLogsDrawer(openLogs as 'recon' | 'gvm' | 'githubHunt' | `trufflehog:${string}` | `partialRecon:${string}`)
-      router.replace(`/graph?project=${projectId}`)
+      window.history.replaceState(null, '', `/graph?project=${projectId}`)
     }
     // Deep-link into a specific Red Zone table (e.g. ?table=aiRisk from the AI
     // Attack Surface page's "Show findings" button).

@@ -11,8 +11,15 @@
  * file-upload sections write the row through their own endpoints from deep
  * inside the form, so they announce the new value here instead of being
  * threaded a callback through every view that renders them.
+ *
+ * ProjectProvider listens too: the header and /graph hold a summary of the row
+ * (the RoE limits, tool confirmation, stealth, the version the graph header
+ * saves with) that a navigation no longer reads again. A writer that has the
+ * row its save answered passes it, and the summary is patched from it; one
+ * without makes the provider read the row again.
  */
-type Listener = (updatedAt: string) => void
+/** `row`: the whole row the write answered, when the writer has it. */
+type Listener = (updatedAt: string, row?: Record<string, unknown>) => void
 
 /** The PUT's 409 when the form's `updatedAt` is stale. */
 export const STALE_SAVE_MESSAGE =
@@ -28,11 +35,29 @@ export function versionOf(value: unknown): string | null {
   return null
 }
 
-/** Tell the open settings form of `projectId` that the row was written. */
-export function announceProjectWrite(projectId: string | null | undefined, updatedAt: unknown): void {
+/**
+ * Tell the open settings form and the header of `projectId` that the row was written. `row` is the
+ * whole row the write answered (a PUT's answer), never a partial one: the header's summary is
+ * rebuilt from it.
+ */
+export function announceProjectWrite(
+  projectId: string | null | undefined,
+  updatedAt: unknown,
+  row?: Record<string, unknown> | null,
+): void {
   const version = versionOf(updatedAt)
   if (!projectId || !version) return
-  for (const listener of listeners.get(projectId) ?? []) listener(version)
+  const whole = row && typeof row === 'object' && versionOf(row.updatedAt) === version ? row : undefined
+  for (const listener of [...(listeners.get(projectId) ?? [])]) {
+    if (whole) listener(version, whole)
+    else listener(version)
+  }
+}
+
+/** True when `announced` is a later write than `held` (a summary without a version is behind any). */
+export function isNewerVersion(announced: string, held: string | null | undefined): boolean {
+  const was = Date.parse(held ?? '')
+  return Number.isNaN(was) || Date.parse(announced) > was
 }
 
 /** Subscribe to writes of `projectId`. Returns the unsubscribe function. */
