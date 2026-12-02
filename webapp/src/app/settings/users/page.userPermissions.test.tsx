@@ -8,7 +8,8 @@
  * Run: npx vitest run --no-file-parallelism src/app/settings/users/page.userPermissions.test.tsx
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
+import { screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 import { AlertProvider } from '@/components/ui'
 import { json, memberSetList, viewOf } from '@/components/admin/__testing__/permissionViews'
 

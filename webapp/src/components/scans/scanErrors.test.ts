@@ -8,7 +8,7 @@
  */
 import { describe, test, expect, vi, afterEach } from 'vitest'
 import {
-  GVM_NOT_INSTALLED, describeGvmAvailability, downloadScanFile, fetchGvmAvailability, probeScanData, scanFailureToast,
+  GVM_NOT_INSTALLED, describeGvmAvailability, downloadScanFile, probeScanData, scanFailureToast,
 } from './scanErrors'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -33,18 +33,6 @@ describe('describeGvmAvailability', () => {
   test('an orchestrator error keeps its upstream status', () => {
     expect(describeGvmAvailability({ available: false, reason: 'orchestrator_error', upstreamStatus: 500 }).reason)
       .toBe('GVM availability unknown: the recon orchestrator did not report it (orchestrator_error · upstream HTTP 500)')
-  })
-})
-
-describe('fetchGvmAvailability', () => {
-  test('the availability route itself failing is "unknown", with its status', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>', { status: 502 })))
-    expect(await fetchGvmAvailability()).toEqual({ available: false, reason: 'GVM availability unknown (non_json_response · HTTP 502)' })
-  })
-
-  test('no answer at all is a network error', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))
-    expect(await fetchGvmAvailability()).toEqual({ available: false, reason: 'GVM availability unknown (network_error)' })
   })
 })
 

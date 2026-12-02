@@ -7,7 +7,8 @@
  * read or saved it (recorded apart from the fields, `h.versions`), and a stale 409 reloads the row.
  */
 import { test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { renderHook, act, waitFor, cleanup } from '@testing-library/react'
+import { act, waitFor, cleanup } from '@testing-library/react'
+import { renderHook } from '@/hooks/__testing__/queryRender'
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() }))
 vi.mock('@/components/ui', async (orig) => ({ ...(await orig<typeof import('@/components/ui')>()), useToast: () => toast }))
@@ -239,7 +240,8 @@ test('a project that cannot be read is an error, not a spinner forever (G-51)', 
 })
 
 test('the settings modal shows the load error in place of the spinner (G-51)', async () => {
-  const { render, screen } = await import('@testing-library/react')
+  const { screen } = await import('@testing-library/react')
+  const { render } = await import('@/hooks/__testing__/queryRender')
   const { SettingsModal } = await import('../SettingsModal')
   render(
     <SettingsModal settingsModal="agent" setSettingsModal={() => {}} projectFormData={null}

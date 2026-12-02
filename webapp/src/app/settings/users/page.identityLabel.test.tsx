@@ -4,7 +4,8 @@
  * type (Root, Admin, Member), never by the display name alone. With the switch off: Phase 1's page.
  */
 import { describe, test, expect, vi, afterEach, beforeEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, within } from '@testing-library/react'
+import { screen, cleanup, fireEvent, within } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 import { AlertProvider } from '@/components/ui'
 
 const h = vi.hoisted(() => ({

@@ -98,8 +98,9 @@ import { useAlertModal, useToast } from '@/components/ui'
 import { readApiError, toApiError } from '@/lib/apiError'
 import { useProjectFieldSave } from '@/hooks/useProjectFieldSave'
 import {
-  downloadScanFile, fetchGvmAvailability, probeScanData, scanFailureToast, type GvmAvailability,
+  downloadScanFile, probeScanData, scanFailureToast,
 } from '@/components/scans/scanErrors'
+import { useGvmAvailability } from '@/hooks/useGvmAvailability'
 import { useNavigationGuard } from '@/context/NavigationGuardContext'
 import styles from './page.module.css'
 import { deriveRoeEnabled } from '@/lib/engagement'
@@ -168,7 +169,6 @@ export default function GraphPage() {
   const [hasGithubHuntData, setHasGithubHuntData] = useState(false)
   const [hasTrufflehogData, setHasTrufflehogData] = useState(false)
   const [hasSupplyChainData, setHasSupplyChainData] = useState(false)
-  const [gvmAvailability, setGvmAvailability] = useState<GvmAvailability>({ available: true, reason: '' })
   // Set when a download route's HEAD check itself failed (5xx, no answer), so the
   // disabled button does not claim there is no data.
   const [dataProbeErrors, setDataProbeErrors] = useState<Record<string, string | null>>({})
@@ -221,12 +221,7 @@ export default function GraphPage() {
   useDrawerOffsets(bodyRef)
   const afterGraph = useAfterGraph()
   // Check if GVM stack is installed
-  useEffect(() => {
-    if (!afterGraph.ready) return
-    let cancelled = false
-    void fetchGvmAvailability().then(a => { if (!cancelled) setGvmAvailability(a) })
-    return () => { cancelled = true }
-  }, [afterGraph.ready])
+  const gvmAvailability = useGvmAvailability(afterGraph.ready)
 
   const { isDark } = useTheme()
   const { sessionId, resetSession, switchSession } = useSession()

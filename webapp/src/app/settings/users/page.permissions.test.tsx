@@ -6,7 +6,8 @@
  * Run: npx vitest run --no-file-parallelism src/app/settings/users/page.permissions.test.tsx
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, waitFor } from '@testing-library/react'
+import { screen, cleanup, waitFor } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 import { ApiError } from '@/lib/apiError'
 import { PERMISSIONS } from '@/lib/authz/permissions'
 

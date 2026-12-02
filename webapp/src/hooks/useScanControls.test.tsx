@@ -8,7 +8,8 @@
  * Run: npx vitest run src/hooks/useScanControls.test.tsx
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { renderHook, waitFor, cleanup, act } from '@testing-library/react'
+import { waitFor, cleanup, act } from '@testing-library/react'
+import { renderHook } from '@/hooks/__testing__/queryRender'
 import { useScanControls } from './useScanControls'
 
 const calls = vi.hoisted(() => ({ gvm: [] as unknown[], gh: [] as unknown[], th: [] as unknown[], sc: [] as unknown[] }))

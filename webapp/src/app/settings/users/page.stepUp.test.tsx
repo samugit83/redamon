@@ -5,7 +5,8 @@
  * A member's row asks for nothing extra.
  */
 import { describe, test, expect, vi, afterEach, beforeEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
+import { screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 import { ApiError } from '@/lib/apiError'
 
 const h = vi.hoisted(() => ({
