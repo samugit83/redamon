@@ -20,7 +20,7 @@ import {
   useCves, usePipelineStatus, useRefreshInsights, useSummary, useSurface, useTriageFindings,
 } from './hooks/useInsights'
 import { drillPatch, insightsHref, type InsightsState, type StatePatch, type View } from './insightsUrl'
-import { useChartColors } from './ui/primitives'
+import { Card, useChartColors } from './ui/primitives'
 import { cx } from './ui/cx'
 import { InsightsHeader, MODE_LABEL, modeOf } from './components/InsightsHeader'
 import { DecisionBrief } from './components/DecisionBrief'
@@ -83,6 +83,9 @@ export function InsightsPage() {
       state={state} set={set} base={base} />
   )
 }
+
+/** The panels drawn from the summary; CVEs and Chains have reads of their own. */
+const SUMMARY_VIEWS: ReadonlySet<View> = new Set<View>(['overview', 'findings', 'surface'])
 
 type ProjectRow = Pick<ProjectListItem, 'id' | 'name' | 'ipMode' | 'domainBatchMode'>
 
@@ -147,35 +150,39 @@ function ProjectInsights({ projectId, project, projects, state, set, base }: {
               <b>Insights could not read this project.</b> {errorMessage(summary.error, 'The summary failed.')}
             </div>
           )}
-          {summary.isLoading && <div className={cx('loading')}>Reading the project…</div>}
-          {s && (
+          {s ? (
             <>
               <DecisionBrief s={s} sourceUnreachable={unreachable} />
               <DispositionCards s={s} onOpen={d => findings({ disp: d })} />
               <ScopeNote s={s} />
-              <InsightsTabs view={state.view} total={s.total} onSelect={v => go(v)} />
-              <div className={cx('view')} role="tabpanel" id={`insights-panel-${state.view}`} aria-labelledby={`insights-tab-${state.view}`}>
-                {state.view === 'overview' && (
-                  <Overview projectId={projectId} s={s} rows={rows} boardState={boardState} c={c} proofKinds={proofKinds}
-                    surface={surface.data} surfaceState={surface.isLoading ? 'loading' : surface.isError ? 'error' : 'ok'}
-                    pipelines={pipelines.data} pipelineError={pipelines.isError}
-                    nav={{ findings, openFinding, cves: () => go('cves'), surface: () => go('surface') }} />
-                )}
-                {state.view === 'findings' && (
-                  <FindingsTab projectId={projectId} s={s} rows={rows} boardState={boardState}
-                    boardTotal={board.data?.total ?? rows.length} leadsKnown={leadsKnown} state={state} set={set}
-                    onOpen={openFinding} proofKinds={proofKinds} c={c} />
-                )}
-                {state.view === 'cves' && <CvesTab projectId={projectId} c={c} onOpenFinding={id => set({ finding: id })} />}
-                {state.view === 'surface' && (
-                  <SurfaceTab projectId={projectId} s={s} surface={surface.data} state={surface.isLoading ? 'loading' : surface.isError ? 'error' : 'ok'} c={c} />
-                )}
-                {state.view === 'chains' && (
-                  <ChainsTab projectId={projectId} raw={s.access.raw} c={c} onOpenFinding={id => set({ finding: id })} />
-                )}
-              </div>
             </>
-          )}
+          ) : summary.isLoading && <div className={cx('loading')}>Reading the project…</div>}
+          {/* The tabs never wait for the summary (the slowest read): CVEs and Chains read on their own,
+              the other panels hold their place until it answers. */}
+          <InsightsTabs view={state.view} total={s?.total ?? null} onSelect={v => go(v)} />
+          <div className={cx('view')} role="tabpanel" id={`insights-panel-${state.view}`} aria-labelledby={`insights-tab-${state.view}`}>
+            {state.view === 'cves' && <CvesTab projectId={projectId} c={c} onOpenFinding={id => set({ finding: id })} />}
+            {state.view === 'chains' && (
+              <ChainsTab projectId={projectId} raw={s?.access.raw} c={c} onOpenFinding={id => set({ finding: id })} />
+            )}
+            {!s && SUMMARY_VIEWS.has(state.view) && summary.isLoading && (
+              <Card><div className={cx('loading')} aria-busy="true">Loading this view…</div></Card>
+            )}
+            {s && state.view === 'overview' && (
+              <Overview projectId={projectId} s={s} rows={rows} boardState={boardState} c={c} proofKinds={proofKinds}
+                surface={surface.data} surfaceState={surface.isLoading ? 'loading' : surface.isError ? 'error' : 'ok'}
+                pipelines={pipelines.data} pipelineError={pipelines.isError}
+                nav={{ findings, openFinding, cves: () => go('cves'), surface: () => go('surface') }} />
+            )}
+            {s && state.view === 'findings' && (
+              <FindingsTab projectId={projectId} s={s} rows={rows} boardState={boardState}
+                boardTotal={board.data?.total ?? rows.length} leadsKnown={leadsKnown} state={state} set={set}
+                onOpen={openFinding} proofKinds={proofKinds} c={c} />
+            )}
+            {s && state.view === 'surface' && (
+              <SurfaceTab projectId={projectId} s={s} surface={surface.data} state={surface.isLoading ? 'loading' : surface.isError ? 'error' : 'ok'} c={c} />
+            )}
+          </div>
         </div>
       </main>
       {openRow && (
