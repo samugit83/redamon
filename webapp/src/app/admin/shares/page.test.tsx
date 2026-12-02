@@ -11,6 +11,7 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, cleanup, within, waitFor, fireEvent } from '@testing-library/react'
 import type { ReactNode } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthContext } from '@/providers/authContext'
 import { FLAGS_ON, fakeAuth } from '@/providers/__testing__/fakeAuth'
 import { AlertProvider } from '@/components/ui'
@@ -78,7 +79,12 @@ function renderPage(id = 'adm-a') {
   const base = fakeAuth(FLAGS_GOV, ['users:read'])
   const auth = { ...base, user: { ...base.user!, id, name: 'Admin', role: 'admin' as const, email: `${id}@e2e.local`, accountType: 'admin' as const } }
   openAddress(h.search ? `/admin/shares?${h.search}` : '/admin/shares')
-  return render(<AuthContext.Provider value={auth}><AlertProvider><AdminSharesPage /></AlertProvider></AuthContext.Provider>)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={client}>
+      <AuthContext.Provider value={auth}><AlertProvider><AdminSharesPage /></AlertProvider></AuthContext.Provider>
+    </QueryClientProvider>,
+  )
 }
 
 const listCalls = () => fetchMock.mock.calls
@@ -135,7 +141,7 @@ describe('what the overview shows', () => {
 })
 
 describe("Root's force-revoke", () => {
-  test('confirmation (cancel sends nothing), password, DELETE, notice, list read again', async () => {
+  test('confirmation (cancel sends nothing), password, DELETE, notice, the row gone without a read of the list', async () => {
     sharesAnswer = () => json(overview([share()], { actions: { revoke: true } }))
     renderPage('root-1')
     const button = await screen.findByRole('button', { name: "Revoke Member B's share of Lab" })
@@ -152,10 +158,11 @@ describe("Root's force-revoke", () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Revoke the share' }))
     await waitFor(() => expect(deletes()).toEqual([{ path: '/api/admin/shares/p-1/mem-b', body: { stepUpPassword: 'root-pass' } }]))
     expect(await screen.findByRole('status')).toHaveTextContent("Revoked Member B's share of Lab.")
-    await waitFor(() => expect(listCalls()).toHaveLength(2))
+    await waitFor(() => expect(screen.queryByRole('button', { name: "Revoke Member B's share of Lab" })).toBeNull())
+    expect(listCalls()).toHaveLength(1)
   })
 
-  test('a revoke on a "Load more" row reads every loaded page again: the other shares stay', async () => {
+  test('a revoke on a "Load more" row takes it out in place: the other shares and pages stay', async () => {
     const gone = new Set<string>()
     const b = share({ project: { id: 'p-2', name: 'Second' } })
     const c = share({ project: { id: 'p-3', name: 'Third' } })
@@ -181,6 +188,7 @@ describe("Root's force-revoke", () => {
     expect(screen.getByRole('button', { name: "Revoke Member B's share of Third" })).toBeInTheDocument()
     expect(screen.getByText('Showing 2 of 2 shares')).toBeInTheDocument()
     expect(screen.queryByText('Loading the shares…')).toBeNull()
+    expect(listCalls().map((u) => u.searchParams.get('cursor'))).toEqual([null, 'c-1'])
   })
 
   test('the agent did not confirm the socket close: the notice says so', async () => {

@@ -68,11 +68,36 @@ function toCurl(d: TrafficDetail): string {
 }
 
 export default function TrafficPage() {
-  const { projectId, userId, currentProject, isLoading: projectLoading } = useProject()
+  const { projectId, isLoading: projectLoading } = useProject()
+  const router = useRouter()
+
+  if (!projectLoading && !projectId) {
+    return (
+      <div className={styles.page}>
+        <div className={styles.noProject}>
+          <Network size={48} strokeWidth={1.5} />
+          <div className={styles.noProjectTitle}>No Project Selected</div>
+          <div className={styles.noProjectText}>
+            Select a project from the header to view captured HTTP traffic.
+          </div>
+          <button className="primaryButton" onClick={() => router.push('/projects')}>
+            Go to Projects
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  // Keyed by project: the filters (hosts, runs and tools), the ticked rows and the open
+  // transaction all name one project's traffic, and none of them may reach the next one (TRF-4).
+  return <TrafficBody key={projectId ?? ''} />
+}
+
+function TrafficBody() {
+  const { projectId, userId, currentProject } = useProject()
   const canManageCapture = useCan('platform:traffic_capture')
   // A read share with Raw data & files reads and exports the owner's traffic and deletes none (4.11).
   const deleteRefusal = useRefusal('traffic:delete', projectId)?.text ?? null
-  const router = useRouter()
   const toast = useToast()
 
   const [filters, setFilters] = useState<TrafficFilters>(DEFAULT_FILTERS)
@@ -100,7 +125,8 @@ export default function TrafficPage() {
   const toggleSelect = useCallback((id: string) => {
     setSelected(prev => {
       const next = new Set(prev)
-      next.has(id) ? next.delete(id) : next.add(id)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
       return next
     })
   }, [])
@@ -178,23 +204,6 @@ export default function TrafficPage() {
     if (filters.only5xx) n++
     return n
   }, [filters])
-
-  if (!projectLoading && !projectId) {
-    return (
-      <div className={styles.page}>
-        <div className={styles.noProject}>
-          <Network size={48} strokeWidth={1.5} />
-          <div className={styles.noProjectTitle}>No Project Selected</div>
-          <div className={styles.noProjectText}>
-            Select a project from the header to view captured HTTP traffic.
-          </div>
-          <button className="primaryButton" onClick={() => router.push('/projects')}>
-            Go to Projects
-          </button>
-        </div>
-      </div>
-    )
-  }
 
   return (
     <div className={styles.page}>

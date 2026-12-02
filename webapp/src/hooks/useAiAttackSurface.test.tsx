@@ -2,10 +2,22 @@
  * Launch-flow tests for useAiAttackSurface (fetch + EventSource mocked).
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { renderHook, act, cleanup } from '@testing-library/react'
+import { renderHook as renderInDom, act, cleanup } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
+import { LIVE_ACTIVE_POLL_MS } from '@/lib/queryKeys'
 import { useAiAttackSurface } from './useAiAttackSurface'
 
 afterEach(cleanup)
+
+// The status poll is a query: each test gets its own client, retrying nothing.
+let client: QueryClient
+function renderHook<P, R>(hook: (props: P) => R, options: { initialProps?: P } = {}) {
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  return renderInDom(hook, { ...options, wrapper })
+}
+/** Past the next status tick. */
+const POLL = LIVE_ACTIVE_POLL_MS + 500
 
 class MockEventSource {
   static instances: MockEventSource[] = []
@@ -38,6 +50,7 @@ function routedFetch(routes: Record<string, unknown>) {
 }
 
 beforeEach(() => {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   MockEventSource.instances = []
   vi.stubGlobal('EventSource', MockEventSource as unknown as typeof EventSource)
   vi.useFakeTimers()
@@ -133,10 +146,10 @@ describe('useAiAttackSurface', () => {
     await act(async () => {
       await result.current.launch({ tool: 'garak', targets: [], bounds: {}, roe_confirmed: true })
     })
-    // advance to trigger the 3s status poll -> sees completed -> loads findings.
+    // advance to trigger the status poll -> sees completed -> loads findings.
     // advanceTimersByTimeAsync flushes the async fetch chain, so assert directly
     // (waitFor would hang under fake timers).
-    await act(async () => { await vi.advanceTimersByTimeAsync(3500) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(POLL) })
     expect(result.current.findings).toHaveLength(1)
     expect(MockEventSource.instances[0].closed).toBe(true)
   })
@@ -247,7 +260,7 @@ describe('useAiAttackSurface', () => {
       await act(async () => {
         await result.current.launch({ tool: 'garak', targets: [], bounds: {}, roe_confirmed: true })
       })
-      await act(async () => { await vi.advanceTimersByTimeAsync(3500) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(POLL) })
       expect(result.current.run?.status).toBe('running')
       expect(result.current.statusError).toBe('AI Gauntlet status unavailable (orchestrator_unreachable · HTTP 503)')
     })
@@ -295,7 +308,7 @@ describe('useAiAttackSurface', () => {
 })
 
 /**
- * AAS-2: a project switch while a run is attached. Project A's stream and its 3 s poll used to
+ * AAS-2: a project switch while a run is attached. Project A's stream and its status poll used to
  * keep running on B's page (reconnect() bailed out while A's stream was set), A's run stayed on
  * screen, and Stop sent A's run id to B's stop route.
  */
@@ -375,5 +388,102 @@ describe('a project switch', () => {
     await act(async () => { await result.current.reconnect() })
     expect(MockEventSource.instances).toHaveLength(2)
     expect(MockEventSource.instances[1].url).toBe('/api/ai-attack-surface/p1/r1/logs')
+  })
+})
+
+/**
+ * AAS-3: the status poll beside the log stream was a bare 3 s setInterval: it ran in a hidden tab,
+ * fired again while the previous call had not answered, and ran for the whole page life. It is now
+ * a Live query keyed by project and run that polls only while the run is live and the tab shown.
+ */
+describe('the status poll', () => {
+  const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  let statusAnswer: () => Response | Promise<Response>
+  let fetchMock: ReturnType<typeof vi.fn>
+  const polls = () => fetchMock.mock.calls.filter(([u]) => String(u).endsWith('/r1/status')).length
+
+  beforeEach(() => {
+    statusAnswer = () => ok({ run_id: 'r1', status: 'running' })
+    fetchMock = vi.fn(async (url: string) => {
+      if (url.endsWith('/start')) return ok({ run_id: 'r1', status: 'running', tool: 'garak' })
+      if (url.endsWith('/r1/status')) return statusAnswer()
+      if (url.endsWith('/all')) return ok({ runs: [] })
+      return ok({ findings: [] })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+  })
+  afterEach(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+  })
+
+  async function launched() {
+    const hook = renderHook(() => useAiAttackSurface('p1'))
+    await act(async () => {
+      await hook.result.current.launch({ tool: 'garak', targets: [], bounds: {}, roe_confirmed: true })
+    })
+    return hook
+  }
+
+  test('polls a live run on each tick, starting from the launch answer', async () => {
+    const { result } = await launched()
+    expect(result.current.run?.status).toBe('running')
+    expect(polls()).toBe(0)
+    await act(async () => { await vi.advanceTimersByTimeAsync(POLL) })
+    expect(polls()).toBe(1)
+    await act(async () => { await vi.advanceTimersByTimeAsync(LIVE_ACTIVE_POLL_MS) })
+    expect(polls()).toBe(2)
+  })
+
+  test('stops once the run is over', async () => {
+    statusAnswer = () => ok({ run_id: 'r1', status: 'completed' })
+    const { result } = await launched()
+    await act(async () => { await vi.advanceTimersByTimeAsync(POLL) })
+    expect(result.current.run?.status).toBe('completed')
+    const after = polls()
+    await act(async () => { await vi.advanceTimersByTimeAsync(LIVE_ACTIVE_POLL_MS * 6) })
+    expect(polls()).toBe(after)
+  })
+
+  test('is not polled at all with no run in flight', async () => {
+    renderHook(() => useAiAttackSurface('p1'))
+    await act(async () => { await vi.advanceTimersByTimeAsync(LIVE_ACTIVE_POLL_MS * 6) })
+    expect(fetchMock.mock.calls.filter(([u]) => String(u).includes('/status'))).toEqual([])
+  })
+
+  test('skips its ticks while the tab is hidden, and reads at once when it is shown again', async () => {
+    await launched()
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
+    await act(async () => { await vi.advanceTimersByTimeAsync(LIVE_ACTIVE_POLL_MS * 6) })
+    expect(polls()).toBe(0)
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+    await act(async () => {
+      window.dispatchEvent(new Event('visibilitychange'))
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(polls()).toBe(1)
+  })
+
+  test('never stacks a tick on a call still waiting for its answer', async () => {
+    let answer: (r: Response) => void = () => {}
+    statusAnswer = () => new Promise<Response>((resolve) => { answer = resolve })
+    await launched()
+    await act(async () => { await vi.advanceTimersByTimeAsync(LIVE_ACTIVE_POLL_MS * 4) })
+    expect(polls()).toBe(1)
+    await act(async () => { answer(ok({ run_id: 'r1', status: 'running' })); await vi.advanceTimersByTimeAsync(0) })
+  })
+
+  test('a stop freezes the poll, and its answer is the state shown', async () => {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.endsWith('/start')) return ok({ run_id: 'r1', status: 'running', tool: 'garak' })
+      if (url.endsWith('/stop')) return ok({ run_id: 'r1', status: 'idle', tool: 'garak' })
+      if (url.endsWith('/r1/status')) return statusAnswer()
+      return ok({ findings: [] })
+    })
+    const { result } = await launched()
+    await act(async () => { await result.current.stop() })
+    expect(result.current.run?.status).toBe('idle')
+    await act(async () => { await vi.advanceTimersByTimeAsync(LIVE_ACTIVE_POLL_MS * 4) })
+    expect(polls()).toBe(0)
+    expect(result.current.run?.status).toBe('idle')
   })
 })

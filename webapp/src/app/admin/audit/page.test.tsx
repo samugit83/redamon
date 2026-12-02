@@ -12,6 +12,7 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, cleanup, within, waitFor, fireEvent } from '@testing-library/react'
 import type { ReactNode } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthContext } from '@/providers/authContext'
 import { FLAGS_ON, fakeAuth } from '@/providers/__testing__/fakeAuth'
 import { AlertProvider } from '@/components/ui'
@@ -95,9 +96,11 @@ afterEach(() => {
 function renderPage(held: PermissionId[] = ['audit:read']) {
   openAddress(h.search ? `/admin/audit?${h.search}` : '/admin/audit')
   return render(
-    <AuthContext.Provider value={fakeAuth(FLAGS_GOV, held)}>
-      <AlertProvider><AdminAuditPage /></AlertProvider>
-    </AuthContext.Provider>,
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <AuthContext.Provider value={fakeAuth(FLAGS_GOV, held)}>
+        <AlertProvider><AdminAuditPage /></AlertProvider>
+      </AuthContext.Provider>
+    </QueryClientProvider>,
   )
 }
 

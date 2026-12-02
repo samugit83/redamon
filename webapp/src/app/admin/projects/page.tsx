@@ -1,7 +1,8 @@
 'use client'
 
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent } from 'react'
 import Link from 'next/link'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '@/providers/AuthProvider'
 import { ForbiddenNotice, forbiddenPermission } from '@/components/auth/ForbiddenNotice'
 import { BreakGlassDialog, type BreakGlassInput, type BreakGlassTarget } from '@/components/auth/BreakGlassDialog'
@@ -14,7 +15,8 @@ import { whenLabel } from '../shares/shareWords'
 import { ForcedAction } from './ForcedAction'
 import { ConsoleHeader } from '../ConsoleHeader'
 import { replaceFilters, useAddressDraft, useAddressFilters } from '../consoleAddress'
-import { rereadShown } from '../rereadShown'
+import { adminKeys, pagesOf, useConsoleList } from '../consoleList'
+import { dropProject, dropShare } from '../shares/shareCache'
 import { SECTION_ICONS } from '../consoleIcons'
 import consoleStyles from '../admin.module.css'
 import pageStyles from '@/app/settings/users/page.module.css'
@@ -38,12 +40,6 @@ function queryOf(f: Filters, cursor?: string | null, limit?: number | null): str
   return qs.toString()
 }
 
-type View =
-  | { kind: 'loading' }
-  | { kind: 'denied'; permission: string }
-  | { kind: 'error'; message: string }
-  | { kind: 'ready'; page: ProjectsOverview; more: 'idle' | 'loading' | string }
-
 /**
  * The admin console's Projects section (step 6.4; GV-04, SH-18): every project on the instance with
  * its owner, scope, live shares and last activity, searched and paged (`/admin/projects?owner=<id>`
@@ -62,40 +58,19 @@ export default function AdminProjectsPage() {
   const usersOpen = sections.some((s) => s.id === 'users')
   const filters = useAddressFilters(filtersFrom)
   const [search, setSearch] = useAddressDraft(filters.q, filters.q)
-  const [view, setView] = useState<View>({ kind: 'loading' })
   const [expanded, setExpanded] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
   const [glassTarget, setGlassTarget] = useState<BreakGlassTarget | null>(null)
-  const generation = useRef(0)
-  const shown = useRef(0)
-  useEffect(() => { shown.current = view.kind === 'ready' ? view.page.projects.length : 0 }, [view])
+  const queryClient = useQueryClient()
 
-  // After a delete or a revoke the rows stay on screen and every page "Load more" reached is
-  // read again (an open share list and the scroll position stay); a failed refresh says so
-  // below the rows.
-  const load = useCallback(async (f: Filters, keepRows = false) => {
-    const mine = ++generation.current
-    if (!keepRows) setView({ kind: 'loading' })
-    try {
-      const { last, rows } = await rereadShown(
-        keepRows ? shown.current : 0,
-        (cursor, limit) => fetchJson<ProjectsOverview>(`/api/admin/projects?${queryOf(f, cursor, limit)}`, { cache: 'no-store' }, 'Could not list the projects'),
-        (page) => page.projects,
-      )
-      if (mine !== generation.current) return
-      setView({ kind: 'ready', page: { ...last, projects: rows }, more: 'idle' })
-    } catch (err) {
-      if (mine !== generation.current) return
-      const error = toApiError(err, 'Could not list the projects')
-      const permission = forbiddenPermission(error)
-      setView((v) => keepRows && v.kind === 'ready' && !permission
-        ? { ...v, more: error.message }
-        : permission ? { kind: 'denied', permission } : { kind: 'error', message: error.message })
-    }
-  }, [])
-
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch in an effect: each filter change reads the list again from the loading state; the generation counter drops a superseded answer
-  useEffect(() => { void load(filters) }, [load, filters])
+  const list = useConsoleList(adminKeys.projects(), queryOf(filters), (cursor, signal) => fetchJson<ProjectsOverview>(
+    `/api/admin/projects?${queryOf(filters, cursor)}`, { cache: 'no-store', signal },
+    cursor ? 'Could not list more projects' : 'Could not list the projects',
+  ))
+  const shown = list.isPlaceholderData ? null : pagesOf(list.data, (p) => p.projects)
+  const failure = list.error ? toApiError(list.error, 'Could not list the projects') : null
+  const denied = failure && !list.isFetchNextPageError ? forbiddenPermission(failure) : null
+  const moreError = failure && shown && (list.isFetchNextPageError || list.isRefetchError) ? failure.message : null
 
   function apply(next: Filters) {
     replaceFilters('/admin/projects', queryOf(next))
@@ -106,29 +81,14 @@ export default function AdminProjectsPage() {
     if (search.trim() !== filters.q.trim()) apply({ ...filters, q: search })
   }
 
-  async function loadMore() {
-    if (view.kind !== 'ready' || !view.page.nextCursor) return
-    const { page } = view
-    const mine = generation.current
-    setView({ ...view, more: 'loading' })
-    try {
-      const next = await fetchJson<ProjectsOverview>(`/api/admin/projects?${queryOf(filters, page.nextCursor!)}`, { cache: 'no-store' }, 'Could not list more projects')
-      if (mine !== generation.current) return
-      setView({ kind: 'ready', page: { ...next, projects: [...page.projects, ...next.projects] }, more: 'idle' })
-    } catch (err) {
-      if (mine !== generation.current) return
-      setView({ kind: 'ready', page, more: toApiError(err, 'Could not list more projects').message })
-    }
-  }
-
-  const reload = () => void load(filters)
-  const refresh = () => void load(filters, true)
   const filtered = filters.q.trim() !== '' || filters.owner.trim() !== ''
 
+  // A delete or a revoke patches the rows in place: every page "Load more" reached, an open share
+  // list and the scroll position stay.
   function deleted(p: AdminProjectRow) {
     setNotice(`Deleted ${p.name} (owned by ${p.owner.name}).`)
     if (expanded === p.id) setExpanded(null)
-    refresh()
+    dropProject(queryClient, p.id)
   }
 
   // Step 4.14's break-glass, through its own route: the row, its audit row and the owner's notice.
@@ -148,7 +108,7 @@ export default function AdminProjectsPage() {
 
   function revoked(s: AdminShareRow, socketsClosed: boolean) {
     setNotice(`Revoked ${s.collaborator.name}'s share of ${s.project.name}.${socketsClosed ? '' : ' The agent did not confirm closing their open sessions on it.'}`)
-    refresh()
+    dropShare(queryClient, s)
   }
 
   return (
@@ -174,24 +134,22 @@ export default function AdminProjectsPage() {
       {filters.owner && <p className={styles.filterTag}>Showing one account&apos;s projects only.</p>}
       {notice && <p className={styles.notice} role="status">{notice}</p>}
 
-      {view.kind === 'loading' && <p className={consoleStyles.state} role="status">Loading the projects…</p>}
-      {view.kind === 'denied' && <ForbiddenNotice permission={view.permission} />}
-      {view.kind === 'error' && (
+      {denied ? <ForbiddenNotice permission={denied} /> : !shown && (failure && !list.isFetching ? (
         <div className={pageStyles.errorState}>
-          <div className={pageStyles.error} role="alert">{view.message}</div>
-          <button type="button" className={pageStyles.actionButton} onClick={reload}>Retry</button>
+          <div className={pageStyles.error} role="alert">{failure.message}</div>
+          <button type="button" className={pageStyles.actionButton} onClick={() => void list.refetch()}>Retry</button>
         </div>
-      )}
-      {view.kind === 'ready' && (
-        view.page.projects.length === 0 ? (
+      ) : <p className={consoleStyles.state} role="status">Loading the projects…</p>)}
+      {shown && !denied && (
+        shown.rows.length === 0 ? (
           <p className={consoleStyles.state}>{filtered ? 'No project matches these filters.' : 'No projects yet.'}</p>
         ) : (
           <>
-            {!view.page.sharing.inForce && (
+            {!shown.last.sharing.inForce && (
               <p className={styles.muted}>Sharing is not in force: projects cannot be opened read-only and no share is listed.</p>
             )}
             <p className={styles.count} aria-live="polite">
-              Showing {view.page.projects.length} of {view.page.total} project{view.page.total === 1 ? '' : 's'}
+              Showing {shown.rows.length} of {shown.last.total} project{shown.last.total === 1 ? '' : 's'}
             </p>
             <div className={styles.tableWrap}>
               <table className={pageStyles.table} aria-label="Projects">
@@ -206,14 +164,14 @@ export default function AdminProjectsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {view.page.projects.map((p) => (
+                  {shown.rows.map((p) => (
                     <ProjectRows
                       key={p.id}
                       project={p}
-                      page={view.page}
+                      page={shown.last}
                       own={p.owner.id === me?.id}
                       linkUsers={usersOpen}
-                      listShares={sharesOpen && view.page.sharing.allShares}
+                      listShares={sharesOpen && shown.last.sharing.allShares}
                       expanded={expanded === p.id}
                       onToggle={() => setExpanded(expanded === p.id ? null : p.id)}
                       onDeleted={() => deleted(p)}
@@ -224,14 +182,14 @@ export default function AdminProjectsPage() {
                 </tbody>
               </table>
             </div>
-            {view.page.nextCursor && (
+            {list.hasNextPage && (
               <div className={styles.more}>
-                <button type="button" className={pageStyles.actionButton} onClick={() => void loadMore()} disabled={view.more === 'loading'}>
-                  {view.more === 'loading' ? 'Loading…' : 'Load more'}
+                <button type="button" className={pageStyles.actionButton} onClick={() => void list.fetchNextPage()} disabled={list.isFetchingNextPage}>
+                  {list.isFetchingNextPage ? 'Loading…' : 'Load more'}
                 </button>
               </div>
             )}
-            {view.more !== 'idle' && view.more !== 'loading' && <div className={pageStyles.error} role="alert">{view.more}</div>}
+            {moreError && <div className={pageStyles.error} role="alert">{moreError}</div>}
           </>
         )
       )}
@@ -326,11 +284,6 @@ function ProjectRows({ project: p, page, own, linkUsers, listShares, expanded, o
   )
 }
 
-type SharesView =
-  | { kind: 'loading' }
-  | { kind: 'error'; message: string }
-  | { kind: 'ready'; answer: SharesOverview }
-
 /** One project's shares, read from the shares overview when its row is opened. */
 function ProjectShares({ project, canRevoke, linkUsers, onRevoked }: {
   project: AdminProjectRow
@@ -338,51 +291,38 @@ function ProjectShares({ project, canRevoke, linkUsers, onRevoked }: {
   linkUsers: boolean
   onRevoked: (s: AdminShareRow, socketsClosed: boolean) => void
 }) {
-  const [view, setView] = useState<SharesView>({ kind: 'loading' })
-  const read = useCallback(async () => {
-    setView({ kind: 'loading' })
-    try {
-      const answer = await fetchJson<SharesOverview>(
-        `/api/admin/shares?project=${encodeURIComponent(project.id)}&limit=100`, { cache: 'no-store' }, 'Could not list the shares',
-      )
-      setView({ kind: 'ready', answer })
-    } catch (err) {
-      setView({ kind: 'error', message: toApiError(err, 'Could not list the shares').message })
-    }
-  }, [project.id])
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch in an effect: read() also serves Retry, so it starts from the loading state
-  useEffect(() => { void read() }, [read])
+  const shares = useQuery({
+    queryKey: adminKeys.projectShares(project.id),
+    queryFn: ({ signal }) => fetchJson<SharesOverview>(
+      `/api/admin/shares?project=${encodeURIComponent(project.id)}&limit=100`, { cache: 'no-store', signal }, 'Could not list the shares',
+    ),
+    staleTime: 0,
+  })
 
-  if (view.kind === 'loading') return <p className={consoleStyles.state} role="status">Loading the shares…</p>
-  if (view.kind === 'error') {
+  const answer = shares.data
+  if (!answer) {
+    if (!shares.error || shares.isFetching) return <p className={consoleStyles.state} role="status">Loading the shares…</p>
     return (
       <div className={pageStyles.errorState}>
-        <div className={pageStyles.error} role="alert">{view.message}</div>
-        <button type="button" className={pageStyles.actionButton} onClick={() => void read()}>Retry</button>
+        <div className={pageStyles.error} role="alert">{toApiError(shares.error, 'Could not list the shares').message}</div>
+        <button type="button" className={pageStyles.actionButton} onClick={() => void shares.refetch()}>Retry</button>
       </div>
     )
   }
-  // The panel stays open across the list's refresh, so it drops the revoked share itself.
-  const revoked = (s: AdminShareRow, socketsClosed: boolean) => {
-    setView((v) => v.kind === 'ready'
-      ? { kind: 'ready', answer: { ...v.answer, shares: v.answer.shares.filter((x) => x.collaborator.id !== s.collaborator.id), total: Math.max(0, v.answer.total - 1) } }
-      : v)
-    onRevoked(s, socketsClosed)
-  }
-  if (view.answer.shares.length === 0) return <p className={consoleStyles.state}>{project.name} is not shared with anyone.</p>
+  if (answer.shares.length === 0) return <p className={consoleStyles.state}>{project.name} is not shared with anyone.</p>
   return (
     <>
       <SharesTable
-        shares={view.answer.shares}
-        canRevoke={canRevoke && view.answer.actions.revoke}
+        shares={answer.shares}
+        canRevoke={canRevoke && answer.actions.revoke}
         linkUsers={linkUsers}
         showProject={false}
         caption={`Shares of ${project.name}`}
-        onRevoked={revoked}
+        onRevoked={onRevoked}
       />
-      {view.answer.nextCursor && (
+      {answer.nextCursor && (
         <Link href={`/admin/shares?project=${encodeURIComponent(project.id)}`} className={styles.nameLink}>
-          See all {view.answer.total} shares of {project.name}
+          See all {answer.total} shares of {project.name}
         </Link>
       )}
     </>

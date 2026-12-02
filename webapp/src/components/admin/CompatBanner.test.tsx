@@ -5,7 +5,7 @@
  * `rbac` block; the review banner reads the count again after a decision.
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, act, waitFor } from '@testing-library/react'
+import { render, screen, cleanup, act } from '@testing-library/react'
 import React from 'react'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
@@ -15,6 +15,8 @@ vi.mock('next/link', () => ({
     <a href={href} {...rest}>{children}</a>,
 }))
 
+import { AuthContext } from '@/providers/authContext'
+import { FLAGS_ON, fakeAuth } from '@/providers/__testing__/fakeAuth'
 import { AdminBanners, CompatBanner } from './CompatBanner'
 import { LEGACY_GRANTS_CHANGED_EVENT } from './updateNotes'
 
@@ -87,18 +89,36 @@ describe('the legacy review banner', () => {
     expect(screen.getByText(/1 legacy grant from the previous version waits for your review/)).toBeInTheDocument()
   })
 
-  test('a decision elsewhere makes it read /api/auth/me again', async () => {
+  test("a decision elsewhere reads the session again through AuthProvider, whose answer the banner shows (SHELL-17)", async () => {
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ id: 'a', role: 'admin', rbac: OFF }), { status: 200 }))
-    render(<AdminBanners adminAccount rbac={{ compat: false, legacyGrantsPending: 2 }} pathname="/graph" />)
+    const auth = fakeAuth(FLAGS_ON, [])
+    let user = { ...auth.user!, rbac: { compat: false, legacyGrantsPending: 2 } }
+    const refresh = vi.fn(async () => { user = { ...user, rbac: OFF } })
+    // The header passes AuthProvider's `user.rbac`; it re-renders when the session is read again.
+    const view = (u: typeof user) => (
+      <AuthContext.Provider value={{ ...auth, user: u, refresh }}>
+        <AdminBanners adminAccount rbac={u.rbac} pathname="/graph" />
+      </AuthContext.Provider>
+    )
+    const { rerender } = render(view(user))
     expect(screen.getByRole('status', { name: 'Legacy access waits for review' })).toBeInTheDocument()
     await act(async () => { window.dispatchEvent(new Event(LEGACY_GRANTS_CHANGED_EVENT)) })
-    await waitFor(() => expect(screen.queryByRole('status', { name: 'Legacy access waits for review' })).toBeNull())
-    expect(fetchMock).toHaveBeenCalledWith('/api/auth/me', { cache: 'no-store' })
+    expect(refresh).toHaveBeenCalledTimes(1)
+    // No read of its own: the one copy of the count is AuthProvider's.
+    expect(fetchMock).not.toHaveBeenCalled()
+    rerender(view(user))
+    expect(screen.queryByRole('status', { name: 'Legacy access waits for review' })).toBeNull()
   })
 
-  test('a member never asks /api/auth/me again', async () => {
-    render(<AdminBanners adminAccount={false} rbac={undefined} pathname="/graph" />)
+  test('a member never asks for the session again', async () => {
+    const refresh = vi.fn(async () => {})
+    render(
+      <AuthContext.Provider value={{ ...fakeAuth(FLAGS_ON, []), refresh }}>
+        <AdminBanners adminAccount={false} rbac={undefined} pathname="/graph" />
+      </AuthContext.Provider>,
+    )
     await act(async () => { window.dispatchEvent(new Event(LEGACY_GRANTS_CHANGED_EVENT)) })
+    expect(refresh).not.toHaveBeenCalled()
     expect(fetchMock).not.toHaveBeenCalled()
   })
 })

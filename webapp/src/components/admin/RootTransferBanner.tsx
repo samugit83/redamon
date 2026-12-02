@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Crown } from 'lucide-react'
 import { useOptionalAlertModal } from '@/components/ui'
 import { StepUpModal } from '@/components/auth/StepUpModal'
@@ -35,15 +35,20 @@ export function RootTransferBanner() {
   const [offer, setOffer] = useState<RootTransferOffer | null>(null)
   const [accepting, setAccepting] = useState(false)
   const [busy, setBusy] = useState(false)
+  // Only the latest read lands: one that a change event overtook answers what was true before it.
+  const reads = useRef(0)
 
   const load = useCallback(async () => {
+    const mine = ++reads.current
+    let next: RootTransferOffer | null = null
     try {
       const res = await fetch('/api/root/transfer', { cache: 'no-store' })
       const body = res.ok ? await res.json() as { offer?: RootTransferOffer | null } : null
-      setOffer(body?.offer ?? null)
+      next = body?.offer ?? null
     } catch {
-      setOffer(null)
+      next = null
     }
+    if (mine === reads.current) setOffer(next)
   }, [])
 
   useEffect(() => {

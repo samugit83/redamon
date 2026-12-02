@@ -8,7 +8,8 @@ import { describe, test, expect, vi, afterEach } from 'vitest'
 import { renderHook, waitFor, cleanup, act } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import { useTrafficList, useDeleteTraffic, DEFAULT_FILTERS } from './useTrafficData'
+import { useTrafficList, useDeleteTraffic, DEFAULT_FILTERS, type TrafficFilters } from './useTrafficData'
+import { projectKeys } from '@/lib/queryKeys'
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
@@ -53,5 +54,26 @@ describe('useTrafficData', () => {
       try { await result.current.mutateAsync({ ids: ['a'] }) } catch (e) { caught = e }
     })
     expect((caught as Error).message).toBe('Delete failed (network_error)')
+  })
+
+  test("a filter change keeps the rows on screen; another project's list never shows them (TRF-4)", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const own = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    vi.stubGlobal('fetch', vi.fn((url: string) => (url.startsWith('/api/traffic/p1?') && !url.includes('host=')
+      ? Promise.resolve(new Response(JSON.stringify({ rows: [{ id: 'a1' }], total: 1, page: 0, pageSize: 50 })))
+      : new Promise<Response>(() => {}))))
+    const { result, rerender } = renderHook(
+      ({ projectId, filters }: { projectId: string; filters: TrafficFilters }) => useTrafficList(projectId, filters),
+      { wrapper: own, initialProps: { projectId: 'p1', filters: DEFAULT_FILTERS } },
+    )
+    await waitFor(() => expect(result.current.data?.rows).toEqual([{ id: 'a1' }]))
+    expect(client.getQueryData(projectKeys.traffic('p1', 'list', DEFAULT_FILTERS))).toBeDefined()
+
+    rerender({ projectId: 'p1', filters: { ...DEFAULT_FILTERS, host: 'app.example.com' } })
+    expect(result.current.data?.rows).toEqual([{ id: 'a1' }])
+    expect(result.current.isPlaceholderData).toBe(true)
+
+    rerender({ projectId: 'p2', filters: DEFAULT_FILTERS })
+    expect(result.current.data).toBeUndefined()
   })
 })

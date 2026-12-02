@@ -38,15 +38,19 @@ export function CypherFixTab({
   onCloseTriageProgress,
 }: CypherFixTabProps) {
   const [subView, setSubView] = useState<SubView>('dashboard')
-  const [selectedRemediation, setSelectedRemediation] = useState<Remediation | null>(null)
+  // The id, not a copy of the row: the detail and the diff show the row as the list holds it now
+  // (after a dismiss, a CodeFix run, a refresh), and a filter that hides it keeps it open.
+  const [selectedId, setSelectedId] = useState<string | null>(null)
   const [severityFilter, setSeverityFilter] = useState<RemediationSeverity | undefined>()
   const [statusFilter, setStatusFilter] = useState<RemediationStatus | undefined>()
 
   const {
     remediations,
+    allRemediations,
     isLoading,
     error,
     refetch,
+    refreshRemediation,
     updateRemediationAsync,
     deleteRemediationAsync,
   } = useRemediations({
@@ -67,23 +71,30 @@ export function CypherFixTab({
     return missing
   }, [project])
 
+  const selectedRemediation = useMemo(
+    () => (selectedId ? allRemediations.find(r => r.id === selectedId) ?? null : null),
+    [allRemediations, selectedId],
+  )
+
   const handleSelectRemediation = useCallback((remediation: Remediation) => {
-    setSelectedRemediation(remediation)
+    setSelectedId(remediation.id)
     setSubView('detail')
   }, [])
 
   const handleBackToDashboard = useCallback(() => {
     setSubView('dashboard')
-    setSelectedRemediation(null)
+    setSelectedId(null)
   }, [])
 
   const handleStartCodeFix = useCallback((remediationId: string) => {
-    const rem = remediations.find(r => r.id === remediationId) || selectedRemediation
-    if (rem) {
-      setSelectedRemediation(rem)
-      setSubView('diffviewer')
-    }
-  }, [remediations, selectedRemediation])
+    if (!allRemediations.some(r => r.id === remediationId)) return
+    setSelectedId(remediationId)
+    setSubView('diffviewer')
+  }, [allRemediations])
+
+  const refreshSelected = useCallback(() => {
+    if (selectedId) void refreshRemediation(selectedId)
+  }, [selectedId, refreshRemediation])
 
   const handleBackToDetail = useCallback(() => {
     setSubView('detail')
@@ -107,10 +118,10 @@ export function CypherFixTab({
       await alertError(errorMessage(e, 'The remediation could not be deleted'), 'Delete')
       return
     }
-    if (selectedRemediation?.id === id) {
+    if (selectedId === id) {
       handleBackToDashboard()
     }
-  }, [deleteRemediationAsync, selectedRemediation, handleBackToDashboard, alertError])
+  }, [deleteRemediationAsync, selectedId, handleBackToDashboard, alertError])
 
   // A failed load is not an empty project: the dashboard shows the error
   // rather than offering to start triage over remediations that exist.
@@ -149,7 +160,7 @@ export function CypherFixTab({
           projectId={projectId}
           userId={userId}
           onBack={handleBackToDetail}
-          onRefresh={refetch}
+          onRefresh={refreshSelected}
         />
       )
     }
@@ -162,7 +173,7 @@ export function CypherFixTab({
           onBack={handleBackToDashboard}
           onDismiss={handleDismiss}
           onDelete={handleDelete}
-          onRefresh={refetch}
+          onRefresh={refreshSelected}
           onStartCodeFix={handleStartCodeFix}
           missingSettings={missingSettings}
         />
