@@ -1,7 +1,8 @@
 /**
  * GET /api/version/check is public and asks GitHub, so its answer is cached per process: one
  * upstream check per hour per local version, shared by concurrent callers; a failed check is kept
- * for five minutes; CHANGELOG.md is downloaded and parsed only when a newer release exists.
+ * for five minutes; CHANGELOG.md is downloaded and parsed only when a newer release exists. The 5 s
+ * upstream timeout covers the body as well as the headers.
  *
  * Each test imports a fresh module, so the cache starts empty.
  *
@@ -211,5 +212,29 @@ describe('a failed upstream fetch is cached for five minutes', () => {
   test('no VERSION file answers 0.0.0, as before', async () => {
     h.localVersion = null
     expect((await ask(await freshRoute())).current_version).toBe('0.0.0')
+  })
+})
+
+describe('the upstream timeout covers the body (W1 review, finding 8)', () => {
+  test('a body that stalls after its headers is aborted at 5 s: the check answers without it', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    vi.setSystemTime(T0)
+    h.fetch.mockImplementation(async (_url: string, init?: RequestInit) => {
+      // Headers at once, then a body that never comes; the platform's fetch errors it when aborted.
+      const body = new ReadableStream({
+        start(controller) {
+          init?.signal?.addEventListener('abort', () => controller.error(new DOMException('aborted', 'AbortError')))
+        },
+      })
+      return new Response(body, { status: 200 })
+    })
+    const route = await freshRoute()
+    let answered: unknown = null
+    void ask(route).then((a) => { answered = a })
+
+    await vi.advanceTimersByTimeAsync(4_999)
+    expect(answered).toBeNull()
+    await vi.advanceTimersByTimeAsync(1)
+    await vi.waitFor(() => expect(answered).toEqual({ current_version: '8.0.3', latest_version: null, changelog: [] }))
   })
 })

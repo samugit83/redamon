@@ -4,6 +4,9 @@
  * it answered: an orphan socket sending INIT and a 30 s ping for a page no one is on, or a socket
  * for the previous project writing its run into the new view.
  *
+ * W1 review, finding 7: the CodeFix start or attach waiting on an abandoned mint is dropped with it,
+ * and the status leaves "connecting": the next project's socket sends only that project's command.
+ *
  * Run: npx vitest run --no-file-parallelism src/hooks/useCypherFixWS.mint.test.tsx
  */
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest'
@@ -14,6 +17,7 @@ vi.mock('./agentWsUrl', () => ({ buildAgentWsUrl: (path: string) => `ws://agent.
 
 import { useCypherFixTriageWS } from './useCypherFixTriageWS'
 import { useCypherFixCodeFixWS } from './useCypherFixCodeFixWS'
+import { CypherFixCodeFixMessageType } from '@/lib/cypherfix-types'
 
 class FakeSocket {
   static instances: FakeSocket[] = []
@@ -109,6 +113,28 @@ describe('CodeFix socket', () => {
     const sock = FakeSocket.instances[0]
     act(() => { sock.onopen?.() })
     expect(sock.sent[0]).toMatchObject({ type: 'init', payload: { project_id: 'p2' } })
+    unmount()
+  })
+
+  test('a start left behind by a project switch is dropped: the next project\'s attach sends only its own item', async () => {
+    const { result, rerender, unmount } = renderHook(({ projectId }) => useCypherFixCodeFixWS({ userId: 'u1', projectId }),
+      { initialProps: { projectId: 'p1' } })
+    act(() => { result.current.startFix('rem-p1') })
+    expect(result.current.status).toBe('connecting')
+    rerender({ projectId: 'p2' })
+    await answerMints('p1')
+    expect(result.current.status).toBe('disconnected')
+
+    act(() => { result.current.attachFix('rem-p2') })
+    await answerMints('p2')
+    const sock = FakeSocket.instances[0]
+    act(() => {
+      sock.onopen?.()
+      sock.onmessage?.({ data: JSON.stringify({ type: CypherFixCodeFixMessageType.CONNECTED, payload: {} }) } as MessageEvent)
+    })
+    expect(result.current.status).toBe('connected')
+    const commands = sock.sent.filter(m => m.type !== 'init')
+    expect(commands).toEqual([{ type: CypherFixCodeFixMessageType.ATTACH, payload: { remediation_id: 'rem-p2' } }])
     unmount()
   })
 })

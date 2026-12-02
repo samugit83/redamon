@@ -38,18 +38,21 @@ async function readLocalVersion(): Promise<string> {
 }
 
 async function fetchGitHub(path: string): Promise<string | null> {
+  const controller = new AbortController()
+  // Covers the body too: every caller of the check waits on this read, and a body that stalls after
+  // its headers would otherwise hold them all.
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS)
   try {
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS)
     const res = await fetch(`${GITHUB_RAW_BASE}/${path}`, {
       signal: controller.signal,
       cache: 'no-store',
     })
-    clearTimeout(timer)
     if (!res.ok) return null
     return await res.text()
   } catch {
     return null
+  } finally {
+    clearTimeout(timer)
   }
 }
 

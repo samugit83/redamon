@@ -10,7 +10,12 @@
  *   shows the new value (the "Auto-exec" badge);
  * - a list row picked on a page whose URL names no project is read whole at once;
  * - URL-only syncs go through window.history.replaceState, never router.replace (a server navigation);
- * - the context value stays the same object across a navigation that changes none of it (SHELL-8).
+ * - the context value stays the same object across a navigation that changes none of it (SHELL-8);
+ * - W1 review findings 1 and 2: a whole row read stands for PROJECT_FRESH_MS (60 s). After that a
+ *   navigation or a return to the tab reads it again (a write from MCP, another tab or a collaborator
+ *   announces nothing here); a same-tab write marked stale (lib/projectStale) is read at the next
+ *   navigation, or at once when it names the project held; a header save refused as stale leaves a
+ *   summary the next click saves with.
  *
  * Run: npx vitest run --no-file-parallelism src/providers/ProjectProvider.writes.test.tsx
  */
@@ -30,6 +35,8 @@ const nav = vi.hoisted(() => ({
 vi.mock('@/hooks/useCan', () => ({ useCan: () => false, useRbacFlags: () => null }))
 vi.mock('@/providers/AuthProvider', () => ({ useAuth: () => nav.auth }))
 vi.mock('@/hooks/useTheme', () => ({ useTheme: () => ({ isLight: false }) }))
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() }))
+vi.mock('@/components/ui', async (orig) => ({ ...(await orig<typeof import('@/components/ui')>()), useToast: () => toast }))
 // One object per navigation, as Next's own hook gives it: a new one at each URL, the same across renders.
 vi.mock('next/navigation', () => ({
   useSearchParams: () => {
@@ -41,8 +48,10 @@ vi.mock('next/navigation', () => ({
   usePathname: () => nav.pathname,
 }))
 
-import { ProjectProvider, useProject } from './ProjectProvider'
+import { PROJECT_FRESH_MS, ProjectProvider, useProject } from './ProjectProvider'
 import { announceProjectWrite } from '@/lib/projectVersion'
+import { markProjectsStale } from '@/lib/projectStale'
+import { useProjectFieldSave } from '@/hooks/useProjectFieldSave'
 import { DrawerHeader } from '@/app/graph/components/AIAssistantDrawer/DrawerHeader'
 
 const V1 = '2026-11-01T10:00:00.000Z'
@@ -57,6 +66,18 @@ const row = (id: string, version: string, extra: Record<string, unknown> = {}) =
 /** What GET /api/projects/<id> answers now, per id; 'throw' is no answer. */
 let rows: Record<string, Record<string, unknown> | 'throw'>
 let reads: string[]
+/** The PUTs sent, and what the next one answers (the row's version is checked as the route does). */
+let puts: Array<Record<string, unknown>>
+/**
+ * A read of the id named here is answered as the row stood when it was asked, but delivered only when
+ * the test opens the gate: a slow answer that lands after what happened meanwhile.
+ */
+let gates: Record<string, Promise<void> | undefined>
+function gate(id: string): () => void {
+  let open!: () => void
+  gates[id] = new Promise<void>((r) => { open = r })
+  return () => { delete gates[id]; open() }
+}
 
 beforeEach(() => {
   localStorage.clear()
@@ -68,6 +89,8 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/graph')
   rows = { P1: row('P1', V1), P2: row('P2', V1) }
   reads = []
+  gates = {}
+  puts = []
   vi.stubGlobal('fetch', vi.fn(async (url: unknown, init?: RequestInit) => {
     const u = String(url)
     const method = init?.method ?? 'GET'
@@ -75,9 +98,20 @@ beforeEach(() => {
     if (m && method === 'GET') {
       reads.push(m[1])
       const answer = rows[m[1]]
+      if (gates[m[1]]) await gates[m[1]]
       if (answer === 'throw') throw new TypeError('Failed to fetch')
       if (!answer) return new Response(JSON.stringify({ error: 'Project not found' }), { status: 404 })
       return new Response(JSON.stringify(answer), { status: 200 })
+    }
+    if (m && method === 'PUT') {
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>
+      puts.push(body)
+      const stored = rows[m[1]] as Record<string, unknown>
+      if (body.updatedAt !== stored.updatedAt) {
+        return new Response(JSON.stringify({ error: 'changed', code: 'stale_save' }), { status: 409 })
+      }
+      rows[m[1]] = { ...stored, ...body, updatedAt: new Date(Date.parse(String(stored.updatedAt)) + 1000).toISOString() }
+      return new Response(JSON.stringify(rows[m[1]]), { status: 200 })
     }
     return new Response('{}', { status: 200 })
   }))
@@ -134,6 +168,7 @@ describe('a navigation reads the project only when it must', () => {
     nav.search = 'project=P1'
     const { rerender } = mount()
     await waitFor(() => expect(screen.getByTestId('project')).toHaveTextContent('P1'))
+    await settle()
     expect(reads).toEqual(['P1'])
     const before = values.length
     const value = api
@@ -234,6 +269,182 @@ describe('a write announced in this tab reaches the summary', () => {
     navigate(rerender, '/graph', 'project=P1')
     await act(async () => { await vi.advanceTimersByTimeAsync(0) })
     expect(reads.length).toBe(afterBlip + 1)
+  })
+})
+
+describe('a read in flight and a write (W1 review, finding 5)', () => {
+  test('a read answered before a write announced with its row lands after it: the newer summary stays', async () => {
+    nav.search = 'project=P1'
+    mount()
+    await waitFor(() => expect(screen.getByTestId('version')).toHaveTextContent(V1))
+    // The write listener subscribes in an effect of that render.
+    await settle()
+
+    // An upload announces V2 without its row: the row is read again, answered as it stood then.
+    rows.P1 = row('P1', V2)
+    const deliver = gate('P1')
+    act(() => announceProjectWrite('P1', V2))
+    // Meanwhile the settings autosave answers V3 with its row, stealth on and tool confirmation off.
+    const V3 = '2026-11-01T12:00:00.000Z'
+    act(() => announceProjectWrite('P1', V3, row('P1', V3, { stealthMode: true, agentRequireToolConfirmation: false })))
+    expect(screen.getByTestId('version')).toHaveTextContent(V3)
+
+    await act(async () => { deliver(); await new Promise(r => setTimeout(r, 0)) })
+    expect(reads).toEqual(['P1', 'P1'])
+    expect(screen.getByTestId('version')).toHaveTextContent(V3)
+    expect(screen.getByTestId('stealth')).toHaveTextContent('true')
+    expect(screen.getByText('Auto-exec')).toBeInTheDocument()
+  })
+
+  test("a write without its row, while the URL moved on to another project: that project's read is kept", async () => {
+    nav.pathname = '/projects/P1/settings'
+    localStorage.setItem('redamon-current-project', 'P1')
+    const { rerender } = mount()
+    await waitFor(() => expect(screen.getByTestId('project')).toHaveTextContent('P1'))
+    await settle()
+
+    // To /graph of P2, whose read is slow; P1's upload finishes while it is in flight.
+    const deliver = gate('P2')
+    navigate(rerender, '/graph', 'project=P2')
+    expect(reads).toEqual(['P1', 'P2'])
+    act(() => announceProjectWrite('P1', V2))
+
+    await act(async () => { deliver(); await new Promise(r => setTimeout(r, 0)) })
+    await waitFor(() => expect(screen.getByTestId('project')).toHaveTextContent('P2'))
+    expect(reads).toEqual(['P1', 'P2'])
+  })
+})
+
+describe('a whole row stands for PROJECT_FRESH_MS (W1 review, findings 1 and 2)', () => {
+  /** An MCP agent (or another tab) writes the row: nothing is announced in this tab. */
+  const writtenElsewhere = () => { rows.P1 = row('P1', V2, { stealthMode: true, agentRequireToolConfirmation: false }) }
+  const flush = () => act(async () => { await vi.advanceTimersByTimeAsync(0) })
+  let visibility: DocumentVisibilityState
+  const showTab = (state: DocumentVisibilityState) => {
+    visibility = state
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    visibility = 'visible'
+    vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility)
+  })
+
+  test('within 60 s a navigation reads nothing; after 60 s the next one reads the row again', async () => {
+    nav.search = 'project=P1'
+    const { rerender } = mount()
+    await flush()
+    writtenElsewhere()
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(PROJECT_FRESH_MS - 1_000) })
+    navigate(rerender, '/insights', 'project=P1')
+    await flush()
+    expect(reads).toEqual(['P1'])
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000) })
+    navigate(rerender, '/graph', 'project=P1')
+    await flush()
+    expect(reads).toEqual(['P1', 'P1'])
+    expect(screen.getByTestId('stealth')).toHaveTextContent('true')
+    expect(screen.getByText('Auto-exec')).toBeInTheDocument()
+
+    // Read again: the 60 s start over.
+    navigate(rerender, '/reports')
+    await flush()
+    expect(reads).toEqual(['P1', 'P1'])
+  })
+
+  test('a navigation between pages without ?project= is checked too', async () => {
+    nav.pathname = '/reports'
+    localStorage.setItem('redamon-current-project', 'P1')
+    const { rerender } = mount()
+    await flush()
+    await act(async () => { await vi.advanceTimersByTimeAsync(PROJECT_FRESH_MS) })
+    navigate(rerender, '/settings')
+    await flush()
+    expect(reads).toEqual(['P1', 'P1'])
+  })
+
+  test('back to the tab after 60 s reads the row again; sooner, or while hidden, it does not', async () => {
+    nav.search = 'project=P1'
+    mount()
+    await flush()
+    writtenElsewhere()
+
+    showTab('hidden')
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
+    showTab('visible')
+    await flush()
+    expect(reads).toEqual(['P1'])
+
+    showTab('hidden')
+    await act(async () => { await vi.advanceTimersByTimeAsync(PROJECT_FRESH_MS) })
+    expect(reads).toEqual(['P1'])
+    showTab('visible')
+    await flush()
+    expect(reads).toEqual(['P1', 'P1'])
+    expect(screen.getByTestId('version')).toHaveTextContent(V2)
+    expect(screen.getByTestId('stealth')).toHaveTextContent('true')
+  })
+
+  test('a write marked stale in this tab is read at the next navigation, even within 60 s', async () => {
+    nav.search = 'project=P1'
+    const { rerender } = mount()
+    await flush()
+    // Deleting an LLM provider or a skill, or a preset, changed the row on the server.
+    writtenElsewhere()
+    act(() => markProjectsStale())
+    await flush()
+    expect(reads).toEqual(['P1'])
+
+    navigate(rerender, '/insights', 'project=P1')
+    await flush()
+    expect(reads).toEqual(['P1', 'P1'])
+    expect(screen.getByTestId('version')).toHaveTextContent(V2)
+    navigate(rerender, '/graph', 'project=P1')
+    await flush()
+    expect(reads).toEqual(['P1', 'P1'])
+  })
+
+  test('a mark that names the project held reads it at once; one naming another project reads nothing', async () => {
+    nav.search = 'project=P1'
+    mount()
+    await flush()
+    act(() => markProjectsStale('P2'))
+    await flush()
+    expect(reads).toEqual(['P1'])
+
+    // A version activated on /graph moved the row's version.
+    writtenElsewhere()
+    act(() => markProjectsStale('P1'))
+    await flush()
+    expect(reads).toEqual(['P1', 'P1'])
+    expect(screen.getByTestId('version')).toHaveTextContent(V2)
+  })
+
+  test('a header save refused as stale leaves a summary the next click saves with', async () => {
+    toast.warning.mockClear()
+    function StealthSwitch() {
+      const { projectId, currentProject, setCurrentProject } = useProject()
+      const save = useProjectFieldSave(projectId, currentProject, setCurrentProject)
+      return <button onClick={() => void save('stealthMode', !currentProject?.stealthMode, 'Could not change Stealth Mode')}>stealth</button>
+    }
+    nav.search = 'project=P1'
+    render(<ProjectProvider>{probe}<StealthSwitch /></ProjectProvider>)
+    await flush()
+    rows.P1 = row('P1', V2)
+
+    act(() => { screen.getByText('stealth').click() })
+    await flush()
+    expect(toast.warning).toHaveBeenCalledWith(expect.stringMatching(/Someone else changed this project/))
+    expect(screen.getByTestId('version')).toHaveTextContent(V2)
+
+    act(() => { screen.getByText('stealth').click() })
+    await flush()
+    expect(puts).toEqual([{ stealthMode: true, updatedAt: V1 }, { stealthMode: true, updatedAt: V2 }])
+    expect(screen.getByTestId('stealth')).toHaveTextContent('true')
+    expect(toast.warning).toHaveBeenCalledTimes(1)
   })
 })
 

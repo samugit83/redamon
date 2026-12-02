@@ -35,6 +35,7 @@ import { notifyJevProviderChanged } from '@/hooks/useHasJevProvider'
 import { JevProviderSection } from '@/components/settings/JevProviderSection'
 import { actionFailedText, failureText, saveWarningLines } from '@/components/settings/failureText'
 import { readApiError } from '@/lib/apiError'
+import { markProjectsStale } from '@/lib/projectStale'
 import { StepUpModal } from '@/components/auth/StepUpModal'
 import { TUNNEL_ACTING_AS_HINT, TunnelStatusReadOnly } from '@/components/settings/TunnelStatusReadOnly'
 import {
@@ -613,6 +614,8 @@ function GlobalSettings() {
         return
       }
       const result = await resp.json() as { affectedProjects?: number; warning?: string | null }
+      // The projects that picked it as their Jev provider were cleared on the server.
+      markProjectsStale()
       notifyJevProviderChanged()
       toast.success('Provider deleted')
       if (result.warning) await showAlert(result.warning)

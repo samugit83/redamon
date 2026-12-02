@@ -39,4 +39,11 @@ describe('AIAssistantDrawer agent socket wiring', () => {
     // Read when the resync's DB read returns, so events that arrived meanwhile win.
     expect(socketCall).toContain('isRunActive: () => isLoadingRef.current')
   })
+
+  test('a message, a resume or a sandbox retry drops a restore still reading (W1 review, finding 6)', () => {
+    const sendCall = src.slice(src.indexOf('useSendHandlers({'), src.indexOf('})', src.indexOf('useSendHandlers({')))
+    const resend = src.slice(src.indexOf('resendRunRef.current = '), src.indexOf('sendQueryForRun(query, shown)'))
+    expect(sendCall).toMatch(/\bcancelPendingRestore,/)
+    expect(resend).toContain('cancelPendingRestore()')
+  })
 })

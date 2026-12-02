@@ -1,4 +1,5 @@
 import { readApiError, toApiError } from '@/lib/apiError'
+import { markProjectsStale } from '@/lib/projectStale'
 import type { ReviewModel } from '@/lib/plugins/reviewModel'
 import type { UserSkillReviewModel } from '@/lib/plugins/userSkillReviewModel'
 import type { VersionsModel } from '@/lib/plugins/versionsModel'
@@ -67,7 +68,10 @@ export async function saveUserSkillVersion(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   })
-  return answer(res) as Promise<{ skillId: string; name: string; version: number }>
+  const saved = await answer(res) as { skillId: string; name: string; version: number }
+  // Turning the new skill on (or its source off) rewrote that project's toggles.
+  if (input.projectId && (input.enableNew || input.disableSource)) markProjectsStale(input.projectId)
+  return saved
 }
 
 const post = (path: string, scopeOwnerId: string | null) =>
@@ -104,6 +108,8 @@ export async function fetchUserSkillVersions(skillId: string, projectId: string 
 /** Deletes one of the user's own skills (with its waiting proposals and its toggles). */
 export async function deleteUserSkill(userId: string, skillId: string): Promise<void> {
   await answer(await send(`/api/users/${encodeURIComponent(userId)}/attack-skills/${encodeURIComponent(skillId)}`, { method: 'DELETE' }))
+  // Its toggle was removed from every project of the owner.
+  markProjectsStale()
 }
 
 export interface ResetInput {

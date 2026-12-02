@@ -250,6 +250,7 @@ export function AIAssistantDrawer({
     handleDeleteConversation,
     restoreForProject,
     cancelRestore,
+    cancelPendingRestore,
     readOnlyView,
     clearReadOnlyView,
   } = useConversationRestoration({
@@ -430,7 +431,7 @@ export function AIAssistantDrawer({
     sendQuery: sendQueryForRun, sendGuidance, sendSkillInject, sendApproval, sendToolConfirmation,
     sendFireteamMemberConfirmation, sendAnswer, sendStop, sendResume: sendResumeForRun, sendToolStop,
     conversationId, setConversationId, projectId, userId, sessionId,
-    createConversation, saveMessage, updateConvMeta,
+    createConversation, saveMessage, updateConvMeta, cancelPendingRestore,
   })
 
   // A decision made while the socket is down would be shown as sent and never
@@ -455,6 +456,7 @@ export function AIAssistantDrawer({
   useEffect(() => {
     resendRunRef.current = (query: string, shown: string) => {
       if (!isConnectedRef.current) { toast.error(SANDBOX_RETRY_NOT_SENT, 'Not connected'); return }
+      cancelPendingRestore()
       const message: Message = {
         type: 'message',
         id: `user-${Date.now()}`,
@@ -466,7 +468,7 @@ export function AIAssistantDrawer({
       setIsLoading(true)
       sendQueryForRun(query, shown)
     }
-  }, [sendQueryForRun, setChatItems, setIsLoading, toast])
+  }, [sendQueryForRun, setChatItems, setIsLoading, toast, cancelPendingRestore])
 
   // ─── Markdown download ────────────────────────────────────────────────────
   const { handleDownloadMarkdown } = useDownloadMarkdown({

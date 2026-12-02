@@ -5,6 +5,7 @@ import { Loader2, Pin, PinOff, Trash2, Pencil, Play, Save, Check, X } from 'luci
 import { Modal, useAlertModal, useToast, WikiInfoButton } from '@/components/ui'
 import type { ReconStatus } from '@/lib/recon-types'
 import { readApiError, toApiError, type ApiError } from '@/lib/apiError'
+import { markProjectsStale } from '@/lib/projectStale'
 import type { ScanVersionSummary } from '../../hooks/useScanVersions'
 import styles from './VersionManager.module.css'
 import { useRefusal } from '@/hooks/useRefusal'
@@ -199,6 +200,9 @@ export function VersionManager({
           'Check the list, refreshed now, before activating again.',
       )
       if (ok) {
+        // The activation's hold moved the project row's version: the page's summary is read again now,
+        // or the graph header's next save would be refused as someone else's change.
+        markProjectsStale(projectId)
         toast.info(`“${v.label}” is now the active version`)
         onSelectVersion(null)
         onChanged()

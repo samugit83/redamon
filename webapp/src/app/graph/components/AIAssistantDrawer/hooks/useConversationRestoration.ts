@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
-import { HISTORY_POLL_MS, type Conversation, type ConversationWithMessages } from '@/hooks/useConversations'
+import { HISTORY_POLL_MS, readListedConversation, type Conversation, type ConversationWithMessages } from '@/hooks/useConversations'
+import { isWholeConversationList } from '@/lib/conversationList'
 import type { AgentVulnerabilityMode } from '@/lib/agentVulnerabilities/types'
 import { ApiError } from '@/lib/apiError'
 import type {
@@ -281,6 +282,19 @@ export function useConversationRestoration(deps: ConversationRestorationDeps) {
   // (cancelRestore), is dropped, so the slower of two clicks can no longer win and move the socket.
   const restoreTokenRef = useRef(0)
   const cancelRestore = useCallback(() => { restoreTokenRef.current += 1 }, [])
+  // The restore still reading, if any (a click, the project's restore, a chat opened from elsewhere;
+  // never a resync). A message sent meanwhile binds the session on screen: cancelPendingRestore drops
+  // that restore, which would otherwise move the socket to the saved session while the new run streams
+  // into the one on screen. With none pending it changes nothing, so a resync reading keeps its answer.
+  const restoringTokenRef = useRef<number | null>(null)
+  const cancelPendingRestore = useCallback(() => {
+    if (restoringTokenRef.current === null) return
+    restoringTokenRef.current = null
+    restoreTokenRef.current += 1
+  }, [])
+  const restoreDone = useCallback((token: number) => {
+    if (restoringTokenRef.current === token) restoringTokenRef.current = null
+  }, [])
 
   // The history panel's list, read on open and kept fresh while it is on screen: a closed drawer keeps
   // `showHistory` but reads nothing (CONV-1), nor does a hidden tab.
@@ -305,6 +319,7 @@ export function useConversationRestoration(deps: ConversationRestorationDeps) {
     const isResync = opts?.resync === true
     // A resync starts no restore of its own: it only yields to one that starts while it reads.
     const token = isResync ? restoreTokenRef.current : (opts?.token ?? ++restoreTokenRef.current)
+    if (!isResync) restoringTokenRef.current = token
 
     // Clear any pending interaction modal (question / approval / tool
     // confirmation) from the PREVIOUSLY-viewed session BEFORE restoring, so a
@@ -331,6 +346,8 @@ export function useConversationRestoration(deps: ConversationRestorationDeps) {
       readFireteams(conv.sessionId),
       !isResync && conv.activeSkillId ? readChatSkill(userId, conv.activeSkillId) : null,
     ])
+    // From here the restore applies without waiting: nothing is pending any more.
+    if (!isResync) restoreDone(token)
     if (restoreTokenRef.current !== token) return
     if (!full) return
     // Each row's data is the payload the agent persisted for its type, read here
@@ -1248,7 +1265,7 @@ export function useConversationRestoration(deps: ConversationRestorationDeps) {
     onSwitchSession?.(conv.sessionId)
     // projectId: the hook outlives a project switch, and a stale one saved a conversation as
     // the PREVIOUS project's session, so coming back opened a new chat instead of it.
-  }, [loadConversation, onSwitchSession, projectId, userId, setActiveSkill, updateConvMeta, handleNewChat])
+  }, [loadConversation, onSwitchSession, projectId, userId, setActiveSkill, updateConvMeta, handleNewChat, restoreDone])
 
   // A chat asked for from elsewhere: opened from the viewer's own list, once per request.
   const handledChatTokenRef = useRef<number | null>(null)
@@ -1257,24 +1274,30 @@ export function useConversationRestoration(deps: ConversationRestorationDeps) {
     handledChatTokenRef.current = pendingChatOpen.token
     const { sessionId: wanted } = pendingChatOpen
     const token = ++restoreTokenRef.current
+    restoringTokenRef.current = token
     void (async () => {
       const list = await fetchConversations()
+      const rows = Array.isArray(list) ? list : []
+      let conv = ownConversationFor(rows, wanted)
+      // An older session than the list's newest rows is asked for by itself before it is called absent.
+      if (!conv && Array.isArray(list) && !isWholeConversationList(list) && restoreTokenRef.current === token) {
+        const row = await readListedConversation(projectId, { sessionId: wanted })
+        conv = row ? ownConversationFor([row], wanted) : undefined
+      }
       if (restoreTokenRef.current !== token) {
         // Overtaken by another restore or session change: nothing to open or to say.
       } else if (list instanceof ApiError) {
         notifyError?.(`Could not open the chat: ${list.message}`)
+      } else if (conv) {
+        setShowHistory(false)
+        await handleSelectConversation(conv, { token })
       } else {
-        const conv = ownConversationFor(Array.isArray(list) ? list : [], wanted)
-        if (conv) {
-          setShowHistory(false)
-          await handleSelectConversation(conv, { token })
-        } else {
-          notifyError?.('That chat is not one of your sessions in this project, or it was deleted.')
-        }
+        notifyError?.('That chat is not one of your sessions in this project, or it was deleted.')
       }
+      restoreDone(token)
       onPendingChatOpenConsumed?.()
     })()
-  }, [pendingChatOpen, fetchConversations, handleSelectConversation, notifyError, onPendingChatOpenConsumed])
+  }, [pendingChatOpen, projectId, fetchConversations, handleSelectConversation, notifyError, onPendingChatOpenConsumed, restoreDone])
 
   // Called when the agent socket (re)connects. If we just restored a running
   // session, re-read it now that the backend has flushed its persist queue and
@@ -1347,19 +1370,26 @@ export function useConversationRestoration(deps: ConversationRestorationDeps) {
     const token = ++restoreTokenRef.current
     const savedId = getProjectSession(projectId)
     if (savedId) {
+      restoringTokenRef.current = token
       const list = await fetchConversations()
       if (restoreTokenRef.current !== token) return
       if (list instanceof ApiError) {
         notifyError?.(`Could not reopen your last session: ${list.message}`)
       }
-      const match = Array.isArray(list) ? list.find((c) => c.id === savedId) : undefined
+      let match = Array.isArray(list) ? list.find((c) => c.id === savedId) : undefined
+      // The saved session may be older than the list's newest rows: asked for by itself before a new chat.
+      if (!match && Array.isArray(list) && !isWholeConversationList(list)) {
+        match = (await readListedConversation(projectId, { id: savedId })) ?? undefined
+        if (restoreTokenRef.current !== token) return
+      }
       if (match) {
         await handleSelectConversation(match, { token })
         return
       }
+      restoreDone(token)
     }
     if (!atMount) handleNewChat()
-  }, [projectId, fetchConversations, handleSelectConversation, handleNewChat, notifyError])
+  }, [projectId, fetchConversations, handleSelectConversation, handleNewChat, notifyError, restoreDone])
 
   return {
     conversationId,
@@ -1372,6 +1402,7 @@ export function useConversationRestoration(deps: ConversationRestorationDeps) {
     handleDeleteConversation,
     restoreForProject,
     cancelRestore,
+    cancelPendingRestore,
     readOnlyView,
     clearReadOnlyView,
   }

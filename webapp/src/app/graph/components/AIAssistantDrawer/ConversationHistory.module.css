@@ -317,6 +317,13 @@
   overflow-wrap: anywhere;
 }
 
+.listNote {
+  margin: 8px;
+  font-size: 11px;
+  color: var(--text-tertiary);
+  text-align: center;
+}
+
 .emptyDetail {
   margin-top: 4px;
   font-size: 11px;

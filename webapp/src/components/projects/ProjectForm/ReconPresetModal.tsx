@@ -8,6 +8,7 @@ import { createPortal } from 'react-dom'
 import { Modal } from '@/components/ui/Modal/Modal'
 import { useAlertModal, useToast, WikiInfoButton } from '@/components/ui'
 import { fetchJson, readApiError, toApiError } from '@/lib/apiError'
+import { markProjectsStale } from '@/lib/projectStale'
 import { RECON_PRESETS, type ReconPreset } from '@/lib/recon-presets'
 import { IP_PRESETS_RELYING_ON_HOSTNAMES, matchesTargetFilter, type TargetFilter } from '@/lib/recon-presets/targeting'
 import { ipHostnameModeOf } from '@/lib/scopeGroups'
@@ -251,6 +252,8 @@ export function ReconPresetModal({
         method: 'DELETE',
       })
       if (!res.ok) throw await readApiError(res, 'Failed to delete preset')
+      // The badge naming it was cleared from every project that loaded it.
+      markProjectsStale()
 
       setUserPresets((prev) => prev.filter((p) => p.id !== preset.id))
       toast.success(`Preset "${preset.name}" deleted`, 'Preset Deleted')
