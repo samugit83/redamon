@@ -1,7 +1,9 @@
 import { useState, useRef, useCallback, useEffect, useLayoutEffect } from 'react'
 import type { Project } from '@prisma/client'
+import { useQueryClient } from '@tanstack/react-query'
 import { useToast } from '@/components/ui'
-import { readApiError, toApiError } from '@/lib/apiError'
+import { toApiError } from '@/lib/apiError'
+import { fetchProjectRow } from '@/hooks/useProjectRow'
 import { postUserSkillsChanged, useUserSkillsChanged } from '@/lib/userSkillsChannel'
 import { postTradecraftCountsChanged } from '@/lib/tradecraft/channels'
 import { announceProjectWrite, versionOf } from '@/lib/projectVersion'
@@ -11,6 +13,8 @@ import { STALE_FIELD_NOTICE, isStaleSave } from '@/lib/projectFieldSave'
 export type ProjectFormData = Omit<Project, 'id' | 'userId' | 'createdAt' | 'updatedAt' | 'user'> & { tradecraftOff?: string[] }
 
 const SAVE_DEBOUNCE_MS = 500
+/** The row's identity and timestamps: not settings, so never part of the form or its saves. */
+const ROW_IDENTITY = ['id', 'userId', 'createdAt', 'updatedAt', 'user'] as const
 
 type ToggleMaps = { builtIn?: Record<string, boolean>; user?: Record<string, boolean> }
 const mapOf = (v: unknown): Record<string, boolean> => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, boolean> : {})
@@ -54,6 +58,7 @@ export function mergeOwnOff(base: unknown, local: unknown, fresh: unknown): stri
  */
 export function useSettingsModal(projectId: string) {
   const toast = useToast()
+  const queryClient = useQueryClient()
   const [showSettingsDropdown, setShowSettingsDropdown] = useState(false)
   const [settingsModal, setSettingsModal] = useState<'agent' | 'toolmatrix' | 'attack' | null>(null)
   const [projectFormData, setProjectFormData] = useState<ProjectFormData | null>(null)
@@ -159,32 +164,30 @@ export function useSettingsModal(projectId: string) {
     dirtyRef.current = new Set()
     let cancelled = false
     const failed = 'Could not load the project settings'
-    fetch(`/api/projects/${projectId}`)
-      .then(async res => {
-        if (!res.ok) throw await readApiError(res, failed)
-        return res.json()
-      })
+    // Read now, as the edit opens, through the shared row: every other reader of the project gets it.
+    fetchProjectRow(queryClient, projectId)
       .then(data => {
         if (!cancelled && data) {
-          const { id, userId: _u, createdAt, updatedAt, user, ...formData } = data
+          const formData: Record<string, unknown> = { ...data }
+          for (const key of ROW_IDENTITY) delete formData[key]
+          const { updatedAt } = data
           skillBaseRef.current = formData.attackSkillConfig
           offBaseRef.current = formData.tradecraftOff
           versionRef.current = versionOf(updatedAt)
-          setProjectFormData(formData)
+          setProjectFormData(formData as unknown as ProjectFormData)
         }
       })
       .catch(err => {
         if (!cancelled) setProjectLoadError(toApiError(err, failed).message)
       })
     return () => { cancelled = true }
-  }, [settingsModal, projectId, flushPendingSave, reloadToken])
+  }, [settingsModal, projectId, flushPendingSave, reloadToken, queryClient])
 
   useUserSkillsChanged(async (change) => {
     if (!projectId || !latestFormDataRef.current || (change.projectId && change.projectId !== projectId)) return
     try {
-      const res = await fetch(`/api/projects/${projectId}`)
-      if (!res.ok || !latestFormDataRef.current) return
-      const row = await res.json()
+      const row = await fetchProjectRow(queryClient, projectId) as unknown as Record<string, unknown>
+      if (!latestFormDataRef.current) return
       const next = mergeOwnToggles(skillBaseRef.current, latestFormDataRef.current.attackSkillConfig, row.attackSkillConfig)
       skillBaseRef.current = row.attackSkillConfig
       const merged: Partial<ProjectFormData> = { attackSkillConfig: next as ProjectFormData['attackSkillConfig'] }

@@ -76,6 +76,21 @@ test('opening a modal loads the project without its identity and timestamps', as
   for (const k of ['id', 'userId', 'createdAt', 'updatedAt', 'user']) expect(k in data).toBe(false)
 })
 
+test('the row the modal reads is the shared project row: every reader of the project gets it', async () => {
+  const { newTestQueryClient } = await import('@/hooks/__testing__/queryRender')
+  const { projectKeys } = await import('@/lib/queryKeys')
+  const queryClient = newTestQueryClient()
+  // The header holds an older read of the row.
+  queryClient.setQueryData(projectKeys.row('p1'), { ...ROW, updatedAt: '2026-10-12T09:00:00.000Z', name: 'old name' })
+  const hook = renderHook(() => useSettingsModal('p1'), { queryClient })
+  act(() => hook.result.current.setSettingsModal('agent'))
+  await waitFor(() => expect(hook.result.current.projectFormData).not.toBeNull())
+  // Read now as the edit opens, not taken from the cache, and the answer is the cache's.
+  expect(h.gets).toEqual(['/api/projects/p1'])
+  expect((hook.result.current.projectFormData as unknown as Record<string, unknown>).name).toBe('ACME lab')
+  expect(queryClient.getQueryData(projectKeys.row('p1'))).toMatchObject({ name: 'ACME lab', updatedAt: ROW.updatedAt })
+})
+
 test('a change PUTs only that field, after the debounce, with the version the modal read (step 5.2)', async () => {
   const hook = await open()
   set(hook, 'agentMaxIterations' as keyof ProjectFormData, 50 as never)

@@ -6,7 +6,10 @@
  * Run: npx vitest run --no-file-parallelism src/components/traffic/trafficStatusErrors.test.tsx
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
+import { act, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
+import { NO_ANSWER_RETRY_MS } from '@/lib/noAnswerRetry'
+// The capture switch reads the project row through the app's query layer.
+import { render } from '@/hooks/__testing__/queryRender'
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 
@@ -34,10 +37,29 @@ describe('TrafficCaptureStatus', () => {
   })
 
   test('a network failure is network_error, not Disabled', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
-    render(<TrafficCaptureStatus projectId="p1" />)
-    await waitFor(() => expect(screen.getByText('Capture status unavailable (network_error)')).toBeTruthy())
-    expect(screen.queryByText('Disabled')).toBeNull()
+    vi.useFakeTimers()
+    try {
+      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+      render(<TrafficCaptureStatus projectId="p1" />)
+      // The shared project row's read tries a missing answer again before it fails (lib/noAnswerRetry).
+      await act(async () => { await vi.advanceTimersByTimeAsync(NO_ANSWER_RETRY_MS.reduce((a, b) => a + b, 0)) })
+      expect(screen.getByText('Capture status unavailable (network_error)')).toBeTruthy()
+      expect(screen.queryByText('Disabled')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('the project row the page already read is taken from the shared cache: no read of its own', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const { newTestQueryClient } = await import('@/hooks/__testing__/queryRender')
+    const { projectKeys } = await import('@/lib/queryKeys')
+    const queryClient = newTestQueryClient()
+    queryClient.setQueryData(projectKeys.row('p1'), { id: 'p1', captureProxyEnabled: false, updatedAt: '2026-11-01T10:00:00.000Z' })
+    render(<TrafficCaptureStatus projectId="p1" />, { queryClient })
+    await waitFor(() => expect(screen.getByText('Disabled')).toBeTruthy())
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   test('a successful read still shows Disabled when capture is off', async () => {
