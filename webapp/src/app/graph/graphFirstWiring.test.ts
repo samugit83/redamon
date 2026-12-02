@@ -14,6 +14,18 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const pageSrc = readFileSync(join(process.cwd(), 'src/app/graph/page.tsx'), 'utf8')
+// The polls only the toolbar and the tabs show are read in those leaves, gated by what the page hands them.
+const toolbarSrc = readFileSync(join(process.cwd(), 'src/app/graph/components/LiveGraphToolbar/LiveGraphToolbar.tsx'), 'utf8')
+const tabsSrc = readFileSync(join(process.cwd(), 'src/app/graph/components/LiveViewTabs/LiveViewTabs.tsx'), 'utf8')
+
+/** The page hands both leaves the graph gate. */
+function leavesGetTheGate() {
+  for (const leaf of ['LiveGraphToolbar', 'LiveViewTabs']) {
+    const at = pageSrc.indexOf(`<${leaf}\n`)
+    expect(at, `<${leaf}> not found in page.tsx`).toBeGreaterThan(-1)
+    expect(pageSrc.slice(at, pageSrc.indexOf('/>', at))).toContain('afterGraphReady={afterGraph.ready}')
+  }
+}
 
 /** The source of the `useEffect(` block whose body contains `marker`. */
 function effectAround(marker: string): string {
@@ -43,8 +55,10 @@ describe('the graph read comes first', () => {
 
   // Its query asks nothing while disabled (hooks/useTunnelStatus.test.tsx).
   test('the tunnel poll waits for the graph', () => {
-    expect(pageSrc).toContain('useTunnelStatus(userId, afterGraph.ready)')
+    leavesGetTheGate()
+    expect(toolbarSrc).toContain('useTunnelStatus(userId, afterGraphReady)')
     expect(pageSrc).not.toContain("fetch('/api/agent/tunnel-status'")
+    expect(toolbarSrc).not.toContain("fetch('/api/agent/tunnel-status'")
   })
 
   test.each([
@@ -57,8 +71,10 @@ describe('the graph read comes first', () => {
   })
 
   test('the sessions list and the unseen badges wait too', () => {
-    expect(pageSrc).toContain("enabled: afterGraph.ready || activeView === 'sessions',")
-    expect(pageSrc).toMatch(/useUnseenCounts\(projectId, [^\n]*, afterGraph\.ready\)/)
+    leavesGetTheGate()
+    expect(tabsSrc).toContain("enabled: afterGraphReady || activeView === 'sessions',")
+    expect(toolbarSrc).toContain('useActiveSessions({ enabled: afterGraphReady })')
+    expect(tabsSrc).toMatch(/useUnseenCounts\(projectId, [^\n]*, afterGraphReady\)/)
   })
 
   test('the gate opens on any answer, including "no read will come"', () => {

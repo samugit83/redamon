@@ -2,11 +2,10 @@
 
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { GraphToolbar } from './components/GraphToolbar'
+import { LiveGraphToolbar } from './components/LiveGraphToolbar/LiveGraphToolbar'
 import {
   agentStopFailureLabel, agentStopSummary, isEmergencyStopScope, sandboxStopSummary, type EmergencyStopScope,
 } from './components/GraphToolbar/emergencyStopScope'
-import { useOwnSandboxRunning } from './components/GraphToolbar/useOwnSandboxRunning'
 import { FileSystemDrawer } from './components/FileSystemDrawer'
 import { GraphCanvas, AUTO_2D_THRESHOLD } from './components/GraphCanvas'
 import { GraphEmptyState } from './components/GraphEmptyState'
@@ -21,7 +20,8 @@ import {
   GithubHuntLogs, GvmLogs, PartialReconLogs, ReconLogs, SupplyChainLogs, TrufflehogLogs,
   type RegisterClear, type ScanLogKind,
 } from './components/ScanLogDrawers/ScanLogDrawers'
-import { ViewTabs, parseTableViewMode, type ViewMode, type TableViewMode } from './components/ViewTabs'
+import { parseTableViewMode, type ViewMode, type TableViewMode } from './components/ViewTabs'
+import { LiveViewTabs } from './components/LiveViewTabs/LiveViewTabs'
 import { DataTable } from './components/DataTable'
 import { NodeDetailsTable } from './components/NodeDetailsTable'
 import { JsReconTable, exportJsReconCsv, exportJsReconJson, exportJsReconMarkdown } from './components/JsReconTable'
@@ -48,7 +48,7 @@ import {
   RouteExposureTable,
   useInvalidateGraphTables,
 } from './components/RedZoneTables'
-import { ActiveSessions } from './components/ActiveSessions'
+import { LiveSessionsView } from './components/LiveSessionsView/LiveSessionsView'
 import { RoeViewer } from './components/RoeViewer'
 import { LogsView, parseLogParam } from './components/LogsView'
 import { KaliTerminal } from './components/KaliTerminal'
@@ -56,9 +56,7 @@ import { GraphViews } from './components/GraphViews'
 import { GitHubStarBanner } from './components/GitHubStarBanner'
 import { ProjectWriters } from '@/components/projects/ProjectWriters'
 import { useGraphData, useDimensions, useNodeSelection, useTableData, useGraphViews } from './hooks'
-import { useTunnelStatus } from './hooks/useTunnelStatus'
 import { useScanVersions } from './hooks/useScanVersions'
-import { useUnseenCounts } from './hooks/useUnseenCounts'
 import { useGraphRenderGate } from './hooks/useGraphRenderGate'
 import { useAfterGraph } from './hooks/useAfterGraph'
 import { statusOf, useLiveCompletion } from './hooks/useLiveCompletion'
@@ -82,7 +80,7 @@ import { exportToCsv, exportToJson, exportToMarkdown } from './utils/exportCsv'
 import { clusterGraphData } from './utils/clusterNodes'
 import { isOverNodeCap } from './utils/nodeCap'
 import { resolveEmptyGraphState } from './utils/emptyGraph'
-import { useTheme, useSession, useReconStatus, useGvmStatus, useGithubHuntStatus, useTrufflehogRuns, useSupplyChainStatus, useActiveSessions, useMultiPartialReconStatus } from '@/hooks'
+import { useTheme, useSession, useReconStatus, useGvmStatus, useGithubHuntStatus, useTrufflehogRuns, useSupplyChainStatus, useMultiPartialReconStatus } from '@/hooks'
 import { useErrorToast } from '@/hooks/useErrorToast'
 import { useProjectRow } from '@/hooks/useProjectRow'
 import { useScanStartFailure } from '@/hooks/useScanStartFailure'
@@ -283,8 +281,6 @@ export default function GraphPage() {
   // The drawer's code is fetched once the page is idle after the graph answered, or on a pointer or
   // focus on its button, whichever comes first: its first open no longer waits for the chunk.
   usePrefetchAgentDrawerWhenIdle(afterGraph.ready)
-
-  const tunnelStatus = useTunnelStatus(userId, afterGraph.ready)
 
   // Check if user has a GitHub access token configured in global settings (the owner's, on a
   // project the person does not own: answered by the owner catalog).
@@ -525,14 +521,9 @@ export default function GraphPage() {
   // the only place that knows which source is selected and whether it is
   // populated. Duplicating that here could only disagree with it.
 
-  // The sessions and jobs of every Kali sandbox the viewer may see
-  const activeSessions = useActiveSessions({
-    enabled: afterGraph.ready || activeView === 'sessions',
-    fastPoll: activeView === 'sessions',
-  })
-  const refetchSessions = activeSessions.refetch
-  const ownSandbox = useOwnSandboxRunning(!!projectId)
-  const isKaliActive = ownSandbox.running || activeSessions.totalCount > 0 || activeSessions.jobs.length > 0
+  // The tunnels, the Kali sandboxes and their sessions, and the unseen-row badges are read by the
+  // toolbar and tab leaves that show them (LiveGraphToolbar, LiveViewTabs, LiveSessionsView): an
+  // answer re-renders its leaf, not this page.
 
   // ── Table view state (lifted from DataTable) ──────────────────────────
   const tableRows = useTableData(data)
@@ -593,14 +584,6 @@ export default function GraphPage() {
     })
   }, [guardedSwitch, activeView, tableViewMode])
 
-  // Unseen-row badges. The active tab is whichever table is on screen, so a tab
-  // the user is reading stops counting as unseen while they read it.
-  const {
-    counts: unseenCounts,
-    total: unseenTotal,
-    markSeen: markTabSeen,
-  } = useUnseenCounts(projectId, activeView === 'table' ? tableViewMode : null, afterGraph.ready)
-
   const [jsReconSearch, setJsReconSearch] = useState('')
   // Held with the project it came from: the toolbar exports it, and a switch made
   // while the JS Recon tab was closed must not export the previous project's rows.
@@ -609,14 +592,6 @@ export default function GraphPage() {
   const handleJsReconLoaded = useCallback((loaded: JsReconData | null) => setJsRecon({ projectId, data: loaded }), [projectId])
   const [activeNodeTypes, setActiveNodeTypes] = useState<Set<string>>(new Set())
   const [tableInitialized, setTableInitialized] = useState(false)
-
-  // Clear a tab's badge the moment it is opened, rather than on the next poll:
-  // a number that lingers for up to a poll interval after the user has looked
-  // at the rows reads as "this is stuck", not "this is fresh".
-  useEffect(() => {
-    if (activeView !== 'table') return
-    markTabSeen(tableViewMode)
-  }, [activeView, tableViewMode, markTabSeen])
 
   // Persistent per-project filter for which node types are hidden in the graph
   // bottom-bar chips. Survives reloads and project switches.
@@ -1524,8 +1499,9 @@ export default function GraphPage() {
   }, [afterGraph.ready])
 
   // The Retry of a sandbox stop that did not happen presses again (the stop is idempotent).
-  const emergencyPauseRef = useRef<(() => Promise<void>) | null>(null)
-  const handleEmergencyPauseAll = useCallback(async () => {
+  const emergencyPauseRef = useRef<((refreshKali?: () => void) => Promise<void>) | null>(null)
+  // `refreshKali` re-reads the sandbox state the toolbar shows (LiveGraphToolbar), once the press is done.
+  const handleEmergencyPauseAll = useCallback(async (refreshKali?: () => void) => {
     setIsEmergencyPausing(true)
     // Each target answers with the reason it did not stop, or null when it did:
     // the person pressed the emergency button and must learn which scan or agent
@@ -1585,17 +1561,16 @@ export default function GraphPage() {
       // A stop the orchestrator did not do is never retried by itself: the press offers it.
       toast.addToast({
         type: 'error', title: 'Emergency pause: Kali sandboxes not stopped', message: sandboxOutcome.text, duration: 0,
-        action: { label: 'Retry', onClick: () => { void emergencyPauseRef.current?.() } },
+        action: { label: 'Retry', onClick: () => { void emergencyPauseRef.current?.(refreshKali) } },
       })
     }
     const summary = [agentSummary, sandboxOutcome?.ok ? sandboxOutcome.text : null].filter(Boolean).join(' ')
     if (summary) toast.info(summary)
-    ownSandbox.refresh()
-    void refetchSessions()
+    refreshKali?.()
     // The recon hooks keep their reason for the next render (see reportReconFailure).
     if (reconFailed) reportReconFailure('Emergency pause: recon did not pause', 'recon')
     if (partialFailed) reportReconFailure('Emergency pause: a partial recon did not stop', 'partial')
-  }, [reconState?.status, gvmState?.status, githubHuntState?.status, trufflehogRuns, activePartialRecons, pauseRecon, pauseGvm, pauseGithubHunt, stopTrufflehog, stopPartialRecon, getGvmActionError, getGithubActionError, getTrufflehogActionError, reportReconFailure, toast, emergencyStopScope, ownSandbox.refresh, refetchSessions])
+  }, [reconState?.status, gvmState?.status, githubHuntState?.status, trufflehogRuns, activePartialRecons, pauseRecon, pauseGvm, pauseGithubHunt, stopTrufflehog, stopPartialRecon, getGvmActionError, getGithubActionError, getTrufflehogActionError, reportReconFailure, toast, emergencyStopScope])
   useEffect(() => { emergencyPauseRef.current = handleEmergencyPauseAll }, [handleEmergencyPauseAll])
 
   // Show message if no project is selected
@@ -1629,8 +1604,10 @@ export default function GraphPage() {
   // re-indent the whole page.
   const page = (
     <div className={styles.page}>
-      <GraphToolbar
+      <LiveGraphToolbar
         projectId={projectId || ''}
+        userId={userId}
+        afterGraphReady={afterGraph.ready}
         is3D={is3D}
         showLabels={showLabels}
         onToggle3D={setIs3D}
@@ -1696,10 +1673,8 @@ export default function GraphPage() {
         // Emergency Pause All
         onEmergencyPauseAll={handleEmergencyPauseAll}
         isAnyPipelineRunning={isAnyPipelineRunning}
-        isKaliActive={isKaliActive}
         isEmergencyPausing={isEmergencyPausing}
         emergencyStopScope={emergencyStopScope}
-        tunnelStatus={tunnelStatus}
         // Scan Timeline (version switch)
         scanVersions={scanVersions}
         selectedVersionId={selectedVersionId}
@@ -1765,7 +1740,9 @@ export default function GraphPage() {
 
       <ProjectWriters projectId={projectId} />
 
-      <ViewTabs
+      <LiveViewTabs
+        projectId={projectId}
+        afterGraphReady={afterGraph.ready}
         activeView={activeView}
         onViewChange={changeView}
         globalFilter={globalFilter}
@@ -1776,16 +1753,12 @@ export default function GraphPage() {
         allNodesExporting={allNodesExporting}
         totalRows={effectiveTableRows.length}
         filteredRows={textFilteredCount}
-        sessionCount={activeSessions.totalCount}
-        tunnelStatus={tunnelStatus}
         dataFilters={dataFilterViews}
         selectedFilterId={selectedFilterId}
         onSelectFilter={setSelectedFilterId}
         onDeleteFilter={handleDeleteFilter}
         tableViewMode={tableViewMode}
         onTableViewModeChange={changeTableViewMode}
-        unseenCounts={unseenCounts}
-        unseenTotal={unseenTotal}
         nodeFilterStatus={nodeFilterStatus}
         jsReconSearch={jsReconSearch}
         onJsReconSearchChange={setJsReconSearch}
@@ -1997,19 +1970,7 @@ export default function GraphPage() {
               />
             )
           ) : activeView === 'sessions' ? (
-            <ActiveSessions
-              sessions={activeSessions.sessions}
-              jobs={activeSessions.jobs}
-              nonMsfSessions={activeSessions.nonMsfSessions}
-              busyInstances={activeSessions.busyInstances}
-              isLoading={activeSessions.isLoading}
-              error={activeSessions.error}
-              unavailable={activeSessions.unavailableCount}
-              projectId={projectId || ''}
-              onInteract={activeSessions.interactWithSession}
-              onKillSession={activeSessions.killSession}
-              onKillJob={activeSessions.killJob}
-            />
+            <LiveSessionsView projectId={projectId || ''} />
           ) : activeView === 'terminal' ? (
             <KaliTerminal userId={userId} projectId={projectId} />
           ) : activeView === 'roe' ? (

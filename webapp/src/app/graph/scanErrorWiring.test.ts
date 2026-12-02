@@ -183,7 +183,7 @@ describe('log drawers (S-17, P-16) and status reads (S-7)', () => {
   })
 
   test('the toolbar gets each scan\'s status error and the GVM availability reason', () => {
-    const [toolbar] = elements('GraphToolbar')
+    const [toolbar] = elements('LiveGraphToolbar')
     expect(toolbar).toContain('scanStatusErrors={[gvmStatusError, githubHuntStatusError, trufflehogStatusError, supplyChainStatusError]}')
     expect(toolbar).toContain('gvmUnavailableReason={gvmAvailability.reason}')
   })
@@ -218,7 +218,8 @@ describe('recon JSON download and the version list', () => {
 
 describe('Active Sessions panel (G-15)', () => {
   test('gets the sessions hook error, so an agent outage is not an empty list', () => {
-    const [panel] = elements('ActiveSessions')
+    const sessionsSrc = readFileSync(join(process.cwd(), 'src/app/graph/components/LiveSessionsView/LiveSessionsView.tsx'), 'utf8')
+    const [panel] = elements('ActiveSessions', sessionsSrc)
     expect(panel).toContain('error={activeSessions.error}')
   })
 })
