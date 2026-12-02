@@ -332,6 +332,8 @@ export interface FakeDelegate {
   findMany(a?: Args): Promise<Row[]>
   count(a?: Args): Promise<number>
   aggregate(a: Args): Promise<Row>
+  /** `by` only: one row per distinct combination of the `by` columns, as SQL GROUP BY returns it. */
+  groupBy(a: Args & { by: string[] }): Promise<Row[]>
   create(a: Args): Promise<Row>
   createMany(a: Args): Promise<{ count: number }>
   update(a: Args): Promise<Row>
@@ -457,6 +459,14 @@ export function createFakePrisma(): FakePrisma {
         return rows.map((r) => shape(table, r, a))
       },
       count: async (a: { where?: Where } = {}) => find(a.where).length,
+      groupBy: async (a: { where?: Where; by: string[] }) => {
+        const groups = new Map<string, Row>()
+        for (const r of find(a.where)) {
+          const key = Object.fromEntries(a.by.map((k) => [k, clone(r[k])]))
+          groups.set(JSON.stringify(key), key)
+        }
+        return [...groups.values()]
+      },
       aggregate: async (a: { where?: Where; _count?: unknown; _sum?: Record<string, boolean> }) => {
         const rows = find(a.where)
         const out: Row = {}
