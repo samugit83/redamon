@@ -131,6 +131,7 @@ export function AIAssistantDrawer({
     isRestoringConversation,
     itemIdCounter,
     groupedChatItems,
+    history: chatHistory,
     resetChatState,
   } = useChatState({ paused: !isOpen })
   // A model call waiting for the provider's rate limit, with its countdown.
@@ -743,6 +744,7 @@ export function AIAssistantDrawer({
         checkIfAtBottom={checkIfAtBottom}
         chatItems={chatItems}
         groupedChatItems={groupedChatItems}
+        history={chatHistory}
         isLoading={isLoading}
         todoList={todoList}
         isConnected={isConnected}

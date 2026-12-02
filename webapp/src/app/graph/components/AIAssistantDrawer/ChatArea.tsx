@@ -1,8 +1,8 @@
 'use client'
 
-import React, { useState, useCallback, useMemo } from 'react'
+import React, { memo, useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { Bot, User, AlertCircle, Copy, Check } from 'lucide-react'
-import ReactMarkdown from 'react-markdown'
+import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { CodeHighlighter } from './CodeHighlighter'
 import { AgentTimeline } from './AgentTimeline'
@@ -15,18 +15,28 @@ import { LoadingIndicator } from './LoadingIndicator'
 import { extractTextFromChildren } from './phaseConfig'
 import { parseNodeContextQuery } from '@/lib/agentQueryEnvelope'
 import { copyText } from '@/lib/copyText'
-import type { ChatItem, Message, FileDownloadItem, FireteamItem, LatsSearchItem } from './types'
-import type { ThinkingItem, ToolExecutionItem, PlanWaveItem, DeepThinkItem, BoardFindingItem } from './AgentTimeline'
+import type { ChatItem, Message, FileDownloadItem } from './types'
+import { groupChatItems, type GroupedChatItem, type TimelineGroupItem } from './hooks/useChatState'
 import styles from './AIAssistantDrawer.module.css'
 import type { TodoItem } from '@/lib/websocket-types'
 import { LOOP_SETTINGS_URL, LOOP_WIKI_URL, type LoopDisplay } from './hooks/loopStatus'
 
-type TimelineGroupItem =
-  ThinkingItem | ToolExecutionItem | PlanWaveItem | DeepThinkItem | FireteamItem | LatsSearchItem | BoardFindingItem
+/** The production groups carry a key; a caller that builds its own may leave it out. */
+type GroupedItem = Omit<GroupedChatItem, 'key'> & { key?: string }
 
-type GroupedItem = {
-  type: 'message' | 'timeline' | 'file_download'
-  content: Message | TimelineGroupItem[] | FileDownloadItem
+/** How many of the newest items a restored timeline shows first, and how many more each step adds. */
+export const FIRST_ITEMS_SHOWN = 30
+export const MORE_ITEMS_STEP = 30
+
+/** The timeline's buffer around the items on screen (useChatState); absent, there is nothing before them. */
+export interface ChatHistory {
+  /** Changes when the timeline is replaced (a restore, a new chat), never on an append. */
+  generation: number
+  /** Items before chatItems[0] still kept, readable with loadEarlier. */
+  earlierCount: number
+  /** Items before those, no longer kept. */
+  droppedCount: number
+  loadEarlier: (n: number) => ChatItem[]
 }
 
 interface ChatAreaProps {
@@ -34,7 +44,8 @@ interface ChatAreaProps {
   messagesEndRef: React.RefObject<HTMLDivElement | null>
   checkIfAtBottom: () => boolean
   chatItems: readonly ChatItem[]
-  groupedChatItems: GroupedItem[]
+  groupedChatItems: readonly GroupedItem[]
+  history?: ChatHistory
   isLoading: boolean
   todoList: TodoItem[]
   /** A fixed status word in place of the rotating one. */
@@ -55,12 +66,232 @@ interface ChatAreaProps {
   sandboxWord?: string | null
 }
 
+// ─── Markdown, memoized per message (DRAWER-2, S-4) ─────────────────────────
+// Module-level plugins and renderers, so a message's Markdown is parsed again only when its text
+// changes. The copy buttons hold their own "copied" state: a click re-renders one button, not every
+// message.
+
+const REMARK_PLUGINS = [remarkGfm]
+
+function useCopied(): [boolean, (text: string) => void] {
+  const [copied, setCopied] = useState(false)
+  const copy = useCallback((text: string) => {
+    copyText(text).then(() => {
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    })
+  }, [])
+  return [copied, copy]
+}
+
+function CodeBlock({ language, code, className, children, codeProps }: {
+  language: string
+  code: string
+  className?: string
+  children: React.ReactNode
+  codeProps: Record<string, unknown>
+}) {
+  const [copied, copy] = useCopied()
+  return (
+    <div className={styles.codeBlockWrapper}>
+      <button
+        className={`${styles.codeBlockCopyButton} ${copied ? styles.codeBlockCopyButtonCopied : ''}`}
+        onClick={() => copy(code)}
+        title="Copy code"
+      >
+        {copied ? <Check size={11} /> : <Copy size={11} />}
+      </button>
+      {language ? (
+        <CodeHighlighter language={language} code={code} />
+      ) : (
+        <pre><code className={className} {...codeProps}>{children}</code></pre>
+      )}
+    </div>
+  )
+}
+
+function CopyableCell({ text, children, cellProps }: { text: string; children: React.ReactNode; cellProps: Record<string, unknown> }) {
+  const [copied, copy] = useCopied()
+  return (
+    <td {...cellProps}>
+      <span className={styles.tableCellContent}>
+        {children}
+        <button
+          className={`${styles.tableCellCopyButton} ${copied ? styles.tableCellCopyButtonCopied : ''}`}
+          onClick={() => copy(text)}
+          title="Copy value"
+        >
+          {copied ? <Check size={10} /> : <Copy size={10} />}
+        </button>
+      </span>
+    </td>
+  )
+}
+
+const MD_COMPONENTS: Components = {
+  code({ className, children, ...props }) {
+    const match = /language-(\w+)/.exec(className || '')
+    const isInline = !className
+    if (!isInline) {
+      return (
+        <CodeBlock language={match ? match[1] : ''} code={String(children).replace(/\n$/, '')} className={className} codeProps={props}>
+          {children}
+        </CodeBlock>
+      )
+    }
+    return <code className={className} {...props}>{children}</code>
+  },
+  td({ children, ...props }) {
+    const text = extractTextFromChildren(children)
+    if (!text || text.length < 3) return <td {...props}>{children}</td>
+    return <CopyableCell text={text} cellProps={props}>{children}</CopyableCell>
+  },
+}
+
+const MessageMarkdown = memo(function MessageMarkdown({ content }: { content: string }) {
+  return <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={MD_COMPONENTS}>{content}</ReactMarkdown>
+})
+
+const PlainMarkdown = memo(function PlainMarkdown({ content }: { content: string }) {
+  return <ReactMarkdown remarkPlugins={REMARK_PLUGINS}>{content}</ReactMarkdown>
+})
+
+const MessageItem = memo(function MessageItem({ item }: { item: Message }) {
+  const [copied, copy] = useCopied()
+  // A node-scoped first message carries the whole node context inline. Show
+  // the operator's actual request as the bubble and tuck the context behind
+  // a disclosure so the chat stays readable (live and on restore alike).
+  const nodeCtx = useMemo(() => (item.role === 'user' ? parseNodeContextQuery(item.content) : null), [item.role, item.content])
+  return (
+    <div
+      className={`${styles.message} ${
+        item.role === 'user' ? styles.messageUser : styles.messageAssistant
+      } ${item.isGuidance ? styles.messageGuidance : ''}`}
+    >
+      <div className={styles.messageIcon}>
+        {item.role === 'user' ? <User size={14} /> : <Bot size={14} />}
+      </div>
+      <div className={styles.messageContent}>
+        {item.isGuidance && (
+          <span className={styles.guidanceBadge}>Guidance</span>
+        )}
+        {nodeCtx ? (
+          <>
+            <span className={styles.nodeContextBadge}>{nodeCtx.nodeLabel}</span>
+            <div className={styles.messageText}>
+              <PlainMarkdown content={nodeCtx.request} />
+            </div>
+            <details className={styles.nodeContextDetails}>
+              <summary>Node context sent to the agent</summary>
+              <pre className={styles.nodeContextPre}>{nodeCtx.context}</pre>
+            </details>
+          </>
+        ) : (
+          <>
+            {item.responseTier === 'full_report' && (
+              <div className={styles.reportHeader}>
+                <span className={styles.reportBadge}>Report</span>
+              </div>
+            )}
+            {item.responseTier === 'summary' && (
+              <div className={styles.reportHeader}>
+                <span className={styles.summaryBadge}>Summary</span>
+              </div>
+            )}
+            <div
+              className={styles.messageText}
+              {...(item.responseTier === 'full_report' || item.responseTier === 'summary' ? { 'data-report-content': true } : {})}
+            >
+              <MessageMarkdown content={item.content} />
+            </div>
+
+            {item.role === 'assistant' && !item.isGuidance && (
+              <button
+                className={`${styles.copyButton} ${copied ? styles.copyButtonCopied : ''}`}
+                onClick={() => copy(item.content)}
+                title="Copy to clipboard"
+              >
+                {copied ? <><Check size={12} /> Copied</> : <><Copy size={12} /> Copy</>}
+              </button>
+            )}
+          </>
+        )}
+
+        {item.error && (
+          <div className={styles.errorBadge}>
+            <AlertCircle size={12} />
+            <span>{item.error}</span>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+})
+
+const FileItem = memo(function FileItem({ file }: { file: FileDownloadItem }) {
+  return (
+    <FileDownloadCard
+      filepath={file.filepath}
+      filename={file.filename}
+      description={file.description}
+      source={file.source}
+      projectId={file.projectId}
+    />
+  )
+})
+
+// ─── The window of items on screen (S-4) ───────────────────────────────────
+
+function itemCount(group: GroupedItem): number {
+  return group.type === 'timeline' ? (group.content as TimelineGroupItem[]).length : 1
+}
+
+function keyOf(group: GroupedItem): string {
+  if (group.key) return group.key
+  if (group.type === 'timeline') return `timeline-${(group.content as TimelineGroupItem[])[0]?.id}`
+  return (group.content as Message | FileDownloadItem).id
+}
+
+// A group cut at the window's top edge, kept while the cut stays where it is.
+const cutGroups = new WeakMap<GroupedItem, { skip: number; group: GroupedItem }>()
+
+/** The groups after the first `skip` items: a timeline group the edge falls in keeps its tail. */
+export function groupsAfter(groups: readonly GroupedItem[], skip: number): GroupedItem[] {
+  let left = skip
+  let i = 0
+  while (i < groups.length && left >= itemCount(groups[i])) {
+    left -= itemCount(groups[i])
+    i++
+  }
+  const rest = groups.slice(i)
+  if (left === 0 || rest.length === 0) return rest
+  const edge = rest[0]
+  let cut = cutGroups.get(edge)
+  if (!cut || cut.skip !== left) {
+    cut = { skip: left, group: { ...edge, key: keyOf(edge), content: (edge.content as TimelineGroupItem[]).slice(left) } }
+    cutGroups.set(edge, cut)
+  }
+  return [cut.group, ...rest.slice(1)]
+}
+
+/**
+ * A callback whose identity never changes and that always calls the latest `fn`: the memoized
+ * timeline keeps its memo when the drawer hands down a new handler (they change with chatItems).
+ */
+function useStableCallback<A extends unknown[]>(fn: ((...args: A) => void) | undefined): ((...args: A) => void) | undefined {
+  const ref = useRef(fn)
+  useLayoutEffect(() => { ref.current = fn })
+  const stable = useCallback((...args: A) => ref.current?.(...args), [])
+  return fn ? stable : undefined
+}
+
 export function ChatArea({
   messagesContainerRef,
   messagesEndRef,
   checkIfAtBottom,
   chatItems,
   groupedChatItems,
+  history,
   isLoading,
   todoList,
   statusWord,
@@ -74,158 +305,63 @@ export function ChatArea({
   rateLimitWord,
   sandboxWord,
 }: ChatAreaProps) {
-  const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null)
-  const [copiedFieldKey, setCopiedFieldKey] = useState<string | null>(null)
-
   // Live KPI chips for the Todos bar, derived from data already in chatItems
   // (see agentStatus.ts). Single reverse scan, no extra state.
   const agentStatus = useMemo(() => deriveAgentStatus(chatItems), [chatItems])
   const showAgentStatus = hasAgentStatus(agentStatus) || Boolean(loop?.chip)
 
-  const handleCopyMessage = useCallback((messageId: string, content: string) => {
-    copyText(content).then(() => {
-      setCopiedMessageId(messageId)
-      setTimeout(() => setCopiedMessageId(null), 2000)
-    })
-  }, [])
+  const onAddApiKey = useStableCallback(openApiKeyModal)
+  const onToolConfirmation = useStableCallback(handleTimelineToolConfirmation)
+  const onToolStop = useStableCallback(handleToolStop)
 
-  const handleCopyField = useCallback((key: string, text: string) => {
-    copyText(text).then(() => {
-      setCopiedFieldKey(key)
-      setTimeout(() => setCopiedFieldKey(null), 2000)
-    })
-  }, [])
-
-  const renderMessage = (item: Message) => {
-    // A node-scoped first message carries the whole node context inline. Show
-    // the operator's actual request as the bubble and tuck the context behind
-    // a disclosure so the chat stays readable (live and on restore alike).
-    const nodeCtx = item.role === 'user' ? parseNodeContextQuery(item.content) : null
-    return (
-      <div
-        key={item.id}
-        className={`${styles.message} ${
-          item.role === 'user' ? styles.messageUser : styles.messageAssistant
-        } ${item.isGuidance ? styles.messageGuidance : ''}`}
-      >
-        <div className={styles.messageIcon}>
-          {item.role === 'user' ? <User size={14} /> : <Bot size={14} />}
-        </div>
-        <div className={styles.messageContent}>
-          {item.isGuidance && (
-            <span className={styles.guidanceBadge}>Guidance</span>
-          )}
-          {nodeCtx ? (
-            <>
-              <span className={styles.nodeContextBadge}>{nodeCtx.nodeLabel}</span>
-              <div className={styles.messageText}>
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>{nodeCtx.request}</ReactMarkdown>
-              </div>
-              <details className={styles.nodeContextDetails}>
-                <summary>Node context sent to the agent</summary>
-                <pre className={styles.nodeContextPre}>{nodeCtx.context}</pre>
-              </details>
-            </>
-          ) : (
-            <>
-          {item.responseTier === 'full_report' && (
-            <div className={styles.reportHeader}>
-              <span className={styles.reportBadge}>Report</span>
-            </div>
-          )}
-          {item.responseTier === 'summary' && (
-            <div className={styles.reportHeader}>
-              <span className={styles.summaryBadge}>Summary</span>
-            </div>
-          )}
-          <div
-            className={styles.messageText}
-            {...(item.responseTier === 'full_report' || item.responseTier === 'summary' ? { 'data-report-content': true } : {})}
-          >
-            <ReactMarkdown
-              remarkPlugins={[remarkGfm]}
-              components={{
-                code({ className, children, ...props }) {
-                  const match = /language-(\w+)/.exec(className || '')
-                  const language = match ? match[1] : ''
-                  const isInline = !className
-                  const codeText = String(children).replace(/\n$/, '')
-
-                  if (!isInline) {
-                    const codeKey = `code-${item.id}-${codeText.slice(0, 20)}`
-                    return (
-                      <div className={styles.codeBlockWrapper}>
-                        <button
-                          className={`${styles.codeBlockCopyButton} ${copiedFieldKey === codeKey ? styles.codeBlockCopyButtonCopied : ''}`}
-                          onClick={() => handleCopyField(codeKey, codeText)}
-                          title="Copy code"
-                        >
-                          {copiedFieldKey === codeKey ? <Check size={11} /> : <Copy size={11} />}
-                        </button>
-                        {language ? (
-                          <CodeHighlighter language={language} code={codeText} />
-                        ) : (
-                          <pre><code className={className} {...props}>{children}</code></pre>
-                        )}
-                      </div>
-                    )
-                  }
-
-                  return (
-                    <code className={className} {...props}>
-                      {children}
-                    </code>
-                  )
-                },
-                td({ children, ...props }) {
-                  const text = extractTextFromChildren(children)
-                  if (!text || text.length < 3) {
-                    return <td {...props}>{children}</td>
-                  }
-                  const cellKey = `td-${item.id}-${text.slice(0, 30)}`
-                  return (
-                    <td {...props}>
-                      <span className={styles.tableCellContent}>
-                        {children}
-                        <button
-                          className={`${styles.tableCellCopyButton} ${copiedFieldKey === cellKey ? styles.tableCellCopyButtonCopied : ''}`}
-                          onClick={() => handleCopyField(cellKey, text)}
-                          title="Copy value"
-                        >
-                          {copiedFieldKey === cellKey ? <Check size={10} /> : <Copy size={10} />}
-                        </button>
-                      </span>
-                    </td>
-                  )
-                },
-              }}
-            >
-              {item.content}
-            </ReactMarkdown>
-          </div>
-
-          {item.role === 'assistant' && !item.isGuidance && (
-            <button
-              className={`${styles.copyButton} ${copiedMessageId === item.id ? styles.copyButtonCopied : ''}`}
-              onClick={() => handleCopyMessage(item.id, item.content)}
-              title="Copy to clipboard"
-            >
-              {copiedMessageId === item.id ? <><Check size={12} /> Copied</> : <><Copy size={12} /> Copy</>}
-            </button>
-          )}
-            </>
-          )}
-
-          {item.error && (
-            <div className={styles.errorBadge}>
-              <AlertCircle size={12} />
-              <span>{item.error}</span>
-            </div>
-          )}
-        </div>
-      </div>
-    )
+  // The window starts at an item's position since the timeline was replaced (evicted items
+  // included), so appends grow it at the bottom and the cap sliding under it moves nothing. A
+  // replaced timeline (a restore, a new chat) shows its newest items first, older ones on scroll.
+  const generation = history?.generation ?? 0
+  const earlierKept = history?.earlierCount ?? 0
+  const evicted = earlierKept + (history?.droppedCount ?? 0)
+  const newestFirst = evicted + Math.max(0, chatItems.length - FIRST_ITEMS_SHOWN)
+  const [anchor, setAnchor] = useState(() => ({ generation, first: newestFirst }))
+  let first = anchor.first
+  // A replace while the drawer is closed publishes an empty timeline first: the window is placed
+  // when the new items are there.
+  if (anchor.generation !== generation && chatItems.length > 0) {
+    first = newestFirst
+    setAnchor({ generation, first })
   }
+  const oldestKept = evicted - earlierKept
+  first = Math.max(first, oldestKept)
+
+  const earlierShown = Math.max(0, evicted - first)
+  const { loadEarlier } = history ?? {}
+  const earlierGroups = useMemo(
+    () => (earlierShown > 0 && loadEarlier ? groupChatItems(loadEarlier(earlierShown)) : []),
+    [earlierShown, loadEarlier],
+  )
+  const liveGroups = useMemo(
+    () => groupsAfter(groupedChatItems, Math.max(0, first - evicted)),
+    [groupedChatItems, first, evicted],
+  )
+  const shownGroups = earlierGroups.length > 0 ? [...earlierGroups, ...liveGroups] : liveGroups
+  const hiddenAbove = first - oldestKept
+  const droppedAbove = hiddenAbove === 0 ? (history?.droppedCount ?? 0) : 0
+
+  const showMore = useCallback(() => {
+    setAnchor(a => ({ ...a, first: Math.max(oldestKept, Math.min(a.first, first) - MORE_ITEMS_STEP) }))
+  }, [oldestKept, first])
+
+  // Scrolling up to the top of what is shown brings in the next items.
+  const sentinelRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const sentinel = sentinelRef.current
+    if (!sentinel || hiddenAbove === 0 || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver(
+      (entries) => { if (entries.some(e => e.isIntersecting)) showMore() },
+      { root: messagesContainerRef.current, rootMargin: '200px 0px 0px 0px' },
+    )
+    observer.observe(sentinel)
+    return () => observer.disconnect()
+  }, [hiddenAbove, showMore, messagesContainerRef])
 
   return (
     <>
@@ -254,35 +390,35 @@ export function ChatArea({
           </div>
         )}
 
-        {groupedChatItems.map((groupItem, index) => {
+        {hiddenAbove > 0 && (
+          <div ref={sentinelRef} className={styles.earlierItems}>
+            <button type="button" className={styles.earlierItemsButton} onClick={showMore}>
+              Show earlier messages ({hiddenAbove.toLocaleString()} more)
+            </button>
+          </div>
+        )}
+        {droppedAbove > 0 && (
+          <div className={styles.earlierItems}>{droppedAbove.toLocaleString()} earlier items are no longer kept in this view</div>
+        )}
+
+        {shownGroups.map((groupItem, index) => {
+          const key = keyOf(groupItem)
           if (groupItem.type === 'message') {
-            return renderMessage(groupItem.content as Message)
+            return <MessageItem key={key} item={groupItem.content as Message} />
           } else if (groupItem.type === 'file_download') {
-            const file = groupItem.content as FileDownloadItem
-            return (
-              <FileDownloadCard
-                key={file.id}
-                filepath={file.filepath}
-                filename={file.filename}
-                description={file.description}
-                source={file.source}
-                projectId={file.projectId}
-              />
-            )
-          } else {
-            const items = groupItem.content as TimelineGroupItem[]
-            return (
-              <AgentTimeline
-                key={`timeline-${index}`}
-                items={items}
-                isStreaming={isLoading && index === groupedChatItems.length - 1}
-                missingApiKeys={missingApiKeys}
-                onAddApiKey={openApiKeyModal}
-                onToolConfirmation={handleTimelineToolConfirmation}
-                onToolStop={handleToolStop}
-              />
-            )
+            return <FileItem key={key} file={groupItem.content as FileDownloadItem} />
           }
+          return (
+            <AgentTimeline
+              key={key}
+              items={groupItem.content as TimelineGroupItem[]}
+              isStreaming={isLoading && index === shownGroups.length - 1}
+              missingApiKeys={missingApiKeys}
+              onAddApiKey={onAddApiKey}
+              onToolConfirmation={onToolConfirmation}
+              onToolStop={onToolStop}
+            />
+          )
         })}
 
         {isLoading && (

@@ -1,4 +1,4 @@
-import { useState, useRef, useMemo } from 'react'
+import { useState, useRef, useMemo, useSyncExternalStore } from 'react'
 import { useStreamBuffer } from '@/lib/streamBuffer'
 import type { ChatItem, Message, FileDownloadItem, FireteamItem, LatsSearchItem } from '../types'
 import type { ThinkingItem, ToolExecutionItem, PlanWaveItem, DeepThinkItem, BoardFindingItem } from '../AgentTimeline'
@@ -145,6 +145,13 @@ export function useChatState({ paused = false }: { paused?: boolean } = {}) {
   // nothing until it opens again.
   const timeline = useStreamBuffer<ChatItem>({ paused })
   const chatItems = timeline.items
+  const { buffer, earlierCount, droppedCount, loadEarlier } = timeline
+  // Bumped by every replace (a restore, a new chat): the chat then shows the newest items first.
+  const generation = useSyncExternalStore(buffer.subscribe, () => buffer.getSnapshot().generation, () => buffer.getSnapshot().generation)
+  const history = useMemo(
+    () => ({ generation, earlierCount, droppedCount, loadEarlier }),
+    [generation, earlierCount, droppedCount, loadEarlier],
+  )
   const { setChatItems, timeline: timelineWrites } = useMemo(() => chatTimelineWrites(timeline.buffer), [timeline.buffer])
 
   const [inputValue, setInputValue] = useState('')
@@ -176,10 +183,11 @@ export function useChatState({ paused = false }: { paused?: boolean } = {}) {
     chatItems,
     setChatItems,
     timeline: timelineWrites,
-    /** Items past the cap, kept for "load earlier" (lib/streamBuffer.ts). */
-    earlierCount: timeline.earlierCount,
-    droppedCount: timeline.droppedCount,
-    loadEarlier: timeline.loadEarlier,
+    /** What surrounds chatItems in the buffer: the replace count and the items past the cap. */
+    history,
+    earlierCount,
+    droppedCount,
+    loadEarlier,
     inputValue,
     setInputValue,
     isLoading,
