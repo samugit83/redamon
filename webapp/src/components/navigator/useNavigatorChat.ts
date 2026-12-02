@@ -213,6 +213,8 @@ export function useNavigatorChat(projectId: string | null, opts: {
     const controller = new AbortController()
     abortRef.current = controller
     const sentThread = threadRef.current
+    // Read at send time, so a navigation does not make a new `send` (and re-render the chat).
+    const pagePath = optsRef.current.pagePath
 
     const patchAnswer = (fn: (a: ChatMessage) => ChatMessage) =>
       setMessages((list) => list.map((m) => (m.id === tempAnswer.id ? fn(m) : m)))
@@ -222,7 +224,7 @@ export function useNavigatorChat(projectId: string | null, opts: {
       res = await fetchWithFeatureModel('navigator', () => fetch(`${api(projectId)}/messages`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ threadId: sentThread, text: trimmed, pageContext: opts.pagePath ? { path: opts.pagePath } : undefined }),
+        body: JSON.stringify({ threadId: sentThread, text: trimmed, pageContext: pagePath ? { path: pagePath } : undefined }),
         signal: controller.signal,
       }))
     } catch {
@@ -347,7 +349,7 @@ export function useNavigatorChat(projectId: string | null, opts: {
       if (finalCode && finalStatus === 'failed') setError({ code: finalCode })
       optsRef.current.onAnswerDone?.()
     }
-  }, [projectId, streaming, fetchWithFeatureModel, opts.pagePath, open])
+  }, [projectId, streaming, fetchWithFeatureModel, open])
 
   const clearError = useCallback(() => setError(null), [])
   return { threadId, messages, streaming, loading, error, handoff, send, stop, open, clearError }
