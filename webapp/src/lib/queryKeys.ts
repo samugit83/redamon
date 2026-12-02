@@ -1,0 +1,151 @@
+/**
+ * Every React Query key, and the freshness class each read picks (UI_LOADING_PERFORMANCE §4.1-4.2).
+ *
+ * A key is `[resource, scope id, ...detail]`. The resource comes first so a family is one prefix:
+ * `invalidateQueries({ queryKey: projectKeys.graph(id) })` reaches every view of that graph, and
+ * `projectKeys.table(id)` every table of the project. The project or user id comes second, so
+ * another project's or person's answer is never served from the cache; an identity change also
+ * clears it all. Resources that were cached before this module keep their keys, so a caller moved
+ * onto a factory still shares the cache with one that is not moved yet.
+ *
+ * Picking a class: spread it into the query, `useQuery({ queryKey, queryFn, ...queryClass.slow })`.
+ *
+ * Wave 2 rules: every read is a useQuery keyed from here whose queryFn passes `signal` and throws
+ * an ApiError (the retry policy and the 401 pause read its `status`); query data is derived with
+ * `select` or useMemo, never copied into state; a mutation that answers the row calls
+ * setQueryData, any other invalidates the family. A key missing here is added to its group.
+ */
+import { partialMatchKey, type QueryKey } from '@tanstack/react-query'
+
+const SECOND = 1_000
+const MINUTE = 60 * SECOND
+
+/** The staleTime of each class; `queryClass` is what a read spreads. */
+export const STALE_TIME = {
+  /** Never changes in a session (host IP, project defaults); the identity change clears it. */
+  static: Infinity,
+  /** The person's own settings and catalogs, which change only through their own saves. */
+  slow: 5 * MINUTE,
+  /** A project's rows, which other people and agents also write. */
+  project: MINUTE,
+  /** Run state: always stale, refreshed by its poll and by the events that push it. */
+  live: 0,
+  /** Big datasets; a scan completion or a mute invalidates them anyway. */
+  heavy: 30 * SECOND,
+  /** The update check: the server caches the upstream answer for an hour. */
+  version: 60 * MINUTE,
+} as const
+
+/** A Live poll while something runs (a scan, an agent turn). */
+export const LIVE_ACTIVE_POLL_MS = 5 * SECOND
+/** A Live poll while nothing runs: only a start from elsewhere is left to notice. */
+export const LIVE_IDLE_POLL_MS = 30 * SECOND
+
+/**
+ * `placeholderData` that keeps the previous answer only while the key stays inside `family`: a
+ * filter or page change keeps the rows on screen, a switch to another project or table never shows
+ * the old one's rows. `family` is the key without the parts that change under the same rows.
+ */
+export function keepPreviousWithin(family: QueryKey) {
+  return <T>(previous: T | undefined, previousQuery: { queryKey: QueryKey } | undefined): T | undefined =>
+    previousQuery && partialMatchKey(previousQuery.queryKey, family) ? previous : undefined
+}
+
+/**
+ * `refetchInterval` for a Live read: 5 s while `isRunning` says work is under way, 30 s otherwise.
+ * It never returns false for a hidden tab: React Query already skips the ticks of a hidden tab,
+ * and it re-reads this function only when the query changes, so a false would outlast the tab
+ * coming back.
+ */
+export function liveRefetchInterval<TData>(isRunning: (data: TData) => boolean) {
+  return (query: { state: { data: TData | undefined } }): number =>
+    query.state.data !== undefined && isRunning(query.state.data) ? LIVE_ACTIVE_POLL_MS : LIVE_IDLE_POLL_MS
+}
+
+/** The options each class adds to a read. */
+export const queryClass = {
+  // Kept for the session even with no reader: the next mount must not ask again.
+  static: { staleTime: STALE_TIME.static, gcTime: Infinity },
+  slow: { staleTime: STALE_TIME.slow },
+  project: { staleTime: STALE_TIME.project },
+  // A tab shown again reads at once instead of waiting up to a 30 s tick.
+  live: { staleTime: STALE_TIME.live, refetchOnWindowFocus: true },
+  version: { staleTime: STALE_TIME.version, gcTime: STALE_TIME.version },
+  heavy: (family: QueryKey) => ({ staleTime: STALE_TIME.heavy, placeholderData: keepPreviousWithin(family) }),
+} as const
+
+/** The parts of a project's conversation family; `conversation()` is one opened session. */
+export type ConversationPart = 'list' | 'running'
+
+export const projectKeys = {
+  /** Every person's project list (create, delete, import, share, leave and transfer change them). */
+  lists: () => ['projects'] as const,
+  /** The projects `userId` sees; null for the list read without one. */
+  list: (userId: string | null | undefined) => ['projects', userId ?? null] as const,
+  /** The row as GET /api/projects/[id] answers it; every write updates it (useProjectWriteSync). */
+  row: (projectId: string) => ['project', projectId] as const,
+  /** The person's own access, the revocation signal: polled, never cached long. */
+  access: (projectId: string) => ['project-access', projectId] as const,
+  /** Every scanner's status; `kind` one scanner's, when a reader needs only that one. */
+  scanStatus: (projectId: string, kind?: string) =>
+    kind === undefined ? (['scan-status', projectId] as const) : (['scan-status', projectId, kind] as const),
+  /** The current graph; `view` a past version id or a named view. */
+  graph: (projectId: string, view?: string) =>
+    view === undefined ? (['graph', projectId] as const) : (['graph', projectId, view] as const),
+  scanVersions: (projectId: string) => ['scanVersions', projectId] as const,
+  /** Every table of the project; `table` one table, `params` one page, filter or sort of it. */
+  table: (projectId: string, table?: string, params?: unknown) =>
+    table === undefined
+      ? (['table', projectId] as const)
+      : params === undefined
+        ? (['table', projectId, table] as const)
+        : (['table', projectId, table, params] as const),
+  /** The RedZone tables, inside `table` so a scan completion reaches them with the rest. */
+  redzone: (projectId: string, slug?: string) => projectKeys.table(projectId, 'redzone', slug),
+  /** The project's conversations; `part` the list or the running rows. */
+  conversations: (projectId: string, part?: ConversationPart) =>
+    part === undefined ? (['conversations', projectId] as const) : (['conversations', projectId, part] as const),
+  /** One conversation with its messages, inside the project's family. */
+  conversation: (projectId: string, conversationId: string) =>
+    ['conversations', projectId, 'detail', conversationId] as const,
+  tradecraft: (projectId: string) => ['tradecraft', projectId] as const,
+  remediations: (projectId: string, filters?: Record<string, unknown>) =>
+    filters === undefined ? (['remediations', projectId] as const) : (['remediations', projectId, filters] as const),
+  reports: (projectId: string) => ['reports', projectId] as const,
+  /** TrafficMind: `part` the list, facets or one detail, `params` its filters or id. */
+  traffic: (projectId: string, part?: string, params?: unknown) =>
+    part === undefined
+      ? (['traffic', projectId] as const)
+      : params === undefined
+        ? (['traffic', projectId, part] as const)
+        : (['traffic', projectId, part, params] as const),
+}
+
+/** The signed-in (or acted-as) person's own data: the user id is the effective one. */
+export const userKeys = {
+  settings: (userId: string) => ['user-settings', userId] as const,
+  llmProviders: (userId: string) => ['llm-providers', userId] as const,
+  /** The model list built from the person's providers. */
+  models: (userId: string) => ['models', userId] as const,
+  /** The person's Tradecraft resources; a project's switch is `projectKeys.tradecraft`. */
+  tradecraft: (userId: string) => ['tradecraft-resources', userId] as const,
+  presets: (userId: string) => ['presets', userId] as const,
+  attackSkills: (userId: string) => ['attack-skills', userId] as const,
+  mcpServers: (userId: string) => ['mcp-servers', userId] as const,
+  /** What the person may use; also invalidated on a 403, which can mean it changed. */
+  permissions: (userId: string) => ['permissions', userId] as const,
+  agentSessions: (userId: string) => ['agent-sessions', userId] as const,
+  /** Reports across the person's projects. */
+  reports: (userId: string) => ['all-reports', userId] as const,
+}
+
+/** Reads with no project or user in them: the instance's own answers. */
+export const staticKeys = {
+  hostIp: () => ['host-ip'] as const,
+  gvmAvailable: () => ['gvm-available'] as const,
+  passwordPolicy: () => ['password-policy'] as const,
+  instanceSettings: () => ['instance-settings'] as const,
+  projectDefaults: () => ['project-defaults'] as const,
+  versionCheck: () => ['version-check'] as const,
+  systemStats: () => ['system', 'stats'] as const,
+}
