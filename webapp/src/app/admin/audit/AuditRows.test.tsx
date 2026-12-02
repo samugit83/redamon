@@ -6,8 +6,17 @@
  * Run: npx vitest run src/app/admin/audit/AuditRows.test.tsx
  */
 import { describe, test, expect, vi, afterEach } from 'vitest'
-import { render, screen, cleanup } from '@testing-library/react'
-import type { AuditLogEntry, AuditPerson } from '@/lib/authz/auditReader'
+import { render, screen, cleanup, fireEvent } from '@testing-library/react'
+import { useState } from 'react'
+import type { AuditEntryView, AuditLogEntry, AuditPerson } from '@/lib/authz/auditReader'
+
+const labels = vi.hoisted(() => ({ renders: 0 }))
+vi.mock('@/components/auth/IdentityLabel', () => ({
+  IdentityLabel: ({ email }: { email: string }) => {
+    labels.renders++
+    return <span>{email}</span>
+  },
+}))
 
 vi.mock('next/link', () => ({ default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a> }))
 
@@ -23,6 +32,7 @@ afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
   vi.resetModules()
+  labels.renders = 0
 })
 
 const person = (i: number): AuditPerson => ({
@@ -50,5 +60,35 @@ describe('the audit rows', () => {
     const first = new Date(rows[0].at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' })
     expect(screen.getAllByText(first)[0].tagName).toBe('TIME')
     expect(screen.getByRole('button', { name: `Details: Changed an account, ${first}` })).toBeTruthy()
+  })
+})
+
+describe('typing an audit filter', () => {
+  test('leaves the loaded rows as they are; new rows render them again', async () => {
+    const { AuditRows } = await import('./AuditRows')
+    const loaded = entries(150)
+
+    // As the audit page does: the filter draft is page state, and the loaded pages are flattened
+    // into a new array on every render.
+    function Page({ pages }: { pages: AuditLogEntry[][] }) {
+      const [draft, setDraft] = useState('')
+      const [, setSelected] = useState<AuditEntryView | null>(null)
+      return (
+        <>
+          <input aria-label="Actor" value={draft} onChange={(e) => setDraft(e.target.value)} />
+          <AuditRows table="audit" entries={pages.flat()} onOpen={setSelected} />
+        </>
+      )
+    }
+    const { rerender } = render(<Page pages={[loaded.slice(0, 100), loaded.slice(100)]} />)
+    expect(labels.renders).toBe(150)
+
+    for (const text of ['u', 'us', 'use', 'user1@example.com']) fireEvent.change(screen.getByLabelText('Actor'), { target: { value: text } })
+    expect(labels.renders).toBe(150)
+
+    // "Load more": a third page arrives.
+    rerender(<Page pages={[loaded.slice(0, 100), loaded.slice(100), entries(160).slice(150)]} />)
+    expect(screen.getAllByRole('row')).toHaveLength(161)
+    expect(labels.renders).toBeGreaterThan(150)
   })
 })
