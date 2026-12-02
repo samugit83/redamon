@@ -5,6 +5,7 @@ import { useToast } from '@/components/ui'
 import { toApiError } from '@/lib/apiError'
 import { STALE_FIELD_NOTICE, reloadProjectRow, saveProjectFields } from '@/lib/projectFieldSave'
 import { toProjectSummary, type ProjectRead, type ProjectSummary } from '@/lib/projectSummary'
+import { markProjectsStale } from '@/lib/projectStale'
 
 /** The project fields the graph page saves one at a time. */
 export type HeaderProjectField = 'stealthMode' | 'agentOpenaiModel'
@@ -28,7 +29,10 @@ export function useProjectFieldSave(
       if (!saved.ok) {
         toast.warning(STALE_FIELD_NOTICE)
         const row = await reloadProjectRow(projectId)
+        // The row read now is the version the next click saves with. Without an answer the provider
+        // reads it again itself (with its retries), so the next click is not refused once more.
         if (row) setCurrentProject(toProjectSummary(row as unknown as ProjectRead))
+        else markProjectsStale(projectId)
         return
       }
       if (currentProject) {

@@ -5,6 +5,7 @@ import { X, Trash2, Loader2, FolderOpen } from 'lucide-react'
 import { createPortal } from 'react-dom'
 import { useAlertModal, useToast } from '@/components/ui'
 import { fetchJson, readApiError, toApiError } from '@/lib/apiError'
+import { markProjectsStale } from '@/lib/projectStale'
 import styles from './UserPresetDrawer.module.css'
 import provenanceStyles from './presetProvenance.module.css'
 import {
@@ -89,6 +90,8 @@ export function UserPresetDrawer({ isOpen, onClose, onLoad, userId }: UserPreset
     try {
       const res = await fetch(`/api/presets/${preset.id}?userId=${userId}`, { method: 'DELETE' })
       if (!res.ok) throw await readApiError(res, 'Failed to delete preset')
+      // The badge naming it was cleared from every project that loaded it.
+      markProjectsStale()
 
       setPresets(prev => prev.filter(p => p.id !== preset.id))
       toast.success(`Preset "${preset.name}" deleted`, 'Preset Deleted')

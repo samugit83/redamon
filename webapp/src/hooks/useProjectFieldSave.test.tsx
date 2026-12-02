@@ -13,6 +13,7 @@ const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn(
 vi.mock('@/components/ui', async (orig) => ({ ...(await orig<typeof import('@/components/ui')>()), useToast: () => toast }))
 
 import { useProjectFieldSave } from './useProjectFieldSave'
+import { onProjectsStale } from '@/lib/projectStale'
 
 const V1 = '2026-11-13T10:00:00.000Z'
 const V2 = '2026-11-13T11:00:00.000Z'
@@ -62,6 +63,21 @@ describe('the stealth and model switches of the graph page (step 5.2)', () => {
     expect(h.calls.map(c => c.method)).toEqual(['PUT', 'GET'])
     expect(setCurrentProject).toHaveBeenCalledWith(expect.objectContaining({ id: 'p1', stealthMode: true, agentOpenaiModel: 'm-9', updatedAt: V2 }))
     expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  test('stale, and the reload gets no answer: the provider is asked to read the row itself', async () => {
+    h.put = () => json(409, { error: 'changed', code: 'stale_save' })
+    const marks: Array<string | null> = []
+    const off = onProjectsStale((projectId) => { marks.push(projectId) })
+    vi.mocked(fetch).mockImplementation(async (_url, init) => {
+      if (init?.method === 'PUT') return h.put!()
+      throw new TypeError('Failed to fetch')
+    })
+    const { save, setCurrentProject } = hook()
+    await act(() => save('stealthMode', true, 'Could not save'))
+    off()
+    expect(setCurrentProject).not.toHaveBeenCalled()
+    expect(marks).toEqual(['p1'])
   })
 
   test('another failure is shown as before and changes nothing', async () => {

@@ -13,6 +13,7 @@ import { ACT_AS_PICK_KEY, forgetActAsPick, recallActAsPick, rememberActAsPick } 
 import type { MyAccess } from '@/lib/authz/projectAccess'
 import { sameMyAccess } from '@/lib/readOnlyProject'
 import { isNewerVersion, onProjectWrite, versionOf } from '@/lib/projectVersion'
+import { onProjectsStale } from '@/lib/projectStale'
 import { ProjectAccessContext } from './projectAccessContext'
 
 export type { ProjectSummary } from '@/lib/projectSummary'
@@ -68,6 +69,13 @@ export interface AccessNotice {
  */
 export const ACCESS_POLL_MS = 30_000
 export const ACCESS_POLL_MAX_MS = 5 * 60_000
+
+/**
+ * How long a read of the open project's whole row stands in for the row (the plan's "project data:
+ * 60 s"). Writes from outside this tab (MCP, another tab, a collaborator) announce nothing here, so a
+ * navigation or a return to the tab after this long reads the row again; within it, nothing is read.
+ */
+export const PROJECT_FRESH_MS = 60_000
 
 type AccessAnswer =
   | { kind: 'access'; myAccess: MyAccess }
@@ -185,9 +193,15 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const loadAbortRef = useRef<AbortController | null>(null)
   const loadingIdRef = useRef<string | null>(null)
   // A navigation reads the row again only when the held summary is not a read of the whole row of
-  // the project to show, or a write announced since is not in it yet (its re-read got no answer).
+  // the project to show, that read is older than PROJECT_FRESH_MS, or a write announced or marked
+  // since is not in it yet (its re-read got no answer, or it waits for the next navigation).
   const wholeRowIdRef = useRef<string | null>(null)
+  const wholeRowAtRef = useRef(0)
   const staleRef = useRef(false)
+  const holdWholeRow = useCallback((projectId: string) => {
+    wholeRowIdRef.current = projectId
+    wholeRowAtRef.current = Date.now()
+  }, [])
   const userIdRef = useRef<string | null>(null)
   useEffect(() => { userIdRef.current = userId }, [userId])
   const supersedeProjectLoad = useCallback(() => {
@@ -303,7 +317,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
               // Applying it would roll back stealth, tool confirmation and the version the header saves with.
               if (olderThanHeld(currentProjectRef.current, body)) return
               commitProject(prev => keepAccess(prev, toProjectSummary(body)))
-              wholeRowIdRef.current = body.id
+              holdWholeRow(body.id)
               staleRef.current = false
               localStorage.setItem(STORAGE_KEY_PROJECT, body.id)
             }
@@ -330,7 +344,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         loadAbortRef.current = null
         setIsLoading(false)
       })
-  }, [commitProject])
+  }, [commitProject, holdWholeRow])
 
   // An unmount stops the read in flight and its retries.
   useEffect(() => () => {
@@ -339,9 +353,21 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     loadingIdRef.current = null
   }, [])
 
+  /**
+   * Read `projectId` unless the summary held is its whole row, read within PROJECT_FRESH_MS, with no
+   * write announced or marked since. True when the summary held stands (nothing to wait for).
+   */
+  const readUnlessFresh = useCallback((projectId: string): boolean => {
+    if (loadingIdRef.current === projectId) return false
+    const held = currentProjectRef.current?.id === projectId && wholeRowIdRef.current === projectId
+    if (held && !staleRef.current && Date.now() - wholeRowAtRef.current < PROJECT_FRESH_MS) return true
+    loadProject(projectId)
+    return false
+  }, [loadProject])
+
   // The project the URL names, else the saved one, once impersonation is reconciled. It runs on every
-  // navigation but reads only when the summary held is not that project's whole row, or a write
-  // announced since is not in it yet: a click between pages no longer reads the row again.
+  // navigation but reads only when the summary held is not fresh (readUnlessFresh): a click between
+  // pages no longer reads the row again.
   useEffect(() => {
     if (!loadReady) return
     const projectIdToLoad = urlProjectId || localStorage.getItem(STORAGE_KEY_PROJECT)
@@ -351,14 +377,33 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       setIsLoading(false)
       return
     }
-    if (loadingIdRef.current === projectIdToLoad) return
-    const held = currentProjectRef.current?.id === projectIdToLoad && wholeRowIdRef.current === projectIdToLoad
-    if (held && !staleRef.current) {
-      setIsLoading(false)
-      return
+    if (readUnlessFresh(projectIdToLoad)) setIsLoading(false)
+  }, [loadReady, urlProjectId, searchParams, pathname, readUnlessFresh])
+
+  // Back to the tab after a while: the summary is read again when it is older than PROJECT_FRESH_MS
+  // (another tab, MCP or a collaborator may have written the row meanwhile).
+  const urlProjectIdRef = useRef(urlProjectId)
+  useEffect(() => { urlProjectIdRef.current = urlProjectId }, [urlProjectId])
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState !== 'visible' || !loadReadyRef.current) return
+      const projectId = urlProjectIdRef.current || localStorage.getItem(STORAGE_KEY_PROJECT)
+      if (projectId) readUnlessFresh(projectId)
     }
-    loadProject(projectIdToLoad)
-  }, [loadReady, urlProjectId, searchParams, loadProject])
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => document.removeEventListener('visibilitychange', onVisibility)
+  }, [readUnlessFresh])
+
+  // A write in this tab that changed project rows on the server without announcing the row
+  // (lib/projectStale.ts): the next navigation reads the summary again, or now when the writer named
+  // the project held.
+  useEffect(() => onProjectsStale((projectId) => {
+    const held = currentProjectRef.current
+    if (!held || (projectId && projectId !== held.id)) return
+    staleRef.current = true
+    const otherInFlight = loadingIdRef.current !== null && loadingIdRef.current !== held.id
+    if (projectId && loadReadyRef.current && !otherInFlight) loadProject(held.id)
+  }), [loadProject])
 
   // A write of the held project announced elsewhere in this tab (a settings autosave, an upload, an
   // RoE apply): the summary takes the row the writer answered with, or reads it again.
@@ -372,7 +417,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         commitProject(prev => (prev?.id === heldProjectId
           ? keepAccess(prev, toProjectSummary({ ...row, id: heldProjectId } as ProjectRead))
           : prev))
-        wholeRowIdRef.current = heldProjectId
+        holdWholeRow(heldProjectId)
         return
       }
       staleRef.current = true
@@ -382,7 +427,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       const otherInFlight = loadingIdRef.current !== null && loadingIdRef.current !== heldProjectId
       if (loadReadyRef.current && !otherInFlight) loadProject(heldProjectId)
     })
-  }, [heldProjectId, commitProject, loadProject])
+  }, [heldProjectId, commitProject, loadProject, holdWholeRow])
 
   const setCurrentProject = useCallback((project: ProjectSummary | null) => {
     supersedeProjectLoad()
@@ -395,7 +440,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       // A list row (the header's dropdown, the projects page) is read whole now, wherever the pick
       // was made: the URL of a page outside PROJECT_URL_PAGES does not change, so nothing else would.
       if (isWholeRow(project)) {
-        wholeRowIdRef.current = project.id
+        holdWholeRow(project.id)
       } else {
         wholeRowIdRef.current = null
         if (loadReadyRef.current) loadProject(project.id)
@@ -405,7 +450,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       localStorage.removeItem(STORAGE_KEY_PROJECT)
       syncProjectParam(null)
     }
-  }, [supersedeProjectLoad, commitProject, loadProject])
+  }, [supersedeProjectLoad, commitProject, loadProject, holdWholeRow])
 
   // The stale-access poll (step 4.11, SH-11): only while the open project's read carried `myAccess`,
   // which it does only with RBAC_SHARING_ENABLED on (DV-30: with it off nothing is asked).

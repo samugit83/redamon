@@ -16,6 +16,7 @@ import { DESCRIPTION_MAX_CHARS, MAX_SKILLS_PER_USER, NAME_MAX_CHARS, USER_SKILL_
 import { postUserSkillsChanged, useUserSkillsChanged } from '@/lib/userSkillsChannel'
 import { nameCheckMessage, useSkillNameCheck } from './useSkillNameCheck'
 import { offerCommunityUpdates } from './communitySkillUpdates'
+import { markProjectsStale } from '@/lib/projectStale'
 import styles from './Settings.module.css'
 import own from './AgentSkillsTab.module.css'
 
@@ -144,6 +145,8 @@ export function AgentSkillsTab({ userId }: { userId: string | null | undefined }
         alertError((await readApiError(resp, 'Failed to delete skill')).message)
         return
       }
+      // Its toggle was removed from every project of the owner.
+      markProjectsStale()
       postUserSkillsChanged({})
       toast.success('Attack skill deleted')
     } catch (err) {
