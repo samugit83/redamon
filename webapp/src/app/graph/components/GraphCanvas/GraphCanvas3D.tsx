@@ -20,11 +20,13 @@ import {
 } from '../../config'
 import { TIER_CONFIG, getAdaptiveForceConfig } from '../../config/graph'
 import { isAgentFindingNode, isGoalFinding } from '../../utils/nodeHelpers'
-import { useAnimationFrame } from '../../hooks'
-import { useGraphRendering, type GraphInstance } from '../../hooks/useGraphRendering'
+import { useGraphRendering, type GlowAnimation, type GraphInstance } from '../../hooks/useGraphRendering'
 import { linkTooltip, nodeTooltip } from './tooltipLabels'
 
 const LABEL_DISTANCE_THRESHOLD = 300
+const CHAIN_RING_OPACITY = 0.7
+/** How long the library loop stays awake after a selection: link particles move only inside it. */
+export const PARTICLE_BURST_MS = 4000
 
 const ForceGraph3D = dynamic(() => import('react-force-graph-3d'), {
   ssr: false,
@@ -98,6 +100,17 @@ function raycastWhileVisible(object: object) {
   }
 }
 
+interface Ring { scale: { set: (x: number, y: number, z: number) => void }; material?: { opacity: number } }
+function poseRing(ring: Ring | undefined, scale: number, opacity: number) {
+  if (!ring) return
+  ring.scale.set(scale, scale, 1)
+  if (ring.material) ring.material.opacity = opacity
+}
+function pulseRing(ring: Ring, phase: number) {
+  const wave = Math.sin(phase)
+  poseRing(ring, wave * 0.15 + 1, wave * 0.2 + 0.4)
+}
+
 // ── Build a full-detail node group ──
 function buildFullDetail(
   graphNode: GraphNode,
@@ -164,7 +177,7 @@ function buildFullDetail(
     const activeMaterial = new THREE.MeshBasicMaterial({
       color: CHAIN_SESSION_COLORS.activeRing,
       transparent: true,
-      opacity: 0.7,
+      opacity: CHAIN_RING_OPACITY,
       side: THREE.DoubleSide,
     })
     const activeRing = new THREE.Mesh(activeGeometry, activeMaterial)
@@ -358,16 +371,31 @@ export function GraphCanvas3D({
       if (label) label.visible = !!(showLabels && cameraPos && cameraPos.distanceTo(group.position) < LABEL_DISTANCE_THRESHOLD)
     })
   }, [showLabels])
-  // Must match what the frame loop below animates, or the scene sleeps with a ring
-  // mid-pulse: the glow ring buildFullDetail adds for getGlowLevel, and the chain
-  // ring it shows on chain/exploit nodes of the active chain.
+  // Must match what glowAnimation poses, or a ring stops mid-pulse: the glow ring
+  // buildFullDetail adds for getGlowLevel, and the chain ring it shows on chain/exploit
+  // nodes of the active chain.
   const hasAnimatedNodes = useMemo(() => data.nodes.some(node =>
     !!getGlowLevel(node) ||
     (!!activeChainId && node.properties?.chain_id === activeChainId && (isChainType(node) || isExploitType(node)))
   ), [data, activeChainId])
   const hasParticles = useMemo(() => data.links.some(link => getParticleCount(link, selectedNode?.id) > 0), [data, selectedNode?.id])
-  const { graphRef, bindGraphRef, invalidate, onEngineStop, onEngineTick } = useGraphRendering(
-    hasAnimatedNodes || hasParticles, true, updateLabels,
+  const glowAnimation = useMemo<GlowAnimation>(() => ({
+    frame: (time) => nodeCache.current.forEach((group) => {
+      const glowRing = group.getObjectByName('glowRing')
+      if (glowRing) {
+        const speed = glowRing.userData.glowLevel === 'critical' ? ANIMATION_CONFIG.criticalSpeed : ANIMATION_CONFIG.highSpeed
+        pulseRing(glowRing, time * speed)
+      }
+      const chainRing = group.getObjectByName('chainRing')
+      if (chainRing?.visible) pulseRing(chainRing, time * ANIMATION_CONFIG.highSpeed)
+    }),
+    rest: () => nodeCache.current.forEach((group) => {
+      poseRing(group.getObjectByName('glowRing'), 1, THREE_CONFIG.glowRingOpacity)
+      poseRing(group.getObjectByName('chainRing'), 1, CHAIN_RING_OPACITY)
+    }),
+  }), [])
+  const { graphRef, bindGraphRef, invalidate, onEngineStop, onEngineTick, keepAwake } = useGraphRendering(
+    true, updateLabels, hasAnimatedNodes ? glowAnimation : null,
   )
 
   // Sync internal ref to external ref (for parent component access)
@@ -497,33 +525,9 @@ export function GraphCanvas3D({
 
   useEffect(() => { invalidate(true) }, [data, invalidate])
 
-  useAnimationFrame(
-    (time) => {
-      nodeCache.current.forEach((group) => {
-        // Glow ring animation
-        const glowRing = group.getObjectByName('glowRing')
-        if (glowRing) {
-          const level = glowRing.userData.glowLevel || 'high'
-          const speed = level === 'critical' ? ANIMATION_CONFIG.criticalSpeed : ANIMATION_CONFIG.highSpeed
-          const pulse = Math.sin(time * speed) * 0.15 + 1
-          const opacity = Math.sin(time * speed) * 0.2 + 0.4
-          glowRing.scale.set(pulse, pulse, 1)
-          if (glowRing.material) glowRing.material.opacity = opacity
-        }
-
-        // Chain ring animation (if visible)
-        const chainRing = group.getObjectByName('chainRing')
-        if (chainRing?.visible) {
-          const speed = ANIMATION_CONFIG.highSpeed
-          const pulse = Math.sin(time * speed) * 0.15 + 1
-          const opacity = Math.sin(time * speed) * 0.2 + 0.4
-          chainRing.scale.set(pulse, pulse, 1)
-          if (chainRing.material) chainRing.material.opacity = opacity
-        }
-      })
-    },
-    hasAnimatedNodes
-  )
+  useEffect(() => {
+    if (hasParticles) keepAwake(PARTICLE_BURST_MS)
+  }, [selectedNodeId, hasParticles, keepAwake])
 
   // ── Reheat simulation + clean cache when data changes ──
   const prevNodeCount3DRef = useRef(0)

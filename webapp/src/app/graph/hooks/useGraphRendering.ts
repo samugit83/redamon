@@ -14,13 +14,28 @@ export interface GraphInstance {
   postProcessingComposer?: () => { render: () => void; dispose?: () => void } | undefined
 }
 
+/** A pulse the hook drives on its own timer, so the library's frame loop can sleep. */
+export interface GlowAnimation {
+  /** Pose every pulsing ring for this time, in seconds. */
+  frame: (timeSeconds: number) => void
+  /** Put every ring back in the pose it was built with. */
+  rest: () => void
+}
+
+export const GLOW_FPS = 12
+/** With no interaction and no data change for this long, the pulse stops at rest. */
+export const GLOW_IDLE_MS = 30_000
+const GLOW_FRAME_MS = Math.round(1000 / GLOW_FPS)
+const IDLE_GRACE_MS = 100
+
 interface RenderActions {
   wake: (layoutChanged?: boolean) => void
   stop: () => void
   tick: () => void
+  keepAwake: (ms: number) => void
 }
 
-const NO_ACTIONS: RenderActions = { wake: () => {}, stop: () => {}, tick: () => {} }
+const NO_ACTIONS: RenderActions = { wake: () => {}, stop: () => {}, tick: () => {}, keepAwake: () => {} }
 
 /**
  * Frees what 3d-force-graph's destructor leaves behind: it only pauses and empties the data.
@@ -39,21 +54,28 @@ function releaseGraph(graph: GraphInstance) {
   if (graph.scene && globals.scene === graph.scene()) delete globals.scene
 }
 
-/** Keep the library's own interaction/simulation loop, but let static 3D scenes sleep. */
+/**
+ * Keep the library's own interaction/simulation loop, and let 3D scenes sleep once it settles.
+ *
+ * The library loop renders every frame and hit-tests the scene for hover, so it runs only while
+ * the layout moves, the user interacts, or a `keepAwake` burst lasts. A `glow` pulses on a
+ * GLOW_FPS timer instead, drawing one composer frame per step while the loop sleeps, and stops
+ * GLOW_IDLE_MS after the last interaction or data change (never under reduced motion).
+ */
 export function useGraphRendering(
-  continuous: boolean,
   pauseWhenIdle: boolean,
   onCameraChange?: (graph: GraphInstance) => void,
+  glow?: GlowAnimation | null,
 ) {
   // The two graph packages expose different imperative APIs.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const graphRef = useRef<any>(null)
   const [instance, setInstance] = useState<GraphInstance | null>(null)
-  const continuousRef = useRef(continuous)
+  const glowRef = useRef(glow)
   const cameraChangeRef = useRef(onCameraChange)
   const actions = useRef<RenderActions>(NO_ACTIONS)
   const pendingRelease = useRef<{ renderer: unknown; timer: ReturnType<typeof setTimeout> } | null>(null)
-  continuousRef.current = continuous
+  glowRef.current = glow
   cameraChangeRef.current = onCameraChange
 
   // These packages type ref as an object, so observe attachment through its setter.
@@ -68,6 +90,8 @@ export function useGraphRendering(
   const invalidate = useCallback((layoutChanged = false) => actions.current.wake(layoutChanged), [])
   const onEngineStop = useCallback(() => actions.current.stop(), [])
   const onEngineTick = useCallback(() => actions.current.tick(), [])
+  /** Keep the library loop running for `ms` (particles move only inside it). */
+  const keepAwake = useCallback((ms: number) => actions.current.keepAwake(ms), [])
 
   useEffect(() => {
     if (!instance) return
@@ -76,33 +100,71 @@ export function useGraphRendering(
       clearTimeout(pendingRelease.current.timer)
       pendingRelease.current = null
     }
+    const reducedMotion = typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)')
+      : undefined
     let engineRunning = true
     let interacting = false
+    let looping = false
+    let awakeUntil = 0
+    let glowUntil = 0
     let wakeTimer: ReturnType<typeof setTimeout> | undefined
     let idleTimer: ReturnType<typeof setTimeout> | undefined
+    let glowTimer: ReturnType<typeof setTimeout> | undefined
 
     const clearTimers = () => {
       clearTimeout(wakeTimer)
       clearTimeout(idleTimer)
-      wakeTimer = idleTimer = undefined
+      clearTimeout(glowTimer)
+      wakeTimer = idleTimer = glowTimer = undefined
     }
-    const sleepWhenIdle = () => {
+    const pause = () => {
+      looping = false
+      instance.pauseAnimation()
+    }
+    // While the library loop runs it draws the pulse itself; a second draw would double the cost.
+    const drawGlow = () => {
+      if (!looping) instance.postProcessingComposer?.()?.render()
+    }
+    const glowStep = () => {
+      glowTimer = undefined
+      const animation = glowRef.current
+      if (!animation || document.hidden) return
+      if (reducedMotion?.matches || Date.now() >= glowUntil) {
+        animation.rest()
+        drawGlow()
+        return
+      }
+      animation.frame(Date.now() / 1000)
+      drawGlow()
+      glowTimer = setTimeout(glowStep, GLOW_FRAME_MS)
+    }
+    const extendGlow = () => {
+      if (!glowRef.current || reducedMotion?.matches) return
+      glowUntil = Date.now() + GLOW_IDLE_MS
+      if (glowTimer === undefined) glowTimer = setTimeout(glowStep, GLOW_FRAME_MS)
+    }
+    const sleepWhenIdle = (delay = IDLE_GRACE_MS) => {
       clearTimeout(idleTimer)
       // Defer past the library's current tick: it queues its next RAF AFTER onEngineStop.
       // Control change events keep this grace period alive through inertial movement.
       idleTimer = setTimeout(() => {
-        if (pauseWhenIdle && !engineRunning && !interacting && !continuousRef.current) {
-          instance.pauseAnimation()
-        }
-      }, 100)
+        idleTimer = undefined
+        const burstLeft = awakeUntil - Date.now()
+        if (burstLeft > 0) sleepWhenIdle(burstLeft)
+        else if (pauseWhenIdle && !engineRunning && !interacting) pause()
+      }, delay)
     }
     const wake = (layoutChanged = false) => {
       if (layoutChanged) engineRunning = true
       clearTimeout(idleTimer)
-      if (document.hidden || wakeTimer !== undefined) return
+      if (document.hidden) return
+      extendGlow()
+      if (wakeTimer !== undefined) return
       // resumeAnimation renders synchronously; defer so camera/hover handlers finish first.
       wakeTimer = setTimeout(() => {
         wakeTimer = undefined
+        looping = true
         instance.resumeAnimation()
         cameraChangeRef.current?.(instance)
         sleepWhenIdle()
@@ -118,7 +180,7 @@ export function useGraphRendering(
       if (document.hidden) {
         interacting = false
         clearTimers()
-        instance.pauseAnimation()
+        pause()
       } else {
         wake()
       }
@@ -127,9 +189,10 @@ export function useGraphRendering(
       wake,
       stop: () => { engineRunning = false; cameraChangeRef.current?.(instance); sleepWhenIdle() },
       tick: () => { engineRunning = true; cameraChangeRef.current?.(instance) },
+      keepAwake: (ms) => { awakeUntil = Math.max(awakeUntil, Date.now() + ms); wake() },
     }
 
-    const canvas = instance.renderer?.().domElement
+    const canvas = renderer?.domElement
     const controls = instance.controls?.()
     controls?.addEventListener('start', start)
     controls?.addEventListener('end', end)
@@ -158,7 +221,7 @@ export function useGraphRendering(
       window.removeEventListener('pointercancel', end)
       window.removeEventListener('blur', end)
       document.removeEventListener('visibilitychange', visibility)
-      instance.pauseAnimation()
+      pause()
       if (!renderer) return
       // StrictMode's dev re-run, and a re-attached ref, hand the same kapsule back right after
       // this cleanup: release only if no run claims this renderer again before the timer fires.
@@ -170,7 +233,8 @@ export function useGraphRendering(
     }
   }, [instance, pauseWhenIdle])
 
-  useEffect(() => { invalidate() }, [continuous, invalidate])
+  const hasGlow = !!glow
+  useEffect(() => { invalidate() }, [hasGlow, invalidate])
 
-  return { graphRef, bindGraphRef, invalidate, onEngineStop, onEngineTick }
+  return { graphRef, bindGraphRef, invalidate, onEngineStop, onEngineTick, keepAwake }
 }

@@ -51,7 +51,9 @@ export function GraphCanvas2D({
   activeChainId,
   externalGraphRef,
 }: GraphCanvas2DProps) {
-  const { graphRef, bindGraphRef, invalidate, onEngineStop, onEngineTick } = useGraphRendering(true, false)
+  // force-graph repaints zoom, pan and hover only inside its own loop, and the 2D handle gives
+  // the hook no canvas or controls to wake it on, so 2D never sleeps (it pauses when hidden).
+  const { graphRef, bindGraphRef, invalidate, onEngineStop, onEngineTick } = useGraphRendering(false)
 
   // Sync internal ref to external ref (for parent component access)
   useEffect(() => {
