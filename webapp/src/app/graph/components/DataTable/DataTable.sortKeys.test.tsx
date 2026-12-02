@@ -111,13 +111,14 @@ describe('All Nodes sort and search keys', () => {
   test('the search reads each row\'s name once per row set, not once per keystroke', () => {
     const data = graph(ROWS)
     const { rerender } = render(<Harness data={data} search="" />, { wrapper })
-    rerender(<Harness data={data} search="h" />)
+    // Searches that match no row, so no cell on screen reads a name either.
+    rerender(<Harness data={data} search="z" />)
     reads.name = 0
 
-    for (const search of ['h1', 'h12', 'h1', 'ip']) rerender(<Harness data={data} search={search} />)
+    for (const search of ['zz', 'zzz', 'zy', 'nothing']) rerender(<Harness data={data} search={search} />)
 
-    // Only the rows on screen read their name (one page of 50 cells per render).
-    expect(reads.name).toBeLessThan(ROWS)
+    // Once per row per column per keystroke before: thousands for 300 rows.
+    expect(reads.name).toBe(0)
   })
 
   test('the search matches the name or the type, in any case, and keeps the sort', () => {

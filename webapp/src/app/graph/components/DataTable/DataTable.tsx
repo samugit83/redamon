@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo, useCallback, memo, Fragment } from 'react'
+import { useState, useMemo, useCallback, useDeferredValue, memo, Fragment } from 'react'
 import {
   useReactTable,
   getCoreRowModel,
@@ -138,10 +138,13 @@ export const DataTable = memo(function DataTable({
   const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 50 })
   const firstPage = useCallback(() => setPagination(p => (p.pageIndex === 0 ? p : { ...p, pageIndex: 0 })), [])
   const sortBy = useCallback<OnChangeFn<SortingState>>(value => { setSorting(value); firstPage() }, [firstPage])
-  // The search is the page's (the box sits in the view tabs), so its change is seen here.
-  const [searchSeen, setSearchSeen] = useState(globalFilter)
-  if (searchSeen !== globalFilter) {
-    setSearchSeen(globalFilter)
+  // The rows are filtered at the deferred search, after the keystroke has painted, so typing
+  // stays responsive on a big graph. The box is the page's (it sits in the view tabs), so its
+  // change is seen here.
+  const search = useDeferredValue(globalFilter)
+  const [searchSeen, setSearchSeen] = useState(search)
+  if (searchSeen !== search) {
+    setSearchSeen(search)
     if (pagination.pageIndex !== 0) setPagination({ ...pagination, pageIndex: 0 })
   }
 
@@ -189,6 +192,9 @@ export const DataTable = memo(function DataTable({
         })),
     [colFilters, kinds]
   )
+
+  // Like the search: a keystroke in a column's text filter paints first, the rows follow.
+  const deferredColumnFilters = useDeferredValue(columnFilters)
 
   const activeChips = useMemo(
     () =>
@@ -367,7 +373,7 @@ export const DataTable = memo(function DataTable({
   const table = useReactTable({
     data: rows,
     columns,
-    state: { sorting, globalFilter, expanded, columnFilters, pagination },
+    state: { sorting, globalFilter: search, expanded, columnFilters: deferredColumnFilters, pagination },
     onSortingChange: sortBy,
     onGlobalFilterChange: onGlobalFilterChange,
     onExpandedChange: setExpanded,
