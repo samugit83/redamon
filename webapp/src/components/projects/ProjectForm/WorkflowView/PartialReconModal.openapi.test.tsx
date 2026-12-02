@@ -13,8 +13,12 @@
  */
 import { createHash } from 'node:crypto'
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
+import { render as renderUnwrapped, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
 import { PartialReconModal } from './PartialReconModal'
+import { QueryProvider } from '@/providers/QueryProvider'
+
+// The modal reads the saved project row through the app's query client.
+const render = (ui: Parameters<typeof renderUnwrapped>[0]) => renderUnwrapped(ui, { wrapper: QueryProvider })
 
 vi.mock('@/providers/ProjectProvider', async orig => ({
   ...(await orig<typeof import('@/providers/ProjectProvider')>()),

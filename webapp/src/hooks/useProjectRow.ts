@@ -3,6 +3,7 @@
 import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query'
 import type { FullProject } from '@/hooks/useProjects'
 import type { MyAccess } from '@/lib/authz/projectAccess'
+import type { ScopeGroup } from '@/lib/scopeGroups'
 import { ApiError, readApiError, toApiError } from '@/lib/apiError'
 import { readRetryingNoAnswer } from '@/lib/noAnswerRetry'
 import { versionOf } from '@/lib/projectVersion'
@@ -18,13 +19,15 @@ import { projectKeys, queryClass } from '@/lib/queryKeys'
 export type ProjectRow = FullProject & {
   /** RBAC_SHARING_ENABLED on: the person's own access; absent with the switch off. */
   myAccess?: MyAccess | null
-  scopeGroups?: unknown
+  /** The scope groups the server derives from the scope columns. */
+  scopeGroups?: ScopeGroup[]
 }
 
 /** Every project row: what a write that may have changed any of them invalidates. */
 export const projectRowFamily = [projectKeys.row('')[0]] as const
 
-const READ_FAILED = 'Failed to fetch project'
+/** The reason a failed read carries when the server gave none; a reader may say it in its own words. */
+export const PROJECT_READ_FAILED = 'Failed to fetch project'
 
 function versionTime(row: { updatedAt?: unknown } | undefined): number {
   return Date.parse(versionOf(row?.updatedAt) ?? '')
@@ -41,11 +44,11 @@ async function readProjectRow(projectId: string, signal: AbortSignal, client: Qu
   try {
     read = await readRetryingNoAnswer<ProjectRow>(`/api/projects/${encodeURIComponent(projectId)}`, { signal })
   } catch (err) {
-    throw toApiError(err, READ_FAILED)
+    throw toApiError(err, PROJECT_READ_FAILED)
   }
-  if (!read.res.ok) throw await readApiError(read.res, READ_FAILED)
+  if (!read.res.ok) throw await readApiError(read.res, PROJECT_READ_FAILED)
   const row = read.body
-  if (!row || typeof row !== 'object') throw new ApiError({ reason: READ_FAILED, status: read.res.status, code: 'invalid_json' })
+  if (!row || typeof row !== 'object') throw new ApiError({ reason: PROJECT_READ_FAILED, status: read.res.status, code: 'invalid_json' })
   const held = client.getQueryData<ProjectRow>(projectKeys.row(projectId))
   return held && versionTime(row) < versionTime(held) ? held : row
 }

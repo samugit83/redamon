@@ -15,6 +15,7 @@ import { errorMessage, fetchJson, formatApiError, readApiError, toApiError } fro
 import type { GraphInputs, PartialReconParams, UserTargets } from '@/lib/recon-types'
 import { useOpenApiSourceLabels } from '@/hooks/useOpenApiSourceLabels'
 import { readKeySettings, useOwnerKeys } from '@/hooks/useOwnerCatalog'
+import { useProjectRow } from '@/hooks/useProjectRow'
 import { useCredentialKeys } from '@/hooks/useCredentialKeys'
 import { CredentialShortcut } from '@/components/settings/CredentialShortcut'
 import { publicDocumentUrl, type OpenApiSourceRow } from '@/lib/openapiSourceStatus'
@@ -459,8 +460,14 @@ function OpenPartialReconModal({
   ipTargets,
 }: PartialReconModalProps) {
   const [graphInputs, setGraphInputs] = useState<GraphInputs | null>(null)
+  // The SAVED project's row, which the settings page holds current (every write reaches it): no
+  // request when it is fresh. Unread or unreadable, both reads below are null.
+  const { data: savedRow } = useProjectRow(projectId)
   // The saved project's scope groups: what the orchestrator judges typed input by.
-  const [scopeGroups, setScopeGroups] = useState<ScopeGroup[] | null>(null)
+  const scopeGroups = useMemo<ScopeGroup[] | null>(
+    () => (Array.isArray(savedRow?.scopeGroups) ? savedRow.scopeGroups : null),
+    [savedRow],
+  )
   const [loadingInputs, setLoadingInputs] = useState(false)
   // Set when the graph could not be read: the counts are then unknown, not zero.
   const [graphReadError, setGraphReadError] = useState<string | null>(null)
@@ -473,7 +480,12 @@ function OpenPartialReconModal({
   const [ipHostnames, setIpHostnames] = useState<{ mode: string; recorded: number | null } | null>(null)
   // The SAVED project's hostname policy (04_ui_spec.md §5): what the
   // orchestrator and the container judge typed names by, not the open form.
-  const [savedPolicy, setSavedPolicy] = useState<TypedHostnamePolicy | null>(null)
+  const savedPolicy = useMemo<TypedHostnamePolicy | null>(
+    () => (savedRow
+      ? { mode: savedRow.ipHostnameMode, include: savedRow.ipHostnameInclude, exclude: savedRow.ipHostnameExclude }
+      : null),
+    [savedRow],
+  )
   const [customIps, setCustomIps] = useState('')
   const [ipAttachTo, setIpAttachTo] = useState<string | null>(null)
   const [customPorts, setCustomPorts] = useState('')
@@ -551,17 +563,6 @@ function OpenPartialReconModal({
       domain: formRoots[0] || null, domains: formRoots, stale_domains: [], empty_domains: [],
       existing_subdomains_count: 0, existing_ips_count: 0, existing_ports_count: 0, source: 'settings',
     }
-    setScopeGroups(null)
-    setSavedPolicy(null)
-    fetch(`/api/projects/${projectId}`)
-      .then(res => (res.ok ? res.json() : null))
-      .then(project => {
-        setScopeGroups(Array.isArray(project?.scopeGroups) ? project.scopeGroups : null)
-        setSavedPolicy(project && typeof project === 'object'
-          ? { mode: project.ipHostnameMode, include: project.ipHostnameInclude, exclude: project.ipHostnameExclude }
-          : null)
-      })
-      .catch(() => { setScopeGroups(null); setSavedPolicy(null) })
     setGraphReadError(null)
     fetchJson<(GraphInputs & { degraded?: string; code?: string }) | null>(
       `/api/recon/${projectId}/graph-inputs/${toolId}`, undefined, 'Could not read the graph',

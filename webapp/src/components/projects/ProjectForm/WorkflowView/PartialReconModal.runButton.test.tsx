@@ -9,8 +9,12 @@
  * refusals: a refused run rendered as a clickable button.
  */
 import { describe, test, expect, vi, afterEach } from 'vitest'
-import { render, screen, cleanup, waitFor } from '@testing-library/react'
+import { render as renderUnwrapped, screen, cleanup, waitFor } from '@testing-library/react'
 import { PartialReconModal, TOOL_DESCRIPTIONS } from './PartialReconModal'
+import { QueryProvider } from '@/providers/QueryProvider'
+
+// The modal reads the saved project row through the app's query client.
+const render = (ui: Parameters<typeof renderUnwrapped>[0]) => renderUnwrapped(ui, { wrapper: QueryProvider })
 import { PARTIAL_RECON_SUPPORTED_TOOLS } from '@/lib/recon-types'
 
 vi.mock('@/providers/ProjectProvider', async orig => ({

@@ -6,8 +6,12 @@
  * fallback, and refuses to run when the graph holds no IP.
  */
 import { describe, test, expect, vi, afterEach } from 'vitest'
-import { render, screen, cleanup } from '@testing-library/react'
+import { render as renderUnwrapped, screen, cleanup } from '@testing-library/react'
 import { PartialReconModal } from './PartialReconModal'
+import { QueryProvider } from '@/providers/QueryProvider'
+
+// The modal reads the saved project row through the app's query client.
+const render = (ui: Parameters<typeof renderUnwrapped>[0]) => renderUnwrapped(ui, { wrapper: QueryProvider })
 
 vi.mock('@/providers/ProjectProvider', async orig => ({
   ...(await orig<typeof import('@/providers/ProjectProvider')>()),

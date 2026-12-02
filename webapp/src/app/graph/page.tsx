@@ -78,7 +78,7 @@ import { isOverNodeCap } from './utils/nodeCap'
 import { resolveEmptyGraphState } from './utils/emptyGraph'
 import { useTheme, useSession, useReconStatus, useReconSSE, useGvmStatus, useGvmSSE, useGithubHuntStatus, useGithubHuntSSE, useTrufflehogRuns, useTrufflehogSSE, useSupplyChainStatus, useSupplyChainSSE, useActiveSessions, useMultiPartialReconStatus, useMultiPartialReconSSE } from '@/hooks'
 import { useErrorToast } from '@/hooks/useErrorToast'
-import { useProjectById } from '@/hooks/useProjects'
+import { useProjectRow } from '@/hooks/useProjectRow'
 import { useScanStartFailure } from '@/hooks/useScanStartFailure'
 import { usePermissionRefused } from '@/hooks/useCan'
 import { useProjectAccess, useRefusal } from '@/hooks/useRefusal'
@@ -137,8 +137,9 @@ export default function GraphPage() {
 
   const [activeView, setActiveView] = useState<ViewMode>('graph')
 
-  // Full project data for RoE viewer (only fetched when RoE tab is active)
-  const { data: fullProject } = useProjectById(activeView === 'roe' ? projectId : null)
+  // The full row for the RoE viewer: the one ProjectProvider already holds for the header, so the
+  // RoE tab reads nothing more unless that row is older than 60 s.
+  const { data: fullProject } = useProjectRow(activeView === 'roe' ? projectId : null)
   // 2D/3D + labels are persisted per-user per-project. The hook returns the
   // saved value (or a sensible default) and the optimistic-updating setter.
   const {

@@ -6,8 +6,12 @@
  * Run: npx vitest run --no-file-parallelism src/components/projects/ProjectForm/WorkflowView/PartialReconModal.closed.test.tsx
  */
 import { describe, test, expect, vi, afterEach, beforeEach } from 'vitest'
-import { render, cleanup, waitFor, act } from '@testing-library/react'
+import { render as renderUnwrapped, cleanup, waitFor, act } from '@testing-library/react'
 import { PartialReconModal } from './PartialReconModal'
+import { QueryProvider } from '@/providers/QueryProvider'
+
+// The modal reads the saved project row through the app's query client.
+const render = (ui: Parameters<typeof renderUnwrapped>[0]) => renderUnwrapped(ui, { wrapper: QueryProvider })
 
 vi.mock('@/providers/ProjectProvider', async orig => ({
   ...(await orig<typeof import('@/providers/ProjectProvider')>()),

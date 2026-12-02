@@ -12,7 +12,7 @@
  * Fixture roots are alpha.test / beta.test / gamma.test only.
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
+import { render as renderUnwrapped, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
 
 vi.mock('@/providers/ProjectProvider', async orig => ({
   ...(await orig<typeof import('@/providers/ProjectProvider')>()),
@@ -21,6 +21,10 @@ vi.mock('@/providers/ProjectProvider', async orig => ({
 }))
 
 import { PartialReconModal } from './PartialReconModal'
+import { QueryProvider } from '@/providers/QueryProvider'
+
+// The modal reads the saved project row through the app's query client.
+const render = (ui: Parameters<typeof renderUnwrapped>[0]) => renderUnwrapped(ui, { wrapper: QueryProvider })
 
 const ROOTS = ['alpha.test', 'beta.test', 'gamma.test']
 
@@ -117,7 +121,7 @@ describe('the saved scope groups decide (§4.6, the rule the server applies)', (
   async function typeHost(host: string) {
     renderModal('Naabu')
     await screen.findByTestId('partial-recon-roots')
-    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledWith('/api/projects/p1'))
+    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledWith('/api/projects/p1', expect.anything()))
     fireEvent.change(textareas()[0], { target: { value: host } })
   }
 

@@ -9,7 +9,7 @@
  * Run: npx vitest run --no-file-parallelism src/app/graph/components/OtherScansModal/OtherScansModal.permissions.test.tsx
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, within } from '@testing-library/react'
+import { render as renderUnwrapped, screen, cleanup, fireEvent, within } from '@testing-library/react'
 import { AuthContext } from '@/providers/authContext'
 import type { AuthContextValue } from '@/providers/AuthProvider'
 import { FLAGS_OFF, FLAGS_ON, fakeAuth } from '@/providers/__testing__/fakeAuth'
@@ -33,6 +33,10 @@ vi.mock('./useSupplyChainConfig', () => ({
 }))
 
 import { OtherScansModal } from './OtherScansModal'
+import { QueryProvider } from '@/providers/QueryProvider'
+
+// The modal reads the saved project row through the app's query client.
+const render = (ui: Parameters<typeof renderUnwrapped>[0]) => renderUnwrapped(ui, { wrapper: QueryProvider })
 
 const handlers = {
   onStartGithubHunt: vi.fn(), onResumeGithubHunt: vi.fn(), onStartTrufflehog: vi.fn(),
