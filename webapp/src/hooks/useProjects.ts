@@ -6,6 +6,7 @@ import { fetchJson, fetchOk } from '@/lib/apiError'
 import type { MyAccess } from '@/lib/authz/projectAccess'
 import { announceProjectWrite } from '@/lib/projectVersion'
 import { projectKeys } from '@/lib/queryKeys'
+import { useProjectRow } from '@/hooks/useProjectRow'
 
 // Lighter type for project list
 export interface ProjectListItem {
@@ -48,11 +49,6 @@ export type FullProject = Project & {
 async function fetchProjects(userId?: string): Promise<ProjectListItem[]> {
   const url = userId ? `/api/projects?userId=${userId}` : '/api/projects'
   return fetchJson<ProjectListItem[]>(url, undefined, 'Failed to fetch projects')
-}
-
-// Fetch a single project by ID
-async function fetchProject(projectId: string): Promise<FullProject> {
-  return fetchJson<FullProject>(`/api/projects/${projectId}`, undefined, 'Failed to fetch project')
 }
 
 // Create a new project
@@ -115,13 +111,13 @@ export function useProjects(userId?: string, { enabled = true }: { enabled?: boo
   })
 }
 
-// Hook to fetch a single project
+/**
+ * One project's row: useProjectRow's query, with its read (signal, no-answer retry) and its guard
+ * that a read older than the cached row never replaces it. A second queryFn on the same key would
+ * run without them whenever this observer triggered the read.
+ */
 export function useProjectById(projectId: string | null) {
-  return useQuery({
-    queryKey: ['project', projectId],
-    queryFn: () => fetchProject(projectId!),
-    enabled: !!projectId,
-  })
+  return useProjectRow(projectId)
 }
 
 // Hook for creating a project
