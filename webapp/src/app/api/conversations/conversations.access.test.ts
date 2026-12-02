@@ -77,6 +77,7 @@ function convMatches(row: Conv, where: Where | undefined): boolean {
   if (!where) return true
   for (const [k, v] of Object.entries(where)) {
     if (k === 'OR') { if (!(v as Where[]).some(w => convMatches(row, w))) return false; continue }
+    if (k === 'AND') { if (!(v as Where[]).every(w => convMatches(row, w))) return false; continue }
     if (k === 'share') { const has = [...shares.values()].some(s => s.conversationId === row.id); if ((v as { isNot: null }).isNot === null && !has) return false; continue }
     if (k === 'project') {
       const ownerNot = ((v as { userId: { not: string } }).userId).not
@@ -115,8 +116,8 @@ function conversationTable() {
       const row = find(where)
       return row ? shaped(row, select, include) : null
     },
-    findMany: async ({ where, select }: { where: Where; select?: Record<string, unknown> }) =>
-      conversations.filter(c => convMatches(c, where)).map(c => shaped(c, select)),
+    findMany: async ({ where, select, take }: { where: Where; select?: Record<string, unknown>; take?: number }) =>
+      conversations.filter(c => convMatches(c, where)).slice(0, take).map(c => shaped(c, select)),
     update: async ({ where, data }: { where: Where; data: Partial<Conv> }) => {
       const row = find(where)
       if (!row) throw Object.assign(new Error('missing'), { code: 'P2025' })
@@ -509,11 +510,66 @@ describe('write sharing not in force: nothing changes (DV-30)', () => {
     signIn('alice')
     const listed = (await list()).body
     expect(listed.map((c: { id: string }) => c.id)).toEqual(['c-alice'])
-    expect(Object.keys(listed[0]).sort()).toEqual([
-      '_count', 'activeSkillId', 'agentRunning', 'createdAt', 'currentPhase', 'id', 'iterationCount', 'sessionId', 'status', 'title', 'updatedAt',
-    ])
+    expect(Object.keys(listed[0]).sort()).toEqual(LIST_KEYS)
     const own = await open('c-alice')
     expect(own.status).toBe(200)
     expect(own.body).not.toHaveProperty('access')
+  })
+})
+
+// The list's row, as every reader reads it; no message count (API-3: nothing read it, and it counted the
+// whole messages table on every 5 s poll).
+const LIST_KEYS = ['activeSkillId', 'agentRunning', 'createdAt', 'currentPhase', 'id', 'iterationCount', 'sessionId', 'status', 'title', 'updatedAt']
+
+describe('the list is bounded, and `running=1` answers the running rows only (P1-9, API-3)', () => {
+  const running = async () => {
+    const res = await LIST(req('/api/conversations?projectId=P1&running=1'))
+    return { status: res.status, body: await res.json() }
+  }
+
+  test('the list answers at most 200 rows', async () => {
+    for (let i = 0; i < 205; i++) addConversation(`c-alice-${i}`, 'alice')
+    signIn('alice')
+    expect((await list()).body).toHaveLength(200)
+  })
+
+  test("running=1: the caller's running rows, in the list's shape, with the view", async () => {
+    addConversation('c-alice-run', 'alice', { agentRunning: true, currentPhase: 'exploitation', iterationCount: 4 })
+    addConversation('c-bob-run', 'bob', { agentRunning: true })
+    signIn('alice')
+    const { status, body } = await running()
+    expect(status).toBe(200)
+    expect(body).toEqual([expect.objectContaining({
+      id: 'c-alice-run', sessionId: 's-c-alice-run', agentRunning: true, currentPhase: 'exploitation', iterationCount: 4,
+      access: { mine: true, readOnly: false, shared: false, by: null, authorDeleted: false },
+    })])
+    expect(Object.keys(body[0]).sort()).toEqual([...LIST_KEYS, 'access'].sort())
+  })
+
+  test("running=1 reads no further than the list: another person's run shows only where the list shows it, read-only", async () => {
+    addConversation('c-bob-run', 'bob', { agentRunning: true })
+    signIn('carol')
+    expect((await running()).body).toEqual([])
+    signIn('bob')
+    await share('c-bob-run', true)
+    signIn('dave')
+    expect((await running()).body).toEqual([expect.objectContaining({
+      id: 'c-bob-run', access: expect.objectContaining({ mine: false, readOnly: true, shared: true }),
+    })])
+  })
+
+  test('running=1 with the write switch off: the bare rows, nothing running answers an empty list', async () => {
+    setFlagsForTests({ identity: true, permissions: true, sharing: true })
+    signIn('alice')
+    expect((await running()).body).toEqual([])
+    addConversation('c-alice-run', 'alice', { agentRunning: true })
+    const { body } = await running()
+    expect(body.map((c: { id: string }) => c.id)).toEqual(['c-alice-run'])
+    expect(Object.keys(body[0]).sort()).toEqual(LIST_KEYS)
+  })
+
+  test('running=1 asks what the list asks: refused without agent:chat and below the read level', async () => {
+    signIn('erin')
+    expect((await running()).status).toBe(403)
   })
 })

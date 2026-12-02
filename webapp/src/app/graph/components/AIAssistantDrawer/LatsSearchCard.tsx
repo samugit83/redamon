@@ -11,9 +11,12 @@
 'use client'
 
 import { useState, useRef, useEffect, Fragment } from 'react'
+import dynamic from 'next/dynamic'
 import { GitBranch, Maximize2, ChevronDown, ChevronUp } from 'lucide-react'
 import styles from './LatsSearchCard.module.css'
-import { LatsTreePanel } from './LatsTreePanel'
+
+// The tree overlay is the only user of @xyflow/react on /graph: it loads when a tree is expanded.
+const LatsTreePanel = dynamic(() => import('./LatsTreePanel').then((m) => m.LatsTreePanel), { ssr: false })
 import type { LatsSearchItem } from './AgentTimeline'
 import type { LatsNodeView, LatsNodeStatus } from '@/lib/websocket-types'
 

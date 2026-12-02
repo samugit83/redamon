@@ -4,7 +4,7 @@ import { useToast } from '@/components/ui'
 import { readApiError, toApiError } from '@/lib/apiError'
 import { postUserSkillsChanged, useUserSkillsChanged } from '@/lib/userSkillsChannel'
 import { postTradecraftCountsChanged } from '@/lib/tradecraft/channels'
-import { versionOf } from '@/lib/projectVersion'
+import { announceProjectWrite, versionOf } from '@/lib/projectVersion'
 import { STALE_FIELD_NOTICE, isStaleSave } from '@/lib/projectFieldSave'
 
 /** The project row as its GET answers it; `tradecraftOff` is the owner's resources turned off here (§3.4). */
@@ -104,6 +104,9 @@ export function useSettingsModal(projectId: string) {
         if (res.ok) {
           const row = await res.json().catch(() => null)
           versionRef.current = versionOf(row?.updatedAt) ?? versionRef.current
+          // Other readers of the project (the page's summary, an open settings form) learn of this
+          // write here: it changes summary fields such as stealth mode or tool confirmation (R#1).
+          announceProjectWrite(projectId, row?.updatedAt)
           if ('attackSkillConfig' in patch) {
             if (!dirtyRef.current.has('attackSkillConfig')) skillBaseRef.current = patch.attackSkillConfig
             // Other windows of this project (the project form, another drawer) take the toggles.

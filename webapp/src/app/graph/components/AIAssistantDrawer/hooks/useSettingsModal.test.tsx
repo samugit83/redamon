@@ -14,6 +14,7 @@ vi.mock('@/components/ui', async (orig) => ({ ...(await orig<typeof import('@/co
 
 import { useSettingsModal, type ProjectFormData } from './useSettingsModal'
 import { postUserSkillsChanged } from '@/lib/userSkillsChannel'
+import { onProjectWrite } from '@/lib/projectVersion'
 
 const ROW = {
   id: 'p1', userId: 'alice', createdAt: '2026-10-01T00:00:00.000Z', updatedAt: '2026-10-12T10:00:00.000Z', user: { id: 'alice' },
@@ -245,4 +246,21 @@ test('the settings modal shows the load error in place of the spinner (G-51)', a
       updateProjectField={() => {}} loadError="Failed to fetch project (P1001 · HTTP 503)" />,
   )
   expect(screen.getByRole('alert')).toHaveTextContent('Failed to fetch project (P1001 · HTTP 503)')
+})
+
+test('a save that landed announces the write with the row\'s new version; a refused one announces nothing (R#1)', async () => {
+  const heard: string[] = []
+  const stop = onProjectWrite('p1', (version) => { heard.push(version) })
+  try {
+    const hook = await open()
+    h.putAnswer = () => json(200, { ...ROW, stealthMode: true, updatedAt: '2026-10-12T12:00:00.000Z' })
+    set(hook, 'stealthMode' as keyof ProjectFormData, true as never)
+    await waitFor(() => expect(heard).toEqual(['2026-10-12T12:00:00.000Z']))
+    h.putAnswer = () => json(400, { error: 'Invalid value' })
+    set(hook, 'stealthMode' as keyof ProjectFormData, false as never)
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    expect(heard).toEqual(['2026-10-12T12:00:00.000Z'])
+  } finally {
+    stop()
+  }
 })

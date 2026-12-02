@@ -8,11 +8,11 @@
 'use client'
 
 import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react'
+import dynamic from 'next/dynamic'
 import type { ActiveSkill } from './hooks/useSendHandlers'
 import styles from './AIAssistantDrawer.module.css'
 
 // Hooks
-import { useLoadingWord } from './hooks/useLoadingWord'
 import { useChatState } from './hooks/useChatState'
 import { useInteractionState } from './hooks/useInteractionState'
 import { useScrollBehavior } from './hooks/useScrollBehavior'
@@ -50,7 +50,6 @@ import { CONVERSATION_FAILURE_TITLE, DECISION_NOT_SENT, agentVulnerabilitiesDele
 // Sub-components
 import { DrawerHeader } from './DrawerHeader'
 import { PhaseIndicatorBar } from './PhaseIndicatorBar'
-import { SettingsModal } from './SettingsModal'
 import { usePluginChatActions } from '@/components/plugins/usePluginChatActions'
 import { OverrideReviewModal } from '@/components/plugins/review/OverrideReviewModal'
 import { SkillVersionsModal } from '@/components/plugins/review/SkillVersionsModal'
@@ -65,6 +64,9 @@ import { SkillDataNotice } from './SkillDataNotice'
 
 // Types
 import type { AIAssistantDrawerProps, Message } from './types'
+
+// The project form's sections: loaded when a settings window opens.
+const SettingsModal = dynamic(() => import('./SettingsModal').then((m) => m.SettingsModal), { ssr: false })
 
 // Persisted drawer width (per-user via localStorage)
 const WIDTH_STORAGE_KEY = 'redamon-ai-assistant-drawer-width'
@@ -99,7 +101,6 @@ export function AIAssistantDrawer({
 }: AIAssistantDrawerProps) {
   // ─── State hooks ─────────────────────────────────────────────────────────────
   const [activeSkill, setActiveSkill] = useState<ActiveSkill | null>(null)
-  const statusWord = useLoadingWord()
   // Agent in the Loop: the live status of this session's run (null otherwise).
   const [loopStatus, setLoopStatus] = useState<LoopStatusView | null>(null)
   const [loopStatusSession, setLoopStatusSession] = useState(sessionId)
@@ -237,7 +238,7 @@ export function AIAssistantDrawer({
   // ─── handleNewChat (cross-cutting - touches state from multiple hooks) ─────
   // Defined before useConversationRestoration via a stable ref pattern
   const handleNewChatRef = useRef<() => void>(() => {})
-  const updateConvMetaRef = useRef<(updates: Record<string, unknown>) => Promise<void>>(async () => {})
+  const updateConvMetaRef = useRef<(updates: Record<string, unknown>, conversationId?: string) => Promise<void>>(async () => {})
 
   // ─── Conversation restoration ──────────────────────────────────────────────
   const {
@@ -248,6 +249,7 @@ export function AIAssistantDrawer({
     handleHistoryNewChat,
     handleDeleteConversation,
     restoreForProject,
+    cancelRestore,
     readOnlyView,
     clearReadOnlyView,
   } = useConversationRestoration({
@@ -256,6 +258,7 @@ export function AIAssistantDrawer({
     fetchConversations,
     onSwitchSession,
     onRefetchGraph,
+    isOpen,
     projectId,
     userId,
     setChatItems,
@@ -280,7 +283,10 @@ export function AIAssistantDrawer({
     pendingApprovalToolId,
     pendingApprovalWaveId,
     setActiveSkill,
-    updateConvMeta: useCallback((updates: Record<string, unknown>) => updateConvMetaRef.current(updates), []),
+    updateConvMeta: useCallback(
+      (updates: Record<string, unknown>, conversationId?: string) => updateConvMetaRef.current(updates, conversationId),
+      [],
+    ),
     handleNewChat: useCallback(() => handleNewChatRef.current(), []),
     notifyError: useCallback((message: string) => toast.error(message), [toast]),
     pendingChatOpen,
@@ -294,6 +300,7 @@ export function AIAssistantDrawer({
 
   // Now that we have setConversationId and setShowHistory, define handleNewChat
   const handleNewChat = useCallback(() => {
+    cancelRestore()
     resetChatState()
     resetInteractionState()
     resetScrollState()
@@ -305,7 +312,7 @@ export function AIAssistantDrawer({
     // switch back starts fresh rather than reopening the abandoned chat.
     clearProjectSession(projectId)
     onResetSession?.()
-  }, [resetChatState, resetInteractionState, resetScrollState, clearReadOnlyView, setConversationId, setShowHistory, setActiveSkill, onResetSession, projectId])
+  }, [cancelRestore, resetChatState, resetInteractionState, resetScrollState, clearReadOnlyView, setConversationId, setShowHistory, setActiveSkill, onResetSession, projectId])
 
   // ─── Conversation sharing (step 5.8): write sharing in force only ─────────
   const sharingState = useOptionalAuth()?.user?.sharing
@@ -498,7 +505,9 @@ export function AIAssistantDrawer({
     onArmed: useCallback(() => setShowHistory(false), [setShowHistory]),
   })
 
+  // A session change no restore made ("Ask agent", a new chat) also drops any restore still reading.
   useSessionChangeReset(sessionId, isRestoringConversation, () => {
+    cancelRestore()
     resetChatState()
     resetInteractionState()
     resetScrollState()
@@ -506,17 +515,24 @@ export function AIAssistantDrawer({
     setActiveSkill(null)
   })
 
-  // Per-project session memory: when the current project actually changes,
-  // restore THAT project's last-open session (or a fresh chat), so the previous
-  // project's conversation never leaks in. Skips the initial mount so opening
-  // the drawer for the first time keeps its existing blank behavior.
-  const prevProjectIdRef = useRef<string | null>(null)
+  // Per-project session memory: the project's last-open session is restored when the drawer first
+  // has a project, and again on every project switch (or a fresh chat then), so the previous
+  // project's conversation never leaks in. The drawer mounts lazily (first open, or a run of the
+  // viewer's going), so the restore at mount is what puts a run started before a reload back on
+  // its socket. A chat or node query handed over at mount picks its own session.
+  const [handedOverAtMount] = useState(() => Boolean(pendingNodeQuery || pendingChatOpen))
+  const restoredProjectRef = useRef<string | null>(null)
   useEffect(() => {
-    const prev = prevProjectIdRef.current
-    prevProjectIdRef.current = projectId
-    if (prev === null || prev === projectId || !projectId) return
-    restoreForProject()
-  }, [projectId, restoreForProject])
+    if (!projectId) return
+    const prev = restoredProjectRef.current
+    restoredProjectRef.current = projectId
+    if (prev === projectId) return
+    if (prev === null) {
+      if (!handedOverAtMount) void restoreForProject({ atMount: true })
+      return
+    }
+    void restoreForProject()
+  }, [projectId, restoreForProject, handedOverAtMount])
 
   // ─── Drawer width (persisted per-user, drag handle on left edge) ───────────
   const [drawerWidth, setDrawerWidth] = useState<number>(() => {
@@ -661,14 +677,16 @@ export function AIAssistantDrawer({
         />
       )}
 
-      <SettingsModal
-        settingsModal={settingsModal}
-        setSettingsModal={setSettingsModal}
-        projectFormData={projectFormData}
-        updateProjectField={updateProjectField}
-        projectId={projectId}
-        loadError={projectLoadError}
-      />
+      {settingsModal && (
+        <SettingsModal
+          settingsModal={settingsModal}
+          setSettingsModal={setSettingsModal}
+          projectFormData={projectFormData}
+          updateProjectField={updateProjectField}
+          projectId={projectId}
+          loadError={projectLoadError}
+        />
+      )}
 
       <ModelPickerModal
         showModelModal={showModelModal}
@@ -692,7 +710,6 @@ export function AIAssistantDrawer({
         groupedChatItems={groupedChatItems}
         isLoading={isLoading}
         todoList={todoList}
-        statusWord={statusWord}
         isConnected={isConnected}
         setInputValue={setInputValue}
         missingApiKeys={missingApiKeys}

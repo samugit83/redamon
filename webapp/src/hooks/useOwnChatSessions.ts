@@ -10,7 +10,9 @@
  * asks agent:chat): without that permission, or when the read fails, no
  * session is the viewer's and no button shows.
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { conversationKeys, useConversationList } from './useConversations'
 
 interface ConversationRow { sessionId?: unknown; access?: { mine?: unknown } | null }
 
@@ -27,25 +29,23 @@ export function ownSessionIds(rows: unknown): Set<string> {
 }
 
 /**
- * `isOwn(sessionId)` for the project; read again whenever `refreshKey`
- * changes (the page passes the AI drawer's open state, since a chat started
- * there is a new session of the viewer's).
+ * `isOwn(sessionId)` for the project, from the shared conversation list; read again whenever
+ * `refreshKey` changes (the page passes the AI drawer's open state, since a chat started there is a new
+ * session of the viewer's). The other readers of the list share that read.
  */
 export function useOwnChatSessions(projectId: string | null | undefined, refreshKey?: unknown) {
-  const [read, setRead] = useState<{ project: string; ids: Set<string> } | null>(null)
+  const queryClient = useQueryClient()
+  const { data: ids } = useConversationList(projectId, { select: ownSessionIds })
 
+  const seenKeyRef = useRef(refreshKey)
   useEffect(() => {
-    if (!projectId) return
-    let live = true
-    fetch(`/api/conversations?projectId=${encodeURIComponent(projectId)}`)
-      .then(res => (res.ok ? res.json() : []))
-      .then(rows => { if (live) setRead({ project: projectId, ids: ownSessionIds(rows) }) })
-      .catch(() => { if (live) setRead({ project: projectId, ids: new Set() }) })
-    return () => { live = false }
-  }, [projectId, refreshKey])
+    if (Object.is(seenKeyRef.current, refreshKey)) return
+    seenKeyRef.current = refreshKey
+    if (projectId) void queryClient.invalidateQueries({ queryKey: conversationKeys.list(projectId), exact: true })
+  }, [projectId, refreshKey, queryClient])
 
   return useCallback(
-    (sessionId: string) => !!projectId && read?.project === projectId && read.ids.has(sessionId),
-    [projectId, read],
+    (sessionId: string) => !!projectId && !!ids && ids.has(sessionId),
+    [projectId, ids],
   )
 }

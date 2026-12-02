@@ -1,17 +1,17 @@
 'use client'
 
-import React, { useRef, useEffect, useState, useCallback, useMemo } from 'react'
+import React, { useState, useCallback, useMemo } from 'react'
 import { Bot, User, AlertCircle, Copy, Check } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter'
-import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism'
+import { CodeHighlighter } from './CodeHighlighter'
 import { AgentTimeline } from './AgentTimeline'
 import { FileDownloadCard } from './FileDownloadCard'
 import { TodoListWidget } from './TodoListWidget'
 import { AgentStatusChips } from './AgentStatusChips'
 import { deriveAgentStatus, hasAgentStatus } from './agentStatus'
 import { SuggestionPanels } from './SuggestionPanels'
+import { LoadingIndicator } from './LoadingIndicator'
 import { extractTextFromChildren } from './phaseConfig'
 import { parseNodeContextQuery } from '@/lib/agentQueryEnvelope'
 import { copyText } from '@/lib/copyText'
@@ -37,7 +37,8 @@ interface ChatAreaProps {
   groupedChatItems: GroupedItem[]
   isLoading: boolean
   todoList: TodoItem[]
-  statusWord: string
+  /** A fixed status word in place of the rotating one. */
+  statusWord?: string
   isConnected: boolean
   setInputValue: (v: string) => void
   missingApiKeys: Set<string>
@@ -75,36 +76,11 @@ export function ChatArea({
 }: ChatAreaProps) {
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null)
   const [copiedFieldKey, setCopiedFieldKey] = useState<string | null>(null)
-  const eyeRef = useRef<HTMLImageElement>(null)
 
   // Live KPI chips for the Todos bar, derived from data already in chatItems
   // (see agentStatus.ts). Single reverse scan, no extra state.
   const agentStatus = useMemo(() => deriveAgentStatus(chatItems), [chatItems])
   const showAgentStatus = hasAgentStatus(agentStatus) || Boolean(loop?.chip)
-
-  // Random heartbeat animation for the loading eye
-  useEffect(() => {
-    if (!isLoading) return
-    let timeout: ReturnType<typeof setTimeout>
-    const beat = () => {
-      const el = eyeRef.current
-      if (!el) return
-      el.style.transition = 'transform 0.15s ease-out'
-      el.style.transform = 'scale(1.25)'
-      setTimeout(() => {
-        el.style.transform = 'scale(1)'
-        setTimeout(() => {
-          el.style.transform = 'scale(1.15)'
-          setTimeout(() => {
-            el.style.transform = 'scale(1)'
-          }, 150)
-        }, 120)
-      }, 150)
-      timeout = setTimeout(beat, 4000 + Math.random() * 6000)
-    }
-    timeout = setTimeout(beat, 2000 + Math.random() * 4000)
-    return () => clearTimeout(timeout)
-  }, [isLoading])
 
   const handleCopyMessage = useCallback((messageId: string, content: string) => {
     copyText(content).then(() => {
@@ -187,13 +163,7 @@ export function ChatArea({
                           {copiedFieldKey === codeKey ? <Check size={11} /> : <Copy size={11} />}
                         </button>
                         {language ? (
-                          <SyntaxHighlighter
-                            style={vscDarkPlus}
-                            language={language}
-                            PreTag="div"
-                          >
-                            {codeText}
-                          </SyntaxHighlighter>
+                          <CodeHighlighter language={language} code={codeText} />
                         ) : (
                           <pre><code className={className} {...props}>{children}</code></pre>
                         )}
@@ -316,24 +286,10 @@ export function ChatArea({
         })}
 
         {isLoading && (
-          <div className={`${styles.message} ${styles.messageAssistant}`}>
-            <div className={`${styles.messageIcon} ${styles.loadingEyeIcon}`}>
-              <div className={styles.eyeContainer}>
-                <img src="/logo.png" alt="RedAmon" width={34} height={21} className={styles.loadingEye} ref={eyeRef} />
-                <div className={styles.eyePupil} />
-              </div>
-            </div>
-            <div className={styles.messageContent}>
-              <div className={styles.loadingIndicator}>
-                <span
-                  key={rateLimitWord ? 'rate-limit' : sandboxWord ? 'sandbox' : loop?.statusWord ?? statusWord}
-                  className={styles.loadingWord}
-                >
-                  {rateLimitWord ?? sandboxWord ?? loop?.statusWord ?? statusWord}
-                </span>
-              </div>
-            </div>
-          </div>
+          <LoadingIndicator
+            word={rateLimitWord ?? sandboxWord ?? loop?.statusWord ?? statusWord ?? null}
+            wordKey={rateLimitWord ? 'rate-limit' : sandboxWord ? 'sandbox' : loop?.statusWord ?? statusWord ?? null}
+          />
         )}
 
         {loop && loop.notices.length > 0 && (
