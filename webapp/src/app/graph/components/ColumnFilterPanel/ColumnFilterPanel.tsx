@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useDeferredValue, useMemo, useState } from 'react'
 import { ChevronDown, ChevronRight, Search, X, AlertTriangle } from 'lucide-react'
 import {
   emptyFilter,
@@ -307,14 +307,17 @@ export function ColumnFilterPanel<R>({
     return profiles.filter(p => p.label.toLowerCase().includes(needle))
   }, [profiles, columnQuery])
 
+  // A pass over every row: counted at the deferred filters, so a keystroke in a text filter
+  // paints before the counts follow.
+  const countedFilters = useDeferredValue(filters)
   const openCounts = useMemo(() => {
     if (!openColumn) return new Map<string, number>()
     const profile = profiles.find(p => p.columnId === openColumn)
     if (!profile || (profile.kind !== 'enum' && profile.kind !== 'list' && profile.kind !== 'boolean')) {
       return new Map<string, number>()
     }
-    return facetCountsFor(rows, openColumn, filters, kinds, accessor)
-  }, [openColumn, profiles, rows, filters, kinds, accessor])
+    return facetCountsFor(rows, openColumn, countedFilters, kinds, accessor)
+  }, [openColumn, profiles, rows, countedFilters, kinds, accessor])
 
   const activeCount = profiles.filter(p => isFilterActive(filters[p.columnId])).length
 

@@ -1,14 +1,16 @@
 'use client'
 
+import { memo } from 'react'
 import Link from 'next/link'
 import { IdentityLabel } from '@/components/auth/IdentityLabel'
 import type { ActAsEntry, AuditEntryView, AuditLogEntry, AuditPerson, AuditTable, FireteamEntry } from '@/lib/authz/auditReader'
 import { personText, valueText } from './auditView'
+import { formatDateTime } from '@/lib/format/intl'
 import pageStyles from '@/app/settings/users/page.module.css'
 import usersStyles from '../users/users.module.css'
 import styles from './audit.module.css'
 
-export const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' })
+export const when = (iso: string) => formatDateTime(iso)
 
 /** A person by name, email and account type; a deleted account by the email its row recorded. */
 export function Person({ person }: { person: AuditPerson | null }) {
@@ -116,7 +118,24 @@ function FireteamRows({ entries, onOpen }: { entries: FireteamEntry[]; onOpen: (
   )
 }
 
-export function AuditRows({ table, entries, onOpen }: { table: AuditTable; entries: AuditEntryView[]; onOpen: (e: AuditEntryView) => void }) {
+interface AuditRowsProps {
+  table: AuditTable
+  entries: AuditEntryView[]
+  onOpen: (e: AuditEntryView) => void
+}
+
+/**
+ * The page flattens its loaded pages into a new array on every render, a keystroke in a filter
+ * field included, so the rows compare by their entries: the same entries in the same order are
+ * the same rows.
+ */
+function sameRows(a: AuditRowsProps, b: AuditRowsProps): boolean {
+  return a.table === b.table && a.onOpen === b.onOpen
+    && a.entries.length === b.entries.length && a.entries.every((entry, i) => entry === b.entries[i])
+}
+
+/** Every loaded row; typing a filter, which is applied only on submit, leaves them as they are (ADM-5). */
+export const AuditRows = memo(function AuditRows({ table, entries, onOpen }: AuditRowsProps) {
   return (
     <div className={usersStyles.tableWrap}>
       {table === 'act_as' && <ActAsRows entries={entries as ActAsEntry[]} onOpen={onOpen} />}
@@ -124,4 +143,4 @@ export function AuditRows({ table, entries, onOpen }: { table: AuditTable; entri
       {table === 'audit' && <LogRows entries={entries as AuditLogEntry[]} onOpen={onOpen} />}
     </div>
   )
-}
+}, sameRows)
