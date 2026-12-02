@@ -4,10 +4,20 @@
  * four times.
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
+import { useEffect } from 'react'
 import { render, cleanup, act } from '@testing-library/react'
-import { useQuery } from '@tanstack/react-query'
+import { QueryClient, focusManager, useQuery, useQueryClient, type Query } from '@tanstack/react-query'
 import { ApiError, readApiError } from '@/lib/apiError'
-import { QueryProvider, retryRead } from './QueryProvider'
+import {
+  AppQueryClient,
+  IDENTITY_READ_GAP_MS,
+  IDENTITY_READ_URL,
+  QueryProvider,
+  resumeBackgroundReads,
+  retryRead,
+} from './QueryProvider'
+
+const callsTo = (spy: ReturnType<typeof vi.fn>, url: string) => spy.mock.calls.filter(([u]) => u === url).length
 
 describe('retryRead', () => {
   test.each([400, 401, 403, 404, 409, 429])('an ApiError with HTTP %i is never retried', (status) => {
@@ -64,7 +74,10 @@ describe('QueryProvider', () => {
     fetchSpy.mockImplementation(async () => new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 }))
     render(<QueryProvider><Reader url="/api/users" /></QueryProvider>)
     await settle()
-    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    expect(callsTo(fetchSpy, '/api/users')).toBe(1)
+    // The 401 pause asks whether the session is still there, once.
+    expect(callsTo(fetchSpy, IDENTITY_READ_URL)).toBe(1)
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
   })
 
   test('a server failure is asked twice, then left to the page', async () => {
@@ -81,5 +94,194 @@ describe('QueryProvider', () => {
     render(<QueryProvider><Reader url="/api/user/preferences" /></QueryProvider>)
     await settle()
     expect(fetchSpy).toHaveBeenCalledTimes(2)
+  })
+})
+
+/**
+ * SHELL-16 / X-5: an ended session left every poller of every open tab collecting a 401 forever.
+ * A 401 now stops the reads nobody asked for until the session reads back; what the person asks
+ * for still runs.
+ */
+describe('the 401 pause', () => {
+  const POLL_MS = 5_000
+  // Out of phase with POLL_MS: `/api/b` has no tick of its own between the 401 and the pause.
+  const B_POLL_MS = 7_000
+  let fetchSpy: ReturnType<typeof vi.fn>
+  /** What each URL answers now; the identity read answers the signed-in account on a 200. */
+  let status: Record<string, number>
+  let client: QueryClient
+
+  function Grab() {
+    const mine = useQueryClient()
+    useEffect(() => { client = mine }, [mine])
+    return null
+  }
+
+  function Poller({ url, every }: { url: string; every: number | ((query: Query) => number | false) }) {
+    useQuery({
+      queryKey: [url],
+      queryFn: async ({ signal }) => {
+        const res = await fetch(url, { signal })
+        if (!res.ok) throw await readApiError(res, 'Failed')
+        return res.json()
+      },
+      refetchInterval: every,
+      retry: false,
+    })
+    return null
+  }
+
+  async function advance(ms: number) {
+    await act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+  }
+
+  async function showTabAgain() {
+    await act(async () => {
+      focusManager.setFocused(false)
+      focusManager.setFocused(true)
+      await vi.advanceTimersByTimeAsync(0)
+    })
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    status = { [IDENTITY_READ_URL]: 401, '/api/a': 200, '/api/b': 200, '/api/stats': 200 }
+    fetchSpy = vi.fn(async (url: string) => {
+      const code = status[url] ?? 404
+      const body = code === 200 ? { id: 'u1' } : { error: 'Unauthorized' }
+      return new Response(JSON.stringify(body), { status: code })
+    })
+    vi.stubGlobal('fetch', fetchSpy)
+  })
+
+  afterEach(() => {
+    cleanup()
+    focusManager.setFocused(undefined)
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  /** Two polls; `/api/b` sets its interval as a function and never meets a 401. */
+  async function renderPolls() {
+    render(
+      <QueryProvider>
+        <Grab />
+        <Poller url="/api/a" every={POLL_MS} />
+        <Poller url="/api/b" every={() => B_POLL_MS} />
+      </QueryProvider>,
+    )
+    await advance(0)
+    expect(callsTo(fetchSpy, '/api/a')).toBe(1)
+    expect(callsTo(fetchSpy, '/api/b')).toBe(1)
+  }
+
+  /** The session ends: the next tick of `/api/a` meets a 401. */
+  async function endSession() {
+    status['/api/a'] = 401
+    await advance(POLL_MS)
+    expect(client).toBeInstanceOf(AppQueryClient)
+    expect((client as AppQueryClient).backgroundReadsPaused).toBe(true)
+  }
+
+  test('a 401 stops every poll, a function interval included, and asks for the session once', async () => {
+    await renderPolls()
+    await endSession()
+    const a = callsTo(fetchSpy, '/api/a')
+    const b = callsTo(fetchSpy, '/api/b')
+
+    await advance(10 * 60_000)
+
+    expect(callsTo(fetchSpy, '/api/a')).toBe(a)
+    expect(callsTo(fetchSpy, '/api/b')).toBe(b)
+    expect(callsTo(fetchSpy, IDENTITY_READ_URL)).toBe(1)
+  })
+
+  test('the session read back when the tab is shown again resumes every poll', async () => {
+    await renderPolls()
+    await endSession()
+    // Signed in again in another tab.
+    Object.assign(status, { [IDENTITY_READ_URL]: 200, '/api/a': 200 })
+    await advance(IDENTITY_READ_GAP_MS)
+    const a = callsTo(fetchSpy, '/api/a')
+    const b = callsTo(fetchSpy, '/api/b')
+
+    await showTabAgain()
+
+    expect((client as AppQueryClient).backgroundReadsPaused).toBe(false)
+    await advance(B_POLL_MS)
+    expect(callsTo(fetchSpy, '/api/a')).toBeGreaterThan(a)
+    expect(callsTo(fetchSpy, '/api/b')).toBeGreaterThan(b)
+  })
+
+  test('a read the person asks for still runs while paused, and one that works ends the pause', async () => {
+    await renderPolls()
+    await endSession()
+    Object.assign(status, { [IDENTITY_READ_URL]: 200, '/api/a': 200 })
+    await advance(IDENTITY_READ_GAP_MS)
+    const a = callsTo(fetchSpy, '/api/a')
+
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ['/api/a'] })
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(callsTo(fetchSpy, '/api/a')).toBe(a + 1)
+    expect(callsTo(fetchSpy, IDENTITY_READ_URL)).toBe(2)
+    expect((client as AppQueryClient).backgroundReadsPaused).toBe(false)
+  })
+
+  test('an identity change (the cache cleared) ends the pause with no session read', async () => {
+    await renderPolls()
+    await endSession()
+    const reads = callsTo(fetchSpy, IDENTITY_READ_URL)
+
+    act(() => client.clear())
+
+    expect((client as AppQueryClient).backgroundReadsPaused).toBe(false)
+    expect(callsTo(fetchSpy, IDENTITY_READ_URL)).toBe(reads)
+  })
+
+  test('the session is read at most once per gap while reads keep working', async () => {
+    await renderPolls()
+    await endSession()
+    // The session stays ended; a public read keeps working on every click.
+    for (let i = 0; i < 5; i++) {
+      await act(async () => {
+        await client.refetchQueries({ queryKey: ['/api/b'] })
+        await vi.advanceTimersByTimeAsync(100)
+      })
+    }
+    expect(callsTo(fetchSpy, IDENTITY_READ_URL)).toBe(1)
+
+    // The reads that came within the gap are answered by one read at its end.
+    await advance(IDENTITY_READ_GAP_MS)
+    expect(callsTo(fetchSpy, IDENTITY_READ_URL)).toBe(2)
+    await advance(10 * IDENTITY_READ_GAP_MS)
+    expect(callsTo(fetchSpy, IDENTITY_READ_URL)).toBe(2)
+  })
+
+  test('a poll that stops itself on a 401 (useSystemStats) stays stopped after the resume', async () => {
+    const stopsOn401 = (query: Query) => ((query.state.error as { status?: unknown } | null)?.status === 401 ? false : POLL_MS)
+    render(
+      <QueryProvider>
+        <Grab />
+        <Poller url="/api/stats" every={stopsOn401} />
+      </QueryProvider>,
+    )
+    await advance(0)
+    status['/api/stats'] = 401
+    await advance(POLL_MS)
+    const stats = callsTo(fetchSpy, '/api/stats')
+
+    act(() => resumeBackgroundReads(client))
+    await advance(10 * POLL_MS)
+
+    expect((client as AppQueryClient).backgroundReadsPaused).toBe(false)
+    expect(callsTo(fetchSpy, '/api/stats')).toBe(stats)
+  })
+
+  test('resumeBackgroundReads is a no-op on a client without the pause', () => {
+    expect(() => resumeBackgroundReads(new QueryClient())).not.toThrow()
+    expect(() => resumeBackgroundReads(null)).not.toThrow()
   })
 })
