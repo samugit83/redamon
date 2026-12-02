@@ -1,15 +1,17 @@
 'use client'
 
 import { useCallback, useContext, useEffect, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { fetchJson, toApiError } from '@/lib/apiError'
+import { readOwnPermissions, useOwnPermissionsSync } from '@/hooks/useOwnPermissions'
 import { stepUpPermissionsIn } from '@/lib/authz/hierarchy'
 import type { PermissionId } from '@/lib/authz/permissions'
 import { useCan, useRbacFlags } from '@/hooks/useCan'
 import { AuthContext } from '@/providers/authContext'
 import { ForbiddenNotice, forbiddenPermission } from '@/components/auth/ForbiddenNotice'
 import {
-  DEFAULT_MEMBER_SET, givableFrom, notGivable, offeredMemberSets, permissionsUrl,
-  type AccountPermissionsView, type SetList, type SetOption,
+  DEFAULT_MEMBER_SET, givableFrom, notGivable, offeredMemberSets,
+  type SetList, type SetOption,
 } from './permissionModel'
 import styles from '@/app/settings/users/page.module.css'
 
@@ -61,6 +63,8 @@ export function InitialSetPicker({ idPrefix, selfId: given, value, onChange }: I
   const canAssign = useCan('users:assign_permissions')
   const shown = flags?.permissions === true && canAssign && Boolean(selfId)
   const [state, setState] = useState<State>({ kind: 'loading' })
+  const queryClient = useQueryClient()
+  useOwnPermissionsSync()
 
   const load = useCallback(async () => {
     if (!selfId) return
@@ -68,7 +72,7 @@ export function InitialSetPicker({ idPrefix, selfId: given, value, onChange }: I
     try {
       const [list, me] = await Promise.all([
         fetchJson<SetList>('/api/admin/permission-sets', undefined, 'Could not list the permission sets'),
-        fetchJson<AccountPermissionsView>(permissionsUrl(selfId), undefined, 'Could not read your own permissions'),
+        readOwnPermissions(queryClient, selfId),
       ])
       const defaultId = list.instanceDefaultSetId ?? DEFAULT_MEMBER_SET
       setState({
@@ -82,7 +86,7 @@ export function InitialSetPicker({ idPrefix, selfId: given, value, onChange }: I
       const error = toApiError(err, 'Could not list the permission sets')
       setState({ kind: 'error', message: error.message, permission: forbiddenPermission(error) })
     }
-  }, [selfId])
+  }, [selfId, queryClient])
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch in an effect, only while the picker is shown: load() also serves Retry, so it starts from the loading state

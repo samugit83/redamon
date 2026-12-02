@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useId, useState } from 'react'
 import { ListChecks, Undo2 } from 'lucide-react'
+import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { ApiError, fetchJson, toApiError } from '@/lib/apiError'
+import { invalidatePermissions, readOwnPermissions, useOwnPermissionsSync } from '@/hooks/useOwnPermissions'
 import type { PermissionId } from '@/lib/authz/permissions'
 import { ForbiddenNotice, forbiddenPermission } from '@/components/auth/ForbiddenNotice'
 import { StepUpModal } from '@/components/auth/StepUpModal'
@@ -59,10 +61,11 @@ async function listOf(url: string, fallback: string): Promise<SetList | ApiError
   }
 }
 
-async function load(userId: string, selfId: string): Promise<Loaded> {
+// What the person may give comes from their own cached permissions, shared with every reader.
+async function load(userId: string, selfId: string, client: QueryClient): Promise<Loaded> {
   const [target, me] = await Promise.all([
     fetchJson<AccountPermissionsView>(permissionsUrl(userId), undefined, "Could not read the account's permissions"),
-    fetchJson<AccountPermissionsView>(permissionsUrl(selfId), undefined, 'Could not read your own permissions'),
+    readOwnPermissions(client, selfId),
   ])
   const [sets, profiles] = await Promise.all([
     listOf('/api/admin/permission-sets', 'Could not list the permission sets'),
@@ -92,6 +95,8 @@ const overrideText = (o: OverrideView) =>
  */
 export function UserPermissionsPanel({ user, selfId, onChanged }: UserPermissionsPanelProps) {
   const uid = useId()
+  const queryClient = useQueryClient()
+  useOwnPermissionsSync()
   const [state, setState] = useState<State>({ kind: 'loading' })
   const [draft, setDraft] = useState<Draft>({ sets: [], overrides: [], profile: null })
   const [saving, setSaving] = useState(false)
@@ -111,14 +116,14 @@ export function UserPermissionsPanel({ user, selfId, onChanged }: UserPermission
   const reload = useCallback(async () => {
     setState({ kind: 'loading' })
     try {
-      const loaded = await load(user.id, selfId)
+      const loaded = await load(user.id, selfId, queryClient)
       setDraft(draftOf(loaded.target))
       setState({ kind: 'ready', ...loaded })
     } catch (err) {
       const error = toApiError(err, "Could not read the account's permissions")
       setState(error.status === 403 ? { kind: 'denied', error } : { kind: 'error', message: error.message })
     }
-  }, [user.id, selfId])
+  }, [user.id, selfId, queryClient])
 
   useEffect(() => {
     void reload()
@@ -236,7 +241,9 @@ export function UserPermissionsPanel({ user, selfId, onChanged }: UserPermission
     onChanged?.()
     setMode('saved')
     try {
-      const loaded = await load(user.id, selfId)
+      // The account changed may be the person's own: what they may give is read again.
+      await invalidatePermissions(queryClient)
+      const loaded = await load(user.id, selfId, queryClient)
       setDraft(draftOf(loaded.target))
       setState({ kind: 'ready', ...loaded })
     } catch (err) {

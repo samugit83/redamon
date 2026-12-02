@@ -5,7 +5,9 @@ import { useAuth } from '@/providers/AuthProvider'
 import { useAlertModal } from '@/components/ui'
 import { StepUpModal } from '@/components/auth/StepUpModal'
 import { ForbiddenNotice, forbiddenPermission } from '@/components/auth/ForbiddenNotice'
-import { FULL_ADMIN_PROFILE, givableFrom, permissionsUrl, type AccountPermissionsView } from '@/components/admin/permissionModel'
+import { useQueryClient } from '@tanstack/react-query'
+import { FULL_ADMIN_PROFILE, givableFrom } from '@/components/admin/permissionModel'
+import { readOwnPermissions, useOwnPermissionsSync } from '@/hooks/useOwnPermissions'
 import { ApiError, fetchJson, fetchOk, toApiError } from '@/lib/apiError'
 import { groupByArea } from '@/lib/authz/permissionAreas'
 import type { PermissionId } from '@/lib/authz/permissions'
@@ -48,6 +50,8 @@ export function SetsManager({ kind }: { kind: SetKind }) {
   const [deletingProfile, setDeletingProfile] = useState<SetRow | null>(null)
   const [notice, setNotice] = useState('')
   const nonce = useRef(0)
+  const queryClient = useQueryClient()
+  useOwnPermissionsSync()
   const canWrite = capabilities.has(words.writePermission)
   const selfId = me?.id
 
@@ -60,8 +64,7 @@ export function SetsManager({ kind }: { kind: SetKind }) {
   const load = useCallback(async () => {
     setView({ kind: 'loading' })
     const own = selfId
-      ? fetchJson<AccountPermissionsView>(permissionsUrl(selfId), { cache: 'no-store' }, 'Could not read your own permissions')
-        .then((v) => givableFrom(v.explain), () => null)
+      ? readOwnPermissions(queryClient, selfId).then((v) => givableFrom(v.explain), () => null)
       : Promise.resolve(null)
     try {
       const [list, givable] = await Promise.all([readList(), own])
@@ -72,7 +75,7 @@ export function SetsManager({ kind }: { kind: SetKind }) {
       const permission = forbiddenPermission(error)
       setView(permission ? { kind: 'denied', permission } : { kind: 'error', message: error.message })
     }
-  }, [readList, selfId, words])
+  }, [readList, selfId, words, queryClient])
 
   // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch in an effect: load() also serves Retry, so it starts from the loading state
   useEffect(() => { void load() }, [load])
