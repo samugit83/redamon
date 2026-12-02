@@ -101,19 +101,19 @@ export interface Series { key: string; label: string; color: string }
 // The Recharts charts are a chunk of their own (INS-3), fetched when a tab first draws one; the
 // Overview draws only FlowChart. One loader for all of them, so they share one fetch.
 const loadRecharts = () => import('./RechartsKit')
+// next/dynamic needs its options as an object literal at each call (the build rejects a shared const).
 const ChartLoading = () => <div className={cx('loading')}>Drawing the chart…</div>
-const chart = { ssr: false, loading: ChartLoading } as const
 const CHART = { label: 'this chart' }
 /** Horizontal stacked bars: one row per category, segments apart by a 2px surface gap. */
-export const HStack = dynamic(() => loadChunk(() => loadRecharts().then((m) => m.HStack), CHART), chart)
+export const HStack = dynamic(() => loadChunk(() => loadRecharts().then((m) => m.HStack), CHART), { ssr: false, loading: ChartLoading })
 /** Vertical stacked columns; the stack total sits on the cap so a short column stays readable. */
-export const VStack = dynamic(() => loadChunk(() => loadRecharts().then((m) => m.VStack), CHART), chart)
+export const VStack = dynamic(() => loadChunk(() => loadRecharts().then((m) => m.VStack), CHART), { ssr: false, loading: ChartLoading })
 /** Single-series horizontal bars with the value at the tip. */
-export const HBars = dynamic(() => loadChunk(() => loadRecharts().then((m) => m.HBars), CHART), chart)
+export const HBars = dynamic(() => loadChunk(() => loadRecharts().then((m) => m.HBars), CHART), { ssr: false, loading: ChartLoading })
 /** Single-series columns, one colour per column. */
-export const VBars = dynamic(() => loadChunk(() => loadRecharts().then((m) => m.VBars), CHART), chart)
+export const VBars = dynamic(() => loadChunk(() => loadRecharts().then((m) => m.VBars), CHART), { ssr: false, loading: ChartLoading })
 /** A scatter, one Scatter per colour group so the legend names each. */
-export const Dots = dynamic(() => loadChunk(() => loadRecharts().then((m) => m.Dots), CHART), chart)
+export const Dots = dynamic(() => loadChunk(() => loadRecharts().then((m) => m.Dots), CHART), { ssr: false, loading: ChartLoading })
 
 /**
  * A two-column flow (layoutFlow): sources left, targets right, each band as
