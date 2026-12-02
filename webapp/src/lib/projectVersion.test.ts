@@ -17,7 +17,7 @@ import { readFileSync } from 'fs'
 import { fileURLToPath } from 'url'
 import { describe, test, expect, vi } from 'vitest'
 
-import { STALE_SAVE_MESSAGE, announceProjectWrite, onProjectWrite, versionOf } from './projectVersion'
+import { STALE_SAVE_MESSAGE, announceProjectWrite, onAnyProjectWrite, onProjectWrite, versionOf } from './projectVersion'
 
 const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8')
 
@@ -50,6 +50,26 @@ describe('the announcement channel', () => {
     announceProjectWrite(undefined, '2026-09-29T10:00:00.000Z')
     expect(listener).not.toHaveBeenCalled()
     off()
+  })
+
+  test('a listener to every project hears each write, with the row, before the project\'s own listeners', () => {
+    const heard: string[] = []
+    const any = vi.fn((projectId: string) => { heard.push(`any:${projectId}`) })
+    const offAny = onAnyProjectWrite(any)
+    const offMine = onProjectWrite('p1', () => { heard.push('p1') })
+    const row = { id: 'p1', updatedAt: '2026-09-29T10:00:00.000Z', name: 'n' }
+    announceProjectWrite('p1', row.updatedAt, row)
+    announceProjectWrite('p2', '2026-09-29T11:00:00.000Z')
+    expect(any).toHaveBeenNthCalledWith(1, 'p1', row.updatedAt, row)
+    expect(any).toHaveBeenNthCalledWith(2, 'p2', '2026-09-29T11:00:00.000Z')
+    expect(heard).toEqual(['any:p1', 'p1', 'any:p2'])
+    // A row of another version is not the write's row: the listener is told the version only.
+    announceProjectWrite('p1', '2026-09-29T12:00:00.000Z', row)
+    expect(any).toHaveBeenLastCalledWith('p1', '2026-09-29T12:00:00.000Z')
+    offAny()
+    offMine()
+    announceProjectWrite('p1', '2026-09-29T13:00:00.000Z')
+    expect(any).toHaveBeenCalledTimes(3)
   })
 
   test('versionOf accepts the JSON string and a Date, as the same ISO value', () => {

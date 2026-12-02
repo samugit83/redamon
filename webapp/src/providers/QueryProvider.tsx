@@ -2,6 +2,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useState } from 'react'
+import { useProjectWriteSync } from '@/hooks/useProjectWriteSync'
 
 /**
  * Whether a failed read is tried again. A 4xx is the server's answer (signed out, refused, gone)
@@ -13,6 +14,11 @@ export function retryRead(failureCount: number, error: unknown): boolean {
   const status = (error as { status?: unknown } | null)?.status
   if (typeof status === 'number' && status >= 400 && status < 500) return false
   return failureCount < 1
+}
+
+function ProjectWriteSync() {
+  useProjectWriteSync()
+  return null
 }
 
 export function QueryProvider({ children }: { children: React.ReactNode }) {
@@ -31,6 +37,9 @@ export function QueryProvider({ children }: { children: React.ReactNode }) {
   )
 
   return (
-    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    <QueryClientProvider client={queryClient}>
+      <ProjectWriteSync />
+      {children}
+    </QueryClientProvider>
   )
 }
