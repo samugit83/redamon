@@ -67,7 +67,11 @@ export const GraphCanvas = memo(function GraphCanvas({
   const nodeCount = data?.nodes.length ?? 0
   const effective3D = is3D && nodeCount <= AUTO_2D_THRESHOLD
 
-  if (isLoading) {
+  // A refresh with a graph on screen (a Data filter re-running during a scan, a refetch) keeps the
+  // canvas mounted under an overlay: unmounting it would drop the WebGL context, the scene, the
+  // camera and the layout, and rebuild all of them for the next answer.
+  const hasGraph = !!data && data.nodes.length > 0
+  if (isLoading && !hasGraph) {
     return <div className={styles.loading}>Loading graph data...</div>
   }
 
@@ -79,9 +83,10 @@ export const GraphCanvas = memo(function GraphCanvas({
     )
   }
 
-  if (!data || data.nodes.length === 0) {
+  if (!hasGraph) {
     return null
   }
+  const refreshing = isLoading && <div className={styles.refreshing} role="status">Loading graph data...</div>
 
   if (effective3D) {
     return (
@@ -100,6 +105,7 @@ export const GraphCanvas = memo(function GraphCanvas({
           active={active}
         />
         <GraphNavControls graphRef={sharedGraphRef} is3D />
+        {refreshing}
       </div>
     )
   }
@@ -119,6 +125,7 @@ export const GraphCanvas = memo(function GraphCanvas({
         active={active}
       />
       <GraphNavControls graphRef={sharedGraphRef} is3D={false} />
+      {refreshing}
     </div>
   )
 })

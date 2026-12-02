@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { render } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { GraphCanvas } from './GraphCanvas'
 import type { GraphData } from '../../types'
@@ -40,4 +40,23 @@ it('keeps the shown size while inactive, when a hidden container measures 0x0', 
   expect(h.mounts).toBe(1)
   expect(h.unmounts).toBe(0)
   view.unmount()
+})
+
+it('keeps the canvas mounted through a filter refresh, under an overlay, and hands it the new graph', () => {
+  const view = render(canvas())
+  view.rerender(canvas({ isLoading: true }))
+  expect(screen.getByRole('status')).toHaveTextContent('Loading graph data...')
+  const filtered = graph(['a'])
+  view.rerender(canvas({ data: filtered }))
+  expect(screen.queryByRole('status')).toBeNull()
+  expect(h.props.data).toBe(filtered)
+  expect(h.mounts).toBe(1)
+  expect(h.unmounts).toBe(0)
+  view.unmount()
+})
+
+it('shows the loading screen only while there is no graph to keep', () => {
+  render(canvas({ data: undefined, isLoading: true }))
+  expect(screen.getByText('Loading graph data...')).toBeInTheDocument()
+  expect(h.mounts).toBe(0)
 })
