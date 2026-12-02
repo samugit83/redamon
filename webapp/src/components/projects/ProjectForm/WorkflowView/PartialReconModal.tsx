@@ -551,22 +551,29 @@ function OpenPartialReconModal({
       domain: formRoots[0] || null, domains: formRoots, stale_domains: [], empty_domains: [],
       existing_subdomains_count: 0, existing_ips_count: 0, existing_ports_count: 0, source: 'settings',
     }
+    // Opening another tool or project before these answer must not let them land in its modal
+    // (PROJ-16): each run of this effect aborts the reads of the one before, and drops what still
+    // answers.
+    const reads = new AbortController()
+    const { signal } = reads
     setScopeGroups(null)
     setSavedPolicy(null)
     fetch(`/api/projects/${projectId}`)
       .then(res => (res.ok ? res.json() : null))
       .then(project => {
+        if (signal.aborted) return
         setScopeGroups(Array.isArray(project?.scopeGroups) ? project.scopeGroups : null)
         setSavedPolicy(project && typeof project === 'object'
           ? { mode: project.ipHostnameMode, include: project.ipHostnameInclude, exclude: project.ipHostnameExclude }
           : null)
       })
-      .catch(() => { setScopeGroups(null); setSavedPolicy(null) })
+      .catch(() => { if (!signal.aborted) { setScopeGroups(null); setSavedPolicy(null) } })
     setGraphReadError(null)
     fetchJson<(GraphInputs & { degraded?: string; code?: string }) | null>(
-      `/api/recon/${projectId}/graph-inputs/${toolId}`, undefined, 'Could not read the graph',
+      `/api/recon/${projectId}/graph-inputs/${toolId}`, { signal }, 'Could not read the graph',
     )
       .then((data) => {
+        if (signal.aborted) return
         setGraphInputs(data || fallback)
         if (data?.degraded === 'graph_unavailable') {
           setGraphReadError(formatApiError({ reason: 'Could not read the graph', code: data.code, status: 0 }))
@@ -574,25 +581,27 @@ function OpenPartialReconModal({
         setLoadingInputs(false)
       })
       .catch((err) => {
+        if (signal.aborted) return
         setGraphInputs(fallback)
         setGraphReadError(errorMessage(err, 'Could not read the graph'))
         setLoadingInputs(false)
       })
     // Fetch existing uploaded JS files for JsRecon
     if (toolId === 'JsRecon') {
-      fetch(`/api/js-recon/${projectId}/upload`)
+      fetch(`/api/js-recon/${projectId}/upload`, { signal })
         .then(res => res.ok ? res.json() : null)
-        .then(data => setUploadedJsFiles(data?.files || []))
-        .catch(() => setUploadedJsFiles([]))
+        .then(data => { if (!signal.aborted) setUploadedJsFiles(data?.files || []) })
+        .catch(() => { if (!signal.aborted) setUploadedJsFiles([]) })
     }
     // Fetch user settings for API key warnings (only for tools that need keys)
     if (userId && TOOL_API_KEYS[toolId]) {
       readKeySettings(userId, ownerKeys)
-        .then(s => setUserSettings(s || {}))
-        .catch(() => setUserSettings(null))
+        .then(s => { if (!signal.aborted) setUserSettings(s || {}) })
+        .catch(() => { if (!signal.aborted) setUserSettings(null) })
     } else {
       setUserSettings(null)
     }
+    return () => reads.abort()
   }, [isOpen, toolId, projectId, formRootsKey, userId, ownerKeys])
 
   // JS file upload handlers (JsRecon only)
