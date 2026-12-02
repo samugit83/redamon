@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest'
-import { render, screen, cleanup } from '@testing-library/react'
-import { ExpandedRowDetail } from './ExpandedRowDetail'
+import { render, screen, cleanup, fireEvent } from '@testing-library/react'
+import { ExpandedRowDetail, CONN_LIST_CAP } from './ExpandedRowDetail'
 import type { TableRow } from '../../hooks/useTableData'
 
 afterEach(cleanup)
@@ -42,5 +42,33 @@ describe('ExpandedRowDetail route exposure block', () => {
   it('a finding from another source has no block', () => {
     render(<ExpandedRowDetail row={row('Vulnerability', { source: 'nuclei', anon_status: 200 })} />)
     expect(screen.queryByTestId('route-exposure-detail')).toBeNull()
+  })
+})
+
+describe('ExpandedRowDetail connection lists (TABLE-21)', () => {
+  const hosts = (count: number, hop: string): TableRow['connectionsIn'] => Array.from({ length: count }, (_, i) => ({
+    nodeId: `h${i}`, nodeName: `h${i}.example.com`, nodeType: 'Subdomain', relationType: hop,
+  }))
+
+  it('renders a capped page of a long list, and the rest on request', () => {
+    const level2 = hosts(450, '2 hops')
+    const hub: TableRow = { ...row('Domain', {}), getLevel2: () => level2 }
+    render(<ExpandedRowDetail row={hub} />)
+
+    expect(screen.getAllByText(/^h\d+\.example\.com$/)).toHaveLength(CONN_LIST_CAP)
+    fireEvent.click(screen.getByRole('button', { name: 'Showing 200 of 450 - Show all' }))
+    expect(screen.getAllByText(/^h\d+\.example\.com$/)).toHaveLength(450)
+  })
+
+  it('a list under the cap shows every item and no button', () => {
+    render(<ExpandedRowDetail row={row('Domain', {}, hosts(12, 'RESOLVES_TO'))} />)
+    expect(screen.getAllByText(/^h\d+\.example\.com$/)).toHaveLength(12)
+    expect(screen.queryByRole('button', { name: /Show all/ })).toBeNull()
+  })
+
+  it('the count beside each title is the whole list, not the page', () => {
+    const hub: TableRow = { ...row('Domain', {}), getLevel3: () => hosts(320, '3 hops') }
+    render(<ExpandedRowDetail row={hub} />)
+    expect(screen.getByText('Level 3 (3 hops)')).toHaveTextContent('320')
   })
 })
