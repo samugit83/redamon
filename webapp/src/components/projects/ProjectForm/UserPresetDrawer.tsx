@@ -3,8 +3,10 @@
 import { useState, useEffect, useCallback } from 'react'
 import { X, Trash2, Loader2, FolderOpen } from 'lucide-react'
 import { createPortal } from 'react-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { useAlertModal, useToast } from '@/components/ui'
-import { fetchJson, readApiError, toApiError } from '@/lib/apiError'
+import { readApiError, toApiError } from '@/lib/apiError'
+import { presetRemoved, PRESETS_READ_FAILED, useUserPresets } from '@/hooks/useUserPresets'
 import styles from './UserPresetDrawer.module.css'
 import provenanceStyles from './presetProvenance.module.css'
 import {
@@ -21,6 +23,8 @@ interface PresetListItem extends PresetProvenance {
   createdAt: string
 }
 
+const NO_PRESETS: PresetListItem[] = []
+
 interface UserPresetDrawerProps {
   isOpen: boolean
   onClose: () => void
@@ -32,26 +36,15 @@ interface UserPresetDrawerProps {
 export function UserPresetDrawer({ isOpen, onClose, onLoad, userId }: UserPresetDrawerProps) {
   const toast = useToast()
   const { dangerConfirm } = useAlertModal()
-  const [presets, setPresets] = useState<PresetListItem[]>([])
-  const [isLoading, setIsLoading] = useState(false)
-  const [loadError, setLoadError] = useState<string | null>(null)
+  const queryClient = useQueryClient()
+  // The person's preset list, shared with the Recon Presets window.
+  const list = useUserPresets<PresetListItem>(userId, { enabled: isOpen })
+  const presets = list.data ?? NO_PRESETS
+  const isLoading = list.isPending && list.isFetching
+  const loadError = list.isError ? toApiError(list.error, PRESETS_READ_FAILED).message : null
   const [loadingPresetId, setLoadingPresetId] = useState<string | null>(null)
   const [deletingPresetId, setDeletingPresetId] = useState<string | null>(null)
   const [nameFilter, setNameFilter] = useState('')
-
-  useEffect(() => {
-    if (!isOpen || !userId) return
-
-    setIsLoading(true)
-    setLoadError(null)
-    fetchJson<PresetListItem[]>(`/api/presets?userId=${userId}`, undefined, 'Failed to load presets')
-      .then(setPresets)
-      .catch(err => {
-        setPresets([])
-        setLoadError(toApiError(err, 'Failed to load presets').message)
-      })
-      .finally(() => setIsLoading(false))
-  }, [isOpen, userId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Close on Escape, unless a load owns the confirmation dialog: its own Escape
   // cancels it, and closing the drawer too would lose the user's place.
@@ -90,7 +83,7 @@ export function UserPresetDrawer({ isOpen, onClose, onLoad, userId }: UserPreset
       const res = await fetch(`/api/presets/${preset.id}?userId=${userId}`, { method: 'DELETE' })
       if (!res.ok) throw await readApiError(res, 'Failed to delete preset')
 
-      setPresets(prev => prev.filter(p => p.id !== preset.id))
+      if (userId) presetRemoved(queryClient, userId, preset.id)
       toast.success(`Preset "${preset.name}" deleted`, 'Preset Deleted')
     } catch (err) {
       toast.error(toApiError(err, 'Failed to delete preset').message)

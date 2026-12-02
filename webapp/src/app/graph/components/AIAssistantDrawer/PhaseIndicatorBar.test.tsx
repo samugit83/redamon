@@ -5,7 +5,8 @@
  * order, each opening its settings modal and closing the menu.
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, cleanup, within } from '@testing-library/react'
+import { screen, fireEvent, cleanup, within } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 
 vi.mock('@/providers/ProjectProvider', () => ({ useProject: () => ({ userId: 'user-1' }) }))
 // No plugin contributions: this file pins the menu as it is without any plugin.
@@ -111,7 +112,7 @@ describe('the rest of the bar', () => {
 
   test('the user MCP servers are read for the tools tooltip', () => {
     draw()
-    expect(fetch).toHaveBeenCalledWith('/api/users/user-1/mcp')
+    expect(fetch).toHaveBeenCalledWith('/api/users/user-1/mcp', expect.objectContaining({ signal: expect.any(AbortSignal) }))
   })
 
   test('within the bar, the buttons are the gear and the model badge only (no plugin items)', () => {
