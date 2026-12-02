@@ -792,6 +792,7 @@ export function ProjectForm({
   // SSE logs for the currently visible partial recon drawer
   const {
     logsMap: partialReconLogsMap,
+    earlierMap: partialReconEarlierMap,
     phaseMap: partialReconPhaseMap,
     error: partialReconStreamError,
     clearLogsForRun: clearPartialReconLogsForRun,
@@ -2003,6 +2004,7 @@ export function ProjectForm({
           isOpen={!!activePartialLogsRunId}
           onClose={() => setActivePartialLogsRunId(null)}
           logs={partialReconLogsMap[activePartialLogsRunId!] || []}
+          earlier={partialReconEarlierMap[activePartialLogsRunId!]}
           currentPhase={partialLogsToolLabel}
           currentPhaseNumber={partialReconPhaseMap[activePartialLogsRunId!]?.phaseNumber || null}
           status={(activePartialLogsRun.status as ReconStatus) || 'idle'}

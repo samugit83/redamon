@@ -9,7 +9,7 @@ import { useMultiPartialReconSSE } from './useMultiPartialReconSSE'
 import { STREAM_EVENT_ERROR } from './useReconSSE'
 import { testQueryClient, withClient } from './__testing__/scanStatus'
 import { installManualFrames } from '@/lib/__testing__/animationFrames'
-import { DEFAULT_STREAM_CAP, StreamRing } from '@/lib/streamBuffer'
+import { DEFAULT_EARLIER_CAP, DEFAULT_STREAM_CAP, StreamRing } from '@/lib/streamBuffer'
 
 class MockEventSource {
   static instances: MockEventSource[] = []
@@ -110,6 +110,23 @@ describe('useMultiPartialReconSSE log buffering (PROJ-12)', () => {
     expect(logs).toHaveLength(DEFAULT_STREAM_CAP)
     expect(logs[0].log).toBe('line 25')
     expect(logs.at(-1)?.log).toBe(`line ${DEFAULT_STREAM_CAP + 24}`)
+  })
+
+  test("the lines past the cap stay readable for the run's drawer and download, and the gone ones are counted", () => {
+    const { result } = renderCounted()
+    const sent = DEFAULT_STREAM_CAP + DEFAULT_EARLIER_CAP + 30
+    act(() => { for (let i = 0; i < sent; i++) stream().listeners.log(line(i)) })
+    frames.run()
+    const earlier = result.current.earlierMap.r1
+    expect(earlier.count).toBe(DEFAULT_EARLIER_CAP)
+    expect(earlier.dropped).toBe(30)
+    const all = [...earlier.load(earlier.count), ...result.current.logsMap.r1]
+    expect(all).toHaveLength(sent - 30)
+    expect(all[0].log).toBe('line 30')
+    expect(all.at(-1)?.log).toBe(`line ${sent - 1}`)
+
+    act(() => { result.current.clearLogsForRun('r1') })
+    expect(result.current.earlierMap.r1).toBeUndefined()
   })
 
   test('a cleared run releases its lines, and later lines start a new log', () => {

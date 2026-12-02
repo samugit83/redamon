@@ -18,7 +18,12 @@ interface TriageProgressProps {
   isVisible: boolean
   phase: TriagePhase | null
   progress: number
+  /** The newest findings; only the last few are listed. */
   findings: readonly TriageFindingPayload[]
+  /** Every finding the run sent: `findings` is capped. */
+  findingCount: number
+  /** The finished run's own total of remediation items; null until it says. */
+  remediationCount: number | null
   thinking: string
   error: string | null
   /** A message that is not a failure, e.g. a Stop refused while publishing. */
@@ -36,6 +41,8 @@ export const TriageProgress = memo(function TriageProgress({
   phase,
   progress,
   findings,
+  findingCount,
+  remediationCount,
   thinking,
   error,
   notice = null,
@@ -161,7 +168,7 @@ export const TriageProgress = memo(function TriageProgress({
         {findings.length > 0 && (
           <div className={styles.findingsSection}>
             <div className={styles.findingsHeader}>
-              Findings: {findings.length}
+              Findings: {findingCount.toLocaleString()}
             </div>
             <div className={styles.findingsList}>
               {findings.slice(-6).map((f, i) => (
@@ -179,7 +186,7 @@ export const TriageProgress = memo(function TriageProgress({
         {/* Completed summary */}
         {isCompleted && (
           <div className={styles.completedSection}>
-            <p>Generated {findings.length} remediation items.</p>
+            <p>Generated {(remediationCount ?? findingCount).toLocaleString()} remediation items.</p>
             <button className={styles.viewBtn} onClick={onClose}>
               View Dashboard
             </button>

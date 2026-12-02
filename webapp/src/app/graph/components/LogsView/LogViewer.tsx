@@ -102,6 +102,9 @@ export function LogViewer({ projectId, entry, onClose, onDownload, maxLines = VI
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [followError, setFollowError] = useState<string | null>(null)
   const [earlier, setEarlier] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null })
+  // Once earlier text was loaded from the file every held line is drawn: the loaded lines are the
+  // oldest, and a page of the newest would leave them, and everything between, undrawn.
+  const [drawAll, setDrawAll] = useState(false)
   const [search, setSearch] = useState('')
   const [level, setLevel] = useState<LogLineLevel | 'all'>('all')
 
@@ -251,6 +254,7 @@ export function LogViewer({ projectId, entry, onClose, onDownload, maxLines = VI
         if (more.length <= room) return { ...prev, lines: more.concat(prev.lines), start }
         return { ...prev, lines: more.slice(more.length - room).concat(prev.lines), start: null, cut: true }
       })
+      setDrawAll(true)
       setEarlier({ busy: false, error: null })
     } catch (err) {
       if (!signal.aborted) setEarlier({ busy: false, error: errorMessage(err, FAILED) })
@@ -281,13 +285,6 @@ export function LogViewer({ projectId, entry, onClose, onDownload, maxLines = VI
     return lines.filter((l) => (level === 'all' || l.level === level) && (!query || l.log.toLowerCase().includes(query)))
   }, [lines, search, level])
 
-  // Above the lines once every held line is drawn (PagedLogLines), else where the lines would be.
-  const loadEarlierButton = load.status === 'ready' && !!load.start && load.lines.length < maxLines ? (
-    <button type="button" className={styles.earlier} onClick={() => { void loadEarlier() }} disabled={earlier.busy}>
-      {earlier.busy ? <Loader2 size={12} className={styles.spinner} /> : null}
-      Load earlier lines
-    </button>
-  ) : null
 
   const diskPath = entryDiskPath(projectId, entry)
   const title = `${GROUP_LABELS[entry.group]} · ${runLabel(entry)}`
@@ -358,7 +355,12 @@ export function LogViewer({ projectId, entry, onClose, onDownload, maxLines = VI
       {followError && <p className={styles.error} role="alert">Following stopped working: {followError}</p>}
       {earlier.error && <p className={styles.error} role="alert">{earlier.error}</p>}
 
-      {visible.length === 0 && loadEarlierButton}
+      {load.status === 'ready' && !!load.start && load.lines.length < maxLines && (
+        <button type="button" className={styles.earlier} onClick={() => { void loadEarlier() }} disabled={earlier.busy}>
+          {earlier.busy ? <Loader2 size={12} className={styles.spinner} /> : null}
+          Load earlier lines
+        </button>
+      )}
 
       <div
         ref={box}
@@ -381,7 +383,7 @@ export function LogViewer({ projectId, entry, onClose, onDownload, maxLines = VI
           ? <div className={styles.placeholder}>{live ? 'Nothing written yet.' : 'This log is empty.'}</div>
           : visible.length === 0
             ? <div className={styles.placeholder}>No line matches.</div>
-            : <PagedLogLines lines={visible} beyond={loadEarlierButton} />)}
+            : <PagedLogLines lines={visible} all={drawAll} />)}
       </div>
     </section>
   )

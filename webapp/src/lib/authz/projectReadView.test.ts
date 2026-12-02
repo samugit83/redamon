@@ -5,7 +5,7 @@
  */
 import { describe, test, expect } from 'vitest'
 import { fieldsWhere, fieldKeys } from '@/lib/reconSettings/registry'
-import { SHARE_SECRET_FIELDS, ownerOnlyRefusal, projectReadView } from './projectReadView'
+import { SHARE_SECRET_FIELDS, holdsShareSecret, ownerOnlyRefusal, projectReadView } from './projectReadView'
 
 const FAKE = 'rbac-fake-share-secret-0001'
 
@@ -73,6 +73,21 @@ describe('projectReadView', () => {
     const view = projectReadView(fullRow(), READ)
     expect(view.userId).toBe('owner-1')
     expect(view.user).toEqual({ id: 'owner-1', name: 'Owner', email: 'owner@e2e.local' })
+  })
+})
+
+describe('holdsShareSecret (whether a browser may cache the answer)', () => {
+  test("the owner's view holds the secrets, a reader's never does", () => {
+    expect(holdsShareSecret(projectReadView(fullRow(), OWNER))).toBe(true)
+    expect(holdsShareSecret(projectReadView(fullRow(), READ))).toBe(false)
+  })
+
+  test('any one secret column counts, whatever it holds, even empty', () => {
+    expect(SHARE_SECRET_FIELDS.length).toBeGreaterThan(5)
+    for (const key of SHARE_SECRET_FIELDS) {
+      for (const value of [FAKE, '', null, []]) expect(holdsShareSecret({ id: 'proj-1', [key]: value }), key).toBe(true)
+    }
+    expect(holdsShareSecret({ id: 'proj-1', name: 'p', updatedAt: 'x' })).toBe(false)
   })
 })
 

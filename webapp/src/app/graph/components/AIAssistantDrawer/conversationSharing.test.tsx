@@ -127,6 +127,7 @@ function deps(full: unknown) {
     projectId: 'p1',
     userId: 'u1',
     setChatItems: vi.fn(),
+    rebuildChatItems: vi.fn(),
     setCurrentPhase: vi.fn(),
     setAttackPathType: vi.fn(),
     setIterationCount: vi.fn(),

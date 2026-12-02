@@ -16,6 +16,7 @@ import type {
   ThinkingItem, ToolExecutionItem, PlanWaveItem, DeepThinkItem, FireteamItem, FireteamMemberPanel, FireteamMemberStatus,
 } from '../AgentTimeline'
 import type { ActiveSkill } from './useSendHandlers'
+import type { RebuildChatItems } from './useChatState'
 import { foldLatsRestoreMarkers, type LatsRestoreEvent } from './latsChatState'
 import { reconcileTimeline } from './timelineReconcile'
 import { settleRunningTools } from './toolCardState'
@@ -178,6 +179,7 @@ interface ConversationRestorationDeps {
   userId: string
   // From useChatState
   setChatItems: React.Dispatch<React.SetStateAction<ChatItem[]>>
+  rebuildChatItems: RebuildChatItems
   setCurrentPhase: (v: Phase) => void
   setAttackPathType: (v: string) => void
   setIterationCount: (v: number) => void
@@ -249,7 +251,7 @@ export function useConversationRestoration(deps: ConversationRestorationDeps) {
     loadConversation, deleteConversation, fetchConversations,
     onSwitchSession, primeTicket, onRefetchGraph,
     projectId, userId,
-    setChatItems, setCurrentPhase, setAttackPathType, setIterationCount,
+    setChatItems, rebuildChatItems, setCurrentPhase, setAttackPathType, setIterationCount,
     setIsLoading, setIsStopped, setIsStopping, setTodoList,
     // Ref-suffixed so the React Compiler treats these hook arguments as refs.
     isRestoringConversation: isRestoringConversationRef, shouldAutoScroll: shouldAutoScrollRef,
@@ -1163,8 +1165,11 @@ export function useConversationRestoration(deps: ConversationRestorationDeps) {
       // is read NOW (isRunActive), not taken from before the read: a STOPPED or
       // final response that arrived meanwhile must win. Session/interaction/
       // skill state is left untouched so an in-flight run isn't disturbed.
+      // The whole timeline, the items past the cap included: the stored one can be longer than the
+      // live window, and a rewrite of that window alone would push its overflow into an earlier
+      // store that already holds those items.
       const running = opts?.isRunActive ? opts.isRunActive() : full.agentRunning
-      setChatItems(prev => {
+      rebuildChatItems(prev => {
         const merged = reconcileTimeline(restored, prev)
         return running ? merged : settleRunningTools(merged)
       })

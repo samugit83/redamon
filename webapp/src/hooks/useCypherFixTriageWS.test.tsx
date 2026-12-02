@@ -17,6 +17,7 @@ import { renderHook, act, waitFor } from '@testing-library/react'
 vi.mock('./agentWsUrl', () => ({ buildAgentWsUrl: () => 'ws://agent.test/ws/cypherfix-triage' }))
 
 import { useCypherFixTriageWS } from './useCypherFixTriageWS'
+import { DEFAULT_STREAM_CAP } from '@/lib/streamBuffer'
 
 class FakeSocket {
   static instances: FakeSocket[] = []
@@ -101,6 +102,30 @@ describe('useCypherFixTriageWS terminal states', () => {
     act(() => { result.current.startTriage() })
     expect(result.current.status).toBe('connected')
     expect(sock.sent.map(m => m.type)).toContain('start_triage')
+    unmount()
+  })
+})
+
+describe('useCypherFixTriageWS counts every finding, not the capped list', () => {
+  test('past the 5,000 the list keeps, the count goes on; the finished run gives its own total', async () => {
+    const { result, sock, unmount } = await connectedRun()
+    const sent = DEFAULT_STREAM_CAP + 250
+    act(() => {
+      for (let i = 0; i < sent; i++) {
+        sock.receive({ type: 'triage_finding', payload: { title: `finding ${i}`, severity: 'low', category: 'web', cveIds: [], affectedAssets: 1 } })
+      }
+    })
+    await waitFor(() => expect(result.current.findings).toHaveLength(DEFAULT_STREAM_CAP))
+    expect(result.current.findingCount).toBe(sent)
+    expect(result.current.findings.at(-1)?.title).toBe(`finding ${sent - 1}`)
+    expect(result.current.remediationCount).toBeNull()
+
+    act(() => { sock.receive({ type: 'triage_complete', payload: { total_remediations: 4_321, by_severity: {}, by_type: {}, summary: '' } }) })
+    expect(result.current.remediationCount).toBe(4_321)
+
+    act(() => { result.current.startTriage() })
+    await waitFor(() => expect(result.current.findingCount).toBe(0))
+    expect(result.current.remediationCount).toBeNull()
     unmount()
   })
 })

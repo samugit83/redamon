@@ -19,11 +19,16 @@
  *                       that sees the new key already returns no items.
  *   options.paused      true while the list is not on screen (a closed drawer): items accumulate
  *                       and nothing re-renders. Back to false, it flushes before the next paint.
+ *   options.tally       numbers to sum over every item as it leaves the live window, kept or
+ *                       dropped (a thought's tokens): `evictedTally`, which plus the same numbers
+ *                       over `items` is a total of the whole stream that the cap does not change.
+ *                       An item is final once evicted, out of updateLatest's reach. Read once.
  *
  *   items           the live window, oldest first. The same array until the next flush, so it is
  *                   safe as a memo dependency. Read-only: change items through the methods below.
  *   earlierCount    items kept before items[0], readable with loadEarlier.
  *   droppedCount    items older than those, gone for good (say so in the UI).
+ *   evictedTally    options.tally summed over every item evicted since the last clear ([] without one).
  *   loadEarlier(n)  up to n items just before items[0], oldest first, as a new array. Follows the
  *                   rendered items: a new function after each flush, call it during render.
  *   push(item), pushMany(items)  O(1) per item; never render by themselves.
@@ -34,6 +39,10 @@
  *   transform(fn)   rewrites the live window through fn(a copy). O(cap): for rare events (a
  *                   restore, settling every running card), never per chunk. Items past the cap go
  *                   to the earlier store. Returns whether anything changed.
+ *   rebuild(fn)     replaces every kept item, the earlier ones too, with fn(all of them, oldest
+ *                   first): for a change that reaches past the cap, such as a resync that folds a
+ *                   whole stored timeline back in. O(kept). While nothing has left the live window it
+ *                   is a transform; after, a clear and pushes, so the views see a replace.
  *   clear()         empties everything (a reconnect that replays the whole log, a session
  *                   switch). A clear and the pushes after it in one frame render once, with the
  *                   new items only, so a replay does not blank the list.
@@ -121,8 +130,13 @@ export class StreamRing<T> {
   private readonly earlierStore: Deque<T>
   private evictedTotal = 0
   private dropped = 0
+  private sums: number[] = []
 
-  constructor(cap = DEFAULT_STREAM_CAP, earlierCap = DEFAULT_EARLIER_CAP) {
+  constructor(
+    cap = DEFAULT_STREAM_CAP,
+    earlierCap = DEFAULT_EARLIER_CAP,
+    private readonly tally?: (item: T) => readonly number[],
+  ) {
     this.cap = Math.max(1, Math.floor(cap))
     this.earlierCap = Math.max(0, Math.floor(earlierCap))
     this.live = new Deque<T>(this.cap)
@@ -144,6 +158,11 @@ export class StreamRing<T> {
   /** How many items have left the live window since the last clear; the position `earlier` reads back from. */
   get evicted(): number {
     return this.evictedTotal
+  }
+
+  /** The tally summed over every item evicted since the last clear, as a new array. */
+  get evictedTally(): number[] {
+    return this.sums.slice()
   }
 
   push(item: T): void {
@@ -176,9 +195,33 @@ export class StreamRing<T> {
     return true
   }
 
+  /**
+   * Replaces every kept item with fn(every kept item, oldest first). Until an item has left the
+   * live window that is a transform, which keeps every position; after, the ring empties and takes
+   * the answer as pushes, since a transform would evict the answer's oldest items into an earlier
+   * store that already holds them. Returns which of the two it did, or 'unchanged'.
+   */
+  rebuild(fn: (items: T[]) => readonly T[]): 'unchanged' | 'transformed' | 'rebuilt' {
+    if (this.evictedTotal === 0) return this.transform(fn) ? 'transformed' : 'unchanged'
+    const next = fn(this.retained())
+    const earlier = this.earlierStore.size
+    if (next.length === earlier + this.live.size
+      && next.every((item, i) => item === (i < earlier ? this.earlierStore.at(i) : this.live.at(i - earlier)))) {
+      return 'unchanged'
+    }
+    this.clear()
+    this.pushMany(next)
+    return 'rebuilt'
+  }
+
   /** The live window, oldest first, as a new array. */
   items(): T[] {
     return this.live.toArray()
+  }
+
+  /** Every kept item, oldest first: the earlier store, then the live window, as a new array. */
+  retained(): T[] {
+    return this.earlierStore.toArray().concat(this.live.toArray())
   }
 
   /**
@@ -199,10 +242,15 @@ export class StreamRing<T> {
     this.earlierStore.clear()
     this.evictedTotal = 0
     this.dropped = 0
+    this.sums = []
   }
 
   private evict(item: T): void {
     this.evictedTotal++
+    if (this.tally) {
+      const counts = this.tally(item)
+      for (let i = 0; i < counts.length; i++) this.sums[i] = (this.sums[i] ?? 0) + counts[i]
+    }
     if (this.earlierCap === 0) {
       this.dropped++
       return
@@ -220,22 +268,27 @@ export interface StreamSnapshot<T> {
   readonly items: readonly T[]
   readonly earlierCount: number
   readonly droppedCount: number
+  readonly evictedTally: readonly number[]
   readonly generation: number
   readonly evictedAt: number
   readonly resetKey: unknown
 }
 
-export interface StreamBufferOptions {
+export interface StreamBufferOptions<T = unknown> {
   cap?: number
   earlierCap?: number
   resetKey?: unknown
   paused?: boolean
+  tally?: (item: T) => readonly number[]
 }
+
+const NO_TALLY: readonly number[] = Object.freeze([])
 
 const EMPTY_SNAPSHOT: StreamSnapshot<never> = Object.freeze({
   items: Object.freeze([]) as readonly never[],
   earlierCount: 0,
   droppedCount: 0,
+  evictedTally: NO_TALLY,
   generation: -1,
   evictedAt: 0,
   resetKey: undefined,
@@ -266,8 +319,8 @@ export class StreamBuffer<T> {
   private resetKey: unknown
   private generation = 0
 
-  constructor(options: StreamBufferOptions = {}) {
-    this.ring = new StreamRing<T>(options.cap, options.earlierCap)
+  constructor(options: StreamBufferOptions<T> = {}) {
+    this.ring = new StreamRing<T>(options.cap, options.earlierCap, options.tally)
     this.paused = options.paused ?? false
     this.resetKey = options.resetKey
     this.snapshot = { ...EMPTY_SNAPSHOT, generation: 0, resetKey: this.resetKey }
@@ -294,6 +347,15 @@ export class StreamBuffer<T> {
     const hit = this.ring.transform(fn)
     if (hit) this.changed()
     return hit
+  }
+
+  /** See StreamRing.rebuild; a rebuild is a replace for the views (a new generation). Returns whether anything changed. */
+  rebuild = (fn: (items: T[]) => readonly T[]): boolean => {
+    const done = this.ring.rebuild(fn)
+    if (done === 'unchanged') return false
+    if (done === 'rebuilt') this.generation++
+    this.changed(done === 'rebuilt')
+    return true
   }
 
   clear = (): void => {
@@ -376,6 +438,7 @@ export class StreamBuffer<T> {
       items: this.ring.items(),
       earlierCount: this.ring.earlierCount,
       droppedCount: this.ring.droppedCount,
+      evictedTally: this.ring.evictedTally,
       generation: this.generation,
       evictedAt: this.ring.evicted,
       resetKey: this.resetKey,
@@ -394,6 +457,7 @@ export interface StreamBufferView<T> {
   items: readonly T[]
   earlierCount: number
   droppedCount: number
+  evictedTally: readonly number[]
   loadEarlier: (n: number) => T[]
 }
 
@@ -402,6 +466,7 @@ export interface StreamBufferHandle<T> extends StreamBufferView<T> {
   pushMany: (items: readonly T[]) => void
   updateLatest: (update: (item: T) => T, match?: (item: T) => boolean) => boolean
   transform: (fn: (items: T[]) => readonly T[]) => boolean
+  rebuild: (fn: (items: T[]) => readonly T[]) => boolean
   clear: () => void
   buffer: StreamBuffer<T>
 }
@@ -419,6 +484,7 @@ function viewOf<T>(buffer: StreamBuffer<T>, snapshot: StreamSnapshot<T>): Stream
     items: snapshot.items,
     earlierCount: snapshot.earlierCount,
     droppedCount: snapshot.droppedCount,
+    evictedTally: snapshot.evictedTally,
     loadEarlier: (n: number) => buffer.readEarlier(snapshot, n),
   }
 }
@@ -432,7 +498,7 @@ export function useStreamBufferView<T>(
   return useMemo(() => viewOf(buffer, snapshot), [buffer, snapshot])
 }
 
-export function useStreamBuffer<T>(options: StreamBufferOptions = {}): StreamBufferHandle<T> {
+export function useStreamBuffer<T>(options: StreamBufferOptions<T> = {}): StreamBufferHandle<T> {
   const { resetKey, paused = false } = options
   const [buffer] = useState(() => new StreamBuffer<T>(options))
 
@@ -450,6 +516,7 @@ export function useStreamBuffer<T>(options: StreamBufferOptions = {}): StreamBuf
     pushMany: buffer.pushMany,
     updateLatest: buffer.updateLatest,
     transform: buffer.transform,
+    rebuild: buffer.rebuild,
     clear: buffer.clear,
     buffer,
   }), [buffer, snapshot])

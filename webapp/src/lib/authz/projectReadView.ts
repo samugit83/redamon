@@ -22,6 +22,11 @@ export const SHARE_SECRET_FIELDS: readonly string[] = Object.freeze(shareSecretF
 
 const isOwner = (access: ReadViewAccess | null | undefined): boolean => access?.level === 'owner'
 
+/** Whether an answer holds any `share: secret` column, whatever its value: one the browser must not cache. */
+export function holdsShareSecret(answer: object): boolean {
+  return SHARE_SECRET_FIELDS.some(key => Object.prototype.hasOwnProperty.call(answer, key))
+}
+
 /** The row as `access` may read it: whole for the owner, without every `share: secret` column for anyone else. */
 export function projectReadView<T extends object>(row: T, access: ReadViewAccess | null | undefined): Partial<T> {
   if (isOwner(access)) return row

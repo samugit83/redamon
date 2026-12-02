@@ -18,12 +18,21 @@ interface UseMultiPartialReconSSEOptions {
   onComplete?: (runId: string) => void
 }
 
+/** A run's lines older than its logsMap entry: the buffer's earlier store, and how many are gone for good. */
+export interface RunEarlierLines {
+  count: number
+  dropped: number
+  /** Up to `n` lines just before the run's logsMap entry, oldest first. */
+  load: (n: number) => ReconLogEvent[]
+}
+
 interface UseMultiPartialReconSSEReturn {
   /**
    * Logs keyed by run_id, persisted across drawer switches: the newest 5,000 lines of each run
    * (lib/streamBuffer.ts), a new array at most once per animation frame. Read-only.
    */
   logsMap: Record<string, ReconLogEvent[]>
+  earlierMap: Record<string, RunEarlierLines>
   /** Phase info for each run */
   phaseMap: Record<string, { phase: string | null; phaseNumber: number | null }>
   isConnected: boolean
@@ -39,6 +48,7 @@ export function useMultiPartialReconSSE({
 }: UseMultiPartialReconSSEOptions): UseMultiPartialReconSSEReturn {
   const queryClient = useQueryClient()
   const [logsMap, setLogsMap] = useState<Record<string, ReconLogEvent[]>>({})
+  const [earlierMap, setEarlierMap] = useState<Record<string, RunEarlierLines>>({})
   const [phaseMap, setPhaseMap] = useState<Record<string, { phase: string | null; phaseNumber: number | null }>>({})
   const [isConnected, setIsConnected] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -70,8 +80,15 @@ export function useMultiPartialReconSSE({
     if (known) return known.buffer
     const buffer = new StreamBuffer<ReconLogEvent>()
     const unsubscribe = buffer.subscribe(() => {
-      const items = buffer.getSnapshot().items as ReconLogEvent[]
+      const snapshot = buffer.getSnapshot()
+      const items = snapshot.items as ReconLogEvent[]
       setLogsMap(prev => (prev[runId] === items ? prev : { ...prev, [runId]: items }))
+      const earlier: RunEarlierLines = {
+        count: snapshot.earlierCount,
+        dropped: snapshot.droppedCount,
+        load: (n: number) => buffer.readEarlier(snapshot, n),
+      }
+      setEarlierMap(prev => ({ ...prev, [runId]: earlier }))
     })
     runBuffers.current.set(runId, { buffer, unsubscribe })
     return buffer
@@ -81,6 +98,11 @@ export function useMultiPartialReconSSE({
     runBuffers.current.get(runId)?.unsubscribe()
     runBuffers.current.delete(runId)
     setLogsMap(prev => {
+      const next = { ...prev }
+      delete next[runId]
+      return next
+    })
+    setEarlierMap(prev => {
       const next = { ...prev }
       delete next[runId]
       return next
@@ -250,6 +272,7 @@ export function useMultiPartialReconSSE({
 
   return {
     logsMap,
+    earlierMap,
     phaseMap,
     isConnected,
     error,

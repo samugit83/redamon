@@ -1,12 +1,12 @@
 import { useCallback, useRef, KeyboardEvent } from 'react'
 import type { ApprovalRequestPayload, QuestionRequestPayload, ToolConfirmationRequestPayload } from '@/lib/websocket-types'
 import type { Conversation } from '@/hooks/useConversations'
-import type { ChatItem, Message, FireteamItem, FireteamMemberPanel } from '../types'
+import type { ChatItem, Message, FireteamItem } from '../types'
 import type { PlanWaveItem } from '../AgentTimeline'
 import { saveProjectSession } from '../sessionMemory'
 import { wrapNodeContextQuery } from '@/lib/agentQueryEnvelope'
 import { fetchJson, formatApiError, toApiError } from '@/lib/apiError'
-import { fireteamUndoKey, type AnswerUndo } from './answerUndo'
+import { fireteamUndoKey, withFireteamWaveDecided, type AnswerUndo } from './answerUndo'
 
 interface ChatSkillSummary {
   id: string
@@ -480,40 +480,27 @@ export function useSendHandlers(deps: SendHandlersDeps) {
 
     // Locate the pending card. Fireteam member escalations live inside
     // FireteamItem.members[*].planWaves; regular pending cards live at the
-    // top of chatItems.
-    let fireteamHit: {
-      fireteamId: string
-      memberId: string
-      fireteamIdx: number
-      memberIdx: number
-      waveIdx: number
-    } | null = null
+    // top of chatItems. Only ids leave this search: chatItems is the last
+    // rendered window, and the timeline's own one may have shifted since.
+    let fireteamHit: { fireteamId: string; memberId: string; wave: PlanWaveItem; waveIdx: number } | null = null
 
     for (let i = 0; i < chatItems.length && !fireteamHit; i++) {
       const it = chatItems[i]
       if (!('type' in it)) continue
       if (it.type !== 'fireteam') continue
       const ft = it as FireteamItem
-      for (let m = 0; m < ft.members.length; m++) {
-        const member = ft.members[m]
+      for (const member of ft.members) {
         const w = member.planWaves.findIndex(pw => pw.id === itemId)
         if (w >= 0) {
-          fireteamHit = {
-            fireteamId: ft.fireteam_id,
-            memberId: member.member_id,
-            fireteamIdx: i,
-            memberIdx: m,
-            waveIdx: w,
-          }
+          fireteamHit = { fireteamId: ft.fireteam_id, memberId: member.member_id, wave: member.planWaves[w], waveIdx: w }
           break
         }
       }
     }
 
     if (fireteamHit) {
-      const ft = chatItems[fireteamHit.fireteamIdx] as FireteamItem
       answerUndo.current.fireteam[fireteamUndoKey(fireteamHit.fireteamId, fireteamHit.memberId)] = {
-        wave: ft.members[fireteamHit.memberIdx].planWaves[fireteamHit.waveIdx],
+        wave: fireteamHit.wave,
         waveIdx: fireteamHit.waveIdx,
       }
     } else {
@@ -536,46 +523,16 @@ export function useSendHandlers(deps: SendHandlersDeps) {
     }
 
     if (fireteamHit) {
-      // Nested fireteam escalation path.
-      setChatItems((prev: ChatItem[]) => {
-        const next = prev.slice()
-        const ft = next[fireteamHit!.fireteamIdx] as FireteamItem
-        const member = ft.members[fireteamHit!.memberIdx]
-        let updatedPlanWaves: PlanWaveItem[]
-        if (decision === 'reject') {
-          // Mark the wave as error so the operator sees the rejection record
-          // in the member's history.
-          const updatedWave: PlanWaveItem = {
-            ...member.planWaves[fireteamHit!.waveIdx],
-            status: 'error',
-            interpretation: 'Rejected by user',
-          }
-          updatedPlanWaves = [
-            ...member.planWaves.slice(0, fireteamHit!.waveIdx),
-            updatedWave,
-            ...member.planWaves.slice(fireteamHit!.waveIdx + 1),
-          ]
-        } else {
-          // Drop the pending card; the member resumes and will emit real
-          // tool events into its panel.
-          updatedPlanWaves = [
-            ...member.planWaves.slice(0, fireteamHit!.waveIdx),
-            ...member.planWaves.slice(fireteamHit!.waveIdx + 1),
-          ]
-        }
-        const updatedMember: FireteamMemberPanel = { ...member, planWaves: updatedPlanWaves }
-        next[fireteamHit!.fireteamIdx] = {
-          ...ft,
-          members: [
-            ...ft.members.slice(0, fireteamHit!.memberIdx),
-            updatedMember,
-            ...ft.members.slice(fireteamHit!.memberIdx + 1),
-          ],
-        }
-        return next
-      })
+      const { fireteamId, memberId } = fireteamHit
+      // A failed card update must not stop the answer or keep the lock, which every later
+      // confirmation of the chat waits on.
       try {
-        sendFireteamMemberConfirmation(fireteamHit.fireteamId, fireteamHit.memberId, decision)
+        setChatItems((prev: ChatItem[]) => withFireteamWaveDecided(prev, fireteamId, memberId, itemId, decision))
+      } catch (err) {
+        console.error('[fireteam] the confirmation card was not updated:', err)
+      }
+      try {
+        sendFireteamMemberConfirmation(fireteamId, memberId, decision)
       } catch {
         /* swallow; the registry entry will time out server-side */
       } finally {

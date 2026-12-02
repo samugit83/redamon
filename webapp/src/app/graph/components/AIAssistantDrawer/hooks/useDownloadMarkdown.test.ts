@@ -28,12 +28,13 @@ vi.mock('../../../utils/exportHelpers', () => ({
   },
 }))
 
-import { useDownloadMarkdown } from './useDownloadMarkdown'
+import { useDownloadMarkdown, type TranscriptHistory } from './useDownloadMarkdown'
 
-function run(chatItems: ChatItem[], sessionId = 'session_abc123def456') {
+function run(chatItems: ChatItem[], sessionId = 'session_abc123def456', history?: TranscriptHistory) {
   const { result } = renderHook(() =>
     useDownloadMarkdown({
       chatItems,
+      history,
       currentPhase: 'exploitation',
       iterationCount: 18,
       modelName: 'deepseek-v4-pro',
@@ -93,6 +94,33 @@ function latsSearch(atMs: number): ChatItem {
 }
 
 beforeEach(() => { captured = '' })
+
+describe('a session longer than the timeline keeps', () => {
+  test('the items past the cap come first, the gone ones are named, and their tokens still count', async () => {
+    const earlier = [userMsg(0), thinking(1000, 100, 10)]
+    const history: TranscriptHistory = {
+      earlierCount: earlier.length,
+      droppedCount: 1_234,
+      // The dropped thoughts' tokens, and the kept earlier one's (100 / 10).
+      evictedTally: [5_100, 510],
+      loadEarlier: (n: number) => earlier.slice(earlier.length - n),
+    }
+    await run([thinking(2000, 7, 3), assistantMsg(3000)], 'session_abc123def456', history)
+    expect(captured).toContain('**Dropped:** the 1,234 earliest timeline items, no longer held by this browser, are not in this transcript')
+    expect(captured).toContain('**Tokens:** in 5,107 · out 513 · total 5,620')
+    const timeline = captured.slice(captured.indexOf('## Session Timeline'))
+    expect([...timeline.matchAll(/^### (\w+)/gm)].map(m => m[1])).toEqual(['User', 'Thinking', 'Thinking', 'Assistant'])
+    // From the first kept item, not the first of the live window.
+    expect(captured).toContain('**Wall time:** 3s (3s)')
+  })
+
+  test('with nothing dropped, no Dropped line', async () => {
+    await run([userMsg(0)], 'session_abc123def456', {
+      earlierCount: 0, droppedCount: 0, evictedTally: [], loadEarlier: () => [],
+    })
+    expect(captured).not.toContain('**Dropped:**')
+  })
+})
 
 describe('useDownloadMarkdown header', () => {
   test('sums tokens across thinking deltas and fireteam members', async () => {

@@ -14,7 +14,7 @@ import { useGvmSSE } from '@/hooks/useGvmSSE'
 import { useGithubHuntSSE } from '@/hooks/useGithubHuntSSE'
 import { useTrufflehogSSE } from '@/hooks/useTrufflehogSSE'
 import { useSupplyChainSSE } from '@/hooks/useSupplyChainSSE'
-import { useMultiPartialReconSSE } from '@/hooks/useMultiPartialReconSSE'
+import { useMultiPartialReconSSE, type RunEarlierLines } from '@/hooks/useMultiPartialReconSSE'
 import { WORKFLOW_TOOLS } from '@/components/projects/ProjectForm/WorkflowView/workflowDefinition'
 import {
   GITHUB_HUNT_PHASES, GVM_PHASES, PARTIAL_RECON_TOTAL_PHASES, TRUFFLEHOG_PHASES,
@@ -203,11 +203,12 @@ export const TrufflehogLogs = memo(function TrufflehogLogs({
 })
 
 const PartialRunDrawer = memo(function PartialRunDrawer({
-  run, isOpen, logs, phaseNumber, statusError, streamError, onClose, onClearRun, onStopRun,
+  run, isOpen, logs, earlier, phaseNumber, statusError, streamError, onClose, onClearRun, onStopRun,
 }: {
   run: PartialReconState
   isOpen: boolean
   logs: readonly ReconLogEvent[]
+  earlier?: RunEarlierLines
   phaseNumber: number | null
   statusError: string | null
   streamError: string | null
@@ -224,6 +225,7 @@ const PartialRunDrawer = memo(function PartialRunDrawer({
       isOpen={isOpen}
       onClose={onClose}
       logs={logs}
+      earlier={earlier}
       currentPhase={label || run.tool_id || null}
       currentPhaseNumber={phaseNumber}
       status={(run.status as ReconStatus) || 'idle'}
@@ -251,7 +253,7 @@ export const PartialReconLogs = memo(function PartialReconLogs({
   onStopRun: (runId: string) => void
   onGraphChanged: () => void
 }) {
-  const { logsMap, phaseMap, clearLogsForRun, error: streamError } = useMultiPartialReconSSE({
+  const { logsMap, earlierMap, phaseMap, clearLogsForRun, error: streamError } = useMultiPartialReconSSE({
     projectId,
     activeRunId,
     onLog: onGraphChanged,
@@ -266,6 +268,7 @@ export const PartialReconLogs = memo(function PartialReconLogs({
           run={run}
           isOpen={activeRunId === run.run_id}
           logs={logsMap[run.run_id] || NO_LINES}
+          earlier={earlierMap[run.run_id]}
           phaseNumber={phaseMap[run.run_id]?.phaseNumber || null}
           statusError={statusError}
           streamError={activeRunId === run.run_id ? streamError : null}

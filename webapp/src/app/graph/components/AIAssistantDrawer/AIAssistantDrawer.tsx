@@ -119,7 +119,7 @@ export function AIAssistantDrawer({
   const toast = useToast()
 
   const {
-    chatItems, setChatItems, timeline,
+    chatItems, setChatItems, rebuildChatItems, timeline,
     inputValue, setInputValue,
     isLoading, setIsLoading,
     isStopped, setIsStopped,
@@ -132,6 +132,7 @@ export function AIAssistantDrawer({
     itemIdCounter,
     groupedChatItems,
     history: chatHistory,
+    tokenTotals,
     resetChatState,
   } = useChatState({ paused: !isOpen })
   // A model call waiting for the provider's rate limit, with its countdown.
@@ -283,6 +284,7 @@ export function AIAssistantDrawer({
     projectId,
     userId,
     setChatItems,
+    rebuildChatItems,
     setCurrentPhase,
     setAttackPathType,
     setIterationCount,
@@ -507,6 +509,7 @@ export function AIAssistantDrawer({
   // ─── Markdown download ────────────────────────────────────────────────────
   const { handleDownloadMarkdown } = useDownloadMarkdown({
     chatItems,
+    history: chatHistory,
     currentPhase,
     iterationCount,
     modelName: modelName ?? '',
@@ -650,6 +653,7 @@ export function AIAssistantDrawer({
         handleNewChat={handleNewChat}
         handleDownloadMarkdown={handleDownloadMarkdown}
         chatItems={chatItems}
+        tokenTotals={tokenTotals}
         onClose={onClose}
         onOpenFileSystem={onOpenFileSystem}
         conversations={conversations}

@@ -58,6 +58,7 @@ const headerProps = {
   handleNewChat: () => {},
   handleDownloadMarkdown: () => {},
   chatItems: [],
+  tokenTotals: { input: 0, output: 0 },
   onClose: () => {},
   conversations: [],
   handleSelectConversation: () => {},

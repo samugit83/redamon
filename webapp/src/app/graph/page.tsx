@@ -24,6 +24,7 @@ import {
 import { parseTableViewMode, type ViewMode, type TableViewMode } from './components/ViewTabs'
 import { LiveViewTabs } from './components/LiveViewTabs/LiveViewTabs'
 import type { JsReconData } from './components/JsReconTable'
+import { exportJsRecon, type JsReconExportFormat } from './jsReconExport'
 import { agentStatusSummary, useConversationList, useRunningConversations } from '@/hooks/useConversations'
 import { useInvalidateGraphTables } from './components/RedZoneTables/tableCache'
 import { parseLogParam } from './components/LogsView/logsDisplay'
@@ -1568,17 +1569,15 @@ export default function GraphPage() {
     refetchGraph()
     invalidateGraphTables()
   }, [refetchFresh, refetchGraph, invalidateGraphTables])
-  const runJsReconExport = useCallback(async (format: 'csv' | 'json' | 'md') => {
+  const runJsReconExport = useCallback(async (format: JsReconExportFormat) => {
     if (jsReconExporting || !jsReconData) return
     setJsReconExporting(format)
     try {
-      // The table's module, which the JS Recon tab has loaded already.
-      const { exportJsReconCsv, exportJsReconJson, exportJsReconMarkdown } = await import('./components/JsReconTable/JsReconTable')
-      await (format === 'csv' ? exportJsReconCsv : format === 'json' ? exportJsReconJson : exportJsReconMarkdown)(jsReconData)
+      await exportJsRecon(format, jsReconData, message => toast.error(message))
     } finally {
       setJsReconExporting(null)
     }
-  }, [jsReconExporting, jsReconData])
+  }, [jsReconExporting, jsReconData, toast])
   const handleJsReconExportCsv = useCallback(() => runJsReconExport('csv'), [runJsReconExport])
   const handleJsReconExportJson = useCallback(() => runJsReconExport('json'), [runJsReconExport])
   const handleJsReconExportMarkdown = useCallback(() => runJsReconExport('md'), [runJsReconExport])

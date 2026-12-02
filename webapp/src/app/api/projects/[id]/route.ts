@@ -29,7 +29,7 @@ import { templateSelectionRefusal, withoutUnselectableTemplates } from '@/lib/nu
 import { isStdioServer } from '@/lib/mcp/schema'
 import { ownerRunsStdio, serversForAgent } from '@/lib/mcp/userServerAccess'
 import { scannerJobRefusal } from '@/lib/authz/jobCredential'
-import { projectReadView, scanReadView } from '@/lib/authz/projectReadView'
+import { holdsShareSecret, projectReadView, scanReadView } from '@/lib/authz/projectReadView'
 import { actorFields, auditActorOf } from '@/lib/auditActor'
 import { myAccessView, type ProjectAccess } from '@/lib/authz/projectAccess'
 import { rbacFlags } from '@/lib/authz/flags'
@@ -248,8 +248,10 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     const answer = { ...body, ...mine, ...tradecraft, ...skillOverridesField }
     if (isServiceCaller) return NextResponse.json(answer)
     // The selection narrows the reader's own view, and the ETag hashes the bytes this reader gets,
-    // so neither can hand one reader's view to another (R#10).
-    return conditionalJson(request, fields ? selectFields(answer, fields) : answer)
+    // so neither can hand one reader's view to another (R#10). An answer that holds the owner's
+    // secrets gets no ETag and `no-store`, so no copy of it lands in the browser's disk cache.
+    const out = fields ? selectFields(answer, fields) : answer
+    return conditionalJson(request, out, { secret: holdsShareSecret(out) })
   } catch (error) {
     return internalError(error, 'Failed to fetch project')
   }

@@ -1116,6 +1116,8 @@ export function TriageTable({ projectId, onViewMuted, deepLink, onDeepLinkApplie
         phase={triage.currentPhase}
         progress={triage.progress}
         findings={triage.findings}
+        findingCount={triage.findingCount}
+        remediationCount={triage.remediationCount}
         thinking={triage.thinking}
         error={triage.error}
         notice={triage.notice}

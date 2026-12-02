@@ -58,6 +58,10 @@ export interface UseCypherFixTriageWSReturn {
   progress: number
   /** The run's findings, oldest first, the newest 5,000 at most: a new array at most once per frame. */
   findings: readonly TriageFindingPayload[]
+  /** Every finding the run has sent, those past the cap of `findings` included. */
+  findingCount: number
+  /** The remediation items the finished run wrote (TRIAGE_COMPLETE's total); null before it finishes. */
+  remediationCount: number | null
   thinking: string
   error: string | null
   /** Something the operator should read that is not a failure, such as a Stop
@@ -92,6 +96,7 @@ export function useCypherFixTriageWS({
   const thinkingBuffer = useStreamBuffer<string>({ cap: 1, earlierCap: 0 })
   const { push: pushFinding, clear: clearFindings } = findingsBuffer
   const { push: pushThinking, updateLatest: extendThinking, clear: clearThinking } = thinkingBuffer
+  const [remediationCount, setRemediationCount] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
 
@@ -218,6 +223,7 @@ export function useCypherFixTriageWS({
 
         case CypherFixTriageMessageType.TRIAGE_COMPLETE: {
           const complete = payload as unknown as TriageCompletePayload
+          setRemediationCount(Number.isFinite(complete.total_remediations) ? complete.total_remediations : null)
           setNotice(reviewNoticeText(payload))
           setStatus('completed')
           setProgress(100)
@@ -282,6 +288,7 @@ export function useCypherFixTriageWS({
     setProgress(0)
     clearFindings()
     clearThinking()
+    setRemediationCount(null)
     setError(null)
     setNotice(null)
     isAuthenticatedRef.current = false
@@ -312,6 +319,7 @@ export function useCypherFixTriageWS({
     // Reset state
     clearFindings()
     clearThinking()
+    setRemediationCount(null)
     setCurrentPhase(null)
     setProgress(0)
     setError(null)
@@ -389,6 +397,8 @@ export function useCypherFixTriageWS({
     currentPhase,
     progress,
     findings: findingsBuffer.items,
+    findingCount: findingsBuffer.items.length + findingsBuffer.earlierCount + findingsBuffer.droppedCount,
+    remediationCount,
     thinking: thinkingBuffer.items[0] ?? '',
     error,
     notice,

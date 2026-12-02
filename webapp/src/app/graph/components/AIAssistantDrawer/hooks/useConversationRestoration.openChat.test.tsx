@@ -33,6 +33,7 @@ function deps(list: unknown, over: Record<string, unknown> = {}) {
     projectId: 'p1',
     userId: 'u1',
     setChatItems: vi.fn(),
+    rebuildChatItems: vi.fn(),
     setCurrentPhase: vi.fn(),
     setAttackPathType: vi.fn(),
     setIterationCount: vi.fn(),

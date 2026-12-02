@@ -10,9 +10,15 @@ import { NextResponse } from 'next/server'
  *
  * Call it only after the request was authorized: a 304 tells the caller what it already holds is
  * current, which is itself a read.
+ *
+ * `secret`: the answer carries values the browser must not keep on disk (the owner's credentials):
+ * `no-store`, no ETag, never a 304.
  */
-export function conditionalJson(request: Request, body: unknown): NextResponse {
+export function conditionalJson(request: Request, body: unknown, opts: { secret?: boolean } = {}): NextResponse {
   const text = JSON.stringify(body)
+  if (opts.secret) {
+    return new NextResponse(text, { status: 200, headers: { 'Cache-Control': 'no-store', 'Content-Type': 'application/json' } })
+  }
   const etag = `"${createHash('sha256').update(text).digest('base64url')}"`
   const headers = { ETag: etag, 'Cache-Control': 'private, no-cache' }
   if (matchesIfNoneMatch(request.headers.get('if-none-match'), etag)) {
