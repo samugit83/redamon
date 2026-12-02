@@ -293,3 +293,87 @@ describe('useAiAttackSurface', () => {
     })
   })
 })
+
+/**
+ * AAS-2: a project switch while a run is attached. Project A's stream and its 3 s poll used to
+ * keep running on B's page (reconnect() bailed out while A's stream was set), A's run stayed on
+ * screen, and Stop sent A's run id to B's stop route.
+ */
+describe('a project switch', () => {
+  const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
+
+  test('detaches A\'s stream and poll, clears A\'s run, and attaches B\'s own run', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url === '/api/ai-attack-surface/pA/all') return ok({ runs: [{ run_id: 'rA', status: 'running', tool: 'garak' }] })
+      if (url === '/api/ai-attack-surface/pB/all') return ok({ runs: [{ run_id: 'rB', status: 'running', tool: 'pyrit' }] })
+      if (url.endsWith('/status')) return ok({ run_id: url.split('/')[4], status: 'running' })
+      return ok({})
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const { result, rerender } = renderHook(({ projectId }) => useAiAttackSurface(projectId), { initialProps: { projectId: 'pA' } })
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    const streamA = MockEventSource.instances.find((e) => e.url === '/api/ai-attack-surface/pA/rA/logs')!
+    act(() => { streamA.emit('log', { log: 'A line', level: 'info' }) })
+    expect(result.current.run?.run_id).toBe('rA')
+
+    rerender({ projectId: 'pB' })
+    expect(streamA.closed).toBe(true)
+    expect(result.current.logs).toEqual([])
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    expect(result.current.run?.run_id).toBe('rB')
+    expect(MockEventSource.instances.some((e) => e.url === '/api/ai-attack-surface/pB/rB/logs')).toBe(true)
+
+    const pollsOfA = () => fetchMock.mock.calls.filter(([u]) => String(u).startsWith('/api/ai-attack-surface/pA/rA/status')).length
+    const before = pollsOfA()
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
+    expect(pollsOfA()).toBe(before)
+  })
+
+  test('Stop on B never targets A\'s run', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url === '/api/ai-attack-surface/pA/all') return ok({ runs: [{ run_id: 'rA', status: 'running', tool: 'garak' }] })
+      if (url === '/api/ai-attack-surface/pB/all') return ok({ runs: [] })
+      return ok({ run_id: 'rA', status: 'running' })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const { result, rerender } = renderHook(({ projectId }) => useAiAttackSurface(projectId), { initialProps: { projectId: 'pA' } })
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    expect(result.current.run?.run_id).toBe('rA')
+
+    rerender({ projectId: 'pB' })
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    expect(result.current.run).toBeNull()
+    await act(async () => { await result.current.stop() })
+    expect(fetchMock.mock.calls.some(([u]) => String(u).includes('/stop'))).toBe(false)
+  })
+
+  test('an answer for A that arrives after the switch is dropped', async () => {
+    let answerA: (r: Response) => void = () => {}
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url === '/api/ai-attack-surface/pA/findings') return new Promise<Response>((r) => { answerA = r })
+      if (url === '/api/ai-attack-surface/pB/findings') return Promise.resolve(ok({ findings: [{ id: 'fB' }] }))
+      return Promise.resolve(ok({ runs: [] }))
+    }))
+    const { result, rerender } = renderHook(({ projectId }) => useAiAttackSurface(projectId), { initialProps: { projectId: 'pA' } })
+    let loadA: Promise<void> = Promise.resolve()
+    act(() => { loadA = result.current.loadFindings() })
+    rerender({ projectId: 'pB' })
+    await act(async () => { await result.current.loadFindings() })
+    expect(result.current.findings.map((f) => f.id)).toEqual(['fB'])
+    await act(async () => { answerA(ok({ findings: [{ id: 'fA' }] })); await loadA })
+    expect(result.current.findings.map((f) => f.id)).toEqual(['fB'])
+  })
+
+  test('a dropped stream no longer reads as attached, so the run can be re-attached', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.endsWith('/all')
+      ? ok({ runs: [{ run_id: 'r1', status: 'running', tool: 'garak' }] })
+      : ok({ run_id: 'r1', status: 'running' }))))
+    const { result } = renderHook(() => useAiAttackSurface('p1'))
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    expect(MockEventSource.instances).toHaveLength(1)
+    await act(async () => { MockEventSource.instances[0].onerror?.() })
+    await act(async () => { await result.current.reconnect() })
+    expect(MockEventSource.instances).toHaveLength(2)
+    expect(MockEventSource.instances[1].url).toBe('/api/ai-attack-surface/p1/r1/logs')
+  })
+})

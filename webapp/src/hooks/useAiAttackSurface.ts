@@ -63,6 +63,20 @@ export function useAiAttackSurface(projectId: string | null) {
   const esRef = useRef<EventSource | null>(null)
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const lastStartErrorRef = useRef<ScanStartError | null>(null)
+  // Bumped when the page leaves a project (a switch, or unmount). Every read
+  // checks it after its await, so a slow answer for project A never lands in
+  // project B's view.
+  const scopeRef = useRef(0)
+
+  // A project switch shows the new project from scratch: nothing of A's run,
+  // logs or findings, so Stop can only ever target this project's own run.
+  const [shownProject, setShownProject] = useState(projectId)
+  if (shownProject !== projectId) {
+    setShownProject(projectId)
+    setTargets([]); setFindings([]); setRun(null); setLogs([]); setPhase({ name: null, num: null })
+    setLaunching(false); setStopping(false); setLoadingTargets(false); setError(null)
+    setTargetsError(null); setFindingsError(null); setStatusError(null); setStreamError(null)
+  }
 
   const stopStream = useCallback(() => {
     esRef.current?.close()
@@ -75,39 +89,47 @@ export function useAiAttackSurface(projectId: string | null) {
 
   const loadTargets = useCallback(async () => {
     if (!projectId) return
+    const scope = scopeRef.current
     setLoadingTargets(true)
     try {
       const r = await fetch(`/api/ai-attack-surface/${projectId}/targets`)
       if (!r.ok) throw await readApiError(r, 'Failed to load the LLM endpoints')
       const d = await r.json()
+      if (scope !== scopeRef.current) return
       setTargets(d.targets || [])
       setTargetsError(null)
     } catch (e) {
+      if (scope !== scopeRef.current) return
       setTargetsError(toApiError(e, 'Failed to load the LLM endpoints').message)
     } finally {
-      setLoadingTargets(false)
+      if (scope === scopeRef.current) setLoadingTargets(false)
     }
   }, [projectId])
 
   const loadFindings = useCallback(async () => {
     if (!projectId) return
+    const scope = scopeRef.current
     try {
       const r = await fetch(`/api/ai-attack-surface/${projectId}/findings`)
       if (!r.ok) throw await readApiError(r, 'Failed to load AI Gauntlet findings')
       const d = await r.json()
+      if (scope !== scopeRef.current) return
       setFindings(d.findings || [])
       setFindingsError(null)
     } catch (e) {
+      if (scope !== scopeRef.current) return
       setFindingsError(toApiError(e, 'Failed to load AI Gauntlet findings').message)
     }
   }, [projectId])
 
   const pollStatus = useCallback(async (runId: string) => {
     if (!projectId) return
+    const scope = scopeRef.current
     try {
       const r = await fetch(`/api/ai-attack-surface/${projectId}/${runId}/status`)
       if (!r.ok) throw await readApiError(r, 'AI Gauntlet status unavailable')
       const d: AiAttackRunState = await r.json()
+      if (scope !== scopeRef.current) return
       setRun(d)
       setStatusError(null)
       if (d.status === 'completed' || d.status === 'error') {
@@ -115,6 +137,7 @@ export function useAiAttackSurface(projectId: string | null) {
         loadFindings()
       }
     } catch (e) {
+      if (scope !== scopeRef.current) return
       setStatusError(toApiError(e, 'AI Gauntlet status unavailable').message)
     }
   }, [projectId, stopStream, loadFindings])
@@ -155,6 +178,8 @@ export function useAiAttackSurface(projectId: string | null) {
     // only while the run is still live.
     es.onerror = () => {
       es.close()
+      // A closed source must not read as attached, or reconnect() never re-attaches.
+      if (esRef.current === es) esRef.current = null
       setStreamError((prev) => prev ?? 'Log stream lost')
       void pollStatus(runId)
     }
@@ -165,11 +190,13 @@ export function useAiAttackSurface(projectId: string | null) {
   // is stateful across reloads (status + phase + live logs all restored).
   const reconnect = useCallback(async () => {
     if (!projectId || esRef.current) return
+    const scope = scopeRef.current
     try {
       const r = await fetch(`/api/ai-attack-surface/${projectId}/all`)
       // An orchestrator that cannot list its runs is not "no run in flight".
       if (!r.ok) throw await readApiError(r, 'AI Gauntlet status unavailable')
       const d = await r.json()
+      if (scope !== scopeRef.current) return
       setStatusError(null)
       const active = (d.runs || []).find(
         (x: AiAttackRunState) => x.status === 'running' || x.status === 'starting')
@@ -180,6 +207,7 @@ export function useAiAttackSurface(projectId: string | null) {
         attachStream(active.run_id)
       }
     } catch (e) {
+      if (scope !== scopeRef.current) return
       setStatusError(toApiError(e, 'AI Gauntlet status unavailable').message)
     }
   }, [projectId, attachStream])
@@ -194,6 +222,7 @@ export function useAiAttackSurface(projectId: string | null) {
     setPhase({ name: null, num: null })
     stopStream()
     lastStartErrorRef.current = null
+    const scope = scopeRef.current
     try {
       let r: Response
       try {
@@ -211,11 +240,14 @@ export function useAiAttackSurface(projectId: string | null) {
         throw new Error(lastStartErrorRef.current.message)
       }
       const d = await r.json()
+      // Launched for a project the page has left: its page re-attaches on return.
+      if (scope !== scopeRef.current) return d
       setRun(d)
       setStatusError(null)
       attachStream(d.run_id)
       return d
     } catch (e) {
+      if (scope !== scopeRef.current) return null
       if (!lastStartErrorRef.current) lastStartErrorRef.current = scanStartNetworkError(e, 'Launch failed')
       const failed = lastStartErrorRef.current
       setError(formatApiError({
@@ -223,7 +255,7 @@ export function useAiAttackSurface(projectId: string | null) {
       }))
       return null
     } finally {
-      setLaunching(false)
+      if (scope === scopeRef.current) setLaunching(false)
     }
   }, [projectId, attachStream, stopStream])
 
@@ -236,25 +268,36 @@ export function useAiAttackSurface(projectId: string | null) {
     setStopping(true)
     stopStream()
     setError(null)
+    const scope = scopeRef.current
     try {
       const r = await fetch(`/api/ai-attack-surface/${projectId}/${run.run_id}/stop`, { method: 'POST' })
       if (!r.ok) throw await readApiError(r, STOP_FAILED)
       const d = await r.json().catch(() => null) as AiAttackRunState | null
+      if (scope !== scopeRef.current) return
       if (d && d.status) setRun(d)            // use the authoritative stopped state
       else setRun((prev) => (prev ? { ...prev, status: 'idle' } : prev))
     } catch (e) {
+      if (scope !== scopeRef.current) return
       // The run is still live as far as anyone knows: keep it, say why the stop
       // failed, and resume the stream + poll the stop froze.
       const failed = toApiError(e, STOP_FAILED)
       setError(failed.reason === STOP_FAILED ? failed.message : `Stop failed: ${failed.message}`)
       attachStream(run.run_id)
     } finally {
-      setStopping(false)
+      if (scope === scopeRef.current) setStopping(false)
     }
-    loadFindings()
+    if (scope === scopeRef.current) loadFindings()
   }, [projectId, run, stopStream, loadFindings, attachStream])
 
-  useEffect(() => () => stopStream(), [stopStream])
+  // Leaving a project (a switch, or unmount) detaches its stream and its 3 s
+  // poll: both were bound to it, and reconnect() for the next project bails
+  // out while a stream is still attached.
+  const leaveProject = useCallback(() => {
+    scopeRef.current++
+    lastStartErrorRef.current = null
+    stopStream()
+  }, [stopStream])
+  useEffect(() => leaveProject, [projectId, leaveProject])
 
   // Re-attach to an in-flight scan on mount / project change (statefulness).
   useEffect(() => { reconnect() }, [reconnect])
