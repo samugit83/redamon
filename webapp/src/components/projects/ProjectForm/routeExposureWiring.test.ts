@@ -47,7 +47,7 @@ describe('RouteExposure wiring', () => {
     const nodeModal = readFileSync(join(__dirname, 'WorkflowView/WorkflowNodeModal.tsx'), 'utf8')
     expect(nodeModal).toContain("case 'RouteExposure':     return <RouteExposureSection {...baseProps} />")
     const form = readFileSync(join(__dirname, 'ProjectForm.tsx'), 'utf8')
-    expect(form).toContain("setPartialReconToolId('RouteExposure')")
+    expect(form).toContain("onRun={runPartial('RouteExposure')}")
   })
 
   test('the partial modal disables Run with graph targets off and no URL', () => {
