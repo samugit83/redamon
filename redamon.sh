@@ -161,6 +161,9 @@ _env_get() {
 BUILD_MEM_MB=0
 BUILD_NCPU=1
 BUILD_RES_SOURCE="unknown"
+# Set by detect_build_resources. BUILD_NCPU cannot say whether detection ran: it
+# starts at 1, a real value on a single-core host.
+BUILD_RES_DETECTED=0
 
 # Query a single `docker info` field, guarding against a wedged daemon. `timeout`
 # is not present on stock macOS, so use it only when available.
@@ -236,6 +239,7 @@ detect_build_resources() {
     else
         BUILD_DISK_PATH="$SCRIPT_DIR"
     fi
+    BUILD_RES_DETECTED=1
 }
 
 # Echo the chosen COMPOSE_PARALLEL_LIMIT. "0" means "leave unbounded".
@@ -979,7 +983,7 @@ _mem_own() {
 
 # Export a CPU cap of min(compose default, detected cores) for VAR, unless the
 # operator pinned it. Skips when the core count is unknown, leaving the compose
-# default in place.
+# default in place. Callers run detect_build_resources first.
 _export_cpu_cap() {
     local var="$1" default="$2" n="${BUILD_NCPU:-0}"
     [[ -n "${!var:-}" ]] && return 0                 # shell/env override wins
@@ -991,22 +995,19 @@ _export_cpu_cap() {
     export "$var=$default"
 }
 
-# #163: docker-compose.yml carries generous `cpus:` defaults sized for a
-# workstation (neo4j 8, agent 8). The Docker daemon REJECTS any cpus
-# value above the host core count -- "range of CPUs is from 0.01 to 4.00, as
-# there are only 4 CPUs available" -- so on a 4-vCPU VM every `docker compose
-# up` died before the stack came up. Clamp each cap to the detected core count.
-# `cpus:` is a limit, not a reservation, so clamping loses nothing: the core
-# count was already the real ceiling. Keep these defaults in sync with
-# docker-compose.yml and tooling/deploy/single-host/deploy.sh's cap_cpus block.
+# The always-on services (postgres, neo4j, recon-orchestrator, agent, webapp,
+# docker-broker) have no CPU limit unless the operator sets <SVC>_CPUS: compose
+# defaults them to 0. The kernel already shares the cores fairly between busy
+# containers, so a limit only keeps a service off idle cores during a page load
+# or a graph query.
+#
+# The plugin runner keeps a default cap because it runs third-party plugin code;
+# the plugin docs name its `cpus:` as the hard bound on a plugin's CPU. The
+# Docker daemon REJECTS a cpus value above the host's core count ("range of
+# CPUs is from 0.01 to 4.00", #163), so that default is clamped to the detected
+# cores. Keep it in sync with docker-compose.yml and deploy.sh's cap_cpus.
 export_cpu_caps() {
-    [[ -z "${BUILD_NCPU:-}" ]] && detect_build_resources
-    _export_cpu_cap POSTGRES_CPUS 4
-    _export_cpu_cap NEO4J_CPUS 8
-    _export_cpu_cap RECON_ORCHESTRATOR_CPUS 4
-    _export_cpu_cap AGENT_CPUS 8
-    _export_cpu_cap WEBAPP_CPUS 4
-    _export_cpu_cap DOCKER_BROKER_CPUS 2
+    [[ "${BUILD_RES_DETECTED:-0}" == 1 ]] || detect_build_resources
     _export_cpu_cap PLUGIN_RUNNER_CPUS 2
 }
 
@@ -6183,11 +6184,11 @@ cd "$SCRIPT_DIR"
 # build compose runs (the build argument is "${MSF_REFRESH_STAMP:-}").
 export MSF_REFRESH_STAMP=""
 
-# #163: clamp the per-service `cpus:` caps to the host's core count for EVERY
+# #163: clamp the plugin runner's `cpus:` cap to the host's core count for EVERY
 # command that can touch Docker. Done here rather than inside each command
 # because `install`, `update` and the password/KB helpers all reach
-# `docker compose up` by different routes, and any one of them exceeding the
-# core count aborts the whole `up`. `help` is excluded so it stays offline.
+# `docker compose up` by different routes, and a cap above the core count
+# aborts the whole `up`. `help` is excluded so it stays offline.
 case "${1:-help}" in
     help|--help|-h) ;;
     *) export_cpu_caps ;;

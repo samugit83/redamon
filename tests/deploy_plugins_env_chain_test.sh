@@ -66,7 +66,7 @@ grep -qE '^      PLUGINS_ALLOWED_ORIGIN: "\$\{PLUGINS_ALLOWED_ORIGIN:-\}"' "$OVE
     || bad "the prod overlay passes PLUGINS_ALLOWED_ORIGIN" "absent" 'PLUGINS_ALLOWED_ORIGIN: "${PLUGINS_ALLOWED_ORIGIN:-}"'
 
 echo
-echo "== hop 2: the runner's CPU cap fits the server like the others =="
+echo "== hop 2: only the runner keeps a default CPU cap, fitted to the server =="
 body_of cmd_init | grep -qE '^cap_cpus PLUGIN_RUNNER_CPUS 2$' && ok "cap_cpus PLUGIN_RUNNER_CPUS 2" \
     || bad "cap_cpus PLUGIN_RUNNER_CPUS 2" "absent" "present"
 default_in_compose="$(grep -oE 'cpus: \$\{PLUGIN_RUNNER_CPUS:-[0-9]+\}' "$COMPOSE" | grep -oE '[0-9]+\}$' | tr -d '}')"
@@ -74,6 +74,18 @@ default_in_script="$(grep -oE '_export_cpu_cap PLUGIN_RUNNER_CPUS [0-9]+' "$REPO
 [[ "$default_in_compose" == "2" && "$default_in_script" == "2" ]] \
     && ok "compose, redamon.sh and deploy.sh agree on 2" \
     || bad "the three defaults agree" "compose=$default_in_compose redamon.sh=$default_in_script" "2"
+# The core services run with no CPU limit: compose defaults them to 0 and neither
+# script seeds or exports a value (a seeded value would cap a new server again).
+for v in POSTGRES_CPUS NEO4J_CPUS RECON_ORCHESTRATOR_CPUS AGENT_CPUS WEBAPP_CPUS DOCKER_BROKER_CPUS; do
+    d="$(grep -oE 'cpus: \$\{'"$v"':-[0-9.]+\}' "$COMPOSE" | sed -E 's/.*:-([0-9.]+)\}/\1/')"
+    [[ "$d" == "0" ]] && ok "compose: $v defaults to 0 (no limit)" || bad "compose: $v defaults to 0" "${d:-absent}" "0"
+    if body_of cmd_init | grep -qE "^cap_cpus $v "; then bad "deploy.sh init seeds no $v" "seeded" "absent"; else ok "deploy.sh init seeds no $v"; fi
+    if grep -vE '^[[:space:]]*#' "$REPO_ROOT/redamon.sh" | grep -qE "_export_cpu_cap[[:space:]]+$v\b"; then
+        bad "redamon.sh exports no $v" "exported" "absent"
+    else
+        ok "redamon.sh exports no $v"
+    fi
+done
 
 echo
 echo "== hop 3: an update's webapp recreate keeps the plugins overlay =="

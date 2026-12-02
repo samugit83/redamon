@@ -597,54 +597,63 @@ unset BURST_FACTOR
 STUB_MEM=32000
 
 echo "== export_cpu_caps (#163) =="
-CPU_VARS=(POSTGRES_CPUS NEO4J_CPUS KALI_CPUS RECON_ORCHESTRATOR_CPUS AGENT_CPUS WEBAPP_CPUS DOCKER_BROKER_CPUS)
+# The always-on services run with no CPU limit (compose defaults <SVC>_CPUS to 0);
+# only the plugin runner, which runs third-party code, gets a default cap.
+CORE_CPU_VARS=(POSTGRES_CPUS NEO4J_CPUS RECON_ORCHESTRATOR_CPUS AGENT_CPUS WEBAPP_CPUS DOCKER_BROKER_CPUS)
+CPU_VARS=("${CORE_CPU_VARS[@]}" KALI_CPUS PLUGIN_RUNNER_CPUS)
 # Isolate from the repo's real .env (an operator pin there must not skew the test).
 CPU_TMP="$(mktemp -d)"; trap 'rm -rf "$CPU_TMP"' EXIT
 SCRIPT_DIR="$CPU_TMP"
-reset_cpu_stub() { unset "${CPU_VARS[@]}" BUILD_NCPU; STUB_NCPU="$1"; }
-detect_build_resources() { BUILD_MEM_MB="$STUB_MEM"; BUILD_RES_SOURCE="stub"; BUILD_NCPU="$STUB_NCPU"; }
+# Start from the script's real state: BUILD_NCPU=1 before any detection. A reset
+# that unset BUILD_NCPU instead hid a bug where detection never ran in a real
+# command and every cap was clamped to 1 core.
+reset_cpu_stub() { unset "${CPU_VARS[@]}"; BUILD_NCPU=1; BUILD_RES_DETECTED=0; STUB_NCPU="$1"; }
+detect_build_resources() { BUILD_MEM_MB="$STUB_MEM"; BUILD_RES_SOURCE="stub"; BUILD_NCPU="$STUB_NCPU"; BUILD_RES_DETECTED=1; }
+core_caps() { local v out=""; for v in "${CORE_CPU_VARS[@]}"; do [[ -n "${!v:-}" ]] && out="$out $v=${!v}"; done; printf '%s' "${out# }"; }
 
-# The reported failure: a 4-vCPU VM. Every cap must land <= 4 or the daemon
+reset_cpu_stub 12; export_cpu_caps
+eq "12 cores: cores detected before clamping" "$BUILD_NCPU" "12"
+eq "12 cores: PLUGIN_RUNNER_CPUS keeps 2" "${PLUGIN_RUNNER_CPUS:-unset}" "2"
+eq "12 cores: no core service is capped" "$(core_caps)" ""
+eq "KALI_CPUS is never exported (a sandbox's CPUs are fixed)" "${KALI_CPUS:-<unset>}" "<unset>"
+
+# Detection already done (export_resource_caps runs it first): no second docker info.
+DETECT_CALLS=0
+_count_detect() { DETECT_CALLS=$((DETECT_CALLS+1)); BUILD_NCPU="$STUB_NCPU"; BUILD_RES_DETECTED=1; }
+_saved_detect="$(declare -f detect_build_resources)"
+detect_build_resources() { _count_detect; }
+reset_cpu_stub 8; export_cpu_caps; export_cpu_caps
+eq "detection runs once" "$DETECT_CALLS" "1"
+eval "$_saved_detect"
+
+# The reported failure (#163): a 4-vCPU VM. Nothing may exceed 4 or the daemon
 # rejects `up` with "range of CPUs is from 0.01 to 4.00".
 reset_cpu_stub 4; export_cpu_caps
-eq "4 cores: NEO4J_CPUS 8 -> 4"  "$NEO4J_CPUS" "4"
-eq "4 cores: KALI_CPUS is never exported (a sandbox's CPUs are fixed)" "${KALI_CPUS:-<unset>}" "<unset>"
-eq "4 cores: AGENT_CPUS 8 -> 4"  "$AGENT_CPUS" "4"
-eq "4 cores: POSTGRES_CPUS kept" "$POSTGRES_CPUS" "4"
-eq "4 cores: BROKER_CPUS kept"   "$DOCKER_BROKER_CPUS" "2"
-over=""
-for v in "${CPU_VARS[@]}"; do [[ "${!v:-0}" -gt 4 ]] && over="$over $v=${!v}"; done
-if [[ -z "$over" ]]; then ok "no cap exceeds host cores"; else bad "no cap exceeds host cores" "$over" "<=4"; fi
+eq "4 cores: PLUGIN_RUNNER_CPUS keeps 2" "${PLUGIN_RUNNER_CPUS:-unset}" "2"
+eq "4 cores: no core service is capped" "$(core_caps)" ""
 
-# Roomy host: the generous compose defaults must survive untouched.
-reset_cpu_stub 16; export_cpu_caps
-eq "16 cores: NEO4J_CPUS stays 8" "$NEO4J_CPUS" "8"
-eq "16 cores: AGENT_CPUS stays 8" "$AGENT_CPUS"  "8"
-
-# Single-core host: everything collapses to 1, never to 0 (0 would mean unlimited).
+# Single-core host: the runner collapses to 1, never to 0 (0 would mean unlimited).
 reset_cpu_stub 1; export_cpu_caps
-eq "1 core: NEO4J_CPUS -> 1"  "$NEO4J_CPUS" "1"
-eq "1 core: BROKER_CPUS -> 1" "$DOCKER_BROKER_CPUS" "1"
+eq "1 core: PLUGIN_RUNNER_CPUS -> 1" "${PLUGIN_RUNNER_CPUS:-unset}" "1"
 
-# Undetectable core count -> export nothing, leave the compose defaults alone.
+# Undetectable core count -> export nothing, leave the compose default alone.
 reset_cpu_stub 0; export_cpu_caps
-eq "0 cores: NEO4J_CPUS unset" "${NEO4J_CPUS:-unset}" "unset"
+eq "0 cores: PLUGIN_RUNNER_CPUS unset" "${PLUGIN_RUNNER_CPUS:-unset}" "unset"
 
-# An explicit shell override always wins over the clamp.
-reset_cpu_stub 4; NEO4J_CPUS=2; export_cpu_caps
-eq "shell override kept" "$NEO4J_CPUS" "2"
-
-# A pin in .env must win too: compose ranks the shell environment ABOVE .env, so
-# exporting a clamp here would silently override the operator's pinned value.
-reset_cpu_stub 4; printf 'NEO4J_CPUS=3\n' > "$CPU_TMP/.env"; export_cpu_caps
-eq ".env pin left to compose" "${NEO4J_CPUS:-unset}" "unset"
-eq ".env pin does not block others" "$AGENT_CPUS" "4"
+# An operator's pin always wins, from the shell or from .env (compose ranks the
+# shell ABOVE .env, so exporting a clamp would silently override a .env pin).
+reset_cpu_stub 4; PLUGIN_RUNNER_CPUS=1; export_cpu_caps
+eq "shell override kept" "$PLUGIN_RUNNER_CPUS" "1"
+reset_cpu_stub 4; printf 'PLUGIN_RUNNER_CPUS=1\n' > "$CPU_TMP/.env"; export_cpu_caps
+eq ".env pin left to compose" "${PLUGIN_RUNNER_CPUS:-unset}" "unset"
 rm -f "$CPU_TMP/.env"
+reset_cpu_stub 12; NEO4J_CPUS=6; export_cpu_caps
+eq "a core-service pin is left as set" "$NEO4J_CPUS" "6"
 
 # export_resource_caps must apply the CPU clamp even when RAM is undetectable
 # (the memory branch bails out early; the CPU branch must not ride along).
 reset_cpu_stub 4; STUB_MEM=0; export_resource_caps
-eq "CPU clamp survives undetectable RAM" "$AGENT_CPUS" "4"
+eq "CPU clamp survives undetectable RAM" "${PLUGIN_RUNNER_CPUS:-unset}" "2"
 unset "${CPU_VARS[@]}"; STUB_MEM=32000
 
 echo "== setup_zram guards =="

@@ -154,7 +154,7 @@ flag it manages. Control KB with `ENABLE_KB` only.
 | `REDAMON_BUILD_PARALLEL` | Cap concurrent image builds. Blank -> redamon.sh auto-sizes. |
 | `DOCKER_DNS` | e.g. `8.8.8.8,8.8.4.4` merged into `/etc/docker/daemon.json` if container DNS breaks. |
 | `DOCKER_BUILD_CACHE_MAX_GB` | Cap the BuildKit build cache (GB) via `daemon.json` auto-GC. Blank -> Docker's default. `install`/`update` already drop the cache each build orphans, so this is a second-line ceiling for cache the daemon accumulates outside RedAmon's builds; set e.g. `30` on a shared or long-lived host. |
-| `<SERVICE>_CPUS` | Per-service CPU limit (`NEO4J_CPUS`, `AGENT_CPUS`, ...). Auto-capped at `init` to `min(compose default, host nproc)` so `up` never fails on a box with fewer CPUs than compose's generous defaults (neo4j 8 / agent 8). Set one to pin it; blank -> auto. `KALI_CPUS` (like `KALI_MEM` and `KALI_PIDS`) is ignored: the orchestrator sizes each Kali sandbox itself (half the host's CPUs, 1 to 4; 4096 processes; its 1 GiB memory envelope). |
+| `<SERVICE>_CPUS` | Optional per-service CPU limit (`NEO4J_CPUS`, `AGENT_CPUS`, `WEBAPP_CPUS`, `POSTGRES_CPUS`, `RECON_ORCHESTRATOR_CPUS`, `DOCKER_BROKER_CPUS`). Blank -> no limit: the kernel shares the cores between busy services. A value must not exceed the server's CPU count, or `up` fails with "range of CPUs is from 0.01 to N". Servers initialised before 8.0.2 had these seeded into `.env`; delete those lines to run uncapped. `PLUGIN_RUNNER_CPUS` keeps a default cap of 2 (seeded at `init` as `min(2, nproc)`), since the runner executes third-party code. `KALI_CPUS` (like `KALI_MEM` and `KALI_PIDS`) is ignored: the orchestrator sizes each Kali sandbox itself (half the host's CPUs, 1 to 4; 4096 processes; its 1 GiB memory envelope). |
 
 ### Engagement knobs
 | Key | Purpose |
@@ -356,8 +356,8 @@ server `.env` from the same derived origin as `MCP_ALLOWED_ORIGIN` (nginx forwar
   (the runner's run list) and `/api/internal/plugins/` (reconciliation) answer 404 at the
   edge. They are reached only on the container networks; nginx does not strip the headers
   they authenticate with, so the edge must not offer them.
-- The runner's CPU cap (`PLUGIN_RUNNER_CPUS`, 2) is fitted to the server's cores like the
-  other services' caps.
+- The runner's CPU cap (`PLUGIN_RUNNER_CPUS`, 2) is fitted to the server's cores. It is the
+  only always-on service with a default CPU cap, because it runs third-party code.
 - **Installing from the official catalog needs outbound HTTPS** from the server to
   `raw.githubusercontent.com` (the signed catalog), `github.com` and
   `release-assets.githubusercontent.com` (the release archives); `PLUGINS_DOWNLOAD_HOSTS` is the

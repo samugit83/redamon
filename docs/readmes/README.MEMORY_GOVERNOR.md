@@ -418,10 +418,15 @@ only capped resource. Each of the 6 scan spawns also gets a **CPU cap**
 (`container_manager._container_cpu_limit()` -> `nano_cpus = CONTAINER_CPU_FRACTION x detected
 cores`, clamped to `PER_CONTAINER_CPUS`; the one machine-proportional knob) and a **PID cap**
 (`_container_pids_limit()` -> fixed `CONTAINER_PIDS_MAX`, default 512), both fail-open when the
-governor is disabled. `docker-compose.yml` sets `pids_limit` + `cpus` (env-overridable) on the
-always-on services, and the orchestrator sets fixed ones on each person's Kali sandbox. The memory rationale still holds (CPU
-oversubscription only time-slices, never OOMs), but a fixed PID ceiling stops a fork bomb and a
-generous CPU cap stops one container from monopolising the host.
+governor is disabled. `docker-compose.yml` sets `pids_limit` on the always-on services and,
+since 8.0.2, **no CPU limit** on them unless the operator sets `<SVC>_CPUS` in `.env`: the
+kernel's fair scheduler already shares the cores between busy services, and a limit only kept
+them off idle cores (a detection bug in `redamon.sh` had clamped every one of them to 1 CPU).
+The plugin runner keeps `cpus: ${PLUGIN_RUNNER_CPUS:-2}`, clamped to the detected cores, because
+it runs third-party code, and the orchestrator sets fixed limits on each person's Kali sandbox.
+The memory rationale still holds (CPU oversubscription only time-slices, never OOMs), but a
+fixed PID ceiling stops a fork bomb, and the CPU caps on scan spawns, sandboxes and the plugin
+runner stop untrusted or bursty work from monopolising the host.
 
 ---
 
@@ -518,7 +523,7 @@ falling back to `/proc/meminfo` or macOS `sysctl`) for three host-side functions
   `SERVICE_BASELINE_MEM + OS_HEADROOM_MEM` (with a 512 MB tolerance for kernel overhead), it
   prints a clear message and aborts, turning a mysterious mid-scan OOM into an upfront,
   actionable error. Override with `REDAMON_SKIP_RAM_GATE=1` or `REDAMON_MIN_RAM_MB=<mb>`.
-- **`allocate_memory`** (wrapped by `export_resource_caps`, which also does the CPU caps),
+- **`allocate_memory`** (wrapped by `export_resource_caps`, which also clamps the plugin runner's CPU cap),
   the proportional allocator described in §9.1. It exports every per-service `mem_limit` so
   `docker-compose.yml`'s `${VAR:-default}` interpolation picks them up. Crucially it derives
   `NEO4J_MEM` from the *effective* heap + pagecache (never below the JVM heap), so an

@@ -36,7 +36,7 @@ services:
     logging: *default-logging
     mem_limit: ${POSTGRES_MEM:-1g}          # sized from host RAM by redamon.sh
     pids_limit: ${POSTGRES_PIDS:-512}       # D1: fork-bomb ceiling (generous)
-    cpus: ${POSTGRES_CPUS:-4}               # D1: CPU cap (generous; host has more)
+    cpus: ${POSTGRES_CPUS:-0}               # 0 = no CPU limit; set in .env to pin one
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-redamon}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set - run redamon.sh (STRIDE S13)}
@@ -68,7 +68,7 @@ services:
     # host; the defaults keep heap+pagecache (3G) well inside the 4.5G limit.
     mem_limit: ${NEO4J_MEM:-4608m}
     pids_limit: ${NEO4J_PIDS:-1024}         # D1: fork-bomb ceiling (generous)
-    cpus: ${NEO4J_CPUS:-8}                   # D1: CPU cap (generous)
+    cpus: ${NEO4J_CPUS:-0}                   # 0 = no CPU limit; set in .env to pin one
     environment:
       NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:?NEO4J_PASSWORD must be set - run redamon.sh (STRIDE S13)}
       NEO4J_PLUGINS: '["apoc"]'
@@ -434,7 +434,7 @@ services:
     restart: unless-stopped
     mem_limit: ${DOCKER_BROKER_MEM:-512m}   # sized from host RAM by redamon.sh
     pids_limit: ${DOCKER_BROKER_PIDS:-256}  # D1: fork-bomb ceiling
-    cpus: ${DOCKER_BROKER_CPUS:-2}          # D1: CPU cap (generous)
+    cpus: ${DOCKER_BROKER_CPUS:-0}          # 0 = no CPU limit; set in .env to pin one
     logging:
       driver: json-file
       options:
@@ -498,7 +498,7 @@ services:
     logging: *default-logging
     mem_limit: ${RECON_ORCHESTRATOR_MEM:-1g}   # sized from host RAM by redamon.sh
     pids_limit: ${RECON_ORCHESTRATOR_PIDS:-512}  # D1: fork-bomb ceiling
-    cpus: ${RECON_ORCHESTRATOR_CPUS:-4}          # D1: CPU cap (generous)
+    cpus: ${RECON_ORCHESTRATOR_CPUS:-0}          # 0 = no CPU limit; set in .env to pin one
     ports:
       # V1 isolation: bind to host loopback only. Reachable from the host (debug)
       # but NOT from bridge containers via the gateway IP (closes the back door).
@@ -830,7 +830,7 @@ services:
     logging: *default-logging
     mem_limit: ${AGENT_MEM:-3g}             # sized from host RAM by redamon.sh
     pids_limit: ${AGENT_PIDS:-1024}         # D1: fork-bomb ceiling (generous)
-    cpus: ${AGENT_CPUS:-8}                   # D1: CPU cap (generous)
+    cpus: ${AGENT_CPUS:-0}                   # 0 = no CPU limit; set in .env to pin one
     env_file:
       - path: .env
         required: false
@@ -1066,7 +1066,7 @@ services:
     logging: *default-logging
     mem_limit: ${WEBAPP_MEM:-1g}            # sized from host RAM by redamon.sh
     pids_limit: ${WEBAPP_PIDS:-512}         # D1: fork-bomb ceiling (generous)
-    cpus: ${WEBAPP_CPUS:-4}                  # D1: CPU cap (generous)
+    cpus: ${WEBAPP_CPUS:-0}                  # 0 = no CPU limit; set in .env to pin one
     ports:
       - "${WEBAPP_PORT:-3000}:3000"
     environment:
@@ -1453,6 +1453,8 @@ services:
     # setuid/setgid bit instead (services/plugin_runner/Dockerfile).
     mem_limit: ${PLUGIN_RUNNER_MEM:-1g}     # sized from host RAM by redamon.sh
     pids_limit: ${PLUGIN_RUNNER_PIDS:-256}
+    # Third-party plugin code runs here, so unlike the core services it keeps a
+    # CPU limit by default; redamon.sh lowers it to the host's cores when smaller.
     cpus: ${PLUGIN_RUNNER_CPUS:-2}
     healthcheck:
       test: ["CMD", "python", "-m", "supervisor.healthcheck"]

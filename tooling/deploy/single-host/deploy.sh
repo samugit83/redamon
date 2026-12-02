@@ -708,13 +708,11 @@ seed REDAMON_WEIGHT_WEBAPP "\${REDAMON_WEIGHT_WEBAPP}"
 seed REDAMON_WEIGHT_NEO4J "\${REDAMON_WEIGHT_NEO4J}"
 seed REDAMON_WEIGHT_AGENT "\${REDAMON_WEIGHT_AGENT}"
 
-# Cap each per-service CPU limit to the host's CPU count. compose sets generous
-# \`cpus:\` defaults (neo4j 8, agent 8) that assume a big host; Docker
-# REFUSES to create a container whose cpus limit exceeds the host's CPU count, so
-# on a 4-vCPU box \`up\` dies with "range of CPUs is from 0.01 to N.00". Seed
-# min(default, nproc) so it auto-fits any instance; skip any value the operator
-# already pinned in .env. \`cpus:\` is a limit not a reservation, so capping to
-# nproc loses nothing (nproc was already the physical ceiling).
+# The core services run with no CPU limit (compose defaults their <SVC>_CPUS to
+# 0); an operator sets one in .env to pin it. Only the plugin runner, which runs
+# third-party plugin code, keeps a default cap. Docker REFUSES a cpus limit above
+# the host's CPU count ("range of CPUs is from 0.01 to N.00"), so seed
+# min(default, nproc); skip a value the operator already pinned in .env.
 NPROC=\$(nproc 2>/dev/null || echo 1)
 cap_cpus() {  # key generous_default
   local k="\$1" d="\$2"
@@ -723,12 +721,6 @@ cap_cpus() {  # key generous_default
   [ "\$d" -gt "\$NPROC" ] && v="\$NPROC"
   seed "\$k" "\$v"
 }
-cap_cpus POSTGRES_CPUS 4
-cap_cpus NEO4J_CPUS 8
-cap_cpus RECON_ORCHESTRATOR_CPUS 4
-cap_cpus AGENT_CPUS 8
-cap_cpus WEBAPP_CPUS 4
-cap_cpus DOCKER_BROKER_CPUS 2
 cap_cpus PLUGIN_RUNNER_CPUS 2
 chmod 600 .env
 success "Checkout ready"
