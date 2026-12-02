@@ -1,10 +1,18 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useCallback } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { isNewerVersion } from '@/lib/semver'
 import type { ChangelogEntry } from '@/lib/parseChangelog'
 
 const DISMISSED_KEY = 'redamon-dismissed-version'
+
+/**
+ * One answer for every mount (the footer, the update modal, the login and settings pages), kept
+ * for the hour the server caches it upstream: a page load asks once, a navigation not at all.
+ */
+const VERSION_CHECK_KEY = ['version-check'] as const
+const VERSION_CHECK_TTL_MS = 60 * 60_000
 
 interface VersionCheckResult {
   current_version: string
@@ -22,11 +30,26 @@ interface VersionCheckState {
   dismissUpdate: () => void
 }
 
+async function fetchVersionCheck(): Promise<VersionCheckResult> {
+  const res = await fetch('/api/version/check')
+  if (!res.ok) throw new Error(`version check answered HTTP ${res.status}`)
+  return res.json()
+}
+
 export function useVersionCheck(): VersionCheckState {
-  const [currentVersion, setCurrentVersion] = useState('0.0.0')
-  const [latestVersion, setLatestVersion] = useState<string | null>(null)
-  const [changelog, setChangelog] = useState<ChangelogEntry[]>([])
-  const [loading, setLoading] = useState(false)
+  // A failure shows nothing: the version check has no error UI.
+  const { data, isFetching } = useQuery({
+    queryKey: VERSION_CHECK_KEY,
+    queryFn: fetchVersionCheck,
+    staleTime: VERSION_CHECK_TTL_MS,
+    gcTime: VERSION_CHECK_TTL_MS,
+    retry: false,
+  })
+  const answer = data?.current_version ? data : null
+  const currentVersion = answer?.current_version ?? '0.0.0'
+  const latestVersion = answer?.latest_version ?? null
+  const changelog = answer?.changelog ?? []
+
   const [dismissedVersion, setDismissedVersion] = useState<string | null>(() => {
     if (typeof window !== 'undefined') {
       return localStorage.getItem(DISMISSED_KEY)
@@ -37,25 +60,6 @@ export function useVersionCheck(): VersionCheckState {
   const updateAvailable = latestVersion !== null && isNewerVersion(currentVersion, latestVersion)
   const isDismissed = latestVersion !== null && dismissedVersion === latestVersion
 
-  const fetchVersion = useCallback(async () => {
-    setLoading(true)
-    try {
-      const res = await fetch('/api/version/check')
-      if (!res.ok) return
-
-      const data: VersionCheckResult = await res.json()
-      if (data.current_version) {
-        setCurrentVersion(data.current_version)
-        setLatestVersion(data.latest_version)
-        setChangelog(data.changelog || [])
-      }
-    } catch {
-      // Silent failure -- no error UI if GitHub is unreachable
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
   const dismissUpdate = useCallback(() => {
     if (latestVersion && typeof window !== 'undefined') {
       localStorage.setItem(DISMISSED_KEY, latestVersion)
@@ -63,18 +67,13 @@ export function useVersionCheck(): VersionCheckState {
     }
   }, [latestVersion])
 
-  // Fetch fresh on every mount (page load)
-  useEffect(() => {
-    fetchVersion()
-  }, [fetchVersion])
-
   return {
     currentVersion,
     latestVersion,
     changelog,
     updateAvailable,
     isDismissed,
-    loading,
+    loading: isFetching,
     dismissUpdate,
   }
 }
