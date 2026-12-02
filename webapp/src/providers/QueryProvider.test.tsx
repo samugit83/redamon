@@ -16,6 +16,8 @@ import {
   QueryProvider,
   resumeBackgroundReads,
   retryRead,
+  sessionIdentity,
+  setCacheIdentity,
 } from './QueryProvider'
 
 const callsTo = (spy: ReturnType<typeof vi.fn>, url: string) => spy.mock.calls.filter(([u]) => u === url).length
@@ -284,6 +286,193 @@ describe('the 401 pause', () => {
   test('resumeBackgroundReads is a no-op on a client without the pause', () => {
     expect(() => resumeBackgroundReads(new QueryClient())).not.toThrow()
     expect(() => resumeBackgroundReads(null)).not.toThrow()
+  })
+})
+
+/**
+ * Final review, item 1: the pause resumed whenever /api/auth/me named any account. A logout clears
+ * only its own tab's cache, so after X signed out in tab B and Y signed in there, tab A resumed its
+ * polls as Y beside X's rows (the owner's project row included). It resumes only for the account
+ * the cache was read as; another account, or none, clears the cache and loads the page again.
+ */
+describe('the 401 pause resumes only for the account the cache was read as', () => {
+  const POLL_MS = 5_000
+  let fetchSpy: ReturnType<typeof vi.fn>
+  /** What /api/auth/me answers: an account, or a status. */
+  let session: { id: string; actingAs?: { id: string } | null } | number
+  let pollStatus: number
+  let client: QueryClient
+  let reload: ReturnType<typeof vi.fn>
+  const realLocation = window.location
+
+  function Grab() {
+    const mine = useQueryClient()
+    useEffect(() => { client = mine }, [mine])
+    return null
+  }
+
+  function Poller() {
+    useQuery({
+      queryKey: ['/api/a'],
+      queryFn: async ({ signal }) => {
+        const res = await fetch('/api/a', { signal })
+        if (!res.ok) throw await readApiError(res, 'Failed')
+        return res.json()
+      },
+      refetchInterval: POLL_MS,
+      retry: false,
+    })
+    return null
+  }
+
+  async function advance(ms: number) {
+    await act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+  }
+
+  /**
+   * X's tab: its rows cached, then a poll meets a 401. `atPause` is what the session read that
+   * follows the 401 answers.
+   */
+  async function pausedAs(owner: string, atPause: typeof session) {
+    render(<QueryProvider><Grab /><Poller /></QueryProvider>)
+    await advance(0)
+    setCacheIdentity(client, owner)
+    client.setQueryData(['project', 'P1'], { id: 'P1', name: 'Owner project' })
+    pollStatus = 401
+    session = atPause
+    await advance(POLL_MS)
+    expect(callsTo(fetchSpy, IDENTITY_READ_URL)).toBe(1)
+  }
+
+  async function showTabAgain() {
+    await act(async () => {
+      focusManager.setFocused(false)
+      focusManager.setFocused(true)
+      await vi.advanceTimersByTimeAsync(0)
+    })
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    session = { id: 'u-x' }
+    pollStatus = 200
+    reload = vi.fn()
+    Object.defineProperty(window, 'location', { configurable: true, value: { ...realLocation, pathname: '/graph', reload } })
+    fetchSpy = vi.fn(async (url: string) => {
+      if (url === IDENTITY_READ_URL) {
+        return typeof session === 'number'
+          ? new Response(JSON.stringify({ error: 'Unauthorized' }), { status: session })
+          : new Response(JSON.stringify(session), { status: 200 })
+      }
+      return new Response(JSON.stringify(pollStatus === 200 ? { ok: true } : { error: 'Unauthorized' }), { status: pollStatus })
+    })
+    vi.stubGlobal('fetch', fetchSpy)
+  })
+
+  afterEach(() => {
+    cleanup()
+    focusManager.setFocused(undefined)
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    Object.defineProperty(window, 'location', { configurable: true, value: realLocation })
+  })
+
+  test('X signed out in another tab: the session read after the 401 clears the cache and loads the page again', async () => {
+    await pausedAs('u-x', 401)
+    const polls = callsTo(fetchSpy, '/api/a')
+
+    expect(reload).toHaveBeenCalledTimes(1)
+    expect(client.getQueryData(['project', 'P1'])).toBeUndefined()
+    // Nothing is read until the page is gone, Y's session or not.
+    session = { id: 'u-y' }
+    pollStatus = 200
+    await showTabAgain()
+    await advance(10 * POLL_MS)
+    expect(callsTo(fetchSpy, '/api/a')).toBe(polls)
+    expect(callsTo(fetchSpy, IDENTITY_READ_URL)).toBe(1)
+  })
+
+  test('Y signed in by the time the tab is shown again: the cache is cleared and the page loaded again, no poll resumes', async () => {
+    await pausedAs('u-x', 503)
+    expect(reload).not.toHaveBeenCalled()
+    session = { id: 'u-y' }
+    pollStatus = 200
+    await advance(IDENTITY_READ_GAP_MS)
+    const polls = callsTo(fetchSpy, '/api/a')
+
+    await showTabAgain()
+
+    expect(callsTo(fetchSpy, IDENTITY_READ_URL)).toBe(2)
+    expect(reload).toHaveBeenCalledTimes(1)
+    expect(client.getQueryData(['project', 'P1'])).toBeUndefined()
+    expect((client as AppQueryClient).backgroundReadsPaused).toBe(true)
+    await advance(10 * POLL_MS)
+    expect(callsTo(fetchSpy, '/api/a')).toBe(polls)
+  })
+
+  test('the same account read back: the polls resume and the cache stays', async () => {
+    await pausedAs('u-x', 503)
+    session = { id: 'u-x' }
+    pollStatus = 200
+    await advance(IDENTITY_READ_GAP_MS)
+    const polls = callsTo(fetchSpy, '/api/a')
+
+    await showTabAgain()
+
+    expect(reload).not.toHaveBeenCalled()
+    expect((client as AppQueryClient).backgroundReadsPaused).toBe(false)
+    expect(client.getQueryData(['project', 'P1'])).toEqual({ id: 'P1', name: 'Owner project' })
+    await advance(POLL_MS)
+    expect(callsTo(fetchSpy, '/api/a')).toBeGreaterThan(polls)
+  })
+
+  test('the same account read back at once (a route that answered 401 with the session alive): resumed, nothing cleared', async () => {
+    await pausedAs('u-x', { id: 'u-x' })
+    expect(reload).not.toHaveBeenCalled()
+    expect((client as AppQueryClient).backgroundReadsPaused).toBe(false)
+    expect(client.getQueryData(['project', 'P1'])).toBeDefined()
+  })
+
+  test('the same account now acting as another: what the cache holds was read as someone else', async () => {
+    await pausedAs('u-x', 503)
+    session = { id: 'u-x', actingAs: { id: 'u-z' } }
+    await advance(IDENTITY_READ_GAP_MS)
+    await showTabAgain()
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+
+  test('a session read that got no answer (a 5xx) decides nothing: still paused, the cache kept', async () => {
+    await pausedAs('u-x', 503)
+    await advance(IDENTITY_READ_GAP_MS)
+    await showTabAgain()
+    expect(callsTo(fetchSpy, IDENTITY_READ_URL)).toBe(2)
+    expect(reload).not.toHaveBeenCalled()
+    expect((client as AppQueryClient).backgroundReadsPaused).toBe(true)
+    expect(client.getQueryData(['project', 'P1'])).toBeDefined()
+  })
+
+  test('no account known (nothing told the client): signed out stays paused, and any account resumes, as before', async () => {
+    render(<QueryProvider><Grab /><Poller /></QueryProvider>)
+    await advance(0)
+    pollStatus = 401
+    session = 401
+    await advance(POLL_MS)
+    expect(reload).not.toHaveBeenCalled()
+    expect((client as AppQueryClient).backgroundReadsPaused).toBe(true)
+    session = { id: 'u-y' }
+    pollStatus = 200
+    await advance(IDENTITY_READ_GAP_MS)
+    await showTabAgain()
+    expect(reload).not.toHaveBeenCalled()
+    expect((client as AppQueryClient).backgroundReadsPaused).toBe(false)
+  })
+
+  test('sessionIdentity names the account and the one it acts as', () => {
+    expect(sessionIdentity({ id: 'u-x' })).toBe('u-x')
+    expect(sessionIdentity({ id: 'u-x', actingAs: null })).toBe('u-x')
+    expect(sessionIdentity({ id: 'u-x', actingAs: { id: 'u-z' } })).toBe('u-x>u-z')
+    expect(sessionIdentity(null)).toBeNull()
+    expect(sessionIdentity({})).toBeNull()
   })
 })
 

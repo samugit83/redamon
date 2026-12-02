@@ -15,7 +15,7 @@ import type { MyAccess } from '@/lib/authz/projectAccess'
 import { sameMyAccess } from '@/lib/readOnlyProject'
 import { isNewerVersion, onProjectWrite, versionOf } from '@/lib/projectVersion'
 import { onProjectsStale } from '@/lib/projectStale'
-import { projectKeys, STALE_TIME } from '@/lib/queryKeys'
+import { projectKeys, readsOfProject, STALE_TIME } from '@/lib/queryKeys'
 import { projectRowFamily, useProjectRow, type ProjectRow } from '@/hooks/useProjectRow'
 import { ProjectAccessContext } from './projectAccessContext'
 
@@ -440,11 +440,15 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       const sel = selectionRef.current
       if (sel.wantedId === projectId || sel.heldId === projectId) commitSelection(NO_SELECTION)
       if (localStorage.getItem(STORAGE_KEY_PROJECT) === projectId) localStorage.removeItem(STORAGE_KEY_PROJECT)
+      // Nothing of it is shown again without a read that succeeds: Back to its page within a minute
+      // served the cached row, graph and tables (a refetch that fails keeps the data beside it).
+      queryClient.removeQueries({ predicate: readsOfProject(projectId) })
+      void queryClient.invalidateQueries({ queryKey: projectKeys.lists() })
       setAccessNotice({ kind: 'ended', projectName: open.name })
       const nav = navigationRef.current
       if (nav.pathname !== '/projects') nav.router.replace('/projects')
     }
-  }, [patchAccess, commitSelection])
+  }, [patchAccess, commitSelection, queryClient])
 
   useEffect(() => {
     if (!pollProjectId) return

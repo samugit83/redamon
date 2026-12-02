@@ -2,7 +2,7 @@
 
 import { useCallback, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { patchConversationRows } from './useConversations'
+import { patchConversationFromWrite } from './useConversations'
 
 /** `projectId`: the project whose conversation queries a write's answer is written into. */
 export function useChatPersistence(conversationId: string | null, projectId?: string) {
@@ -54,7 +54,7 @@ export function useChatPersistence(conversationId: string | null, projectId?: st
 
   // `id` names another conversation than the one open: a restore clearing the skill of the
   // conversation it is opening, before this hook has it. The answer is the row (its new title and
-  // updatedAt): the history shows it without reading the list again.
+  // updatedAt): the history shows it without reading the list again; its run state is not taken.
   const updateConversation = useCallback(async (updates: Record<string, unknown>, id: string | null = conversationId) => {
     if (!id) return
     try {
@@ -63,7 +63,7 @@ export function useChatPersistence(conversationId: string | null, projectId?: st
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(updates),
       })
-      if (res.ok && projectId) patchConversationRows(queryClient, projectId, { id }, await res.json())
+      if (res.ok && projectId) patchConversationFromWrite(queryClient, projectId, id, await res.json())
     } catch (err) {
       console.warn('Conversation update failed:', err)
     }

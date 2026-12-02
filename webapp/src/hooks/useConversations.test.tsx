@@ -358,6 +358,31 @@ describe('what the drawer learns is written into the cache, with no read (W2-D)'
     expect(listCalls()).toEqual([])
   })
 
+  // Final review, item 3: the agent sets the row's run state asynchronously, so a write sent just
+  // before a run starts answers the database's "not running".
+  test("a write's answer never takes a run off the running rows: the drawer's PATCH (title, skill)", async () => {
+    const stale = { ...row('c1', { title: 'Port scan', updatedAt: '2026-11-13T12:05:00Z', agentRunning: false, currentPhase: 'informational', iterationCount: 0 }), userId: 'u1', projectId: 'p1' }
+    answer = (_url, init) => (init?.method === 'PATCH' ? json(200, stale) : json(500, {}))
+    const live = { agentRunning: true, currentPhase: 'exploitation', iterationCount: 4 }
+    const { client, wrapper } = seeded([row('c1', live)], [row('c1', live)])
+    const { result } = renderHook(() => useChatPersistence('c1', 'p1'), { wrapper })
+    await act(async () => { await result.current.updateConversation({ title: 'Port scan' }) })
+    expect(runningIds(client)).toEqual(['c1'])
+    expect(client.getQueryData<Conversation[]>(conversationKeys.running('p1'))![0]).toMatchObject({ ...live, title: 'Port scan' })
+    expect(listedRow(client, 'c1')).toMatchObject({ ...live, title: 'Port scan' })
+    expect(listCalls()).toEqual([])
+  })
+
+  test("a write's answer never adds a run either: useConversations' update", async () => {
+    const odd = { ...row('c2', { title: 'Renamed', agentRunning: true }), userId: 'u1', projectId: 'p1' }
+    answer = (_url, init) => (init?.method === 'PATCH' ? json(200, odd) : json(500, {}))
+    const { client, wrapper } = seeded([row('c2')], [])
+    const { result } = renderHook(() => useConversations('p1', 'u1'), { wrapper })
+    await act(async () => { await result.current.updateConversation('c2', { title: 'Renamed' }) })
+    expect(runningIds(client)).toEqual([])
+    expect(listedRow(client, 'c2')).toMatchObject({ title: 'Renamed', agentRunning: false })
+  })
+
   test('a deleted conversation leaves the list and the running rows, with no read', async () => {
     answer = () => json(200, { success: true })
     const { client, wrapper } = seeded([row('c1', { agentRunning: true }), row('c2')], [row('c1', { agentRunning: true })])

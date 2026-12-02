@@ -235,6 +235,26 @@ export function patchConversationRows(
   })
 }
 
+// The agent writes these on the row itself, asynchronously: the database's copy can lag the socket.
+const RUN_STATE_FIELDS = ['agentRunning', 'currentPhase', 'iterationCount'] as const
+
+/**
+ * A conversation write's answer (the PATCH's row) written into the cached rows, its run state left
+ * out. A write sent just before a run starts answers the database's "not running", which took the
+ * run off the running rows (no run in the toolbar, PAUSE ALL off, the poll at its idle pace) until
+ * the next poll. The run state comes only from the socket (useConversationRunSync) and the poll.
+ */
+export function patchConversationFromWrite(
+  queryClient: QueryClient,
+  projectId: string,
+  id: string,
+  answer: ConversationRowPatch,
+): void {
+  const patch: ConversationRowPatch = { ...answer }
+  for (const field of RUN_STATE_FIELDS) delete patch[field]
+  patchConversationRows(queryClient, projectId, { id }, patch)
+}
+
 /** Takes the deleted row out of the cached list and running rows: the delete's answer is that it is gone. */
 function removeConversationRow(queryClient: QueryClient, projectId: string, id: string): void {
   for (const key of [conversationKeys.list(projectId), conversationKeys.running(projectId)]) {
@@ -400,7 +420,7 @@ export function useConversations(projectId: string, userId: string, options: Use
         body: JSON.stringify(updates),
       })
       if (!res.ok) throw await readApiError(res, FAILED.update)
-      if (projectId) patchConversationRows(queryClient, projectId, { id }, await res.json())
+      if (projectId) patchConversationFromWrite(queryClient, projectId, id, await res.json())
     } catch (err) {
       fail('update', err)
     }
