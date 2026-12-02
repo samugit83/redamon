@@ -223,9 +223,12 @@ function chatImportSummary(data: { imported?: number; message?: string; skippedB
 }
 
 /** The form's fields from the settings answer (masked keys, tunnel and capture flags). */
-function settingsFromAnswer(data: Record<string, any>): UserSettings {
+function settingsFromAnswer(answer: UserSettingsAnswer): UserSettings {
+  // The settings route answers these fields with these types; the answer is typed loosely because
+  // other readers take only a few of its fields.
+  const data = answer as Partial<UserSettings>
   return {
-    ...trufflehogValues(data),
+    ...trufflehogValues(answer),
     githubAccessToken: data.githubAccessToken || '',
     supplyChainGithubToken: data.supplyChainGithubToken || '',
     githubEnterpriseHost: data.githubEnterpriseHost || '',
