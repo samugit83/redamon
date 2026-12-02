@@ -12,6 +12,7 @@ import {
 } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useProjectWriteSync } from '@/hooks/useProjectWriteSync'
+import { useOwnPermissionsSync } from '@/hooks/ownPermissionsSync'
 import { STALE_TIME } from '@/lib/queryKeys'
 
 /**
@@ -211,8 +212,10 @@ export function resumeBackgroundReads(client: QueryClient | null | undefined): v
   if (client instanceof AppQueryClient) client.resumeBackgroundReads()
 }
 
-function ProjectWriteSync() {
+/** The app-wide cache subscriptions: project writes reach the row, and a 403 anywhere the person's permissions. */
+function CacheSync() {
   useProjectWriteSync()
+  useOwnPermissionsSync()
   return null
 }
 
@@ -233,7 +236,7 @@ export function QueryProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <ProjectWriteSync />
+      <CacheSync />
       {children}
     </QueryClientProvider>
   )
