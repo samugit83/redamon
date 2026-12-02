@@ -10,6 +10,7 @@ import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, waitFor, cleanup } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useGraphData } from './useGraphData'
+import { retryRead } from '@/providers/QueryProvider'
 
 function wrapper({ children }: { children: React.ReactNode }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -134,5 +135,70 @@ describe('useGraphData', () => {
 
     // Two distinct requests: a cached live payload must never satisfy a version read.
     expect(urls()).toEqual(['/api/graph?projectId=p1', '/api/projects/p1/versions/v2/graph'])
+  })
+})
+
+/**
+ * /graph starts the read from `?project=` while ProjectProvider still reconciles the act-as cookie.
+ * An admin whose remembered act-as pick outlived its 12 h cookie sends that read as themself, and
+ * the route refuses it (404, the project is the account acted as). The provider then sets the
+ * cookie again and holds the same project: the key is the same and a 4xx is never retried, so the
+ * map stayed in error until the page was reloaded.
+ */
+describe('a read refused while the id was provisional', () => {
+  function appWrapper() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: retryRead } } })
+    return ({ children }: { children: React.ReactNode }) =>
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  }
+  const refused = () => new Response(JSON.stringify({ error: 'Project not found' }), { status: 404 })
+  const graph = () => new Response(JSON.stringify({ nodes: [{ id: 'n1' }], links: [] }), { status: 200 })
+  const render = (wrapper: ReturnType<typeof appWrapper>) => renderHook(
+    ({ provisional }: { provisional: boolean }) => useGraphData('p-early', null, true, { provisional }),
+    { wrapper, initialProps: { provisional: true } },
+  )
+
+  test('is asked once more when the provider holds the project, and the map is drawn', async () => {
+    fetchMock.mockReset().mockResolvedValueOnce(refused()).mockResolvedValue(graph())
+    const { result, rerender } = render(appWrapper())
+    await waitFor(() => expect(result.current.error).toBeTruthy())
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    rerender({ provisional: false })
+    await waitFor(() => expect(result.current.data?.nodes).toHaveLength(1))
+    expect(result.current.error).toBeNull()
+    expect(urls()).toEqual(['/api/graph?projectId=p-early', '/api/graph?projectId=p-early'])
+  })
+
+  test('still out when the provider settles: its refusal is asked again once it lands', async () => {
+    let answer!: (r: Response) => void
+    fetchMock.mockReset()
+      .mockImplementationOnce(() => new Promise<Response>((r) => { answer = r }))
+      .mockResolvedValue(graph())
+    const { result, rerender } = render(appWrapper())
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    rerender({ provisional: false })
+    answer(refused())
+    await waitFor(() => expect(result.current.data?.nodes).toHaveLength(1))
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  test('refused again under the settled identity: asked once more only, never in a loop', async () => {
+    fetchMock.mockReset().mockImplementation(async () => refused())
+    const { result, rerender } = render(appWrapper())
+    await waitFor(() => expect(result.current.error).toBeTruthy())
+    rerender({ provisional: false })
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    await new Promise((r) => setTimeout(r, 30))
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(result.current.error).toBeTruthy()
+  })
+
+  test('a refusal of a settled read is the answer: not asked again', async () => {
+    fetchMock.mockReset().mockImplementation(async () => refused())
+    const { result } = renderHook(() => useGraphData('p-early', null, true), { wrapper: appWrapper() })
+    await waitFor(() => expect(result.current.error).toBeTruthy())
+    await new Promise((r) => setTimeout(r, 30))
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 })

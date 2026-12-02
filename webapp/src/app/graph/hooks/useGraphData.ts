@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { GraphData } from '../types'
 import { fetchJson, readApiError, toApiError } from '@/lib/apiError'
 
@@ -66,6 +66,11 @@ async function fetchVersionGraphData(projectId: string, versionId: string): Prom
     'Failed to fetch version graph data')
 }
 
+function isRefusal(err: unknown): boolean {
+  const status = (err as { status?: unknown } | null)?.status
+  return typeof status === 'number' && status >= 400 && status < 500
+}
+
 /**
  * @param versionId when set (and not the current version), the graph is read from
  * that version's stored snapshot instead of the live graph.
@@ -73,18 +78,38 @@ async function fetchVersionGraphData(projectId: string, versionId: string): Prom
  * SSE-driven refetch, not via refetchFresh. This is what the "Render off" switch
  * buys: on a huge project the /api/graph read is the expensive part, so it has
  * to be suppressed at the source rather than merely left undrawn.
+ * @param provisional the id is the URL's, read before ProjectProvider has reconciled whom the
+ * person acts as. An admin whose remembered act-as pick outlived its cookie sends that read as
+ * themself, and it is refused (404); the provider then holds the same id, so the key does not
+ * change, and a 4xx is never retried (retryRead). A read refused while provisional is asked once
+ * more when the id stops being provisional.
  */
-export function useGraphData(projectId: string | null, versionId?: string | null, enabled = true) {
+export function useGraphData(
+  projectId: string | null,
+  versionId?: string | null,
+  enabled = true,
+  { provisional = false }: { provisional?: boolean } = {},
+) {
   const queryClient = useQueryClient()
   const isPastVersion = !!versionId
+  const refusedProvisionalRef = useRef<string | null>(null)
 
   // No timer-based polling. Refetches are driven by events (SSE log activity from
   // full/partial recon, agent tool-completion websockets, pipeline completion).
   const query = useQuery({
     queryKey: isPastVersion ? ['graph', projectId, versionId] : ['graph', projectId],
-    queryFn: () => isPastVersion
-      ? fetchVersionGraphData(projectId!, versionId!)
-      : fetchGraphData(projectId!),
+    queryFn: async () => {
+      // A read under the reconciled identity answers for itself.
+      if (!provisional) refusedProvisionalRef.current = null
+      try {
+        return await (isPastVersion
+          ? fetchVersionGraphData(projectId!, versionId!)
+          : fetchGraphData(projectId!))
+      } catch (err) {
+        if (provisional && isRefusal(err)) refusedProvisionalRef.current = projectId
+        throw err
+      }
+    },
     enabled: !!projectId && enabled,
     refetchInterval: false,
     // A past version is immutable - never re-fetch it.
@@ -110,6 +135,15 @@ export function useGraphData(projectId: string | null, versionId?: string | null
     if (!enabled) return
     await queryRefetch()
   }, [enabled, queryRefetch])
+
+  // Also when the provisional read was still out as the id settled: its refusal lands after.
+  const { error } = query
+  useEffect(() => {
+    if (provisional || !projectId || !enabled || !error) return
+    if (refusedProvisionalRef.current !== projectId) return
+    refusedProvisionalRef.current = null
+    void queryRefetch()
+  }, [provisional, projectId, enabled, error, queryRefetch])
 
   return { ...query, refetch, refetchFresh }
 }
