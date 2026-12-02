@@ -5,7 +5,16 @@
  * once the rows that hold it have loaded.
  */
 import { describe, test, expect, vi, afterEach, beforeEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
+import { render as rtlRender, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { ReactElement, ReactNode } from 'react'
+
+/** The board reads through React Query; each render gets its own cache. */
+function render(ui: ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  return rtlRender(ui, { wrapper })
+}
 
 vi.mock('@/components/ui', () => ({
   useAlertModal: () => ({ alertError: vi.fn(), dangerConfirm: vi.fn() }),
