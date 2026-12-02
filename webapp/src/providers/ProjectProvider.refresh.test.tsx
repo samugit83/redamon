@@ -25,7 +25,7 @@ vi.mock('@/providers/AuthProvider', () => ({ useAuth: () => h.auth }))
 vi.mock('@/hooks/useCan', () => ({ useCan: () => h.canSwitch, useRbacFlags: () => null }))
 vi.mock('next/navigation', () => ({
   useSearchParams: () => h.search,
-  useRouter: () => ({ replace: vi.fn() }),
+  useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
   usePathname: () => '/graph',
 }))
 

@@ -216,7 +216,16 @@ function chatImportSummary(data: { imported?: number; message?: string; skippedB
   return `Imported ${data.imported ?? 0} community chat skill(s)` + (parts.length ? `; skipped ${parts.join(', ')}.` : '.')
 }
 
+/**
+ * Keyed by the account the page edits: an act-as switch mounts a new page, so no field, unsaved key,
+ * open dialog or late answer of the previous account's reads can be saved into the next account.
+ */
 export default function SettingsPage() {
+  const { userId } = useProject()
+  return <GlobalSettings key={userId ?? ''} />
+}
+
+function GlobalSettings() {
   const { userId } = useProject()
   const { alertError, alert: showAlert, confirm: showConfirm } = useAlertModal()
   const toast = useToast()

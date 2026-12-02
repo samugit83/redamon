@@ -14,7 +14,7 @@ vi.mock('@/hooks/useCan', () => ({ useCan: () => AUTH.canSwitchUser, useRbacFlag
 vi.mock('@/providers/AuthProvider', () => ({ useAuth: () => AUTH }))
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(''),
-  useRouter: () => ({ replace: vi.fn() }),
+  useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
   usePathname: () => '/graph',
 }))
 

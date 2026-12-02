@@ -24,7 +24,7 @@ import { FLAGS_OFF, FLAGS_ON } from '@/providers/__testing__/fakeAuth'
 
 const h = vi.hoisted(() => ({
   // Stable across renders, as Next's are: the provider's callbacks depend on them.
-  router: { push: () => {}, replace: () => {} },
+  router: { push: () => {}, replace: () => {}, refresh: () => {} },
   searchParams: new URLSearchParams(''),
 }))
 vi.mock('next/navigation', () => ({

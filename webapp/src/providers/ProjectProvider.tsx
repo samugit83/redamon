@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef, ReactNode } from 'react'
 import { useSearchParams, useRouter, usePathname } from 'next/navigation'
+import { QueryClientContext } from '@tanstack/react-query'
 import { useAuth } from './AuthProvider'
 import { useCan, useRbacFlags } from '@/hooks/useCan'
 import { type ProjectRead, type ProjectSummary, toProjectSummary } from '@/lib/projectSummary'
@@ -195,6 +196,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const urlProjectId = searchParams.get('project')
   const router = useRouter()
   const pathname = usePathname()
+  const queryClient = useContext(QueryClientContext)
   const { user: authUser, isLoading: authLoading, refresh: refreshSession } = useAuth()
   const loadReady = !authLoading && impersonationSynced
   const loadReadyRef = useRef(loadReady)
@@ -471,6 +473,22 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     myAccess: currentProject?.myAccess ?? null,
   }), [currentProject?.id, currentProject?.myAccess])
 
+  /**
+   * After the act-as cookie changed whom the person acts as: the session first (what may be used),
+   * then every cached query (each was read as the previous account, and most keys do not name it),
+   * then the server-rendered tree.
+   */
+  const afterIdentitySwitch = useCallback(async () => {
+    try {
+      await refreshSession?.()
+      queryClient?.clear()
+      navigationRef.current.router.refresh()
+    } catch (e) {
+      // The switch itself is made: a view that failed to refresh must not read as a refused switch.
+      console.error('refresh after the act-as switch failed', e)
+    }
+  }, [refreshSession, queryClient])
+
   /** Permissions off: the summary held was read as the previous account; the next navigation reads it again. */
   const projectReadAsOtherAccount = useCallback(() => {
     supersedeProjectLoad()
@@ -510,9 +528,9 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     staleRef.current = false
     localStorage.removeItem(STORAGE_KEY_PROJECT)
     // The banner, the switcher and what may be used follow the cookie (/api/auth/me answers it).
-    await refreshSession?.()
+    await afterIdentitySwitch()
     return null
-  }, [authUser, refreshSession, supersedeProjectLoad, commitProject])
+  }, [authUser, supersedeProjectLoad, commitProject, afterIdentitySwitch])
 
   const setUserId = useCallback(async (id: string | null, opts?: SetUserIdOptions): Promise<ApiError | null> => {
     // Only an account that may act as others switches users.
@@ -534,10 +552,11 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       }
       rememberActAsPick(id, authUser?.id, identityOn)
       setUserSwitchError(null)
-      if (id !== userIdRef.current) projectReadAsOtherAccount()
+      const switched = id !== userIdRef.current
+      if (switched) projectReadAsOtherAccount()
       setUserIdState(id)
       // What may be used follows the act-as cookie (/api/auth/me answers it).
-      void refreshSession?.()
+      void (switched ? afterIdentitySwitch() : refreshSession?.())
       return null
     }
     // Persist the UI hint immediately; the localStorage value is NOT trusted for
@@ -588,13 +607,14 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         }
       }
       const effective = impersonated ? id : (authUser?.id ?? null)
-      if (effective !== userIdRef.current) projectReadAsOtherAccount()
+      const switched = effective !== userIdRef.current
+      if (switched) projectReadAsOtherAccount()
       setUserIdState(effective)
       // What may be used follows the act-as cookie just set or cleared (/api/auth/me answers it).
-      void refreshSession?.()
+      void (switched ? afterIdentitySwitch() : refreshSession?.())
     }
     return refusal
-  }, [canSwitchUser, authUser, refreshSession, serverOwned, identityOn, switchOnServer, projectReadAsOtherAccount])
+  }, [canSwitchUser, authUser, refreshSession, serverOwned, identityOn, switchOnServer, projectReadAsOtherAccount, afterIdentitySwitch])
 
   const closeActAs = useCallback(() => {
     actAsRequest?.settle(null)
