@@ -46,7 +46,7 @@ const h = vi.hoisted(() => ({
   create: vi.fn(),
   granted: new Set<string>(),
   // Stable across renders, as Next's are: the provider's callbacks depend on them.
-  router: { push: () => {}, replace: () => {} },
+  router: { push: () => {}, replace: () => {}, refresh: () => {} },
   searchParams: new URLSearchParams(''),
 }))
 

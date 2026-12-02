@@ -126,6 +126,20 @@ describe('ThemeDbBridge', () => {
     expect(getDomTheme()).toBe('light')
   })
 
+  // The bridge is mounted on /login too (SHELL-9): signed out, the read is a 401.
+  test('signed out, the preferences are never read', async () => {
+    const { calls } = installFetchMock(async ({ url }) => {
+      if (url === '/api/auth/me') return new Response('', { status: 401 })
+      return jsonResponse({ theme: 'light' })
+    })
+
+    render(<ThemeDbBridge />, { wrapper: makeWrapper() })
+    await waitFor(() => expect(calls.some(c => c.url === '/api/auth/me')).toBe(true))
+    await new Promise(r => setTimeout(r, 100))
+
+    expect(calls.filter(c => c.url === '/api/user/preferences')).toEqual([])
+  })
+
   test('DB → local: applies saved theme to the DOM on first load', async () => {
     setDomTheme('dark') // current DOM
     installFetchMock(async ({ url }) => {

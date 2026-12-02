@@ -27,7 +27,9 @@ function effectAround(marker: string): string {
 describe('the graph read comes first', () => {
   test('it is keyed on the URL project while the provider is still loading', () => {
     expect(pageSrc).toContain("projectId ?? (projectLoading ? searchParams.get('project') : null)")
-    expect(pageSrc).toContain('useGraphData(graphProjectId, selectedVersionId, graphFetchEnabled)')
+    // Provisional until the provider holds it: a read refused before act-as was reconciled is asked
+    // again (hooks/useGraphData.test.tsx).
+    expect(pageSrc).toContain('useGraphData(graphProjectId, selectedVersionId, graphFetchEnabled, { provisional: !projectId })')
   })
 
   test('the Render preference is read through the hint gate', () => {

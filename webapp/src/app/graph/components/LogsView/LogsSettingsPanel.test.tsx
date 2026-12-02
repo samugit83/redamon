@@ -11,7 +11,7 @@ import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
 import { fieldsWhere } from '@/lib/reconSettings/registry'
 import { STALE_FIELD_NOTICE } from '@/lib/projectFieldSave'
-import { STALE_SAVE_MESSAGE } from '@/lib/projectVersion'
+import { STALE_SAVE_MESSAGE, onProjectWrite } from '@/lib/projectVersion'
 
 const ui = vi.hoisted(() => ({
   success: vi.fn(),
@@ -119,6 +119,58 @@ describe('the save', () => {
     expect(screen.getByRole('switch', { name: 'Save the Full recon logs' })).toHaveAttribute('aria-checked', 'false')
     expect(saveButton()).toBeEnabled()
     expect(ui.success).not.toHaveBeenCalled()
+  })
+})
+
+// ProjectProvider holds the version the graph header saves with: a save it is not told about made
+// the header's next single-field save a 409 against this tab's own write.
+describe('the save is announced', () => {
+  test('with the row the PUT answered', async () => {
+    const heard = vi.fn()
+    const stop = onProjectWrite('p1', heard)
+    try {
+      await open()
+      fireEvent.change(level('logReconLevel'), { target: { value: 'debug' } })
+      fireEvent.click(saveButton())
+      await waitFor(() => expect(ui.success).toHaveBeenCalledWith('Logging settings saved.'))
+      expect(heard).toHaveBeenCalledTimes(1)
+      expect(heard).toHaveBeenCalledWith(V2, expect.objectContaining({ id: 'p1', updatedAt: V2, logReconLevel: 'debug' }))
+    } finally {
+      stop()
+    }
+  })
+
+  test('a save written before a later step failed is announced with the row read again', async () => {
+    const heard = vi.fn()
+    const stop = onProjectWrite('p1', heard)
+    try {
+      await open()
+      putAnswer = () => {
+        stored = { ...stored, logReconLevel: 'debug', updatedAt: V2 }
+        return json({ error: 'Failed to update project', code: 'P2034', stage: 'after_write' }, 500)
+      }
+      fireEvent.change(level('logReconLevel'), { target: { value: 'debug' } })
+      fireEvent.click(saveButton())
+      await waitFor(() => expect(heard).toHaveBeenCalledTimes(1))
+      expect(heard).toHaveBeenCalledWith(V2, expect.objectContaining({ id: 'p1', updatedAt: V2, logReconLevel: 'debug' }))
+    } finally {
+      stop()
+    }
+  })
+
+  test('a stale save (409) is someone else\'s write: nothing is announced', async () => {
+    const heard = vi.fn()
+    const stop = onProjectWrite('p1', heard)
+    try {
+      await open()
+      putAnswer = () => json({ error: STALE_SAVE_MESSAGE, code: 'stale_save' }, 409)
+      fireEvent.change(level('logTriageLevel'), { target: { value: 'debug' } })
+      fireEvent.click(saveButton())
+      await waitFor(() => expect(ui.warning).toHaveBeenCalledWith(STALE_FIELD_NOTICE))
+      expect(heard).not.toHaveBeenCalled()
+    } finally {
+      stop()
+    }
   })
 })
 

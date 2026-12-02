@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react'
 import { Globe, Calendar, Settings, Trash2, UserRound } from 'lucide-react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import styles from './ProjectCard.module.css'
 
 interface ProjectCardProps {
@@ -38,6 +39,10 @@ export function ProjectCard({
   onSelect,
   onDelete
 }: ProjectCardProps) {
+  const router = useRouter()
+  const settingsHref = `/projects/${id}/settings`
+  // No viewport prefetch: the grid asked one settings route per card as it scrolled into view (PROJ-15).
+  const warmSettings = () => router.prefetch(settingsHref)
   const formattedDate = new Date(createdAt).toLocaleDateString('en-US', {
     year: 'numeric',
     month: 'short',
@@ -58,9 +63,12 @@ export function ProjectCard({
           {accessLabel && <span className="tag" title="Your access to this project">{accessLabel}</span>}
           {extraActions}
           <Link
-            href={`/projects/${id}/settings`}
+            href={settingsHref}
+            prefetch={false}
             className="iconButton"
             onClick={(e) => e.stopPropagation()}
+            onPointerEnter={warmSettings}
+            onFocus={warmSettings}
             title="Project Settings"
           >
             <Settings size={14} />

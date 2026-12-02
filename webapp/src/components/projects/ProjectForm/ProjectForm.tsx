@@ -582,12 +582,14 @@ export function ProjectForm({
   const serverRowRef = useRef<Record<string, unknown> | null>(
     initialData ? { ...(initialData as Record<string, unknown>) } : null
   )
-  const adoptSavedVersion = useCallback((row: unknown) => {
+  /** Takes the row's version and fields; returns the row, so a caller can announce it after. */
+  const adoptSavedVersion = useCallback(<T,>(row: T): T => {
     const version = versionOf((row as { updatedAt?: unknown } | null | undefined)?.updatedAt)
     if (version) savedVersionRef.current = version
     if (row && typeof row === 'object' && !Array.isArray(row)) {
       serverRowRef.current = { ...(serverRowRef.current ?? {}), ...(row as Record<string, unknown>) }
     }
+    return row
   }, [])
   // True when the server wrote the row and only a step after the write failed
   // (`stage: 'after_write'`). The save happened, so the row's new version is
@@ -595,7 +597,8 @@ export function ProjectForm({
   const savedDespiteError = useCallback(async (error: unknown): Promise<boolean> => {
     if (!(error instanceof ApiError) || error.body?.stage !== 'after_write' || !projectId) return false
     try {
-      adoptSavedVersion(await fetchJson(`/api/projects/${projectId}`, undefined, 'Could not reload the project'))
+      const row = adoptSavedVersion(await fetchJson<Record<string, unknown>>(`/api/projects/${projectId}`, undefined, 'Could not reload the project'))
+      announceProjectWrite(projectId, row.updatedAt, row)
     } catch {
       /* the next save then reports the stale version itself */
     }
@@ -1037,7 +1040,10 @@ export function ProjectForm({
       return
     }
     try {
-      adoptSavedVersion(await presetSaveMutation.mutateAsync({ projectId, data: versioned as Partial<Project> }))
+      const row = adoptSavedVersion(await presetSaveMutation.mutateAsync({ projectId, data: versioned as Partial<Project> }))
+      // After the adopt, so the form's own listener knows the version. The PUT answers the whole row:
+      // the header's summary (and the version it saves with) takes it.
+      announceProjectWrite(projectId, row.updatedAt, row)
       setBaseline(prev => ({ ...prev, ...saved }) as ProjectFormData)
       toast.success(`Preset "${presetName}" loaded and saved`, 'Preset Loaded')
     } catch (error) {

@@ -56,7 +56,7 @@ export default function ReportsPage() {
     deleteReportAsync, isDeleting, hasNextPage, loadMore, isLoadingMore,
   } = useAllReports()
 
-  const { data: projects } = useProjects(userId || undefined)
+  const { data: projects } = useProjects(userId || undefined, { enabled: !!userId })
   const [selectedProjectId, setSelectedProjectId] = useState<string>('')
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null)
   // Reports span projects, so each action reads its own project's access from the list rows

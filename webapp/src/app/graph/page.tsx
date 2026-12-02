@@ -390,7 +390,8 @@ export default function GraphPage() {
     projectId: graphProjectId, prefsLoading: graphPrefsLoading, renderEnabled: graphRenderEnabled, activeView,
   })
 
-  const { data, isLoading, error, refetch: refetchGraph, refetchFresh } = useGraphData(graphProjectId, selectedVersionId, graphFetchEnabled)
+  // Provisional until the provider holds the project: a read refused before it reconciled act-as is asked again.
+  const { data, isLoading, error, refetch: refetchGraph, refetchFresh } = useGraphData(graphProjectId, selectedVersionId, graphFetchEnabled, { provisional: !projectId })
   afterGraph.settle(!!data || !!error || (!graphPrefsLoading && !graphFetchEnabled) || (!projectLoading && !graphProjectId))
 
   // GraphCanvas asks for the force-graph chunk only once the data is in; asking
