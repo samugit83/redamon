@@ -145,7 +145,7 @@ function GraphProbe() {
         status={ConnectionStatus.CONNECTED} reconnectAttempt={0} sessionId="session-12345678"
         requireToolConfirmation={project.currentProject?.agentRequireToolConfirmation ?? true}
         hasOtherChains={false} isOtherChainsHidden={false} showHistory={false} setShowHistory={() => {}}
-        handleNewChat={() => {}} handleDownloadMarkdown={() => {}} chatItems={[]} onClose={() => {}}
+        handleNewChat={() => {}} handleDownloadMarkdown={() => {}} chatItems={[]} tokenTotals={{ input: 0, output: 0 }} onClose={() => {}}
         conversations={[]} handleSelectConversation={() => {}} handleDeleteConversation={() => {}}
         handleHistoryNewChat={() => {}}
       />

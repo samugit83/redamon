@@ -10,7 +10,7 @@
 import { describe, test, expect, vi, afterEach } from 'vitest'
 import { renderHook, act, cleanup } from '@testing-library/react'
 import { MessageType } from '@/lib/websocket-types'
-import { DEFAULT_STREAM_CAP, StreamRing } from '@/lib/streamBuffer'
+import { DEFAULT_EARLIER_CAP, DEFAULT_STREAM_CAP, StreamRing } from '@/lib/streamBuffer'
 import { installManualFrames } from '@/lib/__testing__/animationFrames'
 import type { ChatItem, Message } from '../types'
 import type { ToolExecutionItem } from '../AgentTimeline'
@@ -142,3 +142,30 @@ describe('the cap and a session switch', () => {
     expect(drawer.result.current.chatItems).toEqual([])
   })
 })
+
+describe("the session's token total", () => {
+  const thought = (i: number): ChatItem => ({
+    type: 'thinking', id: `t-${i}`, timestamp: new Date(0), thought: `step ${i}`, reasoning: '', action: 'think',
+    updated_todo_list: [], input_tokens: 10, output_tokens: 3,
+  })
+
+  test('counts the thoughts that left the window, kept or dropped, and starts again with a new session', () => {
+    const drawer = renderDrawer()
+    const restored = DEFAULT_STREAM_CAP + DEFAULT_EARLIER_CAP + 40
+    act(() => drawer.result.current.setChatItems(Array.from({ length: restored }, (_, i) => thought(i))))
+    frames.run()
+    expect(drawer.result.current.droppedCount).toBe(40)
+    expect(drawer.result.current.tokenTotals).toEqual({ input: restored * 10, output: restored * 3 })
+
+    // Live thoughts past the cap, each evicting one more.
+    act(() => { for (let i = 0; i < 25; i++) drawer.result.current.timeline.append(thought(restored + i)) })
+    frames.run()
+    expect(drawer.result.current.chatItems).toHaveLength(DEFAULT_STREAM_CAP)
+    expect(drawer.result.current.tokenTotals).toEqual({ input: (restored + 25) * 10, output: (restored + 25) * 3 })
+
+    act(() => drawer.result.current.setChatItems([thought(-1)]))
+    frames.run()
+    expect(drawer.result.current.tokenTotals).toEqual({ input: 10, output: 3 })
+  })
+})
+

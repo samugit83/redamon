@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useMemo } from 'react'
+import React from 'react'
 import { Bot, Wifi, WifiOff, Loader2, AlertTriangle, Eye, EyeOff, History, Plus, Download, FolderOpen } from 'lucide-react'
 import { ConnectionStatus } from '@/lib/websocket-types'
 import { useTheme } from '@/hooks/useTheme'
@@ -11,6 +11,7 @@ import { describeWsClose } from '@/hooks/agentWsClose'
 import type { Conversation } from '@/hooks/useConversations'
 import type { AgentVulnerabilityMode } from '@/lib/agentVulnerabilities/types'
 import type { ChatItem } from './types'
+import type { TokenTotals } from './hooks/useChatState'
 import styles from './AIAssistantDrawer.module.css'
 
 interface DrawerHeaderProps {
@@ -26,6 +27,8 @@ interface DrawerHeaderProps {
   handleNewChat: () => void
   handleDownloadMarkdown: () => void | Promise<void>
   chatItems: readonly ChatItem[]
+  /** The session's tokens (useChatState), which a total over chatItems alone would lose past the cap. */
+  tokenTotals: TokenTotals
   onClose: () => void
   onOpenFileSystem?: () => void
   conversations: Conversation[]
@@ -76,6 +79,7 @@ export function DrawerHeader({
   handleNewChat,
   handleDownloadMarkdown,
   chatItems,
+  tokenTotals,
   onClose,
   onOpenFileSystem,
   conversations,
@@ -122,26 +126,7 @@ export function DrawerHeader({
     }
   }
 
-  // Sum LLM tokens across every root think + every fireteam member. Root
-  // ThinkingItems carry per-turn deltas; fireteam members track cumulative
-  // totals on the panel. Summing both gives the session-wide total.
-  const { totalInput, totalOutput } = useMemo(() => {
-    let inTot = 0
-    let outTot = 0
-    for (const item of chatItems) {
-      if (!('type' in item)) continue
-      if (item.type === 'thinking') {
-        inTot += item.input_tokens ?? 0
-        outTot += item.output_tokens ?? 0
-      } else if (item.type === 'fireteam') {
-        for (const m of item.members) {
-          inTot += m.input_tokens_used ?? 0
-          outTot += m.output_tokens_used ?? 0
-        }
-      }
-    }
-    return { totalInput: inTot, totalOutput: outTot }
-  }, [chatItems])
+  const { input: totalInput, output: totalOutput } = tokenTotals
   const hasTokenTotal = totalInput > 0 || totalOutput > 0
 
   return (

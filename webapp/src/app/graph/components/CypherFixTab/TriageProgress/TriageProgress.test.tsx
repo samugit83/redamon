@@ -21,7 +21,7 @@ function panel(props: Partial<Parameters<typeof TriageProgress>[0]> = {}) {
   const onStop = vi.fn()
   render(
     <TriageProgress
-      isVisible phase="reviewing" progress={50} findings={[]} thinking="" error={null}
+      isVisible phase="reviewing" progress={50} findings={[]} findingCount={0} remediationCount={null} thinking="" error={null}
       status="running" title="Priority Board" onClose={onClose} onStop={onStop}
       {...props}
     />,
@@ -60,6 +60,18 @@ describe('TriageProgress', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Hide' }))
     expect(onClose).toHaveBeenCalled()
     expect(onStop).not.toHaveBeenCalled()
+  })
+
+  test('the counts are the run\'s totals, not the length of the capped list it was handed', () => {
+    const newest = Array.from({ length: 6 }, (_, i) => ({ title: `finding ${i}`, severity: 'high' } as never))
+    panel({ findings: newest, findingCount: 7_500, status: 'running' })
+    expect(screen.getByText(`Findings: ${(7_500).toLocaleString()}`)).toBeInTheDocument()
+    cleanup()
+    panel({ findings: newest, findingCount: 7_500, remediationCount: 7_321, status: 'completed' })
+    expect(screen.getByText(`Generated ${(7_321).toLocaleString()} remediation items.`)).toBeInTheDocument()
+    cleanup()
+    panel({ findings: newest, findingCount: 7_500, remediationCount: null, status: 'completed' })
+    expect(screen.getByText(`Generated ${(7_500).toLocaleString()} remediation items.`)).toBeInTheDocument()
   })
 
   test('a stopped run says so and can be closed', () => {

@@ -160,6 +160,19 @@ describe('StreamRing', () => {
     expect(ring.evicted).toBe(9)
   })
 
+  test('the tally sums every evicted item, kept or dropped, never a live one, until a clear', () => {
+    const ring = new StreamRing<number>(3, 2, n => [n, 1])
+    expect(ring.evictedTally).toEqual([])
+    ring.pushMany(range(1, 10))
+    // 1..5 dropped, 6..7 earlier, 8..10 live.
+    expect(ring.evictedTally).toEqual([28, 7])
+    ring.transform(items => [...items, 11])
+    expect(ring.evictedTally).toEqual([36, 8])
+    ring.clear()
+    expect(ring.evictedTally).toEqual([])
+    expect(new StreamRing<number>(1, 0).evictedTally).toEqual([])
+  })
+
   test('clear releases every item', () => {
     const ring = new StreamRing<number>(2, 2)
     ring.pushMany(range(1, 10))
@@ -307,6 +320,16 @@ describe('useStreamBuffer', () => {
     expect(result.current.items).toEqual([6, 7, 8])
     expect(result.current.loadEarlier(10)).toEqual([1, 2, 3, 4, 5])
     expect(result.current.rebuild(items => items)).toBe(false)
+  })
+
+  test('the view publishes the tally of what left the window with the items of the same flush', () => {
+    const { result } = renderCounted<number>({ cap: 2, earlierCap: 1, tally: (n: number) => [n] } as StreamBufferOptions)
+    expect(result.current.evictedTally).toEqual([])
+    result.current.pushMany([1, 2, 3, 4])
+    expect(result.current.evictedTally).toEqual([])
+    runFrame()
+    expect(result.current.items).toEqual([3, 4])
+    expect(result.current.evictedTally).toEqual([3])
   })
 
   test('clear releases the items, the earlier store included', () => {

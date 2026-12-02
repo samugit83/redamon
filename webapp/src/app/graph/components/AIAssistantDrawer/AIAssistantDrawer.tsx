@@ -132,6 +132,7 @@ export function AIAssistantDrawer({
     itemIdCounter,
     groupedChatItems,
     history: chatHistory,
+    tokenTotals,
     resetChatState,
   } = useChatState({ paused: !isOpen })
   // A model call waiting for the provider's rate limit, with its countdown.
@@ -651,6 +652,7 @@ export function AIAssistantDrawer({
         handleNewChat={handleNewChat}
         handleDownloadMarkdown={handleDownloadMarkdown}
         chatItems={chatItems}
+        tokenTotals={tokenTotals}
         onClose={onClose}
         onOpenFileSystem={onOpenFileSystem}
         conversations={conversations}
