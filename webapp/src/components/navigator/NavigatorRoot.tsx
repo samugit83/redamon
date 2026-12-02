@@ -12,6 +12,7 @@ import { useQuery } from '@tanstack/react-query'
 import { AuthContext } from '@/providers/authContext'
 import { useProject } from '@/providers/ProjectProvider'
 import { useCan } from '@/hooks/useCan'
+import { readApiError } from '@/lib/apiError'
 import { NavigatorLauncher } from './NavigatorLauncher'
 import { NavigatorPanel } from './NavigatorPanel'
 import { MARGIN, SIZE, useDraggablePosition, type Position } from './useDraggablePosition'
@@ -150,10 +151,12 @@ export function NavigatorRoot() {
     queryKey: ['navigator', 'status'],
     queryFn: async () => {
       const res = await fetch('/api/navigator/status', { cache: 'no-store' })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      // An ApiError carries the status, so a refusal is not retried.
+      if (!res.ok) throw await readApiError(res, 'Could not read the AI Navigator status')
       return (await res.json()) as { enabled: boolean }
     },
-    enabled: signedIn && !onAuthPage,
+    // The answer only matters to someone who may use the Navigator; nobody else polls it.
+    enabled: signedIn && !onAuthPage && canUse,
     refetchInterval: 60_000,
     staleTime: 30_000,
   })

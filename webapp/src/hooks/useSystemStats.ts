@@ -1,7 +1,9 @@
 'use client'
 
+import { useContext } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { readApiError } from '@/lib/apiError'
+import { AuthContext } from '@/providers/authContext'
 
 // Shape returned by the orchestrator GET /system/stats (Part 5).
 export interface SystemStats {
@@ -27,9 +29,17 @@ export interface SystemStats {
   governor_enabled: boolean
 }
 
-// Shared 5s poll for the top-bar RAM chip and bottom-bar meters. The single
-// queryKey dedupes both consumers to one request.
+/** The footer meter is informational; every tab of every person polls it. */
+export const SYSTEM_STATS_POLL_MS = 15_000
+
+/**
+ * The footer meter's poll. It waits for a signed-in person (no 401s on a signed-out page) and
+ * stops at a 401, when the session ended under it. Outside an AuthProvider (a component rendered
+ * on its own) there is no session to wait for.
+ */
 export function useSystemStats() {
+  const auth = useContext(AuthContext)
+  const signedIn = auth === null || !!auth.user
   return useQuery<SystemStats>({
     queryKey: ['system', 'stats'],
     queryFn: async () => {
@@ -37,8 +47,10 @@ export function useSystemStats() {
       if (!res.ok) throw await readApiError(res, 'Failed to fetch system stats')
       return res.json()
     },
-    refetchInterval: 5_000,
-    staleTime: 4_000,
+    enabled: signedIn,
+    refetchInterval: (query) =>
+      (query.state.error as { status?: unknown } | null)?.status === 401 ? false : SYSTEM_STATS_POLL_MS,
+    staleTime: SYSTEM_STATS_POLL_MS - 1_000,
     retry: false,
   })
 }
