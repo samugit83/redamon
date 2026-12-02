@@ -4,15 +4,21 @@ import { useGraphRendering } from './useGraphRendering'
 
 function fixture() {
   const canvas = document.createElement('canvas')
-  const controls = new EventTarget()
+  const controls = Object.assign(new EventTarget(), { dispose: vi.fn() })
+  // three-render-objects hands back the same renderer, scene and composer on every call.
+  const renderer = { domElement: canvas, dispose: vi.fn(), forceContextLoss: vi.fn() }
+  const scene = {}
+  const composer = { render: vi.fn(), dispose: vi.fn() }
   const graph = {
     pauseAnimation: vi.fn(),
     resumeAnimation: vi.fn(),
     d3ReheatSimulation: vi.fn(),
-    renderer: () => ({ domElement: canvas }),
+    renderer: () => renderer,
     controls: () => controls,
+    scene: () => scene,
+    postProcessingComposer: () => composer,
   }
-  return { graph, canvas, controls }
+  return { graph, canvas, controls, renderer, scene, composer }
 }
 function hidden(value: boolean) {
   Object.defineProperty(document, 'hidden', { configurable: true, value })
@@ -137,6 +143,47 @@ describe('graph rendering lifecycle', () => {
     act(() => { h.controls.dispatchEvent(new Event('start')); hidden(true); hidden(false); vi.advanceTimersByTime(101) })
     expect(h.graph.pauseAnimation).toHaveBeenCalledTimes(4)
     h.unmount()
+  })
+
+  it('releases the controls, composer, renderer and window.scene once the graph unmounts', () => {
+    const h = mount()
+    const globals = window as unknown as { scene?: unknown }
+    globals.scene = h.scene
+    act(() => vi.advanceTimersByTime(1000))
+    expect(h.renderer.dispose).not.toHaveBeenCalled()
+    h.unmount()
+    act(() => vi.advanceTimersByTime(1))
+    expect(h.controls.dispose).toHaveBeenCalledOnce()
+    expect(h.composer.dispose).toHaveBeenCalledOnce()
+    expect(h.renderer.dispose).toHaveBeenCalledOnce()
+    expect(h.renderer.forceContextLoss).toHaveBeenCalledOnce()
+    expect(globals.scene).toBeUndefined()
+  })
+
+  it('leaves window.scene to a newer graph that replaced it', () => {
+    const h = mount()
+    const globals = window as unknown as { scene?: unknown }
+    const newer = {}
+    globals.scene = newer
+    h.unmount()
+    act(() => vi.advanceTimersByTime(1))
+    expect(h.renderer.dispose).toHaveBeenCalledOnce()
+    expect(globals.scene).toBe(newer)
+    delete globals.scene
+  })
+
+  it('keeps the renderer when the same graph is handed back, as a StrictMode re-run does', () => {
+    const h = mount()
+    act(() => {
+      h.result.current.bindGraphRef.current = null
+      h.result.current.bindGraphRef.current = { ...h.graph }
+    })
+    act(() => vi.advanceTimersByTime(1000))
+    expect(h.renderer.dispose).not.toHaveBeenCalled()
+    expect(h.controls.dispose).not.toHaveBeenCalled()
+    h.unmount()
+    act(() => vi.advanceTimersByTime(1))
+    expect(h.renderer.dispose).toHaveBeenCalledOnce()
   })
 
   it('cleans listeners and pending callbacks across repeated mount/unmount', () => {

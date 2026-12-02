@@ -4,11 +4,14 @@ export interface GraphInstance {
   camera?: () => { position: { distanceTo: (point: { x: number; y: number; z: number }) => number } }
   pauseAnimation: () => unknown
   resumeAnimation: () => unknown
-  renderer?: () => { domElement: HTMLElement }
+  renderer?: () => { domElement: HTMLElement; dispose?: () => void; forceContextLoss?: () => void }
   controls?: () => {
     addEventListener: (type: string, listener: () => void) => void
     removeEventListener: (type: string, listener: () => void) => void
+    dispose?: () => void
   }
+  scene?: () => unknown
+  postProcessingComposer?: () => { render: () => void; dispose?: () => void } | undefined
 }
 
 interface RenderActions {
@@ -18,6 +21,23 @@ interface RenderActions {
 }
 
 const NO_ACTIONS: RenderActions = { wake: () => {}, stop: () => {}, tick: () => {} }
+
+/**
+ * Frees what 3d-force-graph's destructor leaves behind: it only pauses and empties the data.
+ * The TrackballControls' window key listeners reach the canvas, and the canvas's parent chain
+ * the whole detached page, so without this every /graph visit leaked its DOM, a live WebGL
+ * context and the renderer's last frame. three-render-objects also parks the scene on
+ * window.scene.
+ */
+function releaseGraph(graph: GraphInstance) {
+  graph.controls?.()?.dispose?.()
+  graph.postProcessingComposer?.()?.dispose?.()
+  const renderer = graph.renderer?.()
+  renderer?.dispose?.()
+  renderer?.forceContextLoss?.()
+  const globals = window as unknown as { scene?: unknown }
+  if (graph.scene && globals.scene === graph.scene()) delete globals.scene
+}
 
 /** Keep the library's own interaction/simulation loop, but let static 3D scenes sleep. */
 export function useGraphRendering(
@@ -32,6 +52,7 @@ export function useGraphRendering(
   const continuousRef = useRef(continuous)
   const cameraChangeRef = useRef(onCameraChange)
   const actions = useRef<RenderActions>(NO_ACTIONS)
+  const pendingRelease = useRef<{ renderer: unknown; timer: ReturnType<typeof setTimeout> } | null>(null)
   continuousRef.current = continuous
   cameraChangeRef.current = onCameraChange
 
@@ -50,6 +71,11 @@ export function useGraphRendering(
 
   useEffect(() => {
     if (!instance) return
+    const renderer = instance.renderer?.()
+    if (renderer && pendingRelease.current?.renderer === renderer) {
+      clearTimeout(pendingRelease.current.timer)
+      pendingRelease.current = null
+    }
     let engineRunning = true
     let interacting = false
     let wakeTimer: ReturnType<typeof setTimeout> | undefined
@@ -133,6 +159,14 @@ export function useGraphRendering(
       window.removeEventListener('blur', end)
       document.removeEventListener('visibilitychange', visibility)
       instance.pauseAnimation()
+      if (!renderer) return
+      // StrictMode's dev re-run, and a re-attached ref, hand the same kapsule back right after
+      // this cleanup: release only if no run claims this renderer again before the timer fires.
+      const timer = setTimeout(() => {
+        if (pendingRelease.current?.timer === timer) pendingRelease.current = null
+        releaseGraph(instance)
+      }, 0)
+      pendingRelease.current = { renderer, timer }
     }
   }, [instance, pauseWhenIdle])
 

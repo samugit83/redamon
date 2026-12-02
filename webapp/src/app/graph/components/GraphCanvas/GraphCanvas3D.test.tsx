@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle } from 'react'
+import { forwardRef, StrictMode, useEffect, useImperativeHandle } from 'react'
 import { act, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
@@ -27,12 +27,12 @@ vi.mock('three-spritetext', async () => {
 
 function fakeGraph() {
   const camera = new THREE.PerspectiveCamera()
-  const controls = new EventTarget()
-  const canvas = document.createElement('canvas')
+  const controls = Object.assign(new EventTarget(), { dispose: vi.fn() })
+  const renderer = { domElement: document.createElement('canvas'), dispose: vi.fn(), forceContextLoss: vi.fn() }
   return {
     camera: () => camera,
     controls: () => controls,
-    renderer: () => ({ domElement: canvas }),
+    renderer: () => renderer,
     pauseAnimation: vi.fn(),
     resumeAnimation: vi.fn(),
     d3ReheatSimulation: vi.fn(),
@@ -201,6 +201,26 @@ describe('3D tooltips', () => {
     expect(linkTip.querySelector('img, b')).toBeNull()
     expect(linkTip.textContent).toBe(`<b>${payload}</b>`)
     view.unmount()
+  })
+})
+
+describe('3D teardown', () => {
+  it('under StrictMode, releases the renderer and the controls only on the real unmount', () => {
+    const data = graphOf([node('a', 'Domain'), node('b', 'IP')])
+    const view = render(
+      <StrictMode>
+        <GraphCanvas3D data={data} width={800} height={600} showLabels selectedNode={null} onNodeClick={vi.fn()} />
+      </StrictMode>,
+    )
+    act(() => { vi.advanceTimersByTime(1000) })
+    const renderer = h.graph.renderer()
+    expect(renderer.dispose).not.toHaveBeenCalled()
+    expect(h.graph.controls().dispose).not.toHaveBeenCalled()
+    view.unmount()
+    act(() => { vi.advanceTimersByTime(1) })
+    expect(h.graph.controls().dispose).toHaveBeenCalledOnce()
+    expect(renderer.dispose).toHaveBeenCalledOnce()
+    expect(renderer.forceContextLoss).toHaveBeenCalledOnce()
   })
 })
 
