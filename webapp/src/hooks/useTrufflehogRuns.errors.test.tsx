@@ -6,17 +6,27 @@
  *
  * Run: npx vitest run src/hooks/useTrufflehogRuns.errors.test.tsx
  */
-import { describe, test, expect, afterEach, vi } from 'vitest'
+import { describe, test, expect, afterEach, beforeEach, vi } from 'vitest'
 import { renderHook, act, waitFor, cleanup } from '@testing-library/react'
+import type { QueryClient } from '@tanstack/react-query'
 
 import { useTrufflehogRuns } from './useTrufflehogRuns'
+import { failedPart, scanStatusAnswer, testQueryClient, withClient } from './__testing__/scanStatus'
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
 const run = { run_id: 'r1', project_id: 'p1', source: 'github', status: 'running', error: null }
 const profile = { id: 'pr1', source: 'github', label: 'GitHub', config: {} }
 
+/** The shared status read's answer with these TruffleHog runs, or its failure, in it. */
+const runsRead = (runs: unknown[] | ReturnType<typeof failedPart>) =>
+  json(200, scanStatusAnswer({ trufflehog: Array.isArray(runs) ? { runs } : runs }))
+const mount = () => renderHook(() => useTrufflehogRuns({ projectId: 'p1' }), { wrapper: withClient(client) })
+
+let client: QueryClient
+beforeEach(() => { client = testQueryClient() })
 afterEach(() => {
   cleanup()
+  client.clear()
   vi.unstubAllGlobals()
 })
 
@@ -32,10 +42,10 @@ describe('useTrufflehogRuns failures', () => {
     stub(url => {
       if (url.endsWith('/profiles')) return json(200, { profiles: [profile] })
       return down
-        ? json(503, { error: 'Secret Multiscanner status unavailable', code: 'orchestrator_unreachable' })
-        : json(200, { runs: [run] })
+        ? runsRead(failedPart('Secret Multiscanner status unavailable', 'orchestrator_unreachable', 503))
+        : runsRead([run])
     })
-    const { result } = renderHook(() => useTrufflehogRuns({ projectId: 'p1' }))
+    const { result } = mount()
     await waitFor(() => expect(result.current.runs).toHaveLength(1))
 
     down = true
@@ -48,8 +58,8 @@ describe('useTrufflehogRuns failures', () => {
   test('a failed source list is an error, not an empty list', async () => {
     stub(url => (url.endsWith('/profiles')
       ? json(500, { error: 'Failed to list sources', code: 'P1001' })
-      : json(200, { runs: [] })))
-    const { result } = renderHook(() => useTrufflehogRuns({ projectId: 'p1' }))
+      : runsRead([])))
+    const { result } = mount()
     await waitFor(() => expect(result.current.profilesError).toBe('Failed to list sources (P1001 · HTTP 500)'))
     expect(result.current.profiles).toEqual([])
   })
@@ -58,8 +68,8 @@ describe('useTrufflehogRuns failures', () => {
     let fail = true
     stub(url => (url.endsWith('/profiles')
       ? (fail ? json(500, { error: 'Failed to list sources', code: 'P1001' }) : json(200, { profiles: [profile] }))
-      : json(200, { runs: [] })))
-    const { result } = renderHook(() => useTrufflehogRuns({ projectId: 'p1' }))
+      : runsRead([])))
+    const { result } = mount()
     await waitFor(() => expect(result.current.profilesError).not.toBeNull())
     fail = false
     await act(async () => { await result.current.refetchProfiles() })
@@ -71,9 +81,9 @@ describe('useTrufflehogRuns failures', () => {
     stub(url => {
       if (url.endsWith('/start')) throw new TypeError('Failed to fetch')
       if (url.endsWith('/profiles')) return json(200, { profiles: [profile] })
-      return json(200, { runs: [] })
+      return runsRead([])
     })
-    const { result } = renderHook(() => useTrufflehogRuns({ projectId: 'p1' }))
+    const { result } = mount()
     // The mount poll succeeding mid-start would clear `error`; let it land first.
     await waitFor(() => expect(result.current.profiles).toHaveLength(1))
     let answer: unknown = 'unset'
@@ -90,9 +100,9 @@ describe('useTrufflehogRuns failures', () => {
     stub(url => {
       if (url.endsWith('/start')) return json(409, { error: 'Limit reached', code: 'orchestrator_error', upstreamStatus: 409, limit })
       if (url.endsWith('/profiles')) return json(200, { profiles: [profile] })
-      return json(200, { runs: [] })
+      return runsRead([])
     })
-    const { result } = renderHook(() => useTrufflehogRuns({ projectId: 'p1' }))
+    const { result } = mount()
     await act(async () => { await result.current.startTrufflehog('github') })
     expect(result.current.getLastStartError()).toEqual({
       message: 'Limit reached', status: 409, code: 'orchestrator_error', upstreamStatus: 409, limit,
@@ -103,9 +113,9 @@ describe('useTrufflehogRuns failures', () => {
     stub(url => {
       if (url.endsWith('/stop')) return new Response('Internal Server Error', { status: 500 })
       if (url.endsWith('/profiles')) return json(200, { profiles: [profile] })
-      return json(200, { runs: [run] })
+      return runsRead([run])
     })
-    const { result } = renderHook(() => useTrufflehogRuns({ projectId: 'p1' }))
+    const { result } = mount()
     await waitFor(() => expect(result.current.runs).toHaveLength(1))
     let answer: unknown = 'unset'
     await act(async () => { answer = await result.current.stopTrufflehog('github') })

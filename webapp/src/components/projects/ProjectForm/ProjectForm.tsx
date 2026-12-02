@@ -684,13 +684,11 @@ export function ProjectForm({
   const detectedHostIp = useDetectedHostIp()
   // The same scan cluster the graph toolbar shows. Only polls in edit mode with
   // a saved project: a create form has nothing to scan.
+  // Its scanners, like the recon hooks around it, select their part of the
+  // project's one shared status read (useScanStatus): one poll serves them all.
   const scans = useScanControls({
     projectId: mode === 'edit' ? projectId : null,
     enabled: mode === 'edit' && Boolean(projectId),
-    // Slower than the graph page's default: this surface reports status, it is
-    // not the live view, and matching the default would double the orchestrator
-    // status traffic whenever both are open.
-    pollingInterval: 15_000,
   })
   useScanErrorToast('GVM scan', scans.gvm.error, scans.gvm.getLastStartError)
   useScanErrorToast('GitHub Secret Hunt', scans.githubHunt.error, scans.githubHunt.getLastStartError)

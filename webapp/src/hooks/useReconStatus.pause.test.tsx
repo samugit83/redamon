@@ -8,11 +8,13 @@
  * Run: npx vitest run src/hooks/useReconStatus.pause.test.tsx
  */
 
-import { describe, test, expect, afterEach, vi } from 'vitest'
-import { renderHook, act, waitFor } from '@testing-library/react'
+import { describe, test, expect, afterEach, beforeEach, vi } from 'vitest'
+import { renderHook, act, waitFor, cleanup } from '@testing-library/react'
+import type { QueryClient } from '@tanstack/react-query'
 
 import { useReconStatus } from './useReconStatus'
 import type { ReconState } from '@/lib/recon-types'
+import { isStatusRead, scanStatusAnswer, testQueryClient, withClient } from './__testing__/scanStatus'
 
 const PROJECT_ID = 'proj-1'
 
@@ -33,26 +35,37 @@ function jsonResponse(body: unknown) {
   return { ok: true, json: async () => body } as Response
 }
 
+/** The shared status read's answer with this recon state in it. */
+const statusRead = (recon: ReconState) => jsonResponse(scanStatusAnswer({ recon }))
+
+let client: QueryClient
+beforeEach(() => { client = testQueryClient() })
 afterEach(() => {
+  cleanup()
+  client.clear()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
+
+const mount = () => renderHook(() => useReconStatus({ projectId: PROJECT_ID }), { wrapper: withClient(client) })
 
 describe('useReconStatus pause transition', () => {
   test('flips to pausing on click and holds it until the freeze lands', async () => {
     let releasePause: (() => void) | null = null
     const pauseGate = new Promise<void>(resolve => { releasePause = resolve })
 
+    let current: ReconState['status'] = 'running'
     const fetchMock = vi.fn(async (url: string) => {
       if (url.endsWith('/pause')) {
         await pauseGate
+        current = 'paused'
         return jsonResponse(state('paused'))
       }
-      return jsonResponse(state('running'))
+      return statusRead(state(current))
     })
     vi.stubGlobal('fetch', fetchMock as unknown as typeof fetch)
 
-    const { result } = renderHook(() => useReconStatus({ projectId: PROJECT_ID }))
+    const { result } = mount()
     await waitFor(() => expect(result.current.state?.status).toBe('running'))
 
     let pausePromise: Promise<ReconState | null> | undefined
@@ -62,10 +75,15 @@ describe('useReconStatus pause transition', () => {
     expect(result.current.state?.status).toBe('pausing')
 
     // A status read landing mid-freeze must not revert the button to 'running'.
-    const statusCalls = () => fetchMock.mock.calls.filter(c => String(c[0]).endsWith('/status')).length
+    const statusCalls = () => fetchMock.mock.calls.filter(c => isStatusRead(c[0], PROJECT_ID)).length
     const before = statusCalls()
     await act(async () => { await result.current.refetch() })
     expect(statusCalls()).toBe(before)
+    expect(result.current.state?.status).toBe('pausing')
+
+    // The read is shared: one another component (or the poll) makes still lands, and is not shown.
+    await act(async () => { await client.refetchQueries() })
+    expect(statusCalls()).toBe(before + 1)
     expect(result.current.state?.status).toBe('pausing')
 
     await act(async () => {
@@ -81,11 +99,11 @@ describe('useReconStatus pause transition', () => {
       if (url.endsWith('/pause')) {
         return { ok: false, json: async () => ({ error: 'boom' }) } as Response
       }
-      return jsonResponse(state('running'))
+      return statusRead(state('running'))
     })
     vi.stubGlobal('fetch', fetchMock as unknown as typeof fetch)
 
-    const { result } = renderHook(() => useReconStatus({ projectId: PROJECT_ID }))
+    const { result } = mount()
     await waitFor(() => expect(result.current.state?.status).toBe('running'))
 
     await act(async () => { await result.current.pauseRecon() })
@@ -103,15 +121,16 @@ describe('useReconStatus resume refusal (plan 12.5)', () => {
   // stays paused. The page reads the message back to show it.
   const REFUSAL = 'RoE time window: current time 21:00 UTC is outside allowed window (09:00-18:00)'
 
-  function stub(resume: Response) {
+  /** `resume` answers the resume; the status reads say `now`, as the orchestrator would after it. */
+  function stub(resume: Response, now: ReconState['status'] = 'paused') {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => (
-      url.endsWith('/resume') ? resume : jsonResponse(state('paused'))
+      url.endsWith('/resume') ? resume : statusRead(state(now))
     )) as unknown as typeof fetch)
   }
 
   test('a refused resume resolves to null and keeps the refusal readable', async () => {
     stub({ ok: false, status: 403, json: async () => ({ error: REFUSAL }) } as Response)
-    const { result } = renderHook(() => useReconStatus({ projectId: PROJECT_ID }))
+    const { result } = mount()
     await waitFor(() => expect(result.current.state?.status).toBe('paused'))
 
     let answer: ReconState | null = state('running')
@@ -123,11 +142,11 @@ describe('useReconStatus resume refusal (plan 12.5)', () => {
 
   test('a resume that goes through clears the last refusal', async () => {
     stub({ ok: false, status: 403, json: async () => ({ error: REFUSAL }) } as Response)
-    const { result } = renderHook(() => useReconStatus({ projectId: PROJECT_ID }))
+    const { result } = mount()
     await waitFor(() => expect(result.current.state?.status).toBe('paused'))
     await act(async () => { await result.current.resumeRecon() })
 
-    stub(jsonResponse(state('running')))
+    stub(jsonResponse(state('running')), 'running')
     await act(async () => { await result.current.resumeRecon() })
     expect(result.current.getLastResumeError()).toBeNull()
     expect(result.current.state?.status).toBe('running')

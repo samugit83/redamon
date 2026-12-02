@@ -1,9 +1,10 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { readScanStartError, scanStartNetworkError, type ScanStartError } from '@/lib/scanStartError'
 import { formatApiError, readApiError, toApiError } from '@/lib/apiError'
 import type { TrufflehogState, TrufflehogStatus } from '@/lib/recon-types'
+import { useActionError, useScanPart } from './useScanStatus'
 
 /**
  * Every TruffleHog run for a project, plus the profiles that define them.
@@ -12,8 +13,8 @@ import type { TrufflehogState, TrufflehogStatus } from '@/lib/recon-types'
  * several execute in parallel, so a single status can only ever describe one of
  * them and the rest would render as idle while their containers are up.
  *
- * Mirrors `useMultiPartialReconStatus`, which solved the same shape for
- * partial recon.
+ * The runs are the TruffleHog part of the project's shared scan status
+ * (useScanStatus); the profiles are this hook's own read.
  */
 
 export interface TrufflehogProfileSummary {
@@ -28,9 +29,8 @@ export interface TrufflehogProfileSummary {
 interface UseTrufflehogRunsOptions {
   projectId: string | null
   enabled?: boolean
+  /** The poll's pace while a scan works (useScanStatus); the idle pace is fixed. */
   pollingInterval?: number
-  onRunComplete?: (source: string) => void
-  onRunError?: (source: string, error: string) => void
 }
 
 interface UseTrufflehogRunsReturn {
@@ -55,65 +55,27 @@ interface UseTrufflehogRunsReturn {
   getLastActionError: () => string | null
 }
 
-const DEFAULT_POLLING_INTERVAL = 5000
-const IDLE_POLLING_INTERVAL = 30000
-
 const ACTIVE: TrufflehogStatus[] = ['running', 'starting', 'stopping']
+const NO_RUNS: TrufflehogState[] = []
 
 export function useTrufflehogRuns({
   projectId,
   enabled = true,
-  pollingInterval = DEFAULT_POLLING_INTERVAL,
-  onRunComplete,
-  onRunError,
+  pollingInterval,
 }: UseTrufflehogRunsOptions): UseTrufflehogRunsReturn {
-  const [runs, setRuns] = useState<TrufflehogState[]>([])
+  // The runs on screen stay when a read fails: an orchestrator that did not answer
+  // says nothing about whether they are still running.
+  const scan = useScanPart(projectId, 'trufflehog', { enabled, pollingInterval })
+  const { reread } = scan
+  const runs = Array.isArray(scan.data?.runs) ? scan.data.runs : NO_RUNS
+  const statusError = scan.statusError
+  const [actionError, setActionError] = useActionError(projectId)
   const [profiles, setProfiles] = useState<TrufflehogProfileSummary[]>([])
   const [isLoading, setIsLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const [profilesError, setProfilesError] = useState<string | null>(null)
-  const [statusError, setStatusError] = useState<string | null>(null)
 
-  const pollingRef = useRef<NodeJS.Timeout | null>(null)
   const lastStartErrorRef = useRef<ScanStartError | null>(null)
   const lastActionErrorRef = useRef<string | null>(null)
-  const previousStatusesRef = useRef<Record<string, TrufflehogStatus>>({})
-  const onRunCompleteRef = useRef(onRunComplete)
-  const onRunErrorRef = useRef(onRunError)
-
-  useEffect(() => {
-    onRunCompleteRef.current = onRunComplete
-    onRunErrorRef.current = onRunError
-  }, [onRunComplete, onRunError])
-
-  const fetchRuns = useCallback(async () => {
-    if (!projectId) return
-    try {
-      const response = await fetch(`/api/trufflehog/${projectId}/all`)
-      if (!response.ok) throw await readApiError(response, 'Secret Multiscanner status unavailable')
-      const data = await response.json()
-      const next: TrufflehogState[] = Array.isArray(data?.runs) ? data.runs : []
-      setRuns(next)
-      setError(null)
-      setStatusError(null)
-
-      for (const run of next) {
-        const key = run.source || run.run_id || ''
-        if (!key) continue
-        if (previousStatusesRef.current[key] !== run.status) {
-          previousStatusesRef.current[key] = run.status
-          if (run.status === 'completed') onRunCompleteRef.current?.(key)
-          if (run.status === 'error') onRunErrorRef.current?.(key, run.error || 'Scan failed')
-        }
-      }
-    } catch (err) {
-      // The runs on screen stay: an orchestrator that did not answer says nothing
-      // about whether they are still running.
-      const message = toApiError(err, 'Secret Multiscanner status unavailable').message
-      setError(message)
-      setStatusError(message)
-    }
-  }, [projectId])
 
   const fetchProfiles = useCallback(async () => {
     if (!projectId) return
@@ -133,6 +95,7 @@ export function useTrufflehogRuns({
   const startTrufflehog = useCallback(async (source: string): Promise<TrufflehogState | null> => {
     if (!projectId) return null
     setIsLoading(true)
+    setActionError(null)
     lastStartErrorRef.current = null
     try {
       const response = await fetch(`/api/trufflehog/${projectId}/start`, {
@@ -147,19 +110,19 @@ export function useTrufflehogRuns({
         throw new Error(lastStartErrorRef.current.message)
       }
       const data = await response.json().catch(() => ({}))
-      await fetchRuns()
+      await reread()
       return data as TrufflehogState
     } catch (err) {
       const startErr = lastStartErrorRef.current ?? scanStartNetworkError(err, 'Failed to start Secret Multiscanner scan')
       lastStartErrorRef.current = startErr
-      setError(formatApiError({
+      setActionError(formatApiError({
         reason: startErr.message, code: startErr.code, status: startErr.status ?? 0, upstreamStatus: startErr.upstreamStatus,
       }))
       return null
     } finally {
       setIsLoading(false)
     }
-  }, [projectId, fetchRuns])
+  }, [projectId, reread, setActionError])
 
   const stopTrufflehog = useCallback(async (source: string): Promise<TrufflehogState | null> => {
     if (!projectId) return null
@@ -170,43 +133,37 @@ export function useTrufflehogRuns({
       )
       if (!response.ok) throw await readApiError(response, 'Failed to stop Secret Multiscanner scan')
       const data = await response.json()
-      await fetchRuns()
+      await reread()
       return data as TrufflehogState
     } catch (err) {
       const message = toApiError(err, 'Failed to stop Secret Multiscanner scan').message
       lastActionErrorRef.current = message
-      setError(message)
+      setActionError(message)
       return null
     }
-  }, [projectId, fetchRuns])
+  }, [projectId, reread, setActionError])
 
-  const activeRuns = runs.filter(r => ACTIVE.includes(r.status))
+  const activeRuns = useMemo(() => runs.filter(r => ACTIVE.includes(r.status)), [runs])
   const isAnyRunning = activeRuns.length > 0
 
   useEffect(() => {
     if (!projectId || !enabled) return
-    void fetchRuns()
     void fetchProfiles()
-  }, [projectId, enabled, fetchRuns, fetchProfiles])
+  }, [projectId, enabled, fetchProfiles])
 
-  useEffect(() => {
-    if (!projectId || !enabled) return
-    // Poll fast only while something is live; an idle project is checked rarely
-    // so a page left open does not hammer the orchestrator.
-    const interval = isAnyRunning ? pollingInterval : IDLE_POLLING_INTERVAL
-    pollingRef.current = setInterval(() => { void fetchRuns() }, interval)
-    return () => {
-      if (pollingRef.current) clearInterval(pollingRef.current)
-      pollingRef.current = null
+  const bySource = useMemo(() => {
+    const out: Record<string, TrufflehogState | undefined> = {}
+    for (const run of runs) {
+      if (run.source) out[run.source] = run
     }
-  }, [projectId, enabled, isAnyRunning, pollingInterval, fetchRuns])
+    return out
+  }, [runs])
 
-  const bySource: Record<string, TrufflehogState | undefined> = {}
-  for (const run of runs) {
-    if (run.source) bySource[run.source] = run
-  }
+  const getLastStartError = useCallback(() => lastStartErrorRef.current, [])
+  const getLastActionError = useCallback(() => lastActionErrorRef.current, [])
+  const error = actionError ?? statusError
 
-  return {
+  return useMemo(() => ({
     runs,
     profiles,
     bySource,
@@ -218,9 +175,10 @@ export function useTrufflehogRuns({
     profilesError,
     startTrufflehog,
     stopTrufflehog,
-    refetch: fetchRuns,
+    refetch: scan.refetch,
     refetchProfiles: fetchProfiles,
-    getLastStartError: () => lastStartErrorRef.current,
-    getLastActionError: () => lastActionErrorRef.current,
-  }
+    getLastStartError,
+    getLastActionError,
+  }), [runs, profiles, bySource, activeRuns, isAnyRunning, isLoading, error, statusError, profilesError,
+    startTrufflehog, stopTrufflehog, scan.refetch, fetchProfiles, getLastStartError, getLastActionError])
 }
