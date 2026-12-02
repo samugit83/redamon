@@ -1,9 +1,11 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import type { ReconLogEvent } from '@/lib/recon-types'
 import { STREAM_EVENT_ERROR, describeStreamFailure, reconnectingText } from './useReconSSE'
 import { LOG_STREAM_LOST } from './logStreamError'
+import { applyScanEnd } from './useScanStatus'
 
 interface UseMultiPartialReconSSEOptions {
   projectId: string | null
@@ -31,6 +33,7 @@ export function useMultiPartialReconSSE({
   onLog,
   onComplete,
 }: UseMultiPartialReconSSEOptions): UseMultiPartialReconSSEReturn {
+  const queryClient = useQueryClient()
   const [logsMap, setLogsMap] = useState<Record<string, ReconLogEvent[]>>({})
   const [phaseMap, setPhaseMap] = useState<Record<string, { phase: string | null; phaseNumber: number | null }>>({})
   const [isConnected, setIsConnected] = useState(false)
@@ -177,9 +180,10 @@ export function useMultiPartialReconSSE({
           if (!eventData) return
 
           onCompleteRef.current?.(runId)
-          // Just close the connection; the status hook handles state
           eventSource.close()
           setIsConnected(false)
+          // The run's status shows the end now; the next poll only confirms it.
+          applyScanEnd(queryClient, projectId, 'partialRecon', JSON.parse(eventData), runId)
         } catch (err) {
           console.error('Error parsing partial recon SSE complete event:', err)
         }
@@ -216,7 +220,7 @@ export function useMultiPartialReconSSE({
       }
       setIsConnected(false)
     }
-  }, [projectId, activeRunId])
+  }, [projectId, activeRunId, queryClient])
 
   return {
     logsMap,

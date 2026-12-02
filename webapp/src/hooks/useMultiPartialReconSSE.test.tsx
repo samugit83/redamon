@@ -7,6 +7,7 @@ import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, act, cleanup } from '@testing-library/react'
 import { useMultiPartialReconSSE } from './useMultiPartialReconSSE'
 import { STREAM_EVENT_ERROR } from './useReconSSE'
+import { testQueryClient, withClient } from './__testing__/scanStatus'
 
 class MockEventSource {
   static instances: MockEventSource[] = []
@@ -36,7 +37,7 @@ afterEach(() => {
 
 describe('useMultiPartialReconSSE', () => {
   test('retries are announced and cleared on reopen', () => {
-    const { result } = renderHook(() => useMultiPartialReconSSE({ projectId: 'p1', activeRunId: 'r1' }))
+    const { result } = renderHook(() => useMultiPartialReconSSE({ projectId: 'p1', activeRunId: 'r1' }), { wrapper: withClient(testQueryClient()) })
     act(() => { stream().onerror?.() })
     expect(result.current.error).toBe('Log stream disconnected; reconnecting (attempt 1 of 5)')
     act(() => { stream().onopen?.() })
@@ -50,7 +51,7 @@ describe('useMultiPartialReconSSE', () => {
       { status: 504 },
     ))
     vi.stubGlobal('fetch', fetchMock)
-    const { result } = renderHook(() => useMultiPartialReconSSE({ projectId: 'p1', activeRunId: 'r1' }))
+    const { result } = renderHook(() => useMultiPartialReconSSE({ projectId: 'p1', activeRunId: 'r1' }), { wrapper: withClient(testQueryClient()) })
     act(() => { stream().onerror?.() })
     for (let i = 0; i < 5; i++) {
       await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
@@ -63,7 +64,7 @@ describe('useMultiPartialReconSSE', () => {
 
   test("the stream's own error event shows a fixed line, not the exception text", () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const { result } = renderHook(() => useMultiPartialReconSSE({ projectId: 'p1', activeRunId: 'r1' }))
+    const { result } = renderHook(() => useMultiPartialReconSSE({ projectId: 'p1', activeRunId: 'r1' }), { wrapper: withClient(testQueryClient()) })
     act(() => stream().listeners.error?.({ data: JSON.stringify({ error: 'No such container: partial-r1' }) } as MessageEvent))
     expect(result.current.error).toBe(STREAM_EVENT_ERROR)
     expect(consoleError).toHaveBeenCalledWith('Partial recon log stream error event:', 'No such container: partial-r1')

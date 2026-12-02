@@ -736,7 +736,6 @@ export function ProjectForm({
   } = useMultiPartialReconSSE({
     projectId: projectId ?? null,
     activeRunId: activePartialLogsRunId,
-    onComplete: () => { refetchPartialReconStatuses() },
   })
   // The drawer shows a run's own error only; a log stream that could not be
   // reopened would otherwise just stop updating. Retries are not announced.

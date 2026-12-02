@@ -17,6 +17,7 @@ import { useGithubHuntSSE } from './useGithubHuntSSE'
 import { useSupplyChainSSE } from './useSupplyChainSSE'
 import { useTrufflehogSSE } from './useTrufflehogSSE'
 import { LOG_STREAM_EVENT_ERROR, LOG_STREAM_LOST, describeLogStreamLoss } from './logStreamError'
+import { testQueryClient, withClient } from './__testing__/scanStatus'
 
 class MockEventSource {
   static instances: MockEventSource[] = []
@@ -76,7 +77,7 @@ async function exhaustReconnects() {
 describe.each(HOOKS)('$name log stream', ({ url, fallback, use }) => {
   test('a stream error event shows a fixed line and keeps the raw text in the console', () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const { result } = renderHook(use)
+    const { result } = renderHook(use, { wrapper: withClient(testQueryClient()) })
     expect(latest().url).toBe(url)
 
     act(() => latest().emit('error', { error: '404 Client Error: No such container: redamon-scan-abc' }))
@@ -89,7 +90,7 @@ describe.each(HOOKS)('$name log stream', ({ url, fallback, use }) => {
     vi.useFakeTimers()
     const fetchMock = vi.fn(async () => json(503, { error: fallback, code: 'orchestrator_unreachable', cause: 'ECONNREFUSED' }))
     vi.stubGlobal('fetch', fetchMock)
-    const { result } = renderHook(use)
+    const { result } = renderHook(use, { wrapper: withClient(testQueryClient()) })
 
     await exhaustReconnects()
     await act(async () => { await vi.runOnlyPendingTimersAsync() })
@@ -101,7 +102,7 @@ describe.each(HOOKS)('$name log stream', ({ url, fallback, use }) => {
   test('giving up while the route answers 200 keeps "connection lost"', async () => {
     vi.useFakeTimers()
     vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 200, headers: { 'Content-Type': 'text/event-stream' } })))
-    const { result } = renderHook(use)
+    const { result } = renderHook(use, { wrapper: withClient(testQueryClient()) })
     await exhaustReconnects()
     vi.useRealTimers()
     await waitFor(() => expect(result.current.error).toBe(LOG_STREAM_LOST))
