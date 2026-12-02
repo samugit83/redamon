@@ -44,7 +44,6 @@ import {
   matchesFilter,
   profileColumn,
   regexFor,
-  toDateMs,
   type CellAccessor,
   type ColumnFilter,
   type ColumnKind,
@@ -52,6 +51,7 @@ import {
 import { UPDATED_AT_KEY, UpdatedAtCell, nodeUpdatedAt } from '../RedZoneTables/updatedAt'
 import { NODE_ID_HEADER, NODE_ID_KEY, NodeIdCell, formatNodeId } from '../RedZoneTables/nodeId'
 import { GraphNodeMuteButton } from '../MuteNode'
+import { matchesSearch, updatedMsOf } from './rowKeys'
 import styles from './DataTable.module.css'
 
 /**
@@ -93,6 +93,10 @@ interface AdvancedFilterValue {
   kind: ColumnKind
   rx: RegExp | null
 }
+
+/** The page's search box: a row's name or type contains the text, in any case. */
+const searchFilterFn: FilterFn<TableRow> = (row, _columnId, needle: string) => matchesSearch(row.original, needle)
+searchFilterFn.resolveFilterValue = (value: string) => value.toLowerCase()
 
 /** Registered per column so pagination and the row counter see one row model. */
 const advancedFilterFn: FilterFn<TableRow> = (row, columnId, value) => {
@@ -348,9 +352,7 @@ export const DataTable = memo(function DataTable({
         sortUndefined: 'last',
         // Compared as epoch millis: a Cypher temporal is an object, and the
         // default comparator would sort every row as "[object Object]".
-        sortingFn: (a, b) =>
-          (toDateMs(nodeUpdatedAt(a.original.node.properties)) ?? 0) -
-          (toDateMs(nodeUpdatedAt(b.original.node.properties)) ?? 0),
+        sortingFn: (a, b) => (updatedMsOf(a.original) ?? 0) - (updatedMsOf(b.original) ?? 0),
         cell: info => <UpdatedAtCell value={info.getValue()} />,
       },
     ),
@@ -378,12 +380,10 @@ export const DataTable = memo(function DataTable({
     getFilteredRowModel: getFilteredRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
     getExpandedRowModel: getExpandedRowModel(),
-    globalFilterFn: (row, _columnId, filterValue) => {
-      const search = filterValue.toLowerCase()
-      const name = row.original.node.name?.toLowerCase() || ''
-      const type = row.original.node.type?.toLowerCase() || ''
-      return name.includes(search) || type.includes(search)
-    },
+    globalFilterFn: searchFilterFn,
+    // The search reads name and type whatever column it is offered, so it is offered one: by
+    // default TanStack runs it once per column until one passes.
+    getColumnCanGlobalFilter: column => column.id === 'name',
     getRowCanExpand: () => true,
   })
 
