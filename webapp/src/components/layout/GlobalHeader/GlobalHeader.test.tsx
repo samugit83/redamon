@@ -5,7 +5,8 @@
  */
 
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup } from '@testing-library/react'
+import { render as rtlRender, screen, cleanup, fireEvent, act } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import React from 'react'
 
 /* ------------------------------------------------------------------ */
@@ -20,16 +21,23 @@ let mockGranted = new Set<string>(['users:read'])
 let mockFlags: Record<string, boolean> | null = null
 let mockProjectId: string | null = null
 
+const mockRouter = { push: vi.fn(), prefetch: vi.fn() }
+// What each rendered next/link was given for `prefetch`, by href.
+const linkPrefetch = new Map<string, unknown>()
+
 vi.mock('next/navigation', () => ({
   usePathname: () => mockPathname,
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => mockRouter,
   redirect: vi.fn(),
 }))
 
 vi.mock('next/link', () => ({
   __esModule: true,
-  default: ({ href, children, className, ...rest }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) =>
-    <a href={href} className={className} {...rest}>{children}</a>,
+  default: ({ href, children, className, prefetch, ...rest }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; prefetch?: unknown }) => {
+    linkPrefetch.set(href, prefetch)
+    return <a href={href} className={className} {...rest}>{children}</a>
+  },
+  useLinkStatus: () => ({ pending: false }),
 }))
 
 vi.mock('next/image', () => ({
@@ -51,34 +59,42 @@ vi.mock('./UserSelector', () => ({
   UserSelector: () => <div data-testid="user-selector" />,
 }))
 
-vi.mock('@/providers/AuthProvider', () => ({
-  useAuth: () => ({
+vi.mock('@/providers/AuthProvider', () => {
+  const auth = () => ({
     user: { id: 'test-user', name: 'Test Admin', email: 'admin@test.com', role: mockAdmin ? 'admin' : 'standard' },
     isLoading: false,
     capabilities: new Set(mockAdmin ? mockGranted : []),
     flags: mockFlags,
     login: vi.fn(),
     logout: vi.fn(),
-  }),
-}))
+  })
+  return { useAuth: auth, useOptionalAuth: auth }
+})
 
 vi.mock('@/hooks/useCan', () => ({
   useCan: (permission: string) => mockAdmin && mockGranted.has(permission),
   useRbacFlags: () => mockFlags,
 }))
 
-vi.mock('@/providers/ProjectProvider', () => ({
-  useProject: () => ({
+vi.mock('@/providers/ProjectProvider', () => {
+  const project = () => ({
     currentProject: null,
     setCurrentProject: vi.fn(),
     projectId: mockProjectId,
     userId: null,
     setUserId: vi.fn(),
     isLoading: false,
-  }),
-}))
+  })
+  return { useProject: project, useOptionalProject: project }
+})
 
 import { GlobalHeader } from './GlobalHeader'
+
+// The header counts the page's React Query reads before it warms its routes.
+function render(ui: React.ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return rtlRender(<QueryClientProvider client={client}>{ui}</QueryClientProvider>)
+}
 
 /* ------------------------------------------------------------------ */
 /*  Helpers                                                            */
@@ -97,6 +113,9 @@ function getLogoLink() {
 /* ------------------------------------------------------------------ */
 
 beforeEach(() => {
+  mockRouter.push.mockReset()
+  mockRouter.prefetch.mockReset()
+  linkPrefetch.clear()
   mockPathname = '/graph'
   mockAdmin = true
   mockGranted = new Set(['users:read'])
@@ -311,8 +330,24 @@ describe('GlobalHeader – Admin link (step 6.1, UI-10, OQ-44)', () => {
   test('on: "IAM" to the console replaces "Users"', () => {
     mockFlags = GOVERNANCE_ON
     render(<GlobalHeader />)
-    expect(adminLink()?.getAttribute('href')).toBe('/admin')
+    expect(adminLink()).not.toBeNull()
     expect(usersLink()).toBeNull()
+  })
+
+  // G-1: /admin itself only redirects on the client, a second server round trip per click.
+  test('on: "IAM" opens the first section the console would open, not /admin', () => {
+    mockFlags = GOVERNANCE_ON
+    for (const [held, href] of [
+      [['users:read', 'audit:read'], '/admin/users'],
+      [['audit:read'], '/admin/audit'],
+      [['projects:oversee', 'platform:operations'], '/admin/projects'],
+      [['instance:quotas'], '/admin/instance'],
+    ] as const) {
+      mockGranted = new Set(held)
+      render(<GlobalHeader />)
+      expect(adminLink()?.getAttribute('href')).toBe(href)
+      cleanup()
+    }
   })
 
   test('on: any console permission shows it, users:read or not', () => {
@@ -361,5 +396,52 @@ describe('GlobalHeader – Admin link (step 6.1, UI-10, OQ-44)', () => {
       expect(adminLink()).toBeNull()
       cleanup()
     }
+  })
+})
+
+/* ------------------------------------------------------------------ */
+/*  Prefetch: idle warm-up and intent, never Next's viewport prefetch  */
+/* ------------------------------------------------------------------ */
+
+describe('GlobalHeader – route prefetch (P1-4, R#5)', () => {
+  afterEach(() => {
+    // Unmount first: the prefetcher cancels its idle callback through the stubbed global.
+    cleanup()
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  test('every header link turns off viewport prefetch', () => {
+    mockProjectId = 'proj-1'
+    render(<GlobalHeader />)
+    const hrefs = screen.getAllByRole('link').map((a) => a.getAttribute('href')!).filter((h) => h.startsWith('/'))
+    expect(hrefs).toEqual(expect.arrayContaining(['/graph', '/projects/proj-1/settings', '/cypherfix', '/insights', '/traffic', '/plugins', '/reports', '/projects', '/settings']))
+    for (const href of hrefs) expect(linkPrefetch.get(href)).toBe(false)
+  })
+
+  test('once the page has settled, one idle callback warms each header route', () => {
+    vi.useFakeTimers()
+    const idle: Array<() => void> = []
+    vi.stubGlobal('requestIdleCallback', (cb: () => void) => idle.push(cb))
+    vi.stubGlobal('cancelIdleCallback', () => {})
+    mockProjectId = 'proj-1'
+    mockFlags = { sharedToolsCompat: false, identity: true, permissions: true, sharing: false, sharingWrite: false, governance: true }
+    mockGranted = new Set(['audit:read'])
+    render(<GlobalHeader />)
+    expect(mockRouter.prefetch).not.toHaveBeenCalled()
+    expect(idle).toHaveLength(1)
+    act(() => idle[0]())
+    expect(mockRouter.prefetch.mock.calls.map((c) => c[0]).sort()).toEqual([
+      '/admin/audit', '/cypherfix', '/graph', '/insights', '/plugins', '/projects', '/projects/proj-1/settings', '/reports', '/settings', '/traffic',
+    ])
+  })
+
+  test('pointing at or focusing a link asks for its route again', () => {
+    render(<GlobalHeader />)
+    const insights = screen.getByRole('link', { name: /^insights$/i })
+    fireEvent.pointerEnter(insights)
+    expect(mockRouter.prefetch).toHaveBeenLastCalledWith('/insights')
+    fireEvent.focus(screen.getByRole('link', { name: /^projects$/i }))
+    expect(mockRouter.prefetch).toHaveBeenLastCalledWith('/projects')
   })
 })
