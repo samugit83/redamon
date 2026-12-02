@@ -3,6 +3,14 @@ import prisma from '@/lib/prisma'
 import { requirePermission } from '@/lib/authz/guards'
 import { visibleProjectsWhere } from '@/lib/authz/visibleProjects'
 import { internalError } from '@/lib/routeErrors'
+import { projectTargetLabel } from '@/lib/projectSummary'
+
+interface ListedProject {
+  id: string
+  name: string
+  /** projectTargetLabel of the project's scope; '' when it names none. */
+  targetLabel: string
+}
 
 /**
  * GET /api/reports - List the reports of the projects the effective user sees. The list spans
@@ -70,7 +78,19 @@ export async function GET(request: NextRequest) {
     })
     const page = reports.slice(0, limit)
     const headers = reports.length > limit ? { 'X-Next-Cursor': page[page.length - 1].id } : undefined
-    return NextResponse.json(page, { headers })
+    // A row names its project and its target in one line, computed once per project: the scope
+    // lists behind it (up to thousands of hosts) are not repeated in every report's row (REP-1).
+    const named = new Map<string, ListedProject>()
+    const rows = page.map(({ project, ...report }) => {
+      if (!project) return report
+      let listed = named.get(project.id)
+      if (!listed) {
+        listed = { id: project.id, name: project.name, targetLabel: projectTargetLabel(project) }
+        named.set(project.id, listed)
+      }
+      return { ...report, project: listed }
+    })
+    return NextResponse.json(rows, { headers })
   } catch (error) {
     return internalError(error, 'Failed to list reports', { log: 'List all reports failed' })
   }
