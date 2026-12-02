@@ -197,7 +197,8 @@ A read spreads its class: `useQuery({ queryKey, queryFn, ...queryClass.slow })`.
 - `retryRead`: no retry on a 4xx, one retry on a 5xx or no answer.
 - Window-focus refetch is off, except for `live`.
 - A 401 pauses every background poll until `/api/auth/me` reads back. It resumes on its own at most
-  every 10 s, or at once on an identity change.
+  every 10 s, or at once on an identity change, and only for the account the cache was read as
+  (AuthProvider tells the client): another account, or none, clears the cache and reloads the page.
 
 ### What invalidates what
 

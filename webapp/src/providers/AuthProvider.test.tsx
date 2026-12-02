@@ -14,8 +14,10 @@
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, cleanup, waitFor, act } from '@testing-library/react'
-import { StrictMode } from 'react'
+import { StrictMode, useEffect } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { AuthProvider, useAuth } from './AuthProvider'
+import { AppQueryClient, QueryProvider } from './QueryProvider'
 
 function Consumer() {
   const { user, isLoading, sessionError } = useAuth()
@@ -257,5 +259,41 @@ describe('AuthProvider session read that got no answer', () => {
     expect(screen.getByTestId('user').textContent).toBe('none')
     expect(screen.getByTestId('error').textContent).toBe(error)
     expect(replaceMock).not.toHaveBeenCalled()
+  })
+})
+
+// Final review, item 1: a 401 pause resumes only for the account the cache was read as, which is
+// the session this provider shows.
+describe('AuthProvider tells the query client whose answers it holds', () => {
+  let client: AppQueryClient | null = null
+  function Grab() {
+    const qc = useQueryClient()
+    useEffect(() => { client = qc as AppQueryClient }, [qc])
+    return null
+  }
+  function LogoutButton() {
+    const { logout } = useAuth()
+    return <button onClick={() => { void logout() }}>Sign out</button>
+  }
+
+  afterEach(() => { client = null })
+
+  test('the account shown, and whom it acts as, then nobody after a logout', async () => {
+    fetchMock.mockImplementation(async (url: string) => (url === '/api/auth/me'
+      ? new Response(JSON.stringify({ ...ME, actingAs: { id: 'member-1', name: 'M', email: 'm@x', accountType: 'member', reason: null, endsAt: null } }), { status: 200 })
+      : new Response('{}', { status: 200 })))
+    render(<QueryProvider><Grab /><AuthProvider><Consumer /><LogoutButton /></AuthProvider></QueryProvider>)
+    await waitFor(() => expect(screen.getByTestId('user').textContent).toBe('u1'))
+    expect(client!.cacheIdentity).toBe('u1>member-1')
+
+    await act(async () => { screen.getByText('Sign out').click() })
+    await waitFor(() => expect(client!.cacheIdentity).toBeNull())
+  })
+
+  test('a session that does not read leaves no account named', async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 }))
+    render(<QueryProvider><Grab /><AuthProvider><Consumer /></AuthProvider></QueryProvider>)
+    await waitFor(() => expect(screen.getByTestId('loading').textContent).toBe('false'))
+    expect(client!.cacheIdentity).toBeNull()
   })
 })

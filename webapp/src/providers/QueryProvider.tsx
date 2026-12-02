@@ -38,14 +38,27 @@ export const IDENTITY_READ_GAP_MS = 10_000
 
 type Gate = (query: unknown) => unknown
 
-async function sessionIsLive(): Promise<boolean> {
+/**
+ * Whom the answers were read as: the account, and the one it acts as (the server's act-as names the
+ * person whose data every read returns). Null without an account.
+ */
+export function sessionIdentity(session: { id?: unknown; actingAs?: { id?: unknown } | null } | null | undefined): string | null {
+  if (!session?.id) return null
+  const actingAs = session.actingAs?.id
+  return actingAs ? `${String(session.id)}>${String(actingAs)}` : String(session.id)
+}
+
+type SessionRead = { kind: 'account'; identity: string } | { kind: 'signedOut' } | { kind: 'unknown' }
+
+async function readSession(): Promise<SessionRead> {
   try {
     const res = await fetch(IDENTITY_READ_URL, { cache: 'no-store' })
-    if (!res.ok) return false
-    const body = await res.json().catch(() => null)
-    return !!(body as { id?: unknown } | null)?.id
+    if (res.status === 401) return { kind: 'signedOut' }
+    if (!res.ok) return { kind: 'unknown' }
+    const identity = sessionIdentity(await res.json().catch(() => null))
+    return identity ? { kind: 'account', identity } : { kind: 'unknown' }
   } catch {
-    return false
+    return { kind: 'unknown' }
   }
 }
 
@@ -55,13 +68,20 @@ async function sessionIsLive(): Promise<boolean> {
  * collected a 401 from every poller of every open tab forever (SHELL-16). A read the person asks
  * for (a mount, a refetch, an invalidation) still runs, and is how a session that came back shows.
  *
- * The pause ends when an identity read succeeds (the one this client makes after a 401, when the
- * tab is shown again, or after any read that worked) or when an identity change clears the cache.
+ * The pause ends when an identity read (the one this client makes after a 401, when the tab is
+ * shown again, or after any read that worked) names the account the cache was read as, or when an
+ * identity change clears the cache. When it names another account, or none, the cache is cleared
+ * and the page loaded again instead: a logout in another tab clears only that tab's cache, and a
+ * resume would poll as the account signed in since, beside the previous one's rows and providers.
+ * The reload leaves where a signed-out browser lands to the middleware and AuthProvider.
  * A poll whose own `refetchInterval` stops on a 401 (useSystemStats) stays stopped: the gate only
  * ever removes an interval, never adds one.
  */
 export class AppQueryClient extends QueryClient {
   #paused = false
+  #leaving = false
+  // Set by AuthProvider; null while no account's answers are known (a pause then resumes for anyone).
+  #cacheIdentity: string | null = null
   #reading = false
   #readAgain = false
   #lastReadAt = -Infinity
@@ -89,6 +109,15 @@ export class AppQueryClient extends QueryClient {
     return this.#paused
   }
 
+  get cacheIdentity(): string | null {
+    return this.#cacheIdentity
+  }
+
+  /** The account the cache's answers are read as from now on (`sessionIdentity` of the session shown). */
+  setCacheIdentity(identity: string | null): void {
+    this.#cacheIdentity = identity
+  }
+
   pauseBackgroundReads(): void {
     if (this.#paused) return
     this.#paused = true
@@ -97,7 +126,7 @@ export class AppQueryClient extends QueryClient {
   }
 
   resumeBackgroundReads(): void {
-    if (!this.#paused) return
+    if (!this.#paused || this.#leaving) return
     this.#paused = false
     this.#readAgain = false
     this.#clearReadTimer()
@@ -118,6 +147,9 @@ export class AppQueryClient extends QueryClient {
   ): DefaultedQueryObserverOptions<TQueryFnData, TError, TData, TQueryData, TQueryKey> {
     const defaulted = super.defaultQueryOptions(options)
     if (options._defaulted) return defaulted
+    // A component that renders before the page is gone would build its cleared query again and read
+    // it as the session that replaced the cache's.
+    if (this.#leaving) return Object.assign(defaulted, { enabled: false })
     // Every query's own options pass here, so the gate reaches a poll that sets its own interval,
     // which a default option could not.
     return Object.assign(defaulted, {
@@ -174,7 +206,7 @@ export class AppQueryClient extends QueryClient {
   }
 
   #readIdentity(): void {
-    if (!this.#paused) return
+    if (!this.#paused || this.#leaving) return
     if (this.#reading) {
       // The read in flight may have left before the session came back.
       this.#readAgain = true
@@ -190,15 +222,26 @@ export class AppQueryClient extends QueryClient {
     }
     this.#reading = true
     this.#lastReadAt = Date.now()
-    void sessionIsLive().then((live) => {
+    void readSession().then((session) => {
       this.#reading = false
-      if (live) {
+      const owner = this.#cacheIdentity
+      if (session.kind === 'account' && (owner === null || session.identity === owner)) {
         this.resumeBackgroundReads()
+      } else if (owner !== null && session.kind !== 'unknown') {
+        this.#leave()
       } else if (this.#readAgain) {
         this.#readAgain = false
         this.#readIdentity()
       }
     })
+  }
+
+  // Nothing is read again until the page is gone: the pause stays and every query is disabled.
+  #leave(): void {
+    this.#leaving = true
+    this.#clearReadTimer()
+    this.clear()
+    window.location.reload()
   }
 
   #clearReadTimer(): void {
@@ -210,6 +253,11 @@ export class AppQueryClient extends QueryClient {
 /** For a session read made elsewhere (AuthProvider's refresh): one that succeeded ends a 401 pause. */
 export function resumeBackgroundReads(client: QueryClient | null | undefined): void {
   if (client instanceof AppQueryClient) client.resumeBackgroundReads()
+}
+
+/** AuthProvider's session shown: the account a 401 pause may resume for. */
+export function setCacheIdentity(client: QueryClient | null | undefined, identity: string | null): void {
+  if (client instanceof AppQueryClient) client.setCacheIdentity(identity)
 }
 
 /** The app-wide cache subscriptions: project writes reach the row, and a 403 anywhere the person's permissions. */

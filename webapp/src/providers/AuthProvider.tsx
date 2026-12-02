@@ -9,6 +9,7 @@ import type { RbacFlags } from '@/lib/authz/flags'
 import type { SharingInForce } from '@/lib/authz/sharingPolicy'
 import { forgetActAsPick } from '@/lib/actAsPick'
 import { AuthContext } from './authContext'
+import { sessionIdentity, setCacheIdentity } from './QueryProvider'
 
 /** The instance's Root as the header's Root banner shows it (identity switch on). */
 export interface RootNotice {
@@ -117,11 +118,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // The session as last shown: an answer that changes nothing re-renders no useAuth or useCan reader.
   const shownUser = useRef('null')
   const showUser = useCallback((next: AuthUser | null) => {
+    // A 401 pause resumes only for this account: the cache is read as whom the page shows.
+    setCacheIdentity(queryClient, sessionIdentity(next))
     const json = JSON.stringify(next)
     if (json === shownUser.current) return
     shownUser.current = json
     setUser(next)
-  }, [])
+  }, [queryClient])
 
   // Hydrate session once on mount. A read that gets no answer is tried again (bounded) while the
   // page keeps loading; only then does it become the session error. An unmount stops the tries;
