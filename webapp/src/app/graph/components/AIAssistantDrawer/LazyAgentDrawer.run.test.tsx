@@ -24,7 +24,7 @@ vi.mock('@/hooks/useAgentWebSocket', () => ({
       status: ConnectionStatus.DISCONNECTED, isConnected: false, reconnectAttempt: 0, error: null, lastClose: null, url: null,
       sendQuery: noop, sendApproval: () => false, sendToolConfirmation: () => false, sendFireteamMemberConfirmation: () => false,
       sendAnswer: () => false, sendGuidance: noop, sendSkillInject: noop, sendStop: noop, sendResume: noop, sendToolStop: noop,
-      disconnect: noop, reconnect: noop,
+      disconnect: noop, reconnect: noop, primeTicket: () => noop,
     }
   },
 }))

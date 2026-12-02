@@ -9,7 +9,7 @@ import { useEffect, useLayoutEffect, useRef, useCallback, useState } from 'react
 import { buildAgentWsUrl } from './agentWsUrl'
 import { describeWsClose, wsUrlForDisplay } from './agentWsClose'
 import { ApiError } from '@/lib/apiError'
-import { mintWsTicket } from '@/lib/wsTicket'
+import { mintWsTicket, type WsTicketResult } from '@/lib/wsTicket'
 import {
   MessageType,
   ConnectionStatus,
@@ -40,6 +40,14 @@ export const PING_INTERVAL_MS = 30_000
 export const PONG_TIMEOUT_MS = 75_000
 
 const TICKET_REFUSED = 'Could not get a ticket for the agent connection'
+
+/**
+ * How long after its mint started a primed ticket may still open its socket. A ticket lives 60 s
+ * (lib/auth.ts), and the mint answers before the socket can use it, so this leaves the init room.
+ */
+export const PRIMED_TICKET_MAX_AGE_MS = 45_000
+
+const NOTHING_PRIMED = () => {}
 
 /** The mint's own refusal (expired session, no project access, a version
  *  activation in progress), named as the reason the socket is not connected. */
@@ -113,6 +121,14 @@ interface UseAgentWebSocketReturn {
   sendToolStop: (tool_name: string, wave_id?: string, step_index?: number) => void
   disconnect: () => void
   reconnect: () => void
+  /**
+   * Starts the ticket mint for a session the person just opened, before its socket exists, so the
+   * mint runs beside the session's reads instead of after them (P1-12). Only the socket of that
+   * session, under the same user and project, takes it, once; any other socket mints its own. The
+   * answer discards it: a restore overtaken by another click, or one that opens no socket of that
+   * session, drops its ticket unused. The session on the socket now is never primed.
+   */
+  primeTicket: (sessionId: string) => () => void
 }
 
 // =============================================================================
@@ -164,6 +180,8 @@ export function useAgentWebSocket({
   const sessionKeyRef = useRef(sessionKey)
   const lastPongAtRef = useRef(0)
   const connectRef = useRef<() => void>(() => {})
+  // A ticket minted ahead for one session's socket (primeTicket); at most one at a time.
+  const primedRef = useRef<{ key: string; at: number; minted: Promise<WsTicketResult> } | null>(null)
   // Read at init time, so a view change does not have to rebuild sendInit.
   const graphViewCypherRef = useRef(graphViewCypher)
   // The view the live connection was opened with (see the view effect below).
@@ -233,7 +251,14 @@ export function useAgentWebSocket({
     const stale = () => wsRef.current !== ws || sessionKeyRef.current !== forKey
     if (isAuthenticatedRef.current || stale()) return
 
-    const minted = await mintWsTicket(projectId, sessionId, 'agent')
+    // A ticket primed for this very socket is taken once. Only a ticket it got is used: a refusal or
+    // no answer is asked again now, so what the socket shows is the mint's answer at connect time.
+    const primed = primedRef.current?.key === forKey ? primedRef.current : null
+    if (primed) primedRef.current = null
+    const mintNow = () => mintWsTicket(projectId, sessionId, 'agent')
+    const minted = primed && Date.now() - primed.at < PRIMED_TICKET_MAX_AGE_MS
+      ? await primed.minted.then((answer) => (answer.ok ? answer : mintNow()))
+      : await mintNow()
     if (stale()) return
     if (!minted.ok) {
       // A ticketless init would only earn the agent's 1008 and the wrong
@@ -560,6 +585,16 @@ export function useAgentWebSocket({
     setAttempts(0)
   }, [stopPingInterval, setAttempts])
 
+  const primeTicket = useCallback((forSessionId: string) => {
+    const key = `${userId}:${projectId}:${forSessionId}`
+    if (!userId || !projectId || !forSessionId || key === sessionKeyRef.current) return NOTHING_PRIMED
+    const entry = { key, at: Date.now(), minted: mintWsTicket(projectId, forSessionId, 'agent') }
+    primedRef.current = entry
+    return () => {
+      if (primedRef.current === entry) primedRef.current = null
+    }
+  }, [userId, projectId])
+
   // Public API: Reconnect
   const reconnect = useCallback(() => {
     isIntentionalDisconnect.current = false
@@ -625,5 +660,6 @@ export function useAgentWebSocket({
     sendToolStop,
     disconnect,
     reconnect,
+    primeTicket,
   }
 }

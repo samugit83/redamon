@@ -14,7 +14,7 @@ import { AlertProvider, ToastProvider } from '@/components/ui'
 import { ConnectionStatus } from '@/lib/websocket-types'
 import { conversationKeys, type Conversation } from '@/hooks/useConversations'
 
-const socket = vi.hoisted(() => ({ configs: [] as Array<{ enabled?: boolean; sessionId: string }> }))
+const socket = vi.hoisted(() => ({ configs: [] as Array<{ enabled?: boolean; sessionId: string }>, primed: [] as string[] }))
 vi.mock('@/hooks/useAgentWebSocket', () => ({
   useAgentWebSocket: (config: { enabled?: boolean; sessionId: string }) => {
     socket.configs.push(config)
@@ -23,7 +23,7 @@ vi.mock('@/hooks/useAgentWebSocket', () => ({
       status: ConnectionStatus.DISCONNECTED, isConnected: false, reconnectAttempt: 0, error: null, lastClose: null, url: null,
       sendQuery: noop, sendApproval: () => false, sendToolConfirmation: () => false, sendFireteamMemberConfirmation: () => false,
       sendAnswer: () => false, sendGuidance: noop, sendSkillInject: noop, sendStop: noop, sendResume: noop, sendToolStop: noop,
-      disconnect: noop, reconnect: noop,
+      disconnect: noop, reconnect: noop, primeTicket: (sid: string) => { socket.primed.push(sid); return noop },
     }
   },
 }))
@@ -67,15 +67,16 @@ afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
   socket.configs = []
+  socket.primed = []
   window.localStorage.clear()
 })
 
-function Page({ onSwitch }: { onSwitch: (sid: string) => void }) {
+function Page({ onSwitch, open = true }: { onSwitch: (sid: string) => void; open?: boolean }) {
   const [sessionId, setSessionId] = useState('s-fresh')
   return (
     <AgentDrawer
-      isOpen
-      ownRunActive={false}
+      isOpen={open}
+      ownRunActive
       onClose={() => {}}
       userId="u1"
       projectId="p1"
@@ -86,12 +87,12 @@ function Page({ onSwitch }: { onSwitch: (sid: string) => void }) {
   )
 }
 
-function mount(onSwitch: (sid: string) => void = () => {}) {
+function mount(onSwitch: (sid: string) => void = () => {}, open = true) {
   return render(
     <QueryClientProvider client={client}>
       <ToastProvider>
         <AlertProvider>
-          <Page onSwitch={onSwitch} />
+          <Page onSwitch={onSwitch} open={open} />
         </AlertProvider>
       </ToastProvider>
     </QueryClientProvider>,
@@ -129,5 +130,36 @@ describe('no list read after a restore (W2-D)', () => {
     mount(onSwitch)
     await waitFor(() => expect(onSwitch).toHaveBeenCalledWith('s-c3'), { timeout: 5000 })
     expect(listReads()).toEqual(['/api/conversations?projectId=p1'])
+  })
+})
+
+describe("a restore mints its socket's ticket ahead only when that socket will open (R#2)", () => {
+  test('a session opened from the history in the open drawer: its ticket is asked for at the click', async () => {
+    const onSwitch = vi.fn()
+    mount(onSwitch)
+    fireEvent.click(await screen.findByLabelText('Session history', {}, { timeout: 5000 }))
+    fireEvent.click(await screen.findByText('Port scan of 192.0.2.10'))
+    expect(socket.primed).toEqual(['s-c2'])
+    await waitFor(() => expect(onSwitch).toHaveBeenCalledWith('s-c2'))
+  })
+
+  test('the drawer mounted closed reopening an idle session: its socket stays shut, so no ticket is minted', async () => {
+    saveProjectSession('p1', 'c2')
+    const onSwitch = vi.fn()
+    mount(onSwitch, false)
+    await waitFor(() => expect(onSwitch).toHaveBeenCalledWith('s-c2'), { timeout: 5000 })
+    expect(socket.configs.at(-1)?.enabled).toBe(false)
+    expect(socket.primed).toEqual([])
+  })
+
+  test("another person's session is opened read-only: no ticket is minted for it", async () => {
+    const theirs = { ...scan, access: { mine: false, readOnly: true, shared: true, by: 'Bob', authorDeleted: false } }
+    client.setQueryData(conversationKeys.list('p1'), [recon, theirs])
+    served = [recon, theirs]
+    mount()
+    fireEvent.click(await screen.findByLabelText('Session history', {}, { timeout: 5000 }))
+    fireEvent.click(await screen.findByText('Port scan of 192.0.2.10'))
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.map(([u]) => String(u))).toContain('/api/conversations/c2'))
+    expect(socket.primed).toEqual([])
   })
 })

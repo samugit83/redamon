@@ -168,6 +168,11 @@ interface ConversationRestorationDeps {
   notifyError?: (message: string) => void
   // Props
   onSwitchSession?: (sessionId: string) => void
+  /**
+   * Starts the agent socket's ticket for the session a restore opens, beside its reads; answers how to
+   * drop it unused. The caller decides whether that session's socket will open at all.
+   */
+  primeTicket?: (conv: Conversation) => () => void
   onRefetchGraph?: () => void
   projectId: string
   userId: string
@@ -242,7 +247,7 @@ export function ownConversationFor(list: Conversation[], sessionId: string): Con
 export function useConversationRestoration(deps: ConversationRestorationDeps) {
   const {
     loadConversation, deleteConversation, fetchConversations,
-    onSwitchSession, onRefetchGraph,
+    onSwitchSession, primeTicket, onRefetchGraph,
     projectId, userId,
     setChatItems, setCurrentPhase, setAttackPathType, setIterationCount,
     setIsLoading, setIsStopped, setIsStopping, setTodoList,
@@ -335,7 +340,10 @@ export function useConversationRestoration(deps: ConversationRestorationDeps) {
     }
 
     // The conversation, its Fireteams and its chat skill are all named by the row, so they are read
-    // together and applied in one go (P1-12): no read waits for another, nor for a render.
+    // together and applied in one go (P1-12): no read waits for another, nor for a render. The socket's
+    // ticket for the session is minted beside them (a resync stays on its socket): a restore that is
+    // overtaken, fails, or opens the session read-only drops it unused.
+    const dropTicket = isResync ? undefined : primeTicket?.(conv)
     const [full, fireteams, skillRead] = await Promise.all([
       loadConversation(conv.id),
       readFireteams(conv.sessionId),
@@ -343,8 +351,10 @@ export function useConversationRestoration(deps: ConversationRestorationDeps) {
     ])
     // From here the restore applies without waiting: nothing is pending any more.
     if (!isResync) restoreDone(token)
-    if (restoreTokenRef.current !== token) return
-    if (!full) return
+    if (restoreTokenRef.current !== token || !full) {
+      dropTicket?.()
+      return
+    }
     // Each row's data is the payload the agent persisted for its type, read here
     // unchecked as it always has been.
     const rows = full.messages as PersistedMessage[]
@@ -1171,6 +1181,7 @@ export function useConversationRestoration(deps: ConversationRestorationDeps) {
     // conversation id to save into, no prompt re-armed and no skill restored.
     const readOnly = (full.access ?? conv.access)?.readOnly === true
     if (readOnly) {
+      dropTicket?.()
       pendingResyncConvRef.current = null
       // handleNewChat moves the socket to a fresh session id, on which the drawer clears the chat
       // (useSessionChangeReset) unless a restore set this: that clear wiped the timeline set below.
@@ -1260,7 +1271,7 @@ export function useConversationRestoration(deps: ConversationRestorationDeps) {
     onSwitchSession?.(conv.sessionId)
     // projectId: the hook outlives a project switch, and a stale one saved a conversation as
     // the PREVIOUS project's session, so coming back opened a new chat instead of it.
-  }, [loadConversation, onSwitchSession, projectId, userId, setActiveSkill, updateConvMeta, handleNewChat, restoreDone])
+  }, [loadConversation, onSwitchSession, primeTicket, projectId, userId, setActiveSkill, updateConvMeta, handleNewChat, restoreDone])
 
   // A chat asked for from elsewhere: opened from the viewer's own list, once per request.
   const handledChatTokenRef = useRef<number | null>(null)
