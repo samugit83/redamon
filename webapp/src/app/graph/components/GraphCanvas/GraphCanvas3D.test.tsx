@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import { GraphCanvas3D } from './GraphCanvas3D'
 import type { GraphData, GraphNode } from '../../types'
+import { LINK_COLORS, LINK_SIZES } from '../../config'
 
 const h = vi.hoisted(() => ({
   props: {} as Record<string, unknown>,
@@ -103,6 +104,46 @@ describe('3D render sleep', () => {
     const view = mount(data, opts)
     act(() => { engineStop(); vi.advanceTimersByTime(101) })
     expect(h.graph.pauseAnimation).toHaveBeenCalledOnce()
+    view.unmount()
+  })
+})
+
+describe('3D accessors', () => {
+  // react-kapsule hands the library every prop whose identity changed, and three-forcegraph
+  // rebuilds every link object when linkWidth is a new function.
+  const ACCESSORS = [
+    'nodeLabel', 'nodeColor', 'nodeThreeObject', 'linkLabel', 'linkColor', 'linkWidth',
+    'linkDirectionalParticles', 'linkDirectionalParticleWidth', 'linkDirectionalParticleColor',
+    'linkDirectionalParticleSpeed', 'onNodeClick',
+  ]
+  const canvas = (data: GraphData, props: { width?: number; showLabels?: boolean; selected?: GraphNode | null; onNodeClick?: () => void } = {}) => (
+    <GraphCanvas3D data={data} width={props.width ?? 800} height={600} showLabels={props.showLabels ?? true}
+      selectedNode={props.selected ?? null} onNodeClick={props.onNodeClick ?? onClick} />
+  )
+  const onClick = vi.fn()
+
+  it('keeps every accessor across a resize and a labels toggle', () => {
+    const data = graphOf([node('a', 'Domain'), node('b', 'IP')])
+    const view = render(canvas(data))
+    const before = { ...h.props }
+    view.rerender(canvas(data, { width: 640, showLabels: false }))
+    for (const key of ACCESSORS) expect(h.props[key], key).toBe(before[key])
+    view.unmount()
+  })
+
+  it('selects a node with the same linkWidth, and the links still take the selected width and colour', () => {
+    const domain = node('a', 'Domain')
+    const data = graphOf([domain, node('b', 'IP')])
+    const view = render(canvas(data))
+    const width = h.props.linkWidth as (l: object) => number
+    const color = h.props.linkColor
+    expect(width(data.links[0])).toBe(LINK_SIZES.defaultWidth3D)
+
+    view.rerender(canvas(data, { selected: domain }))
+    expect(h.props.linkWidth).toBe(width)
+    expect(h.props.linkColor).not.toBe(color)
+    expect(width(data.links[0])).toBe(LINK_SIZES.highlightedWidth3D)
+    expect((h.props.linkColor as (l: object) => string)(data.links[0])).toBe(LINK_COLORS.highlighted)
     view.unmount()
   })
 })

@@ -30,6 +30,12 @@ const ForceGraph3D = dynamic(() => import('react-force-graph-3d'), {
   ssr: false,
 })
 
+// Accessors that read nothing from props live here, so they keep one identity: react-kapsule
+// passes every prop whose identity changed to the library, and three-forcegraph re-digests
+// (or, for linkWidth, rebuilds) every object on each one.
+const nodeColorOf = (node: object) => getNodeColor(node as GraphNode)
+const particleSpeedOf = (link: object) => getParticleSpeed(link as GraphLink)
+
 const isExploitType = (node: GraphNode) => node.type === 'ExploitGvm' || node.type === 'ChainFinding'
 const isChainType = (node: GraphNode) =>
   node.type === 'AttackChain' || node.type === 'ChainStep' || node.type === 'ChainDecision' || node.type === 'ChainFailure'
@@ -413,6 +419,18 @@ export function GraphCanvas3D({
 
   // ── Selection + active chain: direct Three.js mutation (NO nodeThreeObject rebuild) ──
   const selectedNodeId = selectedNode?.id
+
+  // A new linkWidth makes three-forcegraph clear and rebuild every link, so linkWidth keeps one
+  // identity and reads the selection from a ref. linkColor changes with the selection: that
+  // re-digests the links, and the digest swaps each cylinder whose width changed.
+  const selectedNodeIdRef = useRef(selectedNodeId)
+  selectedNodeIdRef.current = selectedNodeId
+  const linkWidth = useCallback((link: object) => getLinkWidth3D(link as GraphLink, selectedNodeIdRef.current), [])
+  const linkColor = useCallback((link: object) => getLinkColor(link as GraphLink, selectedNodeId), [selectedNodeId])
+  const particleCount = useCallback((link: object) => getParticleCount(link as GraphLink, selectedNodeId), [selectedNodeId])
+  const particleWidth = useCallback((link: object) => getParticleWidth(link as GraphLink, selectedNodeId), [selectedNodeId])
+  const particleColor = useCallback((link: object) => getParticleColor(link as GraphLink, activeChainId), [activeChainId])
+  const handleNodeClick = useCallback((node: object) => onNodeClick(node as GraphNode), [onNodeClick])
   useEffect(() => {
     nodeCache.current.forEach((group, nodeId) => {
       const ud = group.userData
@@ -518,16 +536,16 @@ export function GraphCanvas3D({
       onEngineStop={onEngineStop}
       onEngineTick={onEngineTick}
       nodeLabel={nodeTooltip}
-      nodeColor={(node) => getNodeColor(node as GraphNode)}
+      nodeColor={nodeColorOf}
       nodeRelSize={BASE_SIZES.node3D}
       nodeOpacity={THREE_CONFIG.nodeOpacity}
       linkLabel={linkTooltip}
-      linkColor={(link) => getLinkColor(link as GraphLink, selectedNodeId)}
-      linkWidth={(link) => getLinkWidth3D(link as GraphLink, selectedNodeId)}
-      linkDirectionalParticles={(link) => getParticleCount(link as GraphLink, selectedNodeId)}
-      linkDirectionalParticleWidth={(link) => getParticleWidth(link as GraphLink, selectedNodeId)}
-      linkDirectionalParticleColor={(link) => getParticleColor(link as GraphLink, activeChainId)}
-      linkDirectionalParticleSpeed={(link) => getParticleSpeed(link as GraphLink)}
+      linkColor={linkColor}
+      linkWidth={linkWidth}
+      linkDirectionalParticles={particleCount}
+      linkDirectionalParticleWidth={particleWidth}
+      linkDirectionalParticleColor={particleColor}
+      linkDirectionalParticleSpeed={particleSpeedOf}
       linkDirectionalArrowLength={LINK_SIZES.arrowLength3D}
       linkDirectionalArrowRelPos={1}
       backgroundColor={isDark ? BACKGROUND_COLORS.dark.graph : BACKGROUND_COLORS.light.graph}
@@ -536,7 +554,7 @@ export function GraphCanvas3D({
       cooldownTime={forceConfig.cooldownTime}
       cooldownTicks={forceConfig.cooldownTicks}
       warmupTicks={forceConfig.warmupTicks}
-      onNodeClick={(node) => onNodeClick(node as GraphNode)}
+      onNodeClick={handleNodeClick}
       nodeThreeObject={nodeThreeObject}
     />
   )
