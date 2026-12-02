@@ -477,11 +477,18 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
    * After the act-as cookie changed whom the person acts as: the session first (what may be used),
    * then every cached query (each was read as the previous account, and most keys do not name it),
    * then the server-rendered tree.
+   *
+   * Reset, not cleared: by now the new account's reads have started (its user id is already set).
+   * `clear()` removes a query an observer is mounted on and silently cancels its fetch, so that
+   * observer stays pending, or keeps showing the previous account's rows until its component happens
+   * to render again. A reset drops every query's data in place, keeps the observers attached, and
+   * reads the mounted ones again as the new account.
    */
   const afterIdentitySwitch = useCallback(async () => {
     try {
       await refreshSession?.()
-      queryClient?.clear()
+      queryClient?.getMutationCache().clear()
+      void queryClient?.resetQueries()
       navigationRef.current.router.refresh()
     } catch (e) {
       // The switch itself is made: a view that failed to refresh must not read as a refused switch.
