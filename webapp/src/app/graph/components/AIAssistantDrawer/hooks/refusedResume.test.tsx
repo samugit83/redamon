@@ -8,6 +8,7 @@ import { describe, test, expect, vi, afterEach } from 'vitest'
 import { renderHook, act, cleanup } from '@testing-library/react'
 import { MessageType } from '@/lib/websocket-types'
 import { useWebSocketHandler } from './useWebSocketHandler'
+import { ringTimeline } from './__testing__/chatTimeline'
 
 afterEach(cleanup)
 
@@ -27,7 +28,7 @@ function drawerJustAnswered() {
     setApprovalRequest: vi.fn(), setQuestionRequest: vi.fn(), setToolConfirmationRequest: vi.fn(),
   }
   const { result } = renderHook(() => useWebSocketHandler({
-    setChatItems: noop, setIsLoading: noop, setIsStopped: noop, setIsStopping: noop,
+    setChatItems: noop, timeline: ringTimeline().timeline, setIsLoading: noop, setIsStopped: noop, setIsStopping: noop,
     setCurrentPhase: noop, setIterationCount: noop, setAttackPathType: noop, setTodoList: noop,
     todoList: [], itemIdCounter: { current: 0 },
     setAwaitingApproval: noop, setAwaitingQuestion: noop, setAwaitingToolConfirmation: noop,

@@ -22,6 +22,7 @@ import {
 } from '@/lib/sandbox/contract'
 import { useSandboxUnavailable } from '@/hooks/useSandboxUnavailable'
 import { useWebSocketHandler } from './useWebSocketHandler'
+import { ringTimeline } from './__testing__/chatTimeline'
 import { SANDBOX_STARTING_WORD, sandboxStatusFromPayload, useSandboxStatus } from './sandboxStatus'
 
 afterEach(cleanup)
@@ -74,7 +75,7 @@ describe('the event', () => {
     const noop = vi.fn()
     const ref = <T,>(v: T) => ({ current: v })
     const { result } = renderHook(() => useWebSocketHandler({
-      setChatItems: noop, setIsLoading: noop, setIsStopped: noop, setIsStopping: noop,
+      setChatItems: noop, timeline: ringTimeline().timeline, setIsLoading: noop, setIsStopped: noop, setIsStopping: noop,
       setCurrentPhase: noop, setIterationCount: noop, setAttackPathType: noop, setTodoList: noop,
       todoList: [], itemIdCounter: ref(0),
       setAwaitingApproval: noop, setApprovalRequest: noop, setAwaitingQuestion: noop, setQuestionRequest: noop,
@@ -274,7 +275,7 @@ function DrawerHarness({ onWord, resend, run }: {
     undo: ref({ approval: null, question: null, toolConfirmation: null, fireteam: {} }),
   }))
   const { handleWebSocketMessage } = useWebSocketHandler({
-    setChatItems: noop, setIsLoading: noop, setIsStopped: noop, setIsStopping: noop,
+    setChatItems: noop, timeline: ringTimeline().timeline, setIsLoading: noop, setIsStopped: noop, setIsStopping: noop,
     setCurrentPhase: noop, setIterationCount: noop, setAttackPathType: noop, setTodoList: noop,
     todoList: [], itemIdCounter: refs.itemIdCounter,
     setAwaitingApproval: noop, setApprovalRequest: noop, setAwaitingQuestion: noop, setQuestionRequest: noop,

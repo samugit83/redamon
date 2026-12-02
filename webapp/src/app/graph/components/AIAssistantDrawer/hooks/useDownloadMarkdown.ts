@@ -7,7 +7,7 @@ import type { Phase } from '../types'
 import { downloadStreaming } from '../../../utils/exportHelpers'
 
 interface DownloadMarkdownDeps {
-  chatItems: ChatItem[]
+  chatItems: readonly ChatItem[]
   currentPhase: Phase
   iterationCount: number
   modelName: string

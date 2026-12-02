@@ -36,7 +36,7 @@ interface SendHandlersDeps {
   setIsStopped: (v: boolean) => void
   setIsStopping: (v: boolean) => void
   setChatItems: React.Dispatch<React.SetStateAction<ChatItem[]>>
-  chatItems: ChatItem[]
+  chatItems: readonly ChatItem[]
   // Active skill (persistent)
   activeSkill: ActiveSkill | null
   setActiveSkill: (v: ActiveSkill | null) => void

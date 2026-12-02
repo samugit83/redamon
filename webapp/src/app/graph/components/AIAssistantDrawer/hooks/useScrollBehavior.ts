@@ -1,7 +1,7 @@
 import { useRef, useCallback, useEffect } from 'react'
 import type { ChatItem } from '../types'
 
-export function useScrollBehavior(chatItems: ChatItem[]) {
+export function useScrollBehavior(chatItems: readonly ChatItem[]) {
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const messagesContainerRef = useRef<HTMLDivElement>(null)
   const shouldAutoScroll = useRef(true)

@@ -33,7 +33,7 @@ interface ChatAreaProps {
   messagesContainerRef: React.RefObject<HTMLDivElement | null>
   messagesEndRef: React.RefObject<HTMLDivElement | null>
   checkIfAtBottom: () => boolean
-  chatItems: ChatItem[]
+  chatItems: readonly ChatItem[]
   groupedChatItems: GroupedItem[]
   isLoading: boolean
   todoList: TodoItem[]
