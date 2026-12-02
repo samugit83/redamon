@@ -13,9 +13,13 @@ vi.mock('@/components/ui', () => ({
   useAlertModal: () => ({ alertError }),
   useToast: () => toast,
 }))
-vi.mock('@/providers/ProjectProvider', () => ({ useProject: () => ({ userId: 'u1' }) }))
+vi.mock('@/providers/ProjectProvider', () => ({ useProject: () => ({ userId: 'u1' }), useOptionalProject: () => ({ userId: 'u1' }) }))
 
 import { MutedNodesTable } from './MutedNodesTable'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MuteNodeProvider } from '../MuteNode/MuteNodeContext'
+import { projectKeys } from '@/lib/queryKeys'
+import { useInvalidateGraphTables } from '../RedZoneTables/tableCache'
 
 const row = (over: Record<string, unknown> = {}) => ({
   id: 'v1', label: 'Vulnerability', name: 'tech-detect:nginx', severity: 'info', source: 'nuclei',
@@ -131,6 +135,49 @@ describe('MutedNodesTable', () => {
     expect(post[0]).toBe('/api/triage/unmute')
     expect(post[1].headers).toEqual({ 'Content-Type': 'application/json' })
     expect(JSON.parse(post[1].body)).toEqual({ projectId: 'p1', keys: ['v1'] })
+  })
+
+  test('an unmute tells the page: every cached graph table of the project is read again, and the graph', async () => {
+    fetchMock.mockImplementation((_url: string, init?: RequestInit) =>
+      init?.method === 'POST'
+        ? reply({ unmuted: 1, items: [{ key: 'v1' }], exempted: 1 })
+        : reply({ total: 1, findings: [row()] }))
+    const client = new QueryClient()
+    // A RedZone sheet and another project's table, cached and fresh.
+    client.setQueryData(projectKeys.redzone('p1', 'exposures'), { rows: [] })
+    client.setQueryData(projectKeys.redzone('p2', 'exposures'), { rows: [] })
+    const onGraphChanged = vi.fn()
+    // As app/graph/page.tsx wires the provider: the graph read again, then every table of the project.
+    function Page() {
+      const invalidateTables = useInvalidateGraphTables('p1')
+      return (
+        <MuteNodeProvider projectId="p1" readOnly={false} onGraphChanged={() => { onGraphChanged(); invalidateTables() }}>
+          <MutedNodesTable projectId="p1" />
+        </MuteNodeProvider>
+      )
+    }
+    render(<QueryClientProvider client={client}><Page /></QueryClientProvider>)
+    const stale = () => client.getQueryState(projectKeys.redzone('p1', 'exposures'))?.isInvalidated
+    expect(stale()).toBe(false)
+    fireEvent.click((await screen.findAllByText('Unmute'))[0])
+    await waitFor(() => expect(toast.success).toHaveBeenCalled())
+    expect(onGraphChanged).toHaveBeenCalledTimes(1)
+    expect(stale()).toBe(true)
+    expect(client.getQueryState(projectKeys.redzone('p2', 'exposures'))?.isInvalidated).toBe(false)
+  })
+
+  test('an unmute that unmuted nothing (the list was out of date) tells no one', async () => {
+    fetchMock.mockImplementation((_url: string, init?: RequestInit) =>
+      init?.method === 'POST' ? reply({ unmuted: 0, items: [], exempted: 0 }) : reply({ total: 1, findings: [row()] }))
+    const onGraphChanged = vi.fn()
+    render(
+      <MuteNodeProvider projectId="p1" readOnly={false} onGraphChanged={onGraphChanged}>
+        <MutedNodesTable projectId="p1" />
+      </MuteNodeProvider>,
+    )
+    fireEvent.click((await screen.findAllByText('Unmute'))[0])
+    await waitFor(() => expect(toast.warning).toHaveBeenCalled())
+    expect(onGraphChanged).not.toHaveBeenCalled()
   })
 
   test('a selection is unmuted in one request', async () => {
