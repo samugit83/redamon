@@ -52,12 +52,14 @@ export async function PATCH(request: NextRequest) {
     }
     const current = (user.uiPreferences ?? {}) as Prisma.InputJsonObject
     const next: Prisma.InputJsonObject = { ...current, [featureKey]: value as Prisma.InputJsonValue }
-    const updated = await prisma.user.update({
+    await prisma.user.update({
       where: { id: session.userId },
       data: { uiPreferences: next },
-      select: { uiPreferences: true },
+      select: { id: true },
     })
-    return NextResponse.json(updated.uiPreferences ?? {})
+    // The value is stored as sent, so the answer carries nothing: echoing the whole blob (165 KB on
+    // a measured account, for a write some tables make every minute) cost more than the write.
+    return new NextResponse(null, { status: 204 })
   } catch (error) {
     return internalError(error, 'Failed to update preferences', { log: 'Failed to update user preferences' })
   }
