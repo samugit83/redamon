@@ -360,11 +360,13 @@ export default function GraphPage() {
   const { data, isLoading, error, refetch: refetchGraph, refetchFresh } = useGraphData(graphProjectId, selectedVersionId, graphFetchEnabled, { provisional: !projectId })
   afterGraph.settle(!!data || !!error || (!graphPrefsLoading && !graphFetchEnabled) || (!projectLoading && !graphProjectId))
 
-  // GraphCanvas asks for the force-graph chunk only once the data is in; asking
-  // now downloads it alongside the graph read.
+  // GraphCanvas asks for the force-graph chunk only once the data is in, and the canvas chunk
+  // itself loads when the map is first drawn (GraphCanvasHost); asking for both now downloads them
+  // alongside the graph read. A page opened on another view asks for neither.
   const prefetchCanvas = activeView === 'graph' && graphFetchEnabled
   useEffect(() => {
     if (!prefetchCanvas) return
+    void import('./components/GraphCanvas/GraphCanvas').catch(() => {})
     void (is3D ? import('react-force-graph-3d') : import('react-force-graph-2d')).catch(() => {})
   }, [prefetchCanvas, is3D])
 

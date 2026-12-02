@@ -45,4 +45,13 @@ describe('the graph page loads its views on demand', () => {
     expect(pageSrc).toContain("import { AUTO_2D_THRESHOLD } from './config/graph'")
     expect(staticImports(tabsSrc)).not.toContain('../GraphCanvas')
   })
+
+  test('the map view prefetches the canvas chunk alongside the graph read, and no other view does', () => {
+    const at = pageSrc.indexOf("const prefetchCanvas = activeView === 'graph' && graphFetchEnabled")
+    expect(at).toBeGreaterThan(-1)
+    const effect = pageSrc.slice(at, pageSrc.indexOf('}, [prefetchCanvas, is3D])', at))
+    expect(effect).toContain('if (!prefetchCanvas) return')
+    expect(effect).toContain("void import('./components/GraphCanvas/GraphCanvas')")
+    expect(pageSrc.match(/import\('\.\/components\/GraphCanvas\/GraphCanvas'\)/g)).toHaveLength(1)
+  })
 })
