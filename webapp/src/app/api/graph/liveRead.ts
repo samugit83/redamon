@@ -10,6 +10,8 @@ import prisma from '@/lib/prisma'
 import { getGraphSession, neo4j } from './neo4j'
 import { GRAPH_PERF_DEBUG, GRAPH_MAX_RECORDS } from './config'
 import { formatGraphRecords, type FormattedGraphData } from './format'
+import { ALL_GRAPH_LABELS } from '@/app/graph/unseen/registry'
+import { isSafeLabel } from '@/app/graph/unseen/counts'
 
 
 /**
@@ -59,6 +61,20 @@ export async function reconcileOrphanChains(
   }
 }
 
+/**
+ * The labels the first arm starts from: every label a scan writes into a project's graph, which
+ * registry.test.ts holds equal to the tenant indexes and tenant keys of graph_db/schema.py. A
+ * label-free `MATCH (n)` read every node of the database (every project, the knowledge-base corpus,
+ * the global CVE catalogue) to keep this project's; a label disjunction scans only these labels.
+ * A node whose only label is outside the schema (one an older release wrote and no migration
+ * renamed) keeps its incoming edges but no longer starts a row of this arm.
+ */
+const PROJECT_LABELS = (() => {
+  const unsafe = ALL_GRAPH_LABELS.filter(label => !isSafeLabel(label))
+  if (unsafe.length) throw new Error(`[graph] not a bare label: ${unsafe.join(', ')}`)
+  return ALL_GRAPH_LABELS.join('|')
+})()
+
 /** The project subgraph query used by the graph screen. */
 export const LIVE_GRAPH_QUERY = `
       // BOUNDED AT THE DATABASE. Truncating in Node after the fact still made
@@ -67,9 +83,13 @@ export const LIVE_GRAPH_QUERY = `
       // that OOM-killed the container in the first place. LIMIT here means the
       // rows never leave Neo4j.
       CALL {
-        // Get direct relationships from project nodes
-        MATCH (n)-[r]->(m)
+        // Get direct relationships from project nodes. The target must be this
+        // project's or carry no project (a global CVE / MITRE / CAPEC node), as
+        // in the chain branches below: an edge into another project's node is
+        // never read, whatever wrote it.
+        MATCH (n:${PROJECT_LABELS})-[r]->(m)
         WHERE n.project_id = $projectId
+          AND (m.project_id = $projectId OR m.project_id IS NULL)
         RETURN n, r, m
 
         UNION

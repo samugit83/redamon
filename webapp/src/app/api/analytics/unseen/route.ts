@@ -10,17 +10,14 @@
  * watermark map; it is a read and performs no writes.
  */
 import { NextRequest, NextResponse } from 'next/server'
-import { requirePermission } from '@/lib/authz/guards'
+import { requirePermission, type PermissionContext } from '@/lib/authz/guards'
 import { getGraphSession } from '@/app/api/graph/neo4j'
 import { internalError } from '@/lib/routeErrors'
+import { flightMemo } from '@/app/api/graph/flightMemo'
 import { BADGED_TABS } from '@/app/graph/unseen/registry'
-import { barTotal, buildLabelCountQuery } from '@/app/graph/unseen/counts'
+import { barTotal } from '@/app/graph/unseen/counts'
 import { LABEL_TABS, ROUTE_TABS, countUnseenRows, labelsForTab } from './sources'
-
-function toNum(val: unknown): number {
-  if (val && typeof val === 'object' && 'low' in val) return (val as { low: number }).low
-  return typeof val === 'number' ? val : 0
-}
+import { readLabelCounts } from './labelCounts'
 
 const BADGED = new Set<string>(BADGED_TABS)
 
@@ -68,6 +65,63 @@ async function pooled<T>(tasks: Array<() => Promise<T>>, limit: number): Promise
   return results
 }
 
+interface UnseenAnswer {
+  now: string
+  counts: Record<string, number>
+  total: number
+}
+
+/**
+ * Concurrent identical polls share one computation: two tabs of one person on one project, whose
+ * watermarks come from the same preferences. The key holds the reader (the person and the account
+ * acted as) besides the project and the watermarks, because the filtered tabs are counted by
+ * running each tab's own route in-process, which authorizes as the request that started the
+ * computation: only that same reader may join it. Each request is still authorized on its own
+ * before it asks. Nothing is kept once the computation settles.
+ */
+const inflight = flightMemo<UnseenAnswer>({ name: 'analytics.unseen', ttlMs: 0, maxEntries: 64 })
+
+function flightKey(projectId: string, auth: PermissionContext, marks: Record<string, string>): string {
+  const sorted = Object.keys(marks).sort().map(tab => [tab, marks[tab]])
+  return JSON.stringify([projectId, auth.principal.id, auth.effective.userId, sorted])
+}
+
+async function computeUnseen(projectId: string, marks: Record<string, string>): Promise<UnseenAnswer> {
+  const session = getGraphSession()
+  try {
+    // The graph's own clock, not the browser's and not the webapp's. Watermarks
+    // are compared against timestamps Neo4j stamped, so a client that is a
+    // minute fast would write a watermark into the future and hide the next
+    // scan's findings permanently.
+    const nowResult = await session.run('RETURN toString(datetime()) AS now')
+    const now = nowResult.records[0]?.get('now') as string
+
+    // No watermarks yet (a first-ever visit) means nothing to count: the client
+    // seeds every tab from `now` and starts at zero.
+    if (Object.keys(marks).length === 0) return { now, counts: {}, total: 0 }
+
+    // Whole-graph tabs: every node with the label is a row, so they are counted
+    // by label, all of them in one statement. Filtered tabs: ask the tab's own
+    // route what it would show. The two run side by side; the routes open their
+    // own sessions, this one serves the label count alone.
+    const labelTabs = LABEL_TABS.filter(tab => marks[tab])
+      .map(tab => ({ tab, labels: labelsForTab(tab), since: marks[tab] }))
+    const routeTabs = ROUTE_TABS.filter(tab => marks[tab])
+    const [labelCounts, routeCounts] = await Promise.all([
+      readLabelCounts(session, projectId, labelTabs),
+      pooled(
+        routeTabs.map(tab => () => countUnseenRows(tab, projectId, Date.parse(marks[tab]))),
+        MAX_CONCURRENCY,
+      ),
+    ])
+    const counts: Record<string, number> = { ...labelCounts }
+    routeTabs.forEach((tab, i) => { counts[tab] = routeCounts[i] })
+    return { now, counts, total: barTotal(counts) }
+  } finally {
+    await session.close()
+  }
+}
+
 export async function POST(request: NextRequest) {
   let body: { projectId?: unknown; marks?: unknown }
   try {
@@ -82,46 +136,10 @@ export async function POST(request: NextRequest) {
 
   const marks = sanitiseMarks(body.marks)
 
-  const session = getGraphSession()
   try {
-    // The graph's own clock, not the browser's and not the webapp's. Watermarks
-    // are compared against timestamps Neo4j stamped, so a client that is a
-    // minute fast would write a watermark into the future and hide the next
-    // scan's findings permanently.
-    const nowResult = await session.run('RETURN toString(datetime()) AS now')
-    const now = nowResult.records[0]?.get('now') as string
-
-    // No watermarks yet (a first-ever visit) means nothing to count: the client
-    // seeds every tab from `now` and starts at zero.
-    if (Object.keys(marks).length === 0) {
-      return NextResponse.json({ now, counts: {}, total: 0 })
-    }
-
-    const counts: Record<string, number> = {}
-
-    // Whole-graph tabs: one label-count query each, since for them every node
-    // with the label is a row.
-    for (const tab of LABEL_TABS) {
-      const since = marks[tab]
-      if (!since) continue
-      const query = buildLabelCountQuery(labelsForTab(tab))
-      if (!query) continue
-      const result = await session.run(query.cypher, { pid: projectId, since, ...query.params })
-      counts[tab] = result.records.reduce((sum, r) => sum + toNum(r.get('c')), 0)
-    }
-
-    // Filtered tabs: ask the tab's own route what it would show.
-    const routeTabs = ROUTE_TABS.filter(tab => marks[tab])
-    const routeCounts = await pooled(
-      routeTabs.map(tab => () => countUnseenRows(tab, projectId, Date.parse(marks[tab]))),
-      MAX_CONCURRENCY,
-    )
-    routeTabs.forEach((tab, i) => { counts[tab] = routeCounts[i] })
-
-    return NextResponse.json({ now, counts, total: barTotal(counts) })
+    const answer = await inflight.run(projectId, flightKey(projectId, auth, marks), () => computeUnseen(projectId, marks))
+    return NextResponse.json(answer)
   } catch (error) {
     return internalError(error, 'Failed to compute unseen counts')
-  } finally {
-    await session.close()
   }
 }

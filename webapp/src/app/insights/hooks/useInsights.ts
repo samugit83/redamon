@@ -43,11 +43,14 @@ export function usePipelineStatus(projectId: string | null) {
   })
 }
 
-/** The Priority Board's rows (at most 2,000, exact `total`). A 403 means no triage:read. */
+/**
+ * The Priority Board's rows (at most 2,000, exact `total`). A 403 means no triage:read. Without the
+ * facets (`facets=0`): Insights never reads them, and they cost the agent a scan of every finding.
+ */
 export function useTriageFindings(projectId: string | null, enabled = true) {
   return useQuery({
     queryKey: ['insights-v2', 'triage-findings', projectId],
-    queryFn: () => fetchJson<TriageFindingsAnswer>(`/api/triage/findings?projectId=${enc(projectId!)}`, undefined, 'The Priority Board rows could not be read'),
+    queryFn: () => fetchJson<TriageFindingsAnswer>(`/api/triage/findings?projectId=${enc(projectId!)}&facets=0`, undefined, 'The Priority Board rows could not be read'),
     enabled: !!projectId && enabled,
     staleTime: STALE,
     retry: (count, err) => !(err instanceof ApiError && err.status === 403) && count < 2,
