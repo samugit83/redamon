@@ -184,7 +184,8 @@ describe('log drawers (S-17, P-16) and status reads (S-7)', () => {
 
   test('the toolbar gets each scan\'s status error and the GVM availability reason', () => {
     const [toolbar] = elements('LiveGraphToolbar')
-    expect(toolbar).toContain('scanStatusErrors={[gvmStatusError, githubHuntStatusError, trufflehogStatusError, supplyChainStatusError]}')
+    expect(toolbar).toContain('scanStatusErrors={scanStatusErrors}')
+    expect(pageSrc).toContain('() => [gvmStatusError, githubHuntStatusError, trufflehogStatusError, supplyChainStatusError],')
     expect(toolbar).toContain('gvmUnavailableReason={gvmAvailability.reason}')
   })
 

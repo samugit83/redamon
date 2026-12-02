@@ -1,21 +1,21 @@
 'use client'
 
-import { useState, useRef, useCallback, useEffect, useMemo } from 'react'
+import { memo, useState, useRef, useCallback, useEffect, useMemo } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { LiveGraphToolbar } from './components/LiveGraphToolbar/LiveGraphToolbar'
 import {
   agentStopFailureLabel, agentStopSummary, isEmergencyStopScope, sandboxStopSummary, type EmergencyStopScope,
 } from './components/GraphToolbar/emergencyStopScope'
-import { FileSystemDrawer } from './components/FileSystemDrawer'
+import { FileSystemDrawer as FileSystemDrawerView } from './components/FileSystemDrawer'
 import { GraphCanvas, AUTO_2D_THRESHOLD } from './components/GraphCanvas'
 import { GraphEmptyState } from './components/GraphEmptyState'
-import { NodeDrawer } from './components/NodeDrawer'
+import { NodeDrawer as NodeDrawerView } from './components/NodeDrawer'
 import { AgentDrawer } from './components/AIAssistantDrawer'
 import { prefetchAgentDrawer, usePrefetchAgentDrawerWhenIdle } from './components/AIAssistantDrawer/LazyAgentDrawer'
 import type { PendingChatOpen, PendingNodeQuery } from './components/AIAssistantDrawer/types'
-import { PageBottomBar } from './components/PageBottomBar'
-import { ReconConfirmModal } from './components/ReconConfirmModal'
-import { GvmConfirmModal } from './components/GvmConfirmModal'
+import { PageBottomBar as PageBottomBarView } from './components/PageBottomBar'
+import { ReconConfirmModal as ReconConfirmModalView } from './components/ReconConfirmModal'
+import { GvmConfirmModal as GvmConfirmModalView } from './components/GvmConfirmModal'
 import {
   GithubHuntLogs, GvmLogs, PartialReconLogs, ReconLogs, SupplyChainLogs, TrufflehogLogs,
   type RegisterClear, type ScanLogKind,
@@ -53,7 +53,7 @@ import { RoeViewer } from './components/RoeViewer'
 import { LogsView, parseLogParam } from './components/LogsView'
 import { KaliTerminal } from './components/KaliTerminal'
 import { GraphViews } from './components/GraphViews'
-import { GitHubStarBanner } from './components/GitHubStarBanner'
+import { GitHubStarBanner as GitHubStarBannerView } from './components/GitHubStarBanner'
 import { ProjectWriters } from '@/components/projects/ProjectWriters'
 import { useGraphData, useDimensions, useNodeSelection, useTableData, useGraphViews } from './hooks'
 import { useScanVersions } from './hooks/useScanVersions'
@@ -62,7 +62,7 @@ import { useAfterGraph } from './hooks/useAfterGraph'
 import { statusOf, useLiveCompletion } from './hooks/useLiveCompletion'
 import { useDataFilterGraph, useFilterSelection } from './hooks/useDataFilter'
 import { ActiveVersionOnlyNotice } from './components/VersionSwitch'
-import { VersionManager } from './components/VersionManager'
+import { VersionManager as VersionManagerView } from './components/VersionManager'
 import { ReconDeltaTable } from './components/ReconDelta'
 import { TriageTable } from './components/Triage/TriageTable'
 import {
@@ -93,7 +93,7 @@ import { useDrawerOffsets } from '@/hooks/useDrawerOffsets'
 import { useGraphTypeFilterPrefs, useGraphViewPrefs } from '@/hooks/useUserPreferences'
 import { useProject } from '@/providers/ProjectProvider'
 import type { ScanMode } from '@/hooks/useReconStatus'
-import { OtherScansModal } from './components/OtherScansModal/OtherScansModal'
+import { OtherScansModal as OtherScansModalView } from './components/OtherScansModal/OtherScansModal'
 import { parseScanModal } from '@/lib/scanModalLink'
 import { useAlertModal, useToast } from '@/components/ui'
 import { readApiError, toApiError } from '@/lib/apiError'
@@ -113,6 +113,19 @@ import { readNodeDeleteNotice } from './utils/nodeDeleteNotice'
 // LIVE/active graph. Starting one while viewing an old version would silently add
 // findings to the active version, not the one on screen - so block it (matches
 // node-delete). Module-scoped so it is not a hook dependency.
+// The drawers and modals are memoized here, so a render of this page re-renders only those whose
+// props changed. That holds because their props are stable: callbacks are useCallback, derived
+// lists useMemo, and the owner catalog context value is memoized (PAGE-1).
+const OtherScansModal = memo(OtherScansModalView)
+const NodeDrawer = memo(NodeDrawerView)
+const MemoAgentDrawer = memo(AgentDrawer)
+const FileSystemDrawer = memo(FileSystemDrawerView)
+const ReconConfirmModal = memo(ReconConfirmModalView)
+const VersionManager = memo(VersionManagerView)
+const GvmConfirmModal = memo(GvmConfirmModalView)
+const GitHubStarBanner = memo(GitHubStarBannerView)
+const PageBottomBar = memo(PageBottomBarView)
+
 const PAST_VERSION_SCAN_MSG =
   'You are viewing a saved version, which is read-only. Switch back to the active version to run this scan.'
 
@@ -444,7 +457,6 @@ export default function GraphPage() {
   // GitHub Hunt status hook
   const {
     state: githubHuntState,
-    isLoading: isGithubHuntLoading,
     statusError: githubHuntStatusError,
     startGithubHunt,
     stopGithubHunt,
@@ -1337,7 +1349,7 @@ export default function GraphPage() {
       // Temporary -> Cancel / Add to queue; permanent -> error (Scan Queue Phase 3).
       await handleStartFailure('github_hunt', getGithubStartError?.())
     }
-  }, [startGithubHunt, clearScanLogs, toast, isViewingPastVersion, getGithubStartError, handleStartFailure])
+  }, [startGithubHunt, clearScanLogs, toast, isViewingPastVersion, alertError, getGithubStartError, handleStartFailure])
 
   const handleDownloadGithubHuntJSON = useCallback(async () => {
     if (!projectId) return
@@ -1573,6 +1585,38 @@ export default function GraphPage() {
   }, [reconState?.status, gvmState?.status, githubHuntState?.status, trufflehogRuns, activePartialRecons, pauseRecon, pauseGvm, pauseGithubHunt, stopTrufflehog, stopPartialRecon, getGvmActionError, getGithubActionError, getTrufflehogActionError, reportReconFailure, toast, emergencyStopScope])
   useEffect(() => { emergencyPauseRef.current = handleEmergencyPauseAll }, [handleEmergencyPauseAll])
 
+  // Stable props for the memoized toolbar, drawers and modals.
+  const scopeGroups = currentProject?.scopeGroups
+  const scopeLines = useMemo(() => (scopeGroups ?? []).map(groupLabel), [scopeGroups])
+  const scanStatusErrors = useMemo(
+    () => [gvmStatusError, githubHuntStatusError, trufflehogStatusError, supplyChainStatusError],
+    [gvmStatusError, githubHuntStatusError, trufflehogStatusError, supplyChainStatusError],
+  )
+  const toggleOtherScansModal = useCallback(() => setIsOtherScansModalOpen(prev => !prev), [])
+  const closeOtherScansModal = useCallback(() => setIsOtherScansModalOpen(false), [])
+  const openVersionManager = useCallback(() => setIsVersionManagerOpen(true), [])
+  const closeVersionManager = useCallback(() => setIsVersionManagerOpen(false), [])
+  const closeFileSystemDrawer = useCallback(() => setIsFileSystemOpen(false), [])
+  const closeReconModal = useCallback(() => setIsReconModalOpen(false), [])
+  const closeGvmModal = useCallback(() => setIsGvmModalOpen(false), [])
+  const handleVersionActivated = useCallback(() => {
+    refetchFresh()
+    refetchGraph()
+    invalidateGraphTables()
+  }, [refetchFresh, refetchGraph, invalidateGraphTables])
+  const runJsReconExport = useCallback(async (format: 'csv' | 'json' | 'md') => {
+    if (jsReconExporting || !jsReconData) return
+    setJsReconExporting(format)
+    try {
+      await (format === 'csv' ? exportJsReconCsv : format === 'json' ? exportJsReconJson : exportJsReconMarkdown)(jsReconData)
+    } finally {
+      setJsReconExporting(null)
+    }
+  }, [jsReconExporting, jsReconData])
+  const handleJsReconExportCsv = useCallback(() => runJsReconExport('csv'), [runJsReconExport])
+  const handleJsReconExportJson = useCallback(() => runJsReconExport('json'), [runJsReconExport])
+  const handleJsReconExportMarkdown = useCallback(() => runJsReconExport('md'), [runJsReconExport])
+
   // Show message if no project is selected
   if (!projectLoading && !projectId) {
     return (
@@ -1619,7 +1663,7 @@ export default function GraphPage() {
         isFileSystemOpen={isFileSystemOpen}
         // Target info
         targetLabel={currentProject?.targetLabel || currentProject?.targetDomain}
-        scopeLines={(currentProject?.scopeGroups ?? []).map(groupLabel)}
+        scopeLines={scopeLines}
         // Recon props
         onStartRecon={handleStartRecon}
         onPauseRecon={handlePauseRecon}
@@ -1644,7 +1688,7 @@ export default function GraphPage() {
         hasGvmData={hasGvmData}
         gvmDataError={dataProbeErrors.gvm}
         isGvmLogsOpen={activeLogsDrawer === 'gvm'}
-        scanStatusErrors={[gvmStatusError, githubHuntStatusError, trufflehogStatusError, supplyChainStatusError]}
+        scanStatusErrors={scanStatusErrors}
         // GitHub Hunt props
         onStartGithubHunt={handleStartGithubHunt}
         onPauseGithubHunt={handlePauseGithubHunt}
@@ -1665,7 +1709,7 @@ export default function GraphPage() {
         onStopPartialRecon={handleStopPartialRecon}
         onTogglePartialReconLogs={handleTogglePartialReconLogs}
         // Other Scans modal
-        onToggleOtherScansModal={() => setIsOtherScansModalOpen(prev => !prev)}
+        onToggleOtherScansModal={toggleOtherScansModal}
         // Stealth mode
         stealthMode={currentProject?.stealthMode}
         // RoE
@@ -1679,7 +1723,7 @@ export default function GraphPage() {
         scanVersions={scanVersions}
         selectedVersionId={selectedVersionId}
         onSelectVersion={setSelectedVersionId}
-        onManageVersions={() => setIsVersionManagerOpen(true)}
+        onManageVersions={openVersionManager}
         isActivatingVersion={isActivatingVersion}
         viewingPastVersion={isViewingPastVersion}
         // Agent status
@@ -1690,7 +1734,7 @@ export default function GraphPage() {
       <OwnerCatalogContext.Provider value={ownerCatalog}>
       <OtherScansModal
         isOpen={isOtherScansModalOpen}
-        onClose={() => setIsOtherScansModalOpen(false)}
+        onClose={closeOtherScansModal}
         hasReconData={hasReconData}
         hasGithubToken={githubTokenSet}
         // Scan Timeline: past versions are read-only; the raw JSON is latest-only.
@@ -1723,9 +1767,9 @@ export default function GraphPage() {
         openTrufflehogLogsSource={openTrufflehogLogsSource}
         // Supply Chain (L1)
         onStartSupplyChain={handleStartSupplyChain}
-        onPauseSupplyChain={() => { void handlePauseSupplyChain() }}
-        onResumeSupplyChain={() => { void handleResumeSupplyChain() }}
-        onStopSupplyChain={() => { void handleStopSupplyChain() }}
+        onPauseSupplyChain={handlePauseSupplyChain}
+        onResumeSupplyChain={handleResumeSupplyChain}
+        onStopSupplyChain={handleStopSupplyChain}
         onDownloadSupplyChainJSON={handleDownloadSupplyChainJSON}
         onToggleSupplyChainLogs={handleToggleSupplyChainLogs}
         supplyChainStatus={supplyChainState?.status || 'idle'}
@@ -1762,21 +1806,9 @@ export default function GraphPage() {
         nodeFilterStatus={nodeFilterStatus}
         jsReconSearch={jsReconSearch}
         onJsReconSearchChange={setJsReconSearch}
-        onJsReconExportCsv={jsReconData ? async () => {
-          if (jsReconExporting) return
-          setJsReconExporting('csv')
-          try { await exportJsReconCsv(jsReconData) } finally { setJsReconExporting(null) }
-        } : undefined}
-        onJsReconExportJson={jsReconData ? async () => {
-          if (jsReconExporting) return
-          setJsReconExporting('json')
-          try { await exportJsReconJson(jsReconData) } finally { setJsReconExporting(null) }
-        } : undefined}
-        onJsReconExportMarkdown={jsReconData ? async () => {
-          if (jsReconExporting) return
-          setJsReconExporting('md')
-          try { await exportJsReconMarkdown(jsReconData) } finally { setJsReconExporting(null) }
-        } : undefined}
+        onJsReconExportCsv={jsReconData ? handleJsReconExportCsv : undefined}
+        onJsReconExportJson={jsReconData ? handleJsReconExportJson : undefined}
+        onJsReconExportMarkdown={jsReconData ? handleJsReconExportMarkdown : undefined}
         jsReconExporting={jsReconExporting}
         jsReconMeta={jsReconData ? `${jsReconData.scan_metadata?.js_files_analyzed || 0} files${jsReconData.summary?.validated_keys?.live ? ` | ${jsReconData.summary.validated_keys.live} LIVE` : ''}` : undefined}
         is3D={effectiveIs3D}
@@ -2060,7 +2092,7 @@ export default function GraphPage() {
       />
 
       <OwnerCatalogContext.Provider value={ownerCatalog}>
-      <AgentDrawer
+      <MemoAgentDrawer
         isOpen={isAIOpen}
         ownRunActive={agentSummary.ownRunning}
         onClose={handleCloseAI}
@@ -2090,13 +2122,13 @@ export default function GraphPage() {
 
       <FileSystemDrawer
         isOpen={isFileSystemOpen}
-        onClose={() => setIsFileSystemOpen(false)}
+        onClose={closeFileSystemDrawer}
         projectId={projectId || ''}
       />
 
       <ReconConfirmModal
         isOpen={isReconModalOpen && !reconRefused}
-        onClose={() => setIsReconModalOpen(false)}
+        onClose={closeReconModal}
         onConfirm={handleConfirmRecon}
         projectName={currentProject?.name || 'Unknown'}
         targetDomain={currentProject?.targetDomain || 'Unknown'}
@@ -2110,11 +2142,11 @@ export default function GraphPage() {
 
       <VersionManager
         isOpen={isVersionManagerOpen}
-        onClose={() => setIsVersionManagerOpen(false)}
+        onClose={closeVersionManager}
         projectId={projectId || ''}
         versions={scanVersions}
         onChanged={refreshScanVersions}
-        onActivated={() => { refetchFresh(); refetchGraph(); invalidateGraphTables() }}
+        onActivated={handleVersionActivated}
         selectedVersionId={selectedVersionId}
         onSelectVersion={setSelectedVersionId}
         liveScanStatus={reconState?.status}
@@ -2122,7 +2154,7 @@ export default function GraphPage() {
 
       <GvmConfirmModal
         isOpen={isGvmModalOpen && !gvmRefused}
-        onClose={() => setIsGvmModalOpen(false)}
+        onClose={closeGvmModal}
         onConfirm={handleConfirmGvm}
         projectName={currentProject?.name || 'Unknown'}
         targetDomain={currentProject?.targetLabel || currentProject?.targetDomain || currentProject?.targetIps?.join(', ') || 'Unknown'}
