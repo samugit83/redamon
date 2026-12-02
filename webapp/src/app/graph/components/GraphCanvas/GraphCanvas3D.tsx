@@ -22,6 +22,7 @@ import { TIER_CONFIG, getAdaptiveForceConfig } from '../../config/graph'
 import { isAgentFindingNode, isGoalFinding } from '../../utils/nodeHelpers'
 import { useAnimationFrame } from '../../hooks'
 import { useGraphRendering, type GraphInstance } from '../../hooks/useGraphRendering'
+import { linkTooltip, nodeTooltip } from './tooltipLabels'
 
 const LABEL_DISTANCE_THRESHOLD = 300
 
@@ -516,11 +517,11 @@ export function GraphCanvas3D({
       graphData={data}
       onEngineStop={onEngineStop}
       onEngineTick={onEngineTick}
-      nodeLabel={(node) => `${(node as GraphNode).name} (${(node as GraphNode).type})`}
+      nodeLabel={nodeTooltip}
       nodeColor={(node) => getNodeColor(node as GraphNode)}
       nodeRelSize={BASE_SIZES.node3D}
       nodeOpacity={THREE_CONFIG.nodeOpacity}
-      linkLabel={(link) => (link as GraphLink).type}
+      linkLabel={linkTooltip}
       linkColor={(link) => getLinkColor(link as GraphLink, selectedNodeId)}
       linkWidth={(link) => getLinkWidth3D(link as GraphLink, selectedNodeId)}
       linkDirectionalParticles={(link) => getParticleCount(link as GraphLink, selectedNodeId)}

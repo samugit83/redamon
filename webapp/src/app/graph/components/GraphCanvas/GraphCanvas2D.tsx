@@ -22,6 +22,7 @@ import { getPerformanceTier, TIER_CONFIG, getAdaptiveForceConfig } from '../../c
 import { hasHighSeverityNodes, isAgentFindingNode, isGoalFinding } from '../../utils/nodeHelpers'
 import { useAnimationFrame } from '../../hooks'
 import { useGraphRendering } from '../../hooks/useGraphRendering'
+import { linkTooltip, nodeTooltip } from './tooltipLabels'
 
 const ForceGraph2D = dynamic(() => import('react-force-graph-2d'), {
   ssr: false,
@@ -159,9 +160,9 @@ export function GraphCanvas2D({
       graphData={data}
       onEngineStop={onEngineStop}
       onEngineTick={onEngineTick}
-      nodeLabel={(node) => `${(node as GraphNode).name} (${(node as GraphNode).type})`}
+      nodeLabel={nodeTooltip}
       nodeRelSize={BASE_SIZES.node2D}
-      linkLabel={(link) => (link as GraphLink).type}
+      linkLabel={linkTooltip}
       linkColor={(link) => getLinkColor2D(link as GraphLink, selectedNodeId, isDark)}
       linkDirectionalArrowColor={(link) => getLinkColor2D(link as GraphLink, selectedNodeId, isDark)}
       linkWidth={(link) => getLinkWidth2D(link as GraphLink, selectedNodeId)}

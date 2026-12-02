@@ -107,6 +107,27 @@ describe('3D render sleep', () => {
   })
 })
 
+describe('3D tooltips', () => {
+  // float-tooltip writes a string label with innerHTML (d3 selection.html).
+  const asTooltip = (html: string) => { const el = document.createElement('div'); el.innerHTML = html; return el }
+
+  it('shows a scanned name and a link type as text, never as markup', () => {
+    const payload = '<img src=x onerror=alert(1)>'
+    const hostile = node('h', `${payload}&"'`)
+    hostile.name = payload
+    const data = graphOf([node('a', 'Domain'), hostile])
+    data.links[0].type = `<b>${payload}</b>`
+    const view = mount(data)
+    const nodeTip = asTooltip((h.props.nodeLabel as (n: object) => string)(hostile))
+    expect(nodeTip.querySelector('img')).toBeNull()
+    expect(nodeTip.textContent).toBe(`${payload} (${payload}&"')`)
+    const linkTip = asTooltip((h.props.linkLabel as (l: object) => string)(data.links[0]))
+    expect(linkTip.querySelector('img, b')).toBeNull()
+    expect(linkTip.textContent).toBe(`<b>${payload}</b>`)
+    view.unmount()
+  })
+})
+
 describe('3D labels without a per-frame loop', () => {
   it('follows camera distance on camera changes, and hides every label when labels are off', () => {
     const data = graphOf([node('near', 'Domain'), node('far', 'IP')])
