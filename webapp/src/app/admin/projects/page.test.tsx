@@ -11,6 +11,7 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, cleanup, within, waitFor, fireEvent } from '@testing-library/react'
 import type { ReactNode } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthContext } from '@/providers/authContext'
 import { FLAGS_ON, fakeAuth } from '@/providers/__testing__/fakeAuth'
 import { AlertProvider } from '@/components/ui'
@@ -97,7 +98,12 @@ function renderPage(id = 'adm-a') {
   const base = fakeAuth(FLAGS_GOV, ['projects:oversee', 'users:read'])
   const auth = { ...base, user: { ...base.user!, id, name: 'Admin', role: 'admin' as const, email: `${id}@e2e.local`, accountType: 'admin' as const } }
   openAddress(h.search ? `/admin/projects?${h.search}` : '/admin/projects')
-  return render(<AuthContext.Provider value={auth}><AlertProvider><AdminProjectsPage /></AlertProvider></AuthContext.Provider>)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={client}>
+      <AuthContext.Provider value={auth}><AlertProvider><AdminProjectsPage /></AlertProvider></AuthContext.Provider>
+    </QueryClientProvider>,
+  )
 }
 
 const calls = (path: string) => fetchMock.mock.calls
@@ -184,7 +190,8 @@ describe('actions need their permission (the server says which a row offers)', (
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete the project' }))
     await waitFor(() => expect(deletes()).toEqual([{ path: '/api/admin/projects/p-1', body: { stepUpPassword: 'root-pass' } }]))
     expect(await screen.findByRole('status')).toHaveTextContent('Deleted p-1 name (owned by Member A).')
-    await waitFor(() => expect(calls('/api/admin/projects')).toHaveLength(2))
+    await waitFor(() => expect(screen.queryByText('p-1 name')).toBeNull())
+    expect(calls('/api/admin/projects')).toHaveLength(1)
   })
 
   test("Root's break-glass through step 4.14's dialog and route; never on Root's own project", async () => {
@@ -241,7 +248,7 @@ describe('actions need their permission (the server says which a row offers)', (
     expect(await screen.findByRole('status')).toHaveTextContent("Revoked Member B's share of p-1 name.")
   })
 
-  test('a delete on a "Load more" row reads every loaded page again: the other rows stay, the deleted one goes', async () => {
+  test('a delete on a "Load more" row takes it out in place: the other rows and pages stay, nothing is read again', async () => {
     const gone = new Set<string>()
     const ROOT = { openReadOnly: true, breakGlass: false, delete: true, revokeShares: false }
     projectsAnswer = (url) => {
@@ -262,6 +269,7 @@ describe('actions need their permission (the server says which a row offers)', (
     expect(screen.getByText('p-3 name')).toBeInTheDocument()
     expect(screen.getByText('Showing 2 of 2 projects')).toBeInTheDocument()
     expect(screen.queryByText('Loading the projects…')).toBeNull()
+    expect(calls('/api/admin/projects').map((u) => u.searchParams.get('cursor'))).toEqual([null, 'c-1'])
   })
 
   test('a revoke in an open share list keeps the list open and drops the share', async () => {
@@ -278,7 +286,9 @@ describe('actions need their permission (the server says which a row offers)', (
     fireEvent.change(within(screen.getByRole('dialog')).getByLabelText('Your password'), { target: { value: 'root-pass' } })
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Revoke the share' }))
     expect(await screen.findByText('p-1 name is not shared with anyone.')).toBeInTheDocument()
-    await waitFor(() => expect(calls('/api/admin/projects')).toHaveLength(2))
+    // The row's count follows in place, with no read of the list or of the shares.
+    expect(screen.queryByRole('button', { name: /Show 1 share|Hide 1 share/ })).toBeNull()
+    expect(calls('/api/admin/projects')).toHaveLength(1)
     expect(calls('/api/admin/shares')).toHaveLength(1)
   })
 

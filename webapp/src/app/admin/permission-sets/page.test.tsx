@@ -13,6 +13,7 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, cleanup, within, waitFor, fireEvent } from '@testing-library/react'
 import type { ReactNode } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthContext } from '@/providers/authContext'
 import { FLAGS_ON, fakeAuth } from '@/providers/__testing__/fakeAuth'
 import { AlertProvider } from '@/components/ui'
@@ -116,9 +117,11 @@ function renderPage(held: PermissionId[] = ['roles:manage', 'users:read']) {
   const base = fakeAuth(FLAGS_GOV, held)
   const auth = { ...base, user: { ...base.user!, id: 'adm-a', name: 'Admin A', role: 'admin' as const, email: 'adm-a@e2e.local', accountType: 'admin' as const } }
   return render(
-    <AuthContext.Provider value={auth}>
-      <AlertProvider><PermissionSetsPage /></AlertProvider>
-    </AuthContext.Provider>,
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <AuthContext.Provider value={auth}>
+        <AlertProvider><PermissionSetsPage /></AlertProvider>
+      </AuthContext.Provider>
+    </QueryClientProvider>,
   )
 }
 

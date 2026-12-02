@@ -1,7 +1,8 @@
 'use client'
 
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useId, useState, type FormEvent } from 'react'
 import Link from 'next/link'
+import { useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '@/providers/AuthProvider'
 import { useCan } from '@/hooks/useCan'
 import { usePasswordPolicy } from '@/hooks/usePasswordPolicy'
@@ -12,12 +13,13 @@ import { WhatChangedCard } from '@/components/admin/WhatChangedCard'
 import { InviteUserModal } from '@/components/admin/InviteUserModal'
 import { RootTransferAction } from '@/components/admin/RootTransferAction'
 import { fetchJson, toApiError } from '@/lib/apiError'
-import type { DirectoryPage, DirectoryRow, SetOption } from '@/lib/authz/userDirectory'
+import type { DirectoryPage, DirectoryRow } from '@/lib/authz/userDirectory'
 import { LastLogin, SetsCell, StatusCell, TypeBadge } from './UserFacts'
 import { UserRowActions } from './UserRowActions'
 import { ConsoleHeader } from '../ConsoleHeader'
 import { replaceFilters, useAddressDraft, useAddressFilters } from '../consoleAddress'
-import { rereadShown } from '../rereadShown'
+import { adminKeys, pagesOf, useConsoleList } from '../consoleList'
+import { forgetAccount, rereadAccount } from './accountCache'
 import { SECTION_ICONS } from '../consoleIcons'
 import consoleStyles from '../admin.module.css'
 import pageStyles from '@/app/settings/users/page.module.css'
@@ -44,12 +46,6 @@ function queryOf(f: Filters, cursor?: string | null, limit?: number | null): str
   return qs.toString()
 }
 
-type View =
-  | { kind: 'loading' }
-  | { kind: 'denied'; permission: string }
-  | { kind: 'error'; message: string }
-  | { kind: 'ready'; page: DirectoryPage; more: 'idle' | 'loading' | string }
-
 /**
  * The admin console's users directory (step 6.2; GV-01, ID-27): every account with its type,
  * status, permission sets or admin profile, last sign-in and project counts, searched and filtered
@@ -65,46 +61,25 @@ export default function AdminUsersPage() {
   const policy = usePasswordPolicy(true)
   const filters = useAddressFilters(filtersFrom)
   const [search, setSearch] = useAddressDraft(filters.q, filters.q)
-  const [view, setView] = useState<View>({ kind: 'loading' })
   const [inviting, setInviting] = useState(false)
-  // Kept while a new page loads, so the set filter keeps its options.
-  const [setOptions, setSetOptions] = useState<SetOption[]>([])
-  const generation = useRef(0)
-  const shown = useRef(0)
-  useEffect(() => { shown.current = view.kind === 'ready' ? view.page.users.length : 0 }, [view])
+  // A row action whose re-read of its account failed: said below the rows, which stay as they were.
+  const [rowError, setRowError] = useState<string | null>(null)
+  const queryClient = useQueryClient()
 
-  // A refresh after a row action keeps the rows on screen, every page "Load more" reached
-  // included: each row owns its dialogs, so a row dropped from the list unmounted a dialog
-  // still showing its result (the reset link of Reset credentials). A failed refresh says so
-  // below the rows. The loading line is set by what asks for a new list (the first render, a
-  // filter change, Retry), not here, so the effect below only fetches.
-  const load = useCallback(async (f: Filters, keepRows = false) => {
-    const mine = ++generation.current
-    try {
-      const { last, rows } = await rereadShown(
-        keepRows ? shown.current : 0,
-        (cursor, limit) => fetchJson<DirectoryPage>(`/api/admin/users?${queryOf(f, cursor, limit)}`, { cache: 'no-store' }, 'Could not list the accounts'),
-        (page) => page.users,
-      )
-      if (mine !== generation.current) return
-      setSetOptions(last.setOptions)
-      setView({ kind: 'ready', page: { ...last, users: rows }, more: 'idle' })
-    } catch (err) {
-      if (mine !== generation.current) return
-      const error = toApiError(err, 'Could not list the accounts')
-      const permission = forbiddenPermission(error)
-      setView((v) => keepRows && v.kind === 'ready' && !permission
-        ? { ...v, more: error.message }
-        : permission ? { kind: 'denied', permission } : { kind: 'error', message: error.message })
-    }
-  }, [])
-
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- the effect's job is the fetch; load sets state only after it resolves
-  useEffect(() => { void load(filters) }, [load, filters])
+  const list = useConsoleList(adminKeys.users(), queryOf(filters), (cursor, signal) => fetchJson<DirectoryPage>(
+    `/api/admin/users?${queryOf(filters, cursor)}`, { cache: 'no-store', signal },
+    cursor ? 'Could not list more accounts' : 'Could not list the accounts',
+  ))
+  // A new filter's rows show only once read; until then the previous answer lends its set options.
+  const shown = list.isPlaceholderData ? null : pagesOf(list.data, (p) => p.users)
+  const setOptions = list.data?.pages.at(-1)?.setOptions ?? []
+  const failure = list.error ? toApiError(list.error, 'Could not list the accounts') : null
+  // A refused "Load more" is said below the rows; a refused list replaces them.
+  const denied = failure && !list.isFetchNextPageError ? forbiddenPermission(failure) : null
+  const moreError = failure && shown && (list.isFetchNextPageError || list.isRefetchError) ? failure.message : rowError
 
   function apply(next: Filters) {
     if (queryOf(next) === queryOf(filters)) return
-    setView({ kind: 'loading' })
     replaceFilters('/admin/users', queryOf(next))
   }
 
@@ -113,23 +88,14 @@ export default function AdminUsersPage() {
     if (search.trim() !== filters.q.trim()) apply({ ...filters, q: search })
   }
 
-  async function loadMore() {
-    if (view.kind !== 'ready' || !view.page.nextCursor) return
-    const { page } = view
-    const mine = generation.current
-    setView({ ...view, more: 'loading' })
-    try {
-      const next = await fetchJson<DirectoryPage>(`/api/admin/users?${queryOf(filters, page.nextCursor!)}`, { cache: 'no-store' }, 'Could not list more accounts')
-      if (mine !== generation.current) return
-      setView({ kind: 'ready', page: { ...next, users: [...page.users, ...next.users] }, more: 'idle' })
-    } catch (err) {
-      if (mine !== generation.current) return
-      setView({ kind: 'ready', page, more: toApiError(err, 'Could not list more accounts').message })
-    }
-  }
+  const rowChanged = useCallback((id: string) => {
+    setRowError(null)
+    rereadAccount(queryClient, id).catch((err) => setRowError(toApiError(err, 'Could not read the account again').message))
+  }, [queryClient])
+  const rowDeleted = useCallback((id: string) => forgetAccount(queryClient, id), [queryClient])
+  // A new account is a new row on page one: the loaded pages are read again, kept on screen meanwhile.
+  const invited = () => void queryClient.invalidateQueries({ queryKey: adminKeys.users() })
 
-  const reload = () => { setView({ kind: 'loading' }); void load(filters) }
-  const refresh = () => void load(filters, true)
   const filtered = FILTER_KEYS.some((k) => filters[k].trim() !== '')
   const confirmedRoot = me?.accountType === 'root' && me?.rbac?.root?.confirmed === true
 
@@ -204,21 +170,19 @@ export default function AdminUsersPage() {
         )}
       </form>
 
-      {view.kind === 'loading' && <p className={consoleStyles.state} role="status">Loading the accounts…</p>}
-      {view.kind === 'denied' && <ForbiddenNotice permission={view.permission} />}
-      {view.kind === 'error' && (
+      {denied ? <ForbiddenNotice permission={denied} /> : !shown && (failure && !list.isFetching ? (
         <div className={pageStyles.errorState}>
-          <div className={pageStyles.error} role="alert">{view.message}</div>
-          <button type="button" className={pageStyles.actionButton} onClick={reload}>Retry</button>
+          <div className={pageStyles.error} role="alert">{failure.message}</div>
+          <button type="button" className={pageStyles.actionButton} onClick={() => void list.refetch()}>Retry</button>
         </div>
-      )}
-      {view.kind === 'ready' && (
-        view.page.users.length === 0 ? (
+      ) : <p className={consoleStyles.state} role="status">Loading the accounts…</p>)}
+      {shown && !denied && (
+        shown.rows.length === 0 ? (
           <p className={consoleStyles.state}>{filtered ? 'No account matches these filters.' : 'No accounts yet.'}</p>
         ) : (
           <>
             <p className={styles.count} aria-live="polite">
-              Showing {view.page.users.length} of {view.page.total} account{view.page.total === 1 ? '' : 's'}
+              Showing {shown.rows.length} of {shown.last.total} account{shown.last.total === 1 ? '' : 's'}
             </p>
             <div className={styles.tableWrap}>
               <table className={pageStyles.table} aria-label="Accounts">
@@ -234,34 +198,36 @@ export default function AdminUsersPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {view.page.users.map((row) => (
-                    <DirectoryRowView key={row.id} row={row} sharing={view.page.sharing} policy={policy} onChanged={refresh} />
+                  {shown.rows.map((row) => (
+                    <DirectoryRowView key={row.id} row={row} sharing={shown.last.sharing} policy={policy}
+                      onChanged={rowChanged} onDeleted={rowDeleted} />
                   ))}
                 </tbody>
               </table>
             </div>
-            {view.page.nextCursor && (
+            {list.hasNextPage && (
               <div className={styles.more}>
-                <button type="button" className={pageStyles.actionButton} onClick={() => void loadMore()} disabled={view.more === 'loading'}>
-                  {view.more === 'loading' ? 'Loading…' : 'Load more'}
+                <button type="button" className={pageStyles.actionButton} onClick={() => void list.fetchNextPage()} disabled={list.isFetchingNextPage}>
+                  {list.isFetchingNextPage ? 'Loading…' : 'Load more'}
                 </button>
               </div>
             )}
-            {view.more !== 'idle' && view.more !== 'loading' && <div className={pageStyles.error} role="alert">{view.more}</div>}
+            {moreError && <div className={pageStyles.error} role="alert">{moreError}</div>}
           </>
         )
       )}
 
-      <InviteUserModal isOpen={inviting} onClose={() => setInviting(false)} onInvited={refresh} selfId={me?.id} />
+      <InviteUserModal isOpen={inviting} onClose={() => setInviting(false)} onInvited={invited} selfId={me?.id} />
     </div>
   )
 }
 
-function DirectoryRowView({ row, sharing, policy, onChanged }: {
+function DirectoryRowView({ row, sharing, policy, onChanged, onDeleted }: {
   row: DirectoryRow
   sharing: boolean
   policy: ReturnType<typeof usePasswordPolicy>
-  onChanged: () => void
+  onChanged: (id: string) => void
+  onDeleted: (id: string) => void
 }) {
   return (
     <tr className={pageStyles.tr}>
@@ -285,7 +251,7 @@ function DirectoryRowView({ row, sharing, policy, onChanged }: {
         {sharing && <span className={styles.muted}> · {row.projects.shared ?? 0} shared</span>}
       </td>
       <td className={pageStyles.td}>
-        <UserRowActions row={row} policy={policy} permissionsLink onChanged={onChanged} onDeleted={onChanged} />
+        <UserRowActions row={row} policy={policy} permissionsLink onChanged={() => onChanged(row.id)} onDeleted={() => onDeleted(row.id)} />
       </td>
     </tr>
   )
