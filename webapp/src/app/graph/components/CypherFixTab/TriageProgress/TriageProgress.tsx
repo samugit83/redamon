@@ -18,7 +18,7 @@ interface TriageProgressProps {
   isVisible: boolean
   phase: TriagePhase | null
   progress: number
-  findings: TriageFindingPayload[]
+  findings: readonly TriageFindingPayload[]
   thinking: string
   error: string | null
   /** A message that is not a failure, e.g. a Stop refused while publishing. */

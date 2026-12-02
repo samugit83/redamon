@@ -9,8 +9,9 @@
  * it sent; a `startFix` on an item whose run is yours attaches the same way.
  */
 
-import { useEffect, useRef, useCallback, useState } from 'react'
+import { useEffect, useRef, useCallback, useMemo, useState } from 'react'
 import { buildAgentWsUrl } from './agentWsUrl'
+import { useStreamBuffer } from '@/lib/streamBuffer'
 import { mintWsTicket } from '@/lib/wsTicket'
 import { closeEventText, isAbnormalClose, socketErrorText } from '@/lib/triage/socketErrors'
 import {
@@ -46,6 +47,7 @@ interface UseCypherFixCodeFixWSConfig {
 interface UseCypherFixCodeFixWSReturn {
   status: CodeFixStatus
   currentPhase: CodeFixPhase | null
+  /** The newest reasoning entry's text. */
   thinking: string
   diffBlocks: DiffBlockPayload[]
   fixPlan: FixPlanPayload | null
@@ -54,7 +56,8 @@ interface UseCypherFixCodeFixWSReturn {
   /** The agent's machine-readable reason for `error`, e.g. 'model_required'. */
   errorCode: string | null
   currentTool: { name: string; args: Record<string, unknown> } | null
-  activityLog: ActivityEntry[]
+  /** The run's entries, oldest first: a new array at most once per animation frame (lib/streamBuffer.ts). */
+  activityLog: readonly ActivityEntry[]
   startFix: (remediationId: string) => void
   /** Follow the run already going on an item and catch up on what it sent; idle when there is none. */
   attachFix: (remediationId: string) => void
@@ -79,14 +82,16 @@ export function useCypherFixCodeFixWS({
 }: UseCypherFixCodeFixWSConfig): UseCypherFixCodeFixWSReturn {
   const [status, setStatus] = useState<CodeFixStatus>('disconnected')
   const [currentPhase, setCurrentPhase] = useState<CodeFixPhase | null>(null)
-  const [thinking, setThinking] = useState('')
   const [diffBlocks, setDiffBlocks] = useState<DiffBlockPayload[]>([])
   const [fixPlan, setFixPlan] = useState<FixPlanPayload | null>(null)
   const [prData, setPrData] = useState<PRCreatedPayload | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [errorCode, setErrorCode] = useState<string | null>(null)
   const [currentTool, setCurrentTool] = useState<{ name: string; args: Record<string, unknown> } | null>(null)
-  const [activityLog, setActivityLog] = useState<ActivityEntry[]>([])
+  // CFX-2: an entry, or a reasoning chunk that extends the newest one, is O(1) here; the viewer
+  // re-renders once per frame, not per event, and the replay of an attach is one render.
+  const activity = useStreamBuffer<ActivityEntry>()
+  const { push: pushActivity, updateLatest: updateActivity, clear: clearActivity } = activity
 
   const wsRef = useRef<WebSocket | null>(null)
   const isAuthenticatedRef = useRef(false)
@@ -115,9 +120,9 @@ export function useCypherFixCodeFixWS({
 
   const pushLog = useCallback((entry: LogInput) => {
     const id = `log-${++logIdRef.current}`
-    setActivityLog((prev: ActivityEntry[]) => [...prev, { ...entry, id, ts: Date.now() } as ActivityEntry])
+    pushActivity({ ...entry, id, ts: Date.now() } as ActivityEntry)
     return id
-  }, [])
+  }, [pushActivity])
 
   // STRIDE S4: the agent handler requires a ws-ticket (query param); buildAgentWsUrl
   // appends it. Single-origin deploys reuse the agent WS origin and swap the path.
@@ -224,24 +229,15 @@ export function useCypherFixCodeFixWS({
 
         case CypherFixCodeFixMessageType.THINKING: {
           const thought = (payload as { thought?: string }).thought || ''
-          setThinking(thought)
           pushLog({ type: 'thinking', text: thought })
           break
         }
 
         case CypherFixCodeFixMessageType.THINKING_CHUNK: {
           const chunk = (payload as { chunk?: string }).chunk || ''
-          setThinking(prev => prev + chunk)
-          // Append chunk to the last thinking entry
-          setActivityLog((prev: ActivityEntry[]) => {
-            const lastIdx = prev.length - 1
-            if (lastIdx >= 0 && prev[lastIdx].type === 'thinking') {
-              const last = prev[lastIdx] as ActivityEntry & { type: 'thinking' }
-              return [...prev.slice(0, lastIdx), { ...last, text: last.text + chunk }]
-            }
-            // No existing thinking entry - create one
-            return [...prev, { id: `log-${++logIdRef.current}`, type: 'thinking' as const, ts: Date.now(), text: chunk }]
-          })
+          // The chunk extends the newest entry when that is reasoning; otherwise it starts one.
+          const extended = updateActivity(last => (last.type === 'thinking' ? { ...last, text: last.text + chunk } : last))
+          if (!extended) pushLog({ type: 'thinking', text: chunk })
           break
         }
 
@@ -258,18 +254,11 @@ export function useCypherFixCodeFixWS({
           const success = (payload as { success?: boolean }).success !== false
           const outputSummary = (payload as { output_summary?: string }).output_summary || ''
           setCurrentTool(null)
-          // Update the last matching running tool entry
-          setActivityLog((prev: ActivityEntry[]) => {
-            for (let i = prev.length - 1; i >= 0; i--) {
-              const e = prev[i]
-              if (e.type === 'tool' && e.name === completedName && e.status === 'running') {
-                const newStatus: 'done' | 'error' = success ? 'done' : 'error'
-                const updated = { ...e, status: newStatus, success, output: outputSummary }
-                return [...prev.slice(0, i), updated, ...prev.slice(i + 1)]
-              }
-            }
-            return prev
-          })
+          const newStatus: 'done' | 'error' = success ? 'done' : 'error'
+          updateActivity(
+            e => ({ ...e, status: newStatus, success, output: outputSummary }) as ActivityEntry,
+            e => e.type === 'tool' && e.name === completedName && e.status === 'running',
+          )
           break
         }
 
@@ -366,21 +355,20 @@ export function useCypherFixCodeFixWS({
         setStatus(s => (s === 'completed' ? s : 'error'))
       }
     }
-  }, [enabled, userId, projectId, getWebSocketUrl, sendMessage, pushLog, onDiffBlock, onPRCreated, onComplete, onError, status])
+  }, [enabled, userId, projectId, getWebSocketUrl, sendMessage, pushLog, updateActivity, onDiffBlock, onPRCreated, onComplete, onError, status])
 
   // A start or an attach shows one run from its beginning: an attach is replayed it whole.
   const resetRun = useCallback(() => {
     setDiffBlocks([])
     setFixPlan(null)
     setPrData(null)
-    setThinking('')
     setCurrentPhase(null)
     setCurrentTool(null)
     setError(null)
     setErrorCode(null)
-    setActivityLog([])
+    clearActivity()
     logIdRef.current = 0
-  }, [])
+  }, [clearActivity])
 
   const startFix = useCallback((remediationId: string) => {
     resetRun()
@@ -442,6 +430,15 @@ export function useCypherFixCodeFixWS({
       if (wsRef.current) wsRef.current.close()
     }
   }, [abandonConnect])
+
+  const activityLog = activity.items
+  const thinking = useMemo(() => {
+    for (let i = activityLog.length - 1; i >= 0; i--) {
+      const e = activityLog[i]
+      if (e.type === 'thinking') return e.text
+    }
+    return ''
+  }, [activityLog])
 
   return {
     status,

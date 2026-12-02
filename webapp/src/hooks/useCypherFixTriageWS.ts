@@ -7,6 +7,7 @@
 
 import { useEffect, useRef, useCallback, useState } from 'react'
 import { buildAgentWsUrl } from './agentWsUrl'
+import { useStreamBuffer } from '@/lib/streamBuffer'
 import { mintWsTicket } from '@/lib/wsTicket'
 import { closeEventText, isAbnormalClose, reviewNoticeText, socketErrorText } from '@/lib/triage/socketErrors'
 import {
@@ -55,7 +56,8 @@ export interface UseCypherFixTriageWSReturn {
   status: TriageStatus
   currentPhase: TriagePhase | null
   progress: number
-  findings: TriageFindingPayload[]
+  /** The run's findings, oldest first, the newest 5,000 at most: a new array at most once per frame. */
+  findings: readonly TriageFindingPayload[]
   thinking: string
   error: string | null
   /** Something the operator should read that is not a failure, such as a Stop
@@ -83,8 +85,13 @@ export function useCypherFixTriageWS({
   const [status, setStatus] = useState<TriageStatus>('disconnected')
   const [currentPhase, setCurrentPhase] = useState<TriagePhase | null>(null)
   const [progress, setProgress] = useState(0)
-  const [findings, setFindings] = useState<TriageFindingPayload[]>([])
-  const [thinking, setThinking] = useState('')
+  // A finding, or a reasoning chunk, re-renders the board or the CypherFix page once per frame, not
+  // per event, and never copies the findings so far. The thinking text is one entry that each chunk
+  // extends and each new thought replaces.
+  const findingsBuffer = useStreamBuffer<TriageFindingPayload>()
+  const thinkingBuffer = useStreamBuffer<string>({ cap: 1, earlierCap: 0 })
+  const { push: pushFinding, clear: clearFindings } = findingsBuffer
+  const { push: pushThinking, updateLatest: extendThinking, clear: clearThinking } = thinkingBuffer
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
 
@@ -194,18 +201,20 @@ export function useCypherFixTriageWS({
 
         case CypherFixTriageMessageType.TRIAGE_FINDING: {
           const finding = payload as unknown as TriageFindingPayload
-          setFindings(prev => [...prev, finding])
+          pushFinding(finding)
           onFinding?.(finding)
           break
         }
 
         case CypherFixTriageMessageType.THINKING:
-          setThinking((payload as { thought?: string }).thought || '')
+          pushThinking((payload as { thought?: string }).thought || '')
           break
 
-        case CypherFixTriageMessageType.THINKING_CHUNK:
-          setThinking(prev => prev + ((payload as { chunk?: string }).chunk || ''))
+        case CypherFixTriageMessageType.THINKING_CHUNK: {
+          const chunk = (payload as { chunk?: string }).chunk || ''
+          if (!extendThinking(text => text + chunk)) pushThinking(chunk)
           break
+        }
 
         case CypherFixTriageMessageType.TRIAGE_COMPLETE: {
           const complete = payload as unknown as TriageCompletePayload
@@ -265,19 +274,19 @@ export function useCypherFixTriageWS({
         setStatus(s => (s === 'completed' || s === 'stopped') ? s : 'error')
       }
     }
-  }, [enabled, userId, projectId, getWebSocketUrl, sendMessage, onPhase, onFinding, onComplete, onError, status])
+  }, [enabled, userId, projectId, getWebSocketUrl, sendMessage, pushFinding, pushThinking, extendThinking, onPhase, onFinding, onComplete, onError, status])
 
   const resetState = useCallback(() => {
     setStatus('disconnected')
     setCurrentPhase(null)
     setProgress(0)
-    setFindings([])
-    setThinking('')
+    clearFindings()
+    clearThinking()
     setError(null)
     setNotice(null)
     isAuthenticatedRef.current = false
     pendingStartRef.current = false
-  }, [])
+  }, [clearFindings, clearThinking])
 
   const teardownSocket = useCallback(() => {
     if (pingIntervalRef.current) {
@@ -301,8 +310,8 @@ export function useCypherFixTriageWS({
 
   const startTriage = useCallback(() => {
     // Reset state
-    setFindings([])
-    setThinking('')
+    clearFindings()
+    clearThinking()
     setCurrentPhase(null)
     setProgress(0)
     setError(null)
@@ -318,7 +327,7 @@ export function useCypherFixTriageWS({
       setStatus(s => (s === 'completed' || s === 'stopped' || s === 'error') ? 'connected' : s)
       sendMessage(CypherFixTriageMessageType.START_TRIAGE)
     }
-  }, [connect, sendMessage])
+  }, [connect, sendMessage, clearFindings, clearThinking])
 
   const stopTriage = useCallback(() => {
     // sendMessage drops a frame on a closed socket, so a Stop pressed while
@@ -379,8 +388,8 @@ export function useCypherFixTriageWS({
     status,
     currentPhase,
     progress,
-    findings,
-    thinking,
+    findings: findingsBuffer.items,
+    thinking: thinkingBuffer.items[0] ?? '',
     error,
     notice,
     startTriage,
