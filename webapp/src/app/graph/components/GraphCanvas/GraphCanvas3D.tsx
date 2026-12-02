@@ -1,12 +1,12 @@
 'use client'
 
-import { useRef, useEffect, useCallback, useMemo, useState } from 'react'
+import { useRef, useEffect, useLayoutEffect, useCallback, useMemo, useState } from 'react'
 import dynamic from 'next/dynamic'
 import * as THREE from 'three'
 import SpriteText from 'three-spritetext'
 import { GraphData, GraphNode, GraphLink } from '../../types'
 import { getNodeColor, getNodeSize, getGlowLevel } from '../../utils'
-import { getLinkColor, getLinkWidth3D, getParticleCount, getParticleWidth, getParticleColor, getParticleSpeed } from '../../utils/linkHelpers'
+import { getLinkColor, getLinkWidth3D, getParticleCount, getParticleWidth, getParticleColor, getParticleSpeed, isLinkConnectedToNode } from '../../utils/linkHelpers'
 import {
   LINK_SIZES,
   BASE_SIZES,
@@ -390,9 +390,11 @@ export function GraphCanvas3D({
   // Always use full quality -- no LOD, no tier degradation
   const forceConfig = useMemo(() => getAdaptiveForceConfig(data.nodes.length), [data.nodes.length])
   // Use ref for labelColor so nodeThreeObject callback doesn't change ref on theme toggle
-  // (theme change is handled by the themeVersion effect which disposes + refresh())
-  const labelColorRef = useRef(isDark ? BACKGROUND_COLORS.dark.label : BACKGROUND_COLORS.light.label)
-  labelColorRef.current = isDark ? BACKGROUND_COLORS.dark.label : BACKGROUND_COLORS.light.label
+  // (theme change is handled by the themeVersion effect which disposes + refresh()). A layout
+  // effect runs before the library's debounced digest reads it.
+  const labelColor = isDark ? BACKGROUND_COLORS.dark.label : BACKGROUND_COLORS.light.label
+  const labelColorRef = useRef(labelColor)
+  useLayoutEffect(() => { labelColorRef.current = labelColor }, [labelColor])
 
   // Slow down zoom and rotation speed for smoother navigation
   useEffect(() => {
@@ -459,12 +461,17 @@ export function GraphCanvas3D({
   // identity and reads the selection from a ref. linkColor changes with the selection: that
   // re-digests the links, and the digest swaps each cylinder whose width changed.
   const selectedNodeIdRef = useRef(selectedNodeId)
-  selectedNodeIdRef.current = selectedNodeId
+  useLayoutEffect(() => { selectedNodeIdRef.current = selectedNodeId }, [selectedNodeId])
   const linkWidth = useCallback((link: object) => getLinkWidth3D(link as GraphLink, selectedNodeIdRef.current), [])
   const linkColor = useCallback((link: object) => getLinkColor(link as GraphLink, selectedNodeId), [selectedNodeId])
   const particleCount = useCallback((link: object) => getParticleCount(link as GraphLink, selectedNodeId), [selectedNodeId])
   const particleWidth = useCallback((link: object) => getParticleWidth(link as GraphLink, selectedNodeId), [selectedNodeId])
   const particleColor = useCallback((link: object) => getParticleColor(link as GraphLink, activeChainId), [activeChainId])
+  // Every arrow is its own cone geometry and material, re-aimed on each rendered frame even with
+  // the layout stopped, so only the selected node's links carry one. With no selection the length
+  // is a plain 0, and three-forcegraph skips the arrow pass altogether.
+  const arrowLength = useCallback((link: object) =>
+    selectedNodeId && isLinkConnectedToNode(link as GraphLink, selectedNodeId) ? LINK_SIZES.arrowLength3D : 0, [selectedNodeId])
   const handleNodeClick = useCallback((node: object) => onNodeClick(node as GraphNode), [onNodeClick])
   useEffect(() => {
     nodeCache.current.forEach(({ group, selectionRing, chainRing, mainMesh }, nodeId) => {
@@ -552,7 +559,7 @@ export function GraphCanvas3D({
       linkDirectionalParticleWidth={particleWidth}
       linkDirectionalParticleColor={particleColor}
       linkDirectionalParticleSpeed={particleSpeedOf}
-      linkDirectionalArrowLength={LINK_SIZES.arrowLength3D}
+      linkDirectionalArrowLength={selectedNodeId ? arrowLength : 0}
       linkDirectionalArrowRelPos={1}
       backgroundColor={isDark ? BACKGROUND_COLORS.dark.graph : BACKGROUND_COLORS.light.graph}
       width={width}

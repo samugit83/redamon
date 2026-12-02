@@ -199,6 +199,26 @@ describe('3D accessors', () => {
     expect((h.props.linkColor as (l: object) => string)(data.links[0])).toBe(LINK_COLORS.highlighted)
     view.unmount()
   })
+
+  it('draws arrows only on the selected node\'s links', () => {
+    const [a, b, c] = [node('a', 'Domain'), node('b', 'IP'), node('c', 'IP')]
+    const data: GraphData = {
+      projectId: 'synthetic',
+      nodes: [a, b, c],
+      links: [{ source: 'a', target: 'b', type: 'SYNTHETIC_LINK' }, { source: b, target: c, type: 'SYNTHETIC_LINK' }],
+    }
+    const view = render(canvas(data))
+    expect(h.props.linkDirectionalArrowLength).toBe(0)
+
+    view.rerender(canvas(data, { selected: c }))
+    const arrowLength = h.props.linkDirectionalArrowLength as (l: object) => number
+    expect(arrowLength(data.links[0])).toBe(0)
+    expect(arrowLength(data.links[1])).toBe(LINK_SIZES.arrowLength3D)
+
+    view.rerender(canvas(data))
+    expect(h.props.linkDirectionalArrowLength).toBe(0)
+    view.unmount()
+  })
 })
 
 describe('3D shared materials', () => {
