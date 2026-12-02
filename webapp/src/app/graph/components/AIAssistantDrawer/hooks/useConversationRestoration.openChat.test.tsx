@@ -6,13 +6,18 @@
  * a toast, never a chat opened on someone else's run; the request is consumed
  * either way.
  *
+ * W1 review, finding 4: the list answers the newest 200 rows. A session it may have left out (the list
+ * is at its limit) is read by itself (`&id=` / `&sessionId=`, the list narrowed to it) before the restore
+ * starts a new chat or the open says "not one of your sessions"; a shorter list is the whole list.
+ *
  * Run: npx vitest run src/app/graph/components/AIAssistantDrawer/hooks/useConversationRestoration.openChat.test.tsx
  */
-import { describe, test, expect, vi, beforeEach } from 'vitest'
+import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { ApiError } from '@/lib/apiError'
 import { ownConversationFor, useConversationRestoration } from './useConversationRestoration'
 import type { PendingChatOpen } from '../types'
+import { saveProjectSession } from '../sessionMemory'
 
 const mine = { id: 'c1', sessionId: 's-mine', currentPhase: 'informational', iterationCount: 1, agentRunning: false, access: { mine: true } }
 const theirs = { id: 'c2', sessionId: 's-theirs', currentPhase: 'informational', iterationCount: 1, agentRunning: false, access: { mine: false, readOnly: true } }
@@ -111,5 +116,63 @@ describe('a pending chat open', () => {
     renderHook(() => useConversationRestoration({ ...d, pendingChatOpen: null }))
     await act(async () => {})
     expect(d.fetchConversations).not.toHaveBeenCalled()
+  })
+})
+
+describe('a session older than the list\'s newest 200 (W1 review, finding 4)', () => {
+  const recent = Array.from({ length: 200 }, (_, i) => ({ ...mine, id: `n${i}`, sessionId: `s-n${i}` }))
+  const old = { ...mine, id: 'c-old', sessionId: 's-old' }
+  const oldTheirs = { ...theirs, id: 'c-old-theirs', sessionId: 's-old-theirs' }
+  const narrowed: Record<string, unknown[]> = {
+    '/api/conversations?projectId=p1&id=c-old': [old],
+    '/api/conversations?projectId=p1&sessionId=s-old': [old],
+    '/api/conversations?projectId=p1&sessionId=s-old-theirs': [oldTheirs],
+  }
+  let asked: string[]
+  beforeEach(() => {
+    asked = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      asked.push(url)
+      return url in narrowed ? new Response(JSON.stringify(narrowed[url]), { status: 200 }) : new Response('{}', { status: 404 })
+    }))
+  })
+  afterEach(() => { localStorage.clear(); vi.unstubAllGlobals() })
+  const loadAny = vi.fn(async (id: string) => ({ ...[old, oldTheirs].find(c => c.id === id), messages: [] }))
+
+  test('the restore reads the saved session by itself and reopens it, instead of a new chat', async () => {
+    saveProjectSession('p1', 'c-old')
+    const d = deps(recent, { loadConversation: loadAny })
+    const { result } = renderHook(() => useConversationRestoration(d))
+    await act(() => result.current.restoreForProject())
+    expect(asked).toContain('/api/conversations?projectId=p1&id=c-old')
+    expect(d.onSwitchSession).toHaveBeenCalledWith('s-old')
+    expect(d.handleNewChat).not.toHaveBeenCalled()
+  })
+
+  test('a list shorter than the limit is the whole list: an absent session is gone, nothing more is read', async () => {
+    saveProjectSession('p1', 'c-old')
+    const d = deps(recent.slice(0, 199), { loadConversation: loadAny })
+    const { result } = renderHook(() => useConversationRestoration(d))
+    await act(() => result.current.restoreForProject())
+    expect(asked.filter(u => u.startsWith('/api/conversations?'))).toEqual([])
+    expect(d.handleNewChat).toHaveBeenCalledOnce()
+    expect(d.onSwitchSession).not.toHaveBeenCalled()
+  })
+
+  test('a chat link to an own session older than the list opens it', async () => {
+    const d = deps(recent, { loadConversation: loadAny })
+    renderHook(() => useConversationRestoration({ ...d, pendingChatOpen: { token: 1, sessionId: 's-old' } }))
+    await waitFor(() => expect(d.onPendingChatOpenConsumed).toHaveBeenCalledOnce())
+    expect(asked).toContain('/api/conversations?projectId=p1&sessionId=s-old')
+    expect(d.onSwitchSession).toHaveBeenCalledWith('s-old')
+    expect(d.notifyError).not.toHaveBeenCalled()
+  })
+
+  test('one to another person\'s older session is still refused', async () => {
+    const d = deps(recent, { loadConversation: loadAny })
+    renderHook(() => useConversationRestoration({ ...d, pendingChatOpen: { token: 1, sessionId: 's-old-theirs' } }))
+    await waitFor(() => expect(d.onPendingChatOpenConsumed).toHaveBeenCalledOnce())
+    expect(d.onSwitchSession).not.toHaveBeenCalled()
+    expect(d.notifyError).toHaveBeenCalledWith('That chat is not one of your sessions in this project, or it was deleted.')
   })
 })

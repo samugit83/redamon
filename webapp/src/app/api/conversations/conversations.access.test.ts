@@ -573,3 +573,44 @@ describe('the list is bounded, and `running=1` answers the running rows only (P1
     expect((await running()).status).toBe(403)
   })
 })
+
+describe('`id=` / `sessionId=` answer the one row of the list with it, however old (W1 review, finding 4)', () => {
+  const one = async (query: string, project = 'P1') => {
+    const res = await LIST(req(`/api/conversations?projectId=${project}&${query}`))
+    return { status: res.status, body: await res.json() }
+  }
+
+  test('a session older than the newest 200 is answered alone, in the list\'s shape, by id or by session', async () => {
+    for (let i = 0; i < 205; i++) addConversation(`c-alice-${i}`, 'alice')
+    signIn('alice')
+    const listed = ((await list()).body as Array<{ id: string }>).map(c => c.id)
+    const older = conversations.find(c => c.userId === 'alice' && !listed.includes(c.id))?.id as string
+    expect(older).toBeDefined()
+
+    const byId = await one(`id=${older}`)
+    expect(byId.status).toBe(200)
+    expect(byId.body).toEqual([expect.objectContaining({ id: older, sessionId: `s-${older}`, access: expect.objectContaining({ mine: true }) })])
+    expect(Object.keys(byId.body[0]).sort()).toEqual([...LIST_KEYS, 'access'].sort())
+    expect((await one(`sessionId=s-${older}`)).body.map((c: { id: string }) => c.id)).toEqual([older])
+  })
+
+  test('it reads no further than the list: another person\'s private session, or one of another project, answers nothing', async () => {
+    addConversation('c-alice-p2', 'alice', { projectId: 'P2' })
+    signIn('carol')
+    expect((await one('id=c-bob')).body).toEqual([])
+    expect((await one('sessionId=s-c-bob')).body).toEqual([])
+    signIn('alice')
+    expect((await one('id=c-alice-p2')).body).toEqual([])
+    // Shared, it is listed read-only, and answered the same way.
+    signIn('bob')
+    await share('c-bob', true)
+    signIn('dave')
+    expect((await one('id=c-bob')).body).toEqual([expect.objectContaining({ id: 'c-bob', access: expect.objectContaining({ mine: false, readOnly: true }) })])
+  })
+
+  test('it asks what the list asks: refused without agent:chat and below the read level', async () => {
+    addConversation('c-alice', 'alice')
+    signIn('erin')
+    expect((await one('id=c-alice')).status).toBe(403)
+  })
+})

@@ -3,22 +3,21 @@ import { internalError } from '@/lib/routeErrors'
 import prisma from '@/lib/prisma'
 import { requirePermission } from '@/lib/authz/guards'
 import { conversationListScope } from '@/lib/authz/conversationAccess'
-
-/**
- * The newest rows the list answers. The history panel and the readers that pick a session from it (the
- * restore, "Open chat") need the recent ones; an unbounded list was polled every 5 s for a badge (API-3).
- */
-const CONVERSATION_LIST_LIMIT = 200
+import { CONVERSATION_LIST_LIMIT } from '@/lib/conversationList'
 
 // GET /api/conversations?projectId=X: the effective user's own conversations (the client-supplied userId
 // is ignored as an auth input) and, with write sharing in force, the others' they may read, each with its
 // `access` view (step 5.8, conversationAccess.ts). `&running=1` answers only the rows with an agent running,
-// in the same shape: the toolbar's 5 s poll, and what mounts the closed chat drawer for a run.
+// in the same shape: the toolbar's 5 s poll, and what mounts the closed chat drawer for a run. `&id=` or
+// `&sessionId=` answers the one row of the list with it, however old: the list answers only its newest
+// CONVERSATION_LIST_LIMIT rows, and a reader looking for an older one asks for it by itself.
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url)
     const projectId = searchParams.get('projectId')
     const runningOnly = searchParams.get('running') === '1'
+    const id = searchParams.get('id')
+    const sessionId = searchParams.get('sessionId')
 
     if (!projectId) {
       return NextResponse.json(
@@ -31,8 +30,14 @@ export async function GET(request: NextRequest) {
     const scope = await conversationListScope(request, projectId, auth)
     if (scope instanceof NextResponse) return scope
 
+    // Each narrows the list's own scope, never widens it: the same project, the same rows the person may read.
+    const narrowed: Array<typeof scope.where> = []
+    if (runningOnly) narrowed.push({ agentRunning: true })
+    if (id) narrowed.push({ id })
+    if (sessionId) narrowed.push({ sessionId })
+
     const conversations = await prisma.conversation.findMany({
-      where: runningOnly ? { AND: [scope.where, { agentRunning: true }] } : scope.where,
+      where: narrowed.length ? { AND: [scope.where, ...narrowed] } : scope.where,
       orderBy: { updatedAt: 'desc' },
       take: CONVERSATION_LIST_LIMIT,
       select: {

@@ -120,6 +120,26 @@ export function fetchConversationList(queryClient: QueryClient, projectId: strin
 }
 
 /**
+ * The one row of the project's list with this id or session id, however old (the list answers only its
+ * newest CONVERSATION_LIST_LIMIT): the same route, scope and shape as the list, narrowed to it. Null when
+ * there is none the person may read in this project, or no answer.
+ */
+export async function readListedConversation(
+  projectId: string,
+  where: { id: string } | { sessionId: string },
+): Promise<Conversation | null> {
+  const [key, value] = 'id' in where ? ['id', where.id] : ['sessionId', where.sessionId]
+  try {
+    const res = await fetch(`${listUrl(projectId)}&${key}=${encodeURIComponent(value)}`)
+    if (!res.ok) return null
+    const rows: unknown = await res.json()
+    return Array.isArray(rows) && rows[0] ? rows[0] as Conversation : null
+  } catch {
+    return null
+  }
+}
+
+/**
  * The rows with an agent running (`?running=1`), polled for the toolbar badge; null reads nothing. One
  * caller per page polls it: a second observer with an interval would add its own timer.
  */

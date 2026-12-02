@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { ArrowLeft, Plus, Trash2, MessageSquare, Loader2, AlertCircle, Share2, Lock } from 'lucide-react'
 import type { Conversation } from '@/hooks/useConversations'
 import type { AgentVulnerabilityMode } from '@/lib/agentVulnerabilities/types'
+import { CONVERSATION_LIST_LIMIT, isWholeConversationList } from '@/lib/conversationList'
 import { DeleteSessionModal } from './DeleteSessionModal'
 import styles from './ConversationHistory.module.css'
 
@@ -216,6 +217,11 @@ export function ConversationHistory({
               </div>
             )
           })
+        )}
+        {!isWholeConversationList(conversations) && (
+          <div className={styles.listNote} role="note">
+            The newest {CONVERSATION_LIST_LIMIT} sessions are listed. An older one still opens from its finding or a chat link.
+          </div>
         )}
       </div>
 

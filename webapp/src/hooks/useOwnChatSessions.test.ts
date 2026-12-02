@@ -2,7 +2,8 @@
  * "Open chat" is offered only on the viewer's own sessions: read from the
  * viewer's conversation list, a row whose access view says another person
  * wrote it is not the viewer's; a list that cannot be read (no agent:chat, a
- * failure) makes no session the viewer's.
+ * failure) makes no session the viewer's. The list answers its newest 200 rows:
+ * a session it may have left out is read by itself once (W1 review, finding 4).
  *
  * Run: npx vitest run src/hooks/useOwnChatSessions.test.ts
  */
@@ -64,5 +65,53 @@ describe('useOwnChatSessions', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
     hook.rerender({ open: true })
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+  })
+})
+
+describe('a session older than the list\'s newest 200 (W1 review, finding 4)', () => {
+  const recent = Array.from({ length: 200 }, (_, i) => ({ sessionId: `s-n${i}`, access: { mine: true } }))
+  const answers: Record<string, unknown> = {
+    '/api/conversations?projectId=p1': recent,
+    '/api/conversations?projectId=p1&sessionId=s-old': [{ sessionId: 's-old', access: { mine: true } }],
+    '/api/conversations?projectId=p1&sessionId=s-old-theirs': [{ sessionId: 's-old-theirs', access: { mine: false } }],
+    '/api/conversations?projectId=p1&sessionId=s-gone': [],
+  }
+  const stub = (list: unknown = recent) => {
+    const fetchMock = vi.fn(async (url: string) =>
+      new Response(JSON.stringify(url === '/api/conversations?projectId=p1' ? list : answers[url]), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    return fetchMock
+  }
+
+  test('an own session the list left out is read by itself, once, and then offered', async () => {
+    const fetchMock = stub()
+    const { result } = renderHook(() => useOwnChatSessions('p1'), queries())
+    await waitFor(() => expect(result.current('s-n0')).toBe(true))
+    expect(result.current('s-old')).toBe(false)
+    await waitFor(() => expect(result.current('s-old')).toBe(true))
+    expect(result.current('s-old')).toBe(true)
+    expect(fetchMock.mock.calls.filter(([u]) => u === '/api/conversations?projectId=p1&sessionId=s-old')).toHaveLength(1)
+  })
+
+  test('another person\'s older session, or one that is gone, is not offered', async () => {
+    const fetchMock = stub()
+    const { result } = renderHook(() => useOwnChatSessions('p1'), queries())
+    await waitFor(() => expect(result.current('s-n0')).toBe(true))
+    result.current('s-old-theirs')
+    result.current('s-gone')
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3))
+    await new Promise(r => setTimeout(r, 0))
+    expect(result.current('s-old-theirs')).toBe(false)
+    expect(result.current('s-gone')).toBe(false)
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
+  test('a list shorter than the limit is the whole list: nothing more is read', async () => {
+    const fetchMock = stub(recent.slice(0, 5))
+    const { result } = renderHook(() => useOwnChatSessions('p1'), queries())
+    await waitFor(() => expect(result.current('s-n0')).toBe(true))
+    expect(result.current('s-old')).toBe(false)
+    await new Promise(r => setTimeout(r, 0))
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 })

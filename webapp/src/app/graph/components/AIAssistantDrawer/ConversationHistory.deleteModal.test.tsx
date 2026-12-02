@@ -288,3 +288,22 @@ function baseDeps() {
     handleNewChat: vi.fn(),
   }
 }
+
+describe('the list at its limit (W1 review, finding 4)', () => {
+  const renderList = (n: number) => render(
+    <ConversationHistory
+      conversations={Array.from({ length: n }, (_, i) => ({ ...conv, id: `c${i}`, sessionId: `s-c${i}` }))}
+      currentSessionId="none" onBack={vi.fn()} onSelect={vi.fn()} onDelete={vi.fn(async () => {})} onNewChat={vi.fn()}
+    />,
+  )
+
+  test('says that only the newest 200 are listed', () => {
+    renderList(200)
+    expect(screen.getByRole('note')).toHaveTextContent('The newest 200 sessions are listed.')
+  })
+
+  test('a shorter list says nothing of the kind', () => {
+    renderList(12)
+    expect(screen.queryByRole('note')).toBeNull()
+  })
+})
