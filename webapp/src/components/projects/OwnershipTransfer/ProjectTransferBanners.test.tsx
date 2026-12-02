@@ -12,6 +12,7 @@ import { AlertProvider } from '@/components/ui'
 import { AuthContext } from '@/providers/authContext'
 import { FLAGS_ON, fakeAuth } from '@/providers/__testing__/fakeAuth'
 import { ProjectTransferBanners } from './ProjectTransferBanners'
+import { PROJECT_TRANSFER_CHANGED_EVENT } from './transferText'
 
 const fetchMock = vi.fn()
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -157,5 +158,25 @@ describe('write sharing not in force (DV-30)', () => {
     show()
     await waitFor(() => expect(fetchMock).toHaveBeenCalled())
     expect(screen.queryByRole('status')).toBeNull()
+  })
+})
+
+describe('reads that overtake each other (SHELL-17)', () => {
+  test('an earlier read that answers last does not bring back an offer that was declined', async () => {
+    let answerFirst!: (r: Response) => void
+    let reads = 0
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url !== '/api/projects/transfers' || init?.method) return json({ ok: true })
+      reads += 1
+      if (reads === 1) return new Promise<Response>((resolve) => { answerFirst = resolve })
+      return json({ incoming: [], outgoing: [], cleared: [] })
+    })
+    show()
+    await waitFor(() => expect(reads).toBe(1))
+    window.dispatchEvent(new Event(PROJECT_TRANSFER_CHANGED_EVENT))
+    await waitFor(() => expect(reads).toBe(2))
+    answerFirst(json({ incoming: [OFFER], outgoing: [], cleared: [] }))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(screen.queryByRole('status', { name: /offered to you/ })).toBeNull()
   })
 })

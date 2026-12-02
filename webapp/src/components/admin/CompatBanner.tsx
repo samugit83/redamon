@@ -1,8 +1,9 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useContext, useEffect } from 'react'
 import { ShieldAlert, KeyRound } from 'lucide-react'
 import { GuardedLink as Link } from '@/components/GuardedLink'
+import { AuthContext } from '@/providers/authContext'
 import type { AdminNotices } from '@/providers/AuthProvider'
 import { LEGACY_GRANTS_CHANGED_EVENT, LEGACY_REVIEW_ANCHOR, plural } from './updateNotes'
 import { RootBanner } from './RootBanner'
@@ -38,6 +39,7 @@ export function LegacyReviewBanner({ pending }: { pending: number }) {
 interface AdminBannersProps {
   /** The signed-in account is an administrator account (Root or an admin): the banners are theirs. */
   adminAccount: boolean
+  /** AuthProvider's `user.rbac`, as the header passes it: the banners keep no copy of their own. */
   rbac: AdminNotices | undefined
   pathname: string
 }
@@ -46,28 +48,20 @@ interface AdminBannersProps {
  * The header's banner slot: admins only, from /api/auth/me's `rbac` block. No banner blocks
  * anything; the Root one (step 2.5) shows while Root is unconfirmed or missing, and the Root
  * transfer one (step 2.6, identity switch on) while an offer waits for Root or its recipient. A
- * decision on the Users page fires LEGACY_GRANTS_CHANGED_EVENT, and the count is read again then.
+ * decision on the Users page fires LEGACY_GRANTS_CHANGED_EVENT, and the session is read again then,
+ * through AuthProvider, so every reader of the count sees the new one (SHELL-17).
  */
-export function AdminBanners({ adminAccount, rbac, pathname }: AdminBannersProps) {
-  const [notices, setNotices] = useState<AdminNotices | undefined>(rbac)
-  useEffect(() => { setNotices(rbac) }, [rbac])
+export function AdminBanners({ adminAccount, rbac: notices, pathname }: AdminBannersProps) {
+  // The context itself, not useAuth(): the banners also render alone, outside an AuthProvider.
+  const refresh = useContext(AuthContext)?.refresh
 
   useEffect(() => {
-    if (!adminAccount) return
-    let live = true
-    const refresh = () => {
-      fetch('/api/auth/me', { cache: 'no-store' })
-        .then(res => (res.ok ? res.json() : null))
-        .then((body: { rbac?: AdminNotices } | null) => { if (live && body?.rbac) setNotices(body.rbac) })
-        // The banner keeps what it showed: a failed refresh is not worth a message here.
-        .catch(() => {})
-    }
-    window.addEventListener(LEGACY_GRANTS_CHANGED_EVENT, refresh)
-    return () => {
-      live = false
-      window.removeEventListener(LEGACY_GRANTS_CHANGED_EVENT, refresh)
-    }
-  }, [adminAccount])
+    if (!adminAccount || !refresh) return
+    // AuthProvider's read keeps what it showed when it fails, and drops an answer a newer read overtook.
+    const reread = () => { void refresh() }
+    window.addEventListener(LEGACY_GRANTS_CHANGED_EVENT, reread)
+    return () => window.removeEventListener(LEGACY_GRANTS_CHANGED_EVENT, reread)
+  }, [adminAccount, refresh])
 
   if (!adminAccount || !notices) return null
   const pending = notices.legacyGrantsPending ?? 0
