@@ -6,7 +6,10 @@
  * one that bites in production — a failing overlay fetch must NOT retry forever.
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
+import { render as rtlRender, screen, fireEvent, cleanup, waitFor, act } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { ReactElement, ReactNode } from 'react'
+import { projectKeys } from '@/lib/queryKeys'
 
 // The force-graph canvas needs a real WebGL/2D context; jsdom has none. The
 // overlay's contract here is the payload it hands over, so stand it in with a
@@ -61,6 +64,13 @@ afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
 })
+
+/** The table reads through React Query; each test gets its own cache. */
+function render(ui: ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  return rtlRender(ui, { wrapper })
+}
 
 const ok = (body: unknown) => ({ ok: true, json: async () => body })
 const fail = (status: number, body: unknown) => ({ ok: false, status, json: async () => body })
@@ -286,5 +296,60 @@ describe('ReconDeltaTable never spins forever', () => {
     releaseOverlay(ok({ ...DELTA, overlay: { nodes: [{ id: 'IP::address=192.0.2.9', name: '192.0.2.9', type: 'IP', properties: {}, deltaState: 'added' }], links: [] } }))
     for (let i = 0; i < 5; i++) await new Promise(r => setTimeout(r, 5))
     expect(screen.getByTestId('canvas').getAttribute('data-nodes')).toBe('0')
+  })
+})
+
+/**
+ * TABLE-11: the diff against the live graph made the server capture the whole graph on every
+ * visit. It is cached per project and comparison now; the page's table invalidation refreshes it.
+ */
+describe('ReconDeltaTable reads from the cache', () => {
+  function withClient() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    return { client, wrapper }
+  }
+  const deltaReads = () => fetchMock.mock.calls.filter(c => !String(c[0]).includes('overlay=1')).length
+
+  test('coming back to the tab draws the diff without asking the server again', async () => {
+    fetchMock.mockImplementation(async () => ok(DELTA))
+    const { wrapper } = withClient()
+    const first = rtlRender(<ReconDeltaTable projectId="p1" versions={versions} />, { wrapper })
+    await waitFor(() => expect(screen.getByText(/1 added/)).toBeTruthy())
+    first.unmount()
+
+    rtlRender(<ReconDeltaTable projectId="p1" versions={versions} />, { wrapper })
+    expect(screen.getByText(/1 added/)).toBeTruthy()
+    for (let i = 0; i < 5; i++) await new Promise(r => setTimeout(r, 5))
+    expect(deltaReads()).toBe(1)
+  })
+
+  test("a project switch never shows the previous project's diff", async () => {
+    let releaseB: (r: unknown) => void = () => {}
+    fetchMock.mockImplementation((url: string) =>
+      String(url).includes('/projects/p2/')
+        ? new Promise(r => { releaseB = r })
+        : Promise.resolve(ok(DELTA)))
+    const { wrapper } = withClient()
+    const { rerender } = rtlRender(<ReconDeltaTable projectId="p1" versions={versions} />, { wrapper })
+    await waitFor(() => expect(screen.getByText(/1 added/)).toBeTruthy())
+
+    rerender(<ReconDeltaTable projectId="p2" versions={versions} />)
+    expect(screen.queryByText(/1 added/)).toBeNull()
+
+    releaseB(ok({ ...DELTA, totals: { ...DELTA.totals, added: 3 } }))
+    await waitFor(() => expect(screen.getByText(/3 added/)).toBeTruthy())
+  })
+
+  test("the page's table invalidation (a mute, a scan that ended) reads the live diff again", async () => {
+    fetchMock.mockImplementation(async () => ok(DELTA))
+    const { client, wrapper } = withClient()
+    rtlRender(<ReconDeltaTable projectId="p1" versions={versions} />, { wrapper })
+    await waitFor(() => expect(screen.getByText(/1 added/)).toBeTruthy())
+
+    fetchMock.mockImplementation(async () => ok({ ...DELTA, totals: { ...DELTA.totals, added: 0 } }))
+    await act(async () => { void client.invalidateQueries({ queryKey: projectKeys.table('p1') }) })
+    await waitFor(() => expect(screen.getByText(/0 added/)).toBeTruthy())
+    expect(deltaReads()).toBe(2)
   })
 })

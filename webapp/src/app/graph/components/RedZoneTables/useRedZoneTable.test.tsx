@@ -1,7 +1,7 @@
 import { describe, test, expect, vi, afterEach } from 'vitest'
 import { renderHook, waitFor } from '@testing-library/react'
-
-vi.mock('../MuteNode', () => ({ useMuteNodeContext: () => ({ epoch: 0 }) }))
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
 
 import { useRedZoneTable } from './useRedZoneTable'
 
@@ -11,7 +11,9 @@ afterEach(() => {
 
 function load(response: () => Promise<Response>) {
   vi.stubGlobal('fetch', vi.fn(response))
-  return renderHook(() => useRedZoneTable('secrets' as never, 'p1')).result
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  return renderHook(() => useRedZoneTable('secrets' as never, 'p1'), { wrapper }).result
 }
 
 describe('useRedZoneTable errors', () => {

@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   File as FileIcon,
   Folder as FolderIcon,
@@ -259,12 +259,27 @@ export function FileSystemDrawer({
     }
   }, [])
 
+  // FS-1: every read below lands only while it is still the newest of its kind and still for
+  // the project (and folder) on screen. Without this, the 5 s poll of a folder just left, an
+  // action's re-list that finished after a navigation, or the previous project's answer
+  // replaced what is shown; a preview closed before it loaded opened again.
+  const viewRef = useRef({ projectId, path: currentPath })
+  useLayoutEffect(() => { viewRef.current = { projectId, path: currentPath } })
+  const listRequest = useRef<AbortController | null>(null)
+  const jobsRequest = useRef<AbortController | null>(null)
+  const previewRequest = useRef<AbortController | null>(null)
+  const propertiesRequest = useRef<AbortController | null>(null)
+
   // Reset when the drawer "context" changes (reopen, projectId switch, or
   // initialPath/initialTab override). Without resetting preview/properties
   // here, stale content from the prior session/project would show up
   // (bug #19 - caught by stage-C review).
   useEffect(() => {
     if (isOpen) {
+      previewRequest.current?.abort()
+      previewRequest.current = null
+      propertiesRequest.current?.abort()
+      propertiesRequest.current = null
       setCurrentPath(initialPath)
       setTab(initialTab)
       setPreviewing(null)
@@ -312,6 +327,14 @@ export function FileSystemDrawer({
   // poll fails we keep the stale data rather than wiping it.
   const fetchEntries = useCallback(async (path: string, silent = false) => {
     if (!projectId) return
+    // A folder or project no longer on screen is not listed; a poll tick waits for the read in flight.
+    if (viewRef.current.projectId !== projectId || viewRef.current.path !== path) return
+    if (silent && listRequest.current) return
+    listRequest.current?.abort()
+    const request = new AbortController()
+    listRequest.current = request
+    const lands = () => listRequest.current === request &&
+      viewRef.current.projectId === projectId && viewRef.current.path === path
     if (!silent) {
       setEntriesLoading(true)
       setEntriesError(null)
@@ -319,39 +342,56 @@ export function FileSystemDrawer({
     try {
       const url = `/api/agent/workspace/list?projectId=${encodeURIComponent(projectId)}&path=${encodeURIComponent(path)}`
       const data = await fetchJson<{ entries?: Entry[]; total?: number; truncated?: boolean }>(
-        url, { cache: 'no-store' }, 'Failed to list workspace')
+        url, { cache: 'no-store', signal: request.signal }, 'Failed to list workspace')
+      if (!lands()) return
       setEntries(data.entries || [])
       setListingTotal(data.truncated && typeof data.total === 'number' ? data.total : null)
       if (silent) setEntriesError(null)
     } catch (e) {
+      if (!lands()) return
       if (!silent) {
         setEntriesError(errorMessage(e, 'Failed to load'))
         setEntries([])
         setListingTotal(null)
       }
     } finally {
-      if (!silent) setEntriesLoading(false)
+      // The newest read ends the loading state, even a poll tick that a navigation's read waited on.
+      if (listRequest.current === request) {
+        listRequest.current = null
+        setEntriesLoading(false)
+      }
     }
   }, [projectId])
 
   const fetchJobs = useCallback(async (silent = false) => {
     if (!projectId) return
+    if (viewRef.current.projectId !== projectId) return
+    if (silent && jobsRequest.current) return
+    jobsRequest.current?.abort()
+    const request = new AbortController()
+    jobsRequest.current = request
+    const lands = () => jobsRequest.current === request && viewRef.current.projectId === projectId
     if (!silent) {
       setJobsLoading(true)
       setJobsError(null)
     }
     try {
       const url = `/api/agent/workspace/jobs?projectId=${encodeURIComponent(projectId)}`
-      const data = await fetchJson<{ jobs?: JobRow[] }>(url, { cache: 'no-store' }, 'Failed to fetch jobs')
+      const data = await fetchJson<{ jobs?: JobRow[] }>(url, { cache: 'no-store', signal: request.signal }, 'Failed to fetch jobs')
+      if (!lands()) return
       setJobs(data.jobs || [])
       if (silent) setJobsError(null)
     } catch (e) {
+      if (!lands()) return
       if (!silent) {
         setJobsError(errorMessage(e, 'Failed to load'))
         setJobs([])
       }
     } finally {
-      if (!silent) setJobsLoading(false)
+      if (jobsRequest.current === request) {
+        jobsRequest.current = null
+        setJobsLoading(false)
+      }
     }
   }, [projectId])
 
@@ -704,6 +744,10 @@ export function FileSystemDrawer({
   // --- Preview (file row click) --------------------------------------------
 
   const openPreview = useCallback(async (entry: Entry) => {
+    previewRequest.current?.abort()
+    const request = new AbortController()
+    previewRequest.current = request
+    const lands = () => previewRequest.current === request && viewRef.current.projectId === projectId
     setPreviewing({ path: entry.path, content: '', isBinary: false, truncated: false, mime: '', size: 0 })
     setPreviewLoading(true)
     setPreviewError(null)
@@ -711,7 +755,8 @@ export function FileSystemDrawer({
       const url = `/api/agent/workspace/preview?projectId=${encodeURIComponent(projectId)}&path=${encodeURIComponent(entry.path)}`
       const data = await fetchJson<{
         content: string; isBinary: boolean; truncated: boolean; mime: string; size: number
-      }>(url, { cache: 'no-store' }, 'preview failed')
+      }>(url, { cache: 'no-store', signal: request.signal }, 'preview failed')
+      if (!lands()) return
       setPreviewing({
         path: entry.path,
         content: data.content,
@@ -721,36 +766,53 @@ export function FileSystemDrawer({
         size: data.size,
       })
     } catch (e) {
-      setPreviewError(errorMessage(e, 'preview failed'))
+      if (lands()) setPreviewError(errorMessage(e, 'preview failed'))
     } finally {
-      setPreviewLoading(false)
+      if (previewRequest.current === request) {
+        previewRequest.current = null
+        setPreviewLoading(false)
+      }
     }
   }, [projectId])
 
   const closePreview = useCallback(() => {
+    previewRequest.current?.abort()
+    previewRequest.current = null
     setPreviewing(null)
     setPreviewError(null)
+    setPreviewLoading(false)
   }, [])
 
   // --- Properties popover --------------------------------------------------
 
   const openProperties = useCallback(async (entry: Entry) => {
+    propertiesRequest.current?.abort()
+    const request = new AbortController()
+    propertiesRequest.current = request
+    const lands = () => propertiesRequest.current === request && viewRef.current.projectId === projectId
     setPropertiesFor({ path: entry.path, type: '', size: 0, mtime: '', mode: '' })
     setPropertiesLoading(true)
     setPropertiesError(null)
     try {
       const url = `/api/agent/workspace/properties?projectId=${encodeURIComponent(projectId)}&path=${encodeURIComponent(entry.path)}`
-      setPropertiesFor(await fetchJson(url, { cache: 'no-store' }, 'fetch failed'))
+      const props = await fetchJson<NonNullable<typeof propertiesFor>>(url, { cache: 'no-store', signal: request.signal }, 'fetch failed')
+      if (lands()) setPropertiesFor(props)
     } catch (e) {
-      setPropertiesError(errorMessage(e, 'fetch failed'))
+      if (lands()) setPropertiesError(errorMessage(e, 'fetch failed'))
     } finally {
-      setPropertiesLoading(false)
+      if (propertiesRequest.current === request) {
+        propertiesRequest.current = null
+        setPropertiesLoading(false)
+      }
     }
   }, [projectId])
 
   const closeProperties = useCallback(() => {
+    propertiesRequest.current?.abort()
+    propertiesRequest.current = null
     setPropertiesFor(null)
     setPropertiesError(null)
+    setPropertiesLoading(false)
   }, [])
 
   // --- Multi-select (Stage D) ---------------------------------------------

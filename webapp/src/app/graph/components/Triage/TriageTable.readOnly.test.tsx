@@ -7,7 +7,16 @@
  * Run: npx vitest run --no-file-parallelism src/app/graph/components/Triage/TriageTable.readOnly.test.tsx
  */
 import { describe, test, expect, vi, afterEach, beforeEach } from 'vitest'
-import { render, screen, cleanup, fireEvent } from '@testing-library/react'
+import { render as rtlRender, screen, cleanup, fireEvent } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { ReactElement, ReactNode } from 'react'
+
+/** The board reads through React Query; each render gets its own cache. */
+function render(ui: ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  return rtlRender(ui, { wrapper })
+}
 import type { MyAccess } from '@/lib/authz/projectAccess'
 import { ProjectAccessContext } from '@/providers/projectAccessContext'
 

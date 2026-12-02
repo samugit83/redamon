@@ -1,7 +1,8 @@
 'use client'
 
-import { memo, useEffect, useMemo, useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import { RedZoneTableShell } from './RedZoneTableShell'
+import { useRedZoneRoute } from './useRedZoneTable'
 import { useRedZoneFilters } from './useRedZoneFilters'
 import type { RedZoneExportConfig } from './exportCsv'
 import {
@@ -16,7 +17,7 @@ import {
   useUpdatedAtSort,
 } from './updatedAt'
 import { NODE_ID_HEADER, NODE_ID_KEY, NodeIdCell, NodeIdTh } from './nodeId'
-import { MuteNodeButton, useMuteNodeContext } from '../MuteNode'
+import { MuteNodeButton } from '../MuteNode'
 import rowStyles from './RedZoneTableRow.module.css'
 
 type CellKind = 'url' | 'mono' | 'text' | 'bool' | 'num' | 'list' | 'sev' | 'date' | 'nodeId' | 'declared'
@@ -76,32 +77,11 @@ function renderCell(kind: CellKind, value: unknown, max?: number) {
 }
 
 const MultiSheetTable = memo(function MultiSheetTable({ projectId, slug, title, sheets, initialSheet }: MultiSheetProps) {
-  const [data, setData] = useState<{ sheets: Record<string, unknown[]> } | null>(null)
-  const [isLoading, setIsLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const { data, isLoading, error, refetch } = useRedZoneRoute<{ sheets: Record<string, unknown[]> }>(slug, projectId)
   const [active, setActive] = useState(
     sheets.some(s => s.key === initialSheet) ? (initialSheet as string) : sheets[0].key,
   )
   const [search, setSearch] = useState('')
-
-  const fetchData = useMemo(() => async () => {
-    if (!projectId) { setData(null); return }
-    setIsLoading(true); setError(null)
-    try {
-      const res = await fetch(`/api/analytics/redzone/${slug}?projectId=${encodeURIComponent(projectId)}`)
-      if (!res.ok) {
-        const b = await res.json().catch(() => ({ error: `HTTP ${res.status}` }))
-        throw new Error(b.error || `HTTP ${res.status}`)
-      }
-      setData(await res.json())
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load')
-    } finally { setIsLoading(false) }
-  }, [projectId, slug])
-
-  // Muted rows are filtered server-side, so a mute anywhere means a refetch.
-  const { epoch: muteEpoch } = useMuteNodeContext()
-  useEffect(() => { fetchData() }, [fetchData, muteEpoch])
 
   const sheet = sheets.find(s => s.key === active) ?? sheets[0]
   const columns = useMemo(() => [NODE_ID_CELL, ...sheet.columns, UPDATED_AT_CELL], [sheet])
@@ -137,7 +117,7 @@ const MultiSheetTable = memo(function MultiSheetTable({ projectId, slug, title, 
       searchPlaceholder={`Search ${sheet.label.toLowerCase()}...`}
       exportConfig={exportConfig}
       filterUi={filterUi}
-      onRefresh={fetchData}
+      onRefresh={refetch}
       isLoading={isLoading}
       error={error}
       rowCount={allRows.length}
