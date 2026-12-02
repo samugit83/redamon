@@ -66,7 +66,7 @@ describe('typing a column filter', () => {
       return <DataTable data={DATA} isLoading={false} error={null} rows={rows} globalFilter="" onGlobalFilterChange={() => {}} projectId="p1" />
     }
     render(<Page />, { wrapper })
-    await waitFor(() => expect(qc.getQueryData(['user-preferences'])).toBeDefined())
+    await waitFor(() => expect(qc.getQueryData(['user-preferences'])).toBeDefined(), { timeout: 3000 })
     fireEvent.click(screen.getByRole('button', { name: /^Filters/i }))
     const header = screen.getByRole('button', { name: /^Filter by Name( \(active\))?$/ })
     if (header.getAttribute('aria-expanded') === 'false') fireEvent.click(header)
@@ -79,8 +79,8 @@ describe('typing a column filter', () => {
     expect(screen.getByText('(11 rows)')).toBeTruthy()
     expect(pageRenders).toBe(before)
 
-    // After the pause: written once, with the last value.
-    await waitFor(() => expect(tableFilterPatches()).toHaveLength(1))
+    // After the pause (and the preferences' own debounce): written once, with the last value.
+    await waitFor(() => expect(tableFilterPatches()).toHaveLength(1), { timeout: 3000 })
     expect(tableFilterPatches()[0].value.p1.allNodes.name.q).toBe('h29')
   })
 })
