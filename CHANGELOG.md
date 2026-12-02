@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.0.3] - 2026-12-02
+
+### Fixed
+
+- **Scans no longer fail with `job_credential_missing` after an unfinished update.** The recon orchestrator runs its code straight from the checkout, while the webapp and the agent run from built images. When `./redamon.sh update` stopped after its `git pull` (the disk or memory check refused, or a build failed), or the code came from a manual `git pull`, the next restart ran the new orchestrator beside the old webapp. A webapp from before 7.8 sends no job credential, so the orchestrator refused every scan start. `./redamon.sh up` now refuses to start images older than the code and says to run `./redamon.sh update`, which finishes the update; `REDAMON_SKIP_IMAGE_CHECK=1 ./redamon.sh up` starts them anyway. `up` still starts after an update whose only failure was the Kali image or the plugin services, since the core services already run the new release. The orchestrator's refusal now names the same fix. Scheduled and queued scans need no changes: each start gets a new credential.
+- **A stopped `update` no longer says the old version is "still installed and running".** When the disk or memory check stops it after the pull, it says which release the images still are and that running `./redamon.sh update` again finishes the update. Its "Updating vX -> vY" line now names the release it updates from, instead of the new one twice.
+- **`update` after a manual `git pull` rebuilds the images.** The webapp image now records the release it was built for (the `org.redamon.version` label). When there is nothing to pull but that release is older than the checkout, `update` rebuilds everything changed since that release, instead of saying "Already up to date". Webapp images built before this release carry no label, so this applies from their next rebuild.
+
 ## [8.0.2] - 2026-12-02
 
 ### Fixed
