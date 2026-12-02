@@ -22,10 +22,6 @@ vi.mock('next/dynamic', () => ({
     return null
   }),
 }))
-vi.mock('three-spritetext', async () => {
-  const { Object3D } = await import('three')
-  return { default: class extends Object3D { dispose() {} } }
-})
 
 const agentVuln: GraphNode = { id: 'a', name: 'agent finding', type: 'Vulnerability', properties: { source: 'agent', severity: 'medium' } }
 const scannerVuln: GraphNode = { id: 's', name: 'scanner finding', type: 'Vulnerability', properties: { source: 'nuclei', severity: 'medium' } }

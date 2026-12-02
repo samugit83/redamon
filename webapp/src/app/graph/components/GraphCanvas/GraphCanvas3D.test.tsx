@@ -2,7 +2,7 @@ import { forwardRef, StrictMode, useEffect, useImperativeHandle } from 'react'
 import { act, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
-import { GraphCanvas3D, PARTICLE_BURST_MS } from './GraphCanvas3D'
+import { GraphCanvas3D, LABELS_PER_PASS, PARTICLE_BURST_MS } from './GraphCanvas3D'
 import { GLOW_IDLE_MS } from '../../hooks/useGraphRendering'
 import type { GraphData, GraphNode } from '../../types'
 import { BASE_SIZES, CHAIN_SESSION_COLORS, LINK_COLORS, LINK_SIZES, THREE_CONFIG } from '../../config'
@@ -19,12 +19,13 @@ vi.mock('next/dynamic', () => ({
     return null
   }),
 }))
-// jsdom has no 2D canvas for SpriteText to draw on: a plain unit Sprite stands in for it, so
-// these tests can read label visibility and raycast labels.
-vi.mock('three-spritetext', async () => {
-  const { Sprite } = await import('three')
-  return { default: class extends Sprite { constructor() { super() } dispose() {} } }
-})
+// jsdom has no 2D canvas: labels draw on this stand-in, ten pixels per character.
+function stubCanvas() {
+  const drawn: string[] = []
+  const ctx = { font: '', fillStyle: '', textBaseline: '', measureText: (text: string) => ({ width: text.length * 10 }), fillText: (text: string) => drawn.push(text) }
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as unknown as CanvasRenderingContext2D)
+  return drawn
+}
 
 function fakeGraph() {
   const camera = new THREE.PerspectiveCamera()
@@ -73,13 +74,16 @@ interface NodeObject {
 const engineStop = () => (h.props.onEngineStop as () => void)()
 const buildNode = (n: GraphNode) => (h.props.nodeThreeObject as (node: object) => NodeObject)(n)
 const label = (group: NodeObject) => group.getObjectByName('label')!
+const labelShown = (group: NodeObject) => !!group.getObjectByName('label')?.visible
 
+let drawnLabels: string[] = []
 beforeEach(() => {
   vi.useFakeTimers()
   h.graph = fakeGraph()
+  drawnLabels = stubCanvas()
   Object.defineProperty(document, 'hidden', { configurable: true, value: false })
 })
-afterEach(() => { vi.useRealTimers() })
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 
 describe('3D render sleep', () => {
   const composerFrames = () => h.graph.postProcessingComposer().render.mock.calls.length
@@ -302,6 +306,7 @@ describe('3D hover hit-testing', () => {
     const view = mount(graphOf([node('a', 'Domain'), cve, exploit]))
     const glowing = buildNode(cve)
     const size = radius * getNodeSize(cve)
+    act(() => { engineStop() })
 
     expect(hitsAt(glowing, 0, 0)).toEqual(['mainMesh'])
     expect(hitsAt(glowing, size * 1.3, 0)).toEqual([])
@@ -367,20 +372,56 @@ describe('3D labels without a per-frame loop', () => {
     far.position.set(0, 0, 1000)
 
     act(() => { engineStop() })
-    expect(label(near).visible).toBe(true)
-    expect(label(far).visible).toBe(false)
+    expect(labelShown(near)).toBe(true)
+    expect(labelShown(far)).toBe(false)
 
     h.graph.camera().position.set(0, 0, 900)
     act(() => { h.graph.controls().dispatchEvent(new Event('change')) })
-    expect(label(near).visible).toBe(false)
-    expect(label(far).visible).toBe(true)
+    expect(labelShown(near)).toBe(false)
+    expect(labelShown(far)).toBe(true)
 
     view.rerender(
       <GraphCanvas3D data={data} width={800} height={600} showLabels={false}
         selectedNode={null} onNodeClick={vi.fn()} />,
     )
-    expect(label(near).visible).toBe(false)
-    expect(label(far).visible).toBe(false)
+    expect(labelShown(near)).toBe(false)
+    expect(labelShown(far)).toBe(false)
+    view.unmount()
+  })
+
+  it('builds a label only once its node is in range with labels on, draws it once, and keeps it', () => {
+    const data = graphOf([node('a', 'Domain'), node('b', 'IP')])
+    const view = render(
+      <GraphCanvas3D data={data} width={800} height={600} showLabels={false} selectedNode={null} onNodeClick={vi.fn()} />,
+    )
+    act(() => { vi.advanceTimersByTime(1000) })
+    const near = buildNode(data.nodes[0])
+    const far = buildNode(data.nodes[1])
+    far.position.set(0, 0, 1000)
+    act(() => { engineStop() })
+    expect(near.getObjectByName('label')).toBeUndefined()
+    expect(drawnLabels).toEqual([])
+
+    view.rerender(
+      <GraphCanvas3D data={data} width={800} height={600} showLabels selectedNode={null} onNodeClick={vi.fn()} />,
+    )
+    const built = label(near)
+    expect(built.visible).toBe(true)
+    expect(far.getObjectByName('label')).toBeUndefined()
+    act(() => { h.graph.controls().dispatchEvent(new Event('change')) })
+    expect(label(near)).toBe(built)
+    expect(drawnLabels).toEqual(['synthetic-a'])
+    view.unmount()
+  })
+
+  it('draws labels that come into range together a batch per frame', () => {
+    const nodes = Array.from({ length: LABELS_PER_PASS + 20 }, (_, i) => node(`n${i}`, 'IP'))
+    const view = mount(graphOf(nodes))
+    const groups = nodes.map(buildNode)
+    act(() => { engineStop() })
+    expect(groups.filter(labelShown)).toHaveLength(LABELS_PER_PASS)
+    act(() => { vi.advanceTimersByTime(1) })
+    expect(groups.filter(labelShown)).toHaveLength(nodes.length)
     view.unmount()
   })
 })

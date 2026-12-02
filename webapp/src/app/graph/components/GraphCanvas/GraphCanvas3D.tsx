@@ -3,7 +3,6 @@
 import { useRef, useEffect, useLayoutEffect, useCallback, useMemo, useState } from 'react'
 import dynamic from 'next/dynamic'
 import * as THREE from 'three'
-import SpriteText from 'three-spritetext'
 import { GraphData, GraphNode, GraphLink } from '../../types'
 import { getNodeColor, getNodeSize, getGlowLevel } from '../../utils'
 import { getLinkColor, getLinkWidth3D, getParticleCount, getParticleWidth, getParticleColor, getParticleSpeed, isLinkConnectedToNode } from '../../utils/linkHelpers'
@@ -23,8 +22,11 @@ import { isAgentFindingNode, isGoalFinding } from '../../utils/nodeHelpers'
 import { useGraphRendering, type GlowAnimation, type GraphInstance } from '../../hooks/useGraphRendering'
 import { linkTooltip, nodeTooltip } from './tooltipLabels'
 import { createNodeResources, type NodeResources } from './nodeResources'
+import { createLabelSprite } from './labelSprite'
 
 const LABEL_DISTANCE_THRESHOLD = 300
+/** Labels drawn per pass when many come into range at once; the rest follow on the next frames. */
+export const LABELS_PER_PASS = 150
 const CHAIN_RING_OPACITY = 0.7
 /** How long the library loop stays awake after a selection: link particles move only inside it. */
 export const PARTICLE_BURST_MS = 4000
@@ -59,29 +61,21 @@ interface GraphCanvas3DProps {
 
 // What disposal touches on a Three.js object (`three` is untyped here: src/types/three.d.ts).
 interface Disposable { dispose(): void }
+interface DisposableMaterial extends Disposable { map?: Disposable | null }
 interface SceneObject {
   geometry?: Disposable
-  material?: Disposable | Disposable[]
-  dispose?: unknown
+  material?: DisposableMaterial | DisposableMaterial[]
   traverse(visit: (child: SceneObject) => void): void
 }
 
-// ── Dispose all geometries + materials in a group ──
+// ── Dispose all geometries + materials (and a label's texture) in a group ──
 function disposeGroup(group: SceneObject) {
   group.traverse((child) => {
-    if (child.geometry) {
-      child.geometry.dispose()
-    }
-    if (child.material) {
-      if (Array.isArray(child.material)) {
-        child.material.forEach((m) => m.dispose())
-      } else {
-        child.material.dispose()
-      }
-    }
-    // SpriteText has a dispose method for its canvas texture
-    if (typeof child.dispose === 'function' && child !== group) {
-      child.dispose()
+    child.geometry?.dispose()
+    const materials = Array.isArray(child.material) ? child.material : child.material ? [child.material] : []
+    for (const material of materials) {
+      material.map?.dispose()
+      material.dispose()
     }
   })
 }
@@ -92,7 +86,6 @@ function disposeGroup(group: SceneObject) {
 // (which fills the torus hole) take hits; the node group resolves any of them to the node.
 const skipRaycast = () => {}
 interface Raycastable { visible: boolean; raycast: (...args: unknown[]) => void }
-// Takes `object`: SpriteText's declared type extends the untyped `three` Sprite and so lists no `raycast`.
 function raycastWhileVisible(object: object) {
   const target = object as Raycastable
   const raycast = target.raycast
@@ -123,9 +116,22 @@ interface NodeParts {
   selectionRing: any
   chainRing?: any
   glowRing?: any
+  /** Built on first need, when the node comes within LABEL_DISTANCE_THRESHOLD with labels on. */
   label?: any
+  labelSpec?: { text: string; height: number; y: number }
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
+
+function attachLabel(parts: NodeParts, color: string) {
+  const { text, height, y } = parts.labelSpec!
+  const sprite = createLabelSprite(text, height, color)
+  sprite.position.y = y
+  sprite.name = 'label'
+  raycastWhileVisible(sprite)
+  parts.group.add(sprite)
+  parts.label = sprite
+  return sprite
+}
 
 type MainKind = 'node' | 'cluster' | 'special'
 function mainMaterial(resources: NodeResources, kind: MainKind, color: string) {
@@ -277,10 +283,7 @@ function buildFullDetail(
   if (isCluster) {
     const count = graphNode.clusterChildren?.length ?? 0
     const countText = count >= 1000 ? `${Math.floor(count / 100) / 10}k` : `${count}`
-    const countSprite = new SpriteText(countText)
-    countSprite.color = labelColor
-    countSprite.fontWeight = 'bold'
-    countSprite.textHeight = sphereSize * 0.6
+    const countSprite = createLabelSprite(countText, sphereSize * 0.6, labelColor, 'bold')
     countSprite.name = 'countSprite'
     group.add(countSprite)
   }
@@ -307,20 +310,14 @@ function buildFullDetail(
     group.add(lineSegments)
   }
 
-  // Label (always created, visibility toggled via mutation)
   if (enableLabels) {
-    const labelText = isCluster
-      ? `${graphNode.clusterChildren?.length ?? 0} ${graphNode.clusterChildType ?? ''}`
-      : graphNode.name
-    const sprite = new SpriteText(labelText)
-    sprite.color = labelColor
-    sprite.textHeight = BASE_SIZES.label3D * (isCluster ? 1.3 : 1)
-    sprite.position.y = sphereSize + BASE_SIZES.label3D
-    sprite.name = 'label'
-    sprite.visible = true // toggled by showLabels mutation
-    raycastWhileVisible(sprite)
-    group.add(sprite)
-    parts.label = sprite
+    parts.labelSpec = {
+      text: isCluster
+        ? `${graphNode.clusterChildren?.length ?? 0} ${graphNode.clusterChildType ?? ''}`
+        : graphNode.name,
+      height: BASE_SIZES.label3D * (isCluster ? 1.3 : 1),
+      y: sphereSize + BASE_SIZES.label3D,
+    }
   }
 
   // Store node metadata for mutation lookups
@@ -350,11 +347,31 @@ export function GraphCanvas3D({
 }: GraphCanvas3DProps) {
   const nodeCache = useRef<Map<string, NodeParts>>(new Map())
   const [resources] = useState(createNodeResources)
+  // Use ref for labelColor so nodeThreeObject callback doesn't change ref on theme toggle
+  // (theme change is handled by the themeVersion effect which disposes + refresh()). A layout
+  // effect runs before the library's debounced digest reads it.
+  const labelColor = isDark ? BACKGROUND_COLORS.dark.label : BACKGROUND_COLORS.light.label
+  const labelColorRef = useRef(labelColor)
+  useLayoutEffect(() => { labelColorRef.current = labelColor }, [labelColor])
+  const invalidateRef = useRef<() => void>(() => {})
   const updateLabels = useCallback((graph: GraphInstance) => {
     const cameraPos = graph.camera?.().position
-    nodeCache.current.forEach(({ group, label }) => {
-      if (label) label.visible = !!(showLabels && cameraPos && cameraPos.distanceTo(group.position) < LABEL_DISTANCE_THRESHOLD)
+    let budget = LABELS_PER_PASS
+    let deferred = false
+    nodeCache.current.forEach((parts) => {
+      const inRange = !!(showLabels && cameraPos && cameraPos.distanceTo(parts.group.position) < LABEL_DISTANCE_THRESHOLD)
+      if (inRange && !parts.label && parts.labelSpec) {
+        if (budget === 0) {
+          deferred = true
+          return
+        }
+        budget--
+        attachLabel(parts, labelColorRef.current)
+      }
+      if (parts.label) parts.label.visible = inRange
     })
+    // Another frame draws the next batch, and calls back here.
+    if (deferred) invalidateRef.current()
   }, [showLabels])
   // Must match what glowAnimation poses, or a ring stops mid-pulse: the glow ring
   // buildFullDetail adds for getGlowLevel, and the chain ring it shows on chain/exploit
@@ -380,6 +397,7 @@ export function GraphCanvas3D({
   const { graphRef, bindGraphRef, invalidate, onEngineStop, onEngineTick, keepAwake } = useGraphRendering(
     true, updateLabels, hasAnimatedNodes ? glowAnimation : null,
   )
+  useLayoutEffect(() => { invalidateRef.current = invalidate }, [invalidate])
 
   // Sync internal ref to external ref (for parent component access)
   useEffect(() => {
@@ -389,12 +407,6 @@ export function GraphCanvas3D({
 
   // Always use full quality -- no LOD, no tier degradation
   const forceConfig = useMemo(() => getAdaptiveForceConfig(data.nodes.length), [data.nodes.length])
-  // Use ref for labelColor so nodeThreeObject callback doesn't change ref on theme toggle
-  // (theme change is handled by the themeVersion effect which disposes + refresh()). A layout
-  // effect runs before the library's debounced digest reads it.
-  const labelColor = isDark ? BACKGROUND_COLORS.dark.label : BACKGROUND_COLORS.light.label
-  const labelColorRef = useRef(labelColor)
-  useLayoutEffect(() => { labelColorRef.current = labelColor }, [labelColor])
 
   // Slow down zoom and rotation speed for smoother navigation
   useEffect(() => {
