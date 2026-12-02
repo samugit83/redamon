@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useToast } from '@/components/ui'
 import { errorMessage, fetchJson } from '@/lib/apiError'
-import { versionOf } from '@/lib/projectVersion'
+import { announceProjectWrite, versionOf } from '@/lib/projectVersion'
 import { STALE_FIELD_NOTICE, reloadProjectRow, saveProjectFields } from '@/lib/projectFieldSave'
 
 const READ_FAILED = 'Capture status unavailable'
@@ -66,6 +66,8 @@ export function useCaptureRouting({ projectId, projectName, initialEnabled, init
         return
       }
       versionRef.current = saved.version ?? versionRef.current
+      // ProjectProvider's summary (the version the graph header saves with) takes the row.
+      announceProjectWrite(projectId, saved.version, saved.row)
       toast.success(`Traffic capture ${next ? 'enabled' : 'disabled'}${projectName ? ` for ${projectName}` : ''}`)
     } catch (err) {
       setEnabled(prev ?? false)

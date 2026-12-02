@@ -33,6 +33,7 @@ vi.mock('./UserPresetDrawer', () => ({
 
 import { ProjectForm, useRunFailureToast, useScanErrorToast } from './ProjectForm'
 import { MINIMAL_DEFAULTS } from './formDefaults'
+import { onProjectWrite } from '@/lib/projectVersion'
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
 
@@ -150,6 +151,30 @@ describe('edit mode', () => {
       'Preset "Fast" was loaded and saved, but a step after the save failed: Failed to update project (P2034 · HTTP 500)',
     )).toBeTruthy()
     expect(reads).toEqual(['/api/projects/p1'])
+  })
+
+  // The row moved, so the header's summary must take it too, or its next save is a 409.
+  test('a preset save written before a later step failed is announced with the row read again', async () => {
+    const row = { id: 'p1', updatedAt: '2026-10-29T10:00:00.000Z' }
+    route = (url, init) => {
+      if (url === '/api/presets/up1') return json(200, { settings: { naabuRateLimit: 50 } })
+      if (url === '/api/projects/p1' && init?.method === 'PUT') {
+        return json(500, { error: 'Failed to update project', code: 'P2034', stage: 'after_write' })
+      }
+      if (url === '/api/projects/p1') return json(200, row)
+      return null
+    }
+    const heard = vi.fn()
+    const stop = onProjectWrite('p1', heard)
+    try {
+      draw('edit')
+      fireEvent.click(screen.getByText('load-user-preset'))
+      fireEvent.click(await screen.findByRole('button', { name: 'Replace and save' }))
+      await waitFor(() => expect(heard).toHaveBeenCalledTimes(1))
+      expect(heard).toHaveBeenCalledWith(row.updatedAt, row)
+    } finally {
+      stop()
+    }
   })
 
   test('a preset save refused before the write still says NOT saved', async () => {

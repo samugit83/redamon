@@ -12,6 +12,7 @@ const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn(
 vi.mock('@/components/ui', async (orig) => ({ ...(await orig<typeof import('@/components/ui')>()), useToast: () => toast }))
 
 import { TrafficCaptureToggle } from './TrafficCaptureToggle'
+import { onProjectWrite } from '@/lib/projectVersion'
 
 const V1 = '2026-11-13T10:00:00.000Z'
 const V2 = '2026-11-13T11:00:00.000Z'
@@ -58,5 +59,36 @@ describe('the traffic capture toggle and a stale row (step 5.2)', () => {
     fireEvent.click(screen.getByLabelText(/Toggle traffic capture/))
     await waitFor(() => expect(h.calls.filter(c => c.method === 'PUT')).toHaveLength(2))
     expect(h.calls.filter(c => c.method === 'PUT')[1].body).toEqual({ captureProxyEnabled: false, updatedAt: V2 })
+  })
+})
+
+// ProjectProvider holds the version the graph header saves with: a save it is not told about made
+// the header's next single-field save a 409 against this tab's own write.
+describe('the save is announced to the project summary', () => {
+  test('a saved toggle announces the new version with the row the PUT answered', async () => {
+    const heard = vi.fn()
+    const stop = onProjectWrite('p1', heard)
+    try {
+      render(<TrafficCaptureToggle projectId="p1" initialEnabled={false} initialVersion={V1} />)
+      fireEvent.click(screen.getByLabelText(/Toggle traffic capture/))
+      await waitFor(() => expect(heard).toHaveBeenCalledTimes(1))
+      expect(heard).toHaveBeenCalledWith(V2, { id: 'p1', updatedAt: V2 })
+    } finally {
+      stop()
+    }
+  })
+
+  test("a stale 409 is someone else's write: nothing is announced", async () => {
+    h.stale = true
+    const heard = vi.fn()
+    const stop = onProjectWrite('p1', heard)
+    try {
+      render(<TrafficCaptureToggle projectId="p1" initialEnabled={false} initialVersion={V1} />)
+      fireEvent.click(screen.getByLabelText(/Toggle traffic capture/))
+      await waitFor(() => expect(toast.warning).toHaveBeenCalled())
+      expect(heard).not.toHaveBeenCalled()
+    } finally {
+      stop()
+    }
   })
 })

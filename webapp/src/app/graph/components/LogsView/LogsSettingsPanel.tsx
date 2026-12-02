@@ -17,7 +17,7 @@ import { LoggingSection } from '@/components/projects/ProjectForm/sections/Loggi
 import { ApiError, readApiError, toApiError } from '@/lib/apiError'
 import type { MyAccess } from '@/lib/authz/projectAccess'
 import { STALE_FIELD_NOTICE, reloadProjectRow, saveProjectFields } from '@/lib/projectFieldSave'
-import { versionOf } from '@/lib/projectVersion'
+import { announceProjectWrite, versionOf } from '@/lib/projectVersion'
 import { sameValue } from '@/lib/reconSettings/roeParse'
 import { fieldChangeRefusal } from '@/lib/settingsFieldAccess'
 import { useProjectAccess, useRefusalCheck } from '@/hooks/useRefusal'
@@ -114,6 +114,8 @@ export function LogsSettingsPanel({ projectId, onClose }: LogsSettingsPanelProps
         return
       }
       adopt(saved.row ?? changed, saved.version ?? version)
+      // The graph header saves with the summary's version: unannounced, its next save is refused as stale.
+      announceProjectWrite(projectId, saved.version, saved.row)
       toast.success('Logging settings saved.')
     } catch (err) {
       const error = toApiError(err, SAVE_FAILED)
@@ -122,7 +124,10 @@ export function LogsSettingsPanel({ projectId, onClose }: LogsSettingsPanelProps
       // save would be refused as stale.
       if (err instanceof ApiError && err.body?.stage === 'after_write') {
         const row = await reloadProjectRow(projectId)
-        if (row) adopt(row, null)
+        if (row) {
+          adopt(row, null)
+          announceProjectWrite(projectId, row.updatedAt, row)
+        }
       }
     } finally {
       setSaving(false)

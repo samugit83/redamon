@@ -129,7 +129,8 @@ export function RoeSection({
     const row = (result.project ?? {}) as Record<string, unknown>
     const changed = Array.isArray(result.changed) ? result.changed as string[] : []
     onServerRowMerged?.(row, changed)
-    announceProjectWrite(projectId, row.updatedAt)
+    // The RoE answer is the whole row (as the caller may read it): the header's summary is patched from it.
+    announceProjectWrite(projectId, row.updatedAt, row)
     clearRoeEntry(storeKey)
     toast.success(roeAppliedSummary(result), 'Rules of Engagement saved')
   }
