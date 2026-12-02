@@ -57,6 +57,11 @@ export const OPENAI_COMPAT_PRESETS: LlmProviderPreset[] = [
     description: 'Deepinfra cloud',
   },
   {
+    name: 'Morse',
+    baseUrl: 'https://inference.trymorse.ai/v1',
+    description: 'Morse private inference, uncensored models',
+  },
+  {
     name: 'Custom',
     baseUrl: '',
     description: 'Enter a custom base URL',
