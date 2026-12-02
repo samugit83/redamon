@@ -102,6 +102,12 @@ export function useCypherFixCodeFixWS({
   const abandonConnect = useCallback(() => {
     connectGenRef.current++
     connectingRef.current = false
+    // A start or an attach waiting for that socket belonged to the project and user it was asked for:
+    // left set, the next project's socket sent it on CONNECTED (START_FIX of the previous project's
+    // item). The status goes back with it, or the view stays on "connecting" for a socket never dialed.
+    pendingRemediationRef.current = null
+    pendingAttachRef.current = null
+    setStatus(s => (s === 'connecting' ? 'disconnected' : s))
   }, [])
 
   // Distributive Omit so TS preserves the discriminated union variants
