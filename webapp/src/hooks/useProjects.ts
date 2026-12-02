@@ -4,6 +4,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import type { Project } from '@prisma/client'
 import { fetchJson, fetchOk } from '@/lib/apiError'
 import type { MyAccess } from '@/lib/authz/projectAccess'
+import { announceProjectWrite } from '@/lib/projectVersion'
+import { projectKeys } from '@/lib/queryKeys'
 
 // Lighter type for project list
 export interface ProjectListItem {
@@ -134,16 +136,19 @@ export function useCreateProject() {
   })
 }
 
-// Hook for updating a project
+/**
+ * A save of the project. The PUT answers the whole row, which is announced (useProjectWriteSync puts
+ * it in `projectKeys.row`): every reader of the row takes the save without reading it again.
+ */
 export function useUpdateProject() {
   const queryClient = useQueryClient()
 
   return useMutation({
     mutationFn: ({ projectId, data }: { projectId: string; data: Partial<Project> }) =>
       updateProject(projectId, data),
-    onSuccess: (project) => {
-      queryClient.invalidateQueries({ queryKey: ['projects'] })
-      queryClient.invalidateQueries({ queryKey: ['project', project.id] })
+    onSuccess: (project, { projectId }) => {
+      void queryClient.invalidateQueries({ queryKey: projectKeys.lists() })
+      announceProjectWrite(projectId, project.updatedAt, project as unknown as Record<string, unknown>)
     }
   })
 }

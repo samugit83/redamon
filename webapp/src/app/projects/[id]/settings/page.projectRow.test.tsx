@@ -49,6 +49,7 @@ vi.mock('next/dynamic', () => ({
         <button type="button" onClick={toggle('nmapEnabled', false)}>nmap-off</button>
         <button type="button" onClick={toggle('nmapEnabled', true)}>nmap-on</button>
         <button type="button" onClick={() => props.updateField!('naabuRateLimit', 50)}>edit-rate</button>
+        <button type="button" onClick={() => props.updateField!('nmapEnabled', false)}>edit-nmap</button>
       </>
     )
   },
@@ -72,6 +73,8 @@ import { QueryProvider } from '@/providers/QueryProvider'
 import { MINIMAL_DEFAULTS } from '@/components/projects/ProjectForm/formDefaults'
 import { CHANGED_WHILE_EDITING } from '@/components/projects/ProjectForm/ProjectForm'
 import { markProjectsStale } from '@/lib/projectStale'
+import { useProject } from '@/providers/ProjectProvider'
+import { useProjectFieldSave } from '@/hooks/useProjectFieldSave'
 
 const V1 = '2026-10-12T10:00:00.000Z'
 const V2 = '2026-10-12T11:00:00.000Z'
@@ -125,18 +128,29 @@ afterEach(() => {
   localStorage.clear()
 })
 
-/** The layout's providers around the settings page; `open: false` is another page (/graph). */
-function tree(open: boolean) {
+/** The layout's providers around the settings page; `open: false` is another page (/graph), `other`. */
+function tree(open: boolean, other: React.ReactNode = null) {
   return (
     <QueryProvider>
       <ProjectProvider>
         <ToastProvider>
           <AlertProvider>
-            {open && <ProjectSettingsPage />}
+            {open ? <ProjectSettingsPage /> : other}
           </AlertProvider>
         </ToastProvider>
       </ProjectProvider>
     </QueryProvider>
+  )
+}
+
+/** The /graph header's stealth switch, wired as app/graph/page.tsx wires it. */
+function StealthSwitch() {
+  const { projectId, currentProject, setCurrentProject } = useProject()
+  const save = useProjectFieldSave(projectId, currentProject, setCurrentProject)
+  return (
+    <button type="button" disabled={!currentProject} onClick={() => void save('stealthMode', !currentProject?.stealthMode, 'Could not change Stealth Mode')}>
+      stealth
+    </button>
   )
 }
 
@@ -262,5 +276,37 @@ describe('a newer row is rebased onto in place', () => {
     await settle()
     expect(h.row).toMatchObject({ naabuRateLimit: 99, updatedAt: V2 })
     expect(screen.getAllByText(CHANGED_WHILE_EDITING)).toHaveLength(1)
+  })
+})
+
+describe('a header save refused as stale leaves no mixed row (W2 review, finding 1)', () => {
+  test('an MCP write, then the /graph stealth switch: the settings form opened within 60 s holds the MCP value, and its save keeps it', async () => {
+    nav.pathname = '/graph'
+    const { rerender } = render(tree(false, <StealthSwitch />))
+    await waitFor(() => expect(screen.getByText('stealth')).toBeEnabled())
+    await settle()
+    expect(rowReads()).toHaveLength(1)
+
+    // An MCP agent writes a scan setting; the header still holds V1.
+    h.row = { ...h.row, naabuRateLimit: 99, updatedAt: V2 }
+    fireEvent.click(screen.getByText('stealth'))
+    expect(await screen.findByText(STALE_NOTICE)).toBeInTheDocument()
+    await settle()
+    expect(puts()).toHaveLength(1)
+
+    // To the settings page, well within the 60 s the row stays fresh.
+    comeBack(rerender)
+    await waitFor(() => expect(screen.getByTestId('rate')).toHaveTextContent('99'))
+    await settle()
+    expect(screen.getByTestId('rate')).toHaveTextContent('99')
+
+    // A full save of another setting carries the MCP value, not the one from before it.
+    fireEvent.click(screen.getByText('edit-nmap'))
+    await waitFor(() => expect(updateButton()).toBeEnabled())
+    fireEvent.click(updateButton())
+    await waitFor(() => expect(puts()).toHaveLength(2))
+    expect(puts()[1].body).toMatchObject({ nmapEnabled: false, naabuRateLimit: 99, updatedAt: V2 })
+    await waitFor(() => expect(h.row.nmapEnabled).toBe(false))
+    expect(h.row.naabuRateLimit).toBe(99)
   })
 })
