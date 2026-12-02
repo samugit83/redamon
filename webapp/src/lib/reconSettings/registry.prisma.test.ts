@@ -12,14 +12,8 @@
  */
 import { describe, test, expect } from 'vitest'
 
-import {
-  loadRegistry,
-  fieldKeys,
-  fieldsWhere,
-  prismaColumns,
-  prismaDefaults,
-  prismaTypes,
-} from './registry'
+import { loadRegistry, fieldKeys, fieldsWhere } from './registry'
+import { prismaColumns, prismaDefaults, prismaTypes } from './registryPrisma'
 
 const registry = loadRegistry()
 const fields = registry.fields

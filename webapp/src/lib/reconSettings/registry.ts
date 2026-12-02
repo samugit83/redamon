@@ -11,13 +11,10 @@
  * a second definition of a list the registry already answers, which is the
  * drift this whole directory removes.
  *
- * Prisma stays the source of truth for existence, type and `@default()`, so the
- * helpers below read those from the DMMF rather than from the registry. That
- * independence is what makes the alignment tests mean something: if they read
- * the registry's joined copy the comparison would be a tautology.
+ * Prisma stays the source of truth for existence, type and `@default()`; its
+ * own view of them is registryPrisma.ts, kept apart because the project form
+ * imports this module in the browser.
  */
-import { Prisma } from '@prisma/client'
-
 import registryJson from './registry.json'
 
 export type McpDisposition = 'settable' | 'create_only' | 'never'
@@ -150,43 +147,6 @@ const REGISTRY = registryJson as unknown as Registry
 
 export function loadRegistry(): Registry {
   return REGISTRY
-}
-
-/** Every Project scalar column Prisma knows about. */
-export function prismaColumns(): string[] {
-  return Object.keys(Prisma.ProjectScalarFieldEnum)
-}
-
-/**
- * column -> its `@default()` value, read from the DMMF.
- *
- * A function default (`cuid()`, `now()`, `autoincrement()`) has no value, so it
- * maps to `undefined`: the column exists and has a default, but not one this
- * layer can compare against a bound.
- */
-export function prismaDefaults(): Record<string, unknown> {
-  const model = Prisma.dmmf.datamodel.models.find(m => m.name === 'Project')
-  if (!model) throw new Error('Prisma DMMF has no Project model')
-  const out: Record<string, unknown> = {}
-  for (const f of model.fields) {
-    if (f.kind !== 'scalar' || !f.hasDefaultValue) continue
-    const d = f.default
-    if (d !== null && typeof d === 'object' && 'name' in d) continue // cuid(), now(), ...
-    out[f.name] = d
-  }
-  return out
-}
-
-/** column -> its Prisma scalar type, list-ness included, read from the DMMF. */
-export function prismaTypes(): Record<string, { type: string; isList: boolean }> {
-  const model = Prisma.dmmf.datamodel.models.find(m => m.name === 'Project')
-  if (!model) throw new Error('Prisma DMMF has no Project model')
-  const out: Record<string, { type: string; isList: boolean }> = {}
-  for (const f of model.fields) {
-    if (f.kind !== 'scalar') continue
-    out[f.name] = { type: f.type, isList: f.isList }
-  }
-  return out
 }
 
 export interface NamedField extends RegistryField {
