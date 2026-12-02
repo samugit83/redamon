@@ -1,11 +1,11 @@
 import { forwardRef, useImperativeHandle, useEffect } from 'react'
-import { act, render } from '@testing-library/react'
+import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { GraphCanvas2D } from './GraphCanvas2D'
 
 const h = vi.hoisted(() => ({
   props: {} as Record<string, unknown>,
-  graph: { pauseAnimation: vi.fn(), resumeAnimation: vi.fn(), d3ReheatSimulation: vi.fn(), zoom: () => 1 },
+  graph: { pauseAnimation: vi.fn(), resumeAnimation: vi.fn(), d3ReheatSimulation: vi.fn(), d3Force: vi.fn(), zoom: () => 1 },
 }))
 vi.mock('next/dynamic', () => ({
   default: () => forwardRef(function Graph(props, ref) {
@@ -19,7 +19,44 @@ beforeEach(() => {
   vi.clearAllMocks()
   Object.defineProperty(document, 'hidden', { configurable: true, value: false })
 })
-afterEach(() => { vi.useRealTimers() })
+afterEach(() => { cleanup(); vi.useRealTimers() })
+
+it('shows a scanned name and a link type as text, never as markup', () => {
+  // force-graph's float-tooltip writes a string label with innerHTML (d3 selection.html).
+  const asTooltip = (html: string) => { const el = document.createElement('div'); el.innerHTML = html; return el }
+  const payload = '<img src=x onerror=alert(1)>'
+  const hostile = { id: 'h', name: payload, type: `${payload}&"'`, properties: {} }
+  const link = { source: 'h', target: 'h', type: `<b>${payload}</b>` }
+  const data = { projectId: 'synthetic', nodes: [hostile], links: [link] }
+  const view = render(<GraphCanvas2D data={data} width={800} height={600} showLabels selectedNode={null} onNodeClick={vi.fn()} />)
+  const nodeTip = asTooltip((h.props.nodeLabel as (n: object) => string)(hostile))
+  expect(nodeTip.querySelector('img')).toBeNull()
+  expect(nodeTip.textContent).toBe(`${payload} (${payload}&"')`)
+  const linkTip = asTooltip((h.props.linkLabel as (l: object) => string)(link))
+  expect(linkTip.querySelector('img, b')).toBeNull()
+  expect(linkTip.textContent).toBe(`<b>${payload}</b>`)
+  view.unmount()
+})
+
+it('runs no frame loop of its own for a glowing graph, and still draws the glow on a redraw', () => {
+  const raf = vi.spyOn(window, 'requestAnimationFrame')
+  const critical = { id: 'cve', name: 'Synthetic CVE', type: 'CVE', properties: { severity: 'critical' } }
+  const data = { projectId: 'synthetic', nodes: [critical], links: [] }
+  const view = render(<GraphCanvas2D data={data} width={800} height={600} showLabels selectedNode={null} onNodeClick={vi.fn()} />)
+  act(() => { vi.advanceTimersByTime(1000) })
+  expect(raf).not.toHaveBeenCalled()
+
+  const gradient = { addColorStop: vi.fn() }
+  const fills: unknown[] = []
+  const ctx = new Proxy({ createRadialGradient: () => gradient } as Record<string, unknown>, {
+    get: (t, k) => (k === 'fill' ? () => fills.push(t.fillStyle) : k in t ? t[k as string] : () => {}),
+    set: (t, k, v) => { t[k as string] = v; return true },
+  })
+  ;(h.props.nodeCanvasObject as (n: object, c: unknown, s: number) => void)({ ...critical, x: 0, y: 0 }, ctx, 1)
+  expect(fills).toContain(gradient)
+  view.unmount()
+  raf.mockRestore()
+})
 
 it('keeps the existing 2D redraw policy even with severity glow or an active chain', () => {
   const data = {

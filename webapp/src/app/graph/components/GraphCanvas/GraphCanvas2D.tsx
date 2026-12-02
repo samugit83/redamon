@@ -19,9 +19,9 @@ import {
   ZOOM_CONFIG,
 } from '../../config'
 import { getPerformanceTier, TIER_CONFIG, getAdaptiveForceConfig } from '../../config/graph'
-import { hasHighSeverityNodes, isAgentFindingNode, isGoalFinding } from '../../utils/nodeHelpers'
-import { useAnimationFrame } from '../../hooks'
+import { isAgentFindingNode, isGoalFinding } from '../../utils/nodeHelpers'
 import { useGraphRendering } from '../../hooks/useGraphRendering'
+import { linkTooltip, nodeTooltip } from './tooltipLabels'
 
 const ForceGraph2D = dynamic(() => import('react-force-graph-2d'), {
   ssr: false,
@@ -51,13 +51,14 @@ export function GraphCanvas2D({
   activeChainId,
   externalGraphRef,
 }: GraphCanvas2DProps) {
-  const { graphRef, bindGraphRef, invalidate, onEngineStop, onEngineTick } = useGraphRendering(true, false)
+  // force-graph repaints zoom, pan and hover only inside its own loop, and the 2D handle gives
+  // the hook no canvas or controls to wake it on, so 2D never sleeps (it pauses when hidden).
+  const { graphRef, bindGraphRef, invalidate, onEngineStop, onEngineTick } = useGraphRendering(false)
 
   // Sync internal ref to external ref (for parent component access)
   useEffect(() => {
     if (externalGraphRef) externalGraphRef.current = graphRef.current
   })
-  const animationTimeRef = useRef<number>(0)
   const prevNodeCountRef = useRef<number>(0)
 
   useEffect(() => { invalidate(true) }, [data, invalidate])
@@ -132,25 +133,6 @@ export function GraphCanvas2D({
     }
   }, [data, graphRef])
 
-  // Animation loop for pulsing glow effect (only when glow is enabled by tier)
-  const hasHighSeverity = hasHighSeverityNodes(data.nodes)
-  const enableGlowAnim = hasHighSeverity && tierConfig.enableGlow
-
-  useAnimationFrame(
-    (time) => {
-      animationTimeRef.current = time
-      const fg = graphRef.current
-      if (fg) {
-        if (typeof fg._rerender === 'function') {
-          fg._rerender()
-        } else if (typeof fg.refresh === 'function') {
-          fg.refresh()
-        }
-      }
-    },
-    enableGlowAnim
-  )
-
   const selectedNodeId = selectedNode?.id
 
   return (
@@ -159,9 +141,9 @@ export function GraphCanvas2D({
       graphData={data}
       onEngineStop={onEngineStop}
       onEngineTick={onEngineTick}
-      nodeLabel={(node) => `${(node as GraphNode).name} (${(node as GraphNode).type})`}
+      nodeLabel={nodeTooltip}
       nodeRelSize={BASE_SIZES.node2D}
-      linkLabel={(link) => (link as GraphLink).type}
+      linkLabel={linkTooltip}
       linkColor={(link) => getLinkColor2D(link as GraphLink, selectedNodeId, isDark)}
       linkDirectionalArrowColor={(link) => getLinkColor2D(link as GraphLink, selectedNodeId, isDark)}
       linkWidth={(link) => getLinkWidth2D(link as GraphLink, selectedNodeId)}
@@ -317,7 +299,7 @@ export function GraphCanvas2D({
 
         // Draw active-session marker on the matching AttackChain node
         if (isActiveChain) {
-          const time = animationTimeRef.current || Date.now() / 1000
+          const time = Date.now() / 1000
           const pulse = Math.sin(time * 3) * 0.5 + 0.5
           const ringRadius = nodeSize * 1.2 + 8 + pulse * 3
           ctx.save()
@@ -335,7 +317,9 @@ export function GraphCanvas2D({
         const glowLevel = getGlowLevel(graphNode)
         const glowColor = (isChainNode || isExploit) ? effectiveColor : color
         if (tierConfig.enableGlow && glowLevel) {
-          const time = animationTimeRef.current || Date.now() / 1000
+          // The pulse advances only on force-graph's own redraws (layout, hover, zoom): the 2D
+          // handle exposes no redraw method, so a frame loop here could not repaint anything.
+          const time = Date.now() / 1000
           const speed = glowLevel === 'critical' ? ANIMATION_CONFIG.criticalSpeed : ANIMATION_CONFIG.highSpeed
           const pulse = Math.sin(time * speed) * 0.5 + 0.5
           const glowRadius = nodeSize + ANIMATION_CONFIG.glow2DRadiusExtra.base + pulse * ANIMATION_CONFIG.glow2DRadiusExtra.pulse

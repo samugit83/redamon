@@ -1,9 +1,12 @@
-import { forwardRef, useEffect, useImperativeHandle } from 'react'
+import { forwardRef, StrictMode, useEffect, useImperativeHandle } from 'react'
 import { act, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
-import { GraphCanvas3D } from './GraphCanvas3D'
+import { GraphCanvas3D, PARTICLE_BURST_MS } from './GraphCanvas3D'
+import { GLOW_IDLE_MS } from '../../hooks/useGraphRendering'
 import type { GraphData, GraphNode } from '../../types'
+import { BASE_SIZES, LINK_COLORS, LINK_SIZES, THREE_CONFIG } from '../../config'
+import { getNodeSize } from '../../utils'
 
 const h = vi.hoisted(() => ({
   props: {} as Record<string, unknown>,
@@ -16,20 +19,23 @@ vi.mock('next/dynamic', () => ({
     return null
   }),
 }))
-// jsdom has no 2D canvas for SpriteText to draw on; these tests only read label visibility.
+// jsdom has no 2D canvas for SpriteText to draw on: a plain unit Sprite stands in for it, so
+// these tests can read label visibility and raycast labels.
 vi.mock('three-spritetext', async () => {
-  const { Object3D } = await import('three')
-  return { default: class extends Object3D { dispose() {} } }
+  const { Sprite } = await import('three')
+  return { default: class extends Sprite { constructor() { super() } dispose() {} } }
 })
 
 function fakeGraph() {
   const camera = new THREE.PerspectiveCamera()
-  const controls = new EventTarget()
-  const canvas = document.createElement('canvas')
+  const controls = Object.assign(new EventTarget(), { dispose: vi.fn() })
+  const renderer = { domElement: document.createElement('canvas'), dispose: vi.fn(), forceContextLoss: vi.fn() }
+  const composer = { render: vi.fn(), dispose: vi.fn() }
   return {
     camera: () => camera,
     controls: () => controls,
-    renderer: () => ({ domElement: canvas }),
+    renderer: () => renderer,
+    postProcessingComposer: () => composer,
     pauseAnimation: vi.fn(),
     resumeAnimation: vi.fn(),
     d3ReheatSimulation: vi.fn(),
@@ -58,6 +64,7 @@ function mount(data: GraphData, opts: { selected?: GraphNode; activeChainId?: st
 }
 
 // `three` is an untyped module here (src/types/three.d.ts), so name only what these tests touch.
+interface Ring { scale: { x: number }; material: { opacity: number } }
 interface NodeObject {
   position: { set: (x: number, y: number, z: number) => void }
   getObjectByName: (name: string) => { visible: boolean } | undefined
@@ -75,11 +82,15 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers() })
 
 describe('3D render sleep', () => {
+  const composerFrames = () => h.graph.postProcessingComposer().render.mock.calls.length
+
   it('sleeps a settled scene once the layout stops, when nothing animates', () => {
     const view = mount(graphOf([node('a', 'Domain'), node('b', 'IP')]))
     expect(h.graph.pauseAnimation).not.toHaveBeenCalled()
     act(() => { engineStop(); vi.advanceTimersByTime(101) })
     expect(h.graph.pauseAnimation).toHaveBeenCalledOnce()
+    act(() => { vi.advanceTimersByTime(5000) })
+    expect(composerFrames()).toBe(0)
     view.unmount()
   })
 
@@ -88,22 +99,179 @@ describe('3D render sleep', () => {
     ['a critical CVE glows', graphOf([domain, node('cve', 'CVE', { severity: 'critical' })]), {}],
     ['an exploit always glows', graphOf([domain, node('x', 'ExploitGvm')]), {}],
     ['the active chain pulses', graphOf([domain, node('s', 'ChainStep', { chain_id: 'c1' })]), { activeChainId: 'c1' }],
-    ['a selected node has particles', graphOf([domain, node('b', 'IP')]), { selected: domain }],
-  ])('keeps rendering while %s', (_, data, opts) => {
+  ])('sleeps once the layout stops while %s, and draws the pulse at 10-15 fps', (_, data, opts) => {
     const view = mount(data, opts)
-    act(() => { engineStop(); vi.advanceTimersByTime(1000) })
-    expect(h.graph.pauseAnimation).not.toHaveBeenCalled()
+    act(() => { engineStop(); vi.advanceTimersByTime(101) })
+    expect(h.graph.pauseAnimation).toHaveBeenCalledOnce()
+    const before = composerFrames()
+    act(() => { vi.advanceTimersByTime(2000) })
+    expect(composerFrames() - before).toBeGreaterThanOrEqual(20)
+    expect(composerFrames() - before).toBeLessThanOrEqual(30)
+    expect(h.graph.resumeAnimation).toHaveBeenCalledOnce()
+    view.unmount()
+  })
+
+  it('pulses a glow ring, then leaves it at its built pose after 30 s without activity', () => {
+    const cve = node('cve', 'CVE', { severity: 'critical' })
+    const view = mount(graphOf([domain, cve]))
+    const ring = (buildNode(cve) as unknown as { getObjectByName: (n: string) => Ring }).getObjectByName('glowRing')
+    act(() => { engineStop(); vi.advanceTimersByTime(101) })
+    const seen = new Set<number>()
+    for (let i = 0; i < 10; i++) {
+      act(() => { vi.advanceTimersByTime(100) })
+      seen.add(ring.material.opacity)
+    }
+    expect(seen.size).toBeGreaterThan(1)
+
+    act(() => { vi.advanceTimersByTime(GLOW_IDLE_MS) })
+    expect(ring.material.opacity).toBe(THREE_CONFIG.glowRingOpacity)
+    expect(ring.scale.x).toBe(1)
+    const frames = composerFrames()
+    act(() => { vi.advanceTimersByTime(5000) })
+    expect(composerFrames()).toBe(frames)
+    view.unmount()
+  })
+
+  it('keeps particles moving for a few seconds after a selection, then sleeps', () => {
+    const data = graphOf([domain, node('b', 'IP')])
+    const view = mount(data)
+    act(() => { engineStop(); vi.advanceTimersByTime(101) })
+    expect(h.graph.pauseAnimation).toHaveBeenCalledOnce()
+
+    view.rerender(<GraphCanvas3D data={data} width={800} height={600} showLabels selectedNode={domain} onNodeClick={vi.fn()} />)
+    act(() => { vi.advanceTimersByTime(PARTICLE_BURST_MS - 200) })
+    expect(h.graph.resumeAnimation).toHaveBeenCalledTimes(2)
+    expect(h.graph.pauseAnimation).toHaveBeenCalledOnce()
+    act(() => { vi.advanceTimersByTime(300) })
+    expect(h.graph.pauseAnimation).toHaveBeenCalledTimes(2)
+    expect(composerFrames()).toBe(0)
     view.unmount()
   })
 
   it.each([
     ['a medium CVE has no glow', graphOf([domain, node('cve', 'CVE', { severity: 'medium' })]), {}],
     ['a chain node outside the active chain', graphOf([domain, node('s', 'ChainStep', { chain_id: 'c2' })]), { activeChainId: 'c1' }],
-  ])('still sleeps when %s', (_, data, opts) => {
+  ])('sleeps with no pulse to draw when %s', (_, data, opts) => {
     const view = mount(data, opts)
     act(() => { engineStop(); vi.advanceTimersByTime(101) })
     expect(h.graph.pauseAnimation).toHaveBeenCalledOnce()
+    act(() => { vi.advanceTimersByTime(5000) })
+    expect(composerFrames()).toBe(0)
     view.unmount()
+  })
+})
+
+describe('3D accessors', () => {
+  // react-kapsule hands the library every prop whose identity changed, and three-forcegraph
+  // rebuilds every link object when linkWidth is a new function.
+  const ACCESSORS = [
+    'nodeLabel', 'nodeColor', 'nodeThreeObject', 'linkLabel', 'linkColor', 'linkWidth',
+    'linkDirectionalParticles', 'linkDirectionalParticleWidth', 'linkDirectionalParticleColor',
+    'linkDirectionalParticleSpeed', 'onNodeClick',
+  ]
+  const canvas = (data: GraphData, props: { width?: number; showLabels?: boolean; selected?: GraphNode | null; onNodeClick?: () => void } = {}) => (
+    <GraphCanvas3D data={data} width={props.width ?? 800} height={600} showLabels={props.showLabels ?? true}
+      selectedNode={props.selected ?? null} onNodeClick={props.onNodeClick ?? onClick} />
+  )
+  const onClick = vi.fn()
+
+  it('keeps every accessor across a resize and a labels toggle', () => {
+    const data = graphOf([node('a', 'Domain'), node('b', 'IP')])
+    const view = render(canvas(data))
+    const before = { ...h.props }
+    view.rerender(canvas(data, { width: 640, showLabels: false }))
+    for (const key of ACCESSORS) expect(h.props[key], key).toBe(before[key])
+    view.unmount()
+  })
+
+  it('selects a node with the same linkWidth, and the links still take the selected width and colour', () => {
+    const domain = node('a', 'Domain')
+    const data = graphOf([domain, node('b', 'IP')])
+    const view = render(canvas(data))
+    const width = h.props.linkWidth as (l: object) => number
+    const color = h.props.linkColor
+    expect(width(data.links[0])).toBe(LINK_SIZES.defaultWidth3D)
+
+    view.rerender(canvas(data, { selected: domain }))
+    expect(h.props.linkWidth).toBe(width)
+    expect(h.props.linkColor).not.toBe(color)
+    expect(width(data.links[0])).toBe(LINK_SIZES.highlightedWidth3D)
+    expect((h.props.linkColor as (l: object) => string)(data.links[0])).toBe(LINK_COLORS.highlighted)
+    view.unmount()
+  })
+})
+
+describe('3D hover hit-testing', () => {
+  // A ray straight down the z axis at (x, y), as the hover raycast sees a node facing the camera.
+  function hitsAt(group: object, x: number, y: number) {
+    const camera = new THREE.PerspectiveCamera()
+    camera.position.set(x, y, 100)
+    camera.updateMatrixWorld()
+    const raycaster = new THREE.Raycaster(new THREE.Vector3(x, y, 100), new THREE.Vector3(0, 0, -1))
+    raycaster.camera = camera
+    ;(group as { updateMatrixWorld: (force: boolean) => void }).updateMatrixWorld(true)
+    return (raycaster.intersectObject(group, true) as { object: { name: string } }[]).map(hit => hit.object.name)
+  }
+  const radius = BASE_SIZES.node3D
+
+  it('takes hits only on the main mesh and a shown label, never on rings or wireframes', () => {
+    const cve = node('cve', 'CVE', { severity: 'critical' })
+    const exploit = node('x', 'ExploitGvm')
+    const view = mount(graphOf([node('a', 'Domain'), cve, exploit]))
+    const glowing = buildNode(cve)
+    const size = radius * getNodeSize(cve)
+
+    expect(hitsAt(glowing, 0, 0)).toEqual(['mainMesh'])
+    expect(hitsAt(glowing, size * 1.3, 0)).toEqual([])
+    expect(hitsAt(glowing, size * 1.5, 0)).toEqual([])
+    expect(new Set(hitsAt(buildNode(exploit), 0, 0))).toEqual(new Set(['mainMesh']))
+
+    const labelY = size + BASE_SIZES.label3D
+    expect(hitsAt(glowing, 0, labelY)).toEqual(['label'])
+    label(glowing).visible = false
+    expect(hitsAt(glowing, 0, labelY)).toEqual([])
+    view.unmount()
+  })
+})
+
+describe('3D tooltips', () => {
+  // float-tooltip writes a string label with innerHTML (d3 selection.html).
+  const asTooltip = (html: string) => { const el = document.createElement('div'); el.innerHTML = html; return el }
+
+  it('shows a scanned name and a link type as text, never as markup', () => {
+    const payload = '<img src=x onerror=alert(1)>'
+    const hostile = node('h', `${payload}&"'`)
+    hostile.name = payload
+    const data = graphOf([node('a', 'Domain'), hostile])
+    data.links[0].type = `<b>${payload}</b>`
+    const view = mount(data)
+    const nodeTip = asTooltip((h.props.nodeLabel as (n: object) => string)(hostile))
+    expect(nodeTip.querySelector('img')).toBeNull()
+    expect(nodeTip.textContent).toBe(`${payload} (${payload}&"')`)
+    const linkTip = asTooltip((h.props.linkLabel as (l: object) => string)(data.links[0]))
+    expect(linkTip.querySelector('img, b')).toBeNull()
+    expect(linkTip.textContent).toBe(`<b>${payload}</b>`)
+    view.unmount()
+  })
+})
+
+describe('3D teardown', () => {
+  it('under StrictMode, releases the renderer and the controls only on the real unmount', () => {
+    const data = graphOf([node('a', 'Domain'), node('b', 'IP')])
+    const view = render(
+      <StrictMode>
+        <GraphCanvas3D data={data} width={800} height={600} showLabels selectedNode={null} onNodeClick={vi.fn()} />
+      </StrictMode>,
+    )
+    act(() => { vi.advanceTimersByTime(1000) })
+    const renderer = h.graph.renderer()
+    expect(renderer.dispose).not.toHaveBeenCalled()
+    expect(h.graph.controls().dispose).not.toHaveBeenCalled()
+    view.unmount()
+    act(() => { vi.advanceTimersByTime(1) })
+    expect(h.graph.controls().dispose).toHaveBeenCalledOnce()
+    expect(renderer.dispose).toHaveBeenCalledOnce()
+    expect(renderer.forceContextLoss).toHaveBeenCalledOnce()
   })
 })
 
