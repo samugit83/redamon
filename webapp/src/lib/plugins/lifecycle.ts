@@ -161,18 +161,31 @@ function busyOrNotInstalled(row: PluginInstall | null, pluginId: string): Lifecy
  */
 export async function hasKeptAnything(pluginId: string): Promise<boolean> {
   if (await hasKeptData(pluginId)) return true
-  return !!(await prisma.pluginOverride.findFirst({
-    where: { pluginId, OR: [{ extensionPoint: { not: USER_SKILL_POINT } }, { status: 'proposed' }] },
-    select: { id: true },
-  }))
+  return !!(await prisma.pluginOverride.findFirst({ where: keptOverridesWhere(pluginId), select: { id: true } }))
 }
 
+type PluginIdFilter = string | { in: string[] }
+
+const keptDataWhere = (pluginId: PluginIdFilter) =>
+  ({ pluginId, namespace: 'live', NOT: { collection: { startsWith: likePrefix('__') } } }) satisfies Prisma.PluginDataWhereInput
+
+const keptOverridesWhere = (pluginId: PluginIdFilter) =>
+  ({ pluginId, OR: [{ extensionPoint: { not: USER_SKILL_POINT } }, { status: 'proposed' }] }) satisfies Prisma.PluginOverrideWhereInput
+
 export async function hasKeptData(pluginId: string): Promise<boolean> {
-  const row = await prisma.pluginData.findFirst({
-    where: { pluginId, namespace: 'live', NOT: { collection: { startsWith: likePrefix('__') } } },
-    select: { id: true },
-  })
+  const row = await prisma.pluginData.findFirst({ where: keptDataWhere(pluginId), select: { id: true } })
   return !!row
+}
+
+/** The plugins among `pluginIds` that hasKeptAnything holds for, in two reads whatever their number. */
+export async function keptAnythingAmong(pluginIds: readonly string[]): Promise<Set<string>> {
+  const ids = [...new Set(pluginIds)]
+  if (!ids.length) return new Set()
+  const [data, overrides] = await Promise.all([
+    prisma.pluginData.groupBy({ by: ['pluginId'], where: keptDataWhere({ in: ids }) }),
+    prisma.pluginOverride.groupBy({ by: ['pluginId'], where: keptOverridesWhere({ in: ids }) }),
+  ])
+  return new Set([...data, ...overrides].map((r) => r.pluginId))
 }
 
 async function activeSetsOf(pluginId: string): Promise<Map<string, PluginOverride[]>> {

@@ -1,12 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
-import { existsSync, readFileSync, unlinkSync } from 'fs'
+import { readFile, unlink } from 'fs/promises'
 import { requireLevel, requirePermission } from '@/lib/authz/guards'
 import { reportMayHoldStepContent } from '@/lib/report/stepContent'
 import { internalError } from '@/lib/routeErrors'
 
 interface RouteParams {
   params: Promise<{ id: string; reportId: string }>
+}
+
+/** The report's file is gone (a cleared volume, a removed directory) while its row stayed. */
+function isMissing(err: unknown): boolean {
+  const code = (err as NodeJS.ErrnoException | null)?.code
+  return code === 'ENOENT' || code === 'ENOTDIR'
 }
 
 /** GET /api/projects/{id}/reports/{reportId} - Download report HTML */
@@ -29,11 +35,12 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       if (raw) return raw
     }
 
-    if (!existsSync(report.filePath)) {
-      return NextResponse.json({ error: 'Report file not found on disk' }, { status: 404 })
-    }
-
-    const fileBuffer = readFileSync(report.filePath)
+    // Off the event loop: a report is a whole HTML document, and one thread serves every request.
+    const fileBuffer = await readFile(report.filePath).catch((err: unknown) => {
+      if (isMissing(err)) return null
+      throw err
+    })
+    if (!fileBuffer) return NextResponse.json({ error: 'Report file not found on disk' }, { status: 404 })
 
     // Report HTML is template-generated but embeds target-influenced strings,
     // so serve it defensively: block MIME sniffing and neutralize any stored
@@ -73,9 +80,10 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ error: 'Report not found' }, { status: 404 })
     }
 
-    // Delete file from disk
-    if (existsSync(report.filePath)) {
-      unlinkSync(report.filePath)
+    try {
+      await unlink(report.filePath)
+    } catch (err) {
+      if (!isMissing(err)) throw err
     }
 
     // Delete DB row

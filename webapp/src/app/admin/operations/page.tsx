@@ -21,8 +21,12 @@ import pageStyles from '@/app/settings/users/page.module.css'
 import overviewStyles from '../projects/overview.module.css'
 import styles from './operations.module.css'
 
-/** How often the view reads the instance again (the spec's 10 s, within the API rate zone). */
-const REFRESH_MS = 10_000
+/**
+ * How often a visible view reads the instance again. Each read asks the agent, the orchestrator and
+ * the sandbox gateway (up to 8 s each) and about ten queries (ADM-1), so a hidden tab reads nothing
+ * and reads at once when shown again, if its data is this old.
+ */
+const REFRESH_MS = 30_000
 
 type View =
   | { kind: 'loading' }
@@ -131,7 +135,7 @@ function personLabel(person: OpsPerson): string {
 /**
  * The admin console's Operations section (step 6.5; GV-06, GV-18): the agent runs, scans, queued scans,
  * triage runs and shell sessions of every user, each with its project's owner and its actor, read again
- * every 10 seconds. Whoever may stop runs (platform:emergency_stop, the server's `actions.stopRuns`)
+ * every 30 seconds while the tab is visible. Whoever may stop runs (platform:emergency_stop, the server's `actions.stopRuns`)
  * gets the global emergency stop and a stop per running agent run, each behind the app's danger
  * confirmation; their routes decide again. A source that does not answer is named and the rest still
  * show; a failed refresh keeps the last data with a notice. The console shows the denied state to
@@ -149,10 +153,12 @@ export default function AdminOperationsPage() {
   const [stopping, setStopping] = useState<string | null>(null)
   const inFlight = useRef(false)
   const hasData = useRef(false)
+  const lastReadAt = useRef(0)
 
   const load = useCallback(async () => {
     if (inFlight.current) return
     inFlight.current = true
+    lastReadAt.current = Date.now()
     setRefreshing(true)
     try {
       const data = await fetchJson<OperationsView>('/api/admin/operations', { cache: 'no-store' }, 'Could not load the operations view')
@@ -177,9 +183,30 @@ export default function AdminOperationsPage() {
   }, [])
 
   useEffect(() => {
+    let timer: ReturnType<typeof setInterval> | null = null
+    const stop = () => {
+      if (timer !== null) clearInterval(timer)
+      timer = null
+    }
+    const start = () => {
+      if (timer === null) timer = setInterval(() => { void load() }, REFRESH_MS)
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        stop()
+        return
+      }
+      if (Date.now() - lastReadAt.current >= REFRESH_MS) void load()
+      start()
+    }
+    // The first read happens even in a background tab: the page has nothing to show without it.
     void load()
-    const timer = setInterval(() => { void load() }, REFRESH_MS)
-    return () => clearInterval(timer)
+    if (document.visibilityState !== 'hidden') start()
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      stop()
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
   }, [load])
 
   async function stopAll() {
@@ -268,7 +295,7 @@ export default function AdminOperationsPage() {
       <ConsoleHeader
         icon={SECTION_ICONS.operations}
         title="Operations"
-        lead={<>What runs on this instance now, whoever started it. The view reads it again every 10 seconds; it shows names only, never a project&apos;s content.</>}
+        lead={<>What runs on this instance now, whoever started it. The view reads it again every 30 seconds while this tab is in view; it shows names only, never a project&apos;s content.</>}
         actions={
           <>
             {data && (

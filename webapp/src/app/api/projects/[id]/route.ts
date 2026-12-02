@@ -35,6 +35,8 @@ import { myAccessView, type ProjectAccess } from '@/lib/authz/projectAccess'
 import { rbacFlags } from '@/lib/authz/flags'
 import { classifyChange, riskSelect, settingsRefusal } from '@/lib/authz/settingsRisk'
 import { offIdsForProject, parseTradecraftOff, writeProjectChoices } from '@/lib/tradecraft/projectChoices'
+import { conditionalJson } from '@/lib/conditionalJson'
+import { parseFieldsParam, selectFields } from '@/lib/projectFields'
 
 // Agent API, for the soft (LLM) guardrail on a scope edit. Mirrors the POST route.
 const AGENT_API_URL = process.env.AGENT_API_URL || 'http://localhost:8080'
@@ -103,10 +105,19 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     }
     const isServiceCaller = isInternalRequest(request) || isScannerRequest(request)
     let access: ProjectAccess | null = null
+    // A service caller's answer never depends on ?fields=: the agent's settings fetch and the scans
+    // read the whole row they always read.
+    let fields: ReadonlySet<string> | null = null
     if (!isServiceCaller) {
       const auth = await requirePermission(request, 'recon:read', { projectId: id })
       if (auth instanceof NextResponse) return auth
       access = auth.access
+      const asked = parseFieldsParam(request.nextUrl.searchParams)
+      if (!asked.ok) {
+        return NextResponse.json(
+          { error: asked.error, code: asked.code, ...(asked.unknown ? { unknown: asked.unknown } : {}) }, { status: 400 })
+      }
+      fields = asked.fields
     }
 
     const project = await prisma.project.findUnique({
@@ -234,7 +245,11 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       : isServiceCaller ? scanReadView(projectForCaller) : projectReadView(projectForCaller, access)
     const mine = access && rbacFlags().sharing ? { myAccess: myAccessView(access, project.user) } : {}
     const tradecraft = isServiceCaller ? {} : { tradecraftOff: (tradecraftChoices ?? []).map(c => c.resourceId).sort() }
-    return NextResponse.json({ ...body, ...mine, ...tradecraft, ...skillOverridesField })
+    const answer = { ...body, ...mine, ...tradecraft, ...skillOverridesField }
+    if (isServiceCaller) return NextResponse.json(answer)
+    // The selection narrows the reader's own view, and the ETag hashes the bytes this reader gets,
+    // so neither can hand one reader's view to another (R#10).
+    return conditionalJson(request, fields ? selectFields(answer, fields) : answer)
   } catch (error) {
     return internalError(error, 'Failed to fetch project')
   }

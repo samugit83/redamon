@@ -36,7 +36,7 @@ vi.mock('@/lib/agentFetch', () => {
 })
 vi.mock('@/lib/report/reportData', () => ({ gatherReportData: (...a: unknown[]) => mockGather(...a) }))
 vi.mock('@/lib/report/reportTemplate', () => ({ generateReportHtml: (...a: unknown[]) => mockHtml(...a) }))
-vi.mock('fs', () => ({ writeFileSync: vi.fn(), mkdirSync: vi.fn(), existsSync: () => true }))
+vi.mock('fs/promises', () => ({ writeFile: vi.fn(), mkdir: vi.fn() }))
 
 import { POST } from './route'
 import { AgentUnreachableError } from '@/lib/agentFetch'

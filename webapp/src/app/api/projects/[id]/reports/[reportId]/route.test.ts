@@ -13,8 +13,9 @@ import { NextRequest, NextResponse } from 'next/server'
 const mockRequireEffectiveUser = vi.fn()
 const mockRequireProjectAccess = vi.fn()
 const mockReportFindFirst = vi.fn()
-const mockExistsSync = vi.fn()
-const mockReadFileSync = vi.fn()
+const mockReadFile = vi.fn()
+const mockUnlink = vi.fn()
+const mockPrismaDelete = vi.fn()
 
 vi.mock('@/lib/authz/guards', () => import('@/lib/authz/__testing__/routeGuardDoubles').then(m => m.overEffectiveUser()))
 vi.mock('@/lib/access', () => ({
@@ -22,12 +23,13 @@ vi.mock('@/lib/access', () => ({
   requireProjectAccess: (...a: unknown[]) => mockRequireProjectAccess(...a),
 }))
 vi.mock('@/lib/prisma', () => ({
-  default: { report: { findFirst: (...a: unknown[]) => mockReportFindFirst(...a), delete: vi.fn() } },
+  default: { report: { findFirst: (...a: unknown[]) => mockReportFindFirst(...a), delete: (...a: unknown[]) => mockPrismaDelete(...a) } },
 }))
-vi.mock('fs', () => ({
-  existsSync: (...a: unknown[]) => mockExistsSync(...a),
-  readFileSync: (...a: unknown[]) => mockReadFileSync(...a),
-  unlinkSync: vi.fn(),
+// Only the async API is doubled: a synchronous read or unlink would reach the real fs, where
+// /data/reports/r.html does not exist, and every answer below would change.
+vi.mock('fs/promises', () => ({
+  readFile: (...a: unknown[]) => mockReadFile(...a),
+  unlink: (...a: unknown[]) => mockUnlink(...a),
 }))
 
 import { GET, DELETE } from './route'
@@ -41,8 +43,9 @@ beforeEach(() => {
   mockReportFindFirst.mockResolvedValue({
     id: 'r1', projectId: 'p1', filePath: '/data/reports/r.html', filename: 'r.html',
   })
-  mockExistsSync.mockReturnValue(true)
-  mockReadFileSync.mockReturnValue(Buffer.from('<html><body>report</body></html>'))
+  mockReadFile.mockResolvedValue(Buffer.from('<html><body>report</body></html>'))
+  mockUnlink.mockResolvedValue(undefined)
+  mockPrismaDelete.mockResolvedValue({})
 })
 
 describe('GET report — security headers', () => {
@@ -61,22 +64,20 @@ describe('GET report — security headers', () => {
     mockRequireProjectAccess.mockResolvedValue(NextResponse.json({ error: 'not found' }, { status: 404 }))
     const res = await GET(new NextRequest('http://x'), params('p1', 'r1'))
     expect(res.status).toBe(404)
-    expect(mockReadFileSync).not.toHaveBeenCalled()
+    expect(mockReadFile).not.toHaveBeenCalled()
   })
 })
 
 describe('a failure says why, never with the server path (G-22, P-33)', () => {
   test('a file read error answers its errno, not the message naming the path', async () => {
-    mockReadFileSync.mockImplementation(() => {
-      throw Object.assign(new Error("EACCES: permission denied, open '/data/reports/r.html'"), { code: 'EACCES' })
-    })
+    mockReadFile.mockRejectedValue(Object.assign(new Error("EACCES: permission denied, open '/data/reports/r.html'"), { code: 'EACCES' }))
     const res = await GET(new NextRequest('http://x'), params('p1', 'r1'))
     expect(res.status).toBe(500)
     expect(await res.json()).toEqual({ error: 'Download failed', code: 'EACCES' })
   })
 
-  test('a missing file keeps its specific 404 text', async () => {
-    mockExistsSync.mockReturnValue(false)
+  test.each(['ENOENT', 'ENOTDIR'])('a missing file (%s) keeps its specific 404 text', async (code) => {
+    mockReadFile.mockRejectedValue(Object.assign(new Error(`${code}: /data/reports/r.html`), { code }))
     const res = await GET(new NextRequest('http://x'), params('p1', 'r1'))
     expect(res.status).toBe(404)
     expect(await res.json()).toEqual({ error: 'Report file not found on disk' })
@@ -87,5 +88,41 @@ describe('a failure says why, never with the server path (G-22, P-33)', () => {
     const res = await DELETE(new NextRequest('http://x', { method: 'DELETE' }), params('p1', 'r1'))
     expect(res.status).toBe(500)
     expect(await res.json()).toEqual({ error: 'Delete failed', code: 'P1001' })
+  })
+})
+
+describe('the file is read and removed off the event loop (REP-2)', () => {
+  test('the download answers the bytes the async read gave, with their length', async () => {
+    const body = Buffer.from('<html><body>a report of example.com</body></html>')
+    mockReadFile.mockResolvedValue(body)
+    const res = await GET(new NextRequest('http://x'), params('p1', 'r1'))
+    expect(mockReadFile).toHaveBeenCalledWith('/data/reports/r.html')
+    expect(res.headers.get('Content-Length')).toBe(String(body.length))
+    expect(Buffer.from(await res.arrayBuffer()).equals(body)).toBe(true)
+  })
+
+  test('a delete removes the file, then the row', async () => {
+    const order: string[] = []
+    mockUnlink.mockImplementation(async () => { order.push('file') })
+    mockPrismaDelete.mockImplementation(async () => { order.push('row'); return {} })
+    const res = await DELETE(new NextRequest('http://x', { method: 'DELETE' }), params('p1', 'r1'))
+    expect(res.status).toBe(204)
+    expect(mockUnlink).toHaveBeenCalledWith('/data/reports/r.html')
+    expect(order).toEqual(['file', 'row'])
+  })
+
+  test('a delete whose file is already gone still removes the row', async () => {
+    mockUnlink.mockRejectedValue(Object.assign(new Error('ENOENT'), { code: 'ENOENT' }))
+    const res = await DELETE(new NextRequest('http://x', { method: 'DELETE' }), params('p1', 'r1'))
+    expect(res.status).toBe(204)
+    expect(mockPrismaDelete).toHaveBeenCalledWith({ where: { id: 'r1' } })
+  })
+
+  test('a delete the file system refuses keeps the row and answers its errno', async () => {
+    mockUnlink.mockRejectedValue(Object.assign(new Error("EACCES: permission denied, unlink '/data/reports/r.html'"), { code: 'EACCES' }))
+    const res = await DELETE(new NextRequest('http://x', { method: 'DELETE' }), params('p1', 'r1'))
+    expect(res.status).toBe(500)
+    expect(await res.json()).toEqual({ error: 'Delete failed', code: 'EACCES' })
+    expect(mockPrismaDelete).not.toHaveBeenCalled()
   })
 })
