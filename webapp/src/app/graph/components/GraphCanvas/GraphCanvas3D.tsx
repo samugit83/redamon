@@ -23,6 +23,7 @@ import { useGraphRendering, type GlowAnimation, type GraphInstance } from '../..
 import { linkTooltip, nodeTooltip } from './tooltipLabels'
 import { createNodeResources, type NodeResources } from './nodeResources'
 import { createLabelSprite } from './labelSprite'
+import { useLayoutPlan } from './layoutMemory'
 
 const LABEL_DISTANCE_THRESHOLD = 300
 /** Labels drawn per pass when many come into range at once; the rest follow on the next frames. */
@@ -30,6 +31,8 @@ export const LABELS_PER_PASS = 150
 const CHAIN_RING_OPACITY = 0.7
 /** How long the library loop stays awake after a selection: link particles move only inside it. */
 export const PARTICLE_BURST_MS = 4000
+/** three-forcegraph's own d3AlphaDecay, which a normal 3D run keeps. */
+const D3_ALPHA_DECAY = 0.0228
 
 const ForceGraph3D = dynamic(() => import('react-force-graph-3d'), {
   ssr: false,
@@ -59,6 +62,8 @@ interface GraphCanvas3DProps {
   externalGraphRef?: React.MutableRefObject<any>
   /** False while the canvas stays mounted but hidden: rendering pauses, nothing is freed. */
   active?: boolean
+  /** Remembers settled positions under this key (a project) across mounts; none without it. */
+  layoutCacheKey?: string
 }
 
 // What disposal touches on a Three.js object (`three` is untyped here: src/types/three.d.ts).
@@ -347,6 +352,7 @@ export function GraphCanvas3D({
   themeVersion = 0,
   externalGraphRef,
   active = true,
+  layoutCacheKey,
 }: GraphCanvas3DProps) {
   const nodeCache = useRef<Map<string, NodeParts>>(new Map())
   const [resources] = useState(createNodeResources)
@@ -410,6 +416,13 @@ export function GraphCanvas3D({
 
   // Always use full quality -- no LOD, no tier degradation
   const forceConfig = useMemo(() => getAdaptiveForceConfig(data.nodes.length), [data.nodes.length])
+  const normalRun = useMemo(() => ({ ...forceConfig, alphaDecay: D3_ALPHA_DECAY }), [forceConfig])
+  const layout = useLayoutPlan(data, 3, normalRun, layoutCacheKey)
+  const settleLayout = layout.settle
+  const handleEngineStop = useCallback(() => {
+    onEngineStop()
+    settleLayout()
+  }, [onEngineStop, settleLayout])
 
   // Slow down zoom and rotation speed for smoother navigation
   useEffect(() => {
@@ -531,6 +544,8 @@ export function GraphCanvas3D({
   }, [selectedNodeId, hasParticles, keepAwake])
 
   // ── Reheat simulation + clean cache when data changes ──
+  // Only for a full layout run: a hold or a merge must not be restarted at full heat.
+  const layoutMode = layout.mode
   const prevNodeCount3DRef = useRef(0)
   const prevLinkCount3DRef = useRef(0)
   useEffect(() => {
@@ -549,19 +564,19 @@ export function GraphCanvas3D({
         nodeCache.current.delete(id)
       }
     })
-    if (structureChanged) {
+    if (structureChanged && layoutMode === 'full') {
       const timer = setTimeout(() => {
         graphRef.current?.d3ReheatSimulation()
       }, ANIMATION_CONFIG.initDelay)
       return () => clearTimeout(timer)
     }
-  }, [data, graphRef])
+  }, [data, graphRef, layoutMode])
 
   return (
     <ForceGraph3D
       ref={bindGraphRef}
       graphData={data}
-      onEngineStop={onEngineStop}
+      onEngineStop={handleEngineStop}
       onEngineTick={onEngineTick}
       nodeLabel={nodeTooltip}
       nodeColor={nodeColorOf}
@@ -579,9 +594,10 @@ export function GraphCanvas3D({
       backgroundColor={isDark ? BACKGROUND_COLORS.dark.graph : BACKGROUND_COLORS.light.graph}
       width={width}
       height={height}
-      cooldownTime={forceConfig.cooldownTime}
-      cooldownTicks={forceConfig.cooldownTicks}
-      warmupTicks={forceConfig.warmupTicks}
+      cooldownTime={layout.run.cooldownTime}
+      cooldownTicks={layout.run.cooldownTicks}
+      warmupTicks={layout.run.warmupTicks}
+      d3AlphaDecay={layout.run.alphaDecay}
       onNodeClick={handleNodeClick}
       nodeThreeObject={nodeThreeObject}
     />

@@ -27,6 +27,12 @@ interface GraphCanvasProps {
    * loop pauses, and the renderer, scene, camera and layout stay for when it is shown again.
    */
   active?: boolean
+  /**
+   * Remembers the settled layout under this key (the project id) for this tab, so a remount (back
+   * to /graph, back to the map view) puts every node where it was instead of laying out again.
+   * Omitted, nothing is remembered: GraphViews' preview lays out a subset of the same project.
+   */
+  layoutCacheKey?: string
 }
 
 export const GraphCanvas = memo(function GraphCanvas({
@@ -42,6 +48,7 @@ export const GraphCanvas = memo(function GraphCanvas({
   isDark = true,
   activeChainId,
   active = true,
+  layoutCacheKey,
 }: GraphCanvasProps) {
   // Track theme changes as a version counter (for 3D node cache invalidation)
   const [themeVersion, setThemeVersion] = useState(0)
@@ -103,6 +110,7 @@ export const GraphCanvas = memo(function GraphCanvas({
           themeVersion={themeVersion}
           externalGraphRef={sharedGraphRef}
           active={active}
+          layoutCacheKey={layoutCacheKey}
         />
         <GraphNavControls graphRef={sharedGraphRef} is3D />
         {refreshing}
@@ -123,6 +131,7 @@ export const GraphCanvas = memo(function GraphCanvas({
         activeChainId={activeChainId}
         externalGraphRef={sharedGraphRef}
         active={active}
+        layoutCacheKey={layoutCacheKey}
       />
       <GraphNavControls graphRef={sharedGraphRef} is3D={false} />
       {refreshing}

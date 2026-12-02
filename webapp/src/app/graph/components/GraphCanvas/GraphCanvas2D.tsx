@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useEffect, useMemo } from 'react'
+import { useRef, useEffect, useMemo, useCallback } from 'react'
 import dynamic from 'next/dynamic'
 import { forceCollide } from 'd3-force'
 import { GraphData, GraphNode, GraphLink } from '../../types'
@@ -22,6 +22,7 @@ import { getPerformanceTier, TIER_CONFIG, getAdaptiveForceConfig } from '../../c
 import { isAgentFindingNode, isGoalFinding } from '../../utils/nodeHelpers'
 import { useGraphRendering } from '../../hooks/useGraphRendering'
 import { linkTooltip, nodeTooltip } from './tooltipLabels'
+import { useLayoutPlan } from './layoutMemory'
 
 const ForceGraph2D = dynamic(() => import('react-force-graph-2d'), {
   ssr: false,
@@ -40,6 +41,8 @@ interface GraphCanvas2DProps {
   externalGraphRef?: React.MutableRefObject<any>
   /** False while the canvas stays mounted but hidden: its loop pauses, nothing is freed. */
   active?: boolean
+  /** Remembers settled positions under this key (a project) across mounts; none without it. */
+  layoutCacheKey?: string
 }
 
 export function GraphCanvas2D({
@@ -53,6 +56,7 @@ export function GraphCanvas2D({
   activeChainId,
   externalGraphRef,
   active = true,
+  layoutCacheKey,
 }: GraphCanvas2DProps) {
   // force-graph repaints zoom, pan and hover only inside its own loop, and the 2D handle gives
   // the hook no canvas or controls to wake it on, so 2D never sleeps (it pauses when hidden).
@@ -70,6 +74,14 @@ export function GraphCanvas2D({
   const tier = useMemo(() => getPerformanceTier(data.nodes.length), [data.nodes.length])
   const tierConfig = useMemo(() => TIER_CONFIG[tier], [tier])
   const forceConfig = useMemo(() => getAdaptiveForceConfig(data.nodes.length), [data.nodes.length])
+  const normalRun = useMemo(() => ({ ...forceConfig, alphaDecay: FORCE_CONFIG.alphaDecay }), [forceConfig])
+  const layout = useLayoutPlan(data, 2, normalRun, layoutCacheKey)
+  const settleLayout = layout.settle
+  const handleEngineStop = useCallback(() => {
+    onEngineStop()
+    settleLayout()
+  }, [onEngineStop, settleLayout])
+  const layoutMode = layout.mode
 
   // Configure forces (runs on mount and when data changes)
   useEffect(() => {
@@ -97,6 +109,7 @@ export function GraphCanvas2D({
   // Reheat on structural changes (new/removed nodes or links). Deferred via
   // setTimeout so graphRef.current is attached on first mount (ForceGraph2D is
   // next/dynamic-loaded - forwardRef isn't committed on the first render pass).
+  // Only for a full layout run: a hold or a merge must not be restarted at full heat.
   const prevLinkCountRef = useRef<number>(0)
   useEffect(() => {
     const prevNodeCount = prevNodeCountRef.current
@@ -107,13 +120,13 @@ export function GraphCanvas2D({
     prevNodeCountRef.current = newNodeCount
     prevLinkCountRef.current = newLinkCount
 
-    if (structureChanged) {
+    if (structureChanged && layoutMode === 'full') {
       const timer = setTimeout(() => {
         graphRef.current?.d3ReheatSimulation?.()
       }, ANIMATION_CONFIG.initDelay)
       return () => clearTimeout(timer)
     }
-  }, [data, graphRef])
+  }, [data, graphRef, layoutMode])
 
   // Slow down zoom speed for smoother navigation
   useEffect(() => {
@@ -142,7 +155,7 @@ export function GraphCanvas2D({
     <ForceGraph2D
       ref={bindGraphRef}
       graphData={data}
-      onEngineStop={onEngineStop}
+      onEngineStop={handleEngineStop}
       onEngineTick={onEngineTick}
       nodeLabel={nodeTooltip}
       nodeRelSize={BASE_SIZES.node2D}
@@ -171,11 +184,11 @@ export function GraphCanvas2D({
       backgroundColor={isDark ? BACKGROUND_COLORS.dark.graph : BACKGROUND_COLORS.light.graph}
       width={width}
       height={height}
-      d3AlphaDecay={FORCE_CONFIG.alphaDecay}
+      d3AlphaDecay={layout.run.alphaDecay}
       d3VelocityDecay={FORCE_CONFIG.velocityDecay}
-      cooldownTime={forceConfig.cooldownTime}
-      cooldownTicks={forceConfig.cooldownTicks}
-      warmupTicks={forceConfig.warmupTicks}
+      cooldownTime={layout.run.cooldownTime}
+      cooldownTicks={layout.run.cooldownTicks}
+      warmupTicks={layout.run.warmupTicks}
       onNodeClick={(node) => onNodeClick(node as GraphNode)}
       nodeCanvasObject={(node, ctx, globalScale) => {
         const graphNode = node as GraphNode & { x: number; y: number }

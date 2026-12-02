@@ -7,6 +7,8 @@ import { GLOW_IDLE_MS } from '../../hooks/useGraphRendering'
 import type { GraphData, GraphNode } from '../../types'
 import { BASE_SIZES, CHAIN_SESSION_COLORS, LINK_COLORS, LINK_SIZES, THREE_CONFIG } from '../../config'
 import { getNodeSize } from '../../utils'
+import { getAdaptiveForceConfig } from '../../config/graph'
+import { clearLayouts, MERGE_ALPHA_DECAY, MERGE_TICKS } from './layoutMemory'
 
 const h = vi.hoisted(() => ({
   props: {} as Record<string, unknown>,
@@ -448,6 +450,104 @@ describe('3D labels without a per-frame loop', () => {
     expect(groups.filter(labelShown)).toHaveLength(LABELS_PER_PASS)
     act(() => { vi.advanceTimersByTime(1) })
     expect(groups.filter(labelShown)).toHaveLength(nodes.length)
+    view.unmount()
+  })
+})
+
+describe('3D layout across mounts and live data', () => {
+  afterEach(() => { clearLayouts() })
+  const normal = getAdaptiveForceConfig(3)
+  const canvas = (data: GraphData, layoutCacheKey?: string) => (
+    <GraphCanvas3D data={data} width={800} height={600} showLabels={false} selectedNode={null} onNodeClick={vi.fn()}
+      layoutCacheKey={layoutCacheKey} />
+  )
+  /** What the force simulation leaves on the node objects once it settles. */
+  const settleAt = (data: GraphData) => {
+    data.nodes.forEach((n, i) => { n.x = i * 10; n.y = i; n.z = -i })
+    act(() => { engineStop() })
+  }
+  /** The same graph as a fresh fetch delivers it, after the page remounted. */
+  const refetched = (data: GraphData): GraphData => ({
+    ...data,
+    nodes: data.nodes.map(n => ({ id: n.id, name: n.name, type: n.type, properties: n.properties })),
+    links: data.links.map(link => ({ ...link })),
+  })
+  const positions = (data: GraphData) => data.nodes.map(n => [n.x, n.y, n.z])
+
+  it('puts every node back where it settled for the same project, and does not lay it out again', () => {
+    const first = graphOf([node('a', 'Domain'), node('b', 'IP'), node('c', 'IP')])
+    const view = render(canvas(first, 'project-1'))
+    act(() => { vi.advanceTimersByTime(1000) })
+    settleAt(first)
+    view.unmount()
+
+    h.graph = fakeGraph()
+    const again = refetched(first)
+    const back = render(canvas(again, 'project-1'))
+    expect(positions(again)).toEqual(positions(first))
+    expect(h.props).toMatchObject({ warmupTicks: 0, cooldownTicks: 0 })
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(h.graph.d3ReheatSimulation).not.toHaveBeenCalled()
+    act(() => { engineStop() })
+    expect(h.props).toMatchObject({ warmupTicks: normal.warmupTicks, cooldownTicks: normal.cooldownTicks })
+    back.unmount()
+  })
+
+  it('lays another project out from scratch', () => {
+    const first = graphOf([node('a', 'Domain'), node('b', 'IP')])
+    const view = render(canvas(first, 'project-1'))
+    act(() => { vi.advanceTimersByTime(1000) })
+    settleAt(first)
+    view.unmount()
+
+    h.graph = fakeGraph()
+    const other = refetched(first)
+    const elsewhere = render(canvas(other, 'project-2'))
+    expect(other.nodes.every(n => n.x === undefined)).toBe(true)
+    expect(h.props).toMatchObject({ warmupTicks: normal.warmupTicks, cooldownTicks: normal.cooldownTicks })
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(h.graph.d3ReheatSimulation).toHaveBeenCalledOnce()
+    elsewhere.unmount()
+  })
+
+  it('merges a live scan\'s new node without a warm-up or a reheat, then hands back the normal run', () => {
+    const nodes = [node('a', 'Domain'), node('b', 'IP'), node('c', 'IP')]
+    const data = graphOf(nodes)
+    const view = render(canvas(data))
+    act(() => { vi.advanceTimersByTime(1000) })
+    settleAt(data)
+    h.graph.d3ReheatSimulation.mockClear()
+    const before = positions(data)
+
+    const grown = graphOf([...nodes, node('d', 'IP')])
+    view.rerender(canvas(grown))
+    expect(h.props).toMatchObject({ warmupTicks: 0, cooldownTicks: MERGE_TICKS, d3AlphaDecay: MERGE_ALPHA_DECAY })
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(h.graph.d3ReheatSimulation).not.toHaveBeenCalled()
+    expect(positions(data)).toEqual(before)
+
+    act(() => { engineStop() })
+    expect(h.props).toMatchObject({ warmupTicks: normal.warmupTicks, cooldownTicks: normal.cooldownTicks })
+    expect(h.props.d3AlphaDecay).not.toBe(MERGE_ALPHA_DECAY)
+    view.unmount()
+  })
+
+  it('holds a settled layout still through a refetch that changed no structure', () => {
+    const data = graphOf([node('a', 'Domain'), node('b', 'IP')])
+    const view = render(canvas(data))
+    act(() => { vi.advanceTimersByTime(1000) })
+    settleAt(data)
+    view.rerender(canvas({ ...data }))
+    expect(h.props).toMatchObject({ warmupTicks: 0, cooldownTicks: 0 })
+    view.unmount()
+  })
+
+  it('carries on a first layout still running when a refetch arrives', () => {
+    const data = graphOf([node('a', 'Domain'), node('b', 'IP')])
+    const view = render(canvas(data))
+    act(() => { vi.advanceTimersByTime(100) })
+    view.rerender(canvas({ ...data }))
+    expect(h.props).toMatchObject({ warmupTicks: normal.warmupTicks, cooldownTicks: normal.cooldownTicks })
     view.unmount()
   })
 })
