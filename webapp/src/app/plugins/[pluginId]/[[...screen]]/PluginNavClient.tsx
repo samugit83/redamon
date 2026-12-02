@@ -18,13 +18,16 @@ import styles from './page.module.css'
 
 export function PluginNavClient({ nav, handoffKey }: { nav: NavScreen; handoffKey: string | null }) {
   const router = useRouter()
-  const gate = useFeatureModelGate()
+  // Only the stable function: the gate's context value changes with `savedVersion` whenever a
+  // model is saved (often in the gate this screen's own action opened), and a new `runAction`
+  // makes every source reload, drop its "Load more" pages, and post its action again.
+  const { fetchWithFeatureModel } = useFeatureModelGate()
   const inputs = useHandoffInputs(handoffKey)
   const { pluginId, displayName } = nav
 
   const runAction = useMemo(
-    () => createScreenRunAction({ pluginId, displayName, context: {}, gate }),
-    [pluginId, displayName, gate],
+    () => createScreenRunAction({ pluginId, displayName, context: {}, gate: { fetchWithFeatureModel } }),
+    [pluginId, displayName, fetchWithFeatureModel],
   )
   const openScreen = useCallback(
     (screen: string, next: Params) => {
