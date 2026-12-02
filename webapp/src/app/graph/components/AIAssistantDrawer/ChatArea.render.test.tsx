@@ -32,7 +32,7 @@ vi.mock('./ToolExecutionCard', async (orig) => {
   }
 })
 
-const { ChatArea, FIRST_ITEMS_SHOWN, MORE_ITEMS_STEP } = await import('./ChatArea')
+const { ChatArea, FIRST_ITEMS_SHOWN, MORE_ITEMS_STEP, MAX_ITEMS_SHOWN } = await import('./ChatArea')
 
 afterEach(() => {
   cleanup()
@@ -120,6 +120,81 @@ describe('a restored timeline', () => {
     rerender(view(next, 2))
     expect(shownMessages()).toHaveLength(FIRST_ITEMS_SHOWN)
     expect(shownMessages().at(-1)).toBe('message 1099')
+  })
+})
+
+describe('a long live chat (one that mounted empty and streams past the cap)', () => {
+  const LIVE_CAP = 400
+
+  /** The timeline after `total` appends to a buffer of LIVE_CAP live items, with every evicted item kept earlier. */
+  function streamed(total: number, loadEarlier: (n: number) => ChatItem[]) {
+    const evicted = Math.max(0, total - LIVE_CAP)
+    const items = Array.from({ length: total - evicted }, (_, i) => message(evicted + i))
+    return (
+      <ChatArea
+        messagesContainerRef={createRef<HTMLDivElement>()}
+        messagesEndRef={createRef<HTMLDivElement>()}
+        checkIfAtBottom={() => true}
+        chatItems={items}
+        groupedChatItems={groupChatItems(items)}
+        history={{ generation: 0, earlierCount: evicted, droppedCount: 0, loadEarlier }}
+        isLoading
+        todoList={[]}
+        isConnected
+        setInputValue={() => {}}
+        missingApiKeys={NO_MISSING_KEYS}
+        handleTimelineToolConfirmation={() => {}}
+      />
+    )
+  }
+
+  test('appends grow the window up to its limit, then its top follows the newest; the earlier store is never read', () => {
+    const reads: number[] = []
+    // A new function per flush, as the buffer hands out.
+    const reader = () => (n: number) => { reads.push(n); return Array.from({ length: n }, (_, i) => message(-1 - i)) }
+    const { rerender } = render(streamed(0, reader()))
+    rerender(streamed(40, reader()))
+    expect(shownMessages()).toHaveLength(40)
+    expect(shownMessages()[0]).toBe('message 0')
+
+    for (const total of [MAX_ITEMS_SHOWN + 5, LIVE_CAP, LIVE_CAP + 500, 3 * LIVE_CAP, 12 * LIVE_CAP]) {
+      parsed.length = 0
+      rerender(streamed(total, reader()))
+      const shown = shownMessages()
+      expect(shown, `after ${total}`).toHaveLength(MAX_ITEMS_SHOWN)
+      expect(shown.at(-1)).toBe(`message ${total - 1}`)
+      expect(shown[0]).toBe(`message ${total - MAX_ITEMS_SHOWN}`)
+      // A frame parses only the messages it brought into the window, never the whole window again.
+      expect(parsed.length).toBeLessThanOrEqual(MAX_ITEMS_SHOWN)
+    }
+    expect(reads).toEqual([])
+    expect(screen.getByText(/^Show earlier messages/)).toHaveTextContent(
+      `${(12 * LIVE_CAP - MAX_ITEMS_SHOWN).toLocaleString()} more`)
+  })
+
+  test('items loaded with "Show earlier" stay while the stream goes on, and reads stay what was asked for', () => {
+    const reads: number[] = []
+    const reader = () => (n: number) => { reads.push(n); return Array.from({ length: n }, (_, i) => message(-1 - i)) }
+    let total = 3 * LIVE_CAP
+    const { rerender } = render(streamed(0, reader()))
+    rerender(streamed(total, reader()))
+    const clicks = Math.ceil((LIVE_CAP - MAX_ITEMS_SHOWN) / MORE_ITEMS_STEP) + 2
+    for (let i = 0; i < clicks; i++) fireEvent.click(screen.getByText(/^Show earlier messages/))
+    const asked = MAX_ITEMS_SHOWN + clicks * MORE_ITEMS_STEP
+    const fromEarlier = asked - LIVE_CAP
+    const shownAll = () => screen.queryAllByText(/^message -?\d+$/)
+    expect(shownMessages()).toHaveLength(LIVE_CAP)
+    expect(shownAll()).toHaveLength(asked)
+    expect(reads.at(-1)).toBe(fromEarlier)
+
+    for (let frame = 0; frame < 5; frame++) {
+      total += 200
+      rerender(streamed(total, reader()))
+      expect(shownAll()).toHaveLength(asked)
+      expect(shownMessages().at(-1)).toBe(`message ${total - 1}`)
+      expect(reads.at(-1)).toBe(fromEarlier)
+    }
+    expect(Math.max(...reads)).toBe(fromEarlier)
   })
 })
 

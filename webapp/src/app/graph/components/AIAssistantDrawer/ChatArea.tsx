@@ -27,6 +27,12 @@ type GroupedItem = Omit<GroupedChatItem, 'key'> & { key?: string }
 /** How many of the newest items a restored timeline shows first, and how many more each step adds. */
 export const FIRST_ITEMS_SHOWN = 30
 export const MORE_ITEMS_STEP = 30
+/**
+ * How many items appends may grow the window to; past it its top follows the newest item, so a
+ * long live run renders, and reads from the earlier store, no more than this or what the person
+ * loaded with "Show earlier messages".
+ */
+export const MAX_ITEMS_SHOWN = 300
 
 /** The timeline's buffer around the items on screen (useChatState); absent, there is nothing before them. */
 export interface ChatHistory {
@@ -315,22 +321,25 @@ export function ChatArea({
   const onToolStop = useStableCallback(handleToolStop)
 
   // The window starts at an item's position since the timeline was replaced (evicted items
-  // included), so appends grow it at the bottom and the cap sliding under it moves nothing. A
-  // replaced timeline (a restore, a new chat) shows its newest items first, older ones on scroll.
+  // included), so appends grow it at the bottom and the cap sliding under it moves nothing, until
+  // it holds `limit` items: then its top follows the end. A replaced timeline (a restore, a new
+  // chat) shows its newest items first, older ones on scroll, each step raising the limit.
   const generation = history?.generation ?? 0
   const earlierKept = history?.earlierCount ?? 0
   const evicted = earlierKept + (history?.droppedCount ?? 0)
+  const end = evicted + chatItems.length
   const newestFirst = evicted + Math.max(0, chatItems.length - FIRST_ITEMS_SHOWN)
-  const [anchor, setAnchor] = useState(() => ({ generation, first: newestFirst }))
-  let first = anchor.first
+  const [anchor, setAnchor] = useState(() => ({ generation, first: newestFirst, limit: MAX_ITEMS_SHOWN }))
+  let { first, limit } = anchor
   // A replace while the drawer is closed publishes an empty timeline first: the window is placed
   // when the new items are there.
   if (anchor.generation !== generation && chatItems.length > 0) {
     first = newestFirst
-    setAnchor({ generation, first })
+    limit = MAX_ITEMS_SHOWN
+    setAnchor({ generation, first, limit })
   }
   const oldestKept = evicted - earlierKept
-  first = Math.max(first, oldestKept)
+  first = Math.max(first, oldestKept, end - limit)
 
   const earlierShown = Math.max(0, evicted - first)
   const { loadEarlier } = history ?? {}
@@ -347,21 +356,30 @@ export function ChatArea({
   const droppedAbove = hiddenAbove === 0 ? (history?.droppedCount ?? 0) : 0
 
   const showMore = useCallback(() => {
-    setAnchor(a => ({ ...a, first: Math.max(oldestKept, Math.min(a.first, first) - MORE_ITEMS_STEP) }))
-  }, [oldestKept, first])
+    setAnchor(a => {
+      // The top as `a` places it now (a click this render may have moved it already), never the
+      // stale `a.first` a limit has since pushed down.
+      const top = Math.max(a.first, oldestKept, end - a.limit)
+      const next = Math.max(oldestKept, Math.min(top, first) - MORE_ITEMS_STEP)
+      return { ...a, first: next, limit: Math.max(a.limit, end - next) }
+    })
+  }, [oldestKept, first, end])
 
-  // Scrolling up to the top of what is shown brings in the next items.
+  // Scrolling up to the top of what is shown brings in the next items. The observer is made again
+  // after each step, whose first report says whether the top is still in view, never per append.
   const sentinelRef = useRef<HTMLDivElement>(null)
+  const onTopInView = useStableCallback(showMore)
+  const hasHidden = hiddenAbove > 0
   useEffect(() => {
     const sentinel = sentinelRef.current
-    if (!sentinel || hiddenAbove === 0 || typeof IntersectionObserver === 'undefined') return
+    if (!sentinel || !hasHidden || !onTopInView || typeof IntersectionObserver === 'undefined') return
     const observer = new IntersectionObserver(
-      (entries) => { if (entries.some(e => e.isIntersecting)) showMore() },
+      (entries) => { if (entries.some(e => e.isIntersecting)) onTopInView() },
       { root: messagesContainerRef.current, rootMargin: '200px 0px 0px 0px' },
     )
     observer.observe(sentinel)
     return () => observer.disconnect()
-  }, [hiddenAbove, showMore, messagesContainerRef])
+  }, [hasHidden, anchor, onTopInView, messagesContainerRef])
 
   return (
     <>
