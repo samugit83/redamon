@@ -37,7 +37,7 @@ import { useMultiPartialReconSSE } from '@/hooks/useMultiPartialReconSSE'
 import { useDirtyState } from '@/hooks/useDirtyState'
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard'
 import { useDetectedHostIp } from '@/hooks/useDetectedHostIp'
-import { useAlertModal, useToast, WikiInfoButton } from '@/components/ui'
+import { Modal, useAlertModal, useToast, WikiInfoButton } from '@/components/ui'
 import { deepEqual } from '@/lib/deepEqual'
 import { clearRoeEntry, roeEntryBusy, useRoeEntry } from '@/components/roe/roeParseStore'
 import { mergeServerRow } from '@/components/roe/mergeServerRow'
@@ -106,7 +106,6 @@ import { WebCachePoisonSection } from './sections/WebCachePoisonSection'
 import { RouteExposureSection } from './sections/RouteExposureSection'
 import { PartialReconModal } from './WorkflowView/PartialReconModal'
 import { usePartialLogsRun } from './usePartialLogsRun'
-import { ReconPresetModal } from './ReconPresetModal'
 import { GateLayer, ProviderRequiredModal, ModelSelectionModal } from './ProjectLlmGate'
 import {
   seedInitialModels, needsModelGate, hasNoConfiguredProvider, providerGateApplies,
@@ -118,7 +117,8 @@ import { selectGithubTokenSet, useUserSettings } from '@/hooks/useUserSettings'
 import { LOOP_MODEL_ID } from '@/lib/agentInTheLoop'
 import { SavePresetModal } from './SavePresetModal'
 import { UserPresetDrawer } from './UserPresetDrawer'
-import { getPresetById, type ReconPreset } from '@/lib/recon-presets'
+import type { ReconPreset } from '@/lib/recon-presets'
+import { BUILTIN_PRESET_IDS } from '@/lib/recon-presets/ids'
 import { resolveIpModeForPreset } from '@/lib/recon-presets/targeting'
 import {
   applyPresetSettings,
@@ -132,11 +132,41 @@ import { fetchProjectRow } from '@/hooks/useProjectRow'
 import { announceProjectWrite, isNewerVersion, onProjectWrite, versionOf } from '@/lib/projectVersion'
 import { STALE_FIELD_NOTICE, saveProjectFields } from '@/lib/projectFieldSave'
 import { shareSecretFields } from '@/lib/reconSettings/registrySlim'
+import { ChunkFailed, loadChunk, type ChunkFallback } from '@/components/ui/LazyChunk/LazyChunk'
 
 const WorkflowView = dynamic(
   () => import('./WorkflowView/WorkflowView').then(m => ({ default: m.WorkflowView })),
   { ssr: false, loading: () => <div style={{ padding: 40, textAlign: 'center', color: 'var(--text-muted)' }}>Loading workflow...</div> }
 )
+
+/** A picker whose code did not load says so where it would have opened, with its Retry. */
+const PickerChunkFailed: ChunkFallback<{ isOpen: boolean; onClose: () => void }> = ({ props, ...failed }) => (
+  <Modal isOpen={props.isOpen} onClose={props.onClose} title="Recon Presets" size="small">
+    <ChunkFailed {...failed} />
+  </Modal>
+)
+
+// The preset catalog, its icons and the generator come with the picker, fetched when it first opens.
+const ReconPresetModal = dynamic(
+  () => loadChunk(() => import('./ReconPresetModal').then(m => m.ReconPresetModal), {
+    label: 'the recon presets',
+    fallback: PickerChunkFailed,
+  }),
+  { ssr: false },
+)
+
+/** The applied built-in preset as the form keeps it: its id, while that names a built-in preset. */
+type AppliedPreset = { id: string }
+function getPresetById(id: string): AppliedPreset | undefined {
+  return BUILTIN_PRESET_IDS.has(id) ? { id } : undefined
+}
+
+/** Mounted from the first time `open` is true, then kept, so a closed modal keeps its state. */
+function useMountedOnceOpen(open: boolean): boolean {
+  const [mounted, setMounted] = useState(open)
+  if (open && !mounted) setMounted(true)
+  return mounted || open
+}
 
 /** The `share: secret` columns (registry): the owner's alone, never in a collaborator's save. */
 const OWNER_SECRET_KEYS: readonly string[] = shareSecretFields().map(f => f.key)
@@ -473,7 +503,8 @@ export function ProjectForm({
 
   // Recon Preset
   const [isPresetModalOpen, setIsPresetModalOpen] = useState(false)
-  const [appliedPreset, setAppliedPreset] = useState<ReconPreset | null>(() => {
+  const presetModalMounted = useMountedOnceOpen(isPresetModalOpen)
+  const [appliedPreset, setAppliedPreset] = useState<AppliedPreset | null>(() => {
     if (initialData?.reconPresetId) {
       return getPresetById(initialData.reconPresetId as string) ?? null
     }
@@ -1887,7 +1918,7 @@ export function ProjectForm({
       </div>
 
       {/* Recon Preset modal */}
-      <ReconPresetModal
+      {presetModalMounted && <ReconPresetModal
         isOpen={isPresetModalOpen}
         onClose={() => setIsPresetModalOpen(false)}
         onSelect={(preset) => loadPreset({ kind: 'builtin', preset })}
@@ -1895,7 +1926,7 @@ export function ProjectForm({
         currentPresetId={appliedPreset?.id}
         userId={userId}
         hostnamePolicy={{ ipMode: formData.ipMode, ipHostnameMode: formData.ipHostnameMode }}
-      />
+      />}
 
       {/* User Preset: Save modal */}
       <SavePresetModal

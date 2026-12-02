@@ -1,7 +1,8 @@
 /**
  * What the project form's pages load before their first paint (PROJ-13, P5-2), read from the
  * import graph: no value from `@prisma/client` (its browser build is a stub of about 115 KB, and
- * the DMMF helpers would throw there), and the settings registry without its prose.
+ * the DMMF helpers would throw there), the settings registry without its prose, and no preset
+ * catalog until the preset picker opens.
  *
  * Run: npx vitest run src/components/projects/ProjectForm/clientImports.test.ts
  * @vitest-environment node
@@ -78,5 +79,17 @@ describe('the project form reads the settings registry without its prose', () =>
     const graph = clientGraph(ENTRIES)
     expect(graph.files.has('lib/reconSettings/registry.slim.json')).toBe(true)
     expect(graph.importersOf('lib/reconSettings/registry.ts')).toEqual(Object.keys(KNOWN_FULL_REGISTRY_IMPORTERS).sort())
+  })
+})
+
+describe('the preset catalog loads with the preset picker', () => {
+  test('neither the built-in presets nor the picker (with every lucide icon) is in the first load', () => {
+    const graph = clientGraph(ENTRIES)
+    const loaded = [...graph.files.keys()]
+    expect(loaded.filter(f => f.startsWith('lib/recon-presets/presets/'))).toEqual([])
+    expect(graph.files.has('lib/recon-presets/index.ts')).toBe(false)
+    expect(graph.files.has('components/projects/ProjectForm/ReconPresetModal.tsx')).toBe(false)
+    expect(graph.files.has('components/projects/ProjectForm/GeneratePresetModal.tsx')).toBe(false)
+    expect(importsOf(path.join(FORM_DIR, 'ProjectForm.tsx')).lazy).toContain('./ReconPresetModal')
   })
 })
