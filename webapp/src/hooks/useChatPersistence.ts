@@ -48,10 +48,12 @@ export function useChatPersistence(conversationId: string | null) {
     }
   }, [conversationId, flush])
 
-  const updateConversation = useCallback(async (updates: Record<string, unknown>) => {
-    if (!conversationId) return
+  // `id` names another conversation than the one open: a restore clearing the skill of the
+  // conversation it is opening, before this hook has it.
+  const updateConversation = useCallback(async (updates: Record<string, unknown>, id: string | null = conversationId) => {
+    if (!id) return
     try {
-      await fetch(`/api/conversations/${conversationId}`, {
+      await fetch(`/api/conversations/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(updates),

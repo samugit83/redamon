@@ -240,7 +240,7 @@ export function AIAssistantDrawer({
   // ─── handleNewChat (cross-cutting - touches state from multiple hooks) ─────
   // Defined before useConversationRestoration via a stable ref pattern
   const handleNewChatRef = useRef<() => void>(() => {})
-  const updateConvMetaRef = useRef<(updates: Record<string, unknown>) => Promise<void>>(async () => {})
+  const updateConvMetaRef = useRef<(updates: Record<string, unknown>, conversationId?: string) => Promise<void>>(async () => {})
 
   // ─── Conversation restoration ──────────────────────────────────────────────
   const {
@@ -251,6 +251,7 @@ export function AIAssistantDrawer({
     handleHistoryNewChat,
     handleDeleteConversation,
     restoreForProject,
+    cancelRestore,
     readOnlyView,
     clearReadOnlyView,
   } = useConversationRestoration({
@@ -284,7 +285,10 @@ export function AIAssistantDrawer({
     pendingApprovalToolId,
     pendingApprovalWaveId,
     setActiveSkill,
-    updateConvMeta: useCallback((updates: Record<string, unknown>) => updateConvMetaRef.current(updates), []),
+    updateConvMeta: useCallback(
+      (updates: Record<string, unknown>, conversationId?: string) => updateConvMetaRef.current(updates, conversationId),
+      [],
+    ),
     handleNewChat: useCallback(() => handleNewChatRef.current(), []),
     notifyError: useCallback((message: string) => toast.error(message), [toast]),
     pendingChatOpen,
@@ -298,6 +302,7 @@ export function AIAssistantDrawer({
 
   // Now that we have setConversationId and setShowHistory, define handleNewChat
   const handleNewChat = useCallback(() => {
+    cancelRestore()
     resetChatState()
     resetInteractionState()
     resetScrollState()
@@ -309,7 +314,7 @@ export function AIAssistantDrawer({
     // switch back starts fresh rather than reopening the abandoned chat.
     clearProjectSession(projectId)
     onResetSession?.()
-  }, [resetChatState, resetInteractionState, resetScrollState, clearReadOnlyView, setConversationId, setShowHistory, setActiveSkill, onResetSession, projectId])
+  }, [cancelRestore, resetChatState, resetInteractionState, resetScrollState, clearReadOnlyView, setConversationId, setShowHistory, setActiveSkill, onResetSession, projectId])
 
   // ─── Conversation sharing (step 5.8): write sharing in force only ─────────
   const sharingState = useOptionalAuth()?.user?.sharing
@@ -502,7 +507,9 @@ export function AIAssistantDrawer({
     onArmed: useCallback(() => setShowHistory(false), [setShowHistory]),
   })
 
+  // A session change no restore made ("Ask agent", a new chat) also drops any restore still reading.
   useSessionChangeReset(sessionId, isRestoringConversation, () => {
+    cancelRestore()
     resetChatState()
     resetInteractionState()
     resetScrollState()
