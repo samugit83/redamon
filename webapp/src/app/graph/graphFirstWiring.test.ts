@@ -1,0 +1,59 @@
+/**
+ * P1-14 on the graph page: the graph read starts from ?project= behind the
+ * Render hint, and the reads that nothing on first paint needs wait for its
+ * answer. The hooks' behaviour is tested in hooks/useGraphRenderGate.test.tsx
+ * and hooks/useAfterGraph.test.tsx; this checks the page uses them.
+ *
+ * Source-level, like scanErrorWiring.test.ts: rendering /graph needs providers,
+ * a router and live scan data, none of which is what is checked.
+ *
+ * Run: npx vitest run src/app/graph/graphFirstWiring.test.ts
+ */
+import { describe, test, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+const pageSrc = readFileSync(join(process.cwd(), 'src/app/graph/page.tsx'), 'utf8')
+
+/** The source of the `useEffect(` block whose body contains `marker`. */
+function effectAround(marker: string): string {
+  const at = pageSrc.indexOf(marker)
+  expect(at, `${marker} not found in page.tsx`).toBeGreaterThan(-1)
+  const start = pageSrc.lastIndexOf('useEffect(', at)
+  const end = pageSrc.indexOf('\n  }, [', at)
+  return pageSrc.slice(start, pageSrc.indexOf('\n', end + 1))
+}
+
+describe('the graph read comes first', () => {
+  test('it is keyed on the URL project while the provider is still loading', () => {
+    expect(pageSrc).toContain("projectId ?? (projectLoading ? searchParams.get('project') : null)")
+    expect(pageSrc).toContain('useGraphData(graphProjectId, selectedVersionId, graphFetchEnabled)')
+  })
+
+  test('the Render preference is read through the hint gate', () => {
+    expect(pageSrc).toContain('useGraphViewPrefs(graphProjectId)')
+    expect(pageSrc).toMatch(/useGraphRenderGate\(\{\s*projectId: graphProjectId,/)
+  })
+
+  test.each([
+    ['the GVM availability check', 'fetchGvmAvailability()'],
+    ['the tunnel poll', "fetch('/api/agent/tunnel-status'"],
+    ['the download probes', 'checkReconData()\n    checkGvmData()'],
+    ['the emergency-stop scope', "fetch('/api/agent/emergency-stop-all')"],
+  ])('%s waits for the graph', (_name, marker) => {
+    const effect = effectAround(marker)
+    expect(effect).toContain('if (!afterGraph.ready) return')
+    expect(effect).toMatch(/\}, \[afterGraph\.ready/)
+  })
+
+  test('the sessions list and the unseen badges wait too', () => {
+    expect(pageSrc).toContain("enabled: afterGraph.ready || activeView === 'sessions',")
+    expect(pageSrc).toMatch(/useUnseenCounts\(projectId, [^\n]*, afterGraph\.ready\)/)
+  })
+
+  test('the gate opens on any answer, including "no read will come"', () => {
+    expect(pageSrc).toContain(
+      'afterGraph.settle(!!data || !!error || (!graphPrefsLoading && !graphFetchEnabled) || (!projectLoading && !graphProjectId))',
+    )
+  })
+})

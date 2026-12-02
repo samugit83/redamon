@@ -54,6 +54,8 @@ import { ProjectWriters } from '@/components/projects/ProjectWriters'
 import { useGraphData, useDimensions, useNodeSelection, useTableData, useGraphViews } from './hooks'
 import { useScanVersions } from './hooks/useScanVersions'
 import { useUnseenCounts } from './hooks/useUnseenCounts'
+import { useGraphRenderGate } from './hooks/useGraphRenderGate'
+import { useAfterGraph } from './hooks/useAfterGraph'
 import { ActiveVersionOnlyNotice } from './components/VersionSwitch'
 import { VersionManager } from './components/VersionManager'
 import { ReconDeltaTable } from './components/ReconDelta'
@@ -72,7 +74,6 @@ import { useStableGraphData } from './hooks/useStableGraphData'
 import { exportToCsv, exportToJson, exportToMarkdown } from './utils/exportCsv'
 import { clusterGraphData } from './utils/clusterNodes'
 import { isOverNodeCap } from './utils/nodeCap'
-import { isGraphRenderOff, shouldFetchGraph } from './utils/renderGate'
 import { resolveEmptyGraphState } from './utils/emptyGraph'
 import { useTheme, useSession, useReconStatus, useReconSSE, useGvmStatus, useGvmSSE, useGithubHuntStatus, useGithubHuntSSE, useTrufflehogRuns, useTrufflehogSSE, useSupplyChainStatus, useSupplyChainSSE, useActiveSessions, useMultiPartialReconStatus, useMultiPartialReconSSE } from '@/hooks'
 import { useErrorToast } from '@/hooks/useErrorToast'
@@ -117,6 +118,10 @@ export default function GraphPage() {
   const { alertError, confirm: confirmModal } = useAlertModal()
   const toast = useToast()
   const { projectId, userId, currentProject, setCurrentProject, isLoading: projectLoading } = useProject()
+  // The graph read starts from ?project= while the provider is still reading the project row: the
+  // route authorizes itself, and the row is not needed to draw the map. Once the provider has a
+  // project, that one wins.
+  const graphProjectId = projectId ?? (projectLoading ? searchParams.get('project') : null)
   // Scan Queue (Phase 3): on a temporary start failure, offer Cancel / Add to queue.
   const { handleStartFailure } = useScanStartFailure(projectId)
   // What the start routes and the agent socket's ticket ask (route manifest). The buttons and the
@@ -143,7 +148,7 @@ export default function GraphPage() {
     setShowLabels,
     setRenderEnabled: setGraphRenderEnabled,
     isLoading: graphPrefsLoading,
-  } = useGraphViewPrefs(projectId)
+  } = useGraphViewPrefs(graphProjectId)
   const [isAIOpen, setIsAIOpen] = useState(false)
   // On a project the person does not own, scans and agent runs spend the OWNER's keys, models,
   // skills and MCP servers, so Other Scans and the AI drawer show the owner's, read once here by the
@@ -213,12 +218,14 @@ export default function GraphPage() {
   }, [projectId, clearSelection])
 
   useDrawerOffsets(bodyRef)
+  const afterGraph = useAfterGraph()
   // Check if GVM stack is installed
   useEffect(() => {
+    if (!afterGraph.ready) return
     let cancelled = false
     void fetchGvmAvailability().then(a => { if (!cancelled) setGvmAvailability(a) })
     return () => { cancelled = true }
-  }, [])
+  }, [afterGraph.ready])
 
   const { isDark } = useTheme()
   const { sessionId, resetSession, switchSession } = useSession()
@@ -303,16 +310,17 @@ export default function GraphPage() {
   const [tunnelStatus, setTunnelStatus] = useState<TunnelStatus>()
 
   useEffect(() => {
+    if (!afterGraph.ready) return
     const fetchTunnels = async () => {
       try {
-        const res = await fetch('/api/agent/tunnel-status')
+        const res = await fetch('/api/agent/tunnel-status', { priority: 'low' })
         if (res.ok) setTunnelStatus(await res.json())
       } catch { /* ignore */ }
     }
     fetchTunnels()
     const interval = setInterval(fetchTunnels, 10000)
     return () => clearInterval(interval)
-  }, [])
+  }, [afterGraph.ready])
 
   // Check if user has a GitHub access token configured in global settings (the owner's, on a
   // project the person does not own: answered by the owner catalog).
@@ -400,13 +408,22 @@ export default function GraphPage() {
   // drawn. It only suppresses the fetch on the map itself - every other view
   // (Node Inspector, All Nodes, the analytics panels) reads the same payload,
   // and the whole point of the off state is that those stay usable. Prefs are
-  // loaded async, so nothing is fetched until the saved value is known:
-  // treating "not loaded yet" as on would fire the very query being avoided.
-  const graphGate = { prefsLoading: graphPrefsLoading, renderEnabled: graphRenderEnabled, activeView }
-  const graphRenderOff = isGraphRenderOff(graphGate)
-  const graphFetchEnabled = shouldFetchGraph(graphGate)
+  // loaded async; until they answer, only a hint that the switch was on last
+  // time lets the read start (useGraphRenderGate).
+  const { renderOff: graphRenderOff, fetchEnabled: graphFetchEnabled } = useGraphRenderGate({
+    projectId: graphProjectId, prefsLoading: graphPrefsLoading, renderEnabled: graphRenderEnabled, activeView,
+  })
 
-  const { data, isLoading, error, refetch: refetchGraph, refetchFresh } = useGraphData(projectId, selectedVersionId, graphFetchEnabled)
+  const { data, isLoading, error, refetch: refetchGraph, refetchFresh } = useGraphData(graphProjectId, selectedVersionId, graphFetchEnabled)
+  afterGraph.settle(!!data || !!error || (!graphPrefsLoading && !graphFetchEnabled) || (!projectLoading && !graphProjectId))
+
+  // GraphCanvas asks for the force-graph chunk only once the data is in; asking
+  // now downloads it alongside the graph read.
+  const prefetchCanvas = activeView === 'graph' && graphFetchEnabled
+  useEffect(() => {
+    if (!prefetchCanvas) return
+    void (is3D ? import('react-force-graph-3d') : import('react-force-graph-2d')).catch(() => {})
+  }, [prefetchCanvas, is3D])
 
   // Debounced refetch: SSE log events fire rapidly during a scan; we only need
   // to re-pull the graph at most once per ~1.5s to pick up newly written nodes.
@@ -649,7 +666,7 @@ export default function GraphPage() {
 
   // The sessions and jobs of every Kali sandbox the viewer may see
   const activeSessions = useActiveSessions({
-    enabled: true,
+    enabled: afterGraph.ready || activeView === 'sessions',
     fastPoll: activeView === 'sessions',
   })
   const refetchSessions = activeSessions.refetch
@@ -715,7 +732,7 @@ export default function GraphPage() {
     counts: unseenCounts,
     total: unseenTotal,
     markSeen: markTabSeen,
-  } = useUnseenCounts(projectId, activeView === 'table' ? tableViewMode : null)
+  } = useUnseenCounts(projectId, activeView === 'table' ? tableViewMode : null, afterGraph.ready)
 
   const [jsReconSearch, setJsReconSearch] = useState('')
   const [jsReconData, setJsReconData] = useState<JsReconData | null>(null)
@@ -1132,12 +1149,13 @@ export default function GraphPage() {
 
   // Check for recon/GVM/GitHub Hunt/TruffleHog/Supply-Chain data on mount and when project changes
   useEffect(() => {
+    if (!afterGraph.ready) return
     checkReconData()
     checkGvmData()
     checkGithubHuntData()
     checkTrufflehogData()
     checkSupplyChainData()
-  }, [checkReconData, checkGvmData, checkGithubHuntData, checkTrufflehogData, checkSupplyChainData])
+  }, [afterGraph.ready, checkReconData, checkGvmData, checkGithubHuntData, checkTrufflehogData, checkSupplyChainData])
 
   // Bypass all caches and refetch, with a delayed second fetch
   // to catch background graph-DB writes that may still be flushing.
@@ -1661,13 +1679,14 @@ export default function GraphPage() {
   // own), for the tooltip. A failed read leaves it unknown and the tooltip says both.
   const [emergencyStopScope, setEmergencyStopScope] = useState<EmergencyStopScope | undefined>()
   useEffect(() => {
+    if (!afterGraph.ready) return
     let live = true
     fetch('/api/agent/emergency-stop-all')
       .then(res => (res.ok ? res.json() : null))
       .then(answer => { if (live && isEmergencyStopScope(answer?.scope)) setEmergencyStopScope(answer.scope) })
       .catch(() => {})
     return () => { live = false }
-  }, [])
+  }, [afterGraph.ready])
 
   // The Retry of a sandbox stop that did not happen presses again (the stop is idempotent).
   const emergencyPauseRef = useRef<(() => Promise<void>) | null>(null)

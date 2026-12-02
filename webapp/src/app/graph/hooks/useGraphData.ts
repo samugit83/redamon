@@ -12,7 +12,8 @@ const etagStore = new Map<string, { etag: string; data: GraphData }>()
 async function fetchGraphData(projectId: string, fresh = false): Promise<GraphData> {
   const stored = etagStore.get(projectId)
   const headers: Record<string, string> = {}
-  const fetchOpts: RequestInit = { headers }
+  // The map is what /graph is for: ahead of the page's pollers when the browser queues requests.
+  const fetchOpts: RequestInit = { headers, priority: 'high' }
 
   if (fresh) {
     // Bypass server in-memory cache (?fresh=1) and client ETag store.
