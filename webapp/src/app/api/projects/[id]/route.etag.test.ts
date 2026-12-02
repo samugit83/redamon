@@ -3,12 +3,14 @@
  * hash of the exact answer this reader gets, so a revalidation by another identity on the same
  * browser (a logout then another login, an act-as switch) never gets a 304 for the previous
  * reader's view; authorization runs before any 304; `?fields=` narrows the reader's own view and
- * never returns a column that view withholds. Service callers are untouched: no ETag, no 304, no
- * field selection.
+ * never returns a column that view withholds. An answer holding a `share: secret` column (the
+ * owner's) is `no-store` with no ETag, so it never lands in the browser's disk cache. Service
+ * callers are untouched: no ETag, no 304, no field selection.
  *
  * @vitest-environment node
  */
 import { describe, test, expect, beforeEach, vi } from 'vitest'
+import { createHash } from 'crypto'
 import { NextRequest, NextResponse } from 'next/server'
 
 const MASTER = 'internal-key-for-tests-0000000000000'
@@ -67,6 +69,9 @@ import { GET } from './route'
 
 const params = { params: Promise.resolve({ id: 'proj-1' }) }
 
+/** The tag conditionalJson would give these bytes. */
+const tagOf = (text: string) => `"${createHash('sha256').update(text).digest('base64url')}"`
+
 function get(query = '', headers: Record<string, string> = {}) {
   return GET(new NextRequest(`http://localhost/api/projects/proj-1${query}`, { headers }), params)
 }
@@ -77,8 +82,40 @@ beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
 
+describe('an answer that holds the owner\'s secrets is never cached', () => {
+  test("the owner's whole row: no-store, no ETag, and never a 304, whatever tag is sent", async () => {
+    const first = await get()
+    expect(first.status).toBe(200)
+    expect(first.headers.get('etag')).toBeNull()
+    expect(first.headers.get('cache-control')).toBe('no-store')
+    const text = await first.text()
+    expect(JSON.parse(text).cypherfixGithubToken).toBe(FAKE)
+    for (const tag of [tagOf(text), `W/${tagOf(text)}`, '*']) {
+      const again = await get('', { 'if-none-match': tag })
+      expect(again.status, tag).toBe(200)
+      expect(again.headers.get('etag')).toBeNull()
+      expect(again.headers.get('cache-control')).toBe('no-store')
+      expect(await again.text()).toBe(text)
+    }
+  })
+
+  test("the owner's selection: with a secret column no-store, without one an ETag and its 304", async () => {
+    const secret = await get('?fields=id,cypherfixGithubToken')
+    expect(await secret.json()).toEqual({ id: 'proj-1', cypherfixGithubToken: FAKE })
+    expect(secret.headers.get('etag')).toBeNull()
+    expect(secret.headers.get('cache-control')).toBe('no-store')
+
+    const plain = await get('?fields=id,name')
+    expect(plain.headers.get('cache-control')).toBe('private, no-cache')
+    const etag = plain.headers.get('etag')
+    expect(etag).toMatch(/^"[A-Za-z0-9_-]{20,}"$/)
+    expect((await get('?fields=id,name', { 'if-none-match': etag! })).status).toBe(304)
+  })
+})
+
 describe('the ETag names the reader', () => {
-  test("the owner's answer carries an ETag and private, no-cache; the same reader revalidates to a 304", async () => {
+  test("a collaborator's view, without secrets, carries an ETag and private, no-cache; the same reader revalidates to a 304", async () => {
+    h.level = 'read'
     const first = await get()
     expect(first.status).toBe(200)
     const etag = first.headers.get('etag')
@@ -91,33 +128,36 @@ describe('the ETag names the reader', () => {
     expect(again.headers.get('etag')).toBe(etag)
   })
 
-  test("a collaborator revalidating with the owner's ETag gets 200 and its own view, not a 304", async () => {
-    const ownerEtag = (await get()).headers.get('etag')!
+  test("a collaborator revalidating with a tag of the owner's answer gets 200 and its own view, not a 304", async () => {
+    const ownerTag = tagOf(await (await get()).text())
     h.level = 'read'
-    const res = await get('', { 'if-none-match': ownerEtag })
+    const res = await get('', { 'if-none-match': ownerTag })
     expect(res.status).toBe(200)
-    expect(res.headers.get('etag')).not.toBe(ownerEtag)
+    expect(res.headers.get('etag')).not.toBe(ownerTag)
     const text = await res.text()
     expect(text).not.toContain(FAKE)
     expect(text).not.toContain('client@example.com')
     expect(JSON.parse(text)).toMatchObject({ id: 'proj-1', targetDomain: 'example.com' })
   })
 
-  test("an owner revalidating with a collaborator's ETag gets the whole row", async () => {
+  test("an owner revalidating with a collaborator's ETag gets the whole row, uncached", async () => {
     h.level = 'read'
     const readerEtag = (await get()).headers.get('etag')!
     h.level = 'owner'
     const res = await get('', { 'if-none-match': readerEtag })
     expect(res.status).toBe(200)
+    expect(res.headers.get('cache-control')).toBe('no-store')
     expect((await res.json()).cypherfixGithubToken).toBe(FAKE)
   })
 
   test('a person who cannot reach the project gets the same 404 with any ETag, and nothing is read', async () => {
-    const ownerEtag = (await get()).headers.get('etag')!
+    const ownerTag = tagOf(await (await get()).text())
+    h.level = 'read'
+    const readerEtag = (await get()).headers.get('etag')!
     h.level = null
     h.reads = 0
     const plain = await get()
-    for (const tag of [ownerEtag, `W/${ownerEtag}`, '*']) {
+    for (const tag of [ownerTag, readerEtag, `W/${readerEtag}`, '*']) {
       const res = await get('', { 'if-none-match': tag })
       expect(res.status).toBe(404)
       expect(await res.text()).toBe(await plain.clone().text())
@@ -128,6 +168,7 @@ describe('the ETag names the reader', () => {
   })
 
   test('a weak copy of the tag still matches; * and a list without it do not', async () => {
+    h.level = 'read'
     const etag = (await get()).headers.get('etag')!
     expect((await get('', { 'if-none-match': `"other", W/${etag}` })).status).toBe(304)
     expect((await get('', { 'if-none-match': '*' })).status).toBe(200)
@@ -136,16 +177,19 @@ describe('the ETag names the reader', () => {
 })
 
 describe('?fields= narrows the reader view', () => {
-  test('the owner gets exactly the names asked for, in the answer order, with its own ETag', async () => {
+  test('a reader gets exactly the names asked for, in the answer order, with its own ETag', async () => {
+    h.level = 'read'
     const whole = await get()
     const res = await get('?fields=name,updatedAt,id')
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(Object.keys(body)).toEqual(['id', 'name', 'updatedAt'])
     expect(body).toEqual({ id: 'proj-1', name: 'p', updatedAt: '2026-11-30T10:00:00.000Z' })
+    expect(whole.headers.get('etag')).toBeTruthy()
     expect(res.headers.get('etag')).not.toBe(whole.headers.get('etag'))
     // The whole answer's tag does not validate the selection, and the reverse.
     expect((await get('?fields=name,updatedAt,id', { 'if-none-match': whole.headers.get('etag')! })).status).toBe(200)
+    expect((await get('', { 'if-none-match': res.headers.get('etag')! })).status).toBe(200)
     expect((await get('?fields=id,name,updatedAt', { 'if-none-match': res.headers.get('etag')! })).status).toBe(304)
   })
 
@@ -160,8 +204,9 @@ describe('?fields= narrows the reader view', () => {
   })
 
   test('the same selection reads the secrets for the owner, whose view holds them', async () => {
-    const body = await (await get('?fields=id,cypherfixGithubToken')).json()
-    expect(body).toEqual({ id: 'proj-1', cypherfixGithubToken: FAKE })
+    const res = await get('?fields=id,cypherfixGithubToken')
+    expect(await res.json()).toEqual({ id: 'proj-1', cypherfixGithubToken: FAKE })
+    expect(res.headers.get('cache-control')).toBe('no-store')
   })
 
   test('the RoE document is never a field', async () => {
