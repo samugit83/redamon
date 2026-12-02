@@ -34,6 +34,10 @@
  *   transform(fn)   rewrites the live window through fn(a copy). O(cap): for rare events (a
  *                   restore, settling every running card), never per chunk. Items past the cap go
  *                   to the earlier store. Returns whether anything changed.
+ *   rebuild(fn)     replaces every kept item, the earlier ones too, with fn(all of them, oldest
+ *                   first): for a change that reaches past the cap, such as a resync that folds a
+ *                   whole stored timeline back in. O(kept). While nothing has left the live window it
+ *                   is a transform; after, a clear and pushes, so the views see a replace.
  *   clear()         empties everything (a reconnect that replays the whole log, a session
  *                   switch). A clear and the pushes after it in one frame render once, with the
  *                   new items only, so a replay does not blank the list.
@@ -176,9 +180,33 @@ export class StreamRing<T> {
     return true
   }
 
+  /**
+   * Replaces every kept item with fn(every kept item, oldest first). Until an item has left the
+   * live window that is a transform, which keeps every position; after, the ring empties and takes
+   * the answer as pushes, since a transform would evict the answer's oldest items into an earlier
+   * store that already holds them. Returns which of the two it did, or 'unchanged'.
+   */
+  rebuild(fn: (items: T[]) => readonly T[]): 'unchanged' | 'transformed' | 'rebuilt' {
+    if (this.evictedTotal === 0) return this.transform(fn) ? 'transformed' : 'unchanged'
+    const next = fn(this.retained())
+    const earlier = this.earlierStore.size
+    if (next.length === earlier + this.live.size
+      && next.every((item, i) => item === (i < earlier ? this.earlierStore.at(i) : this.live.at(i - earlier)))) {
+      return 'unchanged'
+    }
+    this.clear()
+    this.pushMany(next)
+    return 'rebuilt'
+  }
+
   /** The live window, oldest first, as a new array. */
   items(): T[] {
     return this.live.toArray()
+  }
+
+  /** Every kept item, oldest first: the earlier store, then the live window, as a new array. */
+  retained(): T[] {
+    return this.earlierStore.toArray().concat(this.live.toArray())
   }
 
   /**
@@ -296,6 +324,15 @@ export class StreamBuffer<T> {
     return hit
   }
 
+  /** See StreamRing.rebuild; a rebuild is a replace for the views (a new generation). Returns whether anything changed. */
+  rebuild = (fn: (items: T[]) => readonly T[]): boolean => {
+    const done = this.ring.rebuild(fn)
+    if (done === 'unchanged') return false
+    if (done === 'rebuilt') this.generation++
+    this.changed(done === 'rebuilt')
+    return true
+  }
+
   clear = (): void => {
     this.ring.clear()
     this.generation++
@@ -402,6 +439,7 @@ export interface StreamBufferHandle<T> extends StreamBufferView<T> {
   pushMany: (items: readonly T[]) => void
   updateLatest: (update: (item: T) => T, match?: (item: T) => boolean) => boolean
   transform: (fn: (items: T[]) => readonly T[]) => boolean
+  rebuild: (fn: (items: T[]) => readonly T[]) => boolean
   clear: () => void
   buffer: StreamBuffer<T>
 }
@@ -450,6 +488,7 @@ export function useStreamBuffer<T>(options: StreamBufferOptions = {}): StreamBuf
     pushMany: buffer.pushMany,
     updateLatest: buffer.updateLatest,
     transform: buffer.transform,
+    rebuild: buffer.rebuild,
     clear: buffer.clear,
     buffer,
   }), [buffer, snapshot])

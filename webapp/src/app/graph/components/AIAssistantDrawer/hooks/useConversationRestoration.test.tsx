@@ -21,7 +21,7 @@ import { useConversationRestoration } from './useConversationRestoration'
 import type { ChatItem } from '../types'
 
 // Capture whatever the hook hands to setChatItems (non-resync path passes the
-// fully-built array directly).
+// fully-built array directly) or, for a resync, to rebuildChatItems.
 function makeDeps(captured: { items: ChatItem[] }, full: any) {
   return {
     loadConversation: vi.fn(async () => full),
@@ -32,6 +32,7 @@ function makeDeps(captured: { items: ChatItem[] }, full: any) {
     projectId: 'p1',
     userId: 'u1',
     setChatItems: vi.fn((v: any) => { captured.items = typeof v === 'function' ? v([]) : v }),
+    rebuildChatItems: vi.fn((fn: any) => { captured.items = fn([]) }),
     setCurrentPhase: vi.fn(),
     setAttackPathType: vi.fn(),
     setIterationCount: vi.fn(),

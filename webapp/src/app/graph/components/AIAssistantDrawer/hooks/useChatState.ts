@@ -40,17 +40,26 @@ export interface ChatTimelineStore {
   pushMany(items: readonly ChatItem[]): void
   updateLatest(update: (item: ChatItem) => ChatItem, match?: (item: ChatItem) => boolean): boolean
   transform(fn: (items: ChatItem[]) => readonly ChatItem[]): boolean
+  rebuild(fn: (items: ChatItem[]) => readonly ChatItem[]): unknown
   clear(): void
 }
+
+/**
+ * Rewrites the whole timeline, the items past the cap included: fn gets every kept item, oldest
+ * first, and its answer is the timeline. For a resync that folds the stored timeline back in.
+ */
+export type RebuildChatItems = (fn: (items: ChatItem[]) => ChatItem[]) => void
 
 /** The timeline's writes over its store; useChatState holds the drawer's. */
 export function chatTimelineWrites(store: ChatTimelineStore): {
   setChatItems: React.Dispatch<React.SetStateAction<ChatItem[]>>
+  rebuildChatItems: RebuildChatItems
   timeline: ChatTimeline
 } {
   return {
     // A list replaces the whole timeline (a restore, a new chat, a session switch): the previous
-    // session's items, the ones past the cap included, are released at once.
+    // session's items, the ones past the cap included, are released at once. A function rewrites
+    // the live window only: what it returns past the cap goes to the earlier store.
     setChatItems: (next) => {
       if (typeof next === 'function') {
         store.transform(next)
@@ -59,6 +68,7 @@ export function chatTimelineWrites(store: ChatTimelineStore): {
       store.clear()
       store.pushMany(next)
     },
+    rebuildChatItems: (fn) => { store.rebuild(fn) },
     timeline: {
       append: (item) => store.push(item),
       update: (match, update, orAppend) => {
@@ -152,7 +162,7 @@ export function useChatState({ paused = false }: { paused?: boolean } = {}) {
     () => ({ generation, earlierCount, droppedCount, loadEarlier }),
     [generation, earlierCount, droppedCount, loadEarlier],
   )
-  const { setChatItems, timeline: timelineWrites } = useMemo(() => chatTimelineWrites(timeline.buffer), [timeline.buffer])
+  const { setChatItems, rebuildChatItems, timeline: timelineWrites } = useMemo(() => chatTimelineWrites(timeline.buffer), [timeline.buffer])
 
   const [inputValue, setInputValue] = useState('')
   const [isLoading, setIsLoading] = useState(false)
@@ -182,6 +192,7 @@ export function useChatState({ paused = false }: { paused?: boolean } = {}) {
   return {
     chatItems,
     setChatItems,
+    rebuildChatItems,
     timeline: timelineWrites,
     /** What surrounds chatItems in the buffer: the replace count and the items past the cap. */
     history,

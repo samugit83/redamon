@@ -47,6 +47,7 @@ function harness(opts: { list: Promise<Conversation[]>; load: (id: string) => Pr
     sendQuery: vi.fn(),
     sendGuidance: vi.fn(),
     setChatItems: vi.fn(),
+    rebuildChatItems: vi.fn(),
     loadConversation: vi.fn(opts.load),
     createConversation: vi.fn(async (sessionId: string) => row('fresh', { sessionId })),
   }
@@ -58,6 +59,7 @@ function harness(opts: { list: Promise<Conversation[]>; load: (id: string) => Pr
     projectId: 'p1',
     userId: 'u1',
     setChatItems: spies.setChatItems,
+    rebuildChatItems: spies.rebuildChatItems,
     setCurrentPhase: vi.fn(), setAttackPathType: vi.fn(), setIterationCount: vi.fn(), setIsLoading: vi.fn(),
     setIsStopped: vi.fn(), setTodoList: vi.fn(),
     isRestoringConversation: { current: false }, shouldAutoScroll: { current: false },
@@ -126,6 +128,7 @@ describe('a message sent while the restore reads (W1 review, finding 6)', () => 
     await act(async () => { load.resolve(full(row('a'))); await restoring })
     expect(spies.onSwitchSession).not.toHaveBeenCalled()
     expect(spies.setChatItems).not.toHaveBeenCalled()
+    expect(spies.rebuildChatItems).not.toHaveBeenCalled()
     expect(result.current.restoration.conversationId).toBe('fresh')
   })
 
@@ -140,6 +143,6 @@ describe('a message sent while the restore reads (W1 review, finding 6)', () => 
     expect(spies.sendGuidance).toHaveBeenCalledWith('scan the login form')
 
     await act(async () => { load.resolve(full(row('a', { agentRunning: true }))); await resync })
-    expect(spies.setChatItems).toHaveBeenCalled()
+    expect(spies.rebuildChatItems).toHaveBeenCalled()
   })
 })

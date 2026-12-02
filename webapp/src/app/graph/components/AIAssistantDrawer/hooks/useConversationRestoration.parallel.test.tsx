@@ -55,6 +55,7 @@ function makeDeps(loads: Map<string, ReturnType<typeof deferred<ConversationWith
       projectId: 'p1',
       userId: 'u1',
       setChatItems: vi.fn((v: unknown) => { shown.items = typeof v === 'function' ? (v as (p: unknown[]) => unknown[])([]) : v as unknown[] }),
+      rebuildChatItems: vi.fn((fn: (items: never[]) => unknown[]) => { shown.items = fn([]) }),
       setCurrentPhase: vi.fn(),
       setAttackPathType: vi.fn(),
       setIterationCount: vi.fn(),

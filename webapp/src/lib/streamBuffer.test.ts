@@ -129,6 +129,37 @@ describe('StreamRing', () => {
     expect(ring.items()).toEqual([50, 60])
   })
 
+  test('retained is the earlier store, then the live window, oldest first', () => {
+    const ring = new StreamRing<number>(3, 4)
+    ring.pushMany(range(1, 9))
+    expect(ring.retained()).toEqual(range(3, 9))
+  })
+
+  test('rebuild before any eviction is a transform: same positions, the overflow evicted once', () => {
+    const ring = new StreamRing<number>(4, 10)
+    ring.pushMany([1, 2, 3])
+    expect(ring.rebuild(items => items)).toBe('unchanged')
+    expect(ring.rebuild(items => [...items, 4, 5])).toBe('transformed')
+    expect(ring.items()).toEqual([2, 3, 4, 5])
+    expect(ring.earlier(10)).toEqual([1])
+  })
+
+  test('rebuild after evictions gets every kept item and leaves only its answer, never a second copy', () => {
+    const ring = new StreamRing<number>(4, 6)
+    ring.pushMany(range(1, 12))
+    expect(ring.droppedCount).toBe(2)
+    let seen: number[] = []
+    // A whole timeline read again, longer than the window: a transform of the window alone would
+    // evict 1..8 on top of the 3..8 the earlier store already holds.
+    expect(ring.rebuild(items => { seen = items; return [...range(1, 12), 13] })).toBe('rebuilt')
+    expect(seen).toEqual(range(3, 12))
+    expect(ring.retained()).toEqual(range(4, 13))
+    expect(ring.items()).toEqual(range(10, 13))
+    expect(ring.earlierCount).toBe(6)
+    expect(ring.droppedCount).toBe(3)
+    expect(ring.evicted).toBe(9)
+  })
+
   test('clear releases every item', () => {
     const ring = new StreamRing<number>(2, 2)
     ring.pushMany(range(1, 10))
@@ -261,6 +292,21 @@ describe('useStreamBuffer', () => {
     expect(counter.renders).toBe(before + 1)
     expect(counter.seen.slice(before)).toEqual([[1, 2]])
     expect(result.current.items).toEqual([1, 2])
+  })
+
+  test('a rebuild past the cap renders once, as a replace: a stale loadEarlier reads nothing', () => {
+    const { result, counter } = renderCounted<number>({ cap: 3, earlierCap: 5 })
+    result.current.pushMany(range(1, 6))
+    runFrame()
+    const stale = result.current.loadEarlier
+    const before = counter.renders
+    expect(result.current.rebuild(items => [...items, 7, 8])).toBe(true)
+    expect(stale(10)).toEqual([])
+    runFrame()
+    expect(counter.renders).toBe(before + 1)
+    expect(result.current.items).toEqual([6, 7, 8])
+    expect(result.current.loadEarlier(10)).toEqual([1, 2, 3, 4, 5])
+    expect(result.current.rebuild(items => items)).toBe(false)
   })
 
   test('clear releases the items, the earlier store included', () => {
