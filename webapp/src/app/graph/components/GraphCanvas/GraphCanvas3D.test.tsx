@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import { GraphCanvas3D } from './GraphCanvas3D'
 import type { GraphData, GraphNode } from '../../types'
-import { LINK_COLORS, LINK_SIZES } from '../../config'
+import { BASE_SIZES, LINK_COLORS, LINK_SIZES } from '../../config'
+import { getNodeSize } from '../../utils'
 
 const h = vi.hoisted(() => ({
   props: {} as Record<string, unknown>,
@@ -17,10 +18,11 @@ vi.mock('next/dynamic', () => ({
     return null
   }),
 }))
-// jsdom has no 2D canvas for SpriteText to draw on; these tests only read label visibility.
+// jsdom has no 2D canvas for SpriteText to draw on: a plain unit Sprite stands in for it, so
+// these tests can read label visibility and raycast labels.
 vi.mock('three-spritetext', async () => {
-  const { Object3D } = await import('three')
-  return { default: class extends Object3D { dispose() {} } }
+  const { Sprite } = await import('three')
+  return { default: class extends Sprite { constructor() { super() } dispose() {} } }
 })
 
 function fakeGraph() {
@@ -144,6 +146,39 @@ describe('3D accessors', () => {
     expect(h.props.linkColor).not.toBe(color)
     expect(width(data.links[0])).toBe(LINK_SIZES.highlightedWidth3D)
     expect((h.props.linkColor as (l: object) => string)(data.links[0])).toBe(LINK_COLORS.highlighted)
+    view.unmount()
+  })
+})
+
+describe('3D hover hit-testing', () => {
+  // A ray straight down the z axis at (x, y), as the hover raycast sees a node facing the camera.
+  function hitsAt(group: object, x: number, y: number) {
+    const camera = new THREE.PerspectiveCamera()
+    camera.position.set(x, y, 100)
+    camera.updateMatrixWorld()
+    const raycaster = new THREE.Raycaster(new THREE.Vector3(x, y, 100), new THREE.Vector3(0, 0, -1))
+    raycaster.camera = camera
+    ;(group as { updateMatrixWorld: (force: boolean) => void }).updateMatrixWorld(true)
+    return (raycaster.intersectObject(group, true) as { object: { name: string } }[]).map(hit => hit.object.name)
+  }
+  const radius = BASE_SIZES.node3D
+
+  it('takes hits only on the main mesh and a shown label, never on rings or wireframes', () => {
+    const cve = node('cve', 'CVE', { severity: 'critical' })
+    const exploit = node('x', 'ExploitGvm')
+    const view = mount(graphOf([node('a', 'Domain'), cve, exploit]))
+    const glowing = buildNode(cve)
+    const size = radius * getNodeSize(cve)
+
+    expect(hitsAt(glowing, 0, 0)).toEqual(['mainMesh'])
+    expect(hitsAt(glowing, size * 1.3, 0)).toEqual([])
+    expect(hitsAt(glowing, size * 1.5, 0)).toEqual([])
+    expect(new Set(hitsAt(buildNode(exploit), 0, 0))).toEqual(new Set(['mainMesh']))
+
+    const labelY = size + BASE_SIZES.label3D
+    expect(hitsAt(glowing, 0, labelY)).toEqual(['label'])
+    label(glowing).visible = false
+    expect(hitsAt(glowing, 0, labelY)).toEqual([])
     view.unmount()
   })
 })

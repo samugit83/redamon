@@ -83,6 +83,21 @@ function disposeGroup(group: SceneObject) {
   })
 }
 
+// three-render-objects hit-tests the whole scene, recursively, for hover every 50 ms while
+// the loop runs, and the Raycaster ignores `visible`: a hidden selection ring or a far label
+// would still catch the pointer. Only the main mesh, a shown label and a cluster's count
+// (which fills the torus hole) take hits; the node group resolves any of them to the node.
+const skipRaycast = () => {}
+interface Raycastable { visible: boolean; raycast: (...args: unknown[]) => void }
+// Takes `object`: SpriteText's declared type extends the untyped `three` Sprite and so lists no `raycast`.
+function raycastWhileVisible(object: object) {
+  const target = object as Raycastable
+  const raycast = target.raycast
+  target.raycast = function (this: Raycastable, ...args: unknown[]) {
+    if (this.visible) raycast.apply(this, args)
+  }
+}
+
 // ── Build a full-detail node group ──
 function buildFullDetail(
   graphNode: GraphNode,
@@ -136,6 +151,7 @@ function buildFullDetail(
   selectRing.lookAt(0, 0, 1)
   selectRing.name = 'selectionRing'
   selectRing.visible = false
+  selectRing.raycast = skipRaycast
   group.add(selectRing)
 
   // Active chain ring (always created for chain/exploit nodes, hidden by default)
@@ -156,6 +172,7 @@ function buildFullDetail(
     activeRing.name = 'chainRing'
     activeRing.visible = false
     activeRing.userData.glowLevel = 'high'
+    activeRing.raycast = skipRaycast
     group.add(activeRing)
   }
 
@@ -178,6 +195,7 @@ function buildFullDetail(
     glowRing.lookAt(0, 0, 1)
     glowRing.name = 'glowRing'
     glowRing.userData.glowLevel = glowLevel
+    glowRing.raycast = skipRaycast
     group.add(glowRing)
   }
 
@@ -193,6 +211,7 @@ function buildFullDetail(
     const agentRing = new THREE.Mesh(agentGeometry, agentMaterial)
     agentRing.lookAt(0, 0, 1)
     agentRing.name = 'agentFindingRing'
+    agentRing.raycast = skipRaycast
     group.add(agentRing)
   }
 
@@ -258,6 +277,7 @@ function buildFullDetail(
     })
     const wireMesh = new THREE.Mesh(geometry, wireMaterial)
     wireMesh.name = 'wireframe'
+    wireMesh.raycast = skipRaycast
     group.add(wireMesh)
   }
 
@@ -271,6 +291,7 @@ function buildFullDetail(
     })
     const wireMesh = new THREE.Mesh(geometry, wireMaterial)
     wireMesh.name = 'wireframe'
+    wireMesh.raycast = skipRaycast
     group.add(wireMesh)
   }
 
@@ -284,6 +305,7 @@ function buildFullDetail(
     })
     const lineSegments = new THREE.LineSegments(edges, lineMaterial)
     lineSegments.name = 'edgeOutline'
+    lineSegments.raycast = skipRaycast
     group.add(lineSegments)
   }
 
@@ -298,6 +320,7 @@ function buildFullDetail(
     sprite.position.y = sphereSize + BASE_SIZES.label3D
     sprite.name = 'label'
     sprite.visible = true // toggled by showLabels mutation
+    raycastWhileVisible(sprite)
     group.add(sprite)
   }
 
