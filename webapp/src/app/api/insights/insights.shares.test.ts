@@ -12,6 +12,7 @@
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
 import { NextRequest } from 'next/server'
+import { clearCveCoreMemo } from './cveCoreMemo'
 
 const h = vi.hoisted(() => ({
   identity: vi.fn(), shares: new Map(), policy: { enabled: true } as unknown, models: {} as Record<string, unknown>, refused: vi.fn(),
@@ -63,6 +64,7 @@ async function callAs(who: string, path: string, extra = '') {
 }
 
 beforeEach(async () => {
+  clearCveCoreMemo()
   await resetSharedReads(h as never)
   h.models.project = { findUnique: async () => ({ ipMode: false, ipHostnameMode: null, ipHostnameInclude: [], ipHostnameExclude: [], userId: OWNER, id: SHARED_PROJECT }) }
   vi.spyOn(console, 'warn').mockImplementation(() => {})
