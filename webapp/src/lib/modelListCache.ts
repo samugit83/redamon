@@ -13,6 +13,9 @@
  * - Single flight: a request that meets a listing in flight for the same person and fingerprint
  *   waits for it instead of asking the agent again, and shares its failure.
  * - A failure is not kept: the next request asks again.
+ * - On globalThis under a Symbol.for key: Next.js loads a module once per server bundle, so a
+ *   module-level Map gave POST /api/models a cache that the provider routes' `forgetModelLists`
+ *   never reached.
  */
 
 export const MODEL_LIST_TTL_MS = 5 * 60_000
@@ -30,10 +33,21 @@ interface Flight<T> {
   promise: Promise<T>
 }
 
-const entries = new Map<string, Entry<unknown>>()
-const flights = new Map<string, Flight<unknown>>()
-// Bumped by forgetModelLists: a listing that started before a provider change never stores.
-const generations = new Map<string, number>()
+interface ModelListState {
+  entries: Map<string, Entry<unknown>>
+  flights: Map<string, Flight<unknown>>
+  /** Bumped by forgetModelLists: a listing that started before a provider change never stores. */
+  generations: Map<string, number>
+}
+
+const STATE = Symbol.for('redamon.modelListCache')
+type Global = typeof globalThis & { [STATE]?: ModelListState }
+
+function state(): ModelListState {
+  const g = globalThis as Global
+  if (!g[STATE]) g[STATE] = { entries: new Map(), flights: new Map(), generations: new Map() }
+  return g[STATE]
+}
 
 const SEPARATOR = '\u0000'
 const entryKey = (userId: string, scope: string) => `${userId}${SEPARATOR}${scope}`
@@ -59,6 +73,7 @@ export async function cachedModelList<T>(
   fingerprint: string,
   load: () => Promise<T>,
 ): Promise<T> {
+  const { entries, flights, generations } = state()
   const key = entryKey(userId, scope)
   const now = Date.now()
   const hit = entries.get(key)
@@ -87,6 +102,7 @@ export async function cachedModelList<T>(
 
 /** Drop every list of `userId`, after one of its providers changed. */
 export function forgetModelLists(userId: string): void {
+  const { entries, flights, generations } = state()
   generations.set(userId, (generations.get(userId) ?? 0) + 1)
   const prefix = `${userId}${SEPARATOR}`
   for (const key of [...entries.keys()]) if (key.startsWith(prefix)) entries.delete(key)
@@ -95,6 +111,7 @@ export function forgetModelLists(userId: string): void {
 
 /** Tests only: start from an empty cache. */
 export function resetModelListCache(): void {
+  const { entries, flights, generations } = state()
   entries.clear()
   flights.clear()
   generations.clear()
