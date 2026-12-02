@@ -1236,6 +1236,8 @@ describe('FileSystemDrawer: polling lifecycle', () => {
       const jobCalls = fetchCalls.filter(c => c.url.includes('/api/agent/workspace/jobs'))
       expect(jobCalls.length).toBeGreaterThanOrEqual(1)
     })
+    // A tick skips while a read is still out (FS-1), so the first one lands before the clock moves.
+    await vi.waitFor(() => expect(screen.queryByText('Loading…')).toBeNull())
     const before = fetchCalls.filter(c => c.url.includes('/workspace/jobs')).length
     await act(async () => { vi.advanceTimersByTime(5500) })
     const after = fetchCalls.filter(c => c.url.includes('/workspace/jobs')).length
@@ -1266,6 +1268,7 @@ describe('FileSystemDrawer: polling lifecycle', () => {
       const listCalls = fetchCalls.filter(c => c.url.includes('/api/agent/workspace/list'))
       expect(listCalls.length).toBeGreaterThanOrEqual(1)
     })
+    await vi.waitFor(() => expect(screen.queryByText('Loading…')).toBeNull())
     const before = fetchCalls.filter(c => c.url.includes('/workspace/list')).length
     await act(async () => { vi.advanceTimersByTime(5500) })
     const after = fetchCalls.filter(c => c.url.includes('/workspace/list')).length
