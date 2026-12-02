@@ -8,7 +8,9 @@
  * Run: npx vitest run --no-file-parallelism src/app/graph/components/LogsView/LogsSettingsPanel.test.tsx
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
+import { screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
+// The panel reads the project row through the app's query layer.
+import { render } from '@/hooks/__testing__/queryRender'
 import { fieldsWhere } from '@/lib/reconSettings/registry'
 import { STALE_FIELD_NOTICE } from '@/lib/projectFieldSave'
 import { STALE_SAVE_MESSAGE, onProjectWrite } from '@/lib/projectVersion'
@@ -74,6 +76,20 @@ async function open(onClose = vi.fn()) {
 }
 const level = (key: string) => document.getElementById(`logging-${key}`) as HTMLSelectElement
 const saveButton = () => screen.getByRole('button', { name: 'Save' })
+
+describe('the shared project row', () => {
+  test('the panel reads the row as it opens, and the answer is every reader\'s', async () => {
+    const { newTestQueryClient } = await import('@/hooks/__testing__/queryRender')
+    const { projectKeys } = await import('@/lib/queryKeys')
+    const queryClient = newTestQueryClient()
+    // The header holds an older read of the row.
+    queryClient.setQueryData(projectKeys.row('p1'), { ...stored, updatedAt: '2026-11-27T07:00:00.000Z', agentLogMaxMb: 1 })
+    render(<LogsSettingsPanel projectId="p1" onClose={vi.fn()} />, { queryClient })
+    await waitFor(() => expect(document.getElementById('logging-logReconLevel')).not.toBeNull())
+    expect(gets()).toHaveLength(1)
+    expect(queryClient.getQueryData(projectKeys.row('p1'))).toMatchObject({ updatedAt: V1, agentLogMaxMb: 10 })
+  })
+})
 
 describe('the save', () => {
   test('sends only the changed columns with the row version, and the next save the new version', async () => {

@@ -37,6 +37,8 @@ vi.mock('@/lib/scanTimeline', () => ({
 }))
 
 import { GET } from './route'
+import { SCAN_STATUS_PART_TIMEOUT_MS } from '@/lib/scanStatus'
+import { LIVE_ACTIVE_POLL_MS } from '@/lib/queryKeys'
 import { setFlagsForTests } from '@/lib/authz/flags'
 import { setNowForTests } from '@/lib/authz/clock'
 import { clearSharingPolicyCacheForTests } from '@/lib/authz/sharingPolicy'
@@ -242,6 +244,59 @@ describe('the scanners are read together, and one that fails does not fail the a
     const body = await res.json()
     expect(body.partialRecon.error).toEqual({ error: 'Partial recon list unavailable', code: 'P2024', status: 500 })
     expect(body.trufflehog.error).toBeNull()
+  })
+})
+
+describe('a scanner that hangs holds no other part, and an aborted read stops its calls (W2 review, finding 4)', () => {
+  /** The orchestrator's call for `hung` never answers: only its signal ends it, as fetch's does. */
+  function hang(hung: string) {
+    h.orchestratorFetch.mockImplementation((url: unknown, init: RequestInit) => {
+      const path = pathOf(url)
+      if (path !== hung) return Promise.resolve(ANSWERS[path]())
+      return new Promise<Response>((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () => reject(init.signal!.reason))
+      })
+    })
+  }
+
+  test('a part that never answers is failed at the part timeout, a 504 orchestrator_timeout; the others answer', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      hang('gvm/P1/status')
+      signIn('alice')
+      let answered = false
+      const answer = read().then((res) => { answered = true; return res })
+      await vi.advanceTimersByTimeAsync(SCAN_STATUS_PART_TIMEOUT_MS - 1)
+      expect(answered).toBe(false)
+      await vi.advanceTimersByTimeAsync(1)
+      const res = await answer
+      expect(res.status).toBe(200)
+      const body = await res.json()
+      expect(body.gvm).toEqual({ data: null, error: { error: 'GVM status unavailable', code: 'orchestrator_timeout', status: 504 } })
+      expect(body.recon).toEqual({ data: state('running'), error: null })
+      expect(body.supplyChain.error).toBeNull()
+      expect(body.trufflehog.error).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('the part timeout is well inside the poll while a scan runs', () => {
+    expect(SCAN_STATUS_PART_TIMEOUT_MS).toBeLessThan(LIVE_ACTIVE_POLL_MS)
+  })
+
+  test('every orchestrator call carries the request\'s abort: an aborted read stops them all', async () => {
+    hang('recon/P1/status')
+    signIn('alice')
+    const client = new AbortController()
+    const answer = GET(new NextRequest('http://localhost/api/projects/P1/scan-status', { signal: client.signal }), ctx('P1'))
+    await vi.waitFor(() => expect(h.orchestratorFetch).toHaveBeenCalledTimes(6))
+    const signals = h.orchestratorFetch.mock.calls.map(c => (c[1] as RequestInit).signal!)
+    expect(signals.every(sig => sig && !sig.aborted)).toBe(true)
+    client.abort()
+    expect(signals.every(sig => sig.aborted)).toBe(true)
+    const body = await (await answer).json()
+    expect(body.recon.data).toBeNull()
   })
 })
 

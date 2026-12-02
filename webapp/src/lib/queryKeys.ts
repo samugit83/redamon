@@ -135,6 +135,8 @@ export const userKeys = {
   /** What the person may use; also invalidated on a 403, which can mean it changed. */
   permissions: (userId: string) => ['permissions', userId] as const,
   agentSessions: (userId: string) => ['agent-sessions', userId] as const,
+  /** The signed-in person's tunnels (none under act-as), for the graph page's indicator. */
+  tunnelStatus: (userId: string) => ['tunnel-status', userId] as const,
   /** Reports across the person's projects. */
   reports: (userId: string) => ['all-reports', userId] as const,
 }

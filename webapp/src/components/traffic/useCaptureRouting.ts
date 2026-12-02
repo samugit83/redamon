@@ -1,13 +1,21 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useToast } from '@/components/ui'
-import { errorMessage, fetchJson } from '@/lib/apiError'
+import { ApiError, errorMessage, toApiError } from '@/lib/apiError'
 import { announceProjectWrite, versionOf } from '@/lib/projectVersion'
-import { STALE_FIELD_NOTICE, reloadProjectRow, saveProjectFields } from '@/lib/projectFieldSave'
+import { STALE_FIELD_NOTICE, saveProjectFields } from '@/lib/projectFieldSave'
+import { PROJECT_READ_FAILED, fetchProjectRow, projectRowQuery } from '@/hooks/useProjectRow'
 
 const READ_FAILED = 'Capture status unavailable'
 const SAVE_FAILED = 'Failed to update traffic capture setting'
+
+/** The switch's words for a failed read; a reason the server gave is kept. */
+function readFailureText(err: unknown): string {
+  const failure = toApiError(err, READ_FAILED)
+  return failure.reason === PROJECT_READ_FAILED ? new ApiError({ ...failure, reason: READ_FAILED }).message : failure.message
+}
 
 /**
  * One project's TrafficMind capture routing (`captureProxyEnabled`), read and written the one way:
@@ -26,6 +34,7 @@ export function useCaptureRouting({ projectId, projectName, initialEnabled, init
   initialVersion?: string | null
 }) {
   const toast = useToast()
+  const queryClient = useQueryClient()
   const [enabled, setEnabled] = useState<boolean | null>(initialEnabled === undefined ? null : initialEnabled)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -41,15 +50,16 @@ export function useCaptureRouting({ projectId, projectName, initialEnabled, init
     let cancelled = false
     setEnabled(null)
     if (!projectId) return
-    fetchJson<{ captureProxyEnabled?: boolean; updatedAt?: string | null }>(`/api/projects/${projectId}`, undefined, READ_FAILED)
+    // The shared project row: a fresh one is taken from the cache, as every reader of it does.
+    queryClient.fetchQuery(projectRowQuery(projectId))
       .then((p) => {
         if (cancelled) return
         setEnabled(!!p.captureProxyEnabled)
         versionRef.current = versionOf(p.updatedAt)
       })
-      .catch((err) => { if (!cancelled) setLoadError(errorMessage(err, READ_FAILED)) })
+      .catch((err) => { if (!cancelled) setLoadError(readFailureText(err)) })
     return () => { cancelled = true }
-  }, [projectId, initialEnabled, initialVersion])
+  }, [projectId, initialEnabled, initialVersion, queryClient])
 
   const setCapture = useCallback(async (next: boolean) => {
     if (saving || !projectId) return
@@ -60,7 +70,7 @@ export function useCaptureRouting({ projectId, projectName, initialEnabled, init
       const saved = await saveProjectFields(projectId, { captureProxyEnabled: next }, versionRef.current, SAVE_FAILED)
       if (!saved.ok) {
         toast.warning(STALE_FIELD_NOTICE)
-        const row = await reloadProjectRow(projectId)
+        const row = await fetchProjectRow(queryClient, projectId).catch(() => null)
         setEnabled(row ? !!row.captureProxyEnabled : prev ?? false)
         if (row) versionRef.current = versionOf(row.updatedAt)
         return
@@ -75,7 +85,7 @@ export function useCaptureRouting({ projectId, projectName, initialEnabled, init
     } finally {
       setSaving(false)
     }
-  }, [saving, projectId, projectName, enabled, toast])
+  }, [saving, projectId, projectName, enabled, toast, queryClient])
 
   return { enabled, loadError, saving, setCapture }
 }

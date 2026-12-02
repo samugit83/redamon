@@ -2,6 +2,8 @@
  * The graph page's stealth and model switches (step 5.2, SH-40): each saves one field with the
  * header's version; a stale 409 says "Someone else changed this project" and the header takes the row
  * as it is now; a saved field moves the header's version forward; another failure is shown as before.
+ * The whole row (the save's answer, the read after a 409) is announced before the summary is handed
+ * over, so the cached row is never stamped with a version only the summary's columns are at.
  *
  * Run: npx vitest run --no-file-parallelism src/hooks/useProjectFieldSave.test.tsx
  */
@@ -14,6 +16,7 @@ vi.mock('@/components/ui', async (orig) => ({ ...(await orig<typeof import('@/co
 
 import { useProjectFieldSave } from './useProjectFieldSave'
 import { onProjectsStale } from '@/lib/projectStale'
+import { onProjectWrite } from '@/lib/projectVersion'
 
 const V1 = '2026-11-13T10:00:00.000Z'
 const V2 = '2026-11-13T11:00:00.000Z'
@@ -78,6 +81,33 @@ describe('the stealth and model switches of the graph page (step 5.2)', () => {
     off()
     expect(setCurrentProject).not.toHaveBeenCalled()
     expect(marks).toEqual(['p1'])
+  })
+
+  test('the whole row is announced before the summary: the cached row takes every column at its version', async () => {
+    const order: string[] = []
+    const announced: Array<[string, Record<string, unknown> | undefined]> = []
+    const off = onProjectWrite('p1', (version, row) => { order.push('announce'); announced.push([version, row]) })
+    const saved = { id: 'p1', name: 'ACME', stealthMode: true, agentOpenaiModel: 'm-1', naabuRateLimit: 10, updatedAt: V2 }
+    h.put = () => json(200, saved)
+    const setCurrentProject = vi.fn(() => { order.push('summary') })
+    const { result } = renderHook(() => useProjectFieldSave('p1', CURRENT, setCurrentProject))
+    await act(() => result.current('stealthMode', true, 'Could not save'))
+    off()
+    expect(announced).toEqual([[V2, saved]])
+    expect(order).toEqual(['announce', 'summary'])
+  })
+
+  test('stale: the row read again is announced whole before the summary', async () => {
+    h.put = () => json(409, { error: 'changed', code: 'stale_save' })
+    const order: string[] = []
+    const announced: Array<[string, Record<string, unknown> | undefined]> = []
+    const off = onProjectWrite('p1', (version, row) => { order.push('announce'); announced.push([version, row]) })
+    const setCurrentProject = vi.fn(() => { order.push('summary') })
+    const { result } = renderHook(() => useProjectFieldSave('p1', CURRENT, setCurrentProject))
+    await act(() => result.current('stealthMode', true, 'Could not save'))
+    off()
+    expect(announced).toEqual([[V2, expect.objectContaining({ id: 'p1', stealthMode: true, agentOpenaiModel: 'm-9', updatedAt: V2 })]])
+    expect(order).toEqual(['announce', 'summary'])
   })
 
   test('another failure is shown as before and changes nothing', async () => {

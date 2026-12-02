@@ -5,7 +5,9 @@
  * notice that moves the window's version brings the switches saved elsewhere with it.
  */
 import { test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { renderHook, act, waitFor, cleanup } from '@testing-library/react'
+import { act, waitFor, cleanup } from '@testing-library/react'
+// The hook reads the project row through the app's query layer.
+import { renderHook } from '@/hooks/__testing__/queryRender'
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() }))
 vi.mock('@/components/ui', async (orig) => ({ ...(await orig<typeof import('@/components/ui')>()), useToast: () => toast }))

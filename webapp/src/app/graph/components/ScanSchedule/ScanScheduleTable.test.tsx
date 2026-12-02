@@ -7,7 +7,8 @@
  * one of them re-triggered the load, which failed again, forever.
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, cleanup, waitFor, act } from '@testing-library/react'
+import { useState } from 'react'
 
 const alertError = vi.fn()
 const confirmModal = vi.fn()
@@ -29,7 +30,15 @@ vi.mock('@/components/ui', () => ({
     <a href={`#${target}`} aria-label={title}>wiki</a>,
 }))
 
-import { ScanScheduleTable } from './ScanScheduleTable'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { ScanScheduleTable as Table } from './ScanScheduleTable'
+import { projectKeys } from '@/lib/queryKeys'
+
+/** The table under the app's query layer: its project row is the shared query. */
+function ScanScheduleTable(props: { projectId: string; client?: QueryClient }) {
+  const [own] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }))
+  return <QueryClientProvider client={props.client ?? own}><Table projectId={props.projectId} /></QueryClientProvider>
+}
 
 const SCHEDULE = {
   id: 's1', label: 'nightly', mode: 'cron' as const, runAt: null, intervalMinutes: null,
@@ -167,6 +176,18 @@ describe('ScanScheduleTable', () => {
       route(INVALID)
       render(<ScanScheduleTable projectId="p1" />)
       await waitFor(() => expect(screen.getByText(/next run will be refused/)).toBeTruthy())
+    })
+
+    test('the badge follows the shared project row: a fixed target list written in this tab clears it at once', async () => {
+      route(INVALID, { ...SCHEDULE, enabled: false })
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      render(<ScanScheduleTable projectId="p1" client={client} />)
+      await waitFor(() => expect(screen.getByText(/paused: the saved scope is no longer valid/)).toBeTruthy())
+      const reads = fetchMock.mock.calls.filter(c => String(c[0]) === '/api/projects/p1').length
+      // The settings form saved the fixed list and announced the row (useProjectWriteSync puts it here).
+      act(() => { client.setQueryData(projectKeys.row('p1'), { ...INVALID, domainBatchHosts: ['www.example.com'] }) })
+      await waitFor(() => expect(screen.queryByText(/no longer valid/)).toBeNull())
+      expect(fetchMock.mock.calls.filter(c => String(c[0]) === '/api/projects/p1')).toHaveLength(reads)
     })
 
     test('a valid scope shows no badge', async () => {

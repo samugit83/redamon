@@ -38,6 +38,7 @@ import { ImportUrlDialog, importKindLabel, importSavesFile, isRepositoryKind, ty
 import { isActive, useTransfers, type Transfer } from './useTransfers'
 import styles from './FileSystemDrawer.module.css'
 import { useRefusal } from '@/hooks/useRefusal'
+import { useVisibleInterval } from '@/hooks/useVisibleInterval'
 
 // =============================================================================
 // Types
@@ -100,6 +101,8 @@ export interface FileSystemDrawerProps {
 const PROTECTED_SUBDIRS = new Set(['notes', 'tool-outputs', 'jobs', 'uploads', 'wordlists'])
 // A bulk delete's alert names this many failed entries with their cause.
 const BULK_FAILURES_SHOWN = 5
+/** The listing's and the jobs' poll while the drawer shows them. */
+const POLL_MS = 5000
 // Files up to this size keep the single-request upload and its overwrite
 // prompt; larger ones go through a resumable upload session.
 const SMALL_UPLOAD_MAX_BYTES = 32 * 1024 * 1024
@@ -406,22 +409,20 @@ export function FileSystemDrawer({
   // fs_write / fs_mkdir / fs_delete operations (and host-side drops into
   // uploads/) appear without the user having to hit the refresh button.
   // Paused while previewing a file (preview content doesn't depend on the
-  // listing, and refetching would risk a flicker if entries change).
-  useEffect(() => {
-    if (!(isOpen && tab === 'files')) return
-    if (previewing !== null) return
-    const handle = setInterval(() => fetchEntries(currentPath, true), 5000)
-    return () => clearInterval(handle)
-  }, [isOpen, tab, currentPath, fetchEntries, previewing])
+  // listing, and refetching would risk a flicker if entries change), and
+  // while the tab is hidden.
+  useVisibleInterval(
+    () => fetchEntries(currentPath, true),
+    POLL_MS,
+    isOpen && tab === 'files' && previewing === null,
+  )
 
-  // Jobs tab: poll every 5s while open (WS push lands in a follow-up; polling
-  // is the fallback even when WS works).
+  // Jobs tab: poll every 5s while open and shown (WS push lands in a follow-up;
+  // polling is the fallback even when WS works).
   useEffect(() => {
-    if (!(isOpen && tab === 'jobs')) return
-    fetchJobs()
-    const handle = setInterval(() => fetchJobs(true), 5000)
-    return () => clearInterval(handle)
+    if (isOpen && tab === 'jobs') fetchJobs()
   }, [isOpen, tab, fetchJobs])
+  useVisibleInterval(() => fetchJobs(true), POLL_MS, isOpen && tab === 'jobs')
 
   // ---- Actions ----------------------------------------------------------
 

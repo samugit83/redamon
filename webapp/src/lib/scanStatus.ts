@@ -59,6 +59,13 @@ export const SCAN_STATUS_KINDS = [
   'recon', 'partialRecon', 'gvm', 'githubHunt', 'trufflehog', 'supplyChain',
 ] as const satisfies readonly ScanStatusKind[]
 
+/**
+ * The longest one scanner's part of the answer may take. The page polls every 5 s and sends no poll
+ * while one is out, so a scanner that hangs is marked failed after this (504 `orchestrator_timeout`)
+ * and every other part still answers within the poll.
+ */
+export const SCAN_STATUS_PART_TIMEOUT_MS = 4_000
+
 /** The sentence each scanner's own status route answers when it cannot read the status. */
 export const SCAN_STATUS_UNAVAILABLE: Record<ScanStatusKind, string> = {
   recon: 'Recon status unavailable',
