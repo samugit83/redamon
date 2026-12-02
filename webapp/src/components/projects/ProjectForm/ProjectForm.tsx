@@ -125,7 +125,7 @@ import {
   type LoadedPreset,
 } from '@/lib/project-preset-utils'
 import { useUpdateProject } from '@/hooks/useProjects'
-import { onProjectWrite, versionOf } from '@/lib/projectVersion'
+import { announceProjectWrite, onProjectWrite, versionOf } from '@/lib/projectVersion'
 import { STALE_FIELD_NOTICE, reloadProjectRow, saveProjectFields } from '@/lib/projectFieldSave'
 import { shareSecretFields } from '@/lib/reconSettings/registry'
 
@@ -607,6 +607,8 @@ export function ProjectForm({
   useEffect(() => {
     if (!projectId || mode !== 'edit') return
     return onProjectWrite(projectId, version => {
+      // The form's own autosave, announced for the header: already adopted, nothing to read.
+      if (version === savedVersionRef.current) return
       savedVersionRef.current = version
       void fetch(`/api/projects/${projectId}`)
         .then(res => (res.ok ? res.json() : null))
@@ -858,6 +860,8 @@ export function ProjectForm({
         return
       }
       adoptSavedVersion(saved.row)
+      // The header's summary of this project (tool confirmation, stealth, its save version) takes the row.
+      announceProjectWrite(projectId, saved.version, saved.row)
       // Workflow toggles persist immediately; adopt the saved field into the
       // baseline so the batched Update button + guard don't flag it as unsaved.
       setBaseline(prev => ({ ...prev, [field]: value }))

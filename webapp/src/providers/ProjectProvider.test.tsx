@@ -37,7 +37,7 @@ vi.mock('next/navigation', () => ({
     if (searchParamsMemo?.str !== searchParamsStr) searchParamsMemo = { str: searchParamsStr, params: new URLSearchParams(searchParamsStr) }
     return searchParamsMemo.params
   },
-  useRouter: () => ({ replace: vi.fn() }),
+  useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
   usePathname: () => '/graph',
 }))
 
@@ -482,7 +482,7 @@ describe('ProjectProvider saved project read superseded by a pick, a clear or a 
     expect(screen.getByTestId('project').textContent).toBe('none')
   })
 
-  test('five URL changes in one second during a blip: superseded reads stop retrying', async () => {
+  test('five URL changes that keep the project, during a blip: no read per change, one read and its retries', async () => {
     stubP1(() => 'throw')
     const { rerender } = render(<ProjectProvider><ApiConsumer /></ProjectProvider>)
     for (let i = 0; i < 5; i++) {
@@ -491,8 +491,24 @@ describe('ProjectProvider saved project read superseded by a pick, a clear or a 
       rerender(<ProjectProvider><ApiConsumer /></ProjectProvider>)
     }
     await advance(60_000)
+    // One load (the saved project, which the URL then names too) and its four retries.
+    expect(p1Reads()).toBe(5)
+  })
+
+  test('five URL changes that each name another project, during a blip: superseded reads stop retrying', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: unknown, init?: RequestInit) => {
+      fetchCalls.push({ url: String(url), method: init?.method ?? 'GET', body: '' })
+      throw new TypeError('Failed to fetch')
+    }))
+    const { rerender } = render(<ProjectProvider><ApiConsumer /></ProjectProvider>)
+    for (let i = 0; i < 5; i++) {
+      await advance(200)
+      searchParamsStr = `project=${i % 2 === 0 ? 'P3' : 'P1'}&tab=${i}`
+      rerender(<ProjectProvider><ApiConsumer /></ProjectProvider>)
+    }
+    await advance(60_000)
     // Six loads, one read each, and the last one's four retries.
-    expect(p1Reads()).toBe(10)
+    expect(fetchCalls.filter(c => c.url.startsWith('/api/projects/')).length).toBe(10)
   })
 
   test('a 200 whose body was lost after the headers is tried again, and the project loads', async () => {
