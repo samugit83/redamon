@@ -41,8 +41,13 @@ describe('the graph read comes first', () => {
     expect(pageSrc).toContain('useGvmAvailability(afterGraph.ready)')
   })
 
+  // Its query asks nothing while disabled (hooks/useTunnelStatus.test.tsx).
+  test('the tunnel poll waits for the graph', () => {
+    expect(pageSrc).toContain('useTunnelStatus(userId, afterGraph.ready)')
+    expect(pageSrc).not.toContain("fetch('/api/agent/tunnel-status'")
+  })
+
   test.each([
-    ['the tunnel poll', "fetch('/api/agent/tunnel-status'"],
     ['the download probes', 'checkReconData()\n    checkGvmData()'],
     ['the emergency-stop scope', "fetch('/api/agent/emergency-stop-all')"],
   ])('%s waits for the graph', (_name, marker) => {
