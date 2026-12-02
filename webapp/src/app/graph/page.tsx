@@ -7,7 +7,8 @@ import {
   agentStopFailureLabel, agentStopSummary, isEmergencyStopScope, sandboxStopSummary, type EmergencyStopScope,
 } from './components/GraphToolbar/emergencyStopScope'
 import { FileSystemDrawer as FileSystemDrawerView } from './components/FileSystemDrawer'
-import { GraphCanvas, AUTO_2D_THRESHOLD } from './components/GraphCanvas'
+import { GraphCanvasHost } from './components/GraphCanvasHost/GraphCanvasHost'
+import { AUTO_2D_THRESHOLD } from './config/graph'
 import { GraphEmptyState } from './components/GraphEmptyState'
 import { NodeDrawer as NodeDrawerView } from './components/NodeDrawer'
 import { AgentDrawer } from './components/AIAssistantDrawer'
@@ -22,37 +23,18 @@ import {
 } from './components/ScanLogDrawers/ScanLogDrawers'
 import { parseTableViewMode, type ViewMode, type TableViewMode } from './components/ViewTabs'
 import { LiveViewTabs } from './components/LiveViewTabs/LiveViewTabs'
-import { DataTable } from './components/DataTable'
-import { NodeDetailsTable } from './components/NodeDetailsTable'
-import { JsReconTable, exportJsReconCsv, exportJsReconJson, exportJsReconMarkdown } from './components/JsReconTable'
 import type { JsReconData } from './components/JsReconTable'
 import { agentStatusSummary, useConversationList, useRunningConversations } from '@/hooks/useConversations'
+import { useInvalidateGraphTables } from './components/RedZoneTables/tableCache'
+import { parseLogParam } from './components/LogsView/logsDisplay'
+// Every view but the map is its own chunk, loaded when its tab first opens.
 import {
-  KillChainTable,
-  BlastRadiusTable,
-  TakeoverTable,
-  SecretsTable,
-  NetInitAccessTable,
-  GraphqlLedgerTable,
-  WebInitAccessTable,
-  ParamMatrixTable,
-  SharedInfraTable,
-  DnsEmailTable,
-  ThreatIntelTable,
-  JsDepSignalsTable,
-  SupplyChainScaTable,
-  DnsDriftTable,
-  AiSurfaceTable,
-  AiRiskTable,
-  WebCachePoisonTable,
-  RouteExposureTable,
-  useInvalidateGraphTables,
-} from './components/RedZoneTables'
-import { LiveSessionsView } from './components/LiveSessionsView/LiveSessionsView'
-import { RoeViewer } from './components/RoeViewer'
-import { LogsView, parseLogParam } from './components/LogsView'
-import { KaliTerminal } from './components/KaliTerminal'
-import { GraphViews } from './components/GraphViews'
+  AiRiskTable, AiSurfaceTable, BlastRadiusTable, DataTable, DnsDriftTable, DnsEmailTable, GraphViews,
+  GraphqlLedgerTable, JsDepSignalsTable, JsReconTable, KaliTerminal, KillChainTable, LiveSessionsView, LogsView,
+  MutedNodesTable, NetInitAccessTable, NodeDetailsTable, NodeFiltersView, ParamMatrixTable, ReconDeltaTable,
+  RoeViewer, RouteExposureTable, ScanScheduleTable, SecretsTable, SharedInfraTable, SupplyChainScaTable,
+  TakeoverTable, ThreatIntelTable, TriageTable, WebCachePoisonTable, WebInitAccessTable,
+} from './lazyViews'
 import { GitHubStarBanner as GitHubStarBannerView } from './components/GitHubStarBanner'
 import { ProjectWriters } from '@/components/projects/ProjectWriters'
 import { useGraphData, useDimensions, useNodeSelection, useTableData, useGraphViews } from './hooks'
@@ -63,18 +45,13 @@ import { statusOf, useLiveCompletion } from './hooks/useLiveCompletion'
 import { useDataFilterGraph, useFilterSelection } from './hooks/useDataFilter'
 import { ActiveVersionOnlyNotice } from './components/VersionSwitch'
 import { VersionManager as VersionManagerView } from './components/VersionManager'
-import { ReconDeltaTable } from './components/ReconDelta'
-import { TriageTable } from './components/Triage/TriageTable'
 import {
   findLinkedNode, parseBoardDeepLink, parseChatDeepLink, parseNodeDeepLink, type BoardDeepLink, type NodeDeepLink,
 } from './deepLinks'
 import { useOwnChatSessions } from '@/hooks/useOwnChatSessions'
-import { MutedNodesTable } from './components/MutedNodes/MutedNodesTable'
 import type { MutedNodesFocus } from './components/MutedNodes/mutedNodes'
 import { MuteNodeProvider } from './components/MuteNode'
-import { NodeFiltersView } from './components/NodeFilters/NodeFiltersView'
 import { useNodeFilterStatus } from './hooks/useNodeFilterStatus'
-import { ScanScheduleTable } from './components/ScanSchedule'
 import { useStableGraphData } from './hooks/useStableGraphData'
 import { exportToCsv, exportToJson, exportToMarkdown } from './utils/exportCsv'
 import { clusterGraphData } from './utils/clusterNodes'
@@ -125,6 +102,9 @@ const VersionManager = memo(VersionManagerView)
 const GvmConfirmModal = memo(GvmConfirmModalView)
 const GitHubStarBanner = memo(GitHubStarBannerView)
 const PageBottomBar = memo(PageBottomBarView)
+
+/** The RoE viewer's row before the project row is read: one object, so its memo holds. */
+const NO_PROJECT_ROW = {}
 
 const PAST_VERSION_SCAN_MSG =
   'You are viewing a saved version, which is read-only. Switch back to the active version to run this scan.'
@@ -1608,6 +1588,8 @@ export default function GraphPage() {
     if (jsReconExporting || !jsReconData) return
     setJsReconExporting(format)
     try {
+      // The table's module, which the JS Recon tab has loaded already.
+      const { exportJsReconCsv, exportJsReconJson, exportJsReconMarkdown } = await import('./components/JsReconTable/JsReconTable')
       await (format === 'csv' ? exportJsReconCsv : format === 'json' ? exportJsReconJson : exportJsReconMarkdown)(jsReconData)
     } finally {
       setJsReconExporting(null)
@@ -1616,6 +1598,11 @@ export default function GraphPage() {
   const handleJsReconExportCsv = useCallback(() => runJsReconExport('csv'), [runJsReconExport])
   const handleJsReconExportJson = useCallback(() => runJsReconExport('json'), [runJsReconExport])
   const handleJsReconExportMarkdown = useCallback(() => runJsReconExport('md'), [runJsReconExport])
+  const openMutedFromBoard = useCallback(() => {
+    setDeepLinkSheet(null)
+    setTableViewMode('muted')
+  }, [])
+  const clearBoardDeepLink = useCallback(() => setBoardDeepLink(null), [])
 
   // Show message if no project is selected
   if (!projectLoading && !projectId) {
@@ -1840,6 +1827,23 @@ export default function GraphPage() {
         )}
 
         <div ref={contentRef} className={styles.content}>
+          <GraphCanvasHost
+            show={activeView === 'graph' && !graphRenderOff && !overNodeCap && !emptyGraphState}
+            mountable={!graphRenderOff && !overNodeCap}
+            data={stableGraphData}
+            isLoading={filterLoading || isLoading}
+            error={error}
+            projectId={projectId || ''}
+            layoutCacheKey={projectId || undefined}
+            is3D={effectiveIs3D}
+            width={dimensions.width}
+            height={dimensions.height}
+            showLabels={showLabels}
+            selectedNode={selectedNode}
+            onNodeClick={handleNodeClick}
+            isDark={isDark}
+            activeChainId={sessionId}
+          />
           {activeView === 'graph' ? (
             graphRenderOff ? (
               <div className={styles.nodeCap}>
@@ -1871,22 +1875,7 @@ export default function GraphPage() {
                 onStartRecon={handleStartRecon}
                 onResumeRecon={handleResumeRecon}
               />
-            ) : (
-              <GraphCanvas
-                data={stableGraphData}
-                isLoading={filterLoading || isLoading}
-                error={error}
-                projectId={projectId || ''}
-                is3D={effectiveIs3D}
-                width={dimensions.width}
-                height={dimensions.height}
-                showLabels={showLabels}
-                selectedNode={selectedNode}
-                onNodeClick={handleNodeClick}
-                isDark={isDark}
-                activeChainId={sessionId}
-              />
-            )
+            ) : null
           ) : activeView === 'graphViews' ? (
             <GraphViews
               projectId={projectId || ''}
@@ -1927,7 +1916,7 @@ export default function GraphPage() {
                 <ActiveVersionOnlyNotice
                   activeVersionLabel={activeVersion?.label ?? 'the active version'}
                   viewedVersionLabel={viewedVersion?.label ?? 'a saved snapshot'}
-                  onOpenManager={() => setIsVersionManagerOpen(true)}
+                  onOpenManager={openVersionManager}
                 />
               </div>
             ) : tableViewMode === 'triage' ? (
@@ -1937,9 +1926,9 @@ export default function GraphPage() {
               // rather than silently rendering current data under an old label.
               <TriageTable
                 projectId={projectId}
-                onViewMuted={() => { setDeepLinkSheet(null); setTableViewMode('muted') }}
+                onViewMuted={openMutedFromBoard}
                 deepLink={boardDeepLink}
-                onDeepLinkApplied={() => setBoardDeepLink(null)}
+                onDeepLinkApplied={clearBoardDeepLink}
                 openChat={openChat}
               />
             ) : tableViewMode === 'muted' ? (
@@ -2008,7 +1997,7 @@ export default function GraphPage() {
           ) : activeView === 'roe' ? (
             <RoeViewer
               projectId={projectId || ''}
-              project={fullProject || {}}
+              project={fullProject || NO_PROJECT_ROW}
             />
           ) : activeView === 'logs' && projectId ? (
             <LogsView projectId={projectId} initialLog={logDeepLink} />
