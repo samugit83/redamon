@@ -66,6 +66,9 @@ vi.mock('@/hooks/useDrawerOffsets', () => ({ useDrawerOffsets: () => {} }))
 vi.mock('@/hooks/useMultiPartialReconSSE', () => ({ useMultiPartialReconSSE: () => ({ logsMap: {}, phaseMap: {}, clearLogsForRun: vi.fn() }) }))
 vi.mock('@/hooks/useDetectedHostIp', () => ({ useDetectedHostIp: () => '' }))
 vi.mock('./page.module.css', () => ({ default: new Proxy({}, { get: (_t, k) => String(k) }) }))
+// The form's sections without their chunks: the Agent Skills tab reads at once.
+vi.mock('@/components/projects/ProjectForm/formSections', async () =>
+  (await import('@/components/projects/ProjectForm/formSections.testUtils')).eagerFormSections())
 // The Agent Skills tab (`?tab=attack`), reduced to the toggles and one other setting.
 vi.mock('@/components/projects/ProjectForm/sections/AttackSkillsSection', () => ({
   AttackSkillsSection: ({ data, updateField }: { data: Record<string, unknown>; updateField: Field }) => (

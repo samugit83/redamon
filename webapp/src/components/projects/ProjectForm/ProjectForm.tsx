@@ -68,7 +68,6 @@ import { LiveFormData } from './sliceMemo'
 import { TAB_LABEL_V2, useTradecraftV2 } from './sections/TradecraftResourcesAccordion'
 import { postTradecraftCountsChanged } from '@/lib/tradecraft/channels'
 import { SectionScanActions } from './sections/SectionScanActions'
-import { PartialReconModal } from './WorkflowView/PartialReconModal'
 import { usePartialLogsRun } from './usePartialLogsRun'
 import { GateLayer, ProviderRequiredModal, ModelSelectionModal } from './ProjectLlmGate'
 import {
@@ -96,25 +95,38 @@ import { fetchProjectRow } from '@/hooks/useProjectRow'
 import { announceProjectWrite, isNewerVersion, onProjectWrite, versionOf } from '@/lib/projectVersion'
 import { STALE_FIELD_NOTICE, saveProjectFields } from '@/lib/projectFieldSave'
 import { shareSecretFields } from '@/lib/reconSettings/registrySlim'
-import { ChunkFailed, loadChunk, type ChunkFallback } from '@/components/ui/LazyChunk/LazyChunk'
+import { ChunkFailed, loadChunk, type ChunkFailedProps, type ChunkFallback } from '@/components/ui/LazyChunk/LazyChunk'
 
 const WorkflowView = dynamic(
   () => import('./WorkflowView/WorkflowView').then(m => ({ default: m.WorkflowView })),
   { ssr: false, loading: () => <div style={{ padding: 40, textAlign: 'center', color: 'var(--text-muted)' }}>Loading workflow...</div> }
 )
 
-/** A picker whose code did not load says so where it would have opened, with its Retry. */
-const PickerChunkFailed: ChunkFallback<{ isOpen: boolean; onClose: () => void }> = ({ props, ...failed }) => (
-  <Modal isOpen={props.isOpen} onClose={props.onClose} title="Recon Presets" size="small">
-    <ChunkFailed {...failed} />
-  </Modal>
-)
+/** A dialog whose code did not load says so where it would have opened, with its Retry. */
+function dialogChunkFailed<P extends { isOpen: boolean; onClose: () => void }>(title: string): ChunkFallback<P> {
+  return function DialogChunkFailed({ props, ...failed }: ChunkFailedProps & { props: P }) {
+    return (
+      <Modal isOpen={props.isOpen} onClose={props.onClose} title={title} size="small">
+        <ChunkFailed {...failed} />
+      </Modal>
+    )
+  }
+}
 
 // The preset catalog, its icons and the generator come with the picker, fetched when it first opens.
 const ReconPresetModal = dynamic(
   () => loadChunk(() => import('./ReconPresetModal').then(m => m.ReconPresetModal), {
     label: 'the recon presets',
-    fallback: PickerChunkFailed,
+    fallback: dialogChunkFailed('Recon Presets'),
+  }),
+  { ssr: false },
+)
+
+// The partial-recon dialog and its input-logic tooltips, fetched when a Run first opens it.
+const PartialReconModal = dynamic(
+  () => loadChunk(() => import('./WorkflowView/PartialReconModal').then(m => m.PartialReconModal), {
+    label: 'the partial recon settings',
+    fallback: dialogChunkFailed('Partial Recon'),
   }),
   { ssr: false },
 )
@@ -249,6 +261,7 @@ function PresetLoadWarning({ saves, documentKeys = [] }: { saves: boolean; docum
 }
 
 const NO_KEYS: string[] = []
+const ANCHOR_WAIT_MS = 8_000
 
 const RECON_TAB_IDS = new Set<string>(['preset', 'target','discovery', 'port', 'http', 'resource', 'jsrecon', 'vuln', 'cve', 'security'])
 // All valid tab ids, for validating a `?tab=` deep-link.
@@ -465,6 +478,7 @@ export function ProjectForm({
 
   // Partial Recon
   const [partialReconToolId, setPartialReconToolId] = useState<string | null>(null)
+  const partialModalMounted = useMountedOnceOpen(partialReconToolId !== null)
   const [isPartialReconStarting, setIsPartialReconStarting] = useState(false)
 
   // Recon Preset
@@ -529,13 +543,35 @@ export function ProjectForm({
     if (anchor) openSection(anchor)
   }, [openSection])
 
-  // Both setters above batch into one render, so by the time this runs the
-  // section has been committed and can be scrolled to. Cleared either way: a
-  // missing element must not leave a scroll armed for a later tab switch.
+  // Both setters above batch into one render, but the section is a chunk of its own
+  // (formSections): it may draw a moment later, so the scroll waits for it to appear.
+  // Cleared either way, at the latest after a few seconds: a missing element must not
+  // leave a scroll armed for a later tab switch.
   useEffect(() => {
     if (!pendingAnchor) return
-    document.getElementById(pendingAnchor)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
-    setPendingAnchor(null)
+    const scrolled = () => {
+      const target = document.getElementById(pendingAnchor)
+      target?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+      return target !== null
+    }
+    if (scrolled()) {
+      setPendingAnchor(null)
+      return
+    }
+    const done = () => {
+      observer.disconnect()
+      clearTimeout(giveUp)
+      setPendingAnchor(null)
+    }
+    const observer = new MutationObserver(() => {
+      if (scrolled()) done()
+    })
+    observer.observe(document.body, { childList: true, subtree: true })
+    const giveUp = setTimeout(done, ANCHOR_WAIT_MS)
+    return () => {
+      observer.disconnect()
+      clearTimeout(giveUp)
+    }
   }, [pendingAnchor])
 
   // Prefer URL param on settings page so wordlist upload etc. always get a real id.
@@ -1947,7 +1983,7 @@ export function ProjectForm({
       />
 
       {/* Partial Recon Config Modal */}
-      <PartialReconModal
+      {partialModalMounted && <PartialReconModal
         isOpen={!!partialReconToolId}
         toolId={partialReconToolId}
         onClose={() => setPartialReconToolId(null)}
@@ -1959,7 +1995,7 @@ export function ProjectForm({
         userId={userId ?? undefined}
         openapiSources={formData.openapiSources}
         ipTargets={formData.ipMode ? formData.targetIps : null}
-      />
+      />}
 
       {/* Partial Recon Logs Drawer */}
       {activePartialLogsRun && (

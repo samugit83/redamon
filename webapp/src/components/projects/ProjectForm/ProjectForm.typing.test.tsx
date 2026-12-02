@@ -17,6 +17,8 @@ const h = vi.hoisted(() => ({
 }))
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), refresh: vi.fn() }) }))
+// The sections without their chunks: a tab reads at once (formSections.testUtils).
+vi.mock('./formSections', async () => (await import('./formSections.testUtils')).eagerFormSections())
 // The diagram without React Flow: each node through its node type, so a node's renders are counted.
 vi.mock('@xyflow/react', async () => {
   const { createElement } = await import('react')

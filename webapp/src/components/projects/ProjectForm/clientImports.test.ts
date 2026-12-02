@@ -1,8 +1,8 @@
 /**
  * What the project form's pages load before their first paint (PROJ-13, P5-2), read from the
  * import graph: no value from `@prisma/client` (its browser build is a stub of about 115 KB, and
- * the DMMF helpers would throw there), the settings registry without its prose, and no preset
- * catalog until the preset picker opens.
+ * the DMMF helpers would throw there), the settings registry without its prose, no preset
+ * catalog until the preset picker opens, and of the 49 sections only the three the default tab draws.
  *
  * Run: npx vitest run src/components/projects/ProjectForm/clientImports.test.ts
  * @vitest-environment node
@@ -91,5 +91,18 @@ describe('the preset catalog loads with the preset picker', () => {
     expect(graph.files.has('components/projects/ProjectForm/ReconPresetModal.tsx')).toBe(false)
     expect(graph.files.has('components/projects/ProjectForm/GeneratePresetModal.tsx')).toBe(false)
     expect(importsOf(path.join(FORM_DIR, 'ProjectForm.tsx')).lazy).toContain('./ReconPresetModal')
+  })
+})
+
+describe('the sections load with their tab', () => {
+  test('the first load holds the default tab sections only, and no partial-recon dialog', () => {
+    const graph = clientGraph(ENTRIES)
+    const sections = [...graph.files.keys()]
+      .filter(f => f.startsWith('components/projects/ProjectForm/sections/') && f.endsWith('Section.tsx'))
+      .map(f => path.basename(f, '.tsx'))
+      .sort()
+    expect(sections).toEqual(['AuthenticationSection', 'ScanModulesSection', 'TargetSection'])
+    expect(graph.files.has('components/projects/ProjectForm/WorkflowView/PartialReconModal.tsx')).toBe(false)
+    expect(graph.files.has('components/projects/ProjectForm/WorkflowView/inputLogicTooltips.tsx')).toBe(false)
   })
 })
