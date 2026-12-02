@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react'
+import type { CSSProperties } from 'react'
 import styles from './RouteSkeleton.module.css'
 
 /**
@@ -6,17 +6,16 @@ import styles from './RouteSkeleton.module.css'
  * request: it stands in for the page while the server answers, inside the page's own frame.
  */
 
-export function Bone({ width = '100%', height = 12, radius, className }: {
+export function Bone({ width = '100%', height = 12, className }: {
   width?: CSSProperties['width']
   height?: CSSProperties['height']
-  radius?: CSSProperties['borderRadius']
   className?: string
 }) {
   return (
     <span
       aria-hidden="true"
       className={className ? `${styles.bone} ${className}` : styles.bone}
-      style={{ width, height, borderRadius: radius }}
+      style={{ width, height }}
     />
   )
 }
@@ -46,11 +45,11 @@ export function RowBones({ rows, height = 14 }: { rows: number; height?: number 
   )
 }
 
-export function PanelBones({ rows = 4, children }: { rows?: number; children?: ReactNode }) {
+export function PanelBones({ rows = 4 }: { rows?: number }) {
   return (
     <div className={styles.panel}>
       <Bone width={180} height={14} />
-      {children ?? <RowBones rows={rows} />}
+      <RowBones rows={rows} />
     </div>
   )
 }

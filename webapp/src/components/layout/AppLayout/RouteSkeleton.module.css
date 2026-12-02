@@ -161,15 +161,6 @@
   flex-shrink: 0;
 }
 
-/* The settings pages: a tab strip under the title, then the active tab's sections. */
-.tabStrip {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  padding-bottom: var(--space-2);
-  border-bottom: 1px solid var(--border-default);
-}
-
 /* /projects/<id>/settings: the form's header bar, its tab row, then the open tab's sections. */
 .formHeader {
   display: flex;
