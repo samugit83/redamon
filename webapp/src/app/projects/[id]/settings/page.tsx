@@ -2,7 +2,8 @@
 
 import { useParams, useRouter } from 'next/navigation'
 import { ProjectForm } from '@/components/projects'
-import { useProjectById, useUpdateProject } from '@/hooks/useProjects'
+import { useUpdateProject } from '@/hooks/useProjects'
+import { useProjectRow } from '@/hooks/useProjectRow'
 import { useProject } from '@/providers/ProjectProvider'
 import { useOptionalAuth } from '@/providers/AuthProvider'
 import { toProjectSummary } from '@/lib/projectSummary'
@@ -15,7 +16,10 @@ export default function ProjectSettingsPage() {
   const projectId = params.id as string
   const { setCurrentProject } = useProject()
 
-  const { data: project, isLoading, error } = useProjectById(projectId)
+  // The row the header already holds, shown at once; read again on mount all the same, so the form
+  // opens on what the server holds now (MCP, another tab) and rebases onto it when newer. The
+  // header, this page and the form share this one request.
+  const { data: project, isLoading, error } = useProjectRow(projectId, { recheck: true })
   const updateProjectMutation = useUpdateProject()
   const sharingInForce = useOptionalAuth()?.user?.sharing?.enabled === true
 
@@ -26,6 +30,7 @@ export default function ProjectSettingsPage() {
       data
     })
 
+    // Selects the project in the header and brings its cached row to the save.
     setCurrentProject(toProjectSummary(updated))
 
     return updated
@@ -50,7 +55,9 @@ export default function ProjectSettingsPage() {
     router.back()
   }
 
-  if (isLoading) {
+  // A re-check that failed keeps the form on the row already held: only a page with no row at all is
+  // loading or failed.
+  if (!project && (isLoading || !error)) {
     return (
       <div className={styles.container}>
         <div className={styles.loading}>Loading project settings...</div>
@@ -58,7 +65,7 @@ export default function ProjectSettingsPage() {
     )
   }
 
-  if (error || !project) {
+  if (!project) {
     return (
       <div className={styles.container}>
         <div className={styles.error}>
