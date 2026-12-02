@@ -5,7 +5,7 @@
  * viewer (LogViewer), so a line looks the same live and saved: its level colour and the kinds of
  * line the pipeline wants noticed (target lists, resource caps, degraded runs, node-filter sweeps).
  */
-import { memo, useState, type ReactNode } from 'react'
+import { memo, useMemo, useState, type ReactNode } from 'react'
 import type { ReconLogEvent } from '@/lib/recon-types'
 import { nodeFilterLineKind } from '../ReconLogsDrawer/nodeFilterLog'
 import styles from './LogLines.module.css'
@@ -162,8 +162,16 @@ export function PagedLogLines({ lines, earlier, pageSize = LOG_PAGE_SIZE, beyond
   const fromHeld = Math.min(wanted, lines.length)
   const earlierCount = earlier?.count ?? 0
   const fromEarlier = Math.min(Math.max(0, wanted - lines.length), earlierCount)
-  const shownLines = fromHeld === lines.length ? lines : lines.slice(lines.length - fromHeld)
-  const earlierLines = fromEarlier > 0 && earlier ? earlier.load(fromEarlier) : null
+  // The same arrays until the lines or the page change, so the memoized LogLines skip the
+  // renders their drawer makes for anything else.
+  const shownLines = useMemo(
+    () => (fromHeld === lines.length ? lines : lines.slice(lines.length - fromHeld)),
+    [lines, fromHeld],
+  )
+  const earlierLines = useMemo(
+    () => (fromEarlier > 0 && earlier ? earlier.load(fromEarlier) : null),
+    [earlier, fromEarlier],
+  )
   const hidden = lines.length - fromHeld + earlierCount - fromEarlier
   const dropped = earlier?.dropped ?? 0
 
