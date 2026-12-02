@@ -33,9 +33,10 @@ interface RenderActions {
   stop: () => void
   tick: () => void
   keepAwake: (ms: number) => void
+  syncShown: () => void
 }
 
-const NO_ACTIONS: RenderActions = { wake: () => {}, stop: () => {}, tick: () => {}, keepAwake: () => {} }
+const NO_ACTIONS: RenderActions = { wake: () => {}, stop: () => {}, tick: () => {}, keepAwake: () => {}, syncShown: () => {} }
 
 /**
  * Frees what 3d-force-graph's destructor leaves behind: it only pauses and empties the data.
@@ -61,11 +62,15 @@ function releaseGraph(graph: GraphInstance) {
  * the layout moves, the user interacts, or a `keepAwake` burst lasts. A `glow` pulses on a
  * GLOW_FPS timer instead, drawing one composer frame per step while the loop sleeps, and stops
  * GLOW_IDLE_MS after the last interaction or data change (never under reduced motion).
+ *
+ * `active` false is a canvas kept mounted but not shown: it is paused like a hidden tab, and keeps
+ * its renderer, scene and camera for when it is shown again.
  */
 export function useGraphRendering(
   pauseWhenIdle: boolean,
   onCameraChange?: (graph: GraphInstance) => void,
   glow?: GlowAnimation | null,
+  active = true,
 ) {
   // The two graph packages expose different imperative APIs.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -73,10 +78,12 @@ export function useGraphRendering(
   const [instance, setInstance] = useState<GraphInstance | null>(null)
   const glowRef = useRef(glow)
   const cameraChangeRef = useRef(onCameraChange)
+  const activeRef = useRef(active)
   const actions = useRef<RenderActions>(NO_ACTIONS)
   const pendingRelease = useRef<{ renderer: unknown; timer: ReturnType<typeof setTimeout> } | null>(null)
   glowRef.current = glow
   cameraChangeRef.current = onCameraChange
+  activeRef.current = active
 
   // These packages type ref as an object, so observe attachment through its setter.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -111,6 +118,7 @@ export function useGraphRendering(
     let wakeTimer: ReturnType<typeof setTimeout> | undefined
     let idleTimer: ReturnType<typeof setTimeout> | undefined
     let glowTimer: ReturnType<typeof setTimeout> | undefined
+    const unseen = () => document.hidden || !activeRef.current
 
     const clearTimers = () => {
       clearTimeout(wakeTimer)
@@ -129,7 +137,7 @@ export function useGraphRendering(
     const glowStep = () => {
       glowTimer = undefined
       const animation = glowRef.current
-      if (!animation || document.hidden) return
+      if (!animation || unseen()) return
       if (reducedMotion?.matches || Date.now() >= glowUntil) {
         animation.rest()
         drawGlow()
@@ -158,7 +166,7 @@ export function useGraphRendering(
     const wake = (layoutChanged = false) => {
       if (layoutChanged) engineRunning = true
       clearTimeout(idleTimer)
-      if (document.hidden) return
+      if (unseen()) return
       extendGlow()
       if (wakeTimer !== undefined) return
       // resumeAnimation renders synchronously; defer so camera/hover handlers finish first.
@@ -177,7 +185,7 @@ export function useGraphRendering(
     const start = () => { interacting = true; wake() }
     const end = () => { interacting = false; wake() }
     const visibility = () => {
-      if (document.hidden) {
+      if (unseen()) {
         interacting = false
         clearTimers()
         pause()
@@ -190,6 +198,7 @@ export function useGraphRendering(
       stop: () => { engineRunning = false; cameraChangeRef.current?.(instance); sleepWhenIdle() },
       tick: () => { engineRunning = true; cameraChangeRef.current?.(instance) },
       keepAwake: (ms) => { awakeUntil = Math.max(awakeUntil, Date.now() + ms); wake() },
+      syncShown: visibility,
     }
 
     const canvas = renderer?.domElement
@@ -235,6 +244,7 @@ export function useGraphRendering(
 
   const hasGlow = !!glow
   useEffect(() => { invalidate() }, [hasGlow, invalidate])
+  useEffect(() => { actions.current.syncShown() }, [active])
 
   return { graphRef, bindGraphRef, invalidate, onEngineStop, onEngineTick, keepAwake }
 }

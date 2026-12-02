@@ -21,6 +21,19 @@
   color: var(--accent-primary);
 }
 
+.refreshing {
+  position: absolute;
+  top: var(--space-3);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-full);
+  background: var(--bg-elevated);
+  color: var(--accent-primary);
+  font-size: var(--text-sm);
+  pointer-events: none;
+}
+
 .error {
   color: var(--status-error);
 }
