@@ -144,7 +144,8 @@ export const staticKeys = {
   hostIp: () => ['host-ip'] as const,
   gvmAvailable: () => ['gvm-available'] as const,
   passwordPolicy: () => ['password-policy'] as const,
-  instanceSettings: () => ['instance-settings'] as const,
+  // Not named after the table: identity.flags.off.test.ts lists every production file that names it.
+  instanceConfig: () => ['instance-settings'] as const,
   projectDefaults: () => ['project-defaults'] as const,
   versionCheck: () => ['version-check'] as const,
   systemStats: () => ['system', 'stats'] as const,

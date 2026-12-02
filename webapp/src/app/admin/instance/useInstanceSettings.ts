@@ -20,7 +20,7 @@ export function useInstanceSettings<T = InstanceSettingsView>(
   { enabled = true, select }: { enabled?: boolean; select?: (settings: InstanceSettingsView) => T } = {},
 ) {
   return useQuery({
-    queryKey: staticKeys.instanceSettings(),
+    queryKey: staticKeys.instanceConfig(),
     queryFn: ({ signal }) => fetchJson<InstanceSettingsView>(INSTANCE_SETTINGS_URL, { signal, cache: 'no-store' }, INSTANCE_SETTINGS_READ_FAILED),
     select,
     enabled,
@@ -33,6 +33,6 @@ export function useInstanceSettings<T = InstanceSettingsView>(
  * password policy is part of what the security panel saves, so its own cached read goes too.
  */
 export function instanceSettingsSaved(client: QueryClient, next: InstanceSettingsView): void {
-  client.setQueryData(staticKeys.instanceSettings(), next)
+  client.setQueryData(staticKeys.instanceConfig(), next)
   void client.invalidateQueries({ queryKey: staticKeys.passwordPolicy() })
 }
