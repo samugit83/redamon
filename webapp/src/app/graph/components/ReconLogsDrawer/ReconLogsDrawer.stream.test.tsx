@@ -86,7 +86,42 @@ describe('a drawer fed by a stream buffer', () => {
     fireEvent.click(screen.getByTitle('Download logs'))
     return (saved as unknown as Blob).text().then(text => {
       expect(text).toContain('# Total lines: 3')
+      expect(text).not.toContain('# Dropped')
       expect(text.split('\n').filter(l => l.endsWith('  a') || l.endsWith('  b') || l.endsWith('  c'))).toHaveLength(3)
+    })
+  })
+
+  test('the download says how many of the earliest lines the browser no longer holds', () => {
+    const buffer = new StreamBuffer<ReconLogEvent>({ cap: 2, earlierCap: 2 })
+    act(() => { buffer.pushMany(['a', 'b', 'c', 'd', 'e', 'f', 'g'].map(ev)) })
+    let saved: Blob | null = null
+    vi.stubGlobal('URL', { createObjectURL: (b: Blob) => { saved = b; return 'blob:x' }, revokeObjectURL: () => {} })
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    render(<StreamedLogsDrawer {...base} isOpen logBuffer={buffer} />)
+    runFrame()
+    fireEvent.click(screen.getByTitle('Download logs'))
+    return (saved as unknown as Blob).text().then(text => {
+      const lines = text.split('\n')
+      expect(lines).toContain('# Total lines: 4')
+      expect(lines).toContain('# Dropped: 3 earliest lines')
+      expect(lines.filter(l => /  [a-g]$/.test(l)).map(l => l.slice(-1))).toEqual(['d', 'e', 'f', 'g'])
+    })
+  })
+
+  test("a partial run's drawer downloads its earlier lines too", () => {
+    let saved: Blob | null = null
+    vi.stubGlobal('URL', { createObjectURL: (b: Blob) => { saved = b; return 'blob:x' }, revokeObjectURL: () => {} })
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const older = [ev('a'), ev('b')]
+    render(
+      <ReconLogsDrawer {...base} isOpen logs={[ev('c')]}
+        earlier={{ count: 2, dropped: 1, load: n => older.slice(older.length - n) }} />,
+    )
+    fireEvent.click(screen.getByTitle('Download logs'))
+    return (saved as unknown as Blob).text().then(text => {
+      const lines = text.split('\n')
+      expect(lines).toContain('# Dropped: 1 earliest lines')
+      expect(lines.filter(l => /  [a-c]$/.test(l)).map(l => l.slice(-1))).toEqual(['a', 'b', 'c'])
     })
   })
 })

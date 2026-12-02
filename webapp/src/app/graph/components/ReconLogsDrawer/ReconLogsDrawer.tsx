@@ -156,6 +156,7 @@ export const ReconLogsDrawer = memo(function ReconLogsDrawer({
     if (logs.length === 0) return
 
     const all = earlier && earlier.count > 0 ? [...earlier.load(earlier.count), ...logs] : logs
+    const dropped = earlier?.dropped ?? 0
     const lines = all.map(log => {
       const ts = new Date(log.timestamp).toISOString()
       const level = log.level.toUpperCase().padEnd(7)
@@ -170,6 +171,8 @@ export const ReconLogsDrawer = memo(function ReconLogsDrawer({
       `# Phase: ${currentPhase || 'N/A'} (${currentPhaseNumber || 0}/${totalPhases})`,
       `# Exported: ${new Date().toISOString()}`,
       `# Total lines: ${all.length}`,
+      // Lines the browser no longer holds: the file starts after them.
+      ...(dropped > 0 ? [`# Dropped: ${dropped} earliest lines`] : []),
       '',
     ]
 

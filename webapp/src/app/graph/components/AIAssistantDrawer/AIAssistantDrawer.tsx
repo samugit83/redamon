@@ -509,6 +509,7 @@ export function AIAssistantDrawer({
   // ─── Markdown download ────────────────────────────────────────────────────
   const { handleDownloadMarkdown } = useDownloadMarkdown({
     chatItems,
+    history: chatHistory,
     currentPhase,
     iterationCount,
     modelName: modelName ?? '',

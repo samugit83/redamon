@@ -194,8 +194,8 @@ export function useChatState({ paused = false }: { paused?: boolean } = {}) {
   // Bumped by every replace (a restore, a new chat): the chat then shows the newest items first.
   const generation = useSyncExternalStore(buffer.subscribe, () => buffer.getSnapshot().generation, () => buffer.getSnapshot().generation)
   const history = useMemo(
-    () => ({ generation, earlierCount, droppedCount, loadEarlier }),
-    [generation, earlierCount, droppedCount, loadEarlier],
+    () => ({ generation, earlierCount, droppedCount, evictedTally, loadEarlier }),
+    [generation, earlierCount, droppedCount, evictedTally, loadEarlier],
   )
   const { setChatItems, rebuildChatItems, timeline: timelineWrites } = useMemo(() => chatTimelineWrites(timeline.buffer), [timeline.buffer])
 
