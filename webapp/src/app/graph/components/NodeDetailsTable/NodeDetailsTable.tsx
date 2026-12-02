@@ -15,6 +15,8 @@ import {
   type VisibilityState,
   type ColumnFiltersState,
   type FilterFn,
+  type OnChangeFn,
+  type PaginationState,
 } from '@tanstack/react-table'
 import {
   ChevronDown,
@@ -307,6 +309,14 @@ export function NodeDetailsTable({ data, isLoading, error, projectId = null }: N
   const [sorting, setSorting] = useState<SortingState>([{ id: UPDATED_AT_COL_ID, desc: true }])
   const [expanded, setExpanded] = useState<ExpandedState>({})
 
+  // The page on screen. A graph refetch keeps it (TABLE-9: TanStack's default sent every scan
+  // refresh back to page 1); a new search, sort, filter or node type starts from the first page,
+  // and a page the rows no longer reach is clamped below.
+  const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 50 })
+  const firstPage = useCallback(() => setPagination(p => (p.pageIndex === 0 ? p : { ...p, pageIndex: 0 })), [])
+  const searchFor = useCallback<OnChangeFn<string>>(value => { setGlobalFilter(value); firstPage() }, [firstPage])
+  const sortBy = useCallback<OnChangeFn<SortingState>>(value => { setSorting(value); firstPage() }, [firstPage])
+
   // -- Per-column filters ---------------------------------------------------
   // Scoped to the node type: a filter on `registrar` is meaningless once the
   // table is showing Ports, so each type carries its own set - saved, restored
@@ -319,6 +329,18 @@ export function NodeDetailsTable({ data, isLoading, error, projectId = null }: N
     clearAllFilters,
     pruneUnknown,
   } = useColumnFilterState(projectId, filterScope)
+  const changeColumnFilter = useCallback((columnId: string, next: ColumnFilter) => {
+    setColumnFilter(columnId, next)
+    firstPage()
+  }, [setColumnFilter, firstPage])
+  const removeColumnFilter = useCallback((columnId: string) => {
+    clearColumnFilter(columnId)
+    firstPage()
+  }, [clearColumnFilter, firstPage])
+  const removeAllColumnFilters = useCallback(() => {
+    clearAllFilters()
+    firstPage()
+  }, [clearAllFilters, firstPage])
 
   // Reset transient state when type changes. Filters are NOT reset here - they
   // are restored per type by `useColumnFilterState`.
@@ -326,7 +348,8 @@ export function NodeDetailsTable({ data, isLoading, error, projectId = null }: N
     setExpanded({})
     setSorting([])
     setGlobalFilter('')
-  }, [selectedNodeType])
+    firstPage()
+  }, [selectedNodeType, firstPage])
 
   /**
    * Every column a user can filter on, including ones currently hidden: wanting
@@ -400,10 +423,12 @@ export function NodeDetailsTable({ data, isLoading, error, projectId = null }: N
   const table = useReactTable({
     data: rows,
     columns,
-    state: { sorting, globalFilter, expanded, columnVisibility, columnFilters },
-    onSortingChange: setSorting,
-    onGlobalFilterChange: setGlobalFilter,
+    state: { sorting, globalFilter, expanded, columnVisibility, columnFilters, pagination },
+    onSortingChange: sortBy,
+    onGlobalFilterChange: searchFor,
     onExpandedChange: setExpanded,
+    onPaginationChange: setPagination,
+    autoResetPageIndex: false,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
@@ -426,9 +451,13 @@ export function NodeDetailsTable({ data, isLoading, error, projectId = null }: N
       }
       return false
     },
-    initialState: { pagination: { pageSize: 50 } },
     getRowCanExpand: () => true,
   })
+
+  // Rows a refetch or a restored filter took away can leave the page past the last one, which
+  // TanStack does not clamp; corrected before this render commits.
+  const lastPage = Math.max(0, table.getPageCount() - 1)
+  if (pagination.pageIndex > lastPage) setPagination({ ...pagination, pageIndex: lastPage })
 
   const filteredRowCount = table.getFilteredRowModel().rows.length
   const visibleColCount = table.getVisibleLeafColumns().length
@@ -533,7 +562,7 @@ export function NodeDetailsTable({ data, isLoading, error, projectId = null }: N
               className={styles.searchInput}
               placeholder="Search…"
               value={globalFilter}
-              onChange={e => setGlobalFilter(e.target.value)}
+              onChange={e => searchFor(e.target.value)}
               aria-label="Search nodes"
             />
           </div>
@@ -673,9 +702,9 @@ export function NodeDetailsTable({ data, isLoading, error, projectId = null }: N
             rows={rows}
             accessor={getCellValue}
             activeCount={activeChips.length}
-            onChange={setColumnFilter}
-            onClearColumn={clearColumnFilter}
-            onClearAll={clearAllFilters}
+            onChange={changeColumnFilter}
+            onClearColumn={removeColumnFilter}
+            onClearAll={removeAllColumnFilters}
             onArm={() => setPanelOpened(true)}
             disabled={filterableColumns.length === 0}
           />
@@ -684,8 +713,8 @@ export function NodeDetailsTable({ data, isLoading, error, projectId = null }: N
 
       <ActiveFilterChips
         chips={activeChips}
-        onRemove={clearColumnFilter}
-        onClearAll={clearAllFilters}
+        onRemove={removeColumnFilter}
+        onClearAll={removeAllColumnFilters}
       />
 
       {/* Table */}
