@@ -6,7 +6,7 @@ import { actionErrorResponse, parseBoardFilters } from '@/lib/triage/http'
 import { latestPublishedRunId, latestRunIdFrom } from '@/lib/triageRun'
 
 /**
- * GET /api/triage/findings?projectId=&decidedBy=&reviewedVia=&reviewCurrent=&foundBy=
+ * GET /api/triage/findings?projectId=&decidedBy=&reviewedVia=&reviewCurrent=&foundBy=&facets=
  *
  * The Priority Board: findings in triage scope, muted excluded, with the
  * filters applied in the graph before the cap (so `total` is exact), the
@@ -19,6 +19,10 @@ import { latestPublishedRunId, latestRunIdFrom } from '@/lib/triageRun'
  * since they were last seen, for the board's "run triage" hint. It never starts
  * a run: a run spends the owner's model credits and needs `triage:run`. Read
  * with the facets, so it is absent whenever they are.
+ *
+ * `facets=0` leaves the facets (and `agentUntriaged`) out and skips the agent
+ * call that counts them, a third scan of every finding: Insights reads the rows
+ * only.
  */
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams
@@ -28,10 +32,12 @@ export async function GET(request: NextRequest) {
   const filters = parseBoardFilters(params)
   if (filters instanceof NextResponse) return filters
 
+  const withFacets = params.get('facets') !== '0'
+
   try {
     const [page, facets, published] = await Promise.all([
       listFindings(caller, { filters, channel: 'app' }),
-      triageFacets(caller, 'app'),
+      withFacets ? triageFacets(caller, 'app') : null,
       latestPublishedRunId(caller.projectId).catch(() => null),
     ])
     const { agent_untriaged: agentUntriaged, ...counts } = facets ?? {}

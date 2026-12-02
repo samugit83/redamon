@@ -8,6 +8,7 @@ import { useEffect } from 'react'
 import { render, cleanup, act } from '@testing-library/react'
 import { QueryClient, focusManager, useQuery, useQueryClient, type Query } from '@tanstack/react-query'
 import { ApiError, readApiError } from '@/lib/apiError'
+import { userKeys } from '@/lib/queryKeys'
 import {
   AppQueryClient,
   IDENTITY_READ_GAP_MS,
@@ -283,5 +284,57 @@ describe('the 401 pause', () => {
   test('resumeBackgroundReads is a no-op on a client without the pause', () => {
     expect(() => resumeBackgroundReads(new QueryClient())).not.toThrow()
     expect(() => resumeBackgroundReads(null)).not.toThrow()
+  })
+})
+
+describe("the person's own permissions follow a 403 anywhere in the app (W2 review, finding 9)", () => {
+  let client: QueryClient | null = null
+  function Grab() {
+    const qc = useQueryClient()
+    useEffect(() => { client = qc })
+    return null
+  }
+  /** A read of another resource that the server refuses. */
+  function Refused() {
+    useQuery({
+      queryKey: ['reports', 'p1'],
+      queryFn: async () => { throw new ApiError({ reason: 'Refused', status: 403, code: 'forbidden' }) },
+    })
+    return null
+  }
+
+  afterEach(() => {
+    cleanup()
+    client = null
+  })
+
+  test('with no permissions reader on screen, a 403 still invalidates the cached answer', async () => {
+    const { rerender } = render(<QueryProvider><Grab /></QueryProvider>)
+    await act(async () => {})
+    // The account page read them earlier; nobody reads them now.
+    client!.setQueryData(userKeys.permissions('me'), { sets: [] })
+    expect(client!.getQueryState(userKeys.permissions('me'))?.isInvalidated).toBe(false)
+
+    rerender(<QueryProvider><Grab /><Refused /></QueryProvider>)
+    await act(async () => { await new Promise(r => setTimeout(r, 0)) })
+    expect(client!.getQueryState(['reports', 'p1'])?.status).toBe('error')
+    expect(client!.getQueryState(userKeys.permissions('me'))?.isInvalidated).toBe(true)
+  })
+
+  test('another refusal (a 404) leaves them alone', async () => {
+    function Missing() {
+      useQuery({
+        queryKey: ['reports', 'p2'],
+        queryFn: async () => { throw new ApiError({ reason: 'Not found', status: 404 }) },
+      })
+      return null
+    }
+    const { rerender } = render(<QueryProvider><Grab /></QueryProvider>)
+    await act(async () => {})
+    client!.setQueryData(userKeys.permissions('me'), { sets: [] })
+    rerender(<QueryProvider><Grab /><Missing /></QueryProvider>)
+    await act(async () => { await new Promise(r => setTimeout(r, 0)) })
+    expect(client!.getQueryState(['reports', 'p2'])?.status).toBe('error')
+    expect(client!.getQueryState(userKeys.permissions('me'))?.isInvalidated).toBe(false)
   })
 })

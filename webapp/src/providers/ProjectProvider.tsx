@@ -15,7 +15,6 @@ import type { MyAccess } from '@/lib/authz/projectAccess'
 import { sameMyAccess } from '@/lib/readOnlyProject'
 import { isNewerVersion, onProjectWrite, versionOf } from '@/lib/projectVersion'
 import { onProjectsStale } from '@/lib/projectStale'
-import { deepEqual } from '@/lib/deepEqual'
 import { projectKeys, STALE_TIME } from '@/lib/queryKeys'
 import { projectRowFamily, useProjectRow, type ProjectRow } from '@/hooks/useProjectRow'
 import { ProjectAccessContext } from './projectAccessContext'
@@ -127,29 +126,6 @@ const LOAD_FAILED = 'Could not load the saved project'
 
 /** The pages whose URL names the open project (`?project=`), so a link to them opens it again. */
 const PROJECT_URL_PAGES = ['/graph', '/projects', '/insights', '/js-recon', '/traffic']
-
-/**
- * A summary built from a read of the whole row (its GET, a save's answer) rather than a list row:
- * a list row carries neither column, every read of the row carries both (non-null in the schema).
- */
-function isWholeRow(project: ProjectSummary): boolean {
-  return typeof project.stealthMode === 'boolean' && typeof project.agentRequireToolConfirmation === 'boolean'
-}
-
-/**
- * The row columns a whole summary changed, to patch into the cached row. The target label is the
- * summary's own derivation, and a column the summary leaves out (a save's answer carries no access)
- * keeps the row's value.
- */
-function rowChanges(row: ProjectRow, summary: ProjectSummary): Record<string, unknown> | null {
-  const before = toProjectSummary(row as unknown as ProjectRead) as unknown as Record<string, unknown>
-  const changes: Record<string, unknown> = {}
-  for (const [key, value] of Object.entries(summary)) {
-    if (key === 'targetLabel' || value === undefined) continue
-    if (!deepEqual(value, before[key])) changes[key] = value
-  }
-  return Object.keys(changes).length ? changes : null
-}
 
 /**
  * Write `?project=` without a navigation. `router.replace` is a server navigation (an RSC request and
@@ -398,19 +374,17 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   }, [shownId, queryClient])
 
   /**
-   * A summary a caller holds that is newer than the cached row: a whole one (a save's answer, a header
-   * switch's) is patched in, a list row makes the row be read again (its other columns are older).
+   * A summary newer than the cached row makes the row be read again; it is never patched in. A summary
+   * carries a few columns, and stamping its version on the row would make every other column pass for
+   * that version: the settings form would open on them and its save would revert, with a passing
+   * compare-and-swap, whatever changed there meanwhile. A caller holding the whole row announces it
+   * (announceProjectWrite) before handing the summary, which is then no newer than the cache.
    */
   const takeNewerSummary = useCallback((project: ProjectSummary) => {
     const key = projectKeys.row(project.id)
     const row = queryClient.getQueryData<ProjectRow>(key)
     if (!row || !isNewerVersion(project.updatedAt, versionOf(row.updatedAt))) return
-    if (!isWholeRow(project)) {
-      void queryClient.invalidateQueries({ queryKey: key, exact: true })
-      return
-    }
-    const changes = rowChanges(row, project)
-    if (changes) queryClient.setQueryData<ProjectRow>(key, { ...row, ...changes } as ProjectRow)
+    void queryClient.invalidateQueries({ queryKey: key, exact: true })
   }, [queryClient])
 
   const setCurrentProject = useCallback((project: ProjectSummary | null) => {

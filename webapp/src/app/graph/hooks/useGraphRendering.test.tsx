@@ -275,6 +275,38 @@ describe('graph rendering lifecycle', () => {
     expect(h.renderer.dispose).toHaveBeenCalledOnce()
   })
 
+  it.each([true, false])('pauses a mounted but inactive canvas without freeing it, and resumes when shown (glowing=%s)', glowing => {
+    const f = fixture()
+    const glow = { frame: vi.fn(), rest: vi.fn() }
+    const hook = renderHook(({ active }: { active: boolean }) => useGraphRendering(true, undefined, glowing ? glow : null, active), {
+      initialProps: { active: true },
+    })
+    act(() => { hook.result.current.bindGraphRef.current = f.graph; vi.advanceTimersByTime(101) })
+    f.graph.resumeAnimation.mockClear()
+
+    hook.rerender({ active: false })
+    expect(f.graph.pauseAnimation).toHaveBeenCalled()
+    glow.frame.mockClear()
+    act(() => { hook.result.current.invalidate(true); hook.result.current.keepAwake(1000); vi.advanceTimersByTime(5000) })
+    expect(f.graph.resumeAnimation).not.toHaveBeenCalled()
+    expect(glow.frame).not.toHaveBeenCalled()
+    expect(f.composer.render).not.toHaveBeenCalled()
+    expect(vi.getTimerCount()).toBe(0)
+    expect(f.renderer.dispose).not.toHaveBeenCalled()
+    expect(f.controls.dispose).not.toHaveBeenCalled()
+
+    hook.rerender({ active: true })
+    act(() => { vi.advanceTimersByTime(1) })
+    expect(f.graph.resumeAnimation).toHaveBeenCalledOnce()
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(glow.frame.mock.calls.length > 0).toBe(glowing)
+
+    hook.unmount()
+    act(() => { vi.advanceTimersByTime(1) })
+    expect(f.renderer.dispose).toHaveBeenCalledOnce()
+    expect(f.controls.dispose).toHaveBeenCalledOnce()
+  })
+
   it('cleans listeners and pending callbacks across repeated mount/unmount', () => {
     for (let i = 0; i < 5; i++) {
       const h = mount({ glowing: i % 2 === 0 })

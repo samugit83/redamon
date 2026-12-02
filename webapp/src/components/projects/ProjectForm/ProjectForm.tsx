@@ -1137,10 +1137,9 @@ export function ProjectForm({
       return
     }
     try {
-      const row = adoptSavedVersion(await presetSaveMutation.mutateAsync({ projectId, data: versioned as Partial<Project> }))
-      // After the adopt, so the form's own listener knows the version. The PUT answers the whole row:
-      // the header's summary (and the version it saves with) takes it.
-      announceProjectWrite(projectId, row.updatedAt, row)
+      // The mutation announces the whole row the PUT answered (useUpdateProject): the header's summary
+      // and the version it saves with take it.
+      adoptSavedVersion(await presetSaveMutation.mutateAsync({ projectId, data: versioned as Partial<Project> }))
       setBaseline(prev => ({ ...prev, ...saved }) as ProjectFormData)
       toast.success(`Preset "${presetName}" loaded and saved`, 'Preset Loaded')
     } catch (error) {

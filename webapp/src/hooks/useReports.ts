@@ -49,6 +49,8 @@ export interface ReportMeta {
   project?: {
     id: string
     name: string
+    /** GET /api/reports names the target here instead of sending the scope lists. */
+    targetLabel?: string
     targetDomain?: string
     subdomainList?: string[]
     ipMode?: boolean

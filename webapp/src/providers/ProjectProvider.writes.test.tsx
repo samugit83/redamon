@@ -9,6 +9,8 @@
  * - R#1: an autosave of agentRequireToolConfirmation, then a navigation to /graph: the drawer header
  *   shows the new value (the "Auto-exec" badge);
  * - a list row picked on a page whose URL names no project is read whole at once;
+ * - a summary newer than the cached row is never stamped on it (a whole one included): the row is read
+ *   again, so no column passes for a version it was not read at;
  * - URL-only syncs go through window.history.replaceState, never router.replace (a server navigation);
  * - the context value stays the same object across a navigation that changes none of it (SHELL-8);
  * - W1 review findings 1 and 2: a whole row read stands for PROJECT_FRESH_MS (60 s). After that a
@@ -22,6 +24,7 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, cleanup, act, waitFor } from '@testing-library/react'
 import React from 'react'
+import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { ConnectionStatus } from '@/lib/websocket-types'
 
 const nav = vi.hoisted(() => ({
@@ -487,13 +490,46 @@ describe('a pick', () => {
     expect(window.location.search).toBe('')
   })
 
-  test('a whole row (a save\'s answer) is taken as it is: no read', async () => {
+  test('a whole summary newer than the cached row is never stamped on it: the row is read again', async () => {
+    let client: QueryClient | null = null
+    function ClientProbe() {
+      const qc = useQueryClient()
+      React.useEffect(() => { client = qc })
+      return null
+    }
+    const cached = () => client!.getQueryData<Record<string, unknown>>(['project', 'P1'])
+    nav.search = 'project=P1'
+    render(<ProjectProvider>{probe}<ClientProbe /></ProjectProvider>, { wrapper: QueryProvider })
+    await waitFor(() => expect(screen.getByTestId('project')).toHaveTextContent('P1'))
+    await settle()
+    // The server is at V2, where a column no summary carries changed too (an MCP agent's scan setting).
+    rows.P1 = row('P1', V2, { stealthMode: true, naabuRateLimit: 99 })
+    const deliver = gate('P1')
+    act(() => api!.setCurrentProject({ ...row('P1', V2, { stealthMode: true }) } as never))
+    await settle()
+    // Until the read answers, every column of the cached row, and its version, are still V1's.
+    expect(cached()).toMatchObject({ updatedAt: V1, stealthMode: false })
+    expect(cached()).not.toHaveProperty('naabuRateLimit')
+    expect(screen.getByTestId('version')).toHaveTextContent(V1)
+
+    await act(async () => { deliver(); await new Promise(r => setTimeout(r, 0)) })
+    await waitFor(() => expect(cached()).toMatchObject({ updatedAt: V2, stealthMode: true, naabuRateLimit: 99 }))
+    // The cache tells its readers on a later tick.
+    await waitFor(() => expect(screen.getByTestId('stealth')).toHaveTextContent('true'))
+    expect(reads).toEqual(['P1', 'P1'])
+  })
+
+  test('a summary the cached row already holds, from a caller that announced the whole row: no read', async () => {
     nav.search = 'project=P1'
     mount()
     await waitFor(() => expect(screen.getByTestId('project')).toHaveTextContent('P1'))
-    act(() => api!.setCurrentProject({ ...row('P1', V2, { stealthMode: true }) } as never))
+    await settle()
+    const saved = row('P1', V2, { stealthMode: true })
+    act(() => announceProjectWrite('P1', V2, saved))
+    act(() => api!.setCurrentProject(saved as never))
     await settle()
     expect(screen.getByTestId('stealth')).toHaveTextContent('true')
+    expect(screen.getByTestId('version')).toHaveTextContent(V2)
     expect(reads).toEqual(['P1'])
   })
 })

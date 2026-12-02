@@ -1,8 +1,8 @@
 /**
  * The admin console's Operations section (step 6.5; GV-06, GV-18; DV-06, DV-19, UI-11): the agent runs,
  * running and queued scans, triage runs and shell sessions of every user, each with its project's
- * owner and its actor (and the admin behind an act-as run); read again every 10 seconds, a failed
- * refresh keeping the last lists with a notice; the global emergency stop and a stop per running agent
+ * owner and its actor (and the admin behind an act-as run); read again every 30 seconds while the tab is
+ * visible, never two reads at once (ADM-1), a failed refresh keeping the last lists with a notice; the global emergency stop and a stop per running agent
  * run, offered only when the server says the person may stop runs and each behind the app's danger
  * confirmation (never window.confirm); a source that does not answer named by its code; loading,
  * error + Retry, denied and empty states; labelled controls. The console shell (6.1) denies the page
@@ -221,22 +221,35 @@ describe('states', () => {
   })
 })
 
-describe('refreshes every 10 s', () => {
-  test('reads again after 10 s; a failed refresh keeps the last lists with a notice; a refusal shows the denied state', async () => {
+describe('refreshes every 30 s while visible, never two reads at once', () => {
+  let visibility: DocumentVisibilityState
+  const setVisibility = (state: DocumentVisibilityState) => {
+    visibility = state
+    document.dispatchEvent(new Event('visibilitychange'))
+  }
+  beforeEach(() => {
+    visibility = 'visible'
+    vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility)
+  })
+
+  test('reads again after 30 s; a failed refresh keeps the last lists with a notice; a refusal shows the denied state', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     viewAnswer = () => json(opsView({ agentRuns: { state: { ok: true }, runs: [run()] } }))
     renderPage()
     await screen.findByText('Member B')
     expect(calls('/api/admin/operations')).toHaveLength(1)
 
-    viewAnswer = () => json({ error: 'Could not load the operations view', code: 'P1001' }, 500)
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
+    expect(calls('/api/admin/operations')).toHaveLength(1)
+
+    viewAnswer = () => json({ error: 'Could not load the operations view', code: 'P1001' }, 500)
+    await act(async () => { await vi.advanceTimersByTimeAsync(20_000) })
     await waitFor(() => expect(calls('/api/admin/operations')).toHaveLength(2))
     expect(await screen.findByText(/Could not refresh/)).toHaveTextContent('P1001')
     expect(screen.getByText('Member B')).toBeInTheDocument()
 
     viewAnswer = () => json({ error: 'x', code: 'forbidden', permission: 'platform:operations' }, 403)
-    await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
     await waitFor(() => expect(calls('/api/admin/operations')).toHaveLength(3))
     expect(await screen.findByText('platform:operations')).toBeInTheDocument()
     expect(screen.queryByText('Member B')).toBeNull()
@@ -247,8 +260,69 @@ describe('refreshes every 10 s', () => {
     const { unmount } = renderPage()
     await screen.findByText('No scan is running.')
     unmount()
-    await act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(90_000) })
     expect(calls('/api/admin/operations')).toHaveLength(1)
+  })
+
+  test('a hidden tab reads nothing; shown again it reads at once when its data is 30 s old, then every 30 s', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    renderPage()
+    await screen.findByText('No scan is running.')
+    act(() => setVisibility('hidden'))
+    await act(async () => { await vi.advanceTimersByTimeAsync(120_000) })
+    expect(calls('/api/admin/operations')).toHaveLength(1)
+
+    act(() => setVisibility('visible'))
+    await waitFor(() => expect(calls('/api/admin/operations')).toHaveLength(2))
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
+    await waitFor(() => expect(calls('/api/admin/operations')).toHaveLength(3))
+  })
+
+  test('shown again within 30 s of the last read, it waits for the next tick', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    renderPage()
+    await screen.findByText('No scan is running.')
+    act(() => setVisibility('hidden'))
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_000) })
+    act(() => setVisibility('visible'))
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000) })
+    expect(calls('/api/admin/operations')).toHaveLength(1)
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
+    await waitFor(() => expect(calls('/api/admin/operations')).toHaveLength(2))
+  })
+
+  test('opened in a background tab it reads once, and starts polling only when shown', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    visibility = 'hidden'
+    renderPage()
+    await screen.findByText('No scan is running.')
+    await act(async () => { await vi.advanceTimersByTimeAsync(90_000) })
+    expect(calls('/api/admin/operations')).toHaveLength(1)
+    act(() => setVisibility('visible'))
+    await waitFor(() => expect(calls('/api/admin/operations')).toHaveLength(2))
+  })
+
+  test('a slow read is never overlapped: ticks, Refresh now and a return to the tab wait for it', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    renderPage()
+    await screen.findByText('No scan is running.')
+    let answer!: (r: Response) => void
+    viewAnswer = () => new Promise<Response>((r) => { answer = r })
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
+    await waitFor(() => expect(calls('/api/admin/operations')).toHaveLength(2))
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
+    act(() => setVisibility('hidden'))
+    act(() => setVisibility('visible'))
+    expect(screen.getByRole('button', { name: 'Refreshing…' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Refreshing…' }))
+    expect(calls('/api/admin/operations')).toHaveLength(2)
+
+    viewAnswer = () => json(opsView())
+    await act(async () => { answer(json(opsView())) })
+    expect(await screen.findByRole('button', { name: 'Refresh now' })).toBeEnabled()
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
+    await waitFor(() => expect(calls('/api/admin/operations')).toHaveLength(3))
   })
 })
 

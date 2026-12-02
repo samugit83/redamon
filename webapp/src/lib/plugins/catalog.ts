@@ -28,7 +28,14 @@ import { parseCatalog, type CatalogRelease, type PluginCatalog } from './schemas
  */
 export const DEFAULT_CATALOG_URL = 'https://raw.githubusercontent.com/samugit83/redamon-plugins/master/catalog.json'
 export const CATALOG_STATE_KEY = 'catalog.serial'
+/**
+ * No reader is handed a catalog downloaded longer ago than this. Revocation reaches reconcile and
+ * lifecycle through it (README.PLUGINS.md, "Revocation"), so it is not raised without the owner's
+ * sign-off (R#26).
+ */
 export const CATALOG_CACHE_MS = 60_000
+/** Past this age a display reader (`staleOk`) still gets the cached answer, and one refresh starts. */
+export const CATALOG_REVALIDATE_MS = 30_000
 const SIGNATURE_FILE_MAX_BYTES = 4096
 
 export type CatalogErrorCode = 'catalog_unreachable' | 'signature_invalid' | 'unknown_key' | 'schema_invalid'
@@ -66,6 +73,14 @@ export interface CatalogDeps {
   db?: Db
   /** Skip the in-memory cache (tests, and a reload the admin asked for). */
   noCache?: boolean
+  /**
+   * A reader that only shows the catalog (the Plugins page, the icons). Between
+   * CATALOG_REVALIDATE_MS and CATALOG_CACHE_MS it gets the cached answer at once while one refresh
+   * runs; past CATALOG_CACHE_MS it waits for a fresh catalog like every reader, except that a
+   * cached failure, which holds no catalog, is still answered at once. Reconcile and lifecycle
+   * never set it.
+   */
+  staleOk?: boolean
 }
 
 interface StoredCatalog {
@@ -80,10 +95,19 @@ export function catalogUrl(): string {
   return (process.env.PLUGINS_CATALOG_URL || '').trim() || DEFAULT_CATALOG_URL
 }
 
-let cache: { at: number; url: string; result: LoadedCatalog | CatalogError } | null = null
+type CatalogOutcome = LoadedCatalog | CatalogError
+
+let cache: { at: number; url: string; result: CatalogOutcome } | null = null
+// One download of the official catalog at a time: the page, its icons, the details drawer and the
+// reconcile timer meeting an expired cache together share it.
+let inflight: { url: string; promise: Promise<CatalogOutcome> } | null = null
+// A load that began before clearCatalogCache() must not write its answer after it.
+let generation = 0
 
 export function clearCatalogCache(): void {
   cache = null
+  inflight = null
+  generation++
 }
 
 interface Verified {
@@ -207,6 +231,48 @@ async function download(fetcher: CatalogFetch, url: string, file: string): Promi
   }
 }
 
+/** A catalog error is an answer (cached like a catalog); anything else, a database error, throws. */
+async function downloadOfficial(url: string, deps: CatalogDeps, officialKeys: readonly TrustedKey[], db: Db): Promise<CatalogOutcome> {
+  try {
+    const fetcher = deps.fetch ?? fetchRemote
+    const [bytes, sigBytes] = await Promise.all([download(fetcher, url, 'catalog.json'), download(fetcher, `${url}.sig`, 'catalog.json.sig')])
+    return await settleSerial(verifyCatalog(bytes, sigBytes, officialKeys), bytes, sigBytes, officialKeys, db)
+  } catch (e) {
+    if (!(e instanceof CatalogError)) throw e
+    const details = e.details?.length ? ` [${e.details.slice(0, 5).join('; ')}]` : ''
+    console.warn(`[plugins] catalog not loaded: ${e.code}${e.fetchCode ? ` (${e.fetchCode})` : ''}: ${e.message}${details}`)
+    return e
+  }
+}
+
+/** The download in flight for `url`, or a new one that caches its answer, stamped with its start. */
+function sharedDownload(url: string, deps: CatalogDeps, officialKeys: readonly TrustedKey[], db: Db): Promise<CatalogOutcome> {
+  if (inflight?.url === url) return inflight.promise
+  const gen = generation
+  const at = now().getTime()
+  const promise: Promise<CatalogOutcome> = downloadOfficial(url, deps, officialKeys, db)
+    .then((out) => {
+      if (gen === generation) cache = { at, url, result: out }
+      return out
+    })
+    .finally(() => {
+      if (inflight?.promise === promise) inflight = null
+    })
+  inflight = { url, promise }
+  return promise
+}
+
+function refreshInBackground(url: string, deps: CatalogDeps, officialKeys: readonly TrustedKey[], db: Db): void {
+  sharedDownload(url, deps, officialKeys, db).catch((e) => {
+    console.warn(`[plugins] catalog refresh failed: ${safeErrorCode(e)}`)
+  })
+}
+
+function answer(out: CatalogOutcome): LoadedCatalog {
+  if (out instanceof CatalogError) throw out
+  return out
+}
+
 export async function loadCatalog(source: CatalogSource, deps: CatalogDeps = {}): Promise<LoadedCatalog> {
   const officialKeys = deps.officialKeys ?? OFFICIAL_KEYS
   const db = deps.db ?? prisma
@@ -216,24 +282,18 @@ export async function loadCatalog(source: CatalogSource, deps: CatalogDeps = {})
   }
 
   const url = catalogUrl()
-  const t = now().getTime()
-  const cached = !deps.noCache && cache && cache.url === url && t - cache.at < CATALOG_CACHE_MS ? cache.result : null
-  if (cached instanceof CatalogError) throw cached
-  if (cached) return cached
-  let out: LoadedCatalog | CatalogError
-  try {
-    const fetcher = deps.fetch ?? fetchRemote
-    const [bytes, sigBytes] = await Promise.all([download(fetcher, url, 'catalog.json'), download(fetcher, `${url}.sig`, 'catalog.json.sig')])
-    out = await settleSerial(verifyCatalog(bytes, sigBytes, officialKeys), bytes, sigBytes, officialKeys, db)
-  } catch (e) {
-    if (!(e instanceof CatalogError)) throw e
-    const details = e.details?.length ? ` [${e.details.slice(0, 5).join('; ')}]` : ''
-    console.warn(`[plugins] catalog not loaded: ${e.code}${e.fetchCode ? ` (${e.fetchCode})` : ''}: ${e.message}${details}`)
-    out = e
+  if (deps.noCache) return answer(await downloadOfficial(url, deps, officialKeys, db))
+  const held = cache && cache.url === url ? cache : null
+  const age = held ? now().getTime() - held.at : Infinity
+  if (held && age < CATALOG_CACHE_MS) {
+    if (deps.staleOk && age >= CATALOG_REVALIDATE_MS) refreshInBackground(url, deps, officialKeys, db)
+    return answer(held.result)
   }
-  if (!deps.noCache) cache = { at: t, url, result: out }
-  if (out instanceof CatalogError) throw out
-  return out
+  if (deps.staleOk && held?.result instanceof CatalogError) {
+    refreshInBackground(url, deps, officialKeys, db)
+    throw held.result
+  }
+  return answer(await sharedDownload(url, deps, officialKeys, db))
 }
 
 export function findCatalogPlugin(catalog: PluginCatalog, pluginId: string): PluginCatalog['plugins'][number] | null {

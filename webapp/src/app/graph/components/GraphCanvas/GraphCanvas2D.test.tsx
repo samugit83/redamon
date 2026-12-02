@@ -2,6 +2,7 @@ import { forwardRef, useImperativeHandle, useEffect } from 'react'
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { GraphCanvas2D } from './GraphCanvas2D'
+import type { GraphNode } from '../../types'
 
 const h = vi.hoisted(() => ({
   props: {} as Record<string, unknown>,
@@ -78,4 +79,29 @@ it('keeps the existing 2D redraw policy even with severity glow or an active cha
   expect(h.graph.pauseAnimation).toHaveBeenCalledOnce()
   view.unmount()
   expect(vi.getTimerCount()).toBe(0)
+})
+
+it('puts a remounted 2D graph back where it settled for the same project, without a new layout run', () => {
+  const nodes = () => [
+    { id: 'a', name: 'synthetic-a', type: 'Domain', properties: {} },
+    { id: 'b', name: 'synthetic-b', type: 'IP', properties: {} },
+  ] as GraphNode[]
+  const first = { projectId: 'synthetic', nodes: nodes(), links: [{ source: 'a', target: 'b', type: 'SYNTHETIC_LINK' }] }
+  const canvas = (data: typeof first) => (
+    <GraphCanvas2D data={data} width={800} height={600} showLabels={false} selectedNode={null} onNodeClick={vi.fn()} layoutCacheKey="project-2d" />
+  )
+  const view = render(canvas(first))
+  act(() => { vi.advanceTimersByTime(1000) })
+  first.nodes.forEach((n, i) => { n.x = 40 * i; n.y = 10 + i })
+  act(() => { (h.props.onEngineStop as () => void)() })
+  view.unmount()
+
+  vi.clearAllMocks()
+  const again = { ...first, nodes: nodes(), links: [{ source: 'a', target: 'b', type: 'SYNTHETIC_LINK' }] }
+  const back = render(canvas(again))
+  expect(again.nodes.map(n => [n.x, n.y])).toEqual([[0, 10], [40, 11]])
+  expect(h.props).toMatchObject({ warmupTicks: 0, cooldownTicks: 0 })
+  act(() => { vi.advanceTimersByTime(1000) })
+  expect(h.graph.d3ReheatSimulation).not.toHaveBeenCalled()
+  back.unmount()
 })

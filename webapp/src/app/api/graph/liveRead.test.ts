@@ -32,6 +32,7 @@ vi.mock('./format', () => ({
 
 import { readLiveGraph, reconcileOrphanChains, LIVE_GRAPH_QUERY } from './liveRead'
 import { getGraphSession } from './neo4j'
+import { ALL_GRAPH_LABELS } from '@/app/graph/unseen/registry'
 
 const calls = () => h.run.mock.calls.map(c => ({ cypher: String(c[0]), params: c[1] ?? {} }))
 
@@ -159,5 +160,28 @@ describe('readLiveGraph', () => {
     h.run.mockRejectedValueOnce(new Error('reconcile blew up')).mockResolvedValueOnce({ records: [{}] })
     const out = await readLiveGraph('p1')
     expect(out.nodes).toHaveLength(1)
+  })
+})
+
+describe('the first arm: every outgoing edge of the project nodes', () => {
+  /** The first UNION branch of the CALL subquery, comments stripped and whitespace folded. */
+  const firstArm = () => {
+    const body = LIVE_GRAPH_QUERY.slice(LIVE_GRAPH_QUERY.indexOf('CALL {') + 'CALL {'.length)
+    return body.slice(0, body.search(/^\s*UNION\s*$/m))
+      .replace(/\/\/.*$/gm, '').replace(/\s+/g, ' ').trim()
+  }
+
+  test('starts from the labels a scan writes, never from every node of the database', () => {
+    const arm = firstArm()
+    const anchor = arm.match(/^MATCH \(n:([A-Za-z0-9_|]+)\)-\[r\]->\(m\)/)
+    expect(anchor, arm).not.toBeNull()
+    // Every label of a project's graph, so the rows of a project of schema labels do not change.
+    expect(anchor![1].split('|').sort()).toEqual([...ALL_GRAPH_LABELS].sort())
+    expect(LIVE_GRAPH_QUERY).not.toMatch(/MATCH \(n\)-\[r\]->\(m\)/)
+  })
+
+  test("is scoped to the project, and reads no target of another project", () => {
+    expect(firstArm()).toMatch(
+      /WHERE n\.project_id = \$projectId AND \(m\.project_id = \$projectId OR m\.project_id IS NULL\) RETURN n, r, m$/)
   })
 })

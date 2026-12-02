@@ -79,6 +79,22 @@
   overflow-y: auto;
 }
 
+.showAll {
+  margin-top: var(--space-1);
+  padding: 2px var(--space-2);
+  font-size: var(--text-xs);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.showAll:hover {
+  color: var(--text-primary);
+  border-color: var(--accent);
+}
+
 .connItem {
   display: flex;
   align-items: center;

@@ -65,6 +65,18 @@ export function levelRefusalText(access: MyAccess | null | undefined, permission
   return readAccessNotice(access, level)
 }
 
+/**
+ * Whether a socket's ticket on the project spends only the person's own model and keys, never the
+ * owner's (the ws-ticket route writes a `credits.used` row for every ticket of a non-owner): the
+ * person's own project, `owner` being projectAccess's answer for the project's owner alone. Without
+ * `myAccess`, only RBAC_SHARING_ENABLED known off says so, since then nobody reaches another person's
+ * project; a switch not known yet is not known, and false.
+ */
+export function spendsOwnCredentials(access: MyAccess | null | undefined, sharingSwitch: boolean | undefined): boolean {
+  if (access) return access.level === 'owner'
+  return sharingSwitch === false
+}
+
 /** Whether two answers say the same thing, so an unchanged poll answer re-renders nothing. */
 export function sameMyAccess(a: MyAccess | null | undefined, b: MyAccess | null | undefined): boolean {
   if (!a || !b) return a === b

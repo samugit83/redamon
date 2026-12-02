@@ -140,7 +140,7 @@ describe('counting', () => {
   test('a filtered tab reports what its own route would show, not a label count', async () => {
     // The regression this route was rewritten for: the graph gained four
     // Vulnerability nodes, and Web Cache Poisoning shows none of them.
-    labelRows = [{ c: { low: 4, high: 0 } }]
+    labelRows = [{ c0: { low: 4, high: 0 }, c1: { low: 4, high: 0 }, c2: 0 }]
     routeCounts = { webCachePoison: 0 }
     const res = await route.POST(makeRequest({ projectId: 'p1', marks: allMarks() }))
     const body = await res.json()
@@ -149,7 +149,7 @@ describe('counting', () => {
   })
 
   test('whole-graph tabs sum every label branch, unwrapping neo4j integers', async () => {
-    labelRows = [{ c: { low: 3, high: 0 } }, { c: { low: 5, high: 0 } }]
+    labelRows = [{ c0: { low: 3, high: 0 } }, { c0: { low: 5, high: 0 } }]
     const res = await route.POST(makeRequest({ projectId: 'p1', marks: allMarks() }))
     expect((await res.json()).counts.nodeDetails).toBe(8)
   })
@@ -159,13 +159,30 @@ describe('counting', () => {
     expect(res.status).toBe(200)
     const counting = runCalls.find(c => !c.cypher.includes('AS now'))!
     expect(counting.params.pid).toBe('p1')
-    expect(counting.params.since).toBe(T1)
+    expect(counting.params.since0).toBe(T1)
+    // Every label branch carries the tenant filter.
+    const branches = counting.cypher.split('UNION ALL')
+    expect(branches.length).toBeGreaterThan(1)
+    for (const branch of branches) expect(branch).toMatch(/MATCH \(n:\w+ \{project_id: \$pid\}\)/)
+  })
+
+  test('the label count runs once for every label-counted tab, each tab in its own column', async () => {
+    // Node Inspector and All Nodes walk the same labels: one statement, not one per tab.
+    labelRows = [{ c0: 2, c1: 7, c2: 1 }]
+    const T2 = '2026-08-10T00:00:00.000Z'
+    const res = await route.POST(makeRequest({
+      projectId: 'p1', marks: { nodeDetails: T1, all: T2, jsRecon: T1 },
+    }))
+    const counting = runCalls.filter(c => !c.cypher.includes('AS now'))
+    expect(counting).toHaveLength(1)
+    expect(counting[0].params).toMatchObject({ since0: T1, since1: T2, since2: T1, floor: T1 })
+    expect((await res.json()).counts).toEqual({ nodeDetails: 2, all: 7, jsRecon: 1 })
   })
 
   test('the bar total does not triple-count the whole graph', async () => {
     // Node Inspector and All Nodes are the SAME 10 nodes, and Secrets' 3 rows
     // are 3 of them. Summing the badges would say 23.
-    labelRows = [{ c: { low: 10, high: 0 } }]
+    labelRows = [{ c0: { low: 10, high: 0 }, c1: { low: 10, high: 0 } }]
     routeCounts = { secrets: 3 }
     const marks = { nodeDetails: T1, all: T1, secrets: T1 }
     const body = await (await route.POST(makeRequest({ projectId: 'p1', marks }))).json()

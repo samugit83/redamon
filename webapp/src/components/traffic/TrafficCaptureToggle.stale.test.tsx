@@ -6,7 +6,9 @@
  * Run: npx vitest run --no-file-parallelism src/components/traffic/TrafficCaptureToggle.stale.test.tsx
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
+import { screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
+// The capture switch reads the project row through the app's query layer.
+import { render } from '@/hooks/__testing__/queryRender'
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() }))
 vi.mock('@/components/ui', async (orig) => ({ ...(await orig<typeof import('@/components/ui')>()), useToast: () => toast }))

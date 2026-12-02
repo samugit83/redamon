@@ -36,9 +36,9 @@ vi.mock('@/lib/featureAgentCall', () => ({
 }))
 vi.mock('@/lib/report/reportData', () => ({ gatherReportData: (...a: unknown[]) => h.gather(...a) }))
 vi.mock('@/lib/report/reportTemplate', () => ({ generateReportHtml: () => '<html></html>' }))
-vi.mock('fs', () => ({
-  writeFileSync: vi.fn(), mkdirSync: vi.fn(), existsSync: () => true, unlinkSync: vi.fn(),
-  readFileSync: (...a: unknown[]) => h.readFile(...a),
+vi.mock('fs/promises', () => ({
+  writeFile: vi.fn(), mkdir: vi.fn(), unlink: vi.fn(),
+  readFile: async (...a: unknown[]) => h.readFile(...a),
 }))
 
 import { POST } from './route'

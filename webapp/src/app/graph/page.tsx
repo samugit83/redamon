@@ -18,7 +18,7 @@ import { PageBottomBar } from './components/PageBottomBar'
 import { ReconConfirmModal } from './components/ReconConfirmModal'
 import { GvmConfirmModal } from './components/GvmConfirmModal'
 import { ReconLogsDrawer } from './components/ReconLogsDrawer'
-import { ViewTabs, parseTableViewMode, type ViewMode, type TunnelStatus, type TableViewMode } from './components/ViewTabs'
+import { ViewTabs, parseTableViewMode, type ViewMode, type TableViewMode } from './components/ViewTabs'
 import { DataTable } from './components/DataTable'
 import { NodeDetailsTable } from './components/NodeDetailsTable'
 import { JsReconTable, exportJsReconCsv, exportJsReconJson, exportJsReconMarkdown } from './components/JsReconTable'
@@ -53,6 +53,7 @@ import { GraphViews } from './components/GraphViews'
 import { GitHubStarBanner } from './components/GitHubStarBanner'
 import { ProjectWriters } from '@/components/projects/ProjectWriters'
 import { useGraphData, useDimensions, useNodeSelection, useTableData, useGraphViews } from './hooks'
+import { useTunnelStatus } from './hooks/useTunnelStatus'
 import { useScanVersions } from './hooks/useScanVersions'
 import { useUnseenCounts } from './hooks/useUnseenCounts'
 import { useGraphRenderGate } from './hooks/useGraphRenderGate'
@@ -283,21 +284,7 @@ export default function GraphPage() {
   // focus on its button, whichever comes first: its first open no longer waits for the chunk.
   usePrefetchAgentDrawerWhenIdle(afterGraph.ready)
 
-  // Tunnel status polling - check every 10s which tunnels are active
-  const [tunnelStatus, setTunnelStatus] = useState<TunnelStatus>()
-
-  useEffect(() => {
-    if (!afterGraph.ready) return
-    const fetchTunnels = async () => {
-      try {
-        const res = await fetch('/api/agent/tunnel-status', { priority: 'low' })
-        if (res.ok) setTunnelStatus(await res.json())
-      } catch { /* ignore */ }
-    }
-    fetchTunnels()
-    const interval = setInterval(fetchTunnels, 10000)
-    return () => clearInterval(interval)
-  }, [afterGraph.ready])
+  const tunnelStatus = useTunnelStatus(userId, afterGraph.ready)
 
   // Check if user has a GitHub access token configured in global settings (the owner's, on a
   // project the person does not own: answered by the owner catalog).

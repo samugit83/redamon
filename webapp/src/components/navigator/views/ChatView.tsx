@@ -38,7 +38,8 @@ export function ChatView({ messages, onRetry, onOpenAgent, agentAllowed, empty }
               last={isLast}
               agentAllowed={agentAllowed}
               onOpenAgent={onOpenAgent}
-              onRetry={lastUser ? () => onRetry(lastUser.content) : undefined}
+              onRetry={onRetry}
+              retryText={isLast ? lastUser?.content : undefined}
             />
             {unanswered && (
               <p className={styles.muted}>

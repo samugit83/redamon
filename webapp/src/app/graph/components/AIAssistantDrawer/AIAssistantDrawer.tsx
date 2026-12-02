@@ -40,6 +40,7 @@ import { SANDBOX_RETRY_NOT_SENT, useSandboxStatus } from './hooks/sandboxStatus'
 import { useSandboxUnavailable } from '@/hooks/useSandboxUnavailable'
 import { useConversationHistoryPoll, useConversationPolicy, useConversationRunSync, useConversations, type Conversation } from '@/hooks/useConversations'
 import { useProjectAccess, useRefusal } from '@/hooks/useRefusal'
+import { spendsOwnCredentials } from '@/lib/readOnlyProject'
 import { useNavigatorObstacle } from '@/components/navigator/obstacles'
 import type { ConversationSharingControls } from './ConversationHistory'
 import { ReadOnlyConversationNotice } from './ReadOnlyConversationNotice'
@@ -245,6 +246,8 @@ export function AIAssistantDrawer({
   const primeTicketRef = useRef<(sessionId: string) => () => void>(() => NO_TICKET_PRIMED)
   const isOpenRef = useRef(isOpen)
   useLayoutEffect(() => { isOpenRef.current = isOpen }, [isOpen])
+  // Whether this project's tickets spend only the person's own credentials; set once the access is read below.
+  const ownCredentialsRef = useRef(false)
 
   // ─── Conversation restoration ──────────────────────────────────────────────
   const {
@@ -266,9 +269,12 @@ export function AIAssistantDrawer({
     onSwitchSession,
     // A restore mints the socket's ticket ahead only when that session's socket will open (R#2): the
     // drawer is open, or the run keeps it open while closed. Another person's session opens read-only
-    // on a fresh session of the viewer's own, so no ticket is minted for it.
+    // on a fresh session of the viewer's own, so no ticket is minted for it. A mint has effects even
+    // when the click is overtaken and its ticket dropped (the ticket, the sandbox warm-up, and for a
+    // collaborator a `credits.used` row on the owner's project): it is made ahead only on the person's
+    // own credentials, otherwise when the socket connects.
     primeTicket: useCallback((conv: Conversation) => (
-      conv.access?.readOnly === true || !(isOpenRef.current || conv.agentRunning)
+      conv.access?.readOnly === true || !(isOpenRef.current || conv.agentRunning) || !ownCredentialsRef.current
         ? NO_TICKET_PRIMED
         : primeTicketRef.current(conv.sessionId)
     ), []),
@@ -333,10 +339,13 @@ export function AIAssistantDrawer({
   }, [cancelRestore, resetChatState, resetInteractionState, resetScrollState, clearReadOnlyView, setConversationId, setShowHistory, setActiveSkill, onResetSession, projectId])
 
   // ─── Conversation sharing (step 5.8): write sharing in force only ─────────
-  const sharingState = useOptionalAuth()?.user?.sharing
+  const sessionUser = useOptionalAuth()?.user
+  const sharingState = sessionUser?.sharing
   const conversationSharing = sharingState?.enabled === true && sharingState.maxLevel === 'write'
   const shareRefusal = useRefusal('agent:conversations_share', projectId || null)
   const myAccess = useProjectAccess(projectId || null)
+  const ownCredentials = spendsOwnCredentials(myAccess, sessionUser?.flags?.sharing)
+  useLayoutEffect(() => { ownCredentialsRef.current = ownCredentials }, [ownCredentials])
   const { managersSeeAll, setManagersSeeAll } = useConversationPolicy(projectId, conversationSharing && showHistory, (err) =>
     toast.error(err.message, 'Could not change who reads the sessions'))
   const historySharing = useMemo<ConversationSharingControls | null>(() => {

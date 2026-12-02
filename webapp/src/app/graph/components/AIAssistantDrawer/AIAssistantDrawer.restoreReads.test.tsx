@@ -4,6 +4,10 @@
  * conversation, never the list it was picked from again. The list is read afresh only for a session
  * the cached one lacks (a chat started in another tab). Only the socket hook is a double.
  *
+ * A restore's click mints the socket's ticket ahead only when the socket will open and the ticket
+ * spends the person's own credentials (the owner, or RBAC_SHARING_ENABLED known off): a collaborator's
+ * mint writes a `credits.used` row on the owner's project, so it waits for the socket to connect.
+ *
  * Run: npx vitest run --no-file-parallelism src/app/graph/components/AIAssistantDrawer/AIAssistantDrawer.restoreReads.test.tsx
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
@@ -30,9 +34,25 @@ vi.mock('@/hooks/useAgentWebSocket', () => ({
 vi.mock('@/hooks/useTheme', () => ({ useTheme: () => ({ isLight: false }) }))
 vi.mock('@/providers/ProjectProvider', () => ({ useProject: () => ({ userId: 'u1' }), useOptionalProject: () => null }))
 vi.mock('@/hooks/usePluginContributions', () => ({ usePluginContributions: () => ({ data: [] }) }))
+// The session as /api/auth/me answers it; null is no AuthProvider (the switches not known).
+const session = vi.hoisted(() => ({ value: null as null | { user: { id: string; flags: { sharing: boolean } } } }))
+vi.mock('@/providers/AuthProvider', async (orig) => ({
+  ...(await orig<typeof import('@/providers/AuthProvider')>()),
+  useOptionalAuth: () => session.value,
+}))
 
 import { AgentDrawer } from './index'
 import { saveProjectSession } from './sessionMemory'
+import { ProjectAccessContext } from '@/providers/projectAccessContext'
+import type { MyAccess } from '@/lib/authz/projectAccess'
+
+const OWNER: MyAccess = { level: 'owner', toggles: { rawData: true }, via: 'owner', owner: { name: null, email: null } }
+const COLLABORATOR: MyAccess = {
+  level: 'write',
+  toggles: { rawData: true, runScans: true, useAgent: true, exploit: false, manage: false },
+  via: 'share',
+  owner: { name: 'Owner', email: 'owner@example.com' },
+}
 
 const conv = (id: string, title: string): Conversation => ({
   id, sessionId: `s-${id}`, title, status: 'active', agentRunning: false, currentPhase: 'informational',
@@ -68,6 +88,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
   socket.configs = []
   socket.primed = []
+  session.value = null
   window.localStorage.clear()
 })
 
@@ -87,14 +108,17 @@ function Page({ onSwitch, open = true }: { onSwitch: (sid: string) => void; open
   )
 }
 
-function mount(onSwitch: (sid: string) => void = () => {}, open = true) {
+/** `access`: the person's own access to p1 as the project read answered it (null: the read carried none). */
+function mount(onSwitch: (sid: string) => void = () => {}, open = true, access: MyAccess | null = OWNER) {
   return render(
     <QueryClientProvider client={client}>
-      <ToastProvider>
-        <AlertProvider>
-          <Page onSwitch={onSwitch} open={open} />
-        </AlertProvider>
-      </ToastProvider>
+      <ProjectAccessContext.Provider value={{ projectId: 'p1', myAccess: access }}>
+        <ToastProvider>
+          <AlertProvider>
+            <Page onSwitch={onSwitch} open={open} />
+          </AlertProvider>
+        </ToastProvider>
+      </ProjectAccessContext.Provider>
     </QueryClientProvider>,
   )
 }
@@ -150,6 +174,41 @@ describe("a restore mints its socket's ticket ahead only when that socket will o
     await waitFor(() => expect(onSwitch).toHaveBeenCalledWith('s-c2'), { timeout: 5000 })
     expect(socket.configs.at(-1)?.enabled).toBe(false)
     expect(socket.primed).toEqual([])
+  })
+
+  test("a collaborator's click mints nothing ahead: the ticket spends the owner's credentials, so it waits for the socket", async () => {
+    const onSwitch = vi.fn()
+    mount(onSwitch, true, COLLABORATOR)
+    fireEvent.click(await screen.findByLabelText('Session history', {}, { timeout: 5000 }))
+    fireEvent.click(await screen.findByText('Port scan of 192.0.2.10'))
+    await waitFor(() => expect(onSwitch).toHaveBeenCalledWith('s-c2'))
+    expect(socket.primed).toEqual([])
+    // The socket of the session opened is the one that asks for the ticket, as before the early mint.
+    expect(socket.configs.at(-1)).toMatchObject({ enabled: true, sessionId: 's-c2' })
+  })
+
+  test('RBAC_SHARING_ENABLED off (no access on the read, the switch known off): the click mints ahead', async () => {
+    session.value = { user: { id: 'u1', flags: { sharing: false } } }
+    const onSwitch = vi.fn()
+    mount(onSwitch, true, null)
+    fireEvent.click(await screen.findByLabelText('Session history', {}, { timeout: 5000 }))
+    fireEvent.click(await screen.findByText('Port scan of 192.0.2.10'))
+    expect(socket.primed).toEqual(['s-c2'])
+    await waitFor(() => expect(onSwitch).toHaveBeenCalledWith('s-c2'))
+  })
+
+  test('no access on the read and the switch on, or not known yet: nothing is minted ahead', async () => {
+    for (const known of [{ user: { id: 'u1', flags: { sharing: true } } }, null]) {
+      session.value = known
+      const onSwitch = vi.fn()
+      const view = mount(onSwitch, true, null)
+      fireEvent.click(await screen.findByLabelText('Session history', {}, { timeout: 5000 }))
+      fireEvent.click(await screen.findByText('Port scan of 192.0.2.10'))
+      await waitFor(() => expect(onSwitch).toHaveBeenCalledWith('s-c2'))
+      expect(socket.primed).toEqual([])
+      view.unmount()
+      window.localStorage.clear()
+    }
   })
 
   test("another person's session is opened read-only: no ticket is minted for it", async () => {

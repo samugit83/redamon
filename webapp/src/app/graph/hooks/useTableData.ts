@@ -16,6 +16,12 @@ export interface TableRow {
   getLevel2: () => ConnectionInfo[]
   /** Lazy BFS: computes level-3 connections on first call, cached thereafter */
   getLevel3: () => ConnectionInfo[]
+  /**
+   * The same two levels, walked again on every call and never cached. For a pass over every row
+   * (the export): through the cached getters it would leave an N² set of lists alive in the row
+   * closures for as long as the graph is on screen (TABLE-5).
+   */
+  walkHops?: () => { level2: ConnectionInfo[]; level3: ConnectionInfo[] }
 }
 
 function getNodeId(endpoint: string | GraphNode): string {
@@ -102,6 +108,11 @@ export function useTableData(data: GraphData | undefined): TableRow[] {
       })
     }
 
+    function walkHops(nodeId: string) {
+      const { level2, level3 } = getNodesAtDepth(nodeId)
+      return { level2: toConnectionInfos(level2, '2 hops'), level3: toConnectionInfos(level3, '3 hops') }
+    }
+
     const rows = data.nodes.map(node => {
       // Memoized lazy getters: BFS runs only on first call per node
       let cachedLevel2: ConnectionInfo[] | null = null
@@ -125,6 +136,7 @@ export function useTableData(data: GraphData | undefined): TableRow[] {
           cachedLevel3 = toConnectionInfos(level3, '3 hops')
           return cachedLevel3
         },
+        walkHops: () => walkHops(node.id),
       }
     })
 

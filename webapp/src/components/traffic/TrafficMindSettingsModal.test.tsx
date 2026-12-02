@@ -1,7 +1,9 @@
 /**
  * @vitest-environment jsdom
  */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+// The capture switch reads the project row through the app's query layer.
+import { render } from '@/hooks/__testing__/queryRender'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const toastSuccess = vi.fn()

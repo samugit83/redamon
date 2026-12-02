@@ -97,18 +97,6 @@ export function PluginsPageClient() {
     if (ok) await run(`/api/plugins/${pluginId}/rollback`, { toVersion })
   }
 
-  if (isLoading) {
-    return (
-      <div className={styles.page} data-testid="plugins-loading">
-        <div className="skeleton skeletonTitle" />
-        <div className={styles.grid}>
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="skeleton skeletonCard" />
-          ))}
-        </div>
-      </div>
-    )
-  }
   const refusedFor = forbiddenPermission(error)
   if (refusedFor) {
     return (
@@ -117,7 +105,7 @@ export function PluginsPageClient() {
       </div>
     )
   }
-  if (isError || !data) {
+  if (!isLoading && (isError || !data)) {
     return (
       <div className={styles.page}>
         <div className="alert alertError">
@@ -135,35 +123,47 @@ export function PluginsPageClient() {
 
   const busy = action.isPending
   const close = () => setDialog(null)
+  // The runner banner and the plugin pages mount with the skeleton, where they stay once the page
+  // answers: their reads run beside /api/plugins instead of after it (PLG-1).
   return (
-    <div className={styles.page}>
-      <div className={styles.header}>
-        <div>
-          <div className={styles.titleRow}>
-            <h1 className={styles.title}>Plugins</h1>
-            <WikiInfoButton target="plugins" title="Open Plugins wiki page" size={15} />
+    <div className={styles.page} data-testid={data ? undefined : 'plugins-loading'}>
+      {data ? (
+        <div className={styles.header}>
+          <div>
+            <div className={styles.titleRow}>
+              <h1 className={styles.title}>Plugins</h1>
+              <WikiInfoButton target="plugins" title="Open Plugins wiki page" size={15} />
+            </div>
+            <p className={styles.subtitle}>
+              Optional features installed from the RedAmon plugin catalog:{' '}
+              <a className={styles.catalogLink} href={CATALOG_REPO_URL} target="_blank" rel="noopener noreferrer">
+                github.com/samugit83/redamon-plugins
+                <ExternalLink size={12} />
+              </a>
+            </p>
+            <div className={styles.platform}>RedAmon plugin platform {data.platformVersion}</div>
           </div>
-          <p className={styles.subtitle}>
-            Optional features installed from the RedAmon plugin catalog:{' '}
-            <a className={styles.catalogLink} href={CATALOG_REPO_URL} target="_blank" rel="noopener noreferrer">
-              github.com/samugit83/redamon-plugins
-              <ExternalLink size={12} />
-            </a>
-          </p>
-          <div className={styles.platform}>RedAmon plugin platform {data.platformVersion}</div>
+          {data.managesPlugins && (
+            <button type="button" className="secondaryButton" onClick={() => setDialog({ kind: 'offline' })} disabled={busy}>
+              <Upload size={14} /> Install from file
+            </button>
+          )}
         </div>
-        {data.managesPlugins && (
-          <button type="button" className="secondaryButton" onClick={() => setDialog({ kind: 'offline' })} disabled={busy}>
-            <Upload size={14} /> Install from file
-          </button>
-        )}
-      </div>
+      ) : (
+        <div className="skeleton skeletonTitle" />
+      )}
       <div className={styles.status}>
         <RunnerStatusBanner />
-        <CatalogStatus catalog={data.catalog} />
+        {data && <CatalogStatus catalog={data.catalog} />}
       </div>
       <PluginNavLinks />
-      {data.plugins.length === 0 && data.catalog.state !== 'ok' ? (
+      {!data ? (
+        <div className={styles.grid}>
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="skeleton skeletonCard" />
+          ))}
+        </div>
+      ) : data.plugins.length === 0 && data.catalog.state !== 'ok' ? (
         <div className="emptyState">
           <div className="emptyStateTitle">No plugins installed</div>
           <div className="emptyStateDescription">
@@ -225,7 +225,7 @@ export function PluginsPageClient() {
       {details && (
         <PluginDetailsDrawer pluginId={details} isOpen busy={busy} onClose={() => setDetails(null)} onRollback={onRollback} />
       )}
-      {dialog?.kind === 'offline' && (
+      {dialog?.kind === 'offline' && data && (
         <OfflineInstallDialog
           isOpen
           busy={busy}

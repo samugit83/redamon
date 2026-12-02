@@ -134,7 +134,7 @@ describe('the node-backed tables outside the Red Zone are wired', () => {
     ['Priority Board', 'app/graph/components/Triage/TriageTable.tsx'],
     ['Muted Nodes', 'app/graph/components/MutedNodes/MutedNodesTable.tsx'],
     ['Recon Delta', 'app/graph/components/ReconDelta/ReconDeltaTable.tsx'],
-    ['AI Attack Surface / Findings', 'app/ai-attack-surface/page.tsx'],
+    ['AI Attack Surface / Findings', 'app/ai-attack-surface/FindingsTable.tsx'],
   ]
 
   test.each(CASES)('%s renders the cell', (_name, rel) => {

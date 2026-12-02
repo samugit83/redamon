@@ -59,7 +59,7 @@ export function sniffImageType(bytes: Buffer): IconType | null {
 export async function loadPluginIcon(pluginId: string, deps: IconDeps = {}): Promise<PluginIcon | null> {
   let loaded: LoadedCatalog
   try {
-    loaded = await (deps.catalog ?? (() => loadCatalog({ source: 'official' })))()
+    loaded = await (deps.catalog ?? (() => loadCatalog({ source: 'official' }, { staleOk: true })))()
   } catch (e) {
     if (e instanceof CatalogError) return null
     throw e
