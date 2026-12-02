@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useLayoutEffect, useRef } from 'react'
 import type { ReconLogEvent } from '@/lib/recon-types'
 import { LOG_STREAM_EVENT_ERROR, LOG_STREAM_LOST, describeLogStreamLoss } from './logStreamError'
 
@@ -67,6 +67,16 @@ export function useReconSSE({
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null)
   const reconnectAttempts = useRef(0)
   const maxReconnectAttempts = 5
+  // The orchestrator replays the whole run log on every connection, so the
+  // first line of a (re)connection starts the list over instead of appending a
+  // second copy. Cleared on that line rather than at connect, so the drawer is
+  // not blank while the replay is on its way, or if it never comes.
+  const replayPendingRef = useRef(false)
+
+  // Read through a ref: the page hands a new callback whenever its graph
+  // refetch changes, and reconnecting for that replayed the whole log again.
+  const callbacksRef = useRef({ onLog, onPhaseChange, onComplete, onError })
+  useLayoutEffect(() => { callbacksRef.current = { onLog, onPhaseChange, onComplete, onError } })
 
   const clearLogs = useCallback(() => {
     setLogs([])
@@ -78,6 +88,16 @@ export function useReconSSE({
   }, [])
 
   const connect = useCallback(() => {
+    const pushLog = (logEvent: ReconLogEvent) => {
+      if (replayPendingRef.current) {
+        replayPendingRef.current = false
+        setLogs([logEvent])
+      } else {
+        setLogs(prev => [...prev, logEvent])
+      }
+      callbacksRef.current.onLog?.(logEvent)
+    }
+
     // Named, so a retry reopens the stream with the props this callback was made with.
     function open() {
       if (!projectId || !enabled) return
@@ -90,6 +110,7 @@ export function useReconSSE({
       const url = `/api/recon/${projectId}/logs`
       const eventSource = new EventSource(url)
       eventSourceRef.current = eventSource
+      replayPendingRef.current = true
 
       eventSource.onopen = () => {
         setIsConnected(true)
@@ -114,14 +135,13 @@ export function useReconSSE({
             level: data.level || 'info',
           }
 
-          setLogs(prev => [...prev, logEvent])
-          onLog?.(logEvent)
+          pushLog(logEvent)
 
           // Update phase tracking
           if (logEvent.isPhaseStart && logEvent.phase && logEvent.phaseNumber) {
             setCurrentPhase(logEvent.phase)
             setCurrentPhaseNumber(logEvent.phaseNumber)
-            onPhaseChange?.(logEvent.phase, logEvent.phaseNumber)
+            callbacksRef.current.onPhaseChange?.(logEvent.phase, logEvent.phaseNumber)
           }
 
           // Domain batch: a new group resets the phase counter, so track it too.
@@ -146,7 +166,7 @@ export function useReconSSE({
           if (data.error) {
             console.error('Recon log stream error event:', data.error)
             setError(STREAM_EVENT_ERROR)
-            onError?.(STREAM_EVENT_ERROR)
+            callbacksRef.current.onError?.(STREAM_EVENT_ERROR)
           }
         } catch (err) {
           console.error('Error parsing SSE error event:', err)
@@ -160,7 +180,7 @@ export function useReconSSE({
           if (!eventData) return
 
           const data = JSON.parse(eventData)
-          onComplete?.(data.status, data.error)
+          callbacksRef.current.onComplete?.(data.status, data.error)
           // Close connection after completion
           eventSource.close()
           setIsConnected(false)
@@ -179,13 +199,13 @@ export function useReconSSE({
           if (data.error) {
             console.error('Recon log stream error event:', data.error)
             setError(STREAM_EVENT_ERROR)
-            onError?.(STREAM_EVENT_ERROR)
+            callbacksRef.current.onError?.(STREAM_EVENT_ERROR)
             return
           }
 
           // Handle completion events
           if (data.status) {
-            onComplete?.(data.status, data.error)
+            callbacksRef.current.onComplete?.(data.status, data.error)
             return
           }
 
@@ -200,13 +220,12 @@ export function useReconSSE({
               level: data.level || 'info',
             }
 
-            setLogs(prev => [...prev, logEvent])
-            onLog?.(logEvent)
+            pushLog(logEvent)
 
             if (logEvent.isPhaseStart && logEvent.phase && logEvent.phaseNumber) {
               setCurrentPhase(logEvent.phase)
               setCurrentPhaseNumber(logEvent.phaseNumber)
-              onPhaseChange?.(logEvent.phase, logEvent.phaseNumber)
+              callbacksRef.current.onPhaseChange?.(logEvent.phase, logEvent.phaseNumber)
             }
           }
         } catch (err) {
@@ -233,13 +252,13 @@ export function useReconSSE({
             // A newer connection (or an unmount) replaced this one meanwhile.
             if (eventSourceRef.current !== eventSource) return
             setError(message)
-            onError?.(message)
+            callbacksRef.current.onError?.(message)
           })
         }
       }
     }
     open()
-  }, [projectId, enabled, onLog, onPhaseChange, onComplete, onError])
+  }, [projectId, enabled])
 
   // Clear logs only when switching to a different project
   useEffect(() => {
