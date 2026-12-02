@@ -6,8 +6,9 @@
  *
  * Run: npx vitest run --no-file-parallelism src/hooks/useActiveSessions.permissions.test.tsx
  */
-import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, test, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest'
 import { renderHook, act, waitFor, cleanup } from '@testing-library/react'
+import { QueryClient, QueryClientProvider, notifyManager } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { AuthContext } from '@/providers/authContext'
 import type { AuthContextValue } from '@/providers/AuthProvider'
@@ -37,10 +38,21 @@ const json = (status: number, body: unknown) =>
 
 let fetchMock: ReturnType<typeof vi.fn>
 let current: AuthContextValue | null
-const wrapper = ({ children }: { children: ReactNode }) => <AuthContext.Provider value={current}>{children}</AuthContext.Provider>
+let client: QueryClient
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <QueryClientProvider client={client}>
+    <AuthContext.Provider value={current}>{children}</AuthContext.Provider>
+  </QueryClientProvider>
+)
 const sessionReads = () => fetchMock.mock.calls.filter(([url]) => String(url) === '/api/agent/sessions')
 
+
+// The cache tells its readers on its next tick; here at once, so a check right after an awaited act
+// reads what the cache holds (the hook keeps no copy of its own).
+beforeAll(() => notifyManager.setScheduler((cb) => cb()))
+afterAll(() => notifyManager.setScheduler((cb) => setTimeout(cb, 0)))
 beforeEach(() => {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   fetchMock = vi.fn(async () => json(200, LIVE))
   vi.stubGlobal('fetch', fetchMock)
 })
@@ -68,7 +80,7 @@ describe('useActiveSessions and agent:sessions', () => {
     const { result } = renderHook(() => useActiveSessions({ enabled: true }), { wrapper })
     await waitFor(() => expect(result.current.sessions).toHaveLength(1))
     expect(result.current.refused).toBe(false)
-    expect(sessionReads()[0][1]).toEqual({ cache: 'no-store' })
+    expect(sessionReads()[0][1]).toEqual(expect.objectContaining({ cache: 'no-store' }))
   })
 
   test('switch off: the list is read whatever the set holds (DV-30)', async () => {

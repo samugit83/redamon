@@ -7,8 +7,10 @@
  *
  * Run: npx vitest run src/hooks/useActiveSessions.test.tsx
  */
-import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, test, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest'
 import { renderHook, act, waitFor, cleanup } from '@testing-library/react'
+import { QueryClient, QueryClientProvider, notifyManager } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
 import { ApiError } from '@/lib/apiError'
 import { useActiveSessions } from './useActiveSessions'
 
@@ -18,6 +20,11 @@ const json = (status: number, body: unknown) =>
 const LIVE = { sessions: [{ id: 7, type: 'shell' }], jobs: [{ id: 3, name: 'handler' }], non_msf_sessions: [], agent_busy: false }
 let answer: (url: string, init?: RequestInit) => Response | Promise<Response>
 
+
+// The cache tells its readers on its next tick; here at once, so a check right after an awaited act
+// reads what the cache holds (the hook keeps no copy of its own).
+beforeAll(() => notifyManager.setScheduler((cb) => cb()))
+afterAll(() => notifyManager.setScheduler((cb) => setTimeout(cb, 0)))
 beforeEach(() => {
   answer = () => json(200, LIVE)
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => answer(url, init)))
@@ -27,8 +34,16 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+/** A query client of its own per hook, so no read is shared between tests; reads are not retried. */
+function withQueries(outer?: (props: { children: ReactNode }) => ReactNode) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{outer ? outer({ children }) : children}</QueryClientProvider>
+  )
+}
+
 async function mounted() {
-  const hook = renderHook(() => useActiveSessions({ enabled: true }))
+  const hook = renderHook(() => useActiveSessions({ enabled: true }), { wrapper: withQueries() })
   await waitFor(() => expect(hook.result.current.sessions).toHaveLength(1))
   return hook
 }
@@ -36,7 +51,7 @@ async function mounted() {
 describe('useActiveSessions failures', () => {
   test('an unreachable agent is the error, with its code and status', async () => {
     answer = () => json(503, { error: 'Failed to fetch sessions', code: 'agent_unreachable', cause: 'ECONNREFUSED' })
-    const { result } = renderHook(() => useActiveSessions({ enabled: true }))
+    const { result } = renderHook(() => useActiveSessions({ enabled: true }), { wrapper: withQueries() })
     await waitFor(() => expect(result.current.error).toBe('Failed to fetch sessions (agent_unreachable · HTTP 503)'))
   })
 
@@ -82,5 +97,53 @@ describe('useActiveSessions failures', () => {
     await act(async () => { out = await result.current.interactWithSession(7, 'id') })
     // A 504 behind the 502: nobody answered in time, so the command may still be running (S16b).
     expect(out.output).toBe('[ERROR] No answer in time: the command may still be running in the session; check before sending it again (agent_error · HTTP 502 · upstream HTTP 504)')
+  })
+})
+
+describe('one sessions query per viewer (SESS-1, the agent sessions family)', () => {
+  const sessionReads = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url) === '/api/agent/sessions')
+
+  test('two readers mounted together send one request and show the same rows', async () => {
+    const wrapper = withQueries()
+    const { result } = renderHook(() => ({ page: useActiveSessions({ enabled: true }), tab: useActiveSessions({ enabled: true }) }), { wrapper })
+    await waitFor(() => expect(result.current.tab.sessions).toHaveLength(1))
+    expect(result.current.page.sessions).toEqual(result.current.tab.sessions)
+    expect(sessionReads()).toHaveLength(1)
+    expect(sessionReads()[0][1]).toEqual({ cache: 'no-store', signal: expect.any(AbortSignal) })
+  })
+
+  test('an answer that did not change keeps the same lists, so the page and the rows do not render again', async () => {
+    const { result } = await mounted()
+    const before = { sessions: result.current.sessions, jobs: result.current.jobs, row: result.current.sessions[0] }
+    await act(async () => { await result.current.refetch() })
+    expect(sessionReads()).toHaveLength(2)
+    expect(result.current.sessions).toBe(before.sessions)
+    expect(result.current.jobs).toBe(before.jobs)
+    expect(result.current.sessions[0]).toBe(before.row)
+    // The time an answer listed a row is the cache's own (the keeping rule), never shown.
+    expect(result.current.sessions[0]).not.toHaveProperty('listedAt')
+  })
+
+  test('the tab on screen reads every 3 s; off screen, 5 s while there are rows and 30 s while there are none', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const wrapper = withQueries()
+      const hook = renderHook(({ fastPoll }) => useActiveSessions({ enabled: true, fastPoll }), { wrapper, initialProps: { fastPoll: true } })
+      await waitFor(() => expect(hook.result.current.sessions).toHaveLength(1))
+      await act(async () => { await vi.advanceTimersByTimeAsync(3_000) })
+      expect(sessionReads()).toHaveLength(2)
+      hook.rerender({ fastPoll: false })
+      await act(async () => { await vi.advanceTimersByTimeAsync(5_000) })
+      expect(sessionReads()).toHaveLength(3)
+      answer = () => json(200, { sessions: [], jobs: [], non_msf_sessions: [] })
+      await act(async () => { await vi.advanceTimersByTimeAsync(5_000) })
+      expect(sessionReads()).toHaveLength(4)
+      await act(async () => { await vi.advanceTimersByTimeAsync(29_000) })
+      expect(sessionReads()).toHaveLength(4)
+      await act(async () => { await vi.advanceTimersByTimeAsync(1_000) })
+      expect(sessionReads()).toHaveLength(5)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

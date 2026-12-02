@@ -38,7 +38,7 @@ import { loopDisplay, stampLoopStatus, type LoopStatusView } from './hooks/loopS
 import { useRateLimitWait } from './hooks/rateLimitWait'
 import { SANDBOX_RETRY_NOT_SENT, useSandboxStatus } from './hooks/sandboxStatus'
 import { useSandboxUnavailable } from '@/hooks/useSandboxUnavailable'
-import { useConversationPolicy, useConversations } from '@/hooks/useConversations'
+import { useConversationHistoryPoll, useConversationPolicy, useConversations } from '@/hooks/useConversations'
 import { useProjectAccess, useRefusal } from '@/hooks/useRefusal'
 import { useNavigatorObstacle } from '@/components/navigator/obstacles'
 import type { ConversationSharingControls } from './ConversationHistory'
@@ -259,7 +259,6 @@ export function AIAssistantDrawer({
     fetchConversations,
     onSwitchSession,
     onRefetchGraph,
-    isOpen,
     projectId,
     userId,
     setChatItems,
@@ -293,6 +292,10 @@ export function AIAssistantDrawer({
     pendingChatOpen,
     onPendingChatOpenConsumed,
   })
+
+  // The history panel's list is read while it is on screen in an open drawer: a closed drawer keeps
+  // `showHistory` but reads nothing (CONV-1), nor does a hidden tab.
+  useConversationHistoryPoll(projectId && userId ? projectId : null, showHistory && isOpen)
 
   const { saveMessage, updateConversation: updateConvMeta } = useChatPersistence(conversationId)
 

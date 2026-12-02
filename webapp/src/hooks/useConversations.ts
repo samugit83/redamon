@@ -3,6 +3,7 @@
 import { useState, useCallback, useRef, useEffect } from 'react'
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { ApiError, readApiError, toApiError } from '@/lib/apiError'
+import { STALE_TIME, liveRefetchInterval, projectKeys, queryClass } from '@/lib/queryKeys'
 import type { ConversationView } from '@/lib/authz/conversationAccess'
 import type { AgentVulnerabilitiesDeleteResult, AgentVulnerabilityMode } from '@/lib/agentVulnerabilities/types'
 
@@ -72,17 +73,15 @@ const EMPTY: Conversation[] = []
  * Every reader of a key shares its request.
  */
 export const conversationKeys = {
-  list: (projectId: string) => ['conversations', projectId, 'list'] as const,
-  running: (projectId: string) => ['conversations', projectId, 'running'] as const,
+  list: (projectId: string) => projectKeys.conversations(projectId, 'list'),
+  running: (projectId: string) => projectKeys.conversations(projectId, 'running'),
 }
 
-/** The toolbar's poll of the running rows. */
-export const RUNNING_POLL_MS = 5_000
 /** The list read while the history panel is open in an open drawer. */
 export const HISTORY_POLL_MS = 5_000
 
-async function readConversations(url: string): Promise<Conversation[]> {
-  const res = await fetch(url)
+async function readConversations(url: string, signal?: AbortSignal): Promise<Conversation[]> {
+  const res = await fetch(url, { signal })
   if (!res.ok) throw await readApiError(res, FAILED.list)
   return res.json()
 }
@@ -92,8 +91,8 @@ const listUrl = (projectId: string) => `/api/conversations?projectId=${encodeURI
 function listQueryOptions(projectId: string) {
   return {
     queryKey: conversationKeys.list(projectId),
-    queryFn: () => readConversations(listUrl(projectId)),
-    staleTime: 30_000,
+    queryFn: ({ signal }: { signal: AbortSignal }) => readConversations(listUrl(projectId), signal),
+    ...queryClass.project,
     // A refused list (no agent:chat) stays refused; the next read asks again.
     retry: false,
   }
@@ -114,9 +113,31 @@ export function useConversationList<T = Conversation[]>(
   })
 }
 
-/** Reads the list now (not from the cache), for a reader that acts on what it answers. */
-export function fetchConversationList(queryClient: QueryClient, projectId: string): Promise<Conversation[]> {
-  return queryClient.fetchQuery({ ...listQueryOptions(projectId), staleTime: 0 })
+/**
+ * Keeps the shared list fresh while the history panel is on screen: read when it opens, then every
+ * HISTORY_POLL_MS, and nothing once it closes. Its caller reads the rows elsewhere, so a poll renders
+ * nothing here (no prop of the answer is watched).
+ */
+export function useConversationHistoryPoll(projectId: string | null | undefined, onScreen: boolean): void {
+  useQuery({
+    ...listQueryOptions(projectId ?? ''),
+    ...queryClass.live,
+    enabled: !!projectId && onScreen,
+    refetchInterval: HISTORY_POLL_MS,
+    notifyOnChangeProps: [],
+  })
+}
+
+/**
+ * The list for a reader that acts on what it answers. `cached`: the shared list as it is while still
+ * fresh (the page read it on load), else read now; without it, read now whatever the cache holds.
+ */
+export function fetchConversationList(
+  queryClient: QueryClient,
+  projectId: string,
+  { cached = false }: { cached?: boolean } = {},
+): Promise<Conversation[]> {
+  return queryClient.fetchQuery({ ...listQueryOptions(projectId), staleTime: cached ? STALE_TIME.project : 0 })
 }
 
 /**
@@ -139,17 +160,21 @@ export async function readListedConversation(
   }
 }
 
+// Any row of the answer is a run going: the poll then keeps its 5 s pace.
+const RUNNING_POLL = liveRefetchInterval((rows: Conversation[]) => rows.length > 0)
+
 /**
- * The rows with an agent running (`?running=1`), polled for the toolbar badge; null reads nothing. One
- * caller per page polls it: a second observer with an interval would add its own timer.
+ * The rows with an agent running (`?running=1`), polled for the toolbar badge (the Live class: every
+ * 5 s while one runs, every 30 s while none does); null reads nothing. One caller per page polls it:
+ * a second observer with an interval would add its own timer.
  */
 export function useRunningConversations(projectId: string | null | undefined) {
   return useQuery({
     queryKey: conversationKeys.running(projectId ?? ''),
-    queryFn: () => readConversations(`${listUrl(projectId!)}&running=1`),
+    queryFn: ({ signal }) => readConversations(`${listUrl(projectId!)}&running=1`, signal),
     enabled: !!projectId,
-    refetchInterval: RUNNING_POLL_MS,
-    staleTime: RUNNING_POLL_MS - 1_000,
+    ...queryClass.live,
+    refetchInterval: RUNNING_POLL,
     retry: false,
   })
 }
@@ -188,7 +213,8 @@ export function useConversations(projectId: string, userId: string, options: Use
   // The project's own key: a project switch shows the new project's rows (or the spinner), never the old ones.
   const list = useConversationList(listProjectId, { passive: true })
   const conversations = list.data ?? EMPTY
-  const loading = list.isFetching
+  // The first read only: a poll's refetch would otherwise render the whole drawer twice per tick.
+  const loading = list.isLoading
   // The list's last failure, shown in the history panel; an action's failure
   // goes to onError instead, so it is not read as "the list did not load".
   const error = list.error ? toApiError(list.error, FAILED.list).message : null
@@ -207,10 +233,12 @@ export function useConversations(projectId: string, userId: string, options: Use
   }, [projectId, queryClient])
 
   // Answers the ApiError on failure, so a caller restoring a session can say why it could not.
-  const fetchConversations = useCallback(async (): Promise<Conversation[] | ApiError | undefined> => {
+  const fetchConversations = useCallback(async (
+    { cached = false }: { cached?: boolean } = {},
+  ): Promise<Conversation[] | ApiError | undefined> => {
     if (!projectId || !userId) return
     try {
-      return await fetchConversationList(queryClient, projectId)
+      return await fetchConversationList(queryClient, projectId, { cached })
     } catch (err) {
       return fail('list', err)
     }

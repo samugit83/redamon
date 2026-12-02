@@ -14,8 +14,10 @@ import { renderHook, act, cleanup, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { ApiError } from '@/lib/apiError'
+import { LIVE_ACTIVE_POLL_MS, LIVE_IDLE_POLL_MS } from '@/lib/queryKeys'
 import {
-  agentStatusSummary, useConversationList, useConversations, useRunningConversations, RUNNING_POLL_MS, type Conversation,
+  agentStatusSummary, HISTORY_POLL_MS, useConversationHistoryPoll, useConversationList, useConversations,
+  useRunningConversations, type Conversation,
 } from './useConversations'
 import { useOwnChatSessions } from './useOwnChatSessions'
 
@@ -172,17 +174,78 @@ describe('one conversations query for every reader (P1-9, CONV-1)', () => {
 })
 
 describe('the running rows (`?running=1`)', () => {
-  test('polled on their own key, every 5 s; a null project reads nothing', async () => {
+  const RUNNING = '/api/conversations?projectId=p1&running=1'
+
+  test('polled on their own key (the Live class): every 5 s while a run goes, every 30 s once none does', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {
       answer = () => json(200, [row('c1', { agentRunning: true })])
       const { wrapper } = queries()
       const { result } = renderHook(() => ({ running: useRunningConversations('p1'), none: useRunningConversations(null) }), { wrapper })
       await waitFor(() => expect(result.current.running.data).toHaveLength(1))
-      expect(listCalls()).toEqual(['/api/conversations?projectId=p1&running=1'])
-      await act(async () => { await vi.advanceTimersByTimeAsync(RUNNING_POLL_MS) })
-      expect(listCalls()).toEqual(['/api/conversations?projectId=p1&running=1', '/api/conversations?projectId=p1&running=1'])
+      expect(listCalls()).toEqual([RUNNING])
+      answer = () => json(200, [])
+      await act(async () => { await vi.advanceTimersByTimeAsync(LIVE_ACTIVE_POLL_MS) })
+      expect(listCalls()).toEqual([RUNNING, RUNNING])
+      // Nothing runs now: the next read waits for the idle pace.
+      await act(async () => { await vi.advanceTimersByTimeAsync(LIVE_IDLE_POLL_MS - 1_000) })
+      expect(listCalls()).toHaveLength(2)
+      await act(async () => { await vi.advanceTimersByTimeAsync(1_000) })
+      expect(listCalls()).toHaveLength(3)
       expect(result.current.none.data).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('every read passes the query\'s abort signal', async () => {
+    answer = () => json(200, [])
+    const { wrapper } = queries()
+    renderHook(() => useRunningConversations('p1'), { wrapper })
+    await waitFor(() => expect(listCalls()).toHaveLength(1))
+    expect(vi.mocked(fetch).mock.calls[0][1]).toEqual({ signal: expect.any(AbortSignal) })
+  })
+})
+
+describe('the history panel\'s list (CONV-1)', () => {
+  const LIST = '/api/conversations?projectId=p1'
+
+  test('read when it comes on screen and every 5 s on the shared key; nothing while it is off screen', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      answer = () => json(200, [row('c1')])
+      const { wrapper } = queries()
+      const hook = renderHook(({ onScreen }) => {
+        useConversationHistoryPoll('p1', onScreen)
+        return useConversations('p1', 'u1')
+      }, { wrapper, initialProps: { onScreen: false } })
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
+      expect(listCalls()).toEqual([])
+      hook.rerender({ onScreen: true })
+      await waitFor(() => expect(hook.result.current.conversations).toEqual([row('c1')]))
+      expect(listCalls()).toEqual([LIST])
+      await act(async () => { await vi.advanceTimersByTimeAsync(HISTORY_POLL_MS) })
+      expect(listCalls()).toEqual([LIST, LIST])
+      hook.rerender({ onScreen: false })
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
+      expect(listCalls()).toHaveLength(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('a poll whose answer did not change renders its caller not at all', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      answer = () => json(200, [row('c1')])
+      const { wrapper } = queries()
+      let renders = 0
+      renderHook(() => { renders++; useConversationHistoryPoll('p1', true) }, { wrapper })
+      await waitFor(() => expect(listCalls()).toHaveLength(1))
+      const settled = renders
+      await act(async () => { await vi.advanceTimersByTimeAsync(HISTORY_POLL_MS * 2) })
+      expect(listCalls()).toHaveLength(3)
+      expect(renders).toBe(settled)
     } finally {
       vi.useRealTimers()
     }

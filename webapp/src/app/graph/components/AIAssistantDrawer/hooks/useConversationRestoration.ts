@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
-import { HISTORY_POLL_MS, readListedConversation, type Conversation, type ConversationWithMessages } from '@/hooks/useConversations'
+import { readListedConversation, type Conversation, type ConversationWithMessages } from '@/hooks/useConversations'
 import { isWholeConversationList } from '@/lib/conversationList'
 import type { AgentVulnerabilityMode } from '@/lib/agentVulnerabilities/types'
 import { ApiError } from '@/lib/apiError'
@@ -169,8 +169,6 @@ interface ConversationRestorationDeps {
   // Props
   onSwitchSession?: (sessionId: string) => void
   onRefetchGraph?: () => void
-  /** The drawer is open: the history panel's list is polled only then. Omitted means open. */
-  isOpen?: boolean
   projectId: string
   userId: string
   // From useChatState
@@ -244,7 +242,7 @@ export function ownConversationFor(list: Conversation[], sessionId: string): Con
 export function useConversationRestoration(deps: ConversationRestorationDeps) {
   const {
     loadConversation, deleteConversation, fetchConversations,
-    onSwitchSession, onRefetchGraph, isOpen = true,
+    onSwitchSession, onRefetchGraph,
     projectId, userId,
     setChatItems, setCurrentPhase, setAttackPathType, setIterationCount,
     setIsLoading, setIsStopped, setIsStopping, setTodoList,
@@ -295,18 +293,6 @@ export function useConversationRestoration(deps: ConversationRestorationDeps) {
   const restoreDone = useCallback((token: number) => {
     if (restoringTokenRef.current === token) restoringTokenRef.current = null
   }, [])
-
-  // The history panel's list, read on open and kept fresh while it is on screen: a closed drawer keeps
-  // `showHistory` but reads nothing (CONV-1), nor does a hidden tab.
-  const historyOnScreen = showHistory && isOpen
-  useEffect(() => {
-    if (!historyOnScreen || !projectId || !userId) return
-    fetchConversations()
-    const interval = setInterval(() => {
-      if (document.visibilityState !== 'hidden') fetchConversations()
-    }, HISTORY_POLL_MS)
-    return () => clearInterval(interval)
-  }, [historyOnScreen, projectId, userId, fetchConversations])
 
   // eslint-disable-next-line react-hooks/preserve-manual-memoization -- the omitted deps are the drawer's state setters and refs, passed in and stable; the compiler cannot see that through the hook's parameters
   const handleSelectConversation = useCallback(async (
