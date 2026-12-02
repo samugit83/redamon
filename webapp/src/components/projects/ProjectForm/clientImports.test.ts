@@ -27,12 +27,11 @@ const KNOWN_PRISMA_LEAKS: Record<string, string> = {
 
 /**
  * Every module that brings the full registry (registry.json, about 75 KB gzipped) to the pages.
- * registry.slim.json (33 KB; scripts/gen-registry-slim.mjs, registrySlim.ts) holds all of it they
- * read but the prose. It is not wired yet: the form's files can only switch together with the four
- * modules outside it, or the page would load both registries. settingsRisk, project-preset-utils
- * and roeWidening read field/fieldsWhere; roeParse's sameValue/currentValuesForDiff must first move
- * to a module without the registry (its parse keeps the prose, server side). Each entry leaves this
- * list as it switches.
+ * A registry without the prose (about 33 KB) would serve them all, but only if the form's files and
+ * the four modules outside it switch together, or the page loads both: settingsRisk,
+ * project-preset-utils and roeWidening read field/fieldsWhere, and roeParse's
+ * sameValue/currentValuesForDiff must first move to a module without the registry. A new importer
+ * must be added here on purpose.
  */
 const FULL_REGISTRY_IMPORTERS: Record<string, string> = {
   'components/projects/ProjectForm/ProjectForm.tsx': 'shareSecretFields',
@@ -77,10 +76,9 @@ describe('the project form imports no Prisma value in the browser', () => {
 })
 
 describe('the settings registry on the pages', () => {
-  test('one registry is loaded, never the full and the slim one together', () => {
+  test('the full registry reaches the pages only through the known importers', () => {
     const graph = clientGraph(ENTRIES)
     expect(graph.files.has('lib/reconSettings/registry.json')).toBe(true)
-    expect(graph.files.has('lib/reconSettings/registry.slim.json')).toBe(false)
     expect(graph.importersOf('lib/reconSettings/registry.ts')).toEqual(Object.keys(FULL_REGISTRY_IMPORTERS).sort())
   })
 })

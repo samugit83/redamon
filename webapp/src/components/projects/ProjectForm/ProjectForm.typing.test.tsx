@@ -78,7 +78,7 @@ vi.mock('@/hooks/useDetectedHostIp', () => ({ useDetectedHostIp: () => '' }))
 
 import { ProjectForm } from './ProjectForm'
 import { MINIMAL_DEFAULTS } from './formDefaults'
-import { fieldsWhere } from '@/lib/reconSettings/registrySlim'
+import { fieldsWhere } from '@/lib/reconSettings/registry'
 
 const UPDATED_AT = '2026-11-30T10:00:00.000Z'
 
