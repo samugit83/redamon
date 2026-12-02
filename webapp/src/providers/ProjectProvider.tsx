@@ -12,7 +12,7 @@ import { ActAsDialog, type ActAsDialogTarget } from '@/components/auth/ActAsDial
 import { ACT_AS_PICK_KEY, forgetActAsPick, recallActAsPick, rememberActAsPick } from '@/lib/actAsPick'
 import type { MyAccess } from '@/lib/authz/projectAccess'
 import { sameMyAccess } from '@/lib/readOnlyProject'
-import { isNewerVersion, onProjectWrite } from '@/lib/projectVersion'
+import { isNewerVersion, onProjectWrite, versionOf } from '@/lib/projectVersion'
 import { ProjectAccessContext } from './projectAccessContext'
 
 export type { ProjectSummary } from '@/lib/projectSummary'
@@ -125,6 +125,17 @@ const PROJECT_URL_PAGES = ['/graph', '/projects', '/insights', '/js-recon', '/tr
  */
 function isWholeRow(project: ProjectSummary): boolean {
   return typeof project.stealthMode === 'boolean' && typeof project.agentRequireToolConfirmation === 'boolean'
+}
+
+/**
+ * The read answered an older row of the project held than the summary has: a write announced with its
+ * row was patched in while the read was in flight, so the answer predates it.
+ */
+function olderThanHeld(held: ProjectSummary | null, read: ProjectRead): boolean {
+  if (!held || held.id !== read.id) return false
+  const was = Date.parse(held.updatedAt ?? '')
+  const answered = Date.parse(versionOf(read.updatedAt) ?? '')
+  return !Number.isNaN(was) && !Number.isNaN(answered) && answered < was
 }
 
 /** A summary from a read that carries no access (a save's answer) keeps the access already known. */
@@ -289,6 +300,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
           if (!current()) return
           if (res.ok) {
             if (body) {
+              // Applying it would roll back stealth, tool confirmation and the version the header saves with.
+              if (olderThanHeld(currentProjectRef.current, body)) return
               commitProject(prev => keepAccess(prev, toProjectSummary(body)))
               wholeRowIdRef.current = body.id
               staleRef.current = false
@@ -363,8 +376,11 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         return
       }
       staleRef.current = true
-      // A read already in flight may have been answered before this write: start again.
-      if (loadReadyRef.current) loadProject(heldProjectId)
+      // A read of this project already in flight may have been answered before this write: start
+      // again. A read of another one is the project the URL moved on to: it replaces this summary, and
+      // aborting it would keep this project on screen while the page shows the other.
+      const otherInFlight = loadingIdRef.current !== null && loadingIdRef.current !== heldProjectId
+      if (loadReadyRef.current && !otherInFlight) loadProject(heldProjectId)
     })
   }, [heldProjectId, commitProject, loadProject])
 

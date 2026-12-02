@@ -57,6 +57,16 @@ const row = (id: string, version: string, extra: Record<string, unknown> = {}) =
 /** What GET /api/projects/<id> answers now, per id; 'throw' is no answer. */
 let rows: Record<string, Record<string, unknown> | 'throw'>
 let reads: string[]
+/**
+ * A read of the id named here is answered as the row stood when it was asked, but delivered only when
+ * the test opens the gate: a slow answer that lands after what happened meanwhile.
+ */
+let gates: Record<string, Promise<void> | undefined>
+function gate(id: string): () => void {
+  let open!: () => void
+  gates[id] = new Promise<void>((r) => { open = r })
+  return () => { delete gates[id]; open() }
+}
 
 beforeEach(() => {
   localStorage.clear()
@@ -68,6 +78,7 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/graph')
   rows = { P1: row('P1', V1), P2: row('P2', V1) }
   reads = []
+  gates = {}
   vi.stubGlobal('fetch', vi.fn(async (url: unknown, init?: RequestInit) => {
     const u = String(url)
     const method = init?.method ?? 'GET'
@@ -75,6 +86,7 @@ beforeEach(() => {
     if (m && method === 'GET') {
       reads.push(m[1])
       const answer = rows[m[1]]
+      if (gates[m[1]]) await gates[m[1]]
       if (answer === 'throw') throw new TypeError('Failed to fetch')
       if (!answer) return new Response(JSON.stringify({ error: 'Project not found' }), { status: 404 })
       return new Response(JSON.stringify(answer), { status: 200 })
@@ -234,6 +246,46 @@ describe('a write announced in this tab reaches the summary', () => {
     navigate(rerender, '/graph', 'project=P1')
     await act(async () => { await vi.advanceTimersByTimeAsync(0) })
     expect(reads.length).toBe(afterBlip + 1)
+  })
+})
+
+describe('a read in flight and a write (W1 review, finding 5)', () => {
+  test('a read answered before a write announced with its row lands after it: the newer summary stays', async () => {
+    nav.search = 'project=P1'
+    mount()
+    await waitFor(() => expect(screen.getByTestId('version')).toHaveTextContent(V1))
+
+    // An upload announces V2 without its row: the row is read again, answered as it stood then.
+    rows.P1 = row('P1', V2)
+    const deliver = gate('P1')
+    act(() => announceProjectWrite('P1', V2))
+    // Meanwhile the settings autosave answers V3 with its row, stealth on and tool confirmation off.
+    const V3 = '2026-11-01T12:00:00.000Z'
+    act(() => announceProjectWrite('P1', V3, row('P1', V3, { stealthMode: true, agentRequireToolConfirmation: false })))
+    expect(screen.getByTestId('version')).toHaveTextContent(V3)
+
+    await act(async () => { deliver(); await new Promise(r => setTimeout(r, 0)) })
+    expect(reads).toEqual(['P1', 'P1'])
+    expect(screen.getByTestId('version')).toHaveTextContent(V3)
+    expect(screen.getByTestId('stealth')).toHaveTextContent('true')
+    expect(screen.getByText('Auto-exec')).toBeInTheDocument()
+  })
+
+  test("a write without its row, while the URL moved on to another project: that project's read is kept", async () => {
+    nav.pathname = '/projects/P1/settings'
+    localStorage.setItem('redamon-current-project', 'P1')
+    const { rerender } = mount()
+    await waitFor(() => expect(screen.getByTestId('project')).toHaveTextContent('P1'))
+
+    // To /graph of P2, whose read is slow; P1's upload finishes while it is in flight.
+    const deliver = gate('P2')
+    navigate(rerender, '/graph', 'project=P2')
+    expect(reads).toEqual(['P1', 'P2'])
+    act(() => announceProjectWrite('P1', V2))
+
+    await act(async () => { deliver(); await new Promise(r => setTimeout(r, 0)) })
+    await waitFor(() => expect(screen.getByTestId('project')).toHaveTextContent('P2'))
+    expect(reads).toEqual(['P1', 'P2'])
   })
 })
 
