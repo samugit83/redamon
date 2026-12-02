@@ -430,6 +430,24 @@ describe('a whole row stands for PROJECT_FRESH_MS (W1 review, findings 1 and 2)'
     expect(screen.getByTestId('version')).toHaveTextContent(V2)
   })
 
+  test('the project held, picked again from a list: its row is read again only once older than 60 s', async () => {
+    nav.search = 'project=P1'
+    mount()
+    await flush()
+    writtenElsewhere()
+    const listRow = { id: 'P1', name: 'Project P1', targetDomain: 'example.com', createdAt: V1, updatedAt: V1 }
+
+    act(() => api!.setCurrentProject(listRow))
+    await flush()
+    expect(reads).toEqual(['P1'])
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(PROJECT_FRESH_MS) })
+    act(() => api!.setCurrentProject(listRow))
+    await flush()
+    expect(reads).toEqual(['P1', 'P1'])
+    expect(screen.getByTestId('stealth')).toHaveTextContent('true')
+  })
+
   test('a header save refused as stale leaves a summary the next click saves with', async () => {
     toast.warning.mockClear()
     function StealthSwitch() {

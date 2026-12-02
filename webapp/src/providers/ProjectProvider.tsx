@@ -426,9 +426,11 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     // the pick was made: the URL of a page outside PROJECT_URL_PAGES does not change, so nothing else would.
     const cached = queryClient.getQueryData(projectKeys.row(project.id)) !== undefined
     commitSelection({ wantedId: project.id, heldId: project.id, picked: cached ? null : project })
+    // The same project picked again keeps its query: a stale row is read again as a navigation would.
+    refetchIfStale(project.id)
     localStorage.setItem(STORAGE_KEY_PROJECT, project.id)
     syncProjectParam(project.id)
-  }, [commitSelection, takeNewerSummary, queryClient])
+  }, [commitSelection, takeNewerSummary, refetchIfStale, queryClient])
 
   // The stale-access poll (step 4.11, SH-11): only while the open project's read carried `myAccess`,
   // which it does only with RBAC_SHARING_ENABLED on (DV-30: with it off nothing is asked).
