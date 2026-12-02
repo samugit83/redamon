@@ -1,7 +1,8 @@
 'use client'
 
-import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { fetchJson } from '@/lib/apiError'
+import { keepPreviousWithin, projectKeys } from '@/lib/queryKeys'
 
 export interface TrafficRow {
   id: string
@@ -134,9 +135,11 @@ export function useDeleteTraffic(projectId: string | null) {
   return useMutation({
     mutationFn: (body: { ids: string[] } | { filter: Record<string, string> }) =>
       deleteTraffic(projectId as string, body),
+    // The deleted rows may be any page of any filter, and a whole host or run may be gone.
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['traffic', 'list', projectId] })
-      qc.invalidateQueries({ queryKey: ['traffic', 'facets', projectId] })
+      if (!projectId) return
+      void qc.invalidateQueries({ queryKey: projectKeys.traffic(projectId, 'list') })
+      void qc.invalidateQueries({ queryKey: projectKeys.traffic(projectId, 'facets') })
     },
   })
 }
@@ -172,12 +175,15 @@ export interface TrafficListResponse {
 }
 
 export function useTrafficList(projectId: string | null, filters: TrafficFilters) {
+  const family = projectKeys.traffic(projectId ?? '', 'list')
   return useQuery({
-    queryKey: ['traffic', 'list', projectId, filters],
+    queryKey: projectKeys.traffic(projectId ?? '', 'list', filters),
     // The URL carries host/q/bodyq filter text (target data): the fallback never quotes it.
-    queryFn: () => fetchJson<TrafficListResponse>(`/api/traffic/${projectId}?${buildQuery(filters)}`, undefined, 'Failed to list traffic'),
+    queryFn: ({ signal }) => fetchJson<TrafficListResponse>(
+      `/api/traffic/${projectId}?${buildQuery(filters)}`, { signal }, 'Failed to list traffic'),
     enabled: !!projectId,
-    placeholderData: keepPreviousData,
+    // A filter or page change keeps the rows on screen; another project never shows this one's.
+    placeholderData: keepPreviousWithin(family),
     staleTime: 15_000,
   })
 }
@@ -191,8 +197,8 @@ export interface TrafficFacets {
 
 export function useTrafficFacets(projectId: string | null) {
   return useQuery({
-    queryKey: ['traffic', 'facets', projectId],
-    queryFn: () => fetchJson<TrafficFacets>(`/api/traffic/${projectId}/facets`, undefined, 'Failed to load facets'),
+    queryKey: projectKeys.traffic(projectId ?? '', 'facets'),
+    queryFn: ({ signal }) => fetchJson<TrafficFacets>(`/api/traffic/${projectId}/facets`, { signal }, 'Failed to load facets'),
     enabled: !!projectId,
     staleTime: 60_000,
   })
@@ -200,8 +206,8 @@ export function useTrafficFacets(projectId: string | null) {
 
 export function useTrafficDetail(projectId: string | null, id: string | null) {
   return useQuery({
-    queryKey: ['traffic', 'detail', projectId, id],
-    queryFn: () => fetchJson<TrafficDetail>(`/api/traffic/${projectId}/${id}`, undefined, 'Failed to load transaction'),
+    queryKey: projectKeys.traffic(projectId ?? '', 'detail', id),
+    queryFn: ({ signal }) => fetchJson<TrafficDetail>(`/api/traffic/${projectId}/${id}`, { signal }, 'Failed to load transaction'),
     enabled: !!projectId && !!id,
     staleTime: 60_000,
   })
