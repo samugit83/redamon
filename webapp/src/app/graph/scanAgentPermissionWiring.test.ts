@@ -44,7 +44,8 @@ describe('graph page: scan and agent permission wiring', () => {
   test('the page mounts the gated agent drawer, not the chat directly', () => {
     expect(pageSrc).toContain("import { AgentDrawer } from './components/AIAssistantDrawer'")
     expect(pageSrc).not.toContain('<AIAssistantDrawer')
-    expect(element('AgentDrawer')).toContain('isOpen={isAIOpen}')
+    expect(pageSrc).toContain('const MemoAgentDrawer = memo(AgentDrawer)')
+    expect(element('MemoAgentDrawer')).toContain('isOpen={isAIOpen}')
   })
 
   test('the toolbar\'s agent status poll asks nothing without agent:chat (the conversations list asks it)', () => {

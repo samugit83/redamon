@@ -5,6 +5,7 @@
  * viewer (LogViewer), so a line looks the same live and saved: its level colour and the kinds of
  * line the pipeline wants noticed (target lists, resource caps, degraded runs, node-filter sweeps).
  */
+import { memo, useMemo, useState, type ReactNode } from 'react'
 import type { ReconLogEvent } from '@/lib/recon-types'
 import { nodeFilterLineKind } from '../ReconLogsDrawer/nodeFilterLog'
 import styles from './LogLines.module.css'
@@ -82,19 +83,116 @@ export function logLineClassName(line: Pick<LogLineData, 'log' | 'level'>): stri
   }${nodeFilterClass(line.log)}`
 }
 
-export function LogLines({ lines }: { lines: readonly LogLineData[] }) {
+/**
+ * What a line renders as, worked out once per line object. A line is never changed after it is
+ * built (the stream buffers and the viewer replace, never mutate), so the object is the cache key,
+ * and its key stays the same while lines are added or trimmed around it: an index key moved every
+ * row each time the front of a capped list was cut.
+ */
+interface RenderedLine {
+  key: number
+  className: string
+  time: string | null
+}
+
+const rendered = new WeakMap<object, RenderedLine>()
+let nextLineKey = 0
+
+function renderedLine(line: LogLineData): RenderedLine {
+  let out = rendered.get(line)
+  if (!out) {
+    out = {
+      key: nextLineKey++,
+      className: logLineClassName(line),
+      time: line.timestamp === null ? null : new Date(line.timestamp as string).toLocaleTimeString(),
+    }
+    rendered.set(line, out)
+  }
+  return out
+}
+
+export const LogLines = memo(function LogLines({ lines }: { lines: readonly LogLineData[] }) {
   return (
     <>
-      {lines.map((log, index) => (
-        <div key={index} className={logLineClassName(log)}>
-          {log.timestamp !== null && (
-            <span className={styles.logTimestamp}>
-              {new Date(log.timestamp as string).toLocaleTimeString()}
-            </span>
+      {lines.map((log) => {
+        const line = renderedLine(log)
+        return (
+          <div key={line.key} className={line.className}>
+            {line.time !== null && <span className={styles.logTimestamp}>{line.time}</span>}
+            <span className={styles.logMessage}>{log.log}</span>
+          </div>
+        )
+      })}
+    </>
+  )
+})
+
+/** Lines drawn at once; each "Show earlier lines" adds as many again. */
+export const LOG_PAGE_SIZE = 500
+
+/** Lines older than the ones a list holds: a stream buffer's earlier store (`loadEarlier`). */
+export interface EarlierLines {
+  count: number
+  /** Up to `n` lines just before the held ones, oldest first. */
+  load: (n: number) => readonly LogLineData[]
+  /** Lines gone for good, before the earlier ones. */
+  dropped?: number
+}
+
+interface PagedLogLinesProps {
+  /** Oldest first; the newest page is drawn. */
+  lines: readonly LogLineData[]
+  earlier?: EarlierLines
+  pageSize?: number
+  /** Drawn above the lines once every held and earlier line is shown: where still older lines come from. */
+  beyond?: ReactNode
+}
+
+/**
+ * The newest `pageSize` lines, and a button that draws one page more each time, first from `lines`,
+ * then from `earlier`. A capped stream keeps up to 20,000 lines; drawing them all made every new
+ * line re-render 20,000 rows.
+ */
+export function PagedLogLines({ lines, earlier, pageSize = LOG_PAGE_SIZE, beyond = null }: PagedLogLinesProps) {
+  const [pages, setPages] = useState(1)
+  // A cleared list starts again from one page.
+  if (lines.length === 0 && pages !== 1) setPages(1)
+
+  const wanted = pages * pageSize
+  const fromHeld = Math.min(wanted, lines.length)
+  const earlierCount = earlier?.count ?? 0
+  const fromEarlier = Math.min(Math.max(0, wanted - lines.length), earlierCount)
+  // The same arrays until the lines or the page change, so the memoized LogLines skip the
+  // renders their drawer makes for anything else.
+  const shownLines = useMemo(
+    () => (fromHeld === lines.length ? lines : lines.slice(lines.length - fromHeld)),
+    [lines, fromHeld],
+  )
+  const earlierLines = useMemo(
+    () => (fromEarlier > 0 && earlier ? earlier.load(fromEarlier) : null),
+    [earlier, fromEarlier],
+  )
+  const hidden = lines.length - fromHeld + earlierCount - fromEarlier
+  const dropped = earlier?.dropped ?? 0
+
+  return (
+    <>
+      {hidden > 0 ? (
+        <button type="button" className={styles.earlier} onClick={() => setPages(p => p + 1)}>
+          Show {Math.min(pageSize, hidden).toLocaleString()} earlier lines ({hidden.toLocaleString()} not shown)
+        </button>
+      ) : (
+        <>
+          {dropped > 0 && (
+            <div className={styles.dropped} role="status">
+              {dropped.toLocaleString()} earlier lines are no longer held here.
+            </div>
           )}
-          <span className={styles.logMessage}>{log.log}</span>
-        </div>
-      ))}
+          {beyond}
+        </>
+      )}
+      {earlierLines && <LogLines lines={earlierLines} />}
+      <LogLines lines={shownLines} />
     </>
   )
 }

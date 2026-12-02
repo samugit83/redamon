@@ -361,7 +361,9 @@ describe("the graph page provides one owner catalog around both surfaces", () =>
   test('Other Scans and the AI drawer sit inside it', () => {
     const spans = provided()
     expect(spans.some(s => s.includes('<OtherScansModal'))).toBe(true)
-    expect(spans.some(s => s.includes('<AgentDrawer'))).toBe(true)
+    // The page mounts the gated drawer memoized (`const MemoAgentDrawer = memo(AgentDrawer)`).
+    expect(spans.some(s => s.includes('<MemoAgentDrawer'))).toBe(true)
+    expect(pageSrc).toContain('const MemoAgentDrawer = memo(AgentDrawer)')
   })
 
   test("the page's own GitHub token check is skipped while the owner's catalog answers it", () => {

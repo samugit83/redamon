@@ -14,6 +14,12 @@ import type { NodeFilterStatus } from '../components/ViewTabs/ViewTabs'
 
 const POLL_MS = 5000
 
+function sameStatus(a: NodeFilterStatus | null, b: NodeFilterStatus | null): boolean {
+  if (a === null || b === null) return a === b
+  return a.armed === b.armed && a.mode === b.mode && a.activeRules === b.activeRules
+    && a.activeKinds === b.activeKinds && a.runningApply === b.runningApply
+}
+
 export function useNodeFilterStatus(projectId: string | null, onApplyFinished?: () => void) {
   // Kept with the project it describes, so the render right after a project
   // switch never shows, or acts on, the previous project's status.
@@ -37,8 +43,11 @@ export function useNodeFilterStatus(projectId: string | null, onApplyFinished?: 
     } catch {
       next = null
     }
-    // A later refresh, or another project, has been asked for since.
-    if (mine === seq.current) setEntry({ projectId, status: next })
+    // A later refresh, or another project, has been asked for since. An unchanged answer (the 5 s
+    // poll of a running apply) keeps the entry, so the page does not re-render for it.
+    if (mine === seq.current) {
+      setEntry(prev => (prev && prev.projectId === projectId && sameStatus(prev.status, next) ? prev : { projectId, status: next }))
+    }
   }, [projectId])
 
   useEffect(() => {

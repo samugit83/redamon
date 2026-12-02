@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useLayoutEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import type { ReconLogEvent } from '@/lib/recon-types'
+import { StreamBuffer } from '@/lib/streamBuffer'
 import { applyScanEnd } from './useScanStatus'
 import { LOG_STREAM_EVENT_ERROR, LOG_STREAM_LOST, describeLogStreamLoss } from './logStreamError'
 
@@ -34,7 +35,11 @@ interface UseReconSSEOptions {
 }
 
 interface UseReconSSEReturn {
-  logs: ReconLogEvent[]
+  /**
+   * The run's lines, capped (lib/streamBuffer.ts). Pushing never renders the component that holds
+   * the stream: the drawer renders them through useStreamBufferView, and only while it is open.
+   */
+  logBuffer: StreamBuffer<ReconLogEvent>
   isConnected: boolean
   error: string | null
   clearLogs: () => void
@@ -55,7 +60,14 @@ export function useReconSSE({
   onError,
 }: UseReconSSEOptions): UseReconSSEReturn {
   const queryClient = useQueryClient()
-  const [logs, setLogs] = useState<ReconLogEvent[]>([])
+  const [logBuffer] = useState(() => new StreamBuffer<ReconLogEvent>({ resetKey: projectId }))
+  // Another project's lines are released in the commit that switches, before the old stream is
+  // closed in the passive cleanup; a line it still delivers meanwhile is not this project's.
+  const projectRef = useRef(projectId)
+  useLayoutEffect(() => {
+    projectRef.current = projectId
+    logBuffer.reset(projectId)
+  }, [logBuffer, projectId])
   const [isConnected, setIsConnected] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [currentPhase, setCurrentPhase] = useState<string | null>(null)
@@ -82,22 +94,23 @@ export function useReconSSE({
   useLayoutEffect(() => { callbacksRef.current = { onLog, onPhaseChange, onComplete, onError } })
 
   const clearLogs = useCallback(() => {
-    setLogs([])
+    logBuffer.clear()
     setCurrentPhase(null)
     setCurrentPhaseNumber(null)
     setCurrentGroup(null)
     setGroupNumber(null)
     setTotalGroups(null)
-  }, [])
+  }, [logBuffer])
 
   const connect = useCallback(() => {
     const pushLog = (logEvent: ReconLogEvent) => {
+      if (projectRef.current !== projectId) return
       if (replayPendingRef.current) {
         replayPendingRef.current = false
-        setLogs([logEvent])
-      } else {
-        setLogs(prev => [...prev, logEvent])
+        // Cleared and refilled in one frame: the drawer goes from the old lines to the replayed ones.
+        logBuffer.clear()
       }
+      logBuffer.push(logEvent)
       callbacksRef.current.onLog?.(logEvent)
     }
 
@@ -264,12 +277,11 @@ export function useReconSSE({
       }
     }
     open()
-  }, [projectId, enabled, queryClient])
+  }, [projectId, enabled, queryClient, logBuffer])
 
-  // Clear logs only when switching to a different project
+  // The phase state is reset when switching to a different project (the lines by the layout effect above)
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- SSE subscription: the reset runs in the commit that reconnects, so a late event from the old stream is cleared too
-    setLogs([])
     setCurrentPhase(null)
     setCurrentPhaseNumber(null)
     setCurrentGroup(null)
@@ -297,7 +309,7 @@ export function useReconSSE({
   }, [enabled, projectId, connect])
 
   return {
-    logs,
+    logBuffer,
     isConnected,
     error,
     clearLogs,

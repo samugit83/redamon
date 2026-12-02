@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo, useCallback, useDeferredValue, memo, Fragment } from 'react'
+import { useState, useMemo, useCallback, useDeferredValue, useEffect, memo, Fragment } from 'react'
 import {
   useReactTable,
   getCoreRowModel,
@@ -114,6 +114,12 @@ interface DataTableProps {
   onGlobalFilterChange: (value: string) => void
   /** Scopes persisted column filters; without it they simply are not saved. */
   projectId?: string | null
+  /**
+   * Told what the table shows after its search and column filters, in its sort, every page: the
+   * count, and a reader for an export (the page's All Nodes counter and export, NEW-TABLE-3). Null
+   * once the table unmounts.
+   */
+  onShownRows?: (shown: { count: number; read: () => TableRow[] } | null) => void
 }
 
 const columnHelper = createColumnHelper<TableRow>()
@@ -126,6 +132,7 @@ export const DataTable = memo(function DataTable({
   globalFilter,
   onGlobalFilterChange,
   projectId = null,
+  onShownRows,
 }: DataTableProps) {
   // Newest first on load, so a table opened after a scan leads with what that
   // scan just touched.
@@ -399,6 +406,12 @@ export const DataTable = memo(function DataTable({
   if (pagination.pageIndex > lastPage) setPagination({ ...pagination, pageIndex: lastPage })
 
   const filteredRowCount = table.getFilteredRowModel().rows.length
+
+  // The reader asks the table when an export runs, so it reads the filters and sort of that moment.
+  useEffect(() => {
+    onShownRows?.({ count: filteredRowCount, read: () => table.getPrePaginationRowModel().rows.map(row => row.original) })
+  }, [onShownRows, filteredRowCount, table])
+  useEffect(() => () => onShownRows?.(null), [onShownRows])
 
   // Loading state
   if (isLoading) {

@@ -1,0 +1,18 @@
+/* The canvas lays out as a direct child of the page's content area (its wrapper is absolute). */
+.shown {
+  display: contents;
+}
+
+/* Kept mounted, paused, while another view is shown. */
+.hidden {
+  display: none;
+}
+
+.loading {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: var(--text-lg);
+  color: var(--accent-primary);
+}

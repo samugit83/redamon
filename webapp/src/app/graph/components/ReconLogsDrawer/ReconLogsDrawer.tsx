@@ -1,16 +1,20 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigatorObstacle } from '@/components/navigator/obstacles'
 import { X, Terminal, CheckCircle, AlertCircle, Pause, Play, Trash2, Square, Loader2, Download } from 'lucide-react'
 import { RECON_TOTAL_PHASES, type ReconLogEvent, type ReconStatus } from '@/lib/recon-types'
+import { useStreamBufferView, type StreamBuffer } from '@/lib/streamBuffer'
 import styles from './ReconLogsDrawer.module.css'
-import { LogLines } from '../LogsView/LogLines'
+import { PagedLogLines } from '../LogsView/LogLines'
 
 interface ReconLogsDrawerProps {
   isOpen: boolean
   onClose: () => void
-  logs: ReconLogEvent[]
+  /** Oldest first. A stream buffer's live window, or the whole list of a stream that keeps it all. */
+  logs: readonly ReconLogEvent[]
+  /** A stream buffer's lines older than `logs` (`loadEarlier`), drawn on demand and downloaded. */
+  earlier?: { count: number; dropped?: number; load: (n: number) => readonly ReconLogEvent[] }
   currentPhase: string | null
   currentPhaseNumber: number | null
   status: ReconStatus
@@ -37,10 +41,11 @@ interface ReconLogsDrawerProps {
   totalGroups?: number | null
 }
 
-export function ReconLogsDrawer({
+export const ReconLogsDrawer = memo(function ReconLogsDrawer({
   isOpen,
   onClose,
   logs,
+  earlier,
   currentPhase,
   currentPhaseNumber,
   status,
@@ -77,12 +82,21 @@ export function ReconLogsDrawer({
   useNavigatorObstacle(navigatorObstacleRef, isOpen)
   const [autoScroll, setAutoScroll] = useState(true)
 
-  // Auto-scroll to bottom when new logs arrive
+  // Follow the end while open. A closed drawer draws no line, so there is nothing to scroll; a
+  // batch of lines (a frame's worth, a replay, an opening) jumps, since a smooth scroll per frame
+  // keeps the layout busy for as long as the scan writes.
+  const shownCount = useRef(0)
   useEffect(() => {
-    if (autoScroll && logsEndRef.current) {
-      logsEndRef.current.scrollIntoView({ behavior: 'smooth' })
+    if (!isOpen) {
+      shownCount.current = 0
+      return
     }
-  }, [logs, autoScroll])
+    const added = logs.length - shownCount.current
+    shownCount.current = logs.length
+    if (autoScroll && logsEndRef.current) {
+      logsEndRef.current.scrollIntoView({ behavior: added === 1 ? 'smooth' : 'auto' })
+    }
+  }, [logs, autoScroll, isOpen])
 
   // Detect manual scroll to disable auto-scroll
   const handleScroll = () => {
@@ -141,7 +155,8 @@ export function ReconLogsDrawer({
   const handleDownloadLogs = () => {
     if (logs.length === 0) return
 
-    const lines = logs.map(log => {
+    const all = earlier && earlier.count > 0 ? [...earlier.load(earlier.count), ...logs] : logs
+    const lines = all.map(log => {
       const ts = new Date(log.timestamp).toISOString()
       const level = log.level.toUpperCase().padEnd(7)
       const phase = log.phase ? ` [${log.phase}]` : ''
@@ -154,7 +169,7 @@ export function ReconLogsDrawer({
       `# Status: ${status}`,
       `# Phase: ${currentPhase || 'N/A'} (${currentPhaseNumber || 0}/${totalPhases})`,
       `# Exported: ${new Date().toISOString()}`,
-      `# Total lines: ${logs.length}`,
+      `# Total lines: ${all.length}`,
       '',
     ]
 
@@ -246,14 +261,14 @@ export function ReconLogsDrawer({
         className={styles.logsContainer}
         onScroll={handleScroll}
       >
-        {logs.length === 0 ? (
+        {!isOpen ? null : logs.length === 0 ? (
           <div className={styles.emptyLogs}>
             <Terminal size={24} />
             <p>Waiting for logs...</p>
           </div>
         ) : (
           <>
-            <LogLines lines={logs} />
+            <PagedLogLines lines={logs} earlier={earlier} />
             <div ref={logsEndRef} />
           </>
         )}
@@ -273,6 +288,22 @@ export function ReconLogsDrawer({
       )}
     </div>
   )
-}
+})
+
+/**
+ * The drawer of a stream held in a StreamBuffer (useReconSSE): the lines reach it at most once per
+ * frame, and none while it is closed, so the component holding the stream never re-renders per line.
+ */
+export const StreamedLogsDrawer = memo(function StreamedLogsDrawer({
+  logBuffer,
+  ...props
+}: Omit<ReconLogsDrawerProps, 'logs' | 'earlier'> & { logBuffer: StreamBuffer<ReconLogEvent> }) {
+  const view = useStreamBufferView(logBuffer, { paused: !props.isOpen })
+  const earlier = useMemo(
+    () => ({ count: view.earlierCount, dropped: view.droppedCount, load: view.loadEarlier }),
+    [view],
+  )
+  return <ReconLogsDrawer {...props} logs={view.items} earlier={earlier} />
+})
 
 export default ReconLogsDrawer

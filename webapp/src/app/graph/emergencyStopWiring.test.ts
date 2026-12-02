@@ -15,6 +15,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const pageSrc = readFileSync(join(process.cwd(), 'src/app/graph/page.tsx'), 'utf8')
+// The toolbar leaf reads the Kali sandboxes itself (LiveGraphToolbar), so a poll re-renders it, not the page.
+const toolbarSrc = readFileSync(join(process.cwd(), 'src/app/graph/components/LiveGraphToolbar/LiveGraphToolbar.tsx'), 'utf8')
 
 function handler(name: string): string {
   const start = pageSrc.indexOf(`const ${name} = useCallback(`)
@@ -23,10 +25,10 @@ function handler(name: string): string {
   return pageSrc.slice(start, next === -1 ? undefined : next)
 }
 
-function toolbarElement(): string {
-  const at = pageSrc.indexOf('<GraphToolbar\n')
+function toolbarElement(src = pageSrc, tag = 'LiveGraphToolbar'): string {
+  const at = src.indexOf(`<${tag}\n`)
   expect(at).toBeGreaterThan(-1)
-  return pageSrc.slice(at, pageSrc.indexOf('/>', at))
+  return src.slice(at, src.indexOf('/>', at))
 }
 
 describe('the emergency stop scope on the graph page', () => {
@@ -69,7 +71,16 @@ describe('the Kali sandboxes in the press (gaps G-02, G-19)', () => {
   })
 
   test('the toolbar enables PAUSE ALL for Kali work alone', () => {
-    expect(toolbarElement()).toContain('isKaliActive={isKaliActive}')
-    expect(pageSrc).toMatch(/const isKaliActive = ownSandbox\.running \|\| activeSessions\.totalCount > 0 \|\| activeSessions\.jobs\.length > 0/)
+    expect(toolbarElement(toolbarSrc, 'GraphToolbar')).toContain('isKaliActive={isKaliActive}')
+    expect(toolbarSrc).toMatch(/const isKaliActive = ownSandbox\.running \|\| activeSessions\.totalCount > 0 \|\| activeSessions\.jobs\.length > 0/)
+  })
+
+  test('a press, and its Retry, re-read the sandbox state the toolbar shows', () => {
+    const body = handler('handleEmergencyPauseAll')
+    expect(body).toContain('refreshKali?.()')
+    expect(body).toContain('emergencyPauseRef.current?.(refreshKali)')
+    expect(toolbarSrc).toContain('refreshSandbox()')
+    expect(toolbarSrc).toContain('void refetchSessions()')
+    expect(toolbarSrc).toContain('onEmergencyPauseAll(refreshKali)')
   })
 })

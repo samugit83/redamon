@@ -13,6 +13,7 @@ import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, act, cleanup } from '@testing-library/react'
 import { STREAM_EVENT_ERROR, describeStreamFailure, isStreamReconnecting, useReconSSE } from './useReconSSE'
 import { testQueryClient, withClient } from './__testing__/scanStatus'
+import { useStreamBufferView } from '@/lib/streamBuffer'
 
 const wrapper = () => withClient(testQueryClient())
 
@@ -51,18 +52,34 @@ const groupMarker = (n: number, total: number, domain: string) => logEvent({
   isGroupStart: true, groupNumber: n, totalGroups: total, currentGroup: domain,
 })
 
+/** The hook, and its lines as the drawer renders them (useStreamBufferView). */
 function mount(projectId = 'p1') {
   return renderHook(
-    ({ id }: { id: string }) => useReconSSE({ projectId: id, enabled: true }),
+    ({ id }: { id: string }) => {
+      const sse = useReconSSE({ projectId: id, enabled: true })
+      const view = useStreamBufferView(sse.logBuffer)
+      return { ...sse, logs: view.items, earlierCount: view.earlierCount, loadEarlier: view.loadEarlier }
+    },
     { initialProps: { id: projectId }, wrapper: wrapper() },
   )
 }
 
 const stream = () => MockEventSource.instances[MockEventSource.instances.length - 1]
 
+// The lines reach the drawer once per animation frame; a test runs the frame when it says so.
+let frames: FrameRequestCallback[] = []
+function runFrame() {
+  const pending = frames
+  frames = []
+  act(() => { for (const cb of pending) cb(performance.now()) })
+}
+
 beforeEach(() => {
   MockEventSource.instances = []
+  frames = []
   vi.stubGlobal('EventSource', MockEventSource as unknown as typeof EventSource)
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb))
+  vi.stubGlobal('cancelAnimationFrame', () => {})
 })
 
 describe('group progress', () => {
@@ -215,10 +232,14 @@ describe("the stream's own error event", () => {
 describe('a reconnect leaves no duplicate lines', () => {
   afterEach(() => { vi.useRealTimers() })
 
-  const lines = (r: { current: { logs: { log: string }[] } }) => r.current.logs.map(l => l.log)
+  const lines = (r: { current: { logs: readonly { log: string }[] } }) => {
+    runFrame()
+    return r.current.logs.map(l => l.log)
+  }
 
   test('the replay after a dropped stream replaces the lines it repeats', async () => {
-    vi.useFakeTimers()
+    // The frames stay the test's own (runFrame); only the reconnect backoff is faked.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const { result } = mount()
     const first = stream()
     act(() => { first.emit('log', logEvent({ log: 'a' })); first.emit('log', logEvent({ log: 'b' })) })
@@ -252,5 +273,72 @@ describe('a reconnect leaves no duplicate lines', () => {
 
     act(() => stream().emit('log', logEvent({ log: 'x' })))
     expect(onLog).toHaveBeenCalledWith(expect.objectContaining({ log: 'x' }))
+  })
+})
+
+/**
+ * GRAPH-6: the lines go through a capped stream buffer. A line re-renders nothing by itself; the
+ * drawer sees at most one new list per frame, the newest lines always in it, the oldest moved to
+ * "earlier", and another project's lines released at the switch.
+ */
+describe('the lines are capped, batched per frame, and released on a switch', () => {
+  test('a burst of lines renders once, in the next frame', () => {
+    let renders = 0
+    renderHook(() => {
+      renders++
+      const sse = useReconSSE({ projectId: 'p1', enabled: true })
+      return useStreamBufferView(sse.logBuffer).items
+    }, { wrapper: wrapper() })
+    // The replay's first line, so the frame below holds an ordinary burst.
+    act(() => { stream().emit('log', logEvent({ log: 'first' })) })
+    runFrame()
+    const before = renders
+    act(() => { for (let i = 0; i < 200; i++) stream().emit('log', logEvent({ log: `l${i}` })) })
+    expect(renders).toBe(before)
+    runFrame()
+    expect(renders).toBe(before + 1)
+  })
+
+  test('the holder of the stream does not re-render per line', () => {
+    let holderRenders = 0
+    const { result } = renderHook(() => {
+      holderRenders++
+      return useReconSSE({ projectId: 'p1', enabled: true })
+    }, { wrapper: wrapper() })
+    const before = holderRenders
+    act(() => { for (let i = 0; i < 50; i++) stream().emit('log', logEvent({ log: `l${i}` })) })
+    runFrame()
+    expect(holderRenders).toBe(before)
+    expect(result.current.logBuffer).toBeDefined()
+  })
+
+  test('past the cap the newest lines stay shown and the oldest move to earlier', () => {
+    const { result } = mount()
+    const total = 5_000 + 30
+    act(() => { for (let i = 0; i < total; i++) stream().emit('log', logEvent({ log: `l${i}` })) })
+    runFrame()
+    expect(result.current.logs).toHaveLength(5_000)
+    expect(result.current.logs[0].log).toBe('l30')
+    expect(result.current.logs[4_999].log).toBe(`l${total - 1}`)
+    expect(result.current.earlierCount).toBe(30)
+    expect(result.current.loadEarlier(30).map(l => l.log)).toEqual(Array.from({ length: 30 }, (_, i) => `l${i}`))
+  })
+
+  test('another project starts with no lines, in the render that switches', () => {
+    const { result, rerender } = mount('p1')
+    act(() => { stream().emit('log', logEvent({ log: 'p1 line' })) })
+    runFrame()
+    expect(result.current.logs.map(l => l.log)).toEqual(['p1 line'])
+    rerender({ id: 'p2' })
+    expect(result.current.logs).toEqual([])
+  })
+
+  test('clearLogs empties the lines', () => {
+    const { result } = mount()
+    act(() => { stream().emit('log', logEvent({ log: 'x' })) })
+    runFrame()
+    act(() => result.current.clearLogs())
+    runFrame()
+    expect(result.current.logs).toEqual([])
   })
 })

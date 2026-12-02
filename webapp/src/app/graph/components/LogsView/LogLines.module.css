@@ -86,3 +86,24 @@
   background: rgba(245, 158, 11, 0.1);
   border-left-color: rgba(245, 158, 11, 0.7);
 }
+
+.earlier {
+  align-self: flex-start;
+  margin: var(--space-1) 0;
+  padding: 2px var(--space-2);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.earlier:hover {
+  background: var(--bg-hover);
+}
+
+.dropped {
+  margin: var(--space-1) 0;
+  color: var(--text-tertiary);
+}

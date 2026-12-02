@@ -6,8 +6,9 @@ import { GraphCanvas2D } from './GraphCanvas2D'
 import { GraphCanvas3D } from './GraphCanvas3D'
 import { GraphNavControls } from './GraphNavControls'
 import styles from './GraphCanvas.module.css'
+import { AUTO_2D_THRESHOLD } from '../../config/graph'
 
-export const AUTO_2D_THRESHOLD = 1500
+export { AUTO_2D_THRESHOLD }
 
 interface GraphCanvasProps {
   data: GraphData | undefined

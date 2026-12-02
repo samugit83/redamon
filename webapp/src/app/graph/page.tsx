@@ -1,85 +1,64 @@
 'use client'
 
-import { useState, useRef, useCallback, useEffect, useMemo } from 'react'
+import { memo, useState, useRef, useCallback, useEffect, useMemo } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { GraphToolbar } from './components/GraphToolbar'
+import { LiveGraphToolbar } from './components/LiveGraphToolbar/LiveGraphToolbar'
 import {
   agentStopFailureLabel, agentStopSummary, isEmergencyStopScope, sandboxStopSummary, type EmergencyStopScope,
 } from './components/GraphToolbar/emergencyStopScope'
-import { useOwnSandboxRunning } from './components/GraphToolbar/useOwnSandboxRunning'
-import { FileSystemDrawer } from './components/FileSystemDrawer'
-import { GraphCanvas, AUTO_2D_THRESHOLD } from './components/GraphCanvas'
+import { FileSystemDrawer as FileSystemDrawerView } from './components/FileSystemDrawer'
+import { GraphCanvasHost } from './components/GraphCanvasHost/GraphCanvasHost'
+import { AUTO_2D_THRESHOLD } from './config/graph'
 import { GraphEmptyState } from './components/GraphEmptyState'
-import { NodeDrawer } from './components/NodeDrawer'
+import { NodeDrawer as NodeDrawerView } from './components/NodeDrawer'
 import { AgentDrawer } from './components/AIAssistantDrawer'
 import { prefetchAgentDrawer, usePrefetchAgentDrawerWhenIdle } from './components/AIAssistantDrawer/LazyAgentDrawer'
 import type { PendingChatOpen, PendingNodeQuery } from './components/AIAssistantDrawer/types'
-import { PageBottomBar } from './components/PageBottomBar'
-import { ReconConfirmModal } from './components/ReconConfirmModal'
-import { GvmConfirmModal } from './components/GvmConfirmModal'
-import { ReconLogsDrawer } from './components/ReconLogsDrawer'
-import { ViewTabs, parseTableViewMode, type ViewMode, type TableViewMode } from './components/ViewTabs'
-import { DataTable } from './components/DataTable'
-import { NodeDetailsTable } from './components/NodeDetailsTable'
-import { JsReconTable, exportJsReconCsv, exportJsReconJson, exportJsReconMarkdown } from './components/JsReconTable'
+import { PageBottomBar as PageBottomBarView } from './components/PageBottomBar'
+import { ReconConfirmModal as ReconConfirmModalView } from './components/ReconConfirmModal'
+import { GvmConfirmModal as GvmConfirmModalView } from './components/GvmConfirmModal'
+import {
+  GithubHuntLogs, GvmLogs, PartialReconLogs, ReconLogs, SupplyChainLogs, TrufflehogLogs,
+  type RegisterClear, type ScanLogKind,
+} from './components/ScanLogDrawers/ScanLogDrawers'
+import { parseTableViewMode, type ViewMode, type TableViewMode } from './components/ViewTabs'
+import { LiveViewTabs } from './components/LiveViewTabs/LiveViewTabs'
 import type { JsReconData } from './components/JsReconTable'
 import { agentStatusSummary, useConversationList, useRunningConversations } from '@/hooks/useConversations'
+import { useInvalidateGraphTables } from './components/RedZoneTables/tableCache'
+import { parseLogParam } from './components/LogsView/logsDisplay'
+import { useAllNodesViewStore } from './allNodesView'
+// Every view but the map is its own chunk, loaded when its tab first opens.
 import {
-  KillChainTable,
-  BlastRadiusTable,
-  TakeoverTable,
-  SecretsTable,
-  NetInitAccessTable,
-  GraphqlLedgerTable,
-  WebInitAccessTable,
-  ParamMatrixTable,
-  SharedInfraTable,
-  DnsEmailTable,
-  ThreatIntelTable,
-  JsDepSignalsTable,
-  SupplyChainScaTable,
-  DnsDriftTable,
-  AiSurfaceTable,
-  AiRiskTable,
-  WebCachePoisonTable,
-  RouteExposureTable,
-  useInvalidateGraphTables,
-} from './components/RedZoneTables'
-import { ActiveSessions } from './components/ActiveSessions'
-import { RoeViewer } from './components/RoeViewer'
-import { LogsView, parseLogParam } from './components/LogsView'
-import { KaliTerminal } from './components/KaliTerminal'
-import { GraphViews } from './components/GraphViews'
-import { GitHubStarBanner } from './components/GitHubStarBanner'
+  AiRiskTable, AiSurfaceTable, AllNodesTable, BlastRadiusTable, DnsDriftTable, DnsEmailTable, GraphViews,
+  GraphqlLedgerTable, JsDepSignalsTable, JsReconTable, KaliTerminal, KillChainTable, LiveSessionsView, LogsView,
+  MutedNodesTable, NetInitAccessTable, NodeDetailsTable, NodeFiltersView, ParamMatrixTable, ReconDeltaTable,
+  RoeViewer, RouteExposureTable, ScanScheduleTable, SecretsTable, SharedInfraTable, SupplyChainScaTable,
+  TakeoverTable, ThreatIntelTable, TriageTable, WebCachePoisonTable, WebInitAccessTable,
+} from './lazyViews'
+import { GitHubStarBanner as GitHubStarBannerView } from './components/GitHubStarBanner'
 import { ProjectWriters } from '@/components/projects/ProjectWriters'
 import { useGraphData, useDimensions, useNodeSelection, useTableData, useGraphViews } from './hooks'
-import { useTunnelStatus } from './hooks/useTunnelStatus'
 import { useScanVersions } from './hooks/useScanVersions'
-import { useUnseenCounts } from './hooks/useUnseenCounts'
 import { useGraphRenderGate } from './hooks/useGraphRenderGate'
 import { useAfterGraph } from './hooks/useAfterGraph'
 import { statusOf, useLiveCompletion } from './hooks/useLiveCompletion'
 import { useDataFilterGraph, useFilterSelection } from './hooks/useDataFilter'
 import { ActiveVersionOnlyNotice } from './components/VersionSwitch'
-import { VersionManager } from './components/VersionManager'
-import { ReconDeltaTable } from './components/ReconDelta'
-import { TriageTable } from './components/Triage/TriageTable'
+import { VersionManager as VersionManagerView } from './components/VersionManager'
 import {
   findLinkedNode, parseBoardDeepLink, parseChatDeepLink, parseNodeDeepLink, type BoardDeepLink, type NodeDeepLink,
 } from './deepLinks'
 import { useOwnChatSessions } from '@/hooks/useOwnChatSessions'
-import { MutedNodesTable } from './components/MutedNodes/MutedNodesTable'
 import type { MutedNodesFocus } from './components/MutedNodes/mutedNodes'
 import { MuteNodeProvider } from './components/MuteNode'
-import { NodeFiltersView } from './components/NodeFilters/NodeFiltersView'
 import { useNodeFilterStatus } from './hooks/useNodeFilterStatus'
-import { ScanScheduleTable } from './components/ScanSchedule'
 import { useStableGraphData } from './hooks/useStableGraphData'
 import { exportToCsv, exportToJson, exportToMarkdown } from './utils/exportCsv'
 import { clusterGraphData } from './utils/clusterNodes'
 import { isOverNodeCap } from './utils/nodeCap'
 import { resolveEmptyGraphState } from './utils/emptyGraph'
-import { useTheme, useSession, useReconStatus, useReconSSE, useGvmStatus, useGvmSSE, useGithubHuntStatus, useGithubHuntSSE, useTrufflehogRuns, useTrufflehogSSE, useSupplyChainStatus, useSupplyChainSSE, useActiveSessions, useMultiPartialReconStatus, useMultiPartialReconSSE } from '@/hooks'
+import { useTheme, useSession, useReconStatus, useGvmStatus, useGithubHuntStatus, useTrufflehogRuns, useSupplyChainStatus, useMultiPartialReconStatus } from '@/hooks'
 import { useErrorToast } from '@/hooks/useErrorToast'
 import { useProjectRow } from '@/hooks/useProjectRow'
 import { useScanStartFailure } from '@/hooks/useScanStartFailure'
@@ -91,11 +70,8 @@ import { useProjectOwnerCatalog } from '@/hooks/useProjectOwnerCatalog'
 import { useDrawerOffsets } from '@/hooks/useDrawerOffsets'
 import { useGraphTypeFilterPrefs, useGraphViewPrefs } from '@/hooks/useUserPreferences'
 import { useProject } from '@/providers/ProjectProvider'
-import { GITHUB_HUNT_PHASES, GVM_PHASES, PARTIAL_RECON_TOTAL_PHASES, TRUFFLEHOG_PHASES } from '@/lib/recon-types'
-import { WORKFLOW_TOOLS } from '@/components/projects/ProjectForm/WorkflowView/workflowDefinition'
-import type { ReconStatus } from '@/lib/recon-types'
 import type { ScanMode } from '@/hooks/useReconStatus'
-import { OtherScansModal } from './components/OtherScansModal/OtherScansModal'
+import { OtherScansModal as OtherScansModalView } from './components/OtherScansModal/OtherScansModal'
 import { parseScanModal } from '@/lib/scanModalLink'
 import { useAlertModal, useToast } from '@/components/ui'
 import { readApiError, toApiError } from '@/lib/apiError'
@@ -115,6 +91,22 @@ import { readNodeDeleteNotice } from './utils/nodeDeleteNotice'
 // LIVE/active graph. Starting one while viewing an old version would silently add
 // findings to the active version, not the one on screen - so block it (matches
 // node-delete). Module-scoped so it is not a hook dependency.
+// The drawers and modals are memoized here, so a render of this page re-renders only those whose
+// props changed. That holds because their props are stable: callbacks are useCallback, derived
+// lists useMemo, and the owner catalog context value is memoized (PAGE-1).
+const OtherScansModal = memo(OtherScansModalView)
+const NodeDrawer = memo(NodeDrawerView)
+const MemoAgentDrawer = memo(AgentDrawer)
+const FileSystemDrawer = memo(FileSystemDrawerView)
+const ReconConfirmModal = memo(ReconConfirmModalView)
+const VersionManager = memo(VersionManagerView)
+const GvmConfirmModal = memo(GvmConfirmModalView)
+const GitHubStarBanner = memo(GitHubStarBannerView)
+const PageBottomBar = memo(PageBottomBarView)
+
+/** The RoE viewer's row before the project row is read: one object, so its memo holds. */
+const NO_PROJECT_ROW = {}
+
 const PAST_VERSION_SCAN_MSG =
   'You are viewing a saved version, which is read-only. Switch back to the active version to run this scan.'
 
@@ -284,8 +276,6 @@ export default function GraphPage() {
   // focus on its button, whichever comes first: its first open no longer waits for the chunk.
   usePrefetchAgentDrawerWhenIdle(afterGraph.ready)
 
-  const tunnelStatus = useTunnelStatus(userId, afterGraph.ready)
-
   // Check if user has a GitHub access token configured in global settings (the owner's, on a
   // project the person does not own: answered by the owner catalog).
   const hasGithubToken = useUserSettings(userId, { enabled: !readsOwnerCatalog, select: selectGithubTokenSet }).data === true
@@ -370,11 +360,13 @@ export default function GraphPage() {
   const { data, isLoading, error, refetch: refetchGraph, refetchFresh } = useGraphData(graphProjectId, selectedVersionId, graphFetchEnabled, { provisional: !projectId })
   afterGraph.settle(!!data || !!error || (!graphPrefsLoading && !graphFetchEnabled) || (!projectLoading && !graphProjectId))
 
-  // GraphCanvas asks for the force-graph chunk only once the data is in; asking
-  // now downloads it alongside the graph read.
+  // GraphCanvas asks for the force-graph chunk only once the data is in, and the canvas chunk
+  // itself loads when the map is first drawn (GraphCanvasHost); asking for both now downloads them
+  // alongside the graph read. A page opened on another view asks for neither.
   const prefetchCanvas = activeView === 'graph' && graphFetchEnabled
   useEffect(() => {
     if (!prefetchCanvas) return
+    void import('./components/GraphCanvas/GraphCanvas').catch(() => {})
     void (is3D ? import('react-force-graph-3d') : import('react-force-graph-2d')).catch(() => {})
   }, [prefetchCanvas, is3D])
 
@@ -399,21 +391,15 @@ export default function GraphPage() {
     projectId, selectedFilterCypherQuery, executeCypher, refreshKey: filterRefreshKey, toast,
   })
 
-  // Recon logs SSE hook
-  const {
-    logs: reconLogs,
-    currentPhase,
-    currentPhaseNumber,
-    currentGroup,
-    groupNumber,
-    totalGroups,
-    clearLogs,
-    error: reconStreamError,
-  } = useReconSSE({
-    projectId,
-    enabled: reconState?.status === 'running' || reconState?.status === 'starting' || reconState?.status === 'paused' || reconState?.status === 'stopping' || reconState?.status === 'pausing',
-    onLog: triggerGraphRefetch,
-  })
+  // The log streams live in their drawers' leaves (ScanLogDrawers): a line re-renders its drawer,
+  // not this page. A start here empties the previous run's lines through the leaf's clear.
+  const logClearers = useRef<Partial<Record<ScanLogKind, () => void>>>({})
+  const registerLogClear = useCallback<RegisterClear>((kind, clear) => {
+    logClearers.current[kind] = clear
+    return () => { if (logClearers.current[kind] === clear) delete logClearers.current[kind] }
+  }, [])
+  const clearScanLogs = useCallback((kind: ScanLogKind) => { logClearers.current[kind]?.() }, [])
+  const closeLogsDrawer = useCallback(() => setActiveLogsDrawer(null), [])
 
   // Partial Recon multi-run status hook
   const {
@@ -431,20 +417,6 @@ export default function GraphPage() {
   const activePartialReconRunId = activeLogsDrawer?.startsWith('partialRecon:')
     ? activeLogsDrawer.slice('partialRecon:'.length)
     : null
-
-  // Partial Recon multi-run SSE hook (only connects to the visible drawer's run)
-  const {
-    logsMap: partialReconLogsMap,
-    phaseMap: partialReconPhaseMap,
-    clearLogsForRun: clearPartialReconLogsForRun,
-    error: partialReconStreamError,
-  } = useMultiPartialReconSSE({
-    projectId,
-    activeRunId: activePartialReconRunId,
-    onLog: triggerGraphRefetch,
-    // The stream's end event already sets the run's status in the shared scan status.
-    onComplete: () => { triggerGraphRefetch() },
-  })
 
   // GVM status hook
   const {
@@ -465,22 +437,9 @@ export default function GraphPage() {
 
   const isGvmRunning = gvmState?.status === 'running' || gvmState?.status === 'starting' || gvmState?.status === 'pausing'
 
-  // GVM logs SSE hook
-  const {
-    logs: gvmLogs,
-    currentPhase: gvmCurrentPhase,
-    currentPhaseNumber: gvmCurrentPhaseNumber,
-    clearLogs: clearGvmLogs,
-    error: gvmStreamError,
-  } = useGvmSSE({
-    projectId,
-    enabled: gvmState?.status === 'running' || gvmState?.status === 'starting' || gvmState?.status === 'paused' || gvmState?.status === 'stopping' || gvmState?.status === 'pausing',
-  })
-
   // GitHub Hunt status hook
   const {
     state: githubHuntState,
-    isLoading: isGithubHuntLoading,
     statusError: githubHuntStatusError,
     startGithubHunt,
     stopGithubHunt,
@@ -494,18 +453,6 @@ export default function GraphPage() {
   })
 
   const isGithubHuntRunning = githubHuntState?.status === 'running' || githubHuntState?.status === 'starting' || githubHuntState?.status === 'pausing'
-
-  // GitHub Hunt logs SSE hook
-  const {
-    logs: githubHuntLogs,
-    currentPhase: githubHuntCurrentPhase,
-    currentPhaseNumber: githubHuntCurrentPhaseNumber,
-    clearLogs: clearGithubHuntLogs,
-    error: githubHuntStreamError,
-  } = useGithubHuntSSE({
-    projectId,
-    enabled: githubHuntState?.status === 'running' || githubHuntState?.status === 'starting' || githubHuntState?.status === 'paused' || githubHuntState?.status === 'stopping' || githubHuntState?.status === 'pausing',
-  })
 
   // TruffleHog: run-keyed (one run per SOURCE, several in parallel), so the page
   // tracks the whole run list plus the configured profiles rather than one state.
@@ -534,18 +481,6 @@ export default function GraphPage() {
     ? trufflehogRunsBySource[openTrufflehogLogsSource]
     : undefined
 
-  const {
-    logs: trufflehogLogs,
-    currentPhase: trufflehogCurrentPhase,
-    currentPhaseNumber: trufflehogCurrentPhaseNumber,
-    clearLogs: clearTrufflehogLogs,
-    error: trufflehogStreamError,
-  } = useTrufflehogSSE({
-    projectId,
-    source: openTrufflehogLogsSource,
-    enabled: Boolean(openTrufflehogRun && ['running', 'starting', 'stopping'].includes(openTrufflehogRun.status)),
-  })
-
   // Supply-Chain scan (L1) status + logs
   const {
     state: supplyChainState,
@@ -557,17 +492,9 @@ export default function GraphPage() {
     getLastStartError: getSupplyStartError,
     getLastActionError: getSupplyActionError,
   } = useSupplyChainStatus({ projectId, enabled: !!projectId })
-  const {
-    logs: supplyChainLogs,
-    clearLogs: clearSupplyChainLogs,
-    error: supplyChainStreamError,
-  } = useSupplyChainSSE({
-    projectId,
-    enabled: supplyChainState?.status === 'running' || supplyChainState?.status === 'starting' || supplyChainState?.status === 'paused' || supplyChainState?.status === 'stopping' || supplyChainState?.status === 'pausing',
-  })
   const handleStartSupplyChain = useCallback(async () => {
     try {
-      clearSupplyChainLogs()
+      clearScanLogs('supplyChain')
       const result = await startSupplyChain()
       if (result) {
         // The logs drawer opens BEHIND Other Scans, so the modal has to get out
@@ -580,7 +507,7 @@ export default function GraphPage() {
       // Temporary -> Cancel / Add to queue; permanent -> error (Scan Queue Phase 3).
       await handleStartFailure('supply_chain', getSupplyStartError?.())
     }
-  }, [startSupplyChain, clearSupplyChainLogs, toast, getSupplyStartError, handleStartFailure])
+  }, [startSupplyChain, clearScanLogs, toast, getSupplyStartError, handleStartFailure])
   const handleToggleSupplyChainLogs = useCallback(() => {
     setActiveLogsDrawer(prev => prev === 'supplyChain' ? null : 'supplyChain')
   }, [])
@@ -589,19 +516,16 @@ export default function GraphPage() {
   // the only place that knows which source is selected and whether it is
   // populated. Duplicating that here could only disagree with it.
 
-  // The sessions and jobs of every Kali sandbox the viewer may see
-  const activeSessions = useActiveSessions({
-    enabled: afterGraph.ready || activeView === 'sessions',
-    fastPoll: activeView === 'sessions',
-  })
-  const refetchSessions = activeSessions.refetch
-  const ownSandbox = useOwnSandboxRunning(!!projectId)
-  const isKaliActive = ownSandbox.running || activeSessions.totalCount > 0 || activeSessions.jobs.length > 0
+  // The tunnels, the Kali sandboxes and their sessions, and the unseen-row badges are read by the
+  // toolbar and tab leaves that show them (LiveGraphToolbar, LiveViewTabs, LiveSessionsView): an
+  // answer re-renders its leaf, not this page.
 
   // ── Table view state (lifted from DataTable) ──────────────────────────
   const tableRows = useTableData(data)
   const filterTableRows = useTableData(filterGraphData ?? undefined)
-  const [globalFilter, setGlobalFilter] = useState('')
+  // The All Nodes search, and what its table shows, are read by the tabs and the table themselves
+  // (allNodesView.ts): typing re-renders them, not this page, which reads the store only to export.
+  const allNodesView = useAllNodesViewStore()
   const [tableViewMode, setTableViewMode] = useState<TableViewMode>('nodeDetails')
   // Sheet to pre-select inside a multi-sheet table when deep-linked (?sheet=...).
   // Cleared on any manual table switch so it never overrides a later manual open.
@@ -657,14 +581,6 @@ export default function GraphPage() {
     })
   }, [guardedSwitch, activeView, tableViewMode])
 
-  // Unseen-row badges. The active tab is whichever table is on screen, so a tab
-  // the user is reading stops counting as unseen while they read it.
-  const {
-    counts: unseenCounts,
-    total: unseenTotal,
-    markSeen: markTabSeen,
-  } = useUnseenCounts(projectId, activeView === 'table' ? tableViewMode : null, afterGraph.ready)
-
   const [jsReconSearch, setJsReconSearch] = useState('')
   // Held with the project it came from: the toolbar exports it, and a switch made
   // while the JS Recon tab was closed must not export the previous project's rows.
@@ -673,14 +589,6 @@ export default function GraphPage() {
   const handleJsReconLoaded = useCallback((loaded: JsReconData | null) => setJsRecon({ projectId, data: loaded }), [projectId])
   const [activeNodeTypes, setActiveNodeTypes] = useState<Set<string>>(new Set())
   const [tableInitialized, setTableInitialized] = useState(false)
-
-  // Clear a tab's badge the moment it is opened, rather than on the next poll:
-  // a number that lingers for up to a poll interval after the user has looked
-  // at the rows reads as "this is stuck", not "this is fresh".
-  useEffect(() => {
-    if (activeView !== 'table') return
-    markTabSeen(tableViewMode)
-  }, [activeView, tableViewMode, markTabSeen])
 
   // Persistent per-project filter for which node types are hidden in the graph
   // bottom-bar chips. Survives reloads and project switches.
@@ -912,15 +820,6 @@ export default function GraphPage() {
   // Effective table rows: use filter data when a data filter is active
   const effectiveTableRows = selectedFilterId ? filterTableRows : filteredByType
 
-  const textFilteredCount = useMemo(() => {
-    if (!globalFilter) return effectiveTableRows.length
-    const search = globalFilter.toLowerCase()
-    return effectiveTableRows.filter(r =>
-      r.node.name?.toLowerCase().includes(search) ||
-      r.node.type?.toLowerCase().includes(search)
-    ).length
-  }, [effectiveTableRows, globalFilter])
-
   const handleToggleNodeType = useCallback((type: string) => {
     setActiveNodeTypes(prev => {
       const next = new Set(prev)
@@ -943,18 +842,6 @@ export default function GraphPage() {
     setSavedHiddenTypes(nodeTypes.slice())
   }, [nodeTypes, setSavedHiddenTypes])
 
-  const filteredExportRows = useCallback(() => {
-    let rows = effectiveTableRows
-    if (globalFilter) {
-      const search = globalFilter.toLowerCase()
-      rows = rows.filter(r =>
-        r.node.name?.toLowerCase().includes(search) ||
-        r.node.type?.toLowerCase().includes(search)
-      )
-    }
-    return rows
-  }, [effectiveTableRows, globalFilter])
-
   // Tracks which All-Nodes / JS Recon export format is currently being
   // generated, so the corresponding button can show a spinner instead of
   // the download icon.
@@ -965,7 +852,7 @@ export default function GraphPage() {
     if (allNodesExporting) return
     setAllNodesExporting('csv')
     try {
-      await exportToCsv(filteredExportRows())
+      await exportToCsv(allNodesView.exportRows(effectiveTableRows))
       toast.success('CSV exported')
     } catch (err) {
       console.error('Failed to export CSV:', err)
@@ -973,13 +860,13 @@ export default function GraphPage() {
     } finally {
       setAllNodesExporting(null)
     }
-  }, [filteredExportRows, toast, allNodesExporting])
+  }, [allNodesView, effectiveTableRows, toast, allNodesExporting])
 
   const handleExportJson = useCallback(async () => {
     if (allNodesExporting) return
     setAllNodesExporting('json')
     try {
-      await exportToJson(filteredExportRows())
+      await exportToJson(allNodesView.exportRows(effectiveTableRows))
       toast.success('JSON exported')
     } catch (err) {
       console.error('Failed to export JSON:', err)
@@ -987,13 +874,13 @@ export default function GraphPage() {
     } finally {
       setAllNodesExporting(null)
     }
-  }, [filteredExportRows, toast, allNodesExporting])
+  }, [allNodesView, effectiveTableRows, toast, allNodesExporting])
 
   const handleExportMarkdown = useCallback(async () => {
     if (allNodesExporting) return
     setAllNodesExporting('md')
     try {
-      await exportToMarkdown(filteredExportRows())
+      await exportToMarkdown(allNodesView.exportRows(effectiveTableRows))
       toast.success('Markdown exported')
     } catch (err) {
       console.error('Failed to export Markdown:', err)
@@ -1001,7 +888,7 @@ export default function GraphPage() {
     } finally {
       setAllNodesExporting(null)
     }
-  }, [filteredExportRows, toast, allNodesExporting])
+  }, [allNodesView, effectiveTableRows, toast, allNodesExporting])
 
   // ── End table view state ──────────────────────────────────────────────
 
@@ -1298,7 +1185,7 @@ export default function GraphPage() {
   }, [nodeDeepLink, data, isLoading, graphRenderOff, handleNodeClick, toast])
 
   const handleConfirmRecon = useCallback(async (mode: ScanMode = 'new') => {
-    clearLogs()
+    clearScanLogs('recon')
     const result = await startRecon(mode)
     if (result) {
       refreshScanVersions()
@@ -1317,7 +1204,7 @@ export default function GraphPage() {
       setIsReconModalOpen(false)
       await handleStartFailure('full_recon', startErr, { mode })
     }
-  }, [startRecon, clearLogs, toast, getLastStartError, handleStartFailure, refreshScanVersions])
+  }, [startRecon, clearScanLogs, toast, getLastStartError, handleStartFailure, refreshScanVersions])
 
   const handleDownloadJSON = useCallback(async () => {
     if (!projectId) return
@@ -1382,7 +1269,7 @@ export default function GraphPage() {
       alertError(PAST_VERSION_SCAN_MSG, 'Read-only version')
       return
     }
-    clearGvmLogs()
+    clearScanLogs('gvm')
     setGvmConfirmAttempted(true)
     const result = await startGvm()
     if (result) {
@@ -1398,7 +1285,7 @@ export default function GraphPage() {
       setIsGvmModalOpen(false)
       await handleStartFailure('gvm', startErr)
     }
-  }, [startGvm, clearGvmLogs, toast, isViewingPastVersion, alertError, getGvmStartError, handleStartFailure])
+  }, [startGvm, clearScanLogs, toast, isViewingPastVersion, alertError, getGvmStartError, handleStartFailure])
 
   const handleDownloadGvmJSON = useCallback(async () => {
     if (!projectId) return
@@ -1415,7 +1302,7 @@ export default function GraphPage() {
       return
     }
     try {
-      clearGithubHuntLogs()
+      clearScanLogs('githubHunt')
       const result = await startGithubHunt()
       if (result) {
         setIsOtherScansModalOpen(false)
@@ -1426,7 +1313,7 @@ export default function GraphPage() {
       // Temporary -> Cancel / Add to queue; permanent -> error (Scan Queue Phase 3).
       await handleStartFailure('github_hunt', getGithubStartError?.())
     }
-  }, [startGithubHunt, clearGithubHuntLogs, toast, isViewingPastVersion, getGithubStartError, handleStartFailure])
+  }, [startGithubHunt, clearScanLogs, toast, isViewingPastVersion, alertError, getGithubStartError, handleStartFailure])
 
   const handleDownloadGithubHuntJSON = useCallback(async () => {
     if (!projectId) return
@@ -1440,7 +1327,7 @@ export default function GraphPage() {
   const handleStartTrufflehog = useCallback(async (source: string) => {
     if (isViewingPastVersion) return
     try {
-      clearTrufflehogLogs()
+      clearScanLogs('trufflehog')
       const result = await startTrufflehog(source)
       if (result) {
         setIsOtherScansModalOpen(false)
@@ -1452,7 +1339,7 @@ export default function GraphPage() {
     } catch {
       await handleStartFailure('trufflehog', getTrufflehogStartError?.(), { source })
     }
-  }, [startTrufflehog, clearTrufflehogLogs, toast, isViewingPastVersion, getTrufflehogStartError, handleStartFailure])
+  }, [startTrufflehog, clearScanLogs, toast, isViewingPastVersion, getTrufflehogStartError, handleStartFailure])
 
   const handleDownloadTrufflehogJSON = useCallback(async () => {
     if (!projectId) return
@@ -1588,8 +1475,9 @@ export default function GraphPage() {
   }, [afterGraph.ready])
 
   // The Retry of a sandbox stop that did not happen presses again (the stop is idempotent).
-  const emergencyPauseRef = useRef<(() => Promise<void>) | null>(null)
-  const handleEmergencyPauseAll = useCallback(async () => {
+  const emergencyPauseRef = useRef<((refreshKali?: () => void) => Promise<void>) | null>(null)
+  // `refreshKali` re-reads the sandbox state the toolbar shows (LiveGraphToolbar), once the press is done.
+  const handleEmergencyPauseAll = useCallback(async (refreshKali?: () => void) => {
     setIsEmergencyPausing(true)
     // Each target answers with the reason it did not stop, or null when it did:
     // the person pressed the emergency button and must learn which scan or agent
@@ -1649,18 +1537,56 @@ export default function GraphPage() {
       // A stop the orchestrator did not do is never retried by itself: the press offers it.
       toast.addToast({
         type: 'error', title: 'Emergency pause: Kali sandboxes not stopped', message: sandboxOutcome.text, duration: 0,
-        action: { label: 'Retry', onClick: () => { void emergencyPauseRef.current?.() } },
+        action: { label: 'Retry', onClick: () => { void emergencyPauseRef.current?.(refreshKali) } },
       })
     }
     const summary = [agentSummary, sandboxOutcome?.ok ? sandboxOutcome.text : null].filter(Boolean).join(' ')
     if (summary) toast.info(summary)
-    ownSandbox.refresh()
-    void refetchSessions()
+    refreshKali?.()
     // The recon hooks keep their reason for the next render (see reportReconFailure).
     if (reconFailed) reportReconFailure('Emergency pause: recon did not pause', 'recon')
     if (partialFailed) reportReconFailure('Emergency pause: a partial recon did not stop', 'partial')
-  }, [reconState?.status, gvmState?.status, githubHuntState?.status, trufflehogRuns, activePartialRecons, pauseRecon, pauseGvm, pauseGithubHunt, stopTrufflehog, stopPartialRecon, getGvmActionError, getGithubActionError, getTrufflehogActionError, reportReconFailure, toast, emergencyStopScope, ownSandbox.refresh, refetchSessions])
+  }, [reconState?.status, gvmState?.status, githubHuntState?.status, trufflehogRuns, activePartialRecons, pauseRecon, pauseGvm, pauseGithubHunt, stopTrufflehog, stopPartialRecon, getGvmActionError, getGithubActionError, getTrufflehogActionError, reportReconFailure, toast, emergencyStopScope])
   useEffect(() => { emergencyPauseRef.current = handleEmergencyPauseAll }, [handleEmergencyPauseAll])
+
+  // Stable props for the memoized toolbar, drawers and modals.
+  const scopeGroups = currentProject?.scopeGroups
+  const scopeLines = useMemo(() => (scopeGroups ?? []).map(groupLabel), [scopeGroups])
+  const scanStatusErrors = useMemo(
+    () => [gvmStatusError, githubHuntStatusError, trufflehogStatusError, supplyChainStatusError],
+    [gvmStatusError, githubHuntStatusError, trufflehogStatusError, supplyChainStatusError],
+  )
+  const toggleOtherScansModal = useCallback(() => setIsOtherScansModalOpen(prev => !prev), [])
+  const closeOtherScansModal = useCallback(() => setIsOtherScansModalOpen(false), [])
+  const openVersionManager = useCallback(() => setIsVersionManagerOpen(true), [])
+  const closeVersionManager = useCallback(() => setIsVersionManagerOpen(false), [])
+  const closeFileSystemDrawer = useCallback(() => setIsFileSystemOpen(false), [])
+  const closeReconModal = useCallback(() => setIsReconModalOpen(false), [])
+  const closeGvmModal = useCallback(() => setIsGvmModalOpen(false), [])
+  const handleVersionActivated = useCallback(() => {
+    refetchFresh()
+    refetchGraph()
+    invalidateGraphTables()
+  }, [refetchFresh, refetchGraph, invalidateGraphTables])
+  const runJsReconExport = useCallback(async (format: 'csv' | 'json' | 'md') => {
+    if (jsReconExporting || !jsReconData) return
+    setJsReconExporting(format)
+    try {
+      // The table's module, which the JS Recon tab has loaded already.
+      const { exportJsReconCsv, exportJsReconJson, exportJsReconMarkdown } = await import('./components/JsReconTable/JsReconTable')
+      await (format === 'csv' ? exportJsReconCsv : format === 'json' ? exportJsReconJson : exportJsReconMarkdown)(jsReconData)
+    } finally {
+      setJsReconExporting(null)
+    }
+  }, [jsReconExporting, jsReconData])
+  const handleJsReconExportCsv = useCallback(() => runJsReconExport('csv'), [runJsReconExport])
+  const handleJsReconExportJson = useCallback(() => runJsReconExport('json'), [runJsReconExport])
+  const handleJsReconExportMarkdown = useCallback(() => runJsReconExport('md'), [runJsReconExport])
+  const openMutedFromBoard = useCallback(() => {
+    setDeepLinkSheet(null)
+    setTableViewMode('muted')
+  }, [])
+  const clearBoardDeepLink = useCallback(() => setBoardDeepLink(null), [])
 
   // Show message if no project is selected
   if (!projectLoading && !projectId) {
@@ -1693,8 +1619,10 @@ export default function GraphPage() {
   // re-indent the whole page.
   const page = (
     <div className={styles.page}>
-      <GraphToolbar
+      <LiveGraphToolbar
         projectId={projectId || ''}
+        userId={userId}
+        afterGraphReady={afterGraph.ready}
         is3D={is3D}
         showLabels={showLabels}
         onToggle3D={setIs3D}
@@ -1706,7 +1634,7 @@ export default function GraphPage() {
         isFileSystemOpen={isFileSystemOpen}
         // Target info
         targetLabel={currentProject?.targetLabel || currentProject?.targetDomain}
-        scopeLines={(currentProject?.scopeGroups ?? []).map(groupLabel)}
+        scopeLines={scopeLines}
         // Recon props
         onStartRecon={handleStartRecon}
         onPauseRecon={handlePauseRecon}
@@ -1731,7 +1659,7 @@ export default function GraphPage() {
         hasGvmData={hasGvmData}
         gvmDataError={dataProbeErrors.gvm}
         isGvmLogsOpen={activeLogsDrawer === 'gvm'}
-        scanStatusErrors={[gvmStatusError, githubHuntStatusError, trufflehogStatusError, supplyChainStatusError]}
+        scanStatusErrors={scanStatusErrors}
         // GitHub Hunt props
         onStartGithubHunt={handleStartGithubHunt}
         onPauseGithubHunt={handlePauseGithubHunt}
@@ -1752,7 +1680,7 @@ export default function GraphPage() {
         onStopPartialRecon={handleStopPartialRecon}
         onTogglePartialReconLogs={handleTogglePartialReconLogs}
         // Other Scans modal
-        onToggleOtherScansModal={() => setIsOtherScansModalOpen(prev => !prev)}
+        onToggleOtherScansModal={toggleOtherScansModal}
         // Stealth mode
         stealthMode={currentProject?.stealthMode}
         // RoE
@@ -1760,15 +1688,13 @@ export default function GraphPage() {
         // Emergency Pause All
         onEmergencyPauseAll={handleEmergencyPauseAll}
         isAnyPipelineRunning={isAnyPipelineRunning}
-        isKaliActive={isKaliActive}
         isEmergencyPausing={isEmergencyPausing}
         emergencyStopScope={emergencyStopScope}
-        tunnelStatus={tunnelStatus}
         // Scan Timeline (version switch)
         scanVersions={scanVersions}
         selectedVersionId={selectedVersionId}
         onSelectVersion={setSelectedVersionId}
-        onManageVersions={() => setIsVersionManagerOpen(true)}
+        onManageVersions={openVersionManager}
         isActivatingVersion={isActivatingVersion}
         viewingPastVersion={isViewingPastVersion}
         // Agent status
@@ -1779,7 +1705,7 @@ export default function GraphPage() {
       <OwnerCatalogContext.Provider value={ownerCatalog}>
       <OtherScansModal
         isOpen={isOtherScansModalOpen}
-        onClose={() => setIsOtherScansModalOpen(false)}
+        onClose={closeOtherScansModal}
         hasReconData={hasReconData}
         hasGithubToken={githubTokenSet}
         // Scan Timeline: past versions are read-only; the raw JSON is latest-only.
@@ -1812,9 +1738,9 @@ export default function GraphPage() {
         openTrufflehogLogsSource={openTrufflehogLogsSource}
         // Supply Chain (L1)
         onStartSupplyChain={handleStartSupplyChain}
-        onPauseSupplyChain={() => { void handlePauseSupplyChain() }}
-        onResumeSupplyChain={() => { void handleResumeSupplyChain() }}
-        onStopSupplyChain={() => { void handleStopSupplyChain() }}
+        onPauseSupplyChain={handlePauseSupplyChain}
+        onResumeSupplyChain={handleResumeSupplyChain}
+        onStopSupplyChain={handleStopSupplyChain}
         onDownloadSupplyChainJSON={handleDownloadSupplyChainJSON}
         onToggleSupplyChainLogs={handleToggleSupplyChainLogs}
         supplyChainStatus={supplyChainState?.status || 'idle'}
@@ -1829,45 +1755,30 @@ export default function GraphPage() {
 
       <ProjectWriters projectId={projectId} />
 
-      <ViewTabs
+      <LiveViewTabs
+        projectId={projectId}
+        afterGraphReady={afterGraph.ready}
         activeView={activeView}
         onViewChange={changeView}
-        globalFilter={globalFilter}
-        onGlobalFilterChange={setGlobalFilter}
+        allNodesView={allNodesView}
+        allNodesRows={effectiveTableRows}
         onExport={handleExportCsv}
         onExportJson={handleExportJson}
         onExportMarkdown={handleExportMarkdown}
         allNodesExporting={allNodesExporting}
         totalRows={effectiveTableRows.length}
-        filteredRows={textFilteredCount}
-        sessionCount={activeSessions.totalCount}
-        tunnelStatus={tunnelStatus}
         dataFilters={dataFilterViews}
         selectedFilterId={selectedFilterId}
         onSelectFilter={setSelectedFilterId}
         onDeleteFilter={handleDeleteFilter}
         tableViewMode={tableViewMode}
         onTableViewModeChange={changeTableViewMode}
-        unseenCounts={unseenCounts}
-        unseenTotal={unseenTotal}
         nodeFilterStatus={nodeFilterStatus}
         jsReconSearch={jsReconSearch}
         onJsReconSearchChange={setJsReconSearch}
-        onJsReconExportCsv={jsReconData ? async () => {
-          if (jsReconExporting) return
-          setJsReconExporting('csv')
-          try { await exportJsReconCsv(jsReconData) } finally { setJsReconExporting(null) }
-        } : undefined}
-        onJsReconExportJson={jsReconData ? async () => {
-          if (jsReconExporting) return
-          setJsReconExporting('json')
-          try { await exportJsReconJson(jsReconData) } finally { setJsReconExporting(null) }
-        } : undefined}
-        onJsReconExportMarkdown={jsReconData ? async () => {
-          if (jsReconExporting) return
-          setJsReconExporting('md')
-          try { await exportJsReconMarkdown(jsReconData) } finally { setJsReconExporting(null) }
-        } : undefined}
+        onJsReconExportCsv={jsReconData ? handleJsReconExportCsv : undefined}
+        onJsReconExportJson={jsReconData ? handleJsReconExportJson : undefined}
+        onJsReconExportMarkdown={jsReconData ? handleJsReconExportMarkdown : undefined}
         jsReconExporting={jsReconExporting}
         jsReconMeta={jsReconData ? `${jsReconData.scan_metadata?.js_files_analyzed || 0} files${jsReconData.summary?.validated_keys?.live ? ` | ${jsReconData.summary.validated_keys.live} LIVE` : ''}` : undefined}
         is3D={effectiveIs3D}
@@ -1899,6 +1810,23 @@ export default function GraphPage() {
         )}
 
         <div ref={contentRef} className={styles.content}>
+          <GraphCanvasHost
+            show={activeView === 'graph' && !graphRenderOff && !overNodeCap && !emptyGraphState}
+            mountable={!graphRenderOff && !overNodeCap}
+            data={stableGraphData}
+            isLoading={filterLoading || isLoading}
+            error={error}
+            projectId={projectId || ''}
+            layoutCacheKey={projectId || undefined}
+            is3D={effectiveIs3D}
+            width={dimensions.width}
+            height={dimensions.height}
+            showLabels={showLabels}
+            selectedNode={selectedNode}
+            onNodeClick={handleNodeClick}
+            isDark={isDark}
+            activeChainId={sessionId}
+          />
           {activeView === 'graph' ? (
             graphRenderOff ? (
               <div className={styles.nodeCap}>
@@ -1930,22 +1858,7 @@ export default function GraphPage() {
                 onStartRecon={handleStartRecon}
                 onResumeRecon={handleResumeRecon}
               />
-            ) : (
-              <GraphCanvas
-                data={stableGraphData}
-                isLoading={filterLoading || isLoading}
-                error={error}
-                projectId={projectId || ''}
-                is3D={effectiveIs3D}
-                width={dimensions.width}
-                height={dimensions.height}
-                showLabels={showLabels}
-                selectedNode={selectedNode}
-                onNodeClick={handleNodeClick}
-                isDark={isDark}
-                activeChainId={sessionId}
-              />
-            )
+            ) : null
           ) : activeView === 'graphViews' ? (
             <GraphViews
               projectId={projectId || ''}
@@ -1986,7 +1899,7 @@ export default function GraphPage() {
                 <ActiveVersionOnlyNotice
                   activeVersionLabel={activeVersion?.label ?? 'the active version'}
                   viewedVersionLabel={viewedVersion?.label ?? 'a saved snapshot'}
-                  onOpenManager={() => setIsVersionManagerOpen(true)}
+                  onOpenManager={openVersionManager}
                 />
               </div>
             ) : tableViewMode === 'triage' ? (
@@ -1996,9 +1909,9 @@ export default function GraphPage() {
               // rather than silently rendering current data under an old label.
               <TriageTable
                 projectId={projectId}
-                onViewMuted={() => { setDeepLinkSheet(null); setTableViewMode('muted') }}
+                onViewMuted={openMutedFromBoard}
                 deepLink={boardDeepLink}
-                onDeepLinkApplied={() => setBoardDeepLink(null)}
+                onDeepLinkApplied={clearBoardDeepLink}
                 openChat={openChat}
               />
             ) : tableViewMode === 'muted' ? (
@@ -2050,36 +1963,23 @@ export default function GraphPage() {
             ) : tableViewMode === 'routeExposure' ? (
               <RouteExposureTable projectId={projectId} />
             ) : (
-              <DataTable
+              <AllNodesTable
                 data={filterGraphData ?? data}
                 isLoading={filterLoading || isLoading}
                 error={error}
                 rows={effectiveTableRows}
-                globalFilter={globalFilter}
-                onGlobalFilterChange={setGlobalFilter}
                 projectId={projectId}
+                view={allNodesView}
               />
             )
           ) : activeView === 'sessions' ? (
-            <ActiveSessions
-              sessions={activeSessions.sessions}
-              jobs={activeSessions.jobs}
-              nonMsfSessions={activeSessions.nonMsfSessions}
-              busyInstances={activeSessions.busyInstances}
-              isLoading={activeSessions.isLoading}
-              error={activeSessions.error}
-              unavailable={activeSessions.unavailableCount}
-              projectId={projectId || ''}
-              onInteract={activeSessions.interactWithSession}
-              onKillSession={activeSessions.killSession}
-              onKillJob={activeSessions.killJob}
-            />
+            <LiveSessionsView projectId={projectId || ''} />
           ) : activeView === 'terminal' ? (
             <KaliTerminal userId={userId} projectId={projectId} />
           ) : activeView === 'roe' ? (
             <RoeViewer
               projectId={projectId || ''}
-              project={fullProject || {}}
+              project={fullProject || NO_PROJECT_ROW}
             />
           ) : activeView === 'logs' && projectId ? (
             <LogsView projectId={projectId} initialLog={logDeepLink} />
@@ -2088,117 +1988,82 @@ export default function GraphPage() {
 
       </div>
 
-      <ReconLogsDrawer
+      <ReconLogs
+        projectId={projectId}
         isOpen={activeLogsDrawer === 'recon'}
-        onClose={() => setActiveLogsDrawer(null)}
-        logs={reconLogs}
-        currentPhase={currentPhase}
-        currentPhaseNumber={currentPhaseNumber}
-        currentGroup={currentGroup}
-        groupNumber={groupNumber}
-        totalGroups={totalGroups}
-        status={reconState?.status || 'idle'}
+        onClose={closeLogsDrawer}
+        status={reconState?.status}
         errorMessage={reconState?.error}
         statusError={reconError}
-        streamError={reconStreamError}
-        onClearLogs={clearLogs}
+        registerClear={registerLogClear}
+        onGraphChanged={triggerGraphRefetch}
         onPause={handlePauseRecon}
         onResume={handleResumeRecon}
         onStop={handleStopRecon}
       />
 
-      <ReconLogsDrawer
+      <GvmLogs
+        projectId={projectId}
         isOpen={activeLogsDrawer === 'gvm'}
-        onClose={() => setActiveLogsDrawer(null)}
-        logs={gvmLogs}
-        currentPhase={gvmCurrentPhase}
-        currentPhaseNumber={gvmCurrentPhaseNumber}
-        status={gvmState?.status || 'idle'}
+        onClose={closeLogsDrawer}
+        status={gvmState?.status}
         errorMessage={gvmState?.error}
         statusError={gvmStatusError}
-        streamError={gvmStreamError}
-        onClearLogs={clearGvmLogs}
+        registerClear={registerLogClear}
         onPause={handlePauseGvm}
         onResume={handleResumeGvm}
         onStop={handleStopGvm}
-        title="GVM Vulnerability Scan Logs"
-        totalPhases={GVM_PHASES.length}
       />
 
-      <ReconLogsDrawer
+      <GithubHuntLogs
+        projectId={projectId}
         isOpen={activeLogsDrawer === 'githubHunt'}
-        onClose={() => setActiveLogsDrawer(null)}
-        logs={githubHuntLogs}
-        currentPhase={githubHuntCurrentPhase}
-        currentPhaseNumber={githubHuntCurrentPhaseNumber}
-        status={githubHuntState?.status || 'idle'}
+        onClose={closeLogsDrawer}
+        status={githubHuntState?.status}
         errorMessage={githubHuntState?.error}
         statusError={githubHuntStatusError}
-        streamError={githubHuntStreamError}
-        onClearLogs={clearGithubHuntLogs}
+        registerClear={registerLogClear}
         onPause={handlePauseGithubHunt}
         onResume={handleResumeGithubHunt}
         onStop={handleStopGithubHunt}
-        title="GitHub Secret Hunt Logs"
-        totalPhases={GITHUB_HUNT_PHASES.length}
       />
 
-      <ReconLogsDrawer
-        isOpen={Boolean(openTrufflehogLogsSource)}
-        onClose={() => setActiveLogsDrawer(null)}
-        logs={trufflehogLogs}
-        currentPhase={trufflehogCurrentPhase}
-        currentPhaseNumber={trufflehogCurrentPhaseNumber}
-        status={openTrufflehogRun?.status || 'idle'}
-        errorMessage={openTrufflehogRun?.error}
+      <TrufflehogLogs
+        projectId={projectId}
+        source={openTrufflehogLogsSource}
+        runStatus={openTrufflehogRun?.status}
+        runError={openTrufflehogRun?.error}
         statusError={trufflehogStatusError}
-        streamError={trufflehogStreamError}
-        onClearLogs={clearTrufflehogLogs}
-        onStop={() => { if (openTrufflehogLogsSource) void handleStopTrufflehog(openTrufflehogLogsSource) }}
-        title={`Secret Multiscanner Logs — ${openTrufflehogLogsSource ?? ''}`}
-        totalPhases={TRUFFLEHOG_PHASES.length}
+        registerClear={registerLogClear}
+        onClose={closeLogsDrawer}
+        onStopSource={handleStopTrufflehog}
       />
 
-      <ReconLogsDrawer
+      <SupplyChainLogs
+        projectId={projectId}
         isOpen={activeLogsDrawer === 'supplyChain'}
-        onClose={() => setActiveLogsDrawer(null)}
-        logs={supplyChainLogs}
-        currentPhase={null}
-        currentPhaseNumber={null}
-        status={supplyChainState?.status || 'idle'}
+        onClose={closeLogsDrawer}
+        status={supplyChainState?.status}
         errorMessage={supplyChainState?.error}
         statusError={supplyChainStatusError}
-        streamError={supplyChainStreamError}
-        onClearLogs={clearSupplyChainLogs}
-        onPause={() => { void handlePauseSupplyChain() }}
-        onResume={() => { void handleResumeSupplyChain() }}
-        onStop={() => { void handleStopSupplyChain() }}
-        title="Supply Chain Scanner Logs"
-        totalPhases={1}
+        registerClear={registerLogClear}
+        onPause={handlePauseSupplyChain}
+        onResume={handleResumeSupplyChain}
+        onStop={handleStopSupplyChain}
       />
 
-      {allPartialReconRuns.map(run => (
-        <ReconLogsDrawer
-          key={run.run_id}
-          isOpen={activeLogsDrawer === `partialRecon:${run.run_id}`}
-          onClose={() => setActiveLogsDrawer(null)}
-          logs={partialReconLogsMap[run.run_id] || []}
-          currentPhase={WORKFLOW_TOOLS.find(t => t.id === run.tool_id)?.label || run.tool_id || null}
-          currentPhaseNumber={partialReconPhaseMap[run.run_id]?.phaseNumber || null}
-          status={(run.status as ReconStatus) || 'idle'}
-          errorMessage={run.error}
-          statusError={partialReconError}
-          streamError={activePartialReconRunId === run.run_id ? partialReconStreamError : null}
-          onClearLogs={() => clearPartialReconLogsForRun(run.run_id)}
-          onStop={() => handleStopPartialRecon(run.run_id)}
-          title={`Partial Recon: ${WORKFLOW_TOOLS.find(t => t.id === run.tool_id)?.label || 'Running'}`}
-          totalPhases={PARTIAL_RECON_TOTAL_PHASES}
-          hidePhaseProgress
-        />
-      ))}
+      <PartialReconLogs
+        projectId={projectId}
+        runs={allPartialReconRuns}
+        activeRunId={activePartialReconRunId}
+        statusError={partialReconError}
+        onClose={closeLogsDrawer}
+        onStopRun={handleStopPartialRecon}
+        onGraphChanged={triggerGraphRefetch}
+      />
 
       <OwnerCatalogContext.Provider value={ownerCatalog}>
-      <AgentDrawer
+      <MemoAgentDrawer
         isOpen={isAIOpen}
         ownRunActive={agentSummary.ownRunning}
         onClose={handleCloseAI}
@@ -2228,13 +2093,13 @@ export default function GraphPage() {
 
       <FileSystemDrawer
         isOpen={isFileSystemOpen}
-        onClose={() => setIsFileSystemOpen(false)}
+        onClose={closeFileSystemDrawer}
         projectId={projectId || ''}
       />
 
       <ReconConfirmModal
         isOpen={isReconModalOpen && !reconRefused}
-        onClose={() => setIsReconModalOpen(false)}
+        onClose={closeReconModal}
         onConfirm={handleConfirmRecon}
         projectName={currentProject?.name || 'Unknown'}
         targetDomain={currentProject?.targetDomain || 'Unknown'}
@@ -2248,11 +2113,11 @@ export default function GraphPage() {
 
       <VersionManager
         isOpen={isVersionManagerOpen}
-        onClose={() => setIsVersionManagerOpen(false)}
+        onClose={closeVersionManager}
         projectId={projectId || ''}
         versions={scanVersions}
         onChanged={refreshScanVersions}
-        onActivated={() => { refetchFresh(); refetchGraph(); invalidateGraphTables() }}
+        onActivated={handleVersionActivated}
         selectedVersionId={selectedVersionId}
         onSelectVersion={setSelectedVersionId}
         liveScanStatus={reconState?.status}
@@ -2260,7 +2125,7 @@ export default function GraphPage() {
 
       <GvmConfirmModal
         isOpen={isGvmModalOpen && !gvmRefused}
-        onClose={() => setIsGvmModalOpen(false)}
+        onClose={closeGvmModal}
         onConfirm={handleConfirmGvm}
         projectName={currentProject?.name || 'Unknown'}
         targetDomain={currentProject?.targetLabel || currentProject?.targetDomain || currentProject?.targetIps?.join(', ') || 'Unknown'}

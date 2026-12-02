@@ -7,7 +7,7 @@ import { Toggle } from '@/components/ui'
 import { useCan, useRbacFlags } from '@/hooks/useCan'
 import { useProjectAccess } from '@/hooks/useRefusal'
 import { myAccessMeets } from '@/lib/readOnlyProject'
-import { AUTO_2D_THRESHOLD } from '../GraphCanvas'
+import { AUTO_2D_THRESHOLD } from '../../config/graph'
 import styles from './ViewTabs.module.css'
 
 export type ViewMode = 'graph' | 'graphViews' | 'table' | 'sessions' | 'terminal' | 'roe' | 'logs'
@@ -191,8 +191,6 @@ interface ViewTabsProps {
   filteredRows?: number
   // Sessions badge
   sessionCount?: number
-  // Tunnel status
-  tunnelStatus?: TunnelStatus
   // Data filter selector
   dataFilters?: DataFilterView[]
   selectedFilterId?: string | null
@@ -239,7 +237,6 @@ export const ViewTabs = memo(function ViewTabs({
   totalRows,
   filteredRows,
   sessionCount,
-  tunnelStatus,
   dataFilters,
   selectedFilterId,
   onSelectFilter,

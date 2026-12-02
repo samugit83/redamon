@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import type { OwnerCatalog } from '@/lib/ownerCatalog'
 import { errorMessage, fetchJson } from '@/lib/apiError'
 import { fetchModelOptions, MODELS_LOAD_FAILED, type ModelsByProvider } from '@/components/shared/modelOptions'
@@ -85,20 +85,22 @@ export function useOwnerCatalog(
     return () => { live = false }
   }, [on, models, projectId, key])
 
-  if (!on) return null
   // A previous project's (or attempt's) answer is never shown, even for the render before the effect.
-  const current = state.key === key ? state : { status: 'loading' as const, catalog: null, error: null }
-  const currentModels = modelState.key === key ? modelState : { status: 'loading' as const, models: null, error: null }
-  return {
-    catalog: current.catalog,
-    status: current.status,
-    error: current.error,
-    models: models ? currentModels.models : null,
-    modelsStatus: models ? currentModels.status : 'off',
-    modelsError: models ? currentModels.error : null,
+  const current = state.key === key ? state : null
+  const currentModels = modelState.key === key ? modelState : null
+  // One object until something in it changes: it is a context value, and a new one per render
+  // re-rendered every memoized consumer under the provider with each render of the page (PAGE-1).
+  const source = useMemo<OwnerCatalogSource>(() => ({
+    catalog: current?.catalog ?? null,
+    status: current?.status ?? 'loading',
+    error: current?.error ?? null,
+    models: models ? currentModels?.models ?? null : null,
+    modelsStatus: models ? currentModels?.status ?? 'loading' : 'off',
+    modelsError: models ? currentModels?.error ?? null : null,
     pickRefusal,
     retry,
-  }
+  }), [current, currentModels, models, pickRefusal, retry])
+  return on ? source : null
 }
 
 /**

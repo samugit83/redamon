@@ -20,11 +20,11 @@ export function useDimensions(containerRef: RefObject<HTMLElement | null>): Dime
     const container = containerRef.current
     if (!container) return
 
+    // The same size keeps the same object: a resize callback that changed nothing re-renders nothing.
     const updateDimensions = () => {
-      setDimensions({
-        width: container.clientWidth,
-        height: container.clientHeight,
-      })
+      const width = container.clientWidth
+      const height = container.clientHeight
+      setDimensions(prev => (prev.width === width && prev.height === height ? prev : { width, height }))
     }
 
     // Initial measurement

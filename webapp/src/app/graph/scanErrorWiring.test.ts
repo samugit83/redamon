@@ -22,6 +22,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const pageSrc = readFileSync(join(process.cwd(), 'src/app/graph/page.tsx'), 'utf8')
+// The log drawers are leaves of the page, each holding its own stream (GRAPH-6).
+const drawersSrc = readFileSync(join(process.cwd(), 'src/app/graph/components/ScanLogDrawers/ScanLogDrawers.tsx'), 'utf8')
 
 /** The body of one `const <name> = useCallback(...)` handler. */
 function handler(name: string): string {
@@ -32,12 +34,12 @@ function handler(name: string): string {
 }
 
 /** Every `<Component ... />` element of one kind, as source text. */
-function elements(component: string): string[] {
+function elements(component: string, src = pageSrc): string[] {
   const out: string[] = []
-  let at = pageSrc.indexOf(`<${component}\n`)
+  let at = src.indexOf(`<${component}\n`)
   while (at !== -1) {
-    out.push(pageSrc.slice(at, pageSrc.indexOf('/>', at)))
-    at = pageSrc.indexOf(`<${component}\n`, at + 1)
+    out.push(src.slice(at, src.indexOf('/>', at)))
+    at = src.indexOf(`<${component}\n`, at + 1)
   }
   return out
 }
@@ -167,17 +169,23 @@ describe('saved filter that fails (G-25)', () => {
 
 describe('log drawers (S-17, P-16) and status reads (S-7)', () => {
   test('every logs drawer gets the stream and status errors', () => {
-    const drawers = elements('ReconLogsDrawer')
+    const drawers = [...elements('ReconLogsDrawer', drawersSrc), ...elements('StreamedLogsDrawer', drawersSrc)]
     expect(drawers.length).toBe(6)
     for (const d of drawers) {
       expect(d).toContain('streamError=')
       expect(d).toContain('statusError=')
     }
+    for (const leaf of ['ReconLogs', 'GvmLogs', 'GithubHuntLogs', 'TrufflehogLogs', 'SupplyChainLogs', 'PartialReconLogs']) {
+      const [element] = elements(leaf)
+      expect(element, `<${leaf}> not found in page.tsx`).toBeDefined()
+      expect(element).toContain('statusError=')
+    }
   })
 
   test('the toolbar gets each scan\'s status error and the GVM availability reason', () => {
-    const [toolbar] = elements('GraphToolbar')
-    expect(toolbar).toContain('scanStatusErrors={[gvmStatusError, githubHuntStatusError, trufflehogStatusError, supplyChainStatusError]}')
+    const [toolbar] = elements('LiveGraphToolbar')
+    expect(toolbar).toContain('scanStatusErrors={scanStatusErrors}')
+    expect(pageSrc).toContain('() => [gvmStatusError, githubHuntStatusError, trufflehogStatusError, supplyChainStatusError],')
     expect(toolbar).toContain('gvmUnavailableReason={gvmAvailability.reason}')
   })
 
@@ -211,7 +219,8 @@ describe('recon JSON download and the version list', () => {
 
 describe('Active Sessions panel (G-15)', () => {
   test('gets the sessions hook error, so an agent outage is not an empty list', () => {
-    const [panel] = elements('ActiveSessions')
+    const sessionsSrc = readFileSync(join(process.cwd(), 'src/app/graph/components/LiveSessionsView/LiveSessionsView.tsx'), 'utf8')
+    const [panel] = elements('ActiveSessions', sessionsSrc)
     expect(panel).toContain('error={activeSessions.error}')
   })
 })
