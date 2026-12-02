@@ -6,7 +6,8 @@
  * Run: npx vitest run src/components/projects/ProjectForm/sections/TrufflehogSection.errors.test.tsx
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
+import { screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 import { TrufflehogSection } from './TrufflehogSection'
 
 afterEach(() => cleanup())

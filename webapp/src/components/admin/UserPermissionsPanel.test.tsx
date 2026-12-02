@@ -11,7 +11,8 @@
  * Run: npx vitest run --no-file-parallelism src/components/admin/UserPermissionsPanel.test.tsx
  */
 import { describe, test, expect, vi, afterEach, beforeEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
+import { screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 import type { PermissionId } from '@/lib/authz/permissions'
 import { UserPermissionsPanel } from './UserPermissionsPanel'
 import { json, memberSetList, profileList, setsOf, viewOf } from './__testing__/permissionViews'

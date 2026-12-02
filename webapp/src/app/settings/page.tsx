@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useSearchParams } from 'next/navigation'
+import { useQueryClient } from '@tanstack/react-query'
 import { Plus, Pencil, Trash2, Loader2, Eye, EyeOff, Upload, Download, Swords, RotateCw, Copy, Check, ExternalLink, ChevronDown, ChevronRight, Info, BookOpen, Server, KeyRound } from 'lucide-react'
 import { useProject } from '@/providers/ProjectProvider'
 import { useVersionCheck } from '@/hooks/useVersionCheck'
@@ -32,6 +33,9 @@ import { FeatureModelsSection } from '@/components/settings/FeatureModelsSection
 import { InstanceLlmProviders } from '@/components/settings/InstanceLlmProviders'
 import { AgentSkillsTab } from '@/components/settings/AgentSkillsTab'
 import { notifyJevProviderChanged } from '@/hooks/useHasJevProvider'
+import { invalidateProviderReads, useLlmProviders } from '@/hooks/useLlmProviders'
+import { useUserSettings, type UserSettingsAnswer } from '@/hooks/useUserSettings'
+import { userKeys } from '@/lib/queryKeys'
 import { JevProviderSection } from '@/components/settings/JevProviderSection'
 import { actionFailedText, failureText, saveWarningLines } from '@/components/settings/failureText'
 import { readApiError } from '@/lib/apiError'
@@ -192,6 +196,8 @@ function getProviderLabel(providerType: string): string {
 }
 
 const PROVIDERS_LOAD_FAILED = "Couldn't load your providers"
+const NO_PROVIDERS: ProviderData[] = []
+const providerRowsOf = (rows: unknown): ProviderData[] => (Array.isArray(rows) ? rows as ProviderData[] : NO_PROVIDERS)
 const SETTINGS_LOAD_FAILED = "Couldn't load your saved keys"
 const CHAT_SKILLS_LOAD_FAILED = "Couldn't load your chat skills"
 const TUNNEL_OFF_FAILED = 'Your tunnel was not turned off'
@@ -216,6 +222,78 @@ function chatImportSummary(data: { imported?: number; message?: string; skippedB
   return `Imported ${data.imported ?? 0} community chat skill(s)` + (parts.length ? `; skipped ${parts.join(', ')}.` : '.')
 }
 
+/** The form's fields from the settings answer (masked keys, tunnel and capture flags). */
+function settingsFromAnswer(data: Record<string, any>): UserSettings {
+  return {
+    ...trufflehogValues(data),
+    githubAccessToken: data.githubAccessToken || '',
+    supplyChainGithubToken: data.supplyChainGithubToken || '',
+    githubEnterpriseHost: data.githubEnterpriseHost || '',
+    githubEnterpriseToken: data.githubEnterpriseToken || '',
+    tavilyApiKey: data.tavilyApiKey || '',
+    shodanApiKey: data.shodanApiKey || '',
+    serpApiKey: data.serpApiKey || '',
+    nvdApiKey: data.nvdApiKey || '',
+    vulnersApiKey: data.vulnersApiKey || '',
+    urlscanApiKey: data.urlscanApiKey || '',
+    censysApiToken: data.censysApiToken || '',
+    censysOrgId: data.censysOrgId || '',
+    fofaApiKey: data.fofaApiKey || '',
+    otxApiKey: data.otxApiKey || '',
+    netlasApiKey: data.netlasApiKey || '',
+    virusTotalApiKey: data.virusTotalApiKey || '',
+    zoomEyeApiKey: data.zoomEyeApiKey || '',
+    criminalIpApiKey: data.criminalIpApiKey || '',
+    securitytrailsApiKey: data.securitytrailsApiKey || '',
+    viewdnsApiKey: data.viewdnsApiKey || '',
+    quakeApiKey: data.quakeApiKey || '',
+    hunterApiKey: data.hunterApiKey || '',
+    publicWwwApiKey: data.publicWwwApiKey || '',
+    hunterHowApiKey: data.hunterHowApiKey || '',
+    googleApiKey: data.googleApiKey || '',
+    googleApiCx: data.googleApiCx || '',
+    onypheApiKey: data.onypheApiKey || '',
+    driftnetApiKey: data.driftnetApiKey || '',
+    wpscanApiToken: data.wpscanApiToken || '',
+    pdcpApiKey: data.pdcpApiKey || '',
+    tunnelsEnabled: !!data.tunnelsEnabled,
+    ngrokAuthtoken: data.ngrokAuthtoken || '',
+    chiselServerUrl: data.chiselServerUrl || '',
+    chiselAuth: data.chiselAuth || '',
+    captureProxyEnabled: data.captureProxyEnabled ?? true,
+    captureProxyPort: data.captureProxyPort ?? 8888,
+    captureProxyScope: data.captureProxyScope || 'both',
+    captureProxyStoreBodies: data.captureProxyStoreBodies ?? true,
+    captureProxyMaxBodyKb: data.captureProxyMaxBodyKb ?? 64,
+    captureProxyRetentionDays: data.captureProxyRetentionDays ?? 14,
+    captureProxyRedactSecrets: data.captureProxyRedactSecrets ?? true,
+    captureProxyPassiveDetect: data.captureProxyPassiveDetect ?? true,
+    captureProxyStoreReqBodies: data.captureProxyStoreReqBodies ?? true,
+    captureProxyStoreRespBodies: data.captureProxyStoreRespBodies ?? true,
+    captureProxyMaxStoreMb: data.captureProxyMaxStoreMb ?? 5,
+    captureProxyBodyRules: data.captureProxyBodyRules ?? {},
+    captureEgressBlockEmptyHost: data.captureEgressBlockEmptyHost ?? true,
+    captureEgressBlockHardGuardrail: data.captureEgressBlockHardGuardrail ?? true,
+    captureEgressFailClosed: data.captureEgressFailClosed ?? true,
+    captureEgressBlockUnresolvable: data.captureEgressBlockUnresolvable ?? true,
+    captureEgressBlockPrivate: data.captureEgressBlockPrivate ?? true,
+    captureEgressBlockLoopback: data.captureEgressBlockLoopback ?? true,
+    captureEgressBlockLinkLocal: data.captureEgressBlockLinkLocal ?? true,
+    captureEgressBlockCgnat: data.captureEgressBlockCgnat ?? true,
+    captureEgressBlockReserved: data.captureEgressBlockReserved ?? true,
+    captureEgressBlockMulticast: data.captureEgressBlockMulticast ?? true,
+    captureEgressBlockUnspecified: data.captureEgressBlockUnspecified ?? true,
+  }
+}
+
+/** The PUT's answer without its notes: what is left is the stored row, masked as the GET's. */
+function storedRowOf(answer: Record<string, unknown>): Record<string, unknown> {
+  const row = { ...answer }
+  delete row.warnings
+  delete row.ignoredFields
+  return row
+}
+
 /**
  * Keyed by the account the page edits: an act-as switch mounts a new page, so no field, unsaved key,
  * open dialog or late answer of the previous account's reads can be saved into the next account.
@@ -230,26 +308,36 @@ function GlobalSettings() {
   const { alertError, alert: showAlert, confirm: showConfirm } = useAlertModal()
   const toast = useToast()
 
-  // LLM Providers
-  const [providers, setProviders] = useState<ProviderData[]>([])
-  const [providersLoading, setProvidersLoading] = useState(true)
+  // LLM Providers: the account's provider query, which every provider write invalidates.
+  const queryClient = useQueryClient()
+  const providersRead = useLlmProviders(userId, { select: providerRowsOf })
+  const providers = providersRead.data ?? NO_PROVIDERS
+  // A retry after a failure shows as loading, as the first read does.
+  const providersLoading = providersRead.isPending || (providersRead.isError && providersRead.isFetching)
   // The instance LLM providers the account may use (step 6.11): they open "Models by feature" too.
   const [instanceProviderCount, setInstanceProviderCount] = useState(0)
   // A failed fetch must not read as "no providers" (or "no Jev providers"); holds the cause to show.
-  const [providersError, setProvidersError] = useState<string | null>(null)
+  const providersError = providersRead.isError && !providersLoading ? failureText(PROVIDERS_LOAD_FAILED, providersRead.error) : null
   const [showProviderForm, setShowProviderForm] = useState(false)
   const [editingProvider, setEditingProvider] = useState<ProviderData | null>(null)
   const [jevFormOpen, setJevFormOpen] = useState(false)
   const [editingJevProvider, setEditingJevProvider] = useState<ProviderData | null>(null)
 
-  // User Settings
-  const [settings, setSettings] = useState<UserSettings>(EMPTY_SETTINGS)
-  const [settingsLoading, setSettingsLoading] = useState(true)
+  // User Settings: the person's cached settings, with the fields typed here on top. A field the
+  // person did not touch follows the stored value, also when another screen saved it meanwhile.
+  const settingsRead = useUserSettings(userId)
+  const settingsAnswer = settingsRead.data
+  const { refetch: refetchSettings } = settingsRead
+  const [settingsEdits, setSettingsEdits] = useState<Partial<UserSettings>>({})
+  const storedSettings = useMemo(() => (settingsAnswer ? settingsFromAnswer(settingsAnswer) : EMPTY_SETTINGS), [settingsAnswer])
+  const settings = useMemo((): UserSettings => ({ ...storedSettings, ...settingsEdits } as UserSettings), [storedSettings, settingsEdits])
+  // A retry after a failure shows as loading, as the first read does.
+  const settingsLoading = settingsRead.isPending || (settingsRead.isError && settingsRead.isFetching)
   // Save is refused until a load succeeds: the form starts empty, and the PUT
   // keeps a stored key only when it is sent back masked, so saving a form that
   // never loaded would write '' over every saved key.
-  const [settingsLoaded, setSettingsLoaded] = useState(false)
-  const [settingsLoadError, setSettingsLoadError] = useState<string | null>(null)
+  const settingsLoaded = settingsRead.isSuccess
+  const settingsLoadError = settingsRead.isError && !settingsLoading ? failureText(SETTINGS_LOAD_FAILED, settingsRead.error) : null
   const [settingsDirty, setSettingsDirty] = useState(false)
   const [settingsSaving, setSettingsSaving] = useState(false)
   // A save that re-points a configured host or tunnel server waits on the password (ID-25).
@@ -261,9 +349,9 @@ function GlobalSettings() {
   // A tunnel is an internet-facing listener (HD-06): turning one on takes platform:tunnels. Only an
   // explicit `false` from the settings GET hides its controls: the PUT is what refuses a change.
   // The tunnel is this person's own, in their own Kali sandbox (group 1), whatever the identity switch.
-  const [canManageTunnels, setCanManageTunnels] = useState(true)
+  const canManageTunnels = !settingsAnswer || (settingsAnswer.canManageTunnels !== false && settingsAnswer.tunnelActingAs !== true)
   // Under act-as the row is the member's: its tunnel is theirs, never offered as the viewer's own.
-  const [tunnelActingAs, setTunnelActingAs] = useState(false)
+  const tunnelActingAs = settingsAnswer?.tunnelActingAs === true
   const [tunnelTurningOff, setTunnelTurningOff] = useState(false)
   // Remounts the tunnel status after a turn-off, so it reads the state again.
   const [tunnelStatusKey, setTunnelStatusKey] = useState(0)
@@ -271,8 +359,12 @@ function GlobalSettings() {
   // open must not send the toggle it loaded: only a toggle the person moved since the last load.
   const [tunnelToggled, setTunnelToggled] = useState(false)
 
-  // Key Rotation
-  const [rotationConfigs, setRotationConfigs] = useState<Record<string, RotationInfo>>({})
+  // Key Rotation: the stored counts, with the tools changed here on top.
+  const [rotationEdits, setRotationEdits] = useState<Record<string, RotationInfo>>({})
+  const rotationConfigs = useMemo(() => ({
+    ...((settingsAnswer?.rotationConfigs ?? {}) as Record<string, RotationInfo>),
+    ...rotationEdits,
+  }), [settingsAnswer, rotationEdits])
   const [rotationModal, setRotationModal] = useState<string | null>(null) // toolName or null
   const [rotationDraft, setRotationDraft] = useState({ extraKeys: '', rotateEveryN: 10 })
   const [rotationDraftDirty, setRotationDraftDirty] = useState(false) // true = user typed new keys
@@ -474,131 +566,21 @@ function GlobalSettings() {
     }
   }, [userId, fetchChatSkills])
 
-  // Fetch providers
-  const fetchProviders = useCallback(async () => {
-    if (!userId) return
-    try {
-      const resp = await fetch(`/api/users/${userId}/llm-providers`)
-      if (resp.ok) {
-        setProviders(await resp.json())
-        setProvidersError(null)
-      } else {
-        setProvidersError(failureText(PROVIDERS_LOAD_FAILED, await readApiError(resp, PROVIDERS_LOAD_FAILED)))
-      }
-    } catch (err) {
-      console.error('Failed to fetch providers:', err)
-      setProvidersError(failureText(PROVIDERS_LOAD_FAILED, err))
-    } finally {
-      setProvidersLoading(false)
-    }
-  }, [userId])
-
-  const retryProviders = useCallback(() => {
-    setProvidersLoading(true)
-    fetchProviders()
-  }, [fetchProviders])
+  const { refetch: refetchProviders } = providersRead
+  const retryProviders = useCallback(() => { void refetchProviders() }, [refetchProviders])
+  // After a provider write: its rows and the model lists built from them (server side too).
+  const providersChanged = useCallback(() => invalidateProviderReads(queryClient, userId), [queryClient, userId])
 
   // Jev is not a chat provider: it has its own section and never counts as an LLM.
   const chatProviders = useMemo(() => providers.filter(isChatProvider), [providers])
   const jevProviders = useMemo(() => providers.filter(isJevProvider), [providers])
   const providerFormOpen = showProviderForm || !!editingProvider || jevFormOpen
 
-  // Fetch user settings
-  const fetchSettings = useCallback(async () => {
-    if (!userId) return
-    try {
-      const resp = await fetch(`/api/users/${userId}/settings`)
-      if (resp.ok) {
-        const data = await resp.json()
-        setSettings({
-          ...trufflehogValues(data),
-          githubAccessToken: data.githubAccessToken || '',
-          supplyChainGithubToken: data.supplyChainGithubToken || '',
-          githubEnterpriseHost: data.githubEnterpriseHost || '',
-          githubEnterpriseToken: data.githubEnterpriseToken || '',
-          tavilyApiKey: data.tavilyApiKey || '',
-          shodanApiKey: data.shodanApiKey || '',
-          serpApiKey: data.serpApiKey || '',
-          nvdApiKey: data.nvdApiKey || '',
-          vulnersApiKey: data.vulnersApiKey || '',
-          urlscanApiKey: data.urlscanApiKey || '',
-          censysApiToken: data.censysApiToken || '',
-          censysOrgId: data.censysOrgId || '',
-          fofaApiKey: data.fofaApiKey || '',
-          otxApiKey: data.otxApiKey || '',
-          netlasApiKey: data.netlasApiKey || '',
-          virusTotalApiKey: data.virusTotalApiKey || '',
-          zoomEyeApiKey: data.zoomEyeApiKey || '',
-          criminalIpApiKey: data.criminalIpApiKey || '',
-          securitytrailsApiKey: data.securitytrailsApiKey || '',
-          viewdnsApiKey: data.viewdnsApiKey || '',
-          quakeApiKey: data.quakeApiKey || '',
-          hunterApiKey: data.hunterApiKey || '',
-          publicWwwApiKey: data.publicWwwApiKey || '',
-          hunterHowApiKey: data.hunterHowApiKey || '',
-          googleApiKey: data.googleApiKey || '',
-          googleApiCx: data.googleApiCx || '',
-          onypheApiKey: data.onypheApiKey || '',
-          driftnetApiKey: data.driftnetApiKey || '',
-          wpscanApiToken: data.wpscanApiToken || '',
-          pdcpApiKey: data.pdcpApiKey || '',
-          tunnelsEnabled: !!data.tunnelsEnabled,
-          ngrokAuthtoken: data.ngrokAuthtoken || '',
-          chiselServerUrl: data.chiselServerUrl || '',
-          chiselAuth: data.chiselAuth || '',
-          captureProxyEnabled: data.captureProxyEnabled ?? true,
-          captureProxyPort: data.captureProxyPort ?? 8888,
-          captureProxyScope: data.captureProxyScope || 'both',
-          captureProxyStoreBodies: data.captureProxyStoreBodies ?? true,
-          captureProxyMaxBodyKb: data.captureProxyMaxBodyKb ?? 64,
-          captureProxyRetentionDays: data.captureProxyRetentionDays ?? 14,
-          captureProxyRedactSecrets: data.captureProxyRedactSecrets ?? true,
-          captureProxyPassiveDetect: data.captureProxyPassiveDetect ?? true,
-          captureProxyStoreReqBodies: data.captureProxyStoreReqBodies ?? true,
-          captureProxyStoreRespBodies: data.captureProxyStoreRespBodies ?? true,
-          captureProxyMaxStoreMb: data.captureProxyMaxStoreMb ?? 5,
-          captureProxyBodyRules: data.captureProxyBodyRules ?? {},
-          captureEgressBlockEmptyHost: data.captureEgressBlockEmptyHost ?? true,
-          captureEgressBlockHardGuardrail: data.captureEgressBlockHardGuardrail ?? true,
-          captureEgressFailClosed: data.captureEgressFailClosed ?? true,
-          captureEgressBlockUnresolvable: data.captureEgressBlockUnresolvable ?? true,
-          captureEgressBlockPrivate: data.captureEgressBlockPrivate ?? true,
-          captureEgressBlockLoopback: data.captureEgressBlockLoopback ?? true,
-          captureEgressBlockLinkLocal: data.captureEgressBlockLinkLocal ?? true,
-          captureEgressBlockCgnat: data.captureEgressBlockCgnat ?? true,
-          captureEgressBlockReserved: data.captureEgressBlockReserved ?? true,
-          captureEgressBlockMulticast: data.captureEgressBlockMulticast ?? true,
-          captureEgressBlockUnspecified: data.captureEgressBlockUnspecified ?? true,
-        })
-        if (data.rotationConfigs) {
-          setRotationConfigs(data.rotationConfigs)
-        }
-        setCanManageTunnels(data.canManageTunnels !== false && data.tunnelActingAs !== true)
-        setTunnelActingAs(data.tunnelActingAs === true)
-        setTunnelToggled(false)
-        setSettingsLoaded(true)
-        setSettingsLoadError(null)
-      } else {
-        setSettingsLoadError(failureText(SETTINGS_LOAD_FAILED, await readApiError(resp, SETTINGS_LOAD_FAILED)))
-      }
-    } catch (err) {
-      console.error('Failed to fetch settings:', err)
-      setSettingsLoadError(failureText(SETTINGS_LOAD_FAILED, err))
-    } finally {
-      setSettingsLoading(false)
-    }
-  }, [userId])
-
-  const retrySettings = useCallback(() => {
-    setSettingsLoading(true)
-    fetchSettings()
-  }, [fetchSettings])
+  const retrySettings = useCallback(() => { void refetchSettings() }, [refetchSettings])
 
   useEffect(() => {
-    fetchProviders()
-    fetchSettings()
     fetchChatSkills()
-  }, [fetchProviders, fetchSettings, fetchChatSkills])
+  }, [fetchChatSkills])
 
   // Delete provider
   const deleteProvider = useCallback(async (
@@ -608,7 +590,7 @@ function GlobalSettings() {
     if (!userId || !(await showConfirm(message))) return
     try {
       const resp = await fetch(`/api/users/${userId}/llm-providers/${providerId}`, { method: 'DELETE' })
-      fetchProviders()
+      void providersChanged()
       if (!resp.ok) {
         toast.error((await readApiError(resp, 'Failed to delete provider')).message)
         return
@@ -623,7 +605,7 @@ function GlobalSettings() {
       console.error('Failed to delete provider:', err)
       toast.error(failureText('Failed to delete provider', err))
     }
-  }, [userId, fetchProviders])
+  }, [userId, providersChanged])
 
   // Save user settings. Resolves true once the PUT succeeded, so a caller (the
   // API usage check's "Save and check") only proceeds on saved keys.
@@ -674,69 +656,11 @@ function GlobalSettings() {
         body: JSON.stringify({ ...settingsPayload, rotationConfigs: rotPayload, ...(stepUpPassword ? { stepUpPassword } : {}) }),
       })
       const applySaved = (data: Awaited<ReturnType<Response['json']>>) => {
-        setSettings({
-          ...trufflehogValues(data),
-          githubAccessToken: data.githubAccessToken || '',
-          supplyChainGithubToken: data.supplyChainGithubToken || '',
-          githubEnterpriseHost: data.githubEnterpriseHost || '',
-          githubEnterpriseToken: data.githubEnterpriseToken || '',
-          tavilyApiKey: data.tavilyApiKey || '',
-          shodanApiKey: data.shodanApiKey || '',
-          serpApiKey: data.serpApiKey || '',
-          nvdApiKey: data.nvdApiKey || '',
-          vulnersApiKey: data.vulnersApiKey || '',
-          urlscanApiKey: data.urlscanApiKey || '',
-          censysApiToken: data.censysApiToken || '',
-          censysOrgId: data.censysOrgId || '',
-          fofaApiKey: data.fofaApiKey || '',
-          otxApiKey: data.otxApiKey || '',
-          netlasApiKey: data.netlasApiKey || '',
-          virusTotalApiKey: data.virusTotalApiKey || '',
-          zoomEyeApiKey: data.zoomEyeApiKey || '',
-          criminalIpApiKey: data.criminalIpApiKey || '',
-          securitytrailsApiKey: data.securitytrailsApiKey || '',
-          viewdnsApiKey: data.viewdnsApiKey || '',
-          quakeApiKey: data.quakeApiKey || '',
-          hunterApiKey: data.hunterApiKey || '',
-          publicWwwApiKey: data.publicWwwApiKey || '',
-          hunterHowApiKey: data.hunterHowApiKey || '',
-          googleApiKey: data.googleApiKey || '',
-          googleApiCx: data.googleApiCx || '',
-          onypheApiKey: data.onypheApiKey || '',
-          driftnetApiKey: data.driftnetApiKey || '',
-          wpscanApiToken: data.wpscanApiToken || '',
-          pdcpApiKey: data.pdcpApiKey || '',
-          tunnelsEnabled: !!data.tunnelsEnabled,
-          ngrokAuthtoken: data.ngrokAuthtoken || '',
-          chiselServerUrl: data.chiselServerUrl || '',
-          chiselAuth: data.chiselAuth || '',
-          captureProxyEnabled: data.captureProxyEnabled ?? true,
-          captureProxyPort: data.captureProxyPort ?? 8888,
-          captureProxyScope: data.captureProxyScope || 'both',
-          captureProxyStoreBodies: data.captureProxyStoreBodies ?? true,
-          captureProxyMaxBodyKb: data.captureProxyMaxBodyKb ?? 64,
-          captureProxyRetentionDays: data.captureProxyRetentionDays ?? 14,
-          captureProxyRedactSecrets: data.captureProxyRedactSecrets ?? true,
-          captureProxyPassiveDetect: data.captureProxyPassiveDetect ?? true,
-          captureProxyStoreReqBodies: data.captureProxyStoreReqBodies ?? true,
-          captureProxyStoreRespBodies: data.captureProxyStoreRespBodies ?? true,
-          captureProxyMaxStoreMb: data.captureProxyMaxStoreMb ?? 5,
-          captureProxyBodyRules: data.captureProxyBodyRules ?? {},
-          captureEgressBlockEmptyHost: data.captureEgressBlockEmptyHost ?? true,
-          captureEgressBlockHardGuardrail: data.captureEgressBlockHardGuardrail ?? true,
-          captureEgressFailClosed: data.captureEgressFailClosed ?? true,
-          captureEgressBlockUnresolvable: data.captureEgressBlockUnresolvable ?? true,
-          captureEgressBlockPrivate: data.captureEgressBlockPrivate ?? true,
-          captureEgressBlockLoopback: data.captureEgressBlockLoopback ?? true,
-          captureEgressBlockLinkLocal: data.captureEgressBlockLinkLocal ?? true,
-          captureEgressBlockCgnat: data.captureEgressBlockCgnat ?? true,
-          captureEgressBlockReserved: data.captureEgressBlockReserved ?? true,
-          captureEgressBlockMulticast: data.captureEgressBlockMulticast ?? true,
-          captureEgressBlockUnspecified: data.captureEgressBlockUnspecified ?? true,
-        })
-        if (data.rotationConfigs) {
-          setRotationConfigs(data.rotationConfigs)
-        }
+        // The answer is the stored row: it replaces the cached one (the GET's tunnel hints stay),
+        // and the fields typed here are saved now.
+        queryClient.setQueryData<UserSettingsAnswer>(userKeys.settings(userId), old => ({ ...old, ...storedRowOf(data) }))
+        setSettingsEdits({})
+        setRotationEdits({})
         setSettingsDirty(false)
         setTunnelToggled(false)
         toast.success('Settings saved')
@@ -776,7 +700,7 @@ function GlobalSettings() {
     } finally {
       setSettingsSaving(false)
     }
-  }, [userId, settings, rotationConfigs, settingsLoaded, settingsLoadError, canManageTunnels, tunnelToggled])
+  }, [userId, settings, rotationConfigs, settingsLoaded, settingsLoadError, canManageTunnels, tunnelToggled, queryClient])
 
   // Turning one's own tunnel off needs no permission (per-user sandboxes): a person who lost the
   // Tunnels permission still stops the tunnel their sandbox runs.
@@ -794,7 +718,12 @@ function GlobalSettings() {
         return
       }
       const data = await resp.json()
-      setSettings(prev => ({ ...prev, tunnelsEnabled: data.tunnelsEnabled === true }))
+      queryClient.setQueryData<UserSettingsAnswer>(userKeys.settings(userId), old => old && { ...old, tunnelsEnabled: data.tunnelsEnabled === true })
+      setSettingsEdits(prev => {
+        const next = { ...prev }
+        delete next.tunnelsEnabled
+        return next
+      })
       setTunnelStatusKey(k => k + 1)
       toast.success('Your tunnel is off')
       const warnings = saveWarningLines(data)
@@ -804,7 +733,7 @@ function GlobalSettings() {
     } finally {
       setTunnelTurningOff(false)
     }
-  }, [userId, toast])
+  }, [userId, toast, queryClient])
 
   // The person's own tunnel state, with its off control.
   const ownTunnelStatus = (
@@ -820,7 +749,7 @@ function GlobalSettings() {
   )
 
   const updateSetting = useCallback(<K extends keyof UserSettings>(field: K, value: UserSettings[K]) => {
-    setSettings(prev => ({ ...prev, [field]: value }))
+    setSettingsEdits(prev => ({ ...prev, [field]: value }))
     setSettingsDirty(true)
   }, [])
 
@@ -852,7 +781,7 @@ function GlobalSettings() {
     if (rotationDraftDirty) {
       // User typed new keys - send them (may be empty to clear)
       const keys = rotationDraft.extraKeys.split('\n').filter(k => k.trim())
-      setRotationConfigs(prev => ({
+      setRotationEdits(prev => ({
         ...prev,
         [rotationModal]: {
           extraKeyCount: keys.length,
@@ -862,7 +791,7 @@ function GlobalSettings() {
       }))
     } else {
       // Only rotateEveryN changed - preserve existing keys
-      setRotationConfigs(prev => ({
+      setRotationEdits(prev => ({
         ...prev,
         [rotationModal]: {
           extraKeyCount: existing?.extraKeyCount ?? 0,
@@ -876,7 +805,7 @@ function GlobalSettings() {
 
   const clearRotationConfig = useCallback(() => {
     if (!rotationModal) return
-    setRotationConfigs(prev => ({
+    setRotationEdits(prev => ({
       ...prev,
       [rotationModal]: {
         extraKeyCount: 0,
@@ -936,9 +865,9 @@ function GlobalSettings() {
 
   const confirmImport = useCallback(() => {
     if (!pendingImport) return
-    setSettings(prev => ({ ...prev, ...pendingImport.keys, ...(canManageTunnels ? pendingImport.tunneling : {}) }))
+    setSettingsEdits(prev => ({ ...prev, ...pendingImport.keys, ...(canManageTunnels ? pendingImport.tunneling : {}) }))
     for (const [tool, cfg] of Object.entries(pendingImport.rotation)) {
-      setRotationConfigs(prev => ({
+      setRotationEdits(prev => ({
         ...prev,
         [tool]: {
           extraKeyCount: cfg.extraKeys.length,
@@ -1078,7 +1007,6 @@ function GlobalSettings() {
             onSave={() => {
               setShowProviderForm(false)
               setEditingProvider(null)
-              fetchProviders()
             }}
             onCancel={() => {
               setShowProviderForm(false)
@@ -1144,7 +1072,7 @@ function GlobalSettings() {
             onFormDone={saved => {
               setJevFormOpen(false)
               setEditingJevProvider(null)
-              if (saved) { fetchProviders(); notifyJevProviderChanged() }
+              if (saved) notifyJevProviderChanged()
             }}
             onDelete={id => deleteProvider(
               id, 'Delete this Jev provider? All projects selecting it will be cleared and their Jev hooks will use deterministic fallbacks.')}

@@ -41,17 +41,6 @@ export function describeGvmAvailability(body: AvailableBody | null | undefined):
   }
 }
 
-export async function fetchGvmAvailability(): Promise<GvmAvailability> {
-  const fallback = 'GVM availability unknown'
-  try {
-    const res = await fetch('/api/gvm/available')
-    if (!res.ok) return { available: false, reason: (await readApiError(res, fallback)).message }
-    return describeGvmAvailability(await res.json())
-  } catch (err) {
-    return { available: false, reason: toApiError(err, fallback).message }
-  }
-}
-
 export interface DataProbe {
   has: boolean
   /** Set when the check itself failed, so a 5xx does not read as "no data". */

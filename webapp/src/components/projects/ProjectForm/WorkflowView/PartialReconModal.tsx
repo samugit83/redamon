@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Play, Loader2, ArrowRight, Upload, FileText, Trash2, Info } from 'lucide-react'
 import { Modal, Tooltip, WikiInfoButton } from '@/components/ui'
 import {
@@ -474,6 +475,7 @@ function OpenPartialReconModal({
   const [userSettings, setUserSettings] = useState<Record<string, unknown> | null>(null)
   // A collaborator's form: the run spends the project owner's keys (step 5.7).
   const ownerKeys = useOwnerKeys()
+  const queryClient = useQueryClient()
   // The inline editors' reader/writer: a key saved below leaves the missing list at once.
   const keys = useCredentialKeys()
   const [customSubdomains, setCustomSubdomains] = useState('')
@@ -595,14 +597,14 @@ function OpenPartialReconModal({
     }
     // Fetch user settings for API key warnings (only for tools that need keys)
     if (userId && TOOL_API_KEYS[toolId]) {
-      readKeySettings(userId, ownerKeys)
+      readKeySettings(queryClient, userId, ownerKeys)
         .then(s => { if (!signal.aborted) setUserSettings(s || {}) })
         .catch(() => { if (!signal.aborted) setUserSettings(null) })
     } else {
       setUserSettings(null)
     }
     return () => reads.abort()
-  }, [isOpen, toolId, projectId, formRootsKey, userId, ownerKeys])
+  }, [isOpen, toolId, projectId, formRootsKey, userId, ownerKeys, queryClient])
 
   // JS file upload handlers (JsRecon only)
   const handleJsFileUpload = useCallback(async (file: File) => {

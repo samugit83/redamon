@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useEffect, useState } from 'react'
+import React from 'react'
 import { Wrench, Swords, Check, Settings, Server, Bug, BookOpen } from 'lucide-react'
 import { StealthIcon } from '@/components/icons/StealthIcon'
 import { TestingModeChip } from './TestingModeChip'
@@ -10,6 +10,7 @@ import { PluginBadge } from '@/components/plugins/PluginBadge'
 import { PluginIcon } from '@/components/plugins/pluginIcons'
 import { usePluginContributions } from '@/hooks/usePluginContributions'
 import { useOwnerCatalogSource } from '@/hooks/useOwnerCatalog'
+import { serversOf, useMcpServers } from '@/hooks/useMcpServers'
 import { errorMessage } from '@/lib/apiError'
 import type { ChatSessionActionContribution } from '@/lib/plugins/contributions'
 import type { ActionContext } from '@/components/plugins/host/actionClient'
@@ -34,6 +35,8 @@ interface UserMcpServer {
   default_phases?: string[]
   tools?: Array<{ name: string; default_phases?: string[] | null }>
 }
+
+const NO_SERVERS: UserMcpServer[] = []
 
 interface PhaseIndicatorBarProps {
   currentPhase: Phase
@@ -87,7 +90,10 @@ export function PhaseIndicatorBar({
   const owner = useOwnerCatalogSource()
   const fromOwner = owner !== null
   const modelRefusal = owner?.pickRefusal ?? null
-  const [ownMcpServers, setUserMcpServers] = useState<UserMcpServer[]>([])
+  // The person's saved MCP servers (the shared query; the owner's come from the catalog), so MCP
+  // tools always appear in the wrench tooltip, even when their phase checkboxes were never toggled
+  // (they are then not in toolPhaseMap and would otherwise be invisible).
+  const ownMcpServers = useMcpServers(userId, { enabled: !fromOwner, select: serversOf<UserMcpServer> }).data ?? NO_SERVERS
   // The catalog answers a server stored without default phases as [], which means every phase there
   // (as in the tool matrix), so it is read here as a missing field.
   const userMcpServers: UserMcpServer[] = fromOwner
@@ -99,22 +105,6 @@ export function PhaseIndicatorBar({
   // The counter badge (§3.4): read again when a window saves the switches and when the drawer
   // reads the project's skills again (skillData).
   const tradecraft = useTradecraftCounts(projectId, skillData)
-
-  // Pull the user's saved MCP servers from the DB so MCP tools always
-  // appear in the wrench tooltip - even when the user hasn't explicitly
-  // toggled their phase checkboxes (in which case they're not in
-  // toolPhaseMap and would otherwise be invisible).
-  useEffect(() => {
-    if (!userId || fromOwner) return
-    fetch(`/api/users/${userId}/mcp`)
-      .then(r => r.ok ? r.json() : null)
-      .then((d: { servers?: UserMcpServer[] } | null) => {
-        if (d?.servers && Array.isArray(d.servers)) {
-          setUserMcpServers(d.servers)
-        }
-      })
-      .catch(() => {})
-  }, [userId, fromOwner])
 
   return (
     <div className={styles.phaseIndicator}>

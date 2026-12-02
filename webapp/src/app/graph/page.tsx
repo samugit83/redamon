@@ -85,6 +85,7 @@ import { useScanStartFailure } from '@/hooks/useScanStartFailure'
 import { usePermissionRefused } from '@/hooks/useCan'
 import { useProjectAccess, useRefusal } from '@/hooks/useRefusal'
 import { OwnerCatalogContext } from '@/hooks/useOwnerCatalog'
+import { selectGithubTokenSet, useUserSettings } from '@/hooks/useUserSettings'
 import { useProjectOwnerCatalog } from '@/hooks/useProjectOwnerCatalog'
 import { useDrawerOffsets } from '@/hooks/useDrawerOffsets'
 import { useGraphTypeFilterPrefs, useGraphViewPrefs } from '@/hooks/useUserPreferences'
@@ -99,8 +100,9 @@ import { useAlertModal, useToast } from '@/components/ui'
 import { readApiError, toApiError } from '@/lib/apiError'
 import { useProjectFieldSave } from '@/hooks/useProjectFieldSave'
 import {
-  downloadScanFile, fetchGvmAvailability, probeScanData, scanFailureToast, type GvmAvailability,
+  downloadScanFile, probeScanData, scanFailureToast,
 } from '@/components/scans/scanErrors'
+import { useGvmAvailability } from '@/hooks/useGvmAvailability'
 import { useNavigationGuard } from '@/context/NavigationGuardContext'
 import styles from './page.module.css'
 import { deriveRoeEnabled } from '@/lib/engagement'
@@ -170,7 +172,6 @@ export default function GraphPage() {
   const [hasGithubHuntData, setHasGithubHuntData] = useState(false)
   const [hasTrufflehogData, setHasTrufflehogData] = useState(false)
   const [hasSupplyChainData, setHasSupplyChainData] = useState(false)
-  const [gvmAvailability, setGvmAvailability] = useState<GvmAvailability>({ available: true, reason: '' })
   // Set when a download route's HEAD check itself failed (5xx, no answer), so the
   // disabled button does not claim there is no data.
   const [dataProbeErrors, setDataProbeErrors] = useState<Record<string, string | null>>({})
@@ -178,7 +179,6 @@ export default function GraphPage() {
     setDataProbeErrors(prev => (prev[key] ?? null) === error ? prev : { ...prev, [key]: error })
   }, [])
   const [isOtherScansModalOpen, setIsOtherScansModalOpen] = useState(false)
-  const [hasGithubToken, setHasGithubToken] = useState(false)
   const [graphStats, setGraphStats] = useState<{ totalNodes: number; nodesByType: Record<string, number> } | null>(null)
   const [gvmStats, setGvmStats] = useState<{ totalGvmNodes: number; nodesByType: Record<string, number> } | null>(null)
   const [isGvmModalOpen, setIsGvmModalOpen] = useState(false)
@@ -224,12 +224,7 @@ export default function GraphPage() {
   useDrawerOffsets(bodyRef)
   const afterGraph = useAfterGraph()
   // Check if GVM stack is installed
-  useEffect(() => {
-    if (!afterGraph.ready) return
-    let cancelled = false
-    void fetchGvmAvailability().then(a => { if (!cancelled) setGvmAvailability(a) })
-    return () => { cancelled = true }
-  }, [afterGraph.ready])
+  const gvmAvailability = useGvmAvailability(afterGraph.ready)
 
   const { isDark } = useTheme()
   const { sessionId, resetSession, switchSession } = useSession()
@@ -306,19 +301,7 @@ export default function GraphPage() {
 
   // Check if user has a GitHub access token configured in global settings (the owner's, on a
   // project the person does not own: answered by the owner catalog).
-  useEffect(() => {
-    if (!userId || readsOwnerCatalog) return
-    const checkToken = async () => {
-      try {
-        const res = await fetch(`/api/users/${userId}/settings`)
-        if (res.ok) {
-          const data = await res.json()
-          setHasGithubToken((data.githubAccessToken || '').length > 0)
-        }
-      } catch { /* ignore */ }
-    }
-    checkToken()
-  }, [userId, readsOwnerCatalog])
+  const hasGithubToken = useUserSettings(userId, { enabled: !readsOwnerCatalog, select: selectGithubTokenSet }).data === true
   const githubTokenSet = ownerCatalog ? ownerCatalog.catalog?.keys.githubAccessToken === true : hasGithubToken
 
   // Recon status hook - must be before useGraphData to provide isReconRunning

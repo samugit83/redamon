@@ -10,7 +10,8 @@
  * Run: npx vitest run --no-file-parallelism src/components/roe/RoeUploadButton.ownerModel.test.tsx
  */
 import { describe, test, expect, vi, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
+import { screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 import { GATE_USER, jsonResponse, stubGateFetch, type GateFetchStub } from '@/components/shared/featureModelGate.testUtils'
 import type { MyAccess } from '@/lib/authz/projectAccess'
 

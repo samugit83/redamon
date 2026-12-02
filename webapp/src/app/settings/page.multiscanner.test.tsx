@@ -8,7 +8,8 @@
  * Only the whole page shows this: the drawer renders whatever state it is given.
  */
 import { describe, test, expect, vi, afterEach } from 'vitest'
-import { render, screen, cleanup, within } from '@testing-library/react'
+import { screen, cleanup, within } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 import { ToastProvider } from '@/components/ui/Toast/Toast'
 import { TRUFFLEHOG_KEY_FIELDS } from '@/lib/credentialFields'
 

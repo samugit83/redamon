@@ -10,7 +10,8 @@
  * Run: npx vitest run src/components/projects/ProjectForm/sections/ipHostnameOverrideNotes.test.tsx
  */
 import { describe, test, expect, vi, afterEach, beforeEach } from 'vitest'
-import { render, screen, cleanup, fireEvent } from '@testing-library/react'
+import { screen, cleanup, fireEvent } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 import { ShodanSection } from './ShodanSection'
 import { TlsxSection } from './TlsxSection'
 import { VhostSniSection } from './VhostSniSection'

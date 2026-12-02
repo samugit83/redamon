@@ -11,7 +11,8 @@
  * silently, and messages that dropped the code and status the routes send.
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
+import { screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 import { ToastProvider } from '@/components/ui/Toast/Toast'
 
 const nav = vi.hoisted(() => ({ tab: 'keys' }))

@@ -1,16 +1,12 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { ChevronDown, Shield, X } from 'lucide-react'
 import { Toggle, WikiInfoButton, useToast } from '@/components/ui'
 import { ModelPicker } from '@/components/shared/ModelPicker'
-import {
-  fetchModelOptions,
-  fetchSavedFeatureModels,
-  saveFeatureModel,
-  useFeatureModelGate,
-  type ModelsByProvider,
-} from '@/components/shared/FeatureModelGate'
+import { useFeatureModelGate, useSaveFeatureModel } from '@/components/shared/FeatureModelGate'
+import { useModelOptions } from '@/hooks/useModelOptions'
+import { selectFeatureModels, useUserSettings } from '@/hooks/useUserSettings'
 import { getLlmFeature, modelAllowedForFeature, type FeatureId } from '@/lib/llmFeatures'
 import type { Project } from '@prisma/client'
 import { useOwnerCatalogSource } from '@/hooks/useOwnerCatalog'
@@ -25,6 +21,7 @@ interface CypherFixSettingsSectionProps {
 }
 
 const ACCOUNT_MODEL_FEATURES: FeatureId[] = ['triage', 'codefix']
+const NOTHING_SAVED: Record<string, string> = {}
 
 /**
  * The Triage review and CodeFix models. They belong to the user, not to this
@@ -35,29 +32,21 @@ const ACCOUNT_MODEL_FEATURES: FeatureId[] = ['triage', 'codefix']
 function AccountFeatureModels() {
   const toast = useToast()
   const { userId } = useFeatureModelGate()
-  const [models, setModels] = useState<ModelsByProvider | null>(null)
-  const [modelsFailed, setModelsFailed] = useState(false)
-  const [saved, setSaved] = useState<Record<string, string> | null>(null)
+  const saveModel = useSaveFeatureModel()
+  const listed = useModelOptions(userId, { enabled: !!userId })
+  const models = listed.data ?? null
+  const modelsFailed = listed.isError
+  const savedRead = useUserSettings(userId, { select: selectFeatureModels })
+  // An unreadable map shows every model as not set, as before the shared read.
+  const saved = savedRead.data ?? (savedRead.isError ? NOTHING_SAVED : null)
   const [saving, setSaving] = useState<FeatureId | null>(null)
-
-  useEffect(() => {
-    if (!userId) return
-    let live = true
-    fetchModelOptions(userId)
-      .then(m => { if (live) setModels(m) })
-      .catch(() => { if (live) setModelsFailed(true) })
-    fetchSavedFeatureModels(userId)
-      .then(m => { if (live) setSaved(m) })
-      .catch(() => { if (live) setSaved({}) })
-    return () => { live = false }
-  }, [userId])
 
   const save = async (featureId: FeatureId, model: string) => {
     if (!userId || saving || model === (saved?.[featureId] ?? '')) return
     const label = getLlmFeature(featureId).label
     setSaving(featureId)
     try {
-      setSaved(await saveFeatureModel(userId, featureId, model))
+      await saveModel(userId, featureId, model)
       toast.success(model ? `${label} now uses ${model}, in all your projects` : `${label} has no model now`)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : `Could not save the ${label} model`)

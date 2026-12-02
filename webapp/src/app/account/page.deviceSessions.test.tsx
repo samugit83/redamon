@@ -6,7 +6,8 @@
  * Run: npx vitest run --no-file-parallelism src/app/account/page.deviceSessions.test.tsx
  */
 import { describe, test, expect, vi, afterEach, beforeEach } from 'vitest'
-import { render, screen, cleanup, waitFor, within } from '@testing-library/react'
+import { screen, cleanup, waitFor, within } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 import { AlertProvider } from '@/components/ui'
 
 const h = vi.hoisted(() => ({ auth: { user: null as Record<string, unknown> | null, isLoading: false, sessionError: null }, fetch: vi.fn() }))

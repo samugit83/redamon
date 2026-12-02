@@ -1,7 +1,9 @@
-import { useState, useCallback, useEffect, useMemo } from 'react'
+import { useState, useCallback, useMemo } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useAlertModal } from '@/components/ui'
 import { readApiError, toApiError } from '@/lib/apiError'
 import { useOwnerCatalogSource } from '@/hooks/useOwnerCatalog'
+import { invalidateUserSettings, useUserSettings } from '@/hooks/useUserSettings'
 
 export const API_KEY_INFO: Record<string, { field: string; label: string; hint: string; url: string }> = {
   web_search: { field: 'tavilyApiKey', label: 'Tavily', hint: 'Enables web_search tool for CVE research and exploit lookups', url: 'https://app.tavily.com/home' },
@@ -11,6 +13,8 @@ export const API_KEY_INFO: Record<string, { field: string; label: string; hint: 
   execute_gau: { field: 'urlscanApiKey', label: 'URLScan', hint: 'Enriches execute_gau results with URLScan archived data (free tier available)', url: 'https://urlscan.io/user/signup' },
   cve_intel: { field: 'pdcpApiKey', label: 'PDCP', hint: 'Optional. Lifts the 10 req/min anonymous rate limit on the ProjectDiscovery CVE database (vulnx).', url: 'https://cloud.projectdiscovery.io' },
 }
+
+const NONE_MISSING = new Set<string>()
 
 /** The drawer tools whose key the given settings (values, or presence flags) do not hold. */
 function missingKeyTools(settings: Record<string, unknown>): Set<string> {
@@ -28,27 +32,24 @@ export function useApiKeyModal(userId: string) {
   const owner = useOwnerCatalogSource()
   const apiKeysReadOnly = owner !== null
   const ownerKeys = owner?.catalog?.keys ?? null
-  const [ownMissingApiKeys, setMissingApiKeys] = useState<Set<string>>(new Set())
+  const queryClient = useQueryClient()
+  // The person's own settings query, shared with every other reader of their keys; while it loads
+  // (or failed) no key is called missing.
+  const ownRead = useUserSettings(userId, { enabled: !apiKeysReadOnly, select: missingKeyTools })
+  const ownMissingApiKeys = ownRead.data ?? NONE_MISSING
   // While the owner's catalog loads (or failed) no key is called missing, as before the own read.
-  const ownerMissingApiKeys = useMemo(() => (ownerKeys ? missingKeyTools(ownerKeys) : new Set<string>()), [ownerKeys])
+  const ownerMissingApiKeys = useMemo(() => (ownerKeys ? missingKeyTools(ownerKeys) : NONE_MISSING), [ownerKeys])
   const missingApiKeys = apiKeysReadOnly ? ownerMissingApiKeys : ownMissingApiKeys
   const [apiKeyModal, setApiKeyModal] = useState<string | null>(null)
   const [apiKeyValue, setApiKeyValue] = useState('')
   const [apiKeyVisible, setApiKeyVisible] = useState(false)
   const [apiKeySaving, setApiKeySaving] = useState(false)
 
+  const { refetch: refetchOwn } = ownRead
   const fetchApiKeyStatus = useCallback(() => {
     if (!userId || apiKeysReadOnly) return
-    fetch(`/api/users/${userId}/settings`)
-      .then(r => r.ok ? r.json() : null)
-      .then(settings => {
-        if (!settings) return
-        setMissingApiKeys(missingKeyTools(settings))
-      })
-      .catch(() => {})
-  }, [userId, apiKeysReadOnly])
-
-  useEffect(() => { fetchApiKeyStatus() }, [fetchApiKeyStatus])
+    void refetchOwn()
+  }, [userId, apiKeysReadOnly, refetchOwn])
 
   const openApiKeyModal = useCallback((toolId: string) => {
     if (apiKeysReadOnly) return
@@ -76,14 +77,14 @@ export function useApiKeyModal(userId: string) {
       })
       if (!resp.ok) throw await readApiError(resp, `Could not save the ${info.label} key`)
       closeApiKeyModal()
-      fetchApiKeyStatus()
+      void invalidateUserSettings(queryClient, userId)
     } catch (err) {
       // The modal stays open with the key typed in, so a retry needs no retyping.
       alertError(toApiError(err, `Could not save the ${info.label} key`).message, 'API key not saved')
     } finally {
       setApiKeySaving(false)
     }
-  }, [userId, apiKeysReadOnly, apiKeyModal, apiKeyValue, closeApiKeyModal, fetchApiKeyStatus, alertError])
+  }, [userId, apiKeysReadOnly, apiKeyModal, apiKeyValue, closeApiKeyModal, queryClient, alertError])
 
   return {
     missingApiKeys,

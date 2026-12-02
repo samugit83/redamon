@@ -21,7 +21,8 @@
  * Run: npx vitest run --no-file-parallelism src/app/projects/page.actAsDefault.test.tsx
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
+import { screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 import type { RbacFlags } from '@/lib/authz/flags'
 import { FLAGS_OFF, FLAGS_ON } from '@/providers/__testing__/fakeAuth'
 

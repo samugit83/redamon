@@ -3,7 +3,8 @@
  * the server refuses, with the server's own message (HD-12), and send nothing.
  */
 import { describe, test, expect, vi, afterEach, beforeEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
+import { screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 
 // Every hook value is the same object across renders, as in the app: the page's
 // effects depend on the router, the search params and the signed-in user, and a

@@ -16,7 +16,8 @@
  * Run: npx vitest run --no-file-parallelism src/app/graph/ownerCatalogSurfaces.test.tsx
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, renderHook, screen, cleanup, fireEvent, within, waitFor, act } from '@testing-library/react'
+import { screen, cleanup, fireEvent, within, waitFor, act } from '@testing-library/react'
+import { render, renderHook } from '@/hooks/__testing__/queryRender'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ReactNode } from 'react'
@@ -364,9 +365,8 @@ describe("the graph page provides one owner catalog around both surfaces", () =>
   })
 
   test("the page's own GitHub token check is skipped while the owner's catalog answers it", () => {
-    const at = pageSrc.indexOf('fetch(`/api/users/${userId}/settings`)')
-    const effect = pageSrc.slice(pageSrc.lastIndexOf('useEffect(', at), pageSrc.indexOf('}, [', at) + 60)
-    expect(effect).toContain('readsOwnerCatalog')
+    // The person's own settings query is not even enabled on a project they do not own.
+    expect(pageSrc).toContain('useUserSettings(userId, { enabled: !readsOwnerCatalog, select: selectGithubTokenSet })')
     expect(pageSrc).toContain('hasGithubToken={githubTokenSet}')
     expect(pageSrc).toMatch(/const githubTokenSet = ownerCatalog\s*\?\s*ownerCatalog\.catalog\?\.keys\.githubAccessToken === true\s*:\s*hasGithubToken/)
   })

@@ -37,8 +37,11 @@ describe('the graph read comes first', () => {
     expect(pageSrc).toMatch(/useGraphRenderGate\(\{\s*projectId: graphProjectId,/)
   })
 
+  test('the GVM availability check waits for the graph', () => {
+    expect(pageSrc).toContain('useGvmAvailability(afterGraph.ready)')
+  })
+
   test.each([
-    ['the GVM availability check', 'fetchGvmAvailability()'],
     ['the tunnel poll', "fetch('/api/agent/tunnel-status'"],
     ['the download probes', 'checkReconData()\n    checkGvmData()'],
     ['the emergency-stop scope', "fetch('/api/agent/emergency-stop-all')"],

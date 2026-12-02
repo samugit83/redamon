@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, Grid3X3, AlertTriangle, Eye, EyeOff, Loader2, Server } from 'lucide-react'
 import type { Project } from '@prisma/client'
 import { useProject } from '@/providers/ProjectProvider'
@@ -9,6 +10,8 @@ import { WikiInfoButton } from '@/components/ui/WikiInfoButton'
 import { failureText } from '@/components/settings/failureText'
 import { readApiError } from '@/lib/apiError'
 import { useOwnerCatalogSource } from '@/hooks/useOwnerCatalog'
+import { invalidateUserSettings, readUserSettings } from '@/hooks/useUserSettings'
+import { serversOf, useMcpServers } from '@/hooks/useMcpServers'
 import styles from '../ProjectForm.module.css'
 
 const ALL_PHASES = ['informational', 'exploitation', 'post_exploitation'] as const
@@ -27,6 +30,8 @@ interface ManifestServer {
   tags?: string[]
   tools: ManifestToolSpec[]
 }
+
+const NO_SERVERS: ManifestServer[] = []
 
 interface ManifestPayload {
   servers?: ManifestServer[]
@@ -118,10 +123,14 @@ export function ToolMatrixSection({ data, updateField }: ToolMatrixSectionProps)
   // MCP servers, so the matrix shows those, by name and presence, and offers no key to save.
   const owner = useOwnerCatalogSource()
   const ownerForm = owner !== null
+  const queryClient = useQueryClient()
   const [ownMissingKeys, setMissingKeys] = useState<Set<string>>(new Set())
   // A failed read must not mark a tool as missing its key: that is a guess.
   const [ownKeyStatusError, setKeyStatusError] = useState<string | null>(null)
-  const [ownMcpServers, setUserMcpServers] = useState<ManifestServer[]>([])
+  // The user's saved MCP servers from the DATABASE (the shared query), not the agent's runtime
+  // manifest: the agent's registry is downstream and may lag until a chat session reloads its
+  // settings (e.g. right after an agent restart), so the matrix always reflects what was saved.
+  const ownMcpServers = useMcpServers(userId, { enabled: !ownerForm, select: serversOf<ManifestServer> }).data ?? NO_SERVERS
   const ownerCatalog = owner?.catalog ?? null
   const ownerMissingKeys = useMemo(() => {
     const missing = new Set<string>()
@@ -143,24 +152,6 @@ export function ToolMatrixSection({ data, updateField }: ToolMatrixSectionProps)
   // Choosing the owner's MCP tools' phases needs Manage (step 5.7).
   const mcpRefusal = owner?.pickRefusal ?? null
 
-  // Source the user MCP list from the DATABASE (the user's saved
-  // configuration), not from the agent's runtime manifest. The DB is the
-  // source of truth - the agent's registry is downstream and may lag
-  // until a chat session triggers a settings reload (e.g., right after
-  // an agent restart). Reading from the DB means the matrix always
-  // reflects what the user has saved, regardless of agent state.
-  useEffect(() => {
-    if (!userId || ownerForm) return
-    fetch(`/api/users/${userId}/mcp`)
-      .then(r => r.ok ? r.json() : null)
-      .then((d: { servers?: ManifestServer[] } | null) => {
-        if (d?.servers && Array.isArray(d.servers)) {
-          setUserMcpServers(d.servers)
-        }
-      })
-      .catch(() => {/* graceful: matrix still works with built-ins */})
-  }, [userId, ownerForm])
-
   // API key modal state
   const [keyModal, setKeyModal] = useState<string | null>(null) // tool id or null
   const [keyValue, setKeyValue] = useState('')
@@ -172,10 +163,10 @@ export function ToolMatrixSection({ data, updateField }: ToolMatrixSectionProps)
   const fetchKeyStatus = useCallback(() => {
     if (!userId || ownerForm) return
     const SETTINGS_FAILED = "Couldn't check which API keys are set"
-    fetch(`/api/users/${userId}/settings`)
-      .then(async r => {
-        if (r.ok) return r.json()
-        setKeyStatusError(failureText(SETTINGS_FAILED, await readApiError(r, SETTINGS_FAILED)))
+    // The person's settings query, which the form's key sections share.
+    readUserSettings(queryClient, userId)
+      .catch(err => {
+        setKeyStatusError(failureText(SETTINGS_FAILED, err))
         return null
       })
       .then(settings => {
@@ -207,7 +198,7 @@ export function ToolMatrixSection({ data, updateField }: ToolMatrixSectionProps)
           })
       })
       .catch(err => setKeyStatusError(failureText(SETTINGS_FAILED, err)))
-  }, [userId, ownerForm])
+  }, [userId, ownerForm, queryClient])
 
   useEffect(() => { fetchKeyStatus() }, [fetchKeyStatus])
 
@@ -244,6 +235,7 @@ export function ToolMatrixSection({ data, updateField }: ToolMatrixSectionProps)
       })
       if (resp.ok) {
         closeKeyModal()
+        await invalidateUserSettings(queryClient, userId)
         fetchKeyStatus()
       } else {
         setKeyError((await readApiError(resp, 'The key was not saved')).message)

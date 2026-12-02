@@ -6,7 +6,8 @@
  * sent. An admin, an unconfirmed Root, or the switch off: no such action.
  */
 import { describe, test, expect, vi, afterEach, beforeEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
+import { screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 import { AlertProvider } from '@/components/ui'
 import { ROOT_TRANSFER_CHANGED_EVENT } from '@/components/admin/RootTransferBanner'
 

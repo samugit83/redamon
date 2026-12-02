@@ -1,7 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { downloadScanFile, fetchGvmAvailability, probeScanData, type GvmAvailability } from '@/components/scans/scanErrors'
+import { downloadScanFile, probeScanData } from '@/components/scans/scanErrors'
+import { useGvmAvailability } from './useGvmAvailability'
 import { useGvmStatus } from './useGvmStatus'
 import { useGithubHuntStatus } from './useGithubHuntStatus'
 import { useTrufflehogRuns } from './useTrufflehogRuns'
@@ -59,18 +60,9 @@ export function useScanControls({
   const [hasGvmData, setHasGvmData] = useState(false)
   const [reconDataError, setReconDataError] = useState<string | null>(null)
   const [gvmDataError, setGvmDataError] = useState<string | null>(null)
-  // Optimistic like the graph page: assume installed until /available says no,
-  // so the button does not flash disabled on every mount.
-  const [gvmAvailability, setGvmAvailability] = useState<GvmAvailability>({ available: true, reason: '' })
-
   // The GVM stack is an optional install (./redamon.sh install --gvm). Without
-  // this the button starts a scan that can only fail.
-  useEffect(() => {
-    if (!enabled) return
-    let cancelled = false
-    void fetchGvmAvailability().then(a => { if (!cancelled) setGvmAvailability(a) })
-    return () => { cancelled = true }
-  }, [enabled])
+  // this the button starts a scan that can only fail. One read per session, shared with the graph page.
+  const gvmAvailability = useGvmAvailability(enabled)
 
   // Exactly how the graph page decides whether a download button is live: a HEAD
   // against the download route. Re-probed when a GVM scan seen running ends,

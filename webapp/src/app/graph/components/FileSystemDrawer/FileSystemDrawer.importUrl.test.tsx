@@ -8,7 +8,8 @@
  */
 
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, cleanup, act, within } from '@testing-library/react'
+import { screen, fireEvent, waitFor, cleanup, act, within } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 import type { ReactNode } from 'react'
 import type * as UploadSessionModule from '@/lib/workspaceUpload/uploadSession'
 import { FileSystemDrawer } from './FileSystemDrawer'

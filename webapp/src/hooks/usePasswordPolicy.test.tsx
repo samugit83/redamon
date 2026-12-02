@@ -7,7 +7,8 @@
  * Run: npx vitest run --no-file-parallelism src/hooks/usePasswordPolicy.test.tsx
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { renderHook, waitFor } from '@testing-library/react'
+import { waitFor } from '@testing-library/react'
+import { renderHook } from '@/hooks/__testing__/queryRender'
 import { usePasswordPolicy } from './usePasswordPolicy'
 
 const fetchMock = vi.fn()
@@ -31,7 +32,13 @@ describe('usePasswordPolicy', () => {
     const { result } = renderHook(() => usePasswordPolicy(true))
     await waitFor(() => expect(result.current).toEqual({ minLength: 16, rules: true, description: 'At least 16 characters.' }))
     expect(fetchMock).toHaveBeenCalledTimes(1)
-    expect(fetchMock).toHaveBeenCalledWith('/api/auth/password-policy')
+    expect(fetchMock).toHaveBeenCalledWith('/api/auth/password-policy', expect.objectContaining({ signal: expect.any(AbortSignal) }))
+  })
+
+  test('every form on the page shares one read', async () => {
+    const { result } = renderHook(() => [usePasswordPolicy(true), usePasswordPolicy(true), usePasswordPolicy(true)])
+    await waitFor(() => expect(result.current.every(p => p?.minLength === 16)).toBe(true))
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   test('the flag known only after the session is read: asked then; turned off: dropped', async () => {

@@ -1,7 +1,7 @@
 /**
- * The user's selectable models, the one /api/models read every picker shares.
- * Its own module because ModelPicker and FeatureModelGate both need it, and the
- * gate already imports the picker.
+ * The user's selectable models, the one /api/models read every picker shares
+ * (through useModelOptions, one cached query per person). Its own module because
+ * ModelPicker and FeatureModelGate both need it, and the gate already imports the picker.
  */
 import { ApiError, fetchJson } from '@/lib/apiError'
 import type { ModelOption } from '@/app/graph/components/AIAssistantDrawer/modelUtils'
@@ -24,12 +24,13 @@ const isModelGroups = (data: unknown): data is ModelsByProvider =>
  */
 export async function fetchModelOptions(
   userId?: string | null,
-  options: { projectId?: string | null } = {},
+  options: { projectId?: string | null; signal?: AbortSignal } = {},
 ): Promise<ModelsByProvider> {
+  const { signal } = options
   if (options.projectId) {
     const body = await fetchJson<{ models?: unknown }>(
       `/api/projects/${encodeURIComponent(options.projectId)}/owner-catalog?models=1`,
-      { cache: 'no-store' },
+      { cache: 'no-store', signal },
       MODELS_LOAD_FAILED,
     )
     if (!isModelGroups(body?.models)) throw new ApiError({ reason: MODELS_LOAD_FAILED, status: 200, code: 'invalid_response' })
@@ -40,6 +41,7 @@ export async function fetchModelOptions(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(userId ? { userId } : {}),
     cache: 'no-store',
+    signal,
   }, MODELS_LOAD_FAILED)
   if (!isModelGroups(data)) {
     throw new ApiError({ reason: MODELS_LOAD_FAILED, status: 200, code: 'invalid_response' })

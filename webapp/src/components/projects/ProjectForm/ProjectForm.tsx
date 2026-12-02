@@ -112,7 +112,9 @@ import {
   seedInitialModels, needsModelGate, hasNoConfiguredProvider, providerGateApplies,
   pipelineModelOptional, loopModelOffered, instanceModelOffered,
 } from './projectLlmGate.logic'
-import { fetchModelOptions } from '@/components/shared/modelOptions'
+import { readModelOptions } from '@/hooks/useModelOptions'
+import { readLlmProviders } from '@/hooks/useLlmProviders'
+import { selectGithubTokenSet, useUserSettings } from '@/hooks/useUserSettings'
 import { LOOP_MODEL_ID } from '@/lib/agentInTheLoop'
 import { SavePresetModal } from './SavePresetModal'
 import { UserPresetDrawer } from './UserPresetDrawer'
@@ -578,17 +580,9 @@ export function ProjectForm({
   const tradecraftV2 = useTradecraftV2(mode === 'edit' && projectId ? projectId : null)
   const writeSummary = writeAccessSummary(formAccess)
 
-  // GitHub Access Token check (stored in Global Settings, not project): the owner's, on a shared project.
-  const [ownGithubToken, setHasGithubToken] = useState(false)
-  useEffect(() => {
-    if (!userId || notOwner) return
-    fetch(`/api/users/${userId}/settings`)
-      .then(r => r.ok ? r.json() : null)
-      .then(settings => {
-        if (settings) setHasGithubToken(!!settings.githubAccessToken)
-      })
-      .catch(() => setHasGithubToken(false))
-  }, [userId, notOwner])
+  // GitHub Access Token check (stored in Global Settings, not project): the owner's, on a shared
+  // project; one's own from the settings query the key sections share.
+  const ownGithubToken = useUserSettings(userId, { enabled: !notOwner, select: selectGithubTokenSet }).data === true
   const hasGithubToken = notOwner ? ownerCatalog?.catalog?.keys.githubAccessToken === true : ownGithubToken
 
   const presetRefusal = levelRefusalText(formAccess, 'preset:apply')
@@ -814,12 +808,13 @@ export function ProjectForm({
   // A list that failed to load is not an empty one: it never shows the gate.
   const toastRef = useRef(toast)
   toastRef.current = toast
+  // Through the account's cached provider and model queries, which the pickers and the Jev lookup share.
   useEffect(() => {
     if (mode !== 'create' || !userId) return
-    fetchJson<unknown>(`/api/users/${userId}/llm-providers`, undefined, 'Could not check your LLM providers')
+    readLlmProviders(queryClient, userId)
       .then(async (providers) => {
         if (hasNoConfiguredProvider(providers)) {
-          const models = await fetchModelOptions(userId).catch(() => null)
+          const models = await readModelOptions(queryClient, userId).catch(() => null)
           setLoopAvailable(models ? loopModelOffered(models) : false)
           const instance = models ? instanceModelOffered(models) : false
           setInstanceAvailable(instance)
@@ -835,7 +830,7 @@ export function ProjectForm({
         setProviderChecked(true)
         toastRef.current.warning(errorMessage(err, 'Could not check your LLM providers'))
       })
-  }, [mode, userId])
+  }, [mode, userId, queryClient])
 
   // Log drawers pin to the body wrapper, which moves as the form scrolls.
   useDrawerOffsets(bodyRef, { trackScroll: true })
@@ -1135,7 +1130,7 @@ export function ProjectForm({
   const ensureProviderConfigured = async (): Promise<boolean> => {
     if (mode !== 'create' || !userId) return true
     try {
-      const providers = await fetchJson<unknown>(`/api/users/${userId}/llm-providers`, undefined, 'Could not check your LLM providers')
+      const providers = await readLlmProviders(queryClient, userId, { fresh: true })
       setNoProvider(hasNoConfiguredProvider(providers) && !instanceAvailable)
       if (providerGateApplies(providers, formData.agentOpenaiModel as string, loopAvailable, instanceAvailable)) {
         setShowProviderGate(true)

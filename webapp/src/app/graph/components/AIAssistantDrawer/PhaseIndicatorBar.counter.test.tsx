@@ -4,7 +4,8 @@
  * numbers read again when a window saves the switches; with the owner's 2.0 off the bar is as it was.
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor, act, within } from '@testing-library/react'
+import { screen, cleanup, fireEvent, waitFor, act, within } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 
 vi.mock('@/providers/ProjectProvider', () => ({ useProject: () => ({ userId: 'user-1' }) }))
 vi.mock('@/hooks/usePluginContributions', () => ({ usePluginContributions: () => ({ data: [] }) }))

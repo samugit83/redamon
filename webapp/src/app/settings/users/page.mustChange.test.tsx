@@ -5,7 +5,8 @@
  * switch off the forms send exactly what they sent after Phase 1.
  */
 import { describe, test, expect, vi, afterEach, beforeEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
+import { screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 
 const h = vi.hoisted(() => ({
   search: new URLSearchParams(''),

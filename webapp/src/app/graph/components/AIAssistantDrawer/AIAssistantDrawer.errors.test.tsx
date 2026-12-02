@@ -15,7 +15,8 @@
  * Run: npx vitest run src/app/graph/components/AIAssistantDrawer/AIAssistantDrawer.errors.test.tsx
  */
 import { describe, test, expect, vi, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor, renderHook, act } from '@testing-library/react'
+import { screen, cleanup, fireEvent, waitFor, act } from '@testing-library/react'
+import { render, renderHook } from '@/hooks/__testing__/queryRender'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ConnectionStatus, MessageType } from '@/lib/websocket-types'

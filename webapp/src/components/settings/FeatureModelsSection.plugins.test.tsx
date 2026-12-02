@@ -6,7 +6,8 @@
  * model list or saved-model read says why too.
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, within, fireEvent, waitFor } from '@testing-library/react'
+import { screen, cleanup, within, fireEvent, waitFor } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 import { ToastProvider } from '@/components/ui/Toast/Toast'
 import { FeatureModelsSection } from './FeatureModelsSection'
 import { LLM_FEATURES } from '@/lib/llmFeatures'

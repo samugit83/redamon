@@ -4,7 +4,8 @@
  * Every picker reads the list through the shared fetchModelOptions.
  */
 import { describe, test, expect, vi, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, renderHook, waitFor } from '@testing-library/react'
+import { screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
+import { render, renderHook } from '@/hooks/__testing__/queryRender'
 import { ModelPicker } from './ModelPicker'
 import { useModelPicker } from '@/app/graph/components/AIAssistantDrawer/hooks/useModelPicker'
 import { ModelPickerModal } from '@/app/graph/components/AIAssistantDrawer/ModelPickerModal'

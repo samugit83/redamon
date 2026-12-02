@@ -15,7 +15,8 @@
  */
 import { describe, test, expect, vi, afterEach } from 'vitest'
 import { useState } from 'react'
-import { render, screen, fireEvent, cleanup } from '@testing-library/react'
+import { screen, fireEvent, cleanup } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 import { TrufflehogSection } from './TrufflehogSection'
 
 // vitest runs without `globals: true`, so RTL's auto-cleanup never registers.
