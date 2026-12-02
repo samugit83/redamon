@@ -43,7 +43,8 @@ export function usePreferencePersistError(): ApiError | null {
   }).data ?? null
 }
 
-export function useUserPreferences() {
+/** `enabled: false` reads nothing (a caller mounted while nobody is signed in); writes still work. */
+export function useUserPreferences({ enabled = true }: { enabled?: boolean } = {}) {
   const queryClient = useQueryClient()
   const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
   const pendingValuesRef = useRef<Map<string, unknown>>(new Map())
@@ -53,6 +54,7 @@ export function useUserPreferences() {
     queryFn: fetchPrefs,
     staleTime: 60_000,
     notifyOnChangeProps: ['data', 'error', 'isLoading'],
+    enabled,
   })
 
   const prefs: UiPreferences = (query.data ?? {}) as UiPreferences
@@ -344,8 +346,8 @@ export type PersistedTheme = 'light' | 'dark' | 'system'
  * truth) in sync. The actual application of the theme to the DOM stays in
  * `useTheme` - this hook is purely persistence.
  */
-export function useThemePref() {
-  const { prefs, isLoading, updatePref } = useUserPreferences()
+export function useThemePref({ enabled = true }: { enabled?: boolean } = {}) {
+  const { prefs, isLoading, updatePref } = useUserPreferences({ enabled })
   const stored = prefs[THEME_KEY]
   const theme: PersistedTheme | null =
     stored === 'light' || stored === 'dark' || stored === 'system' ? stored : null

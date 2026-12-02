@@ -55,7 +55,8 @@ export default function ProjectsPage() {
   const [newUserSet, setNewUserSet] = useState<InitialSetChoice>(NO_INITIAL_SET)
 
   const { data: users, isLoading: usersLoading } = useUsers()
-  const { data: projects, isLoading: projectsLoading, error: projectsError, refetch } = useProjects(userId || undefined)
+  // Pending, not loading: until the session names the user the list is not read, and is not empty.
+  const { data: projects, isPending: projectsLoading, error: projectsError, refetch } = useProjects(userId || undefined, { enabled: !!userId })
   const deleteProjectMutation = useDeleteProject()
   const createUserMutation = useCreateUser()
   const deleteUserMutation = useDeleteUser()

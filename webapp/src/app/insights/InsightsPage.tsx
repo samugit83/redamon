@@ -40,7 +40,7 @@ import styles from './insights.module.css'
 export function InsightsPage() {
   const [state, set, base] = useInsightsUrl()
   const { projectId, currentProject, isLoading, userId } = useProject()
-  const projectsQuery = useProjects(userId ?? undefined)
+  const projectsQuery = useProjects(userId ?? undefined, { enabled: !!userId })
   const projects = projectsQuery.data ?? []
   const router = useRouter()
 
@@ -50,7 +50,7 @@ export function InsightsPage() {
       <div className={styles.root}>
         <main className={cx('ins-scroll')}>
           <div className={cx('ins-page')}>
-            <PortfolioView state={state} projects={projects} listState={projectsQuery.isLoading ? 'loading' : projectsQuery.isError ? 'error' : 'ok'}
+            <PortfolioView state={state} projects={projects} listState={projectsQuery.isPending ? 'loading' : projectsQuery.isError ? 'error' : 'ok'}
               onOpen={id => set({ portfolio: false, project: id, view: 'overview', projects: null })}
               onBack={() => set({ portfolio: false, projects: null })} />
           </div>

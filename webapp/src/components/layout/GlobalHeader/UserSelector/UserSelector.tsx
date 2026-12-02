@@ -30,7 +30,7 @@ export function UserSelector() {
   const viaDialog = useRbacFlags()?.permissions === true
   // The Users page opens the dialog by this same rule, so the item never leads to nothing.
   const offersChangePassword = opensOwnPasswordDialog({ readUsers: canReadUsers, switchUser: canSwitchUser, permissionsOn: viaDialog })
-  const { data: users } = useUsers()
+  const { data: users } = useUsers({ enabled: !!authUser })
   // Both providers sit above the toast layer, so their failures are shown here.
   useErrorToast(userSwitchError, 'User not switched')
   useErrorToast(sessionError, 'Your session could not be read')

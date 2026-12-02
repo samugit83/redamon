@@ -127,10 +127,7 @@ describe('AppLayout signed out', () => {
     }
   })
 
-  // Known gap, not this lane's files: useProjects and useUsers (hooks/) take no `enabled`, so the
-  // header's ProjectSelector and UserSelector read signed out. SHELL-9 (lane W1-C) adds the option;
-  // turn this into test() when it lands.
-  test.fails('signed out, the header reads neither the project list nor the user directory', async () => {
+  test('signed out, the header reads neither the project list nor the user directory', async () => {
     mockPathname = '/graph'
     mount()
     await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })

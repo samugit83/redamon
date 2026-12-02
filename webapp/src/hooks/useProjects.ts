@@ -100,11 +100,16 @@ async function deleteProject(projectId: string): Promise<void> {
   }, 'Failed to delete project')
 }
 
-// Hook to fetch all projects
-export function useProjects(userId?: string) {
+/**
+ * The effective user's project list. The header and the pages that list projects call it with
+ * ProjectProvider's `userId` and `enabled: !!userId`, so they share one key and one request: a
+ * caller that read before the session resolved asked `/api/projects` and then `?userId=` again.
+ */
+export function useProjects(userId?: string, { enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: ['projects', userId],
     queryFn: () => fetchProjects(userId),
+    enabled,
   })
 }
 

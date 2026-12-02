@@ -118,11 +118,12 @@ async function changePassword(userId: string, data: ChangePasswordData): Promise
   }, 'Failed to change password')
 }
 
-// Hook to fetch all users
-export function useUsers() {
+/** The user directory. The header passes `enabled: false` while nobody is signed in (a 401 read). */
+export function useUsers({ enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: ['users'],
     queryFn: fetchUsers,
+    enabled,
   })
 }
 

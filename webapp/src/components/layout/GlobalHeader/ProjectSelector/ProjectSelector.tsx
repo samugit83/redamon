@@ -21,7 +21,8 @@ export function ProjectSelector() {
   const [isOpen, setIsOpen] = useState(false)
   const dropdownRef = useRef<HTMLDivElement>(null)
   const { currentProject, setCurrentProject, userId, checkAccessNow, projectLoadError } = useProject()
-  const { data: projects, refetch } = useProjects(userId || undefined)
+  // The provider holds a user id only once someone is signed in.
+  const { data: projects, refetch } = useProjects(userId || undefined, { enabled: !!userId })
   // Step 4.12: the open project's share control, only while sharing is in force (DV-30).
   const sharingInForce = useOptionalAuth()?.user?.sharing?.enabled === true
   const actions = shareActions(currentProject, sharingInForce)

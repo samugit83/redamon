@@ -28,7 +28,8 @@ import { useAuth } from '@/providers/AuthProvider'
 export function ThemeDbBridge() {
   const { user } = useAuth()
   const { resolvedTheme, setTheme } = useTheme()
-  const { theme: dbTheme, isLoading, setTheme: setDbTheme } = useThemePref()
+  // Mounted on /login too: signed out, the read is a 401 that also left nothing to sync at sign-in.
+  const { theme: dbTheme, isLoading, setTheme: setDbTheme } = useThemePref({ enabled: !!user })
   const initialSyncDone = useRef(false)
   const lastSyncedToDb = useRef<'light' | 'dark' | null>(null)
 
