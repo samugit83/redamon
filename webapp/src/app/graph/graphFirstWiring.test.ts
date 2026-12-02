@@ -57,3 +57,16 @@ describe('the graph read comes first', () => {
     )
   })
 })
+
+describe('the completion refetch (GRAPH-5)', () => {
+  test('goes through useLiveCompletion, keyed by project, for every scan kind', () => {
+    expect(pageSrc).toContain('useLiveCompletion(projectId, scanStatuses, ended => {')
+    for (const key of ['recon:', 'gvm:', 'githubHunt:', 'supplyChain:', '`trufflehog:${run.source}`', '`partialRecon:${run.run_id}`']) {
+      expect(pageSrc).toContain(key)
+    }
+  })
+
+  test('no effect refetches on a status that is merely terminal', () => {
+    expect(pageSrc).not.toMatch(/status === 'completed' \|\| \w+(\?\.)?status === 'error'\) \{\s*const cleanup = refetchAfterCompletion\(\)/)
+  })
+})

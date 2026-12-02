@@ -56,6 +56,7 @@ import { useScanVersions } from './hooks/useScanVersions'
 import { useUnseenCounts } from './hooks/useUnseenCounts'
 import { useGraphRenderGate } from './hooks/useGraphRenderGate'
 import { useAfterGraph } from './hooks/useAfterGraph'
+import { statusOf, useLiveCompletion } from './hooks/useLiveCompletion'
 import { ActiveVersionOnlyNotice } from './components/VersionSwitch'
 import { VersionManager } from './components/VersionManager'
 import { ReconDeltaTable } from './components/ReconDelta'
@@ -1185,71 +1186,28 @@ export default function GraphPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gvmState?.status, githubHuntState?.status, supplyChainState?.status, trufflehogFailureKey, toast])
 
-  // Refresh graph data when recon completes
-  useEffect(() => {
-    if (reconState?.status === 'completed' || reconState?.status === 'error') {
-      const cleanup = refetchAfterCompletion()
-      checkReconData()
-      return cleanup
-    }
-  }, [reconState?.status, refetchAfterCompletion, checkReconData])
-
-  // Refresh graph when GVM scan completes
-  useEffect(() => {
-    if (gvmState?.status === 'completed' || gvmState?.status === 'error') {
-      const cleanup = refetchAfterCompletion()
-      checkGvmData()
-      return cleanup
-    }
-  }, [gvmState?.status, refetchAfterCompletion, checkGvmData])
-
-  // Refresh when GitHub Hunt completes
-  useEffect(() => {
-    if (githubHuntState?.status === 'completed' || githubHuntState?.status === 'error') {
-      const cleanup = refetchAfterCompletion()
-      checkGithubHuntData()
-      return cleanup
-    }
-  }, [githubHuntState?.status, refetchAfterCompletion, checkGithubHuntData])
-
-  // Refresh when ANY TruffleHog source completes. Keyed on the joined statuses
-  // so a second source finishing still triggers a refetch.
-  const trufflehogStatusKey = trufflehogRuns.map(r => `${r.source}:${r.status}`).join(',')
-  useEffect(() => {
-    if (trufflehogRuns.some(r => r.status === 'completed' || r.status === 'error')) {
-      const cleanup = refetchAfterCompletion()
-      checkTrufflehogData()
-      return cleanup
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trufflehogStatusKey, refetchAfterCompletion, checkTrufflehogData])
-
-  // Refresh when Supply-Chain (L1) completes
-  useEffect(() => {
-    if (supplyChainState?.status === 'completed' || supplyChainState?.status === 'error') {
-      const cleanup = refetchAfterCompletion()
-      checkSupplyChainData()
-      return cleanup
-    }
-  }, [supplyChainState?.status, refetchAfterCompletion, checkSupplyChainData])
-
-  // Refresh graph when any partial recon run completes (detected via status changes in polling)
-  const prevPartialRunStatusesRef = useRef<Record<string, string>>({})
-  useEffect(() => {
-    let shouldRefetch = false
-    const newStatuses: Record<string, string> = {}
-    for (const run of allPartialReconRuns) {
-      newStatuses[run.run_id] = run.status
-      const prev = prevPartialRunStatusesRef.current[run.run_id]
-      if (prev && prev !== run.status && (run.status === 'completed' || run.status === 'error')) {
-        shouldRefetch = true
-      }
-    }
-    prevPartialRunStatusesRef.current = newStatuses
-    if (shouldRefetch) {
-      return refetchAfterCompletion()
-    }
-  }, [allPartialReconRuns, refetchAfterCompletion])
+  // Refresh the graph, and the ended scan's download probe, when a scan seen
+  // running here ends. Each TruffleHog source and partial recon run counts on
+  // its own, so a second one finishing still refreshes.
+  const scanStatuses: Record<string, string | undefined> = {
+    recon: statusOf(reconState, projectId),
+    gvm: statusOf(gvmState, projectId),
+    githubHunt: statusOf(githubHuntState, projectId),
+    supplyChain: statusOf(supplyChainState, projectId),
+  }
+  for (const run of trufflehogRuns) {
+    if (run.source) scanStatuses[`trufflehog:${run.source}`] = statusOf(run, projectId)
+  }
+  for (const run of allPartialReconRuns) scanStatuses[`partialRecon:${run.run_id}`] = statusOf(run, projectId)
+  useLiveCompletion(projectId, scanStatuses, ended => {
+    const kinds = new Set(ended.map(key => key.split(':')[0]))
+    if (kinds.has('recon')) void checkReconData()
+    if (kinds.has('gvm')) void checkGvmData()
+    if (kinds.has('githubHunt')) void checkGithubHuntData()
+    if (kinds.has('trufflehog')) void checkTrufflehogData()
+    if (kinds.has('supplyChain')) void checkSupplyChainData()
+    return refetchAfterCompletion()
+  })
 
   const handleToggleAI = useCallback(async () => {
     // Section 4.2: the agent ALWAYS runs against the current (active) version -
