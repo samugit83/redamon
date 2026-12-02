@@ -49,6 +49,8 @@ vi.mock('next/navigation', () => ({
 }))
 
 import { PROJECT_FRESH_MS, ProjectProvider, useProject } from './ProjectProvider'
+// The app's query client and its write sync, mounted above the provider as the layout mounts them.
+import { QueryProvider } from './QueryProvider'
 import { announceProjectWrite } from '@/lib/projectVersion'
 import { markProjectsStale } from '@/lib/projectStale'
 import { useProjectFieldSave } from '@/hooks/useProjectFieldSave'
@@ -152,7 +154,7 @@ const probe = <GraphProbe />
 
 function mount() {
   values.length = 0
-  return render(<ProjectProvider>{probe}</ProjectProvider>)
+  return render(<ProjectProvider>{probe}</ProjectProvider>, { wrapper: QueryProvider })
 }
 /** A client navigation: the URL changes and the provider re-renders with Next's new searchParams. */
 function navigate(rerender: (ui: React.ReactElement) => void, pathname: string, search = '') {
@@ -287,10 +289,14 @@ describe('a read in flight and a write (W1 review, finding 5)', () => {
     // Meanwhile the settings autosave answers V3 with its row, stealth on and tool confirmation off.
     const V3 = '2026-11-01T12:00:00.000Z'
     act(() => announceProjectWrite('P1', V3, row('P1', V3, { stealthMode: true, agentRequireToolConfirmation: false })))
+    // The cache tells its readers on the next tick; the slow read is still held at the gate.
+    await settle()
     expect(screen.getByTestId('version')).toHaveTextContent(V3)
 
     await act(async () => { deliver(); await new Promise(r => setTimeout(r, 0)) })
-    expect(reads).toEqual(['P1', 'P1'])
+    // The read in flight when V3 arrived left before it, so useProjectWriteSync asks again; both
+    // answers predate V3 and neither replaces it.
+    expect(reads).toEqual(['P1', 'P1', 'P1'])
     expect(screen.getByTestId('version')).toHaveTextContent(V3)
     expect(screen.getByTestId('stealth')).toHaveTextContent('true')
     expect(screen.getByText('Auto-exec')).toBeInTheDocument()
@@ -320,9 +326,10 @@ describe('a whole row stands for PROJECT_FRESH_MS (W1 review, findings 1 and 2)'
   const writtenElsewhere = () => { rows.P1 = row('P1', V2, { stealthMode: true, agentRequireToolConfirmation: false }) }
   const flush = () => act(async () => { await vi.advanceTimersByTimeAsync(0) })
   let visibility: DocumentVisibilityState
+  // A browser's visibilitychange bubbles to window, where React Query's focus manager listens.
   const showTab = (state: DocumentVisibilityState) => {
     visibility = state
-    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    act(() => { document.dispatchEvent(new Event('visibilitychange', { bubbles: true })) })
   }
 
   beforeEach(() => {
@@ -431,7 +438,7 @@ describe('a whole row stands for PROJECT_FRESH_MS (W1 review, findings 1 and 2)'
       return <button onClick={() => void save('stealthMode', !currentProject?.stealthMode, 'Could not change Stealth Mode')}>stealth</button>
     }
     nav.search = 'project=P1'
-    render(<ProjectProvider>{probe}<StealthSwitch /></ProjectProvider>)
+    render(<ProjectProvider>{probe}<StealthSwitch /></ProjectProvider>, { wrapper: QueryProvider })
     await flush()
     rows.P1 = row('P1', V2)
 

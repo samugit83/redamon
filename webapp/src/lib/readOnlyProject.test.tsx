@@ -36,6 +36,8 @@ vi.mock('next/navigation', () => ({
 }))
 
 import { ProjectProvider, useProject, ACCESS_POLL_MS } from '@/providers/ProjectProvider'
+// The provider reads the project row through the app's query client.
+import { QueryProvider } from '@/providers/QueryProvider'
 import { useCan } from '@/hooks/useCan'
 import { useRefusal } from '@/hooks/useRefusal'
 import { GraphToolbar } from '@/app/graph/components/GraphToolbar/GraphToolbar'
@@ -234,7 +236,7 @@ async function flush(ms = 0) {
 async function mountProvider(server: Server) {
   serve(server)
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
-  render(<ProjectProvider><PollProbe /></ProjectProvider>)
+  render(<ProjectProvider><PollProbe /></ProjectProvider>, { wrapper: QueryProvider })
   for (let i = 0; i < 5; i++) await flush(0)
 }
 
@@ -310,6 +312,9 @@ describe('the stale-access poll', () => {
     server.myAccess = 404
     server.project = undefined
     await flush(ACCESS_POLL_MS)
+    // The access is patched into the cached project row, which tells its readers on the next timer:
+    // scheduled during the poll's own tick, the fake clock puts it 1 ms ahead.
+    await flush(1)
     expect(text('project')).toBe('P1')
     expect(text('raw')).toBe('absent')
     expect(text('notice')).toBe('')

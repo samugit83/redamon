@@ -30,6 +30,8 @@ vi.mock('next/navigation', () => ({
 }))
 
 import { ProjectProvider, useProject } from './ProjectProvider'
+// The app's query client and its write sync, mounted above the provider as the layout mounts them.
+import { QueryProvider } from './QueryProvider'
 
 function Consumer() {
   const { userId, setUserId } = useProject()
@@ -58,7 +60,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 async function mount() {
-  render(<ProjectProvider><Consumer /></ProjectProvider>)
+  render(<ProjectProvider><Consumer /></ProjectProvider>, { wrapper: QueryProvider })
   await waitFor(() => expect(screen.getByTestId('userId').textContent).toBe('admin'))
 }
 
@@ -86,7 +88,7 @@ describe('ProjectProvider reads the session again on an act-as change', () => {
   test('a saved target restored at load: the session is read again before any data loads', async () => {
     localStorage.setItem('redamon-current-user', 'userX')
     localStorage.setItem('redamon-current-project', 'P1')
-    render(<ProjectProvider><Consumer /></ProjectProvider>)
+    render(<ProjectProvider><Consumer /></ProjectProvider>, { wrapper: QueryProvider })
     await waitFor(() => expect(h.order).toContain('GET /api/projects/P1'))
     expect(h.order).toEqual(['POST /api/auth/act-as', 'refresh', 'GET /api/projects/P1'])
   })

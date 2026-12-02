@@ -26,6 +26,8 @@ vi.mock('next/navigation', () => ({
 }))
 
 import { ProjectProvider, useProject } from './ProjectProvider'
+// The app's query client and its write sync, mounted above the provider as the layout mounts them.
+import { QueryProvider } from './QueryProvider'
 
 let outcome: unknown = 'pending'
 function Consumer() {
@@ -66,7 +68,7 @@ const actAsCalls = () => calls.filter((c) => c.url === '/api/auth/act-as')
 describe('no auto restore (IM-02)', () => {
   test('a remembered target is dropped, nothing is posted, the admin stays themselves', async () => {
     localStorage.setItem('redamon-current-user', 'member-1')
-    render(<ProjectProvider><Consumer /></ProjectProvider>)
+    render(<ProjectProvider><Consumer /></ProjectProvider>, { wrapper: QueryProvider })
     await waitFor(() => expect(screen.getByTestId('userId')).toHaveTextContent('admin-1'))
     expect(actAsCalls()).toEqual([])
     expect(localStorage.getItem('redamon-current-user')).toBeNull()
@@ -74,7 +76,7 @@ describe('no auto restore (IM-02)', () => {
 
   test('the server says whom the admin acts as: that is the effective user, nothing is posted or cleared', async () => {
     mockAuth.user = { ...mockAuth.user!, actingAs: { id: 'member-1' } }
-    render(<ProjectProvider><Consumer /></ProjectProvider>)
+    render(<ProjectProvider><Consumer /></ProjectProvider>, { wrapper: QueryProvider })
     await waitFor(() => expect(screen.getByTestId('userId')).toHaveTextContent('member-1'))
     expect(actAsCalls()).toEqual([])
   })
@@ -82,7 +84,7 @@ describe('no auto restore (IM-02)', () => {
 
 describe('switching opens the act-as dialog', () => {
   test('reason, duration and password are posted; the session is read again', async () => {
-    render(<ProjectProvider><Consumer /></ProjectProvider>)
+    render(<ProjectProvider><Consumer /></ProjectProvider>, { wrapper: QueryProvider })
     fireEvent.click(screen.getByText('switch'))
     expect(await screen.findByRole('dialog', { name: 'Act as another account' })).toBeInTheDocument()
     expect(screen.getByText('Reason (required)')).toBeInTheDocument()
@@ -102,7 +104,7 @@ describe('switching opens the act-as dialog', () => {
 
   test('a refusal stays in the dialog and changes nothing', async () => {
     answer = { ok: false, status: 403, body: { error: 'Password is incorrect', code: 'step_up_failed' } }
-    render(<ProjectProvider><Consumer /></ProjectProvider>)
+    render(<ProjectProvider><Consumer /></ProjectProvider>, { wrapper: QueryProvider })
     fireEvent.click(screen.getByText('switch'))
     fireEvent.change(await screen.findByLabelText(/^Reason/), { target: { value: 'x' } })
     fireEvent.change(screen.getByLabelText('Your password'), { target: { value: 'wrong' } })
@@ -112,7 +114,7 @@ describe('switching opens the act-as dialog', () => {
   })
 
   test('cancelled: nothing posted, the caller learns nothing went wrong', async () => {
-    render(<ProjectProvider><Consumer /></ProjectProvider>)
+    render(<ProjectProvider><Consumer /></ProjectProvider>, { wrapper: QueryProvider })
     fireEvent.click(screen.getByText('switch'))
     fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(outcome).toBeNull())
@@ -121,7 +123,7 @@ describe('switching opens the act-as dialog', () => {
   })
 
   test('a caller that does not name the account: the dialog says "this account", never its id (3.16c)', async () => {
-    render(<ProjectProvider><Consumer /></ProjectProvider>)
+    render(<ProjectProvider><Consumer /></ProjectProvider>, { wrapper: QueryProvider })
     fireEvent.click(screen.getByText('unnamed'))
     const dialog = await screen.findByRole('dialog', { name: 'Act as another account' })
     expect(dialog).toHaveTextContent('You will see and do what this account sees and does')
@@ -132,7 +134,7 @@ describe('switching opens the act-as dialog', () => {
 
   test('back to oneself stops it on the server and reads the session again', async () => {
     mockAuth.user = { ...mockAuth.user!, actingAs: { id: 'member-1' } }
-    render(<ProjectProvider><Consumer /></ProjectProvider>)
+    render(<ProjectProvider><Consumer /></ProjectProvider>, { wrapper: QueryProvider })
     await waitFor(() => expect(screen.getByTestId('userId')).toHaveTextContent('member-1'))
     fireEvent.click(screen.getByText('self'))
     await waitFor(() => expect(actAsCalls()).toEqual([{ url: '/api/auth/act-as', method: 'DELETE', body: '' }]))

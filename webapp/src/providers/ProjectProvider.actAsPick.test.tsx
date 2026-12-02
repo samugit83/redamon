@@ -35,6 +35,8 @@ vi.mock('next/navigation', () => ({
 
 import { AuthProvider, useAuth } from './AuthProvider'
 import { ProjectProvider, useProject } from './ProjectProvider'
+// The app's query client and its write sync, mounted above the provider as the layout mounts them.
+import { QueryProvider } from './QueryProvider'
 
 const KEY = 'redamon-current-user'
 const FLAGS_IDENTITY: RbacFlags = { ...FLAGS_OFF, identity: true }
@@ -75,7 +77,7 @@ function Probe() {
 
 /** A full page load (/graph) for whoever /api/auth/me answers; resolves once the act-as is reconciled. */
 async function load(expectedUserId: string) {
-  render(<AuthProvider><ProjectProvider><Probe /></ProjectProvider></AuthProvider>)
+  render(<AuthProvider><ProjectProvider><Probe /></ProjectProvider></AuthProvider>, { wrapper: QueryProvider })
   await waitFor(() => expect(screen.getByTestId('userId').textContent).toBe(expectedUserId))
   await settle()
 }

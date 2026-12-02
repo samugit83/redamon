@@ -1,19 +1,23 @@
 'use client'
 
 import { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef, ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { useSearchParams, useRouter, usePathname } from 'next/navigation'
-import { QueryClientContext } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { useAuth } from './AuthProvider'
 import { useCan, useRbacFlags } from '@/hooks/useCan'
 import { type ProjectRead, type ProjectSummary, toProjectSummary } from '@/lib/projectSummary'
-import { type ApiError, readApiError, toApiError } from '@/lib/apiError'
-import { readRetryingNoAnswer, isNoAnswer } from '@/lib/noAnswerRetry'
+import { ApiError, readApiError, toApiError } from '@/lib/apiError'
+import { isNoAnswer } from '@/lib/noAnswerRetry'
 import { ActAsDialog, type ActAsDialogTarget } from '@/components/auth/ActAsDialog'
 import { ACT_AS_PICK_KEY, forgetActAsPick, recallActAsPick, rememberActAsPick } from '@/lib/actAsPick'
 import type { MyAccess } from '@/lib/authz/projectAccess'
 import { sameMyAccess } from '@/lib/readOnlyProject'
 import { isNewerVersion, onProjectWrite, versionOf } from '@/lib/projectVersion'
 import { onProjectsStale } from '@/lib/projectStale'
+import { deepEqual } from '@/lib/deepEqual'
+import { projectKeys, STALE_TIME } from '@/lib/queryKeys'
+import { projectRowFamily, useProjectRow, type ProjectRow } from '@/hooks/useProjectRow'
 import { ProjectAccessContext } from './projectAccessContext'
 
 export type { ProjectSummary } from '@/lib/projectSummary'
@@ -71,11 +75,11 @@ export const ACCESS_POLL_MS = 30_000
 export const ACCESS_POLL_MAX_MS = 5 * 60_000
 
 /**
- * How long a read of the open project's whole row stands in for the row (the plan's "project data:
- * 60 s"). Writes from outside this tab (MCP, another tab, a collaborator) announce nothing here, so a
- * navigation or a return to the tab after this long reads the row again; within it, nothing is read.
+ * How long a read of the open project's row stands in for the row (the Project query class). Writes
+ * from outside this tab (MCP, another tab, a collaborator) announce nothing here, so a navigation or
+ * a return to the tab after this long reads the row again; within it, nothing is read.
  */
-export const PROJECT_FRESH_MS = 60_000
+export const PROJECT_FRESH_MS = STALE_TIME.project
 
 type AccessAnswer =
   | { kind: 'access'; myAccess: MyAccess }
@@ -105,12 +109,6 @@ async function readOwnAccess(projectId: string): Promise<AccessAnswer> {
   return row.myAccess ? { kind: 'access', myAccess: row.myAccess } : { kind: 'ownerView' }
 }
 
-function withoutAccess(project: ProjectSummary): ProjectSummary {
-  const rest = { ...project }
-  delete rest.myAccess
-  return rest
-}
-
 export interface SetUserIdOptions {
   stepUpPassword?: string
   /** Permissions switch on: why and for how long (the act-as dialog sends them). */
@@ -124,6 +122,9 @@ const ProjectContext = createContext<ProjectContextValue | null>(null)
 
 const STORAGE_KEY_PROJECT = 'redamon-current-project'
 
+/** What the provider's header and pages read failed on: the message the header's reload offer shows. */
+const LOAD_FAILED = 'Could not load the saved project'
+
 /** The pages whose URL names the open project (`?project=`), so a link to them opens it again. */
 const PROJECT_URL_PAGES = ['/graph', '/projects', '/insights', '/js-recon', '/traffic']
 
@@ -136,22 +137,18 @@ function isWholeRow(project: ProjectSummary): boolean {
 }
 
 /**
- * The read answered an older row of the project held than the summary has: a write announced with its
- * row was patched in while the read was in flight, so the answer predates it.
+ * The row columns a whole summary changed, to patch into the cached row. The target label is the
+ * summary's own derivation, and a column the summary leaves out (a save's answer carries no access)
+ * keeps the row's value.
  */
-function olderThanHeld(held: ProjectSummary | null, read: ProjectRead): boolean {
-  if (!held || held.id !== read.id) return false
-  const was = Date.parse(held.updatedAt ?? '')
-  const answered = Date.parse(versionOf(read.updatedAt) ?? '')
-  return !Number.isNaN(was) && !Number.isNaN(answered) && answered < was
-}
-
-/** A summary from a read that carries no access (a save's answer) keeps the access already known. */
-function keepAccess(prev: ProjectSummary | null, next: ProjectSummary): ProjectSummary {
-  if (!prev || prev.id !== next.id || !prev.myAccess) return next
-  if (!next.myAccess) return { ...next, myAccess: prev.myAccess }
-  // The same access as a new object would change the access scope and re-render every control under it.
-  return sameMyAccess(prev.myAccess, next.myAccess) ? { ...next, myAccess: prev.myAccess } : next
+function rowChanges(row: ProjectRow, summary: ProjectSummary): Record<string, unknown> | null {
+  const before = toProjectSummary(row as unknown as ProjectRead) as unknown as Record<string, unknown>
+  const changes: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(summary)) {
+    if (key === 'targetLabel' || value === undefined) continue
+    if (!deepEqual(value, before[key])) changes[key] = value
+  }
+  return Object.keys(changes).length ? changes : null
 }
 
 /**
@@ -169,49 +166,46 @@ function syncProjectParam(projectId: string | null): void {
   if (next !== `${pathname}${search}${hash}`) window.history.replaceState(null, '', next)
 }
 
+/**
+ * Which project the provider shows. The summary itself is never held here: it is derived from the
+ * project's row in the React Query cache (`projectKeys.row`), which every same-tab write reaches.
+ */
+interface Selection {
+  /** The project the URL names (else the saved one), or the one picked: its row is read. */
+  wantedId: string | null
+  /**
+   * The project shown while the wanted one has no row yet: the one on screen when another was wanted,
+   * or the pick. A navigation to another project keeps the previous one there until the new one reads.
+   */
+  heldId: string | null
+  /** The summary a pick handed for `heldId` (a list row), shown until its row is read. */
+  picked: ProjectSummary | null
+}
+
+const NO_SELECTION: Selection = { wantedId: null, heldId: null, picked: null }
+
+function sameSelection(a: Selection, b: Selection): boolean {
+  return a.wantedId === b.wantedId && a.heldId === b.heldId && a.picked === b.picked
+}
+
 export function ProjectProvider({ children }: { children: ReactNode }) {
-  const [currentProject, setCurrentProjectState] = useState<ProjectSummary | null>(null)
+  const [selection, setSelectionState] = useState<Selection>(NO_SELECTION)
+  const selectionRef = useRef(selection)
+  // Every change goes through here, so two in the same tick (a pick, then a navigation) build on
+  // each other instead of on the state a render behind.
+  const commitSelection = useCallback((next: Selection) => {
+    if (sameSelection(next, selectionRef.current)) return
+    selectionRef.current = next
+    setSelectionState(next)
+  }, [])
+  // False until the first project to show is known (the URL, the saved one, or none).
+  const [resolved, setResolved] = useState(false)
   const [userId, setUserIdState] = useState<string | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
-  const [projectLoadError, setProjectLoadError] = useState<ApiError | null>(null)
   const [userSwitchError, setUserSwitchError] = useState<ApiError | null>(null)
   const [accessNotice, setAccessNotice] = useState<AccessNotice | null>(null)
-  const currentProjectRef = useRef<ProjectSummary | null>(null)
-  // Every change of the held summary goes through here, so a write announced in the same tick as a
-  // pick or a load compares against the summary just set, not the one a render behind.
-  const commitProject = useCallback((next: ProjectSummary | null | ((prev: ProjectSummary | null) => ProjectSummary | null)) => {
-    const value = typeof next === 'function' ? next(currentProjectRef.current) : next
-    if (value === currentProjectRef.current) return
-    currentProjectRef.current = value
-    setCurrentProjectState(value)
-  }, [])
   const checkAccessRef = useRef<(() => Promise<void>) | null>(null)
-  // The saved-project read belongs to the view that started it. A pick (the URL may not change), a
-  // clear, a switch of whom the person acts as, or a newer load supersedes it: an answer of an older
-  // generation, in flight or late after a retry, changes nothing, and it stops retrying.
-  const projectLoadGen = useRef(0)
-  const loadAbortRef = useRef<AbortController | null>(null)
-  const loadingIdRef = useRef<string | null>(null)
-  // A navigation reads the row again only when the held summary is not a read of the whole row of
-  // the project to show, that read is older than PROJECT_FRESH_MS, or a write announced or marked
-  // since is not in it yet (its re-read got no answer, or it waits for the next navigation).
-  const wholeRowIdRef = useRef<string | null>(null)
-  const wholeRowAtRef = useRef(0)
-  const staleRef = useRef(false)
-  const holdWholeRow = useCallback((projectId: string) => {
-    wholeRowIdRef.current = projectId
-    wholeRowAtRef.current = Date.now()
-  }, [])
   const userIdRef = useRef<string | null>(null)
   useEffect(() => { userIdRef.current = userId }, [userId])
-  const supersedeProjectLoad = useCallback(() => {
-    projectLoadGen.current += 1
-    loadAbortRef.current?.abort()
-    loadAbortRef.current = null
-    loadingIdRef.current = null
-    setProjectLoadError(null)
-    setIsLoading(false)
-  }, [])
   // Gates data loads until the server-side act-as cookie has been reconciled with
   // the restored (localStorage) impersonation selection, so an admin's first load
   // after a refresh never fetches with a stale/absent cookie (which would 404
@@ -221,11 +215,9 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const urlProjectId = searchParams.get('project')
   const router = useRouter()
   const pathname = usePathname()
-  const queryClient = useContext(QueryClientContext)
+  const queryClient = useQueryClient()
   const { user: authUser, isLoading: authLoading, refresh: refreshSession } = useAuth()
   const loadReady = !authLoading && impersonationSynced
-  const loadReadyRef = useRef(loadReady)
-  useEffect(() => { loadReadyRef.current = loadReady }, [loadReady])
   // Acting as another account is `users:impersonate`'s (the act-as route asks it).
   const canSwitchUser = useCan('users:impersonate')
   // Permissions switch on (step 3.14): the server says whom the admin acts as (/api/auth/me
@@ -299,158 +291,144 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     return () => { cancelled = true }
   }, [authUserId, authLoading, canSwitchUser, refreshSession, serverOwned, identityOn, actingAsId])
 
-  /** Read the whole row of `projectId` and hold it; any load before it is superseded. */
-  const loadProject = useCallback((projectId: string) => {
-    const gen = ++projectLoadGen.current
-    const current = () => projectLoadGen.current === gen
-    loadAbortRef.current?.abort()
-    const controller = new AbortController()
-    loadAbortRef.current = controller
-    loadingIdRef.current = projectId
-    setProjectLoadError(null)
-    readRetryingNoAnswer<ProjectRead>(`/api/projects/${projectId}`, { signal: controller.signal }, { keepTrying: current })
-      .then(
-        async ({ res, body }) => {
-          if (!current()) return
-          if (res.ok) {
-            if (body) {
-              // Applying it would roll back stealth, tool confirmation and the version the header saves with.
-              if (olderThanHeld(currentProjectRef.current, body)) return
-              commitProject(prev => keepAccess(prev, toProjectSummary(body)))
-              holdWholeRow(body.id)
-              staleRef.current = false
-              localStorage.setItem(STORAGE_KEY_PROJECT, body.id)
-            }
-            return
-          }
-          // Only a 404 says the project is gone. An outage (500, 503) must not
-          // wipe the saved selection, or every restart forgets the project.
-          if (res.status === 404) localStorage.removeItem(STORAGE_KEY_PROJECT)
-          else console.error((await readApiError(res, 'Could not load the saved project')).message)
-        },
-        err => {
-          // A superseded read was aborted on purpose: nothing to report.
-          if (!current()) return
-          console.error(err)
-          const failure = toApiError(err, 'Could not load the saved project')
-          if (isNoAnswer(failure)) setProjectLoadError(failure)
-        },
-      )
-      // Applying an answer that throws is a client bug, never "could not reach the server".
-      .catch(console.error)
-      .finally(() => {
-        if (!current()) return
-        loadingIdRef.current = null
-        loadAbortRef.current = null
-        setIsLoading(false)
-      })
-  }, [commitProject, holdWholeRow])
+  const { wantedId, heldId, picked } = selection
+  // The wanted project's row, read once impersonation is reconciled. Leaving it (another project, a
+  // clear, an unmount) aborts its read and its retries.
+  const wanted = useProjectRow(wantedId, { enabled: loadReady })
+  // The project still on screen while the wanted one reads: its cached row, never read from here.
+  const held = useProjectRow(heldId !== wantedId ? heldId : null, { enabled: false })
+  const wantedRow = wanted.data
+  const shownId = wantedRow ? wantedId : heldId
+  const shownRow = wantedRow ?? held.data
+  const currentProject = useMemo<ProjectSummary | null>(() => {
+    if (shownRow) {
+      try {
+        return toProjectSummary(shownRow as unknown as ProjectRead)
+      } catch (err) {
+        // A row the summary cannot be built from is a client bug, never "could not reach the server".
+        console.error(err)
+      }
+    }
+    return picked && picked.id === shownId ? picked : null
+  }, [shownRow, picked, shownId])
+  const currentProjectRef = useRef(currentProject)
+  useEffect(() => { currentProjectRef.current = currentProject }, [currentProject])
 
-  // An unmount stops the read in flight and its retries.
-  useEffect(() => () => {
-    projectLoadGen.current += 1
-    loadAbortRef.current?.abort()
-    loadingIdRef.current = null
-  }, [])
+  // The wanted row is read: it is the one opened next time.
+  const hasWantedRow = wantedRow !== undefined
+  useEffect(() => {
+    if (wantedId && hasWantedRow) localStorage.setItem(STORAGE_KEY_PROJECT, wantedId)
+  }, [wantedId, hasWantedRow])
 
-  /**
-   * Read `projectId` unless the summary held is its whole row, read within PROJECT_FRESH_MS, with no
-   * write announced or marked since. True when the summary held stands (nothing to wait for).
-   */
-  const readUnlessFresh = useCallback((projectId: string): boolean => {
-    if (loadingIdRef.current === projectId) return false
-    const held = currentProjectRef.current?.id === projectId && wholeRowIdRef.current === projectId
-    if (held && !staleRef.current && Date.now() - wholeRowAtRef.current < PROJECT_FRESH_MS) return true
-    loadProject(projectId)
-    return false
-  }, [loadProject])
+  /** Another project wanted: the one on screen now stays there until the new one's row is read. */
+  const wantProject = useCallback((projectId: string) => {
+    const sel = selectionRef.current
+    const shownNow = sel.wantedId && queryClient.getQueryData(projectKeys.row(sel.wantedId)) !== undefined
+      ? sel.wantedId
+      : sel.heldId
+    commitSelection({ wantedId: projectId, heldId: shownNow, picked: shownNow === sel.heldId ? sel.picked : null })
+  }, [queryClient, commitSelection])
+
+  // Only a 404 says the project is gone. An outage (500, 503) must not wipe the saved selection, or
+  // every restart forgets the project.
+  const wantedError = wanted.error
+  useEffect(() => {
+    if (!wantedId || !wantedError) return
+    const failure = toApiError(wantedError, LOAD_FAILED)
+    if (failure.status === 404) {
+      if (localStorage.getItem(STORAGE_KEY_PROJECT) === wantedId) localStorage.removeItem(STORAGE_KEY_PROJECT)
+    } else {
+      console.error(failure.message)
+    }
+  }, [wantedId, wantedError])
+
+  const loadFailed = wanted.fetchStatus === 'idle' ? wantedError : null
+  const projectLoadError = useMemo(() => {
+    if (!loadFailed) return null
+    const failure = toApiError(loadFailed, LOAD_FAILED)
+    return isNoAnswer(failure) ? new ApiError({ reason: LOAD_FAILED, status: 0, code: failure.code }) : null
+  }, [loadFailed])
+  // Only the first project is waited for: a later one reads with the previous one still on screen.
+  const isLoading = !resolved
+    || (heldId === null && !shownRow && wantedId !== null && wanted.fetchStatus === 'fetching')
+
+  /** A navigation that keeps the project reads its row again only when it is older than the Project class. */
+  const refetchIfStale = useCallback((projectId: string) => {
+    const key = projectKeys.row(projectId)
+    const query = queryClient.getQueryCache().find({ queryKey: key, exact: true })
+    if (!query || query.state.fetchStatus !== 'idle' || !query.isStaleByTime(STALE_TIME.project)) return
+    void queryClient.refetchQueries({ queryKey: key, exact: true }, { cancelRefetch: false })
+  }, [queryClient])
 
   // The project the URL names, else the saved one, once impersonation is reconciled. It runs on every
-  // navigation but reads only when the summary held is not fresh (readUnlessFresh): a click between
-  // pages no longer reads the row again.
+  // navigation but reads only when the row held is stale: a click between pages reads nothing. A
+  // return to the tab is the query's own refetch on focus (useProjectRow).
   useEffect(() => {
     if (!loadReady) return
     const projectIdToLoad = urlProjectId || localStorage.getItem(STORAGE_KEY_PROJECT)
-    if (!projectIdToLoad) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- nothing to read: the load ends here
-      setProjectLoadError(null)
-      setIsLoading(false)
-      return
-    }
-    if (readUnlessFresh(projectIdToLoad)) setIsLoading(false)
-  }, [loadReady, urlProjectId, searchParams, pathname, readUnlessFresh])
-
-  // Back to the tab after a while: the summary is read again when it is older than PROJECT_FRESH_MS
-  // (another tab, MCP or a collaborator may have written the row meanwhile).
-  const urlProjectIdRef = useRef(urlProjectId)
-  useEffect(() => { urlProjectIdRef.current = urlProjectId }, [urlProjectId])
-  useEffect(() => {
-    const onVisibility = () => {
-      if (document.visibilityState !== 'visible' || !loadReadyRef.current) return
-      const projectId = urlProjectIdRef.current || localStorage.getItem(STORAGE_KEY_PROJECT)
-      if (projectId) readUnlessFresh(projectId)
-    }
-    document.addEventListener('visibilitychange', onVisibility)
-    return () => document.removeEventListener('visibilitychange', onVisibility)
-  }, [readUnlessFresh])
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the first project to show is known once impersonation is reconciled
+    setResolved(true)
+    if (!projectIdToLoad) return
+    if (selectionRef.current.wantedId !== projectIdToLoad) wantProject(projectIdToLoad)
+    else refetchIfStale(projectIdToLoad)
+  }, [loadReady, urlProjectId, searchParams, pathname, wantProject, refetchIfStale])
 
   // A write in this tab that changed project rows on the server without announcing the row
-  // (lib/projectStale.ts): the next navigation reads the summary again, or now when the writer named
-  // the project held.
+  // (lib/projectStale.ts): the project named is read again now when a page shows it; without a name
+  // every row is read again at its next navigation or mount.
   useEffect(() => onProjectsStale((projectId) => {
-    const held = currentProjectRef.current
-    if (!held || (projectId && projectId !== held.id)) return
-    staleRef.current = true
-    const otherInFlight = loadingIdRef.current !== null && loadingIdRef.current !== held.id
-    if (projectId && loadReadyRef.current && !otherInFlight) loadProject(held.id)
-  }), [loadProject])
+    void queryClient.invalidateQueries(projectId
+      ? { queryKey: projectKeys.row(projectId), exact: true }
+      : { queryKey: projectRowFamily, refetchType: 'none' })
+  }), [queryClient])
 
-  // A write of the held project announced elsewhere in this tab (a settings autosave, an upload, an
-  // RoE apply): the summary takes the row the writer answered with, or reads it again.
-  const heldProjectId = currentProject?.id ?? null
+  // A write of the shown project announced with its row (a settings autosave, the RoE apply) shows at
+  // once. useProjectWriteSync reads the row again instead when a read is in flight, since that read
+  // may predate the write; this row is newer than whatever that read answers, which the read then
+  // keeps (useProjectRow), so the header never waits a round trip for a write made in this tab.
   useEffect(() => {
-    if (!heldProjectId) return
-    return onProjectWrite(heldProjectId, (version, row) => {
-      const held = currentProjectRef.current
-      if (!held || held.id !== heldProjectId || !isNewerVersion(version, held.updatedAt)) return
-      if (row) {
-        commitProject(prev => (prev?.id === heldProjectId
-          ? keepAccess(prev, toProjectSummary({ ...row, id: heldProjectId } as ProjectRead))
-          : prev))
-        holdWholeRow(heldProjectId)
-        return
-      }
-      staleRef.current = true
-      // A read of this project already in flight may have been answered before this write: start
-      // again. A read of another one is the project the URL moved on to: it replaces this summary, and
-      // aborting it would keep this project on screen while the page shows the other.
-      const otherInFlight = loadingIdRef.current !== null && loadingIdRef.current !== heldProjectId
-      if (loadReadyRef.current && !otherInFlight) loadProject(heldProjectId)
+    if (!shownId) return
+    const key = projectKeys.row(shownId)
+    return onProjectWrite(shownId, (version, row) => {
+      if (!row) return
+      queryClient.setQueryData<ProjectRow>(key, old => (
+        old && isNewerVersion(version, versionOf(old.updatedAt)) ? { ...old, ...row } as ProjectRow : undefined
+      ))
     })
-  }, [heldProjectId, commitProject, loadProject, holdWholeRow])
+  }, [shownId, queryClient])
+
+  /**
+   * A summary a caller holds that is newer than the cached row: a whole one (a save's answer, a header
+   * switch's) is patched in, a list row makes the row be read again (its other columns are older).
+   */
+  const takeNewerSummary = useCallback((project: ProjectSummary) => {
+    const key = projectKeys.row(project.id)
+    const row = queryClient.getQueryData<ProjectRow>(key)
+    if (!row || !isNewerVersion(project.updatedAt, versionOf(row.updatedAt))) return
+    if (!isWholeRow(project)) {
+      void queryClient.invalidateQueries({ queryKey: key, exact: true })
+      return
+    }
+    const changes = rowChanges(row, project)
+    if (changes) queryClient.setQueryData<ProjectRow>(key, { ...row, ...changes } as ProjectRow)
+  }, [queryClient])
 
   const setCurrentProject = useCallback((project: ProjectSummary | null) => {
-    supersedeProjectLoad()
-    // A summary of the same project derived from a stale one is still stale.
-    if (!project || project.id !== currentProjectRef.current?.id) staleRef.current = false
-    commitProject(prev => (project ? keepAccess(prev, project) : null))
-    if (project) {
-      localStorage.setItem(STORAGE_KEY_PROJECT, project.id)
-      syncProjectParam(project.id)
-      // A list row (the header's dropdown, the projects page) is read whole now, wherever the pick
-      // was made: the URL of a page outside PROJECT_URL_PAGES does not change, so nothing else would.
-      if (isWholeRow(project)) {
-        holdWholeRow(project.id)
-      } else {
-        wholeRowIdRef.current = null
-        if (loadReadyRef.current) loadProject(project.id)
-      }
-    } else {
-      wholeRowIdRef.current = null
+    setResolved(true)
+    if (!project) {
+      commitSelection(NO_SELECTION)
       localStorage.removeItem(STORAGE_KEY_PROJECT)
       syncProjectParam(null)
+      return
     }
-  }, [supersedeProjectLoad, commitProject, loadProject, holdWholeRow])
+    takeNewerSummary(project)
+    // A list row (the header's dropdown, the projects page) stands in until the row is read, wherever
+    // the pick was made: the URL of a page outside PROJECT_URL_PAGES does not change, so nothing else would.
+    const cached = queryClient.getQueryData(projectKeys.row(project.id)) !== undefined
+    commitSelection({ wantedId: project.id, heldId: project.id, picked: cached ? null : project })
+    localStorage.setItem(STORAGE_KEY_PROJECT, project.id)
+    syncProjectParam(project.id)
+  }, [commitSelection, takeNewerSummary, queryClient])
 
   // The stale-access poll (step 4.11, SH-11): only while the open project's read carried `myAccess`,
   // which it does only with RBAC_SHARING_ENABLED on (DV-30: with it off nothing is asked).
@@ -460,23 +438,37 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const navigationRef = useRef({ pathname, router })
   useEffect(() => { navigationRef.current = { pathname, router } }, [pathname, router])
 
+  /** The access the poll found, patched into the cached row; the row is not read again for it. */
+  const patchAccess = useCallback((projectId: string, myAccess: MyAccess | null) => {
+    const key = projectKeys.row(projectId)
+    const updatedAt = queryClient.getQueryState(key)?.dataUpdatedAt
+    queryClient.setQueryData<ProjectRow>(key, (old) => {
+      if (!old) return undefined
+      const next = { ...old }
+      if (myAccess) next.myAccess = myAccess
+      else delete next.myAccess
+      return next
+    }, { updatedAt })
+  }, [queryClient])
+
   const applyAccessAnswer = useCallback((projectId: string, answer: AccessAnswer) => {
     const open = currentProjectRef.current
     if (!open || open.id !== projectId) return
     if (answer.kind === 'access') {
       if (sameMyAccess(open.myAccess, answer.myAccess)) return
-      commitProject(p => (p && p.id === projectId ? { ...p, myAccess: answer.myAccess } : p))
+      patchAccess(projectId, answer.myAccess)
       setAccessNotice({ kind: 'changed', projectName: open.name, myAccess: answer.myAccess })
     } else if (answer.kind === 'ownerView') {
-      commitProject(p => (p && p.id === projectId ? withoutAccess(p) : p))
+      patchAccess(projectId, null)
     } else if (answer.kind === 'gone') {
-      commitProject(p => (p && p.id === projectId ? null : p))
+      const sel = selectionRef.current
+      if (sel.wantedId === projectId || sel.heldId === projectId) commitSelection(NO_SELECTION)
       if (localStorage.getItem(STORAGE_KEY_PROJECT) === projectId) localStorage.removeItem(STORAGE_KEY_PROJECT)
       setAccessNotice({ kind: 'ended', projectName: open.name })
       const nav = navigationRef.current
       if (nav.pathname !== '/projects') nav.router.replace('/projects')
     }
-  }, [commitProject])
+  }, [patchAccess, commitSelection])
 
   useEffect(() => {
     if (!pollProjectId) return
@@ -548,20 +540,14 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const afterIdentitySwitch = useCallback(async () => {
     try {
       await refreshSession?.()
-      queryClient?.getMutationCache().clear()
-      void queryClient?.resetQueries()
+      queryClient.getMutationCache().clear()
+      void queryClient.resetQueries()
       navigationRef.current.router.refresh()
     } catch (e) {
       // The switch itself is made: a view that failed to refresh must not read as a refused switch.
       console.error('refresh after the act-as switch failed', e)
     }
   }, [refreshSession, queryClient])
-
-  /** Permissions off: the summary held was read as the previous account; the next navigation reads it again. */
-  const projectReadAsOtherAccount = useCallback(() => {
-    supersedeProjectLoad()
-    if (currentProjectRef.current) staleRef.current = true
-  }, [supersedeProjectLoad])
 
   /** Permissions switch on: start (from the dialog) or stop an impersonation; the server holds it. */
   const switchOnServer = useCallback(async (id: string | null, opts?: SetUserIdOptions): Promise<ApiError | null> => {
@@ -588,17 +574,18 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       return toApiError(e, other ? 'Could not switch user' : 'Could not stop acting as this user')
     }
     setUserSwitchError(null)
-    setUserIdState(other ?? authUser.id)
-    // The previous account's project is not the new one's.
-    supersedeProjectLoad()
-    commitProject(null)
-    wholeRowIdRef.current = null
-    staleRef.current = false
+    // The previous account's project is not the new one's. Rendered before the cache is reset below:
+    // the reset reads every mounted query again, and its read must already have left that project.
+    flushSync(() => {
+      setUserIdState(other ?? authUser.id)
+      commitSelection(NO_SELECTION)
+      setResolved(true)
+    })
     localStorage.removeItem(STORAGE_KEY_PROJECT)
     // The banner, the switcher and what may be used follow the cookie (/api/auth/me answers it).
     await afterIdentitySwitch()
     return null
-  }, [authUser, supersedeProjectLoad, commitProject, afterIdentitySwitch])
+  }, [authUser, commitSelection, afterIdentitySwitch])
 
   const setUserId = useCallback(async (id: string | null, opts?: SetUserIdOptions): Promise<ApiError | null> => {
     // Only an account that may act as others switches users.
@@ -621,7 +608,6 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       rememberActAsPick(id, authUser?.id, identityOn)
       setUserSwitchError(null)
       const switched = id !== userIdRef.current
-      if (switched) projectReadAsOtherAccount()
       setUserIdState(id)
       // What may be used follows the act-as cookie (/api/auth/me answers it).
       void (switched ? afterIdentitySwitch() : refreshSession?.())
@@ -676,13 +662,12 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       }
       const effective = impersonated ? id : (authUser?.id ?? null)
       const switched = effective !== userIdRef.current
-      if (switched) projectReadAsOtherAccount()
       setUserIdState(effective)
       // What may be used follows the act-as cookie just set or cleared (/api/auth/me answers it).
       void (switched ? afterIdentitySwitch() : refreshSession?.())
     }
     return refusal
-  }, [canSwitchUser, authUser, refreshSession, serverOwned, identityOn, switchOnServer, projectReadAsOtherAccount, afterIdentitySwitch])
+  }, [canSwitchUser, authUser, refreshSession, serverOwned, identityOn, switchOnServer, afterIdentitySwitch])
 
   const closeActAs = useCallback(() => {
     actAsRequest?.settle(null)
