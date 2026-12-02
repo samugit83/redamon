@@ -72,6 +72,11 @@ describe('the completion refetch (GRAPH-5)', () => {
 })
 
 describe('a project switch (GRAPH-11)', () => {
+  test('the JS Recon export only holds the project on screen (TABLE-8)', () => {
+    expect(pageSrc).toContain('const jsReconData = jsRecon.projectId === projectId ? jsRecon.data : null')
+    expect(pageSrc).toContain('onDataLoaded={handleJsReconLoaded}')
+  })
+
   test('the Data filter selection is held per project', () => {
     expect(pageSrc).toContain('const [selectedFilterId, setSelectedFilterId] = useFilterSelection(projectId)')
   })

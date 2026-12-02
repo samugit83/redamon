@@ -709,7 +709,11 @@ export default function GraphPage() {
   } = useUnseenCounts(projectId, activeView === 'table' ? tableViewMode : null, afterGraph.ready)
 
   const [jsReconSearch, setJsReconSearch] = useState('')
-  const [jsReconData, setJsReconData] = useState<JsReconData | null>(null)
+  // Held with the project it came from: the toolbar exports it, and a switch made
+  // while the JS Recon tab was closed must not export the previous project's rows.
+  const [jsRecon, setJsRecon] = useState<{ projectId: string | null; data: JsReconData | null }>({ projectId: null, data: null })
+  const jsReconData = jsRecon.projectId === projectId ? jsRecon.data : null
+  const handleJsReconLoaded = useCallback((loaded: JsReconData | null) => setJsRecon({ projectId, data: loaded }), [projectId])
   const [activeNodeTypes, setActiveNodeTypes] = useState<Set<string>>(new Set())
   const [tableInitialized, setTableInitialized] = useState(false)
 
@@ -2046,7 +2050,7 @@ export default function GraphPage() {
                 projectId={projectId}
               />
             ) : tableViewMode === 'jsRecon' ? (
-              <JsReconTable projectId={projectId} search={jsReconSearch} onDataLoaded={setJsReconData} />
+              <JsReconTable projectId={projectId} search={jsReconSearch} onDataLoaded={handleJsReconLoaded} />
             ) : tableViewMode === 'aiSurface' ? (
               <AiSurfaceTable projectId={projectId} />
             ) : tableViewMode === 'aiRisk' ? (

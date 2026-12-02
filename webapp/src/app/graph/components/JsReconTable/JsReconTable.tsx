@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback, useMemo, useRef, memo } from 'react'
+import { useState, useEffect, useCallback, useLayoutEffect, useMemo, useRef, memo } from 'react'
 import { Loader2, AlertTriangle } from 'lucide-react'
 import { ExternalLink, SecretValue } from '@/components/ui'
 import { readApiError, toApiError } from '@/lib/apiError'
@@ -452,21 +452,45 @@ export const JsReconTable = memo(function JsReconTable({
   const [activeTab, setActiveTab] = useState<string>('secrets')
   const [limit, setLimit] = useState(PAGE_SIZE)
 
+  // The page's toolbar exports what this reports, so it must only ever hold the
+  // project on screen: a 404 or a failure reports null, and an answer overtaken
+  // by a newer read (another project's, or a fresher one) is dropped.
+  const onDataLoadedRef = useRef(onDataLoaded)
+  useLayoutEffect(() => { onDataLoadedRef.current = onDataLoaded })
+  const readSeq = useRef(0)
+
   const fetchData = useCallback(async (fresh = false) => {
-    if (!projectId) return
+    const mine = ++readSeq.current
+    const latest = () => mine === readSeq.current
+    const land = (next: JsReconData | null) => {
+      setData(next)
+      onDataLoadedRef.current?.(next)
+    }
+    if (!projectId) {
+      setIsLoading(false)
+      land(null)
+      return
+    }
     setIsLoading(true)
     setError(null)
     try {
       const res = await fetch(`/api/js-recon/${projectId}/download${fresh ? '?fresh=1' : ''}`)
-      if (res.status === 404) { setError('No JS Recon data. Run a recon scan with JS Recon enabled.'); return }
+      if (!latest()) return
+      if (res.status === 404) {
+        land(null)
+        setError('No JS Recon data. Run a recon scan with JS Recon enabled.')
+        return
+      }
       if (!res.ok) throw await readApiError(res, 'Failed to load JS Recon data')
       const json: JsReconData = await res.json()
-      setData(json)
-      onDataLoaded?.(json)
+      if (!latest()) return
+      land(json)
     } catch (e) {
+      if (!latest()) return
+      land(null)
       setError(toApiError(e, 'Failed to load JS Recon data').message)
     } finally {
-      setIsLoading(false)
+      if (latest()) setIsLoading(false)
     }
   }, [projectId])
 

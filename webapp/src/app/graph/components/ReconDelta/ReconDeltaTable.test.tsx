@@ -229,3 +229,62 @@ describe('ReconDeltaTable', () => {
     expect(fetchMock.mock.calls.filter(c => String(c[0]).includes('overlay=1'))).toHaveLength(1)
   })
 })
+
+/**
+ * TABLE-11/12: leaving the overlay sub-tab while it loaded cancelled the request
+ * but left the spinner up and the attempt marked done, so coming back spun
+ * forever; a comparison replaced by "from = to" left its spinner up too.
+ */
+describe('ReconDeltaTable never spins forever', () => {
+  test('leaving the overlay while it loads and coming back shows it once it arrives', async () => {
+    let releaseOverlay: (r: unknown) => void = () => {}
+    fetchMock.mockImplementation((url: string) =>
+      String(url).includes('overlay=1')
+        ? new Promise(r => { releaseOverlay = r })
+        : Promise.resolve(ok(DELTA)))
+    const { container } = render(<ReconDeltaTable projectId="p1" versions={versions} />)
+    await waitFor(() => expect(screen.getByText(/1 added/)).toBeTruthy())
+
+    fireEvent.click(screen.getByRole('tab', { name: /Graph overlay/ }))
+    await waitFor(() => expect(container.querySelector('.overlayLoading')).not.toBeNull())
+    fireEvent.click(screen.getByRole('tab', { name: /^New/ }))
+    releaseOverlay(ok({ ...DELTA, overlay: { nodes: [{ id: 'IP::address=192.0.2.1', name: '192.0.2.1', type: 'IP', properties: {}, deltaState: 'added' }], links: [] } }))
+    fireEvent.click(screen.getByRole('tab', { name: /Graph overlay/ }))
+
+    await waitFor(() => expect(screen.getByTestId('canvas')).toBeTruthy())
+    expect(container.querySelector('.overlayLoading')).toBeNull()
+    expect(fetchMock.mock.calls.filter(c => String(c[0]).includes('overlay=1'))).toHaveLength(1)
+  })
+
+  test('the same version on both sides while a comparison runs clears the spinner', async () => {
+    fetchMock.mockImplementation(() => new Promise(() => {}))
+    const { container } = render(<ReconDeltaTable projectId="p1" versions={versions} />)
+    await waitFor(() => expect(container.querySelector('.controls .spinner')).not.toBeNull())
+
+    const [fromSelect] = screen.getAllByRole('combobox')
+    fireEvent.change(fromSelect, { target: { value: 'current' } })
+    expect(screen.getByText('Pick two different versions to compare.')).toBeTruthy()
+    expect(container.querySelector('.controls .spinner')).toBeNull()
+  })
+
+  test("a comparison's overlay answer that arrives after the versions changed is dropped", async () => {
+    let releaseOverlay: (r: unknown) => void = () => {}
+    fetchMock.mockImplementation((url: string) =>
+      String(url).includes('overlay=1') && String(url).includes('from=v1')
+        ? new Promise(r => { releaseOverlay = r })
+        : Promise.resolve(ok({ ...DELTA, overlay: { nodes: [], links: [] } })))
+    render(<ReconDeltaTable projectId="p1" versions={versions} />)
+    await waitFor(() => expect(screen.getByText(/1 added/)).toBeTruthy())
+    fireEvent.click(screen.getByRole('tab', { name: /Graph overlay/ }))
+
+    const [fromSelect, toSelect] = screen.getAllByRole('combobox')
+    fireEvent.change(toSelect, { target: { value: 'v1' } })
+    fireEvent.change(fromSelect, { target: { value: 'current' } })
+    await waitFor(() => expect(fetchMock.mock.calls.some(c => String(c[0]).includes('from=current&to=v1&overlay=1'))).toBe(true))
+    await waitFor(() => expect(screen.getByTestId('canvas').getAttribute('data-nodes')).toBe('0'))
+
+    releaseOverlay(ok({ ...DELTA, overlay: { nodes: [{ id: 'IP::address=192.0.2.9', name: '192.0.2.9', type: 'IP', properties: {}, deltaState: 'added' }], links: [] } }))
+    for (let i = 0; i < 5; i++) await new Promise(r => setTimeout(r, 5))
+    expect(screen.getByTestId('canvas').getAttribute('data-nodes')).toBe('0')
+  })
+})
