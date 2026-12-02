@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo, useEffect, useRef, memo, Fragment } from 'react'
+import { useState, useMemo, useCallback, memo, Fragment } from 'react'
 import {
   useReactTable,
   getCoreRowModel,
@@ -14,6 +14,8 @@ import {
   type ExpandedState,
   type ColumnFiltersState,
   type FilterFn,
+  type OnChangeFn,
+  type PaginationState,
 } from '@tanstack/react-table'
 import {
   ChevronDown,
@@ -126,6 +128,19 @@ export const DataTable = memo(function DataTable({
   const [sorting, setSorting] = useState<SortingState>([{ id: UPDATED_AT_KEY, desc: true }])
   const [expanded, setExpanded] = useState<ExpandedState>({})
 
+  // The page on screen. A graph refetch keeps it (TABLE-9: TanStack's default sent every scan
+  // refresh back to page 1); a new search, sort or column filter starts from the first page, and
+  // a page the rows no longer reach is clamped below.
+  const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 50 })
+  const firstPage = useCallback(() => setPagination(p => (p.pageIndex === 0 ? p : { ...p, pageIndex: 0 })), [])
+  const sortBy = useCallback<OnChangeFn<SortingState>>(value => { setSorting(value); firstPage() }, [firstPage])
+  // The search is the page's (the box sits in the view tabs), so its change is seen here.
+  const [searchSeen, setSearchSeen] = useState(globalFilter)
+  if (searchSeen !== globalFilter) {
+    setSearchSeen(globalFilter)
+    if (pagination.pageIndex !== 0) setPagination({ ...pagination, pageIndex: 0 })
+  }
+
   const [panelOpened, setPanelOpened] = useState(false)
   const {
     filters: colFilters,
@@ -133,6 +148,18 @@ export const DataTable = memo(function DataTable({
     clearColumnFilter,
     clearAllFilters,
   } = useColumnFilterState(projectId, tableFilterScope('allNodes', null))
+  const changeColumnFilter = useCallback((columnId: string, next: ColumnFilter) => {
+    setColumnFilter(columnId, next)
+    firstPage()
+  }, [setColumnFilter, firstPage])
+  const removeColumnFilter = useCallback((columnId: string) => {
+    clearColumnFilter(columnId)
+    firstPage()
+  }, [clearColumnFilter, firstPage])
+  const removeAllColumnFilters = useCallback(() => {
+    clearAllFilters()
+    firstPage()
+  }, [clearAllFilters, firstPage])
 
   // Restored filters arm the profiles too - the chips and the per-column kinds
   // both come from them, and a saved filter with no profile would narrow the
@@ -338,10 +365,14 @@ export const DataTable = memo(function DataTable({
   const table = useReactTable({
     data: rows,
     columns,
-    state: { sorting, globalFilter, expanded, columnFilters },
-    onSortingChange: setSorting,
+    state: { sorting, globalFilter, expanded, columnFilters, pagination },
+    onSortingChange: sortBy,
     onGlobalFilterChange: onGlobalFilterChange,
     onExpandedChange: setExpanded,
+    onPaginationChange: setPagination,
+    autoResetPageIndex: false,
+    // A refetch or a mute shifts the indices; keyed by node, an expanded row stays on its node.
+    getRowId: row => row.node.id,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
@@ -353,11 +384,13 @@ export const DataTable = memo(function DataTable({
       const type = row.original.node.type?.toLowerCase() || ''
       return name.includes(search) || type.includes(search)
     },
-    initialState: {
-      pagination: { pageSize: 50 },
-    },
     getRowCanExpand: () => true,
   })
+
+  // Rows a refetch or a restored filter took away can leave the page past the last one, which
+  // TanStack does not clamp; corrected before this render commits.
+  const lastPage = Math.max(0, table.getPageCount() - 1)
+  if (pagination.pageIndex > lastPage) setPagination({ ...pagination, pageIndex: lastPage })
 
   const filteredRowCount = table.getFilteredRowModel().rows.length
 
@@ -401,8 +434,8 @@ export const DataTable = memo(function DataTable({
         <div className={styles.filterBarChips}>
           <ActiveFilterChips
             chips={activeChips}
-            onRemove={clearColumnFilter}
-            onClearAll={clearAllFilters}
+            onRemove={removeColumnFilter}
+            onClearAll={removeAllColumnFilters}
           />
         </div>
         <ColumnFilterButton
@@ -412,9 +445,9 @@ export const DataTable = memo(function DataTable({
           rows={rows}
           accessor={cellValue}
           activeCount={activeChips.length}
-          onChange={setColumnFilter}
-          onClearColumn={clearColumnFilter}
-          onClearAll={clearAllFilters}
+          onChange={changeColumnFilter}
+          onClearColumn={removeColumnFilter}
+          onClearAll={removeAllColumnFilters}
           onArm={() => setPanelOpened(true)}
         />
       </div>
