@@ -2354,7 +2354,7 @@ _update_resume_hint() {
 _update_pending_base() {
     local head="$1" base
     [[ -f "$UPDATE_PENDING_FILE" ]] || return 0
-    base="$(tr -d '[:space:]' < "$UPDATE_PENDING_FILE")"
+    base="$(head -n1 "$UPDATE_PENDING_FILE" | tr -d '[:space:]')"
     if [[ -n "$base" ]] && git -C "$SCRIPT_DIR" merge-base --is-ancestor "$base" "$head" 2>/dev/null; then
         printf '%s' "$base"
         return 0
@@ -2363,12 +2363,101 @@ _update_pending_base() {
     rm -f "$UPDATE_PENDING_FILE"
 }
 
-# `up` starts whatever images exist, so after a stopped update it would run the new
-# compose file on images that predate it.
+# The marker's second line, written once the core services run the new images: what
+# the update still owes (the Kali image, the plugin services) does not make `up`
+# unsafe. The re-exec'd copy rewrites the marker without it, so a resumed update is
+# unfinished again until it restarts them.
+_update_mark_core_current() {
+    [[ -f "$UPDATE_PENDING_FILE" ]] || return 0
+    printf '%s\ncore-current\n' "$(head -n1 "$UPDATE_PENDING_FILE" | tr -d '[:space:]')" > "$UPDATE_PENDING_FILE"
+}
+
+_update_core_current() {
+    [[ "$(sed -n 2p "$UPDATE_PENDING_FILE" 2>/dev/null)" == core-current ]]
+}
+
 _warn_update_pending() {
     [[ -f "$UPDATE_PENDING_FILE" ]] || return 0
-    warn "An update stopped before it finished, so some images may be older than the code."
+    if _update_core_current; then
+        warn "An update did not finish: the core services run it, a tool image or the plugin services may not."
+    else
+        warn "An update stopped before it finished, so some images may be older than the code."
+    fi
     warn "  Run ./redamon.sh update to finish it."
+}
+
+# The release the webapp image was built for (its org.redamon.version label), or
+# nothing when that is unknown: no image, one built before the label existed, or one
+# from a bare `docker compose build` (REDAMON_VERSION unset bakes 0.0.0). Only a
+# version-shaped value counts, so nothing else is ever compared with VERSION.
+_webapp_image_version() {
+    local v
+    v="$(docker image inspect -f '{{index .Config.Labels "org.redamon.version"}}' \
+        "$(compose_project_name)-webapp" 2>/dev/null)" || return 0
+    v="$(printf '%s' "$v" | tr -d '[:space:]')"
+    [[ "$v" =~ ^[0-9]+(\.[0-9]+)+([.-][0-9A-Za-z.-]+)?$ && "$v" != 0.0.0 ]] || return 0
+    printf '%s' "$v"
+}
+
+# `up` over images older than the code starts this checkout's orchestrator (its code
+# is mounted, not baked) beside an older webapp and agent, and the pair disagree: a
+# webapp from before 7.8 sends no job credential, so every scan start is refused. Two
+# signs: an update that stopped before restarting the services left its marker, or
+# the webapp image names another release (a manual `git pull` leaves no marker).
+# `up dev` only warns: its webapp runs from the source tree.
+_refuse_stale_images() {
+    if [[ "$(_env_knob REDAMON_SKIP_IMAGE_CHECK)" == "1" ]]; then
+        _warn_update_pending
+        return 0
+    fi
+    local want have
+    want="$(get_version)"
+    if [[ -f "$UPDATE_PENDING_FILE" ]] && ! _update_core_current; then
+        error "An update to v${want} stopped before it restarted the services: some images are older than the code."
+        error "  Starting them would run this checkout's orchestrator beside the older webapp and agent."
+        error "  Finish the update: ./redamon.sh update   (REDAMON_SKIP_IMAGE_CHECK=1 starts them anyway)"
+        return 1
+    fi
+    _warn_update_pending
+    have="$(_webapp_image_version)"
+    if [[ -n "$have" && "$have" != "$want" ]]; then
+        error "The webapp image was built for v${have}, but this checkout is v${want}: the code changed without a rebuild."
+        error "  Starting it would run this checkout's orchestrator beside the older webapp and agent."
+        error "  Rebuild and start: ./redamon.sh update   (REDAMON_SKIP_IMAGE_CHECK=1 starts it anyway)"
+        return 1
+    fi
+    return 0
+}
+
+# _stale_webapp_base <old head> <new head>. Nothing to pull (the two are equal), but
+# the webapp image was built for an earlier release: a manual `git pull`, which
+# leaves no marker. Sets STALE_WEBAPP_BASE to the commit that first wrote that
+# release into VERSION, so the update rebuilds everything changed since (a build from
+# a later commit of that release only makes the diff a superset). Empty when there
+# was something to pull, or the image's release is unknown or current; returns 1,
+# naming the rebuild, when that release is not in this checkout's history.
+_stale_webapp_base() {
+    STALE_WEBAPP_BASE=""
+    [[ "$1" == "$2" ]] || return 0
+    local have want commit=""
+    have="$(_webapp_image_version)"
+    want="$(get_version)"
+    [[ -n "$have" && "$have" != "$want" ]] || return 0
+    # Not `| head -n1`: under pipefail git's SIGPIPE would fail the whole lookup.
+    commit="$(git -C "$SCRIPT_DIR" log --reverse --format=%H -G"^${have//./\\.}\$" -- VERSION 2>/dev/null)" || commit=""
+    commit="${commit%%$'\n'*}"
+    if [[ -n "$commit" ]] \
+        && [[ "$(git -C "$SCRIPT_DIR" show "${commit}:VERSION" 2>/dev/null | tr -d '[:space:]')" == "$have" ]] \
+        && git -C "$SCRIPT_DIR" merge-base --is-ancestor "$commit" HEAD 2>/dev/null; then
+        info "Nothing to pull, but the webapp image was built for v${have}: rebuilding what changed since then."
+        STALE_WEBAPP_BASE="$commit"
+        return 0
+    fi
+    error "Nothing to pull, but the webapp image was built for v${have} and this checkout is v${want},"
+    error "  which is not a later release of it. Rebuild the core images from this checkout, then start the stack:"
+    error "    REDAMON_VERSION=${want} docker compose build docker-broker recon-orchestrator agent webapp"
+    error "    ./redamon.sh up"
+    return 1
 }
 
 # Stops install, update and up on an engine the plugin networks cannot run on, before
@@ -4312,8 +4401,15 @@ cmd_update() {
     # release runs it after its predecessor pulled, hence the resume hint inside.
     require_plugin_engine || exit 1
 
+    # The re-exec'd copy runs after the pull, when VERSION already holds the new
+    # release: it reads the file at the commit it updates from.
     local old_version
-    old_version="$(get_version)"
+    if [[ -n "${REDAMON_UPDATE_FROM:-}" ]]; then
+        old_version="$(git -C "$SCRIPT_DIR" show "${REDAMON_UPDATE_FROM}:VERSION" 2>/dev/null | tr -d '[:space:]')" || old_version=""
+        old_version="${old_version:-unknown}"
+    else
+        old_version="$(get_version)"
+    fi
     info "Current version: v${old_version}"
     info "Checking for updates..."
     echo ""
@@ -4357,6 +4453,9 @@ cmd_update() {
             info "Finishing the update that started at ${pending_base:0:8}..."
             old_head="$pending_base"
         fi
+
+        _stale_webapp_base "$old_head" "$new_head" || exit 1
+        [[ -z "$STALE_WEBAPP_BASE" ]] || old_head="$STALE_WEBAPP_BASE"
 
         if [[ "$old_head" == "$new_head" ]]; then
             # The shared container outlives only a checkout that no update finished: a
@@ -4449,7 +4548,8 @@ cmd_update() {
     # off than before it started.
     if [[ ${#rebuild_core[@]} -gt 0 || ${#rebuild_tools[@]} -gt 0 || "$rebuild_capture" == "true" ]]; then
         if ! preflight_disk_gate "$DISK_FULL_BUILD_GB" "update to v${new_version}"; then
-            error "Update aborted before any image was touched. v${old_version} is still installed and running."
+            error "Update stopped before any image was built: the images are still v${old_version}."
+            _update_resume_hint
             exit 1
         fi
     fi
@@ -4457,7 +4557,8 @@ cmd_update() {
     # a host that shrank) was only discovered after the rebuild. Same contract as
     # the disk gate above -- abort while the old version is still working.
     if ! preflight_ram_gate; then
-        error "Update aborted before any image was touched. v${old_version} is still installed and running."
+        error "Update stopped before any image was built: the images are still v${old_version}."
+        _update_resume_hint
         exit 1
     fi
 
@@ -4673,6 +4774,7 @@ cmd_update() {
             docker compose up -d --no-deps --force-recreate "$svc"
         done
     fi
+    _update_mark_core_current
 
     # Only beside a running webapp: an update must not start half a stack someone stopped.
     # The next `up` starts the pair, and compose recreates it onto a rebuilt image.
@@ -5098,7 +5200,7 @@ cmd_up_dev() {
 cmd_up() {
     ensure_logs_dir
     require_plugin_engine || exit 1
-    _warn_update_pending
+    _refuse_stale_images || exit 1
     _migrate_reorg_layout
     _migrate_legacy_kbase_flag
     _kb_export_env

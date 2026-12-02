@@ -137,6 +137,9 @@ def test_invalid_credential_refused(spy, endpoint, model, extra, calls_back, cap
         assert err.status_code == 403, code
         assert err.detail["code"] == f"job_credential_{code}"
         assert f"[rbac] job credential refused reason={code} project=p1" in caplog.text
+        # Only "missing" is a webapp older than this mounted code; the others are not
+        # fixed by an update, so they do not send anyone to run one.
+        assert ("./redamon.sh update" in err.detail["detail"]) == (code == "missing"), code
     assert spy.calls == []
 
 

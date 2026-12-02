@@ -144,7 +144,9 @@ hasnt "no success is announced" "OK Updated to" "$OUT"
 has "the error names the build" "docker compose --profile tools build kali-sandbox" "$OUT"
 has "and the rerun that finishes the update" "run ./redamon.sh update again" "$OUT"
 has "it is the last word" "ERROR" "$(tail -n4 <<<"$OUT")"
-eq "the unfinished-update marker stays for that rerun" "$(pending)" "oldhead"
+eq "the unfinished-update marker stays for that rerun" "$(head -n1 <<<"$(pending)")" "oldhead"
+eq "noting that the core services already run the update, so up still starts" \
+   "$(sed -n 2p <<<"$(pending)")" "core-current"
 eq "no daily Metasploit refresh on top of the failed build" "$(count "$MSF")" "0"
 
 STUB_KALI_IMAGE=0 STUB_CHANGED=webapp/src/app/page.tsx STUB_BUILD_FAILS=kali-sandbox update --pulled
@@ -219,7 +221,8 @@ has "after a failed Kali build the next update finishes it" "EXEC REDAMON_UPDATE
 hasnt "instead of refusing" "the images predate this checkout" "$OUT"
 
 section "the commands it names end with up, which removes redamon-kali"
-: > "$W/calls.log"
+# They follow a manual pull, which leaves no marker (the block above wrote one).
+: > "$W/calls.log"; rm -f "$W/.update-pending"
 OUT="$( ( source "$W/stubs.sh"; set -euo pipefail; cmd_up ) 2>&1 </dev/null)"; RC=$?
 eq "up exits 0" "$RC" "0"
 eq "and removes this checkout's redamon-kali" "$(count "$RM")" "1"

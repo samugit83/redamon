@@ -577,7 +577,8 @@ eq "and removes the marker" "$(exists "$PENDING")" "absent"
 fresh "$STRONG" "${KEYS[@]}"
 STUB_CHANGED="agentic/api.py"; STUB_CONVERGE_RC=1
 ( REDAMON_UPDATE_FROM=oldhead cmd_update ) >/dev/null 2>&1
-eq "an update whose plugin services did not start keeps the marker" "$(cat "$PENDING" 2>/dev/null)" "oldhead"
+eq "an update whose plugin services did not start keeps the marker" "$(head -n1 "$PENDING" 2>/dev/null)" "oldhead"
+eq "noting that its core services already run the new images" "$(sed -n 2p "$PENDING" 2>/dev/null)" "core-current"
 
 fresh "$STRONG" "${KEYS[@]}"
 echo "oldhead" > "$PENDING"
@@ -585,11 +586,19 @@ echo "oldhead" > "$PENDING"
 eq "install finishes it too (every image rebuilt): exits 0" "$rc" "0"
 eq "and removes the marker" "$(exists "$PENDING")" "absent"
 
+# Stopped before the services restarted: the mounted orchestrator would run the new code
+# beside the old webapp (tests/redamon_stale_images_test.sh holds the rest of that gate).
 fresh "$STRONG" "${KEYS[@]}"
 echo "oldhead" > "$PENDING"
 ( cmd_up ) >/dev/null 2>&1; rc=$?
-eq "up with an unfinished update still starts" "$rc" "0"
-eq "but warns once that the images may be older than the code" "$(grep -c '^WARN An update stopped before it finished' "$MSGS")" "1"
+[[ "$rc" -ne 0 ]] && ok "up over an update that stopped before restarting the services refuses" \
+    || bad "up over a stopped update" "exit 0" "non-zero"
+eq "and leaves the marker for update to finish" "$(exists "$PENDING")" "present"
+fresh "$STRONG" "${KEYS[@]}"
+printf 'oldhead\ncore-current\n' > "$PENDING"
+( cmd_up ) >/dev/null 2>&1; rc=$?
+eq "up with an update whose core services run it still starts" "$rc" "0"
+eq "but warns once that it did not finish" "$(grep -c '^WARN An update did not finish' "$MSGS")" "1"
 eq "and leaves the marker for update to finish" "$(exists "$PENDING")" "present"
 fresh "$STRONG" "${KEYS[@]}"
 ( cmd_up ) >/dev/null 2>&1

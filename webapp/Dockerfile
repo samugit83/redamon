@@ -147,3 +147,10 @@ ENV PORT=3000
 ENV HOSTNAME="0.0.0.0"
 
 CMD ["/app/entrypoint.sh"]
+
+# The release this image was built for. `./redamon.sh up` and `update` compare it with
+# the checkout's VERSION: the orchestrator's code is mounted from the checkout, so an
+# image older than the code runs beside a newer orchestrator (/app/VERSION is the
+# mounted file, not this image's). Last, so a new release keeps the layers above cached.
+ARG REDAMON_VERSION=0.0.0
+LABEL org.redamon.version=$REDAMON_VERSION

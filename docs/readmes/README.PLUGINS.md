@@ -282,8 +282,10 @@ the core is up but the two plugin services do not start, the command stops with 
 services did not start` and prints no ready banner. An update that stops after its `git pull`
 leaves `.update-pending` (gitignored) holding the commit it started from: fix the cause and run
 `./redamon.sh update` again, which diffs from that commit ("Finishing the update that started
-at ...") and so rebuilds everything the release changed. Until then `./redamon.sh up` still
-starts the stack but warns that some images may be older than the code.
+at ...") and so rebuilds everything the release changed. Until then `./redamon.sh up` refuses
+to start the older images, since the recon orchestrator runs its code from the checkout and
+would run beside an older webapp (`REDAMON_SKIP_IMAGE_CHECK=1` overrides this). Once the update
+has restarted the core services, as when only the plugin services failed, `up` starts and warns.
 
 The Runner is small, and idle when no plugin is installed. It has container limits
 (`mem_limit` sized by the memory governor, `pids_limit`, `cpus`), a healthcheck, and `json-file`

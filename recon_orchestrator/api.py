@@ -282,9 +282,13 @@ def _refuse_job_credential(code: str, project_id: str) -> HTTPException:
             "detail": "INTERNAL_API_KEY is not configured, so the scan's job credential cannot be "
                       "verified. Run ./redamon.sh update to generate it.",
             "code": "job_credential_unverifiable"})
-    return HTTPException(status_code=403, detail={
-        "detail": f"This scan start carries no valid job credential ({code}).",
-        "code": f"job_credential_{code}"})
+    detail = f"This scan start carries no valid job credential ({code})."
+    if code == "missing":
+        # A webapp from before 7.8 mints none. This code is mounted from the checkout,
+        # so after a `git pull` it is current while the webapp image is not.
+        detail += (" The webapp is older than this orchestrator: an update that did not "
+                   "finish, or a git pull without a rebuild. Run ./redamon.sh update.")
+    return HTTPException(status_code=403, detail={"detail": detail, "code": f"job_credential_{code}"})
 
 
 def _job_tenant(project_id: str, request, *, calls_back: bool) -> str:
