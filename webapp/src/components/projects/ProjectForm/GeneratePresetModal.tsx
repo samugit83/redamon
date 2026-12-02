@@ -7,7 +7,7 @@ import { useToast, WikiInfoButton } from '@/components/ui'
 import { FeatureModelLine, useFeatureModelGate } from '@/components/shared/FeatureModelGate'
 import { featureModelMessage, readFeatureModelCode } from '@/lib/llmFeatures'
 import { ApiError, readApiError, toApiError } from '@/lib/apiError'
-import { field, tool } from '@/lib/reconSettings/registry'
+import { field, tool } from '@/lib/reconSettings/registrySlim'
 import formStyles from './ProjectForm.module.css'
 import styles from './GeneratePresetModal.module.css'
 

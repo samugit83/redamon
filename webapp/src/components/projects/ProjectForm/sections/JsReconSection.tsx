@@ -8,7 +8,7 @@ import styles from '../ProjectForm.module.css'
 import { NodeInfoTooltip } from '../NodeInfoTooltip'
 import { announceProjectWrite } from '@/lib/projectVersion'
 import { readApiError, toApiError } from '@/lib/apiError'
-import { field as registryField } from '@/lib/reconSettings/registry'
+import { field as registryField } from '@/lib/reconSettings/registrySlim'
 
 type FormData = Omit<Project, 'id' | 'userId' | 'createdAt' | 'updatedAt' | 'user'>
 

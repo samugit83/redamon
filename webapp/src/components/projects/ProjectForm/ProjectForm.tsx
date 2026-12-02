@@ -131,7 +131,7 @@ import { useUpdateProject } from '@/hooks/useProjects'
 import { fetchProjectRow } from '@/hooks/useProjectRow'
 import { announceProjectWrite, isNewerVersion, onProjectWrite, versionOf } from '@/lib/projectVersion'
 import { STALE_FIELD_NOTICE, saveProjectFields } from '@/lib/projectFieldSave'
-import { shareSecretFields } from '@/lib/reconSettings/registry'
+import { shareSecretFields } from '@/lib/reconSettings/registrySlim'
 
 const WorkflowView = dynamic(
   () => import('./WorkflowView/WorkflowView').then(m => ({ default: m.WorkflowView })),

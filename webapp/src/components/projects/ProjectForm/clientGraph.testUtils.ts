@@ -67,6 +67,8 @@ export interface ClientGraph {
   files: Map<string, string | null>
   /** package specifier -> the src-relative files that import a value from it. */
   packages: Map<string, string[]>
+  /** The files of the graph that import a value from `file` (src-relative). */
+  importersOf(file: string): string[]
   /** The chain of importers from `file` back to an entry, for a failure message. */
   why(file: string): string
 }
@@ -77,6 +79,7 @@ const rel = (abs: string) => path.relative(SRC, abs).split(path.sep).join('/')
 export function clientGraph(entries: string[]): ClientGraph {
   const files = new Map<string, string | null>()
   const packages = new Map<string, string[]>()
+  const edges = new Map<string, string[]>()
   const queue: Array<[string, string | null]> = entries.map(e => [path.join(SRC, e), null])
   while (queue.length) {
     const [abs, parent] = queue.shift()!
@@ -84,9 +87,12 @@ export function clientGraph(entries: string[]): ClientGraph {
     if (files.has(key)) continue
     files.set(key, parent)
     if (!/\.(ts|tsx|js|mjs)$/.test(abs)) continue
+    const targets: string[] = []
+    edges.set(key, targets)
     for (const spec of importsOf(abs).values) {
       const target = resolveSpecifier(abs, spec)
       if (target) {
+        targets.push(rel(target))
         queue.push([target, key])
       } else if (!spec.startsWith('.') && !spec.startsWith('@/')) {
         packages.set(spec, [...(packages.get(spec) ?? []), key])
@@ -96,6 +102,9 @@ export function clientGraph(entries: string[]): ClientGraph {
   return {
     files,
     packages,
+    importersOf(file) {
+      return [...edges].filter(([, targets]) => targets.includes(file)).map(([from]) => from).sort()
+    },
     why(file) {
       const chain: string[] = []
       for (let at: string | null | undefined = file; at; at = files.get(at)) chain.push(at)

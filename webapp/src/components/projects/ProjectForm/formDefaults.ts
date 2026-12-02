@@ -1,6 +1,6 @@
 import type { Project } from '@prisma/client'
 
-import { field } from '@/lib/reconSettings/registry'
+import { field } from '@/lib/reconSettings/registrySlim'
 
 /**
  * A numeric column's Prisma default, read from the registry: what an input

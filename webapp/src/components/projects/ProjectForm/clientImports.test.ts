@@ -1,7 +1,7 @@
 /**
  * What the project form's pages load before their first paint (PROJ-13, P5-2), read from the
  * import graph: no value from `@prisma/client` (its browser build is a stub of about 115 KB, and
- * the DMMF helpers would throw there).
+ * the DMMF helpers would throw there), and the settings registry without its prose.
  *
  * Run: npx vitest run src/components/projects/ProjectForm/clientImports.test.ts
  * @vitest-environment node
@@ -21,6 +21,19 @@ const FORM_DIR = path.join(SRC, 'components/projects/ProjectForm')
 const KNOWN_PRISMA_LEAKS: Record<string, string> = {
   'lib/prisma.ts':
     'sections/TargetSection reads deriveRoeEnabled from lib/engagement.ts, which also holds the server reads',
+}
+
+/**
+ * Modules outside this form that still import the full registry (registry.json, about 75 KB
+ * gzipped, against 33 KB for the slim one) into the pages. Each is code the server shares; its
+ * entry leaves this list once it reads registrySlim (or, for roeParse, once `sameValue` and
+ * `currentValuesForDiff` live in a module without the registry).
+ */
+const KNOWN_FULL_REGISTRY_IMPORTERS: Record<string, string> = {
+  'lib/authz/settingsRisk.ts': 'field/fieldsWhere for the collaborator rules (lib/settingsFieldAccess)',
+  'lib/project-preset-utils.ts': 'the preset field lists and the applied-preset badge',
+  'lib/reconSettings/roeParse.ts': 'sameValue / currentValuesForDiff, imported beside the RoE parse',
+  'lib/roe/roeWidening.ts': 'directionOf, for settingsRisk',
 }
 
 function formSources(dir = FORM_DIR, out: string[] = []): string[] {
@@ -52,5 +65,18 @@ describe('the project form imports no Prisma value in the browser', () => {
       importers.map(f => graph.why(f)).join('\n'),
     ).toEqual(Object.keys(KNOWN_PRISMA_LEAKS).sort())
     expect(graph.files.has('lib/reconSettings/registryPrisma.ts')).toBe(false)
+  })
+})
+
+describe('the project form reads the settings registry without its prose', () => {
+  test("no file of the form imports registry.ts; they read registrySlim", () => {
+    const offenders = formSources().filter(f => importsOf(f).values.includes('@/lib/reconSettings/registry'))
+    expect(offenders.map(f => path.relative(SRC, f))).toEqual([])
+  })
+
+  test('the pages reach the full registry only through the known modules outside the form', () => {
+    const graph = clientGraph(ENTRIES)
+    expect(graph.files.has('lib/reconSettings/registry.slim.json')).toBe(true)
+    expect(graph.importersOf('lib/reconSettings/registry.ts')).toEqual(Object.keys(KNOWN_FULL_REGISTRY_IMPORTERS).sort())
   })
 })
