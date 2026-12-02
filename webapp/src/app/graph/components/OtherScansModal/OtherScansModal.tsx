@@ -110,7 +110,15 @@ const SUPPLY_CHAIN_INPUT_LABEL = {
   org: 'Organization',
 } as const
 
-export function OtherScansModal({
+/**
+ * Mounted only while open: the cards' hooks read the account's keys (`users/:uid/settings`) and the
+ * saved project, which a closed modal, drawn on every /graph and project settings visit, never shows.
+ */
+export function OtherScansModal(props: OtherScansModalProps) {
+  return props.isOpen ? <OpenOtherScansModal {...props} /> : null
+}
+
+function OpenOtherScansModal({
   isOpen,
   onClose,
   hasReconData,

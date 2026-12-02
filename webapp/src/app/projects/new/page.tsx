@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { ProjectForm } from '@/components/projects'
+import { UnsavedProjectContext } from '@/components/projects/ProjectForm/WorkflowView/useToolNodeCounts'
 import { useCreateProject } from '@/hooks/useProjects'
 import { useProject } from '@/providers/ProjectProvider'
 import { toProjectSummary } from '@/lib/projectSummary'
@@ -94,13 +95,16 @@ export default function NewProjectPage() {
 
   return (
     <div className={styles.container}>
-      <ProjectForm
-        mode="create"
-        onSubmit={handleSubmit}
-        onSaveAndStay={handleSaveAndStay}
-        onCancel={handleCancel}
-        isSubmitting={createProjectMutation.isPending}
-      />
+      {/* A project not saved yet has no graph: the workflow badges ask for none. */}
+      <UnsavedProjectContext.Provider value={true}>
+        <ProjectForm
+          mode="create"
+          onSubmit={handleSubmit}
+          onSaveAndStay={handleSaveAndStay}
+          onCancel={handleCancel}
+          isSubmitting={createProjectMutation.isPending}
+        />
+      </UnsavedProjectContext.Provider>
     </div>
   )
 }
