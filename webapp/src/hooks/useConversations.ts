@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useCallback, useRef, useEffect } from 'react'
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { ApiError, readApiError, toApiError } from '@/lib/apiError'
 import type { ConversationView } from '@/lib/authz/conversationAccess'
 import type { AgentVulnerabilitiesDeleteResult, AgentVulnerabilityMode } from '@/lib/agentVulnerabilities/types'
@@ -22,7 +23,6 @@ export interface Conversation {
   activeSkillId: string
   createdAt: string
   updatedAt: string
-  _count?: { messages: number }
   access?: ConversationAccess
 }
 
@@ -64,64 +64,137 @@ const FAILED: Record<ConversationAction, string> = {
   share: 'Failed to change the session sharing',
 }
 
+const EMPTY: Conversation[] = []
+
+/**
+ * One query family for a project's conversations (CONV-1): the list, read by the history panel, the
+ * restore, "Open chat" and the page's own-session check, and the running rows the toolbar polls.
+ * Every reader of a key shares its request.
+ */
+export const conversationKeys = {
+  list: (projectId: string) => ['conversations', projectId, 'list'] as const,
+  running: (projectId: string) => ['conversations', projectId, 'running'] as const,
+}
+
+/** The toolbar's poll of the running rows. */
+export const RUNNING_POLL_MS = 5_000
+/** The list read while the history panel is open in an open drawer. */
+export const HISTORY_POLL_MS = 5_000
+
+async function readConversations(url: string): Promise<Conversation[]> {
+  const res = await fetch(url)
+  if (!res.ok) throw await readApiError(res, FAILED.list)
+  return res.json()
+}
+
+const listUrl = (projectId: string) => `/api/conversations?projectId=${encodeURIComponent(projectId)}`
+
+function listQueryOptions(projectId: string) {
+  return {
+    queryKey: conversationKeys.list(projectId),
+    queryFn: () => readConversations(listUrl(projectId)),
+    staleTime: 30_000,
+    // A refused list (no agent:chat) stays refused; the next read asks again.
+    retry: false,
+  }
+}
+
+/**
+ * The project's conversation list, shared by every reader. Null reads nothing. `passive` subscribes
+ * without reading on mount: the drawer's list is read when the history opens or a restore asks for it.
+ */
+export function useConversationList<T = Conversation[]>(
+  projectId: string | null | undefined,
+  { passive = false, select }: { passive?: boolean; select?: (rows: Conversation[]) => T } = {},
+) {
+  return useQuery<Conversation[], Error, T>({
+    ...listQueryOptions(projectId ?? ''),
+    enabled: !!projectId && !passive,
+    select,
+  })
+}
+
+/** Reads the list now (not from the cache), for a reader that acts on what it answers. */
+export function fetchConversationList(queryClient: QueryClient, projectId: string): Promise<Conversation[]> {
+  return queryClient.fetchQuery({ ...listQueryOptions(projectId), staleTime: 0 })
+}
+
+/**
+ * The rows with an agent running (`?running=1`), polled for the toolbar badge; null reads nothing. One
+ * caller per page polls it: a second observer with an interval would add its own timer.
+ */
+export function useRunningConversations(projectId: string | null | undefined) {
+  return useQuery({
+    queryKey: conversationKeys.running(projectId ?? ''),
+    queryFn: () => readConversations(`${listUrl(projectId!)}&running=1`),
+    enabled: !!projectId,
+    refetchInterval: RUNNING_POLL_MS,
+    staleTime: RUNNING_POLL_MS - 1_000,
+    retry: false,
+  })
+}
+
+/** What the toolbar shows and what mounts the closed drawer for a run, from the two reads above. */
+export interface AgentStatusSummary {
+  activeCount: number
+  /** The running rows first, then the listed others: the toolbar counts them and shows the first running one's phase. */
+  conversations: Conversation[]
+  /** A run of the viewer's own (a row without an access view is the viewer's): only that one has a socket to keep. */
+  ownRunning: boolean
+}
+
+/**
+ * The running read is the fresher one (polled), so it decides which rows run; the list adds the chats that
+ * do not, for the count. Before the running read answers, the list's own flags stand.
+ */
+export function agentStatusSummary(
+  listed: Conversation[] | undefined,
+  running: Conversation[] | undefined,
+): AgentStatusSummary {
+  const rows = listed ?? []
+  const live = running ?? rows.filter((c) => c.agentRunning)
+  const liveIds = new Set(live.map((c) => c.id))
+  const idle = rows.filter((c) => !liveIds.has(c.id)).map((c) => (c.agentRunning ? { ...c, agentRunning: false } : c))
+  return {
+    activeCount: live.length,
+    conversations: [...live, ...idle],
+    ownRunning: live.some((c) => !c.access || c.access.mine),
+  }
+}
+
 export function useConversations(projectId: string, userId: string, options: UseConversationsOptions = {}) {
-  const [conversations, setConversations] = useState<Conversation[]>([])
-  const [loading, setLoading] = useState(false)
+  const queryClient = useQueryClient()
+  const listProjectId = projectId && userId ? projectId : null
+  // The project's own key: a project switch shows the new project's rows (or the spinner), never the old ones.
+  const list = useConversationList(listProjectId, { passive: true })
+  const conversations = list.data ?? EMPTY
+  const loading = list.isFetching
   // The list's last failure, shown in the history panel; an action's failure
   // goes to onError instead, so it is not read as "the list did not load".
-  const [error, setError] = useState<string | null>(null)
-  const abortRef = useRef<AbortController | null>(null)
+  const error = list.error ? toApiError(list.error, FAILED.list).message : null
   const optionsRef = useRef(options)
   optionsRef.current = options
 
   const fail = useCallback((action: ConversationAction, err: unknown): ApiError => {
     const apiError = toApiError(err, FAILED[action])
-    if (action === 'list') setError(apiError.message)
     optionsRef.current.onError?.(action, apiError)
     return apiError
   }, [])
 
-  // Drop the previous project's list the instant the project changes, so the
-  // history panel shows a loading spinner (not stale rows) until the new
-  // project's conversations arrive.
-  useEffect(() => {
-    setConversations([])
-    setError(null)
-  }, [projectId])
+  const patchList = useCallback((update: (rows: Conversation[]) => Conversation[]) => {
+    if (!projectId) return
+    queryClient.setQueryData<Conversation[]>(conversationKeys.list(projectId), (rows) => (rows ? update(rows) : rows))
+  }, [projectId, queryClient])
 
-  // Answers the ApiError on failure (undefined when superseded), so a caller
-  // restoring a session can say why it could not.
+  // Answers the ApiError on failure, so a caller restoring a session can say why it could not.
   const fetchConversations = useCallback(async (): Promise<Conversation[] | ApiError | undefined> => {
     if (!projectId || !userId) return
-
-    // Abort any in-flight request
-    abortRef.current?.abort()
-    const controller = new AbortController()
-    abortRef.current = controller
-
     try {
-      setLoading(true)
-      const res = await fetch(
-        `/api/conversations?projectId=${projectId}&userId=${userId}`,
-        { signal: controller.signal }
-      )
-      if (!res.ok) throw await readApiError(res, FAILED.list)
-      const data = await res.json()
-      setConversations(data)
-      setError(null)
-      return data as Conversation[]
+      return await fetchConversationList(queryClient, projectId)
     } catch (err) {
-      const aborted = typeof err === 'object' && err !== null && 'name' in err && err.name === 'AbortError'
-      if (!aborted) {
-        return fail('list', err)
-      }
-    } finally {
-      // Only the most-recent fetch owns the loading flag; a superseded/aborted
-      // fetch must not flip the spinner off while the newer one is still running
-      // (which would flash "No sessions yet" during a project switch).
-      if (abortRef.current === controller) setLoading(false)
+      return fail('list', err)
     }
-  }, [projectId, userId, fail])
+  }, [projectId, userId, fail, queryClient])
 
   const createConversation = useCallback(async (sessionId: string): Promise<Conversation | null> => {
     if (!projectId || !userId) return null
@@ -134,14 +207,13 @@ export function useConversations(projectId: string, userId: string, options: Use
       })
       if (!res.ok) throw await readApiError(res, FAILED.create)
       const conversation = await res.json()
-      // Prepend to list
-      setConversations(prev => [{ ...conversation, _count: { messages: 0 } }, ...prev])
+      patchList(rows => [conversation, ...rows])
       return conversation
     } catch (err) {
       fail('create', err)
       return null
     }
-  }, [projectId, userId, fail])
+  }, [projectId, userId, fail, patchList])
 
   /**
    * True when the conversation is gone; the caller keeps its chat otherwise. `mode` is what happens to the
@@ -156,7 +228,9 @@ export function useConversations(projectId: string, userId: string, options: Use
       })
       if (!res.ok) throw await readApiError(res, FAILED.delete)
       const body = await res.json().catch(() => null)
-      setConversations(prev => prev.filter(c => c.id !== id))
+      patchList(rows => rows.filter(c => c.id !== id))
+      // A deleted run is no longer running; the toolbar should not wait for its next poll to say so.
+      if (projectId) void queryClient.invalidateQueries({ queryKey: conversationKeys.running(projectId) })
       if (body?.agentVulnerabilities) {
         optionsRef.current.onAgentVulnerabilitiesDeleted?.(body.agentVulnerabilities as AgentVulnerabilitiesDeleteResult)
       }
@@ -168,7 +242,7 @@ export function useConversations(projectId: string, userId: string, options: Use
       fail('delete', err)
       return false
     }
-  }, [fail])
+  }, [fail, patchList, projectId, queryClient])
 
   const loadConversation = useCallback(async (id: string): Promise<ConversationWithMessages | null> => {
     try {
@@ -190,11 +264,11 @@ export function useConversations(projectId: string, userId: string, options: Use
       })
       if (!res.ok) throw await readApiError(res, FAILED.update)
       const updated = await res.json()
-      setConversations(prev => prev.map(c => c.id === id ? { ...c, ...updated } : c))
+      patchList(rows => rows.map(c => c.id === id ? { ...c, ...updated } : c))
     } catch (err) {
       fail('update', err)
     }
-  }, [fail])
+  }, [fail, patchList])
 
   /** Shares one of the viewer's own sessions with the project, read-only, or stops sharing it; true when done. */
   const shareConversation = useCallback(async (id: string, shared: boolean): Promise<boolean> => {
@@ -205,13 +279,13 @@ export function useConversations(projectId: string, userId: string, options: Use
         body: JSON.stringify({ shared }),
       })
       if (!res.ok) throw await readApiError(res, FAILED.share)
-      setConversations(prev => prev.map(c => (c.id === id && c.access ? { ...c, access: { ...c.access, shared } } : c)))
+      patchList(rows => rows.map(c => (c.id === id && c.access ? { ...c, access: { ...c.access, shared } } : c)))
       return true
     } catch (err) {
       fail('share', err)
       return false
     }
-  }, [fail])
+  }, [fail, patchList])
 
   return {
     conversations,

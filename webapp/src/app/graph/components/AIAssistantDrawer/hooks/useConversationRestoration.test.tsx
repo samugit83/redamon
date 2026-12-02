@@ -353,3 +353,25 @@ describe('useConversationRestoration - download cards keep their project (4.9 re
     expect((files(cap.items)[0] as any).projectId).toBeUndefined()
   })
 })
+
+describe('useConversationRestoration - the history list is read only while it is on screen (CONV-1)', () => {
+  test('history open in an open drawer: read now and every 5 s; the drawer closed with the history selected reads nothing', () => {
+    vi.useFakeTimers()
+    try {
+      const deps = makeDeps({ items: [] }, { ...conv, messages: [] })
+      const hook = renderHook((p: { isOpen: boolean }) => useConversationRestoration({ ...deps, isOpen: p.isOpen }),
+        { initialProps: { isOpen: true } })
+      act(() => { hook.result.current.setShowHistory(true) })
+      expect(deps.fetchConversations).toHaveBeenCalledTimes(1)
+      act(() => { vi.advanceTimersByTime(5000) })
+      expect(deps.fetchConversations).toHaveBeenCalledTimes(2)
+      hook.rerender({ isOpen: false })
+      act(() => { vi.advanceTimersByTime(30_000) })
+      expect(deps.fetchConversations).toHaveBeenCalledTimes(2)
+      hook.rerender({ isOpen: true })
+      expect(deps.fetchConversations).toHaveBeenCalledTimes(3)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

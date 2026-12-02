@@ -23,7 +23,7 @@ import { NodeDetailsTable } from './components/NodeDetailsTable'
 import { JsReconTable, exportJsReconCsv, exportJsReconJson, exportJsReconMarkdown } from './components/JsReconTable'
 import type { JsReconData } from './components/JsReconTable'
 import type { GraphData } from './types'
-import type { Conversation } from '@/hooks/useConversations'
+import { agentStatusSummary, useConversationList, useRunningConversations } from '@/hooks/useConversations'
 import {
   KillChainTable,
   BlastRadiusTable,
@@ -265,39 +265,16 @@ export default function GraphPage() {
     setActiveView('graph')
   }, [fetchViews])
 
-  // Agent status polling - lightweight fetch every 5s for toolbar indicators
-  const [agentSummary, setAgentSummary] = useState<{
-    activeCount: number
-    conversations: Array<{
-      id: string
-      title: string
-      currentPhase: string
-      iterationCount: number
-      agentRunning: boolean
-      sessionId: string
-    }>
-  }>({ activeCount: 0, conversations: [] })
-
-  useEffect(() => {
-    // The list asks agent:chat (route manifest): without it there is no chat to show and nothing to poll.
-    if (agentRefused) {
-      setAgentSummary({ activeCount: 0, conversations: [] })
-      return
-    }
-    if (!projectId || !userId) return
-    const fetchStatus = async () => {
-      try {
-        const res = await fetch(`/api/conversations?projectId=${projectId}&userId=${userId}`)
-        if (!res.ok) return
-        const convs: Conversation[] = await res.json()
-        const active = convs.filter((c) => c.agentRunning)
-        setAgentSummary({ activeCount: active.length, conversations: convs })
-      } catch { /* ignore fetch errors */ }
-    }
-    fetchStatus()
-    const interval = setInterval(fetchStatus, 5000)
-    return () => clearInterval(interval)
-  }, [projectId, userId, agentRefused])
+  // The toolbar's agent status: the running chats polled every 5 s (`?running=1`) over the project's chat
+  // list, which every other reader shares (CONV-1). Both ask agent:chat (route manifest): without it
+  // there is no chat to show and nothing is read.
+  const conversationsProjectId = agentRefused || !userId ? null : projectId
+  const { data: listedConversations } = useConversationList(conversationsProjectId)
+  const { data: runningConversations } = useRunningConversations(conversationsProjectId)
+  const agentSummary = useMemo(
+    () => agentStatusSummary(listedConversations, runningConversations),
+    [listedConversations, runningConversations],
+  )
 
   // Tunnel status polling - check every 10s which tunnels are active
   const [tunnelStatus, setTunnelStatus] = useState<TunnelStatus>()

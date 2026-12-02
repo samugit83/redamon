@@ -256,6 +256,7 @@ export function AIAssistantDrawer({
     fetchConversations,
     onSwitchSession,
     onRefetchGraph,
+    isOpen,
     projectId,
     userId,
     setChatItems,

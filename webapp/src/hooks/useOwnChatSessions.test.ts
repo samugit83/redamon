@@ -8,7 +8,14 @@
  */
 import { describe, test, expect, vi, afterEach } from 'vitest'
 import { renderHook, waitFor } from '@testing-library/react'
+import { createElement, type ReactNode } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ownSessionIds, useOwnChatSessions } from './useOwnChatSessions'
+
+const queries = () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return { wrapper: ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children) }
+}
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -31,7 +38,7 @@ describe('useOwnChatSessions', () => {
       { sessionId: 's-mine', access: { mine: true } }, { sessionId: 's-theirs', access: { mine: false } },
     ]), { status: 200 }))
     vi.stubGlobal('fetch', fetchMock)
-    const { result } = renderHook(() => useOwnChatSessions('p1'))
+    const { result } = renderHook(() => useOwnChatSessions('p1'), queries())
     await waitFor(() => expect(result.current('s-mine')).toBe(true))
     expect(result.current('s-theirs')).toBe(false)
     expect(fetchMock).toHaveBeenCalledWith('/api/conversations?projectId=p1')
@@ -40,11 +47,22 @@ describe('useOwnChatSessions', () => {
   test('a refused or failed read makes no session the viewer\'s; no project reads nothing', async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ error: 'refused' }), { status: 403 }))
     vi.stubGlobal('fetch', fetchMock)
-    const { result } = renderHook(() => useOwnChatSessions('p1'))
+    const { result } = renderHook(() => useOwnChatSessions('p1'), queries())
     await waitFor(() => expect(fetchMock).toHaveBeenCalled())
     expect(result.current('s-mine')).toBe(false)
-    const none = renderHook(() => useOwnChatSessions(null))
+    const none = renderHook(() => useOwnChatSessions(null), queries())
     expect(none.result.current('s-mine')).toBe(false)
     expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  test('a new refresh key reads the list again; the same key does not', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify([{ sessionId: 's-mine' }]), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const hook = renderHook(({ open }) => useOwnChatSessions('p1', open), { ...queries(), initialProps: { open: false } })
+    await waitFor(() => expect(hook.result.current('s-mine')).toBe(true))
+    hook.rerender({ open: false })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    hook.rerender({ open: true })
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
   })
 })
