@@ -32,7 +32,7 @@ export function useNodeFilterStatus(projectId: string | null, onApplyFinished?: 
     }
     let next: NodeFilterStatus | null = null
     try {
-      const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/node-filters/status`)
+      const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/node-filters/status`, { priority: 'low' })
       next = res.ok ? await res.json() : null
     } catch {
       next = null

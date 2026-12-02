@@ -214,3 +214,43 @@ describe('marking seen', () => {
     expect(server.marks()).not.toHaveProperty('reconDelta')
   })
 })
+
+describe('the first poll does not compete with the graph read (P1-14)', () => {
+  test('nothing is sent until the page says it is ready', async () => {
+    const server = installServer()
+    const { rerender } = renderHook(
+      ({ ready }: { ready: boolean }) => useUnseenCounts('p1', null, ready),
+      { wrapper: makeWrapper(), initialProps: { ready: false } },
+    )
+    await settle()
+    expect(server.unseenBodies).toHaveLength(0)
+
+    rerender({ ready: true })
+    await settle()
+    expect(server.unseenBodies).toHaveLength(1)
+  })
+
+  test('the first poll waits for an idle callback and goes out at low priority', async () => {
+    const idle: Array<() => void> = []
+    const w = window as unknown as Record<string, unknown>
+    w.requestIdleCallback = (cb: () => void) => { idle.push(cb); return idle.length }
+    w.cancelIdleCallback = () => {}
+    try {
+      const server = installServer()
+      renderHook(() => useUnseenCounts('p1', null), { wrapper: makeWrapper() })
+      await settle()
+      expect(server.unseenBodies).toHaveLength(0)
+      expect(idle).toHaveLength(1)
+
+      await act(async () => { idle[0]() })
+      await settle()
+      expect(server.unseenBodies).toHaveLength(1)
+      const call = (globalThis.fetch as unknown as { mock: { calls: [string, RequestInit][] } }).mock.calls
+        .find(([url]) => String(url).includes('/api/analytics/unseen'))
+      expect(call?.[1].priority).toBe('low')
+    } finally {
+      delete w.requestIdleCallback
+      delete w.cancelIdleCallback
+    }
+  })
+})

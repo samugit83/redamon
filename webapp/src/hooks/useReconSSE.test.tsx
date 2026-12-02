@@ -203,3 +203,51 @@ describe("the stream's own error event", () => {
     consoleError.mockRestore()
   })
 })
+
+/**
+ * GRAPH-6, the browser half: the orchestrator replays the whole run log on
+ * every connection, and the hook appended the replay to what it already had,
+ * so every reconnect showed each line once more.
+ */
+describe('a reconnect leaves no duplicate lines', () => {
+  afterEach(() => { vi.useRealTimers() })
+
+  const lines = (r: { current: { logs: { log: string }[] } }) => r.current.logs.map(l => l.log)
+
+  test('the replay after a dropped stream replaces the lines it repeats', async () => {
+    vi.useFakeTimers()
+    const { result } = mount()
+    const first = stream()
+    act(() => { first.emit('log', logEvent({ log: 'a' })); first.emit('log', logEvent({ log: 'b' })) })
+    expect(lines(result)).toEqual(['a', 'b'])
+
+    act(() => { first.onerror?.() })
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000) })
+    const second = stream()
+    expect(second).not.toBe(first)
+    // Until the replay starts, the drawer keeps what it had rather than going blank.
+    expect(lines(result)).toEqual(['a', 'b'])
+
+    act(() => {
+      second.emit('log', logEvent({ log: 'a' }))
+      second.emit('log', logEvent({ log: 'b' }))
+      second.emit('log', logEvent({ log: 'c' }))
+    })
+    expect(lines(result)).toEqual(['a', 'b', 'c'])
+  })
+
+  test('a new onLog callback does not reopen the stream', () => {
+    const { rerender } = renderHook(
+      ({ onLog }: { onLog: () => void }) => useReconSSE({ projectId: 'p1', enabled: true, onLog }),
+      { initialProps: { onLog: () => {} } },
+    )
+    expect(MockEventSource.instances).toHaveLength(1)
+    const onLog = vi.fn()
+    rerender({ onLog })
+    expect(MockEventSource.instances).toHaveLength(1)
+    expect(stream().closed).toBe(false)
+
+    act(() => stream().emit('log', logEvent({ log: 'x' })))
+    expect(onLog).toHaveBeenCalledWith(expect.objectContaining({ log: 'x' }))
+  })
+})

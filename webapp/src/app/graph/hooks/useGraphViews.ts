@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { readApiError, toApiError, type ApiError } from '@/lib/apiError'
 import { providerFailureDetail } from '@/lib/llmFeatures'
 import type { GraphLink, GraphNode } from '../types'
@@ -48,15 +48,29 @@ export function useGraphViews(projectId: string | null) {
     actionError: null,
   })
 
+  // Another project's views must not be offered, even for the render before its
+  // own list answers: picking one would filter this project with that query.
+  const [viewsFor, setViewsFor] = useState(projectId)
+  if (viewsFor !== projectId) {
+    setViewsFor(projectId)
+    setState(prev => ({ ...prev, views: [], isLoading: false, error: null, actionError: null }))
+  }
+
+  // Only the latest list read lands: a slower answer for the previous project
+  // (or an older read of this one) is dropped.
+  const fetchSeq = useRef(0)
   const fetchViews = useCallback(async () => {
+    const mine = ++fetchSeq.current
     if (!projectId) return
     setState(prev => ({ ...prev, isLoading: true, error: null }))
     try {
       const res = await fetch(`/api/graph-views?projectId=${projectId}`)
       if (!res.ok) throw await readApiError(res, 'Failed to fetch graph views')
       const views = await res.json()
+      if (mine !== fetchSeq.current) return
       setState(prev => ({ ...prev, views, isLoading: false, error: null }))
     } catch (err) {
+      if (mine !== fetchSeq.current) return
       setState(prev => ({
         ...prev,
         isLoading: false,

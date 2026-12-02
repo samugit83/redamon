@@ -206,3 +206,31 @@ describe('useScanControls: failures reach the person', () => {
     ])
   })
 })
+
+/**
+ * GRAPH-5, the form's half: the HEAD download probes ran at mount and again as
+ * soon as the first GVM status arrived, which says nothing new. They now run
+ * once, and again only when a GVM scan seen running here ends.
+ */
+describe('useScanControls: the download probes run once', () => {
+  const heads = () => fetchCalls().filter(c => String(c[0]).endsWith('/download'))
+
+  test('the first GVM status does not probe again', async () => {
+    const { rerender } = renderHook(() => useScanControls({ projectId: 'p1' }))
+    await waitFor(() => expect(heads()).toHaveLength(2))
+    hookReturns.gvm = { state: { project_id: 'p1', status: 'completed' } }
+    rerender()
+    await act(async () => { await new Promise(r => setTimeout(r, 10)) })
+    expect(heads()).toHaveLength(2)
+  })
+
+  test('a GVM scan seen running that ends probes again', async () => {
+    hookReturns.gvm = { state: { project_id: 'p1', status: 'running' } }
+    const { rerender } = renderHook(() => useScanControls({ projectId: 'p1' }))
+    await waitFor(() => expect(heads()).toHaveLength(2))
+    hookReturns.gvm = { state: { project_id: 'p1', status: 'completed' } }
+    rerender()
+    await waitFor(() => expect(heads()).toHaveLength(4))
+    expect(heads().slice(2).map(c => String(c[0])).sort()).toEqual(['/api/gvm/p1/download', '/api/recon/p1/download'])
+  })
+})

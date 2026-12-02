@@ -123,10 +123,12 @@ export function ReconDeltaTable({ projectId, versions, isDark = true }: ReconDel
   const [selectedNode, setSelectedNode] = useState<(GraphNode & { deltaState: DeltaState }) | null>(null)
 
   useEffect(() => { setFrom(defaultFrom) }, [defaultFrom])
-  // A new comparison invalidates whatever overlay was on screen.
+  // A new comparison invalidates whatever overlay was on screen, and the answer
+  // of one still in flight (it no longer matches the attempt).
   useEffect(() => {
     setOverlay(null)
     setOverlayError(null)
+    setOverlayLoading(false)
     setSelectedNode(null)
     overlayAttemptRef.current = null
   }, [from, to, projectId])
@@ -136,33 +138,37 @@ export function ReconDeltaTable({ projectId, versions, isDark = true }: ReconDel
   // NOTHING this effect sets: including `overlayLoading` made the effect re-run on
   // its own setState, and the cleanup then cancelled the in-flight request, so the
   // response was always discarded and the overlay never appeared.
+  // Leaving the tab does not cancel the request either: a cancelled answer left
+  // the spinner up and the attempt marked done, so coming back spun forever. The
+  // answer lands whenever it arrives, as long as it is still for the comparison
+  // on screen.
   useEffect(() => {
     if (section !== 'overlay' || !projectId || from === to) return
     const attempt = `${projectId}|${from}|${to}`
     if (overlayAttemptRef.current === attempt) return
     overlayAttemptRef.current = attempt
+    const current = () => overlayAttemptRef.current === attempt
 
-    let cancelled = false
     setOverlayLoading(true)
     setOverlayError(null)
     fetch(`/api/projects/${projectId}/delta?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&overlay=1`)
       .then(async res => {
         if (!res.ok) {
           const failure = await readApiError(res, 'Failed to load the graph overlay')
-          if (!cancelled) setOverlayError(failure.message)
+          if (current()) setOverlayError(failure.message)
           return
         }
         const body = await res.json().catch(() => ({}))
-        if (cancelled) return
+        if (!current()) return
         setOverlay(body.overlay ?? { nodes: [], links: [] })
       })
-      .catch(err => { if (!cancelled) setOverlayError(toApiError(err, 'Failed to load the graph overlay').message) })
-      .finally(() => { if (!cancelled) setOverlayLoading(false) })
-    return () => { cancelled = true }
+      .catch(err => { if (current()) setOverlayError(toApiError(err, 'Failed to load the graph overlay').message) })
+      .finally(() => { if (current()) setOverlayLoading(false) })
   }, [section, projectId, from, to])
 
   useEffect(() => {
-    if (!projectId || from === to) { setData(null); return }
+    // An in-flight comparison this replaces never clears the spinner itself.
+    if (!projectId || from === to) { setData(null); setLoading(false); return }
     let cancelled = false
     setLoading(true)
     setError(null)

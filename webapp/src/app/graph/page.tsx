@@ -22,7 +22,6 @@ import { DataTable } from './components/DataTable'
 import { NodeDetailsTable } from './components/NodeDetailsTable'
 import { JsReconTable, exportJsReconCsv, exportJsReconJson, exportJsReconMarkdown } from './components/JsReconTable'
 import type { JsReconData } from './components/JsReconTable'
-import type { GraphData } from './types'
 import type { Conversation } from '@/hooks/useConversations'
 import {
   KillChainTable,
@@ -54,6 +53,10 @@ import { ProjectWriters } from '@/components/projects/ProjectWriters'
 import { useGraphData, useDimensions, useNodeSelection, useTableData, useGraphViews } from './hooks'
 import { useScanVersions } from './hooks/useScanVersions'
 import { useUnseenCounts } from './hooks/useUnseenCounts'
+import { useGraphRenderGate } from './hooks/useGraphRenderGate'
+import { useAfterGraph } from './hooks/useAfterGraph'
+import { statusOf, useLiveCompletion } from './hooks/useLiveCompletion'
+import { useDataFilterGraph, useFilterSelection } from './hooks/useDataFilter'
 import { ActiveVersionOnlyNotice } from './components/VersionSwitch'
 import { VersionManager } from './components/VersionManager'
 import { ReconDeltaTable } from './components/ReconDelta'
@@ -72,7 +75,6 @@ import { useStableGraphData } from './hooks/useStableGraphData'
 import { exportToCsv, exportToJson, exportToMarkdown } from './utils/exportCsv'
 import { clusterGraphData } from './utils/clusterNodes'
 import { isOverNodeCap } from './utils/nodeCap'
-import { isGraphRenderOff, shouldFetchGraph } from './utils/renderGate'
 import { resolveEmptyGraphState } from './utils/emptyGraph'
 import { useTheme, useSession, useReconStatus, useReconSSE, useGvmStatus, useGvmSSE, useGithubHuntStatus, useGithubHuntSSE, useTrufflehogRuns, useTrufflehogSSE, useSupplyChainStatus, useSupplyChainSSE, useActiveSessions, useMultiPartialReconStatus, useMultiPartialReconSSE } from '@/hooks'
 import { useErrorToast } from '@/hooks/useErrorToast'
@@ -117,6 +119,10 @@ export default function GraphPage() {
   const { alertError, confirm: confirmModal } = useAlertModal()
   const toast = useToast()
   const { projectId, userId, currentProject, setCurrentProject, isLoading: projectLoading } = useProject()
+  // The graph read starts from ?project= while the provider is still reading the project row: the
+  // route authorizes itself, and the row is not needed to draw the map. Once the provider has a
+  // project, that one wins.
+  const graphProjectId = projectId ?? (projectLoading ? searchParams.get('project') : null)
   // Scan Queue (Phase 3): on a temporary start failure, offer Cancel / Add to queue.
   const { handleStartFailure } = useScanStartFailure(projectId)
   // What the start routes and the agent socket's ticket ask (route manifest). The buttons and the
@@ -143,7 +149,7 @@ export default function GraphPage() {
     setShowLabels,
     setRenderEnabled: setGraphRenderEnabled,
     isLoading: graphPrefsLoading,
-  } = useGraphViewPrefs(projectId)
+  } = useGraphViewPrefs(graphProjectId)
   const [isAIOpen, setIsAIOpen] = useState(false)
   // On a project the person does not own, scans and agent runs spend the OWNER's keys, models,
   // skills and MCP servers, so Other Scans and the AI drawer show the owner's, read once here by the
@@ -213,12 +219,14 @@ export default function GraphPage() {
   }, [projectId, clearSelection])
 
   useDrawerOffsets(bodyRef)
+  const afterGraph = useAfterGraph()
   // Check if GVM stack is installed
   useEffect(() => {
+    if (!afterGraph.ready) return
     let cancelled = false
     void fetchGvmAvailability().then(a => { if (!cancelled) setGvmAvailability(a) })
     return () => { cancelled = true }
-  }, [])
+  }, [afterGraph.ready])
 
   const { isDark } = useTheme()
   const { sessionId, resetSession, switchSession } = useSession()
@@ -233,9 +241,7 @@ export default function GraphPage() {
     () => graphViews.map(v => ({ ...v, staleNote: staleViewNote(v.cypherQuery, currentProject?.scopeGroups ?? []) })),
     [graphViews, currentProject?.scopeGroups],
   )
-  const [selectedFilterId, setSelectedFilterId] = useState<string | null>(null)
-  const [filterGraphData, setFilterGraphData] = useState<GraphData | null>(null)
-  const [filterLoading, setFilterLoading] = useState(false)
+  const [selectedFilterId, setSelectedFilterId] = useFilterSelection(projectId)
 
   // Resolve the Cypher query for the selected filter (stable across graphViews refetches)
   const selectedFilterCypherQuery = useMemo(() => {
@@ -252,7 +258,7 @@ export default function GraphPage() {
     if (ok && selectedFilterId === id) {
       setSelectedFilterId(null)
     }
-  }, [deleteView, selectedFilterId])
+  }, [deleteView, selectedFilterId, setSelectedFilterId])
 
   // Callback for when a new filter is created in the GraphViews tab
   const handleFilterCreated = useCallback(() => {
@@ -263,7 +269,7 @@ export default function GraphPage() {
     fetchViews()
     setSelectedFilterId(filterId)
     setActiveView('graph')
-  }, [fetchViews])
+  }, [fetchViews, setSelectedFilterId])
 
   // Agent status polling - lightweight fetch every 5s for toolbar indicators
   const [agentSummary, setAgentSummary] = useState<{
@@ -303,16 +309,17 @@ export default function GraphPage() {
   const [tunnelStatus, setTunnelStatus] = useState<TunnelStatus>()
 
   useEffect(() => {
+    if (!afterGraph.ready) return
     const fetchTunnels = async () => {
       try {
-        const res = await fetch('/api/agent/tunnel-status')
+        const res = await fetch('/api/agent/tunnel-status', { priority: 'low' })
         if (res.ok) setTunnelStatus(await res.json())
       } catch { /* ignore */ }
     }
     fetchTunnels()
     const interval = setInterval(fetchTunnels, 10000)
     return () => clearInterval(interval)
-  }, [])
+  }, [afterGraph.ready])
 
   // Check if user has a GitHub access token configured in global settings (the owner's, on a
   // project the person does not own: answered by the owner catalog).
@@ -400,13 +407,22 @@ export default function GraphPage() {
   // drawn. It only suppresses the fetch on the map itself - every other view
   // (Node Inspector, All Nodes, the analytics panels) reads the same payload,
   // and the whole point of the off state is that those stay usable. Prefs are
-  // loaded async, so nothing is fetched until the saved value is known:
-  // treating "not loaded yet" as on would fire the very query being avoided.
-  const graphGate = { prefsLoading: graphPrefsLoading, renderEnabled: graphRenderEnabled, activeView }
-  const graphRenderOff = isGraphRenderOff(graphGate)
-  const graphFetchEnabled = shouldFetchGraph(graphGate)
+  // loaded async; until they answer, only a hint that the switch was on last
+  // time lets the read start (useGraphRenderGate).
+  const { renderOff: graphRenderOff, fetchEnabled: graphFetchEnabled } = useGraphRenderGate({
+    projectId: graphProjectId, prefsLoading: graphPrefsLoading, renderEnabled: graphRenderEnabled, activeView,
+  })
 
-  const { data, isLoading, error, refetch: refetchGraph, refetchFresh } = useGraphData(projectId, selectedVersionId, graphFetchEnabled)
+  const { data, isLoading, error, refetch: refetchGraph, refetchFresh } = useGraphData(graphProjectId, selectedVersionId, graphFetchEnabled)
+  afterGraph.settle(!!data || !!error || (!graphPrefsLoading && !graphFetchEnabled) || (!projectLoading && !graphProjectId))
+
+  // GraphCanvas asks for the force-graph chunk only once the data is in; asking
+  // now downloads it alongside the graph read.
+  const prefetchCanvas = activeView === 'graph' && graphFetchEnabled
+  useEffect(() => {
+    if (!prefetchCanvas) return
+    void (is3D ? import('react-force-graph-3d') : import('react-force-graph-2d')).catch(() => {})
+  }, [prefetchCanvas, is3D])
 
   // Debounced refetch: SSE log events fire rapidly during a scan; we only need
   // to re-pull the graph at most once per ~1.5s to pick up newly written nodes.
@@ -425,34 +441,9 @@ export default function GraphPage() {
   // Execute filter Cypher when selected filter changes or when graph data refreshes
   // (so the filtered view stays in sync with live recon/agent data)
   const filterRefreshKey = data?.nodes.length ?? 0
-  const filterErrorShownRef = useRef<string | null>(null)
-  useEffect(() => {
-    if (!selectedFilterCypherQuery || !projectId) {
-      setFilterGraphData(null)
-      return
-    }
-    let cancelled = false
-    setFilterLoading(true)
-    executeCypher(selectedFilterCypherQuery).then(result => {
-      if (cancelled) return
-      setFilterLoading(false)
-      if ('error' in result) {
-        setFilterGraphData(null)
-        // The unfiltered graph is drawn while the filter stays selected, so say
-        // why; once per filter and reason, since live scans re-run it often.
-        const key = `${selectedFilterCypherQuery}\u0000${result.error}`
-        if (filterErrorShownRef.current !== key) {
-          filterErrorShownRef.current = key
-          toast.error(result.error, 'Data filter failed: showing the unfiltered graph')
-        }
-      } else {
-        filterErrorShownRef.current = null
-        setFilterGraphData({ nodes: result.nodes, links: result.links, projectId })
-      }
-    })
-    return () => { cancelled = true }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedFilterCypherQuery, projectId, executeCypher, filterRefreshKey])
+  const { filterGraphData, filterLoading } = useDataFilterGraph({
+    projectId, selectedFilterCypherQuery, executeCypher, refreshKey: filterRefreshKey, toast,
+  })
 
   // Recon logs SSE hook
   const {
@@ -649,7 +640,7 @@ export default function GraphPage() {
 
   // The sessions and jobs of every Kali sandbox the viewer may see
   const activeSessions = useActiveSessions({
-    enabled: true,
+    enabled: afterGraph.ready || activeView === 'sessions',
     fastPoll: activeView === 'sessions',
   })
   const refetchSessions = activeSessions.refetch
@@ -715,10 +706,14 @@ export default function GraphPage() {
     counts: unseenCounts,
     total: unseenTotal,
     markSeen: markTabSeen,
-  } = useUnseenCounts(projectId, activeView === 'table' ? tableViewMode : null)
+  } = useUnseenCounts(projectId, activeView === 'table' ? tableViewMode : null, afterGraph.ready)
 
   const [jsReconSearch, setJsReconSearch] = useState('')
-  const [jsReconData, setJsReconData] = useState<JsReconData | null>(null)
+  // Held with the project it came from: the toolbar exports it, and a switch made
+  // while the JS Recon tab was closed must not export the previous project's rows.
+  const [jsRecon, setJsRecon] = useState<{ projectId: string | null; data: JsReconData | null }>({ projectId: null, data: null })
+  const jsReconData = jsRecon.projectId === projectId ? jsRecon.data : null
+  const handleJsReconLoaded = useCallback((loaded: JsReconData | null) => setJsRecon({ projectId, data: loaded }), [projectId])
   const [activeNodeTypes, setActiveNodeTypes] = useState<Set<string>>(new Set())
   const [tableInitialized, setTableInitialized] = useState(false)
 
@@ -1132,12 +1127,13 @@ export default function GraphPage() {
 
   // Check for recon/GVM/GitHub Hunt/TruffleHog/Supply-Chain data on mount and when project changes
   useEffect(() => {
+    if (!afterGraph.ready) return
     checkReconData()
     checkGvmData()
     checkGithubHuntData()
     checkTrufflehogData()
     checkSupplyChainData()
-  }, [checkReconData, checkGvmData, checkGithubHuntData, checkTrufflehogData, checkSupplyChainData])
+  }, [afterGraph.ready, checkReconData, checkGvmData, checkGithubHuntData, checkTrufflehogData, checkSupplyChainData])
 
   // Bypass all caches and refetch, with a delayed second fetch
   // to catch background graph-DB writes that may still be flushing.
@@ -1149,89 +1145,49 @@ export default function GraphPage() {
 
   // A scan that ends in error used to change only a badge (and the drawer line,
   // if it happened to be open): say so, with the reason the orchestrator kept.
-  const seenScanStatusRef = useRef<Record<string, string | undefined>>({})
+  // Seen per project: a run seen live in one project must not make another
+  // project's old failure read as one that just happened.
+  const seenScanStatusRef = useRef<{ projectId: string | null; statuses: Record<string, string | undefined> }>({ projectId, statuses: {} })
   const trufflehogFailureKey = trufflehogRuns.map(r => `${r.source}:${r.status}`).join(',')
   useEffect(() => {
-    const seen = seenScanStatusRef.current
+    if (seenScanStatusRef.current.projectId !== projectId) seenScanStatusRef.current = { projectId, statuses: {} }
+    const seen = seenScanStatusRef.current.statuses
     const check = (key: string, label: string, status?: string | null, error?: string | null) => {
       const message = scanFailureToast(label, seen[key], status, error)
       if (message) toast.error(message)
       seen[key] = status ?? undefined
     }
-    check('gvm', 'GVM scan', gvmState?.status, gvmState?.error)
-    check('githubHunt', 'GitHub Secret Hunt', githubHuntState?.status, githubHuntState?.error)
-    check('supplyChain', 'Supply-Chain scan', supplyChainState?.status, supplyChainState?.error)
+    check('gvm', 'GVM scan', statusOf(gvmState, projectId), gvmState?.error)
+    check('githubHunt', 'GitHub Secret Hunt', statusOf(githubHuntState, projectId), githubHuntState?.error)
+    check('supplyChain', 'Supply-Chain scan', statusOf(supplyChainState, projectId), supplyChainState?.error)
     for (const run of trufflehogRuns) {
-      if (run.source) check(`trufflehog:${run.source}`, `Secret Multiscanner ${run.source} scan`, run.status, run.error)
+      if (run.source) check(`trufflehog:${run.source}`, `Secret Multiscanner ${run.source} scan`, statusOf(run, projectId), run.error)
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gvmState?.status, githubHuntState?.status, supplyChainState?.status, trufflehogFailureKey, toast])
+  }, [projectId, gvmState?.status, githubHuntState?.status, supplyChainState?.status, trufflehogFailureKey, toast])
 
-  // Refresh graph data when recon completes
-  useEffect(() => {
-    if (reconState?.status === 'completed' || reconState?.status === 'error') {
-      const cleanup = refetchAfterCompletion()
-      checkReconData()
-      return cleanup
-    }
-  }, [reconState?.status, refetchAfterCompletion, checkReconData])
-
-  // Refresh graph when GVM scan completes
-  useEffect(() => {
-    if (gvmState?.status === 'completed' || gvmState?.status === 'error') {
-      const cleanup = refetchAfterCompletion()
-      checkGvmData()
-      return cleanup
-    }
-  }, [gvmState?.status, refetchAfterCompletion, checkGvmData])
-
-  // Refresh when GitHub Hunt completes
-  useEffect(() => {
-    if (githubHuntState?.status === 'completed' || githubHuntState?.status === 'error') {
-      const cleanup = refetchAfterCompletion()
-      checkGithubHuntData()
-      return cleanup
-    }
-  }, [githubHuntState?.status, refetchAfterCompletion, checkGithubHuntData])
-
-  // Refresh when ANY TruffleHog source completes. Keyed on the joined statuses
-  // so a second source finishing still triggers a refetch.
-  const trufflehogStatusKey = trufflehogRuns.map(r => `${r.source}:${r.status}`).join(',')
-  useEffect(() => {
-    if (trufflehogRuns.some(r => r.status === 'completed' || r.status === 'error')) {
-      const cleanup = refetchAfterCompletion()
-      checkTrufflehogData()
-      return cleanup
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trufflehogStatusKey, refetchAfterCompletion, checkTrufflehogData])
-
-  // Refresh when Supply-Chain (L1) completes
-  useEffect(() => {
-    if (supplyChainState?.status === 'completed' || supplyChainState?.status === 'error') {
-      const cleanup = refetchAfterCompletion()
-      checkSupplyChainData()
-      return cleanup
-    }
-  }, [supplyChainState?.status, refetchAfterCompletion, checkSupplyChainData])
-
-  // Refresh graph when any partial recon run completes (detected via status changes in polling)
-  const prevPartialRunStatusesRef = useRef<Record<string, string>>({})
-  useEffect(() => {
-    let shouldRefetch = false
-    const newStatuses: Record<string, string> = {}
-    for (const run of allPartialReconRuns) {
-      newStatuses[run.run_id] = run.status
-      const prev = prevPartialRunStatusesRef.current[run.run_id]
-      if (prev && prev !== run.status && (run.status === 'completed' || run.status === 'error')) {
-        shouldRefetch = true
-      }
-    }
-    prevPartialRunStatusesRef.current = newStatuses
-    if (shouldRefetch) {
-      return refetchAfterCompletion()
-    }
-  }, [allPartialReconRuns, refetchAfterCompletion])
+  // Refresh the graph, and the ended scan's download probe, when a scan seen
+  // running here ends. Each TruffleHog source and partial recon run counts on
+  // its own, so a second one finishing still refreshes.
+  const scanStatuses: Record<string, string | undefined> = {
+    recon: statusOf(reconState, projectId),
+    gvm: statusOf(gvmState, projectId),
+    githubHunt: statusOf(githubHuntState, projectId),
+    supplyChain: statusOf(supplyChainState, projectId),
+  }
+  for (const run of trufflehogRuns) {
+    if (run.source) scanStatuses[`trufflehog:${run.source}`] = statusOf(run, projectId)
+  }
+  for (const run of allPartialReconRuns) scanStatuses[`partialRecon:${run.run_id}`] = statusOf(run, projectId)
+  useLiveCompletion(projectId, scanStatuses, ended => {
+    const kinds = new Set(ended.map(key => key.split(':')[0]))
+    if (kinds.has('recon')) void checkReconData()
+    if (kinds.has('gvm')) void checkGvmData()
+    if (kinds.has('githubHunt')) void checkGithubHuntData()
+    if (kinds.has('trufflehog')) void checkTrufflehogData()
+    if (kinds.has('supplyChain')) void checkSupplyChainData()
+    return refetchAfterCompletion()
+  })
 
   const handleToggleAI = useCallback(async () => {
     // Section 4.2: the agent ALWAYS runs against the current (active) version -
@@ -1661,13 +1617,14 @@ export default function GraphPage() {
   // own), for the tooltip. A failed read leaves it unknown and the tooltip says both.
   const [emergencyStopScope, setEmergencyStopScope] = useState<EmergencyStopScope | undefined>()
   useEffect(() => {
+    if (!afterGraph.ready) return
     let live = true
     fetch('/api/agent/emergency-stop-all')
       .then(res => (res.ok ? res.json() : null))
       .then(answer => { if (live && isEmergencyStopScope(answer?.scope)) setEmergencyStopScope(answer.scope) })
       .catch(() => {})
     return () => { live = false }
-  }, [])
+  }, [afterGraph.ready])
 
   // The Retry of a sandbox stop that did not happen presses again (the stop is idempotent).
   const emergencyPauseRef = useRef<(() => Promise<void>) | null>(null)
@@ -2093,7 +2050,7 @@ export default function GraphPage() {
                 projectId={projectId}
               />
             ) : tableViewMode === 'jsRecon' ? (
-              <JsReconTable projectId={projectId} search={jsReconSearch} onDataLoaded={setJsReconData} />
+              <JsReconTable projectId={projectId} search={jsReconSearch} onDataLoaded={handleJsReconLoaded} />
             ) : tableViewMode === 'aiSurface' ? (
               <AiSurfaceTable projectId={projectId} />
             ) : tableViewMode === 'aiRisk' ? (
