@@ -19,8 +19,8 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/components/projects', () => ({
   ProjectForm: ({ activityHref }: { activityHref?: string }) => <div data-testid="form" data-activity={activityHref ?? ''}>form</div>,
 }))
+vi.mock('@/hooks/useProjectRow', () => ({ useProjectRow: () => h.query }))
 vi.mock('@/hooks/useProjects', () => ({
-  useProjectById: () => h.query,
   useUpdateProject: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }))
 vi.mock('@/providers/ProjectProvider', () => ({ useProject: () => ({ setCurrentProject: vi.fn() }) }))
@@ -41,6 +41,13 @@ test('a missing project reads differently from an outage', () => {
   h.query = { data: undefined, isLoading: false, error: new ApiError({ reason: 'Not found', status: 404 }) }
   render(<ProjectSettingsPage />)
   expect(screen.getByText('Not found (HTTP 404)')).toBeInTheDocument()
+})
+
+test('a re-check that failed keeps the form on the row already held', () => {
+  h.query = { data: { id: 'p1', name: 'P' }, isLoading: false, error: new ApiError({ reason: 'Failed to fetch project', status: 0, code: 'network_error' }) }
+  render(<ProjectSettingsPage />)
+  expect(screen.getByTestId('form')).toBeInTheDocument()
+  expect(screen.queryByText('Failed to load project settings.')).toBeNull()
 })
 
 // Step 4.13: the Activity button, offered while sharing is in force (/api/auth/me's `sharing`) to the

@@ -19,6 +19,8 @@ vi.mock('next/navigation', () => ({
 }))
 
 import { ProjectProvider, useProject } from './ProjectProvider'
+// The app's query client and its write sync, mounted above the provider as the layout mounts them.
+import { QueryProvider } from './QueryProvider'
 
 type Call = { url: string; method: string; body: string }
 let calls: Call[]
@@ -52,7 +54,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 async function mountAndSwitch() {
-  render(<ProjectProvider><Consumer /></ProjectProvider>)
+  render(<ProjectProvider><Consumer /></ProjectProvider>, { wrapper: QueryProvider })
   await waitFor(() => expect(screen.getByTestId('userId').textContent).toBe('admin'))
   // The mount-time reconcile clears any act-as cookie first.
   await waitFor(() => expect(calls.some(c => c.method === 'DELETE')).toBe(true))

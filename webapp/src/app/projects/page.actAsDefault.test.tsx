@@ -80,6 +80,7 @@ vi.mock('./ImportModal', () => ({ ImportModal: () => null }))
 vi.mock('./page.module.css', () => ({ default: new Proxy({}, { get: (_t, k) => String(k) }) }))
 
 import { ProjectProvider } from '@/providers/ProjectProvider'
+import { QueryProvider } from '@/providers/QueryProvider'
 import { rememberActAsPick } from '@/lib/actAsPick'
 import ProjectsPage from './page'
 
@@ -96,7 +97,8 @@ function signedIn(flags: RbacFlags, over: Partial<NonNullable<Auth['user']>> = {
 }
 const LOADING: Auth = { user: null, isLoading: true, flags: null, refresh: async () => {} }
 
-const page = () => <ProjectProvider><ProjectsPage /></ProjectProvider>
+// The provider reads the project row through the app's query client.
+const page = () => <QueryProvider><ProjectProvider><ProjectsPage /></ProjectProvider></QueryProvider>
 const userSelect = () => screen.getByRole('combobox', { name: 'User' }) as HTMLSelectElement
 const actAsCalls = () => calls.filter((c) => c.url === '/api/auth/act-as')
 const actAsPosts = () => actAsCalls().filter((c) => c.method === 'POST')

@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useContext, useMemo, useRef, type ReactNode } from 'react'
 import { Save, X, Loader2, Download, ShieldAlert, Zap, Bookmark, FolderOpen, List, GitBranch, Play, Check, History } from 'lucide-react'
 import { useRouter } from 'next/navigation'
+import { useQueryClient } from '@tanstack/react-query'
 import dynamic from 'next/dynamic'
 import type { Project } from '@prisma/client'
 import { validateProjectForm } from '@/lib/validation'
@@ -125,8 +126,9 @@ import {
   type LoadedPreset,
 } from '@/lib/project-preset-utils'
 import { useUpdateProject } from '@/hooks/useProjects'
-import { announceProjectWrite, onProjectWrite, versionOf } from '@/lib/projectVersion'
-import { STALE_FIELD_NOTICE, reloadProjectRow, saveProjectFields } from '@/lib/projectFieldSave'
+import { fetchProjectRow } from '@/hooks/useProjectRow'
+import { announceProjectWrite, isNewerVersion, onProjectWrite, versionOf } from '@/lib/projectVersion'
+import { STALE_FIELD_NOTICE, saveProjectFields } from '@/lib/projectFieldSave'
 import { shareSecretFields } from '@/lib/reconSettings/registry'
 
 const WorkflowView = dynamic(
@@ -381,6 +383,33 @@ function withoutDerived<T extends Record<string, unknown>>(row: T | undefined): 
   return clone as T
 }
 
+/** Shown once per version when a newer row changed a setting the person is editing too. */
+export const CHANGED_WHILE_EDITING =
+  'Settings you are editing were changed elsewhere; reload the project before saving'
+
+/**
+ * The form moved onto a newer server row, in place (PROJ-2): a remount would lose the tab, the view,
+ * an open modal and re-send every mount request. A field not edited takes the row's value; an edited
+ * one keeps the person's. `conflicts` are the edited fields the server changed too: taking the row's
+ * version then would let the next save overwrite that change unseen.
+ *
+ * Not mergeServerRow: that one forces the RoE artefacts into the form, which would drop an RoE edit.
+ */
+export function rebaseFormOnRow<T extends object>(
+  form: T,
+  baseline: T,
+  row: Record<string, unknown>,
+): { form: T; baseline: T; edited: string[]; conflicts: string[] } {
+  const now = form as Record<string, unknown>
+  const saved = baseline as Record<string, unknown>
+  const edited = [...new Set([...Object.keys(now), ...Object.keys(saved)])].filter(k => !deepEqual(now[k], saved[k]))
+  const conflicts = edited.filter(k => k in row && !deepEqual(row[k], saved[k]) && !deepEqual(row[k], now[k]))
+  const nextBaseline = { ...saved, ...row }
+  const nextForm = { ...nextBaseline }
+  for (const k of edited) nextForm[k] = now[k]
+  return { form: nextForm as T, baseline: nextBaseline as T, edited, conflicts }
+}
+
 export function ProjectForm({
   initialData,
   onSubmit,
@@ -394,6 +423,7 @@ export function ProjectForm({
   const { alertError, alertWarning, confirm: confirmModal, dangerConfirm } = useAlertModal()
   const toast = useToast()
   const router = useRouter()
+  const queryClient = useQueryClient()
   // Saves a loaded preset. The mutation (not a bare fetch) so the cached project
   // is invalidated and a later visit is not seeded with the pre-preset settings.
   const presetSaveMutation = useUpdateProject()
@@ -582,6 +612,13 @@ export function ProjectForm({
   const serverRowRef = useRef<Record<string, unknown> | null>(
     initialData ? { ...(initialData as Record<string, unknown>) } : null
   )
+  // A newer version the form chose not to take (an edited setting changed there too): its next save
+  // keeps the version it had, so the PUT refuses it (409) instead of overwriting that change.
+  const declinedVersionRef = useRef<string | null>(null)
+  const declineVersion = useCallback((row: object) => {
+    const version = versionOf((row as { updatedAt?: unknown }).updatedAt)
+    if (version && isNewerVersion(version, declinedVersionRef.current)) declinedVersionRef.current = version
+  }, [])
   /** Takes the row's version and fields; returns the row, so a caller can announce it after. */
   const adoptSavedVersion = useCallback(<T,>(row: T): T => {
     const version = versionOf((row as { updatedAt?: unknown } | null | undefined)?.updatedAt)
@@ -597,30 +634,21 @@ export function ProjectForm({
   const savedDespiteError = useCallback(async (error: unknown): Promise<boolean> => {
     if (!(error instanceof ApiError) || error.body?.stage !== 'after_write' || !projectId) return false
     try {
-      const row = adoptSavedVersion(await fetchJson<Record<string, unknown>>(`/api/projects/${projectId}`, undefined, 'Could not reload the project'))
+      const row = adoptSavedVersion(await fetchProjectRow(queryClient, projectId) as unknown as Record<string, unknown>)
       announceProjectWrite(projectId, row.updatedAt, row)
     } catch {
       /* the next save then reports the stale version itself */
     }
     return true
-  }, [projectId, adoptSavedVersion])
-  // The upload sections write the row through their own endpoints. The row is read back so a
-  // later skills event does not take the uploaded column for another writer's change; only
-  // when it is still at the announced version, so no one else's write is taken as known.
+  }, [projectId, adoptSavedVersion, queryClient])
+  // The upload sections write the row through their own endpoints and announce its new version,
+  // which the next save sends. The row at that version comes back through the page's query (the
+  // announce makes it be read again): the rebase effect below then takes it as the row known, so a
+  // later skills event does not take the uploaded column for another writer's change.
   useEffect(() => {
     if (!projectId || mode !== 'edit') return
     return onProjectWrite(projectId, version => {
-      // The form's own autosave, announced for the header: already adopted, nothing to read.
-      if (version === savedVersionRef.current) return
-      savedVersionRef.current = version
-      void fetch(`/api/projects/${projectId}`)
-        .then(res => (res.ok ? res.json() : null))
-        .then(row => {
-          if (row && versionOf(row.updatedAt) === version) {
-            serverRowRef.current = { ...(serverRowRef.current ?? {}), ...(row as Record<string, unknown>) }
-          }
-        })
-        .catch(() => {})
+      if (isNewerVersion(version, savedVersionRef.current)) savedVersionRef.current = version
     })
   }, [projectId, mode])
   const formDataRef = useRef(formData)
@@ -634,10 +662,10 @@ export function ProjectForm({
     if (!projectId || mode !== 'edit' || (change.projectId && change.projectId !== projectId)) return
     const dirtyToggles = !deepEqual(formData.attackSkillConfig, baseline.attackSkillConfig)
     try {
-      const res = await fetch(`/api/projects/${projectId}`)
-      if (!res.ok) return
-      const row = await res.json()
+      // Through the page's query: the row read here is the one every reader of the project gets.
+      const row = await fetchProjectRow(queryClient, projectId) as unknown as Record<string, unknown> & { attackSkillConfig?: unknown }
       if (!onlySkillTogglesChanged(serverRowRef.current, row)) {
+        declineVersion(row)
         toast.warning('This project was changed in another window; reload it before saving')
         return
       }
@@ -650,11 +678,13 @@ export function ProjectForm({
       }
       // A toggle changed here, before the event or while the row was read, is not overwritten.
       if (dirtyToggles || !deepEqual(local, formData.attackSkillConfig)) {
+        declineVersion(row)
         toast.warning('Your skill toggles were changed by a save elsewhere; reload before saving')
         return
       }
-      setFormData(prev => ({ ...prev, attackSkillConfig: row.attackSkillConfig }))
-      setBaseline(prev => ({ ...prev, attackSkillConfig: row.attackSkillConfig }))
+      const toggles = row.attackSkillConfig as ProjectFormData['attackSkillConfig']
+      setFormData(prev => ({ ...prev, attackSkillConfig: toggles }))
+      setBaseline(prev => ({ ...prev, attackSkillConfig: toggles }))
       adoptSavedVersion(row)
     } catch {
       // The next full save's stale check still guards the row.
@@ -871,8 +901,8 @@ export function ProjectForm({
         const saved = await saveProjectFields(projectId, fields, savedVersionRef.current, 'Failed to save')
         if (!saved.ok) {
           toast.warning(STALE_FIELD_NOTICE)
-          const row = await reloadProjectRow(projectId)
-          if (row) onServerRowMergedRef.current(row, Object.keys(fields))
+          const row = await fetchProjectRow(queryClient, projectId).catch(() => null)
+          if (row) onServerRowMergedRef.current(row as unknown as Record<string, unknown>, Object.keys(fields))
           return
         }
         adoptSavedVersion(saved.row)
@@ -893,7 +923,7 @@ export function ProjectForm({
     // A flush that failed in a way the handlers above did not foresee must not stop the next one.
     autoSaveChainRef.current = autoSaveChainRef.current.then(flush).catch(console.error)
     return autoSaveChainRef.current
-  }, [projectId, mode, readOnly, changeRefusal, toast, setBaseline, adoptSavedVersion, savedDespiteError])
+  }, [projectId, mode, readOnly, changeRefusal, toast, setBaseline, adoptSavedVersion, savedDespiteError, queryClient])
 
   const updateMultipleFields = (fields: Partial<ProjectFormData>) => {
     if (readOnly) return
@@ -934,6 +964,50 @@ export function ProjectForm({
   // autoSaveField is declared before this callback; it reaches it through the ref.
   const onServerRowMergedRef = useRef(onServerRowMerged)
   onServerRowMergedRef.current = onServerRowMerged
+
+  // The row the settings page holds: its query, which every same-tab write reaches and which the page
+  // reads again on mount (useProjectRow `recheck`). A newer one than the form saves with is rebased
+  // onto in place (PROJ-2), so a form opened on a cached row, or left open while MCP wrote the row,
+  // neither shows the old values nor refuses its own next save as someone else's change.
+  const pageRow = mode === 'edit' ? initialData as Record<string, unknown> | undefined : undefined
+  const pageRowRef = useRef(pageRow)
+  pageRowRef.current = pageRow
+  const pageVersion = versionOf(pageRow?.updatedAt)
+  const rebaseOnPageRow = useCallback(() => {
+    const row = pageRowRef.current
+    const version = versionOf(row?.updatedAt)
+    if (!row || !version || !isNewerVersion(version, savedVersionRef.current)) return
+    if (declinedVersionRef.current && !isNewerVersion(version, declinedVersionRef.current)) return
+    const next = { ...withoutDerived(row), jevProviderId: row.jevProviderId ?? null }
+    const rebased = rebaseFormOnRow(formDataNowRef.current, baselineRef.current, next)
+    setFormData(rebased.form)
+    setBaseline(rebased.baseline)
+    if (rebased.conflicts.length) {
+      declineVersion(row)
+      toast.warning(CHANGED_WHILE_EDITING)
+      return
+    }
+    adoptSavedVersion(row)
+    if (!rebased.edited.includes('reconPresetId')) {
+      const presetId = row.reconPresetId
+      setAppliedPreset(prev => (typeof presetId === 'string'
+        ? (prev?.id === presetId ? prev : getPresetById(presetId) ?? null)
+        : null))
+    }
+  }, [setBaseline, declineVersion, toast, adoptSavedVersion])
+  useEffect(() => {
+    if (!pageVersion) return
+    if (!isNewerVersion(pageVersion, savedVersionRef.current)) {
+      // The version the form saves with, as the server answered it (an upload's announced write
+      // read back): the row the form now knows.
+      if (pageVersion === savedVersionRef.current && pageRowRef.current) {
+        serverRowRef.current = { ...(serverRowRef.current ?? {}), ...pageRowRef.current }
+      }
+      return
+    }
+    // On the autosave chain: a toggle's PUT in flight settles first, and its answer may be this row.
+    autoSaveChainRef.current = autoSaveChainRef.current.then(rebaseOnPageRow).catch(console.error)
+  }, [pageVersion, rebaseOnPageRow])
 
   /**
    * Load a preset: confirm, replace every preset-owned setting, and in edit mode

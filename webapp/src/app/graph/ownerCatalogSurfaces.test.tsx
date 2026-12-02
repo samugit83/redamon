@@ -54,6 +54,7 @@ vi.mock('./components/OtherScansModal/useSupplyChainConfig', () => ({
 }))
 
 import { OtherScansModal } from './components/OtherScansModal/OtherScansModal'
+import { QueryProvider } from '@/providers/QueryProvider'
 import { useApiKeyModal } from './components/AIAssistantDrawer/hooks/useApiKeyModal'
 import { useModelPicker } from './components/AIAssistantDrawer/hooks/useModelPicker'
 import { useAttackSkillData } from './components/AIAssistantDrawer/hooks/useAttackSkillData'
@@ -131,6 +132,7 @@ const TRUFFLE_PROFILES = [{
 }]
 
 function otherScans(value: OwnerCatalogSource | null, hasGithubToken = false) {
+  // The modal reads the saved project row through the app's query client.
   return render(
     <OwnerCatalogContext.Provider value={value}>
       <OtherScansModal
@@ -140,6 +142,7 @@ function otherScans(value: OwnerCatalogSource | null, hasGithubToken = false) {
         onStartGithubHunt={vi.fn()} onStartTrufflehog={vi.fn()} onStartSupplyChain={vi.fn()}
       />
     </OwnerCatalogContext.Provider>,
+    { wrapper: QueryProvider },
   )
 }
 const card = (title: string) => screen.getByRole('heading', { name: title }).closest('.card') as HTMLElement

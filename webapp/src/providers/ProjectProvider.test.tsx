@@ -42,6 +42,8 @@ vi.mock('next/navigation', () => ({
 }))
 
 import { ProjectProvider, useProject } from './ProjectProvider'
+// The app's query client and its write sync, mounted above the provider as the layout mounts them.
+import { QueryProvider } from './QueryProvider'
 
 function Consumer() {
   const { userId, setUserId } = useProject()
@@ -73,14 +75,14 @@ const actAsCalls = () => fetchCalls.filter(c => c.url.includes('/api/auth/act-as
 describe('ProjectProvider impersonation wiring', () => {
   test('standard user: effective id is own, and NEVER calls act-as', async () => {
     mockAuth = { user: { id: 'me' }, isLoading: false, canSwitchUser: false }
-    render(<ProjectProvider><Consumer /></ProjectProvider>)
+    render(<ProjectProvider><Consumer /></ProjectProvider>, { wrapper: QueryProvider })
     await waitFor(() => expect(screen.getByTestId('userId').textContent).toBe('me'))
     expect(actAsCalls()).toHaveLength(0)
   })
 
   test('standard user: setUserId(other) is ignored (stays own, no act-as)', async () => {
     mockAuth = { user: { id: 'me' }, isLoading: false, canSwitchUser: false }
-    render(<ProjectProvider><Consumer /></ProjectProvider>)
+    render(<ProjectProvider><Consumer /></ProjectProvider>, { wrapper: QueryProvider })
     await waitFor(() => expect(screen.getByTestId('userId').textContent).toBe('me'))
     fireEvent.click(screen.getByTestId('switch'))
     await new Promise(r => setTimeout(r, 20))
@@ -91,7 +93,7 @@ describe('ProjectProvider impersonation wiring', () => {
   test('admin restoring impersonation from localStorage: POSTs act-as + effective id = target', async () => {
     localStorage.setItem('redamon-current-user', 'userX')
     mockAuth = { user: { id: 'admin' }, isLoading: false, canSwitchUser: true }
-    render(<ProjectProvider><Consumer /></ProjectProvider>)
+    render(<ProjectProvider><Consumer /></ProjectProvider>, { wrapper: QueryProvider })
     await waitFor(() =>
       expect(actAsCalls().some(c => c.method === 'POST' && c.body.includes('userX'))).toBe(true),
     )
@@ -100,7 +102,7 @@ describe('ProjectProvider impersonation wiring', () => {
 
   test('admin not simulating: reconcile clears the cookie (DELETE act-as)', async () => {
     mockAuth = { user: { id: 'admin' }, isLoading: false, canSwitchUser: true }
-    render(<ProjectProvider><Consumer /></ProjectProvider>)
+    render(<ProjectProvider><Consumer /></ProjectProvider>, { wrapper: QueryProvider })
     await waitFor(() => expect(actAsCalls().some(c => c.method === 'DELETE')).toBe(true))
     expect(screen.getByTestId('userId').textContent).toBe('admin')
   })
@@ -109,7 +111,7 @@ describe('ProjectProvider impersonation wiring', () => {
     localStorage.setItem('redamon-current-user', 'userX')
     searchParamsStr = 'project=P1'
     mockAuth = { user: { id: 'admin' }, isLoading: false, canSwitchUser: true }
-    render(<ProjectProvider><Consumer /></ProjectProvider>)
+    render(<ProjectProvider><Consumer /></ProjectProvider>, { wrapper: QueryProvider })
     await waitFor(() => expect(fetchCalls.some(c => c.url.includes('/api/projects/P1'))).toBe(true))
     const actAsIdx = fetchCalls.findIndex(c => c.url.includes('/api/auth/act-as'))
     const projIdx = fetchCalls.findIndex(c => c.url.includes('/api/projects/P1'))
@@ -133,7 +135,7 @@ describe('ProjectProvider impersonation wiring', () => {
       return { ok: true, json: async () => ({ id: 'P1' }) } as unknown as Response
     }))
 
-    render(<ProjectProvider><Consumer /></ProjectProvider>)
+    render(<ProjectProvider><Consumer /></ProjectProvider>, { wrapper: QueryProvider })
 
     await waitFor(() => expect(screen.getByTestId('userId').textContent).toBe('admin'))
     expect(localStorage.getItem('redamon-current-user')).toBeNull()
@@ -151,7 +153,7 @@ describe('ProjectProvider impersonation wiring', () => {
       return { ok: true, json: async () => ({ id: 'P1' }) } as unknown as Response
     }))
 
-    render(<ProjectProvider><Consumer /></ProjectProvider>)
+    render(<ProjectProvider><Consumer /></ProjectProvider>, { wrapper: QueryProvider })
     await waitFor(() => expect(screen.getByTestId('userId').textContent).toBe('admin'))
     fireEvent.click(screen.getByTestId('switch'))
 
@@ -164,7 +166,7 @@ describe('ProjectProvider impersonation wiring', () => {
 
   test('admin switching users: POST act-as then effective id flips to target', async () => {
     mockAuth = { user: { id: 'admin' }, isLoading: false, canSwitchUser: true }
-    render(<ProjectProvider><Consumer /></ProjectProvider>)
+    render(<ProjectProvider><Consumer /></ProjectProvider>, { wrapper: QueryProvider })
     await waitFor(() => expect(screen.getByTestId('userId').textContent).toBe('admin'))
     fireEvent.click(screen.getByTestId('switch'))
     await waitFor(() => expect(screen.getByTestId('userId').textContent).toBe('userX'))
@@ -200,7 +202,7 @@ describe('ProjectProvider failures keep their cause', () => {
   test('a refused user switch exposes the reason, code and status', async () => {
     mockAuth = { user: { id: 'admin' }, isLoading: false, canSwitchUser: true }
     stubFetch({ actAsPost: () => new Response(JSON.stringify({ error: 'Could not switch user', code: 'P1001' }), { status: 500 }) })
-    render(<ProjectProvider><ErrorConsumer /></ProjectProvider>)
+    render(<ProjectProvider><ErrorConsumer /></ProjectProvider>, { wrapper: QueryProvider })
     await waitFor(() => expect(screen.getByTestId('userId').textContent).toBe('admin'))
     fireEvent.click(screen.getByTestId('switch'))
     await waitFor(() => expect(screen.getByTestId('switchError').textContent).toBe('Could not switch user (P1001 · HTTP 500)'))
@@ -210,7 +212,7 @@ describe('ProjectProvider failures keep their cause', () => {
   test('a switch that got no answer stays on the admin\'s own id and says why', async () => {
     mockAuth = { user: { id: 'admin' }, isLoading: false, canSwitchUser: true }
     stubFetch({ actAsPost: () => { throw new TypeError('Failed to fetch') } })
-    render(<ProjectProvider><ErrorConsumer /></ProjectProvider>)
+    render(<ProjectProvider><ErrorConsumer /></ProjectProvider>, { wrapper: QueryProvider })
     await waitFor(() => expect(screen.getByTestId('userId').textContent).toBe('admin'))
     fireEvent.click(screen.getByTestId('switch'))
     await waitFor(() => expect(screen.getByTestId('switchError').textContent).toBe('Could not switch user (network_error)'))
@@ -226,7 +228,7 @@ describe('ProjectProvider failures keep their cause', () => {
         ? new Response(JSON.stringify({ error: 'User not found' }), { status: 404 })
         : new Response(JSON.stringify({ actingAs: 'userX' }), { status: 200 }),
     })
-    render(<ProjectProvider><ErrorConsumer /></ProjectProvider>)
+    render(<ProjectProvider><ErrorConsumer /></ProjectProvider>, { wrapper: QueryProvider })
     await waitFor(() => expect(screen.getByTestId('userId').textContent).toBe('admin'))
     fireEvent.click(screen.getByTestId('switch'))
     await waitFor(() => expect(screen.getByTestId('switchError').textContent).toBe('User not found (HTTP 404)'))
@@ -240,7 +242,7 @@ describe('ProjectProvider failures keep their cause', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     localStorage.setItem('redamon-current-project', 'P1')
     stubFetch({ project: () => new Response(JSON.stringify({ error: 'Failed to fetch project', code: 'P1001' }), { status: 500 }) })
-    render(<ProjectProvider><ErrorConsumer /></ProjectProvider>)
+    render(<ProjectProvider><ErrorConsumer /></ProjectProvider>, { wrapper: QueryProvider })
     await waitFor(() => expect(fetchCalls.some(c => c.url === '/api/projects/P1')).toBe(true))
     await new Promise(r => setTimeout(r, 20))
     expect(localStorage.getItem('redamon-current-project')).toBe('P1')
@@ -250,7 +252,7 @@ describe('ProjectProvider failures keep their cause', () => {
   test('P-20: a project that is gone (404) is forgotten', async () => {
     localStorage.setItem('redamon-current-project', 'P1')
     stubFetch({ project: () => new Response(JSON.stringify({ error: 'Project not found' }), { status: 404 }) })
-    render(<ProjectProvider><ErrorConsumer /></ProjectProvider>)
+    render(<ProjectProvider><ErrorConsumer /></ProjectProvider>, { wrapper: QueryProvider })
     await waitFor(() => expect(localStorage.getItem('redamon-current-project')).toBeNull())
   })
 })
@@ -285,7 +287,7 @@ describe('ProjectProvider saved project read that got no answer', () => {
         return new Response(JSON.stringify({ id: 'P1', name: 'One' }), { status: 200 })
       },
     })
-    render(<ProjectProvider><LoadConsumer /></ProjectProvider>)
+    render(<ProjectProvider><LoadConsumer /></ProjectProvider>, { wrapper: QueryProvider })
     await advance(0)
     expect(screen.getByTestId('project').textContent).toBe('none')
     expect(screen.getByTestId('loading').textContent).toBe('true')
@@ -302,7 +304,7 @@ describe('ProjectProvider saved project read that got no answer', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     localStorage.setItem('redamon-current-project', 'P1')
     stubFetch({ project: () => { throw new TypeError('Failed to fetch') } })
-    render(<ProjectProvider><LoadConsumer /></ProjectProvider>)
+    render(<ProjectProvider><LoadConsumer /></ProjectProvider>, { wrapper: QueryProvider })
     await advance(7000)
     expect(screen.getByTestId('loading').textContent).toBe('true')
     await advance(1000)
@@ -330,7 +332,7 @@ describe('ProjectProvider saved project read that got no answer', () => {
       if (u === '/api/projects/P2') return new Response(JSON.stringify({ id: 'P2', name: 'Two' }), { status: 200 })
       return new Response('{}', { status: 200 })
     }))
-    const { rerender } = render(<ProjectProvider><LoadConsumer /></ProjectProvider>)
+    const { rerender } = render(<ProjectProvider><LoadConsumer /></ProjectProvider>, { wrapper: QueryProvider })
     await advance(0)
     expect(p1Reads).toBe(1)
 
@@ -354,7 +356,7 @@ describe('ProjectProvider saved project read that got no answer', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     localStorage.setItem('redamon-current-project', 'P1')
     stubFetch({ project: () => new Response(JSON.stringify(body), { status }) })
-    render(<ProjectProvider><LoadConsumer /></ProjectProvider>)
+    render(<ProjectProvider><LoadConsumer /></ProjectProvider>, { wrapper: QueryProvider })
     await advance(0)
     const answered = projectReads()
     expect(answered).toBeGreaterThan(0)
@@ -410,7 +412,7 @@ describe('ProjectProvider saved project read superseded by a pick, a clear or a 
 
   test('a pick that changes no URL (as on /settings or /cypherfix) while the saved project is retried: the pick stays, no more reads', async () => {
     stubP1(n => (n === 1 ? 'throw' : P1()))
-    render(<ProjectProvider><ApiConsumer /></ProjectProvider>)
+    render(<ProjectProvider><ApiConsumer /></ProjectProvider>, { wrapper: QueryProvider })
     await advance(0)
     act(() => api!.setCurrentProject({ id: 'P2', name: 'Two' } as never))
     await advance(10_000)
@@ -424,7 +426,7 @@ describe('ProjectProvider saved project read superseded by a pick, a clear or a 
     ['a 404', GONE, 'P2'],
   ])('%s in flight when the project is picked lands afterwards and changes nothing', async (_what, answer, saved) => {
     const held = stubP1(() => 'hold')
-    render(<ProjectProvider><ApiConsumer /></ProjectProvider>)
+    render(<ProjectProvider><ApiConsumer /></ProjectProvider>, { wrapper: QueryProvider })
     await advance(0)
     act(() => api!.setCurrentProject({ id: 'P2', name: 'Two' } as never))
     await act(async () => { held[0](answer()) })
@@ -435,7 +437,7 @@ describe('ProjectProvider saved project read superseded by a pick, a clear or a 
 
   test('cleared (the user switcher clears the project) while the saved one is retried: nothing comes back', async () => {
     stubP1(n => (n === 1 ? 'throw' : P1()))
-    render(<ProjectProvider><ApiConsumer /></ProjectProvider>)
+    render(<ProjectProvider><ApiConsumer /></ProjectProvider>, { wrapper: QueryProvider })
     await advance(0)
     act(() => api!.setCurrentProject(null))
     await advance(10_000)
@@ -446,7 +448,7 @@ describe('ProjectProvider saved project read superseded by a pick, a clear or a 
   test('permissions on: an act-as switch during the retry wait: the retry never re-applies the previous view\'s project', async () => {
     mockAuth = { user: { id: 'admin' }, isLoading: false, canSwitchUser: true, flags: { permissions: true } }
     stubP1(n => (n === 1 ? 'throw' : P1()))
-    render(<ProjectProvider><ApiConsumer /></ProjectProvider>)
+    render(<ProjectProvider><ApiConsumer /></ProjectProvider>, { wrapper: QueryProvider })
     await advance(0)
     await act(async () => { await api!.setUserId('Y', { stepUpPassword: 'pw', reason: 'r', durationMinutes: 10 }) })
     expect(api!.userId).toBe('Y')
@@ -459,7 +461,7 @@ describe('ProjectProvider saved project read superseded by a pick, a clear or a 
   test('permissions on: a read in flight across the act-as switch lands afterwards and changes nothing', async () => {
     mockAuth = { user: { id: 'admin' }, isLoading: false, canSwitchUser: true, flags: { permissions: true } }
     const held = stubP1(() => 'hold')
-    render(<ProjectProvider><ApiConsumer /></ProjectProvider>)
+    render(<ProjectProvider><ApiConsumer /></ProjectProvider>, { wrapper: QueryProvider })
     await advance(0)
     await act(async () => { await api!.setUserId('Y', { stepUpPassword: 'pw', reason: 'r', durationMinutes: 10 }) })
     await act(async () => { held[0](P1()) })
@@ -472,7 +474,7 @@ describe('ProjectProvider saved project read superseded by a pick, a clear or a 
   test('permissions off: a read in flight across a user switch lands afterwards and changes nothing', async () => {
     mockAuth = { user: { id: 'admin' }, isLoading: false, canSwitchUser: true }
     const held = stubP1(() => 'hold')
-    render(<ProjectProvider><ApiConsumer /></ProjectProvider>)
+    render(<ProjectProvider><ApiConsumer /></ProjectProvider>, { wrapper: QueryProvider })
     await advance(0)
     expect(held).toHaveLength(1)
     await act(async () => { await api!.setUserId('userX') })
@@ -484,7 +486,7 @@ describe('ProjectProvider saved project read superseded by a pick, a clear or a 
 
   test('five URL changes that keep the project, during a blip: no read per change, one read and its retries', async () => {
     stubP1(() => 'throw')
-    const { rerender } = render(<ProjectProvider><ApiConsumer /></ProjectProvider>)
+    const { rerender } = render(<ProjectProvider><ApiConsumer /></ProjectProvider>, { wrapper: QueryProvider })
     for (let i = 0; i < 5; i++) {
       await advance(200)
       searchParamsStr = `project=P1&tab=${i}`
@@ -500,7 +502,7 @@ describe('ProjectProvider saved project read superseded by a pick, a clear or a 
       fetchCalls.push({ url: String(url), method: init?.method ?? 'GET', body: '' })
       throw new TypeError('Failed to fetch')
     }))
-    const { rerender } = render(<ProjectProvider><ApiConsumer /></ProjectProvider>)
+    const { rerender } = render(<ProjectProvider><ApiConsumer /></ProjectProvider>, { wrapper: QueryProvider })
     for (let i = 0; i < 5; i++) {
       await advance(200)
       searchParamsStr = `project=${i % 2 === 0 ? 'P3' : 'P1'}&tab=${i}`
@@ -513,7 +515,7 @@ describe('ProjectProvider saved project read superseded by a pick, a clear or a 
 
   test('a 200 whose body was lost after the headers is tried again, and the project loads', async () => {
     stubP1(n => (n === 1 ? ({ ok: true, status: 200, json: async () => { throw new TypeError('network error') } } as unknown as Response) : P1()))
-    render(<ProjectProvider><ApiConsumer /></ProjectProvider>)
+    render(<ProjectProvider><ApiConsumer /></ProjectProvider>, { wrapper: QueryProvider })
     await advance(1000)
     expect(p1Reads()).toBe(2)
     expect(screen.getByTestId('project').textContent).toBe('P1')
@@ -522,7 +524,7 @@ describe('ProjectProvider saved project read superseded by a pick, a clear or a 
 
   test('the Retry goes away with a pick', async () => {
     stubP1(() => 'throw')
-    render(<ProjectProvider><ApiConsumer /></ProjectProvider>)
+    render(<ProjectProvider><ApiConsumer /></ProjectProvider>, { wrapper: QueryProvider })
     await advance(10_000)
     expect(screen.getByTestId('loadError').textContent).toBe('Could not load the saved project (network_error)')
     act(() => api!.setCurrentProject({ id: 'P2', name: 'Two' } as never))
@@ -532,7 +534,7 @@ describe('ProjectProvider saved project read superseded by a pick, a clear or a 
   test('the Retry goes away with an act-as switch', async () => {
     mockAuth = { user: { id: 'admin' }, isLoading: false, canSwitchUser: true, flags: { permissions: true } }
     stubP1(() => 'throw')
-    render(<ProjectProvider><ApiConsumer /></ProjectProvider>)
+    render(<ProjectProvider><ApiConsumer /></ProjectProvider>, { wrapper: QueryProvider })
     await advance(10_000)
     expect(screen.getByTestId('loadError').textContent).not.toBe('')
     await act(async () => { await api!.setUserId('Y', { stepUpPassword: 'pw', reason: 'r', durationMinutes: 10 }) })
@@ -541,7 +543,7 @@ describe('ProjectProvider saved project read superseded by a pick, a clear or a 
 
   test('unmounted during a wait, the provider reads nothing more', async () => {
     stubP1(() => 'throw')
-    const { unmount } = render(<ProjectProvider><ApiConsumer /></ProjectProvider>)
+    const { unmount } = render(<ProjectProvider><ApiConsumer /></ProjectProvider>, { wrapper: QueryProvider })
     await advance(0)
     unmount()
     await advance(60_000)
@@ -550,7 +552,7 @@ describe('ProjectProvider saved project read superseded by a pick, a clear or a 
 
   test('a failure while applying an answer (a client bug) is logged, never shown as "could not reach the server"', async () => {
     stubP1(() => new Response(JSON.stringify({ id: 'P1', name: 'One', targetIps: 5 }), { status: 200 }))
-    render(<ProjectProvider><ApiConsumer /></ProjectProvider>)
+    render(<ProjectProvider><ApiConsumer /></ProjectProvider>, { wrapper: QueryProvider })
     await advance(10_000)
     expect(p1Reads()).toBe(1)
     expect(screen.getByTestId('loadError').textContent).toBe('')

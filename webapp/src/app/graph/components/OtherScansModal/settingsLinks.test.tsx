@@ -9,7 +9,7 @@
  * link must yield to it (preventDefault) rather than both firing.
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, cleanup } from '@testing-library/react'
+import { render as renderUnwrapped, screen, fireEvent, cleanup } from '@testing-library/react'
 
 vi.mock('@/components/ui', () => ({
   useToast: () => ({ success: vi.fn(), info: vi.fn(), error: vi.fn() }),
@@ -22,6 +22,10 @@ vi.mock('@/components/ui/AlertModal/AlertModal', () => ({
 }))
 
 import { OtherScansModal } from './OtherScansModal'
+import { QueryProvider } from '@/providers/QueryProvider'
+
+// The modal reads the saved project row through the app's query client.
+const render = (ui: Parameters<typeof renderUnwrapped>[0]) => renderUnwrapped(ui, { wrapper: QueryProvider })
 
 const TRUFFLEHOG_PROFILES = [
   { id: 'p-docker', source: 'docker', label: '', config: { images: ['nginx:1.25'] } },
