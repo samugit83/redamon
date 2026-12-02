@@ -106,7 +106,7 @@ export function useSettingsModal(projectId: string) {
           versionRef.current = versionOf(row?.updatedAt) ?? versionRef.current
           // Other readers of the project (the page's summary, an open settings form) learn of this
           // write here: it changes summary fields such as stealth mode or tool confirmation (R#1).
-          announceProjectWrite(projectId, row?.updatedAt)
+          announceProjectWrite(projectId, row?.updatedAt, row)
           if ('attackSkillConfig' in patch) {
             if (!dirtyRef.current.has('attackSkillConfig')) skillBaseRef.current = patch.attackSkillConfig
             // Other windows of this project (the project form, another drawer) take the toggles.
