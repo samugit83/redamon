@@ -90,6 +90,12 @@ interface SendHandlersDeps {
   createConversation: (sessionId: string) => Promise<Conversation | null>
   saveMessage: (type: string, data: unknown) => void
   updateConvMeta: (updates: Record<string, unknown>) => Promise<void>
+  /**
+   * Drops a restore still reading (useConversationRestoration). Called first by everything that binds
+   * the session on screen or starts a run on it, so a restore answering later cannot move the socket
+   * to the saved session while that run streams into the one on screen.
+   */
+  cancelPendingRestore?: () => void
 }
 
 export function useSendHandlers(deps: SendHandlersDeps) {
@@ -108,7 +114,7 @@ export function useSendHandlers(deps: SendHandlersDeps) {
     pendingApprovalToolId, pendingApprovalWaveId, answerUndo,
     sendQuery, sendGuidance, sendSkillInject, sendApproval, sendToolConfirmation, sendFireteamMemberConfirmation, sendAnswer, sendStop, sendResume, sendToolStop,
     conversationId, setConversationId, projectId, userId, sessionId,
-    createConversation, saveMessage, updateConvMeta,
+    createConversation, saveMessage, updateConvMeta, cancelPendingRestore,
   } = deps
 
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -321,6 +327,7 @@ export function useSendHandlers(deps: SendHandlersDeps) {
   const sendNodeContextQuery = useCallback(async (payload: { nodeLabel: string; context: string; request: string }) => {
     const request = payload.request.trim()
     if (!request) return
+    cancelPendingRestore?.()
 
     const finalQuestion = wrapNodeContextQuery(payload.nodeLabel, payload.context, request)
 
@@ -348,11 +355,12 @@ export function useSendHandlers(deps: SendHandlersDeps) {
       setIsLoading(false)
     }
   }, [conversationId, projectId, userId, sessionId, createConversation, setConversationId,
-      setChatItems, setIsLoading, sendQuery])
+      setChatItems, setIsLoading, sendQuery, cancelPendingRestore])
 
   const handleSend = useCallback(async () => {
     const question = inputValue.trim()
     if (!question || awaitingApproval || awaitingQuestion || awaitingToolConfirmation) return
+    cancelPendingRestore?.()
 
     // Intercept /skill commands
     if (question.startsWith('/skill')) {
@@ -426,7 +434,7 @@ export function useSendHandlers(deps: SendHandlersDeps) {
     }
   }, [inputValue, isLoading, awaitingApproval, awaitingQuestion, awaitingToolConfirmation,
       sendQuery, sendGuidance, sendSkillInject, activeSkill, handleSkillCommand, conversationId, projectId, userId, sessionId,
-      createConversation, saveMessage, updateConvMeta, chatItems,
+      createConversation, saveMessage, updateConvMeta, chatItems, cancelPendingRestore,
       setChatItems, setInputValue, setIsLoading, setConversationId])
 
   const handleApproval = useCallback((decision: 'approve' | 'modify' | 'abort') => {
@@ -772,11 +780,12 @@ export function useSendHandlers(deps: SendHandlersDeps) {
   }, [chatItems, sendToolStop, setChatItems])
 
   const handleResume = useCallback(() => {
+    cancelPendingRestore?.()
     sendResume()
     setIsStopped(false)
     setIsStopping(false)
     setIsLoading(true)
-  }, [sendResume, setIsStopped, setIsStopping, setIsLoading])
+  }, [sendResume, setIsStopped, setIsStopping, setIsLoading, cancelPendingRestore])
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
