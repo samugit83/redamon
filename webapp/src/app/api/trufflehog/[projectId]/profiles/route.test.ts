@@ -25,7 +25,18 @@ const h = vi.hoisted(() => {
   }
 })
 
-vi.mock('@/lib/authz/guards', () => import('@/lib/authz/__testing__/routeGuardDoubles').then(m => m.overGuardProject()))
+vi.mock('@/lib/authz/guards', async () => {
+  const doubles = await import('@/lib/authz/__testing__/routeGuardDoubles').then(m => m.overGuardProject())
+  return {
+    ...doubles,
+    // The access names the project's owner, as projectAccess() does: the tenant whose credentials the GET reads.
+    requirePermission: async (...a: Parameters<typeof doubles.requirePermission>) => {
+      const ctx = await doubles.requirePermission(...a)
+      if (ctx instanceof Response) return ctx
+      return { ...ctx, effective: { userId: 'reader' }, access: { ...ctx.access!, project: { ...ctx.access!.project, userId: 'u1' } } }
+    },
+  }
+})
 vi.mock('@/lib/access', () => ({ guardProject: (...a: unknown[]) => h.guard(...a) }))
 vi.mock('@prisma/client', () => ({
   Prisma: { PrismaClientKnownRequestError: h.P2002 },
@@ -95,9 +106,18 @@ describe('GET /profiles', () => {
     expect(h.findMany).not.toHaveBeenCalled()
   })
 
-  test('404 for a project that does not exist', async () => {
-    h.projectFindUnique.mockResolvedValue(null)
+  test('404 for a project that does not exist: the access check answers it, nothing past it is read', async () => {
+    h.guard.mockResolvedValue(new Response('Not found', { status: 404 }))
     expect((await list.GET(req(), params)).status).toBe(404)
+    expect(h.findMany).not.toHaveBeenCalled()
+    expect(h.settingsFindUnique).not.toHaveBeenCalled()
+  })
+
+  test("the credentials checked are the owner's the access check named, with no second project read", async () => {
+    await list.GET(req(), params)
+    expect(h.settingsFindUnique).toHaveBeenCalledTimes(1)
+    expect(h.settingsFindUnique.mock.calls[0][0]).toMatchObject({ where: { userId: 'u1' } })
+    expect(h.projectFindUnique).not.toHaveBeenCalled()
   })
 })
 
