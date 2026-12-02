@@ -13,7 +13,6 @@ import type { ActiveSkill } from './hooks/useSendHandlers'
 import styles from './AIAssistantDrawer.module.css'
 
 // Hooks
-import { useLoadingWord } from './hooks/useLoadingWord'
 import { useChatState } from './hooks/useChatState'
 import { useInteractionState } from './hooks/useInteractionState'
 import { useScrollBehavior } from './hooks/useScrollBehavior'
@@ -102,7 +101,6 @@ export function AIAssistantDrawer({
 }: AIAssistantDrawerProps) {
   // ─── State hooks ─────────────────────────────────────────────────────────────
   const [activeSkill, setActiveSkill] = useState<ActiveSkill | null>(null)
-  const statusWord = useLoadingWord()
   // Agent in the Loop: the live status of this session's run (null otherwise).
   const [loopStatus, setLoopStatus] = useState<LoopStatusView | null>(null)
   const [loopStatusSession, setLoopStatusSession] = useState(sessionId)
@@ -712,7 +710,6 @@ export function AIAssistantDrawer({
         groupedChatItems={groupedChatItems}
         isLoading={isLoading}
         todoList={todoList}
-        statusWord={statusWord}
         isConnected={isConnected}
         setInputValue={setInputValue}
         missingApiKeys={missingApiKeys}
