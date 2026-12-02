@@ -4,12 +4,14 @@ import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import type { PartialReconState, PartialReconStatus, PartialReconParams } from '@/lib/recon-types'
 import { readScanStartError, scanStartNetworkError, type ScanStartError } from '@/lib/scanStartError'
 import { formatApiError, readApiError, toApiError } from '@/lib/apiError'
+import { useActionError, useScanPart } from './useScanStatus'
 
 interface UseMultiPartialReconStatusOptions {
   projectId: string | null
   enabled?: boolean
+  /** The poll's pace while a scan works (useScanStatus); the idle pace is fixed. */
   pollingInterval?: number
-  onRunComplete?: (runId: string) => void
+  /** Called with an empty run id and the reason when a start fails. */
   onRunError?: (runId: string, error: string) => void
 }
 
@@ -25,73 +27,33 @@ interface UseMultiPartialReconStatusReturn {
   getLastStartError: () => ScanStartError | null
 }
 
-const DEFAULT_POLLING_INTERVAL = 5000
-const IDLE_POLLING_INTERVAL = 30000
+const NO_RUNS: PartialReconState[] = []
 
+/** The partial recon runs in the project's shared scan status (useScanStatus), and their actions. */
 export function useMultiPartialReconStatus({
   projectId,
   enabled = true,
-  pollingInterval = DEFAULT_POLLING_INTERVAL,
-  onRunComplete,
+  pollingInterval,
   onRunError,
 }: UseMultiPartialReconStatusOptions): UseMultiPartialReconStatusReturn {
-  const [runs, setRuns] = useState<PartialReconState[]>([])
+  const scan = useScanPart(projectId, 'partialRecon', { enabled, pollingInterval })
+  const { write, reread } = scan
+  const runs = scan.data?.runs ?? NO_RUNS
+  const [actionError, setActionError] = useActionError(projectId)
   const [isLoading, setIsLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
 
-  const pollingRef = useRef<NodeJS.Timeout | null>(null)
   const lastStartErrorRef = useRef<ScanStartError | null>(null)
-  const previousStatusesRef = useRef<Record<string, PartialReconStatus>>({})
-  const onRunCompleteRef = useRef(onRunComplete)
   const onRunErrorRef = useRef(onRunError)
 
   useEffect(() => {
-    onRunCompleteRef.current = onRunComplete
     onRunErrorRef.current = onRunError
-  }, [onRunComplete, onRunError])
-
-  const fetchAllStatuses = useCallback(async () => {
-    if (!projectId) return
-
-    try {
-      const response = await fetch(`/api/recon/${projectId}/partial/all`)
-      if (!response.ok) throw await readApiError(response, 'Partial recon list unavailable')
-
-      const data = await response.json()
-      const newRuns: PartialReconState[] = data.runs || []
-      setRuns(newRuns)
-      setError(null)
-
-      // Detect status transitions for callbacks
-      for (const run of newRuns) {
-        const prevStatus = previousStatusesRef.current[run.run_id]
-        if (prevStatus && prevStatus !== run.status) {
-          if (run.status === 'completed') {
-            onRunCompleteRef.current?.(run.run_id)
-          } else if (run.status === 'error' && run.error) {
-            onRunErrorRef.current?.(run.run_id, run.error)
-          }
-        }
-      }
-
-      // Update previous statuses
-      const newStatuses: Record<string, PartialReconStatus> = {}
-      for (const run of newRuns) {
-        newStatuses[run.run_id] = run.status
-      }
-      previousStatusesRef.current = newStatuses
-
-    } catch (err) {
-      // The runs already listed stay: a failed read says nothing about them.
-      setError(toApiError(err, 'Partial recon list unavailable').message)
-    }
-  }, [projectId])
+  }, [onRunError])
 
   const startPartialRecon = useCallback(async (params: PartialReconParams): Promise<PartialReconState | null> => {
     if (!projectId) return null
 
     setIsLoading(true)
-    setError(null)
+    setActionError(null)
     lastStartErrorRef.current = null
 
     try {
@@ -107,33 +69,33 @@ export function useMultiPartialReconStatus({
       }
 
       const data: PartialReconState = await response.json()
-      // Add the new run to the list immediately
-      setRuns(prev => [...prev, data])
-      previousStatusesRef.current[data.run_id] = data.status
+      // Listed at once, then every scanner is read again.
+      write(list => ({ ...list, runs: [...list.runs, data] }))
+      void reread()
       return data
 
     } catch (err) {
       if (!lastStartErrorRef.current) lastStartErrorRef.current = scanStartNetworkError(err, 'Failed to start partial recon')
       const last = lastStartErrorRef.current
       const errorMessage = formatApiError({ reason: last.message, code: last.code, status: last.status ?? 0, upstreamStatus: last.upstreamStatus })
-      setError(errorMessage)
+      setActionError(errorMessage)
       onRunErrorRef.current?.('', errorMessage)
       return null
 
     } finally {
       setIsLoading(false)
     }
-  }, [projectId])
+  }, [projectId, write, reread, setActionError])
 
   const getLastStartError = useCallback(() => lastStartErrorRef.current, [])
 
   const stopPartialRecon = useCallback(async (runId: string): Promise<PartialReconState | null> => {
     if (!projectId) return null
 
-    // Optimistic update
-    setRuns(prev => prev.map(r =>
-      r.run_id === runId ? { ...r, status: 'stopping' as PartialReconStatus } : r
-    ))
+    write(list => ({
+      ...list,
+      runs: list.runs.map(r => (r.run_id === runId ? { ...r, status: 'stopping' as PartialReconStatus } : r)),
+    }))
 
     try {
       const response = await fetch(`/api/recon/${projectId}/partial/${runId}/stop`, {
@@ -143,38 +105,27 @@ export function useMultiPartialReconStatus({
       if (!response.ok) throw await readApiError(response, 'Failed to stop partial recon')
 
       const data: PartialReconState = await response.json()
-      if (data.status === 'stopping') {
-        // The run drains its graph writes and applies the mute rules first, so
-        // it stays listed as stopping until a poll finds it gone.
-        setRuns(prev => prev.map(r => (r.run_id === runId ? { ...r, ...data } : r)))
-      } else {
-        setRuns(prev => prev.filter(r => r.run_id !== runId))
-        delete previousStatusesRef.current[runId]
-      }
+      write(list => ({
+        ...list,
+        // The run drains its graph writes and applies the mute rules first, so it stays
+        // listed as stopping until a read finds it gone.
+        runs: data.status === 'stopping'
+          ? list.runs.map(r => (r.run_id === runId ? { ...r, ...data } : r))
+          : list.runs.filter(r => r.run_id !== runId),
+      }))
+      void reread()
       return data
 
     } catch (err) {
       const errorMessage = toApiError(err, 'Failed to stop partial recon').message
-      // Revert optimistic update. A successful refetch clears the error, so the
-      // stop's reason is set after it.
-      await fetchAllStatuses()
-      setError(errorMessage)
+      // The read reverts the optimistic `stopping`; the stop's reason is set after it, since a
+      // read that works clears an action's error.
+      await reread()
+      setActionError(errorMessage)
       return null
     }
-  }, [projectId, fetchAllStatuses])
+  }, [projectId, write, reread, setActionError])
 
-  // Initial fetch on mount
-  useEffect(() => {
-    if (!projectId || !enabled) {
-      setRuns([])
-      previousStatusesRef.current = {}
-      return
-    }
-
-    fetchAllStatuses()
-  }, [projectId, enabled, fetchAllStatuses])
-
-  // Smart polling
   const activeRuns = useMemo(
     () => runs.filter(r => r.status === 'running' || r.status === 'starting' || r.status === 'stopping'),
     [runs]
@@ -185,26 +136,8 @@ export function useMultiPartialReconStatus({
     [runs]
   )
 
-  useEffect(() => {
-    if (!projectId || !enabled) return
-
-    if (pollingRef.current) {
-      clearInterval(pollingRef.current)
-      pollingRef.current = null
-    }
-
-    const interval = isAnyRunning ? pollingInterval : IDLE_POLLING_INTERVAL
-    pollingRef.current = setInterval(fetchAllStatuses, interval)
-
-    return () => {
-      if (pollingRef.current) {
-        clearInterval(pollingRef.current)
-        pollingRef.current = null
-      }
-    }
-  }, [projectId, enabled, pollingInterval, fetchAllStatuses, isAnyRunning])
-
-  return {
+  const error = actionError ?? scan.statusError
+  return useMemo(() => ({
     runs,
     activeRuns,
     isAnyRunning,
@@ -212,9 +145,9 @@ export function useMultiPartialReconStatus({
     error,
     startPartialRecon,
     stopPartialRecon,
-    refetch: fetchAllStatuses,
+    refetch: scan.refetch,
     getLastStartError,
-  }
+  }), [runs, activeRuns, isAnyRunning, isLoading, error, startPartialRecon, stopPartialRecon, scan.refetch, getLastStartError])
 }
 
 export default useMultiPartialReconStatus

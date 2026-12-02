@@ -12,6 +12,9 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, act, cleanup } from '@testing-library/react'
 import { STREAM_EVENT_ERROR, describeStreamFailure, isStreamReconnecting, useReconSSE } from './useReconSSE'
+import { testQueryClient, withClient } from './__testing__/scanStatus'
+
+const wrapper = () => withClient(testQueryClient())
 
 afterEach(cleanup)
 
@@ -51,7 +54,7 @@ const groupMarker = (n: number, total: number, domain: string) => logEvent({
 function mount(projectId = 'p1') {
   return renderHook(
     ({ id }: { id: string }) => useReconSSE({ projectId: id, enabled: true }),
-    { initialProps: { id: projectId } },
+    { initialProps: { id: projectId }, wrapper: wrapper() },
   )
 }
 
@@ -151,7 +154,7 @@ describe('a stream that cannot be reopened says why', () => {
     ))
     vi.stubGlobal('fetch', fetchMock)
     const onError = vi.fn()
-    const { result } = renderHook(() => useReconSSE({ projectId: 'p1', enabled: true, onError }))
+    const { result } = renderHook(() => useReconSSE({ projectId: 'p1', enabled: true, onError }), { wrapper: wrapper() })
 
     act(() => { stream().onerror?.() })
     expect(result.current.error).toBe('Log stream disconnected; reconnecting (attempt 1 of 5)')
@@ -169,7 +172,7 @@ describe('a stream that cannot be reopened says why', () => {
   })
 
   test('a reopened stream clears the notice', () => {
-    const { result } = renderHook(() => useReconSSE({ projectId: 'p1', enabled: true }))
+    const { result } = renderHook(() => useReconSSE({ projectId: 'p1', enabled: true }), { wrapper: wrapper() })
     act(() => { stream().onerror?.() })
     expect(result.current.error).toMatch(/reconnecting/)
     act(() => { stream().onopen?.() })
@@ -195,7 +198,7 @@ describe("the stream's own error event", () => {
   test('shows a fixed line; the orchestrator exception text stays in the console', () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
     const onError = vi.fn()
-    const { result } = renderHook(() => useReconSSE({ projectId: 'p1', enabled: true, onError }))
+    const { result } = renderHook(() => useReconSSE({ projectId: 'p1', enabled: true, onError }), { wrapper: wrapper() })
     act(() => stream().emit('error', { error: '404 Client Error: Not Found ("No such container: redamon-recon-p1 on 10.0.0.7")' }))
     expect(result.current.error).toBe(STREAM_EVENT_ERROR)
     expect(onError).toHaveBeenCalledWith(STREAM_EVENT_ERROR)
@@ -239,7 +242,7 @@ describe('a reconnect leaves no duplicate lines', () => {
   test('a new onLog callback does not reopen the stream', () => {
     const { rerender } = renderHook(
       ({ onLog }: { onLog: () => void }) => useReconSSE({ projectId: 'p1', enabled: true, onLog }),
-      { initialProps: { onLog: () => {} } },
+      { initialProps: { onLog: () => {} }, wrapper: wrapper() },
     )
     expect(MockEventSource.instances).toHaveLength(1)
     const onLog = vi.fn()

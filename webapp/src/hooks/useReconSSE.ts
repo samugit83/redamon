@@ -1,7 +1,9 @@
 'use client'
 
 import { useState, useEffect, useCallback, useLayoutEffect, useRef } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import type { ReconLogEvent } from '@/lib/recon-types'
+import { applyScanEnd } from './useScanStatus'
 import { LOG_STREAM_EVENT_ERROR, LOG_STREAM_LOST, describeLogStreamLoss } from './logStreamError'
 
 export const STREAM_EVENT_ERROR = LOG_STREAM_EVENT_ERROR
@@ -52,6 +54,7 @@ export function useReconSSE({
   onComplete,
   onError,
 }: UseReconSSEOptions): UseReconSSEReturn {
+  const queryClient = useQueryClient()
   const [logs, setLogs] = useState<ReconLogEvent[]>([])
   const [isConnected, setIsConnected] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -180,6 +183,8 @@ export function useReconSSE({
           if (!eventData) return
 
           const data = JSON.parse(eventData)
+          // The scan status shows the end now; the next poll only confirms it.
+          applyScanEnd(queryClient, projectId, 'recon', data)
           callbacksRef.current.onComplete?.(data.status, data.error)
           // Close connection after completion
           eventSource.close()
@@ -205,6 +210,7 @@ export function useReconSSE({
 
           // Handle completion events
           if (data.status) {
+            applyScanEnd(queryClient, projectId, 'recon', data)
             callbacksRef.current.onComplete?.(data.status, data.error)
             return
           }
@@ -258,7 +264,7 @@ export function useReconSSE({
       }
     }
     open()
-  }, [projectId, enabled])
+  }, [projectId, enabled, queryClient])
 
   // Clear logs only when switching to a different project
   useEffect(() => {

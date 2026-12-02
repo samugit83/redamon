@@ -447,7 +447,6 @@ export default function GraphPage() {
     isAnyRunning: isPartialReconRunning,
     error: partialReconError,
     stopPartialRecon,
-    refetch: refetchPartialReconStatuses,
   } = useMultiPartialReconStatus({
     projectId,
     enabled: !!projectId,
@@ -468,10 +467,8 @@ export default function GraphPage() {
     projectId,
     activeRunId: activePartialReconRunId,
     onLog: triggerGraphRefetch,
-    onComplete: () => {
-      triggerGraphRefetch()
-      refetchPartialReconStatuses()
-    },
+    // The stream's end event already sets the run's status in the shared scan status.
+    onComplete: () => { triggerGraphRefetch() },
   })
 
   // GVM status hook
