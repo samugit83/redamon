@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.0.2] - 2026-12-02
+
+### Fixed
+
+- **Every core service ran on a single CPU core.** Since 6.2.6, `redamon.sh` limited the webapp, Neo4j, Postgres, the agent, the recon orchestrator, the Docker broker and the plugin runner to one core each, whatever the host had. It fitted the CPU limits to the host's core count before it had detected the cores, so it used its placeholder of 1. The webapp hit that ceiling on every page load, where dozens of API calls waited for one core, and Neo4j's JVM sized itself for a single processor, which slowed graph queries and the first load after a restart. Scan containers and Kali sandboxes were not affected: the orchestrator sizes them from the real core count.
+
+### Changed
+
+- **The core services have no CPU limit by default.** Postgres, Neo4j, the recon orchestrator, the agent, the webapp and the Docker broker now run uncapped: the kernel shares the cores between busy containers, and a limit only kept a service off idle cores. To cap one, set its `<SVC>_CPUS` in `.env` (for example `NEO4J_CPUS=6`), at most the host's core count. Scan containers and Kali sandboxes keep their limits, and the plugin runner keeps `PLUGIN_RUNNER_CPUS` (2, lowered to the core count on a smaller host) because it runs third-party code. `./redamon.sh update` recreates the core containers with the new limits. A single-host server initialised with `deploy.sh` before 8.0.2 keeps the limits that `init` wrote into its `.env`, which were sized correctly; delete those `*_CPUS` lines to run uncapped.
+
 ## [8.0.1] - 2026-11-29
 
 ### Added
