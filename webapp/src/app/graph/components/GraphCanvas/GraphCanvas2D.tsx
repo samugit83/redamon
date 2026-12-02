@@ -38,6 +38,8 @@ interface GraphCanvas2DProps {
   activeChainId?: string
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   externalGraphRef?: React.MutableRefObject<any>
+  /** False while the canvas stays mounted but hidden: its loop pauses, nothing is freed. */
+  active?: boolean
 }
 
 export function GraphCanvas2D({
@@ -50,10 +52,11 @@ export function GraphCanvas2D({
   isDark = true,
   activeChainId,
   externalGraphRef,
+  active = true,
 }: GraphCanvas2DProps) {
   // force-graph repaints zoom, pan and hover only inside its own loop, and the 2D handle gives
   // the hook no canvas or controls to wake it on, so 2D never sleeps (it pauses when hidden).
-  const { graphRef, bindGraphRef, invalidate, onEngineStop, onEngineTick } = useGraphRendering(false)
+  const { graphRef, bindGraphRef, invalidate, onEngineStop, onEngineTick } = useGraphRendering(false, undefined, null, active)
 
   // Sync internal ref to external ref (for parent component access)
   useEffect(() => {

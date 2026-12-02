@@ -57,6 +57,8 @@ interface GraphCanvas3DProps {
   themeVersion?: number
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   externalGraphRef?: React.MutableRefObject<any>
+  /** False while the canvas stays mounted but hidden: rendering pauses, nothing is freed. */
+  active?: boolean
 }
 
 // What disposal touches on a Three.js object (`three` is untyped here: src/types/three.d.ts).
@@ -344,6 +346,7 @@ export function GraphCanvas3D({
   activeChainId,
   themeVersion = 0,
   externalGraphRef,
+  active = true,
 }: GraphCanvas3DProps) {
   const nodeCache = useRef<Map<string, NodeParts>>(new Map())
   const [resources] = useState(createNodeResources)
@@ -395,7 +398,7 @@ export function GraphCanvas3D({
     }),
   }), [])
   const { graphRef, bindGraphRef, invalidate, onEngineStop, onEngineTick, keepAwake } = useGraphRendering(
-    true, updateLabels, hasAnimatedNodes ? glowAnimation : null,
+    true, updateLabels, hasAnimatedNodes ? glowAnimation : null, active,
   )
   useLayoutEffect(() => { invalidateRef.current = invalidate }, [invalidate])
 

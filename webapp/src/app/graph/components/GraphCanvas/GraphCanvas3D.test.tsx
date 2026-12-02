@@ -343,6 +343,32 @@ describe('3D tooltips', () => {
 })
 
 describe('3D teardown', () => {
+  it('pauses while inactive and keeps the renderer and controls, then frees them on unmount', () => {
+    const data = graphOf([node('a', 'Domain'), node('b', 'IP')])
+    const canvas = (active: boolean, d = data) => (
+      <GraphCanvas3D data={d} width={800} height={600} showLabels selectedNode={null} onNodeClick={vi.fn()} active={active} />
+    )
+    const view = render(canvas(true))
+    act(() => { vi.advanceTimersByTime(1000) })
+    h.graph.resumeAnimation.mockClear()
+
+    view.rerender(canvas(false))
+    expect(h.graph.pauseAnimation).toHaveBeenCalled()
+    view.rerender(canvas(false, graphOf([node('a', 'Domain'), node('b', 'IP'), node('c', 'IP')])))
+    act(() => { vi.advanceTimersByTime(5000) })
+    expect(h.graph.resumeAnimation).not.toHaveBeenCalled()
+    expect(h.graph.renderer().dispose).not.toHaveBeenCalled()
+    expect(h.graph.controls().dispose).not.toHaveBeenCalled()
+
+    view.rerender(canvas(true))
+    act(() => { vi.advanceTimersByTime(1) })
+    expect(h.graph.resumeAnimation).toHaveBeenCalled()
+    view.unmount()
+    act(() => { vi.advanceTimersByTime(1) })
+    expect(h.graph.renderer().dispose).toHaveBeenCalledOnce()
+    expect(h.graph.controls().dispose).toHaveBeenCalledOnce()
+  })
+
   it('under StrictMode, releases the renderer and the controls only on the real unmount', () => {
     const data = graphOf([node('a', 'Domain'), node('b', 'IP')])
     const view = render(
