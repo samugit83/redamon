@@ -42,6 +42,7 @@ import {
   AiRiskTable,
   WebCachePoisonTable,
   RouteExposureTable,
+  useInvalidateGraphTables,
 } from './components/RedZoneTables'
 import { ActiveSessions } from './components/ActiveSessions'
 import { RoeViewer } from './components/RoeViewer'
@@ -655,7 +656,13 @@ export default function GraphPage() {
   }, [])
   // Muted Nodes opens on these filters when set (Multi mute's one batch).
   const [mutedFocus, setMutedFocus] = useState<MutedNodesFocus | null>(null)
-  const { status: nodeFilterStatus, refresh: refreshNodeFilterStatus } = useNodeFilterStatus(projectId, refetchGraph)
+  // A mute, a rule apply or a deleted node also changes what every table route answers.
+  const invalidateGraphTables = useInvalidateGraphTables(projectId)
+  const refetchGraphAndTables = useCallback(() => {
+    void refetchGraph()
+    invalidateGraphTables()
+  }, [refetchGraph, invalidateGraphTables])
+  const { status: nodeFilterStatus, refresh: refreshNodeFilterStatus } = useNodeFilterStatus(projectId, refetchGraphAndTables)
 
   // A tab switch unmounts the view being left, so a dirty form in it (Mute
   // Rules) asks before its edits go, the way the header links do. Only a switch
@@ -1117,9 +1124,13 @@ export default function GraphPage() {
   // to catch background graph-DB writes that may still be flushing.
   const refetchAfterCompletion = useCallback(() => {
     refetchFresh()
-    const t = setTimeout(() => refetchFresh(), 3000)
+    invalidateGraphTables()
+    const t = setTimeout(() => {
+      refetchFresh()
+      invalidateGraphTables()
+    }, 3000)
     return () => clearTimeout(t)
-  }, [refetchFresh])
+  }, [refetchFresh, invalidateGraphTables])
 
   // A scan that ends in error used to change only a badge (and the drawer line,
   // if it happened to be open): say so, with the reason the orchestrator kept.
@@ -1369,8 +1380,8 @@ export default function GraphPage() {
     const notice = await readNodeDeleteNotice(res)
     if (notice.kind === 'warning') toast.warning(notice.message, 'Node deleted')
     else toast.success('Node deleted')
-    refetchGraph()
-  }, [projectId, refetchGraph, toast, isViewingPastVersion, alertError])
+    refetchGraphAndTables()
+  }, [projectId, refetchGraphAndTables, toast, isViewingPastVersion, alertError])
 
   // "View muted" on the mute toast, which the drawer raises from the graph view.
   const viewMutedNodes = useCallback((focus?: MutedNodesFocus) => {
@@ -1995,7 +2006,7 @@ export default function GraphPage() {
                 viewedVersionId={viewedVersion?.id ?? null}
                 focus={nodeFilterFocus ?? (deepLinkSheet ? { kind: deepLinkSheet } : null)}
                 onStatusChange={refreshNodeFilterStatus}
-                onGraphChanged={refetchGraph}
+                onGraphChanged={refetchGraphAndTables}
               />
             ) : isViewingPastVersion && tableViewMode !== 'nodeDetails' && tableViewMode !== 'all' ? (
               <div className={styles.pastVersionPanel}>
@@ -2268,7 +2279,7 @@ export default function GraphPage() {
         projectId={projectId || ''}
         versions={scanVersions}
         onChanged={refreshScanVersions}
-        onActivated={() => { refetchFresh(); refetchGraph() }}
+        onActivated={() => { refetchFresh(); refetchGraph(); invalidateGraphTables() }}
         selectedVersionId={selectedVersionId}
         onSelectVersion={setSelectedVersionId}
         liveScanStatus={reconState?.status}
@@ -2316,7 +2327,7 @@ export default function GraphPage() {
       readOnly={isViewingPastVersion || muteRefusal !== null}
       readOnlyReason={isViewingPastVersion ? undefined : muteRefusal?.text}
       onViewMuted={viewMutedNodes}
-      onGraphChanged={refetchGraph}
+      onGraphChanged={refetchGraphAndTables}
       onOpenMuteRules={openMuteRulesKind}
     >
       {page}
