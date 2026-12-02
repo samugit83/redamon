@@ -4,6 +4,7 @@ import {
   GRAPH_CACHE_MAX_ENTRIES,
   GRAPH_CACHE_MAX_ELEMENTS,
 } from './config'
+import { invalidateGraphFollowers } from './flightMemo'
 import type { TruncationInfo } from './truncate'
 
 /** What the cache reads of a node: its id, and the triage properties the ETag hashes. */
@@ -17,7 +18,7 @@ interface CachedGraph {
   links: unknown[]
 }
 
-interface CacheEntry {
+export interface CacheEntry {
   data: CachedGraph
   etag: string
   timestamp: number
@@ -37,11 +38,32 @@ interface CacheEntry {
  * with large graphs each pinned a full copy of their payload for the whole
  * process lifetime -- on top of the response object and its JSON string. The
  * webapp OOM that started this work had that as a multiplier.
+ *
+ * It holds the project's graph as read, BEFORE any reader's view: keyed by the
+ * project alone, never by who reads it. Every route applies graphReadView to
+ * what it gets from here, hit or miss.
+ *
+ * On globalThis under a Symbol.for key: Next.js loads a module once per server
+ * bundle, so a module-level Map gave GET /api/graph a cache that the mute,
+ * verdict and activation routes, which invalidate it, never reached.
  */
-const cache = new Map<string, CacheEntry>()
-const TTL = 10_000 // 10 seconds
+interface GraphCacheState {
+  cache: Map<string, CacheEntry>
+  totalElements: number
+  /** The read in flight per project; a miss joins it rather than reading again. */
+  inflight: Map<string, { promise: Promise<CacheEntry> }>
+}
 
-let totalElements = 0
+const STATE = Symbol.for('redamon.graph.cache')
+type Global = typeof globalThis & { [STATE]?: GraphCacheState }
+
+function state(): GraphCacheState {
+  const g = globalThis as Global
+  if (!g[STATE]) g[STATE] = { cache: new Map(), totalElements: 0, inflight: new Map() }
+  return g[STATE]
+}
+
+const TTL = 10_000 // 10 seconds
 
 /**
  * What a finding's disposition reads from the Priority Board. A triage run or a
@@ -85,28 +107,31 @@ function generateEtag(nodes: CachedNode[], links: unknown[]): string {
 }
 
 function drop(projectId: string): void {
-  const entry = cache.get(projectId)
+  const s = state()
+  const entry = s.cache.get(projectId)
   if (!entry) return
-  totalElements -= entry.elements
-  if (totalElements < 0) totalElements = 0
-  cache.delete(projectId)
+  s.totalElements -= entry.elements
+  if (s.totalElements < 0) s.totalElements = 0
+  s.cache.delete(projectId)
 }
 
 /** Evict oldest-first until BOTH bounds are satisfied. */
 function evictToFit(): void {
+  const s = state()
   const maxEntries = GRAPH_CACHE_MAX_ENTRIES()
   const maxElements = GRAPH_CACHE_MAX_ELEMENTS()
-  while (cache.size > maxEntries || totalElements > maxElements) {
-    const oldest = cache.keys().next()
+  while (s.cache.size > maxEntries || s.totalElements > maxElements) {
+    const oldest = s.cache.keys().next()
     if (oldest.done) break
     if (GRAPH_PERF_DEBUG) {
-      console.log(`[GraphPerf:Cache] EVICT projectId=${oldest.value} (entries=${cache.size} elements=${totalElements})`)
+      console.log(`[GraphPerf:Cache] EVICT projectId=${oldest.value} (entries=${s.cache.size} elements=${s.totalElements})`)
     }
     drop(oldest.value)
   }
 }
 
 export function getCached(projectId: string): CacheEntry | null {
+  const cache = state().cache
   const entry = cache.get(projectId)
   if (!entry) return null
 
@@ -123,23 +148,71 @@ export function getCached(projectId: string): CacheEntry | null {
   return entry
 }
 
+function entryOf(data: CachedGraph, info?: TruncationInfo): CacheEntry {
+  return {
+    data, etag: generateEtag(data.nodes, data.links), timestamp: Date.now(), info,
+    elements: data.nodes.length + data.links.length,
+  }
+}
+
+function store(projectId: string, entry: CacheEntry): void {
+  const s = state()
+  drop(projectId) // replacing: release the previous entry's element count first
+  s.cache.set(projectId, entry)
+  s.totalElements += entry.elements
+  evictToFit()
+  if (GRAPH_PERF_DEBUG) console.log(`[GraphPerf:Cache] SET projectId=${projectId} etag=${entry.etag} nodes=${entry.data.nodes.length} links=${entry.data.links.length}`)
+}
+
 export function setCached(
   projectId: string,
   data: CachedGraph,
   info?: TruncationInfo,
 ): string {
-  const etag = generateEtag(data.nodes, data.links)
-  drop(projectId) // replacing: release the previous entry's element count first
-  const elements = data.nodes.length + data.links.length
-  cache.set(projectId, { data, etag, timestamp: Date.now(), info, elements })
-  totalElements += elements
-  evictToFit()
-  if (GRAPH_PERF_DEBUG) console.log(`[GraphPerf:Cache] SET projectId=${projectId} etag=${etag} nodes=${data.nodes.length} links=${data.links.length}`)
-  return etag
+  const entry = entryOf(data, info)
+  store(projectId, entry)
+  return entry.etag
+}
+
+/**
+ * The project's graph on a cache miss: concurrent misses of a project share one
+ * read (single-flight), and its result is cached for the next requests. The
+ * read is the project's, never a reader's: each caller applies its own view.
+ *
+ * A read in flight when the project is invalidated (a mute, a delete, a fresh
+ * request) still answers the requests that joined it before, but is never
+ * cached and is never joined again: the next miss reads the graph anew.
+ */
+export function loadGraph(
+  projectId: string,
+  read: () => Promise<{ data: CachedGraph; info?: TruncationInfo }>,
+): Promise<CacheEntry> {
+  const s = state()
+  const flying = s.inflight.get(projectId)
+  if (flying) return flying.promise
+
+  // Registered before the read starts, so a read that throws at once still
+  // finds and removes its own entry.
+  const flight = {} as { promise: Promise<CacheEntry> }
+  s.inflight.set(projectId, flight)
+  flight.promise = (async () => {
+    try {
+      const { data, info } = await read()
+      const entry = entryOf(data, info)
+      if (s.inflight.get(projectId) === flight) store(projectId, entry)
+      return entry
+    } finally {
+      if (s.inflight.get(projectId) === flight) s.inflight.delete(projectId)
+    }
+  })()
+  return flight.promise
 }
 
 export function invalidateCache(projectId: string): void {
-  if (cache.has(projectId)) {
+  const s = state()
+  s.inflight.delete(projectId)
+  invalidateGraphFollowers(projectId)
+  if (s.cache.has(projectId)) {
     drop(projectId)
     if (GRAPH_PERF_DEBUG) console.log(`[GraphPerf:Cache] INVALIDATE projectId=${projectId}`)
   }
@@ -147,11 +220,14 @@ export function invalidateCache(projectId: string): void {
 
 /** Test/introspection hook: current cache occupancy. */
 export function cacheStats(): { entries: number; elements: number } {
-  return { entries: cache.size, elements: totalElements }
+  const s = state()
+  return { entries: s.cache.size, elements: s.totalElements }
 }
 
-/** Test hook: drop everything. */
+/** Test hook: drop everything, reads in flight included. */
 export function clearCache(): void {
-  cache.clear()
-  totalElements = 0
+  const s = state()
+  s.cache.clear()
+  s.inflight.clear()
+  s.totalElements = 0
 }

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getGraphSession } from './neo4j'
 import { readLiveGraph } from './liveRead'
-import { getCached, setCached, invalidateCache } from './cache'
+import { getCached, invalidateCache, loadGraph } from './cache'
 import { truncateGraph } from './truncate'
 import { GRAPH_PERF_DEBUG } from './config'
 import { requirePermission } from '@/lib/authz/guards'
@@ -62,94 +62,68 @@ export const GET = withRouteErrors('The graph could not be loaded', async (reque
     if (GRAPH_PERF_DEBUG) console.log(`[GraphPerf:API] Fresh request -- cache invalidated for ${projectId}`)
   }
 
-  // Check If-None-Match header for ETag-based conditional request
   const ifNoneMatch = request.headers.get('if-none-match')
 
-  // Check server-side cache
-  const cached = getCached(projectId)
-  if (cached) {
-    const cacheAge = Date.now() - cached.timestamp
-    if (GRAPH_PERF_DEBUG) console.log(`[GraphPerf:API] Cache HIT for ${projectId} (age=${cacheAge}ms)`)
-    const view = graphReadView({ ...cached.data, etag: cached.etag }, auth.access)
-
-    // If client has same ETag, return 304
-    if (ifNoneMatch && ifNoneMatch === `"${view.etag}"`) {
-      if (GRAPH_PERF_DEBUG) console.log(`[GraphPerf:API] 304 Not Modified -- ETag matched for ${projectId}`)
-      return new NextResponse(null, {
-        status: 304,
-        headers: {
-          'ETag': `"${view.etag}"`,
-          'Cache-Control': 'private, no-cache',
-        },
+  // The cache holds the project's graph as read, keyed by the project alone;
+  // concurrent misses share one read. What this reader may see of it is decided
+  // below, on every request, hit or miss.
+  let entry = getCached(projectId)
+  if (GRAPH_PERF_DEBUG) {
+    console.log(`[GraphPerf:API] Cache ${entry ? `HIT (age=${Date.now() - entry.timestamp}ms)` : 'MISS'} for ${projectId}`)
+  }
+  if (!entry) {
+    try {
+      entry = await loadGraph(projectId, async () => {
+        // Same read path the version endpoint uses for the CURRENT version
+        // (Scan Timeline Section 4.1), including the orphan-chain reconcile.
+        const full = await readLiveGraph(projectId)
+        // Bound the payload BEFORE it is cached or serialised: the response object,
+        // the cached copy and the JSON string are all live at once, so an unbounded
+        // graph is held three times over.
+        const { nodes, links, info } = truncateGraph(full.nodes, full.links)
+        if (info.truncated) {
+          console.warn(
+            `[Graph] project=${projectId} truncated to ${info.returnedNodes}/${info.totalNodes} nodes ` +
+            `(${info.returnedLinks}/${info.totalLinks} links); raise GRAPH_MAX_NODES to change`,
+          )
+        }
+        return { data: { nodes, links }, info }
       })
+    } catch (error) {
+      return graphError(error, 'The graph query failed', 'Graph query error')
     }
-
-    // Return cached data with ETag
-    return NextResponse.json(
-      // Same condition as the miss path below. Keying on `cached.info` alone
-      // meant a NON-truncated graph served from cache carried
-      // `truncated: {truncated:false,...}` -- a truthy object -- while the
-      // miss omitted the key entirely, so `if (data.truncated)` answered
-      // differently for identical data depending on cache state.
-      { nodes: view.nodes, links: view.links, projectId,
-        ...(cached.info?.truncated ? { truncated: cached.info } : {}) },
-      {
-        headers: {
-          'ETag': `"${view.etag}"`,
-          'Cache-Control': 'private, no-cache',
-        },
-      }
-    )
   }
 
-  if (GRAPH_PERF_DEBUG) console.log(`[GraphPerf:API] Cache MISS for ${projectId}`)
-
-  try {
-    // Same read path the version endpoint uses for the CURRENT version
-    // (Scan Timeline Section 4.1), including the orphan-chain reconcile.
-    const full = await readLiveGraph(projectId)
-
-    // Bound the payload BEFORE it is cached or serialised: the response object,
-    // the cached copy and the JSON string are all live at once, so an unbounded
-    // graph is held three times over.
-    const { nodes, links, info } = truncateGraph(full.nodes, full.links)
-    if (info.truncated) {
-      console.warn(
-        `[Graph] project=${projectId} truncated to ${info.returnedNodes}/${info.totalNodes} nodes ` +
-        `(${info.returnedLinks}/${info.totalLinks} links); raise GRAPH_MAX_NODES to change`,
-      )
-    }
-
-    // The cache holds the project's graph; each reader gets its view of it.
-    const view = graphReadView({ nodes, links, etag: setCached(projectId, { nodes, links }, info) }, auth.access)
-    const etag = view.etag
-
-    // Check if client already has this version
-    if (ifNoneMatch && ifNoneMatch === `"${etag}"`) {
-      if (GRAPH_PERF_DEBUG) console.log(`[GraphPerf:API] 304 Not Modified -- fresh data matches client ETag for ${projectId}`)
-      return new NextResponse(null, {
-        status: 304,
-        headers: {
-          'ETag': `"${etag}"`,
-          'Cache-Control': 'private, no-cache',
-        },
-      })
-    }
-
-    const responseData = JSON.stringify({ nodes: view.nodes, links: view.links, projectId, ...(info.truncated ? { truncated: info } : {}) })
-    if (GRAPH_PERF_DEBUG) console.log(`[GraphPerf:API] Response size: ${(responseData.length / 1024).toFixed(1)}KB`)
-
-    return new NextResponse(responseData, {
-      status: 200,
+  // The view's ETag names what it leaves out, so a browser holding another
+  // reader's view (the owner's, before a share narrowed) never gets a 304.
+  const view = graphReadView({ ...entry.data, etag: entry.etag }, auth.access)
+  if (ifNoneMatch && ifNoneMatch === `"${view.etag}"`) {
+    if (GRAPH_PERF_DEBUG) console.log(`[GraphPerf:API] 304 Not Modified -- ETag matched for ${projectId}`)
+    return new NextResponse(null, {
+      status: 304,
       headers: {
-        'Content-Type': 'application/json',
-        'ETag': `"${etag}"`,
+        'ETag': `"${view.etag}"`,
         'Cache-Control': 'private, no-cache',
       },
     })
-  } catch (error) {
-    return graphError(error, 'The graph query failed', 'Graph query error')
   }
+
+  // `truncated` only when it is: a truthy `{truncated: false}` object read as
+  // partial in `if (data.truncated)`.
+  const responseData = JSON.stringify({
+    nodes: view.nodes, links: view.links, projectId,
+    ...(entry.info?.truncated ? { truncated: entry.info } : {}),
+  })
+  if (GRAPH_PERF_DEBUG) console.log(`[GraphPerf:API] Response size: ${(responseData.length / 1024).toFixed(1)}KB`)
+
+  return new NextResponse(responseData, {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/json',
+      'ETag': `"${view.etag}"`,
+      'Cache-Control': 'private, no-cache',
+    },
+  })
 })
 
 export const DELETE = withRouteErrors('The node could not be deleted', async (request: NextRequest) => {
