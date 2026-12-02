@@ -9,14 +9,16 @@
  * the socket on every close of the progress panel.
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
+import { render as renderInDom, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { ReactElement } from 'react'
 
 const triageSpy = vi.hoisted(() => ({ hook: vi.fn(), disconnect: vi.fn(), stop: vi.fn() }))
-const remediationsState = vi.hoisted(() => ({ list: [] as unknown[] }))
+const remediationsState = vi.hoisted(() => ({ list: [] as unknown[], projectId: 'p1' }))
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('@/providers/ProjectProvider', () => ({
-  useProject: () => ({ projectId: 'p1', userId: 'u1', isLoading: false }),
+  useProject: () => ({ projectId: remediationsState.projectId, userId: 'u1', isLoading: false }),
 }))
 vi.mock('@/components/ui', () => ({
   WikiInfoButton: () => null,
@@ -29,13 +31,20 @@ vi.mock('@/components/shared/FeatureModelGate', () => ({
 vi.mock('@/hooks/useProjects', () => ({ useProjectById: () => ({ data: null }) }))
 vi.mock('@/hooks', () => ({
   useRemediations: () => ({
-    remediations: remediationsState.list, isLoading: false, error: null,
-    refetch: vi.fn(), updateRemediation: vi.fn(), deleteRemediation: vi.fn(),
+    remediations: remediationsState.list, allRemediations: remediationsState.list, isLoading: false, error: null,
+    refetch: vi.fn(), refreshRemediation: vi.fn(), updateRemediation: vi.fn(), deleteRemediation: vi.fn(),
   }),
   useCypherFixTriageWS: triageSpy.hook,
 }))
 
 import CypherFixPage from './page'
+
+const client = new QueryClient()
+const wrap = (ui: ReactElement) => <QueryClientProvider client={client}>{ui}</QueryClientProvider>
+function render(ui: ReactElement) {
+  const view = renderInDom(wrap(ui))
+  return { ...view, rerender: (next: ReactElement) => view.rerender(wrap(next)) }
+}
 
 function triageState(overrides: Record<string, unknown> = {}) {
   return {
@@ -58,6 +67,7 @@ const REMEDIATION = {
 
 beforeEach(() => {
   remediationsState.list = []
+  remediationsState.projectId = 'p1'
   triageSpy.hook.mockReset().mockReturnValue(triageState())
   vi.stubGlobal('fetch', vi.fn(async () => new Response(
     JSON.stringify({ liveRun: MCP_RUN }), { status: 200, headers: { 'Content-Type': 'application/json' } })))
@@ -116,5 +126,26 @@ describe('/cypherfix and a run it did not start', () => {
     expect(screen.queryByRole('status')).toBeNull()
     expect(screen.queryByText(/Started over MCP/)).toBeNull()
     expect(screen.getByRole('button', { name: /Start Triage/ })).toBeEnabled()
+  })
+})
+
+describe('/cypherfix and a project switch (CFX-5)', () => {
+  test("a detail open on one project's item is closed by a switch to another project", async () => {
+    remediationsState.list = [{
+      ...REMEDIATION, projectId: 'p1', description: '', category: 'vulnerability', affectedAssets: [],
+      affectedAssetCount: 0, cvssScore: null, cweIds: [], capecIds: [], evidence: '', attackChainPath: '',
+      solution: '', fixComplexity: 'medium', estimatedFiles: 0, targetRepo: '', targetBranch: 'main',
+      fixBranch: '', prUrl: '', prStatus: 'none', agentSessionId: '', agentNotes: '', fileChanges: [],
+      createdAt: '2026-09-29T10:00:00Z',
+    }]
+    const { rerender } = render(<CypherFixPage />)
+    fireEvent.click(await screen.findByText('Patch the admin panel'))
+    expect(screen.getByRole('button', { name: /Back to Dashboard/ })).toBeInTheDocument()
+
+    remediationsState.projectId = 'p2'
+    remediationsState.list = []
+    rerender(<CypherFixPage />)
+    expect(screen.queryByRole('button', { name: /Back to Dashboard/ })).toBeNull()
+    expect(screen.queryByText('Patch the admin panel')).toBeNull()
   })
 })

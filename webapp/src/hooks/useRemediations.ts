@@ -1,39 +1,27 @@
 /**
  * useRemediations Hook
  *
- * TanStack Query hook for fetching and mutating remediations.
+ * A project's remediations, read once per project (`projectKeys.remediations`). The severity and
+ * status filters apply to the cached list, so a filter click neither asks the server nor blanks the
+ * table. A mutation writes its answer into that list (the PUT answers the row, a DELETE drops it);
+ * only a triage run, which creates rows, reads the list again.
  */
 
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { fetchJson, fetchOk } from '@/lib/apiError'
+import { useCallback, useMemo } from 'react'
+import { useQuery, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { ApiError, fetchJson, fetchOk } from '@/lib/apiError'
+import { projectKeys, queryClass } from '@/lib/queryKeys'
 import type { Remediation, RemediationSeverity, RemediationStatus } from '@/lib/cypherfix-types'
 
-// =============================================================================
-// QUERY KEYS
-// =============================================================================
+const NONE: Remediation[] = []
 
-const REMEDIATIONS_KEY = 'remediations'
-
-// =============================================================================
-// FETCH FUNCTIONS
-// =============================================================================
-
-async function fetchRemediations(
-  projectId: string,
-  filters?: {
-    status?: RemediationStatus
-    severity?: RemediationSeverity
-    sort?: string
-    order?: 'asc' | 'desc'
-  }
-): Promise<Remediation[]> {
+async function fetchRemediations(projectId: string, signal: AbortSignal): Promise<Remediation[]> {
   const params = new URLSearchParams({ projectId })
-  if (filters?.status) params.set('status', filters.status)
-  if (filters?.severity) params.set('severity', filters.severity)
-  if (filters?.sort) params.set('sort', filters.sort)
-  if (filters?.order) params.set('order', filters.order)
+  return fetchJson<Remediation[]>(`/api/remediations?${params}`, { signal }, 'Failed to fetch remediations')
+}
 
-  return fetchJson<Remediation[]>(`/api/remediations?${params}`, undefined, 'Failed to fetch remediations')
+async function fetchRemediation(id: string): Promise<Remediation> {
+  return fetchJson<Remediation>(`/api/remediations/${id}`, { cache: 'no-store' }, 'Failed to fetch remediation')
 }
 
 async function updateRemediation(
@@ -62,74 +50,105 @@ async function updateBlockStatuses(
   }, 'Failed to update block statuses')
 }
 
-// =============================================================================
-// HOOKS
-// =============================================================================
+function patchRow(client: QueryClient, projectId: string, row: Remediation): void {
+  client.setQueryData<Remediation[]>(projectKeys.remediations(projectId), (rows) =>
+    rows?.map((r) => (r.id === row.id ? row : r)))
+}
+
+function dropRow(client: QueryClient, projectId: string, id: string): void {
+  client.setQueryData<Remediation[]>(projectKeys.remediations(projectId), (rows) =>
+    rows?.filter((r) => r.id !== id))
+}
 
 export interface UseRemediationsOptions {
   projectId: string
   status?: RemediationStatus
   severity?: RemediationSeverity
-  sort?: string
-  order?: 'asc' | 'desc'
   enabled?: boolean
 }
+
+// Each mutation carries the project it was started in: an answer that lands after a project
+// switch patches that project's list, never the one now on screen.
+type Scoped<T> = T & { projectId: string }
 
 export function useRemediations({
   projectId,
   status,
   severity,
-  sort = 'priority',
-  order = 'asc',
   enabled = true,
 }: UseRemediationsOptions) {
   const queryClient = useQueryClient()
 
   const query = useQuery({
-    queryKey: [REMEDIATIONS_KEY, projectId, { status, severity, sort, order }],
-    queryFn: () => fetchRemediations(projectId, { status, severity, sort, order }),
+    queryKey: projectKeys.remediations(projectId),
+    queryFn: ({ signal }) => fetchRemediations(projectId, signal),
     enabled: enabled && !!projectId,
-    staleTime: 30_000,
+    ...queryClass.project,
   })
 
+  const all = query.data ?? NONE
+  const remediations = useMemo(
+    () => (status || severity
+      ? all.filter((r) => (!status || r.status === status) && (!severity || r.severity === severity))
+      : all),
+    [all, status, severity],
+  )
+
   const updateMutation = useMutation({
-    mutationFn: ({ id, data }: { id: string; data: Partial<Remediation> }) =>
+    mutationFn: ({ id, data }: Scoped<{ id: string; data: Partial<Remediation> }>) =>
       updateRemediation(id, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [REMEDIATIONS_KEY, projectId] })
-    },
+    onSuccess: (row, { projectId: scope }) => patchRow(queryClient, scope, row),
   })
 
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => deleteRemediation(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [REMEDIATIONS_KEY, projectId] })
-    },
+    mutationFn: ({ id }: Scoped<{ id: string }>) => deleteRemediation(id),
+    onSuccess: (_, { projectId: scope, id }) => dropRow(queryClient, scope, id),
   })
 
   const updateBlocksMutation = useMutation({
-    mutationFn: ({ id, fileChanges }: { id: string; fileChanges: Remediation['fileChanges'] }) =>
+    mutationFn: ({ id, fileChanges }: Scoped<{ id: string; fileChanges: Remediation['fileChanges'] }>) =>
       updateBlockStatuses(id, fileChanges),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [REMEDIATIONS_KEY, projectId] })
-    },
+    onSuccess: (row, { projectId: scope }) => patchRow(queryClient, scope, row),
   })
 
-  const refetch = () => {
-    queryClient.invalidateQueries({ queryKey: [REMEDIATIONS_KEY, projectId] })
-  }
+  const { mutate: update, mutateAsync: updateAsync } = updateMutation
+  const { mutate: remove, mutateAsync: removeAsync } = deleteMutation
+  const { mutate: updateBlocksOf } = updateBlocksMutation
+
+  const refetch = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: projectKeys.remediations(projectId) })
+  }, [queryClient, projectId])
+
+  /** Read one row again (a CodeFix run changed it) and write it into the list. */
+  const refreshRemediation = useCallback(async (id: string) => {
+    const scope = projectId
+    try {
+      patchRow(queryClient, scope, await fetchRemediation(id))
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) dropRow(queryClient, scope, id)
+      else refetch()
+    }
+  }, [queryClient, projectId, refetch])
 
   return {
-    remediations: query.data ?? [],
+    /** The rows the filters keep. */
+    remediations,
+    /** Every row of the project, filtered or not. */
+    allRemediations: all,
     isLoading: query.isLoading,
     error: query.error,
     refetch,
-    updateRemediation: updateMutation.mutate,
-    deleteRemediation: deleteMutation.mutate,
+    refreshRemediation,
+    updateRemediation: useCallback(
+      (v: { id: string; data: Partial<Remediation> }) => update({ ...v, projectId }), [update, projectId]),
+    deleteRemediation: useCallback((id: string) => remove({ id, projectId }), [remove, projectId]),
     /** Resolve on success and reject with the ApiError, for a caller that must say when it failed. */
-    updateRemediationAsync: updateMutation.mutateAsync,
-    deleteRemediationAsync: deleteMutation.mutateAsync,
-    updateBlocks: updateBlocksMutation.mutate,
+    updateRemediationAsync: useCallback(
+      (v: { id: string; data: Partial<Remediation> }) => updateAsync({ ...v, projectId }), [updateAsync, projectId]),
+    deleteRemediationAsync: useCallback((id: string) => removeAsync({ id, projectId }), [removeAsync, projectId]),
+    updateBlocks: useCallback(
+      (v: { id: string; fileChanges: Remediation['fileChanges'] }) => updateBlocksOf({ ...v, projectId }),
+      [updateBlocksOf, projectId]),
     isUpdating: updateMutation.isPending,
     isDeleting: deleteMutation.isPending,
   }
