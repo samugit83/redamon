@@ -10,7 +10,8 @@
  * Run: npx vitest run src/app/graph/components/OtherScansModal/OtherScansModal.errors.test.tsx
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
+import { screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 
 const alertError = vi.fn()
 

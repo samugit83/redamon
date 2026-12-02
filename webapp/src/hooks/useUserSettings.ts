@@ -52,3 +52,7 @@ function stringMap(raw: unknown): Record<string, string> {
 
 /** The saved model of each feature (`featureModels`), strings only. */
 export const selectFeatureModels = (data: UserSettingsAnswer): Record<string, string> => stringMap(data.featureModels)
+
+/** Whether a GitHub access token is stored (the answer holds it masked, never the value). */
+export const selectGithubTokenSet = (data: UserSettingsAnswer): boolean =>
+  typeof data.githubAccessToken === 'string' && data.githubAccessToken.length > 0

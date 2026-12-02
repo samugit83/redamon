@@ -5,7 +5,8 @@
  * unchanged.
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent } from '@testing-library/react'
+import { screen, cleanup, fireEvent } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 
 vi.mock('@/providers/ProjectProvider', () => ({ useProject: () => ({ userId: 'u1' }) }))
 vi.mock('@/components/ui/WikiInfoButton', () => ({ WikiInfoButton: () => null }))

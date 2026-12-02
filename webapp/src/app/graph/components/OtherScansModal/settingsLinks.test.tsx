@@ -9,7 +9,8 @@
  * link must yield to it (preventDefault) rather than both firing.
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, cleanup } from '@testing-library/react'
+import { screen, fireEvent, cleanup } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 
 vi.mock('@/components/ui', () => ({
   useToast: () => ({ success: vi.fn(), info: vi.fn(), error: vi.fn() }),

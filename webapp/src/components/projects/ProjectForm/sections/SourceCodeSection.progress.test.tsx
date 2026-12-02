@@ -4,7 +4,8 @@
  * ready and its brief reported building.
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, act, within } from '@testing-library/react'
+import { screen, cleanup, act, within } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 
 vi.mock('@/providers/ProjectProvider', () => ({
   useProject: () => ({ userId: 'user-1' }),

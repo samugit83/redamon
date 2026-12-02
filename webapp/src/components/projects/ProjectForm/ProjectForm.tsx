@@ -114,6 +114,7 @@ import {
 } from './projectLlmGate.logic'
 import { readModelOptions } from '@/hooks/useModelOptions'
 import { readLlmProviders } from '@/hooks/useLlmProviders'
+import { selectGithubTokenSet, useUserSettings } from '@/hooks/useUserSettings'
 import { LOOP_MODEL_ID } from '@/lib/agentInTheLoop'
 import { SavePresetModal } from './SavePresetModal'
 import { UserPresetDrawer } from './UserPresetDrawer'
@@ -551,17 +552,9 @@ export function ProjectForm({
   const tradecraftV2 = useTradecraftV2(mode === 'edit' && projectId ? projectId : null)
   const writeSummary = writeAccessSummary(formAccess)
 
-  // GitHub Access Token check (stored in Global Settings, not project): the owner's, on a shared project.
-  const [ownGithubToken, setHasGithubToken] = useState(false)
-  useEffect(() => {
-    if (!userId || notOwner) return
-    fetch(`/api/users/${userId}/settings`)
-      .then(r => r.ok ? r.json() : null)
-      .then(settings => {
-        if (settings) setHasGithubToken(!!settings.githubAccessToken)
-      })
-      .catch(() => setHasGithubToken(false))
-  }, [userId, notOwner])
+  // GitHub Access Token check (stored in Global Settings, not project): the owner's, on a shared
+  // project; one's own from the settings query the key sections share.
+  const ownGithubToken = useUserSettings(userId, { enabled: !notOwner, select: selectGithubTokenSet }).data === true
   const hasGithubToken = notOwner ? ownerCatalog?.catalog?.keys.githubAccessToken === true : ownGithubToken
 
   const presetRefusal = levelRefusalText(formAccess, 'preset:apply')

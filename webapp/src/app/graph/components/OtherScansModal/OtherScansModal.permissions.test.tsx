@@ -9,7 +9,8 @@
  * Run: npx vitest run --no-file-parallelism src/app/graph/components/OtherScansModal/OtherScansModal.permissions.test.tsx
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, within } from '@testing-library/react'
+import { screen, cleanup, fireEvent, within } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 import { AuthContext } from '@/providers/authContext'
 import type { AuthContextValue } from '@/providers/AuthProvider'
 import { FLAGS_OFF, FLAGS_ON, fakeAuth } from '@/providers/__testing__/fakeAuth'

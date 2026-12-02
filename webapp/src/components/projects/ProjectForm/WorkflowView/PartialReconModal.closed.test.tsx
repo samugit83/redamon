@@ -6,7 +6,8 @@
  * Run: npx vitest run --no-file-parallelism src/components/projects/ProjectForm/WorkflowView/PartialReconModal.closed.test.tsx
  */
 import { describe, test, expect, vi, afterEach, beforeEach } from 'vitest'
-import { render, cleanup, waitFor, act } from '@testing-library/react'
+import { cleanup, waitFor, act } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 import { PartialReconModal } from './PartialReconModal'
 
 vi.mock('@/providers/ProjectProvider', async orig => ({

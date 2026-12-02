@@ -28,7 +28,10 @@
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
 import { StrictMode } from 'react'
-import { render, screen, fireEvent, cleanup, waitFor, act } from '@testing-library/react'
+import { screen, fireEvent, cleanup, waitFor, act } from '@testing-library/react'
+import { render } from '@testing-library/react'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { newTestQueryClient } from '@/hooks/__testing__/queryRender'
 import { TrufflehogSection } from './TrufflehogSection'
 
 // vitest runs without `globals: true`, so RTL's auto-cleanup never registers.
@@ -65,15 +68,16 @@ beforeEach(() => {
 
 describe('TrufflehogSection stale refetch', () => {
   test('a profiles response that predates an edit does not revert it', async () => {
+    // StrictMode at the root: nested under the query provider it does not run the mount effect twice.
     render(
-      <StrictMode>
+      <StrictMode><QueryClientProvider client={newTestQueryClient()}>
         <TrufflehogSection
           data={{} as never}
           updateField={(() => {}) as never}
           mode="edit"
           projectId={PROJECT}
         />
-      </StrictMode>,
+      </QueryClientProvider></StrictMode>,
     )
 
     // Two GETs are in flight (the double mount). Answer only the first, so the

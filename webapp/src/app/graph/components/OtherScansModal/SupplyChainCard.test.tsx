@@ -9,7 +9,8 @@
  * the queue action rather than showing a button that can never be enabled.
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
+import { screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 
 const toastSuccess = vi.fn()
 const alertError = vi.fn()

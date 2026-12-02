@@ -9,7 +9,8 @@
  * refusals: a refused run rendered as a clickable button.
  */
 import { describe, test, expect, vi, afterEach } from 'vitest'
-import { render, screen, cleanup, waitFor } from '@testing-library/react'
+import { screen, cleanup, waitFor } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 import { PartialReconModal, TOOL_DESCRIPTIONS } from './PartialReconModal'
 import { PARTIAL_RECON_SUPPORTED_TOOLS } from '@/lib/recon-types'
 

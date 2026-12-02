@@ -362,9 +362,8 @@ describe("the graph page provides one owner catalog around both surfaces", () =>
   })
 
   test("the page's own GitHub token check is skipped while the owner's catalog answers it", () => {
-    const at = pageSrc.indexOf('fetch(`/api/users/${userId}/settings`)')
-    const effect = pageSrc.slice(pageSrc.lastIndexOf('useEffect(', at), pageSrc.indexOf('}, [', at) + 60)
-    expect(effect).toContain('readsOwnerCatalog')
+    // The person's own settings query is not even enabled on a project they do not own.
+    expect(pageSrc).toContain('useUserSettings(userId, { enabled: !readsOwnerCatalog, select: selectGithubTokenSet })')
     expect(pageSrc).toContain('hasGithubToken={githubTokenSet}')
     expect(pageSrc).toMatch(/const githubTokenSet = ownerCatalog\s*\?\s*ownerCatalog\.catalog\?\.keys\.githubAccessToken === true\s*:\s*hasGithubToken/)
   })

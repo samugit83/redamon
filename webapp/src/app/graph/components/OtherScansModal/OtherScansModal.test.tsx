@@ -15,7 +15,8 @@
  * SupplyChainCard.test.tsx.
  */
 import { describe, test, expect, afterEach } from 'vitest'
-import { render, screen, cleanup } from '@testing-library/react'
+import { screen, cleanup } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 import { OtherScansModal } from './OtherScansModal'
 
 afterEach(cleanup)

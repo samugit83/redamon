@@ -15,7 +15,8 @@
  * Run: npx vitest run src/components/projects/ProjectForm/WorkflowView/PartialReconModal.ipHostnames.test.tsx
  */
 import { describe, test, expect, vi, afterEach } from 'vitest'
-import { render, screen, cleanup, waitFor, fireEvent } from '@testing-library/react'
+import { screen, cleanup, waitFor, fireEvent } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 import { PartialReconModal } from './PartialReconModal'
 
 vi.mock('@/providers/ProjectProvider', async orig => ({

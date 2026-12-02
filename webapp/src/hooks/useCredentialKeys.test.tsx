@@ -12,7 +12,8 @@
  * Run: npx vitest run src/hooks/useCredentialKeys.test.tsx
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { renderHook, waitFor, act, cleanup } from '@testing-library/react'
+import { waitFor, act, cleanup } from '@testing-library/react'
+import { renderHook } from '@/hooks/__testing__/queryRender'
 import { useCredentialKeys } from './useCredentialKeys'
 
 const mockProject = vi.hoisted(() => ({ value: { userId: 'user-1' } as { userId: string } | null }))
@@ -40,7 +41,7 @@ describe('useCredentialKeys', () => {
   test('reads the masked settings for the signed-in user', async () => {
     const { result } = renderHook(() => useCredentialKeys())
     await waitFor(() => expect(result.current.loading).toBe(false))
-    expect(fetchMock).toHaveBeenCalledWith('/api/users/user-1/settings')
+    expect(fetchMock).toHaveBeenCalledWith('/api/users/user-1/settings', expect.objectContaining({ signal: expect.any(AbortSignal) }))
     expect(result.current.isSet('githubAccessToken')).toBe(true)
     expect(result.current.masked('githubAccessToken')).toBe('••••••••cdef')
   })
@@ -135,7 +136,7 @@ describe('useCredentialKeys', () => {
     expect(result.current.isSet('githubAccessToken')).toBe(false)
 
     await act(async () => { await result.current.refresh() })
-    expect(result.current.loadError).toBeUndefined()
+    await waitFor(() => expect(result.current.loadError).toBeUndefined())
     expect(result.current.isSet('githubAccessToken')).toBe(true)
   })
 
@@ -226,5 +227,31 @@ describe('useCredentialKeys', () => {
     expect(ok).toBe(false)
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(1)
     expect(result.current.error).toContain('step_up_required')
+  })
+})
+
+// The form's key sections each hold this hook: they share the person's one settings query (PROJ-6).
+describe('useCredentialKeys across the sections of a form', () => {
+  const settingsReads = () => fetchMock.mock.calls.filter(([url, init]) =>
+    url === '/api/users/user-1/settings' && ((init as RequestInit | undefined)?.method ?? 'GET') === 'GET')
+
+  test('three sections make one settings read', async () => {
+    const { result } = renderHook(() => [useCredentialKeys(), useCredentialKeys(), useCredentialKeys()])
+    await waitFor(() => expect(result.current.every(k => !k.loading)).toBe(true))
+    expect(result.current.every(k => k.isSet('githubAccessToken'))).toBe(true)
+    expect(settingsReads()).toHaveLength(1)
+  })
+
+  test('a key saved in one section shows in the others, from one read after the save', async () => {
+    const { result } = renderHook(() => [useCredentialKeys(), useCredentialKeys()])
+    await waitFor(() => expect(result.current.every(k => !k.loading)).toBe(true))
+    expect(result.current[1].isSet('trufflehogGithubToken')).toBe(false)
+    fetchMock.mockImplementation(async (_url: string, init?: RequestInit) => (init?.method === 'PUT'
+      ? { ok: true, json: async () => ({}) }
+      : { ok: true, json: async () => ({ ...STORED, trufflehogGithubToken: '••••••••9999' }) }))
+    await act(async () => { await result.current[0].save('trufflehogGithubToken', 'ghp_example_only') })
+    await waitFor(() => expect(result.current[1].isSet('trufflehogGithubToken')).toBe(true))
+    expect(result.current[1].masked('trufflehogGithubToken')).toBe('••••••••9999')
+    expect(settingsReads()).toHaveLength(2)
   })
 })

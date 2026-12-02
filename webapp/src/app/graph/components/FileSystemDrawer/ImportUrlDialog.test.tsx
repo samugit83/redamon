@@ -8,7 +8,8 @@
  */
 
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react'
+import { screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 import { IMPORT_PRESETS } from '@/lib/workspaceImport/presets'
 import { ImportUrlDialog, type ImportJob } from './ImportUrlDialog'
 

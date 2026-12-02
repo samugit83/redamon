@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, Grid3X3, AlertTriangle, Eye, EyeOff, Loader2, Server } from 'lucide-react'
 import type { Project } from '@prisma/client'
 import { useProject } from '@/providers/ProjectProvider'
@@ -9,6 +10,7 @@ import { WikiInfoButton } from '@/components/ui/WikiInfoButton'
 import { failureText } from '@/components/settings/failureText'
 import { readApiError } from '@/lib/apiError'
 import { useOwnerCatalogSource } from '@/hooks/useOwnerCatalog'
+import { invalidateUserSettings, readUserSettings } from '@/hooks/useUserSettings'
 import styles from '../ProjectForm.module.css'
 
 const ALL_PHASES = ['informational', 'exploitation', 'post_exploitation'] as const
@@ -118,6 +120,7 @@ export function ToolMatrixSection({ data, updateField }: ToolMatrixSectionProps)
   // MCP servers, so the matrix shows those, by name and presence, and offers no key to save.
   const owner = useOwnerCatalogSource()
   const ownerForm = owner !== null
+  const queryClient = useQueryClient()
   const [ownMissingKeys, setMissingKeys] = useState<Set<string>>(new Set())
   // A failed read must not mark a tool as missing its key: that is a guess.
   const [ownKeyStatusError, setKeyStatusError] = useState<string | null>(null)
@@ -172,10 +175,10 @@ export function ToolMatrixSection({ data, updateField }: ToolMatrixSectionProps)
   const fetchKeyStatus = useCallback(() => {
     if (!userId || ownerForm) return
     const SETTINGS_FAILED = "Couldn't check which API keys are set"
-    fetch(`/api/users/${userId}/settings`)
-      .then(async r => {
-        if (r.ok) return r.json()
-        setKeyStatusError(failureText(SETTINGS_FAILED, await readApiError(r, SETTINGS_FAILED)))
+    // The person's settings query, which the form's key sections share.
+    readUserSettings(queryClient, userId)
+      .catch(err => {
+        setKeyStatusError(failureText(SETTINGS_FAILED, err))
         return null
       })
       .then(settings => {
@@ -207,7 +210,7 @@ export function ToolMatrixSection({ data, updateField }: ToolMatrixSectionProps)
           })
       })
       .catch(err => setKeyStatusError(failureText(SETTINGS_FAILED, err)))
-  }, [userId, ownerForm])
+  }, [userId, ownerForm, queryClient])
 
   useEffect(() => { fetchKeyStatus() }, [fetchKeyStatus])
 
@@ -244,6 +247,7 @@ export function ToolMatrixSection({ data, updateField }: ToolMatrixSectionProps)
       })
       if (resp.ok) {
         closeKeyModal()
+        await invalidateUserSettings(queryClient, userId)
         fetchKeyStatus()
       } else {
         setKeyError((await readApiError(resp, 'The key was not saved')).message)

@@ -83,6 +83,7 @@ import { useScanStartFailure } from '@/hooks/useScanStartFailure'
 import { usePermissionRefused } from '@/hooks/useCan'
 import { useProjectAccess, useRefusal } from '@/hooks/useRefusal'
 import { OwnerCatalogContext } from '@/hooks/useOwnerCatalog'
+import { selectGithubTokenSet, useUserSettings } from '@/hooks/useUserSettings'
 import { useProjectOwnerCatalog } from '@/hooks/useProjectOwnerCatalog'
 import { useDrawerOffsets } from '@/hooks/useDrawerOffsets'
 import { useGraphTypeFilterPrefs, useGraphViewPrefs } from '@/hooks/useUserPreferences'
@@ -175,7 +176,6 @@ export default function GraphPage() {
     setDataProbeErrors(prev => (prev[key] ?? null) === error ? prev : { ...prev, [key]: error })
   }, [])
   const [isOtherScansModalOpen, setIsOtherScansModalOpen] = useState(false)
-  const [hasGithubToken, setHasGithubToken] = useState(false)
   const [graphStats, setGraphStats] = useState<{ totalNodes: number; nodesByType: Record<string, number> } | null>(null)
   const [gvmStats, setGvmStats] = useState<{ totalGvmNodes: number; nodesByType: Record<string, number> } | null>(null)
   const [isGvmModalOpen, setIsGvmModalOpen] = useState(false)
@@ -300,19 +300,7 @@ export default function GraphPage() {
 
   // Check if user has a GitHub access token configured in global settings (the owner's, on a
   // project the person does not own: answered by the owner catalog).
-  useEffect(() => {
-    if (!userId || readsOwnerCatalog) return
-    const checkToken = async () => {
-      try {
-        const res = await fetch(`/api/users/${userId}/settings`)
-        if (res.ok) {
-          const data = await res.json()
-          setHasGithubToken((data.githubAccessToken || '').length > 0)
-        }
-      } catch { /* ignore */ }
-    }
-    checkToken()
-  }, [userId, readsOwnerCatalog])
+  const hasGithubToken = useUserSettings(userId, { enabled: !readsOwnerCatalog, select: selectGithubTokenSet }).data === true
   const githubTokenSet = ownerCatalog ? ownerCatalog.catalog?.keys.githubAccessToken === true : hasGithubToken
 
   // Recon status hook - must be before useGraphData to provide isReconRunning

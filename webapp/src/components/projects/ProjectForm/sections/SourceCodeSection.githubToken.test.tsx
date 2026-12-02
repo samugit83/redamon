@@ -4,7 +4,8 @@
  * auth_failed / not_found / rate_limited, beside a Refresh that retries with the saved token.
  */
 import { describe, test, expect, vi, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
+import { screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 
 vi.mock('@/providers/ProjectProvider', () => ({
   useProject: () => ({ userId: 'user-1' }),

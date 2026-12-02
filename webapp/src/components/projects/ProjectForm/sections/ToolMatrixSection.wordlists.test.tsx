@@ -3,7 +3,8 @@
  * of its own, since it follows any tool that reads wordlists; its note sits on the kali_shell row.
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup } from '@testing-library/react'
+import { screen, cleanup } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 
 vi.mock('@/providers/ProjectProvider', () => ({ useProject: () => ({ userId: 'u1' }) }))
 vi.mock('@/components/ui/WikiInfoButton', () => ({ WikiInfoButton: () => null }))

@@ -4,6 +4,8 @@ import { createContext, useCallback, useContext, useEffect, useState } from 'rea
 import type { OwnerCatalog } from '@/lib/ownerCatalog'
 import { errorMessage, fetchJson } from '@/lib/apiError'
 import { fetchModelOptions, MODELS_LOAD_FAILED, type ModelsByProvider } from '@/components/shared/modelOptions'
+import type { QueryClient } from '@tanstack/react-query'
+import { readUserSettings } from '@/hooks/useUserSettings'
 
 export const OWNER_CATALOG_FAILED = "Could not load the project owner's catalog"
 
@@ -112,14 +114,15 @@ export function useOwnerKeys(): Record<string, boolean> | null | undefined {
 
 /**
  * The settings a missing-key warning reads: the owner's presence flags in a collaborator's form,
- * else the person's own GET /api/users/[id]/settings (null when it fails). Null `ownerKeys` (the
- * catalog loading or failed) answers null: the warning keeps its "not known yet" state.
+ * else the person's own settings, from their cached settings query (null when it fails). Null
+ * `ownerKeys` (the catalog loading or failed) answers null: the warning keeps its "not known yet"
+ * state.
  */
 export async function readKeySettings(
+  client: QueryClient,
   userId: string,
   ownerKeys: Record<string, boolean> | null | undefined,
 ): Promise<Record<string, unknown> | null> {
   if (ownerKeys !== undefined) return ownerKeys
-  const res = await fetch(`/api/users/${userId}/settings`)
-  return res.ok ? res.json() : null
+  return readUserSettings(client, userId).catch(() => null)
 }

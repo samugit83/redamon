@@ -6,7 +6,8 @@
  * Run: npx vitest run --no-file-parallelism src/app/graph/components/OtherScansModal/OtherScansModal.closed.test.tsx
  */
 import { describe, test, expect, vi, afterEach, beforeEach } from 'vitest'
-import { render, cleanup, waitFor, act } from '@testing-library/react'
+import { cleanup, waitFor, act } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 
 vi.mock('@/providers/ProjectProvider', async orig => ({
   ...(await orig<typeof import('@/providers/ProjectProvider')>()),
