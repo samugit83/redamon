@@ -4,11 +4,12 @@ import Link from 'next/link'
 import { IdentityLabel } from '@/components/auth/IdentityLabel'
 import type { ActAsEntry, AuditEntryView, AuditLogEntry, AuditPerson, AuditTable, FireteamEntry } from '@/lib/authz/auditReader'
 import { personText, valueText } from './auditView'
+import { formatDateTime } from '@/lib/format/intl'
 import pageStyles from '@/app/settings/users/page.module.css'
 import usersStyles from '../users/users.module.css'
 import styles from './audit.module.css'
 
-export const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' })
+export const when = (iso: string) => formatDateTime(iso)
 
 /** A person by name, email and account type; a deleted account by the email its row recorded. */
 export function Person({ person }: { person: AuditPerson | null }) {
