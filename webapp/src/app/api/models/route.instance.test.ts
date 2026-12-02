@@ -41,6 +41,7 @@ vi.mock('@/lib/agentFetch', async (orig) => ({
 }))
 
 import { POST } from './route'
+import { resetModelListCache } from '@/lib/modelListCache'
 
 const INSTANCE = {
   id: 'inst-1', providerType: 'openai', name: 'Shared', apiKey: INSTANCE_KEY, baseUrl: '', modelIdentifier: '',
@@ -63,6 +64,7 @@ function agentAnswers() {
 }
 
 beforeEach(() => {
+  resetModelListCache()
   h.holds = true
   h.governance = true
   h.actingAs = null

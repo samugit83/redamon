@@ -11,6 +11,7 @@ import { forbiddenResponse } from '@/lib/authz/guards'
 import { requireSelfPermission } from '@/lib/authz/selfService'
 import { refuseWhileActingAsOn } from '@/lib/authz/actAsRefusals'
 import { agentProviderList } from '@/lib/instanceProviders/entitlement'
+import { forgetModelLists } from '@/lib/modelListCache'
 
 interface RouteParams {
   params: Promise<{ id: string }>
@@ -152,6 +153,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     }
 
     const provider = await prisma.userLlmProvider.create({ data })
+    forgetModelLists(id)
 
     return NextResponse.json(
       maskProvider(provider as unknown as Record<string, unknown>),
