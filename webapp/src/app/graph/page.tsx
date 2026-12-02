@@ -43,7 +43,7 @@ import { useGraphData, useDimensions, useNodeSelection, useTableData, useGraphVi
 import { useScanVersions } from './hooks/useScanVersions'
 import { useGraphRenderGate } from './hooks/useGraphRenderGate'
 import { useAfterGraph } from './hooks/useAfterGraph'
-import { statusOf, useLiveCompletion } from './hooks/useLiveCompletion'
+import { liveScan, statusOf, useLiveCompletion, type LiveScan } from './hooks/useLiveCompletion'
 import { useDataFilterGraph, useFilterSelection } from './hooks/useDataFilter'
 import { ActiveVersionOnlyNotice } from './components/VersionSwitch'
 import { VersionManager as VersionManagerView } from './components/VersionManager'
@@ -1015,19 +1015,20 @@ export default function GraphPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId, gvmState?.status, githubHuntState?.status, supplyChainState?.status, trufflehogFailureKey, toast])
 
-  // Refresh the graph, and the ended scan's download probe, when a scan seen
-  // running here ends. Each TruffleHog source and partial recon run counts on
-  // its own, so a second one finishing still refreshes.
-  const scanStatuses: Record<string, string | undefined> = {
-    recon: statusOf(reconState, projectId),
-    gvm: statusOf(gvmState, projectId),
-    githubHunt: statusOf(githubHuntState, projectId),
-    supplyChain: statusOf(supplyChainState, projectId),
+  // Refresh the graph, and the ended scan's download probe, when a scan ends
+  // after the page read the statuses (seen running here, or a run started
+  // elsewhere). Each TruffleHog source and partial recon run counts on its
+  // own, so a second one finishing still refreshes.
+  const scanStatuses: Record<string, LiveScan | undefined> = {
+    recon: liveScan(reconState, projectId),
+    gvm: liveScan(gvmState, projectId),
+    githubHunt: liveScan(githubHuntState, projectId),
+    supplyChain: liveScan(supplyChainState, projectId),
   }
   for (const run of trufflehogRuns) {
-    if (run.source) scanStatuses[`trufflehog:${run.source}`] = statusOf(run, projectId)
+    if (run.source) scanStatuses[`trufflehog:${run.source}`] = liveScan(run, projectId)
   }
-  for (const run of allPartialReconRuns) scanStatuses[`partialRecon:${run.run_id}`] = statusOf(run, projectId)
+  for (const run of allPartialReconRuns) scanStatuses[`partialRecon:${run.run_id}`] = liveScan(run, projectId)
   useLiveCompletion(projectId, scanStatuses, ended => {
     const kinds = new Set(ended.map(key => key.split(':')[0]))
     if (kinds.has('recon')) void checkReconData()
