@@ -66,6 +66,17 @@ vi.mock('@/hooks/useDrawerOffsets', () => ({ useDrawerOffsets: () => {} }))
 vi.mock('@/hooks/useMultiPartialReconSSE', () => ({ useMultiPartialReconSSE: () => ({ logsMap: {}, phaseMap: {}, clearLogsForRun: vi.fn() }) }))
 vi.mock('@/hooks/useDetectedHostIp', () => ({ useDetectedHostIp: () => '' }))
 vi.mock('./page.module.css', () => ({ default: new Proxy({}, { get: (_t, k) => String(k) }) }))
+// The Agent Skills tab (`?tab=attack`), reduced to the toggles and one other setting.
+vi.mock('@/components/projects/ProjectForm/sections/AttackSkillsSection', () => ({
+  AttackSkillsSection: ({ data, updateField }: { data: Record<string, unknown>; updateField: Field }) => (
+    <div>
+      <pre data-testid="cfg">{JSON.stringify(data.attackSkillConfig)}</pre>
+      <span data-testid="skills-rate">{String(data.naabuRateLimit)}</span>
+      <button type="button" onClick={() => updateField('attackSkillConfig', { builtIn: { xss: true }, user: { sk1: false } })}>skills-toggle</button>
+      <button type="button" onClick={() => updateField('naabuRateLimit', 50)}>skills-edit-rate</button>
+    </div>
+  ),
+}))
 
 import ProjectSettingsPage from './page'
 import { ProjectProvider } from '@/providers/ProjectProvider'
@@ -73,6 +84,7 @@ import { QueryProvider } from '@/providers/QueryProvider'
 import { MINIMAL_DEFAULTS } from '@/components/projects/ProjectForm/formDefaults'
 import { CHANGED_WHILE_EDITING } from '@/components/projects/ProjectForm/ProjectForm'
 import { markProjectsStale } from '@/lib/projectStale'
+import { postUserSkillsChanged } from '@/lib/userSkillsChannel'
 import { useProject } from '@/providers/ProjectProvider'
 import { useProjectFieldSave } from '@/hooks/useProjectFieldSave'
 
@@ -308,5 +320,51 @@ describe('a header save refused as stale leaves no mixed row (W2 review, finding
     expect(puts()[1].body).toMatchObject({ nmapEnabled: false, naabuRateLimit: 99, updatedAt: V2 })
     await waitFor(() => expect(h.row.nmapEnabled).toBe(false))
     expect(h.row.naabuRateLimit).toBe(99)
+  })
+})
+
+describe('the form\'s own skills event after a save (W2 review, finding 2)', () => {
+  const WARNINGS = /changed in another window|changed by a save elsewhere/
+  const cfg = () => JSON.parse(screen.getByTestId('cfg').textContent!)
+
+  test('toggles and another setting saved, then its own skills event and a drawer toggle elsewhere: no warning, the toggle is taken', async () => {
+    window.history.replaceState({}, '', '/projects/p1/settings?tab=attack')
+    h.row = { ...h.row, attackSkillConfig: { builtIn: { xss: true }, user: { sk1: true } } }
+    render(tree(true))
+    await waitFor(() => expect(screen.getByTestId('skills-rate')).toHaveTextContent('10'))
+    await settle()
+
+    fireEvent.click(screen.getByText('skills-toggle'))
+    fireEvent.click(screen.getByText('skills-edit-rate'))
+    await waitFor(() => expect(updateButton()).toBeEnabled())
+    // Every read of the row after the save answers slowly: the page renders whatever the cache
+    // holds meanwhile before the form's own skills event reads the row.
+    const deliver = holdReads()
+    fireEvent.click(updateButton())
+    await waitFor(() => expect(puts()).toHaveLength(1))
+    const saved = later(V1)
+    await waitFor(() => expect(h.row.updatedAt).toBe(saved))
+    await settle()
+    await deliver()
+    await settle()
+    expect(screen.queryByText(WARNINGS)).toBeNull()
+
+    // The chat drawer, in another window, turns a skill on: the row moves on with only the toggles.
+    const drawerCfg = { builtIn: { xss: true }, user: { sk1: false, sk2: true } }
+    h.row = { ...h.row, attackSkillConfig: drawerCfg, updatedAt: later(saved) }
+    act(() => postUserSkillsChanged({ projectId: 'p1' }))
+    await waitFor(() => expect(cfg()).toEqual(drawerCfg))
+    await settle()
+    expect(screen.queryByText(WARNINGS)).toBeNull()
+    expect(updateButton()).toBeDisabled()
+
+    // Its next save carries the drawer's version: not refused as stale.
+    fireEvent.click(screen.getByText('skills-toggle'))
+    await waitFor(() => expect(updateButton()).toBeEnabled())
+    fireEvent.click(updateButton())
+    await waitFor(() => expect(puts()).toHaveLength(2))
+    expect(puts()[1].body).toMatchObject({ naabuRateLimit: 50, updatedAt: later(saved) })
+    await waitFor(() => expect(h.row.updatedAt).toBe(later(later(saved))))
+    expect(screen.queryByText(STALE_NOTICE)).toBeNull()
   })
 })
