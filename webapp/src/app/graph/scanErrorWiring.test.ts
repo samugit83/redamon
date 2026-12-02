@@ -150,8 +150,15 @@ describe('delete node (P-38, G-53)', () => {
 })
 
 describe('saved filter that fails (G-25)', () => {
+  // The filter query moved into hooks/useDataFilter.ts (GRAPH-4); the page hands it the toast.
+  const filterSrc = readFileSync(join(process.cwd(), 'src/app/graph/hooks/useDataFilter.ts'), 'utf8')
+
+  test('the page runs the selected filter through the hook, with its toast', () => {
+    expect(pageSrc).toMatch(/useDataFilterGraph\(\{\s*projectId, selectedFilterCypherQuery, executeCypher, refreshKey: filterRefreshKey, toast,\s*\}\)/)
+  })
+
   test('the execute error is toasted, once per filter and reason', () => {
-    const effect = pageSrc.slice(pageSrc.indexOf('executeCypher(selectedFilterCypherQuery)'))
+    const effect = filterSrc.slice(filterSrc.indexOf('executeCypher(selectedFilterCypherQuery)'))
     const branch = effect.slice(0, effect.indexOf('} else {'))
     expect(branch).toContain("toast.error(result.error, 'Data filter failed: showing the unfiltered graph')")
     expect(branch).toContain('filterErrorShownRef.current !== key')

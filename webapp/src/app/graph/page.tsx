@@ -22,7 +22,6 @@ import { DataTable } from './components/DataTable'
 import { NodeDetailsTable } from './components/NodeDetailsTable'
 import { JsReconTable, exportJsReconCsv, exportJsReconJson, exportJsReconMarkdown } from './components/JsReconTable'
 import type { JsReconData } from './components/JsReconTable'
-import type { GraphData } from './types'
 import type { Conversation } from '@/hooks/useConversations'
 import {
   KillChainTable,
@@ -57,6 +56,7 @@ import { useUnseenCounts } from './hooks/useUnseenCounts'
 import { useGraphRenderGate } from './hooks/useGraphRenderGate'
 import { useAfterGraph } from './hooks/useAfterGraph'
 import { statusOf, useLiveCompletion } from './hooks/useLiveCompletion'
+import { useDataFilterGraph, useFilterSelection } from './hooks/useDataFilter'
 import { ActiveVersionOnlyNotice } from './components/VersionSwitch'
 import { VersionManager } from './components/VersionManager'
 import { ReconDeltaTable } from './components/ReconDelta'
@@ -241,9 +241,7 @@ export default function GraphPage() {
     () => graphViews.map(v => ({ ...v, staleNote: staleViewNote(v.cypherQuery, currentProject?.scopeGroups ?? []) })),
     [graphViews, currentProject?.scopeGroups],
   )
-  const [selectedFilterId, setSelectedFilterId] = useState<string | null>(null)
-  const [filterGraphData, setFilterGraphData] = useState<GraphData | null>(null)
-  const [filterLoading, setFilterLoading] = useState(false)
+  const [selectedFilterId, setSelectedFilterId] = useFilterSelection(projectId)
 
   // Resolve the Cypher query for the selected filter (stable across graphViews refetches)
   const selectedFilterCypherQuery = useMemo(() => {
@@ -260,7 +258,7 @@ export default function GraphPage() {
     if (ok && selectedFilterId === id) {
       setSelectedFilterId(null)
     }
-  }, [deleteView, selectedFilterId])
+  }, [deleteView, selectedFilterId, setSelectedFilterId])
 
   // Callback for when a new filter is created in the GraphViews tab
   const handleFilterCreated = useCallback(() => {
@@ -271,7 +269,7 @@ export default function GraphPage() {
     fetchViews()
     setSelectedFilterId(filterId)
     setActiveView('graph')
-  }, [fetchViews])
+  }, [fetchViews, setSelectedFilterId])
 
   // Agent status polling - lightweight fetch every 5s for toolbar indicators
   const [agentSummary, setAgentSummary] = useState<{
@@ -443,34 +441,9 @@ export default function GraphPage() {
   // Execute filter Cypher when selected filter changes or when graph data refreshes
   // (so the filtered view stays in sync with live recon/agent data)
   const filterRefreshKey = data?.nodes.length ?? 0
-  const filterErrorShownRef = useRef<string | null>(null)
-  useEffect(() => {
-    if (!selectedFilterCypherQuery || !projectId) {
-      setFilterGraphData(null)
-      return
-    }
-    let cancelled = false
-    setFilterLoading(true)
-    executeCypher(selectedFilterCypherQuery).then(result => {
-      if (cancelled) return
-      setFilterLoading(false)
-      if ('error' in result) {
-        setFilterGraphData(null)
-        // The unfiltered graph is drawn while the filter stays selected, so say
-        // why; once per filter and reason, since live scans re-run it often.
-        const key = `${selectedFilterCypherQuery}\u0000${result.error}`
-        if (filterErrorShownRef.current !== key) {
-          filterErrorShownRef.current = key
-          toast.error(result.error, 'Data filter failed: showing the unfiltered graph')
-        }
-      } else {
-        filterErrorShownRef.current = null
-        setFilterGraphData({ nodes: result.nodes, links: result.links, projectId })
-      }
-    })
-    return () => { cancelled = true }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedFilterCypherQuery, projectId, executeCypher, filterRefreshKey])
+  const { filterGraphData, filterLoading } = useDataFilterGraph({
+    projectId, selectedFilterCypherQuery, executeCypher, refreshKey: filterRefreshKey, toast,
+  })
 
   // Recon logs SSE hook
   const {
@@ -1168,23 +1141,26 @@ export default function GraphPage() {
 
   // A scan that ends in error used to change only a badge (and the drawer line,
   // if it happened to be open): say so, with the reason the orchestrator kept.
-  const seenScanStatusRef = useRef<Record<string, string | undefined>>({})
+  // Seen per project: a run seen live in one project must not make another
+  // project's old failure read as one that just happened.
+  const seenScanStatusRef = useRef<{ projectId: string | null; statuses: Record<string, string | undefined> }>({ projectId, statuses: {} })
   const trufflehogFailureKey = trufflehogRuns.map(r => `${r.source}:${r.status}`).join(',')
   useEffect(() => {
-    const seen = seenScanStatusRef.current
+    if (seenScanStatusRef.current.projectId !== projectId) seenScanStatusRef.current = { projectId, statuses: {} }
+    const seen = seenScanStatusRef.current.statuses
     const check = (key: string, label: string, status?: string | null, error?: string | null) => {
       const message = scanFailureToast(label, seen[key], status, error)
       if (message) toast.error(message)
       seen[key] = status ?? undefined
     }
-    check('gvm', 'GVM scan', gvmState?.status, gvmState?.error)
-    check('githubHunt', 'GitHub Secret Hunt', githubHuntState?.status, githubHuntState?.error)
-    check('supplyChain', 'Supply-Chain scan', supplyChainState?.status, supplyChainState?.error)
+    check('gvm', 'GVM scan', statusOf(gvmState, projectId), gvmState?.error)
+    check('githubHunt', 'GitHub Secret Hunt', statusOf(githubHuntState, projectId), githubHuntState?.error)
+    check('supplyChain', 'Supply-Chain scan', statusOf(supplyChainState, projectId), supplyChainState?.error)
     for (const run of trufflehogRuns) {
-      if (run.source) check(`trufflehog:${run.source}`, `Secret Multiscanner ${run.source} scan`, run.status, run.error)
+      if (run.source) check(`trufflehog:${run.source}`, `Secret Multiscanner ${run.source} scan`, statusOf(run, projectId), run.error)
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gvmState?.status, githubHuntState?.status, supplyChainState?.status, trufflehogFailureKey, toast])
+  }, [projectId, gvmState?.status, githubHuntState?.status, supplyChainState?.status, trufflehogFailureKey, toast])
 
   // Refresh the graph, and the ended scan's download probe, when a scan seen
   // running here ends. Each TruffleHog source and partial recon run counts on

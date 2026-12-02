@@ -70,3 +70,18 @@ describe('the completion refetch (GRAPH-5)', () => {
     expect(pageSrc).not.toMatch(/status === 'completed' \|\| \w+(\?\.)?status === 'error'\) \{\s*const cleanup = refetchAfterCompletion\(\)/)
   })
 })
+
+describe('a project switch (GRAPH-11)', () => {
+  test('the Data filter selection is held per project', () => {
+    expect(pageSrc).toContain('const [selectedFilterId, setSelectedFilterId] = useFilterSelection(projectId)')
+  })
+
+  test("the failure toast forgets the previous project's runs and ignores its leftover state", () => {
+    const at = pageSrc.indexOf('const seenScanStatusRef')
+    const block = pageSrc.slice(at, pageSrc.indexOf('\n  }, [', at))
+    expect(block).toContain('if (seenScanStatusRef.current.projectId !== projectId) seenScanStatusRef.current = { projectId, statuses: {} }')
+    for (const state of ['gvmState', 'githubHuntState', 'supplyChainState', 'run']) {
+      expect(block).toContain(`statusOf(${state}, projectId)`)
+    }
+  })
+})
