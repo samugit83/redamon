@@ -92,6 +92,8 @@ describe('the CypherFix tab on the shared project row', () => {
     await waitFor(() => expect(screen.getByTestId('missing')).toHaveTextContent('none'))
 
     await act(async () => { deliver(); await new Promise(r => setTimeout(r, 0)) })
+    // The slow read has answered: what the cache holds now is what that answer left.
+    await waitFor(() => expect(client.getQueryState(projectKeys.row('p1'))?.fetchStatus).toBe('idle'))
     expect(client.getQueryData<ProjectRow>(projectKeys.row('p1'))).toMatchObject({ cypherfixDefaultRepo: 'acme/app', updatedAt: V2 })
     expect(screen.getByTestId('missing')).toHaveTextContent('none')
     // useProjectRow's read: each one carries the query's signal.

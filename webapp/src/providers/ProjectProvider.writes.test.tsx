@@ -513,8 +513,9 @@ describe('a pick', () => {
     expect(screen.getByTestId('version')).toHaveTextContent(V1)
 
     await act(async () => { deliver(); await new Promise(r => setTimeout(r, 0)) })
-    expect(cached()).toMatchObject({ updatedAt: V2, stealthMode: true, naabuRateLimit: 99 })
-    expect(screen.getByTestId('stealth')).toHaveTextContent('true')
+    await waitFor(() => expect(cached()).toMatchObject({ updatedAt: V2, stealthMode: true, naabuRateLimit: 99 }))
+    // The cache tells its readers on a later tick.
+    await waitFor(() => expect(screen.getByTestId('stealth')).toHaveTextContent('true'))
     expect(reads).toEqual(['P1', 'P1'])
   })
 
