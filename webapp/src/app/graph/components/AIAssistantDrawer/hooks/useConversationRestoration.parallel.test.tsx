@@ -201,3 +201,80 @@ describe('a late restore answer is ignored (DRAWER-5)', () => {
     expect(result.current.conversationId).toBe('b')
   })
 })
+
+describe("the socket's ticket is minted beside the restore's reads (P1-12 rest, R#2)", () => {
+  function withTickets(loads: Map<string, ReturnType<typeof deferred<ConversationWithMessages | null>>>) {
+    const made = makeDeps(loads)
+    const dropped: string[] = []
+    const primeTicket = vi.fn((conv: Conversation) => () => { dropped.push(conv.sessionId) })
+    return { ...made, deps: { ...made.deps, primeTicket }, primeTicket, dropped }
+  }
+
+  test('the ticket request starts at the click, with the conversation read, before either answers', () => {
+    const a = row('a')
+    const loads = new Map([['a', deferred<ConversationWithMessages | null>()]])
+    const { deps, primeTicket } = withTickets(loads)
+    const { result } = renderHook(() => useConversationRestoration(deps))
+    act(() => { void result.current.handleSelectConversation(a) })
+    expect(primeTicket).toHaveBeenCalledWith(a)
+    expect(deps.loadConversation).toHaveBeenCalledWith('a')
+    expect(deps.onSwitchSession).not.toHaveBeenCalled()
+  })
+
+  test("a superseded click's ticket is dropped; the session opened keeps its own", async () => {
+    const a = row('a')
+    const b = row('b')
+    const loads = new Map([['a', deferred<ConversationWithMessages | null>()], ['b', deferred<ConversationWithMessages | null>()]])
+    const { deps, dropped } = withTickets(loads)
+    const { result } = renderHook(() => useConversationRestoration(deps))
+    let first!: Promise<void>
+    let second!: Promise<void>
+    act(() => { first = result.current.handleSelectConversation(a) })
+    act(() => { second = result.current.handleSelectConversation(b) })
+    await act(async () => { loads.get('b')!.resolve(full(b, 'from b')); await second })
+    await act(async () => { loads.get('a')!.resolve(full(a, 'from a')); await first })
+    expect(dropped).toEqual(['s-a'])
+    expect(deps.onSwitchSession.mock.calls).toEqual([['s-b']])
+  })
+
+  test('a restore that opens nothing (the conversation could not be read) drops its ticket', async () => {
+    const a = row('a')
+    const loads = new Map([['a', deferred<ConversationWithMessages | null>()]])
+    const { deps, dropped } = withTickets(loads)
+    const { result } = renderHook(() => useConversationRestoration(deps))
+    await act(async () => {
+      const done = result.current.handleSelectConversation(a)
+      loads.get('a')!.resolve(null)
+      await done
+    })
+    expect(dropped).toEqual(['s-a'])
+  })
+
+  test("another person's session opens read-only on a fresh session: its ticket is dropped", async () => {
+    const theirs = row('t', { access: { mine: false, readOnly: true, shared: true, by: 'Bob', authorDeleted: false } })
+    const loads = new Map([['t', deferred<ConversationWithMessages | null>()]])
+    const { deps, dropped } = withTickets(loads)
+    const { result } = renderHook(() => useConversationRestoration(deps))
+    await act(async () => {
+      const done = result.current.handleSelectConversation(theirs)
+      loads.get('t')!.resolve(full(theirs, 'theirs'))
+      await done
+    })
+    expect(dropped).toEqual(['s-t'])
+    expect(deps.onSwitchSession).not.toHaveBeenCalled()
+  })
+
+  test('a resync stays on its socket: no ticket is minted for it', async () => {
+    const a = row('a', { agentRunning: true })
+    const loads = new Map([['a', deferred<ConversationWithMessages | null>()]])
+    const { deps, primeTicket } = withTickets(loads)
+    const { result } = renderHook(() => useConversationRestoration(deps))
+    act(() => { result.current.setConversationId('a') })
+    await act(async () => {
+      const done = result.current.resyncActiveConversation('s-a', { agentRunning: true, clientRunning: true })
+      loads.get('a')!.resolve(full(a, 'from a'))
+      await done
+    })
+    expect(primeTicket).not.toHaveBeenCalled()
+  })
+})

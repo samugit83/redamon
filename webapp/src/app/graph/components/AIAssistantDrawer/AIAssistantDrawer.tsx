@@ -38,7 +38,7 @@ import { loopDisplay, stampLoopStatus, type LoopStatusView } from './hooks/loopS
 import { useRateLimitWait } from './hooks/rateLimitWait'
 import { SANDBOX_RETRY_NOT_SENT, useSandboxStatus } from './hooks/sandboxStatus'
 import { useSandboxUnavailable } from '@/hooks/useSandboxUnavailable'
-import { useConversationPolicy, useConversations } from '@/hooks/useConversations'
+import { useConversationHistoryPoll, useConversationPolicy, useConversationRunSync, useConversations, type Conversation } from '@/hooks/useConversations'
 import { useProjectAccess, useRefusal } from '@/hooks/useRefusal'
 import { useNavigatorObstacle } from '@/components/navigator/obstacles'
 import type { ConversationSharingControls } from './ConversationHistory'
@@ -73,6 +73,8 @@ const WIDTH_STORAGE_KEY = 'redamon-ai-assistant-drawer-width'
 const DEFAULT_WIDTH_PX = 672
 const MIN_WIDTH_PX = 360
 const MAX_WIDTH_PX = 1400
+
+const NO_TICKET_PRIMED = () => {}
 
 export function AIAssistantDrawer({
   isOpen,
@@ -239,6 +241,10 @@ export function AIAssistantDrawer({
   // Defined before useConversationRestoration via a stable ref pattern
   const handleNewChatRef = useRef<() => void>(() => {})
   const updateConvMetaRef = useRef<(updates: Record<string, unknown>, conversationId?: string) => Promise<void>>(async () => {})
+  // The socket's primeTicket, set once the socket hook below has run.
+  const primeTicketRef = useRef<(sessionId: string) => () => void>(() => NO_TICKET_PRIMED)
+  const isOpenRef = useRef(isOpen)
+  useLayoutEffect(() => { isOpenRef.current = isOpen }, [isOpen])
 
   // ─── Conversation restoration ──────────────────────────────────────────────
   const {
@@ -258,8 +264,15 @@ export function AIAssistantDrawer({
     deleteConversation,
     fetchConversations,
     onSwitchSession,
+    // A restore mints the socket's ticket ahead only when that session's socket will open (R#2): the
+    // drawer is open, or the run keeps it open while closed. Another person's session opens read-only
+    // on a fresh session of the viewer's own, so no ticket is minted for it.
+    primeTicket: useCallback((conv: Conversation) => (
+      conv.access?.readOnly === true || !(isOpenRef.current || conv.agentRunning)
+        ? NO_TICKET_PRIMED
+        : primeTicketRef.current(conv.sessionId)
+    ), []),
     onRefetchGraph,
-    isOpen,
     projectId,
     userId,
     setChatItems,
@@ -294,7 +307,11 @@ export function AIAssistantDrawer({
     onPendingChatOpenConsumed,
   })
 
-  const { saveMessage, updateConversation: updateConvMeta } = useChatPersistence(conversationId)
+  // The history panel's list is read while it is on screen in an open drawer: a closed drawer keeps
+  // `showHistory` but reads nothing (CONV-1), nor does a hidden tab.
+  useConversationHistoryPoll(projectId && userId ? projectId : null, showHistory && isOpen)
+
+  const { saveMessage, updateConversation: updateConvMeta } = useChatPersistence(conversationId, projectId)
 
   // Keep ref up-to-date for useConversationRestoration
   useEffect(() => { updateConvMetaRef.current = updateConvMeta }, [updateConvMeta])
@@ -363,6 +380,7 @@ export function AIAssistantDrawer({
     sendQuery, sendGuidance, sendApproval, sendToolConfirmation,
     sendFireteamMemberConfirmation,
     sendAnswer, sendSkillInject, sendStop, sendResume, sendToolStop,
+    primeTicket,
   } = useAgentWebSocket({
     userId,
     projectId,
@@ -386,6 +404,12 @@ export function AIAssistantDrawer({
       })
     }, [resyncActiveConversation, sessionId]),
   })
+
+  useLayoutEffect(() => { primeTicketRef.current = primeTicket }, [primeTicket])
+
+  // What the socket says of this session's run (a start, an end, a phase, a reconnect's answer) is
+  // written into the conversation queries: the toolbar's badge does not wait for its poll.
+  useConversationRunSync(projectId, sessionId, { running: isLoading, currentPhase, iterationCount })
 
   // The agent's own health answer (container down vs. refusing) once the socket gave up.
   const agentHealth = useAgentHealth({ enabled: status === ConnectionStatus.FAILED })

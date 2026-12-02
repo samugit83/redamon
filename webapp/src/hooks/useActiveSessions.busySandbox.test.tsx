@@ -20,8 +20,9 @@
  *
  * Run: npx vitest run --no-file-parallelism src/hooks/useActiveSessions.busySandbox.test.tsx
  */
-import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, test, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest'
 import { renderHook, act, waitFor, cleanup } from '@testing-library/react'
+import { QueryClient, QueryClientProvider, notifyManager } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { AuthContext } from '@/providers/authContext'
 import type { AuthContextValue } from '@/providers/AuthProvider'
@@ -51,6 +52,11 @@ const lists = (sessions: unknown[] = [], extra: Record<string, unknown> = {}) =>
 let answers: Array<() => Response | Promise<Response>>
 let fetchMock: ReturnType<typeof vi.fn>
 
+
+// The cache tells its readers on its next tick; here at once, so a check right after an awaited act
+// reads what the cache holds (the hook keeps no copy of its own).
+beforeAll(() => notifyManager.setScheduler((cb) => cb()))
+afterAll(() => notifyManager.setScheduler((cb) => setTimeout(cb, 0)))
 beforeEach(() => {
   answers = []
   fetchMock = vi.fn(async (url: string) => {
@@ -65,10 +71,18 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+/** A query client of its own per hook, so no read is shared between tests; reads are not retried. */
+function withQueries(outer?: (props: { children: ReactNode }) => ReactNode) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{outer ? outer({ children }) : children}</QueryClientProvider>
+  )
+}
+
 /** The hook after its first read (`first`), then after one poll per later answer. */
 async function polled(first: unknown, ...later: Array<unknown | (() => Response)>) {
   answers = [() => json(200, first), ...later.map(a => (typeof a === 'function' ? a as () => Response : () => json(200, a)))]
-  const hook = renderHook(() => useActiveSessions({ enabled: true }))
+  const hook = renderHook(() => useActiveSessions({ enabled: true }), { wrapper: withQueries() })
   await waitFor(() => expect(fetchMock).toHaveBeenCalled())
   await waitFor(() => expect(hook.result.current.isLoading).toBe(false))
   for (let i = 0; i < later.length; i++) await act(async () => { await hook.result.current.refetch() })
@@ -201,7 +215,7 @@ describe('an act-as switch', () => {
 
   test('keeps nothing of the account the rows were read for', async () => {
     let current = as(null)
-    const wrapper = ({ children }: { children: ReactNode }) => <AuthContext.Provider value={current}>{children}</AuthContext.Provider>
+    const wrapper = withQueries(({ children }) => <AuthContext.Provider value={current}>{children}</AuthContext.Provider>)
     answers = [() => json(200, lists([B1])), () => json(200, lists([], { unavailable: ['bbbbb1'], unavailable_count: 1 }))]
     const { result, rerender } = renderHook(() => useActiveSessions({ enabled: true }), { wrapper })
     await waitFor(() => expect(result.current.sessions).toHaveLength(1))

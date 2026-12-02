@@ -42,7 +42,7 @@ describe('useOwnChatSessions', () => {
     const { result } = renderHook(() => useOwnChatSessions('p1'), queries())
     await waitFor(() => expect(result.current('s-mine')).toBe(true))
     expect(result.current('s-theirs')).toBe(false)
-    expect(fetchMock).toHaveBeenCalledWith('/api/conversations?projectId=p1')
+    expect(fetchMock).toHaveBeenCalledWith('/api/conversations?projectId=p1', { signal: expect.any(AbortSignal) })
   })
 
   test('a refused or failed read makes no session the viewer\'s; no project reads nothing', async () => {

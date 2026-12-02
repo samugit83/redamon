@@ -14,9 +14,12 @@ import { renderHook, act, cleanup, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { ApiError } from '@/lib/apiError'
+import { LIVE_ACTIVE_POLL_MS, LIVE_IDLE_POLL_MS } from '@/lib/queryKeys'
 import {
-  agentStatusSummary, useConversationList, useConversations, useRunningConversations, RUNNING_POLL_MS, type Conversation,
+  agentStatusSummary, conversationKeys, HISTORY_POLL_MS, patchConversationRows, useConversationHistoryPoll,
+  useConversationList, useConversationRunSync, useConversations, useRunningConversations, type Conversation,
 } from './useConversations'
+import { useChatPersistence } from './useChatPersistence'
 import { useOwnChatSessions } from './useOwnChatSessions'
 
 function queries() {
@@ -172,17 +175,78 @@ describe('one conversations query for every reader (P1-9, CONV-1)', () => {
 })
 
 describe('the running rows (`?running=1`)', () => {
-  test('polled on their own key, every 5 s; a null project reads nothing', async () => {
+  const RUNNING = '/api/conversations?projectId=p1&running=1'
+
+  test('polled on their own key (the Live class): every 5 s while a run goes, every 30 s once none does', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {
       answer = () => json(200, [row('c1', { agentRunning: true })])
       const { wrapper } = queries()
       const { result } = renderHook(() => ({ running: useRunningConversations('p1'), none: useRunningConversations(null) }), { wrapper })
       await waitFor(() => expect(result.current.running.data).toHaveLength(1))
-      expect(listCalls()).toEqual(['/api/conversations?projectId=p1&running=1'])
-      await act(async () => { await vi.advanceTimersByTimeAsync(RUNNING_POLL_MS) })
-      expect(listCalls()).toEqual(['/api/conversations?projectId=p1&running=1', '/api/conversations?projectId=p1&running=1'])
+      expect(listCalls()).toEqual([RUNNING])
+      answer = () => json(200, [])
+      await act(async () => { await vi.advanceTimersByTimeAsync(LIVE_ACTIVE_POLL_MS) })
+      expect(listCalls()).toEqual([RUNNING, RUNNING])
+      // Nothing runs now: the next read waits for the idle pace.
+      await act(async () => { await vi.advanceTimersByTimeAsync(LIVE_IDLE_POLL_MS - 1_000) })
+      expect(listCalls()).toHaveLength(2)
+      await act(async () => { await vi.advanceTimersByTimeAsync(1_000) })
+      expect(listCalls()).toHaveLength(3)
       expect(result.current.none.data).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('every read passes the query\'s abort signal', async () => {
+    answer = () => json(200, [])
+    const { wrapper } = queries()
+    renderHook(() => useRunningConversations('p1'), { wrapper })
+    await waitFor(() => expect(listCalls()).toHaveLength(1))
+    expect(vi.mocked(fetch).mock.calls[0][1]).toEqual({ signal: expect.any(AbortSignal) })
+  })
+})
+
+describe('the history panel\'s list (CONV-1)', () => {
+  const LIST = '/api/conversations?projectId=p1'
+
+  test('read when it comes on screen and every 5 s on the shared key; nothing while it is off screen', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      answer = () => json(200, [row('c1')])
+      const { wrapper } = queries()
+      const hook = renderHook(({ onScreen }) => {
+        useConversationHistoryPoll('p1', onScreen)
+        return useConversations('p1', 'u1')
+      }, { wrapper, initialProps: { onScreen: false } })
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
+      expect(listCalls()).toEqual([])
+      hook.rerender({ onScreen: true })
+      await waitFor(() => expect(hook.result.current.conversations).toEqual([row('c1')]))
+      expect(listCalls()).toEqual([LIST])
+      await act(async () => { await vi.advanceTimersByTimeAsync(HISTORY_POLL_MS) })
+      expect(listCalls()).toEqual([LIST, LIST])
+      hook.rerender({ onScreen: false })
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
+      expect(listCalls()).toHaveLength(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('a poll whose answer did not change renders its caller not at all', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      answer = () => json(200, [row('c1')])
+      const { wrapper } = queries()
+      let renders = 0
+      renderHook(() => { renders++; useConversationHistoryPoll('p1', true) }, { wrapper })
+      await waitFor(() => expect(listCalls()).toHaveLength(1))
+      const settled = renders
+      await act(async () => { await vi.advanceTimersByTimeAsync(HISTORY_POLL_MS * 2) })
+      expect(listCalls()).toHaveLength(3)
+      expect(renders).toBe(settled)
     } finally {
       vi.useRealTimers()
     }
@@ -208,5 +272,99 @@ describe('agentStatusSummary', () => {
     expect(agentStatusSummary([], [row('c1', { agentRunning: true, access: view(false) })]).ownRunning).toBe(false)
     expect(agentStatusSummary([], [row('c1', { agentRunning: true, access: view(true) })]).ownRunning).toBe(true)
     expect(agentStatusSummary([], [row('c1', { agentRunning: true })]).ownRunning).toBe(true)
+  })
+})
+
+describe('what the drawer learns is written into the cache, with no read (W2-D)', () => {
+  function seeded(listed: Conversation[], running: Conversation[]) {
+    const q = queries()
+    q.client.setQueryData(conversationKeys.list('p1'), listed)
+    q.client.setQueryData(conversationKeys.running('p1'), running)
+    return q
+  }
+  const runningIds = (client: QueryClient) => client.getQueryData<Conversation[]>(conversationKeys.running('p1'))!.map(c => c.id)
+  const listedRow = (client: QueryClient, id: string) => client.getQueryData<Conversation[]>(conversationKeys.list('p1'))!.find(c => c.id === id)
+
+  test('a run that starts joins the running rows as its list row; one that ends leaves them', () => {
+    const { client } = seeded([row('c1'), row('c2')], [])
+    patchConversationRows(client, 'p1', { sessionId: 's-c2' }, { agentRunning: true, currentPhase: 'exploitation' })
+    expect(runningIds(client)).toEqual(['c2'])
+    expect(client.getQueryData<Conversation[]>(conversationKeys.running('p1'))![0]).toMatchObject({ agentRunning: true, currentPhase: 'exploitation', title: 'c2' })
+    expect(listedRow(client, 'c2')).toMatchObject({ agentRunning: true, currentPhase: 'exploitation' })
+    patchConversationRows(client, 'p1', { sessionId: 's-c2' }, { agentRunning: false })
+    expect(runningIds(client)).toEqual([])
+    expect(listedRow(client, 'c2')?.agentRunning).toBe(false)
+  })
+
+  test('a row neither cache holds is never added (nothing the person may not read appears)', () => {
+    const { client } = seeded([row('c1')], [])
+    patchConversationRows(client, 'p1', { sessionId: 's-unknown' }, { agentRunning: true })
+    expect(runningIds(client)).toEqual([])
+    expect(client.getQueryData<Conversation[]>(conversationKeys.list('p1'))).toEqual([row('c1')])
+  })
+
+  test('only the known fields are written, and an unchanged patch keeps the same arrays', () => {
+    const { client } = seeded([row('c1', { agentRunning: true })], [row('c1', { agentRunning: true })])
+    const before = { list: client.getQueryData(conversationKeys.list('p1')), running: client.getQueryData(conversationKeys.running('p1')) }
+    patchConversationRows(client, 'p1', { id: 'c1' }, { agentRunning: true, userId: 'u9', projectId: 'p9' } as never)
+    expect(client.getQueryData(conversationKeys.running('p1'))).toBe(before.running)
+    patchConversationRows(client, 'p1', { id: 'c1' }, { currentPhase: 'informational' })
+    expect(client.getQueryData(conversationKeys.list('p1'))).toBe(before.list)
+    expect(listedRow(client, 'c1')).not.toHaveProperty('userId')
+  })
+
+  test('a newer updatedAt puts the row where the list\'s order says (newest first)', () => {
+    const { client } = seeded([row('c1', { updatedAt: '2026-11-13T12:00:02Z' }), row('c2', { updatedAt: '2026-11-13T12:00:01Z' })], [])
+    patchConversationRows(client, 'p1', { id: 'c2' }, { title: 'Port scan', updatedAt: '2026-11-13T12:00:09Z' })
+    expect(client.getQueryData<Conversation[]>(conversationKeys.list('p1'))!.map(c => [c.id, c.title])).toEqual([['c2', 'Port scan'], ['c1', 'c1']])
+  })
+
+  test('the socket\'s run state reaches the toolbar\'s rows without a request', () => {
+    const { client, wrapper } = seeded([row('c1')], [])
+    const running = () => client.getQueryData<Conversation[]>(conversationKeys.running('p1'))!
+    const hook = renderHook(({ running: on, phase }) => {
+      useConversationRunSync('p1', 's-c1', { running: on, currentPhase: phase, iterationCount: 2 })
+    }, { wrapper, initialProps: { running: false, phase: 'informational' } })
+    expect(running()).toEqual([])
+    hook.rerender({ running: true, phase: 'informational' })
+    expect(running().map(c => c.id)).toEqual(['c1'])
+    hook.rerender({ running: true, phase: 'exploitation' })
+    expect(running()[0]).toMatchObject({ currentPhase: 'exploitation', iterationCount: 2 })
+    hook.rerender({ running: false, phase: 'exploitation' })
+    expect(running()).toEqual([])
+    expect(listedRow(client, 'c1')).toMatchObject({ agentRunning: false, currentPhase: 'exploitation' })
+    expect(vi.mocked(fetch)).not.toHaveBeenCalled()
+  })
+
+  test('the state a session lands with is never written: a reloaded page on a running session does not mark it idle', () => {
+    const { client, wrapper } = seeded([row('c1', { agentRunning: true }), row('c2')], [row('c1', { agentRunning: true })])
+    const hook = renderHook(({ sid }) => {
+      useConversationRunSync('p1', sid, { running: false, currentPhase: 'informational', iterationCount: 0 })
+    }, { wrapper, initialProps: { sid: 's-c1' } })
+    expect(runningIds(client)).toEqual(['c1'])
+    // Another session on the socket: still the landing state, nothing written for either.
+    hook.rerender({ sid: 's-c2' })
+    expect(runningIds(client)).toEqual(['c1'])
+    expect(listedRow(client, 'c1')?.agentRunning).toBe(true)
+  })
+
+  test("a title saved by the drawer is the history's at once: the PATCH answer is the row", async () => {
+    const saved = { ...row('c1', { title: 'Port scan', updatedAt: '2026-11-13T12:05:00Z' }), userId: 'u1', projectId: 'p1' }
+    answer = (_url, init) => (init?.method === 'PATCH' ? json(200, saved) : json(500, {}))
+    const { client, wrapper } = seeded([row('c0', { updatedAt: '2026-11-13T12:01:00Z' }), row('c1')], [])
+    const { result } = renderHook(() => useChatPersistence('c1', 'p1'), { wrapper })
+    await act(async () => { await result.current.updateConversation({ title: 'Port scan' }) })
+    expect(client.getQueryData<Conversation[]>(conversationKeys.list('p1'))!.map(c => [c.id, c.title])).toEqual([['c1', 'Port scan'], ['c0', 'c0']])
+    expect(listCalls()).toEqual([])
+  })
+
+  test('a deleted conversation leaves the list and the running rows, with no read', async () => {
+    answer = () => json(200, { success: true })
+    const { client, wrapper } = seeded([row('c1', { agentRunning: true }), row('c2')], [row('c1', { agentRunning: true })])
+    const { result } = renderHook(() => useConversations('p1', 'u1'), { wrapper })
+    await act(async () => { await result.current.deleteConversation('c1') })
+    expect(runningIds(client)).toEqual([])
+    expect(client.getQueryData<Conversation[]>(conversationKeys.list('p1'))!.map(c => c.id)).toEqual(['c2'])
+    expect(listCalls()).toEqual([])
   })
 })

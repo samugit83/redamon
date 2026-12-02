@@ -3,6 +3,7 @@
 import { useState, useCallback, useRef, useEffect } from 'react'
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { ApiError, readApiError, toApiError } from '@/lib/apiError'
+import { STALE_TIME, liveRefetchInterval, projectKeys, queryClass } from '@/lib/queryKeys'
 import type { ConversationView } from '@/lib/authz/conversationAccess'
 import type { AgentVulnerabilitiesDeleteResult, AgentVulnerabilityMode } from '@/lib/agentVulnerabilities/types'
 
@@ -69,20 +70,19 @@ const EMPTY: Conversation[] = []
 /**
  * One query family for a project's conversations (CONV-1): the list, read by the history panel, the
  * restore, "Open chat" and the page's own-session check, and the running rows the toolbar polls.
- * Every reader of a key shares its request.
+ * Every reader of a key shares its request; what the drawer learns of a row (its socket's run state,
+ * a write's answer) is written into both by patchConversationRows, so neither is read again for it.
  */
 export const conversationKeys = {
-  list: (projectId: string) => ['conversations', projectId, 'list'] as const,
-  running: (projectId: string) => ['conversations', projectId, 'running'] as const,
+  list: (projectId: string) => projectKeys.conversations(projectId, 'list'),
+  running: (projectId: string) => projectKeys.conversations(projectId, 'running'),
 }
 
-/** The toolbar's poll of the running rows. */
-export const RUNNING_POLL_MS = 5_000
 /** The list read while the history panel is open in an open drawer. */
 export const HISTORY_POLL_MS = 5_000
 
-async function readConversations(url: string): Promise<Conversation[]> {
-  const res = await fetch(url)
+async function readConversations(url: string, signal?: AbortSignal): Promise<Conversation[]> {
+  const res = await fetch(url, { signal })
   if (!res.ok) throw await readApiError(res, FAILED.list)
   return res.json()
 }
@@ -92,8 +92,8 @@ const listUrl = (projectId: string) => `/api/conversations?projectId=${encodeURI
 function listQueryOptions(projectId: string) {
   return {
     queryKey: conversationKeys.list(projectId),
-    queryFn: () => readConversations(listUrl(projectId)),
-    staleTime: 30_000,
+    queryFn: ({ signal }: { signal: AbortSignal }) => readConversations(listUrl(projectId), signal),
+    ...queryClass.project,
     // A refused list (no agent:chat) stays refused; the next read asks again.
     retry: false,
   }
@@ -114,9 +114,31 @@ export function useConversationList<T = Conversation[]>(
   })
 }
 
-/** Reads the list now (not from the cache), for a reader that acts on what it answers. */
-export function fetchConversationList(queryClient: QueryClient, projectId: string): Promise<Conversation[]> {
-  return queryClient.fetchQuery({ ...listQueryOptions(projectId), staleTime: 0 })
+/**
+ * Keeps the shared list fresh while the history panel is on screen: read when it opens, then every
+ * HISTORY_POLL_MS, and nothing once it closes. Its caller reads the rows elsewhere, so a poll renders
+ * nothing here (no prop of the answer is watched).
+ */
+export function useConversationHistoryPoll(projectId: string | null | undefined, onScreen: boolean): void {
+  useQuery({
+    ...listQueryOptions(projectId ?? ''),
+    ...queryClass.live,
+    enabled: !!projectId && onScreen,
+    refetchInterval: HISTORY_POLL_MS,
+    notifyOnChangeProps: [],
+  })
+}
+
+/**
+ * The list for a reader that acts on what it answers. `cached`: the shared list as it is while still
+ * fresh (the page read it on load), else read now; without it, read now whatever the cache holds.
+ */
+export function fetchConversationList(
+  queryClient: QueryClient,
+  projectId: string,
+  { cached = false }: { cached?: boolean } = {},
+): Promise<Conversation[]> {
+  return queryClient.fetchQuery({ ...listQueryOptions(projectId), staleTime: cached ? STALE_TIME.project : 0 })
 }
 
 /**
@@ -139,19 +161,112 @@ export async function readListedConversation(
   }
 }
 
+// Any row of the answer is a run going: the poll then keeps its 5 s pace.
+const RUNNING_POLL = liveRefetchInterval((rows: Conversation[]) => rows.length > 0)
+
 /**
- * The rows with an agent running (`?running=1`), polled for the toolbar badge; null reads nothing. One
- * caller per page polls it: a second observer with an interval would add its own timer.
+ * The rows with an agent running (`?running=1`), polled for the toolbar badge (the Live class: every
+ * 5 s while one runs, every 30 s while none does); null reads nothing. One caller per page polls it:
+ * a second observer with an interval would add its own timer.
  */
 export function useRunningConversations(projectId: string | null | undefined) {
   return useQuery({
     queryKey: conversationKeys.running(projectId ?? ''),
-    queryFn: () => readConversations(`${listUrl(projectId!)}&running=1`),
+    queryFn: ({ signal }) => readConversations(`${listUrl(projectId!)}&running=1`, signal),
     enabled: !!projectId,
-    refetchInterval: RUNNING_POLL_MS,
-    staleTime: RUNNING_POLL_MS - 1_000,
+    ...queryClass.live,
+    refetchInterval: RUNNING_POLL,
     retry: false,
   })
+}
+
+/** The fields of a row that the drawer's socket and its writes learn; nothing else of a row is patched. */
+export type ConversationRowPatch = Partial<Pick<Conversation,
+  'title' | 'status' | 'agentRunning' | 'currentPhase' | 'iterationCount' | 'activeSkillId' | 'updatedAt'>>
+
+const PATCHED_FIELDS = ['title', 'status', 'agentRunning', 'currentPhase', 'iterationCount', 'activeSkillId', 'updatedAt'] as const
+
+/** `row` with the patch's fields, or `row` itself when none of them changes it. */
+function patched(row: Conversation, patch: ConversationRowPatch): Conversation {
+  let next: Conversation | null = null
+  for (const field of PATCHED_FIELDS) {
+    const value = patch[field]
+    if (value === undefined || row[field] === value) continue
+    next ??= { ...row }
+    ;(next as unknown as Record<string, unknown>)[field] = value
+  }
+  return next ?? row
+}
+
+const byUpdatedDesc = (a: Conversation, b: Conversation) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0)
+
+/**
+ * Writes what the drawer learnt of one conversation into the project's cached list and running rows,
+ * without reading either again: a run that starts joins the running rows (as its list row), one that
+ * ends leaves them, a new `updatedAt` moves the row where the list's order puts it. Only rows the
+ * caches already hold are touched, so nothing the person may not read is ever added; a row neither
+ * holds waits for their next read.
+ */
+export function patchConversationRows(
+  queryClient: QueryClient,
+  projectId: string,
+  match: { id: string } | { sessionId: string },
+  patch: ConversationRowPatch,
+): void {
+  const is = 'id' in match ? (c: Conversation) => c.id === match.id : (c: Conversation) => c.sessionId === match.sessionId
+  let listed: Conversation | undefined
+  queryClient.setQueryData<Conversation[]>(conversationKeys.list(projectId), (rows) => {
+    const at = rows ? rows.findIndex(is) : -1
+    if (!rows || at < 0) return rows
+    listed = patched(rows[at], patch)
+    if (listed === rows[at]) return rows
+    const next = rows.map((c, i) => (i === at ? listed! : c))
+    return patch.updatedAt !== undefined ? next.sort(byUpdatedDesc) : next
+  })
+  queryClient.setQueryData<Conversation[]>(conversationKeys.running(projectId), (rows) => {
+    if (!rows) return rows
+    const at = rows.findIndex(is)
+    if (patch.agentRunning === false) return at < 0 ? rows : rows.filter((_, i) => i !== at)
+    if (at >= 0) {
+      const row = patched(rows[at], patch)
+      return row === rows[at] ? rows : rows.map((c, i) => (i === at ? row : c))
+    }
+    return patch.agentRunning === true && listed ? [{ ...listed, agentRunning: true }, ...rows] : rows
+  })
+}
+
+/** Takes the deleted row out of the cached list and running rows: the delete's answer is that it is gone. */
+function removeConversationRow(queryClient: QueryClient, projectId: string, id: string): void {
+  for (const key of [conversationKeys.list(projectId), conversationKeys.running(projectId)]) {
+    queryClient.setQueryData<Conversation[]>(key, (rows) => (rows?.some((c) => c.id === id) ? rows.filter((c) => c.id !== id) : rows))
+  }
+}
+
+/**
+ * The run of the session on the drawer's socket, written into the conversation queries as the socket
+ * reports it (a query sent, a run's end, a phase, a reconnect's `agent_running`): the toolbar's badge
+ * and the history show it at once, and no read is made for it. Only the row of `sessionId` is
+ * written, and only on a change seen while that session is on the socket: the state a session lands
+ * with is the drawer's default or the row's own (a restore), never news, and a page reloaded onto a
+ * running session must not mark it idle before its socket says anything.
+ */
+export function useConversationRunSync(
+  projectId: string,
+  sessionId: string,
+  run: { running: boolean; currentPhase: string; iterationCount: number },
+): void {
+  const queryClient = useQueryClient()
+  const { running, currentPhase, iterationCount } = run
+  // Compared by value, so an effect run again with nothing new (Strict Mode's second run) writes nothing.
+  const seenRef = useRef<{ on: string; running: boolean; currentPhase: string; iterationCount: number } | null>(null)
+  useEffect(() => {
+    const on = `${projectId}\n${sessionId}`
+    const seen = seenRef.current
+    seenRef.current = { on, running, currentPhase, iterationCount }
+    if (!projectId || !sessionId || seen?.on !== on) return
+    if (seen.running === running && seen.currentPhase === currentPhase && seen.iterationCount === iterationCount) return
+    patchConversationRows(queryClient, projectId, { sessionId }, { agentRunning: running, currentPhase, iterationCount })
+  }, [queryClient, projectId, sessionId, running, currentPhase, iterationCount])
 }
 
 /** What the toolbar shows and what mounts the closed drawer for a run, from the two reads above. */
@@ -188,7 +303,8 @@ export function useConversations(projectId: string, userId: string, options: Use
   // The project's own key: a project switch shows the new project's rows (or the spinner), never the old ones.
   const list = useConversationList(listProjectId, { passive: true })
   const conversations = list.data ?? EMPTY
-  const loading = list.isFetching
+  // The first read only: a poll's refetch would otherwise render the whole drawer twice per tick.
+  const loading = list.isLoading
   // The list's last failure, shown in the history panel; an action's failure
   // goes to onError instead, so it is not read as "the list did not load".
   const error = list.error ? toApiError(list.error, FAILED.list).message : null
@@ -207,10 +323,12 @@ export function useConversations(projectId: string, userId: string, options: Use
   }, [projectId, queryClient])
 
   // Answers the ApiError on failure, so a caller restoring a session can say why it could not.
-  const fetchConversations = useCallback(async (): Promise<Conversation[] | ApiError | undefined> => {
+  const fetchConversations = useCallback(async (
+    { cached = false }: { cached?: boolean } = {},
+  ): Promise<Conversation[] | ApiError | undefined> => {
     if (!projectId || !userId) return
     try {
-      return await fetchConversationList(queryClient, projectId)
+      return await fetchConversationList(queryClient, projectId, { cached })
     } catch (err) {
       return fail('list', err)
     }
@@ -248,9 +366,8 @@ export function useConversations(projectId: string, userId: string, options: Use
       })
       if (!res.ok) throw await readApiError(res, FAILED.delete)
       const body = await res.json().catch(() => null)
-      patchList(rows => rows.filter(c => c.id !== id))
-      // A deleted run is no longer running; the toolbar should not wait for its next poll to say so.
-      if (projectId) void queryClient.invalidateQueries({ queryKey: conversationKeys.running(projectId) })
+      // A deleted run is no longer running either: the toolbar does not wait for its next poll to say so.
+      if (projectId) removeConversationRow(queryClient, projectId, id)
       if (body?.agentVulnerabilities) {
         optionsRef.current.onAgentVulnerabilitiesDeleted?.(body.agentVulnerabilities as AgentVulnerabilitiesDeleteResult)
       }
@@ -262,7 +379,7 @@ export function useConversations(projectId: string, userId: string, options: Use
       fail('delete', err)
       return false
     }
-  }, [fail, patchList, projectId, queryClient])
+  }, [fail, projectId, queryClient])
 
   const loadConversation = useCallback(async (id: string): Promise<ConversationWithMessages | null> => {
     try {
@@ -283,12 +400,11 @@ export function useConversations(projectId: string, userId: string, options: Use
         body: JSON.stringify(updates),
       })
       if (!res.ok) throw await readApiError(res, FAILED.update)
-      const updated = await res.json()
-      patchList(rows => rows.map(c => c.id === id ? { ...c, ...updated } : c))
+      if (projectId) patchConversationRows(queryClient, projectId, { id }, await res.json())
     } catch (err) {
       fail('update', err)
     }
-  }, [fail, patchList])
+  }, [fail, projectId, queryClient])
 
   /** Shares one of the viewer's own sessions with the project, read-only, or stops sharing it; true when done. */
   const shareConversation = useCallback(async (id: string, shared: boolean): Promise<boolean> => {
