@@ -5,8 +5,10 @@
  * field's `meaning` (kept for the columns a RegistryFields block shows it under), a tool's
  * `description` and `footguns`, and the runtime-only keys are left out.
  *
- * Client code imports this, never registry.ts, whose JSON is about 75 KB gzipped; server code keeps
- * registry.ts, the one with the prose.
+ * For the browser: registry.ts's JSON is about 75 KB gzipped, this one 33 KB. Server code keeps
+ * registry.ts, the one with the prose. Client code moves to it all at once, never module by module,
+ * or a page loads both: the modules still on registry.ts are listed, with what holds each back, in
+ * components/projects/ProjectForm/clientImports.test.ts (FULL_REGISTRY_IMPORTERS).
  */
 import type { RegistryField, RegistryTool } from './registry'
 import slimJson from './registry.slim.json'

@@ -9,7 +9,7 @@ import styles from '../ProjectForm.module.css'
 import { ModelPicker } from '@/components/shared/ModelPicker'
 import { REGEX_IPV4 } from '@/lib/validation'
 import { RegistryFields } from '../RegistryFields'
-import { field } from '@/lib/reconSettings/registrySlim'
+import { field } from '@/lib/reconSettings/registry'
 import { numericDefault } from '../formDefaults'
 
 type FormData = Omit<Project, 'id' | 'userId' | 'createdAt' | 'updatedAt' | 'user'>

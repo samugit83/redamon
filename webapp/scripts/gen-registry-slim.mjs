@@ -7,8 +7,9 @@
  *
  * Run from webapp/, after every `python3 recon_settings/build.py` and after changing the columns a
  * `<RegistryFields keys={[...]}>` block renders. The full registry stays the source and stays the
- * server's (the MCP server, the RoE parse, the wiki reference read its prose); the project form
- * needs every column and every rule but not the ~160 KB of `meaning` text, so it gets this copy.
+ * server's (the MCP server, the RoE parse, the wiki reference read its prose); the browser needs
+ * every column and every rule but not the ~160 KB of `meaning` text (registrySlim.ts says how the
+ * client moves to it).
  *
  * Kept: every field and tool, with every property but the prose. Dropped: a field's `meaning`,
  * a tool's `description` and `footguns`, and `runtime_only` (no column, nothing the form reads).

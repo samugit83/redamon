@@ -94,7 +94,7 @@ import { useUpdateProject } from '@/hooks/useProjects'
 import { fetchProjectRow } from '@/hooks/useProjectRow'
 import { announceProjectWrite, isNewerVersion, onProjectWrite, versionOf } from '@/lib/projectVersion'
 import { STALE_FIELD_NOTICE, saveProjectFields } from '@/lib/projectFieldSave'
-import { shareSecretFields } from '@/lib/reconSettings/registrySlim'
+import { shareSecretFields } from '@/lib/reconSettings/registry'
 import { ChunkFailed, loadChunk, type ChunkFailedProps, type ChunkFallback } from '@/components/ui/LazyChunk/LazyChunk'
 
 const WorkflowView = dynamic(

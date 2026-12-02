@@ -1,8 +1,9 @@
 /**
  * What the project form's pages load before their first paint (PROJ-13, P5-2), read from the
  * import graph: no value from `@prisma/client` (its browser build is a stub of about 115 KB, and
- * the DMMF helpers would throw there), the settings registry without its prose, no preset
- * catalog until the preset picker opens, and of the 49 sections only the three the default tab draws.
+ * the DMMF helpers would throw there), one settings registry (not the full and the slim one
+ * together), no preset catalog until the preset picker opens, and of the 49 sections only the
+ * three the default tab draws.
  *
  * Run: npx vitest run src/components/projects/ProjectForm/clientImports.test.ts
  * @vitest-environment node
@@ -25,12 +26,18 @@ const KNOWN_PRISMA_LEAKS: Record<string, string> = {
 }
 
 /**
- * Modules outside this form that still import the full registry (registry.json, about 75 KB
- * gzipped, against 33 KB for the slim one) into the pages. Each is code the server shares; its
- * entry leaves this list once it reads registrySlim (or, for roeParse, once `sameValue` and
- * `currentValuesForDiff` live in a module without the registry).
+ * Every module that brings the full registry (registry.json, about 75 KB gzipped) to the pages.
+ * registry.slim.json (33 KB; scripts/gen-registry-slim.mjs, registrySlim.ts) holds all of it they
+ * read but the prose. It is not wired yet: the form's files can only switch together with the four
+ * modules outside it, or the page would load both registries. settingsRisk, project-preset-utils
+ * and roeWidening read field/fieldsWhere; roeParse's sameValue/currentValuesForDiff must first move
+ * to a module without the registry (its parse keeps the prose, server side). Each entry leaves this
+ * list as it switches.
  */
-const KNOWN_FULL_REGISTRY_IMPORTERS: Record<string, string> = {
+const FULL_REGISTRY_IMPORTERS: Record<string, string> = {
+  'components/projects/ProjectForm/ProjectForm.tsx': 'shareSecretFields',
+  'components/projects/ProjectForm/RegistryFields.tsx': 'field, and the meaning shown under each input',
+  'components/projects/ProjectForm/formDefaults.ts': 'numericDefault',
   'lib/authz/settingsRisk.ts': 'field/fieldsWhere for the collaborator rules (lib/settingsFieldAccess)',
   'lib/project-preset-utils.ts': 'the preset field lists and the applied-preset badge',
   'lib/reconSettings/roeParse.ts': 'sameValue / currentValuesForDiff, imported beside the RoE parse',
@@ -69,16 +76,12 @@ describe('the project form imports no Prisma value in the browser', () => {
   })
 })
 
-describe('the project form reads the settings registry without its prose', () => {
-  test("no file of the form imports registry.ts; they read registrySlim", () => {
-    const offenders = formSources().filter(f => importsOf(f).values.includes('@/lib/reconSettings/registry'))
-    expect(offenders.map(f => path.relative(SRC, f))).toEqual([])
-  })
-
-  test('the pages reach the full registry only through the known modules outside the form', () => {
+describe('the settings registry on the pages', () => {
+  test('one registry is loaded, never the full and the slim one together', () => {
     const graph = clientGraph(ENTRIES)
-    expect(graph.files.has('lib/reconSettings/registry.slim.json')).toBe(true)
-    expect(graph.importersOf('lib/reconSettings/registry.ts')).toEqual(Object.keys(KNOWN_FULL_REGISTRY_IMPORTERS).sort())
+    expect(graph.files.has('lib/reconSettings/registry.json')).toBe(true)
+    expect(graph.files.has('lib/reconSettings/registry.slim.json')).toBe(false)
+    expect(graph.importersOf('lib/reconSettings/registry.ts')).toEqual(Object.keys(FULL_REGISTRY_IMPORTERS).sort())
   })
 })
 

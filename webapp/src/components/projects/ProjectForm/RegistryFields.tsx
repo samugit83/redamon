@@ -3,7 +3,7 @@
 import { createContext, useContext, useState } from 'react'
 import type { Project } from '@prisma/client'
 
-import { field, type SlimField } from '@/lib/reconSettings/registrySlim'
+import { field, type RegistryField } from '@/lib/reconSettings/registry'
 import styles from './ProjectForm.module.css'
 
 type FormData = Omit<Project, 'id' | 'userId' | 'createdAt' | 'updatedAt' | 'user'>
@@ -56,7 +56,7 @@ export function RegistryFields({
   const readOnly = useContext(RegistryFieldsReadOnly) || readOnlyProp
   const specs = keys
     .map(key => ({ key, spec: field(key) }))
-    .filter((e): e is { key: string; spec: SlimField } => Boolean(e.spec))
+    .filter((e): e is { key: string; spec: RegistryField } => Boolean(e.spec))
 
   if (specs.length === 0) return null
 
@@ -93,9 +93,8 @@ export function humanise(key: string, tool: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-function hint(spec: SlimField): string {
-  // The slim registry keeps `meaning` for every column a literal `keys` list names.
-  const parts = spec.meaning ? [spec.meaning.trim()] : []
+function hint(spec: RegistryField): string {
+  const parts = [spec.meaning.trim()]
   if (spec.zero_means === 'unlimited') {
     parts.push('0 means UNLIMITED here, so it is the fastest value and not the safest.')
   }
@@ -107,7 +106,7 @@ function OneField({
   name, spec, data, updateField, readOnly,
 }: {
   name: string
-  spec: SlimField
+  spec: RegistryField
   data: FormData
   updateField: RegistryFieldsProps['updateField']
   readOnly: boolean
