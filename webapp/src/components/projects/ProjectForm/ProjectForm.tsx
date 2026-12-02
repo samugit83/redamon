@@ -842,37 +842,54 @@ export function ProjectForm({
     setFormData(prev => ({ ...prev, [field]: value }))
   }
 
+  // One autosave PUT at a time (PROJ-3). Each reads the version the previous one adopted: sent
+  // together, the second carried the version from before the first and the form's own first write
+  // refused it as stale, a 409 that reverted the toggle and blamed "someone else". Toggles made while
+  // a PUT is out wait in `autoSavePendingRef` and ride together in the next one.
+  const autoSaveChainRef = useRef<Promise<void>>(Promise.resolve())
+  const autoSavePendingRef = useRef<Record<string, unknown> | null>(null)
   // Auto-save a single toggle field directly to DB (used in workflow mode). It sends the row's
   // version as the full save does (step 5.2): a value someone else changed since is refused (409),
   // and the form then takes the row as it is now, keeping this person's other unsaved edits.
-  const autoSaveField = useCallback(async <K extends keyof ProjectFormData>(
+  const autoSaveField = useCallback(<K extends keyof ProjectFormData>(
     field: K,
     value: ProjectFormData[K]
-  ) => {
+  ): Promise<void> => {
     // updateField has already said why a refused change was not made.
-    if (!projectId || mode !== 'edit' || readOnly || changeRefusal({ [field]: value })) return
-    try {
-      const saved = await saveProjectFields(projectId, { [field]: value }, savedVersionRef.current, 'Failed to save')
-      if (!saved.ok) {
-        toast.warning(STALE_FIELD_NOTICE)
-        const row = await reloadProjectRow(projectId)
-        if (row) onServerRowMergedRef.current(row, [field as string])
-        return
+    if (!projectId || mode !== 'edit' || readOnly || changeRefusal({ [field]: value })) return Promise.resolve()
+    const flushQueued = autoSavePendingRef.current !== null
+    autoSavePendingRef.current = { ...(autoSavePendingRef.current ?? {}), [field]: value }
+    if (flushQueued) return autoSaveChainRef.current
+    const flush = async () => {
+      const fields = autoSavePendingRef.current ?? {}
+      autoSavePendingRef.current = null
+      const asFormFields = fields as Partial<ProjectFormData>
+      try {
+        const saved = await saveProjectFields(projectId, fields, savedVersionRef.current, 'Failed to save')
+        if (!saved.ok) {
+          toast.warning(STALE_FIELD_NOTICE)
+          const row = await reloadProjectRow(projectId)
+          if (row) onServerRowMergedRef.current(row, Object.keys(fields))
+          return
+        }
+        adoptSavedVersion(saved.row)
+        // The header's summary of this project (tool confirmation, stealth, its save version) takes the row.
+        announceProjectWrite(projectId, saved.version, saved.row)
+        // Workflow toggles persist immediately; adopt the saved field into the
+        // baseline so the batched Update button + guard don't flag it as unsaved.
+        setBaseline(prev => ({ ...prev, ...asFormFields }))
+      } catch (err) {
+        if (await savedDespiteError(err)) {
+          setBaseline(prev => ({ ...prev, ...asFormFields }))
+          toast.error(`Setting saved, but a step after the save failed: ${toApiError(err, 'Failed to save').message}`)
+          return
+        }
+        toast.error(toApiError(err, 'Failed to save setting').message)
       }
-      adoptSavedVersion(saved.row)
-      // The header's summary of this project (tool confirmation, stealth, its save version) takes the row.
-      announceProjectWrite(projectId, saved.version, saved.row)
-      // Workflow toggles persist immediately; adopt the saved field into the
-      // baseline so the batched Update button + guard don't flag it as unsaved.
-      setBaseline(prev => ({ ...prev, [field]: value }))
-    } catch (err) {
-      if (await savedDespiteError(err)) {
-        setBaseline(prev => ({ ...prev, [field]: value }))
-        toast.error(`Setting saved, but a step after the save failed: ${toApiError(err, 'Failed to save').message}`)
-        return
-      }
-      toast.error(toApiError(err, 'Failed to save setting').message)
     }
+    // A flush that failed in a way the handlers above did not foresee must not stop the next one.
+    autoSaveChainRef.current = autoSaveChainRef.current.then(flush).catch(console.error)
+    return autoSaveChainRef.current
   }, [projectId, mode, readOnly, changeRefusal, toast, setBaseline, adoptSavedVersion, savedDespiteError])
 
   const updateMultipleFields = (fields: Partial<ProjectFormData>) => {
