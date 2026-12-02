@@ -1,9 +1,11 @@
 'use client'
 
-import { useState, useEffect, useCallback, useLayoutEffect, useMemo, useRef, memo } from 'react'
+import { useState, useEffect, useLayoutEffect, useMemo, useRef, memo } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Loader2, AlertTriangle } from 'lucide-react'
 import { ExternalLink, SecretValue } from '@/components/ui'
-import { readApiError, toApiError } from '@/lib/apiError'
+import { ApiError, fetchJson } from '@/lib/apiError'
+import { projectKeys, queryClass } from '@/lib/queryKeys'
 import styles from './JsReconTable.module.css'
 import { ColumnFilterButton, ActiveFilterChips } from '../ColumnFilterPanel'
 import { useRedZoneFilters, type RedZoneFilterColumn } from '../RedZoneTables/useRedZoneFilters'
@@ -16,7 +18,8 @@ import {
   type SortDir,
 } from '../RedZoneTables/updatedAt'
 import { NODE_ID_KEY, NodeIdCell, NodeIdTh, withNodeId } from '../RedZoneTables/nodeId'
-import { MuteNodeButton, useMuteNodeContext } from '../MuteNode'
+import { MuteNodeButton } from '../MuteNode'
+import { TABLE_GC_MS } from '../RedZoneTables/tableCache'
 import { type ValidationTone, validationLabel, validationRank, validationTone } from '@/lib/secrets/validationStatus'
 import { alternateNameLabel, detectionMethodLabel } from '@/lib/secrets/jsReconSecret'
 import {
@@ -443,69 +446,47 @@ function sortSecrets(rows: readonly JsReconSecret[]): JsReconSecret[] {
   })
 }
 
+const LOAD_FAILED = 'Failed to load JS Recon data'
+const NO_DATA = 'No JS Recon data. Run a recon scan with JS Recon enabled.'
+
 export const JsReconTable = memo(function JsReconTable({
   projectId, search, onDataLoaded,
 }: JsReconTableProps) {
-  const [data, setData] = useState<JsReconData | null>(null)
-  const [isLoading, setIsLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  // Cached per project like the RedZone sheets; the page invalidates it on a mute or a scan
+  // that ended. null is the route's 404: this project has no JS Recon data.
+  const query = useQuery({
+    queryKey: projectKeys.table(projectId ?? '', 'jsRecon'),
+    queryFn: async ({ signal, client, queryKey }): Promise<JsReconData | null> => {
+      // Invalidated means something changed (a mute, a scan that ended): past the route's 10 s
+      // cache, which would otherwise hand a row just muted straight back.
+      const fresh = client.getQueryState(queryKey)?.isInvalidated === true
+      try {
+        return await fetchJson<JsReconData>(
+          `/api/js-recon/${projectId}/download${fresh ? '?fresh=1' : ''}`, { signal }, LOAD_FAILED)
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 404) return null
+        throw e
+      }
+    },
+    enabled: !!projectId,
+    ...queryClass.heavy(projectKeys.table(projectId ?? '')),
+    gcTime: TABLE_GC_MS,
+  })
+  const isLoading = query.isLoading
+  const error = query.error ? query.error.message : query.data === null ? NO_DATA : null
+  const data = projectId && !query.error ? query.data ?? null : null
   const [activeTab, setActiveTab] = useState<string>('secrets')
-  const [limit, setLimit] = useState(PAGE_SIZE)
+  // "Load more" counts for one sub-tab and search; another one starts at the first page.
+  const pageScope = `${activeTab}\u0000${search}`
+  const [paging, setPaging] = useState({ scope: pageScope, limit: PAGE_SIZE })
+  const limit = paging.scope === pageScope ? paging.limit : PAGE_SIZE
 
-  // The page's toolbar exports what this reports, so it must only ever hold the
-  // project on screen: a 404 or a failure reports null, and an answer overtaken
-  // by a newer read (another project's, or a fresher one) is dropped.
+  // The page's toolbar exports what this reports, so it only ever holds the project on screen:
+  // nothing while it loads, on a 404 or on a failure. The key carries the project, so another
+  // project's answer never lands here.
   const onDataLoadedRef = useRef(onDataLoaded)
   useLayoutEffect(() => { onDataLoadedRef.current = onDataLoaded })
-  const readSeq = useRef(0)
-
-  const fetchData = useCallback(async (fresh = false) => {
-    const mine = ++readSeq.current
-    const latest = () => mine === readSeq.current
-    const land = (next: JsReconData | null) => {
-      setData(next)
-      onDataLoadedRef.current?.(next)
-    }
-    if (!projectId) {
-      setIsLoading(false)
-      land(null)
-      return
-    }
-    setIsLoading(true)
-    setError(null)
-    try {
-      const res = await fetch(`/api/js-recon/${projectId}/download${fresh ? '?fresh=1' : ''}`)
-      if (!latest()) return
-      if (res.status === 404) {
-        land(null)
-        setError('No JS Recon data. Run a recon scan with JS Recon enabled.')
-        return
-      }
-      if (!res.ok) throw await readApiError(res, 'Failed to load JS Recon data')
-      const json: JsReconData = await res.json()
-      if (!latest()) return
-      land(json)
-    } catch (e) {
-      if (!latest()) return
-      land(null)
-      setError(toApiError(e, 'Failed to load JS Recon data').message)
-    } finally {
-      if (latest()) setIsLoading(false)
-    }
-  }, [projectId])
-
-  useEffect(() => { fetchData() }, [fetchData])
-  useEffect(() => { setLimit(PAGE_SIZE) }, [activeTab, search])
-
-  // A mute anywhere on the page drops the node from this list. Fresh, because
-  // the route's 10 s cache would otherwise hand the muted row straight back.
-  const { epoch: muteEpoch } = useMuteNodeContext()
-  const seenMuteEpoch = useRef(muteEpoch)
-  useEffect(() => {
-    if (muteEpoch === seenMuteEpoch.current) return
-    seenMuteEpoch.current = muteEpoch
-    void fetchData(true)
-  }, [muteEpoch, fetchData])
+  useEffect(() => { onDataLoadedRef.current?.(data) }, [data])
 
   // Indexed by sub-tab id; empty until the data loads.
   const tabCounts = useMemo((): Record<string, number> => {
@@ -600,7 +581,7 @@ export const JsReconTable = memo(function JsReconTable({
         const totalForTab = tabCounts[activeTab] || 0
         if (limit < totalForTab) return (
           <div className={styles.pagination}>
-            <button className={styles.loadMoreBtn} onClick={() => setLimit(l => l + PAGE_SIZE)}>
+            <button className={styles.loadMoreBtn} onClick={() => setPaging({ scope: pageScope, limit: limit + PAGE_SIZE })}>
               Showing {Math.min(limit, totalForTab)} of {totalForTab} -- Load more
             </button>
           </div>
