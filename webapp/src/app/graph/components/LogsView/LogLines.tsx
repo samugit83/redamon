@@ -5,7 +5,7 @@
  * viewer (LogViewer), so a line looks the same live and saved: its level colour and the kinds of
  * line the pipeline wants noticed (target lists, resource caps, degraded runs, node-filter sweeps).
  */
-import { memo, useMemo, useState, type ReactNode } from 'react'
+import { memo, useMemo, useState } from 'react'
 import type { ReconLogEvent } from '@/lib/recon-types'
 import { nodeFilterLineKind } from '../ReconLogsDrawer/nodeFilterLog'
 import styles from './LogLines.module.css'
@@ -144,8 +144,8 @@ interface PagedLogLinesProps {
   lines: readonly LogLineData[]
   earlier?: EarlierLines
   pageSize?: number
-  /** Drawn above the lines once every held and earlier line is shown: where still older lines come from. */
-  beyond?: ReactNode
+  /** Draw every line, the earlier ones included: the person asked for text older than all of them. */
+  all?: boolean
 }
 
 /**
@@ -153,12 +153,12 @@ interface PagedLogLinesProps {
  * then from `earlier`. A capped stream keeps up to 20,000 lines; drawing them all made every new
  * line re-render 20,000 rows.
  */
-export function PagedLogLines({ lines, earlier, pageSize = LOG_PAGE_SIZE, beyond = null }: PagedLogLinesProps) {
+export function PagedLogLines({ lines, earlier, pageSize = LOG_PAGE_SIZE, all = false }: PagedLogLinesProps) {
   const [pages, setPages] = useState(1)
   // A cleared list starts again from one page.
   if (lines.length === 0 && pages !== 1) setPages(1)
 
-  const wanted = pages * pageSize
+  const wanted = all ? Infinity : pages * pageSize
   const fromHeld = Math.min(wanted, lines.length)
   const earlierCount = earlier?.count ?? 0
   const fromEarlier = Math.min(Math.max(0, wanted - lines.length), earlierCount)
@@ -181,15 +181,10 @@ export function PagedLogLines({ lines, earlier, pageSize = LOG_PAGE_SIZE, beyond
         <button type="button" className={styles.earlier} onClick={() => setPages(p => p + 1)}>
           Show {Math.min(pageSize, hidden).toLocaleString()} earlier lines ({hidden.toLocaleString()} not shown)
         </button>
-      ) : (
-        <>
-          {dropped > 0 && (
-            <div className={styles.dropped} role="status">
-              {dropped.toLocaleString()} earlier lines are no longer held here.
-            </div>
-          )}
-          {beyond}
-        </>
+      ) : dropped > 0 && (
+        <div className={styles.dropped} role="status">
+          {dropped.toLocaleString()} earlier lines are no longer held here.
+        </div>
       )}
       {earlierLines && <LogLines lines={earlierLines} />}
       <LogLines lines={shownLines} />
