@@ -6,44 +6,17 @@ import { Save, Loader2 } from 'lucide-react'
 import { Modal, WikiInfoButton } from '@/components/ui'
 import { WORKFLOW_TOOLS } from './workflowDefinition'
 
-// Section component imports
-import { SubdomainDiscoverySection } from '../sections/SubdomainDiscoverySection'
-import { UrlscanSection } from '../sections/UrlscanSection'
-import { ShodanSection } from '../sections/ShodanSection'
-import { OriginDiscoverySection } from '../sections/OriginDiscoverySection'
-import { OsintEnrichmentSection } from '../sections/OsintEnrichmentSection'
-import { NaabuSection } from '../sections/NaabuSection'
-import { MasscanSection } from '../sections/MasscanSection'
-import { NmapSection } from '../sections/NmapSection'
-import { TlsxSection } from '../sections/TlsxSection'
-import { HttpxSection } from '../sections/HttpxSection'
-import { IpAttributionSection } from '../sections/IpAttributionSection'
-import { KatanaSection } from '../sections/KatanaSection'
-import { OpenApiSection } from '../sections/OpenApiSection'
-import { ZapAjaxSpiderSection } from '../sections/ZapAjaxSpiderSection'
-import { HakrawlerSection } from '../sections/HakrawlerSection'
-import { JsluiceSection } from '../sections/JsluiceSection'
-import { FfufSection } from '../sections/FfufSection'
-import { GauSection } from '../sections/GauSection'
-import { ParamSpiderSection } from '../sections/ParamSpiderSection'
-import { KiterunnerSection } from '../sections/KiterunnerSection'
-import { ArjunSection } from '../sections/ArjunSection'
-import { ResourceEnumAiSection } from '../sections/ResourceEnumAiSection'
-import { AiSurfaceReconSection } from '../sections/AiSurfaceReconSection'
-import { JsReconSection } from '../sections/JsReconSection'
-import { SerializedScanSection } from '../sections/SerializedScanSection'
-import { SupplyChainReconSection } from '../sections/SupplyChainReconSection'
-import { NucleiSection } from '../sections/NucleiSection'
-import { GraphqlScanSection } from '../sections/GraphqlScanSection'
-import { TakeoverSection } from '../sections/TakeoverSection'
-import { VhostSniSection } from '../sections/VhostSniSection'
-import { WebCachePoisonSection } from '../sections/WebCachePoisonSection'
-import { RouteExposureSection } from '../sections/RouteExposureSection'
-import { CveLookupSection } from '../sections/CveLookupSection'
-import { MitreSection } from '../sections/MitreSection'
-import { SecurityChecksSection } from '../sections/SecurityChecksSection'
-import { TargetSection } from '../sections/TargetSection'
-import { AuthenticationSection } from '../sections/AuthenticationSection'
+// The sections, memoized on the columns each reads: a keystroke renders the one it is in.
+import {
+  SubdomainDiscoverySection, UrlscanSection, ShodanSection, OriginDiscoverySection,
+  OsintEnrichmentSection, NaabuSection, MasscanSection, NmapSection, TlsxSection, HttpxSection,
+  IpAttributionSection, KatanaSection, OpenApiSection, ZapAjaxSpiderSection, HakrawlerSection,
+  JsluiceSection, FfufSection, GauSection, ParamSpiderSection, KiterunnerSection, ArjunSection,
+  ResourceEnumAiSection, AiSurfaceReconSection, JsReconSection, SerializedScanSection,
+  SupplyChainReconSection, NucleiSection, GraphqlScanSection, TakeoverSection, VhostSniSection,
+  WebCachePoisonSection, RouteExposureSection, CveLookupSection, MitreSection,
+  SecurityChecksSection, TargetSection, AuthenticationSection,
+} from '../formSections'
 
 type FormData = Omit<Project, 'id' | 'userId' | 'createdAt' | 'updatedAt' | 'user'>
 
