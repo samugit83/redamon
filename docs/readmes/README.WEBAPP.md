@@ -156,6 +156,104 @@ The owner helpers keep their signatures and ask the same policy instead of compa
 
 A draggable chat overlay (`src/components/navigator/`, mounted in `AppLayout` inside the disclaimer gate) that answers questions about RedAmon's docs and the selected project's data. The browser talks to `/api/navigator/projects/:pid/*` (threads, messages as `text/event-stream`, stop, status, the owner's collaborator policy); the messages route relays the agent's NDJSON (`agentic/navigator/`) after validating every event (`src/lib/navigator/events.ts`, `stream.ts`). Project reads are the agent's callbacks to `/api/internal/navigator/tools/:name`, authorized fresh per call (`src/lib/navigator/tools/run.ts`) and served by the inbound MCP server's read functions through a session context (`tools/sessionContext.ts`). Live runs live in an in-memory registry on `globalThis` (`runRegistry.ts`): the webapp is a single replica. Rules: the `navigator` skill.
 
+## Data loading
+
+Every page runs on one Node process, so a request the browser does not send is the cheapest one.
+The rules below keep pages from reading the same thing twice, from polling what they are already
+told, and from blocking a click on data.
+
+### Reads go through React Query, keyed from one module
+
+- **Keys:** `src/lib/queryKeys.ts` holds every key: `projectKeys.*`, `userKeys.*`, `staticKeys.*`
+  (the admin lists keep theirs in `src/app/admin/consoleList.ts`). A key is
+  `[resource, scope id, ...detail]`. The resource comes first, so a family is one prefix:
+  `invalidateQueries({ queryKey: projectKeys.table(id) })` reaches every table of the project. The
+  project or user id comes second, so another project's or person's answer is never served.
+- **Each read** is a `useQuery` with a key from that module. Its `queryFn` passes `signal` and
+  throws an `ApiError` (`fetchJson` / `readApiError`), because the retry policy and the 401 pause
+  read its `status`.
+- **No copies:** never copy query data into `useState`; derive it with `select` or `useMemo`.
+- **Mutations:** call `setQueryData` when the answer is the row; otherwise invalidate the family.
+- **Polls:** a component that re-renders on a poll does not read `isFetching` or `dataUpdatedAt`
+  unless it shows them.
+- **Lint:** a `no-restricted-syntax` warning flags a `fetch` started inside an effect in `src/app`
+  and `src/components`. Streams and uploads are allowlisted in `eslint.config.mjs`
+  (`STREAMS_AND_UPLOADS`).
+
+### Freshness classes
+
+A read spreads its class: `useQuery({ queryKey, queryFn, ...queryClass.slow })`.
+
+| Class | `staleTime` | For |
+|---|---|---|
+| `static` | `Infinity` (dropped on an identity change) | host IP, password policy, GVM availability |
+| `slow` | 5 min | the person's own settings, LLM providers, model list, presets, MCP servers, own permissions |
+| `project` | 60 s | the project row and other project data that collaborators and agents also write |
+| `live` | 0; polled every 5 s while work runs, 30 s otherwise (`liveRefetchInterval`) | scan status, running conversations, agent sessions, the AI Gauntlet run |
+| `heavy(family)` | 30 s, keeping the previous rows only within `family` (`keepPreviousWithin`) | the graph tables, traffic pages |
+| `version` | 1 h | the update check |
+
+**Shared `QueryProvider` defaults:**
+- `retryRead`: no retry on a 4xx, one retry on a 5xx or no answer.
+- Window-focus refetch is off, except for `live`.
+- A 401 pauses every background poll until `/api/auth/me` reads back. It resumes on its own at most
+  every 10 s, or at once on an identity change.
+
+### What invalidates what
+
+| Data | Updated when |
+|---|---|
+| `projectKeys.row(id)` | Every write announces itself: `announceProjectWrite(id, updatedAt, row?)` in `src/lib/projectVersion.ts`. `useProjectWriteSync`, mounted once in `QueryProvider`, merges the row or invalidates the key. A writer whose effect lands on project rows server side (LLM provider delete, user-skill changes, preset delete, version activation) calls `markProjectsStale()`. Beyond that, a navigation or a return to the tab re-reads a row older than 60 s, which covers MCP agents and other tabs. A summary (a subset of the row) never patches the cached row; it only invalidates it. A read older than the cached row never replaces it. |
+| `projectKeys.scanStatus(id)` | Start, stop, pause and resume write the answer and invalidate. A scan's SSE `complete` event writes the final status with `setQueryData`. |
+| `projectKeys.graph(id)` and `projectKeys.table(id)` | A scan going from running to done (a live transition only, not "already done at mount"), a mute or unmute, a node delete, a version activation. |
+| `projectKeys.conversations(id, …)` | The agent socket's run-state events (`useConversationRunSync`), session create, rename and delete. |
+| `userKeys.permissions(uid)` | Any 403 from a query or a mutation (`ownPermissionsSync`). |
+| `userKeys.llmProviders`, `userKeys.models` | Provider create, update or delete. The server's per-user model-list cache (`src/lib/modelListCache.ts`) is dropped too. |
+| Everything | An identity change: act-as start or stop resets every query and clears the mutation cache, then refreshes the router; logout loads `/login` from scratch. |
+
+### The project row
+
+`useProjectRow(id)` (`src/hooks/useProjectRow.ts`) is the only reader of `GET /api/projects/[id]`
+in the browser. `ProjectProvider` derives the header's project summary from it. `ProjectForm`
+re-checks it on mount and rebases onto a newer row when it has no unsaved edits; with unsaved
+edits, the edits stay and the save's version check (409) remains the safety net. Inside an
+existing async flow, read the row with `fetchProjectRow(queryClient, id)`.
+
+### Navigation
+
+- **Loading boundaries:** every top-level segment has a `loading.tsx` (built from
+  `src/components/layout/AppLayout/RouteSkeleton.tsx`), so a click commits at once and shows a
+  skeleton of the page's layout. They render no data, and the admin and plugin gates still run
+  around them.
+- **Header links:** they do not prefetch on viewport. One idle callback warms them after the
+  page's first data, and pointer or focus raises the priority.
+- **URL-only state:** filters and tabs are written with `window.history.replaceState` /
+  `pushState`, never `router.replace`.
+- **`experimental.staleTimes`** is left at Next's default.
+
+### Lazy chunks
+
+- **What loads on demand:** the AI drawer (mounted on first open, or as soon as one of the person's
+  own runs is active; prefetched on idle and on pointer intent), the graph canvas, the settings form
+  sections, the Global Settings tabs, the Navigator panel, Recharts and the plugin-screen Markdown.
+- **`loadChunk`:** each one loads through `loadChunk` (`src/components/ui/LazyChunk`), which
+  retries the import, then shows Retry in place, then offers a page reload. A failed chunk never
+  blanks the page.
+
+### Streams
+
+Logs and timelines that grow while a scan or an agent runs go through `useStreamBuffer`
+(`src/lib/streamBuffer.ts`):
+- **Cap:** a ring capped at 5,000 live items, with older ones behind `loadEarlier`. The newest items
+  are never dropped.
+- **Batching:** one render per animation frame, so a chunk never copies the whole list; a
+  `resetKey` releases the previous session.
+- **Paused:** nothing renders while the document is hidden or the view is closed (`paused`).
+- **Split view:** `buffer` with `useStreamBufferView` lets the component that holds the stream push
+  items without re-rendering, while a leaf renders them.
+Current users: the agent chat timeline, the scan logs, partial recon, CypherFix triage and CodeFix,
+and the AI Gauntlet log.
+
 ## Prerequisites
 
 **Neo4j must be running first.** This webapp connects to the existing Neo4j instance in `../graph_db/`.
