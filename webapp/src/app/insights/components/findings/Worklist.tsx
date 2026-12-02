@@ -10,7 +10,8 @@ import {
 } from '@/lib/insights/vocab'
 import { Card, LabelTag, Segmented, Select, TierChip, activate, fmt } from '../../ui/primitives'
 import { cx } from '../../ui/cx'
-import type { InsightsState, StatePatch } from '../../insightsUrl'
+import { urlText, type InsightsState, type StatePatch } from '../../insightsUrl'
+import { useUrlTextDraft } from '../../hooks/useUrlTextDraft'
 import { WorkTable } from './WorkTable'
 import { filterRows, fixGroups, worklistRows, type WorkRow } from './rows'
 
@@ -36,6 +37,7 @@ export function Worklist({ projectId, rows, boardTotal, showLeadsToggle, s, stat
   const sources = [...new Set(all.map(r => r.f.source).filter(Boolean))].sort()
   const leadCount = rows.filter(r => r.lead && !r.stale).length
   const f = (patch: StatePatch) => set({ ...patch, page: null }, { replace: true })
+  const [q, setQ] = useUrlTextDraft(state.q ?? '', v => f({ q: v || null }), urlText)
   const chips = (['host', 'blocker'] as const).filter(k => state[k])
   const count = (pred: (r: WorkRow) => boolean) => all.filter(pred).length
   return (
@@ -51,8 +53,8 @@ export function Worklist({ projectId, rows, boardTotal, showLeadsToggle, s, stat
       <div style={{ display: 'flex', gap: 8, padding: '12px 16px', borderBottom: '1px solid var(--border-default)', flexWrap: 'wrap', alignItems: 'center' }}>
         <label className={cx('search')}>
           <Search size={13} />
-          <input aria-label="Search findings" placeholder="Search findings, hosts, detectors or node IDs…" value={state.q ?? ''}
-            onChange={e => f({ q: e.target.value || null })} />
+          <input aria-label="Search findings" placeholder="Search findings, hosts, detectors or node IDs…" value={q}
+            onChange={e => setQ(e.target.value)} />
         </label>
         <Select label="Disposition" value={state.disp ?? ''} onChange={v => f({ disp: (v || null) as InsightsState['disp'] })}
           options={[{ value: '', label: 'Any', meta: all.length }, ...DISPOSITIONS.map(d => ({ value: d, label: DISPOSITION_TITLE[d], meta: count(r => r.disposition === d) }))]} />

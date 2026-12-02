@@ -100,6 +100,14 @@ export function useCypherFixTriageWS({
   // second concurrent connect() from opening an orphan socket whose later onclose
   // would null the live socket's ref and kill its keepalive.
   const connectingRef = useRef(false)
+  // Bumped by a teardown and on unmount. A connect that was minting its ticket
+  // when the page left (or switched project) sees a newer generation when the
+  // mint returns and opens nothing: no orphan socket, INIT or 30 s ping.
+  const connectGenRef = useRef(0)
+  const abandonConnect = useCallback(() => {
+    connectGenRef.current++
+    connectingRef.current = false
+  }, [])
 
   // STRIDE S4: the agent handler requires a ws-ticket (query param); buildAgentWsUrl
   // appends it. Single-origin deploys reuse the agent WS origin and swap the path.
@@ -124,7 +132,9 @@ export function useCypherFixTriageWS({
     // STRIDE S4: mint a ws-ticket (effective user + project) before dialing;
     // the agent handler now fails closed without one.
     const sessionId = `triage-${Date.now()}`
+    const gen = connectGenRef.current
     const minted = await mintWsTicket(projectId, sessionId, 'cypherfix-triage')
+    if (gen !== connectGenRef.current) return
     if (!minted.ok) {
       connectingRef.current = false
       wsRef.current = null
@@ -276,7 +286,7 @@ export function useCypherFixTriageWS({
     }
     const stale = wsRef.current
     wsRef.current = null
-    connectingRef.current = false
+    abandonConnect()
     if (stale) {
       // Sever the handlers BEFORE closing: a closing socket's onclose nulls the
       // shared wsRef, which would otherwise orphan the next socket we open for
@@ -287,7 +297,7 @@ export function useCypherFixTriageWS({
       stale.onclose = null
       try { stale.close() } catch { /* already closing */ }
     }
-  }, [])
+  }, [abandonConnect])
 
   const startTriage = useCallback(() => {
     // Reset state
@@ -337,7 +347,7 @@ export function useCypherFixTriageWS({
   // on `status`, so including it would tear the socket down on every phase event.
   useEffect(() => {
     if (!enabled || !userId || !projectId) {
-      if (wsRef.current) {
+      if (wsRef.current || connectingRef.current) {
         teardownSocket()
         resetState()
       }
@@ -357,10 +367,13 @@ export function useCypherFixTriageWS({
   // Cleanup on unmount
   useEffect(() => {
     return () => {
+      // A Strict Mode remount connects again at once: the sentinel must not
+      // still name the connect this unmount abandoned.
+      abandonConnect()
       if (pingIntervalRef.current) clearInterval(pingIntervalRef.current)
       if (wsRef.current) wsRef.current.close()
     }
-  }, [])
+  }, [abandonConnect])
 
   return {
     status,

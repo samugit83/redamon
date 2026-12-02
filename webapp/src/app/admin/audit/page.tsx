@@ -1,7 +1,6 @@
 'use client'
 
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
 import { useCan } from '@/hooks/useCan'
 import { useAlertModal } from '@/components/ui'
 import { ForbiddenNotice, forbiddenPermission } from '@/components/auth/ForbiddenNotice'
@@ -14,6 +13,7 @@ import {
   GROUP_OPTIONS, TABS, TAB_FILTERS, downloadName, hasFilters, queryOf, viewFrom, type Filters, type ViewState,
 } from './auditView'
 import { ConsoleHeader } from '../ConsoleHeader'
+import { replaceFilters, useAddressDraft, useAddressFilters } from '../consoleAddress'
 import { SECTION_ICONS } from '../consoleIcons'
 import consoleStyles from '../admin.module.css'
 import pageStyles from '@/app/settings/users/page.module.css'
@@ -38,12 +38,10 @@ type ExportFormat = 'csv' | 'json'
  */
 export default function AdminAuditPage() {
   const uid = useId()
-  const router = useRouter()
-  const searchParams = useSearchParams()
   const canExport = useCan('audit:export')
   const { alertError } = useAlertModal()
-  const [view, setView] = useState<ViewState>(() => viewFrom(searchParams))
-  const [draft, setDraft] = useState<Filters>(view.filters)
+  const view = useAddressFilters(viewFrom)
+  const [draft, setDraft] = useAddressDraft<Filters>(view.filters, queryOf(view))
   const [state, setState] = useState<View>({ kind: 'loading' })
   const [selected, setSelected] = useState<AuditEntryView | null>(null)
   const [exporting, setExporting] = useState<ExportFormat | null>(null)
@@ -69,11 +67,11 @@ export default function AdminAuditPage() {
   useEffect(() => { void load(view) }, [load, view])
 
   function apply(next: ViewState) {
-    setView(next)
-    setDraft(next.filters)
     setExported(null)
     const qs = queryOf(next)
-    router.replace(qs ? `/admin/audit?${qs}` : '/admin/audit', { scroll: false })
+    // The same filters applied again read the rows again; new ones arrive through the address.
+    if (qs === queryOf(view)) void load(view)
+    else replaceFilters('/admin/audit', qs)
   }
 
   function submit(e: FormEvent) {

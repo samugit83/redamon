@@ -28,6 +28,10 @@ import styles from './page.module.css'
 
 const SORT_COLUMNS = new Set(['startedAt', 'statusCode', 'host', 'tool', 'method', 'respBodySize', 'responseTimeMs', 'source'])
 
+// Each search is an ILIKE '%q%' list + count; on bodies it scans every stored body unless the
+// optional trigram index exists, so the boxes query once per pause, not per keystroke.
+const SEARCH_DEBOUNCE_MS = 300
+
 function statusClassName(code: number | null): string {
   if (code == null) return ''
   if (code >= 500) return styles.status5xx
@@ -128,6 +132,18 @@ export default function TrafficPage() {
   // Any filter change resets to the first page.
   const patch = useCallback((p: Partial<TrafficFilters>) => {
     setFilters(prev => ({ ...prev, ...p, page: 'page' in p ? (p.page as number) : 0 }))
+  }, [])
+
+  const [search, setSearch] = useState({ q: filters.q, bodyq: filters.bodyq })
+  useEffect(() => {
+    if (search.q === filters.q && search.bodyq === filters.bodyq) return
+    const t = setTimeout(() => patch({ q: search.q, bodyq: search.bodyq }), SEARCH_DEBOUNCE_MS)
+    return () => clearTimeout(t)
+  }, [search, filters.q, filters.bodyq, patch])
+
+  const clearFilters = useCallback(() => {
+    setSearch({ q: DEFAULT_FILTERS.q, bodyq: DEFAULT_FILTERS.bodyq })
+    setFilters(DEFAULT_FILTERS)
   }, [])
 
   const toggleSort = useCallback((col: string) => {
@@ -287,12 +303,12 @@ export default function TrafficPage() {
         <div className={styles.field}>
           <label>Search URL</label>
           <input className={styles.input} type="text" placeholder="host / path"
-            value={filters.q} onChange={e => patch({ q: e.target.value })} />
+            value={search.q} onChange={e => { const q = e.target.value; setSearch(s => ({ ...s, q })) }} />
         </div>
         <div className={styles.field}>
           <label>Search bodies</label>
           <input className={styles.input} type="text" placeholder="stack trace, AKIA…"
-            value={filters.bodyq} onChange={e => patch({ bodyq: e.target.value })}
+            value={search.bodyq} onChange={e => { const bodyq = e.target.value; setSearch(s => ({ ...s, bodyq })) }}
             title="Full-text search over response bodies (Google-style: quotes, -exclude)" />
         </div>
 
@@ -308,7 +324,7 @@ export default function TrafficPage() {
         </div>
 
         {activeFilterCount > 0 && (
-          <button className={styles.clearBtn} onClick={() => setFilters(DEFAULT_FILTERS)}>
+          <button className={styles.clearBtn} onClick={clearFilters}>
             Clear ({activeFilterCount})
           </button>
         )}

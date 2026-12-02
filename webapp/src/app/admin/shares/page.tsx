@@ -1,7 +1,6 @@
 'use client'
 
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
 import { ForbiddenNotice, forbiddenPermission } from '@/components/auth/ForbiddenNotice'
 import noticeStyles from '@/components/auth/ForbiddenNotice.module.css'
 import { fetchJson, toApiError } from '@/lib/apiError'
@@ -9,6 +8,8 @@ import type { AdminShareRow, SharesOverview } from '@/lib/authz/adminShares'
 import { useConsoleSections } from '../AdminConsole'
 import { SharesTable } from './SharesTable'
 import { ConsoleHeader } from '../ConsoleHeader'
+import { replaceFilters, useAddressDraft, useAddressFilters } from '../consoleAddress'
+import { rereadShown } from '../rereadShown'
 import { SECTION_ICONS } from '../consoleIcons'
 import consoleStyles from '../admin.module.css'
 import pageStyles from '@/app/settings/users/page.module.css'
@@ -22,14 +23,15 @@ interface Filters {
 
 const FILTER_KEYS = ['q', 'project', 'user'] as const
 
-function filtersFrom(params: URLSearchParams | null): Filters {
-  return { q: params?.get('q') ?? '', project: params?.get('project') ?? '', user: params?.get('user') ?? '' }
+function filtersFrom(params: URLSearchParams): Filters {
+  return { q: params.get('q') ?? '', project: params.get('project') ?? '', user: params.get('user') ?? '' }
 }
 
-function queryOf(f: Filters, cursor?: string): string {
+function queryOf(f: Filters, cursor?: string | null, limit?: number | null): string {
   const qs = new URLSearchParams()
   for (const k of FILTER_KEYS) if (f[k].trim()) qs.set(k, f[k].trim())
   if (cursor) qs.set('cursor', cursor)
+  if (limit) qs.set('limit', String(limit))
   return qs.toString()
 }
 
@@ -50,27 +52,35 @@ type View =
  */
 export default function AdminSharesPage() {
   const uid = useId()
-  const router = useRouter()
-  const searchParams = useSearchParams()
   const usersOpen = useConsoleSections().some((s) => s.id === 'users')
-  const [filters, setFilters] = useState<Filters>(() => filtersFrom(searchParams))
-  const [search, setSearch] = useState(filters.q)
+  const filters = useAddressFilters(filtersFrom)
+  const [search, setSearch] = useAddressDraft(filters.q, filters.q)
   const [view, setView] = useState<View>({ kind: 'loading' })
   const [notice, setNotice] = useState('')
   const generation = useRef(0)
+  const shown = useRef(0)
+  useEffect(() => { shown.current = view.kind === 'ready' ? view.page.shares.length : 0 }, [view])
 
-  const load = useCallback(async (f: Filters) => {
+  // After a revoke the rows stay on screen and every page "Load more" reached is read again; a
+  // failed refresh says so below the rows.
+  const load = useCallback(async (f: Filters, keepRows = false) => {
     const mine = ++generation.current
-    setView({ kind: 'loading' })
+    if (!keepRows) setView({ kind: 'loading' })
     try {
-      const page = await fetchJson<SharesOverview>(`/api/admin/shares?${queryOf(f)}`, { cache: 'no-store' }, 'Could not list the shares')
+      const { last, rows } = await rereadShown(
+        keepRows ? shown.current : 0,
+        (cursor, limit) => fetchJson<SharesOverview>(`/api/admin/shares?${queryOf(f, cursor, limit)}`, { cache: 'no-store' }, 'Could not list the shares'),
+        (page) => page.shares,
+      )
       if (mine !== generation.current) return
-      setView({ kind: 'ready', page, more: 'idle' })
+      setView({ kind: 'ready', page: { ...last, shares: rows }, more: 'idle' })
     } catch (err) {
       if (mine !== generation.current) return
       const error = toApiError(err, 'Could not list the shares')
       const permission = forbiddenPermission(error)
-      if (permission) setView({ kind: 'denied', permission })
+      if (keepRows && !permission && error.code !== 'shares_hidden' && error.status !== 404) {
+        setView((v) => (v.kind === 'ready' ? { ...v, more: error.message } : { kind: 'error', message: error.message }))
+      } else if (permission) setView({ kind: 'denied', permission })
       else if (error.code === 'shares_hidden' || error.status === 404) setView({ kind: 'hidden' })
       else setView({ kind: 'error', message: error.message })
     }
@@ -80,9 +90,7 @@ export default function AdminSharesPage() {
   useEffect(() => { void load(filters) }, [load, filters])
 
   function apply(next: Filters) {
-    setFilters(next)
-    const qs = queryOf(next)
-    router.replace(qs ? `/admin/shares?${qs}` : '/admin/shares', { scroll: false })
+    replaceFilters('/admin/shares', queryOf(next))
   }
 
   function submitSearch(e: FormEvent) {
@@ -111,7 +119,7 @@ export default function AdminSharesPage() {
 
   function revoked(s: AdminShareRow, socketsClosed: boolean) {
     setNotice(`Revoked ${s.collaborator.name}'s share of ${s.project.name}.${socketsClosed ? '' : ' The agent did not confirm closing their open sessions on it.'}`)
-    reload()
+    void load(filters, true)
   }
 
   return (

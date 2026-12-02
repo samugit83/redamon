@@ -96,6 +96,13 @@ export function useCypherFixCodeFixWS({
   const logIdRef = useRef(0)
   // S4: guard the async connect() double-fire window (see triage hook).
   const connectingRef = useRef(false)
+  // Bumped on unmount and on an identity change: a connect still minting its
+  // ticket then opens nothing (see the triage hook).
+  const connectGenRef = useRef(0)
+  const abandonConnect = useCallback(() => {
+    connectGenRef.current++
+    connectingRef.current = false
+  }, [])
 
   // Distributive Omit so TS preserves the discriminated union variants
   type LogInput = ActivityEntry extends infer T ? T extends ActivityEntry ? Omit<T, 'id' | 'ts'> : never : never
@@ -127,7 +134,9 @@ export function useCypherFixCodeFixWS({
 
     // STRIDE S4: mint a ws-ticket before dialing; the agent fails closed now.
     const sessionId = `codefix-${Date.now()}`
+    const gen = connectGenRef.current
     const minted = await mintWsTicket(projectId, sessionId, 'cypherfix-codefix')
+    if (gen !== connectGenRef.current) return
     if (!minted.ok) {
       connectingRef.current = false
       wsRef.current = null
@@ -415,13 +424,18 @@ export function useCypherFixCodeFixWS({
     }
   }, [])
 
+  // A ticket minted for the previous project or user must not open a socket
+  // for it once the page shows another one.
+  useEffect(() => abandonConnect, [userId, projectId, abandonConnect])
+
   // Cleanup on unmount
   useEffect(() => {
     return () => {
+      abandonConnect()
       if (pingIntervalRef.current) clearInterval(pingIntervalRef.current)
       if (wsRef.current) wsRef.current.close()
     }
-  }, [])
+  }, [abandonConnect])
 
   return {
     status,

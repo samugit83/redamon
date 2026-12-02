@@ -52,6 +52,11 @@ function text(value: string | null): string | null {
   return t ? t.slice(0, MAX_TEXT) : null
 }
 
+/** What the address keeps of a typed value ('' for none), so a search box writes only what would change it. */
+export function urlText(value: string): string {
+  return text(value) ?? ''
+}
+
 export function parseInsightsUrl(params: URLSearchParams): InsightsState {
   const page = Number.parseInt(params.get('page') ?? '', 10)
   const projects = params.get('projects')
