@@ -38,7 +38,7 @@ import { loopDisplay, stampLoopStatus, type LoopStatusView } from './hooks/loopS
 import { useRateLimitWait } from './hooks/rateLimitWait'
 import { SANDBOX_RETRY_NOT_SENT, useSandboxStatus } from './hooks/sandboxStatus'
 import { useSandboxUnavailable } from '@/hooks/useSandboxUnavailable'
-import { useConversationHistoryPoll, useConversationPolicy, useConversations } from '@/hooks/useConversations'
+import { useConversationHistoryPoll, useConversationPolicy, useConversationRunSync, useConversations } from '@/hooks/useConversations'
 import { useProjectAccess, useRefusal } from '@/hooks/useRefusal'
 import { useNavigatorObstacle } from '@/components/navigator/obstacles'
 import type { ConversationSharingControls } from './ConversationHistory'
@@ -297,7 +297,7 @@ export function AIAssistantDrawer({
   // `showHistory` but reads nothing (CONV-1), nor does a hidden tab.
   useConversationHistoryPoll(projectId && userId ? projectId : null, showHistory && isOpen)
 
-  const { saveMessage, updateConversation: updateConvMeta } = useChatPersistence(conversationId)
+  const { saveMessage, updateConversation: updateConvMeta } = useChatPersistence(conversationId, projectId)
 
   // Keep ref up-to-date for useConversationRestoration
   useEffect(() => { updateConvMetaRef.current = updateConvMeta }, [updateConvMeta])
@@ -389,6 +389,10 @@ export function AIAssistantDrawer({
       })
     }, [resyncActiveConversation, sessionId]),
   })
+
+  // What the socket says of this session's run (a start, an end, a phase, a reconnect's answer) is
+  // written into the conversation queries: the toolbar's badge does not wait for its poll.
+  useConversationRunSync(projectId, sessionId, { running: isLoading, currentPhase, iterationCount })
 
   // The agent's own health answer (container down vs. refusing) once the socket gave up.
   const agentHealth = useAgentHealth({ enabled: status === ConnectionStatus.FAILED })
