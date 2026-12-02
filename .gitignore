@@ -123,6 +123,9 @@ scanners/github_secret_hunt/output/*.json
 scanners/trufflehog_scan/output/*.json
 scanners/supply_chain_scan/output/*.json
 !recon/output/.gitkeep
+# One install's "already done" markers for the urlscan token backfill. Committed, they
+# would make every other install skip masking its own tokens.
+recon/output/.urlscan_backfill_*
 !scanners/gvm_scan/output/.gitkeep
 !scanners/github_secret_hunt/output/.gitkeep
 !scanners/trufflehog_scan/output/.gitkeep
