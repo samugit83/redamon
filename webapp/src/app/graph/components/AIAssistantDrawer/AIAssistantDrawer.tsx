@@ -119,7 +119,7 @@ export function AIAssistantDrawer({
   const toast = useToast()
 
   const {
-    chatItems, setChatItems,
+    chatItems, setChatItems, timeline,
     inputValue, setInputValue,
     isLoading, setIsLoading,
     isStopped, setIsStopped,
@@ -131,8 +131,9 @@ export function AIAssistantDrawer({
     isRestoringConversation,
     itemIdCounter,
     groupedChatItems,
+    history: chatHistory,
     resetChatState,
-  } = useChatState()
+  } = useChatState({ paused: !isOpen })
   // A model call waiting for the provider's rate limit, with its countdown.
   const { setRateLimitWait, rateLimitWord } = useRateLimitWait(isLoading, sessionId)
   const isLoadingRef = useRef(isLoading)
@@ -366,7 +367,7 @@ export function AIAssistantDrawer({
 
   // ─── WebSocket ────────────────────────────────────────────────────────────
   const { handleWebSocketMessage } = useWebSocketHandler({
-    setChatItems, setIsLoading, setIsStopped, setIsStopping,
+    setChatItems, timeline, setIsLoading, setIsStopped, setIsStopping,
     setCurrentPhase, setIterationCount, setAttackPathType, setTodoList,
     todoList, itemIdCounter,
     setAwaitingApproval, setApprovalRequest,
@@ -743,6 +744,7 @@ export function AIAssistantDrawer({
         checkIfAtBottom={checkIfAtBottom}
         chatItems={chatItems}
         groupedChatItems={groupedChatItems}
+        history={chatHistory}
         isLoading={isLoading}
         todoList={todoList}
         isConnected={isConnected}

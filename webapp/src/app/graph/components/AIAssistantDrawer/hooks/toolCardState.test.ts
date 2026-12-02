@@ -9,6 +9,7 @@ import { renderHook } from '@testing-library/react'
 import { MessageType } from '@/lib/websocket-types'
 import { findToolCardIndex, settleRunningTools } from './toolCardState'
 import { useWebSocketHandler } from './useWebSocketHandler'
+import { ringTimeline } from './__testing__/chatTimeline'
 import type { ChatItem } from '../types'
 import type { PlanWaveItem, ToolExecutionItem } from '../AgentTimeline'
 
@@ -92,11 +93,12 @@ describe('settleRunningTools', () => {
 // ---------------------------------------------------------------------------
 
 function harness() {
-  let items: ChatItem[] = []
+  const { setChatItems, timeline, items } = ringTimeline()
   const flags: Record<string, unknown> = {}
   const setter = (name: string) => vi.fn((v: unknown) => { flags[name] = v })
   const deps = {
-    setChatItems: vi.fn((v: any) => { items = typeof v === 'function' ? v(items) : v }),
+    setChatItems,
+    timeline,
     setIsLoading: setter('isLoading'),
     setIsStopped: setter('isStopped'),
     setIsStopping: setter('isStopping'),
@@ -113,7 +115,7 @@ function harness() {
   const { result } = renderHook(() => useWebSocketHandler(deps as any))
   const send = (type: MessageType, payload: any) =>
     result.current.handleWebSocketMessage({ type, payload, timestamp: new Date().toISOString() } as any)
-  const cards = () => items.filter(i => (i as any).type === 'tool_execution') as ToolExecutionItem[]
+  const cards = () => items().filter(i => (i as any).type === 'tool_execution') as ToolExecutionItem[]
   return { send, cards, flags }
 }
 

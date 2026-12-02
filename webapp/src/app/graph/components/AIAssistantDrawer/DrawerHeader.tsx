@@ -25,7 +25,7 @@ interface DrawerHeaderProps {
   setShowHistory: (v: boolean) => void
   handleNewChat: () => void
   handleDownloadMarkdown: () => void | Promise<void>
-  chatItems: ChatItem[]
+  chatItems: readonly ChatItem[]
   onClose: () => void
   onOpenFileSystem?: () => void
   conversations: Conversation[]

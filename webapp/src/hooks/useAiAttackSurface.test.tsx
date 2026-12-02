@@ -6,6 +6,7 @@ import { renderHook as renderInDom, act, cleanup } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { LIVE_ACTIVE_POLL_MS } from '@/lib/queryKeys'
+import { useStreamBufferView } from '@/lib/streamBuffer'
 import { useAiAttackSurface } from './useAiAttackSurface'
 
 afterEach(cleanup)
@@ -16,6 +17,15 @@ function renderHook<P, R>(hook: (props: P) => R, options: { initialProps?: P } =
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
   return renderInDom(hook, { ...options, wrapper })
 }
+/** The hook, plus the lines its log view (GauntletLog) renders from its stream buffer. */
+function useGauntlet(projectId: string | null) {
+  const s = useAiAttackSurface(projectId)
+  const { items } = useStreamBufferView(s.logBuffer)
+  return { ...s, logs: items }
+}
+/** The log view's next frame, when the lines pushed since the last one are rendered. */
+const nextFrame = () => act(() => { vi.advanceTimersToNextFrame() })
+
 /** Past the next status tick. */
 const POLL = LIVE_ACTIVE_POLL_MS + 500
 
@@ -74,7 +84,7 @@ describe('useAiAttackSurface', () => {
       '/start': { run_id: 'r1', status: 'running', tool: 'garak' },
       '/status': { run_id: 'r1', status: 'running' },
     }))
-    const { result } = renderHook(() => useAiAttackSurface('p1'))
+    const { result } = renderHook(() => useGauntlet('p1'))
 
     await act(async () => {
       await result.current.launch({
@@ -91,6 +101,7 @@ describe('useAiAttackSurface', () => {
     // A phase-start log event advances the tracked phase
     act(() => { es.emit('log', { log: '[Phase 2] Target loading', phase: 'Target loading', phaseNumber: 2, isPhaseStart: true, level: 'info' }) })
     expect(result.current.phase).toEqual({ name: 'Target loading', num: 2 })
+    nextFrame()
     expect(result.current.logs).toHaveLength(1)
   })
 
@@ -99,7 +110,7 @@ describe('useAiAttackSurface', () => {
       '/all': { runs: [{ run_id: 'r9', status: 'running', tool: 'pyrit' }] },
       '/status': { run_id: 'r9', status: 'running' },
     }))
-    const { result } = renderHook(() => useAiAttackSurface('p1'))
+    const { result } = renderHook(() => useGauntlet('p1'))
     // the mount effect fires reconnect() -> /all -> finds the running run
     await act(async () => { await vi.advanceTimersByTimeAsync(0) })
 
@@ -108,7 +119,29 @@ describe('useAiAttackSurface', () => {
     expect(es).toBeTruthy()                                  // log stream re-attached
     // live logs resume after reconnect
     act(() => { es!.emit('log', { log: 'resumed', level: 'info' }) })
+    nextFrame()
     expect(result.current.logs.map((l) => l.log)).toContain('resumed')
+  })
+
+  test('AAS-1: log lines re-render neither the hook\'s page nor anything but the log view', async () => {
+    vi.stubGlobal('fetch', routedFetch({
+      '/all': { runs: [{ run_id: 'r9', status: 'running', tool: 'garak' }] },
+      '/status': { run_id: 'r9', status: 'running' },
+    }))
+    let pageRenders = 0
+    const { result } = renderHook(() => { pageRenders++; return useAiAttackSurface('p1') })
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    const es = MockEventSource.instances.find((e) => e.url.includes('/r9/logs'))!
+    let viewRenders = 0
+    const view = renderInDom(() => { viewRenders++; return useStreamBufferView(result.current.logBuffer) })
+    const before = { page: pageRenders, view: viewRenders }
+
+    act(() => { for (let i = 0; i < 300; i++) es.emit('log', { log: `line ${i}`, level: 'info' }) })
+    nextFrame()
+    expect(pageRenders).toBe(before.page)
+    expect(viewRenders).toBe(before.view + 1)
+    expect(view.result.current.items).toHaveLength(300)
+    expect(view.result.current.items.at(-1)?.log).toBe('line 299')
   })
 
   test('does NOT reconnect when there is no active run', async () => {
@@ -124,15 +157,18 @@ describe('useAiAttackSurface', () => {
       '/all': { runs: [{ run_id: 'r9', status: 'running', tool: 'garak' }] },
       '/status': { run_id: 'r9', status: 'running' },
     }))
-    const { result } = renderHook(() => useAiAttackSurface('p1'))
+    const { result } = renderHook(() => useGauntlet('p1'))
     await act(async () => { await vi.advanceTimersByTimeAsync(0) })
     const es = MockEventSource.instances.find((e) => e.url.includes('/r9/logs'))!
     act(() => { es.emit('log', { log: 'stale', level: 'info' }) })   // pre-replay line
+    nextFrame()
     expect(result.current.logs).toHaveLength(1)
     // server (re)opens the stream and replays from the start -> client resets
     act(() => { es.onopen?.() })
+    nextFrame()
     expect(result.current.logs).toHaveLength(0)
     act(() => { es.emit('log', { log: 'fresh', level: 'info' }) })
+    nextFrame()
     expect(result.current.logs.map((l) => l.log)).toEqual(['fresh'])
   })
 
@@ -323,10 +359,12 @@ describe('a project switch', () => {
       return ok({})
     })
     vi.stubGlobal('fetch', fetchMock)
-    const { result, rerender } = renderHook(({ projectId }) => useAiAttackSurface(projectId), { initialProps: { projectId: 'pA' } })
+    const { result, rerender } = renderHook(({ projectId }) => useGauntlet(projectId), { initialProps: { projectId: 'pA' } })
     await act(async () => { await vi.advanceTimersByTimeAsync(0) })
     const streamA = MockEventSource.instances.find((e) => e.url === '/api/ai-attack-surface/pA/rA/logs')!
     act(() => { streamA.emit('log', { log: 'A line', level: 'info' }) })
+    nextFrame()
+    expect(result.current.logs.map((l) => l.log)).toEqual(['A line'])
     expect(result.current.run?.run_id).toBe('rA')
 
     rerender({ projectId: 'pB' })

@@ -17,6 +17,7 @@ import {
   type RateLimitWait,
 } from './rateLimitWait'
 import { useWebSocketHandler } from './useWebSocketHandler'
+import { ringTimeline } from './__testing__/chatTimeline'
 
 afterEach(() => {
   cleanup()
@@ -96,7 +97,7 @@ describe('the handler', () => {
     const noop = vi.fn()
     const ref = { current: false }
     const { result } = renderHook(() => useWebSocketHandler({
-      setChatItems: noop, setIsLoading: noop, setIsStopped: noop, setIsStopping: noop,
+      setChatItems: noop, timeline: ringTimeline().timeline, setIsLoading: noop, setIsStopped: noop, setIsStopping: noop,
       setCurrentPhase: noop, setIterationCount: noop, setAttackPathType: noop, setTodoList: noop,
       todoList: [], itemIdCounter: { current: 0 },
       setAwaitingApproval: noop, setApprovalRequest: noop, setAwaitingQuestion: noop, setQuestionRequest: noop,

@@ -102,10 +102,18 @@ describe('the counter badge', () => {
   })
 
   test('the drawer reading the project again (new skill data) reads the numbers again', async () => {
-    const { view, props } = draw()
+    const { view, props } = draw({ skillData: { builtIn: [], user: [], config: { builtIn: {}, user: {} } } })
     await badge()
     view.rerender(<PhaseIndicatorBar {...props} skillData={{ builtIn: [], user: [], config: { builtIn: {}, user: {} } }} />)
     await waitFor(() => expect(reads).toBe(2))
+  })
+
+  test("the drawer's first read of the project is not a reload: a first open reads the numbers once", async () => {
+    const { view, props } = draw()
+    await badge()
+    view.rerender(<PhaseIndicatorBar {...props} skillData={{ builtIn: [], user: [], config: { builtIn: {}, user: {} } }} />)
+    await act(async () => { await new Promise(r => setTimeout(r, 20)) })
+    expect(reads).toBe(1)
   })
 
   test('the menu item reads "Agent Skills & Tradecraft"', async () => {

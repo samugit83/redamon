@@ -21,6 +21,8 @@ import type { PlanWaveItem, ToolExecutionItem } from '../AgentTimeline'
 import { useInteractionState } from './useInteractionState'
 import { useSendHandlers } from './useSendHandlers'
 import { useWebSocketHandler } from './useWebSocketHandler'
+import { useChatState } from './useChatState'
+import { installManualFrames } from '@/lib/__testing__/animationFrames'
 import { DECISION_CHECK_UNAVAILABLE_TEXT, permissionRefusalText, refusedAnswer } from './answerUndo'
 import { agentErrorText } from './agentErrorText'
 
@@ -31,9 +33,13 @@ const CONFIRMATION = { confirmation_id: 'c1', mode: 'single', tools: [{ tool_nam
 const TEXT_QUESTION = { question: 'Which port?', context: 'c', format: 'text', options: [] }
 const CHOICE_QUESTION = { question: 'Which hosts?', context: 'c', format: 'multi_choice', options: ['a', 'b', 'c'] }
 
-function useDrawer(initialItems: ChatItem[] = []) {
+// The timeline is the drawer's own (useChatState), which renders once per animation frame: every
+// step below runs the frame before the test reads the chat.
+const frames = installManualFrames()
+
+function useDrawer() {
   const s = useInteractionState()
-  const [chatItems, setChatItems] = useState<ChatItem[]>(initialItems)
+  const { chatItems, setChatItems, timeline } = useChatState()
   const [isLoading, setIsLoading] = useState(false)
   const itemIdCounter = useRef(0)
   const [senders] = useState(() => ({
@@ -41,7 +47,7 @@ function useDrawer(initialItems: ChatItem[] = []) {
   }))
   const noop = () => {}
   const ws = useWebSocketHandler({
-    setChatItems, setIsLoading, setIsStopped: noop, setIsStopping: noop,
+    setChatItems, timeline, setIsLoading, setIsStopped: noop, setIsStopping: noop,
     setCurrentPhase: noop, setIterationCount: noop, setAttackPathType: noop, setTodoList: noop,
     todoList: [], itemIdCounter,
     setAwaitingApproval: s.setAwaitingApproval, setApprovalRequest: s.setApprovalRequest,
@@ -83,15 +89,28 @@ function useDrawer(initialItems: ChatItem[] = []) {
 
 type Drawer = { current: ReturnType<typeof useDrawer> }
 
+function renderDrawer(initialItems: ChatItem[] = []) {
+  const hook = renderHook(() => useDrawer())
+  if (initialItems.length > 0) act(() => hook.result.current.setChatItems(initialItems))
+  frames.run()
+  return hook
+}
+
+/** An action, then the frame that renders what it did to the timeline. */
+function step(action: () => void) {
+  act(action)
+  frames.run()
+}
+
 const frame = (result: Drawer, type: MessageType, payload: unknown) =>
-  act(() => result.current.ws.handleWebSocketMessage({ type, payload, timestamp: 't' } as never))
+  step(() => result.current.ws.handleWebSocketMessage({ type, payload, timestamp: 't' } as never))
 
 const refuse = (result: Drawer, extra: Record<string, unknown>) =>
   frame(result, MessageType.ERROR, {
     message: 'You do not hold the permission this answer needs.', code: 'permission_required', recoverable: true, ...extra,
   })
 
-const messages = (items: ChatItem[]) => items.filter((it): it is Message => it.type === 'message')
+const messages = (items: readonly ChatItem[]) => items.filter((it): it is Message => it.type === 'message')
 
 describe('the frame the agent sends', () => {
   test('names the refused answer and why; only a recoverable frame naming an answer counts', () => {
@@ -136,11 +155,11 @@ describe('the frame the agent sends', () => {
 
 describe('a phase approval refused for a missing permission', () => {
   test('brings the card back, drops "Approved phase transition" and names the permission', () => {
-    const { result } = renderHook(() => useDrawer())
+    const { result } = renderDrawer()
     frame(result, MessageType.APPROVAL_REQUEST, APPROVAL)
     expect(result.current.s.awaitingApproval).toBe(true)
 
-    act(() => result.current.send.handleApproval('approve'))
+    step(() => result.current.send.handleApproval('approve'))
     expect(result.current.s.awaitingApproval).toBe(false)
     expect(messages(result.current.chatItems).map((m) => m.content)).toEqual(['Approved phase transition'])
     expect(result.current.senders.sendApproval).toHaveBeenCalledTimes(1)
@@ -154,7 +173,7 @@ describe('a phase approval refused for a missing permission', () => {
     expect(shown[0].error).toBe(permissionRefusalText('agent:approve_phase'))
 
     // The card answers again, e.g. once an admin has given the permission.
-    act(() => result.current.send.handleApproval('abort'))
+    step(() => result.current.send.handleApproval('abort'))
     expect(result.current.senders.sendApproval).toHaveBeenCalledTimes(2)
   })
 })
@@ -162,12 +181,12 @@ describe('a phase approval refused for a missing permission', () => {
 describe('a dangerous-tool confirmation refused for a missing permission', () => {
   for (const decision of ['approve', 'reject'] as const) {
     test(`after ${decision}, the card is pending again and answers again`, () => {
-      const { result } = renderHook(() => useDrawer())
+      const { result } = renderDrawer()
       frame(result, MessageType.TOOL_CONFIRMATION_REQUEST, CONFIRMATION)
       const card = result.current.chatItems.find((it) => it.type === 'tool_execution') as ToolExecutionItem
       expect(card.status).toBe('pending_approval')
 
-      act(() => result.current.send.handleTimelineToolConfirmation(card.id, decision))
+      step(() => result.current.send.handleTimelineToolConfirmation(card.id, decision))
       expect(result.current.s.awaitingToolConfirmation).toBe(false)
 
       refuse(result, { permission: 'agent:approve_dangerous', answer: 'tool_confirmation' })
@@ -179,7 +198,7 @@ describe('a dangerous-tool confirmation refused for a missing permission', () =>
       expect(restored).toEqual(card)
       expect(messages(result.current.chatItems).at(-1)?.error).toBe(permissionRefusalText('agent:approve_dangerous'))
 
-      act(() => result.current.send.handleTimelineToolConfirmation(card.id, 'approve'))
+      step(() => result.current.send.handleTimelineToolConfirmation(card.id, 'approve'))
       expect(result.current.senders.sendToolConfirmation).toHaveBeenCalledTimes(2)
     })
   }
@@ -202,13 +221,13 @@ describe("a Fireteam member's confirmation refused for a missing permission", ()
       output_tokens_used: 0, findings_count: 0,
     }],
   }
-  const memberWaves = (items: ChatItem[]) =>
+  const memberWaves = (items: readonly ChatItem[]) =>
     (items.find((it) => it.type === 'fireteam') as FireteamItem).members[0].planWaves
 
   for (const [decision, permission] of [['approve', 'agent:fireteam'], ['reject', 'agent:approve_dangerous']] as const) {
     test(`after ${decision}, the member's card is back where it was`, () => {
-      const { result } = renderHook(() => useDrawer([fireteam]))
-      act(() => result.current.send.handleTimelineToolConfirmation(wave.id, decision))
+      const { result } = renderDrawer([fireteam])
+      step(() => result.current.send.handleTimelineToolConfirmation(wave.id, decision))
       expect(result.current.senders.sendFireteamMemberConfirmation).toHaveBeenCalledWith('ft-1', 'm1', decision)
       expect(memberWaves(result.current.chatItems)).not.toContainEqual(wave)
 
@@ -217,13 +236,13 @@ describe("a Fireteam member's confirmation refused for a missing permission", ()
       expect(messages(result.current.chatItems).at(-1)?.error).toBe(permissionRefusalText(permission))
 
       act(() => { result.current.s.isProcessingToolConfirmation.current = false })
-      act(() => result.current.send.handleTimelineToolConfirmation(wave.id, 'approve'))
+      step(() => result.current.send.handleTimelineToolConfirmation(wave.id, 'approve'))
       expect(result.current.senders.sendFireteamMemberConfirmation).toHaveBeenCalledTimes(2)
     })
   }
 
   test('a refusal for a member the drawer holds no card for only says so', () => {
-    const { result } = renderHook(() => useDrawer([fireteam]))
+    const { result } = renderDrawer([fireteam])
     refuse(result, { permission: 'agent:fireteam', answer: 'fireteam_member_confirmation', wave_id: 'ft-9', member_id: 'm9' })
     expect(memberWaves(result.current.chatItems)).toEqual([earlier, wave])
     expect(messages(result.current.chatItems).map((m) => m.error)).toEqual([permissionRefusalText('agent:fireteam')])
@@ -232,9 +251,9 @@ describe("a Fireteam member's confirmation refused for a missing permission", ()
 
 describe('other errors are unchanged', () => {
   test('a permission_required frame that names no answer keeps the generic bubble and restores nothing', () => {
-    const { result } = renderHook(() => useDrawer())
+    const { result } = renderDrawer()
     frame(result, MessageType.APPROVAL_REQUEST, APPROVAL)
-    act(() => result.current.send.handleApproval('approve'))
+    step(() => result.current.send.handleApproval('approve'))
     refuse(result, { permission: 'agent:approve_phase' })
     expect(result.current.s.awaitingApproval).toBe(false)
     expect(messages(result.current.chatItems).map((m) => m.content)).toEqual([
@@ -263,9 +282,9 @@ const refuseWith = (result: Drawer, refusal: (typeof REFUSALS)[number], extra: R
 
 describe.each(REFUSALS)('an answer refused with $name', (refusal) => {
   test('the phase approval comes back with nothing in flight, and answers again', () => {
-    const { result } = renderHook(() => useDrawer())
+    const { result } = renderDrawer()
     frame(result, MessageType.APPROVAL_REQUEST, APPROVAL)
-    act(() => result.current.send.handleApproval('approve'))
+    step(() => result.current.send.handleApproval('approve'))
     expect(result.current.s.isProcessingApproval.current).toBe(true)
     expect(result.current.isLoading).toBe(true)
 
@@ -279,17 +298,17 @@ describe.each(REFUSALS)('an answer refused with $name', (refusal) => {
     expect(shown.map((m) => m.content)).toEqual(['Your answer was not applied.'])
     expect(shown[0].error).toBe(refusal.text())
 
-    act(() => result.current.send.handleApproval('approve'))
+    step(() => result.current.send.handleApproval('approve'))
     expect(result.current.senders.sendApproval).toHaveBeenCalledTimes(2)
     expect(messages(result.current.chatItems).map((m) => m.content).at(-1)).toBe('Approved phase transition')
   })
 
   for (const decision of ['approve', 'reject'] as const) {
     test(`a dangerous-tool card answered ${decision} is pending again, and answers again`, () => {
-      const { result } = renderHook(() => useDrawer())
+      const { result } = renderDrawer()
       frame(result, MessageType.TOOL_CONFIRMATION_REQUEST, CONFIRMATION)
       const card = result.current.chatItems.find((it) => it.type === 'tool_execution') as ToolExecutionItem
-      act(() => result.current.send.handleTimelineToolConfirmation(card.id, decision))
+      step(() => result.current.send.handleTimelineToolConfirmation(card.id, decision))
       expect(result.current.s.isProcessingToolConfirmation.current).toBe(true)
 
       refuseWith(result, refusal, { answer: 'tool_confirmation' })
@@ -302,16 +321,16 @@ describe.each(REFUSALS)('an answer refused with $name', (refusal) => {
       expect(result.current.isLoading).toBe(false)
       expect(messages(result.current.chatItems).map((m) => m.error)).toEqual([refusal.text()])
 
-      act(() => result.current.send.handleTimelineToolConfirmation(card.id, 'approve'))
+      step(() => result.current.send.handleTimelineToolConfirmation(card.id, 'approve'))
       expect(result.current.senders.sendToolConfirmation).toHaveBeenCalledTimes(2)
     })
   }
 
   test('a question comes back with the typed answer, and answers again', () => {
-    const { result } = renderHook(() => useDrawer())
+    const { result } = renderDrawer()
     frame(result, MessageType.QUESTION_REQUEST, TEXT_QUESTION)
     act(() => result.current.s.setAnswerText('8443'))
-    act(() => result.current.send.handleAnswer())
+    step(() => result.current.send.handleAnswer())
     expect(result.current.senders.sendAnswer).toHaveBeenCalledWith('8443')
     expect(result.current.s.awaitingQuestion).toBe(false)
     expect(result.current.s.isProcessingQuestion.current).toBe(true)
@@ -328,22 +347,22 @@ describe.each(REFUSALS)('an answer refused with $name', (refusal) => {
     expect(shown.map((m) => m.content)).toEqual(['Your answer was not applied.'])
     expect(shown[0].error).toBe(refusal.text())
 
-    act(() => result.current.send.handleAnswer())
+    step(() => result.current.send.handleAnswer())
     expect(result.current.senders.sendAnswer).toHaveBeenCalledTimes(2)
     expect(result.current.senders.sendAnswer).toHaveBeenLastCalledWith('8443')
   })
 
   test('a choice question comes back with the options picked', () => {
-    const { result } = renderHook(() => useDrawer())
+    const { result } = renderDrawer()
     frame(result, MessageType.QUESTION_REQUEST, CHOICE_QUESTION)
     act(() => result.current.s.setSelectedOptions(['a', 'c']))
-    act(() => result.current.send.handleAnswer())
+    step(() => result.current.send.handleAnswer())
     expect(result.current.senders.sendAnswer).toHaveBeenCalledWith('a, c')
 
     refuseWith(result, refusal, { answer: 'question' })
     expect(result.current.s.questionRequest).toEqual(CHOICE_QUESTION)
     expect(result.current.s.selectedOptions).toEqual(['a', 'c'])
-    act(() => result.current.send.handleAnswer())
+    step(() => result.current.send.handleAnswer())
     expect(result.current.senders.sendAnswer).toHaveBeenLastCalledWith('a, c')
   })
 
@@ -363,20 +382,20 @@ describe.each(REFUSALS)('an answer refused with $name', (refusal) => {
         output_tokens_used: 0, findings_count: 0,
       }],
     }
-    const { result } = renderHook(() => useDrawer([fireteam]))
-    act(() => result.current.send.handleTimelineToolConfirmation(wave.id, 'approve'))
+    const { result } = renderDrawer([fireteam])
+    step(() => result.current.send.handleTimelineToolConfirmation(wave.id, 'approve'))
     refuseWith(result, refusal, { answer: 'fireteam_member_confirmation', wave_id: 'ft-1', member_id: 'm1' })
     const ft = result.current.chatItems.find((it) => it.type === 'fireteam') as FireteamItem
     expect(ft.members[0].planWaves).toEqual([wave])
     expect(result.current.s.isProcessingToolConfirmation.current).toBe(false)
     expect(messages(result.current.chatItems).map((m) => m.error)).toEqual([refusal.text()])
 
-    act(() => result.current.send.handleTimelineToolConfirmation(wave.id, 'approve'))
+    step(() => result.current.send.handleTimelineToolConfirmation(wave.id, 'approve'))
     expect(result.current.senders.sendFireteamMemberConfirmation).toHaveBeenCalledTimes(2)
   })
 
   test('with no card to put back (none was hidden here), nothing stays in flight and the chat says why', () => {
-    const { result } = renderHook(() => useDrawer())
+    const { result } = renderDrawer()
     act(() => {
       result.current.s.isProcessingApproval.current = true
       result.current.s.isProcessingQuestion.current = true
@@ -397,9 +416,9 @@ describe.each(REFUSALS)('an answer refused with $name', (refusal) => {
 
 describe('an answer the agent admits behaves as before (DV-30: the owner, sharing off)', () => {
   test('the approval, the question and the tool confirmation keep their decision line and stay answered', () => {
-    const { result } = renderHook(() => useDrawer())
+    const { result } = renderDrawer()
     frame(result, MessageType.APPROVAL_REQUEST, APPROVAL)
-    act(() => result.current.send.handleApproval('approve'))
+    step(() => result.current.send.handleApproval('approve'))
     frame(result, MessageType.THINKING, { iteration: 1, phase: 'exploitation', thought: 't', reasoning: 'r' })
     expect(result.current.s.awaitingApproval).toBe(false)
     expect(result.current.isLoading).toBe(true)
@@ -407,13 +426,13 @@ describe('an answer the agent admits behaves as before (DV-30: the owner, sharin
     act(() => { result.current.s.isProcessingQuestion.current = false })
     frame(result, MessageType.QUESTION_REQUEST, TEXT_QUESTION)
     act(() => result.current.s.setAnswerText('443'))
-    act(() => result.current.send.handleAnswer())
+    step(() => result.current.send.handleAnswer())
     expect(result.current.s.awaitingQuestion).toBe(false)
     expect(result.current.s.answerText).toBe('')
 
     frame(result, MessageType.TOOL_CONFIRMATION_REQUEST, CONFIRMATION)
     const card = result.current.chatItems.find((it) => it.type === 'tool_execution') as ToolExecutionItem
-    act(() => result.current.send.handleTimelineToolConfirmation(card.id, 'approve'))
+    step(() => result.current.send.handleTimelineToolConfirmation(card.id, 'approve'))
     expect(result.current.s.awaitingToolConfirmation).toBe(false)
 
     expect(messages(result.current.chatItems).map((m) => m.content)).toEqual(['Approved phase transition', 'Answer: 443'])
@@ -423,10 +442,10 @@ describe('an answer the agent admits behaves as before (DV-30: the owner, sharin
   })
 
   test('an error that names no answer still restores nothing', () => {
-    const { result } = renderHook(() => useDrawer())
+    const { result } = renderDrawer()
     frame(result, MessageType.QUESTION_REQUEST, TEXT_QUESTION)
     act(() => result.current.s.setAnswerText('443'))
-    act(() => result.current.send.handleAnswer())
+    step(() => result.current.send.handleAnswer())
     frame(result, MessageType.ERROR, { message: 'Error processing answer', code: 'answer_failed', recoverable: true })
     expect(result.current.s.awaitingQuestion).toBe(false)
     expect(messages(result.current.chatItems).map((m) => m.content)).toEqual([

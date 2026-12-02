@@ -1,11 +1,12 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { AiAttackRunState, AiFinding, AiTarget } from '@/lib/aiAttackSurface'
 import { readScanStartError, scanStartNetworkError, type ScanStartError } from '@/lib/scanStartError'
 import { fetchJson, formatApiError, readApiError, toApiError, type ApiError } from '@/lib/apiError'
 import { LIVE_ACTIVE_POLL_MS, projectKeys, queryClass } from '@/lib/queryKeys'
+import { StreamBuffer } from '@/lib/streamBuffer'
 
 export interface AiAttackLogLine {
   log: string
@@ -60,7 +61,9 @@ export function useAiAttackSurface(projectId: string | null) {
   // The run the page follows; its state is the status query's, which every answer that names the
   // run (the launch, the run list, a stop) seeds and the poll keeps current.
   const [followed, setFollowed] = useState<string | null>(null)
-  const [logs, setLogs] = useState<AiAttackLogLine[]>([])
+  // AAS-1: the run's log, rendered by its own leaf (useStreamBufferView). A line is an O(1) push
+  // that re-renders neither this hook's page nor the findings, once per frame at most, capped.
+  const [logBuffer] = useState(() => new StreamBuffer<AiAttackLogLine>({ resetKey: projectId }))
   const [phase, setPhase] = useState<{ name: string | null; num: number | null }>({ name: null, num: null })
   const [launching, setLaunching] = useState(false)
   const [stopping, setStopping] = useState(false)
@@ -86,10 +89,14 @@ export function useAiAttackSurface(projectId: string | null) {
   const [shownProject, setShownProject] = useState(projectId)
   if (shownProject !== projectId) {
     setShownProject(projectId)
-    setTargets([]); setFindings([]); setFollowed(null); setLogs([]); setPhase({ name: null, num: null })
+    setTargets([]); setFindings([]); setFollowed(null); setPhase({ name: null, num: null })
     setLaunching(false); setStopping(false); setLoadingTargets(false); setError(null)
     setTargetsError(null); setFindingsError(null); setListError(null); setStreamError(null)
   }
+
+  // A's lines go before the new project's first paint (the reset above runs during render, where the
+  // buffer cannot publish).
+  useLayoutEffect(() => { logBuffer.reset(projectId) }, [logBuffer, projectId])
 
   // AAS-3: a Live read keyed by project and run, in place of a 3 s setInterval that ignored hidden
   // tabs and stacked calls on a slow server. React Query skips its ticks while the tab is hidden
@@ -173,11 +180,11 @@ export function useAiAttackSurface(projectId: string | null) {
     setStreamError(null)
     // The server replays the full log history on (re)connect; reset our view on
     // open so a refresh/reconnect restores everything without duplicating lines.
-    es.onopen = () => { setLogs([]); setPhase({ name: null, num: null }); setStreamError(null) }
+    es.onopen = () => { logBuffer.clear(); setPhase({ name: null, num: null }); setStreamError(null) }
     es.addEventListener('log', (ev: MessageEvent) => {
       try {
         const data = JSON.parse(ev.data) as AiAttackLogLine
-        setLogs((prev) => [...prev, data])
+        logBuffer.push(data)
         if (data.isPhaseStart && data.phase) {
           setPhase({ name: data.phase, num: data.phaseNumber ?? null })
         }
@@ -204,7 +211,7 @@ export function useAiAttackSurface(projectId: string | null) {
       setStreamError((prev) => prev ?? 'Log stream lost')
       void queryClient.refetchQueries({ queryKey: aiGauntletRunKey(projectId, runId), exact: true })
     }
-  }, [projectId, stopStream, queryClient])
+  }, [projectId, stopStream, queryClient, logBuffer])
 
   // On mount / project change, re-attach to any still-running scan so the page
   // is stateful across reloads (status + phase + live logs all restored).
@@ -237,7 +244,7 @@ export function useAiAttackSurface(projectId: string | null) {
     setLaunching(true)
     setStopping(false)
     setError(null)
-    setLogs([])
+    logBuffer.clear()
     setFindings([])
     setPhase({ name: null, num: null })
     stopStream()
@@ -277,7 +284,7 @@ export function useAiAttackSurface(projectId: string | null) {
     } finally {
       if (scope === scopeRef.current) setLaunching(false)
     }
-  }, [projectId, attachStream, stopStream, follow])
+  }, [projectId, attachStream, stopStream, follow, logBuffer])
 
   const getLastStartError = useCallback(() => lastStartErrorRef.current, [])
 
@@ -327,7 +334,7 @@ export function useAiAttackSurface(projectId: string | null) {
   useEffect(() => { reconnect() }, [reconnect])
 
   return {
-    targets, findings, run, logs, phase, launching, stopping, loadingTargets, error,
+    targets, findings, run, logBuffer, phase, launching, stopping, loadingTargets, error,
     targetsError, findingsError, statusError, streamError,
     loadTargets, loadFindings, launch, stop, reconnect, getLastStartError,
   }

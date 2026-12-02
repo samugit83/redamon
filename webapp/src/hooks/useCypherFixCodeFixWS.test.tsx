@@ -72,7 +72,8 @@ describe('useCypherFixCodeFixWS failures', () => {
     const text = 'The repository could not be cloned. (clone_failed · step clone · git exit 128 · repo_not_found)'
     expect(result.current.error).toBe(text)
     expect(result.current.errorCode).toBe('clone_failed')
-    expect(result.current.activityLog.at(-1)).toMatchObject({ type: 'error', message: text })
+    // The activity log renders on the next animation frame.
+    await waitFor(() => expect(result.current.activityLog.at(-1)).toMatchObject({ type: 'error', message: text }))
     unmount()
   })
 
@@ -156,7 +157,7 @@ describe('useCypherFixCodeFixWS attaching to a run already going', () => {
     })
     expect(result.current.status).toBe('awaiting_approval')
     expect(result.current.diffBlocks).toEqual([block])
-    expect(result.current.activityLog.map(e => e.type)).toEqual(['phase', 'diff_block', 'phase'])
+    await waitFor(() => expect(result.current.activityLog.map(e => e.type)).toEqual(['phase', 'diff_block', 'phase']))
     act(() => { result.current.sendBlockDecision('b1', 'accept') })
     expect(sock.sent.at(-1)).toEqual({ type: 'block_decision', payload: { block_id: 'b1', decision: 'accept' } })
     unmount()
@@ -168,6 +169,72 @@ describe('useCypherFixCodeFixWS attaching to a run already going', () => {
     expect(result.current.status).toBe('connected')
     expect(result.current.error).toBeNull()
     expect(result.current.activityLog).toEqual([])
+    unmount()
+  })
+})
+
+/**
+ * CFX-2: the activity log goes through a stream buffer. A burst (the replay of an attach, a run of
+ * events) is one render, a reasoning chunk extends the newest entry in place, and a tool's
+ * completion lands on its own running entry.
+ */
+describe('useCypherFixCodeFixWS activity log buffering', () => {
+  test('a burst of events is one render, after the frame', async () => {
+    let renders = 0
+    const hook = renderHook(() => { renders++; return useCypherFixCodeFixWS({ userId: 'u1', projectId: 'p1' }) })
+    act(() => { hook.result.current.startFix('rem-1') })
+    await waitFor(() => expect(FakeSocket.instances).toHaveLength(1))
+    const sock = FakeSocket.instances[0]
+    act(() => { sock.onopen?.() })
+    act(() => { sock.receive({ type: 'connected', session_id: 's1' }) })
+    await waitFor(() => expect(hook.result.current.status).toBe('connected'))
+    const before = renders
+    act(() => { for (let i = 0; i < 200; i++) sock.receive({ type: 'thinking', payload: { thought: `t${i}` } }) })
+    expect(renders).toBe(before)
+    await waitFor(() => expect(hook.result.current.activityLog).toHaveLength(200))
+    expect(renders).toBe(before + 1)
+    expect(hook.result.current.thinking).toBe('t199')
+    hook.unmount()
+  })
+
+  test('a chunk extends the newest reasoning entry; after another entry it starts a new one', async () => {
+    const { result, sock, unmount } = await connected()
+    act(() => {
+      sock.receive({ type: 'thinking', payload: { thought: 'Look' } })
+      sock.receive({ type: 'thinking_chunk', payload: { chunk: 'ing at the' } })
+      sock.receive({ type: 'thinking_chunk', payload: { chunk: ' handler' } })
+      sock.receive({ type: 'tool_start', payload: { tool_name: 'github_read', tool_args: { file_path: 'a.py' } } })
+      sock.receive({ type: 'thinking_chunk', payload: { chunk: 'Next' } })
+    })
+    await waitFor(() => expect(result.current.activityLog).toHaveLength(3))
+    expect(result.current.activityLog.map(e => e.type === 'thinking' ? e.text : e.type)).toEqual(['Looking at the handler', 'tool', 'Next'])
+    expect(result.current.thinking).toBe('Next')
+    unmount()
+  })
+
+  test('a tool completion lands on the newest running entry of that tool, and only there', async () => {
+    const { result, sock, unmount } = await connected()
+    act(() => {
+      sock.receive({ type: 'tool_start', payload: { tool_name: 'github_grep', tool_args: {} } })
+      sock.receive({ type: 'tool_complete', payload: { tool_name: 'github_grep', success: true, output_summary: 'first' } })
+      sock.receive({ type: 'tool_start', payload: { tool_name: 'github_grep', tool_args: {} } })
+      sock.receive({ type: 'tool_complete', payload: { tool_name: 'github_grep', success: false, output_summary: 'second' } })
+    })
+    await waitFor(() => expect(result.current.activityLog).toHaveLength(2))
+    expect(result.current.activityLog).toMatchObject([
+      { type: 'tool', status: 'done', output: 'first' },
+      { type: 'tool', status: 'error', output: 'second' },
+    ])
+    unmount()
+  })
+
+  test('a new start releases the previous run\'s entries', async () => {
+    const { result, sock, unmount } = await connected()
+    act(() => { sock.receive({ type: 'thinking', payload: { thought: 'old run' } }) })
+    await waitFor(() => expect(result.current.activityLog).toHaveLength(1))
+    act(() => { result.current.startFix('rem-2') })
+    await waitFor(() => expect(result.current.activityLog).toEqual([]))
+    expect(result.current.thinking).toBe('')
     unmount()
   })
 })

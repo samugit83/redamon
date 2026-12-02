@@ -22,6 +22,7 @@ import type {
 } from '@/lib/websocket-types'
 import type { ChatItem, FireteamItem, FireteamMemberPanel } from '../types'
 import type { ToolExecutionItem, PlanWaveItem } from '../AgentTimeline'
+import { appendOutputChunk } from './toolCardState'
 
 function findOpenFireteamIndex(items: ChatItem[], fireteam_id: string): number {
   for (let i = items.length - 1; i >= 0; i--) {
@@ -213,7 +214,7 @@ export function handleFireteamToolOutputChunk(
       // top-level tools and nested plan waves.
       const appendChunk = (t: ToolExecutionItem): ToolExecutionItem => ({
         ...t,
-        output_chunks: [...t.output_chunks, p.chunk],
+        output_chunks: appendOutputChunk(t.output_chunks, p.chunk),
       })
       for (let ti = m.tools.length - 1; ti >= 0; ti--) {
         if (m.tools[ti].tool_name === p.tool_name && m.tools[ti].status === 'running') {

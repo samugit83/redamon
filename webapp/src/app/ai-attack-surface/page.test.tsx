@@ -4,6 +4,7 @@
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, cleanup } from '@testing-library/react'
+import { StreamBuffer } from '@/lib/streamBuffer'
 
 // vitest config has no globals:true, so RTL's auto-cleanup never registers —
 // unmount between tests so renders don't accumulate in the DOM.
@@ -15,7 +16,7 @@ const hookState = {
   targets: [] as unknown[],
   findings: [] as unknown[],
   run: null as unknown,
-  logs: [] as unknown[],
+  logBuffer: new StreamBuffer<unknown>(),
   phase: { name: null, num: null },
   launching: false,
   loadingTargets: false,
@@ -65,7 +66,7 @@ beforeEach(() => {
   hookState.targets = []
   hookState.findings = []
   hookState.run = null
-  hookState.logs = []
+  hookState.logBuffer = new StreamBuffer<unknown>()
   hookState.error = null
   hookState.targetsError = null
   hookState.findingsError = null
