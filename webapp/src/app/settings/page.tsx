@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import dynamic from 'next/dynamic'
 import { useSearchParams } from 'next/navigation'
 import { useQueryClient } from '@tanstack/react-query'
 import { Plus, Pencil, Trash2, Loader2, Eye, EyeOff, Upload, Download, Swords, RotateCw, Copy, Check, ExternalLink, ChevronDown, ChevronRight, Info, BookOpen, Server, KeyRound } from 'lucide-react'
@@ -8,14 +9,11 @@ import { useProject } from '@/providers/ProjectProvider'
 import { useVersionCheck } from '@/hooks/useVersionCheck'
 // Shared with the inline shortcuts the scan sections render, so a key cannot be
 // described one way here and another way on the card that asks for it.
-import { CredentialDrawer } from '@/components/settings/CredentialDrawer'
 import { credentialField, githubKeyGroups, trufflehogKeyGroups, TRUFFLEHOG_KEY_FIELDS } from '@/lib/credentialFields'
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard'
 import { LlmProviderForm } from '@/components/settings/LlmProviderForm'
-import McpServersTab from '@/components/settings/mcp/McpServersTab'
-import McpTokensTab from '@/components/settings/mcp-tokens/McpTokensTab'
 import type { ProviderData } from '@/components/settings/LlmProviderForm'
-import { TradecraftTab } from '@/components/settings/tradecraft/TradecraftTab'
+import { ChunkFailed, loadChunk, type ChunkFallback } from '@/components/ui/LazyChunk/LazyChunk'
 import { PROVIDER_TYPES, isChatProvider, isJevProvider } from '@/lib/llmProviderPresets'
 import { Modal } from '@/components/ui/Modal/Modal'
 import { useAlertModal, useToast, WikiInfoButton, Toggle } from '@/components/ui'
@@ -24,14 +22,12 @@ import { buildTemplate, templateToJson, validateAndParse, isValidationError } fr
 import type { ParsedImport } from '@/lib/apiKeysTemplate'
 import { ROTATION_TOOL_BY_FIELD, ROTATION_TOOL_NAMES } from '@/lib/rotationTools'
 import { copyText } from '@/lib/copyText'
-import { useApiUsageReport } from '@/components/settings/api-usage/useApiUsageReport'
+import { useApiUsageReport, type ApiUsageController } from '@/components/settings/api-usage/useApiUsageReport'
 import { ApiUsageControls } from '@/components/settings/api-usage/ApiUsageControls'
-import { ApiUsageReportModal } from '@/components/settings/api-usage/ApiUsageReportModal'
 import { ApiUsageLlmChip } from '@/components/settings/api-usage/ApiUsageLlmChip'
 import { llmInventoryHint } from '@/lib/apiUsage/inventory'
 import { FeatureModelsSection } from '@/components/settings/FeatureModelsSection'
 import { InstanceLlmProviders } from '@/components/settings/InstanceLlmProviders'
-import { AgentSkillsTab } from '@/components/settings/AgentSkillsTab'
 import { notifyJevProviderChanged } from '@/hooks/useHasJevProvider'
 import { invalidateProviderReads, useLlmProviders } from '@/hooks/useLlmProviders'
 import { useUserSettings, type UserSettingsAnswer } from '@/hooks/useUserSettings'
@@ -45,6 +41,40 @@ import { TUNNEL_ACTING_AS_HINT, TunnelStatusReadOnly } from '@/components/settin
 import {
   CHISEL_FORWARDS, NGROK_TOKEN_HINT, TUNNEL_ENABLE_HINT, TUNNEL_SECTION_HINT_MANAGE, TUNNEL_SECTION_HINT_READ,
 } from '@/components/settings/tunnelTexts'
+
+// Each tab's code, and the report dialog, is a chunk loaded when it shows (SET-2): the default tab
+// (LLM Providers) draws without them. LlmProviderForm stays static, JevProviderSection draws it too.
+const ChunkLoading = () => <div className={styles.emptyState}><Loader2 size={16} className={styles.spin} /> Loading...</div>
+const AgentSkillsTab = dynamic(
+  () => loadChunk(() => import('@/components/settings/AgentSkillsTab').then((m) => m.AgentSkillsTab), { label: 'Agent Skills' }),
+  { ssr: false, loading: ChunkLoading },
+)
+const TradecraftTab = dynamic(
+  () => loadChunk(() => import('@/components/settings/tradecraft/TradecraftTab').then((m) => m.TradecraftTab), { label: 'Tradecraft' }),
+  { ssr: false, loading: ChunkLoading },
+)
+const CredentialDrawer = dynamic(
+  () => loadChunk(() => import('@/components/settings/CredentialDrawer').then((m) => m.CredentialDrawer), { label: 'these keys' }),
+  { ssr: false, loading: ChunkLoading },
+)
+const McpServersTab = dynamic(
+  () => loadChunk(() => import('@/components/settings/mcp/McpServersTab').then((m) => m.default), { label: 'MCP Servers' }),
+  { ssr: false, loading: ChunkLoading },
+)
+const McpTokensTab = dynamic(
+  () => loadChunk(() => import('@/components/settings/mcp-tokens/McpTokensTab').then((m) => m.default), { label: 'MCP Tokens' }),
+  { ssr: false, loading: ChunkLoading },
+)
+// Mounted only while open; a report that cannot load says so in the dialog the person opened.
+const ReportFailed: ChunkFallback<{ controller: ApiUsageController }> = ({ props, ...failed }) => (
+  <Modal isOpen onClose={props.controller.close} title="API usage report" size="small"><ChunkFailed {...failed} /></Modal>
+)
+const ApiUsageReportModal = dynamic(
+  () => loadChunk(() => import('@/components/settings/api-usage/ApiUsageReportModal').then((m) => m.ApiUsageReportModal), {
+    label: 'the API usage report', fallback: ReportFailed,
+  }),
+  { ssr: false },
+)
 
 /** A Secret Multiscanner credential column (TRUFFLEHOG_KEY_FIELDS). */
 type TrufflehogField = `trufflehog${string}`
@@ -1726,7 +1756,7 @@ function GlobalSettings() {
         </div>
       </Modal>
 
-      <ApiUsageReportModal controller={apiUsage} />
+      {apiUsage.view !== 'closed' && <ApiUsageReportModal controller={apiUsage} />}
 
       {settingsStepUp && (
         <StepUpModal
