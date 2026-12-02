@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 import { useToast } from '@/components/ui'
 import { GuardedLink } from '@/components/GuardedLink'
 import { ForbiddenNotice } from '@/components/auth/ForbiddenNotice'
@@ -8,7 +8,7 @@ import { errorMessage, readApiError } from '@/lib/apiError'
 import type { InstanceSettingsView } from './instanceView'
 import { putInstanceSettings } from './instanceSettingsClient'
 import {
-  QUOTA_FIELD_SPECS, draftErrors, draftOf, emptyEntryCells, quotaPatch,
+  QUOTA_FIELD_SPECS, draftErrors, draftOf, emptyEntryCells, quotaPatch, rebaseDraft,
   type Cell, type CellMode, type Cells, type QuotaDraft, type QuotaFieldSpec, type QuotaStoreView,
 } from './quotaModel'
 import { Panel } from './Panel'
@@ -39,12 +39,17 @@ export function QuotasPanel({ settings, onSaved }: { settings: InstanceSettingsV
   const [known, setKnown] = useState<UserOption[]>([])
   const [saving, setSaving] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
-
-  useEffect(() => {
+  // Every panel's Save hands the page the whole settings view, so `quotas` is a new object after
+  // any of them, usually with the same values. The panel follows quotas that changed by value,
+  // and carries an unsaved edit onto them (rebaseDraft).
+  const storeKey = JSON.stringify(store ?? null)
+  const [seenKey, setSeenKey] = useState(storeKey)
+  if (seenKey !== storeKey) {
+    setSeenKey(storeKey)
     const next = draftOf(store)
+    setDraft(rebaseDraft(saved, draft, next))
     setSaved(next)
-    setDraft(next)
-  }, [store])
+  }
 
   if (!store || settings.canManageQuotas !== true) {
     return <Panel id="quotas" title="Quotas" lead={LEAD}><ForbiddenNotice permission="instance:quotas" /></Panel>
@@ -88,6 +93,10 @@ export function QuotasPanel({ settings, onSaved }: { settings: InstanceSettingsV
     try {
       const next = await putInstanceSettings({ quotas: patch }, SAVE_FAILED)
       toast.success('Quotas saved')
+      const answer = next.quotas as QuotaStoreView | undefined
+      setSaved(draftOf(answer))
+      setDraft(draftOf(answer))
+      setSeenKey(JSON.stringify(answer ?? null))
       onSaved(next)
     } catch (err) {
       setFailure(errorMessage(err, SAVE_FAILED))
