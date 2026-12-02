@@ -14,6 +14,7 @@ import { whenLabel } from '../shares/shareWords'
 import { ForcedAction } from './ForcedAction'
 import { ConsoleHeader } from '../ConsoleHeader'
 import { replaceFilters, useAddressDraft, useAddressFilters } from '../consoleAddress'
+import { rereadShown } from '../rereadShown'
 import { SECTION_ICONS } from '../consoleIcons'
 import consoleStyles from '../admin.module.css'
 import pageStyles from '@/app/settings/users/page.module.css'
@@ -28,11 +29,12 @@ function filtersFrom(params: URLSearchParams): Filters {
   return { q: params.get('q') ?? '', owner: params.get('owner') ?? '' }
 }
 
-function queryOf(f: Filters, cursor?: string): string {
+function queryOf(f: Filters, cursor?: string | null, limit?: number | null): string {
   const qs = new URLSearchParams()
   if (f.q.trim()) qs.set('q', f.q.trim())
   if (f.owner.trim()) qs.set('owner', f.owner.trim())
   if (cursor) qs.set('cursor', cursor)
+  if (limit) qs.set('limit', String(limit))
   return qs.toString()
 }
 
@@ -65,19 +67,30 @@ export default function AdminProjectsPage() {
   const [notice, setNotice] = useState('')
   const [glassTarget, setGlassTarget] = useState<BreakGlassTarget | null>(null)
   const generation = useRef(0)
+  const shown = useRef(0)
+  useEffect(() => { shown.current = view.kind === 'ready' ? view.page.projects.length : 0 }, [view])
 
-  const load = useCallback(async (f: Filters) => {
+  // After a delete or a revoke the rows stay on screen and every page "Load more" reached is
+  // read again (an open share list and the scroll position stay); a failed refresh says so
+  // below the rows.
+  const load = useCallback(async (f: Filters, keepRows = false) => {
     const mine = ++generation.current
-    setView({ kind: 'loading' })
+    if (!keepRows) setView({ kind: 'loading' })
     try {
-      const page = await fetchJson<ProjectsOverview>(`/api/admin/projects?${queryOf(f)}`, { cache: 'no-store' }, 'Could not list the projects')
+      const { last, rows } = await rereadShown(
+        keepRows ? shown.current : 0,
+        (cursor, limit) => fetchJson<ProjectsOverview>(`/api/admin/projects?${queryOf(f, cursor, limit)}`, { cache: 'no-store' }, 'Could not list the projects'),
+        (page) => page.projects,
+      )
       if (mine !== generation.current) return
-      setView({ kind: 'ready', page, more: 'idle' })
+      setView({ kind: 'ready', page: { ...last, projects: rows }, more: 'idle' })
     } catch (err) {
       if (mine !== generation.current) return
       const error = toApiError(err, 'Could not list the projects')
       const permission = forbiddenPermission(error)
-      setView(permission ? { kind: 'denied', permission } : { kind: 'error', message: error.message })
+      setView((v) => keepRows && v.kind === 'ready' && !permission
+        ? { ...v, more: error.message }
+        : permission ? { kind: 'denied', permission } : { kind: 'error', message: error.message })
     }
   }, [])
 
@@ -109,12 +122,13 @@ export default function AdminProjectsPage() {
   }
 
   const reload = () => void load(filters)
+  const refresh = () => void load(filters, true)
   const filtered = filters.q.trim() !== '' || filters.owner.trim() !== ''
 
   function deleted(p: AdminProjectRow) {
     setNotice(`Deleted ${p.name} (owned by ${p.owner.name}).`)
     if (expanded === p.id) setExpanded(null)
-    reload()
+    refresh()
   }
 
   // Step 4.14's break-glass, through its own route: the row, its audit row and the owner's notice.
@@ -134,7 +148,7 @@ export default function AdminProjectsPage() {
 
   function revoked(s: AdminShareRow, socketsClosed: boolean) {
     setNotice(`Revoked ${s.collaborator.name}'s share of ${s.project.name}.${socketsClosed ? '' : ' The agent did not confirm closing their open sessions on it.'}`)
-    reload()
+    refresh()
   }
 
   return (
@@ -348,6 +362,13 @@ function ProjectShares({ project, canRevoke, linkUsers, onRevoked }: {
       </div>
     )
   }
+  // The panel stays open across the list's refresh, so it drops the revoked share itself.
+  const revoked = (s: AdminShareRow, socketsClosed: boolean) => {
+    setView((v) => v.kind === 'ready'
+      ? { kind: 'ready', answer: { ...v.answer, shares: v.answer.shares.filter((x) => x.collaborator.id !== s.collaborator.id), total: Math.max(0, v.answer.total - 1) } }
+      : v)
+    onRevoked(s, socketsClosed)
+  }
   if (view.answer.shares.length === 0) return <p className={consoleStyles.state}>{project.name} is not shared with anyone.</p>
   return (
     <>
@@ -357,7 +378,7 @@ function ProjectShares({ project, canRevoke, linkUsers, onRevoked }: {
         linkUsers={linkUsers}
         showProject={false}
         caption={`Shares of ${project.name}`}
-        onRevoked={onRevoked}
+        onRevoked={revoked}
       />
       {view.answer.nextCursor && (
         <Link href={`/admin/shares?project=${encodeURIComponent(project.id)}`} className={styles.nameLink}>

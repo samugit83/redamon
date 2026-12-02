@@ -336,6 +336,31 @@ describe('row actions follow the hierarchy', () => {
     await waitFor(() => expect(screen.getByLabelText('Reset link')).toHaveValue(link))
   })
 
+  test('a row action on a "Load more" row reads every loaded page again: the row and its reset link stay', async () => {
+    const link = 'http://redamon.test/invite/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB'
+    directory = (url) => (url.searchParams.get('cursor') === 'c1'
+      ? json(page([row('m-2', { actions: ['reset_credentials'] })], { total: 2 }))
+      : json(page([row('m-1')], { total: 2, nextCursor: 'c1' })))
+    fetchMock.mockImplementation(async (input: string, init?: RequestInit) => {
+      const url = new URL(String(input), 'http://redamon.test')
+      if (url.pathname === '/api/admin/users') return directory(url)
+      if (init?.method === 'POST') return json({ mode: 'link', link, expiresAt: '2026-11-25T00:00:00.000Z' })
+      return json({})
+    })
+    renderPage()
+    await screen.findByRole('link', { name: 'm-1 name' })
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Reset the credentials of m-2 name' }))
+    const reads = directoryCalls().length
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Reset credentials' }))
+    await waitFor(() => expect(directoryCalls().length).toBe(reads + 2))
+    expect(directoryCalls().slice(reads).map((u) => u.searchParams.get('cursor'))).toEqual([null, 'c1'])
+    await waitFor(() => expect(screen.getByText('Showing 2 of 2 accounts')).toBeInTheDocument())
+    expect(screen.getByRole('link', { name: 'm-1 name' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'm-2 name' })).toBeInTheDocument()
+    expect(within(screen.getByRole('dialog')).getByLabelText('Reset link')).toHaveValue(link)
+  })
+
   test('Invite user shows only to a users:create holder', async () => {
     renderPage(['users:read'])
     await screen.findByText('No accounts yet.')

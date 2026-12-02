@@ -155,6 +155,34 @@ describe("Root's force-revoke", () => {
     await waitFor(() => expect(listCalls()).toHaveLength(2))
   })
 
+  test('a revoke on a "Load more" row reads every loaded page again: the other shares stay', async () => {
+    const gone = new Set<string>()
+    const b = share({ project: { id: 'p-2', name: 'Second' } })
+    const c = share({ project: { id: 'p-3', name: 'Third' } })
+    sharesAnswer = (url) => {
+      const rows = (url.searchParams.get('cursor') === 'c-1' ? [b, c] : [share()]).filter((x) => !gone.has(x.project.id))
+      return json(overview(rows, { actions: { revoke: true }, total: 3 - gone.size, nextCursor: url.searchParams.get('cursor') ? null : 'c-1' }))
+    }
+    fetchMock.mockImplementation(async (input: string, init?: RequestInit) => {
+      const url = new URL(String(input), 'http://redamon.test')
+      if (init?.method === 'DELETE') { gone.add(url.pathname.split('/')[4]); return revokeAnswer() }
+      return sharesAnswer(url)
+    })
+    renderPage('root-1')
+    await screen.findByRole('button', { name: "Revoke Member B's share of Lab" })
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
+    fireEvent.click(await screen.findByRole('button', { name: "Revoke Member B's share of Second" }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Continue' }))
+    await waitFor(() => expect(within(screen.getByRole('dialog')).getByLabelText('Your password')).toBeInTheDocument())
+    fireEvent.change(within(screen.getByRole('dialog')).getByLabelText('Your password'), { target: { value: 'root-pass' } })
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Revoke the share' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: "Revoke Member B's share of Second" })).toBeNull())
+    expect(screen.getByRole('button', { name: "Revoke Member B's share of Lab" })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: "Revoke Member B's share of Third" })).toBeInTheDocument()
+    expect(screen.getByText('Showing 2 of 2 shares')).toBeInTheDocument()
+    expect(screen.queryByText('Loading the shares…')).toBeNull()
+  })
+
   test('the agent did not confirm the socket close: the notice says so', async () => {
     sharesAnswer = () => json(overview([share()], { actions: { revoke: true } }))
     revokeAnswer = () => json({ revoked: {}, forced: true, socketsClosed: false })
