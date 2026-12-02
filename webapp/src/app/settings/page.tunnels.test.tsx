@@ -7,7 +7,8 @@
  * tunnel fields out, so the PUT never refuses an ordinary save of their own keys.
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
+import { screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 import { ToastProvider } from '@/components/ui/Toast/Toast'
 
 vi.mock('next/navigation', () => ({

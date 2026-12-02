@@ -1,16 +1,16 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { RotateCw, X } from 'lucide-react'
 import { useToast } from '@/components/ui'
 import { ModelPicker } from '@/components/shared/ModelPicker'
 import {
-  fetchModelOptions,
-  fetchSavedFeatureModels,
-  saveFeatureModel,
+  useSaveFeatureModel,
   type GateFeatureId,
   type ModelsByProvider,
 } from '@/components/shared/FeatureModelGate'
+import { useModelOptions } from '@/hooks/useModelOptions'
+import { selectFeatureModels, useUserSettings, USER_SETTINGS_READ_FAILED } from '@/hooks/useUserSettings'
 import { getDisplayName } from '@/app/graph/components/AIAssistantDrawer/modelUtils'
 import { ApiError, fetchJson, formatApiError, toApiError } from '@/lib/apiError'
 import { forbiddenPermission } from '@/components/auth/ForbiddenNotice'
@@ -65,6 +65,9 @@ interface TileFeature {
   plugin?: boolean
 }
 
+const NO_MODELS: ModelsByProvider = {}
+const NOTHING_SAVED: Record<string, string> = {}
+
 const STATUS_LABEL: Record<TileStatus, string> = {
   set: 'Set',
   unset: 'Not set',
@@ -74,17 +77,16 @@ const STATUS_LABEL: Record<TileStatus, string> = {
 /**
  * Global Settings → LLM Providers → "Models by feature": one tile per AI
  * feature, each saving that feature's model for the user, then one per plugin
- * that may call a model (badged "plugin"). The whole grid shares ONE
- * /api/models call, handed to every picker.
+ * that may call a model (badged "plugin"). The whole grid shares the person's
+ * one model-list query, handed to every picker; a provider change invalidates it.
  */
 export function FeatureModelsSection({ userId, providersCount, providersLoading }: FeatureModelsSectionProps) {
   const toast = useToast()
-  const [saved, setSaved] = useState<Record<string, string>>({})
-  const [savedState, setSavedState] = useState<LoadState>('loading')
-  const [savedError, setSavedError] = useState<ApiError | null>(null)
-  const [models, setModels] = useState<ModelsByProvider>({})
-  const [modelsState, setModelsState] = useState<LoadState>('loading')
-  const [modelsError, setModelsError] = useState<ApiError | null>(null)
+  const saveModel = useSaveFeatureModel()
+  const savedRead = useUserSettings(userId, { select: selectFeatureModels })
+  const saved = savedRead.data ?? NOTHING_SAVED
+  const savedState: LoadState = savedRead.isPending ? 'loading' : savedRead.isError ? 'error' : 'ready'
+  const savedError = savedRead.error ? toApiError(savedRead.error, USER_SETTINGS_READ_FAILED) : null
   const [savingId, setSavingId] = useState<string | null>(null)
   const [plugins, setPlugins] = useState<PluginFeature[]>([])
   const [pluginsError, setPluginsError] = useState<ApiError | null>(null)
@@ -105,36 +107,14 @@ export function FeatureModelsSection({ userId, providersCount, providersLoading 
     return () => { live = false }
   }, [userId, pluginsGeneration])
 
-  useEffect(() => {
-    if (!userId) return
-    let live = true
-    fetchSavedFeatureModels(userId)
-      .then(map => { if (live) { setSaved(map); setSavedState('ready') } })
-      .catch(err => {
-        if (!live) return
-        setSavedError(toApiError(err, 'Could not read your settings'))
-        setSavedState('error')
-      })
-    return () => { live = false }
-  }, [userId])
-
-  const loadModels = useCallback(async () => {
-    if (!userId) return
-    setModelsState('loading')
-    try {
-      setModels(await fetchModelOptions(userId))
-      setModelsState('ready')
-    } catch (err) {
-      setModelsError(toApiError(err, 'Failed to load models'))
-      setModelsState('error')
-    }
-  }, [userId])
-
-  // Refetched when the provider count changes: a new provider brings new models.
-  useEffect(() => {
-    if (providersLoading || providersCount === 0) return
-    void loadModels()
-  }, [loadModels, providersLoading, providersCount])
+  // Asked once there is a provider to list; a provider added, edited or removed invalidates it.
+  const listed = useModelOptions(userId, { enabled: !!userId && !providersLoading && providersCount > 0 })
+  const models = listed.data ?? NO_MODELS
+  // A retry after a failure shows the skeleton again, as the first read does.
+  const modelsState: LoadState = listed.isPending || (listed.isError && listed.isFetching) ? 'loading'
+    : listed.isError ? 'error' : 'ready'
+  const modelsError = listed.error ? toApiError(listed.error, 'Failed to load models') : null
+  const loadModels = () => { void listed.refetch() }
 
   const modelIds = useMemo(
     () => new Set(Object.values(models).flatMap(list => list.map(m => m.id))),
@@ -152,8 +132,7 @@ export function FeatureModelsSection({ userId, providersCount, providersLoading 
     if (model === (saved[feature.id] ?? '')) return
     setSavingId(feature.id)
     try {
-      const merged = await saveFeatureModel(userId, feature.id, model)
-      setSaved(merged)
+      await saveModel(userId, feature.id, model)
       toast.success(model
         ? `${feature.label} now uses ${getDisplayName(model, models)}`
         : `${feature.label} has no model now`)
@@ -231,7 +210,7 @@ export function FeatureModelsSection({ userId, providersCount, providersLoading 
                   {modelsState === 'error' ? (
                     <div className={styles.readOnly}>
                       <span className={styles.readOnlyValue} title={model || undefined}>{model || 'Not set'}</span>
-                      <button type="button" className="textButton" onClick={() => void loadModels()}>
+                      <button type="button" className="textButton" onClick={loadModels}>
                         <RotateCw size={11} /> Retry
                       </button>
                     </div>

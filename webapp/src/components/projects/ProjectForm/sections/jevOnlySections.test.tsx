@@ -9,7 +9,8 @@
  * Run: npx vitest run src/components/projects/ProjectForm/sections/jevOnlySections.test.tsx
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, cleanup, within, waitFor } from '@testing-library/react'
+import { screen, fireEvent, cleanup, within, waitFor } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 import { FfufSection } from './FfufSection'
 import { JevSelectionProvider } from '@/hooks/useHasJevProvider'
 import { HttpxSection } from './HttpxSection'

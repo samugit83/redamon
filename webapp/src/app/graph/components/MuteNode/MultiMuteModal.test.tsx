@@ -8,7 +8,8 @@
  * every error code; and the one toast on close.
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor, within, act } from '@testing-library/react'
+import { screen, cleanup, fireEvent, waitFor, within, act } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 import {
   GATE_USER, jsonResponse, pickInGate, stubGateFetch, type GateFetchStub,
 } from '@/components/shared/featureModelGate.testUtils'

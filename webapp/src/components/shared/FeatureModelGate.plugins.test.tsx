@@ -5,7 +5,8 @@
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
 import { useEffect } from 'react'
-import { render, screen, cleanup, fireEvent, waitFor, act } from '@testing-library/react'
+import { screen, cleanup, fireEvent, waitFor, act } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 
 vi.mock('@/providers/ProjectProvider', () => ({ useProject: () => ({ userId: 'user-1' }) }))
 

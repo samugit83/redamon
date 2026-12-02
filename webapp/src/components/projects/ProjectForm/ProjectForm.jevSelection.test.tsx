@@ -63,6 +63,8 @@ function draw(mode: 'create' | 'edit', overrides: Record<string, unknown> = {}) 
 }
 
 function scope() { return JSON.parse(screen.getByTestId('scope').textContent!) }
+// The URLs read, whatever init each read passed (the shared queries pass their abort signal).
+const askedUrls = () => fetchMock.mock.calls.map(c => String(c[0]))
 
 describe('whole-project Jev form scope', () => {
   test('new/copied projects clear inherited provider IDs from initial data and server defaults', async () => {
@@ -83,8 +85,8 @@ describe('whole-project Jev form scope', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Clear project Jev' }))
     expect(scope()).toMatchObject({ status: 'no', formSelection: null, storedHook: true })
     expect(onSubmit).not.toHaveBeenCalled()
-    expect(fetchMock).toHaveBeenCalledWith('/api/users/project-owner/llm-providers')
-    expect(fetchMock).not.toHaveBeenCalledWith('/api/users/actor/llm-providers')
+    expect(askedUrls()).toContain('/api/users/project-owner/llm-providers')
+    expect(askedUrls()).not.toContain('/api/users/actor/llm-providers')
   })
 
   test('editing preserves explicit saved selection and submits a user-cleared null', async () => {
@@ -99,7 +101,7 @@ describe('whole-project Jev form scope', () => {
   test('a shared legacy row with unknown owner stays limited rather than offering actor configs', () => {
     draw('edit', { jevProviderId: 'direct' })
     expect(scope()).toMatchObject({ status: 'error', lookupStatus: 'limited', ownerUserId: null, selectedProviderId: 'direct' })
-    expect(fetchMock).not.toHaveBeenCalledWith('/api/users/actor/llm-providers')
+    expect(askedUrls()).not.toContain('/api/users/actor/llm-providers')
     expect(screen.getByRole('button', { name: 'Start Recon Pipeline' })).toBeEnabled()
   })
 })

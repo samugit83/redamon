@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { renderHook, waitFor, cleanup, act } from '@testing-library/react'
+import { waitFor, cleanup, act } from '@testing-library/react'
+import { renderHook } from '@/hooks/__testing__/queryRender'
 import { JevSelectionProvider, useHasJevProvider, useJevProvider, notifyJevProviderChanged } from './useHasJevProvider'
 
 const direct = { id: 'direct', name: 'Lab direct', providerType: 'jev', apiKey: 'masked', modelIdentifier: 'jev-1.13.0' }
@@ -30,7 +31,7 @@ describe('explicit project Jev selection', () => {
     const hook = mount()
     expect(hook.result.current.status).toBe('loading')
     await waitFor(() => expect(hook.result.current.status).toBe('yes'))
-    expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/api/users/owner-1/llm-providers')
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/api/users/owner-1/llm-providers', expect.objectContaining({ signal: expect.any(AbortSignal) }))
   })
 
   test('new and legacy null selections never pick the first configured entry', async () => {
@@ -62,9 +63,13 @@ describe('explicit project Jev selection', () => {
   test('deletion events invalidate the selected entry; remaining configurations stay unselected', async () => {
     const hook = mount()
     await waitFor(() => expect(hook.result.current.status).toBe('yes'))
-    fetchMock.mockResolvedValue(response([router]))
+    // The read after the event is held, so the state while it runs can be seen: never the removed entry.
+    let release!: () => void
+    fetchMock.mockImplementation(() => new Promise<Response>(resolve => { release = () => resolve(response([router])) }))
     act(notifyJevProviderChanged)
-    expect(hook.result.current.status).toBe('loading')
+    await waitFor(() => expect(hook.result.current.status).toBe('loading'))
+    expect(hook.result.current.provider).toBeNull()
+    release()
     await waitFor(() => expect(hook.result.current.status).toBe('no'))
     expect(hook.result.current.selectedProviderId).toBe('direct')
     expect(hook.result.current.provider).toBeNull()

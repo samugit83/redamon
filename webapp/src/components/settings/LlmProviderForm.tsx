@@ -2,11 +2,13 @@
 
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { Loader2, CheckCircle, XCircle, Plus, Trash2, Eye, EyeOff, ExternalLink, AlertTriangle, RefreshCw } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useToast } from '@/components/ui'
 import { StepUpModal } from '@/components/auth/StepUpModal'
 import { useAgentHealth } from '@/hooks/useAgentHealth'
 import { useDirtyState } from '@/hooks/useDirtyState'
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard'
+import { invalidateProviderReads } from '@/hooks/useLlmProviders'
 import { PROVIDER_TYPES, OPENAI_COMPAT_PRESETS, NON_CHAT_PROVIDER_TYPES, JEV_MODEL, JEV_BACKENDS, isJevProvider } from '@/lib/llmProviderPresets'
 import type { ProviderType } from '@/lib/llmProviderPresets'
 import { REASONING_EFFORTS } from '@/lib/llmReasoning'
@@ -90,6 +92,7 @@ const EMPTY_PROVIDER: ProviderData = {
 export function LlmProviderForm({ userId, provider, existingProviderTypes = [], onSave, onCancel, onDirtyChange, lockedType, embedded = false }: LlmProviderFormProps) {
   const isEditing = !!provider?.id
   const toast = useToast()
+  const queryClient = useQueryClient()
   const [form, setForm] = useState<ProviderData>(() => ({
     ...EMPTY_PROVIDER,
     ...(lockedType && !provider
@@ -239,8 +242,10 @@ export function LlmProviderForm({ userId, provider, existingProviderTypes = [], 
   const saved = useCallback(() => {
     toast.success(isEditing ? 'Provider updated' : 'Provider added')
     setBaseline(form)
+    // Every list and picker reading this account's providers or models, on any screen.
+    void invalidateProviderReads(queryClient, userId)
     onSave()
-  }, [isEditing, form, onSave, setBaseline])
+  }, [isEditing, form, onSave, setBaseline, queryClient, userId])
 
   const handleSave = useCallback(async () => {
     setSaving(true)

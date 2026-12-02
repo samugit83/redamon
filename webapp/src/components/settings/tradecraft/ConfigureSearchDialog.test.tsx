@@ -4,7 +4,8 @@
  * Save, no "Save & refresh all", the Stored-only notes.
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
+import { screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 
 const gate = vi.hoisted(() => ({ ensureFeatureModel: vi.fn(async () => null), fetchWithFeatureModel: vi.fn(), userId: 'user-1', savedVersion: 0 }))
 vi.mock('@/components/shared/FeatureModelGate', async orig => ({

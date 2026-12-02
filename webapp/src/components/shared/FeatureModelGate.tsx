@@ -11,11 +11,15 @@ import {
   type ReactNode,
 } from 'react'
 import { ExternalLink, Loader2, RotateCw } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Modal } from '@/components/ui/Modal/Modal'
 import { ModelPicker } from '@/components/shared/ModelPicker'
 import { useProject } from '@/providers/ProjectProvider'
 import { fetchJson, formatApiError, toApiError } from '@/lib/apiError'
 import { fetchModelOptions, type ModelsByProvider } from './modelOptions'
+import { useModelOptions } from '@/hooks/useModelOptions'
+import { readUserSettings, selectFeatureModels, useUserSettings, USER_SETTINGS_READ_FAILED, type UserSettingsAnswer } from '@/hooks/useUserSettings'
+import { userKeys } from '@/lib/queryKeys'
 import {
   GATE_CODES,
   featureModelMessage,
@@ -82,7 +86,10 @@ export async function fetchSavedFeatureModels(userId: string): Promise<Record<st
   return stringMap(data?.featureModels)
 }
 
-/** Save one feature's model ('' clears it). Resolves with the whole saved map. */
+/**
+ * Save one feature's model ('' clears it). Resolves with the whole saved map. A component saves
+ * through useSaveFeatureModel, which also updates the person's cached settings.
+ */
 export async function saveFeatureModel(
   userId: string,
   featureId: GateFeatureId,
@@ -98,6 +105,19 @@ export async function saveFeatureModel(
     throw new Error(typeof body?.error === 'string' ? body.error : `Could not save the model (${res.status})`)
   }
   return stringMap(body?.featureModels)
+}
+
+/**
+ * saveFeatureModel, then the saved map into the person's cached settings: the answer is the
+ * stored `featureModels`, so every line, tile and gate shows it without reading again.
+ */
+export function useSaveFeatureModel() {
+  const client = useQueryClient()
+  return useCallback(async (userId: string, featureId: GateFeatureId, model: string) => {
+    const merged = await saveFeatureModel(userId, featureId, model)
+    client.setQueryData<UserSettingsAnswer>(userKeys.settings(userId), old => old && { ...old, featureModels: merged })
+    return merged
+  }, [client])
 }
 
 export function countModels(models: ModelsByProvider, keep?: (id: string) => boolean): number {
@@ -139,6 +159,8 @@ export interface FeatureModelGateProps {
 
 type LoadState = 'loading' | 'ready' | 'error'
 
+const NO_MODELS: ModelsByProvider = {}
+
 function listsModel(models: ModelsByProvider, id: string): boolean {
   return Object.values(models).some(list => list.some(m => m.id === id))
 }
@@ -162,33 +184,24 @@ export function FeatureModelGate({
   onCancel,
 }: FeatureModelGateProps) {
   const feature = featureText(featureId, { label, description })
-  const [models, setModels] = useState<ModelsByProvider>({})
-  const [loadState, setLoadState] = useState<LoadState>('loading')
-  const [loadError, setLoadError] = useState<string | null>(null)
   const [picked, setPicked] = useState('')
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const allowed = useMemo(() => allowedFor(featureId), [featureId])
+  const saveModel = useSaveFeatureModel()
 
-  const load = useCallback(async () => {
-    if (!userId) {
-      setLoadError(null)
-      setLoadState('error')
-      return
-    }
-    setLoadState('loading')
-    try {
-      setModels(await fetchModelOptions(userId))
-      setLoadState('ready')
-    } catch (err) {
-      setLoadError(toApiError(err, 'Failed to load models').message)
-      setLoadState('error')
-    }
-  }, [userId])
-
-  useEffect(() => { void load() }, [load])
+  const listed = useModelOptions(userId, { enabled: !!userId })
+  const models = listed.data ?? NO_MODELS
+  const loadError = listed.error ? toApiError(listed.error, 'Failed to load models').message : null
+  // "Check again" reads the list anew: the person may just have added a provider in another tab.
+  const load = () => { if (userId) void listed.refetch() }
 
   const total = countModels(models)
+  // A check that runs shows as loading when there is nothing usable to show meanwhile.
+  const loadState: LoadState = !userId ? 'error'
+    : listed.isPending || (listed.isFetching && (listed.isError || total === 0)) ? 'loading'
+      : listed.isError ? 'error'
+        : 'ready'
   const usable = countModels(models, allowed)
   const suggestion = suggestedModel && loadState === 'ready' && allowed(suggestedModel) && listsModel(models, suggestedModel)
     ? suggestedModel : ''
@@ -205,7 +218,7 @@ export function FeatureModelGate({
     setSaving(true)
     setSaveError(null)
     try {
-      await saveFeatureModel(userId, featureId, picked)
+      await saveModel(userId, featureId, picked)
       onSaved(picked)
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : 'Could not save the model')
@@ -223,7 +236,7 @@ export function FeatureModelGate({
       >
         <ExternalLink size={12} /> Add provider
       </button>
-      <button type="button" className="secondaryButton" onClick={() => void load()}>
+      <button type="button" className="secondaryButton" onClick={load}>
         <RotateCw size={12} /> Check again
       </button>
     </div>
@@ -247,7 +260,7 @@ export function FeatureModelGate({
           <span>Couldn&apos;t load your models.</span>
           {loadError && <span role="alert">{loadError}</span>}
           <div className={styles.inlineActions}>
-            <button type="button" className="secondaryButton" onClick={() => void load()}>
+            <button type="button" className="secondaryButton" onClick={load}>
               <RotateCw size={12} /> Check again
             </button>
           </div>
@@ -411,6 +424,7 @@ interface PendingGate {
 
 export function FeatureModelGateProvider({ children }: { children: ReactNode }) {
   const { userId } = useProject()
+  const queryClient = useQueryClient()
   const [open, setOpen] = useState<PendingGate | null>(null)
   const [savedVersion, setSavedVersion] = useState(0)
   // The promise of the gate on screen. A second request settles the first
@@ -448,7 +462,7 @@ export function FeatureModelGateProvider({ children }: { children: ReactNode }) 
     let saved: Record<string, string> | null = null
     if (!opts.force || opts.suggestFrom) {
       try {
-        saved = await fetchSavedFeatureModels(userId)
+        saved = selectFeatureModels(await readUserSettings(queryClient, userId))
         if (!opts.force && saved[featureId]) return saved[featureId]
       } catch (err) {
         // Unreadable settings: asking is better than blocking the action, but the gate
@@ -460,7 +474,7 @@ export function FeatureModelGateProvider({ children }: { children: ReactNode }) 
     const suggestedModel = opts.suggestFrom ? saved?.[opts.suggestFrom] || undefined : undefined
     return openGate(featureId, message, { label: opts.label, description: opts.description },
       suggestedModel ? { suggestedModel, suggestedFrom: opts.suggestedFrom } : {})
-  }, [userId, openGate])
+  }, [userId, openGate, queryClient])
 
   const fetchWithFeatureModel = useCallback(async (
     featureId: GateFeatureId,
@@ -515,46 +529,44 @@ export function FeatureModelGateProvider({ children }: { children: ReactNode }) 
 // "Model: X · Change", shown next to the button that runs a feature
 // ---------------------------------------------------------------------------
 
-type LineState = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; model: string }
+interface FeatureModelLineProps {
+  featureId: GateFeatureId
+  /** A plugin feature's name; a core feature has its own. */
+  featureLabel?: string
+  label?: string
+  className?: string
+}
 
 /**
  * The saved model of a feature, with a link that reopens the gate to change
  * it. Renders nothing outside the provider, so a component tested on its own
  * makes no settings request.
  */
-export function FeatureModelLine({
+export function FeatureModelLine(props: FeatureModelLineProps) {
+  const { userId } = useFeatureModelGate()
+  if (!userId) return null
+  return <SavedFeatureModelLine {...props} userId={userId} />
+}
+
+// Every line reads the person's cached settings: a page of lines makes one request, and a model
+// saved anywhere shows at once (useSaveFeatureModel updates the cache).
+function SavedFeatureModelLine({
   featureId,
   featureLabel,
   label = 'Model',
   className,
-}: {
-  featureId: GateFeatureId
-  /** A plugin feature's name; a core feature has its own. */
-  featureLabel?: string
-  label?: string
-  className?: string
-}) {
-  const { userId, savedVersion, ensureFeatureModel } = useFeatureModelGate()
-  const [state, setState] = useState<LineState>({ kind: 'loading' })
-
-  useEffect(() => {
-    if (!userId) return
-    let live = true
-    fetchSavedFeatureModels(userId)
-      .then(map => { if (live) setState({ kind: 'ready', model: map[featureId] ?? '' }) })
-      .catch(err => { if (live) setState({ kind: 'error', message: toApiError(err, 'Could not read your settings').message }) })
-    return () => { live = false }
-  }, [userId, featureId, savedVersion])
-
-  if (!userId) return null
-
-  const model = state.kind === 'ready' ? state.model : ''
-  const shown = state.kind === 'loading' ? '...' : state.kind === 'error' ? 'unknown' : model || 'not set'
+  userId,
+}: FeatureModelLineProps & { userId: string }) {
+  const { ensureFeatureModel } = useFeatureModelGate()
+  const read = useUserSettings(userId, { select: selectFeatureModels })
+  const model = read.data?.[featureId] ?? ''
+  const shown = read.isPending ? '...' : read.isError ? 'unknown' : model || 'not set'
+  const errorText = read.isError ? toApiError(read.error, USER_SETTINGS_READ_FAILED).message : undefined
 
   return (
     <span className={`${styles.line} ${className ?? ''}`} data-feature-model={featureId}>
       <span>{label}:</span>
-      <span className={styles.lineValue} title={state.kind === 'error' ? state.message : model || undefined}>{shown}</span>
+      <span className={styles.lineValue} title={errorText ?? (model || undefined)}>{shown}</span>
       <span aria-hidden="true">·</span>
       <button
         type="button"
