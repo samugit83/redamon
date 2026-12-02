@@ -18,7 +18,7 @@ const CIT = { id: 'S1', title: 'Scan Timeline', heading: 'Creating a schedule',
   mirror_url: 'https://github.com/samugit83/redamon/wiki/Scan-Timeline#creating-a-schedule' }
 
 function show(m: ChatMessage, opts: { agentAllowed?: boolean } = {}) {
-  return render(<MessageBubble message={m} last agentAllowed={opts.agentAllowed ?? true} onOpenAgent={() => {}} onRetry={() => {}} />)
+  return render(<MessageBubble message={m} last agentAllowed={opts.agentAllowed ?? true} onOpenAgent={() => {}} onRetry={() => {}} retryText="the question" />)
 }
 
 describe('MessageBubble safety', () => {

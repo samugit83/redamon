@@ -345,10 +345,11 @@ describe('button, select, markdown, textDiff, badge, emptyState', () => {
     expect((screen.getByLabelText('Kind') as HTMLSelectElement).value).toBe('b')
   })
 
-  test('markdown goes through SafeMarkdown: no image, links to the confirmation page', () => {
+  test('markdown goes through SafeMarkdown: no image, links to the confirmation page', async () => {
     draw({ type: 'markdown', content: { text: '![x](https://example.com/a.png) [docs](https://example.com)' } })
+    // SafeMarkdown is a lazy chunk: the link shows once it has loaded.
+    expect((await screen.findByRole('link', { name: 'docs' })).getAttribute('href')).toMatch(/^\/plugins\/external-link\?url=/)
     expect(document.querySelector('img')).toBeNull()
-    expect(screen.getByRole('link', { name: 'docs' }).getAttribute('href')).toMatch(/^\/plugins\/external-link\?url=/)
   })
 
   test('textDiff draws the bound before and after', async () => {

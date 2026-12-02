@@ -7,6 +7,7 @@
  */
 'use client'
 
+import { memo, useMemo } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { citationUrlAllowed } from '@/lib/navigator/events'
@@ -71,19 +72,32 @@ export function markdownComponents(citations: readonly CitationView[]): Componen
   }
 }
 
-export function SafeNavigatorMarkdown({ text, citations }: { text: string; citations: readonly CitationView[] }) {
+const REMARK_PLUGINS = [remarkGfm]
+const DISALLOWED = ['iframe', 'script', 'style']
+
+/** Memoized: a message is parsed again only when its text or citations change, not on every frame. */
+export const SafeNavigatorMarkdown = memo(function SafeNavigatorMarkdown({ text, citations }: {
+  text: string
+  citations: readonly CitationView[]
+}) {
+  const components = useMemo(() => markdownComponents(citations), [citations])
   return (
-    <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml disallowedElements={['iframe', 'script', 'style']}
-      components={markdownComponents(citations)}>
+    <ReactMarkdown remarkPlugins={REMARK_PLUGINS} skipHtml disallowedElements={DISALLOWED} components={components}>
       {linkCitationMarkers(text)}
     </ReactMarkdown>
   )
-}
+})
 
-export function MessageBubble({ message, last, onRetry, onOpenAgent, agentAllowed }: {
+/**
+ * Memoized, so a navigation or a streamed frame re-renders only the message that changed: the chat
+ * keeps the other messages' identity, and the callbacks it passes are stable. Retry sends
+ * `retryText`, which ChatView passes to the last message only.
+ */
+export const MessageBubble = memo(function MessageBubble({ message, last, onRetry, retryText, onOpenAgent, agentAllowed }: {
   message: ChatMessage
   last: boolean
-  onRetry?: () => void
+  onRetry?: (text: string) => void
+  retryText?: string
   onOpenAgent?: () => void
   agentAllowed: boolean
 }) {
@@ -127,9 +141,9 @@ export function MessageBubble({ message, last, onRetry, onOpenAgent, agentAllowe
         <p className={styles.failed}>Failed: {navigatorMessage(message.errorCode)}</p>
       )}
       {!running && <TraceDisclosure trace={message.trace} />}
-      {last && !running && (message.status === 'failed' || message.status === 'stopped') && onRetry && (
-        <button type="button" className={styles.linkButton} onClick={onRetry}>Retry</button>
+      {last && !running && (message.status === 'failed' || message.status === 'stopped') && onRetry && retryText !== undefined && (
+        <button type="button" className={styles.linkButton} onClick={() => onRetry(retryText)}>Retry</button>
       )}
     </div>
   )
-}
+})

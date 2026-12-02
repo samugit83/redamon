@@ -5,6 +5,7 @@ import {
   useContext,
   useState,
   useCallback,
+  useMemo,
   useRef,
   ReactNode,
 } from 'react'
@@ -75,15 +76,10 @@ interface AlertProviderProps {
 
 export function AlertProvider({ children }: AlertProviderProps) {
   const [current, setCurrent] = useState<AlertState | null>(null)
+  // The dialog on screen, read and written synchronously: two calls in one tick must see the first
+  // one's dialog to queue behind it, and the callbacks stay stable instead of closing over `current`.
+  const currentRef = useRef<AlertState | null>(null)
   const queueRef = useRef<AlertState[]>([])
-
-  const showNext = useCallback(() => {
-    if (queueRef.current.length > 0) {
-      setCurrent(queueRef.current.shift()!)
-    } else {
-      setCurrent(null)
-    }
-  }, [])
 
   const enqueue = useCallback(
     (type: AlertType, message: ReactNode, title?: string, options?: ConfirmOptions): Promise<boolean> => {
@@ -94,14 +90,15 @@ export function AlertProvider({ children }: AlertProviderProps) {
           cancelLabel: options?.cancelLabel,
           size: options?.size,
         }
-        if (current) {
+        if (currentRef.current) {
           queueRef.current.push(state)
         } else {
+          currentRef.current = state
           setCurrent(state)
         }
       })
     },
-    [current]
+    []
   )
 
   const alert = useCallback(
@@ -134,24 +131,32 @@ export function AlertProvider({ children }: AlertProviderProps) {
     [enqueue]
   )
 
+  // Answers the dialog that was drawn, never the one after it: a second click, or the overlay and a
+  // button in the same tick, would otherwise answer the next queued confirm without its being seen.
   const handleResolve = useCallback(
-    (value: boolean) => {
-      current?.resolve(value)
-      showNext()
+    (answered: AlertState | null, value: boolean) => {
+      if (!answered || currentRef.current !== answered) return
+      const next = queueRef.current.shift() ?? null
+      currentRef.current = next
+      setCurrent(next)
+      answered.resolve(value)
     },
-    [current, showNext]
+    []
+  )
+
+  const value = useMemo<AlertContextValue>(
+    () => ({ alert, alertError, alertWarning, confirm: confirmFn, dangerConfirm }),
+    [alert, alertError, alertWarning, confirmFn, dangerConfirm]
   )
 
   const isConfirm = current?.type === 'confirm' || current?.type === 'danger-confirm'
 
   return (
-    <AlertContext.Provider
-      value={{ alert, alertError, alertWarning, confirm: confirmFn, dangerConfirm }}
-    >
+    <AlertContext.Provider value={value}>
       {children}
       <Modal
         isOpen={!!current}
-        onClose={() => handleResolve(false)}
+        onClose={() => handleResolve(current, false)}
         title={current?.title}
         size={current?.size ?? 'small'}
         closeOnOverlayClick={!isConfirm}
@@ -164,7 +169,7 @@ export function AlertProvider({ children }: AlertProviderProps) {
                   <button
                     type="button"
                     className={styles.btnSecondary}
-                    onClick={() => handleResolve(false)}
+                    onClick={() => handleResolve(current, false)}
                   >
                     {current.cancelLabel ?? 'Cancel'}
                   </button>
@@ -175,7 +180,7 @@ export function AlertProvider({ children }: AlertProviderProps) {
                         ? styles.btnDanger
                         : styles.btnPrimary
                     }
-                    onClick={() => handleResolve(true)}
+                    onClick={() => handleResolve(current, true)}
                   >
                     {current.confirmLabel ?? 'Confirm'}
                   </button>
@@ -184,7 +189,7 @@ export function AlertProvider({ children }: AlertProviderProps) {
                 <button
                   type="button"
                   className={styles.btnPrimary}
-                  onClick={() => handleResolve(true)}
+                  onClick={() => handleResolve(current, true)}
                 >
                   OK
                 </button>

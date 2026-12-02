@@ -7,12 +7,9 @@
  * from the validated --chart-* tokens only (useChartColors).
  */
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import {
-  ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ScatterChart, Scatter, ZAxis,
-  Cell, ReferenceLine, LabelList,
-} from 'recharts'
+import dynamic from 'next/dynamic'
 import { Database, Workflow, Bot, Radar } from 'lucide-react'
-import type { ChartColors } from '@/app/insights/utils/chartTheme'
+import { loadChunk } from '@/components/ui/LazyChunk/LazyChunk'
 import { Segmented, Legend, activate } from '../../ui/primitives'
 import { cx } from '../../ui/cx'
 import { layoutFlow, type FlowLink, type FlowNode, type FlowNodeIn, type FlowLinkIn } from './flowLayout'
@@ -79,7 +76,7 @@ export function ChartCard({ q, sub, source = 'Graph', span = 6, table, legend, c
   )
 }
 
-interface TTPayload { value?: number; name?: string; dataKey?: string; color?: string; fill?: string; payload?: Record<string, unknown> }
+export interface TTPayload { value?: number; name?: string; dataKey?: string; color?: string; fill?: string; payload?: Record<string, unknown> }
 
 export function TT({ active, payload, label, fmt }: {
   active?: boolean; payload?: TTPayload[]; label?: ReactNode; fmt?: (v: number) => string
@@ -99,124 +96,24 @@ export function TT({ active, payload, label, fmt }: {
   )
 }
 
-function axis(c: ChartColors) {
-  return { tick: { fill: c['text-tertiary'], fontSize: 11 }, axisLine: false, tickLine: false }
-}
-
 export interface Series { key: string; label: string; color: string }
 
-type Row = Record<string, unknown>
-/** Chart rows are plain records; an interface row is read through this view. */
-type Rows = ReadonlyArray<object>
-const payloadOf = (e: unknown): Row => ((e as { payload?: Row })?.payload ?? (e as Row))
-
+// The Recharts charts are a chunk of their own (INS-3), fetched when a tab first draws one; the
+// Overview draws only FlowChart. One loader for all of them, so they share one fetch.
+const loadRecharts = () => import('./RechartsKit')
+const ChartLoading = () => <div className={cx('loading')}>Drawing the chart…</div>
+const chart = { ssr: false, loading: ChartLoading } as const
+const CHART = { label: 'this chart' }
 /** Horizontal stacked bars: one row per category, segments apart by a 2px surface gap. */
-export function HStack({ c, data, cat, series, height, catWidth = 120, onClick, barSize = 14 }: {
-  c: ChartColors; data: Rows; cat: string; series: Series[]; height?: number; catWidth?: number
-  onClick?: (row: Row, seriesKey: string) => void; barSize?: number
-}) {
-  const h = height ?? Math.max(120, data.length * (barSize + 14) + 28)
-  return (
-    <ResponsiveContainer width="100%" height={h}>
-      <BarChart data={data as Row[]} layout="vertical" margin={{ top: 0, right: 16, bottom: 0, left: 0 }} barCategoryGap={8}>
-        <CartesianGrid horizontal={false} stroke={c['border-subtle']} />
-        <XAxis type="number" {...axis(c)} allowDecimals={false} />
-        <YAxis type="category" dataKey={cat} width={catWidth} {...axis(c)} tick={{ fill: c['text-secondary'], fontSize: 11.5 }} />
-        <Tooltip cursor={{ fill: c['bg-tertiary'], opacity: 0.6 }} content={<TT />} />
-        {series.map((s, i) => (
-          <Bar key={s.key} dataKey={s.key} name={s.label} stackId="a" fill={s.color} barSize={barSize}
-            stroke={c['bg-secondary']} strokeWidth={2} radius={i === series.length - 1 ? [0, 4, 4, 0] : 0}
-            onClick={onClick ? (e: unknown) => onClick(payloadOf(e), s.key) : undefined}
-            style={{ cursor: onClick ? 'pointer' : 'default' }} isAnimationActive={false} />
-        ))}
-      </BarChart>
-    </ResponsiveContainer>
-  )
-}
-
+export const HStack = dynamic(() => loadChunk(() => loadRecharts().then((m) => m.HStack), CHART), chart)
 /** Vertical stacked columns; the stack total sits on the cap so a short column stays readable. */
-export function VStack({ c, data, cat, series, height = 220, barSize = 22, tickFmt, totals, onClick }: {
-  c: ChartColors; data: Rows; cat: string; series: Series[]; height?: number; barSize?: number
-  tickFmt?: (v: string) => string; totals?: boolean; onClick?: (row: Row, seriesKey: string) => void
-}) {
-  const rows = data as Row[]
-  const total = (i: number) => series.reduce((n, s) => n + (Number(rows[i]?.[s.key]) || 0), 0)
-  const capLabel = (props: { x?: number | string; y?: number | string; width?: number | string; index?: number }) => (
-    <text x={Number(props.x) + Number(props.width) / 2} y={Number(props.y) - 6} textAnchor="middle" fill={c['text-secondary']} fontSize={11} fontWeight={600}>
-      {total(props.index ?? 0).toLocaleString()}
-    </text>
-  )
-  return (
-    <ResponsiveContainer width="100%" height={height}>
-      <BarChart data={rows} margin={{ top: totals ? 18 : 6, right: 8, bottom: 0, left: -18 }} barCategoryGap="28%">
-        <CartesianGrid vertical={false} stroke={c['border-subtle']} />
-        <XAxis dataKey={cat} {...axis(c)} tick={{ fill: c['text-secondary'], fontSize: 11 }} tickFormatter={tickFmt} interval="preserveStartEnd" />
-        <YAxis {...axis(c)} allowDecimals={false} />
-        <Tooltip cursor={{ fill: c['bg-tertiary'], opacity: 0.6 }} content={<TT />} />
-        {series.map((s, i) => (
-          <Bar key={s.key} dataKey={s.key} name={s.label} stackId="a" fill={s.color} barSize={barSize}
-            stroke={c['bg-secondary']} strokeWidth={2} radius={i === series.length - 1 ? [4, 4, 0, 0] : 0} isAnimationActive={false}
-            onClick={onClick ? (e: unknown) => onClick(payloadOf(e), s.key) : undefined} style={{ cursor: onClick ? 'pointer' : 'default' }}>
-            {totals && i === series.length - 1 && <LabelList dataKey={s.key} content={capLabel} />}
-          </Bar>
-        ))}
-      </BarChart>
-    </ResponsiveContainer>
-  )
-}
-
+export const VStack = dynamic(() => loadChunk(() => loadRecharts().then((m) => m.VStack), CHART), chart)
 /** Single-series horizontal bars with the value at the tip. */
-export function HBars({ c, data, cat, val, color, colorOf, height, catWidth = 150, barSize = 12, fmt, name = 'Count', onClick }: {
-  c: ChartColors; data: Rows; cat: string; val: string; color?: string; colorOf?: (r: Row) => string
-  height?: number; catWidth?: number; barSize?: number; fmt?: (v: number) => string; name?: string; onClick?: (row: Row) => void
-}) {
-  const h = height ?? Math.max(110, data.length * (barSize + 14) + 20)
-  return (
-    <ResponsiveContainer width="100%" height={h}>
-      <BarChart data={data as Row[]} layout="vertical" margin={{ top: 0, right: 40, bottom: 0, left: 0 }} barCategoryGap={8}>
-        <XAxis type="number" hide />
-        <YAxis type="category" dataKey={cat} width={catWidth} {...axis(c)} tick={{ fill: c['text-secondary'], fontSize: 11.5 }} />
-        <Tooltip cursor={{ fill: c['bg-tertiary'], opacity: 0.6 }} content={<TT fmt={fmt} />} />
-        <Bar dataKey={val} name={name} fill={color} barSize={barSize} radius={[0, 4, 4, 0]} isAnimationActive={false}
-          onClick={onClick ? (e: unknown) => onClick(payloadOf(e)) : undefined} style={{ cursor: onClick ? 'pointer' : 'default' }}
-          label={{ position: 'right', fill: c['text-secondary'], fontSize: 11, formatter: (v: unknown) => (fmt ? fmt(Number(v)) : Number(v).toLocaleString()) }}>
-          {colorOf && (data as Row[]).map((d, i) => <Cell key={i} fill={colorOf(d)} />)}
-        </Bar>
-      </BarChart>
-    </ResponsiveContainer>
-  )
-}
-
+export const HBars = dynamic(() => loadChunk(() => loadRecharts().then((m) => m.HBars), CHART), chart)
+/** Single-series columns, one colour per column. */
+export const VBars = dynamic(() => loadChunk(() => loadRecharts().then((m) => m.VBars), CHART), chart)
 /** A scatter, one Scatter per colour group so the legend names each. */
-export function Dots({ c, data, x, y, z, xLabel, yLabel, xDomain, yDomain, groupOf, groups, height = 260, title, refX, refY, yFmt, onClick }: {
-  c: ChartColors; data: Rows; x: string; y: string; z?: string; xLabel: string; yLabel: string
-  xDomain: [number, number]; yDomain: [number, number]; groupOf: (r: Row) => string; groups: Series[]
-  height?: number; title: (r: Row) => ReactNode; refX?: number; refY?: number; yFmt?: (v: number) => string; onClick?: (r: Row) => void
-}) {
-  return (
-    <ResponsiveContainer width="100%" height={height}>
-      <ScatterChart margin={{ top: 8, right: 16, bottom: 18, left: -8 }}>
-        <CartesianGrid stroke={c['border-subtle']} />
-        <XAxis type="number" dataKey={x} domain={xDomain} {...axis(c)}
-          label={{ value: xLabel, position: 'insideBottom', offset: -10, fill: c['text-tertiary'], fontSize: 11 }} />
-        <YAxis type="number" dataKey={y} domain={yDomain} {...axis(c)} tickFormatter={yFmt}
-          label={{ value: yLabel, angle: -90, position: 'insideLeft', offset: 18, fill: c['text-tertiary'], fontSize: 11 }} />
-        {z && <ZAxis type="number" dataKey={z} range={[36, 220]} />}
-        {refX != null && <ReferenceLine x={refX} stroke={c['border-default']} />}
-        {refY != null && <ReferenceLine y={refY} stroke={c['border-default']} />}
-        <Tooltip cursor={{ stroke: c['border-default'] }} content={(p: unknown) => {
-          const t = p as { active?: boolean; payload?: TTPayload[] }
-          return t.active && t.payload?.length ? <div className={cx('tt')}>{title(t.payload[0].payload ?? {})}</div> : null
-        }} />
-        {groups.map(g => (
-          <Scatter key={g.key} name={g.label} data={(data as Row[]).filter(d => groupOf(d) === g.key)} fill={g.color}
-            stroke={c['bg-secondary']} strokeWidth={2} isAnimationActive={false}
-            onClick={onClick ? (e: unknown) => onClick(payloadOf(e)) : undefined} style={{ cursor: onClick ? 'pointer' : 'default' }} />
-        ))}
-      </ScatterChart>
-    </ResponsiveContainer>
-  )
-}
+export const Dots = dynamic(() => loadChunk(() => loadRecharts().then((m) => m.Dots), CHART), chart)
 
 /**
  * A two-column flow (layoutFlow): sources left, targets right, each band as

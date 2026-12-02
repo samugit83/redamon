@@ -5,6 +5,7 @@ import {
   useContext,
   useState,
   useCallback,
+  useMemo,
   ReactNode,
   useEffect,
 } from 'react'
@@ -29,8 +30,12 @@ interface Toast {
   action?: ToastAction
 }
 
-interface ToastContextValue {
-  toasts: Toast[]
+/**
+ * What a caller can do with toasts. The list itself is not here: it lives in the provider and only
+ * ToastContainer draws it, so the ~60 components that only call `toast.*` keep one stable value
+ * and do not re-render when a toast shows or hides.
+ */
+interface ToastActions {
   addToast: (toast: Omit<Toast, 'id'>) => void
   removeToast: (id: string) => void
   success: (message: string, title?: string) => void
@@ -39,9 +44,9 @@ interface ToastContextValue {
   info: (message: string, title?: string) => void
 }
 
-const ToastContext = createContext<ToastContextValue | null>(null)
+const ToastContext = createContext<ToastActions | null>(null)
 
-export function useToast() {
+export function useToast(): ToastActions {
   const context = useContext(ToastContext)
   if (!context) {
     throw new Error('useToast must be used within a ToastProvider')
@@ -114,10 +119,13 @@ export function ToastProvider({
     [addToast]
   )
 
+  const actions = useMemo<ToastActions>(
+    () => ({ addToast, removeToast, success, error, warning, info }),
+    [addToast, removeToast, success, error, warning, info]
+  )
+
   return (
-    <ToastContext.Provider
-      value={{ toasts, addToast, removeToast, success, error, warning, info }}
-    >
+    <ToastContext.Provider value={actions}>
       {children}
       <ToastContainer toasts={toasts} onRemove={removeToast} />
     </ToastContext.Provider>

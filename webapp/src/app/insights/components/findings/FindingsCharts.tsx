@@ -1,6 +1,5 @@
 'use client'
 
-import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Cell } from 'recharts'
 import type { ChartColors } from '@/app/insights/utils/chartTheme'
 import type { FindingsCharts } from '@/lib/insights/types'
 import {
@@ -10,7 +9,7 @@ import type { Disposition } from '@/lib/triage/disposition'
 import { Legend, SegBar, dispColor, tierColor } from '../../ui/primitives'
 import { cx } from '../../ui/cx'
 import { useFindingsCharts } from '../../hooks/useInsights'
-import { ChartCard, Dots, HBars, HStack, TT, VStack, type Series } from '../charts/ChartKit'
+import { ChartCard, Dots, HBars, HStack, VBars, VStack, type Series } from '../charts/ChartKit'
 
 type Filter = (f: { tier?: Tier | null; disp?: Disposition | null; label?: string | null; source?: string | null; decided?: DecidedBy | null; host?: string | null; blocker?: string | null }) => void
 
@@ -146,18 +145,9 @@ export function FindingsAnalysis({ projectId, c, filter, open }: { projectId: st
             table={{ cols: ['Score', 'Findings'], rows: hist.map(h => [h.bucket, h.count]), onRow: i => filter({ tier: bucketTier(hist[i].lo) }) }}
             foot="A bar filters the worklist to its tier">
             {d.hist === null ? <Unreadable /> : !d.ranked ? <div className={cx('empty')}>{NO_RANK}</div> : (
-              <ResponsiveContainer width="100%" height={270}>
-                <BarChart data={hist} margin={{ top: 6, right: 8, bottom: 0, left: -18 }} barCategoryGap={3}>
-                  <CartesianGrid vertical={false} stroke={c['border-subtle']} />
-                  <XAxis dataKey="bucket" axisLine={false} tickLine={false} interval={4} tickFormatter={v => String(v).split('–')[0]} tick={{ fill: c['text-tertiary'], fontSize: 11 }} />
-                  <YAxis axisLine={false} tickLine={false} allowDecimals={false} tick={{ fill: c['text-tertiary'], fontSize: 11 }} />
-                  <Tooltip cursor={{ fill: c['bg-tertiary'], opacity: 0.6 }} content={<TT />} />
-                  <Bar dataKey="count" name="Findings" radius={[4, 4, 0, 0]} isAnimationActive={false} cursor="pointer"
-                    onClick={(h: unknown) => filter({ tier: bucketTier(Number((h as { lo?: number; payload?: { lo: number } }).payload?.lo ?? (h as { lo?: number }).lo ?? 0)) })}>
-                    {hist.map(h => <Cell key={h.lo} fill={tierColor(c, bucketTier(h.lo))} />)}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
+              <VBars c={c} data={hist} cat="bucket" val="count" name="Findings" height={270} interval={4}
+                tickFmt={v => String(v).split('–')[0]} colorOf={h => tierColor(c, bucketTier(Number(h.lo)))}
+                onClick={h => filter({ tier: bucketTier(Number(h.lo ?? 0)) })} />
             )}
           </ChartCard>
         </div>
