@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useEffect, useCallback, useMemo } from 'react'
+import { useRef, useEffect, useCallback, useMemo, useState } from 'react'
 import dynamic from 'next/dynamic'
 import * as THREE from 'three'
 import SpriteText from 'three-spritetext'
@@ -22,6 +22,7 @@ import { TIER_CONFIG, getAdaptiveForceConfig } from '../../config/graph'
 import { isAgentFindingNode, isGoalFinding } from '../../utils/nodeHelpers'
 import { useGraphRendering, type GlowAnimation, type GraphInstance } from '../../hooks/useGraphRendering'
 import { linkTooltip, nodeTooltip } from './tooltipLabels'
+import { createNodeResources, type NodeResources } from './nodeResources'
 
 const LABEL_DISTANCE_THRESHOLD = 300
 const CHAIN_RING_OPACITY = 0.7
@@ -106,21 +107,68 @@ function poseRing(ring: Ring | undefined, scale: number, opacity: number) {
   ring.scale.set(scale, scale, 1)
   if (ring.material) ring.material.opacity = opacity
 }
+// The phase depends only on the time and the glow level, so rings sharing a material agree on
+// its opacity.
 function pulseRing(ring: Ring, phase: number) {
   const wave = Math.sin(phase)
   poseRing(ring, wave * 0.15 + 1, wave * 0.2 + 0.4)
 }
 
+// `three` is untyped here (src/types/three.d.ts).
+/* eslint-disable @typescript-eslint/no-explicit-any */
+/** A built node and the parts the selection, the glow and the labels change, found without a scene walk. */
+interface NodeParts {
+  group: any
+  mainMesh: any
+  selectionRing: any
+  chainRing?: any
+  glowRing?: any
+  label?: any
+}
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
+type MainKind = 'node' | 'cluster' | 'special'
+function mainMaterial(resources: NodeResources, kind: MainKind, color: string) {
+  return resources.material(`${kind}:${color}`, () => {
+    if (kind === 'special') {
+      // A ghostly polyhedron seen from every side: three would draw a transparent DoubleSide
+      // material in two passes, re-validating its program before each one.
+      return new THREE.MeshLambertMaterial({
+        color, transparent: true, opacity: 0.12, emissive: color, emissiveIntensity: 0.3,
+        side: THREE.DoubleSide, forceSinglePass: true,
+      })
+    }
+    // Opaque: the 0.9 opacity nodes had put every sphere on the sorted transparent path.
+    return kind === 'cluster'
+      ? new THREE.MeshLambertMaterial({ color, emissive: color, emissiveIntensity: 0.2 })
+      : new THREE.MeshLambertMaterial({ color })
+  })
+}
+
+/** A flat ring material; with an opacity it is transparent, drawn in one pass (rings have no back to hide). */
+function ringMaterial(resources: NodeResources, key: string, color: string, opacity?: number) {
+  return resources.material(key, () => new THREE.MeshBasicMaterial({
+    color,
+    side: THREE.DoubleSide,
+    ...(opacity === undefined ? {} : { transparent: true, opacity, forceSinglePass: true }),
+  }))
+}
+
+function ringGeometry(resources: NodeResources, inner: number, outer: number, segments: number) {
+  return resources.geometry(`ring:${inner}:${outer}:${segments}`, () => new THREE.RingGeometry(inner, outer, segments))
+}
+
 // ── Build a full-detail node group ──
 function buildFullDetail(
   graphNode: GraphNode,
+  resources: NodeResources,
   sphereSegments: number,
   ringSegments: number,
   enableGlow: boolean,
   enableWireframe: boolean,
   enableLabels: boolean,
   labelColor: string,
-) {
+): NodeParts {
   const group = new THREE.Group()
   const sphereSize = BASE_SIZES.node3D * getNodeSize(graphNode)
   const nodeColor = getNodeColor(graphNode)
@@ -149,124 +197,81 @@ function buildFullDetail(
   // selection ring would be hidden inside it - scale it out for clusters.
   const selectInner = isCluster ? 1.85 : THREE_CONFIG.selectionRingScale.inner
   const selectOuter = isCluster ? 2.05 : THREE_CONFIG.selectionRingScale.outer
-  const selectGeometry = new THREE.RingGeometry(
-    sphereSize * selectInner,
-    sphereSize * selectOuter,
-    ringSegments
+  const selectRing = new THREE.Mesh(
+    ringGeometry(resources, sphereSize * selectInner, sphereSize * selectOuter, ringSegments),
+    ringMaterial(resources, 'selectionRing', SELECTION_COLORS.ring),
   )
-  const selectMaterial = new THREE.MeshBasicMaterial({
-    color: SELECTION_COLORS.ring,
-    transparent: true,
-    opacity: THREE_CONFIG.selectionRingOpacity,
-    side: THREE.DoubleSide,
-  })
-  const selectRing = new THREE.Mesh(selectGeometry, selectMaterial)
   selectRing.lookAt(0, 0, 1)
   selectRing.name = 'selectionRing'
   selectRing.visible = false
   selectRing.raycast = skipRaycast
   group.add(selectRing)
+  const parts: NodeParts = { group, selectionRing: selectRing, mainMesh: null }
 
   // Active chain ring (always created for chain/exploit nodes, hidden by default)
   if (isChainNode || isExploit) {
-    const activeGeometry = new THREE.RingGeometry(
-      sphereSize * 1.8,
-      sphereSize * 2.0,
-      6
+    const activeRing = new THREE.Mesh(
+      ringGeometry(resources, sphereSize * 1.8, sphereSize * 2.0, 6),
+      ringMaterial(resources, 'chainRing', CHAIN_SESSION_COLORS.activeRing, CHAIN_RING_OPACITY),
     )
-    const activeMaterial = new THREE.MeshBasicMaterial({
-      color: CHAIN_SESSION_COLORS.activeRing,
-      transparent: true,
-      opacity: CHAIN_RING_OPACITY,
-      side: THREE.DoubleSide,
-    })
-    const activeRing = new THREE.Mesh(activeGeometry, activeMaterial)
     activeRing.lookAt(0, 0, 1)
     activeRing.name = 'chainRing'
     activeRing.visible = false
-    activeRing.userData.glowLevel = 'high'
     activeRing.raycast = skipRaycast
     group.add(activeRing)
+    parts.chainRing = activeRing
   }
 
   // Glow ring for high/critical severity
   const glowLevel = getGlowLevel(graphNode)
   if (enableGlow && glowLevel) {
     const glowColor = (isChainNode || isExploit) ? effectiveColor : nodeColor
-    const glowGeometry = new THREE.RingGeometry(
-      sphereSize * THREE_CONFIG.glowRingScale.inner,
-      sphereSize * THREE_CONFIG.glowRingScale.outer,
-      ringSegments
+    const glowRing = new THREE.Mesh(
+      ringGeometry(resources, sphereSize * THREE_CONFIG.glowRingScale.inner, sphereSize * THREE_CONFIG.glowRingScale.outer, ringSegments),
+      ringMaterial(resources, `glowRing:${glowLevel}:${glowColor}`, glowColor, THREE_CONFIG.glowRingOpacity),
     )
-    const glowMaterial = new THREE.MeshBasicMaterial({
-      color: glowColor,
-      transparent: true,
-      opacity: THREE_CONFIG.glowRingOpacity,
-      side: THREE.DoubleSide,
-    })
-    const glowRing = new THREE.Mesh(glowGeometry, glowMaterial)
     glowRing.lookAt(0, 0, 1)
     glowRing.name = 'glowRing'
     glowRing.userData.glowLevel = glowLevel
     glowRing.raycast = skipRaycast
     group.add(glowRing)
+    parts.glowRing = glowRing
   }
 
   // Hugs the sphere inside the glow and selection rings, so all three stay readable.
   if (isAgentFindingNode(graphNode)) {
-    const agentGeometry = new THREE.RingGeometry(sphereSize * 1.02, sphereSize * 1.14, ringSegments)
-    const agentMaterial = new THREE.MeshBasicMaterial({
-      color: AGENT_FINDING_COLORS.agentFindingRing,
-      transparent: true,
-      opacity: 0.95,
-      side: THREE.DoubleSide,
-    })
-    const agentRing = new THREE.Mesh(agentGeometry, agentMaterial)
+    const agentRing = new THREE.Mesh(
+      ringGeometry(resources, sphereSize * 1.02, sphereSize * 1.14, ringSegments),
+      ringMaterial(resources, 'agentFindingRing', AGENT_FINDING_COLORS.agentFindingRing),
+    )
     agentRing.lookAt(0, 0, 1)
     agentRing.name = 'agentFindingRing'
     agentRing.raycast = skipRaycast
     group.add(agentRing)
   }
 
-  // Main geometry
-  let geometry
-  if (isCluster) {
+  let shape: string
+  if (isCluster) shape = `torus:${sphereSize}`
+  else if (isExploit) shape = `octahedron:${sphereSize}`
+  else if (isChainNode) shape = `dodecahedron:${sphereSize}`
+  else shape = `sphere:${sphereSize}:${sphereSegments}`
+  const geometry = resources.geometry(shape, () => {
     // Torus: ring of radius torusRadius, tube thickness tubeRadius
-    geometry = new THREE.TorusGeometry(sphereSize * 1.25, sphereSize * 0.45, 12, 32)
-  } else if (isExploit) {
-    geometry = new THREE.OctahedronGeometry(sphereSize * 1.2)
-  } else if (isChainNode) {
-    geometry = new THREE.DodecahedronGeometry(sphereSize * 1.1)
-  } else {
-    geometry = new THREE.SphereGeometry(sphereSize, sphereSegments, sphereSegments)
-  }
+    if (isCluster) return new THREE.TorusGeometry(sphereSize * 1.25, sphereSize * 0.45, 12, 32)
+    if (isExploit) return new THREE.OctahedronGeometry(sphereSize * 1.2)
+    if (isChainNode) return new THREE.DodecahedronGeometry(sphereSize * 1.1)
+    return new THREE.SphereGeometry(sphereSize, sphereSegments, sphereSegments)
+  })
 
   const isSpecialNode = isExploit || isChainNode
-  const material = isCluster
-    ? new THREE.MeshLambertMaterial({
-        color: nodeColor,
-        transparent: false,
-        opacity: 1,
-        emissive: nodeColor,
-        emissiveIntensity: 0.2,
-      })
+  const mesh = new THREE.Mesh(geometry, isCluster
+    ? mainMaterial(resources, 'cluster', nodeColor)
     : isSpecialNode
-    ? new THREE.MeshLambertMaterial({
-        color: effectiveColor,
-        transparent: true,
-        opacity: 0.12,
-        emissive: effectiveColor,
-        emissiveIntensity: 0.3,
-        side: THREE.DoubleSide,
-      })
-    : new THREE.MeshLambertMaterial({
-        color: nodeColor,
-        transparent: true,
-        opacity: THREE_CONFIG.nodeOpacity,
-      })
-  const mesh = new THREE.Mesh(geometry, material)
+    ? mainMaterial(resources, 'special', effectiveColor)
+    : mainMaterial(resources, 'node', nodeColor))
   mesh.name = 'mainMesh'
   group.add(mesh)
+  parts.mainMesh = mesh
 
   // Cluster: big count sprite at the center of the torus (always faces camera)
   if (isCluster) {
@@ -280,43 +285,23 @@ function buildFullDetail(
     group.add(countSprite)
   }
 
-  // Wireframe for exploit nodes
-  if (enableWireframe && isExploit) {
-    const wireMaterial = new THREE.MeshBasicMaterial({
-      color: effectiveColor,
-      wireframe: true,
-      transparent: true,
-      opacity: 0.6,
-    })
-    const wireMesh = new THREE.Mesh(geometry, wireMaterial)
+  const wireframe = (color: string, opacity: number) => {
+    const wireMesh = new THREE.Mesh(geometry, resources.material(`wireframe:${color}:${opacity}`, () =>
+      new THREE.MeshBasicMaterial({ color, wireframe: true, transparent: true, opacity })))
     wireMesh.name = 'wireframe'
     wireMesh.raycast = skipRaycast
     group.add(wireMesh)
   }
-
-  // Wireframe for external domain nodes
-  if (enableWireframe && graphNode.type === 'ExternalDomain') {
-    const wireMaterial = new THREE.MeshBasicMaterial({
-      color: nodeColor,
-      wireframe: true,
-      transparent: true,
-      opacity: 0.5,
-    })
-    const wireMesh = new THREE.Mesh(geometry, wireMaterial)
-    wireMesh.name = 'wireframe'
-    wireMesh.raycast = skipRaycast
-    group.add(wireMesh)
-  }
+  if (enableWireframe && isExploit) wireframe(effectiveColor, 0.6)
+  if (enableWireframe && graphNode.type === 'ExternalDomain') wireframe(nodeColor, 0.5)
 
   // Edge outline for chain nodes
   if (enableWireframe && isChainNode) {
-    const edges = new THREE.EdgesGeometry(geometry, 15)
-    const lineMaterial = new THREE.LineBasicMaterial({
-      color: effectiveColor,
-      transparent: true,
-      opacity: 0.7,
-    })
-    const lineSegments = new THREE.LineSegments(edges, lineMaterial)
+    const lineSegments = new THREE.LineSegments(
+      resources.geometry(`edges:${shape}`, () => new THREE.EdgesGeometry(geometry, 15)),
+      resources.material(`edgeOutline:${effectiveColor}`, () =>
+        new THREE.LineBasicMaterial({ color: effectiveColor, transparent: true, opacity: 0.7 })),
+    )
     lineSegments.name = 'edgeOutline'
     lineSegments.raycast = skipRaycast
     group.add(lineSegments)
@@ -335,6 +320,7 @@ function buildFullDetail(
     sprite.visible = true // toggled by showLabels mutation
     raycastWhileVisible(sprite)
     group.add(sprite)
+    parts.label = sprite
   }
 
   // Store node metadata for mutation lookups
@@ -347,7 +333,7 @@ function buildFullDetail(
   group.userData.nodeColor = nodeColor
   group.userData.effectiveColor = effectiveColor
 
-  return group
+  return parts
 }
 
 export function GraphCanvas3D({
@@ -362,12 +348,11 @@ export function GraphCanvas3D({
   themeVersion = 0,
   externalGraphRef,
 }: GraphCanvas3DProps) {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const nodeCache = useRef<Map<string, any>>(new Map())
+  const nodeCache = useRef<Map<string, NodeParts>>(new Map())
+  const [resources] = useState(createNodeResources)
   const updateLabels = useCallback((graph: GraphInstance) => {
     const cameraPos = graph.camera?.().position
-    nodeCache.current.forEach((group) => {
-      const label = group.getObjectByName('label')
+    nodeCache.current.forEach(({ group, label }) => {
       if (label) label.visible = !!(showLabels && cameraPos && cameraPos.distanceTo(group.position) < LABEL_DISTANCE_THRESHOLD)
     })
   }, [showLabels])
@@ -380,18 +365,16 @@ export function GraphCanvas3D({
   ), [data, activeChainId])
   const hasParticles = useMemo(() => data.links.some(link => getParticleCount(link, selectedNode?.id) > 0), [data, selectedNode?.id])
   const glowAnimation = useMemo<GlowAnimation>(() => ({
-    frame: (time) => nodeCache.current.forEach((group) => {
-      const glowRing = group.getObjectByName('glowRing')
+    frame: (time) => nodeCache.current.forEach(({ glowRing, chainRing }) => {
       if (glowRing) {
         const speed = glowRing.userData.glowLevel === 'critical' ? ANIMATION_CONFIG.criticalSpeed : ANIMATION_CONFIG.highSpeed
         pulseRing(glowRing, time * speed)
       }
-      const chainRing = group.getObjectByName('chainRing')
       if (chainRing?.visible) pulseRing(chainRing, time * ANIMATION_CONFIG.highSpeed)
     }),
-    rest: () => nodeCache.current.forEach((group) => {
-      poseRing(group.getObjectByName('glowRing'), 1, THREE_CONFIG.glowRingOpacity)
-      poseRing(group.getObjectByName('chainRing'), 1, CHAIN_RING_OPACITY)
+    rest: () => nodeCache.current.forEach(({ glowRing, chainRing }) => {
+      poseRing(glowRing, 1, THREE_CONFIG.glowRingOpacity)
+      poseRing(chainRing, 1, CHAIN_RING_OPACITY)
     }),
   }), [])
   const { graphRef, bindGraphRef, invalidate, onEngineStop, onEngineTick, keepAwake } = useGraphRendering(
@@ -433,16 +416,17 @@ export function GraphCanvas3D({
   useEffect(() => {
     const cache = nodeCache.current
     return () => {
-      cache.forEach(disposeGroup)
+      cache.forEach(({ group }) => disposeGroup(group))
       cache.clear()
+      resources.release()
     }
-  }, [])
+  }, [resources])
 
   // ── Theme change: clear cache + refresh to rebuild all nodes ──
   useEffect(() => {
     if (themeVersion === prevThemeVersion.current) return
     prevThemeVersion.current = themeVersion
-    nodeCache.current.forEach(disposeGroup)
+    nodeCache.current.forEach(({ group }) => disposeGroup(group))
     nodeCache.current.clear()
     graphRef.current?.refresh()
   }, [themeVersion, graphRef])
@@ -452,8 +436,9 @@ export function GraphCanvas3D({
   const nodeThreeObject = useCallback((node: object) => {
     const graphNode = node as GraphNode
 
-    const group = buildFullDetail(
+    const parts = buildFullDetail(
       graphNode,
+      resources,
       fullTier.sphereSegments,
       fullTier.ringSegments,
       fullTier.enableGlow,
@@ -462,10 +447,9 @@ export function GraphCanvas3D({
       labelColorRef.current,
     )
 
-    nodeCache.current.set(graphNode.id, group)
-    return group
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fullTier])
+    nodeCache.current.set(graphNode.id, parts)
+    return parts.group
+  }, [fullTier, resources])
 
 
   // ── Selection + active chain: direct Three.js mutation (NO nodeThreeObject rebuild) ──
@@ -483,14 +467,12 @@ export function GraphCanvas3D({
   const particleColor = useCallback((link: object) => getParticleColor(link as GraphLink, activeChainId), [activeChainId])
   const handleNodeClick = useCallback((node: object) => onNodeClick(node as GraphNode), [onNodeClick])
   useEffect(() => {
-    nodeCache.current.forEach((group, nodeId) => {
+    nodeCache.current.forEach(({ group, selectionRing, chainRing, mainMesh }, nodeId) => {
       const ud = group.userData
       const isSelected = nodeId === selectedNodeId
 
-      const selRing = group.getObjectByName('selectionRing')
-      if (selRing) selRing.visible = isSelected
+      selectionRing.visible = isSelected
 
-      const chainRing = group.getObjectByName('chainRing')
       if (chainRing) {
         chainRing.visible = !!(activeChainId && ud.chainId === activeChainId)
       }
@@ -509,14 +491,11 @@ export function GraphCanvas3D({
         } else {
           newColor = ud.nodeColor
         }
-        const mainMesh = group.getObjectByName('mainMesh')
-        if (mainMesh?.material) {
-          mainMesh.material.color.set(newColor)
-          if (mainMesh.material.emissive) mainMesh.material.emissive.set(newColor)
-        }
+        // Swapped, not recoloured: the material is shared with every node of that colour.
+        mainMesh.material = mainMaterial(resources, 'special', newColor)
       }
     })
-  }, [selectedNodeId, activeChainId])
+  }, [selectedNodeId, activeChainId, resources])
 
   useEffect(() => {
     if (graphRef.current) updateLabels(graphRef.current)

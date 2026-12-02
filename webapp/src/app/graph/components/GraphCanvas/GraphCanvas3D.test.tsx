@@ -5,7 +5,7 @@ import * as THREE from 'three'
 import { GraphCanvas3D, PARTICLE_BURST_MS } from './GraphCanvas3D'
 import { GLOW_IDLE_MS } from '../../hooks/useGraphRendering'
 import type { GraphData, GraphNode } from '../../types'
-import { BASE_SIZES, LINK_COLORS, LINK_SIZES, THREE_CONFIG } from '../../config'
+import { BASE_SIZES, CHAIN_SESSION_COLORS, LINK_COLORS, LINK_SIZES, THREE_CONFIG } from '../../config'
 import { getNodeSize } from '../../utils'
 
 const h = vi.hoisted(() => ({
@@ -198,6 +198,68 @@ describe('3D accessors', () => {
     expect(width(data.links[0])).toBe(LINK_SIZES.highlightedWidth3D)
     expect((h.props.linkColor as (l: object) => string)(data.links[0])).toBe(LINK_COLORS.highlighted)
     view.unmount()
+  })
+})
+
+describe('3D shared materials', () => {
+  interface Material { transparent: boolean; forceSinglePass: boolean; side: number; color: { getHexString: () => string }; addEventListener: (t: string, f: () => void) => void; dispose: () => void }
+  interface Part { material: Material; geometry: object }
+  const part = (group: NodeObject, name: string) => (group.getObjectByName(name) as unknown as Part)
+
+  it('gives two nodes of a kind and colour one opaque material and one geometry', () => {
+    const nodes = [node('a', 'Domain'), node('b', 'Domain'), node('ip', 'IP')]
+    const view = mount(graphOf(nodes))
+    const [a, b, ip] = nodes.map(buildNode)
+    expect(part(a, 'mainMesh').material).toBe(part(b, 'mainMesh').material)
+    expect(part(a, 'mainMesh').geometry).toBe(part(b, 'mainMesh').geometry)
+    expect(part(a, 'mainMesh').material.transparent).toBe(false)
+    expect(part(a, 'selectionRing').material).toBe(part(ip, 'selectionRing').material)
+    expect(part(a, 'mainMesh').material).not.toBe(part(ip, 'mainMesh').material)
+    view.unmount()
+  })
+
+  it('draws every transparent ring and ghost polyhedron in a single pass', () => {
+    const cves = [node('c1', 'CVE', { severity: 'critical' }), node('c2', 'CVE', { severity: 'critical' })]
+    const exploit = node('x', 'ExploitGvm')
+    const view = mount(graphOf([node('a', 'Domain'), ...cves, exploit]))
+    const [first, second] = cves.map(buildNode)
+    expect(part(first, 'glowRing').material).toBe(part(second, 'glowRing').material)
+    const transparent = [part(first, 'glowRing'), part(buildNode(exploit), 'mainMesh'), part(buildNode(exploit), 'chainRing')]
+    for (const { material } of transparent) {
+      expect(material.transparent).toBe(true)
+      expect(material.side).toBe(THREE.DoubleSide)
+      expect(material.forceSinglePass).toBe(true)
+    }
+    view.unmount()
+  })
+
+  it('swaps a selected exploit to the selected colour without recolouring the other exploits', () => {
+    const x1 = node('x1', 'ExploitGvm')
+    const x2 = node('x2', 'ExploitGvm')
+    const data = graphOf([node('a', 'Domain'), x1, x2])
+    const view = mount(data)
+    const [one, two] = [x1, x2].map(buildNode)
+    const inactive = part(two, 'mainMesh').material
+    expect(part(one, 'mainMesh').material).toBe(inactive)
+
+    view.rerender(<GraphCanvas3D data={data} width={800} height={600} showLabels selectedNode={x1} onNodeClick={vi.fn()} />)
+    expect(part(one, 'mainMesh').material.color.getHexString()).toBe(CHAIN_SESSION_COLORS.inactiveSelected.slice(1))
+    expect(part(two, 'mainMesh').material).toBe(inactive)
+    expect(inactive.color.getHexString()).toBe(CHAIN_SESSION_COLORS.inactiveFinding.slice(1))
+    view.unmount()
+  })
+
+  it('outlives the library disposing a removed node, and is freed when the canvas unmounts', () => {
+    const domain = node('a', 'Domain')
+    const view = mount(graphOf([domain, node('b', 'Domain')]))
+    const material = part(buildNode(domain), 'mainMesh').material
+    const freed = vi.fn()
+    material.addEventListener('dispose', freed)
+    // three-forcegraph's emptyObject disposes every child of a node it drops.
+    material.dispose()
+    expect(freed).not.toHaveBeenCalled()
+    view.unmount()
+    expect(freed).toHaveBeenCalledOnce()
   })
 })
 
