@@ -119,6 +119,34 @@ describe('a pending chat open', () => {
   })
 })
 
+describe('the list a restore looks in (W2-D: no list read for a session it holds)', () => {
+  test('a chat link to a session the cached list holds asks the cache only', async () => {
+    const d = deps([mine, theirs])
+    renderHook(() => useConversationRestoration({ ...d, pendingChatOpen: { token: 1, sessionId: 's-mine' } }))
+    await waitFor(() => expect(d.onPendingChatOpenConsumed).toHaveBeenCalledOnce())
+    expect(d.fetchConversations.mock.calls).toEqual([[{ cached: true }]])
+  })
+
+  test('another person\'s session is in the list too: refused from the cache, nothing read again', async () => {
+    const d = deps([mine, theirs])
+    renderHook(() => useConversationRestoration({ ...d, pendingChatOpen: { token: 1, sessionId: 's-theirs' } }))
+    await waitFor(() => expect(d.onPendingChatOpenConsumed).toHaveBeenCalledOnce())
+    expect(d.fetchConversations.mock.calls).toEqual([[{ cached: true }]])
+  })
+
+  test('a saved session the cached list lacks is read afresh before a new chat is opened', async () => {
+    saveProjectSession('p1', 'c1')
+    const d = deps([theirs])
+    d.fetchConversations = vi.fn(async (opts?: { cached?: boolean }) => (opts?.cached ? [theirs] : [mine, theirs]))
+    const { result } = renderHook(() => useConversationRestoration(d))
+    await act(() => result.current.restoreForProject())
+    expect(d.fetchConversations.mock.calls).toEqual([[{ cached: true }], []])
+    expect(d.onSwitchSession).toHaveBeenCalledWith('s-mine')
+    expect(d.handleNewChat).not.toHaveBeenCalled()
+    localStorage.clear()
+  })
+})
+
 describe('a session older than the list\'s newest 200 (W1 review, finding 4)', () => {
   const recent = Array.from({ length: 200 }, (_, i) => ({ ...mine, id: `n${i}`, sessionId: `s-n${i}` }))
   const old = { ...mine, id: 'c-old', sessionId: 's-old' }
