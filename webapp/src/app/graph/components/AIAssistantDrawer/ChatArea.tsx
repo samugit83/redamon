@@ -4,8 +4,7 @@ import React, { useRef, useEffect, useState, useCallback, useMemo } from 'react'
 import { Bot, User, AlertCircle, Copy, Check } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter'
-import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism'
+import { CodeHighlighter } from './CodeHighlighter'
 import { AgentTimeline } from './AgentTimeline'
 import { FileDownloadCard } from './FileDownloadCard'
 import { TodoListWidget } from './TodoListWidget'
@@ -187,13 +186,7 @@ export function ChatArea({
                           {copiedFieldKey === codeKey ? <Check size={11} /> : <Copy size={11} />}
                         </button>
                         {language ? (
-                          <SyntaxHighlighter
-                            style={vscDarkPlus}
-                            language={language}
-                            PreTag="div"
-                          >
-                            {codeText}
-                          </SyntaxHighlighter>
+                          <CodeHighlighter language={language} code={codeText} />
                         ) : (
                           <pre><code className={className} {...props}>{children}</code></pre>
                         )}

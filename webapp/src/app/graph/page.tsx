@@ -2258,6 +2258,7 @@ export default function GraphPage() {
       <OwnerCatalogContext.Provider value={ownerCatalog}>
       <AgentDrawer
         isOpen={isAIOpen}
+        ownRunActive={agentSummary.ownRunning}
         onClose={handleCloseAI}
         userId={userId || ''}
         projectId={projectId || ''}

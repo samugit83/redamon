@@ -8,6 +8,7 @@
 'use client'
 
 import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react'
+import dynamic from 'next/dynamic'
 import type { ActiveSkill } from './hooks/useSendHandlers'
 import styles from './AIAssistantDrawer.module.css'
 
@@ -50,7 +51,6 @@ import { CONVERSATION_FAILURE_TITLE, DECISION_NOT_SENT, agentVulnerabilitiesDele
 // Sub-components
 import { DrawerHeader } from './DrawerHeader'
 import { PhaseIndicatorBar } from './PhaseIndicatorBar'
-import { SettingsModal } from './SettingsModal'
 import { usePluginChatActions } from '@/components/plugins/usePluginChatActions'
 import { OverrideReviewModal } from '@/components/plugins/review/OverrideReviewModal'
 import { SkillVersionsModal } from '@/components/plugins/review/SkillVersionsModal'
@@ -65,6 +65,9 @@ import { SkillDataNotice } from './SkillDataNotice'
 
 // Types
 import type { AIAssistantDrawerProps, Message } from './types'
+
+// The project form's sections: loaded when a settings window opens.
+const SettingsModal = dynamic(() => import('./SettingsModal').then((m) => m.SettingsModal), { ssr: false })
 
 // Persisted drawer width (per-user via localStorage)
 const WIDTH_STORAGE_KEY = 'redamon-ai-assistant-drawer-width'
@@ -507,17 +510,24 @@ export function AIAssistantDrawer({
     setActiveSkill(null)
   })
 
-  // Per-project session memory: when the current project actually changes,
-  // restore THAT project's last-open session (or a fresh chat), so the previous
-  // project's conversation never leaks in. Skips the initial mount so opening
-  // the drawer for the first time keeps its existing blank behavior.
-  const prevProjectIdRef = useRef<string | null>(null)
+  // Per-project session memory: the project's last-open session is restored when the drawer first
+  // has a project, and again on every project switch (or a fresh chat then), so the previous
+  // project's conversation never leaks in. The drawer mounts lazily (first open, or a run of the
+  // viewer's going), so the restore at mount is what puts a run started before a reload back on
+  // its socket. A chat or node query handed over at mount picks its own session.
+  const [handedOverAtMount] = useState(() => Boolean(pendingNodeQuery || pendingChatOpen))
+  const restoredProjectRef = useRef<string | null>(null)
   useEffect(() => {
-    const prev = prevProjectIdRef.current
-    prevProjectIdRef.current = projectId
-    if (prev === null || prev === projectId || !projectId) return
-    restoreForProject()
-  }, [projectId, restoreForProject])
+    if (!projectId) return
+    const prev = restoredProjectRef.current
+    restoredProjectRef.current = projectId
+    if (prev === projectId) return
+    if (prev === null) {
+      if (!handedOverAtMount) void restoreForProject({ atMount: true })
+      return
+    }
+    void restoreForProject()
+  }, [projectId, restoreForProject, handedOverAtMount])
 
   // ─── Drawer width (persisted per-user, drag handle on left edge) ───────────
   const [drawerWidth, setDrawerWidth] = useState<number>(() => {
@@ -662,14 +672,16 @@ export function AIAssistantDrawer({
         />
       )}
 
-      <SettingsModal
-        settingsModal={settingsModal}
-        setSettingsModal={setSettingsModal}
-        projectFormData={projectFormData}
-        updateProjectField={updateProjectField}
-        projectId={projectId}
-        loadError={projectLoadError}
-      />
+      {settingsModal && (
+        <SettingsModal
+          settingsModal={settingsModal}
+          setSettingsModal={setSettingsModal}
+          projectFormData={projectFormData}
+          updateProjectField={updateProjectField}
+          projectId={projectId}
+          loadError={projectLoadError}
+        />
+      )}
 
       <ModelPickerModal
         showModelModal={showModelModal}

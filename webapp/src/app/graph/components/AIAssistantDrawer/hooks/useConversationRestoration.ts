@@ -1311,11 +1311,12 @@ export function useConversationRestoration(deps: ConversationRestorationDeps) {
     }
   }, [deleteConversation, onRefetchGraph, conversationId, readOnlyView, handleNewChat])
 
-  // Restore the active session for the CURRENT project (called on project
-  // switch). If the project had a session open, re-open it (which also re-points
-  // the live websocket sessionId via onSwitchSession); otherwise start a fresh
-  // empty chat. Prevents the previous project's conversation from leaking in.
-  const restoreForProject = useCallback(async () => {
+  // Restore the active session for the CURRENT project (at the drawer's mount and on a project
+  // switch). If the project had a session open, re-open it (which also re-points the live websocket
+  // sessionId via onSwitchSession); otherwise start a fresh empty chat. Prevents the previous
+  // project's conversation from leaking in. At mount the chat is already blank on the fresh session
+  // the page made: a new chat there would only make a second session id, read again (NEW-SESS-9).
+  const restoreForProject = useCallback(async ({ atMount = false }: { atMount?: boolean } = {}) => {
     const savedId = getProjectSession(projectId)
     if (savedId) {
       const list = await fetchConversations()
@@ -1328,7 +1329,7 @@ export function useConversationRestoration(deps: ConversationRestorationDeps) {
         return
       }
     }
-    handleNewChat()
+    if (!atMount) handleNewChat()
   }, [projectId, fetchConversations, handleSelectConversation, handleNewChat, notifyError])
 
   return {

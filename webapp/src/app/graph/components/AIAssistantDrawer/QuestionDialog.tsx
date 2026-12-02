@@ -4,8 +4,7 @@ import React from 'react'
 import { HelpCircle } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter'
-import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism'
+import { CodeHighlighter } from './CodeHighlighter'
 import type { QuestionRequestPayload } from '@/lib/websocket-types'
 import styles from './AIAssistantDrawer.module.css'
 
@@ -52,13 +51,7 @@ export function QuestionDialog({
                 const isInline = !className
 
                 return !isInline && language ? (
-                  <SyntaxHighlighter
-                    style={vscDarkPlus}
-                    language={language}
-                    PreTag="div"
-                  >
-                    {String(children).replace(/\n$/, '')}
-                  </SyntaxHighlighter>
+                  <CodeHighlighter language={language} code={String(children).replace(/\n$/, '')} />
                 ) : (
                   <code className={className} {...props}>
                     {children}

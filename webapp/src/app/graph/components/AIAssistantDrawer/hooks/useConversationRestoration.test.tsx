@@ -375,3 +375,31 @@ describe('useConversationRestoration - the history list is read only while it is
     }
   })
 })
+
+describe('useConversationRestoration - the restore at the drawer\'s mount (P1-6, NEW-SESS-9)', () => {
+  test('nothing saved: the blank chat stays on the page\'s session, no second session is made', async () => {
+    window.localStorage.clear()
+    const deps = makeDeps({ items: [] }, { ...conv, messages: [] })
+    const hook = renderHook(() => useConversationRestoration(deps))
+    await act(async () => { await hook.result.current.restoreForProject({ atMount: true }) })
+    expect(deps.handleNewChat).not.toHaveBeenCalled()
+    expect(deps.fetchConversations).not.toHaveBeenCalled()
+    // A project switch with nothing saved still opens a fresh chat.
+    await act(async () => { await hook.result.current.restoreForProject() })
+    expect(deps.handleNewChat).toHaveBeenCalledTimes(1)
+  })
+
+  test('a saved running session is reopened at mount, and its run turns the socket on (isLoading)', async () => {
+    const { saveProjectSession } = await import('../sessionMemory')
+    window.localStorage.clear()
+    saveProjectSession('p1', 'c1')
+    const running = { ...conv, agentRunning: true }
+    const deps = makeDeps({ items: [] }, { ...running, messages: [] })
+    deps.fetchConversations = vi.fn(async () => [running])
+    const hook = renderHook(() => useConversationRestoration(deps))
+    await act(async () => { await hook.result.current.restoreForProject({ atMount: true }) })
+    expect(deps.setIsLoading).toHaveBeenCalledWith(true)
+    expect(deps.onSwitchSession).toHaveBeenCalledWith('s1')
+    window.localStorage.clear()
+  })
+})
