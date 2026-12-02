@@ -13,7 +13,7 @@ import { Archive, Download, Loader2, X } from 'lucide-react'
 import { CopyButton } from '@/components/ui'
 import { ApiError, errorMessage, readApiError } from '@/lib/apiError'
 import { LOG_NEXT_OFFSET_HEADER, MAX_TAIL_LINES, SCAN_LOG_GROUPS, type LogEntry } from '@/lib/logs/types'
-import { LogLines, lineLevel, type LogLineData, type LogLineLevel } from './LogLines'
+import { PagedLogLines, lineLevel, type LogLineData, type LogLineLevel } from './LogLines'
 import { DETAIL_LABELS, GROUP_LABELS, STATUS_LABELS, entryDiskPath, entryUrl, isEntryLive, runLabel } from './logsDisplay'
 import styles from './LogViewer.module.css'
 
@@ -281,6 +281,14 @@ export function LogViewer({ projectId, entry, onClose, onDownload, maxLines = VI
     return lines.filter((l) => (level === 'all' || l.level === level) && (!query || l.log.toLowerCase().includes(query)))
   }, [lines, search, level])
 
+  // Above the lines once every held line is drawn (PagedLogLines), else where the lines would be.
+  const loadEarlierButton = load.status === 'ready' && !!load.start && load.lines.length < maxLines ? (
+    <button type="button" className={styles.earlier} onClick={() => { void loadEarlier() }} disabled={earlier.busy}>
+      {earlier.busy ? <Loader2 size={12} className={styles.spinner} /> : null}
+      Load earlier lines
+    </button>
+  ) : null
+
   const diskPath = entryDiskPath(projectId, entry)
   const title = `${GROUP_LABELS[entry.group]} · ${runLabel(entry)}`
   const state = live ? 'Following' : entry.status ? STATUS_LABELS[entry.status] : null
@@ -350,12 +358,7 @@ export function LogViewer({ projectId, entry, onClose, onDownload, maxLines = VI
       {followError && <p className={styles.error} role="alert">Following stopped working: {followError}</p>}
       {earlier.error && <p className={styles.error} role="alert">{earlier.error}</p>}
 
-      {load.status === 'ready' && !!load.start && load.lines.length < maxLines && (
-        <button type="button" className={styles.earlier} onClick={() => { void loadEarlier() }} disabled={earlier.busy}>
-          {earlier.busy ? <Loader2 size={12} className={styles.spinner} /> : null}
-          Load earlier lines
-        </button>
-      )}
+      {visible.length === 0 && loadEarlierButton}
 
       <div
         ref={box}
@@ -378,7 +381,7 @@ export function LogViewer({ projectId, entry, onClose, onDownload, maxLines = VI
           ? <div className={styles.placeholder}>{live ? 'Nothing written yet.' : 'This log is empty.'}</div>
           : visible.length === 0
             ? <div className={styles.placeholder}>No line matches.</div>
-            : <LogLines lines={visible} />)}
+            : <PagedLogLines lines={visible} beyond={loadEarlierButton} />)}
       </div>
     </section>
   )

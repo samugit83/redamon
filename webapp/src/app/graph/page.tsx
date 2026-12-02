@@ -17,7 +17,10 @@ import type { PendingChatOpen, PendingNodeQuery } from './components/AIAssistant
 import { PageBottomBar } from './components/PageBottomBar'
 import { ReconConfirmModal } from './components/ReconConfirmModal'
 import { GvmConfirmModal } from './components/GvmConfirmModal'
-import { ReconLogsDrawer } from './components/ReconLogsDrawer'
+import {
+  GithubHuntLogs, GvmLogs, PartialReconLogs, ReconLogs, SupplyChainLogs, TrufflehogLogs,
+  type RegisterClear, type ScanLogKind,
+} from './components/ScanLogDrawers/ScanLogDrawers'
 import { ViewTabs, parseTableViewMode, type ViewMode, type TableViewMode } from './components/ViewTabs'
 import { DataTable } from './components/DataTable'
 import { NodeDetailsTable } from './components/NodeDetailsTable'
@@ -79,7 +82,7 @@ import { exportToCsv, exportToJson, exportToMarkdown } from './utils/exportCsv'
 import { clusterGraphData } from './utils/clusterNodes'
 import { isOverNodeCap } from './utils/nodeCap'
 import { resolveEmptyGraphState } from './utils/emptyGraph'
-import { useTheme, useSession, useReconStatus, useReconSSE, useGvmStatus, useGvmSSE, useGithubHuntStatus, useGithubHuntSSE, useTrufflehogRuns, useTrufflehogSSE, useSupplyChainStatus, useSupplyChainSSE, useActiveSessions, useMultiPartialReconStatus, useMultiPartialReconSSE } from '@/hooks'
+import { useTheme, useSession, useReconStatus, useGvmStatus, useGithubHuntStatus, useTrufflehogRuns, useSupplyChainStatus, useActiveSessions, useMultiPartialReconStatus } from '@/hooks'
 import { useErrorToast } from '@/hooks/useErrorToast'
 import { useProjectRow } from '@/hooks/useProjectRow'
 import { useScanStartFailure } from '@/hooks/useScanStartFailure'
@@ -91,9 +94,6 @@ import { useProjectOwnerCatalog } from '@/hooks/useProjectOwnerCatalog'
 import { useDrawerOffsets } from '@/hooks/useDrawerOffsets'
 import { useGraphTypeFilterPrefs, useGraphViewPrefs } from '@/hooks/useUserPreferences'
 import { useProject } from '@/providers/ProjectProvider'
-import { GITHUB_HUNT_PHASES, GVM_PHASES, PARTIAL_RECON_TOTAL_PHASES, TRUFFLEHOG_PHASES } from '@/lib/recon-types'
-import { WORKFLOW_TOOLS } from '@/components/projects/ProjectForm/WorkflowView/workflowDefinition'
-import type { ReconStatus } from '@/lib/recon-types'
 import type { ScanMode } from '@/hooks/useReconStatus'
 import { OtherScansModal } from './components/OtherScansModal/OtherScansModal'
 import { parseScanModal } from '@/lib/scanModalLink'
@@ -399,21 +399,15 @@ export default function GraphPage() {
     projectId, selectedFilterCypherQuery, executeCypher, refreshKey: filterRefreshKey, toast,
   })
 
-  // Recon logs SSE hook
-  const {
-    logs: reconLogs,
-    currentPhase,
-    currentPhaseNumber,
-    currentGroup,
-    groupNumber,
-    totalGroups,
-    clearLogs,
-    error: reconStreamError,
-  } = useReconSSE({
-    projectId,
-    enabled: reconState?.status === 'running' || reconState?.status === 'starting' || reconState?.status === 'paused' || reconState?.status === 'stopping' || reconState?.status === 'pausing',
-    onLog: triggerGraphRefetch,
-  })
+  // The log streams live in their drawers' leaves (ScanLogDrawers): a line re-renders its drawer,
+  // not this page. A start here empties the previous run's lines through the leaf's clear.
+  const logClearers = useRef<Partial<Record<ScanLogKind, () => void>>>({})
+  const registerLogClear = useCallback<RegisterClear>((kind, clear) => {
+    logClearers.current[kind] = clear
+    return () => { if (logClearers.current[kind] === clear) delete logClearers.current[kind] }
+  }, [])
+  const clearScanLogs = useCallback((kind: ScanLogKind) => { logClearers.current[kind]?.() }, [])
+  const closeLogsDrawer = useCallback(() => setActiveLogsDrawer(null), [])
 
   // Partial Recon multi-run status hook
   const {
@@ -431,20 +425,6 @@ export default function GraphPage() {
   const activePartialReconRunId = activeLogsDrawer?.startsWith('partialRecon:')
     ? activeLogsDrawer.slice('partialRecon:'.length)
     : null
-
-  // Partial Recon multi-run SSE hook (only connects to the visible drawer's run)
-  const {
-    logsMap: partialReconLogsMap,
-    phaseMap: partialReconPhaseMap,
-    clearLogsForRun: clearPartialReconLogsForRun,
-    error: partialReconStreamError,
-  } = useMultiPartialReconSSE({
-    projectId,
-    activeRunId: activePartialReconRunId,
-    onLog: triggerGraphRefetch,
-    // The stream's end event already sets the run's status in the shared scan status.
-    onComplete: () => { triggerGraphRefetch() },
-  })
 
   // GVM status hook
   const {
@@ -465,18 +445,6 @@ export default function GraphPage() {
 
   const isGvmRunning = gvmState?.status === 'running' || gvmState?.status === 'starting' || gvmState?.status === 'pausing'
 
-  // GVM logs SSE hook
-  const {
-    logs: gvmLogs,
-    currentPhase: gvmCurrentPhase,
-    currentPhaseNumber: gvmCurrentPhaseNumber,
-    clearLogs: clearGvmLogs,
-    error: gvmStreamError,
-  } = useGvmSSE({
-    projectId,
-    enabled: gvmState?.status === 'running' || gvmState?.status === 'starting' || gvmState?.status === 'paused' || gvmState?.status === 'stopping' || gvmState?.status === 'pausing',
-  })
-
   // GitHub Hunt status hook
   const {
     state: githubHuntState,
@@ -494,18 +462,6 @@ export default function GraphPage() {
   })
 
   const isGithubHuntRunning = githubHuntState?.status === 'running' || githubHuntState?.status === 'starting' || githubHuntState?.status === 'pausing'
-
-  // GitHub Hunt logs SSE hook
-  const {
-    logs: githubHuntLogs,
-    currentPhase: githubHuntCurrentPhase,
-    currentPhaseNumber: githubHuntCurrentPhaseNumber,
-    clearLogs: clearGithubHuntLogs,
-    error: githubHuntStreamError,
-  } = useGithubHuntSSE({
-    projectId,
-    enabled: githubHuntState?.status === 'running' || githubHuntState?.status === 'starting' || githubHuntState?.status === 'paused' || githubHuntState?.status === 'stopping' || githubHuntState?.status === 'pausing',
-  })
 
   // TruffleHog: run-keyed (one run per SOURCE, several in parallel), so the page
   // tracks the whole run list plus the configured profiles rather than one state.
@@ -534,18 +490,6 @@ export default function GraphPage() {
     ? trufflehogRunsBySource[openTrufflehogLogsSource]
     : undefined
 
-  const {
-    logs: trufflehogLogs,
-    currentPhase: trufflehogCurrentPhase,
-    currentPhaseNumber: trufflehogCurrentPhaseNumber,
-    clearLogs: clearTrufflehogLogs,
-    error: trufflehogStreamError,
-  } = useTrufflehogSSE({
-    projectId,
-    source: openTrufflehogLogsSource,
-    enabled: Boolean(openTrufflehogRun && ['running', 'starting', 'stopping'].includes(openTrufflehogRun.status)),
-  })
-
   // Supply-Chain scan (L1) status + logs
   const {
     state: supplyChainState,
@@ -557,17 +501,9 @@ export default function GraphPage() {
     getLastStartError: getSupplyStartError,
     getLastActionError: getSupplyActionError,
   } = useSupplyChainStatus({ projectId, enabled: !!projectId })
-  const {
-    logs: supplyChainLogs,
-    clearLogs: clearSupplyChainLogs,
-    error: supplyChainStreamError,
-  } = useSupplyChainSSE({
-    projectId,
-    enabled: supplyChainState?.status === 'running' || supplyChainState?.status === 'starting' || supplyChainState?.status === 'paused' || supplyChainState?.status === 'stopping' || supplyChainState?.status === 'pausing',
-  })
   const handleStartSupplyChain = useCallback(async () => {
     try {
-      clearSupplyChainLogs()
+      clearScanLogs('supplyChain')
       const result = await startSupplyChain()
       if (result) {
         // The logs drawer opens BEHIND Other Scans, so the modal has to get out
@@ -580,7 +516,7 @@ export default function GraphPage() {
       // Temporary -> Cancel / Add to queue; permanent -> error (Scan Queue Phase 3).
       await handleStartFailure('supply_chain', getSupplyStartError?.())
     }
-  }, [startSupplyChain, clearSupplyChainLogs, toast, getSupplyStartError, handleStartFailure])
+  }, [startSupplyChain, clearScanLogs, toast, getSupplyStartError, handleStartFailure])
   const handleToggleSupplyChainLogs = useCallback(() => {
     setActiveLogsDrawer(prev => prev === 'supplyChain' ? null : 'supplyChain')
   }, [])
@@ -1298,7 +1234,7 @@ export default function GraphPage() {
   }, [nodeDeepLink, data, isLoading, graphRenderOff, handleNodeClick, toast])
 
   const handleConfirmRecon = useCallback(async (mode: ScanMode = 'new') => {
-    clearLogs()
+    clearScanLogs('recon')
     const result = await startRecon(mode)
     if (result) {
       refreshScanVersions()
@@ -1317,7 +1253,7 @@ export default function GraphPage() {
       setIsReconModalOpen(false)
       await handleStartFailure('full_recon', startErr, { mode })
     }
-  }, [startRecon, clearLogs, toast, getLastStartError, handleStartFailure, refreshScanVersions])
+  }, [startRecon, clearScanLogs, toast, getLastStartError, handleStartFailure, refreshScanVersions])
 
   const handleDownloadJSON = useCallback(async () => {
     if (!projectId) return
@@ -1382,7 +1318,7 @@ export default function GraphPage() {
       alertError(PAST_VERSION_SCAN_MSG, 'Read-only version')
       return
     }
-    clearGvmLogs()
+    clearScanLogs('gvm')
     setGvmConfirmAttempted(true)
     const result = await startGvm()
     if (result) {
@@ -1398,7 +1334,7 @@ export default function GraphPage() {
       setIsGvmModalOpen(false)
       await handleStartFailure('gvm', startErr)
     }
-  }, [startGvm, clearGvmLogs, toast, isViewingPastVersion, alertError, getGvmStartError, handleStartFailure])
+  }, [startGvm, clearScanLogs, toast, isViewingPastVersion, alertError, getGvmStartError, handleStartFailure])
 
   const handleDownloadGvmJSON = useCallback(async () => {
     if (!projectId) return
@@ -1415,7 +1351,7 @@ export default function GraphPage() {
       return
     }
     try {
-      clearGithubHuntLogs()
+      clearScanLogs('githubHunt')
       const result = await startGithubHunt()
       if (result) {
         setIsOtherScansModalOpen(false)
@@ -1426,7 +1362,7 @@ export default function GraphPage() {
       // Temporary -> Cancel / Add to queue; permanent -> error (Scan Queue Phase 3).
       await handleStartFailure('github_hunt', getGithubStartError?.())
     }
-  }, [startGithubHunt, clearGithubHuntLogs, toast, isViewingPastVersion, getGithubStartError, handleStartFailure])
+  }, [startGithubHunt, clearScanLogs, toast, isViewingPastVersion, getGithubStartError, handleStartFailure])
 
   const handleDownloadGithubHuntJSON = useCallback(async () => {
     if (!projectId) return
@@ -1440,7 +1376,7 @@ export default function GraphPage() {
   const handleStartTrufflehog = useCallback(async (source: string) => {
     if (isViewingPastVersion) return
     try {
-      clearTrufflehogLogs()
+      clearScanLogs('trufflehog')
       const result = await startTrufflehog(source)
       if (result) {
         setIsOtherScansModalOpen(false)
@@ -1452,7 +1388,7 @@ export default function GraphPage() {
     } catch {
       await handleStartFailure('trufflehog', getTrufflehogStartError?.(), { source })
     }
-  }, [startTrufflehog, clearTrufflehogLogs, toast, isViewingPastVersion, getTrufflehogStartError, handleStartFailure])
+  }, [startTrufflehog, clearScanLogs, toast, isViewingPastVersion, getTrufflehogStartError, handleStartFailure])
 
   const handleDownloadTrufflehogJSON = useCallback(async () => {
     if (!projectId) return
@@ -2088,114 +2024,79 @@ export default function GraphPage() {
 
       </div>
 
-      <ReconLogsDrawer
+      <ReconLogs
+        projectId={projectId}
         isOpen={activeLogsDrawer === 'recon'}
-        onClose={() => setActiveLogsDrawer(null)}
-        logs={reconLogs}
-        currentPhase={currentPhase}
-        currentPhaseNumber={currentPhaseNumber}
-        currentGroup={currentGroup}
-        groupNumber={groupNumber}
-        totalGroups={totalGroups}
-        status={reconState?.status || 'idle'}
+        onClose={closeLogsDrawer}
+        status={reconState?.status}
         errorMessage={reconState?.error}
         statusError={reconError}
-        streamError={reconStreamError}
-        onClearLogs={clearLogs}
+        registerClear={registerLogClear}
+        onGraphChanged={triggerGraphRefetch}
         onPause={handlePauseRecon}
         onResume={handleResumeRecon}
         onStop={handleStopRecon}
       />
 
-      <ReconLogsDrawer
+      <GvmLogs
+        projectId={projectId}
         isOpen={activeLogsDrawer === 'gvm'}
-        onClose={() => setActiveLogsDrawer(null)}
-        logs={gvmLogs}
-        currentPhase={gvmCurrentPhase}
-        currentPhaseNumber={gvmCurrentPhaseNumber}
-        status={gvmState?.status || 'idle'}
+        onClose={closeLogsDrawer}
+        status={gvmState?.status}
         errorMessage={gvmState?.error}
         statusError={gvmStatusError}
-        streamError={gvmStreamError}
-        onClearLogs={clearGvmLogs}
+        registerClear={registerLogClear}
         onPause={handlePauseGvm}
         onResume={handleResumeGvm}
         onStop={handleStopGvm}
-        title="GVM Vulnerability Scan Logs"
-        totalPhases={GVM_PHASES.length}
       />
 
-      <ReconLogsDrawer
+      <GithubHuntLogs
+        projectId={projectId}
         isOpen={activeLogsDrawer === 'githubHunt'}
-        onClose={() => setActiveLogsDrawer(null)}
-        logs={githubHuntLogs}
-        currentPhase={githubHuntCurrentPhase}
-        currentPhaseNumber={githubHuntCurrentPhaseNumber}
-        status={githubHuntState?.status || 'idle'}
+        onClose={closeLogsDrawer}
+        status={githubHuntState?.status}
         errorMessage={githubHuntState?.error}
         statusError={githubHuntStatusError}
-        streamError={githubHuntStreamError}
-        onClearLogs={clearGithubHuntLogs}
+        registerClear={registerLogClear}
         onPause={handlePauseGithubHunt}
         onResume={handleResumeGithubHunt}
         onStop={handleStopGithubHunt}
-        title="GitHub Secret Hunt Logs"
-        totalPhases={GITHUB_HUNT_PHASES.length}
       />
 
-      <ReconLogsDrawer
-        isOpen={Boolean(openTrufflehogLogsSource)}
-        onClose={() => setActiveLogsDrawer(null)}
-        logs={trufflehogLogs}
-        currentPhase={trufflehogCurrentPhase}
-        currentPhaseNumber={trufflehogCurrentPhaseNumber}
-        status={openTrufflehogRun?.status || 'idle'}
-        errorMessage={openTrufflehogRun?.error}
+      <TrufflehogLogs
+        projectId={projectId}
+        source={openTrufflehogLogsSource}
+        runStatus={openTrufflehogRun?.status}
+        runError={openTrufflehogRun?.error}
         statusError={trufflehogStatusError}
-        streamError={trufflehogStreamError}
-        onClearLogs={clearTrufflehogLogs}
-        onStop={() => { if (openTrufflehogLogsSource) void handleStopTrufflehog(openTrufflehogLogsSource) }}
-        title={`Secret Multiscanner Logs — ${openTrufflehogLogsSource ?? ''}`}
-        totalPhases={TRUFFLEHOG_PHASES.length}
+        registerClear={registerLogClear}
+        onClose={closeLogsDrawer}
+        onStopSource={handleStopTrufflehog}
       />
 
-      <ReconLogsDrawer
+      <SupplyChainLogs
+        projectId={projectId}
         isOpen={activeLogsDrawer === 'supplyChain'}
-        onClose={() => setActiveLogsDrawer(null)}
-        logs={supplyChainLogs}
-        currentPhase={null}
-        currentPhaseNumber={null}
-        status={supplyChainState?.status || 'idle'}
+        onClose={closeLogsDrawer}
+        status={supplyChainState?.status}
         errorMessage={supplyChainState?.error}
         statusError={supplyChainStatusError}
-        streamError={supplyChainStreamError}
-        onClearLogs={clearSupplyChainLogs}
-        onPause={() => { void handlePauseSupplyChain() }}
-        onResume={() => { void handleResumeSupplyChain() }}
-        onStop={() => { void handleStopSupplyChain() }}
-        title="Supply Chain Scanner Logs"
-        totalPhases={1}
+        registerClear={registerLogClear}
+        onPause={handlePauseSupplyChain}
+        onResume={handleResumeSupplyChain}
+        onStop={handleStopSupplyChain}
       />
 
-      {allPartialReconRuns.map(run => (
-        <ReconLogsDrawer
-          key={run.run_id}
-          isOpen={activeLogsDrawer === `partialRecon:${run.run_id}`}
-          onClose={() => setActiveLogsDrawer(null)}
-          logs={partialReconLogsMap[run.run_id] || []}
-          currentPhase={WORKFLOW_TOOLS.find(t => t.id === run.tool_id)?.label || run.tool_id || null}
-          currentPhaseNumber={partialReconPhaseMap[run.run_id]?.phaseNumber || null}
-          status={(run.status as ReconStatus) || 'idle'}
-          errorMessage={run.error}
-          statusError={partialReconError}
-          streamError={activePartialReconRunId === run.run_id ? partialReconStreamError : null}
-          onClearLogs={() => clearPartialReconLogsForRun(run.run_id)}
-          onStop={() => handleStopPartialRecon(run.run_id)}
-          title={`Partial Recon: ${WORKFLOW_TOOLS.find(t => t.id === run.tool_id)?.label || 'Running'}`}
-          totalPhases={PARTIAL_RECON_TOTAL_PHASES}
-          hidePhaseProgress
-        />
-      ))}
+      <PartialReconLogs
+        projectId={projectId}
+        runs={allPartialReconRuns}
+        activeRunId={activePartialReconRunId}
+        statusError={partialReconError}
+        onClose={closeLogsDrawer}
+        onStopRun={handleStopPartialRecon}
+        onGraphChanged={triggerGraphRefetch}
+      />
 
       <OwnerCatalogContext.Provider value={ownerCatalog}>
       <AgentDrawer
