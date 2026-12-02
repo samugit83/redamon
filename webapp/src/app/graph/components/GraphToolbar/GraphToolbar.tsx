@@ -21,6 +21,8 @@ interface GraphToolbarProps {
   onToggle3D: (value: boolean) => void
   onToggleLabels: (value: boolean) => void
   onToggleAI?: () => void
+  /** The pointer is on the AI Agent button, or the keyboard is: the drawer's code can be fetched ahead. */
+  onAIIntent?: () => void
   isAIOpen?: boolean
   onOpenFileSystem?: () => void
   isFileSystemOpen?: boolean
@@ -125,6 +127,7 @@ export function GraphToolbar({
   onToggle3D,
   onToggleLabels,
   onToggleAI,
+  onAIIntent,
   isAIOpen = false,
   onOpenFileSystem,
   isFileSystemOpen = false,
@@ -536,6 +539,8 @@ export function GraphToolbar({
           <button
             className={`${styles.aiButton} ${styles.aiButtonGroupStart} ${isAIOpen ? styles.aiButtonActive : ''}`}
             onClick={onToggleAI}
+            onPointerEnter={onAIIntent}
+            onFocus={onAIIntent}
             aria-label="Toggle AI Agent"
             aria-expanded={isAIOpen}
             title="AI Agent"

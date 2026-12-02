@@ -12,6 +12,7 @@ import { GraphCanvas, AUTO_2D_THRESHOLD } from './components/GraphCanvas'
 import { GraphEmptyState } from './components/GraphEmptyState'
 import { NodeDrawer } from './components/NodeDrawer'
 import { AgentDrawer } from './components/AIAssistantDrawer'
+import { prefetchAgentDrawer, usePrefetchAgentDrawerWhenIdle } from './components/AIAssistantDrawer/LazyAgentDrawer'
 import type { PendingChatOpen, PendingNodeQuery } from './components/AIAssistantDrawer/types'
 import { PageBottomBar } from './components/PageBottomBar'
 import { ReconConfirmModal } from './components/ReconConfirmModal'
@@ -281,6 +282,9 @@ export default function GraphPage() {
     () => agentStatusSummary(listedConversations, runningConversations),
     [listedConversations, runningConversations],
   )
+  // The drawer's code is fetched once the page is idle after the graph answered, or on a pointer or
+  // focus on its button, whichever comes first: its first open no longer waits for the chunk.
+  usePrefetchAgentDrawerWhenIdle(afterGraph.ready)
 
   // Tunnel status polling - check every 10s which tunnels are active
   const [tunnelStatus, setTunnelStatus] = useState<TunnelStatus>()
@@ -1717,6 +1721,7 @@ export default function GraphPage() {
         onToggle3D={setIs3D}
         onToggleLabels={setShowLabels}
         onToggleAI={handleToggleAI}
+        onAIIntent={prefetchAgentDrawer}
         isAIOpen={isAIOpen}
         onOpenFileSystem={toggleFileSystemDrawer}
         isFileSystemOpen={isFileSystemOpen}
