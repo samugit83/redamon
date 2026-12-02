@@ -121,6 +121,14 @@ export const projectKeys = {
         : (['traffic', projectId, part, params] as const),
 }
 
+/**
+ * Every cached read of `projectId`: each `projectKeys` family (the id second) and the older keys that
+ * name it further on (insights, the navigator). What goes when the person loses the project.
+ */
+export function readsOfProject(projectId: string) {
+  return (query: { queryKey: QueryKey }): boolean => query.queryKey.includes(projectId)
+}
+
 /** The signed-in (or acted-as) person's own data: the user id is the effective one. */
 export const userKeys = {
   settings: (userId: string) => ['user-settings', userId] as const,
