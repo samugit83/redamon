@@ -27,9 +27,10 @@ import type { JsReconData } from './components/JsReconTable'
 import { agentStatusSummary, useConversationList, useRunningConversations } from '@/hooks/useConversations'
 import { useInvalidateGraphTables } from './components/RedZoneTables/tableCache'
 import { parseLogParam } from './components/LogsView/logsDisplay'
+import { useAllNodesViewStore } from './allNodesView'
 // Every view but the map is its own chunk, loaded when its tab first opens.
 import {
-  AiRiskTable, AiSurfaceTable, BlastRadiusTable, DataTable, DnsDriftTable, DnsEmailTable, GraphViews,
+  AiRiskTable, AiSurfaceTable, AllNodesTable, BlastRadiusTable, DnsDriftTable, DnsEmailTable, GraphViews,
   GraphqlLedgerTable, JsDepSignalsTable, JsReconTable, KaliTerminal, KillChainTable, LiveSessionsView, LogsView,
   MutedNodesTable, NetInitAccessTable, NodeDetailsTable, NodeFiltersView, ParamMatrixTable, ReconDeltaTable,
   RoeViewer, RouteExposureTable, ScanScheduleTable, SecretsTable, SharedInfraTable, SupplyChainScaTable,
@@ -520,7 +521,9 @@ export default function GraphPage() {
   // ── Table view state (lifted from DataTable) ──────────────────────────
   const tableRows = useTableData(data)
   const filterTableRows = useTableData(filterGraphData ?? undefined)
-  const [globalFilter, setGlobalFilter] = useState('')
+  // The All Nodes search, and what its table shows, are read by the tabs and the table themselves
+  // (allNodesView.ts): typing re-renders them, not this page, which reads the store only to export.
+  const allNodesView = useAllNodesViewStore()
   const [tableViewMode, setTableViewMode] = useState<TableViewMode>('nodeDetails')
   // Sheet to pre-select inside a multi-sheet table when deep-linked (?sheet=...).
   // Cleared on any manual table switch so it never overrides a later manual open.
@@ -815,15 +818,6 @@ export default function GraphPage() {
   // Effective table rows: use filter data when a data filter is active
   const effectiveTableRows = selectedFilterId ? filterTableRows : filteredByType
 
-  const textFilteredCount = useMemo(() => {
-    if (!globalFilter) return effectiveTableRows.length
-    const search = globalFilter.toLowerCase()
-    return effectiveTableRows.filter(r =>
-      r.node.name?.toLowerCase().includes(search) ||
-      r.node.type?.toLowerCase().includes(search)
-    ).length
-  }, [effectiveTableRows, globalFilter])
-
   const handleToggleNodeType = useCallback((type: string) => {
     setActiveNodeTypes(prev => {
       const next = new Set(prev)
@@ -846,18 +840,6 @@ export default function GraphPage() {
     setSavedHiddenTypes(nodeTypes.slice())
   }, [nodeTypes, setSavedHiddenTypes])
 
-  const filteredExportRows = useCallback(() => {
-    let rows = effectiveTableRows
-    if (globalFilter) {
-      const search = globalFilter.toLowerCase()
-      rows = rows.filter(r =>
-        r.node.name?.toLowerCase().includes(search) ||
-        r.node.type?.toLowerCase().includes(search)
-      )
-    }
-    return rows
-  }, [effectiveTableRows, globalFilter])
-
   // Tracks which All-Nodes / JS Recon export format is currently being
   // generated, so the corresponding button can show a spinner instead of
   // the download icon.
@@ -868,7 +850,7 @@ export default function GraphPage() {
     if (allNodesExporting) return
     setAllNodesExporting('csv')
     try {
-      await exportToCsv(filteredExportRows())
+      await exportToCsv(allNodesView.exportRows(effectiveTableRows))
       toast.success('CSV exported')
     } catch (err) {
       console.error('Failed to export CSV:', err)
@@ -876,13 +858,13 @@ export default function GraphPage() {
     } finally {
       setAllNodesExporting(null)
     }
-  }, [filteredExportRows, toast, allNodesExporting])
+  }, [allNodesView, effectiveTableRows, toast, allNodesExporting])
 
   const handleExportJson = useCallback(async () => {
     if (allNodesExporting) return
     setAllNodesExporting('json')
     try {
-      await exportToJson(filteredExportRows())
+      await exportToJson(allNodesView.exportRows(effectiveTableRows))
       toast.success('JSON exported')
     } catch (err) {
       console.error('Failed to export JSON:', err)
@@ -890,13 +872,13 @@ export default function GraphPage() {
     } finally {
       setAllNodesExporting(null)
     }
-  }, [filteredExportRows, toast, allNodesExporting])
+  }, [allNodesView, effectiveTableRows, toast, allNodesExporting])
 
   const handleExportMarkdown = useCallback(async () => {
     if (allNodesExporting) return
     setAllNodesExporting('md')
     try {
-      await exportToMarkdown(filteredExportRows())
+      await exportToMarkdown(allNodesView.exportRows(effectiveTableRows))
       toast.success('Markdown exported')
     } catch (err) {
       console.error('Failed to export Markdown:', err)
@@ -904,7 +886,7 @@ export default function GraphPage() {
     } finally {
       setAllNodesExporting(null)
     }
-  }, [filteredExportRows, toast, allNodesExporting])
+  }, [allNodesView, effectiveTableRows, toast, allNodesExporting])
 
   // ── End table view state ──────────────────────────────────────────────
 
@@ -1776,14 +1758,13 @@ export default function GraphPage() {
         afterGraphReady={afterGraph.ready}
         activeView={activeView}
         onViewChange={changeView}
-        globalFilter={globalFilter}
-        onGlobalFilterChange={setGlobalFilter}
+        allNodesView={allNodesView}
+        allNodesRows={effectiveTableRows}
         onExport={handleExportCsv}
         onExportJson={handleExportJson}
         onExportMarkdown={handleExportMarkdown}
         allNodesExporting={allNodesExporting}
         totalRows={effectiveTableRows.length}
-        filteredRows={textFilteredCount}
         dataFilters={dataFilterViews}
         selectedFilterId={selectedFilterId}
         onSelectFilter={setSelectedFilterId}
@@ -1980,14 +1961,13 @@ export default function GraphPage() {
             ) : tableViewMode === 'routeExposure' ? (
               <RouteExposureTable projectId={projectId} />
             ) : (
-              <DataTable
+              <AllNodesTable
                 data={filterGraphData ?? data}
                 isLoading={filterLoading || isLoading}
                 error={error}
                 rows={effectiveTableRows}
-                globalFilter={globalFilter}
-                onGlobalFilterChange={setGlobalFilter}
                 projectId={projectId}
+                view={allNodesView}
               />
             )
           ) : activeView === 'sessions' ? (

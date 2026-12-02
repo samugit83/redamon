@@ -48,6 +48,10 @@ vi.mock('../ViewTabs', () => ({
 
 import { LiveGraphToolbar } from './LiveGraphToolbar'
 import { LiveViewTabs } from '../LiveViewTabs/LiveViewTabs'
+import { AllNodesView } from '../../allNodesView'
+
+const allNodes = new AllNodesView()
+const NO_ROWS: never[] = []
 
 let answer: unknown
 const UP = { ngrok: { active: true, status: 'on', host: 'h.example', port: 1 }, chisel: { active: false, status: 'off' } }
@@ -112,7 +116,7 @@ describe('a poll answer re-renders its leaf, never the page', () => {
     let pageRenders = 0
     function Page() {
       pageRenders++
-      return <LiveViewTabs projectId="p1" afterGraphReady activeView="graph" onViewChange={onView} />
+      return <LiveViewTabs projectId="p1" afterGraphReady activeView="graph" onViewChange={onView} allNodesView={allNodes} allNodesRows={NO_ROWS} />
     }
     render(<Page />)
     const pageBefore = pageRenders

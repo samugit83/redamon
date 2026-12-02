@@ -21,8 +21,8 @@ export const GraphViews = memo(dynamic(
   { ssr: false, loading: ViewLoading },
 ))
 
-export const DataTable = memo(dynamic(
-  () => loadChunk(() => import('./components/DataTable/DataTable').then(m => m.DataTable), { label: 'All Nodes' }),
+export const AllNodesTable = memo(dynamic(
+  () => loadChunk(() => import('./components/AllNodesTable/AllNodesTable').then(m => m.AllNodesTable), { label: 'All Nodes' }),
   { ssr: false, loading: ViewLoading },
 ))
 

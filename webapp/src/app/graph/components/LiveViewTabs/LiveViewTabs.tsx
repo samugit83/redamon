@@ -1,26 +1,34 @@
 'use client'
 
 /**
- * The view tabs with the polls only they show: the unseen-row badges of the table tabs and the
- * sessions count. A changed answer re-renders this leaf, not GraphPage.
+ * The view tabs with the state only they show: the unseen-row badges of the table tabs, the
+ * sessions count, and the All Nodes search box with its counter (from the page's AllNodesView
+ * store). A poll answer or a keystroke re-renders this leaf, not GraphPage.
  */
-import { memo, useEffect, type ComponentProps } from 'react'
+import { memo, useEffect, useMemo, type ComponentProps } from 'react'
 import { ViewTabs } from '../ViewTabs'
 import { useUnseenCounts } from '../../hooks/useUnseenCounts'
 import { useActiveSessions } from '@/hooks/useActiveSessions'
+import { searched, useAllNodesView, type AllNodesView } from '../../allNodesView'
+import type { TableRow } from '../../hooks/useTableData'
 
 type ViewTabsProps = ComponentProps<typeof ViewTabs>
 
 export interface LiveViewTabsProps
-  extends Omit<ViewTabsProps, 'unseenCounts' | 'unseenTotal' | 'sessionCount'> {
+  extends Omit<ViewTabsProps, 'unseenCounts' | 'unseenTotal' | 'sessionCount' | 'globalFilter' | 'onGlobalFilterChange' | 'filteredRows'> {
   projectId: string | null
   /** The graph read has answered (useAfterGraph): the polls wait for it. */
   afterGraphReady: boolean
+  allNodesView: AllNodesView
+  /** All Nodes' rows, for the counter until the table reports what it shows. */
+  allNodesRows: readonly TableRow[]
 }
 
 export const LiveViewTabs = memo(function LiveViewTabs({
   projectId,
   afterGraphReady,
+  allNodesView,
+  allNodesRows,
   ...tabs
 }: LiveViewTabsProps) {
   const { activeView, tableViewMode = 'all' } = tabs
@@ -47,9 +55,18 @@ export const LiveViewTabs = memo(function LiveViewTabs({
     markTabSeen(tableViewMode)
   }, [activeView, tableViewMode, markTabSeen])
 
+  const { search, shown } = useAllNodesView(allNodesView)
+  const filteredRows = useMemo(
+    () => shown?.count ?? (search ? searched(allNodesRows, search).length : allNodesRows.length),
+    [shown, search, allNodesRows],
+  )
+
   return (
     <ViewTabs
       {...tabs}
+      globalFilter={search}
+      onGlobalFilterChange={allNodesView.setSearch}
+      filteredRows={filteredRows}
       sessionCount={activeSessions.totalCount}
       unseenCounts={unseenCounts}
       unseenTotal={unseenTotal}
