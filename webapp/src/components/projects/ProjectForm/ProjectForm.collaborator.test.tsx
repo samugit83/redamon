@@ -25,6 +25,8 @@ import { shareSecretFields } from '@/lib/reconSettings/registry'
 const h = vi.hoisted(() => ({ userId: 'bob', catalogAnswer: null as null | (() => Response | Promise<Response>) }))
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), refresh: vi.fn() }) }))
+// The sections without their chunks: a tab reads at once (formSections.testUtils).
+vi.mock('./formSections', async () => (await import('./formSections.testUtils')).eagerFormSections())
 // Every dynamic view renders nothing, except the workflow view, which offers two single-field auto-saves.
 vi.mock('next/dynamic', () => ({
   default: () => (props: { onAutoSaveField?: (field: string, value: unknown) => void; updateField?: (field: string, value: unknown) => void }) =>

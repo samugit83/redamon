@@ -445,6 +445,13 @@
   width: 100%;
 }
 
+/* A section whose code is still being fetched (formSections). */
+.sectionLoading {
+  padding: var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
 .loadingContainer {
   flex: 1;
   display: flex;

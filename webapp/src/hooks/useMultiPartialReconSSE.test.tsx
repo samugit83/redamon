@@ -8,6 +8,8 @@ import { renderHook, act, cleanup } from '@testing-library/react'
 import { useMultiPartialReconSSE } from './useMultiPartialReconSSE'
 import { STREAM_EVENT_ERROR } from './useReconSSE'
 import { testQueryClient, withClient } from './__testing__/scanStatus'
+import { installManualFrames } from '@/lib/__testing__/animationFrames'
+import { DEFAULT_STREAM_CAP, StreamRing } from '@/lib/streamBuffer'
 
 class MockEventSource {
   static instances: MockEventSource[] = []
@@ -69,5 +71,55 @@ describe('useMultiPartialReconSSE', () => {
     expect(result.current.error).toBe(STREAM_EVENT_ERROR)
     expect(consoleError).toHaveBeenCalledWith('Partial recon log stream error event:', 'No such container: partial-r1')
     consoleError.mockRestore()
+  })
+})
+
+describe('useMultiPartialReconSSE log buffering (PROJ-12)', () => {
+  const frames = installManualFrames()
+
+  const line = (i: number) => ({ data: JSON.stringify({ log: `line ${i}`, timestamp: `t${i}`, level: 'info' }) } as MessageEvent)
+
+  function renderCounted() {
+    let renders = 0
+    const hook = renderHook(() => { renders++; return useMultiPartialReconSSE({ projectId: 'p1', activeRunId: 'r1' }) },
+      { wrapper: withClient(testQueryClient()) })
+    return { ...hook, renders: () => renders }
+  }
+
+  test('many lines in one frame are one render and one copy of the log, not one per line', () => {
+    const copies = vi.spyOn(StreamRing.prototype, 'items')
+    const { result, renders } = renderCounted()
+    const before = renders()
+    act(() => { for (let i = 0; i < 500; i++) stream().listeners.log(line(i)) })
+    expect(renders()).toBe(before)
+    expect(result.current.logsMap.r1).toBeUndefined()
+
+    frames.run()
+    expect(renders()).toBe(before + 1)
+    expect(copies).toHaveBeenCalledTimes(1)
+    expect(result.current.logsMap.r1).toHaveLength(500)
+    expect(result.current.logsMap.r1.at(-1)?.log).toBe('line 499')
+    copies.mockRestore()
+  })
+
+  test('the cap keeps the newest lines', () => {
+    const { result } = renderCounted()
+    act(() => { for (let i = 0; i < DEFAULT_STREAM_CAP + 25; i++) stream().listeners.log(line(i)) })
+    frames.run()
+    const logs = result.current.logsMap.r1
+    expect(logs).toHaveLength(DEFAULT_STREAM_CAP)
+    expect(logs[0].log).toBe('line 25')
+    expect(logs.at(-1)?.log).toBe(`line ${DEFAULT_STREAM_CAP + 24}`)
+  })
+
+  test('a cleared run releases its lines, and later lines start a new log', () => {
+    const { result } = renderCounted()
+    act(() => { stream().listeners.log(line(1)) })
+    frames.run()
+    act(() => { result.current.clearLogsForRun('r1') })
+    expect(result.current.logsMap.r1).toBeUndefined()
+    act(() => { stream().listeners.log(line(2)) })
+    frames.run()
+    expect(result.current.logsMap.r1.map(l => l.log)).toEqual(['line 2'])
   })
 })

@@ -1,14 +1,159 @@
-import { useState, useRef, useMemo } from 'react'
+import { useState, useRef, useMemo, useSyncExternalStore } from 'react'
+import { useStreamBuffer } from '@/lib/streamBuffer'
 import type { ChatItem, Message, FileDownloadItem, FireteamItem, LatsSearchItem } from '../types'
 import type { ThinkingItem, ToolExecutionItem, PlanWaveItem, DeepThinkItem, BoardFindingItem } from '../AgentTimeline'
 import type { TodoItem } from '@/lib/websocket-types'
 import type { Phase } from '../types'
 
-type TimelineGroupItem =
+export type TimelineGroupItem =
   ThinkingItem | ToolExecutionItem | PlanWaveItem | DeepThinkItem | FireteamItem | LatsSearchItem | BoardFindingItem
 
-export function useChatState() {
-  const [chatItems, setChatItems] = useState<ChatItem[]>([])
+export type GroupedChatItem = {
+  type: 'message' | 'timeline' | 'file_download'
+  content: Message | TimelineGroupItem[] | FileDownloadItem
+  /** Stable across renders while the group stays where it is (its first item's id). */
+  key: string
+}
+
+/**
+ * The timeline's writes that do not copy it (DRAWER-4), for the socket's events. `setChatItems`
+ * stays for the rare whole-timeline changes (a restore, settling every running card), at O(n).
+ */
+export interface ChatTimeline {
+  /** Adds an event's new card or message after the newest item. */
+  append: (item: ChatItem) => void
+  /**
+   * Replaces the newest item `match` accepts with `update(item)` (the same item for "no change"),
+   * scanning from the newest end, so a chunk touches one card. When no item matches, appends what
+   * `orAppend` returns, if anything. Returns whether an item matched.
+   */
+  update: (
+    match: (item: ChatItem) => boolean,
+    update: (item: ChatItem) => ChatItem,
+    orAppend?: () => ChatItem | null,
+  ) => boolean
+}
+
+/** What the writes below need of the timeline's store: a StreamBuffer, or a StreamRing in a test. */
+export interface ChatTimelineStore {
+  push(item: ChatItem): void
+  pushMany(items: readonly ChatItem[]): void
+  updateLatest(update: (item: ChatItem) => ChatItem, match?: (item: ChatItem) => boolean): boolean
+  transform(fn: (items: ChatItem[]) => readonly ChatItem[]): boolean
+  clear(): void
+}
+
+/** The timeline's writes over its store; useChatState holds the drawer's. */
+export function chatTimelineWrites(store: ChatTimelineStore): {
+  setChatItems: React.Dispatch<React.SetStateAction<ChatItem[]>>
+  timeline: ChatTimeline
+} {
+  return {
+    // A list replaces the whole timeline (a restore, a new chat, a session switch): the previous
+    // session's items, the ones past the cap included, are released at once.
+    setChatItems: (next) => {
+      if (typeof next === 'function') {
+        store.transform(next)
+        return
+      }
+      store.clear()
+      store.pushMany(next)
+    },
+    timeline: {
+      append: (item) => store.push(item),
+      update: (match, update, orAppend) => {
+        let matched = false
+        store.updateLatest(update, (item) => {
+          if (!match(item)) return false
+          matched = true
+          return true
+        })
+        if (!matched && orAppend) {
+          const item = orAppend()
+          if (item) store.push(item)
+        }
+        return matched
+      },
+    },
+  }
+}
+
+function isTimelineItem(item: ChatItem): item is TimelineGroupItem {
+  return item.type === 'thinking'
+    || item.type === 'tool_execution'
+    || item.type === 'plan_wave'
+    || item.type === 'deep_think'
+    || item.type === 'fireteam'
+    || item.type === 'lats_search'
+    // In the timeline, beside the step that found it, never splitting it in two.
+    || item.type === 'board_finding'
+}
+
+// The last entry built for an item (a message, a file card, a group's first item). Items are never
+// changed in place, so an entry whose items are all the same objects is the same entry.
+const builtEntries = new WeakMap<ChatItem, GroupedChatItem>()
+
+function standalone(item: Message | FileDownloadItem, type: 'message' | 'file_download'): GroupedChatItem {
+  const prev = builtEntries.get(item)
+  if (prev && prev.type === type) return prev
+  const built: GroupedChatItem = { type, content: item, key: item.id }
+  builtEntries.set(item, built)
+  return built
+}
+
+/**
+ * Messages and file cards stand alone; the timeline items between two of them form one group.
+ * A group that holds the same items as last time is the same object, so a memoized view of it
+ * skips the frame: on a streaming update only the group holding the changed item is new.
+ */
+export function groupChatItems(items: readonly ChatItem[]): GroupedChatItem[] {
+  const result: GroupedChatItem[] = []
+  let group: TimelineGroupItem[] = []
+
+  const closeGroup = () => {
+    if (group.length === 0) return
+    const prev = builtEntries.get(group[0])
+    const prevItems = prev?.type === 'timeline' ? prev.content as TimelineGroupItem[] : null
+    if (prev && prevItems && prevItems.length === group.length && prevItems.every((it, i) => it === group[i])) {
+      result.push(prev)
+    } else {
+      const built: GroupedChatItem = { type: 'timeline', content: group, key: `timeline-${group[0].id}` }
+      builtEntries.set(group[0], built)
+      result.push(built)
+    }
+    group = []
+  }
+
+  for (const item of items) {
+    if ('role' in item) {
+      closeGroup()
+      result.push(standalone(item as Message, 'message'))
+    } else if (item.type === 'file_download') {
+      closeGroup()
+      result.push(standalone(item as FileDownloadItem, 'file_download'))
+    } else if (isTimelineItem(item)) {
+      group.push(item)
+    }
+  }
+  closeGroup()
+  return result
+}
+
+export function useChatState({ paused = false }: { paused?: boolean } = {}) {
+  // DRAWER-4: the timeline is a stream buffer. An event's card is one push or one in-place update,
+  // the drawer renders it once per animation frame at most, and a closed drawer (`paused`) renders
+  // nothing until it opens again.
+  const timeline = useStreamBuffer<ChatItem>({ paused })
+  const chatItems = timeline.items
+  const { buffer, earlierCount, droppedCount, loadEarlier } = timeline
+  // Bumped by every replace (a restore, a new chat): the chat then shows the newest items first.
+  const generation = useSyncExternalStore(buffer.subscribe, () => buffer.getSnapshot().generation, () => buffer.getSnapshot().generation)
+  const history = useMemo(
+    () => ({ generation, earlierCount, droppedCount, loadEarlier }),
+    [generation, earlierCount, droppedCount, loadEarlier],
+  )
+  const { setChatItems, timeline: timelineWrites } = useMemo(() => chatTimelineWrites(timeline.buffer), [timeline.buffer])
+
   const [inputValue, setInputValue] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [isStopped, setIsStopped] = useState(false)
@@ -21,49 +166,7 @@ export function useChatState() {
   const isRestoringConversation = useRef(false)
   const itemIdCounter = useRef(0)
 
-  const groupedChatItems = useMemo(() => {
-    const result: Array<{
-      type: 'message' | 'timeline' | 'file_download'
-      content: Message | TimelineGroupItem[] | FileDownloadItem
-    }> = []
-
-    let currentTimelineGroup: TimelineGroupItem[] = []
-
-    chatItems.forEach((item) => {
-      if ('role' in item) {
-        if (currentTimelineGroup.length > 0) {
-          result.push({ type: 'timeline', content: currentTimelineGroup })
-          currentTimelineGroup = []
-        }
-        result.push({ type: 'message', content: item as Message })
-      } else if ('type' in item && item.type === 'file_download') {
-        if (currentTimelineGroup.length > 0) {
-          result.push({ type: 'timeline', content: currentTimelineGroup })
-          currentTimelineGroup = []
-        }
-        result.push({ type: 'file_download', content: item as FileDownloadItem })
-      } else if (
-        'type' in item && (
-          item.type === 'thinking'
-          || item.type === 'tool_execution'
-          || item.type === 'plan_wave'
-          || item.type === 'deep_think'
-          || item.type === 'fireteam'
-          || item.type === 'lats_search'
-          // In the timeline, beside the step that found it, never splitting it in two.
-          || item.type === 'board_finding'
-        )
-      ) {
-        currentTimelineGroup.push(item as TimelineGroupItem)
-      }
-    })
-
-    if (currentTimelineGroup.length > 0) {
-      result.push({ type: 'timeline', content: currentTimelineGroup })
-    }
-
-    return result
-  }, [chatItems])
+  const groupedChatItems = useMemo(() => groupChatItems(chatItems), [chatItems])
 
   function resetChatState() {
     setChatItems([])
@@ -79,6 +182,12 @@ export function useChatState() {
   return {
     chatItems,
     setChatItems,
+    timeline: timelineWrites,
+    /** What surrounds chatItems in the buffer: the replace count and the items past the cap. */
+    history,
+    earlierCount,
+    droppedCount,
+    loadEarlier,
     inputValue,
     setInputValue,
     isLoading,

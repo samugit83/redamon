@@ -32,7 +32,8 @@ import {
   pickPresetFields,
   presetFingerprint,
 } from '@/lib/project-preset-utils'
-import { field, fieldsWhere, prismaDefaults } from '@/lib/reconSettings/registry'
+import { field, fieldsWhere } from '@/lib/reconSettings/registry'
+import { prismaDefaults } from '@/lib/reconSettings/registryPrisma'
 import { validateValue } from '@/lib/reconSettings/validators'
 import {
   DefaultsUnavailable,

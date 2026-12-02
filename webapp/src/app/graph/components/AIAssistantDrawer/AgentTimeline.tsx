@@ -7,7 +7,7 @@
 
 'use client'
 
-import { useState } from 'react'
+import { memo, useCallback, useState } from 'react'
 import styles from './AgentTimeline.module.css'
 import { ThinkingCard } from './ThinkingCard'
 import { ToolExecutionCard } from './ToolExecutionCard'
@@ -214,10 +214,87 @@ export interface AgentTimelineProps {
   onToolStop?: (itemId: string) => void
 }
 
-export function AgentTimeline({ items, isStreaming, onItemExpand, missingApiKeys, onAddApiKey, onToolConfirmation, onToolStop }: AgentTimelineProps) {
+/**
+ * One card of a timeline group. Memoized on its item, so a streaming update re-renders the card it
+ * changed and none of the others; the callbacks it gets are stable, and the per-card closures are
+ * made here.
+ */
+const TimelineEntry = memo(function TimelineEntry({
+  item, isExpanded, isLast, isLastAndStreaming, onToggle, missingApiKeys, onAddApiKey, onToolConfirmation, onToolStop,
+}: {
+  item: TimelineItem
+  isExpanded: boolean
+  isLast: boolean
+  isLastAndStreaming: boolean
+  onToggle: (itemId: string) => void
+  missingApiKeys?: Set<string>
+  onAddApiKey?: (toolId: string) => void
+  onToolConfirmation?: (itemId: string, decision: 'approve' | 'reject') => void
+  onToolStop?: (itemId: string) => void
+}) {
+  return (
+    <div className={`${styles.timelineItemWrapper} ${isLastAndStreaming ? styles.streaming : ''}`}>
+      {/* Timeline connector line */}
+      {!isLast && <div className={styles.timelineConnector} />}
+
+      {/* Render appropriate card based on type */}
+      {item.type === 'thinking' ? (
+        <ThinkingCard
+          item={item}
+          isExpanded={isExpanded}
+          onToggleExpand={() => onToggle(item.id)}
+        />
+      ) : item.type === 'deep_think' ? (
+        <DeepThinkCard
+          item={item}
+          isExpanded={isExpanded}
+          onToggleExpand={() => onToggle(item.id)}
+        />
+      ) : item.type === 'plan_wave' ? (
+        <PlanWaveCard
+          item={item}
+          isExpanded={isExpanded}
+          onToggleExpand={() => onToggle(item.id)}
+          missingApiKeys={missingApiKeys}
+          onAddApiKey={onAddApiKey}
+          onApprove={item.status === 'pending_approval' ? () => onToolConfirmation?.(item.id, 'approve') : undefined}
+          onReject={item.status === 'pending_approval' ? () => onToolConfirmation?.(item.id, 'reject') : undefined}
+          onToolStop={onToolStop}
+        />
+      ) : item.type === 'fireteam' ? (
+        <FireteamCard
+          item={item}
+          missingApiKeys={missingApiKeys}
+          onAddApiKey={onAddApiKey}
+          onToolConfirmation={onToolConfirmation}
+          onToolStop={onToolStop}
+        />
+      ) : item.type === 'lats_search' ? (
+        <LatsSearchCard item={item} />
+      ) : item.type === 'board_finding' ? (
+        <BoardFindingTag item={item} />
+      ) : (
+        // Collapsed by default: the output renders only once the card is opened.
+        <ToolExecutionCard
+          item={item}
+          isExpanded={isExpanded}
+          onToggleExpand={() => onToggle(item.id)}
+          missingApiKey={missingApiKeys?.has(item.tool_name)}
+          onAddApiKey={onAddApiKey ? () => onAddApiKey(item.tool_name) : undefined}
+          onApprove={item.status === 'pending_approval' ? () => onToolConfirmation?.(item.id, 'approve') : undefined}
+          onReject={item.status === 'pending_approval' ? () => onToolConfirmation?.(item.id, 'reject') : undefined}
+          onStop={onToolStop ? () => onToolStop(item.id) : undefined}
+        />
+      )}
+    </div>
+  )
+})
+
+/** A group of timeline cards between two messages; memoized, so a group nothing changed in skips the frame. */
+export const AgentTimeline = memo(function AgentTimeline({ items, isStreaming, onItemExpand, missingApiKeys, onAddApiKey, onToolConfirmation, onToolStop }: AgentTimelineProps) {
   const [expandedItems, setExpandedItems] = useState<Set<string>>(new Set())
 
-  const toggleExpand = (itemId: string) => {
+  const toggleExpand = useCallback((itemId: string) => {
     setExpandedItems(prev => {
       const newSet = new Set(prev)
       if (newSet.has(itemId)) {
@@ -228,7 +305,7 @@ export function AgentTimeline({ items, isStreaming, onItemExpand, missingApiKeys
       return newSet
     })
     onItemExpand?.(itemId)
-  }
+  }, [onItemExpand])
 
   if (items.length === 0) {
     return null
@@ -237,69 +314,22 @@ export function AgentTimeline({ items, isStreaming, onItemExpand, missingApiKeys
   return (
     <div className={styles.timelineItems}>
       {items.map((item, index) => {
-        const isExpanded = expandedItems.has(item.id)
         const isLast = index === items.length - 1
-        const isLastAndStreaming = isLast && isStreaming
-
         return (
-          <div
+          <TimelineEntry
             key={item.id}
-            className={`${styles.timelineItemWrapper} ${isLastAndStreaming ? styles.streaming : ''}`}
-          >
-            {/* Timeline connector line */}
-            {!isLast && <div className={styles.timelineConnector} />}
-
-            {/* Render appropriate card based on type */}
-            {item.type === 'thinking' ? (
-              <ThinkingCard
-                item={item}
-                isExpanded={isExpanded}
-                onToggleExpand={() => toggleExpand(item.id)}
-              />
-            ) : item.type === 'deep_think' ? (
-              <DeepThinkCard
-                item={item}
-                isExpanded={isExpanded}
-                onToggleExpand={() => toggleExpand(item.id)}
-              />
-            ) : item.type === 'plan_wave' ? (
-              <PlanWaveCard
-                item={item}
-                isExpanded={isExpanded}
-                onToggleExpand={() => toggleExpand(item.id)}
-                missingApiKeys={missingApiKeys}
-                onAddApiKey={onAddApiKey}
-                onApprove={item.status === 'pending_approval' ? () => onToolConfirmation?.(item.id, 'approve') : undefined}
-                onReject={item.status === 'pending_approval' ? () => onToolConfirmation?.(item.id, 'reject') : undefined}
-                onToolStop={onToolStop}
-              />
-            ) : item.type === 'fireteam' ? (
-              <FireteamCard
-                item={item}
-                missingApiKeys={missingApiKeys}
-                onAddApiKey={onAddApiKey}
-                onToolConfirmation={onToolConfirmation}
-                onToolStop={onToolStop}
-              />
-            ) : item.type === 'lats_search' ? (
-              <LatsSearchCard item={item} />
-            ) : item.type === 'board_finding' ? (
-              <BoardFindingTag item={item} />
-            ) : (
-              <ToolExecutionCard
-                item={item}
-                isExpanded={isExpanded}
-                onToggleExpand={() => toggleExpand(item.id)}
-                missingApiKey={missingApiKeys?.has(item.tool_name)}
-                onAddApiKey={onAddApiKey ? () => onAddApiKey(item.tool_name) : undefined}
-                onApprove={item.status === 'pending_approval' ? () => onToolConfirmation?.(item.id, 'approve') : undefined}
-                onReject={item.status === 'pending_approval' ? () => onToolConfirmation?.(item.id, 'reject') : undefined}
-                onStop={onToolStop ? () => onToolStop(item.id) : undefined}
-              />
-            )}
-          </div>
+            item={item}
+            isExpanded={expandedItems.has(item.id)}
+            isLast={isLast}
+            isLastAndStreaming={isLast && isStreaming}
+            onToggle={toggleExpand}
+            missingApiKeys={missingApiKeys}
+            onAddApiKey={onAddApiKey}
+            onToolConfirmation={onToolConfirmation}
+            onToolStop={onToolStop}
+          />
         )
       })}
     </div>
   )
-}
+})

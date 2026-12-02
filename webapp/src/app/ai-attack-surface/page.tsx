@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { AlertTriangle, ArrowLeft, KeyRound, Loader2, Lock, Play, Plus, SlidersHorizontal, Square, Swords, Table2, Terminal, Trash2, X } from 'lucide-react'
 import { useProject } from '@/providers/ProjectProvider'
@@ -14,6 +14,7 @@ import {
 import { WikiInfoButton } from '@/components/ui'
 import styles from './page.module.css'
 import { FindingsTable } from './FindingsTable'
+import { GauntletLog } from './GauntletLog'
 
 const CHIP_BLUE = '#3b82f6'
 
@@ -88,13 +89,6 @@ export default function AiAttackSurfacePage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId])
-
-  // Keep the log viewport pinned to the bottom as new lines stream in.
-  const logsRef = useRef<HTMLPreElement>(null)
-  useEffect(() => {
-    const el = logsRef.current
-    if (el) el.scrollTop = el.scrollHeight
-  }, [s.logs])
 
   const hasChat = s.targets.length > 0
   const targetKey = (t: { baseUrl: string; path: string }) => `${t.baseUrl}|${t.path}`
@@ -554,13 +548,7 @@ export default function AiAttackSurfacePage() {
                 {running && s.streamError && <> · <span className={styles.err}>{s.streamError}</span></>}
               </div>
             )}
-            {s.logs.length > 0 && (
-              <pre className={styles.logs} ref={logsRef}>
-                {s.logs.map((l, i) => (
-                  <div key={i} className={styles[`log_${l.level}`] || styles.log_info}>{l.log}</div>
-                ))}
-              </pre>
-            )}
+            <GauntletLog buffer={s.logBuffer} />
           </section>
         </div>
       )}

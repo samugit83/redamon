@@ -12,6 +12,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AlertProvider, ToastProvider } from '@/components/ui'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), refresh: vi.fn() }) }))
+// The sections without their chunks: a tab reads at once (formSections.testUtils).
+vi.mock('./formSections', async () => (await import('./formSections.testUtils')).eagerFormSections())
 vi.mock('next/dynamic', () => ({ default: () => () => null }))
 vi.mock('@/providers/ProjectProvider', () => ({ useProject: () => ({ userId: 'alice' }), useOptionalProject: () => ({ userId: 'alice' }) }))
 vi.mock('@/hooks/useReconStatus', () => ({ default: () => ({ state: null }) }))
