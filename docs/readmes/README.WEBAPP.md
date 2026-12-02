@@ -209,7 +209,7 @@ A read spreads its class: `useQuery({ queryKey, queryFn, ...queryClass.slow })`.
 | `projectKeys.graph(id)` and `projectKeys.table(id)` | A scan going from running to done (a live transition only, not "already done at mount"), or a run that started after the page read its status and ended between two polls (another start time, or a new run key), a mute or unmute, a node delete, a version activation. |
 | `projectKeys.conversations(id, …)` | The agent socket's run-state events (`useConversationRunSync`), session create, rename and delete. A write's answer never sets the run state (`agentRunning`, phase, iteration): the agent writes it on the row asynchronously. |
 | `userKeys.permissions(uid)` | Any 403 from a query or a mutation (`ownPermissionsSync`). |
-| `userKeys.llmProviders`, `userKeys.models` | Provider create, update or delete. The server's per-user model-list cache (`src/lib/modelListCache.ts`) is dropped too. |
+| `userKeys.llmProviders`, `userKeys.models` | Provider create, update or delete. The server's per-user model-list cache (`src/lib/modelListCache.ts`) is dropped too. An instance provider's create, update or delete invalidates both families for every account in the tab. |
 | Every read of one project (`readsOfProject`) | Its access ended or it is gone (the stale-access poll): removed, so nothing of it shows again without a read that succeeds; the project lists are invalidated. |
 | Everything | An identity change: act-as start or stop resets every query and clears the mutation cache, then refreshes the router; logout loads `/login` from scratch. |
 

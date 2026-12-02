@@ -8,8 +8,11 @@
  * Run: npx vitest run --no-file-parallelism src/app/admin/instance/LlmProvidersPanel.test.tsx
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
+import { screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
+import type { QueryClient } from '@tanstack/react-query'
+import { render } from '@/hooks/__testing__/queryRender'
 import { ToastProvider } from '@/components/ui/Toast/Toast'
+import { userKeys } from '@/lib/queryKeys'
 
 const alerts = vi.hoisted(() => ({
   alert: vi.fn(async () => {}),
@@ -65,7 +68,12 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const renderPanel = () => render(<ToastProvider><LlmProvidersPanel /></ToastProvider>)
+let client: QueryClient
+const renderPanel = () => {
+  const view = render(<ToastProvider><LlmProvidersPanel /></ToastProvider>)
+  client = view.queryClient
+  return view
+}
 async function confirmWithPassword(password = 'root-password') {
   const field = await screen.findByLabelText('Your password')
   fireEvent.change(field, { target: { value: password } })
@@ -178,6 +186,56 @@ describe('writes, each with Root\'s password', () => {
     await confirmWithPassword()
     await waitFor(() => expect(calls('PUT', '/api/admin/llm-providers/policy')).toHaveLength(1))
     expect(bodyOf(calls('PUT', '/api/admin/llm-providers/policy')[0])).toEqual({ byoLlmForbidden: true, stepUpPassword: 'root-password' })
+  })
+})
+
+/**
+ * Final review, item 6: an instance provider is offered to whoever holds its sets, but its writes
+ * left the model pickers of the same tab on the old list for up to 5 minutes (the slow class).
+ */
+describe('the model pickers of this tab follow an instance provider write', () => {
+  const PROVIDER_READS = [userKeys.models('u-root'), userKeys.models('u-acted-as'), userKeys.llmProviders('u-root')]
+  const invalidated = () => PROVIDER_READS.map((key) => client.getQueryState(key)?.isInvalidated)
+
+  function seed() {
+    for (const key of PROVIDER_READS) client.setQueryData(key, { cached: true })
+    client.setQueryData(userKeys.settings('u-root'), { cached: true })
+  }
+
+  test.each([
+    ['an add', 'POST /api/admin/llm-providers', async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Add an instance LLM provider' }))
+      fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Shared Claude' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Add the provider' }))
+    }],
+    ['an edit', 'PUT /api/admin/llm-providers/inst-1', async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Edit Shared OpenAI' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Save the provider' }))
+    }],
+    ['a delete', 'DELETE /api/admin/llm-providers/inst-1', async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Delete Shared OpenAI' }))
+    }],
+  ])('%s invalidates every account\'s model lists and provider rows, nothing else', async (_name, route, open) => {
+    renderPanel()
+    seed()
+    await open()
+    await confirmWithPassword()
+    const [method, path] = route.split(' ')
+    await waitFor(() => expect(calls(method, path)).toHaveLength(1))
+    await waitFor(() => expect(invalidated()).toEqual([true, true, true]))
+    expect(client.getQueryState(userKeys.settings('u-root'))?.isInvalidated).toBe(false)
+  })
+
+  test('a refused write invalidates nothing', async () => {
+    routes['POST /api/admin/llm-providers'] = { status: 400, body: { error: 'An API key is required.', code: 'key_required' } }
+    renderPanel()
+    seed()
+    fireEvent.click(await screen.findByRole('button', { name: 'Add an instance LLM provider' }))
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'X' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add the provider' }))
+    await confirmWithPassword()
+    expect(await screen.findByText(/key_required/)).toBeInTheDocument()
+    expect(invalidated()).toEqual([false, false, false])
   })
 })
 

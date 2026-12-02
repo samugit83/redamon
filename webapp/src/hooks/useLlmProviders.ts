@@ -39,6 +39,17 @@ export function readLlmProviders(client: QueryClient, userId: string, { fresh = 
   return client.fetchQuery({ ...llmProvidersQuery(userId), staleTime: fresh ? 0 : STALE_TIME.slow })
 }
 
+/**
+ * After an instance provider was added, edited or removed: every account's provider rows and model
+ * lists this tab holds, since whoever holds one of its permission sets picks its models.
+ */
+export function invalidateInstanceProviderReads(client: QueryClient): Promise<void> {
+  return Promise.all([
+    client.invalidateQueries({ queryKey: [userKeys.llmProviders('')[0]] }),
+    client.invalidateQueries({ queryKey: [userKeys.models('')[0]] }),
+  ]).then(() => undefined)
+}
+
 /** After one of the account's providers was added, edited or removed: its rows and its model lists. */
 export function invalidateProviderReads(client: QueryClient, userId: string | null | undefined): Promise<void> {
   if (!userId) return Promise.resolve()

@@ -1,7 +1,9 @@
 'use client'
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useAlertModal, useToast } from '@/components/ui'
+import { invalidateInstanceProviderReads } from '@/hooks/useLlmProviders'
 import { StepUpModal } from '@/components/auth/StepUpModal'
 import { readApiError, type ApiError } from '@/lib/apiError'
 import { failureText } from '@/components/settings/failureText'
@@ -89,6 +91,7 @@ type PendingWrite = { title: string; message: string; confirmLabel: string; run:
  */
 export function LlmProvidersPanel() {
   const toast = useToast()
+  const queryClient = useQueryClient()
   const { dangerConfirm } = useAlertModal()
   const [state, setState] = useState<State>({ kind: 'loading' })
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -152,6 +155,7 @@ export function LlmProvidersPanel() {
       run: async (password) => {
         await send(d.id ? `${LLM_PROVIDERS_URL}/${encodeURIComponent(d.id)}` : LLM_PROVIDERS_URL, d.id ? 'PUT' : 'POST',
           { ...providerBody(d), stepUpPassword: password }, SAVE_FAILED)
+        void invalidateInstanceProviderReads(queryClient)
         toast.success(d.id ? 'Instance LLM provider saved' : 'Instance LLM provider added')
         setDraft(null)
         await load()
@@ -170,6 +174,7 @@ export function LlmProvidersPanel() {
       confirmLabel: 'Delete',
       run: async (password) => {
         await send(`${LLM_PROVIDERS_URL}/${encodeURIComponent(p.id)}`, 'DELETE', { stepUpPassword: password }, DELETE_FAILED)
+        void invalidateInstanceProviderReads(queryClient)
         toast.success('Instance LLM provider deleted')
         await load()
       },
