@@ -50,9 +50,15 @@ describe('scan deep-link wiring', () => {
 
   test('all four scan sections get the header actions', () => {
     const form = read('src/components/projects/ProjectForm/ProjectForm.tsx')
-    for (const section of ['GvmScanSection', 'GithubSection', 'TrufflehogSection', 'SupplyChainScanSection']) {
-      const tag = form.slice(form.indexOf(`<${section}`), form.indexOf(`<${section}`) + 400)
-      expect(tag, `${section} has no actions prop`).toContain('actions={sectionScanActions(')
+    // The actions are built once per scan (memoized, so the sections' memo holds): GVM opens its own
+    // modal, the other three open Other Scans.
+    const scanOf: Record<string, 'gvm' | 'other'> = {
+      GvmScanSection: 'gvm', GithubSection: 'other', TrufflehogSection: 'other', SupplyChainScanSection: 'other',
     }
+    for (const [section, scan] of Object.entries(scanOf)) {
+      const tag = form.slice(form.indexOf(`<${section}`), form.indexOf(`<${section}`) + 400)
+      expect(tag, `${section} has no actions prop`).toContain(`actions={sectionScanActions.${scan}}`)
+    }
+    expect(form).toContain("gvm: actions('gvm', 'the GVM scan'), other: actions('other', 'Other Scans')")
   })
 })
