@@ -10,7 +10,7 @@
  * Run: npx vitest run --no-file-parallelism src/app/admin/users/page.test.tsx
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, within, waitFor, fireEvent } from '@testing-library/react'
+import { render, screen, cleanup, within, waitFor, fireEvent, act } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { AuthContext } from '@/providers/authContext'
 import { FLAGS_ON, fakeAuth } from '@/providers/__testing__/fakeAuth'
@@ -24,10 +24,10 @@ const h = vi.hoisted(() => ({
   push: vi.fn(),
   setUserId: vi.fn(async () => null),
 }))
-vi.mock('next/navigation', () => ({
+// useSearchParams follows the history API, as Next's does: the page writes its filters there.
+vi.mock('next/navigation', async () => ({
+  ...(await import('../__testing__/addressBar')).addressBarNavigation(),
   useRouter: () => ({ replace: h.replace, push: h.push }),
-  useSearchParams: () => new URLSearchParams(h.search),
-  usePathname: () => '/admin/users',
 }))
 vi.mock('next/link', () => ({
   __esModule: true,
@@ -40,6 +40,7 @@ vi.mock('@/components/admin/LegacyAccessCard', () => ({ LegacyAccessCard: () => 
 vi.mock('@/components/admin/WhatChangedCard', () => ({ WhatChangedCard: () => <section>update notes card</section> }))
 
 import AdminUsersPage from './page'
+import { navigateTo, openAddress } from '../__testing__/addressBar'
 
 const FLAGS_GOV = { ...FLAGS_ON, governance: true }
 const ALL_ACTIONS: DirectoryRow['actions'] = ['edit', 'assign_permissions', 'disable', 'reset_credentials', 'revoke_sessions', 'impersonate', 'delete']
@@ -89,6 +90,7 @@ afterEach(() => {
 function renderPage(held: PermissionId[] = ['users:read']) {
   const base = fakeAuth(FLAGS_GOV, held)
   const auth = { ...base, user: { ...base.user!, id: 'adm-a', name: 'Admin A', role: 'admin' as const, email: 'adm-a@e2e.local', accountType: 'admin' as const } }
+  openAddress(h.search ? `/admin/users?${h.search}` : '/admin/users')
   return render(
     <AuthContext.Provider value={auth}>
       <AlertProvider><AdminUsersPage /></AlertProvider>
@@ -155,7 +157,7 @@ describe('filters and pagination', () => {
     fireEvent.change(screen.getByLabelText('Name or email'), { target: { value: ' ada ' } })
     fireEvent.click(screen.getByRole('button', { name: 'Search' }))
     await waitFor(() => expect(directoryCalls().at(-1)!.searchParams.get('q')).toBe('ada'))
-    expect(h.replace).toHaveBeenLastCalledWith('/admin/users?q=ada', { scroll: false })
+    expect(window.history.replaceState).toHaveBeenLastCalledWith(null, '', '/admin/users?q=ada')
 
     fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'disabled' } })
     fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'member' } })
@@ -167,7 +169,22 @@ describe('filters and pagination', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
     await waitFor(() => expect(directoryCalls().at(-1)!.search).toBe(''))
-    expect(h.replace).toHaveBeenLastCalledWith('/admin/users', { scroll: false })
+    expect(window.history.replaceState).toHaveBeenLastCalledWith(null, '', '/admin/users')
+    expect(h.replace).not.toHaveBeenCalled()
+  })
+
+  test('the filters follow the address: the Users nav item clears what a filtered view showed', async () => {
+    h.search = 'status=disabled&q=ada'
+    renderPage()
+    await screen.findByText('No account matches these filters.')
+    expect(screen.getByLabelText('Status')).toHaveValue('disabled')
+    expect(screen.getByLabelText('Name or email')).toHaveValue('ada')
+    act(() => navigateTo('/admin/users'))
+    await waitFor(() => expect(directoryCalls().at(-1)!.search).toBe(''))
+    expect(screen.getByLabelText('Status')).toHaveValue('')
+    expect(screen.getByLabelText('Name or email')).toHaveValue('')
+    expect(await screen.findByText('No accounts yet.')).toBeInTheDocument()
+    expect(h.replace).not.toHaveBeenCalled()
   })
 
   test('the set filter offers member sets and admin profiles in their own groups', async () => {

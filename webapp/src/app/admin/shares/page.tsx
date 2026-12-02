@@ -1,7 +1,6 @@
 'use client'
 
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
 import { ForbiddenNotice, forbiddenPermission } from '@/components/auth/ForbiddenNotice'
 import noticeStyles from '@/components/auth/ForbiddenNotice.module.css'
 import { fetchJson, toApiError } from '@/lib/apiError'
@@ -9,6 +8,7 @@ import type { AdminShareRow, SharesOverview } from '@/lib/authz/adminShares'
 import { useConsoleSections } from '../AdminConsole'
 import { SharesTable } from './SharesTable'
 import { ConsoleHeader } from '../ConsoleHeader'
+import { replaceFilters, useAddressDraft, useAddressFilters } from '../consoleAddress'
 import { SECTION_ICONS } from '../consoleIcons'
 import consoleStyles from '../admin.module.css'
 import pageStyles from '@/app/settings/users/page.module.css'
@@ -22,8 +22,8 @@ interface Filters {
 
 const FILTER_KEYS = ['q', 'project', 'user'] as const
 
-function filtersFrom(params: URLSearchParams | null): Filters {
-  return { q: params?.get('q') ?? '', project: params?.get('project') ?? '', user: params?.get('user') ?? '' }
+function filtersFrom(params: URLSearchParams): Filters {
+  return { q: params.get('q') ?? '', project: params.get('project') ?? '', user: params.get('user') ?? '' }
 }
 
 function queryOf(f: Filters, cursor?: string): string {
@@ -50,11 +50,9 @@ type View =
  */
 export default function AdminSharesPage() {
   const uid = useId()
-  const router = useRouter()
-  const searchParams = useSearchParams()
   const usersOpen = useConsoleSections().some((s) => s.id === 'users')
-  const [filters, setFilters] = useState<Filters>(() => filtersFrom(searchParams))
-  const [search, setSearch] = useState(filters.q)
+  const filters = useAddressFilters(filtersFrom)
+  const [search, setSearch] = useAddressDraft(filters.q, filters.q)
   const [view, setView] = useState<View>({ kind: 'loading' })
   const [notice, setNotice] = useState('')
   const generation = useRef(0)
@@ -80,9 +78,7 @@ export default function AdminSharesPage() {
   useEffect(() => { void load(filters) }, [load, filters])
 
   function apply(next: Filters) {
-    setFilters(next)
-    const qs = queryOf(next)
-    router.replace(qs ? `/admin/shares?${qs}` : '/admin/shares', { scroll: false })
+    replaceFilters('/admin/shares', queryOf(next))
   }
 
   function submitSearch(e: FormEvent) {

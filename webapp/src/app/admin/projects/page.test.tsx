@@ -22,10 +22,10 @@ const h = vi.hoisted(() => ({
   replace: vi.fn(),
   sections: [] as Array<{ id: string }>,
 }))
-vi.mock('next/navigation', () => ({
+// useSearchParams follows the history API, as Next's does: the page writes its filters there.
+vi.mock('next/navigation', async () => ({
+  ...(await import('../__testing__/addressBar')).addressBarNavigation(),
   useRouter: () => ({ replace: h.replace, push: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(h.search),
-  usePathname: () => '/admin/projects',
 }))
 vi.mock('next/link', () => ({
   __esModule: true,
@@ -34,6 +34,7 @@ vi.mock('next/link', () => ({
 vi.mock('@/app/admin/AdminConsole', () => ({ useConsoleSections: () => h.sections }))
 
 import AdminProjectsPage from './page'
+import { openAddress } from '../__testing__/addressBar'
 
 const FLAGS_GOV = { ...FLAGS_ON, governance: true, sharing: true }
 const NO_ACTIONS = { openReadOnly: false, breakGlass: false, delete: false, revokeShares: false }
@@ -95,6 +96,7 @@ afterEach(() => {
 function renderPage(id = 'adm-a') {
   const base = fakeAuth(FLAGS_GOV, ['projects:oversee', 'users:read'])
   const auth = { ...base, user: { ...base.user!, id, name: 'Admin', role: 'admin' as const, email: `${id}@e2e.local`, accountType: 'admin' as const } }
+  openAddress(h.search ? `/admin/projects?${h.search}` : '/admin/projects')
   return render(<AuthContext.Provider value={auth}><AlertProvider><AdminProjectsPage /></AlertProvider></AuthContext.Provider>)
 }
 
@@ -276,10 +278,11 @@ describe('search and paging', () => {
     expect(calls('/api/admin/projects')[1].searchParams.get('cursor')).toBe('c-1')
     fireEvent.change(screen.getByLabelText('Project or owner'), { target: { value: 'acme' } })
     fireEvent.click(screen.getByRole('button', { name: 'Search' }))
-    expect(h.replace).toHaveBeenCalledWith('/admin/projects?q=acme', { scroll: false })
+    expect(window.history.replaceState).toHaveBeenCalledWith(null, '', '/admin/projects?q=acme')
     await waitFor(() => expect(calls('/api/admin/projects').at(-1)!.searchParams.get('q')).toBe('acme'))
     fireEvent.click(await screen.findByRole('button', { name: 'Clear filters' }))
-    expect(h.replace).toHaveBeenLastCalledWith('/admin/projects', { scroll: false })
+    expect(window.history.replaceState).toHaveBeenLastCalledWith(null, '', '/admin/projects')
+    expect(h.replace).not.toHaveBeenCalled()
   })
 
   test('?owner=<id> from the address lists one account and says so', async () => {

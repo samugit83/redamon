@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ArrowUpRight, Bug, ChevronLeft, ChevronRight, Search, ShieldCheck } from 'lucide-react'
 import type { ChartColors } from '@/app/insights/utils/chartTheme'
 import type { CvesAnswer } from '@/lib/insights/types'
@@ -28,11 +28,20 @@ const FILTERS = [
 type Filter = (typeof FILTERS)[number]['value']
 const GRADE_FILTER: Record<Grade, Filter> = { association: 'assoc', scanner: 'hit', proven: 'proven' }
 const PAGE = 50
+// Each search re-reads every CVE of the project on the server (5 Neo4j queries, then an
+// in-memory filter), so the box asks once per pause in typing.
+const SEARCH_DEBOUNCE_MS = 300
 
 export function CvesTab({ projectId, c, onOpenFinding }: { projectId: string; c: ChartColors; onOpenFinding: (id: string) => void }) {
   const [filter, setFilter] = useState<Filter>('all')
   const [q, setQ] = useState('')
+  const [typed, setTyped] = useState('')
   const [cursor, setCursor] = useState(0)
+  useEffect(() => {
+    if (typed === q) return
+    const t = setTimeout(() => { setQ(typed); setCursor(0) }, SEARCH_DEBOUNCE_MS)
+    return () => clearTimeout(t)
+  }, [typed, q])
   const query = useCves(projectId, filter, q, cursor)
   // The charts read every CVE; they come with any page, so the first answer keeps them while the table pages.
   const v: CvesAnswer | undefined = query.data
@@ -42,7 +51,7 @@ export function CvesTab({ projectId, c, onOpenFinding }: { projectId: string; c:
   const k = v.kpis
   // A chart narrows the CVE table in place: a search term or an evidence filter, then the table.
   const narrow = ({ term = '', to = 'all' }: { term?: string; to?: Filter }) => {
-    setQ(term); setFilter(to); setCursor(0)
+    setTyped(term); setQ(term); setFilter(to); setCursor(0)
     document.getElementById('insights-cve-table')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
   const ev = { general: c['chart-ev-general'], scanner: c['chart-ev-scanner'], proven: c['chart-ev-proven'] }
@@ -136,7 +145,7 @@ export function CvesTab({ projectId, c, onOpenFinding }: { projectId: string; c:
         actions={<Segmented label="Evidence filter" value={filter} onChange={x => { setFilter(x); setCursor(0) }} options={[...FILTERS]} />}>
         <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border-default)' }}>
           <label className={cx('search')}><Search size={13} />
-            <input aria-label="Search CVEs" placeholder="Search CVE, technology, CWE or host…" value={q} onChange={e => { setQ(e.target.value); setCursor(0) }} />
+            <input aria-label="Search CVEs" placeholder="Search CVE, technology, CWE or host…" value={typed} onChange={e => setTyped(e.target.value)} />
           </label>
         </div>
         <div className={cx('tbl-wrap')}>

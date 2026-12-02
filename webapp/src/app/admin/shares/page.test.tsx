@@ -21,10 +21,10 @@ const h = vi.hoisted(() => ({
   replace: vi.fn(),
   sections: [] as Array<{ id: string }>,
 }))
-vi.mock('next/navigation', () => ({
+// useSearchParams follows the history API, as Next's does: the page writes its filters there.
+vi.mock('next/navigation', async () => ({
+  ...(await import('../__testing__/addressBar')).addressBarNavigation(),
   useRouter: () => ({ replace: h.replace, push: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(h.search),
-  usePathname: () => '/admin/shares',
 }))
 vi.mock('next/link', () => ({
   __esModule: true,
@@ -33,6 +33,7 @@ vi.mock('next/link', () => ({
 vi.mock('@/app/admin/AdminConsole', () => ({ useConsoleSections: () => h.sections }))
 
 import AdminSharesPage from './page'
+import { openAddress } from '../__testing__/addressBar'
 import { shareLevelLabel } from './shareWords'
 
 const FLAGS_GOV = { ...FLAGS_ON, governance: true, sharing: true }
@@ -76,6 +77,7 @@ afterEach(() => {
 function renderPage(id = 'adm-a') {
   const base = fakeAuth(FLAGS_GOV, ['users:read'])
   const auth = { ...base, user: { ...base.user!, id, name: 'Admin', role: 'admin' as const, email: `${id}@e2e.local`, accountType: 'admin' as const } }
+  openAddress(h.search ? `/admin/shares?${h.search}` : '/admin/shares')
   return render(<AuthContext.Provider value={auth}><AlertProvider><AdminSharesPage /></AlertProvider></AuthContext.Provider>)
 }
 
@@ -188,9 +190,10 @@ describe('search, filters and paging', () => {
     expect(screen.getByText("Showing one project's shares only.")).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Project, owner or person'), { target: { value: 'mem-b' } })
     fireEvent.click(screen.getByRole('button', { name: 'Search' }))
-    expect(h.replace).toHaveBeenCalledWith('/admin/shares?q=mem-b&project=p-1', { scroll: false })
+    expect(window.history.replaceState).toHaveBeenCalledWith(null, '', '/admin/shares?q=mem-b&project=p-1')
     fireEvent.click(await screen.findByRole('button', { name: 'Clear filters' }))
-    expect(h.replace).toHaveBeenLastCalledWith('/admin/shares', { scroll: false })
+    expect(window.history.replaceState).toHaveBeenLastCalledWith(null, '', '/admin/shares')
+    expect(h.replace).not.toHaveBeenCalled()
   })
 
   test('Load more sends the cursor and appends', async () => {

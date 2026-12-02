@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import Link from 'next/link'
-import { useRouter, useSearchParams } from 'next/navigation'
 import { useAuth } from '@/providers/AuthProvider'
 import { ForbiddenNotice, forbiddenPermission } from '@/components/auth/ForbiddenNotice'
 import { BreakGlassDialog, type BreakGlassInput, type BreakGlassTarget } from '@/components/auth/BreakGlassDialog'
@@ -14,6 +13,7 @@ import { SharesTable } from '../shares/SharesTable'
 import { whenLabel } from '../shares/shareWords'
 import { ForcedAction } from './ForcedAction'
 import { ConsoleHeader } from '../ConsoleHeader'
+import { replaceFilters, useAddressDraft, useAddressFilters } from '../consoleAddress'
 import { SECTION_ICONS } from '../consoleIcons'
 import consoleStyles from '../admin.module.css'
 import pageStyles from '@/app/settings/users/page.module.css'
@@ -24,8 +24,8 @@ interface Filters {
   owner: string
 }
 
-function filtersFrom(params: URLSearchParams | null): Filters {
-  return { q: params?.get('q') ?? '', owner: params?.get('owner') ?? '' }
+function filtersFrom(params: URLSearchParams): Filters {
+  return { q: params.get('q') ?? '', owner: params.get('owner') ?? '' }
 }
 
 function queryOf(f: Filters, cursor?: string): string {
@@ -54,14 +54,12 @@ type View =
  */
 export default function AdminProjectsPage() {
   const uid = useId()
-  const router = useRouter()
-  const searchParams = useSearchParams()
   const { user: me } = useAuth()
   const sections = useConsoleSections()
   const sharesOpen = sections.some((s) => s.id === 'shares')
   const usersOpen = sections.some((s) => s.id === 'users')
-  const [filters, setFilters] = useState<Filters>(() => filtersFrom(searchParams))
-  const [search, setSearch] = useState(filters.q)
+  const filters = useAddressFilters(filtersFrom)
+  const [search, setSearch] = useAddressDraft(filters.q, filters.q)
   const [view, setView] = useState<View>({ kind: 'loading' })
   const [expanded, setExpanded] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
@@ -87,9 +85,7 @@ export default function AdminProjectsPage() {
   useEffect(() => { void load(filters) }, [load, filters])
 
   function apply(next: Filters) {
-    setFilters(next)
-    const qs = queryOf(next)
-    router.replace(qs ? `/admin/projects?${qs}` : '/admin/projects', { scroll: false })
+    replaceFilters('/admin/projects', queryOf(next))
   }
 
   function submitSearch(e: FormEvent) {

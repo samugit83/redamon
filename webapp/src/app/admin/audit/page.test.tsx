@@ -19,10 +19,10 @@ import type { PermissionId } from '@/lib/authz/permissions'
 import type { ActAsEntry, AuditLogEntry, AuditPage, AuditPerson, FireteamEntry } from '@/lib/authz/auditReader'
 
 const h = vi.hoisted(() => ({ search: '', replace: vi.fn() }))
-vi.mock('next/navigation', () => ({
+// useSearchParams follows the history API, as Next's does: the page writes its filters there.
+vi.mock('next/navigation', async () => ({
+  ...(await import('../__testing__/addressBar')).addressBarNavigation(),
   useRouter: () => ({ replace: h.replace, push: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(h.search),
-  usePathname: () => '/admin/audit',
 }))
 vi.mock('next/link', () => ({
   __esModule: true,
@@ -30,6 +30,7 @@ vi.mock('next/link', () => ({
 }))
 
 import AdminAuditPage from './page'
+import { openAddress } from '../__testing__/addressBar'
 
 const FLAGS_GOV = { ...FLAGS_ON, governance: true }
 const person = (id: string, email: string, accountType: AuditPerson['accountType'], name = `${id} name`): AuditPerson =>
@@ -92,6 +93,7 @@ afterEach(() => {
 })
 
 function renderPage(held: PermissionId[] = ['audit:read']) {
+  openAddress(h.search ? `/admin/audit?${h.search}` : '/admin/audit')
   return render(
     <AuthContext.Provider value={fakeAuth(FLAGS_GOV, held)}>
       <AlertProvider><AdminAuditPage /></AlertProvider>
@@ -162,11 +164,12 @@ describe('filters and tabs', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
     await waitFor(() => expect(lastList().searchParams.get('actor')).toBe('gone@e2e.local'))
     expect(Object.fromEntries(lastList().searchParams)).toEqual({ actor: 'gone@e2e.local', action: 'project.share.*', group: 'sharing', from: '2026-11-01' })
-    expect(h.replace).toHaveBeenLastCalledWith('/admin/audit?actor=gone%40e2e.local&action=project.share.*&group=sharing&from=2026-11-01', { scroll: false })
+    expect(window.history.replaceState).toHaveBeenLastCalledWith(null, '', '/admin/audit?actor=gone%40e2e.local&action=project.share.*&group=sharing&from=2026-11-01')
     expect(await screen.findByText('No row matches these filters.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
     await waitFor(() => expect(lastList().search).toBe(''))
-    expect(h.replace).toHaveBeenLastCalledWith('/admin/audit', { scroll: false })
+    expect(window.history.replaceState).toHaveBeenLastCalledWith(null, '', '/admin/audit')
+    expect(h.replace).not.toHaveBeenCalled()
   })
 
   test('the address opens a tab with its filters; a filter the tab does not take is dropped', async () => {

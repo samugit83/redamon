@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import Link from 'next/link'
-import { useRouter, useSearchParams } from 'next/navigation'
 import { useAuth } from '@/providers/AuthProvider'
 import { useCan } from '@/hooks/useCan'
 import { usePasswordPolicy } from '@/hooks/usePasswordPolicy'
@@ -17,6 +16,7 @@ import type { DirectoryPage, DirectoryRow, SetOption } from '@/lib/authz/userDir
 import { LastLogin, SetsCell, StatusCell, TypeBadge } from './UserFacts'
 import { UserRowActions } from './UserRowActions'
 import { ConsoleHeader } from '../ConsoleHeader'
+import { replaceFilters, useAddressDraft, useAddressFilters } from '../consoleAddress'
 import { SECTION_ICONS } from '../consoleIcons'
 import consoleStyles from '../admin.module.css'
 import pageStyles from '@/app/settings/users/page.module.css'
@@ -31,8 +31,8 @@ interface Filters {
 
 const FILTER_KEYS = ['q', 'status', 'type', 'set'] as const
 
-function filtersFrom(params: URLSearchParams | null): Filters {
-  return { q: params?.get('q') ?? '', status: params?.get('status') ?? '', type: params?.get('type') ?? '', set: params?.get('set') ?? '' }
+function filtersFrom(params: URLSearchParams): Filters {
+  return { q: params.get('q') ?? '', status: params.get('status') ?? '', type: params.get('type') ?? '', set: params.get('set') ?? '' }
 }
 
 function queryOf(f: Filters, cursor?: string): string {
@@ -58,13 +58,11 @@ type View =
  */
 export default function AdminUsersPage() {
   const uid = useId()
-  const router = useRouter()
-  const searchParams = useSearchParams()
   const { user: me } = useAuth()
   const canInvite = useCan('users:create')
   const policy = usePasswordPolicy(true)
-  const [filters, setFilters] = useState<Filters>(() => filtersFrom(searchParams))
-  const [search, setSearch] = useState(filters.q)
+  const filters = useAddressFilters(filtersFrom)
+  const [search, setSearch] = useAddressDraft(filters.q, filters.q)
   const [view, setView] = useState<View>({ kind: 'loading' })
   const [inviting, setInviting] = useState(false)
   // Kept while a new page loads, so the set filter keeps its options.
@@ -97,10 +95,9 @@ export default function AdminUsersPage() {
   useEffect(() => { void load(filters) }, [load, filters])
 
   function apply(next: Filters) {
+    if (queryOf(next) === queryOf(filters)) return
     setView({ kind: 'loading' })
-    setFilters(next)
-    const qs = queryOf(next)
-    router.replace(qs ? `/admin/users?${qs}` : '/admin/users', { scroll: false })
+    replaceFilters('/admin/users', queryOf(next))
   }
 
   function submitSearch(e: FormEvent) {
