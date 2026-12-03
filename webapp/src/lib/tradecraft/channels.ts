@@ -1,5 +1,3 @@
-import { useEffect, useEffectEvent } from 'react'
-
 /**
  * A browser-wide notice that a project's tradecraft choices or skill switches were saved, so the
  * chat's counter badge reads its numbers again (§3.4 "The badge updates as soon as a switch
@@ -37,30 +35,30 @@ export function postTradecraftCountsChanged(change: TradecraftCountsChange): voi
   }
 }
 
-function isChange(v: unknown): v is TradecraftCountsChange {
+export function isTradecraftCountsChange(v: unknown): v is TradecraftCountsChange {
   if (!v || typeof v !== 'object') return false
   const { projectId } = v as { projectId?: unknown }
   return typeof projectId === 'string' || projectId === null
 }
 
-/** Calls `onChange` for every notice about `projectId` or every project (any notice when it is null). */
-export function useTradecraftCountsChanged(projectId: string | null, onChange: Listener): void {
-  const notify = useEffectEvent(onChange)
-  useEffect(() => {
-    const listener: Listener = (c) => { if (!projectId || c.projectId === null || c.projectId === projectId) notify(c) }
-    let ch: BroadcastChannel | null = null
-    if (hasChannel()) {
-      try {
-        ch = new BroadcastChannel(TRADECRAFT_COUNTS_CHANNEL)
-        ch.onmessage = (e: MessageEvent) => { if (isChange(e.data)) listener(e.data) }
-      } catch {
-        ch = null
-      }
+/**
+ * Hears every notice in this tab: through the BroadcastChannel, or the local stand-in where there is
+ * none. Returns the unsubscribe function. React-free, because server code imports this module through
+ * the tradecraft client; the hook lives in `useTradecraftCountsChanged.ts`.
+ */
+export function subscribeTradecraftCounts(listener: Listener): () => void {
+  let ch: BroadcastChannel | null = null
+  if (hasChannel()) {
+    try {
+      ch = new BroadcastChannel(TRADECRAFT_COUNTS_CHANNEL)
+      ch.onmessage = (e: MessageEvent) => { if (isTradecraftCountsChange(e.data)) listener(e.data) }
+    } catch {
+      ch = null
     }
-    if (!ch) local.add(listener)
-    return () => {
-      local.delete(listener)
-      ch?.close()
-    }
-  }, [projectId])
+  }
+  if (!ch) local.add(listener)
+  return () => {
+    local.delete(listener)
+    ch?.close()
+  }
 }
