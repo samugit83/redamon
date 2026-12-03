@@ -6,6 +6,7 @@ import { useAlertModal, useToast } from '@/components/ui'
 import { actionFailedText, failureText } from '@/components/settings/failureText'
 import { ApiError } from '@/lib/apiError'
 import { JOB_POLL_MS, isRunning, tradecraftClient, type IngestionSettingsView, type JobView, type ResourceView } from '@/lib/tradecraft/client'
+import { postTradecraftCountsChanged } from '@/lib/tradecraft/channels'
 import { ResourceCard } from './ResourceCard'
 import { DeleteConfirm } from './DeleteConfirm'
 import { ResourceFormV2 } from './form/ResourceFormV2'
@@ -93,8 +94,12 @@ export function ResourceListV2({ userId, onDirtyChange, headerActions, toolbarSt
           // The next tick reads it again; the card keeps its last view meanwhile.
         }
       }
-      // A finished job changed the map, the report and the dates: read the resources again.
-      if (ended) load()
+      // A finished job changed the map, the report and the dates: read the resources again, and
+      // every project's chat badge its pages.
+      if (ended) {
+        load()
+        postTradecraftCountsChanged({ projectId: null })
+      }
     }, JOB_POLL_MS)
     return () => clearInterval(timer)
   }, [anyRunning, userId, setJob, load])

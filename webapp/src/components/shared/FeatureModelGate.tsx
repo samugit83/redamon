@@ -20,6 +20,7 @@ import { fetchModelOptions, type ModelsByProvider } from './modelOptions'
 import { useModelOptions } from '@/hooks/useModelOptions'
 import { readUserSettings, selectFeatureModels, useUserSettings, USER_SETTINGS_READ_FAILED, type UserSettingsAnswer } from '@/hooks/useUserSettings'
 import { userKeys } from '@/lib/queryKeys'
+import { postTradecraftCountsChanged } from '@/lib/tradecraft/channels'
 import {
   GATE_CODES,
   featureModelMessage,
@@ -109,13 +110,16 @@ export async function saveFeatureModel(
 
 /**
  * saveFeatureModel, then the saved map into the person's cached settings: the answer is the
- * stored `featureModels`, so every line, tile and gate shows it without reading again.
+ * stored `featureModels`, so every line, tile and gate shows it without reading again. The
+ * Tradecraft librarian's model is also in every project's Tradecraft view (the chat badge's
+ * warning), which is read again.
  */
 export function useSaveFeatureModel() {
   const client = useQueryClient()
   return useCallback(async (userId: string, featureId: GateFeatureId, model: string) => {
     const merged = await saveFeatureModel(userId, featureId, model)
     client.setQueryData<UserSettingsAnswer>(userKeys.settings(userId), old => old && { ...old, featureModels: merged })
+    if (featureId === 'tradecraft_librarian') postTradecraftCountsChanged({ projectId: null })
     return merged
   }, [client])
 }
