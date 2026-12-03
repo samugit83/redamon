@@ -89,6 +89,7 @@ vi.mock('@/providers/ProjectProvider', () => {
 })
 
 import { GlobalHeader } from './GlobalHeader'
+import { PREFETCH_DELAY_MS } from './HeaderLink'
 
 // The header counts the page's React Query reads before it warms its routes.
 function render(ui: React.ReactElement) {
@@ -419,7 +420,7 @@ describe('GlobalHeader – route prefetch (P1-4, R#5)', () => {
     for (const href of hrefs) expect(linkPrefetch.get(href)).toBe(false)
   })
 
-  test('once the page has settled, one idle callback warms each header route', () => {
+  test('once the page is under way, one idle callback warms each header route, whole', () => {
     vi.useFakeTimers()
     const idle: Array<() => void> = []
     vi.stubGlobal('requestIdleCallback', (cb: () => void) => idle.push(cb))
@@ -429,19 +430,22 @@ describe('GlobalHeader – route prefetch (P1-4, R#5)', () => {
     mockGranted = new Set(['audit:read'])
     render(<GlobalHeader />)
     expect(mockRouter.prefetch).not.toHaveBeenCalled()
+    expect(idle).toHaveLength(0)
+    act(() => { vi.advanceTimersByTime(PREFETCH_DELAY_MS) })
     expect(idle).toHaveLength(1)
     act(() => idle[0]())
     expect(mockRouter.prefetch.mock.calls.map((c) => c[0]).sort()).toEqual([
       '/admin/audit', '/cypherfix', '/graph', '/insights', '/plugins', '/projects', '/projects/proj-1/settings', '/reports', '/settings', '/traffic',
     ])
+    expect(new Set(mockRouter.prefetch.mock.calls.map((c) => c[1]?.kind))).toEqual(new Set(['full']))
   })
 
   test('pointing at or focusing a link asks for its route again', () => {
     render(<GlobalHeader />)
     const insights = screen.getByRole('link', { name: /^insights$/i })
     fireEvent.pointerEnter(insights)
-    expect(mockRouter.prefetch).toHaveBeenLastCalledWith('/insights')
+    expect(mockRouter.prefetch).toHaveBeenLastCalledWith('/insights', { kind: 'full' })
     fireEvent.focus(screen.getByRole('link', { name: /^projects$/i }))
-    expect(mockRouter.prefetch).toHaveBeenLastCalledWith('/projects')
+    expect(mockRouter.prefetch).toHaveBeenLastCalledWith('/projects', { kind: 'full' })
   })
 })
