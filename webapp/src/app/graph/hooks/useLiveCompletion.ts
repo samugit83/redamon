@@ -44,8 +44,36 @@ export function liveScan(
   return status === undefined ? undefined : { status, run: state?.started_at ?? null }
 }
 
+/** What the page has seen of one project's scans; `read`: their statuses were read once. */
+interface SeenScans {
+  read: boolean
+  scans: Map<string, LiveScan>
+}
+
 /**
- * Calls `onEnded` with the keys whose scan ended while this page watched it.
+ * Per project, for the life of the tab rather than one mount of /graph: a scan seen running and
+ * left behind when the page unmounted still counts when its end is read on the next visit, so the
+ * graph it wrote is read past every cache instead of from the one the visit before filled.
+ */
+const seenByProject = new Map<string, SeenScans>()
+
+function seenOf(scope: string | null): SeenScans {
+  const key = scope ?? ''
+  let seen = seenByProject.get(key)
+  if (!seen) {
+    seen = { read: false, scans: new Map() }
+    seenByProject.set(key, seen)
+  }
+  return seen
+}
+
+/** Test hook: forget what was seen of every project. */
+export function forgetSeenScans(): void {
+  seenByProject.clear()
+}
+
+/**
+ * Calls `onEnded` with the keys whose scan ended after this tab saw it.
  *
  * The orchestrator keeps a finished scan's state until it is stopped, so a
  * status read at mount is often already `completed`: reacting to that refetched
@@ -59,9 +87,10 @@ export function liveScan(
  * (`recon`), or `kind:id` for one of a kind's several runs. A run key that
  * appears after the page's first read is a run started since, so it counts
  * when it is already ended. (A run list that could not be read at first, then
- * lists old runs, refreshes once.) Everything seen is forgotten when `scope`
- * (the project) changes. A cleanup `onEnded` returns runs on the next scope
- * change or on unmount.
+ * lists old runs, refreshes once.) What was seen is kept per `scope` (the
+ * project) across a project switch and an unmount, so an end read on the next
+ * visit counts; the first mount that reads the change is the one told. A
+ * cleanup `onEnded` returns runs on the next scope change or on unmount.
  */
 export function useLiveCompletion(
   scope: string | null,
@@ -77,15 +106,10 @@ export function useLiveCompletion(
     cleanupsRef.current = []
   }, [scope])
 
-  // `read`: the page has read the project's statuses once, so a run key new after it is a new run.
-  const seenRef = useRef<{ scope: string | null; read: boolean; scans: Map<string, LiveScan> }>({
-    scope, read: false, scans: new Map(),
-  })
   // A new object each render; its content is what decides whether to look again.
   const signature = JSON.stringify(scans)
   useEffect(() => {
-    if (seenRef.current.scope !== scope) seenRef.current = { scope, read: false, scans: new Map() }
-    const memory = seenRef.current
+    const memory = seenOf(scope)
     const ended: string[] = []
     let known = false
     for (const [key, scan] of Object.entries(JSON.parse(signature) as Record<string, LiveScan | undefined>)) {

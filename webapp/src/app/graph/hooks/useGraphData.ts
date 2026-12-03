@@ -114,6 +114,10 @@ export function useGraphData(
     refetchInterval: false,
     // A past version is immutable - never re-fetch it.
     staleTime: isPastVersion ? Infinity : 30000,
+    // The live graph is asked again on every mount, behind the map already cached: a scan, an
+    // agent or MCP may have written it while /graph was closed. A tab shown again asks once stale.
+    refetchOnMount: isPastVersion ? true : 'always',
+    refetchOnWindowFocus: !isPastVersion,
     // Only re-render the component when data or error actually change
     notifyOnChangeProps: ['data', 'error', 'isLoading'],
   })
@@ -124,6 +128,9 @@ export function useGraphData(
   const refetchFresh = useCallback(async () => {
     if (!projectId || isPastVersion || !enabled) return
     const data = await fetchGraphData(projectId, true)
+    // A read the query started before this one (a mount, a log event) may answer after it, with
+    // the graph from before: it is dropped, so it cannot replace the fresh one.
+    await queryClient.cancelQueries({ queryKey: ['graph', projectId], exact: true })
     queryClient.setQueryData(['graph', projectId], data)
   }, [projectId, isPastVersion, enabled, queryClient])
 
