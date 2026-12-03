@@ -292,13 +292,25 @@ describe('the inventory reads what it claims to (step 5.1 review)', () => {
   })
 })
 
+/**
+ * Writers outside the webapp that no deployment runs, as OWNER_OR_SYSTEM places the webapp's own
+ * e2e seed: an operator's harness on a local test stack, writing only synthetic projects it created.
+ */
+const OUTSIDE_TEST_HARNESS: Record<string, string> = {
+  'tooling/scripts/whitebox_e2e_v2/checks.py':
+    "system: the white-box e2e harness rewrites the code_analyst row of two projects it created (psql in the "
+    + "stack's own Postgres container): one without the row, the pre-white-box shape no app writer produces, which "
+    + 'scripts/backfill-code-analyst-phases.mjs must fill, and one set to no phase, which it must keep',
+}
+
 // Python, shell or SQL in the other services would bypass every check above.
 describe.skipIf(!existsSync(path.join(REPO, 'agentic')))('no service outside the webapp writes the project row', () => {
-  test('agent, recon, orchestrator, graph, MCP, services, scanners and tooling hold no project write', () => {
+  test('agent, recon, orchestrator, graph, MCP, services, scanners and tooling hold no project write but the placed harnesses', () => {
     const dirs = ['agentic', 'recon', 'recon_orchestrator', 'graph_db', 'mcp', 'services', 'scanners', 'tooling']
     const found = dirs.flatMap(d => sources(path.join(REPO, d), /\.(py|sh|sql|js|mjs|ts)$/))
       .filter(f => writesProject(readFileSync(f, 'utf8')))
       .map(f => path.relative(REPO, f))
-    expect(found).toEqual([])
+      .sort()
+    expect(found).toEqual(Object.keys(OUTSIDE_TEST_HARNESS).sort())
   })
 })
