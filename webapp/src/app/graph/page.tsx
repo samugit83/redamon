@@ -1027,6 +1027,8 @@ export default function GraphPage() {
   }
   for (const run of allPartialReconRuns) scanStatuses[`partialRecon:${run.run_id}`] = liveScan(run, projectId)
   useLiveCompletion(projectId, scanStatuses, ended => {
+    // A recon run may have saved a version; the list is one small read, so any end asks it.
+    refreshScanVersions()
     const kinds = new Set(ended.map(key => key.split(':')[0]))
     if (kinds.has('recon')) void checkReconData()
     if (kinds.has('gvm')) void checkGvmData()
