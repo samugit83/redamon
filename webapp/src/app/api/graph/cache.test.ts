@@ -130,9 +130,46 @@ describe('the ETag', () => {
       .not.toBe(setCached('p', graph({ triage_status: 'human', triage_source: 'confirmed' })))
   })
 
-  test('any other property change keeps it, as before', () => {
-    expect(setCached('p', graph({ updated_at: '2026-10-01' })))
-      .toBe(setCached('p', graph({ updated_at: '2026-10-02' })))
+  // Freshness audit: the same ids and counts answered 304 to a node whose properties a scan
+  // rewrote, and the client's ETag store served the old payload. Every graph writer stamps a
+  // write time, so it is in the hash.
+  test('a node rewritten in place (a property and its updated_at) changes it', () => {
+    expect(setCached('p', graph({ severity: 'high', updated_at: '2026-10-01T10:00:00Z' })))
+      .not.toBe(setCached('p', graph({ severity: 'critical', updated_at: '2026-10-02T10:00:00Z' })))
+  })
+
+  test('the write time is read as the graph tables read it: last_seen, then created_at, without updated_at', () => {
+    expect(setCached('p', graph({ last_seen: '2026-10-01' }))).not.toBe(setCached('p', graph({ last_seen: '2026-10-02' })))
+    expect(setCached('p', graph({ created_at: '2026-10-01' }))).not.toBe(setCached('p', graph({ created_at: '2026-10-02' })))
+    // updated_at wins when present: a later last_seen beside an unchanged updated_at is not read.
+    expect(setCached('p', graph({ updated_at: '2026-10-01', last_seen: '2026-10-01' })))
+      .toBe(setCached('p', graph({ updated_at: '2026-10-01', last_seen: '2026-10-05' })))
+  })
+
+  test('a Cypher temporal, as the driver answers it, is hashed by its fields', () => {
+    const int = (low: number) => ({ low, high: 0 })
+    const at = (second: number) => ({
+      year: int(2026), month: int(10), day: int(1), hour: int(10), minute: int(0), second: int(second),
+      nanosecond: int(0), timeZoneOffsetSeconds: int(0),
+    })
+    expect(setCached('p', graph({ updated_at: at(1) }))).toBe(setCached('p', graph({ updated_at: at(1) })))
+    expect(setCached('p', graph({ updated_at: at(1) }))).not.toBe(setCached('p', graph({ updated_at: at(2) })))
+  })
+
+  test('a link rewired between the same nodes changes it, as does its type', () => {
+    const nodes = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
+    const etag = (links: { source: string; target: string; type: string }[]) => setCached('p', { nodes, links })
+    const before = etag([{ source: 'a', target: 'b', type: 'HAS_PORT' }])
+    expect(etag([{ source: 'a', target: 'b', type: 'HAS_PORT' }])).toBe(before)
+    expect(etag([{ source: 'a', target: 'c', type: 'HAS_PORT' }])).not.toBe(before)
+    expect(etag([{ source: 'a', target: 'b', type: 'HAS_SERVICE' }])).not.toBe(before)
+  })
+
+  test('a property changed with no new write time keeps it, unless the webapp wrote it (an invalidation)', () => {
+    const before = setCached('p', graph({ ip_hostname_reason: 'scanned' }))
+    expect(setCached('p', graph({ ip_hostname_reason: 'out_of_policy' }))).toBe(before)
+    invalidateCache('p')
+    expect(setCached('p', graph({ ip_hostname_reason: 'out_of_policy' }))).not.toBe(before)
   })
 })
 
@@ -194,6 +231,15 @@ describe('loadGraph: concurrent misses share one read', () => {
     expect((await old).data.nodes).toHaveLength(5)
     expect(getCached('p')!.etag).toBe(now.etag)
     expect(getCached('p')!.data.nodes).toHaveLength(2)
+  })
+
+  test('a read that started before an invalidation keeps the ETag of before, even for the same body', async () => {
+    const { gate, release } = held()
+    const before = loadGraph('p', async () => { await gate; return { data: payload(3) } })
+    invalidateCache('p')
+    release()
+    const after = await loadGraph('p', async () => ({ data: payload(3) }))
+    expect((await before).etag).not.toBe(after.etag)
   })
 
   test('truncation info is kept with the read', async () => {
