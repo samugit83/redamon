@@ -10,6 +10,14 @@
  *
  * Picking a class: spread it into the query, `useQuery({ queryKey, queryFn, ...queryClass.slow })`.
  *
+ * No class serves a cached answer as current. The agent, scans, MCP tools, another tab, another
+ * person and an administrator all write what these reads show, and this tab hears of none of it, so
+ * `slow`, `project` and `heavy` show the cached answer at once and read again in the background on
+ * every mount (the observers mounted together share one request), and once stale when the tab is
+ * shown again. Their staleTime only spaces those focus reads. `static` is for answers that cannot
+ * change while the page lives, `live` is polled, `version` is the server's own hourly cache. A read
+ * that sets its own staleTime instead of a class follows the same rule when anyone else writes it.
+ *
  * Wave 2 rules: every read is a useQuery keyed from here whose queryFn passes `signal` and throws
  * an ApiError (the retry policy and the 401 pause read its `status`); query data is derived with
  * `select` or useMemo, never copied into state; a mutation that answers the row calls
@@ -22,9 +30,9 @@ const MINUTE = 60 * SECOND
 
 /** The staleTime of each class; `queryClass` is what a read spreads. */
 export const STALE_TIME = {
-  /** Never changes in a session (host IP, project defaults); the identity change clears it. */
+  /** Cannot change while the page lives (whether GVM is installed); the identity change clears it. */
   static: Infinity,
-  /** The person's own settings and catalogs, which change only through their own saves. */
+  /** The person's own settings and catalogs, and instance answers an administrator changes. */
   slow: 5 * MINUTE,
   /** A project's rows, which other people and agents also write. */
   project: MINUTE,
@@ -62,16 +70,32 @@ export function liveRefetchInterval<TData>(isRunning: (data: TData) => boolean) 
     query.state.data !== undefined && isRunning(query.state.data) ? LIVE_ACTIVE_POLL_MS : LIVE_IDLE_POLL_MS
 }
 
+/**
+ * Whether a mount reads again: always, but for a read that overrides its class's staleTime with
+ * Infinity because its answer cannot change (a diff between two fixed versions, a past version).
+ */
+function rereadOnMount(query: { options: object }): boolean | 'always' {
+  const { staleTime } = query.options as { staleTime?: unknown }
+  const stale = typeof staleTime === 'function' ? staleTime(query) : staleTime
+  return stale === Infinity || stale === 'static' ? true : 'always'
+}
+
+/**
+ * What `slow`, `project` and `heavy` add: the cached answer at once, read again on every mount and,
+ * once stale, when the tab is shown again (the app's default leaves focus reads off).
+ */
+const REREAD = { refetchOnMount: rereadOnMount, refetchOnWindowFocus: true } as const
+
 /** The options each class adds to a read. */
 export const queryClass = {
   // Kept for the session even with no reader: the next mount must not ask again.
   static: { staleTime: STALE_TIME.static, gcTime: Infinity },
-  slow: { staleTime: STALE_TIME.slow },
-  project: { staleTime: STALE_TIME.project },
+  slow: { staleTime: STALE_TIME.slow, ...REREAD },
+  project: { staleTime: STALE_TIME.project, ...REREAD },
   // A tab shown again reads at once instead of waiting up to a 30 s tick.
   live: { staleTime: STALE_TIME.live, refetchOnWindowFocus: true },
   version: { staleTime: STALE_TIME.version, gcTime: STALE_TIME.version },
-  heavy: (family: QueryKey) => ({ staleTime: STALE_TIME.heavy, placeholderData: keepPreviousWithin(family) }),
+  heavy: (family: QueryKey) => ({ staleTime: STALE_TIME.heavy, placeholderData: keepPreviousWithin(family), ...REREAD }),
 } as const
 
 /** The parts of a project's conversation family; `conversation()` is one opened session. */
@@ -159,4 +183,6 @@ export const staticKeys = {
   projectDefaults: () => ['project-defaults'] as const,
   versionCheck: () => ['version-check'] as const,
   systemStats: () => ['system', 'stats'] as const,
+  /** The user directory (GET /api/users): the act-as selector, the account and project pages. */
+  userDirectory: () => ['users'] as const,
 }

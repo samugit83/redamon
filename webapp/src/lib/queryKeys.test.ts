@@ -5,8 +5,8 @@
  *
  * @vitest-environment node
  */
-import { describe, test, expect } from 'vitest'
-import { QueryClient, hashKey, type QueryKey } from '@tanstack/react-query'
+import { describe, test, expect, vi } from 'vitest'
+import { QueryClient, QueryObserver, focusManager, hashKey, type QueryKey } from '@tanstack/react-query'
 import {
   LIVE_ACTIVE_POLL_MS,
   LIVE_IDLE_POLL_MS,
@@ -146,6 +146,69 @@ describe('the freshness classes', () => {
     expect(interval({ state: { data: { running: false } } })).toBe(LIVE_IDLE_POLL_MS)
     expect(interval({ state: { data: undefined } })).toBe(LIVE_IDLE_POLL_MS)
     expect([LIVE_ACTIVE_POLL_MS, LIVE_IDLE_POLL_MS]).toEqual([5_000, 30_000])
+  })
+
+  test('slow, project and heavy show the cached answer at once and read again on every mount and on a stale focus', async () => {
+    const classes = {
+      slow: queryClass.slow,
+      project: queryClass.project,
+      heavy: queryClass.heavy(projectKeys.table('p1', 'jsrecon')),
+    }
+    for (const [name, options] of Object.entries(classes)) {
+      const client = new QueryClient()
+      client.mount()
+      let reads = 0
+      const read = { queryKey: [name], queryFn: async () => ++reads, ...options }
+      await client.fetchQuery(read)
+
+      // A mount well inside the staleTime: the cached answer first, then a read in the background.
+      const observer = new QueryObserver(client, read)
+      expect(observer.getCurrentResult().data).toBe(1)
+      const off = observer.subscribe(() => {})
+      await vi.waitFor(() => expect(observer.getCurrentResult().data).toBe(2), { timeout: 1000 })
+
+      // Back to the tab: nothing while fresh, a read once stale.
+      focusManager.setFocused(false)
+      focusManager.setFocused(true)
+      await Promise.resolve()
+      expect(reads).toBe(2)
+      client.setQueryData([name], 2, { updatedAt: Date.now() - options.staleTime - 1 })
+      focusManager.setFocused(false)
+      focusManager.setFocused(true)
+      await vi.waitFor(() => expect(reads).toBe(3), { timeout: 1000 })
+      off()
+      focusManager.setFocused(undefined)
+      client.unmount()
+    }
+  })
+
+  test('a read that overrides its class\'s staleTime with Infinity (an answer that cannot change) is not read on mount', async () => {
+    const client = new QueryClient()
+    client.mount()
+    let reads = 0
+    const read = { queryKey: ['diff', 'v1', 'v2'], queryFn: async () => ++reads, ...queryClass.heavy(['diff']), staleTime: Infinity }
+    await client.fetchQuery(read)
+    const off = new QueryObserver(client, read).subscribe(() => {})
+    await new Promise((r) => setTimeout(r, 10))
+    expect(reads).toBe(1)
+    off()
+    client.unmount()
+  })
+
+  test('static never asks again: neither a mount nor a focus reads it', async () => {
+    const client = new QueryClient()
+    client.mount()
+    let reads = 0
+    const read = { queryKey: staticKeys.gvmAvailable(), queryFn: async () => ++reads, ...queryClass.static }
+    await client.fetchQuery(read)
+    const off = new QueryObserver(client, read).subscribe(() => {})
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
+    await new Promise((r) => setTimeout(r, 10))
+    expect(reads).toBe(1)
+    off()
+    focusManager.setFocused(undefined)
+    client.unmount()
   })
 
   test('a Heavy read keeps the previous rows inside its family only', () => {

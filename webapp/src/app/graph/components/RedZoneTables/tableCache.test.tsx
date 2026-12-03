@@ -1,7 +1,8 @@
 /**
  * TABLE-1, TABLE-7: the RedZone, AI and Supply-Chain sheets read through one cached query per
- * project and route. A tab switch inside the Heavy staleTime draws the cached rows without a
- * download, a project switch never shows the previous project's rows (nor its late answer), a
+ * project and route. A tab switch draws the cached rows at once and reads them again behind them
+ * (a scan or the agent may have written since), a project switch never shows the previous
+ * project's rows (nor its late answer), a
  * read behind rows already shown keeps them on screen, and a mute reaches every sheet, mounted
  * or not.
  *
@@ -77,8 +78,8 @@ function held() {
 }
 
 describe('a tab switch', () => {
-  test('inside the Heavy staleTime draws the cached rows and downloads nothing', async () => {
-    answer('p1', () => json({ rows: [row('1', 'a.example.com')] }))
+  test('inside the Heavy staleTime draws the cached rows at once and reads them again behind them', async () => {
+    answer('p1', () => json({ rows: [row('1', 'a.example.com')] }), () => json({ rows: [row('2', 'b.example.com')] }))
     const client = newClient()
     const first = renderHook(() => useRedZoneTable('takeover', 'p1'), { wrapper: wrapperFor(client) })
     await waitFor(() => expect(first.result.current.data?.rows).toHaveLength(1))
@@ -86,9 +87,10 @@ describe('a tab switch', () => {
 
     const back = renderHook(() => useRedZoneTable('takeover', 'p1'), { wrapper: wrapperFor(client) })
     expect(back.result.current.isLoading).toBe(false)
-    expect(back.result.current.data?.rows).toHaveLength(1)
+    expect(back.result.current.data?.rows[0]).toMatchObject({ hostname: 'a.example.com' })
+    await waitFor(() => expect(back.result.current.data?.rows[0]).toMatchObject({ hostname: 'b.example.com' }))
     await act(async () => { await new Promise(r => setTimeout(r, 10)) })
-    expect(tableReads()).toBe(1)
+    expect(tableReads()).toBe(2)
   })
 
   test('past the Heavy staleTime reads again, behind the rows already on screen', async () => {

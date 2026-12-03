@@ -311,7 +311,7 @@ describe('ReconDeltaTable reads from the cache', () => {
   }
   const deltaReads = () => fetchMock.mock.calls.filter(c => !String(c[0]).includes('overlay=1')).length
 
-  test('coming back to the tab draws the diff without asking the server again', async () => {
+  test('coming back to the tab draws the diff at once, and reads it again behind it (the current graph moves)', async () => {
     fetchMock.mockImplementation(async () => ok(DELTA))
     const { wrapper } = withClient()
     const first = rtlRender(<ReconDeltaTable projectId="p1" versions={versions} />, { wrapper })
@@ -321,7 +321,8 @@ describe('ReconDeltaTable reads from the cache', () => {
     rtlRender(<ReconDeltaTable projectId="p1" versions={versions} />, { wrapper })
     expect(screen.getByText(/1 added/)).toBeTruthy()
     for (let i = 0; i < 5; i++) await new Promise(r => setTimeout(r, 5))
-    expect(deltaReads()).toBe(1)
+    expect(deltaReads()).toBe(2)
+    expect(screen.getByText(/1 added/)).toBeTruthy()
   })
 
   test("a project switch never shows the previous project's diff", async () => {

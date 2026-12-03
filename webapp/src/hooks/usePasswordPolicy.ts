@@ -23,8 +23,8 @@ function policyOf(data: unknown): PasswordPolicyView | null {
  * asked and the forms keep Phase 1's floor with no policy text. The server applies the policy
  * whatever this says.
  *
- * One read per session for every form that shows it (X-2): the policy changes only when an
- * administrator saves it, which invalidates it, and an identity change clears it.
+ * One query for every form that shows it (X-2), read again on each mount (the Slow class): an
+ * administrator's save in this tab invalidates it, one made elsewhere shows at the next mount.
  */
 export function usePasswordPolicy(identityOn: boolean): PasswordPolicyView | null {
   const read = useQuery({
@@ -32,7 +32,7 @@ export function usePasswordPolicy(identityOn: boolean): PasswordPolicyView | nul
     queryFn: ({ signal }) => fetchJson<unknown>('/api/auth/password-policy', { signal }, 'Could not read the password policy'),
     select: policyOf,
     enabled: identityOn,
-    ...queryClass.static,
+    ...queryClass.slow,
   })
   return identityOn ? read.data ?? null : null
 }

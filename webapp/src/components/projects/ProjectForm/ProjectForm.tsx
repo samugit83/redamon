@@ -1001,7 +1001,7 @@ export function ProjectForm({
   onServerRowMergedRef.current = onServerRowMerged
 
   // The row the settings page holds: its query, which every same-tab write reaches and which the page
-  // reads again on mount (useProjectRow `recheck`). A newer one than the form saves with is rebased
+  // reads again on mount (useProjectRow). A newer one than the form saves with is rebased
   // onto in place (PROJ-2), so a form opened on a cached row, or left open while MCP wrote the row,
   // neither shows the old values nor refuses its own next save as someone else's change.
   const pageRow = mode === 'edit' ? initialData as Record<string, unknown> | undefined : undefined

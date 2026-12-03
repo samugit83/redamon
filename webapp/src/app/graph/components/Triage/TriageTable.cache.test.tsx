@@ -1,6 +1,7 @@
 /**
  * TABLE-17: the Priority Board loaded on every visit with no cache. It is one query per project
- * and server filter now: coming back to the tab downloads nothing, a project switch shows none of
+ * and server filter now: coming back to the tab draws the cached board at once and reads it again
+ * behind it (a triage run, the agent or a collaborator may have changed it), a project switch shows none of
  * the previous project's findings, a filter change keeps the rows on screen, and a mute on the
  * board drops the row in place while every other table of the project is marked stale.
  *
@@ -78,18 +79,20 @@ function held() {
 }
 
 describe('the Priority Board cache', () => {
-  test('coming back to the tab draws the board and downloads nothing', async () => {
+  test('coming back to the tab draws the cached board at once and reads it again behind it', async () => {
     boards.p1 = () => reply({ findings: [finding('f1', 'Missing header')], total: 1 })
     const { wrapper } = setup()
     const first = render(<TriageTable projectId="p1" />, { wrapper })
     expect(await screen.findByText('Missing header')).toBeInTheDocument()
     first.unmount()
 
+    boards.p1 = () => reply({ findings: [finding('f1', 'Missing header'), finding('f2', 'Open redirect')], total: 2 })
     render(<TriageTable projectId="p1" />, { wrapper })
     expect(screen.getByText('Missing header')).toBeInTheDocument()
     expect(screen.queryByText(/Loading findings/)).toBeNull()
+    expect(await screen.findByText('Open redirect')).toBeInTheDocument()
     await act(async () => { await new Promise(r => setTimeout(r, 10)) })
-    expect(boardReads()).toHaveLength(1)
+    expect(boardReads()).toHaveLength(2)
   })
 
   test("a project switch shows none of the previous project's findings", async () => {

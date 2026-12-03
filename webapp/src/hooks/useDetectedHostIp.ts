@@ -13,8 +13,8 @@ const ipOf = (data: { detectedHostIp?: unknown } | null): string =>
  *
  * Mode-independent by design: it is NOT sourced from /defaults (which is fetched create-mode only
  * and collapses into the saved form data). A container cannot read the host's live LAN IP, so the
- * value changes only with a stack restart: it is read once per session (Static), on the first
- * reader that is `enabled` (e.g. a settings modal opening), and every other reader shares it.
+ * value changes with a stack restart, which a page left open outlives: each reader that is
+ * `enabled` (e.g. a settings modal opening) shows the cached value and reads it again (Slow).
  * Returns '' on any failure; the caller then shows no suggestion, and a later reader asks again.
  */
 export function useDetectedHostIp(enabled: boolean = true): string {
@@ -24,7 +24,7 @@ export function useDetectedHostIp(enabled: boolean = true): string {
       fetchJson<{ detectedHostIp?: unknown } | null>('/api/agent/host-ip', { signal, cache: 'no-store' }, 'Could not read the host IP'),
     select: ipOf,
     enabled,
-    ...queryClass.static,
+    ...queryClass.slow,
   })
   return read.data ?? ''
 }
