@@ -302,6 +302,10 @@ describe('ReconDeltaTable never spins forever', () => {
 /**
  * TABLE-11: the diff against the live graph made the server capture the whole graph on every
  * visit. It is cached per project and comparison now; the page's table invalidation refreshes it.
+ *
+ * Freshness audit: a cached live diff was drawn on a return and never asked again, so a scan that
+ * ran meanwhile stayed out of it. The live diff is drawn from the cache and asked again behind it;
+ * a diff of two stored versions, which cannot change, is not.
  */
 describe('ReconDeltaTable reads from the cache', () => {
   function withClient() {
@@ -311,17 +315,48 @@ describe('ReconDeltaTable reads from the cache', () => {
   }
   const deltaReads = () => fetchMock.mock.calls.filter(c => !String(c[0]).includes('overlay=1')).length
 
-  test('coming back to the tab draws the diff without asking the server again', async () => {
+  test('coming back to the tab draws the cached live diff at once and asks again behind it', async () => {
     fetchMock.mockImplementation(async () => ok(DELTA))
     const { wrapper } = withClient()
     const first = rtlRender(<ReconDeltaTable projectId="p1" versions={versions} />, { wrapper })
     await waitFor(() => expect(screen.getByText(/1 added/)).toBeTruthy())
     first.unmount()
 
+    let release: (r: unknown) => void = () => {}
+    fetchMock.mockImplementation(() => new Promise(r => { release = r }))
     rtlRender(<ReconDeltaTable projectId="p1" versions={versions} />, { wrapper })
     expect(screen.getByText(/1 added/)).toBeTruthy()
+    await waitFor(() => expect(deltaReads()).toBe(2))
+    expect(screen.getByText(/1 added/)).toBeTruthy()
+
+    await act(async () => { release(ok({ ...DELTA, totals: { ...DELTA.totals, added: 4 } })) })
+    await waitFor(() => expect(screen.getByText(/4 added/)).toBeTruthy())
+  })
+
+  test('a diff of two stored versions is drawn from the cache and never asked again', async () => {
+    const three = [
+      v({ id: 'v3', seq: 3, label: 'Scan 3', isCurrent: true, snapshotBytes: 0, activatable: false }),
+      v({ id: 'v2', seq: 2, label: 'Scan 2' }),
+      v({ id: 'v1', seq: 1, label: 'Scan 1' }),
+    ]
+    fetchMock.mockImplementation(async () => ok(DELTA))
+    const storedReads = () => fetchMock.mock.calls.filter(c => /from=v1&to=v2(?!.*overlay)/.test(String(c[0]))).length
+    const compareStored = () => {
+      fireEvent.change(screen.getByLabelText('From'), { target: { value: 'v1' } })
+      fireEvent.change(screen.getByLabelText('To'), { target: { value: 'v2' } })
+    }
+    const { wrapper } = withClient()
+    const first = rtlRender(<ReconDeltaTable projectId="p1" versions={three} />, { wrapper })
+    compareStored()
+    await waitFor(() => expect(storedReads()).toBe(1))
+    await waitFor(() => expect(screen.getByText(/1 added/)).toBeTruthy())
+    first.unmount()
+
+    rtlRender(<ReconDeltaTable projectId="p1" versions={three} />, { wrapper })
+    compareStored()
+    expect(screen.getByText(/1 added/)).toBeTruthy()
     for (let i = 0; i < 5; i++) await new Promise(r => setTimeout(r, 5))
-    expect(deltaReads()).toBe(1)
+    expect(storedReads()).toBe(1)
   })
 
   test("a project switch never shows the previous project's diff", async () => {

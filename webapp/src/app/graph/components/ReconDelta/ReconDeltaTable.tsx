@@ -8,7 +8,7 @@ import type { GraphNode, DeltaState } from '../../types'
 import { SecretValue, WikiInfoButton } from '@/components/ui'
 import { fetchJson } from '@/lib/apiError'
 import { projectKeys, queryClass, STALE_TIME } from '@/lib/queryKeys'
-import { TABLE_GC_MS } from '../RedZoneTables/tableCache'
+import { TABLE_READ } from '../RedZoneTables/tableCache'
 import { GraphCanvas } from '../GraphCanvas'
 import { useDimensions } from '../../hooks'
 import styles from './ReconDeltaTable.module.css'
@@ -84,12 +84,16 @@ function deltaUrl(projectId: string, from: string, to: string, overlay: boolean)
 }
 
 /**
- * Two stored versions never change, so their diff is kept for the session. A side that is the
- * live graph makes the server capture it on each read: that one is Heavy, and the page's table
- * invalidation (a mute, a scan that ended, an activation) reaches it.
+ * Two stored versions never change, so their diff is kept for the session and never asked again.
+ * A side that is the live graph makes the server capture it on each read: that one is read like
+ * every other table (TABLE_READ: again on each mount, behind the diff on screen), and the page's
+ * table invalidation (a mute, a scan's writes, an activation) reaches it.
  */
-function deltaStaleTime(from: string, to: string): number {
-  return from === CURRENT || to === CURRENT ? STALE_TIME.heavy : Infinity
+function deltaReadOptions(from: string, to: string) {
+  const live = from === CURRENT || to === CURRENT
+  return live
+    ? { ...TABLE_READ, staleTime: STALE_TIME.heavy }
+    : { gcTime: TABLE_READ.gcTime, staleTime: Infinity, refetchOnMount: false, refetchOnWindowFocus: false }
 }
 
 function renderValue(v: unknown): string {
@@ -138,8 +142,7 @@ export function ReconDeltaTable({ projectId, versions, isDark = true }: ReconDel
       fetchJson<ReconDeltaResponse>(deltaUrl(projectId!, from, to, false), { signal }, 'Failed to compare versions'),
     enabled: comparing,
     ...queryClass.heavy(projectKeys.table(projectId ?? '', 'delta')),
-    staleTime: deltaStaleTime(from, to),
-    gcTime: TABLE_GC_MS,
+    ...deltaReadOptions(from, to),
   })
   const data = comparing && !delta.error ? delta.data ?? null : null
   const error = comparing && delta.error ? delta.error.message : null
@@ -157,8 +160,7 @@ export function ReconDeltaTable({ projectId, versions, isDark = true }: ReconDel
       return body.overlay ?? { nodes: [], links: [] }
     },
     enabled: comparing && section === 'overlay',
-    staleTime: deltaStaleTime(from, to),
-    gcTime: TABLE_GC_MS,
+    ...deltaReadOptions(from, to),
   })
   const overlay = comparing ? overlayQuery.data ?? null : null
   const overlayError = comparing && overlayQuery.error ? overlayQuery.error.message : null

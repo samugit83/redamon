@@ -48,7 +48,7 @@ import { triageBodyErrorText } from '@/lib/triage/errorText'
 import type { BoardDeepLink } from '../../deepLinks'
 import { toApiError } from '@/lib/apiError'
 import { projectKeys, queryClass } from '@/lib/queryKeys'
-import { TABLE_GC_MS } from '../RedZoneTables/tableCache'
+import { TABLE_READ } from '../RedZoneTables/tableCache'
 import { useRefusal } from '@/hooks/useRefusal'
 import styles from './TriageTable.module.css'
 
@@ -331,8 +331,8 @@ export function TriageTable({ projectId, onViewMuted, deepLink, onDeepLinkApplie
   const toast = useToast()
 
   // Cached per project and server filter (TABLE-17): coming back to the tab draws the board at
-  // once, a filter change keeps the rows on screen until its own arrive, and the key carries the
-  // project, so another project's late answer never lands here.
+  // once and asks again behind it, a filter change keeps the rows on screen until its own arrive,
+  // and the key carries the project, so another project's late answer never lands here.
   const queryClient = useQueryClient()
   const boardScope = boardFilter ? `${boardFilter.param}:${boardFilter.value}` : 'all'
   const boardKey = useMemo(() => projectKeys.table(projectId ?? '', 'triage', boardScope), [projectId, boardScope])
@@ -341,7 +341,7 @@ export function TriageTable({ projectId, onViewMuted, deepLink, onDeepLinkApplie
     queryFn: ({ signal }) => readBoard(projectId!, boardFilter, signal),
     enabled: !!projectId,
     ...queryClass.heavy(projectKeys.table(projectId ?? '', 'triage')),
-    gcTime: TABLE_GC_MS,
+    ...TABLE_READ,
   })
   const findings = board.data?.findings ?? NO_FINDINGS
   const total = board.data?.total ?? 0

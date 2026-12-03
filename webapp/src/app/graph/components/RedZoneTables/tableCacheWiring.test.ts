@@ -32,9 +32,10 @@ describe('the /graph page invalidates its tables', () => {
     expect(pageSrc).toMatch(/useNodeFilterStatus\(projectId, refetchGraphAndTables\)/)
   })
 
-  test('refetchGraphAndTables refetches the graph and invalidates every table of the project', () => {
-    expect(pageSrc).toMatch(/const invalidateGraphTables = useInvalidateGraphTables\(projectId\)/)
-    expect(body(/const refetchGraphAndTables = useCallback/)).toMatch(/refetchGraph\(\)[\s\S]*invalidateGraphTables\(\)/)
+  // What the hook's two refreshes do is in hooks/useGraphRefresh.test.tsx.
+  test('refetchGraphAndTables and the scan refresh come from useGraphRefresh, on the page\'s graph refetch', () => {
+    const refresh = body(/\binvalidateTables: invalidateGraphTables,/)
+    expect(refresh).toMatch(/^[^}]*refetchGraphAndTables,[^}]*refreshDuringScan: triggerGraphRefetch,\s*\} = useGraphRefresh\(projectId, refetchGraph\)/)
   })
 
   test('on a scan that ended, with the graph and its delayed second read', () => {
