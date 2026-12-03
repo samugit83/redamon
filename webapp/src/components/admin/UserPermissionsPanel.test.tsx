@@ -17,7 +17,15 @@ import type { PermissionId } from '@/lib/authz/permissions'
 import { UserPermissionsPanel } from './UserPermissionsPanel'
 import { json, memberSetList, profileList, setsOf, viewOf } from './__testing__/permissionViews'
 
-const FUTURE = '2026-12-31T10:00:00.000Z'
+const DAY = 24 * 60 * 60 * 1000
+// Relative to the clock: the panel refuses an expiry that is not in the future, and drops an
+// override that expired, so a fixed date turns these tests red the day it passes.
+const FUTURE = new Date(Date.now() + 60 * DAY).toISOString()
+/** The value a `datetime-local` input holds for `d`: local time, to the minute. */
+const localInput = (d: Date) => {
+  const two = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`
+}
 const h = vi.hoisted(() => ({
   fetch: vi.fn(),
   views: {} as Record<string, unknown>,
@@ -167,8 +175,9 @@ describe('expiry and reason saved (PE-15)', () => {
   test('a new grant with an expiry and a reason goes in the PUT, with the other overrides', async () => {
     const onChanged = renderPanel()
     await ready()
+    const expiry = localInput(new Date(Date.now() + 30 * DAY))
     fireEvent.change(screen.getByRole('combobox', { name: 'Permission' }), { target: { value: 'recon:scan' } })
-    fireEvent.change(screen.getByLabelText('Expires (optional)'), { target: { value: '2026-12-01T09:30' } })
+    fireEvent.change(screen.getByLabelText('Expires (optional)'), { target: { value: expiry } })
     fireEvent.change(screen.getByLabelText('Reason (optional)'), { target: { value: 'Ticket 42' } })
     fireEvent.click(screen.getByRole('button', { name: 'Add the override' }))
     expect(screen.getByRole('list', { name: 'Overrides' }).textContent).toContain('Ticket 42')
@@ -179,7 +188,7 @@ describe('expiry and reason saved (PE-15)', () => {
     expect(putBody()).toEqual({
       overrides: [
         { permission: 'scan:gvm', effect: 'grant', expiresAt: FUTURE, reason: 'Q4 audit' },
-        { permission: 'recon:scan', effect: 'grant', expiresAt: new Date('2026-12-01T09:30').toISOString(), reason: 'Ticket 42' },
+        { permission: 'recon:scan', effect: 'grant', expiresAt: new Date(expiry).toISOString(), reason: 'Ticket 42' },
       ],
     })
     expect(await screen.findByText('Saved: 1 permission added, 0 removed.')).toBeTruthy()
