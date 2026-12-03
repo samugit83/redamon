@@ -110,6 +110,18 @@ describe('a write that is done (an agent tool, a mute, a deleted node)', () => {
     expect(refetchGraph).toHaveBeenCalledTimes(1)
     await waitFor(() => expect(result.current.table.data?.rows[0]?.hostname).toBe('b.example.com'))
   })
+
+  // Insights counts the same graph: a mute made on /graph showed in it only once its 60 s ran out.
+  test("marks this project's Insights stale, and no other project's", async () => {
+    const { result, client } = setup()
+    client.setQueryData(['insights-v2', 'summary', 'p1'], {})
+    client.setQueryData(['insights-v2', 'cves', 'p1', 'all', '', 0], {})
+    client.setQueryData(['insights-v2', 'summary', 'p2'], {})
+    act(() => { result.current.refresh.refetchGraphAndTables() })
+    expect(client.getQueryState(['insights-v2', 'summary', 'p1'])?.isInvalidated).toBe(true)
+    expect(client.getQueryState(['insights-v2', 'cves', 'p1', 'all', '', 0])?.isInvalidated).toBe(true)
+    expect(client.getQueryState(['insights-v2', 'summary', 'p2'])?.isInvalidated).toBe(false)
+  })
 })
 
 describe('the page wires it', () => {

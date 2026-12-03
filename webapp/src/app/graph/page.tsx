@@ -380,9 +380,9 @@ export default function GraphPage() {
   }, [prefetchCanvas, is3D])
 
   // A scan's log lines (debounced), a mute, a rule apply, a deleted node or an agent's tool:
-  // the map and every table read the same graph, so each refresh reaches both.
+  // the map, every table and Insights read the same graph, so each refresh reaches all of them.
   const {
-    invalidateTables: invalidateGraphTables,
+    invalidateGraphReads,
     refetchGraphAndTables,
     refreshDuringScan: triggerGraphRefetch,
   } = useGraphRefresh(projectId, refetchGraph)
@@ -981,13 +981,13 @@ export default function GraphPage() {
   // to catch background graph-DB writes that may still be flushing.
   const refetchAfterCompletion = useCallback(() => {
     refetchFresh()
-    invalidateGraphTables()
+    invalidateGraphReads()
     const t = setTimeout(() => {
       refetchFresh()
-      invalidateGraphTables()
+      invalidateGraphReads()
     }, 3000)
     return () => clearTimeout(t)
-  }, [refetchFresh, invalidateGraphTables])
+  }, [refetchFresh, invalidateGraphReads])
 
   // A scan that ends in error used to change only a badge (and the drawer line,
   // if it happened to be open): say so, with the reason the orchestrator kept.
@@ -1565,8 +1565,8 @@ export default function GraphPage() {
   const handleVersionActivated = useCallback(() => {
     refetchFresh()
     refetchGraph()
-    invalidateGraphTables()
-  }, [refetchFresh, refetchGraph, invalidateGraphTables])
+    invalidateGraphReads()
+  }, [refetchFresh, refetchGraph, invalidateGraphReads])
   const runJsReconExport = useCallback(async (format: JsReconExportFormat) => {
     if (jsReconExporting || !jsReconData) return
     setJsReconExporting(format)
