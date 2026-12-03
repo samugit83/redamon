@@ -227,8 +227,9 @@ existing async flow, read the row with `fetchProjectRow(queryClient, id)`.
   `src/components/layout/AppLayout/RouteSkeleton.tsx`), so a click commits at once and shows a
   skeleton of the page's layout. They render no data, and the admin and plugin gates still run
   around them.
-- **Header links:** they do not prefetch on viewport. One idle callback warms them after the
-  page's first data, and pointer or focus raises the priority.
+- **Header links:** they do not prefetch on viewport. 1.5 s after the session and the project are
+  read, one idle callback prefetches each header route whole (page included), so a click shows the
+  page straight away instead of its skeleton. Pointer or focus raises the priority.
 - **URL-only state:** filters and tabs are written with `window.history.replaceState` /
   `pushState`, never `router.replace`.
 - **`experimental.staleTimes`** is left at Next's default.
@@ -236,8 +237,13 @@ existing async flow, read the row with `fetchProjectRow(queryClient, id)`.
 ### Lazy chunks
 
 - **What loads on demand:** the AI drawer (mounted on first open, or as soon as one of the person's
-  own runs is active; prefetched on idle and on pointer intent), the graph canvas, the settings form
-  sections, the Global Settings tabs, the Navigator panel, Recharts and the plugin-screen Markdown.
+  own runs is active; prefetched on idle and on pointer intent), the graph canvas, the /graph views,
+  the settings form sections, the Global Settings tabs, the Navigator panel, Recharts and the
+  plugin-screen Markdown.
+- **/graph views have no loading fallback of their own.** Once the graph has answered, their chunks
+  are warmed one at a time, and a tab switch renders the new view in a deferred render, so the old
+  view stays until the new one is ready. A fallback would be held about 300 ms by React even when the
+  chunk is already loaded.
 - **`loadChunk`:** each one loads through `loadChunk` (`src/components/ui/LazyChunk`), which
   retries the import, then shows Retry in place, then offers a page reload. A failed chunk never
   blanks the page.
