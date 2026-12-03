@@ -13,6 +13,8 @@ import {
   STALE_TIME,
   keepPreviousWithin,
   liveRefetchInterval,
+  patchQueryData,
+  pollFromLastAnswer,
   projectKeys,
   queryClass,
   staticKeys,
@@ -146,6 +148,35 @@ describe('the freshness classes', () => {
     expect(interval({ state: { data: { running: false } } })).toBe(LIVE_IDLE_POLL_MS)
     expect(interval({ state: { data: undefined } })).toBe(LIVE_IDLE_POLL_MS)
     expect([LIVE_ACTIVE_POLL_MS, LIVE_IDLE_POLL_MS]).toEqual([5_000, 30_000])
+    // A read may name its own idle pace.
+    expect(liveRefetchInterval((s: { running: boolean }) => s.running, 10_000)({ state: { data: { running: false } } })).toBe(10_000)
+  })
+
+  test('a poll counts its pace from the server\'s last answer, so a restart of its timer never pushes the read back', () => {
+    const now = Date.now()
+    const poll = pollFromLastAnswer<number>(5_000)
+    expect(poll({ state: { data: 1, dataUpdatedAt: now - 2_000 } })).toBeGreaterThan(2_900)
+    expect(poll({ state: { data: 1, dataUpdatedAt: now - 2_000 } })).toBeLessThanOrEqual(3_000)
+    // A failed read is an answer too.
+    expect(poll({ state: { data: 1, dataUpdatedAt: now - 20_000, errorUpdatedAt: now - 1_000 } })).toBeLessThanOrEqual(4_000)
+    // Overdue: soon, never a busy loop; a read in flight waits for its answer's restart.
+    expect(poll({ state: { data: 1, dataUpdatedAt: now - 60_000 } })).toBe(1_000)
+    expect(poll({ state: { data: 1, dataUpdatedAt: now - 60_000, fetchStatus: 'fetching' } })).toBe(5_000)
+    expect(poll({ state: { data: undefined } })).toBe(5_000)
+  })
+
+  test('a patch writes nothing when nothing changed, and keeps the last answer\'s time', () => {
+    const client = new QueryClient()
+    const key = ['rows']
+    client.setQueryData(key, [1], { updatedAt: 1_000 })
+    patchQueryData<number[]>(client, key, (rows) => rows)
+    expect(client.getQueryState(key)?.dataUpdateCount).toBe(1)
+    patchQueryData<number[]>(client, key, (rows) => [...(rows ?? []), 2])
+    expect(client.getQueryData(key)).toEqual([1, 2])
+    expect(client.getQueryState(key)?.dataUpdatedAt).toBe(1_000)
+    // Nothing cached: nothing is made up.
+    patchQueryData<number[]>(client, ['none'], (rows) => rows && [...rows, 3])
+    expect(client.getQueryState(['none'])).toBeUndefined()
   })
 
   test('slow, project and heavy show the cached answer at once and read again on every mount and on a stale focus', async () => {

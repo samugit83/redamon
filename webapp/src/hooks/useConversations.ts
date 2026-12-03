@@ -3,7 +3,7 @@
 import { useState, useCallback, useRef, useEffect } from 'react'
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { ApiError, readApiError, toApiError } from '@/lib/apiError'
-import { STALE_TIME, liveRefetchInterval, projectKeys, queryClass } from '@/lib/queryKeys'
+import { STALE_TIME, liveRefetchInterval, patchQueryData, pollFromLastAnswer, projectKeys, queryClass } from '@/lib/queryKeys'
 import type { ConversationView } from '@/lib/authz/conversationAccess'
 import type { AgentVulnerabilitiesDeleteResult, AgentVulnerabilityMode } from '@/lib/agentVulnerabilities/types'
 
@@ -80,6 +80,12 @@ export const conversationKeys = {
 
 /** The list read while the history panel is open in an open drawer. */
 export const HISTORY_POLL_MS = 5_000
+/** The list read for the toolbar's chat count while the page is shown: a chat started elsewhere joins it. */
+export const LIST_COUNT_POLL_MS = 30_000
+
+// Counted from the list's last answer: the drawer's socket patches the list far more often.
+const HISTORY_POLL = pollFromLastAnswer<Conversation[]>(HISTORY_POLL_MS)
+const LIST_COUNT_POLL = pollFromLastAnswer<Conversation[]>(LIST_COUNT_POLL_MS)
 
 async function readConversations(url: string, signal?: AbortSignal): Promise<Conversation[]> {
   const res = await fetch(url, { signal })
@@ -102,14 +108,17 @@ function listQueryOptions(projectId: string) {
 /**
  * The project's conversation list, shared by every reader. Null reads nothing. `passive` subscribes
  * without reading on mount: the drawer's list is read when the history opens or a restore asks for it.
+ * `poll` reads it every LIST_COUNT_POLL_MS while the page is shown (React Query skips a hidden tab's
+ * ticks); one reader per page asks for it, the toolbar's count.
  */
 export function useConversationList<T = Conversation[]>(
   projectId: string | null | undefined,
-  { passive = false, select }: { passive?: boolean; select?: (rows: Conversation[]) => T } = {},
+  { passive = false, poll = false, select }: { passive?: boolean; poll?: boolean; select?: (rows: Conversation[]) => T } = {},
 ) {
   return useQuery<Conversation[], Error, T>({
     ...listQueryOptions(projectId ?? ''),
     enabled: !!projectId && !passive,
+    ...(poll ? { refetchInterval: LIST_COUNT_POLL } : {}),
     select,
   })
 }
@@ -124,7 +133,7 @@ export function useConversationHistoryPoll(projectId: string | null | undefined,
     ...listQueryOptions(projectId ?? ''),
     ...queryClass.live,
     enabled: !!projectId && onScreen,
-    refetchInterval: HISTORY_POLL_MS,
+    refetchInterval: HISTORY_POLL,
     notifyOnChangeProps: [],
   })
 }
@@ -161,13 +170,19 @@ export async function readListedConversation(
   }
 }
 
+/**
+ * The running rows' poll while none runs. The read is cheap (`?running=1`), and it is how PAUSE ALL
+ * and the closed drawer's mount learn of a run started elsewhere (another tab, MCP, a collaborator).
+ */
+export const RUNNING_IDLE_POLL_MS = 10_000
+
 // Any row of the answer is a run going: the poll then keeps its 5 s pace.
-const RUNNING_POLL = liveRefetchInterval((rows: Conversation[]) => rows.length > 0)
+const RUNNING_POLL = liveRefetchInterval((rows: Conversation[]) => rows.length > 0, RUNNING_IDLE_POLL_MS)
 
 /**
  * The rows with an agent running (`?running=1`), polled for the toolbar badge (the Live class: every
- * 5 s while one runs, every 30 s while none does); null reads nothing. One caller per page polls it:
- * a second observer with an interval would add its own timer.
+ * 5 s while one runs, every RUNNING_IDLE_POLL_MS while none does); null reads nothing. One caller per
+ * page polls it: a second observer with an interval would add its own timer.
  */
 export function useRunningConversations(projectId: string | null | undefined) {
   return useQuery({
@@ -205,7 +220,9 @@ const byUpdatedDesc = (a: Conversation, b: Conversation) => (a.updatedAt < b.upd
  * without reading either again: a run that starts joins the running rows (as its list row), one that
  * ends leaves them, a new `updatedAt` moves the row where the list's order puts it. Only rows the
  * caches already hold are touched, so nothing the person may not read is ever added; a row neither
- * holds waits for their next read.
+ * holds waits for their next read. Through patchQueryData: the socket reports a run's phase and
+ * iteration more often than the polls' pace, and a write that restarted their timers kept them from
+ * reading the runs started elsewhere.
  */
 export function patchConversationRows(
   queryClient: QueryClient,
@@ -215,7 +232,7 @@ export function patchConversationRows(
 ): void {
   const is = 'id' in match ? (c: Conversation) => c.id === match.id : (c: Conversation) => c.sessionId === match.sessionId
   let listed: Conversation | undefined
-  queryClient.setQueryData<Conversation[]>(conversationKeys.list(projectId), (rows) => {
+  patchQueryData<Conversation[]>(queryClient, conversationKeys.list(projectId), (rows) => {
     const at = rows ? rows.findIndex(is) : -1
     if (!rows || at < 0) return rows
     listed = patched(rows[at], patch)
@@ -223,7 +240,7 @@ export function patchConversationRows(
     const next = rows.map((c, i) => (i === at ? listed! : c))
     return patch.updatedAt !== undefined ? next.sort(byUpdatedDesc) : next
   })
-  queryClient.setQueryData<Conversation[]>(conversationKeys.running(projectId), (rows) => {
+  patchQueryData<Conversation[]>(queryClient, conversationKeys.running(projectId), (rows) => {
     if (!rows) return rows
     const at = rows.findIndex(is)
     if (patch.agentRunning === false) return at < 0 ? rows : rows.filter((_, i) => i !== at)
@@ -258,7 +275,7 @@ export function patchConversationFromWrite(
 /** Takes the deleted row out of the cached list and running rows: the delete's answer is that it is gone. */
 function removeConversationRow(queryClient: QueryClient, projectId: string, id: string): void {
   for (const key of [conversationKeys.list(projectId), conversationKeys.running(projectId)]) {
-    queryClient.setQueryData<Conversation[]>(key, (rows) => (rows?.some((c) => c.id === id) ? rows.filter((c) => c.id !== id) : rows))
+    patchQueryData<Conversation[]>(queryClient, key, (rows) => (rows?.some((c) => c.id === id) ? rows.filter((c) => c.id !== id) : rows))
   }
 }
 
@@ -339,7 +356,7 @@ export function useConversations(projectId: string, userId: string, options: Use
 
   const patchList = useCallback((update: (rows: Conversation[]) => Conversation[]) => {
     if (!projectId) return
-    queryClient.setQueryData<Conversation[]>(conversationKeys.list(projectId), (rows) => (rows ? update(rows) : rows))
+    patchQueryData<Conversation[]>(queryClient, conversationKeys.list(projectId), (rows) => (rows ? update(rows) : rows))
   }, [projectId, queryClient])
 
   // Answers the ApiError on failure, so a caller restoring a session can say why it could not.

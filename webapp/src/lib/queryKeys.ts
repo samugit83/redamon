@@ -23,7 +23,7 @@
  * `select` or useMemo, never copied into state; a mutation that answers the row calls
  * setQueryData, any other invalidates the family. A key missing here is added to its group.
  */
-import { partialMatchKey, type QueryKey } from '@tanstack/react-query'
+import { partialMatchKey, type QueryClient, type QueryKey, type Updater } from '@tanstack/react-query'
 
 const SECOND = 1_000
 const MINUTE = 60 * SECOND
@@ -49,6 +49,50 @@ export const LIVE_ACTIVE_POLL_MS = 5 * SECOND
 /** A Live poll while nothing runs: only a start from elsewhere is left to notice. */
 export const LIVE_IDLE_POLL_MS = 30 * SECOND
 
+/** The query state a poll's pace reads: its answer and when the server last answered. */
+interface PolledState<TData> {
+  data: TData | undefined
+  dataUpdatedAt?: number
+  errorUpdatedAt?: number
+  fetchStatus?: string
+}
+
+// The shortest wait a late poll is given, so a hidden tab's skipped ticks do not spin.
+const POLL_FLOOR_MS = SECOND
+
+/**
+ * `refetchInterval` for a poll whose `pace` is counted from the server's last answer, not from the
+ * last change to the query. React Query restarts every observer's interval on any update of its
+ * query, a `setQueryData` included: a socket that patches a polled list more often than its pace
+ * (the drawer's run state) kept that poll from ever firing, so a run started elsewhere went unseen.
+ * Each restart now waits only what is left of the pace; a patch keeps `dataUpdatedAt`
+ * (`patchQueryData`), so it never counts as an answer.
+ */
+export function pollFromLastAnswer<TData>(pace: number | ((data: TData | undefined) => number)) {
+  return (query: { state: PolledState<TData> }): number => {
+    const { data, dataUpdatedAt = 0, errorUpdatedAt = 0, fetchStatus } = query.state
+    const ms = typeof pace === 'function' ? pace(data) : pace
+    const answeredAt = Math.max(dataUpdatedAt, errorUpdatedAt)
+    // A read in flight restarts the interval once more when it answers.
+    if (fetchStatus === 'fetching' || answeredAt === 0) return ms
+    return Math.max(Math.min(POLL_FLOOR_MS, ms), ms - (Date.now() - answeredAt))
+  }
+}
+
+/**
+ * `setQueryData` for what the tab learnt without asking the server (a socket event, a write's
+ * answer merged into a list). Nothing is written when `updater` answers the data it was given, and
+ * `dataUpdatedAt` stays the last answer's: a patch is not a read, so it neither makes the query look
+ * fresh nor delays a poll (`pollFromLastAnswer`).
+ */
+export function patchQueryData<T>(client: QueryClient, queryKey: QueryKey, updater: Updater<T | undefined, T | undefined>): void {
+  const state = client.getQueryState<T>(queryKey)
+  const previous = state?.data
+  const next = typeof updater === 'function' ? (updater as (old: T | undefined) => T | undefined)(previous) : updater
+  if (next === undefined || next === previous) return
+  client.setQueryData<T>(queryKey, next, state?.dataUpdatedAt ? { updatedAt: state.dataUpdatedAt } : undefined)
+}
+
 /**
  * `placeholderData` that keeps the previous answer only while the key stays inside `family`: a
  * filter or page change keeps the rows on screen, a switch to another project or table never shows
@@ -60,14 +104,14 @@ export function keepPreviousWithin(family: QueryKey) {
 }
 
 /**
- * `refetchInterval` for a Live read: 5 s while `isRunning` says work is under way, 30 s otherwise.
- * It never returns false for a hidden tab: React Query already skips the ticks of a hidden tab,
- * and it re-reads this function only when the query changes, so a false would outlast the tab
- * coming back.
+ * `refetchInterval` for a Live read: 5 s while `isRunning` says work is under way, `idleMs` (30 s
+ * unless the read names its own) otherwise, counted from the server's last answer
+ * (`pollFromLastAnswer`). It never returns false for a hidden tab: React Query already skips the
+ * ticks of a hidden tab, and it re-reads this function only when the query changes, so a false
+ * would outlast the tab coming back.
  */
-export function liveRefetchInterval<TData>(isRunning: (data: TData) => boolean) {
-  return (query: { state: { data: TData | undefined } }): number =>
-    query.state.data !== undefined && isRunning(query.state.data) ? LIVE_ACTIVE_POLL_MS : LIVE_IDLE_POLL_MS
+export function liveRefetchInterval<TData>(isRunning: (data: TData) => boolean, idleMs: number = LIVE_IDLE_POLL_MS) {
+  return pollFromLastAnswer<TData>((data) => (data !== undefined && isRunning(data) ? LIVE_ACTIVE_POLL_MS : idleMs))
 }
 
 /**
