@@ -79,6 +79,7 @@ vi.mock('@/lib/logs/orchestratorLogs', async (orig) => ({
 }))
 
 import { DELETE } from './route'
+import { clearCache, getCached, setCached } from '../../graph/cache'
 import {
   CHAIN_DELETE_QUERY, DECIDE_AND_DELETE_QUERY, DELETE_TX_TIMEOUT_MS, LOCK_CHAIN_QUERY,
 } from '@/lib/agentVulnerabilities/sessionDelete'
@@ -412,5 +413,30 @@ describe('a failed graph transaction stops before the logs and the row', () => {
     h.txRun.mockRejectedValue(Object.assign(new Error('x'), { code: 'ServiceUnavailable' }))
     const body = await (await del({ agentVulnerabilities: 'delete' })).json()
     expect(body.warnings).toEqual([{ step: 'agent_stop', code: 'agent_error', status: 503 }])
+  })
+})
+
+/**
+ * Freshness audit: the delete removed graph nodes (the chain, and with `delete` the findings) but
+ * left the server's cached copy of the graph, so the Graph page drew them until the cache's TTL.
+ */
+describe("the project's cached graph", () => {
+  beforeEach(() => {
+    clearCache()
+    setCached('p1', { nodes: [{ id: 'chain-node' }], links: [] })
+  })
+
+  test.each([
+    ['keep', { agentVulnerabilities: 'keep' }],
+    ['delete', { agentVulnerabilities: 'delete' }],
+  ])('is dropped once the %s delete has written the graph', async (_mode, body) => {
+    expect((await del(body)).status).toBe(200)
+    expect(getCached('p1')).toBeNull()
+  })
+
+  test('is kept when the graph transaction failed and nothing was deleted', async () => {
+    h.txRun.mockRejectedValue(Object.assign(new Error('x'), { code: 'ServiceUnavailable' }))
+    expect((await del({ agentVulnerabilities: 'delete' })).status).toBe(500)
+    expect(getCached('p1')).not.toBeNull()
   })
 })

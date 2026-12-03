@@ -13,6 +13,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
 import { isInternalRequest } from '@/lib/session'
 import { writeAudit } from '@/lib/audit'
+import { invalidateCache } from '@/app/api/graph/cache'
 import {
   LIVE_TRIAGE_STATUSES, TRIAGE_STATUSES, trimTriageRuns, type TriageStatus,
 } from '@/lib/triageRun'
@@ -92,6 +93,9 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     },
   })
   const late = updated.count === 0
+  // Whatever the verdict, the run may have published triage layers onto the graph: the cached
+  // copy of this project is stale either way.
+  invalidateCache(run.projectId)
   if (late) {
     await prisma.triageRun.update({
       where: { id: runId },
