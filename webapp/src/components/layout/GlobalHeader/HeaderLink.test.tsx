@@ -25,11 +25,11 @@ vi.mock('next/link', () => ({
 vi.mock('@/providers/AuthProvider', () => ({ useOptionalAuth: () => ({ user: mockUser }) }))
 vi.mock('@/providers/ProjectProvider', () => ({ useOptionalProject: () => ({ isLoading: mockProjectLoading }) }))
 
-import { HeaderLink, HeaderPrefetcher, PREFETCH_PATIENCE_MS } from './HeaderLink'
+import { HeaderLink, HeaderPrefetcher, IDLE_FALLBACK_MS, PREFETCH_DELAY_MS } from './HeaderLink'
 
 let client: QueryClient
 // Every idle callback scheduled; an id is its index + 1, and a cancelled or run one is no longer live.
-let idle: Array<{ run: () => void; live: boolean }>
+let idle: Array<{ run: () => void; live: boolean; timeout?: number }>
 
 function withClient(ui: React.ReactElement) {
   return <QueryClientProvider client={client}>{ui}</QueryClientProvider>
@@ -50,7 +50,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   idle = []
-  vi.stubGlobal('requestIdleCallback', (run: () => void) => idle.push({ run, live: true }))
+  vi.stubGlobal('requestIdleCallback', (run: () => void, opts?: { timeout?: number }) => idle.push({ run, live: true, timeout: opts?.timeout }))
   vi.stubGlobal('cancelIdleCallback', (id: number) => { idle[id - 1].live = false })
   mockRouter.prefetch.mockReset()
   mockPending = false
@@ -74,6 +74,8 @@ describe('HeaderLink', () => {
     fireEvent.pointerEnter(link)
     fireEvent.focus(link)
     expect(prefetched()).toEqual(['/insights', '/insights'])
+    // The whole route: a click on it then commits the page, not its loading.tsx first.
+    expect(mockRouter.prefetch.mock.calls.map((c) => c[1]?.kind)).toEqual(['full', 'full'])
   })
 
   test('an idle link shows nothing pending and asks for nothing', () => {
@@ -94,7 +96,7 @@ describe('HeaderPrefetcher', () => {
   test('signed out: nothing is warmed', () => {
     mockUser = null
     render(withClient(<HeaderPrefetcher hrefs={['/graph', '/reports']} />))
-    act(() => { vi.advanceTimersByTime(PREFETCH_PATIENCE_MS * 2) })
+    act(() => { vi.advanceTimersByTime(PREFETCH_DELAY_MS * 2) })
     runIdle()
     expect(mockRouter.prefetch).not.toHaveBeenCalled()
   })
@@ -102,23 +104,18 @@ describe('HeaderPrefetcher', () => {
   test('nothing is warmed while the project is still loading', () => {
     mockProjectLoading = true
     render(withClient(<HeaderPrefetcher hrefs={['/graph']} />))
-    act(() => { vi.advanceTimersByTime(PREFETCH_PATIENCE_MS * 2) })
+    act(() => { vi.advanceTimersByTime(PREFETCH_DELAY_MS * 2) })
     runIdle()
     expect(mockRouter.prefetch).not.toHaveBeenCalled()
   })
 
-  test("waits for the page's reads, then warms each route once in one idle callback", async () => {
-    let answer!: (v: unknown) => void
-    void client.fetchQuery({ queryKey: ['page-data'], queryFn: () => new Promise((r) => { answer = r }) }).catch(() => {})
+  test('waits PREFETCH_DELAY_MS even once the page has settled, then warms each route once in one idle callback', () => {
+    // A whole-route prefetch also fetches each page's JS: sent as the shell's reads settle, it
+    // lands on the page's own first render.
     const { rerender } = render(withClient(<HeaderPrefetcher hrefs={['/graph', '/reports']} />))
-    runIdle()
-    expect(mockRouter.prefetch).not.toHaveBeenCalled()
-
-    await act(async () => {
-      answer({})
-      // React Query hands its cache events to observers on a zero-delay timer.
-      await vi.advanceTimersByTimeAsync(1)
-    })
+    act(() => { vi.advanceTimersByTime(PREFETCH_DELAY_MS - 1) })
+    expect(liveIdle()).toHaveLength(0)
+    act(() => { vi.advanceTimersByTime(1) })
     expect(liveIdle()).toHaveLength(1)
     runIdle()
     expect(prefetched()).toEqual(['/graph', '/reports'])
@@ -129,23 +126,30 @@ describe('HeaderPrefetcher', () => {
     expect(prefetched()).toEqual(['/graph', '/reports', '/projects/p1/settings'])
   })
 
-  test('a page that keeps reading gets its routes warmed after the patience runs out', () => {
-    // Cancelled when the test's client is cleared.
-    void client.fetchQuery({ queryKey: ['slow'], queryFn: () => new Promise(() => {}) }).catch(() => {})
-    render(withClient(<HeaderPrefetcher hrefs={['/cypherfix']} />))
-    act(() => { vi.advanceTimersByTime(PREFETCH_PATIENCE_MS - 1) })
+  test('/graph, whose unseen counts stay in flight for seconds, has its routes warmed within 2 s', () => {
+    // The graph's analytics read: answered long after a person may click a header link.
+    void client.fetchQuery({ queryKey: ['unseen'], queryFn: () => new Promise(() => {}) }).catch(() => {})
+    render(withClient(<HeaderPrefetcher hrefs={['/projects/p1/settings', '/insights']} />))
+    act(() => { vi.advanceTimersByTime(2_000) })
+    // The idle moment is not waited for past a second: the 3D loop leaves few.
+    expect(liveIdle()).toHaveLength(1)
+    expect(liveIdle()[0].timeout).toBeLessThanOrEqual(1_000)
     runIdle()
-    expect(mockRouter.prefetch).not.toHaveBeenCalled()
-    act(() => { vi.advanceTimersByTime(1) })
+    expect(prefetched()).toEqual(['/projects/p1/settings', '/insights'])
+    expect(mockRouter.prefetch.mock.calls.map((c) => c[1]?.kind)).toEqual(['full', 'full'])
+
+    // Once per route: the reads that settle later warm nothing again.
+    act(() => { vi.advanceTimersByTime(60_000) })
     runIdle()
-    expect(prefetched()).toEqual(['/cypherfix'])
+    expect(prefetched()).toEqual(['/projects/p1/settings', '/insights'])
   })
 
   test('without requestIdleCallback (Safari) a timer stands in', () => {
     vi.stubGlobal('requestIdleCallback', undefined)
     render(withClient(<HeaderPrefetcher hrefs={['/traffic']} />))
+    act(() => { vi.advanceTimersByTime(PREFETCH_DELAY_MS) })
     expect(mockRouter.prefetch).not.toHaveBeenCalled()
-    act(() => { vi.runOnlyPendingTimers() })
+    act(() => { vi.advanceTimersByTime(IDLE_FALLBACK_MS) })
     expect(prefetched()).toEqual(['/traffic'])
   })
 })
