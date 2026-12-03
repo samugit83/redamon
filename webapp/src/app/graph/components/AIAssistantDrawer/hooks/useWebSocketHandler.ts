@@ -87,6 +87,9 @@ interface WebSocketHandlerDeps {
   // (TOOL_COMPLETE, FIRETEAM_TOOL_COMPLETE, TASK_COMPLETE, FIRETEAM_COMPLETED).
   // Debounced internally so concurrent wave tools coalesce into one refetch.
   onGraphMutation?: () => void
+  // Fired with onGraphMutation: a tool that ran may have opened or closed a shell session, which the
+  // sessions list otherwise learns only at its next poll.
+  onShellSessionsMayChange?: () => void
   // Agent in the Loop: the live status of a loop run (never persisted).
   setLoopStatus?: (status: LoopStatusView | null) => void
   // A model call waiting for the provider's rate limit (never persisted).
@@ -109,7 +112,7 @@ export function useWebSocketHandler(deps: WebSocketHandlerDeps) {
     awaitingQuestionRef, isProcessingQuestion,
     awaitingToolConfirmationRef, isProcessingToolConfirmation,
     pendingApprovalToolId, pendingApprovalWaveId, answerUndo, setAnswerText, setSelectedOptions,
-    onGraphMutation, setLoopStatus, setRateLimitWait, onSandboxStatus, sessionId,
+    onGraphMutation, onShellSessionsMayChange, setLoopStatus, setRateLimitWait, onSandboxStatus, sessionId,
   } = deps
 
   // Use a ref to avoid recreating the callback when todoList changes
@@ -122,12 +125,15 @@ export function useWebSocketHandler(deps: WebSocketHandlerDeps) {
   // callback (deps: []) always hits the latest onGraphMutation.
   const onGraphMutationRef = useRef(onGraphMutation)
   useEffect(() => { onGraphMutationRef.current = onGraphMutation }, [onGraphMutation])
+  const onShellSessionsMayChangeRef = useRef(onShellSessionsMayChange)
+  useEffect(() => { onShellSessionsMayChangeRef.current = onShellSessionsMayChange }, [onShellSessionsMayChange])
   const graphRefetchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const triggerGraphRefetch = useCallback(() => {
     if (graphRefetchTimerRef.current) clearTimeout(graphRefetchTimerRef.current)
     graphRefetchTimerRef.current = setTimeout(() => {
       graphRefetchTimerRef.current = null
       onGraphMutationRef.current?.()
+      onShellSessionsMayChangeRef.current?.()
     }, 500)
   }, [])
   useEffect(() => () => {

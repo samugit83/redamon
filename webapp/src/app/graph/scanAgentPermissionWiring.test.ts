@@ -51,7 +51,7 @@ describe('graph page: scan and agent permission wiring', () => {
   test('the toolbar\'s agent status poll asks nothing without agent:chat (the conversations list asks it)', () => {
     // The shared conversation queries read nothing for a null project (useConversations.test.tsx).
     expect(pageSrc).toContain('const conversationsProjectId = agentRefused || !userId ? null : projectId')
-    expect(pageSrc).toContain('useConversationList(conversationsProjectId)')
+    expect(pageSrc).toContain('useConversationList(conversationsProjectId, { poll: true })')
     expect(pageSrc).toContain('useRunningConversations(conversationsProjectId)')
     expect(pageSrc, 'a conversations read outside the shared queries').not.toContain('fetch(`/api/conversations?')
   })

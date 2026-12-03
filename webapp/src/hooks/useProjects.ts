@@ -5,7 +5,7 @@ import type { Project } from '@prisma/client'
 import { fetchJson, fetchOk } from '@/lib/apiError'
 import type { MyAccess } from '@/lib/authz/projectAccess'
 import { announceProjectWrite } from '@/lib/projectVersion'
-import { projectKeys } from '@/lib/queryKeys'
+import { projectKeys, queryClass } from '@/lib/queryKeys'
 import { useProjectRow } from '@/hooks/useProjectRow'
 
 // Lighter type for project list
@@ -108,6 +108,8 @@ export function useProjects(userId?: string, { enabled = true }: { enabled?: boo
     queryKey: ['projects', userId],
     queryFn: () => fetchProjects(userId),
     enabled,
+    // Shares, transfers and MCP creations change it from outside this tab.
+    ...queryClass.project,
   })
 }
 

@@ -9,6 +9,7 @@
 
 import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react'
 import dynamic from 'next/dynamic'
+import { useQueryClient } from '@tanstack/react-query'
 import type { ActiveSkill } from './hooks/useSendHandlers'
 import styles from './AIAssistantDrawer.module.css'
 
@@ -31,6 +32,7 @@ import { usePendingNodeQuery } from './hooks/usePendingNodeQuery'
 // External hooks
 import { useAgentWebSocket } from '@/hooks/useAgentWebSocket'
 import { useAgentHealth } from '@/hooks/useAgentHealth'
+import { invalidateAgentSessions } from '@/hooks/useActiveSessions'
 import { ConnectionStatus, type ConnectedPayload } from '@/lib/websocket-types'
 import { useOptionalAuth } from '@/providers/AuthProvider'
 import { useOptionalProject } from '@/providers/ProjectProvider'
@@ -117,6 +119,7 @@ export function AIAssistantDrawer({
   const actingAs = Boolean(effectiveUserId && signedInId && effectiveUserId !== signedInId)
   const loop = useMemo(() => loopDisplay(loopStatus, { actingAs }), [loopStatus, actingAs])
   const toast = useToast()
+  const queryClient = useQueryClient()
 
   const {
     chatItems, setChatItems, rebuildChatItems, timeline,
@@ -380,6 +383,7 @@ export function AIAssistantDrawer({
     awaitingToolConfirmationRef, isProcessingToolConfirmation,
     pendingApprovalToolId, pendingApprovalWaveId, answerUndo, setAnswerText, setSelectedOptions,
     onGraphMutation: onRefetchGraph,
+    onShellSessionsMayChange: useCallback(() => { void invalidateAgentSessions(queryClient) }, [queryClient]),
     setLoopStatus,
     setRateLimitWait,
     onSandboxStatus,

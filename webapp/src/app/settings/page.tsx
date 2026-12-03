@@ -356,20 +356,26 @@ function GlobalSettings() {
   const [jevFormOpen, setJevFormOpen] = useState(false)
   const [editingJevProvider, setEditingJevProvider] = useState<ProviderData | null>(null)
 
-  // User Settings: the person's cached settings, with the fields typed here on top. A field the
-  // person did not touch follows the stored value, also when another screen saved it meanwhile.
+  // User Settings: the person's settings as read since this page mounted, with the fields typed here
+  // on top. A field the person did not touch follows the stored value, also when another screen saved
+  // it meanwhile.
   const settingsRead = useUserSettings(userId)
-  const settingsAnswer = settingsRead.data
+  // The cached answer can predate a key saved in another tab, by MCP or by an administrator, and the
+  // PUT reads a key sent as '' as "erase it": an untouched field shown from that answer would wipe
+  // the newer key at the next save. So the form shows and saves only an answer read after the mount
+  // (the query reads again on every mount); until then it is loading.
+  const settingsFresh = settingsRead.isFetchedAfterMount
+  // Save is refused until a load succeeds: the form starts empty, and the PUT
+  // keeps a stored key only when it is sent back masked, so saving a form that
+  // never loaded would write '' over every saved key.
+  const settingsLoaded = settingsFresh && settingsRead.isSuccess
+  const settingsAnswer = settingsLoaded ? settingsRead.data : undefined
   const { refetch: refetchSettings } = settingsRead
   const [settingsEdits, setSettingsEdits] = useState<Partial<UserSettings>>({})
   const storedSettings = useMemo(() => (settingsAnswer ? settingsFromAnswer(settingsAnswer) : EMPTY_SETTINGS), [settingsAnswer])
   const settings = useMemo((): UserSettings => ({ ...storedSettings, ...settingsEdits } as UserSettings), [storedSettings, settingsEdits])
   // A retry after a failure shows as loading, as the first read does.
-  const settingsLoading = settingsRead.isPending || (settingsRead.isError && settingsRead.isFetching)
-  // Save is refused until a load succeeds: the form starts empty, and the PUT
-  // keeps a stored key only when it is sent back masked, so saving a form that
-  // never loaded would write '' over every saved key.
-  const settingsLoaded = settingsRead.isSuccess
+  const settingsLoading = (!settingsFresh && !settingsRead.isError) || (settingsRead.isError && settingsRead.isFetching)
   const settingsLoadError = settingsRead.isError && !settingsLoading ? failureText(SETTINGS_LOAD_FAILED, settingsRead.error) : null
   const [settingsDirty, setSettingsDirty] = useState(false)
   const [settingsSaving, setSettingsSaving] = useState(false)

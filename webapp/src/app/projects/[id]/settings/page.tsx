@@ -19,7 +19,7 @@ export default function ProjectSettingsPage() {
   // The row the header already holds, shown at once; read again on mount all the same, so the form
   // opens on what the server holds now (MCP, another tab) and rebases onto it when newer. The
   // header, this page and the form share this one request.
-  const { data: project, isLoading, error } = useProjectRow(projectId, { recheck: true })
+  const { data: project, isLoading, error } = useProjectRow(projectId)
   const updateProjectMutation = useUpdateProject()
   const sharingInForce = useOptionalAuth()?.user?.sharing?.enabled === true
 

@@ -10,21 +10,29 @@
  *
  * Picking a class: spread it into the query, `useQuery({ queryKey, queryFn, ...queryClass.slow })`.
  *
+ * No class serves a cached answer as current. The agent, scans, MCP tools, another tab, another
+ * person and an administrator all write what these reads show, and this tab hears of none of it, so
+ * `slow`, `project` and `heavy` show the cached answer at once and read again in the background on
+ * every mount (the observers mounted together share one request), and once stale when the tab is
+ * shown again. Their staleTime only spaces those focus reads. `static` is for answers that cannot
+ * change while the page lives, `live` is polled, `version` is the server's own hourly cache. A read
+ * that sets its own staleTime instead of a class follows the same rule when anyone else writes it.
+ *
  * Wave 2 rules: every read is a useQuery keyed from here whose queryFn passes `signal` and throws
  * an ApiError (the retry policy and the 401 pause read its `status`); query data is derived with
  * `select` or useMemo, never copied into state; a mutation that answers the row calls
  * setQueryData, any other invalidates the family. A key missing here is added to its group.
  */
-import { partialMatchKey, type QueryKey } from '@tanstack/react-query'
+import { partialMatchKey, type QueryClient, type QueryKey, type Updater } from '@tanstack/react-query'
 
 const SECOND = 1_000
 const MINUTE = 60 * SECOND
 
 /** The staleTime of each class; `queryClass` is what a read spreads. */
 export const STALE_TIME = {
-  /** Never changes in a session (host IP, project defaults); the identity change clears it. */
+  /** Cannot change while the page lives (whether GVM is installed); the identity change clears it. */
   static: Infinity,
-  /** The person's own settings and catalogs, which change only through their own saves. */
+  /** The person's own settings and catalogs, and instance answers an administrator changes. */
   slow: 5 * MINUTE,
   /** A project's rows, which other people and agents also write. */
   project: MINUTE,
@@ -41,6 +49,50 @@ export const LIVE_ACTIVE_POLL_MS = 5 * SECOND
 /** A Live poll while nothing runs: only a start from elsewhere is left to notice. */
 export const LIVE_IDLE_POLL_MS = 30 * SECOND
 
+/** The query state a poll's pace reads: its answer and when the server last answered. */
+interface PolledState<TData> {
+  data: TData | undefined
+  dataUpdatedAt?: number
+  errorUpdatedAt?: number
+  fetchStatus?: string
+}
+
+// The shortest wait a late poll is given, so a hidden tab's skipped ticks do not spin.
+const POLL_FLOOR_MS = SECOND
+
+/**
+ * `refetchInterval` for a poll whose `pace` is counted from the server's last answer, not from the
+ * last change to the query. React Query restarts every observer's interval on any update of its
+ * query, a `setQueryData` included: a socket that patches a polled list more often than its pace
+ * (the drawer's run state) kept that poll from ever firing, so a run started elsewhere went unseen.
+ * Each restart now waits only what is left of the pace; a patch keeps `dataUpdatedAt`
+ * (`patchQueryData`), so it never counts as an answer.
+ */
+export function pollFromLastAnswer<TData>(pace: number | ((data: TData | undefined) => number)) {
+  return (query: { state: PolledState<TData> }): number => {
+    const { data, dataUpdatedAt = 0, errorUpdatedAt = 0, fetchStatus } = query.state
+    const ms = typeof pace === 'function' ? pace(data) : pace
+    const answeredAt = Math.max(dataUpdatedAt, errorUpdatedAt)
+    // A read in flight restarts the interval once more when it answers.
+    if (fetchStatus === 'fetching' || answeredAt === 0) return ms
+    return Math.max(Math.min(POLL_FLOOR_MS, ms), ms - (Date.now() - answeredAt))
+  }
+}
+
+/**
+ * `setQueryData` for what the tab learnt without asking the server (a socket event, a write's
+ * answer merged into a list). Nothing is written when `updater` answers the data it was given, and
+ * `dataUpdatedAt` stays the last answer's: a patch is not a read, so it neither makes the query look
+ * fresh nor delays a poll (`pollFromLastAnswer`).
+ */
+export function patchQueryData<T>(client: QueryClient, queryKey: QueryKey, updater: Updater<T | undefined, T | undefined>): void {
+  const state = client.getQueryState<T>(queryKey)
+  const previous = state?.data
+  const next = typeof updater === 'function' ? (updater as (old: T | undefined) => T | undefined)(previous) : updater
+  if (next === undefined || next === previous) return
+  client.setQueryData<T>(queryKey, next, state?.dataUpdatedAt ? { updatedAt: state.dataUpdatedAt } : undefined)
+}
+
 /**
  * `placeholderData` that keeps the previous answer only while the key stays inside `family`: a
  * filter or page change keeps the rows on screen, a switch to another project or table never shows
@@ -52,26 +104,42 @@ export function keepPreviousWithin(family: QueryKey) {
 }
 
 /**
- * `refetchInterval` for a Live read: 5 s while `isRunning` says work is under way, 30 s otherwise.
- * It never returns false for a hidden tab: React Query already skips the ticks of a hidden tab,
- * and it re-reads this function only when the query changes, so a false would outlast the tab
- * coming back.
+ * `refetchInterval` for a Live read: 5 s while `isRunning` says work is under way, `idleMs` (30 s
+ * unless the read names its own) otherwise, counted from the server's last answer
+ * (`pollFromLastAnswer`). It never returns false for a hidden tab: React Query already skips the
+ * ticks of a hidden tab, and it re-reads this function only when the query changes, so a false
+ * would outlast the tab coming back.
  */
-export function liveRefetchInterval<TData>(isRunning: (data: TData) => boolean) {
-  return (query: { state: { data: TData | undefined } }): number =>
-    query.state.data !== undefined && isRunning(query.state.data) ? LIVE_ACTIVE_POLL_MS : LIVE_IDLE_POLL_MS
+export function liveRefetchInterval<TData>(isRunning: (data: TData) => boolean, idleMs: number = LIVE_IDLE_POLL_MS) {
+  return pollFromLastAnswer<TData>((data) => (data !== undefined && isRunning(data) ? LIVE_ACTIVE_POLL_MS : idleMs))
 }
+
+/**
+ * Whether a mount reads again: always, but for a read that overrides its class's staleTime with
+ * Infinity because its answer cannot change (a diff between two fixed versions, a past version).
+ */
+function rereadOnMount(query: { options: object }): boolean | 'always' {
+  const { staleTime } = query.options as { staleTime?: unknown }
+  const stale = typeof staleTime === 'function' ? staleTime(query) : staleTime
+  return stale === Infinity || stale === 'static' ? true : 'always'
+}
+
+/**
+ * What `slow`, `project` and `heavy` add: the cached answer at once, read again on every mount and,
+ * once stale, when the tab is shown again (the app's default leaves focus reads off).
+ */
+const REREAD = { refetchOnMount: rereadOnMount, refetchOnWindowFocus: true } as const
 
 /** The options each class adds to a read. */
 export const queryClass = {
   // Kept for the session even with no reader: the next mount must not ask again.
   static: { staleTime: STALE_TIME.static, gcTime: Infinity },
-  slow: { staleTime: STALE_TIME.slow },
-  project: { staleTime: STALE_TIME.project },
+  slow: { staleTime: STALE_TIME.slow, ...REREAD },
+  project: { staleTime: STALE_TIME.project, ...REREAD },
   // A tab shown again reads at once instead of waiting up to a 30 s tick.
   live: { staleTime: STALE_TIME.live, refetchOnWindowFocus: true },
   version: { staleTime: STALE_TIME.version, gcTime: STALE_TIME.version },
-  heavy: (family: QueryKey) => ({ staleTime: STALE_TIME.heavy, placeholderData: keepPreviousWithin(family) }),
+  heavy: (family: QueryKey) => ({ staleTime: STALE_TIME.heavy, placeholderData: keepPreviousWithin(family), ...REREAD }),
 } as const
 
 /** The parts of a project's conversation family; `conversation()` is one opened session. */
@@ -159,4 +227,6 @@ export const staticKeys = {
   projectDefaults: () => ['project-defaults'] as const,
   versionCheck: () => ['version-check'] as const,
   systemStats: () => ['system', 'stats'] as const,
+  /** The user directory (GET /api/users): the act-as selector, the account and project pages. */
+  userDirectory: () => ['users'] as const,
 }

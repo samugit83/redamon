@@ -124,19 +124,23 @@ test('a failed read says why in `error`, and a good one clears it', async () => 
   vi.restoreAllMocks()
 })
 
-test('the first read takes the project row the page already read; a refetch reads it again for every reader', async () => {
+test('every read, the first included, takes the project row from the server, never a cached one, for every reader', async () => {
   const { newTestQueryClient } = await import('@/hooks/__testing__/queryRender')
   const { projectKeys } = await import('@/lib/queryKeys')
   const queryClient = newTestQueryClient()
+  // The page's row, cached before MCP or another tab turned XSS on: the toggles are copied into
+  // state here, so a cached row would keep the old switch on screen.
   queryClient.setQueryData(projectKeys.row('p1'), { id: 'p1', attackSkillConfig: { builtIn: {}, user: { sk1: true } } })
   const hook = renderHook(() => useAttackSkillData('alice', 'p1'), { queryClient })
   await waitFor(() => expect(hook.result.current.skillData).not.toBeNull())
-  expect(projectReads()).toBe(0)
-  expect(hook.result.current.skillData!.config.user).toEqual({ sk1: true })
-
-  act(() => hook.result.current.refetch())
-  await waitFor(() => expect(hook.result.current.skillData!.config.builtIn).toEqual({ xss: true }))
   expect(projectReads()).toBe(1)
+  expect(hook.result.current.skillData!.config.builtIn).toEqual({ xss: true })
+  expect(queryClient.getQueryData(projectKeys.row('p1'))).toMatchObject({ attackSkillConfig: h.project.attackSkillConfig })
+
+  h.project = { id: 'p1', attackSkillConfig: { builtIn: {}, user: { sk1: true } } }
+  act(() => hook.result.current.refetch())
+  await waitFor(() => expect(hook.result.current.skillData!.config.builtIn).toEqual({}))
+  expect(projectReads()).toBe(2)
   expect(queryClient.getQueryData(projectKeys.row('p1'))).toMatchObject({ attackSkillConfig: h.project.attackSkillConfig })
 })
 

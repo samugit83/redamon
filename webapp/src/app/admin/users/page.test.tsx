@@ -18,6 +18,7 @@ import { FLAGS_ON, fakeAuth } from '@/providers/__testing__/fakeAuth'
 import { AlertProvider } from '@/components/ui'
 import type { PermissionId } from '@/lib/authz/permissions'
 import type { DirectoryPage, DirectoryRow } from '@/lib/authz/userDirectory'
+import { staticKeys } from '@/lib/queryKeys'
 
 const h = vi.hoisted(() => ({
   search: '',
@@ -98,13 +99,16 @@ function renderPage(held: PermissionId[] = ['users:read']) {
   const auth = { ...base, user: { ...base.user!, id: 'adm-a', name: 'Admin A', role: 'admin' as const, email: 'adm-a@e2e.local', accountType: 'admin' as const } }
   openAddress(h.search ? `/admin/users?${h.search}` : '/admin/users')
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
-    <QueryClientProvider client={client}>
-      <AuthContext.Provider value={auth}>
-        <AlertProvider><AdminUsersPage /></AlertProvider>
-      </AuthContext.Provider>
-    </QueryClientProvider>,
-  )
+  return {
+    ...render(
+      <QueryClientProvider client={client}>
+        <AuthContext.Provider value={auth}>
+          <AlertProvider><AdminUsersPage /></AlertProvider>
+        </AuthContext.Provider>
+      </QueryClientProvider>,
+    ),
+    client,
+  }
 }
 
 const directoryCalls = () => fetchMock.mock.calls
@@ -408,6 +412,30 @@ describe('row actions follow the hierarchy', () => {
     await waitFor(() => expect(directoryCalls().length).toBe(reads + 2))
     expect(directoryCalls().slice(reads).map((u) => u.searchParams.get('cursor'))).toEqual([null, 'c1'])
     expect(screen.getByRole('link', { name: 'm-2 name' })).toBeInTheDocument()
+  })
+
+  test('an invite and a delete mark the directory the act-as selector reads (`[\'users\']`) stale', async () => {
+    directory = () => json(page([row('m-1', { actions: ['delete'] })]))
+    const { client } = renderPage(['users:read', 'users:create'])
+    client.setQueryData(staticKeys.userDirectory(), [])
+    const stale = () => client.getQueryState(staticKeys.userDirectory())?.isInvalidated
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Invite user' }))
+    let dialog = await screen.findByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'New person' } })
+    fireEvent.change(within(dialog).getByLabelText('Email'), { target: { value: 'new@example.com' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create the invite link' }))
+    await waitFor(() => expect(stale()).toBe(true))
+
+    client.setQueryData(staticKeys.userDirectory(), [])
+    expect(stale()).toBe(false)
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    fireEvent.click(screen.getByRole('button', { name: 'Delete m-1 name' }))
+    dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'm-1 name' })).toBeNull())
+    expect(stale()).toBe(true)
   })
 
   test('Invite user shows only to a users:create holder', async () => {

@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useUserSkillsChanged } from '@/lib/userSkillsChannel'
 import { ApiError, readApiError, toApiError } from '@/lib/apiError'
 import { useOwnerCatalogSource } from '@/hooks/useOwnerCatalog'
-import { fetchProjectRow, projectRowQuery } from '@/hooks/useProjectRow'
+import { fetchProjectRow } from '@/hooks/useProjectRow'
 
 interface SkillData {
   builtIn: { id: string; name: string }[]
@@ -38,11 +38,12 @@ export function useAttackSkillData(userId: string, projectId: string) {
     let cancelled = false
     async function fetchSkills() {
       try {
-        // The toggles come from the shared project row: the page's fresh read serves the first load,
-        // and a refetch (a save, a skills notice) reads it now for every reader.
+        // The toggles come from the shared project row, read now on every load (a skills notice, a
+        // save, the drawer's mount): they are copied into state, so a cached row would keep a switch
+        // that MCP or another tab moved. Every reader of the row gets the answer.
         const [availRes, proj] = await Promise.all([
           fetch(`/api/users/${userId}/attack-skills/available`),
-          generation === 0 ? queryClient.fetchQuery(projectRowQuery(projectId)) : fetchProjectRow(queryClient, projectId),
+          fetchProjectRow(queryClient, projectId),
         ])
         if (cancelled) return
         if (!availRes.ok) throw await readApiError(availRes, 'Failed to load the attack skills')

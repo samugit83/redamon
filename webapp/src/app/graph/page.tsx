@@ -270,11 +270,12 @@ export default function GraphPage() {
     setActiveView('graph')
   }, [fetchViews, setSelectedFilterId])
 
-  // The toolbar's agent status: the running chats polled every 5 s (`?running=1`) over the project's chat
-  // list, which every other reader shares (CONV-1). Both ask agent:chat (route manifest): without it
-  // there is no chat to show and nothing is read.
+  // The toolbar's agent status: the running chats (`?running=1`, polled every 5 s while one runs and
+  // 10 s otherwise) over the project's chat list, which every other reader shares (CONV-1) and which
+  // is read every 30 s while the page is shown, so a chat started elsewhere joins the count. Both ask
+  // agent:chat (route manifest): without it there is no chat to show and nothing is read.
   const conversationsProjectId = agentRefused || !userId ? null : projectId
-  const { data: listedConversations } = useConversationList(conversationsProjectId)
+  const { data: listedConversations } = useConversationList(conversationsProjectId, { poll: true })
   const { data: runningConversations } = useRunningConversations(conversationsProjectId)
   const agentSummary = useMemo(
     () => agentStatusSummary(listedConversations, runningConversations),

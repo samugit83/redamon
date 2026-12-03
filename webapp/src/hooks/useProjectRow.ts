@@ -14,7 +14,8 @@ import { projectKeys, queryClass } from '@/lib/queryKeys'
  * reader (P2-2): ProjectProvider's summary, the settings page and its form, the partial-recon and
  * Other Scans modals, the graph page's RoE view. Every same-tab write reaches it through
  * announceProjectWrite (useProjectWriteSync); a write from elsewhere (MCP, another tab, a
- * collaborator) is read after 60 s, at the next mount, navigation or return to the tab.
+ * collaborator) shows at the next mount (each reads the row again, showing the cached one meanwhile),
+ * or once the row is older than 60 s at a navigation or a return to the tab.
  */
 export type ProjectRow = FullProject & {
   /** RBAC_SHARING_ENABLED on: the person's own access; absent with the switch off. */
@@ -60,10 +61,6 @@ export function projectRowQuery(projectId: string) {
     ...queryClass.project,
     // The read retries a missing answer itself; an answer, a 5xx included, is the server's to report.
     retry: false,
-    // The app's default is off. This row is written by other people and agents, and the header's
-    // safety badges and the graph header's save version come from it: back to the tab after 60 s,
-    // it is read again.
-    refetchOnWindowFocus: true,
   })
 }
 
@@ -75,18 +72,15 @@ export function fetchProjectRow(client: QueryClient, projectId: string): Promise
 export interface ProjectRowOptions {
   /** False holds the read back; the cached row is still served, and follows every write. */
   enabled?: boolean
-  /**
-   * Read the row on mount even when the cached one is fresh. The settings form opens on the cached
-   * row at once and rebases onto the server's when it is newer.
-   */
-  recheck?: boolean
 }
 
-/** `projectId`'s row; null reads nothing. */
-export function useProjectRow(projectId: string | null | undefined, { enabled = true, recheck = false }: ProjectRowOptions = {}) {
+/**
+ * `projectId`'s row; null reads nothing. A mount shows the cached row at once and reads it again:
+ * the settings form rebases onto the server's when it is newer.
+ */
+export function useProjectRow(projectId: string | null | undefined, { enabled = true }: ProjectRowOptions = {}) {
   return useQuery({
     ...projectRowQuery(projectId ?? ''),
     enabled: !!projectId && enabled,
-    ...(recheck ? { refetchOnMount: 'always' as const } : {}),
   })
 }

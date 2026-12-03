@@ -304,7 +304,8 @@ export function useConversationRestoration(deps: ConversationRestorationDeps) {
   // The list a restore looks a session up in: the shared one as cached while fresh (the page read it on
   // load, the history keeps it fresh), so opening the drawer or a chat link reads nothing again. A
   // session it lacks is asked for afresh before it is called absent: the cache can predate a chat
-  // started since, in another tab.
+  // started since, in another tab. It only finds the row: the run state comes from the row the
+  // restore reads beside the messages.
   const listHolding = useCallback(async (has: (rows: Conversation[]) => boolean) => {
     const cached = await fetchConversations({ cached: true })
     return Array.isArray(cached) && !has(cached) ? fetchConversations() : cached
@@ -1181,6 +1182,13 @@ export function useConversationRestoration(deps: ConversationRestorationDeps) {
       return
     }
 
+    // The run state of the row read just now, beside its messages: `conv` comes from the list as
+    // cached (listHolding), which can predate a run started since (another tab, MCP, the agent
+    // resuming), and a session restored as idle with its run going would keep its socket closed.
+    const running = full.agentRunning ?? conv.agentRunning
+    const phase = (full.currentPhase || conv.currentPhase || 'informational') as Phase
+    const iterations = full.iterationCount ?? conv.iterationCount ?? 0
+
     // Read-only (step 5.8): leave the live session first (a fresh one of the viewer's own, so no event of
     // a run streams into this view), then show the timeline. Not remembered as the project's session, no
     // conversation id to save into, no prompt re-armed and no skill restored.
@@ -1193,9 +1201,9 @@ export function useConversationRestoration(deps: ConversationRestorationDeps) {
       isRestoringConversationRef.current = true
       handleNewChat()
       setChatItems(settleRunningTools(restored))
-      setCurrentPhase((conv.currentPhase || 'informational') as Phase)
+      setCurrentPhase(phase)
       setAttackPathType(lastAttackPathType)
-      setIterationCount(conv.iterationCount || 0)
+      setIterationCount(iterations)
       setTodoList(lastTodoList)
       setIsLoading(false)
       setIsStopped(false)
@@ -1209,15 +1217,15 @@ export function useConversationRestoration(deps: ConversationRestorationDeps) {
 
     // A conversation that is not running has no tool left to finish: a start
     // with no complete was cut off (stop, crash) and must not tick forever.
-    setChatItems(conv.agentRunning ? restored : settleRunningTools(restored))
+    setChatItems(running ? restored : settleRunningTools(restored))
     setConversationId(conv.id)
     // Remember this conversation as the project's active session so switching
     // projects later restores it (per-project session memory).
     saveProjectSession(projectId, conv.id)
-    setCurrentPhase((conv.currentPhase || 'informational') as Phase)
+    setCurrentPhase(phase)
     setAttackPathType(lastAttackPathType)
-    setIterationCount(conv.iterationCount || 0)
-    setIsLoading(conv.agentRunning)
+    setIterationCount(iterations)
+    setIsLoading(running)
     setIsStopped(false)
     setTodoList(lastTodoList)
     shouldAutoScrollRef.current = true
@@ -1227,7 +1235,7 @@ export function useConversationRestoration(deps: ConversationRestorationDeps) {
     // behind the live stream (backend persist queue lag), so we re-read once the
     // socket connects. Cleared when selecting an idle session or starting a new
     // chat.
-    pendingResyncConvRef.current = conv.agentRunning ? conv : null
+    pendingResyncConvRef.current = running ? { ...conv, agentRunning: true } : null
 
     // The conversation's chat skill, read beside it. A deleted one is cleared from THIS conversation
     // (the one on screen is still the previous until this render commits).

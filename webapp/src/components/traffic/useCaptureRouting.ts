@@ -6,7 +6,7 @@ import { useToast } from '@/components/ui'
 import { ApiError, errorMessage, toApiError } from '@/lib/apiError'
 import { announceProjectWrite, versionOf } from '@/lib/projectVersion'
 import { STALE_FIELD_NOTICE, saveProjectFields } from '@/lib/projectFieldSave'
-import { PROJECT_READ_FAILED, fetchProjectRow, projectRowQuery } from '@/hooks/useProjectRow'
+import { PROJECT_READ_FAILED, fetchProjectRow } from '@/hooks/useProjectRow'
 
 const READ_FAILED = 'Capture status unavailable'
 const SAVE_FAILED = 'Failed to update traffic capture setting'
@@ -50,8 +50,9 @@ export function useCaptureRouting({ projectId, projectName, initialEnabled, init
     let cancelled = false
     setEnabled(null)
     if (!projectId) return
-    // The shared project row: a fresh one is taken from the cache, as every reader of it does.
-    queryClient.fetchQuery(projectRowQuery(projectId))
+    // Read now, not from the cache: the switch is copied into state here, so a cached row would stay
+    // on screen after MCP or another tab turned capture on or off. Every reader of the row gets it.
+    fetchProjectRow(queryClient, projectId)
       .then((p) => {
         if (cancelled) return
         setEnabled(!!p.captureProxyEnabled)

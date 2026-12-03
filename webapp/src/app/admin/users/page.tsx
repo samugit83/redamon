@@ -19,7 +19,7 @@ import { UserRowActions } from './UserRowActions'
 import { ConsoleHeader } from '../ConsoleHeader'
 import { replaceFilters, useAddressDraft, useAddressFilters } from '../consoleAddress'
 import { adminKeys, pagesOf, useConsoleList } from '../consoleList'
-import { forgetAccount, rereadAccount } from './accountCache'
+import { directoryChanged, forgetAccount, rereadAccount } from './accountCache'
 import { SECTION_ICONS } from '../consoleIcons'
 import consoleStyles from '../admin.module.css'
 import pageStyles from '@/app/settings/users/page.module.css'
@@ -94,7 +94,10 @@ export default function AdminUsersPage() {
   }, [queryClient])
   const rowDeleted = useCallback((id: string) => forgetAccount(queryClient, id), [queryClient])
   // A new account is a new row on page one: the loaded pages are read again, kept on screen meanwhile.
-  const invited = () => void queryClient.invalidateQueries({ queryKey: adminKeys.users() })
+  const invited = () => {
+    void queryClient.invalidateQueries({ queryKey: adminKeys.users() })
+    directoryChanged(queryClient)
+  }
 
   const filtered = FILTER_KEYS.some((k) => filters[k].trim() !== '')
   const confirmedRoot = me?.accountType === 'root' && me?.rbac?.root?.confirmed === true

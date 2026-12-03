@@ -382,3 +382,46 @@ describe('useConversationRestoration - the restore at the drawer\'s mount (P1-6,
     window.localStorage.clear()
   })
 })
+
+// ---------------------------------------------------------------------------
+// The cached list a restore finds the session in can predate a run started
+// since (another tab, MCP, the agent resuming). The row read beside the
+// messages is the server's now, and its run state is the one restored.
+// ---------------------------------------------------------------------------
+
+describe('useConversationRestoration - the run state is the fresh row\'s, not the cached list\'s', () => {
+  test('cached list says idle, fresh row says running: the session restores as running and resyncs on connect', async () => {
+    const cap = { items: [] as ChatItem[] }
+    const cached = { ...conv, agentRunning: false, currentPhase: 'informational', iterationCount: 1 }
+    const full = { ...cached, agentRunning: true, currentPhase: 'exploitation', iterationCount: 7, messages: [
+      start('execute_code', { code: 'x' }, { step_id: 'S1' }),
+    ] }
+    const deps = makeDeps(cap, full)
+    const { result } = renderHook(() => useConversationRestoration(deps))
+    await act(async () => { await result.current.handleSelectConversation(cached) })
+
+    // The drawer opens the socket on isLoading (`enabled: isOpen || isLoading`), so a closed drawer
+    // follows the run, and the running tool stays running instead of being settled as cut off.
+    expect(deps.setIsLoading).toHaveBeenLastCalledWith(true)
+    expect(deps.setCurrentPhase).toHaveBeenLastCalledWith('exploitation')
+    expect(deps.setIterationCount).toHaveBeenLastCalledWith(7)
+    expect((tools(cap.items)[0] as any).status).toBe('running')
+
+    // The connect re-reads it as a session restored running (armed even when the socket's connect
+    // frame carries no run state, which alone would read nothing).
+    deps.loadConversation.mockClear()
+    await act(async () => { await result.current.resyncActiveConversation('s1') })
+    expect(deps.loadConversation).toHaveBeenCalledWith('c1')
+  })
+
+  test('cached list says running, fresh row says the run is over: restored idle, its cut-off tool settled', async () => {
+    const cap = { items: [] as ChatItem[] }
+    const cached = { ...conv, agentRunning: true }
+    const full = { ...cached, agentRunning: false, messages: [start('execute_code', { code: 'x' }, { step_id: 'S1' })] }
+    const deps = makeDeps(cap, full)
+    const { result } = renderHook(() => useConversationRestoration(deps))
+    await act(async () => { await result.current.handleSelectConversation(cached) })
+    expect(deps.setIsLoading).toHaveBeenLastCalledWith(false)
+    expect((tools(cap.items)[0] as any).interrupted).toBe(true)
+  })
+})

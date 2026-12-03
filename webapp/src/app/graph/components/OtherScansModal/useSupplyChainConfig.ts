@@ -81,7 +81,7 @@ export function useSupplyChainConfig(
   projectId: string | undefined,
   enabled: boolean,
 ): SupplyChainConfigState {
-  const { data: row, error, isFetching, refetch } = useProjectRow(enabled ? projectId : null, { recheck: true })
+  const { data: row, error, isFetching, refetch } = useProjectRow(enabled ? projectId : null)
   const config = useMemo(() => (row ? configOf(row) : EMPTY), [row])
   // A failed read must not break the modal: Start stays disabled (the safe answer), and the card
   // says the read failed rather than "not configured".

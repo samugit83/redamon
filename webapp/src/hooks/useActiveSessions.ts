@@ -242,7 +242,17 @@ function shownOf(cache: SessionsCache) {
 
 const hasRows = (cache: SessionsCache) =>
   cache.lists.sessions.length + cache.lists.jobs.length + cache.lists.nonMsfSessions.length > 0
-const IDLE_POLL = liveRefetchInterval(hasRows)
+/** The poll while no session is listed: a session the agent opens shows within this, or at its tool's end. */
+export const SESSIONS_IDLE_POLL_MS = 10_000
+const IDLE_POLL = liveRefetchInterval(hasRows, SESSIONS_IDLE_POLL_MS)
+
+/**
+ * After an agent tool ended (the drawer's socket): it may have opened or closed a shell session, so
+ * the lists are read again now instead of at the next poll. Every viewer's key in this tab.
+ */
+export function invalidateAgentSessions(client: QueryClient): Promise<void> {
+  return client.invalidateQueries({ queryKey: [userKeys.agentSessions('')[0]] })
+}
 
 /**
  * A kill the Kali console did not run: the session manager answers 200 `{busy: true}` when a running
@@ -277,7 +287,7 @@ function drivePath(kind: 'sessions' | 'jobs', ref: SessionRef, action: 'interact
 
 interface UseActiveSessionsOptions {
   enabled?: boolean
-  /** The sessions tab is on screen: read every 3 s. Otherwise the Live pace (5 s with rows, 30 s without). */
+  /** The sessions tab is on screen: read every 3 s. Otherwise 5 s with rows, SESSIONS_IDLE_POLL_MS without. */
   fastPoll?: boolean
 }
 

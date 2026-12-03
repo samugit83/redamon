@@ -2,7 +2,7 @@
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { fetchJson } from '@/lib/apiError'
-import { keepPreviousWithin, projectKeys } from '@/lib/queryKeys'
+import { projectKeys, queryClass } from '@/lib/queryKeys'
 
 export interface TrafficRow {
   id: string
@@ -183,8 +183,7 @@ export function useTrafficList(projectId: string | null, filters: TrafficFilters
       `/api/traffic/${projectId}?${buildQuery(filters)}`, { signal }, 'Failed to list traffic'),
     enabled: !!projectId,
     // A filter or page change keeps the rows on screen; another project never shows this one's.
-    placeholderData: keepPreviousWithin(family),
-    staleTime: 15_000,
+    ...queryClass.heavy(family),
   })
 }
 
@@ -200,7 +199,7 @@ export function useTrafficFacets(projectId: string | null) {
     queryKey: projectKeys.traffic(projectId ?? '', 'facets'),
     queryFn: ({ signal }) => fetchJson<TrafficFacets>(`/api/traffic/${projectId}/facets`, { signal }, 'Failed to load facets'),
     enabled: !!projectId,
-    staleTime: 60_000,
+    ...queryClass.project,
   })
 }
 
@@ -209,6 +208,7 @@ export function useTrafficDetail(projectId: string | null, id: string | null) {
     queryKey: projectKeys.traffic(projectId ?? '', 'detail', id),
     queryFn: ({ signal }) => fetchJson<TrafficDetail>(`/api/traffic/${projectId}/${id}`, { signal }, 'Failed to load transaction'),
     enabled: !!projectId && !!id,
+    // A captured transaction is never rewritten, so a cached one is current.
     staleTime: 60_000,
   })
 }

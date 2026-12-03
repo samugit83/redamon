@@ -14,10 +14,11 @@ import { renderHook, act, cleanup, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { ApiError } from '@/lib/apiError'
-import { LIVE_ACTIVE_POLL_MS, LIVE_IDLE_POLL_MS } from '@/lib/queryKeys'
+import { LIVE_ACTIVE_POLL_MS } from '@/lib/queryKeys'
 import {
-  agentStatusSummary, conversationKeys, HISTORY_POLL_MS, patchConversationRows, useConversationHistoryPoll,
-  useConversationList, useConversationRunSync, useConversations, useRunningConversations, type Conversation,
+  agentStatusSummary, conversationKeys, HISTORY_POLL_MS, LIST_COUNT_POLL_MS, patchConversationRows, RUNNING_IDLE_POLL_MS,
+  useConversationHistoryPoll, useConversationList, useConversationRunSync, useConversations, useRunningConversations,
+  type Conversation,
 } from './useConversations'
 import { useChatPersistence } from './useChatPersistence'
 import { useOwnChatSessions } from './useOwnChatSessions'
@@ -177,7 +178,7 @@ describe('one conversations query for every reader (P1-9, CONV-1)', () => {
 describe('the running rows (`?running=1`)', () => {
   const RUNNING = '/api/conversations?projectId=p1&running=1'
 
-  test('polled on their own key (the Live class): every 5 s while a run goes, every 30 s once none does', async () => {
+  test('polled on their own key (the Live class): every 5 s while a run goes, every 10 s once none does', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {
       answer = () => json(200, [row('c1', { agentRunning: true })])
@@ -188,8 +189,10 @@ describe('the running rows (`?running=1`)', () => {
       answer = () => json(200, [])
       await act(async () => { await vi.advanceTimersByTimeAsync(LIVE_ACTIVE_POLL_MS) })
       expect(listCalls()).toEqual([RUNNING, RUNNING])
-      // Nothing runs now: the next read waits for the idle pace.
-      await act(async () => { await vi.advanceTimersByTimeAsync(LIVE_IDLE_POLL_MS - 1_000) })
+      // Nothing runs now: the next read waits for the idle pace, a cheap read kept short so PAUSE ALL and
+      // the closed drawer follow a run started elsewhere (master polled every 5 s).
+      expect(RUNNING_IDLE_POLL_MS).toBe(10_000)
+      await act(async () => { await vi.advanceTimersByTimeAsync(RUNNING_IDLE_POLL_MS - 1_000) })
       expect(listCalls()).toHaveLength(2)
       await act(async () => { await vi.advanceTimersByTimeAsync(1_000) })
       expect(listCalls()).toHaveLength(3)
@@ -199,12 +202,86 @@ describe('the running rows (`?running=1`)', () => {
     }
   })
 
+  test("the drawer's run-state patches never hold the poll back: a run started elsewhere shows within the pace", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      answer = (url) => json(200, url.includes('running=1') ? [row('c1', { agentRunning: true })] : [row('c1', { agentRunning: true }), row('c2')])
+      const { client, wrapper } = queries()
+      const { result } = renderHook(() => ({
+        running: useRunningConversations('p1'),
+        list: useConversationList('p1', { poll: true }),
+      }), { wrapper })
+      await waitFor(() => expect(result.current.running.data).toHaveLength(1))
+      await waitFor(() => expect(result.current.list.data).toHaveLength(2))
+      const runningReads = () => listCalls().filter(u => u.includes('running=1')).length
+      const listReads = () => listCalls().filter(u => !u.includes('running=1')).length
+      expect([runningReads(), listReads()]).toEqual([1, 1])
+      // c2 starts in another tab; the drawer's own run (c1) reports a new iteration every 2 s.
+      answer = (url) => json(200, url.includes('running=1')
+        ? [row('c1', { agentRunning: true }), row('c2', { agentRunning: true })]
+        : [row('c1', { agentRunning: true }), row('c2', { agentRunning: true }), row('c3')])
+      for (let i = 1; i <= 3; i++) {
+        await act(async () => { await vi.advanceTimersByTimeAsync(2_000) })
+        act(() => patchConversationRows(client, 'p1', { id: 'c1' }, { iterationCount: i }))
+      }
+      // 6 s in: the 5 s pace still read, though every patch restarted React Query's interval timers.
+      expect(runningReads()).toBe(2)
+      await waitFor(() => expect(result.current.running.data!.map(c => c.id)).toEqual(['c1', 'c2']))
+      for (let i = 4; i <= 16; i++) {
+        await act(async () => { await vi.advanceTimersByTimeAsync(2_000) })
+        act(() => patchConversationRows(client, 'p1', { id: 'c1' }, { iterationCount: i }))
+      }
+      // 32 s in: the toolbar's count read the list too (LIST_COUNT_POLL_MS).
+      expect(listReads()).toBe(2)
+      await waitFor(() => expect(result.current.list.data!.map(c => c.id)).toContain('c3'))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('a patch that changes nothing writes nothing: the query keeps its answer time', async () => {
+    answer = () => json(200, [row('c1', { agentRunning: true, iterationCount: 2 })])
+    const { client, wrapper } = queries()
+    const { result } = renderHook(() => useRunningConversations('p1'), { wrapper })
+    await waitFor(() => expect(result.current.data).toHaveLength(1))
+    const before = client.getQueryState<Conversation[]>(conversationKeys.running('p1'))!
+    patchConversationRows(client, 'p1', { id: 'c1' }, { iterationCount: 2 })
+    expect(client.getQueryState<Conversation[]>(conversationKeys.running('p1'))!.dataUpdateCount).toBe(before.dataUpdateCount)
+    patchConversationRows(client, 'p1', { id: 'c1' }, { iterationCount: 3 })
+    const after = client.getQueryState<Conversation[]>(conversationKeys.running('p1'))!
+    expect(after.data![0].iterationCount).toBe(3)
+    // A patch is not an answer of the server.
+    expect(after.dataUpdatedAt).toBe(before.dataUpdatedAt)
+  })
+
   test('every read passes the query\'s abort signal', async () => {
     answer = () => json(200, [])
     const { wrapper } = queries()
     renderHook(() => useRunningConversations('p1'), { wrapper })
     await waitFor(() => expect(listCalls()).toHaveLength(1))
     expect(vi.mocked(fetch).mock.calls[0][1]).toEqual({ signal: expect.any(AbortSignal) })
+  })
+})
+
+describe('the toolbar\'s chat count', () => {
+  const LIST = '/api/conversations?projectId=p1'
+
+  test('`poll` reads the list every 30 s while the page is shown; a reader without it does not poll', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      answer = () => json(200, [row('c1')])
+      const { wrapper } = queries()
+      const hook = renderHook(({ poll }) => useConversationList('p1', { poll }), { wrapper, initialProps: { poll: false } })
+      await waitFor(() => expect(hook.result.current.data).toEqual([row('c1')]))
+      await act(async () => { await vi.advanceTimersByTimeAsync(LIST_COUNT_POLL_MS * 2) })
+      expect(listCalls()).toEqual([LIST])
+      hook.rerender({ poll: true })
+      expect(LIST_COUNT_POLL_MS).toBe(30_000)
+      await act(async () => { await vi.advanceTimersByTimeAsync(LIST_COUNT_POLL_MS) })
+      expect(listCalls()).toEqual([LIST, LIST])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

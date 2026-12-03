@@ -12,7 +12,7 @@ import { renderHook, act, waitFor, cleanup } from '@testing-library/react'
 import { QueryClient, QueryClientProvider, notifyManager } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { ApiError } from '@/lib/apiError'
-import { useActiveSessions } from './useActiveSessions'
+import { SESSIONS_IDLE_POLL_MS, invalidateAgentSessions, useActiveSessions } from './useActiveSessions'
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -124,7 +124,7 @@ describe('one sessions query per viewer (SESS-1, the agent sessions family)', ()
     expect(result.current.sessions[0]).not.toHaveProperty('listedAt')
   })
 
-  test('the tab on screen reads every 3 s; off screen, 5 s while there are rows and 30 s while there are none', async () => {
+  test('the tab on screen reads every 3 s; off screen, 5 s while there are rows and 10 s while there are none', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {
       const wrapper = withQueries()
@@ -138,10 +138,29 @@ describe('one sessions query per viewer (SESS-1, the agent sessions family)', ()
       answer = () => json(200, { sessions: [], jobs: [], non_msf_sessions: [] })
       await act(async () => { await vi.advanceTimersByTimeAsync(5_000) })
       expect(sessionReads()).toHaveLength(4)
-      await act(async () => { await vi.advanceTimersByTimeAsync(29_000) })
+      // A session the agent opens elsewhere shows within the idle pace (master polled every 5 s).
+      expect(SESSIONS_IDLE_POLL_MS).toBe(10_000)
+      await act(async () => { await vi.advanceTimersByTimeAsync(SESSIONS_IDLE_POLL_MS - 1_000) })
       expect(sessionReads()).toHaveLength(4)
       await act(async () => { await vi.advanceTimersByTimeAsync(1_000) })
       expect(sessionReads()).toHaveLength(5)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('an agent tool that ended reads the lists again at once, not at the next poll', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      answer = () => json(200, { sessions: [], jobs: [], non_msf_sessions: [] })
+      const { result } = renderHook(() => useActiveSessions({ enabled: true }), { wrapper })
+      await waitFor(() => expect(sessionReads()).toHaveLength(1))
+      answer = () => json(200, LIVE)
+      await act(async () => { await invalidateAgentSessions(client) })
+      expect(sessionReads()).toHaveLength(2)
+      expect(result.current.sessions).toHaveLength(1)
     } finally {
       vi.useRealTimers()
     }

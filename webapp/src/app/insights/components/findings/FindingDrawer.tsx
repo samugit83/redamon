@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
+import { queryClass } from '@/lib/queryKeys'
 import { Check, Copy, ExternalLink, HelpCircle, Minus, ShieldCheck, Workflow, X } from 'lucide-react'
 import { Drawer } from '@/components/ui'
 import { fetchJson } from '@/lib/apiError'
@@ -55,13 +56,13 @@ export function FindingDrawer({ projectId, row, proof, onClose, onOpenFinding, s
   const detail = useQuery({
     queryKey: ['insights-v2', 'finding', projectId, row.label, row.id],
     queryFn: () => fetchJson<FindingDetail>(`/api/triage/finding?${q}`, undefined, 'The finding detail could not be read'),
-    staleTime: 30_000,
+    ...queryClass.project,
     retry: 1,
   })
   const evidence = useQuery({
     queryKey: ['insights-v2', 'evidence', projectId, row.label, row.id],
     queryFn: () => fetchJson<EvidenceAnswer>(`/api/triage/evidence?${q}`, undefined, 'The evidence could not be read'),
-    staleTime: 30_000,
+    ...queryClass.project,
     retry: 1,
   })
   const f: TriageFinding = detail.data ? { ...detail.data.row, ...row } : row

@@ -1,6 +1,7 @@
 'use client'
 
 import { useQuery } from '@tanstack/react-query'
+import { queryClass } from '@/lib/queryKeys'
 import { fetchOk } from '@/lib/apiError'
 import { forbiddenPermission } from '@/components/auth/ForbiddenNotice'
 import type { PluginContributions } from '@/lib/plugins/contributions'
@@ -10,8 +11,9 @@ import type { PluginContributions } from '@/lib/plugins/contributions'
  * and the Plugins page. An answer that is not a list resolves to an empty list: the menus it
  * feeds are on core pages and must never break them. A failed read is an ApiError whose
  * message ("Plugin items could not be loaded (code · HTTP n)") the menus show as a small
- * hint with Retry, so the items do not just vanish. Cached 60 s; contributions change only
- * on a lifecycle action, which invalidates the ['plugins'] queries. A person without
+ * hint with Retry, so the items do not just vanish. A lifecycle action in this tab invalidates
+ * the ['plugins'] queries; one an administrator takes elsewhere shows at the next mount (the
+ * Project class: the cached items at once, read again). A person without
  * `plugins:use` gets no plugin items, not an error: the 403 naming it is an empty list.
  */
 export function usePluginContributions() {
@@ -28,6 +30,6 @@ export function usePluginContributions() {
       const body: unknown = await res.json().catch(() => null)
       return Array.isArray(body) ? body : []
     },
-    staleTime: 60_000,
+    ...queryClass.project,
   })
 }

@@ -50,16 +50,20 @@ describe('TrafficCaptureStatus', () => {
     }
   })
 
-  test('the project row the page already read is taken from the shared cache: no read of its own', async () => {
-    const fetchMock = vi.fn()
+  test('the switch is read from the server, not the cached row, and the answer reaches every reader of the row', async () => {
+    // Capture turned on by MCP or another tab after the page read the row.
+    const server = { id: 'p1', captureProxyEnabled: true, updatedAt: '2026-11-01T10:05:00.000Z' }
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(server), { status: 200 }))
     vi.stubGlobal('fetch', fetchMock)
     const { newTestQueryClient } = await import('@/hooks/__testing__/queryRender')
     const { projectKeys } = await import('@/lib/queryKeys')
     const queryClient = newTestQueryClient()
     queryClient.setQueryData(projectKeys.row('p1'), { id: 'p1', captureProxyEnabled: false, updatedAt: '2026-11-01T10:00:00.000Z' })
     render(<TrafficCaptureStatus projectId="p1" />, { queryClient })
-    await waitFor(() => expect(screen.getByText('Disabled')).toBeTruthy())
-    expect(fetchMock).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.getByText('Enabled')).toBeTruthy())
+    expect(screen.queryByText('Disabled')).toBeNull()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(queryClient.getQueryData(projectKeys.row('p1'))).toMatchObject({ captureProxyEnabled: true })
   })
 
   test('a successful read still shows Disabled when capture is off', async () => {

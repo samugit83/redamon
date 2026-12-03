@@ -33,6 +33,12 @@ describe('AIAssistantDrawer agent socket wiring', () => {
     expect(chatArea).toContain('rateLimitWord={rateLimitWord}')
   })
 
+  test('a tool that ended reads the shell sessions again (the agent sessions query), not at their next poll', () => {
+    const handlerCall = src.slice(src.indexOf('useWebSocketHandler({'), src.indexOf('useAgentWebSocket({'))
+    expect(handlerCall).toMatch(/onShellSessionsMayChange: useCallback\(\(\) => \{ void invalidateAgentSessions\(queryClient\) \}, \[queryClient\]\),/)
+    expect(src).toContain("import { invalidateAgentSessions } from '@/hooks/useActiveSessions'")
+  })
+
   test('every (re)connect reconciles with the server-reported run state', () => {
     expect(socketCall).toContain('agentRunning: payload?.agent_running')
     expect(socketCall).toContain('clientRunning: isLoadingRef.current')

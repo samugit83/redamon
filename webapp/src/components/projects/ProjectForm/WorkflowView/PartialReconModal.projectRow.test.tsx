@@ -1,7 +1,8 @@
 /**
  * The partial-recon modal reads the SAVED project from the row the settings page already holds
- * (P2-2, PROJ-16's read half): opening it on a fresh row sends no project read, and its hostname
- * policy is that row's, not the open form's. A row older than 60 s is read again on open.
+ * (P2-2, PROJ-16's read half): its hostname policy is that row's, not the open form's. Opening it
+ * shows the cached row's policy at once and reads the row again behind it, fresh or not: MCP or
+ * another tab may have saved the policy since.
  *
  * Run: npx vitest run --no-file-parallelism src/components/projects/ProjectForm/WorkflowView/PartialReconModal.projectRow.test.tsx
  */
@@ -40,13 +41,14 @@ function open(client: QueryClient, server: Record<string, unknown>) {
 }
 
 describe('the saved project row', () => {
-  test('fresh in the cache: no project read, and the policy is the cached row\'s', async () => {
+  test('fresh in the cache: the cached row\'s policy at once, then the row read again on open', async () => {
     const client = new QueryClient()
     client.setQueryData(projectKeys.row('p1'), { id: 'p1', ipHostnameMode: 'ip_only', updatedAt: '2026-10-12T10:00:00.000Z' })
-    const calls = open(client, { id: 'p1', ipHostnameMode: 'scan_all' })
-    await waitFor(() => expect(screen.getByTestId('partial-recon-ip-names-off')).toHaveTextContent('set to IP only'))
+    const calls = open(client, { id: 'p1', ipHostnameMode: 'record_only', updatedAt: '2026-10-12T10:05:00.000Z' })
+    expect(screen.getByTestId('partial-recon-ip-names-off')).toHaveTextContent('set to IP only')
+    await waitFor(() => expect(screen.getByTestId('partial-recon-ip-names-off')).toHaveTextContent('set to Record hostnames'))
     expect(calls).toContain('/api/recon/p1/graph-inputs/Httpx')
-    expect(calls).not.toContain('/api/projects/p1')
+    expect(calls.filter(u => u === '/api/projects/p1')).toHaveLength(1)
   })
 
   test('older than the Project class: read again on open, and the server\'s policy shows', async () => {
