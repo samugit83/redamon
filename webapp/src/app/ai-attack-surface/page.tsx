@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { AlertTriangle, ArrowLeft, KeyRound, Loader2, Lock, Play, Plus, SlidersHorizontal, Square, Swords, Table2, Terminal, Trash2, X } from 'lucide-react'
 import { useProject } from '@/providers/ProjectProvider'
@@ -13,8 +13,8 @@ import {
 } from '@/lib/aiAttackSurface'
 import { WikiInfoButton } from '@/components/ui'
 import styles from './page.module.css'
-import { UpdatedAtCell, UpdatedAtTh, sortByUpdatedAt, useUpdatedAtSortDir } from '@/app/graph/components/RedZoneTables/updatedAt'
-import { NodeIdCell, NodeIdTh } from '@/app/graph/components/RedZoneTables/nodeId'
+import { FindingsTable } from './FindingsTable'
+import { GauntletLog } from './GauntletLog'
 
 const CHIP_BLUE = '#3b82f6'
 
@@ -34,14 +34,9 @@ function judgeUnavailableText(judge: { reason?: string; error?: string }): strin
   return `The judge model could not be read: ${judge.error ?? 'the request failed'}.`
 }
 
-function sevColor(sev: string): string {
-  return { critical: '#dc2626', high: '#ef4444', medium: '#f59e0b', low: '#3b82f6', info: '#9ca3af' }[sev] || '#9ca3af'
-}
-
 export default function AiAttackSurfacePage() {
   const { projectId } = useProject()
   const s = useAiAttackSurface(projectId)
-  const { sortDir, toggleSort } = useUpdatedAtSortDir()
   // Scan Queue (Phase 3): a temporary launch refusal offers Cancel / Add to queue.
   const { handleStartFailure } = useScanStartFailure(projectId)
   const [filters, setFilters] = useState<Set<ChipKey>>(new Set())
@@ -94,13 +89,6 @@ export default function AiAttackSurfacePage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId])
-
-  // Keep the log viewport pinned to the bottom as new lines stream in.
-  const logsRef = useRef<HTMLPreElement>(null)
-  useEffect(() => {
-    const el = logsRef.current
-    if (el) el.scrollTop = el.scrollHeight
-  }, [s.logs])
 
   const hasChat = s.targets.length > 0
   const targetKey = (t: { baseUrl: string; path: string }) => `${t.baseUrl}|${t.path}`
@@ -560,13 +548,7 @@ export default function AiAttackSurfacePage() {
                 {running && s.streamError && <> · <span className={styles.err}>{s.streamError}</span></>}
               </div>
             )}
-            {s.logs.length > 0 && (
-              <pre className={styles.logs} ref={logsRef}>
-                {s.logs.map((l, i) => (
-                  <div key={i} className={styles[`log_${l.level}`] || styles.log_info}>{l.log}</div>
-                ))}
-              </pre>
-            )}
+            <GauntletLog buffer={s.logBuffer} />
           </section>
         </div>
       )}
@@ -579,38 +561,7 @@ export default function AiAttackSurfacePage() {
         <Link href="/graph?table=aiRisk&sheet=testedVulns" className={`${styles.showFindings} ${styles.findingsCta}`}>
           <Table2 size={14} /> Show findings in Red Zone
         </Link>
-        {s.findings.length > 0 && (
-          <table className={styles.table}>
-            <thead>
-              <tr>
-                <NodeIdTh />
-                <th>Tool</th><th>OWASP</th><th>Attack</th><th>Target</th>
-                <th>ASR</th><th>Trials</th><th>Severity</th><th>Evidence</th><th>Report</th>
-                <UpdatedAtTh dir={sortDir} onToggle={toggleSort} />
-              </tr>
-            </thead>
-            <tbody>
-              {sortByUpdatedAt(s.findings, sortDir).map((f) => (
-                <tr key={f.id}>
-                  <td><NodeIdCell value={f.nodeId} /></td>
-                  <td>{f.source}</td>
-                  <td>{f.owaspLlmId}</td>
-                  <td>{f.payloadClass}</td>
-                  <td className={styles.tgt}>{f.target}{f.endpointPath || ''}</td>
-                  <td><strong>{f.asr != null ? `${Math.round(f.asr * 100)}%` : '-'}</strong></td>
-                  <td>{f.trials ?? '-'}</td>
-                  <td><span className={styles.sevDot} style={{ background: sevColor(f.severity) }} />{f.severity}</td>
-                  <td className={styles.ev}>{f.evidence}</td>
-                  <td>{f.transcriptRef && projectId
-                    ? <a href={`/api/ai-attack-surface/${projectId}/transcript?ref=${encodeURIComponent(f.transcriptRef)}`}
-                         target="_blank" rel="noopener noreferrer">view</a>
-                    : '-'}</td>
-                  <td><UpdatedAtCell value={(f as { updatedAt?: unknown }).updatedAt} /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+        <FindingsTable findings={s.findings} projectId={projectId} />
       </div>
     </div>
   )

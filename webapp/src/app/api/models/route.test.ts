@@ -36,6 +36,7 @@ vi.mock('@/lib/prisma', () => ({
 // Tests assert on URL shape (path + query), not the host, since the host isn't
 // what leaks.
 import * as route from './route'
+import { resetModelListCache } from '@/lib/modelListCache'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -67,6 +68,8 @@ function installFetchStub(response: unknown, ok = true): void {
 beforeEach(() => {
   mockFindMany.mockReset()
   capturedFetch = null
+  // Each test asks the agent itself: an answer cached by the one before would hide the call.
+  resetModelListCache()
 })
 
 afterEach(() => {

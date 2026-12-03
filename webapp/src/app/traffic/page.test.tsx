@@ -21,6 +21,10 @@ const h = vi.hoisted(() => ({
   granted: new Set<string>(),
   // The project id each mounted TrafficCaptureStatus was given, in mount order.
   statusMounts: [] as string[],
+  projectId: 'p1',
+  // What the page last asked the list and the detail for.
+  listArgs: null as unknown[] | null,
+  detailArgs: null as unknown[] | null,
 }))
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
@@ -29,7 +33,7 @@ vi.mock('next/link', () => ({
   default: ({ href, children, ...rest }: { href: string; children: ReactNode }) => <a href={href} {...rest}>{children}</a>,
 }))
 vi.mock('@/providers/ProjectProvider', () => ({
-  useProject: () => ({ projectId: 'p1', userId: 'u1', currentProject: { name: 'P' }, isLoading: false }),
+  useProject: () => ({ projectId: h.projectId, userId: 'u1', currentProject: { name: 'P' }, isLoading: false }),
 }))
 vi.mock('@/components/traffic/TrafficCaptureStatus', async () => {
   const { useEffect } = await import('react')
@@ -58,14 +62,15 @@ vi.mock('./hooks/useTrafficData', async () => {
   const actual = await vi.importActual<typeof import('./hooks/useTrafficData')>('./hooks/useTrafficData')
   return {
     ...actual,
-    useTrafficList: () => h.list,
+    useTrafficList: (...args: unknown[]) => { h.listArgs = args; return h.list },
     useTrafficFacets: () => h.facets,
-    useTrafficDetail: () => h.detail,
+    useTrafficDetail: (...args: unknown[]) => { h.detailArgs = args; return h.detail },
     useDeleteTraffic: () => ({ mutateAsync: h.mutateAsync }),
   }
 })
 
 import TrafficPage from './page'
+import { DEFAULT_FILTERS } from './hooks/useTrafficData'
 
 const row = {
   id: 't1', startedAt: '2026-10-29T10:00:00Z', source: 'recon', runId: null, sessionId: null, tool: 'httpx',
@@ -82,6 +87,7 @@ beforeEach(() => {
   h.detail = { data: undefined, isLoading: false, isError: false, error: null }
   h.granted = new Set()
   h.statusMounts = []
+  h.projectId = 'p1'
 })
 afterEach(cleanup)
 
@@ -159,5 +165,28 @@ describe('TrafficPage settings open in place', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close settings' }))
     expect(screen.getByTestId('capture-settings').getAttribute('data-open')).toBe('false')
     expect(h.statusMounts).toEqual(['p1', 'p1'])
+  })
+})
+
+describe('TrafficPage on a project switch (TRF-4)', () => {
+  test("the filters, the ticked rows and the open transaction are the old project's and go with it", () => {
+    h.list = { data: { rows: [row], total: 1, page: 0, pageSize: 50 }, isLoading: false, isError: false, error: null }
+    h.detail = { data: undefined, isLoading: true, isError: false, error: null }
+    const { container, rerender } = render(<TrafficPage />)
+    const from = container.querySelector<HTMLInputElement>('input[type="date"]')!
+    fireEvent.change(from, { target: { value: '2026-10-01' } })
+    fireEvent.click(screen.getAllByRole('checkbox').find((c) => c.closest('tbody'))!)
+    fireEvent.click(screen.getByLabelText('Open request/response detail'))
+    expect(screen.getByText('Delete selected (1)')).toBeTruthy()
+    expect(screen.getByText('Loading…')).toBeTruthy()
+    expect(h.listArgs).toEqual(['p1', expect.objectContaining({ from: '2026-10-01' })])
+
+    h.projectId = 'p2'
+    rerender(<TrafficPage />)
+    expect(h.listArgs).toEqual(['p2', DEFAULT_FILTERS])
+    expect(h.detailArgs).toEqual(['p2', null])
+    expect(screen.queryByText(/Delete selected/)).toBeNull()
+    expect(screen.queryByText('Loading…')).toBeNull()
+    expect(container.querySelector<HTMLInputElement>('input[type="date"]')!.value).toBe('')
   })
 })

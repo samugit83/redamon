@@ -6,7 +6,10 @@
  * one that bites in production — a failing overlay fetch must NOT retry forever.
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
+import { render as rtlRender, screen, fireEvent, cleanup, waitFor, act } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { ReactElement, ReactNode } from 'react'
+import { projectKeys } from '@/lib/queryKeys'
 
 // The force-graph canvas needs a real WebGL/2D context; jsdom has none. The
 // overlay's contract here is the payload it hands over, so stand it in with a
@@ -61,6 +64,13 @@ afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
 })
+
+/** The table reads through React Query; each test gets its own cache. */
+function render(ui: ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  return rtlRender(ui, { wrapper })
+}
 
 const ok = (body: unknown) => ({ ok: true, json: async () => body })
 const fail = (status: number, body: unknown) => ({ ok: false, status, json: async () => body })
@@ -227,5 +237,154 @@ describe('ReconDeltaTable', () => {
     fireEvent.click(screen.getByRole('tab', { name: /Graph overlay/ }))
     for (let i = 0; i < 5; i++) await new Promise(r => setTimeout(r, 5))
     expect(fetchMock.mock.calls.filter(c => String(c[0]).includes('overlay=1'))).toHaveLength(1)
+  })
+})
+
+/**
+ * TABLE-11/12: leaving the overlay sub-tab while it loaded cancelled the request
+ * but left the spinner up and the attempt marked done, so coming back spun
+ * forever; a comparison replaced by "from = to" left its spinner up too.
+ */
+describe('ReconDeltaTable never spins forever', () => {
+  test('leaving the overlay while it loads and coming back shows it once it arrives', async () => {
+    let releaseOverlay: (r: unknown) => void = () => {}
+    fetchMock.mockImplementation((url: string) =>
+      String(url).includes('overlay=1')
+        ? new Promise(r => { releaseOverlay = r })
+        : Promise.resolve(ok(DELTA)))
+    const { container } = render(<ReconDeltaTable projectId="p1" versions={versions} />)
+    await waitFor(() => expect(screen.getByText(/1 added/)).toBeTruthy())
+
+    fireEvent.click(screen.getByRole('tab', { name: /Graph overlay/ }))
+    await waitFor(() => expect(container.querySelector('.overlayLoading')).not.toBeNull())
+    fireEvent.click(screen.getByRole('tab', { name: /^New/ }))
+    releaseOverlay(ok({ ...DELTA, overlay: { nodes: [{ id: 'IP::address=192.0.2.1', name: '192.0.2.1', type: 'IP', properties: {}, deltaState: 'added' }], links: [] } }))
+    fireEvent.click(screen.getByRole('tab', { name: /Graph overlay/ }))
+
+    await waitFor(() => expect(screen.getByTestId('canvas')).toBeTruthy())
+    expect(container.querySelector('.overlayLoading')).toBeNull()
+    expect(fetchMock.mock.calls.filter(c => String(c[0]).includes('overlay=1'))).toHaveLength(1)
+  })
+
+  test('the same version on both sides while a comparison runs clears the spinner', async () => {
+    fetchMock.mockImplementation(() => new Promise(() => {}))
+    const { container } = render(<ReconDeltaTable projectId="p1" versions={versions} />)
+    await waitFor(() => expect(container.querySelector('.controls .spinner')).not.toBeNull())
+
+    const [fromSelect] = screen.getAllByRole('combobox')
+    fireEvent.change(fromSelect, { target: { value: 'current' } })
+    expect(screen.getByText('Pick two different versions to compare.')).toBeTruthy()
+    expect(container.querySelector('.controls .spinner')).toBeNull()
+  })
+
+  test("a comparison's overlay answer that arrives after the versions changed is dropped", async () => {
+    let releaseOverlay: (r: unknown) => void = () => {}
+    fetchMock.mockImplementation((url: string) =>
+      String(url).includes('overlay=1') && String(url).includes('from=v1')
+        ? new Promise(r => { releaseOverlay = r })
+        : Promise.resolve(ok({ ...DELTA, overlay: { nodes: [], links: [] } })))
+    render(<ReconDeltaTable projectId="p1" versions={versions} />)
+    await waitFor(() => expect(screen.getByText(/1 added/)).toBeTruthy())
+    fireEvent.click(screen.getByRole('tab', { name: /Graph overlay/ }))
+
+    const [fromSelect, toSelect] = screen.getAllByRole('combobox')
+    fireEvent.change(toSelect, { target: { value: 'v1' } })
+    fireEvent.change(fromSelect, { target: { value: 'current' } })
+    await waitFor(() => expect(fetchMock.mock.calls.some(c => String(c[0]).includes('from=current&to=v1&overlay=1'))).toBe(true))
+    await waitFor(() => expect(screen.getByTestId('canvas').getAttribute('data-nodes')).toBe('0'))
+
+    releaseOverlay(ok({ ...DELTA, overlay: { nodes: [{ id: 'IP::address=192.0.2.9', name: '192.0.2.9', type: 'IP', properties: {}, deltaState: 'added' }], links: [] } }))
+    for (let i = 0; i < 5; i++) await new Promise(r => setTimeout(r, 5))
+    expect(screen.getByTestId('canvas').getAttribute('data-nodes')).toBe('0')
+  })
+})
+
+/**
+ * TABLE-11: the diff against the live graph made the server capture the whole graph on every
+ * visit. It is cached per project and comparison now; the page's table invalidation refreshes it.
+ *
+ * Freshness audit: a cached live diff was drawn on a return and never asked again, so a scan that
+ * ran meanwhile stayed out of it. The live diff is drawn from the cache and asked again behind it;
+ * a diff of two stored versions, which cannot change, is not.
+ */
+describe('ReconDeltaTable reads from the cache', () => {
+  function withClient() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    return { client, wrapper }
+  }
+  const deltaReads = () => fetchMock.mock.calls.filter(c => !String(c[0]).includes('overlay=1')).length
+
+  test('coming back to the tab draws the cached live diff at once and asks again behind it', async () => {
+    fetchMock.mockImplementation(async () => ok(DELTA))
+    const { wrapper } = withClient()
+    const first = rtlRender(<ReconDeltaTable projectId="p1" versions={versions} />, { wrapper })
+    await waitFor(() => expect(screen.getByText(/1 added/)).toBeTruthy())
+    first.unmount()
+
+    let release: (r: unknown) => void = () => {}
+    fetchMock.mockImplementation(() => new Promise(r => { release = r }))
+    rtlRender(<ReconDeltaTable projectId="p1" versions={versions} />, { wrapper })
+    expect(screen.getByText(/1 added/)).toBeTruthy()
+    await waitFor(() => expect(deltaReads()).toBe(2))
+    expect(screen.getByText(/1 added/)).toBeTruthy()
+
+    await act(async () => { release(ok({ ...DELTA, totals: { ...DELTA.totals, added: 4 } })) })
+    await waitFor(() => expect(screen.getByText(/4 added/)).toBeTruthy())
+  })
+
+  test('a diff of two stored versions is drawn from the cache and never asked again', async () => {
+    const three = [
+      v({ id: 'v3', seq: 3, label: 'Scan 3', isCurrent: true, snapshotBytes: 0, activatable: false }),
+      v({ id: 'v2', seq: 2, label: 'Scan 2' }),
+      v({ id: 'v1', seq: 1, label: 'Scan 1' }),
+    ]
+    fetchMock.mockImplementation(async () => ok(DELTA))
+    const storedReads = () => fetchMock.mock.calls.filter(c => /from=v1&to=v2(?!.*overlay)/.test(String(c[0]))).length
+    const compareStored = () => {
+      fireEvent.change(screen.getByLabelText('From'), { target: { value: 'v1' } })
+      fireEvent.change(screen.getByLabelText('To'), { target: { value: 'v2' } })
+    }
+    const { wrapper } = withClient()
+    const first = rtlRender(<ReconDeltaTable projectId="p1" versions={three} />, { wrapper })
+    compareStored()
+    await waitFor(() => expect(storedReads()).toBe(1))
+    await waitFor(() => expect(screen.getByText(/1 added/)).toBeTruthy())
+    first.unmount()
+
+    rtlRender(<ReconDeltaTable projectId="p1" versions={three} />, { wrapper })
+    compareStored()
+    expect(screen.getByText(/1 added/)).toBeTruthy()
+    for (let i = 0; i < 5; i++) await new Promise(r => setTimeout(r, 5))
+    expect(storedReads()).toBe(1)
+  })
+
+  test("a project switch never shows the previous project's diff", async () => {
+    let releaseB: (r: unknown) => void = () => {}
+    fetchMock.mockImplementation((url: string) =>
+      String(url).includes('/projects/p2/')
+        ? new Promise(r => { releaseB = r })
+        : Promise.resolve(ok(DELTA)))
+    const { wrapper } = withClient()
+    const { rerender } = rtlRender(<ReconDeltaTable projectId="p1" versions={versions} />, { wrapper })
+    await waitFor(() => expect(screen.getByText(/1 added/)).toBeTruthy())
+
+    rerender(<ReconDeltaTable projectId="p2" versions={versions} />)
+    expect(screen.queryByText(/1 added/)).toBeNull()
+
+    releaseB(ok({ ...DELTA, totals: { ...DELTA.totals, added: 3 } }))
+    await waitFor(() => expect(screen.getByText(/3 added/)).toBeTruthy())
+  })
+
+  test("the page's table invalidation (a mute, a scan that ended) reads the live diff again", async () => {
+    fetchMock.mockImplementation(async () => ok(DELTA))
+    const { client, wrapper } = withClient()
+    rtlRender(<ReconDeltaTable projectId="p1" versions={versions} />, { wrapper })
+    await waitFor(() => expect(screen.getByText(/1 added/)).toBeTruthy())
+
+    fetchMock.mockImplementation(async () => ok({ ...DELTA, totals: { ...DELTA.totals, added: 0 } }))
+    await act(async () => { void client.invalidateQueries({ queryKey: projectKeys.table('p1') }) })
+    await waitFor(() => expect(screen.getByText(/0 added/)).toBeTruthy())
+    expect(deltaReads()).toBe(2)
   })
 })

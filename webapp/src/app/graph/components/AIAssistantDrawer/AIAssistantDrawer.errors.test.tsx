@@ -15,7 +15,8 @@
  * Run: npx vitest run src/app/graph/components/AIAssistantDrawer/AIAssistantDrawer.errors.test.tsx
  */
 import { describe, test, expect, vi, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor, renderHook, act } from '@testing-library/react'
+import { screen, cleanup, fireEvent, waitFor, act } from '@testing-library/react'
+import { render, renderHook } from '@/hooks/__testing__/queryRender'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ConnectionStatus, MessageType } from '@/lib/websocket-types'
@@ -34,6 +35,7 @@ import { QuestionDialog } from './QuestionDialog'
 import { FileDownloadCard } from './FileDownloadCard'
 import { agentErrorText } from './hooks/agentErrorText'
 import { useWebSocketHandler } from './hooks/useWebSocketHandler'
+import { ringTimeline } from './hooks/__testing__/chatTimeline'
 import { useApiKeyModal } from './hooks/useApiKeyModal'
 import { deleteWarningsText } from './drawerNotices'
 import { SkillDataNotice } from './SkillDataNotice'
@@ -56,6 +58,7 @@ const headerProps = {
   handleNewChat: () => {},
   handleDownloadMarkdown: () => {},
   chatItems: [],
+  tokenTotals: { input: 0, output: 0 },
   onClose: () => {},
   conversations: [],
   handleSelectConversation: () => {},
@@ -148,13 +151,12 @@ describe('agent ERROR frames show their cause (G-5, G-54, note 8)', () => {
   })
 
   function handler() {
-    let items: unknown[] = []
-    const setChatItems = vi.fn((v: unknown) => { items = typeof v === 'function' ? (v as (p: unknown[]) => unknown[])(items) : v as unknown[] })
+    const { setChatItems, timeline, items } = ringTimeline()
     const setIsLoading = vi.fn()
     const noop = vi.fn()
     const ref = { current: false }
     const { result } = renderHook(() => useWebSocketHandler({
-      setChatItems, setIsLoading, setIsStopped: noop, setIsStopping: noop,
+      setChatItems, timeline, setIsLoading, setIsStopped: noop, setIsStopping: noop,
       setCurrentPhase: noop, setIterationCount: noop, setAttackPathType: noop, setTodoList: noop,
       todoList: [], itemIdCounter: { current: 0 },
       setAwaitingApproval: noop, setApprovalRequest: noop, setAwaitingQuestion: noop, setQuestionRequest: noop,
@@ -163,7 +165,7 @@ describe('agent ERROR frames show their cause (G-5, G-54, note 8)', () => {
       awaitingToolConfirmationRef: ref, isProcessingToolConfirmation: ref,
       pendingApprovalToolId: { current: null }, pendingApprovalWaveId: { current: null },
     } as never))
-    return { send: (payload: Record<string, unknown>) => act(() => result.current.handleWebSocketMessage({ type: MessageType.ERROR, payload, timestamp: 't' } as never)), items: () => items, setIsLoading }
+    return { send: (payload: Record<string, unknown>) => act(() => result.current.handleWebSocketMessage({ type: MessageType.ERROR, payload, timestamp: 't' } as never)), items, setIsLoading }
   }
 
   test('an error bubble carries the frame cause', () => {

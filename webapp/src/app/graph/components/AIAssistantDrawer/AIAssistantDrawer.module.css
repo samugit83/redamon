@@ -2600,6 +2600,28 @@ td:hover .tableCellCopyButton {
 
 
 /* Agent in the Loop notices: under the chat, wrap at the drawer's narrowest width. */
+/* Older items of a long timeline, shown on scroll (ChatArea's window). */
+.earlierItems {
+  display: flex;
+  justify-content: center;
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+
+.earlierItemsButton {
+  padding: var(--space-1) var(--space-3);
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-default);
+  color: var(--text-secondary);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.earlierItemsButton:hover {
+  color: var(--text-primary);
+}
+
 .loopNotices {
   display: flex;
   flex-direction: column;

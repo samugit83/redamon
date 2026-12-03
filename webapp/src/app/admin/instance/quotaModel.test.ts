@@ -11,7 +11,7 @@ vi.mock('@/lib/prisma', () => ({ default: {} }))
 
 import { QUOTA_BOUNDS, QUOTA_FIELDS as SERVER_FIELDS } from '@/lib/authz/quotas'
 import {
-  QUOTA_FIELDS, QUOTA_FIELD_SPECS, draftErrors, draftOf, emptyEntryCells, entryOf, entrySummary, quotaPatch,
+  QUOTA_FIELDS, QUOTA_FIELD_SPECS, draftErrors, draftOf, emptyEntryCells, entryOf, entrySummary, quotaPatch, rebaseDraft,
 } from './quotaModel'
 
 describe('the browser copy', () => {
@@ -82,5 +82,34 @@ describe('the draft', () => {
   test('summary in words', () => {
     expect(entrySummary({ maxProjects: 2, maxConcurrentScans: null })).toBe('Projects owned 2, Scans at once unlimited')
     expect(entrySummary({})).toBe('nothing set')
+  })
+})
+
+/** ADM-6: an unsaved edit carried onto quotas another Save changed, entry by entry. */
+describe('rebaseDraft', () => {
+  const saved = draftOf({ defaults: { maxProjects: 3 }, perSet: { s1: { maxProjects: 1 }, s2: { maxMcpTokens: 2 } }, perUser: { u1: { llmDailyCalls: 10 } } })
+
+  test('nothing edited here: the new values, whole', () => {
+    const next = draftOf({ defaults: { maxProjects: 9 }, perSet: {}, perUser: {} })
+    expect(rebaseDraft(saved, saved, next)).toEqual(next)
+  })
+
+  test('edits here stay (a removal too); entries changed elsewhere take the new values', () => {
+    const draft = structuredClone(saved)
+    draft.defaults.maxProjects = { mode: 'limit', value: '7' }
+    delete draft.perSet.s2
+    draft.perUser.u2 = emptyEntryCells()
+    const next = draftOf({ defaults: { maxProjects: 3 }, perSet: { s1: { maxProjects: 5 }, s2: { maxMcpTokens: 4 } }, perUser: {} })
+    const rebased = rebaseDraft(saved, draft, next)
+    expect(rebased.defaults.maxProjects).toEqual({ mode: 'limit', value: '7' })
+    expect(rebased.perSet).toEqual({ s1: next.perSet.s1 })
+    expect(Object.keys(rebased.perUser)).toEqual(['u2'])
+    expect(quotaPatch(next, rebased)).toEqual({ defaults: { maxProjects: 7 }, perSet: { s2: null } })
+  })
+
+  test('a limit still being typed (not a number yet) is kept as typed', () => {
+    const draft = structuredClone(saved)
+    draft.defaults.maxProjects = { mode: 'limit', value: '1e' }
+    expect(rebaseDraft(saved, draft, draftOf(undefined)).defaults.maxProjects).toEqual({ mode: 'limit', value: '1e' })
   })
 })

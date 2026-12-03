@@ -1,11 +1,14 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Loader2, ArrowRight, Plus, Minus, RefreshCw, ShieldAlert, Download, X } from 'lucide-react'
 import type { ScanVersionSummary } from '../../hooks/useScanVersions'
 import type { GraphNode, DeltaState } from '../../types'
 import { SecretValue, WikiInfoButton } from '@/components/ui'
-import { readApiError, toApiError } from '@/lib/apiError'
+import { fetchJson } from '@/lib/apiError'
+import { projectKeys, queryClass, STALE_TIME } from '@/lib/queryKeys'
+import { TABLE_READ } from '../RedZoneTables/tableCache'
 import { GraphCanvas } from '../GraphCanvas'
 import { useDimensions } from '../../hooks'
 import styles from './ReconDeltaTable.module.css'
@@ -76,6 +79,23 @@ type Section = 'added' | 'removed' | 'changed' | 'links' | 'security' | 'overlay
 
 const CURRENT = 'current'
 
+function deltaUrl(projectId: string, from: string, to: string, overlay: boolean): string {
+  return `/api/projects/${projectId}/delta?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}${overlay ? '&overlay=1' : ''}`
+}
+
+/**
+ * Two stored versions never change, so their diff is kept for the session and never asked again.
+ * A side that is the live graph makes the server capture it on each read: that one is read like
+ * every other table (TABLE_READ: again on each mount, behind the diff on screen), and the page's
+ * table invalidation (a mute, a scan's writes, an activation) reaches it.
+ */
+function deltaReadOptions(from: string, to: string) {
+  const live = from === CURRENT || to === CURRENT
+  return live
+    ? { ...TABLE_READ, staleTime: STALE_TIME.heavy }
+    : { gcTime: TABLE_READ.gcTime, staleTime: Infinity, refetchOnMount: false, refetchOnWindowFocus: false }
+}
+
 function renderValue(v: unknown): string {
   if (v === null || v === undefined) return '-'
   if (Array.isArray(v)) return v.join(', ')
@@ -106,81 +126,55 @@ export function ReconDeltaTable({ projectId, versions, isDark = true }: ReconDel
 
   const [from, setFrom] = useState<string>(defaultFrom)
   const [to, setTo] = useState<string>(CURRENT)
-  const [data, setData] = useState<ReconDeltaResponse | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(false)
   const [section, setSection] = useState<Section>('added')
   const { sortDir, toggleSort } = useUpdatedAtSortDir()
-  // Overlay (Section 6.3) is fetched separately and only when opened - it returns
-  // the union of both versions, which is up to twice the render set.
-  const [overlay, setOverlay] = useState<OverlayPayload | null>(null)
-  const [overlayLoading, setOverlayLoading] = useState(false)
-  const [overlayError, setOverlayError] = useState<string | null>(null)
-  // Which (project, from, to) the overlay has already been attempted for. A ref,
-  // not state, precisely so the fetch effect does not depend on anything it sets.
-  const overlayAttemptRef = useRef<string | null>(null)
   const [changesOnly, setChangesOnly] = useState(true)
-  const [selectedNode, setSelectedNode] = useState<(GraphNode & { deltaState: DeltaState }) | null>(null)
 
   useEffect(() => { setFrom(defaultFrom) }, [defaultFrom])
-  // A new comparison invalidates whatever overlay was on screen.
-  useEffect(() => {
-    setOverlay(null)
-    setOverlayError(null)
-    setSelectedNode(null)
-    overlayAttemptRef.current = null
-  }, [from, to, projectId])
 
-  // The overlay returns the UNION of both versions, so it is fetched separately
-  // and only when its tab is opened. The dependency list deliberately contains
-  // NOTHING this effect sets: including `overlayLoading` made the effect re-run on
-  // its own setState, and the cleanup then cancelled the in-flight request, so the
-  // response was always discarded and the overlay never appeared.
-  useEffect(() => {
-    if (section !== 'overlay' || !projectId || from === to) return
-    const attempt = `${projectId}|${from}|${to}`
-    if (overlayAttemptRef.current === attempt) return
-    overlayAttemptRef.current = attempt
+  const comparing = !!projectId && from !== to
+  const comparison = { from, to }
+  // A new comparison keeps the previous diff on screen until its own arrives (within this
+  // project's tables only), the way the hand-written read did.
+  const delta = useQuery({
+    queryKey: projectKeys.table(projectId ?? '', 'delta', comparison),
+    queryFn: ({ signal }) =>
+      fetchJson<ReconDeltaResponse>(deltaUrl(projectId!, from, to, false), { signal }, 'Failed to compare versions'),
+    enabled: comparing,
+    ...queryClass.heavy(projectKeys.table(projectId ?? '', 'delta')),
+    ...deltaReadOptions(from, to),
+  })
+  const data = comparing && !delta.error ? delta.data ?? null : null
+  const error = comparing && delta.error ? delta.error.message : null
+  const loading = comparing && delta.isFetching
 
-    let cancelled = false
-    setOverlayLoading(true)
-    setOverlayError(null)
-    fetch(`/api/projects/${projectId}/delta?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&overlay=1`)
-      .then(async res => {
-        if (!res.ok) {
-          const failure = await readApiError(res, 'Failed to load the graph overlay')
-          if (!cancelled) setOverlayError(failure.message)
-          return
-        }
-        const body = await res.json().catch(() => ({}))
-        if (cancelled) return
-        setOverlay(body.overlay ?? { nodes: [], links: [] })
-      })
-      .catch(err => { if (!cancelled) setOverlayError(toApiError(err, 'Failed to load the graph overlay').message) })
-      .finally(() => { if (!cancelled) setOverlayLoading(false) })
-    return () => { cancelled = true }
-  }, [section, projectId, from, to])
+  // The overlay returns the UNION of both versions, up to twice the render set, so it is read
+  // only once its tab is opened. Leaving the tab does not cancel it (the query keeps its
+  // observer), so coming back shows it; another comparison's overlay is never shown in its
+  // place, and its late answer lands in its own key.
+  const overlayQuery = useQuery({
+    queryKey: projectKeys.table(projectId ?? '', 'delta', { ...comparison, overlay: true }),
+    queryFn: async ({ signal }) => {
+      const body = await fetchJson<{ overlay?: OverlayPayload }>(
+        deltaUrl(projectId!, from, to, true), { signal }, 'Failed to load the graph overlay')
+      return body.overlay ?? { nodes: [], links: [] }
+    },
+    enabled: comparing && section === 'overlay',
+    ...deltaReadOptions(from, to),
+  })
+  const overlay = comparing ? overlayQuery.data ?? null : null
+  const overlayError = comparing && overlayQuery.error ? overlayQuery.error.message : null
+  const overlayLoading = comparing && overlayQuery.isLoading
 
-  useEffect(() => {
-    if (!projectId || from === to) { setData(null); return }
-    let cancelled = false
-    setLoading(true)
-    setError(null)
-    fetch(`/api/projects/${projectId}/delta?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`)
-      .then(async res => {
-        if (!res.ok) {
-          const failure = await readApiError(res, 'Failed to compare versions')
-          if (!cancelled) { setError(failure.message); setData(null) }
-          return
-        }
-        const body = await res.json()
-        if (cancelled) return
-        setData(body)
-      })
-      .catch(err => { if (!cancelled) setError(toApiError(err, 'Failed to compare versions').message) })
-      .finally(() => { if (!cancelled) setLoading(false) })
-    return () => { cancelled = true }
-  }, [projectId, from, to])
+  // The node picked on the overlay belongs to its comparison: another one starts with none.
+  const comparisonId = `${projectId}|${from}|${to}`
+  const [picked, setPicked] = useState<{ comparison: string; node: GraphNode & { deltaState: DeltaState } } | null>(null)
+  const selectedNode = picked?.comparison === comparisonId ? picked.node : null
+  const setSelectedNode = useCallback(
+    (node: (GraphNode & { deltaState: DeltaState }) | null) =>
+      setPicked(node ? { comparison: comparisonId, node } : null),
+    [comparisonId],
+  )
 
   const exportJson = () => {
     if (!data) return

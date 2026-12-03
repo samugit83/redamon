@@ -10,6 +10,7 @@
  * never treated as a target whatever the graph says.
  */
 import { getGraphSession } from '@/app/api/graph/neo4j'
+import { invalidateCache } from '@/app/api/graph/cache'
 import { matches, parseEntries } from '@/lib/ipHostnameFilter'
 import { type IpHostnamePolicyFields, ipHostnameModeOf } from '@/lib/scopeGroups'
 
@@ -57,7 +58,8 @@ RETURN count(s) AS n`
  * policy afterwards. One read and one write in one transaction, so a name a
  * concurrent writer adds between them is never marked from a stale list. A
  * graph failure rejects; the callers report `hostnamePolicyMarked: false` and
- * keep the save.
+ * keep the save. A mark drops the project's cached graph, whose nodes show the
+ * reason.
  */
 export async function markOutOfPolicy(
   projectId: string,
@@ -65,17 +67,20 @@ export async function markOutOfPolicy(
   policy: CurrentPolicyRow,
 ): Promise<boolean> {
   const session = getGraphSession()
+  let marked = false
   try {
-    return await session.executeWrite(async tx => {
+    await session.executeWrite(async tx => {
       const params = { uid: userId, pid: projectId }
       const read = await tx.run(SCANNED_NAMES, params)
       const names = read.records.map(r => r.get('name')).filter((n): n is string => typeof n === 'string' && !!n)
       const keep = new Set(admittedByCurrentPolicy(names, policy))
       const drop = names.filter(n => !keep.has(n))
-      if (drop.length) await tx.run(MARK, { names: drop, ...params })
-      return true
+      marked = drop.length > 0
+      if (marked) await tx.run(MARK, { names: drop, ...params })
     })
   } finally {
     await session.close()
   }
+  if (marked) invalidateCache(projectId)
+  return true
 }

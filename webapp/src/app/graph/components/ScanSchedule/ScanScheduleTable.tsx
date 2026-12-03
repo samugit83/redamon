@@ -1,6 +1,7 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Loader2, Plus, Play, Pause, Trash2, CalendarClock, UserCheck } from 'lucide-react'
 import { useAlertModal, useToast, WikiInfoButton } from '@/components/ui'
 import { ScanQueuePanel, kindLabel } from './ScanQueuePanel'
@@ -8,6 +9,7 @@ import { usePaged, Pager } from './pagination'
 import { scopeStartProblem } from '@/lib/scopeGroups'
 import { fetchJson, toApiError } from '@/lib/apiError'
 import { useRefusal } from '@/hooks/useRefusal'
+import { fetchProjectRow, useProjectRow } from '@/hooks/useProjectRow'
 import styles from './ScanScheduleTable.module.css'
 
 interface Schedule {
@@ -112,7 +114,15 @@ export function ScanScheduleTable({ projectId }: ScanScheduleTableProps) {
   // Run-history multi-select (checkboxes on the left of the history table).
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [clearing, setClearing] = useState(false)
-  const [scopeProblem, setScopeProblem] = useState<ReturnType<typeof scopeStartProblem>>(null)
+  // The paused-for-scope badge, from the project's saved scope (the shared row): computed live, not
+  // from run history, since an MCP rescope or an RoE apply pauses schedules too, and fixing the list
+  // must clear the badge at once.
+  const queryClient = useQueryClient()
+  const { data: projectRow } = useProjectRow(projectId)
+  const scopeProblem = useMemo(
+    () => (projectRow ? scopeStartProblem(projectRow as unknown as Parameters<typeof scopeStartProblem>[0]) : null),
+    [projectRow],
+  )
 
   // create form
   const [mode, setMode] = useState<Schedule['mode']>('interval')
@@ -130,13 +140,9 @@ export function ScanScheduleTable({ projectId }: ScanScheduleTableProps) {
     if (!projectId) return
     setLoading(true)
     setLoadError(null)
-    // Checked live, not read from run history: an MCP rescope or an RoE apply
-    // pauses schedules too, for other reasons, and fixing the list must clear
-    // the badge at once. Best-effort: the schedules load does not wait on it.
-    fetch(`/api/projects/${projectId}`)
-      .then(r => (r.ok ? r.json() : null))
-      .then(p => setScopeProblem(p ? scopeStartProblem(p) : null))
-      .catch(() => setScopeProblem(null))
+    // The row read again with the list, so the badge is checked live. Best-effort: the schedules
+    // load does not wait on it, and a failed read keeps the row held.
+    fetchProjectRow(queryClient, projectId).catch(() => {})
     try {
       const body = await fetchJson<{ schedules?: Schedule[]; jobs?: Job[] }>(
         `/api/projects/${projectId}/schedules`, undefined, 'Failed to load schedules',
@@ -150,7 +156,7 @@ export function ScanScheduleTable({ projectId }: ScanScheduleTableProps) {
     } finally {
       setLoading(false)
     }
-  }, [projectId])
+  }, [projectId, queryClient])
 
   useEffect(() => { load() }, [load])
 

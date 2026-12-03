@@ -6,7 +6,8 @@
  * Run: npx vitest run --no-file-parallelism src/app/settings/users/page.deleteWizard.test.tsx
  */
 import { describe, test, expect, vi, afterEach, beforeEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, within } from '@testing-library/react'
+import { screen, cleanup, fireEvent, within } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 import { AlertProvider } from '@/components/ui'
 
 const h = vi.hoisted(() => ({

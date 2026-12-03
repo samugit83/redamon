@@ -11,13 +11,20 @@
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
 import { useRef, useState } from 'react'
-import { render, screen, fireEvent, renderHook, act, cleanup } from '@testing-library/react'
+import { render, screen, fireEvent, renderHook, act, cleanup, waitFor } from '@testing-library/react'
 import { ConversationHistory, type ConversationSharingControls } from './ConversationHistory'
 import { ReadOnlyConversationNotice } from './ReadOnlyConversationNotice'
 import { useConversationRestoration } from './hooks/useConversationRestoration'
 import { useSessionChangeReset } from './hooks/useSessionChangeReset'
 import type { ChatItem } from './types'
 import { useConversations, type Conversation } from '@/hooks/useConversations'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
+
+const queryWrapper = () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return { wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> }
+}
 
 const base = {
   sessionId: 's', title: '', status: 'active', agentRunning: false, currentPhase: 'informational',
@@ -120,6 +127,7 @@ function deps(full: unknown) {
     projectId: 'p1',
     userId: 'u1',
     setChatItems: vi.fn(),
+    rebuildChatItems: vi.fn(),
     setCurrentPhase: vi.fn(),
     setAttackPathType: vi.fn(),
     setIterationCount: vi.fn(),
@@ -231,11 +239,11 @@ describe('useConversations: sharing one of the viewer\'s sessions', () => {
     })
     vi.stubGlobal('fetch', fetchMock)
     const onError = vi.fn()
-    const { result } = renderHook(() => useConversations('p1', 'u1', { onError }))
+    const { result } = renderHook(() => useConversations('p1', 'u1', { onError }), queryWrapper())
     await act(async () => { await result.current.fetchConversations() })
     await act(async () => { expect(await result.current.shareConversation('c1', true)).toBe(true) })
     expect(JSON.parse(fetchMock.mock.calls.find(([u]) => u === '/api/conversations/c1/share')![1]!.body as string)).toEqual({ shared: true })
-    expect(result.current.conversations[0].access?.shared).toBe(true)
+    await waitFor(() => expect(result.current.conversations[0].access?.shared).toBe(true))
     await act(async () => { expect(await result.current.shareConversation('c2', true)).toBe(false) })
     expect(onError).toHaveBeenCalledWith('share', expect.anything())
   })

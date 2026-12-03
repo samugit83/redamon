@@ -2,6 +2,7 @@
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { fetchJson, fetchOk } from '@/lib/apiError'
+import { queryClass, staticKeys } from '@/lib/queryKeys'
 
 export interface User {
   id: string
@@ -118,11 +119,14 @@ async function changePassword(userId: string, data: ChangePasswordData): Promise
   }, 'Failed to change password')
 }
 
-// Hook to fetch all users
-export function useUsers() {
+/** The user directory. The header passes `enabled: false` while nobody is signed in (a 401 read). */
+export function useUsers({ enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
-    queryKey: ['users'],
+    queryKey: staticKeys.userDirectory(),
     queryFn: fetchUsers,
+    enabled,
+    // Other administrators invite, delete and disable accounts.
+    ...queryClass.slow,
   })
 }
 
@@ -132,6 +136,7 @@ export function useUserById(userId: string | null) {
     queryKey: ['user', userId],
     queryFn: () => fetchUser(userId!),
     enabled: !!userId,
+    ...queryClass.slow,
   })
 }
 
@@ -142,7 +147,7 @@ export function useCreateUser() {
   return useMutation({
     mutationFn: createUser,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['users'] })
+      queryClient.invalidateQueries({ queryKey: staticKeys.userDirectory() })
     }
   })
 }
@@ -155,7 +160,7 @@ export function useUpdateUser() {
     mutationFn: ({ userId, data }: { userId: string; data: UpdateUserData }) =>
       updateUser(userId, data),
     onSuccess: (user) => {
-      queryClient.invalidateQueries({ queryKey: ['users'] })
+      queryClient.invalidateQueries({ queryKey: staticKeys.userDirectory() })
       queryClient.invalidateQueries({ queryKey: ['user', user.id] })
     }
   })
@@ -168,7 +173,7 @@ export function useDeleteUser() {
   return useMutation({
     mutationFn: deleteUser,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['users'] })
+      queryClient.invalidateQueries({ queryKey: staticKeys.userDirectory() })
     }
   })
 }

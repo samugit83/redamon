@@ -1,8 +1,10 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useOptionalProject } from '@/providers/ProjectProvider'
 import { useOwnerCatalogSource } from '@/hooks/useOwnerCatalog'
+import { invalidateUserSettings, useUserSettings } from '@/hooks/useUserSettings'
 import { readApiError, type ApiError } from '@/lib/apiError'
 import { failureText } from '@/components/settings/failureText'
 
@@ -24,6 +26,9 @@ import { failureText } from '@/components/settings/failureText'
  * OWNER's keys: `isSet` answers from the owner's catalog (presence only),
  * `readOnly` is set and `save` refuses, so the inline editors offer nothing to
  * type into. Nobody but the owner writes the owner's account settings.
+ *
+ * The values come from the person's settings query (useUserSettings): a form whose sections each
+ * hold a key field makes one read, and a key saved in one section shows in every other.
  */
 
 /** The prefix the API masks secrets with. Writing it back is a no-op server-side. */
@@ -73,6 +78,7 @@ export interface CredentialKeysApi {
 }
 
 const LOAD_FAILED = "Couldn't read your saved keys"
+const NO_VALUES: Record<string, string> = {}
 const SAVE_FAILED = 'Could not save the key'
 
 function reentryOf(err: ApiError): SecretReentryPrompt | null {
@@ -95,33 +101,22 @@ export function useCredentialKeys(forUserId?: string): CredentialKeysApi {
   const userId = forUserId || projectUserId
   const owner = useOwnerCatalogSource()
   const ownerForm = owner !== null
-  const [values, setValues] = useState<Record<string, string>>({})
-  const [loading, setLoading] = useState(true)
+  const queryClient = useQueryClient()
+  // A collaborator's own keys are not the ones this project spends.
+  const read = useUserSettings(userId, { enabled: !ownerForm })
+  const values = (read.data ?? NO_VALUES) as Record<string, string>
+  const loading = !!userId && !ownerForm && read.isPending
+  // A failed read must not break the form this is embedded in; the shortcut
+  // shows the key as unset, says why, and the user can still type into it.
+  const loadError = read.isError ? failureText(LOAD_FAILED, read.error) : ''
   const [saving, setSaving] = useState<string | null>(null)
   const [error, setError] = useState('')
-  const [loadError, setLoadError] = useState('')
 
+  const { refetch } = read
   const refresh = useCallback(async () => {
-    // A collaborator's own keys are not the ones this project spends.
-    if (!userId || ownerForm) { setLoading(false); return }
-    try {
-      const res = await fetch(`/api/users/${userId}/settings`)
-      if (!res.ok) {
-        setLoadError(failureText(LOAD_FAILED, await readApiError(res, LOAD_FAILED)))
-        return
-      }
-      setValues(await res.json())
-      setLoadError('')
-    } catch (err) {
-      // A failed read must not break the form this is embedded in; the shortcut
-      // shows the key as unset, says why, and the user can still type into it.
-      setLoadError(failureText(LOAD_FAILED, err))
-    } finally {
-      setLoading(false)
-    }
-  }, [userId, ownerForm])
-
-  useEffect(() => { void refresh() }, [refresh])
+    if (!userId || ownerForm) return
+    await refetch()
+  }, [userId, ownerForm, refetch])
 
   const isSet = useCallback(
     (name: string) => Boolean((values[name] ?? '').trim()),
@@ -165,8 +160,8 @@ export function useCredentialKeys(forUserId?: string): CredentialKeysApi {
       }
       // Re-read rather than storing what was typed: the value we hold must be
       // the masked one, so a later save of a DIFFERENT key cannot send this
-      // plaintext secret back to the server.
-      await refresh()
+      // plaintext secret back to the server. Every reader of the settings gets it.
+      await invalidateUserSettings(queryClient, userId)
       return true
     } catch (err) {
       setError(failureText(SAVE_FAILED, err))
@@ -174,7 +169,7 @@ export function useCredentialKeys(forUserId?: string): CredentialKeysApi {
     } finally {
       setSaving(null)
     }
-  }, [userId, refresh])
+  }, [userId, queryClient])
 
   const ownerKeys = owner?.catalog?.keys ?? null
   const ownerStatus = owner?.status

@@ -8,10 +8,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import { ApiError, fetchJson } from '@/lib/apiError'
+import { queryClass } from '@/lib/queryKeys'
 import type { TriageFinding } from '@/lib/triage/layers'
 import type { ChainsAnswer, CvesAnswer, FindingsCharts, InsightsSummary, SurfaceAnswer } from '@/lib/insights/types'
 
-const STALE = 60_000
 const enc = encodeURIComponent
 
 /** A pipeline's state, or why it is unknown (pipeline-status answers `reachable: false`, never idle). */
@@ -30,7 +30,7 @@ export function useSummary(projectId: string | null) {
     queryKey: ['insights-v2', 'summary', projectId],
     queryFn: () => fetchJson<InsightsSummary>(`/api/insights/summary?projectId=${enc(projectId!)}`, undefined, 'Insights could not read this project'),
     enabled: !!projectId,
-    staleTime: STALE,
+    ...queryClass.project,
   })
 }
 
@@ -39,17 +39,20 @@ export function usePipelineStatus(projectId: string | null) {
     queryKey: ['insights-v2', 'pipeline-status', projectId],
     queryFn: () => fetchJson<PipelineStatus>(`/api/analytics/pipeline-status?projectId=${enc(projectId!)}`, undefined, 'Collection status could not be read'),
     enabled: !!projectId,
-    staleTime: STALE,
+    ...queryClass.project,
   })
 }
 
-/** The Priority Board's rows (at most 2,000, exact `total`). A 403 means no triage:read. */
+/**
+ * The Priority Board's rows (at most 2,000, exact `total`). A 403 means no triage:read. Without the
+ * facets (`facets=0`): Insights never reads them, and they cost the agent a scan of every finding.
+ */
 export function useTriageFindings(projectId: string | null, enabled = true) {
   return useQuery({
     queryKey: ['insights-v2', 'triage-findings', projectId],
-    queryFn: () => fetchJson<TriageFindingsAnswer>(`/api/triage/findings?projectId=${enc(projectId!)}`, undefined, 'The Priority Board rows could not be read'),
+    queryFn: () => fetchJson<TriageFindingsAnswer>(`/api/triage/findings?projectId=${enc(projectId!)}&facets=0`, undefined, 'The Priority Board rows could not be read'),
     enabled: !!projectId && enabled,
-    staleTime: STALE,
+    ...queryClass.project,
     retry: (count, err) => !(err instanceof ApiError && err.status === 403) && count < 2,
   })
 }
@@ -59,7 +62,7 @@ export function useFindingsCharts(projectId: string | null, enabled = true) {
     queryKey: ['insights-v2', 'findings', projectId],
     queryFn: () => fetchJson<FindingsCharts>(`/api/insights/findings?projectId=${enc(projectId!)}`, undefined, 'The finding charts could not be read'),
     enabled: !!projectId && enabled,
-    staleTime: STALE,
+    ...queryClass.project,
     retry: (count, err) => !(err instanceof ApiError && err.status === 403) && count < 2,
   })
 }
@@ -71,7 +74,7 @@ export function useCves(projectId: string | null, filter: string, q: string, cur
       `/api/insights/cves?projectId=${enc(projectId!)}&filter=${enc(filter)}&q=${enc(q)}&cursor=${cursor}`,
       undefined, 'The CVE exposure could not be read'),
     enabled: !!projectId,
-    staleTime: STALE,
+    ...queryClass.project,
     placeholderData: prev => prev,
   })
 }
@@ -81,7 +84,7 @@ export function useSurface(projectId: string | null) {
     queryKey: ['insights-v2', 'surface', projectId],
     queryFn: () => fetchJson<SurfaceAnswer>(`/api/insights/surface?projectId=${enc(projectId!)}`, undefined, 'The attack surface could not be read'),
     enabled: !!projectId,
-    staleTime: STALE,
+    ...queryClass.project,
   })
 }
 
@@ -92,7 +95,7 @@ export function useChains(projectId: string | null, chain: string | null = null)
       `/api/insights/chains?projectId=${enc(projectId!)}${chain ? `&chain=${enc(chain)}` : ''}`,
       undefined, 'The agent chains could not be read'),
     enabled: !!projectId,
-    staleTime: STALE,
+    ...queryClass.project,
   })
 }
 

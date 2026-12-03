@@ -163,3 +163,53 @@ describe('the Quotas panel', () => {
     }
   })
 })
+
+/**
+ * ADM-6: every panel's Save hands the page the whole settings view, so the Quotas panel gets a new
+ * `quotas` object after any of them. It used to reset its draft on that, so saving the security
+ * policy silently threw away unsaved quota edits.
+ */
+describe('the Quotas panel and the other panels\' saves', () => {
+  const limit = () => screen.getByLabelText('Projects owned: limit in projects for Default for everyone')
+  const panel = (s: InstanceSettingsView) => <ToastProvider><QuotasPanel settings={s} onSaved={onSaved} /></ToastProvider>
+
+  test('another panel saved (same quotas, new object): the unsaved edit stays, and Save still sends it', async () => {
+    const { rerender } = render(panel(settings()))
+    fireEvent.change(limit(), { target: { value: '7' } })
+    rerender(panel(settings({ securityPolicy: { sessionMaxAgeHours: 12 } })))
+    expect(limit()).toHaveValue('7')
+    expect(save()).toBeEnabled()
+    fireEvent.click(save())
+    await waitFor(() => expect(puts()).toHaveLength(1))
+    expect(bodyOf(puts()[0])).toEqual({ quotas: { defaults: { maxProjects: 7 } } })
+  })
+
+  test('quotas changed elsewhere, nothing edited here: the panel shows the new values', () => {
+    const { rerender } = render(panel(settings()))
+    rerender(panel(settings({ quotas: { defaults: { maxProjects: 9 }, perSet: {}, perUser: {} } })))
+    expect(limit()).toHaveValue('9')
+    expect(save()).toBeDisabled()
+  })
+
+  test('quotas changed elsewhere while edited here: the edit stays and is sent against the new values', async () => {
+    const { rerender } = render(panel(settings()))
+    fireEvent.change(limit(), { target: { value: '7' } })
+    rerender(panel(settings({ quotas: { defaults: { maxProjects: 3 }, perSet: {}, perUser: { 'mem-c': { maxMcpTokens: 1 } } } })))
+    expect(limit()).toHaveValue('7')
+    expect(screen.getByText('No set has its own quota.')).toBeInTheDocument()
+    fireEvent.click(save())
+    await waitFor(() => expect(puts()).toHaveLength(1))
+    expect(bodyOf(puts()[0])).toEqual({ quotas: { defaults: { maxProjects: 7 } } })
+  })
+
+  test('its own Save: the answer replaces the draft, and nothing is left to send', async () => {
+    putAnswer = { status: 200, body: settings({ quotas: { defaults: { maxProjects: 7 }, perSet: { 'cset-1': { maxProjects: null } }, perUser: { 'mem-c': { maxMcpTokens: 1 } } } }) }
+    const { rerender } = render(panel(settings()))
+    fireEvent.change(limit(), { target: { value: '7' } })
+    fireEvent.click(save())
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    rerender(panel(onSaved.mock.calls[0][0] as InstanceSettingsView))
+    expect(limit()).toHaveValue('7')
+    expect(save()).toBeDisabled()
+  })
+})

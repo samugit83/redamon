@@ -1,5 +1,6 @@
 export { RedZoneTableShell } from './RedZoneTableShell'
-export { useRedZoneTable } from './useRedZoneTable'
+export { useRedZoneTable, useRedZoneRoute } from './useRedZoneTable'
+export { useInvalidateGraphTables, TABLE_GC_MS, TABLE_READ } from './tableCache'
 export { exportRedZoneCsv, exportRedZoneJson, exportRedZoneMarkdown } from './exportCsv'
 export type { RedZoneExportConfig, RedZoneExportColumn } from './exportCsv'
 export {

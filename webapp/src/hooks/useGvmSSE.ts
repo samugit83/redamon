@@ -1,8 +1,10 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import type { ReconLogEvent } from '@/lib/recon-types'
 import { LOG_STREAM_EVENT_ERROR, LOG_STREAM_LOST, describeLogStreamLoss } from './logStreamError'
+import { applyScanEnd } from './useScanStatus'
 
 interface UseGvmSSEOptions {
   projectId: string | null
@@ -30,6 +32,7 @@ export function useGvmSSE({
   onComplete,
   onError,
 }: UseGvmSSEOptions): UseGvmSSEReturn {
+  const queryClient = useQueryClient()
   const [logs, setLogs] = useState<ReconLogEvent[]>([])
   const [isConnected, setIsConnected] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -117,6 +120,8 @@ export function useGvmSSE({
           if (!eventData) return
 
           const data = JSON.parse(eventData)
+          // The scan status shows the end now; the next poll only confirms it.
+          applyScanEnd(queryClient, projectId, 'gvm', data)
           onComplete?.(data.status, data.error)
           eventSource.close()
           setIsConnected(false)
@@ -138,6 +143,7 @@ export function useGvmSSE({
           }
 
           if (data.status) {
+            applyScanEnd(queryClient, projectId, 'gvm', data)
             onComplete?.(data.status, data.error)
             return
           }
@@ -187,7 +193,7 @@ export function useGvmSSE({
       }
     }
     open()
-  }, [projectId, enabled, onLog, onPhaseChange, onComplete, onError])
+  }, [projectId, enabled, onLog, onPhaseChange, onComplete, onError, queryClient])
 
   // Clear logs only when switching to a different project
   useEffect(() => {

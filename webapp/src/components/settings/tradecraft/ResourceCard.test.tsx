@@ -2,7 +2,8 @@
  * A 2.0 resource card: the stage of its job, Refresh that becomes Cancel, the badges, the date.
  */
 import { describe, test, expect, vi, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, within, waitFor } from '@testing-library/react'
+import { screen, cleanup, fireEvent, within, waitFor } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 import { IngestionReport } from '@/lib/tradecraft/agentContract'
 import type { ResourceView } from '@/lib/tradecraft/client'
 import { CVE_INDEX_WHY, CVE_REFRESH_TEXT, CVE_TOKEN_TEXT, LEGACY_TEXT, ResourceCard, STALE_TEXT } from './ResourceCard'
@@ -129,7 +130,7 @@ describe('ResourceCard: a CVE archive with no index (NQ-9)', () => {
     // The field itself, read and saved for this account, not a trip to the API Keys tab.
     const field = screen.getByTestId('tc-cve-token-field')
     expect(within(field).getByLabelText('GitHub Access Token')).toBeInTheDocument()
-    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledWith('/api/users/user-1/settings'))
+    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledWith('/api/users/user-1/settings', expect.objectContaining({ signal: expect.any(AbortSignal) })))
     vi.unstubAllGlobals()
     expect(hint).toHaveAttribute('title', CVE_INDEX_WHY)
     expect(hint.className).toMatch(/badgeInfo/)

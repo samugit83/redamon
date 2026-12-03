@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireAlso, requirePermission } from '@/lib/authz/guards'
 import { internalError } from '@/lib/routeErrors'
 import { readSummary } from '@/lib/insights/summary'
+import { sharedCveCore } from '../cveCoreMemo'
 
 /**
  * GET /api/insights/summary?projectId= - Insights' header, brief, cards and
@@ -19,8 +20,13 @@ export async function GET(request: NextRequest) {
   }
   const tenant = auth.access.project.userId
   const boardRead = requireAlso(auth, 'triage:read') === null
+  const access = auth.access
   try {
-    const summary = await readSummary({ pid: projectId, uid: tenant }, { boardRead, access: auth.access })
+    const summary = await readSummary({ pid: projectId, uid: tenant }, {
+      boardRead, access,
+      // The CVE core /cves reads too, read once for both (cveCoreMemo.ts).
+      cveCore: (_session, keys) => sharedCveCore(keys, access),
+    })
     return NextResponse.json(summary)
   } catch (err) {
     return internalError(err, 'The Insights summary could not be read')

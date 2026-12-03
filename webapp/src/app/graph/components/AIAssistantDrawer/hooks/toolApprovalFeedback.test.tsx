@@ -22,6 +22,8 @@ import { ToolExecutionCard } from '../ToolExecutionCard'
 import { useInteractionState } from './useInteractionState'
 import { useSendHandlers } from './useSendHandlers'
 import { useWebSocketHandler } from './useWebSocketHandler'
+import { useChatState } from './useChatState'
+import { installManualFrames } from '@/lib/__testing__/animationFrames'
 
 afterEach(cleanup)
 
@@ -31,9 +33,13 @@ const PLAN = {
   tools: [{ tool_name: 'execute_httpx', tool_args: {} }, { tool_name: 'execute_curl', tool_args: {} }],
 }
 
+// The timeline is the drawer's own (useChatState), which renders once per animation frame: every
+// step below runs the frame before the test reads the chat.
+const frames = installManualFrames()
+
 function useDrawer() {
   const s = useInteractionState()
-  const [chatItems, setChatItems] = useState<ChatItem[]>([])
+  const { chatItems, setChatItems, timeline } = useChatState()
   const [isLoading, setIsLoading] = useState(false)
   const itemIdCounter = useRef(0)
   const [senders] = useState(() => ({
@@ -41,7 +47,7 @@ function useDrawer() {
   }))
   const noop = () => {}
   const ws = useWebSocketHandler({
-    setChatItems, setIsLoading, setIsStopped: noop, setIsStopping: noop,
+    setChatItems, timeline, setIsLoading, setIsStopped: noop, setIsStopping: noop,
     setCurrentPhase: noop, setIterationCount: noop, setAttackPathType: noop, setTodoList: noop,
     todoList: [], itemIdCounter,
     setAwaitingApproval: s.setAwaitingApproval, setApprovalRequest: s.setApprovalRequest,
@@ -69,25 +75,38 @@ function useDrawer() {
     get: (target, key: string) => (key in target ? target[key] : noop),
   }) as unknown as Parameters<typeof useSendHandlers>[0]
   const send = useSendHandlers(deps)
-  return { s, chatItems, ws, send, senders }
+  return { s, chatItems, ws, send, senders, setChatItems }
 }
 
 type Drawer = { current: ReturnType<typeof useDrawer> }
 
-const frame = (result: Drawer, type: MessageType, payload: unknown) =>
-  act(() => result.current.ws.handleWebSocketMessage({ type, payload, timestamp: 't' } as never))
+function renderDrawer(initialItems: ChatItem[] = []) {
+  const hook = renderHook(() => useDrawer())
+  if (initialItems.length > 0) act(() => hook.result.current.setChatItems(initialItems))
+  frames.run()
+  return hook
+}
 
-const waveOf = (items: ChatItem[]) => items.find((it) => it.type === 'plan_wave') as PlanWaveItem
-const toolOf = (items: ChatItem[]) => items.find((it) => it.type === 'tool_execution') as ToolExecutionItem
+/** An action, then the frame that renders what it did to the timeline. */
+function step(action: () => void) {
+  act(action)
+  frames.run()
+}
+
+const frame = (result: Drawer, type: MessageType, payload: unknown) =>
+  step(() => result.current.ws.handleWebSocketMessage({ type, payload, timestamp: 't' } as never))
+
+const waveOf = (items: readonly ChatItem[]) => items.find((it) => it.type === 'plan_wave') as PlanWaveItem
+const toolOf = (items: readonly ChatItem[]) => items.find((it) => it.type === 'tool_execution') as ToolExecutionItem
 
 describe('Allow on a wave', () => {
   test('marks the wave at the click, leaves its tools pending, and plan_start makes it running', () => {
-    const { result } = renderHook(() => useDrawer())
+    const { result } = renderDrawer()
     frame(result, MessageType.TOOL_CONFIRMATION_REQUEST, PLAN)
     const wave = waveOf(result.current.chatItems)
     expect(wave.approving).toBeFalsy()
 
-    act(() => result.current.send.handleTimelineToolConfirmation(wave.id, 'approve'))
+    step(() => result.current.send.handleTimelineToolConfirmation(wave.id, 'approve'))
     const marked = waveOf(result.current.chatItems)
     expect(marked.approving).toBe(true)
     expect(marked.status).toBe('pending_approval')
@@ -108,11 +127,11 @@ describe('Allow on a wave', () => {
 
 describe('Allow on a single tool', () => {
   test('marks the card at the click and tool_start makes it running', () => {
-    const { result } = renderHook(() => useDrawer())
+    const { result } = renderDrawer()
     frame(result, MessageType.TOOL_CONFIRMATION_REQUEST, SINGLE)
     const card = toolOf(result.current.chatItems)
 
-    act(() => result.current.send.handleTimelineToolConfirmation(card.id, 'approve'))
+    step(() => result.current.send.handleTimelineToolConfirmation(card.id, 'approve'))
     expect(toolOf(result.current.chatItems)).toMatchObject({ status: 'pending_approval', approving: true })
 
     frame(result, MessageType.TOOL_START, { tool_name: 'execute_naabu', tool_args: { args: '-p 80' }, step_id: 's-1' })
@@ -122,10 +141,10 @@ describe('Allow on a single tool', () => {
   })
 
   test('a new request for the same running tool asks again with live buttons', () => {
-    const { result } = renderHook(() => useDrawer())
+    const { result } = renderDrawer()
     frame(result, MessageType.TOOL_CONFIRMATION_REQUEST, SINGLE)
     const card = toolOf(result.current.chatItems)
-    act(() => result.current.send.handleTimelineToolConfirmation(card.id, 'approve'))
+    step(() => result.current.send.handleTimelineToolConfirmation(card.id, 'approve'))
     frame(result, MessageType.TOOL_START, { tool_name: 'execute_naabu', tool_args: {}, step_id: 's-1' })
 
     act(() => { result.current.s.isProcessingToolConfirmation.current = false })

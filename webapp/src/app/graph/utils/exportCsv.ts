@@ -38,6 +38,8 @@ const FIXED_HEADERS: (keyof NodeExportRow)[] = [
 ]
 
 function buildOneRow(row: TableRow): NodeExportRow {
+  // Walked for this row and dropped with it; the cached getters are for the rows on screen.
+  const { level2, level3 } = row.walkHops?.() ?? { level2: row.getLevel2(), level3: row.getLevel3() }
   const base: NodeExportRow = {
     Type: row.node.type,
     Name: row.node.name,
@@ -50,12 +52,12 @@ function buildOneRow(row: TableRow): NodeExportRow {
     'Connections Out Detail': row.connectionsOut
       .map(c => `${c.nodeType}: ${c.nodeName} (${c.relationType})`)
       .join('; '),
-    'Level 2': row.getLevel2().length,
-    'Level 2 Detail': row.getLevel2()
+    'Level 2': level2.length,
+    'Level 2 Detail': level2
       .map(c => `${c.nodeType}: ${c.nodeName}`)
       .join('; '),
-    'Level 3': row.getLevel3().length,
-    'Level 3 Detail': row.getLevel3()
+    'Level 3': level3.length,
+    'Level 3 Detail': level3
       .map(c => `${c.nodeType}: ${c.nodeName}`)
       .join('; '),
   }

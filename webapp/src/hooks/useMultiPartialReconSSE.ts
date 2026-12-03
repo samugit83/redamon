@@ -1,9 +1,12 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import type { ReconLogEvent } from '@/lib/recon-types'
+import { StreamBuffer } from '@/lib/streamBuffer'
 import { STREAM_EVENT_ERROR, describeStreamFailure, reconnectingText } from './useReconSSE'
 import { LOG_STREAM_LOST } from './logStreamError'
+import { applyScanEnd } from './useScanStatus'
 
 interface UseMultiPartialReconSSEOptions {
   projectId: string | null
@@ -15,9 +18,21 @@ interface UseMultiPartialReconSSEOptions {
   onComplete?: (runId: string) => void
 }
 
+/** A run's lines older than its logsMap entry: the buffer's earlier store, and how many are gone for good. */
+export interface RunEarlierLines {
+  count: number
+  dropped: number
+  /** Up to `n` lines just before the run's logsMap entry, oldest first. */
+  load: (n: number) => ReconLogEvent[]
+}
+
 interface UseMultiPartialReconSSEReturn {
-  /** Logs keyed by run_id. Persists across drawer switches. */
+  /**
+   * Logs keyed by run_id, persisted across drawer switches: the newest 5,000 lines of each run
+   * (lib/streamBuffer.ts), a new array at most once per animation frame. Read-only.
+   */
   logsMap: Record<string, ReconLogEvent[]>
+  earlierMap: Record<string, RunEarlierLines>
   /** Phase info for each run */
   phaseMap: Record<string, { phase: string | null; phaseNumber: number | null }>
   isConnected: boolean
@@ -31,7 +46,9 @@ export function useMultiPartialReconSSE({
   onLog,
   onComplete,
 }: UseMultiPartialReconSSEOptions): UseMultiPartialReconSSEReturn {
+  const queryClient = useQueryClient()
   const [logsMap, setLogsMap] = useState<Record<string, ReconLogEvent[]>>({})
+  const [earlierMap, setEarlierMap] = useState<Record<string, RunEarlierLines>>({})
   const [phaseMap, setPhaseMap] = useState<Record<string, { phase: string | null; phaseNumber: number | null }>>({})
   const [isConnected, setIsConnected] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -43,6 +60,9 @@ export function useMultiPartialReconSSE({
   const onLogRef = useRef(onLog)
   const onCompleteRef = useRef(onComplete)
   const seenKeysByRun = useRef<Record<string, Set<string>>>({})
+  // One buffer per run: a line is an O(1) push, and logsMap takes the run's new lines once per frame
+  // instead of copying the whole log, and re-rendering the page, per line.
+  const runBuffers = useRef(new Map<string, { buffer: StreamBuffer<ReconLogEvent>; unsubscribe: () => void }>())
   const maxReconnectAttempts = 5
 
   // Keep ref in sync
@@ -55,8 +75,34 @@ export function useMultiPartialReconSSE({
     onCompleteRef.current = onComplete
   }, [onLog, onComplete])
 
+  const bufferFor = useCallback((runId: string) => {
+    const known = runBuffers.current.get(runId)
+    if (known) return known.buffer
+    const buffer = new StreamBuffer<ReconLogEvent>()
+    const unsubscribe = buffer.subscribe(() => {
+      const snapshot = buffer.getSnapshot()
+      const items = snapshot.items as ReconLogEvent[]
+      setLogsMap(prev => (prev[runId] === items ? prev : { ...prev, [runId]: items }))
+      const earlier: RunEarlierLines = {
+        count: snapshot.earlierCount,
+        dropped: snapshot.droppedCount,
+        load: (n: number) => buffer.readEarlier(snapshot, n),
+      }
+      setEarlierMap(prev => ({ ...prev, [runId]: earlier }))
+    })
+    runBuffers.current.set(runId, { buffer, unsubscribe })
+    return buffer
+  }, [])
+
   const clearLogsForRun = useCallback((runId: string) => {
+    runBuffers.current.get(runId)?.unsubscribe()
+    runBuffers.current.delete(runId)
     setLogsMap(prev => {
+      const next = { ...prev }
+      delete next[runId]
+      return next
+    })
+    setEarlierMap(prev => {
       const next = { ...prev }
       delete next[runId]
       return next
@@ -139,10 +185,7 @@ export function useMultiPartialReconSSE({
 
           // Only append if this is still the active run
           if (activeRunIdRef.current === runId) {
-            setLogsMap(prev => ({
-              ...prev,
-              [runId]: [...(prev[runId] || []), logEvent],
-            }))
+            bufferFor(runId).push(logEvent)
 
             if (logEvent.isPhaseStart && logEvent.phase && logEvent.phaseNumber) {
               setPhaseMap(prev => ({
@@ -177,9 +220,10 @@ export function useMultiPartialReconSSE({
           if (!eventData) return
 
           onCompleteRef.current?.(runId)
-          // Just close the connection; the status hook handles state
           eventSource.close()
           setIsConnected(false)
+          // The run's status shows the end now; the next poll only confirms it.
+          applyScanEnd(queryClient, projectId, 'partialRecon', JSON.parse(eventData), runId)
         } catch (err) {
           console.error('Error parsing partial recon SSE complete event:', err)
         }
@@ -216,10 +260,19 @@ export function useMultiPartialReconSSE({
       }
       setIsConnected(false)
     }
-  }, [projectId, activeRunId])
+  }, [projectId, activeRunId, queryClient, bufferFor])
+
+  useEffect(() => {
+    const buffers = runBuffers.current
+    return () => {
+      for (const { unsubscribe } of buffers.values()) unsubscribe()
+      buffers.clear()
+    }
+  }, [])
 
   return {
     logsMap,
+    earlierMap,
     phaseMap,
     isConnected,
     error,

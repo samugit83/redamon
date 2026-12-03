@@ -4,7 +4,8 @@
  * still empty, and never saves; Save stays the only write.
  */
 import { describe, test, expect, vi, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
+import { screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 import { AlertProvider, ToastProvider } from '@/components/ui'
 import { GATE_USER, jsonResponse, pickInGate, stubGateFetch } from '@/components/shared/featureModelGate.testUtils'
 

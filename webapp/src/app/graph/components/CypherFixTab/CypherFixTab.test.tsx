@@ -35,9 +35,10 @@ vi.mock('./RemediationDashboard/RemediationDashboard', () => ({
   ),
 }))
 vi.mock('./RemediationDetail/RemediationDetail', () => ({
-  RemediationDetail: (p: { onDelete: (id: string) => void }) => (
+  RemediationDetail: (p: { remediation: { status?: string }; onDelete: (id: string) => void }) => (
     <div>
       <div>DETAIL</div>
+      <div>status: {p.remediation.status ?? 'none'}</div>
       <button onClick={() => p.onDelete('r1')}>delete</button>
     </div>
   ),
@@ -60,7 +61,8 @@ const refused = new ApiError({ reason: 'Failed to delete remediation', status: 4
 beforeEach(() => {
   h.alertError.mockReset().mockResolvedValue(undefined)
   h.remediations = {
-    remediations: [{ id: 'r1', title: 'Fix' }], isLoading: false, error: null, refetch: vi.fn(),
+    remediations: [{ id: 'r1', title: 'Fix' }], allRemediations: [{ id: 'r1', title: 'Fix' }],
+    isLoading: false, error: null, refetch: vi.fn(), refreshRemediation: vi.fn(),
     updateRemediationAsync: vi.fn().mockResolvedValue({}),
     deleteRemediationAsync: vi.fn().mockResolvedValue(undefined),
   }
@@ -69,7 +71,7 @@ afterEach(cleanup)
 
 describe('CypherFix tab failures', () => {
   test('a failed load shows the error, not the empty state', () => {
-    h.remediations = { ...h.remediations, remediations: [],
+    h.remediations = { ...h.remediations, remediations: [], allRemediations: [],
       error: new ApiError({ reason: 'Failed to fetch remediations', status: 500, code: 'P1001' }) }
     renderTab()
     expect(screen.queryByText('EMPTY STATE')).toBeNull()
@@ -77,7 +79,7 @@ describe('CypherFix tab failures', () => {
   })
 
   test('a project with no remediations still gets the empty state', () => {
-    h.remediations = { ...h.remediations, remediations: [] }
+    h.remediations = { ...h.remediations, remediations: [], allRemediations: [] }
     renderTab()
     expect(screen.getByText('EMPTY STATE')).toBeInTheDocument()
   })
@@ -105,5 +107,23 @@ describe('CypherFix tab failures', () => {
     renderTab()
     fireEvent.click(screen.getByText('dismiss'))
     await waitFor(() => expect(h.alertError).toHaveBeenCalledWith('Failed to update remediation (HTTP 400)', 'Dismiss'))
+  })
+})
+
+describe('the open detail (CFX-5)', () => {
+  test('shows the row as the list holds it now, not the copy taken when it was opened', () => {
+    h.remediations = { ...h.remediations, allRemediations: [{ id: 'r1', title: 'Fix', status: 'pending' }] }
+    const { rerender } = renderTab()
+    fireEvent.click(screen.getByText('open'))
+    expect(screen.getByText('status: pending')).toBeInTheDocument()
+
+    // The dismiss patched the cached list.
+    const dismissed = [{ id: 'r1', title: 'Fix', status: 'dismissed' }]
+    h.remediations = { ...h.remediations, remediations: dismissed, allRemediations: dismissed }
+    rerender(
+      <CypherFixTab projectId="p1" userId="u1" triage={TRIAGE as never} showTriageProgress={false}
+        onStartTriage={vi.fn()} onCloseTriageProgress={vi.fn()} />,
+    )
+    expect(screen.getByText('status: dismissed')).toBeInTheDocument()
   })
 })

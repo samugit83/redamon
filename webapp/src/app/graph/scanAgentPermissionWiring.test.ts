@@ -44,18 +44,16 @@ describe('graph page: scan and agent permission wiring', () => {
   test('the page mounts the gated agent drawer, not the chat directly', () => {
     expect(pageSrc).toContain("import { AgentDrawer } from './components/AIAssistantDrawer'")
     expect(pageSrc).not.toContain('<AIAssistantDrawer')
-    expect(element('AgentDrawer')).toContain('isOpen={isAIOpen}')
+    expect(pageSrc).toContain('const MemoAgentDrawer = memo(AgentDrawer)')
+    expect(element('MemoAgentDrawer')).toContain('isOpen={isAIOpen}')
   })
 
   test('the toolbar\'s agent status poll asks nothing without agent:chat (the conversations list asks it)', () => {
-    const fetchAt = pageSrc.indexOf('fetch(`/api/conversations?projectId=')
-    expect(fetchAt, 'the conversations poll moved').toBeGreaterThan(-1)
-    const effect = pageSrc.slice(pageSrc.lastIndexOf('useEffect(() => {', fetchAt), pageSrc.indexOf('}, [', fetchAt) + 60)
-    const guard = effect.indexOf('if (agentRefused)')
-    expect(guard, 'the poll no longer checks agentRefused').toBeGreaterThan(-1)
-    expect(effect.slice(guard, effect.indexOf('return', guard))).toContain('conversations: []')
-    expect(effect.indexOf('setInterval')).toBeGreaterThan(effect.indexOf('return', guard))
-    expect(effect).toMatch(/\}, \[projectId, userId, agentRefused\]\)/)
+    // The shared conversation queries read nothing for a null project (useConversations.test.tsx).
+    expect(pageSrc).toContain('const conversationsProjectId = agentRefused || !userId ? null : projectId')
+    expect(pageSrc).toContain('useConversationList(conversationsProjectId, { poll: true })')
+    expect(pageSrc).toContain('useRunningConversations(conversationsProjectId)')
+    expect(pageSrc, 'a conversations read outside the shared queries').not.toContain('fetch(`/api/conversations?')
   })
 
   test('"Ask agent" from a node opens a refused drawer with no fresh session and no seeded message', () => {

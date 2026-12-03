@@ -72,7 +72,7 @@ describe('AiSurfaceTable', () => {
     await waitFor(() => expect(screen.getByText('/v1/chat/completions')).toBeTruthy())
     expect(screen.getByText('llm-chat')).toBeTruthy()
     expect((global.fetch as any)).toHaveBeenCalledWith(
-      expect.stringContaining('/api/analytics/redzone/aiSurface?projectId=p1'))
+      expect.stringContaining('/api/analytics/redzone/aiSurface?projectId=p1'), expect.anything())
   })
 
   test('renders every sheet tab (as buttons) with its count', async () => {
@@ -124,7 +124,7 @@ describe('AiRiskTable', () => {
     expect(screen.getByText('LLM01')).toBeTruthy()
     expect(screen.getByText('AML.T0051')).toBeTruthy()
     expect((global.fetch as any)).toHaveBeenCalledWith(
-      expect.stringContaining('/api/analytics/redzone/aiRisk'))
+      expect.stringContaining('/api/analytics/redzone/aiRisk'), expect.anything())
   })
 
   test('empty sheet (RAG Ingestion) shows the empty-state label', async () => {

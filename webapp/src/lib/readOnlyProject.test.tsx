@@ -13,6 +13,9 @@
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { useEffect } from 'react'
+import { useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
+import { projectKeys } from '@/lib/queryKeys'
 import type { MyAccess } from '@/lib/authz/projectAccess'
 import { AuthContext } from '@/providers/authContext'
 import { ProjectAccessContext } from '@/providers/projectAccessContext'
@@ -36,6 +39,8 @@ vi.mock('next/navigation', () => ({
 }))
 
 import { ProjectProvider, useProject, ACCESS_POLL_MS } from '@/providers/ProjectProvider'
+// The provider reads the project row through the app's query client.
+import { QueryProvider } from '@/providers/QueryProvider'
 import { useCan } from '@/hooks/useCan'
 import { useRefusal } from '@/hooks/useRefusal'
 import { GraphToolbar } from '@/app/graph/components/GraphToolbar/GraphToolbar'
@@ -234,7 +239,7 @@ async function flush(ms = 0) {
 async function mountProvider(server: Server) {
   serve(server)
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
-  render(<ProjectProvider><PollProbe /></ProjectProvider>)
+  render(<ProjectProvider><PollProbe /></ProjectProvider>, { wrapper: QueryProvider })
   for (let i = 0; i < 5; i++) await flush(0)
 }
 
@@ -268,6 +273,55 @@ describe('the stale-access poll', () => {
     const asked = myAccessCalls(server)
     await flush(ACCESS_POLL_MS * 4)
     expect(myAccessCalls(server)).toBe(asked)
+  })
+
+  // Final review, item 4: the selection went but the cache kept the project, so Back to
+  // /graph?project=P1 within a minute showed it again from the cache.
+  test('access ended: every cached read of the project goes, another project\'s stays, the lists are read again', async () => {
+    const server: Server = { project: READ, myAccess: READ, calls: [] }
+    let client: QueryClient | null = null
+    function Grab() {
+      const qc = useQueryClient()
+      useEffect(() => { client = qc }, [qc])
+      return null
+    }
+    serve(server)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
+    const tree = () => <ProjectProvider><Grab /><PollProbe /></ProjectProvider>
+    const view = render(tree(), { wrapper: QueryProvider })
+    for (let i = 0; i < 5; i++) await flush(0)
+    expect(text('project')).toBe('P1')
+
+    const P1_READS: QueryKey[] = [
+      projectKeys.graph('P1'), projectKeys.table('P1', 'endpoints', { page: 1 }), projectKeys.scanStatus('P1'),
+      projectKeys.conversations('P1', 'list'), projectKeys.traffic('P1', 'list', { q: '' }), projectKeys.reports('P1'),
+      ['insights-v2', 'summary', 'P1'], ['navigator', 'P1', 'threads'],
+    ]
+    for (const key of P1_READS) client!.setQueryData(key, { cached: true })
+    client!.setQueryData(projectKeys.graph('P2'), { cached: true })
+    client!.setQueryData(projectKeys.list('bob'), [{ id: 'P1' }, { id: 'P2' }])
+    expect(client!.getQueryData(projectKeys.row('P1'))).toBeDefined()
+
+    server.myAccess = 404
+    server.project = 'gone'
+    await flush(ACCESS_POLL_MS)
+    expect(text('notice')).toBe('ended:Shared project')
+
+    expect(client!.getQueryData(projectKeys.row('P1'))).toBeUndefined()
+    for (const key of P1_READS) expect(client!.getQueryState(key), JSON.stringify(key)).toBeUndefined()
+    expect(client!.getQueryData(projectKeys.graph('P2'))).toEqual({ cached: true })
+    expect(client!.getQueryState(projectKeys.list('bob'))?.isInvalidated).toBe(true)
+
+    // Back to /graph?project=P1 at once: the row is read again, and its 404 shows nothing.
+    nav.pathname = '/projects'
+    view.rerender(tree())
+    await flush(0)
+    const rowReads = server.calls.filter(u => u === '/api/projects/P1').length
+    nav.pathname = '/graph'
+    view.rerender(tree())
+    for (let i = 0; i < 5; i++) await flush(0)
+    expect(server.calls.filter(u => u === '/api/projects/P1').length).toBe(rowReads + 1)
+    expect(text('project')).toBe('none')
   })
 
   test('already on /projects: the project closes and the page stays', async () => {
@@ -310,6 +364,9 @@ describe('the stale-access poll', () => {
     server.myAccess = 404
     server.project = undefined
     await flush(ACCESS_POLL_MS)
+    // The access is patched into the cached project row, which tells its readers on the next timer:
+    // scheduled during the poll's own tick, the fake clock puts it 1 ms ahead.
+    await flush(1)
     expect(text('project')).toBe('P1')
     expect(text('raw')).toBe('absent')
     expect(text('notice')).toBe('')

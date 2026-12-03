@@ -23,6 +23,13 @@ function intEnv(name: string, dflt: number): number {
  */
 export const GRAPH_MAX_NODES = () => intEnv('GRAPH_MAX_NODES', 20_000)
 
+/**
+ * How long a project's graph is served from the server's cache. Writers outside the webapp (the
+ * agent, a scan) never invalidate it, so the /graph page reads once more past it after an agent's
+ * write (useGraphRefresh's AGENT_WRITE_TRAILING_MS).
+ */
+export const GRAPH_CACHE_TTL_MS = 10_000
+
 /** Cache bounds: entries, and total nodes+links held across all entries. */
 export const GRAPH_CACHE_MAX_ENTRIES = () => intEnv('GRAPH_CACHE_MAX_ENTRIES', 8)
 export const GRAPH_CACHE_MAX_ELEMENTS = () => intEnv('GRAPH_CACHE_MAX_ELEMENTS', 200_000)

@@ -8,7 +8,8 @@
  * Run: npx vitest run src/components/projects/ProjectForm/sections/RouteExposureSection.test.tsx
  */
 import { describe, test, expect, vi, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
+import { screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 import { RouteExposureSection } from './RouteExposureSection'
 import { JevSelectionProvider } from '@/hooks/useHasJevProvider'
 

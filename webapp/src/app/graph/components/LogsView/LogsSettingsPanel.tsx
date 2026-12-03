@@ -10,14 +10,16 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Project } from '@prisma/client'
+import { useQueryClient } from '@tanstack/react-query'
 import { X } from 'lucide-react'
 import { useAlertModal, useToast } from '@/components/ui'
 import { RefusalNotice } from '@/components/auth/ForbiddenNotice'
 import { LoggingSection } from '@/components/projects/ProjectForm/sections/LoggingSection'
-import { ApiError, readApiError, toApiError } from '@/lib/apiError'
+import { ApiError, toApiError } from '@/lib/apiError'
+import { PROJECT_READ_FAILED, fetchProjectRow } from '@/hooks/useProjectRow'
 import type { MyAccess } from '@/lib/authz/projectAccess'
-import { STALE_FIELD_NOTICE, reloadProjectRow, saveProjectFields } from '@/lib/projectFieldSave'
-import { versionOf } from '@/lib/projectVersion'
+import { STALE_FIELD_NOTICE, saveProjectFields } from '@/lib/projectFieldSave'
+import { announceProjectWrite, versionOf } from '@/lib/projectVersion'
 import { sameValue } from '@/lib/reconSettings/roeParse'
 import { fieldChangeRefusal } from '@/lib/settingsFieldAccess'
 import { useProjectAccess, useRefusalCheck } from '@/hooks/useRefusal'
@@ -34,8 +36,20 @@ interface LogsSettingsPanelProps {
   onClose: () => void
 }
 
+/** The panel's words for a failed read; a reason the server gave is kept. */
+function loadFailureText(err: unknown): string {
+  const failure = toApiError(err, LOAD_FAILED)
+  return failure.reason === PROJECT_READ_FAILED ? new ApiError({ ...failure, reason: LOAD_FAILED }).message : failure.message
+}
+
 export function LogsSettingsPanel({ projectId, onClose }: LogsSettingsPanelProps) {
   const toast = useToast()
+  const queryClient = useQueryClient()
+  // The shared project row, read now: every other reader of the project gets the answer too.
+  const reloadRow = useCallback(
+    () => fetchProjectRow(queryClient, projectId).then(row => row as unknown as Row).catch(() => null),
+    [queryClient, projectId],
+  )
   const { dangerConfirm } = useAlertModal()
   const headerAccess = useProjectAccess(projectId)
   const refusalOf = useRefusalCheck()
@@ -55,21 +69,20 @@ export function LogsSettingsPanel({ projectId, onClose }: LogsSettingsPanelProps
     let cancelled = false
     const load = async () => {
       try {
-        const res = await fetch(`/api/projects/${projectId}`)
-        if (!res.ok) throw await readApiError(res, LOAD_FAILED)
-        const row = await res.json() as Row
+        // Read now as the panel opens, as the edit it holds starts from it.
+        const row = await fetchProjectRow(queryClient, projectId) as unknown as Row
         if (cancelled) return
         setStored(row)
         setVersion(versionOf(row.updatedAt))
         setDraft({})
         setLoadError(null)
       } catch (err) {
-        if (!cancelled) setLoadError(toApiError(err, LOAD_FAILED).message)
+        if (!cancelled) setLoadError(loadFailureText(err))
       }
     }
     void load()
     return () => { cancelled = true }
-  }, [projectId, reloadToken])
+  }, [projectId, reloadToken, queryClient])
 
   // The header's copy is fresher (the stale-access poll); the row's own answers until it exists.
   const access: MyAccess | null = headerAccess ?? (stored?.myAccess as MyAccess | undefined) ?? null
@@ -108,12 +121,14 @@ export function LogsSettingsPanel({ projectId, onClose }: LogsSettingsPanelProps
       const saved = await saveProjectFields(projectId, changed, version, SAVE_FAILED)
       if (!saved.ok) {
         toast.warning(STALE_FIELD_NOTICE)
-        const row = await reloadProjectRow(projectId)
+        const row = await reloadRow()
         if (row) adopt(row, null)
         else setReloadToken(t => t + 1)
         return
       }
       adopt(saved.row ?? changed, saved.version ?? version)
+      // The graph header saves with the summary's version: unannounced, its next save is refused as stale.
+      announceProjectWrite(projectId, saved.version, saved.row)
       toast.success('Logging settings saved.')
     } catch (err) {
       const error = toApiError(err, SAVE_FAILED)
@@ -121,8 +136,11 @@ export function LogsSettingsPanel({ projectId, onClose }: LogsSettingsPanelProps
       // The row was written and only a step after the write failed: read it back, or the next
       // save would be refused as stale.
       if (err instanceof ApiError && err.body?.stage === 'after_write') {
-        const row = await reloadProjectRow(projectId)
-        if (row) adopt(row, null)
+        const row = await reloadRow()
+        if (row) {
+          adopt(row, null)
+          announceProjectWrite(projectId, row.updatedAt, row)
+        }
       }
     } finally {
       setSaving(false)

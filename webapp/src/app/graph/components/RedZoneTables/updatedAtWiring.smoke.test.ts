@@ -159,7 +159,7 @@ describe('the node-backed views are wired', () => {
 describe('the graph-backed tables in other sections are wired', () => {
   const SRC = join(DIR, '../../../..')
   const CASES: Array<[string, string]> = [
-    ['AI Attack Surface / Findings', 'app/ai-attack-surface/page.tsx'],
+    ['AI Attack Surface / Findings', 'app/ai-attack-surface/FindingsTable.tsx'],
     ['CypherFix / Remediation', 'app/graph/components/CypherFixTab/RemediationDashboard/RemediationDashboard.tsx'],
     ['Recon Delta', 'app/graph/components/ReconDelta/ReconDeltaTable.tsx'],
   ]

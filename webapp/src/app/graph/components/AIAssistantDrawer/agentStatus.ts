@@ -18,7 +18,7 @@ export interface AgentStatus {
   latsBudget?: number
 }
 
-export function deriveAgentStatus(items: ChatItem[]): AgentStatus {
+export function deriveAgentStatus(items: readonly ChatItem[]): AgentStatus {
   let score: number | null | undefined
   let tier: string | null | undefined
   let stall: number | null | undefined

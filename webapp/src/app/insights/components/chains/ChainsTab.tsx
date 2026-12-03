@@ -67,7 +67,8 @@ function ChainDetail({ projectId, chainId, raw, onOpenFinding }: { projectId: st
   )
 }
 
-export function ChainsTab({ projectId, raw, c, onOpenFinding }: { projectId: string; raw: boolean; c: ChartColors; onOpenFinding: (id: string) => void }) {
+/** `raw` is the summary's word on raw-data access; until it answers, the chains answer's own `raw` stands in (the same check). */
+export function ChainsTab({ projectId, raw, c, onOpenFinding }: { projectId: string; raw?: boolean; c: ChartColors; onOpenFinding: (id: string) => void }) {
   const q = useChains(projectId)
   const [open, setOpen] = useState<string | null>(null)
   const v: ChainsAnswer | undefined = q.data
@@ -130,7 +131,7 @@ export function ChainsTab({ projectId, raw, c, onOpenFinding }: { projectId: str
                     </tr>
                     {isOpen && (
                       <tr className={cx('expander')}><td colSpan={9}>
-                        <ChainDetail projectId={projectId} chainId={ch.chainId} raw={raw} onOpenFinding={onOpenFinding} />
+                        <ChainDetail projectId={projectId} chainId={ch.chainId} raw={raw ?? v.raw} onOpenFinding={onOpenFinding} />
                       </td></tr>
                     )}
                   </Fragment>

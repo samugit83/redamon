@@ -13,6 +13,7 @@ vi.mock('@/providers/ProjectProvider', () => ({ useProject: () => ({ userId: nul
 import { RoeSection } from './RoeSection'
 import { ToastProvider } from '@/components/ui'
 import { resetRoeStore } from '@/components/roe/roeParseStore'
+import { onProjectWrite } from '@/lib/projectVersion'
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
 let fetchMock: ReturnType<typeof vi.fn>
@@ -80,5 +81,30 @@ describe('a saved project', () => {
       { id: 'p1', roeGlobalMaxRps: 0, roeDocumentName: '', updatedAt: '2026-10-14T13:00:00.000Z' },
       ['roeGlobalMaxRps'],
     ])
+  })
+
+  // The RoE answer is the whole row: ProjectProvider patches the header's summary from it instead of
+  // reading the row again.
+  test('a confirmed RoE change is announced with the row the route answered', async () => {
+    const row = { id: 'p1', roeGlobalMaxRps: 0, roeDocumentName: '', updatedAt: '2026-10-14T13:00:00.000Z' }
+    fetchMock
+      .mockResolvedValueOnce(json(200, {
+        mode: 'remove', rowVersion: 'v1', parsedFields: {},
+        changes: [{ key: 'roeGlobalMaxRps', kind: 'restore', before: 5, after: 0, meaning: '', section: null }],
+        kept: [], rejected: [], ignored: [], warnings: [],
+        previews: { busy: { busy: false }, schedulesToPause: [], queuedJobsToReconfirm: 0, thirdParty: { ceilingMissing: false, needsAuthorization: false } },
+      }))
+      .mockResolvedValueOnce(json(200, { project: row, changed: ['roeGlobalMaxRps'], pausedSchedules: [], queuedJobsNeedingReview: { count: 0 } }))
+    const heard = vi.fn()
+    const stop = onProjectWrite('p1', heard)
+    try {
+      renderEdit({ roeDocumentName: 'roe-A.pdf', roeGlobalMaxRps: 5 })
+      fireEvent.click(screen.getByRole('button', { name: /Remove RoE/ }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Remove RoE and save' }))
+      await waitFor(() => expect(heard).toHaveBeenCalledTimes(1))
+      expect(heard).toHaveBeenCalledWith('2026-10-14T13:00:00.000Z', row)
+    } finally {
+      stop()
+    }
   })
 })

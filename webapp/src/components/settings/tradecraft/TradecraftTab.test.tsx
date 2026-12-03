@@ -3,7 +3,8 @@
  * confirmation and toasts the settings page rendered inline before the move.
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
+import { screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 import { ToastProvider } from '@/components/ui/Toast/Toast'
 
 const search = vi.hoisted(() => ({ value: 'tab=tradecraft' }))

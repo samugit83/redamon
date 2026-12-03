@@ -1,9 +1,11 @@
 'use client'
 
-import { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import type { OwnerCatalog } from '@/lib/ownerCatalog'
 import { errorMessage, fetchJson } from '@/lib/apiError'
 import { fetchModelOptions, MODELS_LOAD_FAILED, type ModelsByProvider } from '@/components/shared/modelOptions'
+import type { QueryClient } from '@tanstack/react-query'
+import { readUserSettings } from '@/hooks/useUserSettings'
 
 export const OWNER_CATALOG_FAILED = "Could not load the project owner's catalog"
 
@@ -83,20 +85,22 @@ export function useOwnerCatalog(
     return () => { live = false }
   }, [on, models, projectId, key])
 
-  if (!on) return null
   // A previous project's (or attempt's) answer is never shown, even for the render before the effect.
-  const current = state.key === key ? state : { status: 'loading' as const, catalog: null, error: null }
-  const currentModels = modelState.key === key ? modelState : { status: 'loading' as const, models: null, error: null }
-  return {
-    catalog: current.catalog,
-    status: current.status,
-    error: current.error,
-    models: models ? currentModels.models : null,
-    modelsStatus: models ? currentModels.status : 'off',
-    modelsError: models ? currentModels.error : null,
+  const current = state.key === key ? state : null
+  const currentModels = modelState.key === key ? modelState : null
+  // One object until something in it changes: it is a context value, and a new one per render
+  // re-rendered every memoized consumer under the provider with each render of the page (PAGE-1).
+  const source = useMemo<OwnerCatalogSource>(() => ({
+    catalog: current?.catalog ?? null,
+    status: current?.status ?? 'loading',
+    error: current?.error ?? null,
+    models: models ? currentModels?.models ?? null : null,
+    modelsStatus: models ? currentModels?.status ?? 'loading' : 'off',
+    modelsError: models ? currentModels?.error ?? null : null,
     pickRefusal,
     retry,
-  }
+  }), [current, currentModels, models, pickRefusal, retry])
+  return on ? source : null
 }
 
 /**
@@ -112,14 +116,15 @@ export function useOwnerKeys(): Record<string, boolean> | null | undefined {
 
 /**
  * The settings a missing-key warning reads: the owner's presence flags in a collaborator's form,
- * else the person's own GET /api/users/[id]/settings (null when it fails). Null `ownerKeys` (the
- * catalog loading or failed) answers null: the warning keeps its "not known yet" state.
+ * else the person's own settings, from their cached settings query (null when it fails). Null
+ * `ownerKeys` (the catalog loading or failed) answers null: the warning keeps its "not known yet"
+ * state.
  */
 export async function readKeySettings(
+  client: QueryClient,
   userId: string,
   ownerKeys: Record<string, boolean> | null | undefined,
 ): Promise<Record<string, unknown> | null> {
   if (ownerKeys !== undefined) return ownerKeys
-  const res = await fetch(`/api/users/${userId}/settings`)
-  return res.ok ? res.json() : null
+  return readUserSettings(client, userId).catch(() => null)
 }

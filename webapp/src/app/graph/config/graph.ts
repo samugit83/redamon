@@ -1,3 +1,9 @@
+/**
+ * Above this many nodes the map is drawn in 2D whatever the 3D switch says. Here, apart from the
+ * canvas, so the page and the view tabs read it without loading three.js.
+ */
+export const AUTO_2D_THRESHOLD = 1500
+
 // Force simulation settings (legacy -- used as base, see getAdaptiveForceConfig)
 export const FORCE_CONFIG = {
   alphaDecay: 0.02,

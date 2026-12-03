@@ -15,8 +15,12 @@
  * SupplyChainCard.test.tsx.
  */
 import { describe, test, expect, afterEach } from 'vitest'
-import { render, screen, cleanup } from '@testing-library/react'
+import { render as renderUnwrapped, screen, cleanup } from '@testing-library/react'
 import { OtherScansModal } from './OtherScansModal'
+import { QueryProvider } from '@/providers/QueryProvider'
+
+// The modal reads the saved project row through the app's query client.
+const render = (ui: Parameters<typeof renderUnwrapped>[0]) => renderUnwrapped(ui, { wrapper: QueryProvider })
 
 afterEach(cleanup)
 

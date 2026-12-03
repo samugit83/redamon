@@ -84,7 +84,10 @@ function hostnames(container: HTMLElement): string[] {
 }
 
 async function openFilters() {
-  fireEvent.click(await screen.findByRole('button', { name: /^Filters/i }))
+  // The button is disabled until the sheet has rows, which land through the query cache a
+  // few ticks after the first render.
+  await waitFor(() => expect(screen.getByRole('button', { name: /^Filters/i })).toBeEnabled())
+  fireEvent.click(screen.getByRole('button', { name: /^Filters/i }))
   return screen.findByPlaceholderText('Find a column…')
 }
 

@@ -35,7 +35,7 @@ vi.mock('@/lib/prisma', () => ({
 vi.mock('@/lib/featureAgentCall', () => ({ callFeatureAgent: (...a: unknown[]) => h.agentCall(...a) }))
 vi.mock('@/lib/report/reportData', () => ({ gatherReportData: (...a: unknown[]) => h.gather(...a) }))
 vi.mock('@/lib/report/reportTemplate', () => ({ generateReportHtml: () => '<html></html>' }))
-vi.mock('fs', () => ({ writeFileSync: vi.fn(), mkdirSync: vi.fn(), existsSync: () => true }))
+vi.mock('fs/promises', () => ({ writeFile: vi.fn(), mkdir: vi.fn() }))
 
 import { POST } from './route'
 

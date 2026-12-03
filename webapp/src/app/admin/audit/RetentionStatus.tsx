@@ -1,32 +1,26 @@
 'use client'
 
-import { useEffect, useState } from 'react'
 import { History } from 'lucide-react'
 import { GuardedLink } from '@/components/GuardedLink'
 import { keptText, retentionOf, type RetentionView } from '../instance/AuditRetentionPanel'
 import type { InstanceSettingsView } from '../instance/instanceView'
+import { useInstanceSettings } from '../instance/useInstanceSettings'
 import styles from './audit.module.css'
 
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium' })
 
+function retentionStatusOf(settings: InstanceSettingsView): { retention: RetentionView; canManage: boolean } | null {
+  const retention = retentionOf(settings)
+  return retention ? { retention, canManage: settings.canManageAuditRetention === true } : null
+}
+
 /**
- * One line on the audit viewer: how long rows are kept, and a change waiting its delay, read from the
- * instance settings (administrators, governance switch on). Says nothing when they cannot be read:
+ * One line on the audit viewer: how long rows are kept, and a change waiting its delay, from the
+ * cached instance settings (administrators, governance switch on). Says nothing when they cannot be read:
  * the viewer works without it. Root, who changes it, gets the link to the Instance page.
  */
 export function RetentionStatus() {
-  const [state, setState] = useState<{ retention: RetentionView; canManage: boolean } | null>(null)
-  useEffect(() => {
-    let live = true
-    fetch('/api/admin/instance-settings', { cache: 'no-store' })
-      .then(async (res) => (res.ok ? (await res.json()) as InstanceSettingsView : null))
-      .then((settings) => {
-        const retention = retentionOf(settings)
-        if (live && retention) setState({ retention, canManage: settings?.canManageAuditRetention === true })
-      })
-      .catch(() => undefined)
-    return () => { live = false }
-  }, [])
+  const state = useInstanceSettings({ select: retentionStatusOf }).data ?? null
   if (!state) return null
   const { retention, canManage } = state
   return (

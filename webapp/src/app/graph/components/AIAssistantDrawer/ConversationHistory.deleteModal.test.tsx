@@ -18,6 +18,13 @@ import { useConversationRestoration } from './hooks/useConversationRestoration'
 import { agentVulnerabilitiesDeletedText } from './drawerNotices'
 import { useConversations, type Conversation } from '@/hooks/useConversations'
 import type { AgentVulnerabilityPreviewResponse } from '@/lib/agentVulnerabilities/types'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
+
+const queryWrapper = () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return { wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> }
+}
 
 const conv: Conversation = {
   id: 'c1', sessionId: 's-c1', title: 'SQLi hunt on the API', status: 'active', agentRunning: false,
@@ -218,7 +225,7 @@ describe('the mode below the modal', () => {
     })
     vi.stubGlobal('fetch', fetchMock)
     const onAgentVulnerabilitiesDeleted = vi.fn()
-    const { result } = renderHook(() => useConversations('p1', 'u1', { onAgentVulnerabilitiesDeleted }))
+    const { result } = renderHook(() => useConversations('p1', 'u1', { onAgentVulnerabilitiesDeleted }), queryWrapper())
     await act(async () => { expect(await result.current.deleteConversation('c1', 'delete')).toBe(true) })
     await act(async () => { expect(await result.current.deleteConversation('c2')).toBe(true) })
     expect(fetchMock.mock.calls.map(([url, init]) => [url, init?.method, (init?.headers as Record<string, string>)['Content-Type'], JSON.parse(String(init?.body))])).toEqual([
@@ -231,7 +238,7 @@ describe('the mode below the modal', () => {
   test('a refused "Also delete" (403) is a failed delete: the conversation stays and the error is reported', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => json({ error: 'Only a project manager can delete findings', code: 'findings_delete_forbidden' }, 403)))
     const onError = vi.fn()
-    const { result } = renderHook(() => useConversations('p1', 'u1', { onError }))
+    const { result } = renderHook(() => useConversations('p1', 'u1', { onError }), queryWrapper())
     await act(async () => { expect(await result.current.deleteConversation('c1', 'delete')).toBe(false) })
     expect(onError.mock.calls[0][0]).toBe('delete')
     expect(onError.mock.calls[0][1].message).toContain('findings_delete_forbidden')
@@ -257,6 +264,7 @@ function baseDeps() {
     projectId: 'p1',
     userId: 'u1',
     setChatItems: vi.fn(),
+    rebuildChatItems: vi.fn(),
     setCurrentPhase: vi.fn(),
     setAttackPathType: vi.fn(),
     setIterationCount: vi.fn(),
@@ -281,3 +289,22 @@ function baseDeps() {
     handleNewChat: vi.fn(),
   }
 }
+
+describe('the list at its limit (W1 review, finding 4)', () => {
+  const renderList = (n: number) => render(
+    <ConversationHistory
+      conversations={Array.from({ length: n }, (_, i) => ({ ...conv, id: `c${i}`, sessionId: `s-c${i}` }))}
+      currentSessionId="none" onBack={vi.fn()} onSelect={vi.fn()} onDelete={vi.fn(async () => {})} onNewChat={vi.fn()}
+    />,
+  )
+
+  test('says that only the newest 200 are listed', () => {
+    renderList(200)
+    expect(screen.getByRole('note')).toHaveTextContent('The newest 200 sessions are listed.')
+  })
+
+  test('a shorter list says nothing of the kind', () => {
+    renderList(12)
+    expect(screen.queryByRole('note')).toBeNull()
+  })
+})

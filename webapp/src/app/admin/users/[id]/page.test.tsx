@@ -10,6 +10,7 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, cleanup, within, waitFor, fireEvent } from '@testing-library/react'
 import type { ReactNode } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthContext } from '@/providers/authContext'
 import { FLAGS_ON, fakeAuth } from '@/providers/__testing__/fakeAuth'
 import type { AuthUser } from '@/providers/AuthProvider'
@@ -91,7 +92,9 @@ function renderPage(over: Partial<AuthUser> = {}) {
   const auth = { ...base, user: { ...base.user!, id: 'adm-a', name: 'Admin A', role: 'admin' as const, email: 'adm-a@e2e.local', accountType: 'admin' as const, ...over } }
   return render(
     <AuthContext.Provider value={auth}>
-      <AlertProvider><AdminUserDetailPage /></AlertProvider>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <AlertProvider><AdminUserDetailPage /></AlertProvider>
+      </QueryClientProvider>
     </AuthContext.Provider>,
   )
 }
@@ -253,6 +256,38 @@ describe('detail sections', () => {
 async function section2(name: string) {
   return within(await screen.findByRole('region', { name }))
 }
+
+describe('reads (ADM-4)', () => {
+  test('the MCP tokens are asked with the account, not once it has answered', async () => {
+    let answer!: () => void
+    answerDetail = () => json(detail())
+    fetchMock.mockImplementation(async (input: string) => {
+      const url = String(input)
+      if (url.startsWith('/api/admin/users/')) {
+        await new Promise<void>((r) => { answer = r })
+        return answerDetail()
+      }
+      if (url.endsWith('/mcp-tokens')) return answerTokens()
+      return json({ error: 'Not found' }, 404)
+    })
+    renderPage()
+    await waitFor(() => expect(fetchMock.mock.calls.map(([u]) => String(u))).toEqual(
+      expect.arrayContaining(['/api/admin/users/m-1', '/api/users/m-1/mcp-tokens'])))
+    expect(screen.getByRole('status').textContent).toBe('Loading the account…')
+    answer()
+    expect(await screen.findByText('ci agent')).toBeInTheDocument()
+  })
+
+  test('a change made on the page reads the account again and shows its new state', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: /Marco/ })
+    answerDetail = () => json(detail({ user: row({ status: 'disabled', actions: ['edit', 'enable'] }) }))
+    fireEvent.click(screen.getByRole('button', { name: 'Disable Marco' }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Disable' }))
+    expect(await section('Profile').findByText('Disabled')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Enable Marco' })).toBeInTheDocument()
+  })
+})
 
 describe('states', () => {
   test('loading, then the error with its code and Retry', async () => {

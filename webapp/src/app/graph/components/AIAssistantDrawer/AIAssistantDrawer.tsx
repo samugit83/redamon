@@ -8,11 +8,12 @@
 'use client'
 
 import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react'
+import dynamic from 'next/dynamic'
+import { useQueryClient } from '@tanstack/react-query'
 import type { ActiveSkill } from './hooks/useSendHandlers'
 import styles from './AIAssistantDrawer.module.css'
 
 // Hooks
-import { useLoadingWord } from './hooks/useLoadingWord'
 import { useChatState } from './hooks/useChatState'
 import { useInteractionState } from './hooks/useInteractionState'
 import { useScrollBehavior } from './hooks/useScrollBehavior'
@@ -31,6 +32,7 @@ import { usePendingNodeQuery } from './hooks/usePendingNodeQuery'
 // External hooks
 import { useAgentWebSocket } from '@/hooks/useAgentWebSocket'
 import { useAgentHealth } from '@/hooks/useAgentHealth'
+import { invalidateAgentSessions } from '@/hooks/useActiveSessions'
 import { ConnectionStatus, type ConnectedPayload } from '@/lib/websocket-types'
 import { useOptionalAuth } from '@/providers/AuthProvider'
 import { useOptionalProject } from '@/providers/ProjectProvider'
@@ -38,8 +40,9 @@ import { loopDisplay, stampLoopStatus, type LoopStatusView } from './hooks/loopS
 import { useRateLimitWait } from './hooks/rateLimitWait'
 import { SANDBOX_RETRY_NOT_SENT, useSandboxStatus } from './hooks/sandboxStatus'
 import { useSandboxUnavailable } from '@/hooks/useSandboxUnavailable'
-import { useConversationPolicy, useConversations } from '@/hooks/useConversations'
+import { useConversationHistoryPoll, useConversationPolicy, useConversationRunSync, useConversations, type Conversation } from '@/hooks/useConversations'
 import { useProjectAccess, useRefusal } from '@/hooks/useRefusal'
+import { spendsOwnCredentials } from '@/lib/readOnlyProject'
 import { useNavigatorObstacle } from '@/components/navigator/obstacles'
 import type { ConversationSharingControls } from './ConversationHistory'
 import { ReadOnlyConversationNotice } from './ReadOnlyConversationNotice'
@@ -50,7 +53,6 @@ import { CONVERSATION_FAILURE_TITLE, DECISION_NOT_SENT, agentVulnerabilitiesDele
 // Sub-components
 import { DrawerHeader } from './DrawerHeader'
 import { PhaseIndicatorBar } from './PhaseIndicatorBar'
-import { SettingsModal } from './SettingsModal'
 import { usePluginChatActions } from '@/components/plugins/usePluginChatActions'
 import { OverrideReviewModal } from '@/components/plugins/review/OverrideReviewModal'
 import { SkillVersionsModal } from '@/components/plugins/review/SkillVersionsModal'
@@ -66,11 +68,16 @@ import { SkillDataNotice } from './SkillDataNotice'
 // Types
 import type { AIAssistantDrawerProps, Message } from './types'
 
+// The project form's sections: loaded when a settings window opens.
+const SettingsModal = dynamic(() => import('./SettingsModal').then((m) => m.SettingsModal), { ssr: false })
+
 // Persisted drawer width (per-user via localStorage)
 const WIDTH_STORAGE_KEY = 'redamon-ai-assistant-drawer-width'
 const DEFAULT_WIDTH_PX = 672
 const MIN_WIDTH_PX = 360
 const MAX_WIDTH_PX = 1400
+
+const NO_TICKET_PRIMED = () => {}
 
 export function AIAssistantDrawer({
   isOpen,
@@ -99,7 +106,6 @@ export function AIAssistantDrawer({
 }: AIAssistantDrawerProps) {
   // ─── State hooks ─────────────────────────────────────────────────────────────
   const [activeSkill, setActiveSkill] = useState<ActiveSkill | null>(null)
-  const statusWord = useLoadingWord()
   // Agent in the Loop: the live status of this session's run (null otherwise).
   const [loopStatus, setLoopStatus] = useState<LoopStatusView | null>(null)
   const [loopStatusSession, setLoopStatusSession] = useState(sessionId)
@@ -113,9 +119,10 @@ export function AIAssistantDrawer({
   const actingAs = Boolean(effectiveUserId && signedInId && effectiveUserId !== signedInId)
   const loop = useMemo(() => loopDisplay(loopStatus, { actingAs }), [loopStatus, actingAs])
   const toast = useToast()
+  const queryClient = useQueryClient()
 
   const {
-    chatItems, setChatItems,
+    chatItems, setChatItems, rebuildChatItems, timeline,
     inputValue, setInputValue,
     isLoading, setIsLoading,
     isStopped, setIsStopped,
@@ -127,8 +134,10 @@ export function AIAssistantDrawer({
     isRestoringConversation,
     itemIdCounter,
     groupedChatItems,
+    history: chatHistory,
+    tokenTotals,
     resetChatState,
-  } = useChatState()
+  } = useChatState({ paused: !isOpen })
   // A model call waiting for the provider's rate limit, with its countdown.
   const { setRateLimitWait, rateLimitWord } = useRateLimitWait(isLoading, sessionId)
   const isLoadingRef = useRef(isLoading)
@@ -237,7 +246,13 @@ export function AIAssistantDrawer({
   // ─── handleNewChat (cross-cutting - touches state from multiple hooks) ─────
   // Defined before useConversationRestoration via a stable ref pattern
   const handleNewChatRef = useRef<() => void>(() => {})
-  const updateConvMetaRef = useRef<(updates: Record<string, unknown>) => Promise<void>>(async () => {})
+  const updateConvMetaRef = useRef<(updates: Record<string, unknown>, conversationId?: string) => Promise<void>>(async () => {})
+  // The socket's primeTicket, set once the socket hook below has run.
+  const primeTicketRef = useRef<(sessionId: string) => () => void>(() => NO_TICKET_PRIMED)
+  const isOpenRef = useRef(isOpen)
+  useLayoutEffect(() => { isOpenRef.current = isOpen }, [isOpen])
+  // Whether this project's tickets spend only the person's own credentials; set once the access is read below.
+  const ownCredentialsRef = useRef(false)
 
   // ─── Conversation restoration ──────────────────────────────────────────────
   const {
@@ -248,6 +263,8 @@ export function AIAssistantDrawer({
     handleHistoryNewChat,
     handleDeleteConversation,
     restoreForProject,
+    cancelRestore,
+    cancelPendingRestore,
     readOnlyView,
     clearReadOnlyView,
   } = useConversationRestoration({
@@ -255,10 +272,22 @@ export function AIAssistantDrawer({
     deleteConversation,
     fetchConversations,
     onSwitchSession,
+    // A restore mints the socket's ticket ahead only when that session's socket will open (R#2): the
+    // drawer is open, or the run keeps it open while closed. Another person's session opens read-only
+    // on a fresh session of the viewer's own, so no ticket is minted for it. A mint has effects even
+    // when the click is overtaken and its ticket dropped (the ticket, the sandbox warm-up, and for a
+    // collaborator a `credits.used` row on the owner's project): it is made ahead only on the person's
+    // own credentials, otherwise when the socket connects.
+    primeTicket: useCallback((conv: Conversation) => (
+      conv.access?.readOnly === true || !(isOpenRef.current || conv.agentRunning) || !ownCredentialsRef.current
+        ? NO_TICKET_PRIMED
+        : primeTicketRef.current(conv.sessionId)
+    ), []),
     onRefetchGraph,
     projectId,
     userId,
     setChatItems,
+    rebuildChatItems,
     setCurrentPhase,
     setAttackPathType,
     setIterationCount,
@@ -280,20 +309,28 @@ export function AIAssistantDrawer({
     pendingApprovalToolId,
     pendingApprovalWaveId,
     setActiveSkill,
-    updateConvMeta: useCallback((updates: Record<string, unknown>) => updateConvMetaRef.current(updates), []),
+    updateConvMeta: useCallback(
+      (updates: Record<string, unknown>, conversationId?: string) => updateConvMetaRef.current(updates, conversationId),
+      [],
+    ),
     handleNewChat: useCallback(() => handleNewChatRef.current(), []),
     notifyError: useCallback((message: string) => toast.error(message), [toast]),
     pendingChatOpen,
     onPendingChatOpenConsumed,
   })
 
-  const { saveMessage, updateConversation: updateConvMeta } = useChatPersistence(conversationId)
+  // The history panel's list is read while it is on screen in an open drawer: a closed drawer keeps
+  // `showHistory` but reads nothing (CONV-1), nor does a hidden tab.
+  useConversationHistoryPoll(projectId && userId ? projectId : null, showHistory && isOpen)
+
+  const { saveMessage, updateConversation: updateConvMeta } = useChatPersistence(conversationId, projectId)
 
   // Keep ref up-to-date for useConversationRestoration
   useEffect(() => { updateConvMetaRef.current = updateConvMeta }, [updateConvMeta])
 
   // Now that we have setConversationId and setShowHistory, define handleNewChat
   const handleNewChat = useCallback(() => {
+    cancelRestore()
     resetChatState()
     resetInteractionState()
     resetScrollState()
@@ -305,13 +342,16 @@ export function AIAssistantDrawer({
     // switch back starts fresh rather than reopening the abandoned chat.
     clearProjectSession(projectId)
     onResetSession?.()
-  }, [resetChatState, resetInteractionState, resetScrollState, clearReadOnlyView, setConversationId, setShowHistory, setActiveSkill, onResetSession, projectId])
+  }, [cancelRestore, resetChatState, resetInteractionState, resetScrollState, clearReadOnlyView, setConversationId, setShowHistory, setActiveSkill, onResetSession, projectId])
 
   // ─── Conversation sharing (step 5.8): write sharing in force only ─────────
-  const sharingState = useOptionalAuth()?.user?.sharing
+  const sessionUser = useOptionalAuth()?.user
+  const sharingState = sessionUser?.sharing
   const conversationSharing = sharingState?.enabled === true && sharingState.maxLevel === 'write'
   const shareRefusal = useRefusal('agent:conversations_share', projectId || null)
   const myAccess = useProjectAccess(projectId || null)
+  const ownCredentials = spendsOwnCredentials(myAccess, sessionUser?.flags?.sharing)
+  useLayoutEffect(() => { ownCredentialsRef.current = ownCredentials }, [ownCredentials])
   const { managersSeeAll, setManagersSeeAll } = useConversationPolicy(projectId, conversationSharing && showHistory, (err) =>
     toast.error(err.message, 'Could not change who reads the sessions'))
   const historySharing = useMemo<ConversationSharingControls | null>(() => {
@@ -332,7 +372,7 @@ export function AIAssistantDrawer({
 
   // ─── WebSocket ────────────────────────────────────────────────────────────
   const { handleWebSocketMessage } = useWebSocketHandler({
-    setChatItems, setIsLoading, setIsStopped, setIsStopping,
+    setChatItems, timeline, setIsLoading, setIsStopped, setIsStopping,
     setCurrentPhase, setIterationCount, setAttackPathType, setTodoList,
     todoList, itemIdCounter,
     setAwaitingApproval, setApprovalRequest,
@@ -343,6 +383,7 @@ export function AIAssistantDrawer({
     awaitingToolConfirmationRef, isProcessingToolConfirmation,
     pendingApprovalToolId, pendingApprovalWaveId, answerUndo, setAnswerText, setSelectedOptions,
     onGraphMutation: onRefetchGraph,
+    onShellSessionsMayChange: useCallback(() => { void invalidateAgentSessions(queryClient) }, [queryClient]),
     setLoopStatus,
     setRateLimitWait,
     onSandboxStatus,
@@ -355,6 +396,7 @@ export function AIAssistantDrawer({
     sendQuery, sendGuidance, sendApproval, sendToolConfirmation,
     sendFireteamMemberConfirmation,
     sendAnswer, sendSkillInject, sendStop, sendResume, sendToolStop,
+    primeTicket,
   } = useAgentWebSocket({
     userId,
     projectId,
@@ -378,6 +420,12 @@ export function AIAssistantDrawer({
       })
     }, [resyncActiveConversation, sessionId]),
   })
+
+  useLayoutEffect(() => { primeTicketRef.current = primeTicket }, [primeTicket])
+
+  // What the socket says of this session's run (a start, an end, a phase, a reconnect's answer) is
+  // written into the conversation queries: the toolbar's badge does not wait for its poll.
+  useConversationRunSync(projectId, sessionId, { running: isLoading, currentPhase, iterationCount })
 
   // The agent's own health answer (container down vs. refusing) once the socket gave up.
   const agentHealth = useAgentHealth({ enabled: status === ConnectionStatus.FAILED })
@@ -423,7 +471,7 @@ export function AIAssistantDrawer({
     sendQuery: sendQueryForRun, sendGuidance, sendSkillInject, sendApproval, sendToolConfirmation,
     sendFireteamMemberConfirmation, sendAnswer, sendStop, sendResume: sendResumeForRun, sendToolStop,
     conversationId, setConversationId, projectId, userId, sessionId,
-    createConversation, saveMessage, updateConvMeta,
+    createConversation, saveMessage, updateConvMeta, cancelPendingRestore,
   })
 
   // A decision made while the socket is down would be shown as sent and never
@@ -448,6 +496,7 @@ export function AIAssistantDrawer({
   useEffect(() => {
     resendRunRef.current = (query: string, shown: string) => {
       if (!isConnectedRef.current) { toast.error(SANDBOX_RETRY_NOT_SENT, 'Not connected'); return }
+      cancelPendingRestore()
       const message: Message = {
         type: 'message',
         id: `user-${Date.now()}`,
@@ -459,11 +508,12 @@ export function AIAssistantDrawer({
       setIsLoading(true)
       sendQueryForRun(query, shown)
     }
-  }, [sendQueryForRun, setChatItems, setIsLoading, toast])
+  }, [sendQueryForRun, setChatItems, setIsLoading, toast, cancelPendingRestore])
 
   // ─── Markdown download ────────────────────────────────────────────────────
   const { handleDownloadMarkdown } = useDownloadMarkdown({
     chatItems,
+    history: chatHistory,
     currentPhase,
     iterationCount,
     modelName: modelName ?? '',
@@ -498,7 +548,9 @@ export function AIAssistantDrawer({
     onArmed: useCallback(() => setShowHistory(false), [setShowHistory]),
   })
 
+  // A session change no restore made ("Ask agent", a new chat) also drops any restore still reading.
   useSessionChangeReset(sessionId, isRestoringConversation, () => {
+    cancelRestore()
     resetChatState()
     resetInteractionState()
     resetScrollState()
@@ -506,17 +558,24 @@ export function AIAssistantDrawer({
     setActiveSkill(null)
   })
 
-  // Per-project session memory: when the current project actually changes,
-  // restore THAT project's last-open session (or a fresh chat), so the previous
-  // project's conversation never leaks in. Skips the initial mount so opening
-  // the drawer for the first time keeps its existing blank behavior.
-  const prevProjectIdRef = useRef<string | null>(null)
+  // Per-project session memory: the project's last-open session is restored when the drawer first
+  // has a project, and again on every project switch (or a fresh chat then), so the previous
+  // project's conversation never leaks in. The drawer mounts lazily (first open, or a run of the
+  // viewer's going), so the restore at mount is what puts a run started before a reload back on
+  // its socket. A chat or node query handed over at mount picks its own session.
+  const [handedOverAtMount] = useState(() => Boolean(pendingNodeQuery || pendingChatOpen))
+  const restoredProjectRef = useRef<string | null>(null)
   useEffect(() => {
-    const prev = prevProjectIdRef.current
-    prevProjectIdRef.current = projectId
-    if (prev === null || prev === projectId || !projectId) return
-    restoreForProject()
-  }, [projectId, restoreForProject])
+    if (!projectId) return
+    const prev = restoredProjectRef.current
+    restoredProjectRef.current = projectId
+    if (prev === projectId) return
+    if (prev === null) {
+      if (!handedOverAtMount) void restoreForProject({ atMount: true })
+      return
+    }
+    void restoreForProject()
+  }, [projectId, restoreForProject, handedOverAtMount])
 
   // ─── Drawer width (persisted per-user, drag handle on left edge) ───────────
   const [drawerWidth, setDrawerWidth] = useState<number>(() => {
@@ -598,6 +657,7 @@ export function AIAssistantDrawer({
         handleNewChat={handleNewChat}
         handleDownloadMarkdown={handleDownloadMarkdown}
         chatItems={chatItems}
+        tokenTotals={tokenTotals}
         onClose={onClose}
         onOpenFileSystem={onOpenFileSystem}
         conversations={conversations}
@@ -661,14 +721,16 @@ export function AIAssistantDrawer({
         />
       )}
 
-      <SettingsModal
-        settingsModal={settingsModal}
-        setSettingsModal={setSettingsModal}
-        projectFormData={projectFormData}
-        updateProjectField={updateProjectField}
-        projectId={projectId}
-        loadError={projectLoadError}
-      />
+      {settingsModal && (
+        <SettingsModal
+          settingsModal={settingsModal}
+          setSettingsModal={setSettingsModal}
+          projectFormData={projectFormData}
+          updateProjectField={updateProjectField}
+          projectId={projectId}
+          loadError={projectLoadError}
+        />
+      )}
 
       <ModelPickerModal
         showModelModal={showModelModal}
@@ -690,9 +752,9 @@ export function AIAssistantDrawer({
         checkIfAtBottom={checkIfAtBottom}
         chatItems={chatItems}
         groupedChatItems={groupedChatItems}
+        history={chatHistory}
         isLoading={isLoading}
         todoList={todoList}
-        statusWord={statusWord}
         isConnected={isConnected}
         setInputValue={setInputValue}
         missingApiKeys={missingApiKeys}

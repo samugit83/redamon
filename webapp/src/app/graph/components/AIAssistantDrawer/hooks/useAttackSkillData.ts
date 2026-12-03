@@ -1,7 +1,9 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useUserSkillsChanged } from '@/lib/userSkillsChannel'
 import { ApiError, readApiError, toApiError } from '@/lib/apiError'
 import { useOwnerCatalogSource } from '@/hooks/useOwnerCatalog'
+import { fetchProjectRow } from '@/hooks/useProjectRow'
 
 interface SkillData {
   builtIn: { id: string; name: string }[]
@@ -29,22 +31,24 @@ export function useAttackSkillData(userId: string, projectId: string) {
   const [error, setError] = useState<ApiError | null>(null)
   const [generation, setGeneration] = useState(0)
   const refetch = useCallback(() => setGeneration(g => g + 1), [])
+  const queryClient = useQueryClient()
 
   useEffect(() => {
     if (!userId || !projectId) return
     let cancelled = false
     async function fetchSkills() {
       try {
-        const [availRes, projRes] = await Promise.all([
+        // The toggles come from the shared project row, read now on every load (a skills notice, a
+        // save, the drawer's mount): they are copied into state, so a cached row would keep a switch
+        // that MCP or another tab moved. Every reader of the row gets the answer.
+        const [availRes, proj] = await Promise.all([
           fetch(`/api/users/${userId}/attack-skills/available`),
-          fetch(`/api/projects/${projectId}`),
+          fetchProjectRow(queryClient, projectId),
         ])
         if (cancelled) return
         if (!availRes.ok) throw await readApiError(availRes, 'Failed to load the attack skills')
-        if (!projRes.ok) throw await readApiError(projRes, 'Failed to load the project skill toggles')
         const avail = await availRes.json()
-        const proj = await projRes.json()
-        const cfg = proj.attackSkillConfig || { builtIn: {}, user: {} }
+        const cfg = (proj.attackSkillConfig || { builtIn: {}, user: {} }) as { builtIn?: Record<string, boolean>; user?: Record<string, boolean> }
         setSkillData({
           builtIn: avail.builtIn,
           user: avail.user,
@@ -63,7 +67,7 @@ export function useAttackSkillData(userId: string, projectId: string) {
     }
     fetchSkills()
     return () => { cancelled = true }
-  }, [userId, projectId, generation])
+  }, [userId, projectId, generation, queryClient])
 
   useUserSkillsChanged(change => {
     if (!change.projectId || change.projectId === projectId) refetch()

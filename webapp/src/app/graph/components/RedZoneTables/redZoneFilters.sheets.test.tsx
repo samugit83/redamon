@@ -103,7 +103,10 @@ const rowCount = (c: HTMLElement) => c.querySelectorAll('tbody tr').length
 async function openFilters() {
   const already = screen.queryByPlaceholderText('Find a column…')
   if (already) return already
-  fireEvent.click(await screen.findByRole('button', { name: /^Filters/i }))
+  // The button is disabled until the sheet has rows, which land through the query cache a
+  // few ticks after the first render.
+  await waitFor(() => expect(screen.getByRole('button', { name: /^Filters/i })).toBeEnabled())
+  fireEvent.click(screen.getByRole('button', { name: /^Filters/i }))
   return screen.findByPlaceholderText('Find a column…')
 }
 

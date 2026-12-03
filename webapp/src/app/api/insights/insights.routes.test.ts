@@ -12,6 +12,7 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
 import { NextRequest, NextResponse } from 'next/server'
 import { DISPLAY_ONLY_PROPS } from '@/lib/secrets/secretProps'
+import { clearCveCoreMemo } from './cveCoreMemo'
 
 type Row = Record<string, unknown>
 const h = vi.hoisted(() => ({
@@ -75,6 +76,8 @@ function keysOf(v: unknown, out = new Set<string>()): Set<string> {
 }
 
 beforeEach(() => {
+  // Each test stages its own graph; the CVE core memo would serve the last one's.
+  clearCveCoreMemo()
   h.calls.length = 0
   h.answer = () => []
   h.holds = new Set(['graph:read', 'triage:read'])

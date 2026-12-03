@@ -6,7 +6,8 @@
  * browser log an error on every load, so nothing is asked: no policy text, Phase 1's floor only.
  */
 import { describe, test, expect, vi, afterEach, beforeEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
+import { screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 
 const h = vi.hoisted(() => ({
   canManageUsers: true,
@@ -68,7 +69,7 @@ afterEach(() => {
 
 async function openSet() {
   render(<UsersPage />)
-  await waitFor(() => expect(h.fetch).toHaveBeenCalledWith('/api/auth/password-policy'))
+  await waitFor(() => expect(h.fetch).toHaveBeenCalledWith('/api/auth/password-policy', expect.objectContaining({ signal: expect.any(AbortSignal) })))
   fireEvent.click(screen.getByRole('button', { name: 'Set Password' }))
 }
 const submitSet = () => fireEvent.click(screen.getAllByRole('button', { name: 'Set Password' }).at(-1)!)
@@ -97,7 +98,7 @@ describe('the policy next to every password field', () => {
     h.admin.flags = { identity: false }
     render(<UsersPage />)
     fireEvent.click(screen.getByRole('button', { name: 'Set Password' }))
-    expect(h.fetch).not.toHaveBeenCalledWith('/api/auth/password-policy')
+    expect(h.fetch.mock.calls.map((c: unknown[]) => c[0])).not.toContain('/api/auth/password-policy')
     expect(screen.queryByText(TEXT)).not.toBeInTheDocument()
     const [next, confirm] = passwordInputs()
     type(next, 'password1234')

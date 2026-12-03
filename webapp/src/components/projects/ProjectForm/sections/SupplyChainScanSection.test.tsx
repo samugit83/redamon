@@ -13,7 +13,8 @@
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
 import { useState } from 'react'
-import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
+import { screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 import { SupplyChainScanSection } from './SupplyChainScanSection'
 
 type Data = Record<string, unknown>

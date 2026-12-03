@@ -25,6 +25,7 @@ vi.mock('../../../graph/neo4j', () => ({
 }))
 
 import { POST } from './route'
+import { clearCache, getCached, setCached } from '../../../graph/cache'
 
 const orphan = (chainId: string) => ({ get: (k: string) => ({ chainId, userId: 'owner-1' } as Record<string, string>)[k] })
 
@@ -50,5 +51,37 @@ describe('POST purge-orphan-chains on a shared project', () => {
     expect(stops.map(c => JSON.parse(String(c[1]?.body)))).toEqual([{ project_id: 'p1', session_id: 'orphan-1' }])
     const deletes = h.neo4jRun.mock.calls.slice(1).map(c => c[1])
     expect(deletes).toEqual([{ chainId: 'orphan-1', projectId: 'p1' }])
+  })
+})
+
+/** Freshness audit: the Graph page went on drawing the purged chains from the server's cache. */
+describe("the project's cached graph", () => {
+  const purge = () => POST(new NextRequest('http://x/api/projects/p1/purge-orphan-chains', { method: 'POST' }), { params: Promise.resolve({ id: 'p1' }) })
+  beforeEach(() => {
+    clearCache()
+    setCached('p1', { nodes: [{ id: 'n1' }], links: [] })
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{"stopped":true}', { status: 200 })))
+  })
+  afterEach(() => { clearCache() })
+
+  test('is dropped once a chain is purged', async () => {
+    expect((await purge()).status).toBe(200)
+    expect(getCached('p1')).toBeNull()
+  })
+
+  test('is dropped when a later delete fails after one went through', async () => {
+    h.neo4jRun.mockReset()
+      .mockResolvedValueOnce({ records: [orphan('orphan-1'), orphan('orphan-2')] })
+      .mockResolvedValueOnce({ records: [] })
+      .mockRejectedValueOnce(new Error('neo4j down'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect((await purge()).status).toBe(500)
+    expect(getCached('p1')).toBeNull()
+  })
+
+  test('is kept when there was no orphan to purge', async () => {
+    h.neo4jRun.mockReset().mockResolvedValue({ records: [orphan('kept')] })
+    expect(await (await purge()).json()).toEqual({ purged: 0, stopped: [] })
+    expect(getCached('p1')).not.toBeNull()
   })
 })

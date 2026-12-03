@@ -33,12 +33,8 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     const { projectId } = await params
     const auth = await requirePermission(request, 'recon:read', { projectId })
     if (auth instanceof NextResponse) return auth
-
-    const project = await prisma.project.findUnique({
-      where: { id: projectId },
-      select: { userId: true },
-    })
-    if (!project) return NextResponse.json({ error: 'Project not found' }, { status: 404 })
+    // The credentials are the owner's: the tenant the access check read, never the caller.
+    const tenant = auth.access!.project.userId
 
     const [profiles, settings] = await Promise.all([
       prisma.trufflehogScanProfile.findMany({
@@ -46,7 +42,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
         orderBy: { createdAt: 'asc' },
       }),
       prisma.userSettings.findUnique({
-        where: { userId: project.userId },
+        where: { userId: tenant },
         select: CREDENTIAL_SELECT,
       }),
     ])

@@ -5,9 +5,22 @@ import type { TodoItem, LatsNodeView } from '@/lib/websocket-types'
 import { PHASE_CONFIG, formatModelDisplay } from '../phaseConfig'
 import type { Phase } from '../types'
 import { downloadStreaming } from '../../../utils/exportHelpers'
+import { chatTokenTotals } from './useChatState'
+
+/** The timeline's buffer around chatItems (useChatState's history). */
+export interface TranscriptHistory {
+  earlierCount: number
+  droppedCount: number
+  /** chatItemTokens summed over every item that left chatItems' window. */
+  evictedTally: readonly number[]
+  loadEarlier: (n: number) => ChatItem[]
+}
 
 interface DownloadMarkdownDeps {
-  chatItems: ChatItem[]
+  /** The live window, oldest first. */
+  chatItems: readonly ChatItem[]
+  /** Without it, chatItems is the whole timeline. */
+  history?: TranscriptHistory
   currentPhase: Phase
   iterationCount: number
   modelName: string
@@ -29,36 +42,29 @@ function formatWallClock(totalSeconds: number): string {
 }
 
 export function useDownloadMarkdown(deps: DownloadMarkdownDeps) {
-  const { chatItems, currentPhase, iterationCount, modelName, todoList, sessionId } = deps
+  const { chatItems, history, currentPhase, iterationCount, modelName, todoList, sessionId } = deps
 
   const handleDownloadMarkdown = useCallback(async () => {
     if (chatItems.length === 0) return
+    // The whole timeline the browser still holds, the items past the cap first; what it no longer
+    // holds is named in the header, never passed over in silence.
+    const earlier = history && history.earlierCount > 0 ? history.loadEarlier(history.earlierCount) : []
+    const timeline = earlier.length > 0 ? [...earlier, ...chatItems] : chatItems
+    const dropped = history?.droppedCount ?? 0
 
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-')
     const lines: string[] = []
 
     // ─── Session-wide metrics for the header (XBEN evaluation fields) ──────────
-    // Token totals: root ThinkingItems carry per-turn deltas; fireteam members
-    // track cumulative totals. Summing both matches the on-screen drawer header.
-    let totalInput = 0
-    let totalOutput = 0
+    // Token totals: the drawer header's own (chatTokenTotals), the items past the cap included.
+    const { input: totalInput, output: totalOutput } = chatTokenTotals(chatItems, history?.evictedTally ?? [])
     let firstTs: number | null = null
     let lastTs: number | null = null
-    for (const item of chatItems) {
+    for (const item of timeline) {
       const ts = 'timestamp' in item && item.timestamp ? item.timestamp.getTime() : null
       if (ts !== null && !Number.isNaN(ts)) {
         if (firstTs === null || ts < firstTs) firstTs = ts
         if (lastTs === null || ts > lastTs) lastTs = ts
-      }
-      if (!('type' in item)) continue
-      if (item.type === 'thinking') {
-        totalInput += item.input_tokens ?? 0
-        totalOutput += item.output_tokens ?? 0
-      } else if (item.type === 'fireteam') {
-        for (const m of item.members) {
-          totalInput += m.input_tokens_used ?? 0
-          totalOutput += m.output_tokens_used ?? 0
-        }
       }
     }
     const hasTokenTotal = totalInput > 0 || totalOutput > 0
@@ -77,6 +83,9 @@ export function useDownloadMarkdown(deps: DownloadMarkdownDeps) {
     }
     if (hasTokenTotal) {
       lines.push(`**Tokens:** in ${totalInput.toLocaleString()} · out ${totalOutput.toLocaleString()} · total ${(totalInput + totalOutput).toLocaleString()}  `)
+    }
+    if (dropped > 0) {
+      lines.push(`**Dropped:** the ${dropped.toLocaleString()} earliest timeline items, no longer held by this browser, are not in this transcript  `)
     }
     lines.push('')
     lines.push('---')
@@ -100,7 +109,7 @@ export function useDownloadMarkdown(deps: DownloadMarkdownDeps) {
     lines.push('## Session Timeline')
     lines.push('')
 
-    chatItems.forEach(item => {
+    timeline.forEach(item => {
       if ('role' in item) {
         // Message
         const time = item.timestamp.toLocaleTimeString()
@@ -464,7 +473,7 @@ export function useDownloadMarkdown(deps: DownloadMarkdownDeps) {
       'text/markdown;charset=utf-8',
       () => sessionChunks(),
     )
-  }, [chatItems, currentPhase, iterationCount, modelName, todoList, sessionId])
+  }, [chatItems, history, currentPhase, iterationCount, modelName, todoList, sessionId])
 
   return { handleDownloadMarkdown }
 }

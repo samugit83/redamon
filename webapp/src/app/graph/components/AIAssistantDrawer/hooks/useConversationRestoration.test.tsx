@@ -21,7 +21,7 @@ import { useConversationRestoration } from './useConversationRestoration'
 import type { ChatItem } from '../types'
 
 // Capture whatever the hook hands to setChatItems (non-resync path passes the
-// fully-built array directly).
+// fully-built array directly) or, for a resync, to rebuildChatItems.
 function makeDeps(captured: { items: ChatItem[] }, full: any) {
   return {
     loadConversation: vi.fn(async () => full),
@@ -32,6 +32,7 @@ function makeDeps(captured: { items: ChatItem[] }, full: any) {
     projectId: 'p1',
     userId: 'u1',
     setChatItems: vi.fn((v: any) => { captured.items = typeof v === 'function' ? v([]) : v }),
+    rebuildChatItems: vi.fn((fn: any) => { captured.items = fn([]) }),
     setCurrentPhase: vi.fn(),
     setAttackPathType: vi.fn(),
     setIterationCount: vi.fn(),
@@ -351,5 +352,76 @@ describe('useConversationRestoration - download cards keep their project (4.9 re
     await restore([fileReady({ filepath: '/tmp/payload.exe', filename: 'payload.exe', source: 'msfvenom', description: 'd' })], cap)
     expect(files(cap.items)).toHaveLength(1)
     expect((files(cap.items)[0] as any).projectId).toBeUndefined()
+  })
+})
+
+describe('useConversationRestoration - the restore at the drawer\'s mount (P1-6, NEW-SESS-9)', () => {
+  test('nothing saved: the blank chat stays on the page\'s session, no second session is made', async () => {
+    window.localStorage.clear()
+    const deps = makeDeps({ items: [] }, { ...conv, messages: [] })
+    const hook = renderHook(() => useConversationRestoration(deps))
+    await act(async () => { await hook.result.current.restoreForProject({ atMount: true }) })
+    expect(deps.handleNewChat).not.toHaveBeenCalled()
+    expect(deps.fetchConversations).not.toHaveBeenCalled()
+    // A project switch with nothing saved still opens a fresh chat.
+    await act(async () => { await hook.result.current.restoreForProject() })
+    expect(deps.handleNewChat).toHaveBeenCalledTimes(1)
+  })
+
+  test('a saved running session is reopened at mount, and its run turns the socket on (isLoading)', async () => {
+    const { saveProjectSession } = await import('../sessionMemory')
+    window.localStorage.clear()
+    saveProjectSession('p1', 'c1')
+    const running = { ...conv, agentRunning: true }
+    const deps = makeDeps({ items: [] }, { ...running, messages: [] })
+    deps.fetchConversations = vi.fn(async () => [running])
+    const hook = renderHook(() => useConversationRestoration(deps))
+    await act(async () => { await hook.result.current.restoreForProject({ atMount: true }) })
+    expect(deps.setIsLoading).toHaveBeenCalledWith(true)
+    expect(deps.onSwitchSession).toHaveBeenCalledWith('s1')
+    window.localStorage.clear()
+  })
+})
+
+// ---------------------------------------------------------------------------
+// The cached list a restore finds the session in can predate a run started
+// since (another tab, MCP, the agent resuming). The row read beside the
+// messages is the server's now, and its run state is the one restored.
+// ---------------------------------------------------------------------------
+
+describe('useConversationRestoration - the run state is the fresh row\'s, not the cached list\'s', () => {
+  test('cached list says idle, fresh row says running: the session restores as running and resyncs on connect', async () => {
+    const cap = { items: [] as ChatItem[] }
+    const cached = { ...conv, agentRunning: false, currentPhase: 'informational', iterationCount: 1 }
+    const full = { ...cached, agentRunning: true, currentPhase: 'exploitation', iterationCount: 7, messages: [
+      start('execute_code', { code: 'x' }, { step_id: 'S1' }),
+    ] }
+    const deps = makeDeps(cap, full)
+    const { result } = renderHook(() => useConversationRestoration(deps))
+    await act(async () => { await result.current.handleSelectConversation(cached) })
+
+    // The drawer opens the socket on isLoading (`enabled: isOpen || isLoading`), so a closed drawer
+    // follows the run, and the running tool stays running instead of being settled as cut off.
+    expect(deps.setIsLoading).toHaveBeenLastCalledWith(true)
+    expect(deps.setCurrentPhase).toHaveBeenLastCalledWith('exploitation')
+    expect(deps.setIterationCount).toHaveBeenLastCalledWith(7)
+    expect((tools(cap.items)[0] as any).status).toBe('running')
+
+    // The connect re-reads it as a session restored running (armed even when the socket's connect
+    // frame carries no run state, which alone would read nothing).
+    deps.loadConversation.mockClear()
+    await act(async () => { await result.current.resyncActiveConversation('s1') })
+    expect(deps.loadConversation).toHaveBeenCalledWith('c1')
+  })
+
+  test('cached list says running, fresh row says the run is over: restored idle, its cut-off tool settled', async () => {
+    const cap = { items: [] as ChatItem[] }
+    const cached = { ...conv, agentRunning: true }
+    const full = { ...cached, agentRunning: false, messages: [start('execute_code', { code: 'x' }, { step_id: 'S1' })] }
+    const deps = makeDeps(cap, full)
+    const { result } = renderHook(() => useConversationRestoration(deps))
+    await act(async () => { await result.current.handleSelectConversation(cached) })
+    expect(deps.setIsLoading).toHaveBeenLastCalledWith(false)
+    expect((tools(cap.items)[0] as any).interrupted).toBe(true)
   })
 })

@@ -4,7 +4,9 @@ import { useState, useEffect } from 'react'
 import { Loader2 } from 'lucide-react'
 import { Modal } from '@/components/ui/Modal/Modal'
 import { extractPresetSettings, PRESET_FIELD_KEYS } from '@/lib/project-preset-utils'
+import { useQueryClient } from '@tanstack/react-query'
 import { useToast, WikiInfoButton } from '@/components/ui'
+import { presetsChanged } from '@/hooks/useUserPresets'
 import { readApiError, toApiError } from '@/lib/apiError'
 import styles from './ProjectForm.module.css'
 
@@ -17,6 +19,7 @@ interface SavePresetModalProps {
 
 export function SavePresetModal({ isOpen, onClose, formData, userId }: SavePresetModalProps) {
   const toast = useToast()
+  const queryClient = useQueryClient()
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [isSaving, setIsSaving] = useState(false)
@@ -48,6 +51,7 @@ export function SavePresetModal({ isOpen, onClose, formData, userId }: SavePrese
 
       if (!res.ok) throw await readApiError(res, 'Failed to save preset')
 
+      void presetsChanged(queryClient, userId)
       toast.success(`Preset "${name.trim()}" saved`, 'Preset Saved')
       onClose()
     } catch (error) {

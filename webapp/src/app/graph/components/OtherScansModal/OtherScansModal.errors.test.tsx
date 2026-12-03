@@ -10,7 +10,7 @@
  * Run: npx vitest run src/app/graph/components/OtherScansModal/OtherScansModal.errors.test.tsx
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
+import { render as renderUnwrapped, screen, fireEvent, cleanup, waitFor, act } from '@testing-library/react'
 
 const alertError = vi.fn()
 
@@ -25,6 +25,10 @@ vi.mock('@/components/ui/AlertModal/AlertModal', () => ({
 }))
 
 import { OtherScansModal } from './OtherScansModal'
+import { QueryProvider } from '@/providers/QueryProvider'
+
+// The modal reads the saved project row through the app's query client.
+const render = (ui: Parameters<typeof renderUnwrapped>[0]) => renderUnwrapped(ui, { wrapper: QueryProvider })
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
 const PROFILES = [{ id: 'p-github', source: 'github', label: '', config: {} }]
@@ -41,6 +45,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
@@ -71,9 +76,13 @@ describe('OtherScansModal failures', () => {
   })
 
   test('a project read with no answer names the network, not "not configured"', async () => {
+    // The shared project read tries a missing answer again for about 7.5 s before it fails.
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     stubProject(() => { throw new TypeError('Failed to fetch') })
     renderModal()
+    await act(async () => { await vi.advanceTimersByTimeAsync(8_000) })
     await waitFor(() => expect(screen.getByText('Could not read the scan input (network_error)')).toBeTruthy())
+    vi.useRealTimers()
   })
 
   test('a status read that failed shows a warning with the reason', () => {

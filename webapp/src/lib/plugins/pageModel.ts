@@ -4,7 +4,7 @@ import { accountHolds } from '@/lib/authz/adminPermission'
 import { compareVersions, parseVersion } from '@/lib/semver'
 import { CatalogError, chooseRelease, isRevoked, loadCatalog, type LoadedCatalog } from './catalog'
 import { likePrefix } from './dataStore'
-import { hasKeptAnything, rollbackCheck, type RollbackCheck } from './lifecycle'
+import { keptAnythingAmong, rollbackCheck, type RollbackCheck } from './lifecycle'
 import { PERMISSION_TEXT, isPluginPermission } from './permissions'
 import { PLUGIN_PLATFORM_VERSION } from './platformVersion'
 import { pluginIconPath } from './pluginIcon'
@@ -235,12 +235,16 @@ export async function buildPluginsPage(manages: boolean): Promise<PluginsPage> {
   let loaded: LoadedCatalog | null = null
   let error: CatalogError | null = null
   try {
-    loaded = await loadCatalog({ source: 'official' })
+    loaded = await loadCatalog({ source: 'official' }, { staleOk: true })
   } catch (e) {
     if (!(e instanceof CatalogError)) throw e
     error = e
   }
   const rows = await prisma.pluginInstall.findMany({ orderBy: { pluginId: 'asc' } })
+  // Only a manager sees what an uninstall kept (keptData, and the unlisted rows kept for it).
+  const kept = manages
+    ? await keptAnythingAmong(rows.filter((r) => cardState(r) === 'not_installed').map((r) => r.pluginId))
+    : new Set<string>()
   const byId = new Map(rows.map((r) => [r.pluginId, r]))
   const plugins: PluginEntry[] = []
   for (const p of loaded?.catalog.plugins ?? []) {
@@ -250,13 +254,11 @@ export async function buildPluginsPage(manages: boolean): Promise<PluginsPage> {
   // Installed (or kept after "uninstall, keep data") but not in the catalog in use. A row that
   // keeps nothing (an attempt that failed, a plugin delisted) has nothing to show or manage.
   for (const row of byId.values()) {
-    if (row.status === 'available' && (!manages || !(await hasKeptAnything(row.pluginId)))) continue
+    if (row.status === 'available' && !kept.has(row.pluginId)) continue
     plugins.push(entryOf(row.pluginId, null, null, row, loaded, manages))
   }
-  if (manages) {
-    for (const e of plugins) {
-      if (e.state === 'not_installed' && rows.some((r) => r.pluginId === e.id) && (await hasKeptAnything(e.id))) e.keptData = true
-    }
+  for (const e of plugins) {
+    if (e.state === 'not_installed' && kept.has(e.id)) e.keptData = true
   }
   plugins.sort((a, b) => a.displayName.localeCompare(b.displayName))
   return { platformVersion: PLUGIN_PLATFORM_VERSION, managesPlugins: manages, catalog: catalogView(loaded, error, manages), plugins }

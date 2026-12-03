@@ -1,12 +1,12 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { failureText } from '@/components/settings/failureText'
 import { useAuth } from '@/providers/AuthProvider'
-import { readApiError } from '@/lib/apiError'
 import type { Holds } from '../consoleSections'
 import { visiblePanels, type InstanceSettingsView, type PanelId } from './instanceView'
-import { INSTANCE_SETTINGS_URL } from './instanceSettingsClient'
+import { instanceSettingsSaved, useInstanceSettings } from './useInstanceSettings'
 import { PublicUrlPanel, SecurityPolicyPanel } from './SecurityPolicyPanel'
 import { SharingPolicyPanel, sharingPolicyOf } from './SharingPolicyPanel'
 import { DefaultSetPanel } from './DefaultSetPanel'
@@ -52,24 +52,14 @@ const TITLES: Record<PanelId, string> = {
 export default function InstancePage() {
   const { user, capabilities } = useAuth()
   const holds: Holds = (p) => capabilities.has(p)
-  const [state, setState] = useState<State>({ kind: 'loading' })
-
-  const load = useCallback(async () => {
-    setState({ kind: 'loading' })
-    try {
-      const res = await fetch(INSTANCE_SETTINGS_URL, { cache: 'no-store' })
-      if (res.status === 403) {
-        setState({ kind: 'ready', settings: null })
-        return
-      }
-      if (!res.ok) throw await readApiError(res, LOAD_FAILED)
-      setState({ kind: 'ready', settings: await res.json() as InstanceSettingsView })
-    } catch (err) {
-      setState({ kind: 'error', message: failureText(LOAD_FAILED, err) })
-    }
-  }, [])
-
-  useEffect(() => { load() }, [load])
+  const queryClient = useQueryClient()
+  const read = useInstanceSettings()
+  const load = () => { void read.refetch() }
+  // A retry after a failure shows as loading, as the first read does.
+  const state: State = read.isPending || (read.isError && read.isFetching) ? { kind: 'loading' }
+    : read.isSuccess ? { kind: 'ready', settings: read.data }
+      : (read.error as { status?: unknown } | null)?.status === 403 ? { kind: 'ready', settings: null }
+        : { kind: 'error', message: failureText(LOAD_FAILED, read.error) }
 
   const ready = state.kind === 'ready'
   // A link to a panel (/admin/instance#retention, from the Audit page) lands once the panels exist.
@@ -96,7 +86,7 @@ export default function InstancePage() {
   const panels = visiblePanels({ holds, settings, sharingPolicyShown: sharingPolicyOf(settings) !== null })
   const unconfirmedRoot = user?.accountType === 'root' && settings?.canManageSecurityPolicy !== true
   const isConfirmedRoot = settings?.canManageSecurityPolicy === true
-  const onSaved = (next: InstanceSettingsView) => setState({ kind: 'ready', settings: next })
+  const onSaved = (next: InstanceSettingsView) => instanceSettingsSaved(queryClient, next)
 
   const render = (id: PanelId) => {
     switch (id) {

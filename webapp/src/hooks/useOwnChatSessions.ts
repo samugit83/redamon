@@ -8,9 +8,13 @@
  *
  * Read from the viewer's conversation list (`GET /api/conversations`, which
  * asks agent:chat): without that permission, or when the read fails, no
- * session is the viewer's and no button shows.
+ * session is the viewer's and no button shows. The list answers its newest
+ * rows only; a session it may have left out is read by itself, once.
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { isWholeConversationList } from '@/lib/conversationList'
+import { conversationKeys, readListedConversation, useConversationList } from './useConversations'
 
 interface ConversationRow { sessionId?: unknown; access?: { mine?: unknown } | null }
 
@@ -26,26 +30,53 @@ export function ownSessionIds(rows: unknown): Set<string> {
   return ids
 }
 
+interface OwnSessions {
+  ids: Set<string>
+  /** The list holds every row: a session it does not name is not the viewer's. */
+  whole: boolean
+}
+
+function ownSessions(rows: unknown): OwnSessions {
+  return { ids: ownSessionIds(rows), whole: !Array.isArray(rows) || isWholeConversationList(rows) }
+}
+
 /**
- * `isOwn(sessionId)` for the project; read again whenever `refreshKey`
- * changes (the page passes the AI drawer's open state, since a chat started
- * there is a new session of the viewer's).
+ * `isOwn(sessionId)` for the project, from the shared conversation list; read again whenever
+ * `refreshKey` changes (the page passes the AI drawer's open state, since a chat started there is a new
+ * session of the viewer's). The other readers of the list share that read.
+ *
+ * A session the list leaves out while it is at its limit is unknown: `isOwn` answers false for it and
+ * reads that one session; its answer re-renders the caller with the new `isOwn`.
  */
 export function useOwnChatSessions(projectId: string | null | undefined, refreshKey?: unknown) {
-  const [read, setRead] = useState<{ project: string; ids: Set<string> } | null>(null)
+  const queryClient = useQueryClient()
+  const { data: listed } = useConversationList(projectId, { select: ownSessions })
+  const [beyondList, setBeyondList] = useState<ReadonlyMap<string, boolean>>(() => new Map())
+  const askedRef = useRef(new Set<string>())
 
+  const seenKeyRef = useRef(refreshKey)
   useEffect(() => {
-    if (!projectId) return
-    let live = true
-    fetch(`/api/conversations?projectId=${encodeURIComponent(projectId)}`)
-      .then(res => (res.ok ? res.json() : []))
-      .then(rows => { if (live) setRead({ project: projectId, ids: ownSessionIds(rows) }) })
-      .catch(() => { if (live) setRead({ project: projectId, ids: new Set() }) })
-    return () => { live = false }
-  }, [projectId, refreshKey])
+    if (Object.is(seenKeyRef.current, refreshKey)) return
+    seenKeyRef.current = refreshKey
+    if (projectId) void queryClient.invalidateQueries({ queryKey: conversationKeys.list(projectId), exact: true })
+  }, [projectId, refreshKey, queryClient])
 
-  return useCallback(
-    (sessionId: string) => !!projectId && read?.project === projectId && read.ids.has(sessionId),
-    [projectId, read],
-  )
+  return useCallback((sessionId: string) => {
+    if (!projectId || !listed) return false
+    if (listed.ids.has(sessionId)) return true
+    if (listed.whole) return false
+    const key = `${projectId}\n${sessionId}`
+    const known = beyondList.get(key)
+    if (known !== undefined) return known
+    if (!askedRef.current.has(key)) {
+      askedRef.current.add(key)
+      // Asked while a caller renders: the read starts after that render, never inside it.
+      queueMicrotask(() => {
+        void readListedConversation(projectId, { sessionId }).then((row) => {
+          setBeyondList((prev) => new Map(prev).set(key, ownSessionIds(row ? [row] : []).has(sessionId)))
+        })
+      })
+    }
+    return false
+  }, [projectId, listed, beyondList])
 }

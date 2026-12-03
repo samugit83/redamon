@@ -13,7 +13,7 @@ import { Archive, Download, Loader2, X } from 'lucide-react'
 import { CopyButton } from '@/components/ui'
 import { ApiError, errorMessage, readApiError } from '@/lib/apiError'
 import { LOG_NEXT_OFFSET_HEADER, MAX_TAIL_LINES, SCAN_LOG_GROUPS, type LogEntry } from '@/lib/logs/types'
-import { LogLines, lineLevel, type LogLineData, type LogLineLevel } from './LogLines'
+import { PagedLogLines, lineLevel, type LogLineData, type LogLineLevel } from './LogLines'
 import { DETAIL_LABELS, GROUP_LABELS, STATUS_LABELS, entryDiskPath, entryUrl, isEntryLive, runLabel } from './logsDisplay'
 import styles from './LogViewer.module.css'
 
@@ -102,6 +102,9 @@ export function LogViewer({ projectId, entry, onClose, onDownload, maxLines = VI
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [followError, setFollowError] = useState<string | null>(null)
   const [earlier, setEarlier] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null })
+  // Once earlier text was loaded from the file every held line is drawn: the loaded lines are the
+  // oldest, and a page of the newest would leave them, and everything between, undrawn.
+  const [drawAll, setDrawAll] = useState(false)
   const [search, setSearch] = useState('')
   const [level, setLevel] = useState<LogLineLevel | 'all'>('all')
 
@@ -251,6 +254,7 @@ export function LogViewer({ projectId, entry, onClose, onDownload, maxLines = VI
         if (more.length <= room) return { ...prev, lines: more.concat(prev.lines), start }
         return { ...prev, lines: more.slice(more.length - room).concat(prev.lines), start: null, cut: true }
       })
+      setDrawAll(true)
       setEarlier({ busy: false, error: null })
     } catch (err) {
       if (!signal.aborted) setEarlier({ busy: false, error: errorMessage(err, FAILED) })
@@ -280,6 +284,7 @@ export function LogViewer({ projectId, entry, onClose, onDownload, maxLines = VI
     if (!query && level === 'all') return lines
     return lines.filter((l) => (level === 'all' || l.level === level) && (!query || l.log.toLowerCase().includes(query)))
   }, [lines, search, level])
+
 
   const diskPath = entryDiskPath(projectId, entry)
   const title = `${GROUP_LABELS[entry.group]} · ${runLabel(entry)}`
@@ -378,7 +383,7 @@ export function LogViewer({ projectId, entry, onClose, onDownload, maxLines = VI
           ? <div className={styles.placeholder}>{live ? 'Nothing written yet.' : 'This log is empty.'}</div>
           : visible.length === 0
             ? <div className={styles.placeholder}>No line matches.</div>
-            : <LogLines lines={visible} />)}
+            : <PagedLogLines lines={visible} all={drawAll} />)}
       </div>
     </section>
   )

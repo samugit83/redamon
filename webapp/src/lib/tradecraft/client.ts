@@ -10,6 +10,7 @@ import type { IngestionSettingsView, SearchSettingsView, SynonymPair } from './u
 import type { CheckUrlResult, PreviewResult, ReadNowResult } from './agentContract'
 import type { Focus, UserRecipe } from './focus'
 import type { MapEntryView, MapPage, MapStatus } from './curation'
+import { postTradecraftCountsChanged } from './channels'
 
 export type { IngestionSettingsView, JobView, MapEntryView, MapPage, MapStatus, ReadNowResult, ResourceView, SearchSettingsView, SynonymPair, UserRecipe }
 
@@ -74,6 +75,16 @@ async function gatedJson<T>(url: string, init: RequestInit, fallback: string, ga
     throw new ApiError({ reason: fallback, status: res.status, code: 'invalid_json' })
   }
 }
+/**
+ * A write that changes what every project of the account counts (its resources, its search
+ * settings): once it succeeded, each project's chat badge reads its view again, in every tab.
+ */
+async function changesEveryProject<T>(write: Promise<T>): Promise<T> {
+  const answer = await write
+  postTradecraftCountsChanged({ projectId: null })
+  return answer
+}
+
 const resources = (userId: string) => `/api/users/${encodeURIComponent(userId)}/tradecraft-resources`
 const one = (userId: string, id: string) => `${resources(userId)}/${encodeURIComponent(id)}`
 
@@ -169,24 +180,24 @@ export const tradecraftClient = {
       method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify({ bulkRefreshOffered: true }),
     }, "Couldn't save your answer"),
   refreshAll: (userId: string, resourceIds: string[]) =>
-    fetchJson<RefreshAllResult>(`${resources(userId)}/refresh-all`, {
+    changesEveryProject(fetchJson<RefreshAllResult>(`${resources(userId)}/refresh-all`, {
       method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ resourceIds }),
-    }, "Couldn't start Save & refresh all"),
+    }, "Couldn't start Save & refresh all")),
   saveSearch: (userId: string, search: Record<string, unknown>) =>
-    fetchJson<{ v2Enabled: true; search: SearchSettingsView }>(`/api/users/${encodeURIComponent(userId)}/tradecraft-settings`, {
+    changesEveryProject(fetchJson<{ v2Enabled: true; search: SearchSettingsView }>(`/api/users/${encodeURIComponent(userId)}/tradecraft-settings`, {
       method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify({ search }),
-    }, "Couldn't save your search settings"),
+    }, "Couldn't save your search settings")),
   list: (userId: string) => fetchJson<ResourceView[]>(resources(userId), undefined, "Couldn't load your tradecraft resources"),
   // Add, and Enabled turned on, need the librarian model while Librarian use is "Agent decides"
   // (Q10): with `gate`, a `model_required` answer opens the gate and the save runs once more.
   create: (userId: string, input: ResourceInput, gate?: GatedFetch) =>
-    gatedJson<SavedResource>(resources(userId), { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(input) }, "Couldn't add the resource", gate),
+    changesEveryProject(gatedJson<SavedResource>(resources(userId), { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(input) }, "Couldn't add the resource", gate)),
   update: (userId: string, id: string, input: ResourceInput, gate?: GatedFetch) =>
-    gatedJson<SavedResource>(one(userId, id), { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify(input) }, "Couldn't save the resource", gate),
+    changesEveryProject(gatedJson<SavedResource>(one(userId, id), { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify(input) }, "Couldn't save the resource", gate)),
   remove: (userId: string, id: string) =>
-    fetchJson<{ success: true }>(one(userId, id), { method: 'DELETE' }, "Couldn't delete the resource"),
+    changesEveryProject(fetchJson<{ success: true }>(one(userId, id), { method: 'DELETE' }, "Couldn't delete the resource")),
   refresh: (userId: string, id: string) =>
-    fetchJson<{ job: JobView }>(`${one(userId, id)}/refresh`, { method: 'POST', headers: JSON_HEADERS, body: '{}' }, "Couldn't start the refresh"),
+    changesEveryProject(fetchJson<{ job: JobView }>(`${one(userId, id)}/refresh`, { method: 'POST', headers: JSON_HEADERS, body: '{}' }, "Couldn't start the refresh")),
   editRecipes: (userId: string, edit: RecipeEdit) =>
     fetchJson<{ v2Enabled: true; recipes: UserRecipe[] }>(`/api/users/${encodeURIComponent(userId)}/tradecraft-settings`, {
       method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify({ recipes: edit }),

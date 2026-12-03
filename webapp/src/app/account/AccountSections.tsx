@@ -8,10 +8,11 @@ import { IdentityLabel, type AccountType } from '@/components/auth/IdentityLabel
 import { RootTransferAction } from '@/components/admin/RootTransferAction'
 import { EffectivePermissions } from '@/components/admin/EffectivePermissions'
 import { DeviceSessions } from '@/components/admin/DeviceSessions'
-import { permissionsUrl, setInForceText, type AccountPermissionsView } from '@/components/admin/permissionModel'
+import { setInForceText, type AccountPermissionsView } from '@/components/admin/permissionModel'
+import { useOwnPermissions } from '@/hooks/useOwnPermissions'
 import { ForbiddenNotice, forbiddenPermission } from '@/components/auth/ForbiddenNotice'
 import { useUsers } from '@/hooks/useUsers'
-import { fetchJson, readApiError, toApiError } from '@/lib/apiError'
+import { readApiError, toApiError } from '@/lib/apiError'
 import type { AuthUser } from '@/providers/AuthProvider'
 import styles from './page.module.css'
 
@@ -374,27 +375,18 @@ export function ActivitySection() {
  * Retry, denied and "holds nothing" states.
  */
 export function MyPermissionsSection({ account }: { account: AuthUser }) {
-  const [state, setState] = useState<
+  const read = useOwnPermissions(account.id)
+  const load = () => { void read.refetch() }
+  // A retry after a failure shows as loading, as the first read does.
+  const state:
     | { kind: 'loading' }
     | { kind: 'error'; message: string; permission: string | null }
-    | { kind: 'ready'; view: AccountPermissionsView }
-  >({ kind: 'loading' })
-
-  const load = useCallback(async () => {
-    setState({ kind: 'loading' })
-    try {
-      const view = await fetchJson<AccountPermissionsView>(permissionsUrl(account.id), undefined, 'Could not read your permissions')
-      setState({ kind: 'ready', view })
-    } catch (err) {
-      const error = toApiError(err, 'Could not read your permissions')
-      setState({ kind: 'error', message: error.message, permission: forbiddenPermission(error) })
-    }
-  }, [account.id])
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch in an effect: load() also serves Retry, so it starts from the loading state
-    void load()
-  }, [load])
+    | { kind: 'ready'; view: AccountPermissionsView } = read.isPending || (read.isError && read.isFetching) ? { kind: 'loading' }
+      : read.isSuccess ? { kind: 'ready', view: read.data }
+        : (() => {
+          const error = toApiError(read.error, 'Could not read your permissions')
+          return { kind: 'error' as const, message: error.message, permission: forbiddenPermission(error) }
+        })()
 
   return (
     <section className={styles.section} aria-labelledby="account-permissions-title">

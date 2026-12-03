@@ -10,8 +10,10 @@
  * Run: npx vitest run --no-file-parallelism src/app/admin/admin-profiles/page.test.tsx
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, within, waitFor, fireEvent } from '@testing-library/react'
+import { screen, cleanup, within, waitFor, fireEvent } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 import type { ReactNode } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthContext } from '@/providers/authContext'
 import { FLAGS_ON, fakeAuth } from '@/providers/__testing__/fakeAuth'
 import type { AuthContextValue } from '@/providers/AuthProvider'
@@ -106,9 +108,11 @@ function authOf(held: PermissionId[], root: boolean): AuthContextValue {
 
 function renderInConsole(held: PermissionId[] = ROOT_HELD, root = true) {
   return render(
-    <AuthContext.Provider value={authOf(held, root)}>
-      <AlertProvider><AdminConsole><AdminProfilesPage /></AdminConsole></AlertProvider>
-    </AuthContext.Provider>,
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <AuthContext.Provider value={authOf(held, root)}>
+        <AlertProvider><AdminConsole><AdminProfilesPage /></AdminConsole></AlertProvider>
+      </AuthContext.Provider>
+    </QueryClientProvider>,
   )
 }
 

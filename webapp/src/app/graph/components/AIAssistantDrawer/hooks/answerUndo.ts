@@ -100,6 +100,32 @@ export const withItemRestored = (items: ChatItem[], item: ChatItem): ChatItem[] 
   items.map((it) => (it.id === item.id ? item : it))
 
 /**
+ * The member's pending wave as the person's answer leaves it: dropped on approve (the member
+ * resumes and streams real tool events), marked failed on reject. Found by id in `items`, since
+ * the timeline can have moved since the answer was clicked (a capped one shifts on every push);
+ * unchanged when the wave or the member is gone.
+ */
+export function withFireteamWaveDecided(
+  items: ChatItem[], fireteamId: string, memberId: string, waveId: string, decision: 'approve' | 'reject',
+): ChatItem[] {
+  const ftIdx = items.findIndex((it) => it.type === 'fireteam' && (it as FireteamItem).fireteam_id === fireteamId)
+  if (ftIdx < 0) return items
+  const ft = items[ftIdx] as FireteamItem
+  const mIdx = ft.members.findIndex((m) => m.member_id === memberId)
+  if (mIdx < 0) return items
+  const member = ft.members[mIdx]
+  if (!member.planWaves.some((w) => w.id === waveId)) return items
+  const planWaves = decision === 'reject'
+    ? member.planWaves.map((w): PlanWaveItem => (
+        w.id === waveId ? { ...w, status: 'error', interpretation: 'Rejected by user' } : w))
+    : member.planWaves.filter((w) => w.id !== waveId)
+  const members = [...ft.members.slice(0, mIdx), { ...member, planWaves }, ...ft.members.slice(mIdx + 1)]
+  const next = items.slice()
+  next[ftIdx] = { ...ft, members }
+  return next
+}
+
+/**
  * The member's pending wave back where it sat: an approve had dropped it, a reject had marked
  * it. Unchanged when the wave or the member is gone (the wave ended meanwhile).
  */

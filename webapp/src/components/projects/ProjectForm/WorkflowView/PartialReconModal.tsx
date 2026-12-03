@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Play, Loader2, ArrowRight, Upload, FileText, Trash2, Info } from 'lucide-react'
 import { Modal, Tooltip, WikiInfoButton } from '@/components/ui'
 import {
@@ -15,6 +16,7 @@ import { errorMessage, fetchJson, formatApiError, readApiError, toApiError } fro
 import type { GraphInputs, PartialReconParams, UserTargets } from '@/lib/recon-types'
 import { useOpenApiSourceLabels } from '@/hooks/useOpenApiSourceLabels'
 import { readKeySettings, useOwnerKeys } from '@/hooks/useOwnerCatalog'
+import { useProjectRow } from '@/hooks/useProjectRow'
 import { useCredentialKeys } from '@/hooks/useCredentialKeys'
 import { CredentialShortcut } from '@/components/settings/CredentialShortcut'
 import { publicDocumentUrl, type OpenApiSourceRow } from '@/lib/openapiSourceStatus'
@@ -437,7 +439,15 @@ function RootsSummary({ roots }: { roots: readonly string[] }) {
 
 // --- Component ---
 
-export function PartialReconModal({
+/**
+ * Mounted only while open: its hooks read the account's keys (`users/:uid/settings`), which the
+ * closed modal of every project settings visit never shows. Each open starts from a fresh state.
+ */
+export function PartialReconModal(props: PartialReconModalProps) {
+  return props.isOpen && props.toolId ? <OpenPartialReconModal {...props} /> : null
+}
+
+function OpenPartialReconModal({
   isOpen,
   toolId,
   onClose,
@@ -451,21 +461,33 @@ export function PartialReconModal({
   ipTargets,
 }: PartialReconModalProps) {
   const [graphInputs, setGraphInputs] = useState<GraphInputs | null>(null)
+  // The SAVED project's row, which the settings page holds current (every write reaches it): no
+  // request when it is fresh. Unread or unreadable, both reads below are null.
+  const { data: savedRow } = useProjectRow(projectId)
   // The saved project's scope groups: what the orchestrator judges typed input by.
-  const [scopeGroups, setScopeGroups] = useState<ScopeGroup[] | null>(null)
+  const scopeGroups = useMemo<ScopeGroup[] | null>(
+    () => (Array.isArray(savedRow?.scopeGroups) ? savedRow.scopeGroups : null),
+    [savedRow],
+  )
   const [loadingInputs, setLoadingInputs] = useState(false)
   // Set when the graph could not be read: the counts are then unknown, not zero.
   const [graphReadError, setGraphReadError] = useState<string | null>(null)
   const [userSettings, setUserSettings] = useState<Record<string, unknown> | null>(null)
   // A collaborator's form: the run spends the project owner's keys (step 5.7).
   const ownerKeys = useOwnerKeys()
+  const queryClient = useQueryClient()
   // The inline editors' reader/writer: a key saved below leaves the missing list at once.
   const keys = useCredentialKeys()
   const [customSubdomains, setCustomSubdomains] = useState('')
   const [ipHostnames, setIpHostnames] = useState<{ mode: string; recorded: number | null } | null>(null)
   // The SAVED project's hostname policy (04_ui_spec.md §5): what the
   // orchestrator and the container judge typed names by, not the open form.
-  const [savedPolicy, setSavedPolicy] = useState<TypedHostnamePolicy | null>(null)
+  const savedPolicy = useMemo<TypedHostnamePolicy | null>(
+    () => (savedRow
+      ? { mode: savedRow.ipHostnameMode, include: savedRow.ipHostnameInclude, exclude: savedRow.ipHostnameExclude }
+      : null),
+    [savedRow],
+  )
   const [customIps, setCustomIps] = useState('')
   const [ipAttachTo, setIpAttachTo] = useState<string | null>(null)
   const [customPorts, setCustomPorts] = useState('')
@@ -543,22 +565,17 @@ export function PartialReconModal({
       domain: formRoots[0] || null, domains: formRoots, stale_domains: [], empty_domains: [],
       existing_subdomains_count: 0, existing_ips_count: 0, existing_ports_count: 0, source: 'settings',
     }
-    setScopeGroups(null)
-    setSavedPolicy(null)
-    fetch(`/api/projects/${projectId}`)
-      .then(res => (res.ok ? res.json() : null))
-      .then(project => {
-        setScopeGroups(Array.isArray(project?.scopeGroups) ? project.scopeGroups : null)
-        setSavedPolicy(project && typeof project === 'object'
-          ? { mode: project.ipHostnameMode, include: project.ipHostnameInclude, exclude: project.ipHostnameExclude }
-          : null)
-      })
-      .catch(() => { setScopeGroups(null); setSavedPolicy(null) })
+    // Opening another tool or project before these answer must not let them land in its modal
+    // (PROJ-16): each run of this effect aborts the reads of the one before, and drops what still
+    // answers. The project's own row comes from the shared row query, not from here.
+    const reads = new AbortController()
+    const { signal } = reads
     setGraphReadError(null)
     fetchJson<(GraphInputs & { degraded?: string; code?: string }) | null>(
-      `/api/recon/${projectId}/graph-inputs/${toolId}`, undefined, 'Could not read the graph',
+      `/api/recon/${projectId}/graph-inputs/${toolId}`, { signal }, 'Could not read the graph',
     )
       .then((data) => {
+        if (signal.aborted) return
         setGraphInputs(data || fallback)
         if (data?.degraded === 'graph_unavailable') {
           setGraphReadError(formatApiError({ reason: 'Could not read the graph', code: data.code, status: 0 }))
@@ -566,26 +583,28 @@ export function PartialReconModal({
         setLoadingInputs(false)
       })
       .catch((err) => {
+        if (signal.aborted) return
         setGraphInputs(fallback)
         setGraphReadError(errorMessage(err, 'Could not read the graph'))
         setLoadingInputs(false)
       })
     // Fetch existing uploaded JS files for JsRecon
     if (toolId === 'JsRecon') {
-      fetch(`/api/js-recon/${projectId}/upload`)
+      fetch(`/api/js-recon/${projectId}/upload`, { signal })
         .then(res => res.ok ? res.json() : null)
-        .then(data => setUploadedJsFiles(data?.files || []))
-        .catch(() => setUploadedJsFiles([]))
+        .then(data => { if (!signal.aborted) setUploadedJsFiles(data?.files || []) })
+        .catch(() => { if (!signal.aborted) setUploadedJsFiles([]) })
     }
     // Fetch user settings for API key warnings (only for tools that need keys)
     if (userId && TOOL_API_KEYS[toolId]) {
-      readKeySettings(userId, ownerKeys)
-        .then(s => setUserSettings(s || {}))
-        .catch(() => setUserSettings(null))
+      readKeySettings(queryClient, userId, ownerKeys)
+        .then(s => { if (!signal.aborted) setUserSettings(s || {}) })
+        .catch(() => { if (!signal.aborted) setUserSettings(null) })
     } else {
       setUserSettings(null)
     }
-  }, [isOpen, toolId, projectId, formRootsKey, userId, ownerKeys])
+    return () => reads.abort()
+  }, [isOpen, toolId, projectId, formRootsKey, userId, ownerKeys, queryClient])
 
   // JS file upload handlers (JsRecon only)
   const handleJsFileUpload = useCallback(async (file: File) => {

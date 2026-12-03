@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowRightLeft, ListChecks } from 'lucide-react'
 import { useOptionalAlertModal } from '@/components/ui'
 import { StepUpModal } from '@/components/auth/StepUpModal'
@@ -38,18 +38,24 @@ export function ProjectTransferBanners() {
   const [feed, setFeed] = useState<Feed>(EMPTY)
   const [accepting, setAccepting] = useState<TransferView | null>(null)
   const [busy, setBusy] = useState(false)
+  // Only the latest read lands: one that a change event (or sharing going out of force) overtook
+  // answers what was true before it.
+  const reads = useRef(0)
 
   const load = useCallback(async () => {
+    const mine = ++reads.current
     if (!inForce) {
       setFeed(EMPTY)
       return
     }
+    let next = EMPTY
     try {
       const res = await fetch('/api/projects/transfers', { cache: 'no-store' })
-      setFeed(res.ok ? { ...EMPTY, ...(await res.json() as Partial<Feed>) } : EMPTY)
+      if (res.ok) next = { ...EMPTY, ...(await res.json() as Partial<Feed>) }
     } catch {
-      setFeed(EMPTY)
+      next = EMPTY
     }
+    if (mine === reads.current) setFeed(next)
   }, [inForce])
 
   useEffect(() => {

@@ -1,8 +1,9 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect } from 'react'
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
+import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { useAuth } from '@/providers/AuthProvider'
 import { usePasswordPolicy } from '@/hooks/usePasswordPolicy'
 import { useAlertModal } from '@/components/ui'
@@ -12,9 +13,11 @@ import { UserPermissionsPanel } from '@/components/admin/UserPermissionsPanel'
 import { RoleControl } from '@/components/admin/RoleControl'
 import { DeviceSessions } from '@/components/admin/DeviceSessions'
 import { QuotaUsage } from '@/components/quotas/QuotaUsage'
-import { fetchJson, fetchOk, toApiError } from '@/lib/apiError'
-import type { DirectoryRow, UserDetail } from '@/lib/authz/userDirectory'
+import { ApiError, fetchJson, fetchOk, toApiError } from '@/lib/apiError'
+import type { DirectoryRow } from '@/lib/authz/userDirectory'
 import type { AuditRowView } from '@/lib/authz/auditReader'
+import { adminKeys } from '../../consoleList'
+import { forgetAccount, readAccount, rereadAccount } from '../accountCache'
 import { LastLogin, SetsCell, StatusCell, TypeBadge } from '../UserFacts'
 import { UserRowActions } from '../UserRowActions'
 import { ConsoleHeader } from '../../ConsoleHeader'
@@ -22,13 +25,6 @@ import { SECTION_ICONS } from '../../consoleIcons'
 import consoleStyles from '../../admin.module.css'
 import pageStyles from '@/app/settings/users/page.module.css'
 import styles from '../users.module.css'
-
-type View =
-  | { kind: 'loading' }
-  | { kind: 'denied'; permission: string }
-  | { kind: 'missing' }
-  | { kind: 'error'; message: string }
-  | { kind: 'ready'; detail: UserDetail }
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : null)
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium' })
@@ -45,50 +41,63 @@ export default function AdminUserDetailPage() {
   const router = useRouter()
   const { user: me } = useAuth()
   const policy = usePasswordPolicy(true)
-  const [view, setView] = useState<View>({ kind: 'loading' })
+  const queryClient = useQueryClient()
 
-  const load = useCallback(async () => {
-    try {
-      const detail = await fetchJson<UserDetail>(`/api/admin/users/${encodeURIComponent(id)}`, { cache: 'no-store' }, 'Could not read the account')
-      setView({ kind: 'ready', detail })
-    } catch (err) {
-      const error = toApiError(err, 'Could not read the account')
-      const permission = forbiddenPermission(error)
-      if (permission) setView({ kind: 'denied', permission })
-      else if (error.status === 404) setView({ kind: 'missing' })
-      else setView({ kind: 'error', message: error.message })
-    }
-  }, [id])
+  const detail = useQuery<Awaited<ReturnType<typeof readAccount>>, ApiError>({
+    queryKey: adminKeys.user(id),
+    queryFn: ({ signal }) => readAccount(id, signal),
+    staleTime: 0,
+  })
+  // Started with the detail, not once it answered (ADM-4): the route needs only the id, and the
+  // section is shown to every reader of the page.
+  const tokens = useQuery<TokenRow[], ApiError>({
+    queryKey: adminKeys.userTokens(id),
+    queryFn: async ({ signal }) => (await fetchJson<{ tokens?: TokenRow[] }>(
+      tokensUrl(id), { cache: 'no-store', signal }, 'Could not list the MCP tokens')).tokens ?? [],
+    staleTime: 0,
+  })
 
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch in an effect: load() sets the view only once the read answers
-  useEffect(() => { void load() }, [load])
+  // A change made here re-reads the account, which also patches its row in the cached directory.
+  const reload = useCallback(() => {
+    rereadAccount(queryClient, id).catch(() => undefined)
+  }, [queryClient, id])
+  const deleted = () => {
+    forgetAccount(queryClient, id)
+    router.push('/admin/users')
+  }
+
+  const failure = detail.error ? toApiError(detail.error, 'Could not read the account') : null
+  const permission = failure ? forbiddenPermission(failure) : null
+  // Gone is gone, even with an older answer cached; any other failed re-read keeps that answer.
+  const missing = failure?.status === 404
 
   // The directory's "Permissions" link names the section, which exists only once the account is read.
-  const ready = view.kind === 'ready'
+  const ready = !!detail.data && !missing && !permission
   useEffect(() => {
     if (ready && window.location.hash === '#permissions') document.getElementById('permissions')?.scrollIntoView?.()
   }, [ready])
 
   const back = <Link href="/admin/users" className={styles.back}>← All users</Link>
-  if (view.kind === 'loading') return <div className={consoleStyles.page}>{back}<p className={consoleStyles.state} role="status">Loading the account…</p></div>
-  if (view.kind === 'denied') return <div className={consoleStyles.page}>{back}<ForbiddenNotice permission={view.permission} /></div>
-  if (view.kind === 'missing') {
+  if (permission) return <div className={consoleStyles.page}>{back}<ForbiddenNotice permission={permission} /></div>
+  if (missing) {
     return <div className={consoleStyles.page}>{back}<p className={consoleStyles.state} role="alert">This account does not exist; it may have been deleted.</p></div>
   }
-  if (view.kind === 'error') {
+  if (!detail.data) {
+    if (!failure || detail.isFetching) {
+      return <div className={consoleStyles.page}>{back}<p className={consoleStyles.state} role="status">Loading the account…</p></div>
+    }
     return (
       <div className={consoleStyles.page}>
         {back}
         <div className={pageStyles.errorState}>
-          <div className={pageStyles.error} role="alert">{view.message}</div>
-          <button type="button" className={pageStyles.actionButton} onClick={() => { setView({ kind: 'loading' }); void load() }}>Retry</button>
+          <div className={pageStyles.error} role="alert">{failure.message}</div>
+          <button type="button" className={pageStyles.actionButton} onClick={() => void detail.refetch()}>Retry</button>
         </div>
       </div>
     )
   }
 
-  const { user, owned, shared, audit } = view.detail
-  const reload = () => void load()
+  const { user, owned, shared, audit } = detail.data
   const confirmedRoot = me?.accountType === 'root' && me?.rbac?.root?.confirmed === true
 
   return (
@@ -99,7 +108,7 @@ export default function AdminUserDetailPage() {
         title={<>{user.name}{user.self && <span className={pageStyles.selfLabel}>(you)</span>}</>}
         lead="The account's profile, permissions, projects, tokens, quotas, sessions and recent activity."
         actions={
-          <UserRowActions row={user} policy={policy} permissionsLink={false} onChanged={reload} onDeleted={() => router.push('/admin/users')} />
+          <UserRowActions row={user} policy={policy} permissionsLink={false} onChanged={reload} onDeleted={deleted} />
         }
       />
 
@@ -190,7 +199,7 @@ export default function AdminUserDetailPage() {
 
       <section className={styles.section} aria-labelledby="user-tokens">
         <h2 id="user-tokens" className={styles.sectionTitle}>MCP tokens</h2>
-        <McpTokensSection user={user} canRevoke={user.self || user.actions.includes('revoke_sessions')} />
+        <McpTokensSection user={user} tokens={tokens} canRevoke={user.self || user.actions.includes('revoke_sessions')} />
       </section>
 
       <QuotaUsage userId={user.id} own={user.self} classes={{ section: styles.section, title: styles.sectionTitle }} />
@@ -259,11 +268,7 @@ interface TokenRow {
   createdAt: string
 }
 
-type TokenView =
-  | { kind: 'loading' }
-  | { kind: 'denied'; permission: string | null; message: string }
-  | { kind: 'error'; message: string }
-  | { kind: 'ready'; tokens: TokenRow[] }
+const tokensUrl = (id: string) => `/api/users/${encodeURIComponent(id)}/mcp-tokens`
 
 function tokenState(t: TokenRow): string {
   if (t.revokedAt) return 'Revoked'
@@ -276,23 +281,14 @@ function tokenState(t: TokenRow): string {
  * (DELETE .../[tokenId]: users:revoke_sessions on another account, audited `mcp-token.delete`). Root's
  * tokens are Root's own: the route refuses them, and the refusal is shown.
  */
-function McpTokensSection({ user, canRevoke }: { user: DirectoryRow; canRevoke: boolean }) {
+function McpTokensSection({ user, tokens, canRevoke }: {
+  user: DirectoryRow
+  tokens: UseQueryResult<TokenRow[], ApiError>
+  canRevoke: boolean
+}) {
   const alerts = useAlertModal()
-  const [view, setView] = useState<TokenView>({ kind: 'loading' })
-  const base = `/api/users/${encodeURIComponent(user.id)}/mcp-tokens`
-
-  const load = useCallback(async () => {
-    try {
-      const answer = await fetchJson<{ tokens: TokenRow[] }>(base, { cache: 'no-store' }, 'Could not list the MCP tokens')
-      setView({ kind: 'ready', tokens: answer.tokens ?? [] })
-    } catch (err) {
-      const error = toApiError(err, 'Could not list the MCP tokens')
-      setView(error.status === 403 ? { kind: 'denied', permission: forbiddenPermission(error), message: error.message } : { kind: 'error', message: error.message })
-    }
-  }, [base])
-
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch in an effect: load() sets the view only once the read answers
-  useEffect(() => { void load() }, [load])
+  const queryClient = useQueryClient()
+  const base = tokensUrl(user.id)
 
   async function revoke(t: TokenRow) {
     const ok = await alerts.dangerConfirm(
@@ -306,20 +302,24 @@ function McpTokensSection({ user, canRevoke }: { user: DirectoryRow; canRevoke: 
     } catch (err) {
       void alerts.alertError(toApiError(err, 'Could not revoke the token').message, 'MCP token')
     }
-    await load()
+    await queryClient.invalidateQueries({ queryKey: adminKeys.userTokens(user.id) })
   }
 
-  if (view.kind === 'loading') return <p className={consoleStyles.state} role="status">Loading the tokens…</p>
-  if (view.kind === 'denied') return view.permission ? <ForbiddenNotice permission={view.permission} /> : <p className={consoleStyles.state} role="alert">{view.message}</p>
-  if (view.kind === 'error') {
+  if (!tokens.data) {
+    const failure = tokens.error ? toApiError(tokens.error, 'Could not list the MCP tokens') : null
+    if (!failure || tokens.isFetching) return <p className={consoleStyles.state} role="status">Loading the tokens…</p>
+    if (failure.status === 403) {
+      const permission = forbiddenPermission(failure)
+      return permission ? <ForbiddenNotice permission={permission} /> : <p className={consoleStyles.state} role="alert">{failure.message}</p>
+    }
     return (
       <div className={pageStyles.errorState}>
-        <div className={pageStyles.error} role="alert">{view.message}</div>
-        <button type="button" className={pageStyles.actionButton} onClick={() => { setView({ kind: 'loading' }); void load() }}>Retry</button>
+        <div className={pageStyles.error} role="alert">{failure.message}</div>
+        <button type="button" className={pageStyles.actionButton} onClick={() => void tokens.refetch()}>Retry</button>
       </div>
     )
   }
-  if (view.tokens.length === 0) return <p className={consoleStyles.state}>This account has no MCP token.</p>
+  if (tokens.data.length === 0) return <p className={consoleStyles.state}>This account has no MCP token.</p>
   return (
     <div className={styles.tableWrap}>
       <table className={pageStyles.table} aria-label="MCP tokens">
@@ -335,7 +335,7 @@ function McpTokensSection({ user, canRevoke }: { user: DirectoryRow; canRevoke: 
           </tr>
         </thead>
         <tbody>
-          {view.tokens.map((t) => (
+          {tokens.data.map((t) => (
             <tr key={t.id} className={pageStyles.tr}>
               <td className={pageStyles.td}>{t.name}</td>
               <td className={pageStyles.td}><code>{t.tokenPrefix}</code></td>

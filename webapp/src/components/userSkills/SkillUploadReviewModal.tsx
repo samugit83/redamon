@@ -19,6 +19,7 @@ import {
   SKILL_METADATA_ITEMS_PER_REQUEST, type BatchItemRefusal,
 } from '@/lib/userSkills'
 import { postUserSkillsChanged } from '@/lib/userSkillsChannel'
+import { markProjectsStale } from '@/lib/projectStale'
 import { useBatchNameCheck, type BatchNameCheckOutcome } from './useBatchNameCheck'
 import styles from './SkillUploadReviewModal.module.css'
 
@@ -334,6 +335,8 @@ export function SkillUploadReviewModal({ mode, userId, existingCount, files, cut
         leftOff: Array.isArray(answer.leftOff) ? answer.leftOff : [],
         ...(typeof answer.enableSkipped === 'string' ? { enableSkipped: answer.enableSkipped } : {}),
       }
+      // Turning them on rewrote that project's toggles.
+      if (enableInProjectId && result.enabled.length) markProjectsStale(enableInProjectId)
       postUserSkillsChanged(project?.id ? { projectId: project.id } : {})
       summaryToasts(result)
       onUploaded?.(result)

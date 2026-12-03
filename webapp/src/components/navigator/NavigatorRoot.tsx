@@ -6,20 +6,57 @@
  */
 'use client'
 
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
+import dynamic from 'next/dynamic'
 import { usePathname, useRouter } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
+import { X } from 'lucide-react'
 import { AuthContext } from '@/providers/authContext'
 import { useProject } from '@/providers/ProjectProvider'
 import { useCan } from '@/hooks/useCan'
+import { readApiError } from '@/lib/apiError'
+import { ChunkFailed, loadChunk, type ChunkFallback } from '@/components/ui/LazyChunk/LazyChunk'
 import { NavigatorLauncher } from './NavigatorLauncher'
-import { NavigatorPanel } from './NavigatorPanel'
+import type { NavigatorPanel as NavigatorPanelComponent } from './NavigatorPanel'
 import { MARGIN, SIZE, useDraggablePosition, type Position } from './useDraggablePosition'
 import { DEFAULT_PANEL_SIZE, usePanelSize, type PanelSize, type ResizeHandle } from './usePanelSize'
 import { obstacleRects, overlaps, useObstaclesVersion, type Box } from './obstacles'
+import styles from './Navigator.module.css'
 
 const GAP = 8
 const PANEL_ID = 'ai-navigator-panel'
+
+type PanelProps = ComponentProps<typeof NavigatorPanelComponent>
+
+/** The panel's frame around the Retry, where the panel would be, so it can still be closed. */
+const PanelFailed: ChunkFallback<PanelProps> = ({ props, ...failed }) => (
+  <div id={props.id} role="dialog" aria-modal="false" aria-label="AI Navigator" className={styles.panel} style={props.style}
+    data-testid="navigator-panel">
+    <header className={styles.header}>
+      <span className={styles.title}>AI Navigator</span>
+      <span className={styles.headerSpacer} />
+      <button type="button" className={styles.iconButton} aria-label="Close AI Navigator" onClick={props.onClose}><X size={15} /></button>
+    </header>
+    <div className={styles.body}><ChunkFailed {...failed} /></div>
+  </div>
+)
+
+// The panel, its markdown and its views are a chunk of their own: every page carries the launcher,
+// and the panel is fetched when the launcher is pointed at or focused, or on the first open. One
+// loader, so the prefetch and the mount ask for the same chunk.
+const loadPanel = () => import('./NavigatorPanel')
+const NavigatorPanel = dynamic(
+  () => loadChunk(() => loadPanel().then((m) => m.NavigatorPanel), { label: 'the AI Navigator', fallback: PanelFailed }),
+  { ssr: false },
+)
+
+let prefetching: Promise<unknown> | null = null
+/** Fetches the panel's code ahead of the first open; a failed fetch is left to the open, which tries again. */
+export function prefetchNavigatorPanel(): void {
+  prefetching ??= loadPanel().catch(() => {
+    prefetching = null
+  })
+}
 
 function launcherBox(p: Position, vw: number, vh: number): Box {
   return { left: vw - p.right - SIZE, top: vh - p.bottom - SIZE, width: SIZE, height: SIZE }
@@ -150,10 +187,12 @@ export function NavigatorRoot() {
     queryKey: ['navigator', 'status'],
     queryFn: async () => {
       const res = await fetch('/api/navigator/status', { cache: 'no-store' })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      // An ApiError carries the status, so a refusal is not retried.
+      if (!res.ok) throw await readApiError(res, 'Could not read the AI Navigator status')
       return (await res.json()) as { enabled: boolean }
     },
-    enabled: signedIn && !onAuthPage,
+    // The answer only matters to someone who may use the Navigator; nobody else polls it.
+    enabled: signedIn && !onAuthPage && canUse,
     refetchInterval: 60_000,
     staleTime: 30_000,
   })
@@ -229,6 +268,7 @@ export function NavigatorRoot() {
         onKeyMove={drag.nudge}
         onKeyReset={drag.reset}
         onToggle={toggle}
+        onIntent={prefetchNavigatorPanel}
       />
       {/* Kept mounted while closed, so an answer being written finishes and the badge can say so. */}
       {(open || everOpened) && (

@@ -4,7 +4,8 @@
  * numbers read again when a window saves the switches; with the owner's 2.0 off the bar is as it was.
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor, act, within } from '@testing-library/react'
+import { screen, cleanup, fireEvent, waitFor, act, within } from '@testing-library/react'
+import { render, renderHook } from '@/hooks/__testing__/queryRender'
 
 vi.mock('@/providers/ProjectProvider', () => ({ useProject: () => ({ userId: 'user-1' }) }))
 vi.mock('@/hooks/usePluginContributions', () => ({ usePluginContributions: () => ({ data: [] }) }))
@@ -19,6 +20,8 @@ vi.mock('@/components/ui/Tooltip/Tooltip', () => ({
 
 import { PhaseIndicatorBar } from './PhaseIndicatorBar'
 import { postTradecraftCountsChanged } from '@/lib/tradecraft/channels'
+import { tradecraftClient } from '@/lib/tradecraft/client'
+import { useSaveFeatureModel } from '@/components/shared/FeatureModelGate'
 import type { ActiveCounts } from '@/lib/tradecraft/activeCounts'
 
 type Props = React.ComponentProps<typeof PhaseIndicatorBar>
@@ -100,11 +103,53 @@ describe('the counter badge', () => {
     expect(reads).toBe(2)
   })
 
+  test('a change to the account\'s library reads the numbers again: a resource added, edited, deleted or refreshed, the librarian model saved', async () => {
+    draw()
+    await badge()
+    expect(reads).toBe(1)
+    answer = { v2: true, counts: { ...COUNTS, tradecraft: { ...COUNTS.tradecraft, active: 13 } } }
+    await act(async () => { await tradecraftClient.create('user-1', { url: 'https://docs.example' }) })
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Active in this project/ })).toHaveAccessibleName(/13 tradecraft resources/))
+    expect(reads).toBe(2)
+
+    for (const write of [
+      () => tradecraftClient.update('user-1', 'r1', { enabled: false }),
+      () => tradecraftClient.remove('user-1', 'r1'),
+      () => tradecraftClient.refresh('user-1', 'r1'),
+    ]) {
+      const before = reads
+      await act(async () => { await write() })
+      await waitFor(() => expect(reads).toBe(before + 1))
+    }
+
+    const { result } = renderHook(() => useSaveFeatureModel())
+    const before = reads
+    await act(async () => { await result.current('user-1', 'tradecraft_librarian', 'openai/gpt-x') })
+    await waitFor(() => expect(reads).toBe(before + 1))
+  })
+
+  test('a failed library write reads nothing again', async () => {
+    draw()
+    await badge()
+    vi.mocked(fetch).mockImplementationOnce(async () => new Response(JSON.stringify({ error: 'no', code: 'x' }), { status: 500 }))
+    await act(async () => { await tradecraftClient.remove('user-1', 'r1').catch(() => {}) })
+    await act(async () => { await new Promise(r => setTimeout(r, 20)) })
+    expect(reads).toBe(1)
+  })
+
   test('the drawer reading the project again (new skill data) reads the numbers again', async () => {
-    const { view, props } = draw()
+    const { view, props } = draw({ skillData: { builtIn: [], user: [], config: { builtIn: {}, user: {} } } })
     await badge()
     view.rerender(<PhaseIndicatorBar {...props} skillData={{ builtIn: [], user: [], config: { builtIn: {}, user: {} } }} />)
     await waitFor(() => expect(reads).toBe(2))
+  })
+
+  test("the drawer's first read of the project is not a reload: a first open reads the numbers once", async () => {
+    const { view, props } = draw()
+    await badge()
+    view.rerender(<PhaseIndicatorBar {...props} skillData={{ builtIn: [], user: [], config: { builtIn: {}, user: {} } }} />)
+    await act(async () => { await new Promise(r => setTimeout(r, 20)) })
+    expect(reads).toBe(1)
   })
 
   test('the menu item reads "Agent Skills & Tradecraft"', async () => {

@@ -22,7 +22,7 @@ import {
   agentFindingsCypher, boardGroupingCypher, chainCountCypher, coverageCypher, flowCypher, notCountedCypher, reconGapsCypher,
   toNum, MUTEABLE_FINDING_LABELS, type TenantKeys,
 } from './queries'
-import { cveKpis, gradedRows, readCveCore, readProofEvidenceCount } from './cves'
+import { cveKpis, gradedRows, readCveCore, readProofEvidenceCount, type CveCore } from './cves'
 import { DISPOSITIONS, FLOW_TARGETS, TIERS, type Disposition, type Tier } from './vocab'
 import type { FlowRow, InsightsSummary, ReconGap } from './types'
 
@@ -168,6 +168,8 @@ async function settle<T>(name: string, p: Promise<T>): Promise<T | null> {
 export interface SummaryOptions {
   boardRead: boolean
   access: Pick<ProjectAccess, 'level' | 'toggles'>
+  /** Reads the CVE core in place of readCveCore: the route's memo, shared with /api/insights/cves. */
+  cveCore?: (session: Session, keys: TenantKeys) => Promise<CveCore>
 }
 
 export async function readSummary(keys: TenantKeys, opts: SummaryOptions): Promise<InsightsSummary> {
@@ -180,7 +182,7 @@ export async function readSummary(keys: TenantKeys, opts: SummaryOptions): Promi
     block('not counted', s => readNotCounted(s, keys)),
     block('flow', s => readFlow(s, keys)),
     block('cve signals', async s => {
-      const core = await readCveCore(s, keys)
+      const core = await (opts.cveCore ?? readCveCore)(s, keys)
       const evidence = await readProofEvidenceCount(s, keys)
       // The grade and intel counts need no host join.
       return { kpis: cveKpis(gradedRows(core, [])), evidence }

@@ -8,6 +8,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { queryClass } from '@/lib/queryKeys'
 import { Compass, History, MoreHorizontal, Plus, Square, X, Send } from 'lucide-react'
 import { useAlertModal } from '@/components/ui'
 import { useFeatureModelGate } from '@/components/shared/FeatureModelGate'
@@ -102,7 +103,7 @@ export function NavigatorPanel({
     queryKey: ['navigator', projectId, 'status'],
     queryFn: () => getJson<ProjectNavigatorStatus>(`${api(projectId!)}/status`),
     enabled: !!projectId,
-    staleTime: 30_000,
+    ...queryClass.project,
   })
   const allowed = status.data?.allowed === true
   const threads = useQuery({
@@ -187,6 +188,11 @@ export function NavigatorPanel({
     await chat.send(text)
     void queryClient.invalidateQueries({ queryKey: ['navigator', projectId, 'status'] })
   }, [chat, queryClient, projectId, claimProject])
+  // `send` changes with every render of the chat; the bubbles' Retry gets one stable function so
+  // their memo holds while an answer streams.
+  const sendRef = useRef(send)
+  useEffect(() => { sendRef.current = send }, [send])
+  const retry = useCallback((text: string) => { void sendRef.current(text) }, [])
 
   const newConversation = useCallback(() => {
     claimProject()
@@ -275,7 +281,7 @@ export function NavigatorPanel({
                 messages={chat.messages}
                 agentAllowed={agentAllowed}
                 onOpenAgent={onOpenAgent}
-                onRetry={(text) => void send(text)}
+                onRetry={retry}
                 empty={<IntroView agentAllowed={agentAllowed} onOpenAgent={onOpenAgent} onExample={(t) => void send(t)} />}
               />
         )}

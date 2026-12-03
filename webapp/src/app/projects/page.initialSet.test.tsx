@@ -7,7 +7,8 @@
  * Run: npx vitest run --no-file-parallelism src/app/projects/page.initialSet.test.tsx
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
+import { screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 import { AuthContext } from '@/providers/authContext'
 import type { AuthContextValue } from '@/providers/AuthProvider'
 import { json, memberSetList, viewOf } from '@/components/admin/__testing__/permissionViews'

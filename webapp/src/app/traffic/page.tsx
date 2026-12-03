@@ -28,6 +28,10 @@ import styles from './page.module.css'
 
 const SORT_COLUMNS = new Set(['startedAt', 'statusCode', 'host', 'tool', 'method', 'respBodySize', 'responseTimeMs', 'source'])
 
+// Each search is an ILIKE '%q%' list + count; on bodies it scans every stored body unless the
+// optional trigram index exists, so the boxes query once per pause, not per keystroke.
+const SEARCH_DEBOUNCE_MS = 300
+
 function statusClassName(code: number | null): string {
   if (code == null) return ''
   if (code >= 500) return styles.status5xx
@@ -64,11 +68,36 @@ function toCurl(d: TrafficDetail): string {
 }
 
 export default function TrafficPage() {
-  const { projectId, userId, currentProject, isLoading: projectLoading } = useProject()
+  const { projectId, isLoading: projectLoading } = useProject()
+  const router = useRouter()
+
+  if (!projectLoading && !projectId) {
+    return (
+      <div className={styles.page}>
+        <div className={styles.noProject}>
+          <Network size={48} strokeWidth={1.5} />
+          <div className={styles.noProjectTitle}>No Project Selected</div>
+          <div className={styles.noProjectText}>
+            Select a project from the header to view captured HTTP traffic.
+          </div>
+          <button className="primaryButton" onClick={() => router.push('/projects')}>
+            Go to Projects
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  // Keyed by project: the filters (hosts, runs and tools), the ticked rows and the open
+  // transaction all name one project's traffic, and none of them may reach the next one (TRF-4).
+  return <TrafficBody key={projectId ?? ''} />
+}
+
+function TrafficBody() {
+  const { projectId, userId, currentProject } = useProject()
   const canManageCapture = useCan('platform:traffic_capture')
   // A read share with Raw data & files reads and exports the owner's traffic and deletes none (4.11).
   const deleteRefusal = useRefusal('traffic:delete', projectId)?.text ?? null
-  const router = useRouter()
   const toast = useToast()
 
   const [filters, setFilters] = useState<TrafficFilters>(DEFAULT_FILTERS)
@@ -96,7 +125,8 @@ export default function TrafficPage() {
   const toggleSelect = useCallback((id: string) => {
     setSelected(prev => {
       const next = new Set(prev)
-      next.has(id) ? next.delete(id) : next.add(id)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
       return next
     })
   }, [])
@@ -128,6 +158,18 @@ export default function TrafficPage() {
   // Any filter change resets to the first page.
   const patch = useCallback((p: Partial<TrafficFilters>) => {
     setFilters(prev => ({ ...prev, ...p, page: 'page' in p ? (p.page as number) : 0 }))
+  }, [])
+
+  const [search, setSearch] = useState({ q: filters.q, bodyq: filters.bodyq })
+  useEffect(() => {
+    if (search.q === filters.q && search.bodyq === filters.bodyq) return
+    const t = setTimeout(() => patch({ q: search.q, bodyq: search.bodyq }), SEARCH_DEBOUNCE_MS)
+    return () => clearTimeout(t)
+  }, [search, filters.q, filters.bodyq, patch])
+
+  const clearFilters = useCallback(() => {
+    setSearch({ q: DEFAULT_FILTERS.q, bodyq: DEFAULT_FILTERS.bodyq })
+    setFilters(DEFAULT_FILTERS)
   }, [])
 
   const toggleSort = useCallback((col: string) => {
@@ -162,23 +204,6 @@ export default function TrafficPage() {
     if (filters.only5xx) n++
     return n
   }, [filters])
-
-  if (!projectLoading && !projectId) {
-    return (
-      <div className={styles.page}>
-        <div className={styles.noProject}>
-          <Network size={48} strokeWidth={1.5} />
-          <div className={styles.noProjectTitle}>No Project Selected</div>
-          <div className={styles.noProjectText}>
-            Select a project from the header to view captured HTTP traffic.
-          </div>
-          <button className="primaryButton" onClick={() => router.push('/projects')}>
-            Go to Projects
-          </button>
-        </div>
-      </div>
-    )
-  }
 
   return (
     <div className={styles.page}>
@@ -287,12 +312,12 @@ export default function TrafficPage() {
         <div className={styles.field}>
           <label>Search URL</label>
           <input className={styles.input} type="text" placeholder="host / path"
-            value={filters.q} onChange={e => patch({ q: e.target.value })} />
+            value={search.q} onChange={e => { const q = e.target.value; setSearch(s => ({ ...s, q })) }} />
         </div>
         <div className={styles.field}>
           <label>Search bodies</label>
           <input className={styles.input} type="text" placeholder="stack trace, AKIA…"
-            value={filters.bodyq} onChange={e => patch({ bodyq: e.target.value })}
+            value={search.bodyq} onChange={e => { const bodyq = e.target.value; setSearch(s => ({ ...s, bodyq })) }}
             title="Full-text search over response bodies (Google-style: quotes, -exclude)" />
         </div>
 
@@ -308,7 +333,7 @@ export default function TrafficPage() {
         </div>
 
         {activeFilterCount > 0 && (
-          <button className={styles.clearBtn} onClick={() => setFilters(DEFAULT_FILTERS)}>
+          <button className={styles.clearBtn} onClick={clearFilters}>
             Clear ({activeFilterCount})
           </button>
         )}

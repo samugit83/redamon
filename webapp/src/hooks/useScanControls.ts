@@ -1,7 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { downloadScanFile, fetchGvmAvailability, probeScanData, type GvmAvailability } from '@/components/scans/scanErrors'
+import { downloadScanFile, probeScanData } from '@/components/scans/scanErrors'
+import { useGvmAvailability } from './useGvmAvailability'
 import { useGvmStatus } from './useGvmStatus'
 import { useGithubHuntStatus } from './useGithubHuntStatus'
 import { useTrufflehogRuns } from './useTrufflehogRuns'
@@ -24,6 +25,9 @@ import { useScanStartFailure } from './useScanStartFailure'
  * Polling is gated on `enabled`, so a form that is not showing the buttons does
  * not open four polls against the orchestrator.
  */
+
+const GVM_ACTIVE = new Set(['starting', 'running', 'paused', 'pausing', 'stopping'])
+const GVM_ENDED = new Set(['completed', 'error'])
 
 export interface UseScanControlsOptions {
   projectId?: string | null
@@ -56,24 +60,25 @@ export function useScanControls({
   const [hasGvmData, setHasGvmData] = useState(false)
   const [reconDataError, setReconDataError] = useState<string | null>(null)
   const [gvmDataError, setGvmDataError] = useState<string | null>(null)
-  // Optimistic like the graph page: assume installed until /available says no,
-  // so the button does not flash disabled on every mount.
-  const [gvmAvailability, setGvmAvailability] = useState<GvmAvailability>({ available: true, reason: '' })
-
   // The GVM stack is an optional install (./redamon.sh install --gvm). Without
-  // this the button starts a scan that can only fail.
-  useEffect(() => {
-    if (!enabled) return
-    let cancelled = false
-    void fetchGvmAvailability().then(a => { if (!cancelled) setGvmAvailability(a) })
-    return () => { cancelled = true }
-  }, [enabled])
+  // this the button starts a scan that can only fail. One read per session, shared with the graph page.
+  const gvmAvailability = useGvmAvailability(enabled)
 
   // Exactly how the graph page decides whether a download button is live: a HEAD
-  // against the download route. Re-probed when a scan settles, since that is
-  // when an artifact appears. Off, nothing is downloadable.
+  // against the download route. Re-probed when a GVM scan seen running ends,
+  // since that is when an artifact appears; not when the first status arrives,
+  // which says nothing new. Off, nothing is downloadable.
   if (!on && (hasReconData || hasGvmData || reconDataError !== null || gvmDataError !== null)) {
     setHasReconData(false); setHasGvmData(false); setReconDataError(null); setGvmDataError(null)
+  }
+  const gvmStatusNow = gvm.state?.status
+  const [gvmSeen, setGvmSeen] = useState<{ id: string; status: string | undefined }>({ id, status: gvmStatusNow })
+  const [probeRound, setProbeRound] = useState(0)
+  if (gvmSeen.id !== id || gvmSeen.status !== gvmStatusNow) {
+    setGvmSeen({ id, status: gvmStatusNow })
+    if (gvmSeen.id === id && gvmSeen.status && gvmStatusNow && GVM_ACTIVE.has(gvmSeen.status) && GVM_ENDED.has(gvmStatusNow)) {
+      setProbeRound(r => r + 1)
+    }
   }
   useEffect(() => {
     if (!on) return
@@ -88,8 +93,7 @@ export function useScanControls({
       setHasGvmData(gvmData.has); setGvmDataError(gvmData.error)
     })()
     return () => { cancelled = true }
-    // gvm.state?.status is in the deps so finishing a scan reveals its download.
-  }, [on, id, gvm.state?.status])
+  }, [on, id, probeRound])
 
   // startGvm resolves to null on failure and keeps the reason for
   // getLastStartError(); the shared handler shows it (or offers the queue), as

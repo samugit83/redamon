@@ -11,6 +11,7 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, cleanup, within, waitFor, fireEvent } from '@testing-library/react'
 import type { ReactNode } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthContext } from '@/providers/authContext'
 import { FLAGS_ON, fakeAuth } from '@/providers/__testing__/fakeAuth'
 import { AlertProvider } from '@/components/ui'
@@ -21,10 +22,10 @@ const h = vi.hoisted(() => ({
   replace: vi.fn(),
   sections: [] as Array<{ id: string }>,
 }))
-vi.mock('next/navigation', () => ({
+// useSearchParams follows the history API, as Next's does: the page writes its filters there.
+vi.mock('next/navigation', async () => ({
+  ...(await import('../__testing__/addressBar')).addressBarNavigation(),
   useRouter: () => ({ replace: h.replace, push: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(h.search),
-  usePathname: () => '/admin/shares',
 }))
 vi.mock('next/link', () => ({
   __esModule: true,
@@ -33,6 +34,7 @@ vi.mock('next/link', () => ({
 vi.mock('@/app/admin/AdminConsole', () => ({ useConsoleSections: () => h.sections }))
 
 import AdminSharesPage from './page'
+import { openAddress } from '../__testing__/addressBar'
 import { shareLevelLabel } from './shareWords'
 
 const FLAGS_GOV = { ...FLAGS_ON, governance: true, sharing: true }
@@ -76,7 +78,13 @@ afterEach(() => {
 function renderPage(id = 'adm-a') {
   const base = fakeAuth(FLAGS_GOV, ['users:read'])
   const auth = { ...base, user: { ...base.user!, id, name: 'Admin', role: 'admin' as const, email: `${id}@e2e.local`, accountType: 'admin' as const } }
-  return render(<AuthContext.Provider value={auth}><AlertProvider><AdminSharesPage /></AlertProvider></AuthContext.Provider>)
+  openAddress(h.search ? `/admin/shares?${h.search}` : '/admin/shares')
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={client}>
+      <AuthContext.Provider value={auth}><AlertProvider><AdminSharesPage /></AlertProvider></AuthContext.Provider>
+    </QueryClientProvider>,
+  )
 }
 
 const listCalls = () => fetchMock.mock.calls
@@ -133,7 +141,7 @@ describe('what the overview shows', () => {
 })
 
 describe("Root's force-revoke", () => {
-  test('confirmation (cancel sends nothing), password, DELETE, notice, list read again', async () => {
+  test('confirmation (cancel sends nothing), password, DELETE, notice, the row gone without a read of the list', async () => {
     sharesAnswer = () => json(overview([share()], { actions: { revoke: true } }))
     renderPage('root-1')
     const button = await screen.findByRole('button', { name: "Revoke Member B's share of Lab" })
@@ -150,7 +158,37 @@ describe("Root's force-revoke", () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Revoke the share' }))
     await waitFor(() => expect(deletes()).toEqual([{ path: '/api/admin/shares/p-1/mem-b', body: { stepUpPassword: 'root-pass' } }]))
     expect(await screen.findByRole('status')).toHaveTextContent("Revoked Member B's share of Lab.")
-    await waitFor(() => expect(listCalls()).toHaveLength(2))
+    await waitFor(() => expect(screen.queryByRole('button', { name: "Revoke Member B's share of Lab" })).toBeNull())
+    expect(listCalls()).toHaveLength(1)
+  })
+
+  test('a revoke on a "Load more" row takes it out in place: the other shares and pages stay', async () => {
+    const gone = new Set<string>()
+    const b = share({ project: { id: 'p-2', name: 'Second' } })
+    const c = share({ project: { id: 'p-3', name: 'Third' } })
+    sharesAnswer = (url) => {
+      const rows = (url.searchParams.get('cursor') === 'c-1' ? [b, c] : [share()]).filter((x) => !gone.has(x.project.id))
+      return json(overview(rows, { actions: { revoke: true }, total: 3 - gone.size, nextCursor: url.searchParams.get('cursor') ? null : 'c-1' }))
+    }
+    fetchMock.mockImplementation(async (input: string, init?: RequestInit) => {
+      const url = new URL(String(input), 'http://redamon.test')
+      if (init?.method === 'DELETE') { gone.add(url.pathname.split('/')[4]); return revokeAnswer() }
+      return sharesAnswer(url)
+    })
+    renderPage('root-1')
+    await screen.findByRole('button', { name: "Revoke Member B's share of Lab" })
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
+    fireEvent.click(await screen.findByRole('button', { name: "Revoke Member B's share of Second" }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Continue' }))
+    await waitFor(() => expect(within(screen.getByRole('dialog')).getByLabelText('Your password')).toBeInTheDocument())
+    fireEvent.change(within(screen.getByRole('dialog')).getByLabelText('Your password'), { target: { value: 'root-pass' } })
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Revoke the share' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: "Revoke Member B's share of Second" })).toBeNull())
+    expect(screen.getByRole('button', { name: "Revoke Member B's share of Lab" })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: "Revoke Member B's share of Third" })).toBeInTheDocument()
+    expect(screen.getByText('Showing 2 of 2 shares')).toBeInTheDocument()
+    expect(screen.queryByText('Loading the shares…')).toBeNull()
+    expect(listCalls().map((u) => u.searchParams.get('cursor'))).toEqual([null, 'c-1'])
   })
 
   test('the agent did not confirm the socket close: the notice says so', async () => {
@@ -188,9 +226,10 @@ describe('search, filters and paging', () => {
     expect(screen.getByText("Showing one project's shares only.")).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Project, owner or person'), { target: { value: 'mem-b' } })
     fireEvent.click(screen.getByRole('button', { name: 'Search' }))
-    expect(h.replace).toHaveBeenCalledWith('/admin/shares?q=mem-b&project=p-1', { scroll: false })
+    expect(window.history.replaceState).toHaveBeenCalledWith(null, '', '/admin/shares?q=mem-b&project=p-1')
     fireEvent.click(await screen.findByRole('button', { name: 'Clear filters' }))
-    expect(h.replace).toHaveBeenLastCalledWith('/admin/shares', { scroll: false })
+    expect(window.history.replaceState).toHaveBeenLastCalledWith(null, '', '/admin/shares')
+    expect(h.replace).not.toHaveBeenCalled()
   })
 
   test('Load more sends the cursor and appends', async () => {

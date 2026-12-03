@@ -7,7 +7,9 @@
  * Run: npx vitest run --no-file-parallelism src/components/traffic/TrafficCaptureStatus.permissions.test.tsx
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, waitFor, fireEvent } from '@testing-library/react'
+import { screen, cleanup, waitFor, fireEvent } from '@testing-library/react'
+// The capture switch reads the project row through the app's query layer.
+import { render } from '@/hooks/__testing__/queryRender'
 import type { ReactElement } from 'react'
 import { ToastProvider } from '@/components/ui/Toast/Toast'
 

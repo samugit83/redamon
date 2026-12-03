@@ -3,7 +3,7 @@
 import type { ScreenNode } from '@/lib/plugins/schemas/screen'
 import { bindText } from './bindings'
 import type { Params } from './hostContext'
-import { SafeMarkdown } from './SafeMarkdown'
+import { LazySafeMarkdown as SafeMarkdown } from './LazySafeMarkdown'
 import styles from './host.module.css'
 
 type MarkdownNode = Extract<ScreenNode, { type: 'markdown' }>

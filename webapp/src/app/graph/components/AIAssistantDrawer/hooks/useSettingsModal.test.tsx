@@ -7,13 +7,15 @@
  * read or saved it (recorded apart from the fields, `h.versions`), and a stale 409 reloads the row.
  */
 import { test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { renderHook, act, waitFor, cleanup } from '@testing-library/react'
+import { act, waitFor, cleanup } from '@testing-library/react'
+import { renderHook } from '@/hooks/__testing__/queryRender'
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() }))
 vi.mock('@/components/ui', async (orig) => ({ ...(await orig<typeof import('@/components/ui')>()), useToast: () => toast }))
 
 import { useSettingsModal, type ProjectFormData } from './useSettingsModal'
 import { postUserSkillsChanged } from '@/lib/userSkillsChannel'
+import { onProjectWrite } from '@/lib/projectVersion'
 
 const ROW = {
   id: 'p1', userId: 'alice', createdAt: '2026-10-01T00:00:00.000Z', updatedAt: '2026-10-12T10:00:00.000Z', user: { id: 'alice' },
@@ -72,6 +74,21 @@ test('opening a modal loads the project without its identity and timestamps', as
   const data = hook.result.current.projectFormData as unknown as Record<string, unknown>
   expect(data.name).toBe('ACME lab')
   for (const k of ['id', 'userId', 'createdAt', 'updatedAt', 'user']) expect(k in data).toBe(false)
+})
+
+test('the row the modal reads is the shared project row: every reader of the project gets it', async () => {
+  const { newTestQueryClient } = await import('@/hooks/__testing__/queryRender')
+  const { projectKeys } = await import('@/lib/queryKeys')
+  const queryClient = newTestQueryClient()
+  // The header holds an older read of the row.
+  queryClient.setQueryData(projectKeys.row('p1'), { ...ROW, updatedAt: '2026-10-12T09:00:00.000Z', name: 'old name' })
+  const hook = renderHook(() => useSettingsModal('p1'), { queryClient })
+  act(() => hook.result.current.setSettingsModal('agent'))
+  await waitFor(() => expect(hook.result.current.projectFormData).not.toBeNull())
+  // Read now as the edit opens, not taken from the cache, and the answer is the cache's.
+  expect(h.gets).toEqual(['/api/projects/p1'])
+  expect((hook.result.current.projectFormData as unknown as Record<string, unknown>).name).toBe('ACME lab')
+  expect(queryClient.getQueryData(projectKeys.row('p1'))).toMatchObject({ name: 'ACME lab', updatedAt: ROW.updatedAt })
 })
 
 test('a change PUTs only that field, after the debounce, with the version the modal read (step 5.2)', async () => {
@@ -238,11 +255,29 @@ test('a project that cannot be read is an error, not a spinner forever (G-51)', 
 })
 
 test('the settings modal shows the load error in place of the spinner (G-51)', async () => {
-  const { render, screen } = await import('@testing-library/react')
+  const { screen } = await import('@testing-library/react')
+  const { render } = await import('@/hooks/__testing__/queryRender')
   const { SettingsModal } = await import('../SettingsModal')
   render(
     <SettingsModal settingsModal="agent" setSettingsModal={() => {}} projectFormData={null}
       updateProjectField={() => {}} loadError="Failed to fetch project (P1001 · HTTP 503)" />,
   )
   expect(screen.getByRole('alert')).toHaveTextContent('Failed to fetch project (P1001 · HTTP 503)')
+})
+
+test('a save that landed announces the write with the row\'s new version; a refused one announces nothing (R#1)', async () => {
+  const heard: string[] = []
+  const stop = onProjectWrite('p1', (version) => { heard.push(version) })
+  try {
+    const hook = await open()
+    h.putAnswer = () => json(200, { ...ROW, stealthMode: true, updatedAt: '2026-10-12T12:00:00.000Z' })
+    set(hook, 'stealthMode' as keyof ProjectFormData, true as never)
+    await waitFor(() => expect(heard).toEqual(['2026-10-12T12:00:00.000Z']))
+    h.putAnswer = () => json(400, { error: 'Invalid value' })
+    set(hook, 'stealthMode' as keyof ProjectFormData, false as never)
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    expect(heard).toEqual(['2026-10-12T12:00:00.000Z'])
+  } finally {
+    stop()
+  }
 })

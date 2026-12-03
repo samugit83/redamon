@@ -7,7 +7,8 @@
  * agent wrote to it, and nothing else fails.
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
+import { screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 
 vi.mock('@/components/ui', () => ({
   useToast: () => ({ success: vi.fn(), error: vi.fn() }),

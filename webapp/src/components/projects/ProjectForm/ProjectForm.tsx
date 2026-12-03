@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useContext, useMemo, useRef, type ReactNode } from 'react'
 import { Save, X, Loader2, Download, ShieldAlert, Zap, Bookmark, FolderOpen, List, GitBranch, Play, Check, History } from 'lucide-react'
 import { useRouter } from 'next/navigation'
+import { useQueryClient } from '@tanstack/react-query'
 import dynamic from 'next/dynamic'
 import type { Project } from '@prisma/client'
 import { validateProjectForm } from '@/lib/validation'
@@ -36,7 +37,7 @@ import { useMultiPartialReconSSE } from '@/hooks/useMultiPartialReconSSE'
 import { useDirtyState } from '@/hooks/useDirtyState'
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard'
 import { useDetectedHostIp } from '@/hooks/useDetectedHostIp'
-import { useAlertModal, useToast, WikiInfoButton } from '@/components/ui'
+import { Modal, useAlertModal, useToast, WikiInfoButton } from '@/components/ui'
 import { deepEqual } from '@/lib/deepEqual'
 import { clearRoeEntry, roeEntryBusy, useRoeEntry } from '@/components/roe/roeParseStore'
 import { mergeServerRow } from '@/components/roe/mergeServerRow'
@@ -50,72 +51,37 @@ import { ReconLogsDrawer } from '@/app/graph/components/ReconLogsDrawer'
 import { PartialReconBadges } from '@/components/PartialReconBadges'
 import styles from './ProjectForm.module.css'
 
-// Import sections
-import { TargetSection } from './sections/TargetSection'
-import { AuthenticationSection } from './sections/AuthenticationSection'
-import { ScanModulesSection } from './sections/ScanModulesSection'
-import { NaabuSection } from './sections/NaabuSection'
-import { MasscanSection } from './sections/MasscanSection'
-import { NmapSection } from './sections/NmapSection'
-import { TlsxSection } from './sections/TlsxSection'
-import { HttpxSection } from './sections/HttpxSection'
-import { IpAttributionSection } from './sections/IpAttributionSection'
-import { NucleiSection } from './sections/NucleiSection'
-import { KatanaSection } from './sections/KatanaSection'
-import { OpenApiSection } from './sections/OpenApiSection'
-import { ZapAjaxSpiderSection } from './sections/ZapAjaxSpiderSection'
-import { HakrawlerSection } from './sections/HakrawlerSection'
-import { ResourceEnumAiSection } from './sections/ResourceEnumAiSection'
-import { AiSurfaceReconSection } from './sections/AiSurfaceReconSection'
-import { JsluiceSection } from './sections/JsluiceSection'
-import { FfufSection } from './sections/FfufSection'
-import { GauSection } from './sections/GauSection'
-import { ParamSpiderSection } from './sections/ParamSpiderSection'
-import { KiterunnerSection } from './sections/KiterunnerSection'
-import { ArjunSection } from './sections/ArjunSection'
-import { CveLookupSection } from './sections/CveLookupSection'
-import { MitreSection } from './sections/MitreSection'
-import { SecurityChecksSection } from './sections/SecurityChecksSection'
-import { GithubSection } from './sections/GithubSection'
-import { SourceCodeSection } from './sections/SourceCodeSection'
-import { TrufflehogSection } from './sections/TrufflehogSection'
-import { SupplyChainReconSection } from './sections/SupplyChainReconSection'
-import { SupplyChainScanSection } from './sections/SupplyChainScanSection'
-import { AgentBehaviourSection } from './sections/AgentBehaviourSection'
-import { AttackSkillsSection } from './sections/AttackSkillsSection'
+import {
+  TargetSection, AuthenticationSection, ScanModulesSection, NaabuSection, MasscanSection,
+  NmapSection, TlsxSection, HttpxSection, IpAttributionSection, NucleiSection, KatanaSection,
+  OpenApiSection, ZapAjaxSpiderSection, HakrawlerSection, ResourceEnumAiSection,
+  AiSurfaceReconSection, JsluiceSection, FfufSection, GauSection, ParamSpiderSection,
+  KiterunnerSection, ArjunSection, CveLookupSection, MitreSection, SecurityChecksSection,
+  GithubSection, SourceCodeSection, TrufflehogSection, SupplyChainReconSection,
+  SupplyChainScanSection, AgentBehaviourSection, AttackSkillsSection, ShodanSection,
+  UrlscanSection, SubdomainDiscoverySection, OriginDiscoverySection, ToolMatrixSection,
+  GvmScanSection, CypherFixSettingsSection, LoggingSection, RoeSection, OsintEnrichmentSection,
+  JsReconSection, SerializedScanSection, GraphqlScanSection, TakeoverSection, VhostSniSection,
+  WebCachePoisonSection, RouteExposureSection,
+} from './formSections'
+import { LiveFormData } from './sliceMemo'
 import { TAB_LABEL_V2, useTradecraftV2 } from './sections/TradecraftResourcesAccordion'
 import { postTradecraftCountsChanged } from '@/lib/tradecraft/channels'
-import { ShodanSection } from './sections/ShodanSection'
-import { UrlscanSection } from './sections/UrlscanSection'
-import { SubdomainDiscoverySection } from './sections/SubdomainDiscoverySection'
-import { OriginDiscoverySection } from './sections/OriginDiscoverySection'
-import { ToolMatrixSection } from './sections/ToolMatrixSection'
-import { GvmScanSection } from './sections/GvmScanSection'
 import { SectionScanActions } from './sections/SectionScanActions'
-import { CypherFixSettingsSection } from './sections/CypherFixSettingsSection'
-import { LoggingSection } from './sections/LoggingSection'
-import { RoeSection } from './sections/RoeSection'
-import { OsintEnrichmentSection } from './sections/OsintEnrichmentSection'
-import { JsReconSection } from './sections/JsReconSection'
-import { SerializedScanSection } from './sections/SerializedScanSection'
-import { GraphqlScanSection } from './sections/GraphqlScanSection'
-import { TakeoverSection } from './sections/TakeoverSection'
-import { VhostSniSection } from './sections/VhostSniSection'
-import { WebCachePoisonSection } from './sections/WebCachePoisonSection'
-import { RouteExposureSection } from './sections/RouteExposureSection'
-import { PartialReconModal } from './WorkflowView/PartialReconModal'
 import { usePartialLogsRun } from './usePartialLogsRun'
-import { ReconPresetModal } from './ReconPresetModal'
 import { GateLayer, ProviderRequiredModal, ModelSelectionModal } from './ProjectLlmGate'
 import {
   seedInitialModels, needsModelGate, hasNoConfiguredProvider, providerGateApplies,
   pipelineModelOptional, loopModelOffered, instanceModelOffered,
 } from './projectLlmGate.logic'
-import { fetchModelOptions } from '@/components/shared/modelOptions'
+import { readModelOptions } from '@/hooks/useModelOptions'
+import { readLlmProviders } from '@/hooks/useLlmProviders'
+import { selectGithubTokenSet, useUserSettings } from '@/hooks/useUserSettings'
 import { LOOP_MODEL_ID } from '@/lib/agentInTheLoop'
 import { SavePresetModal } from './SavePresetModal'
 import { UserPresetDrawer } from './UserPresetDrawer'
-import { getPresetById, type ReconPreset } from '@/lib/recon-presets'
+import type { ReconPreset } from '@/lib/recon-presets'
+import { BUILTIN_PRESET_IDS } from '@/lib/recon-presets/ids'
 import { resolveIpModeForPreset } from '@/lib/recon-presets/targeting'
 import {
   applyPresetSettings,
@@ -125,14 +91,58 @@ import {
   type LoadedPreset,
 } from '@/lib/project-preset-utils'
 import { useUpdateProject } from '@/hooks/useProjects'
-import { onProjectWrite, versionOf } from '@/lib/projectVersion'
-import { STALE_FIELD_NOTICE, reloadProjectRow, saveProjectFields } from '@/lib/projectFieldSave'
+import { fetchProjectRow } from '@/hooks/useProjectRow'
+import { announceProjectWrite, isNewerVersion, onProjectWrite, versionOf } from '@/lib/projectVersion'
+import { STALE_FIELD_NOTICE, saveProjectFields } from '@/lib/projectFieldSave'
 import { shareSecretFields } from '@/lib/reconSettings/registry'
+import { ChunkFailed, loadChunk, type ChunkFailedProps, type ChunkFallback } from '@/components/ui/LazyChunk/LazyChunk'
 
 const WorkflowView = dynamic(
   () => import('./WorkflowView/WorkflowView').then(m => ({ default: m.WorkflowView })),
   { ssr: false, loading: () => <div style={{ padding: 40, textAlign: 'center', color: 'var(--text-muted)' }}>Loading workflow...</div> }
 )
+
+/** A dialog whose code did not load says so where it would have opened, with its Retry. */
+function dialogChunkFailed<P extends { isOpen: boolean; onClose: () => void }>(title: string): ChunkFallback<P> {
+  return function DialogChunkFailed({ props, ...failed }: ChunkFailedProps & { props: P }) {
+    return (
+      <Modal isOpen={props.isOpen} onClose={props.onClose} title={title} size="small">
+        <ChunkFailed {...failed} />
+      </Modal>
+    )
+  }
+}
+
+// The preset catalog, its icons and the generator come with the picker, fetched when it first opens.
+const ReconPresetModal = dynamic(
+  () => loadChunk(() => import('./ReconPresetModal').then(m => m.ReconPresetModal), {
+    label: 'the recon presets',
+    fallback: dialogChunkFailed('Recon Presets'),
+  }),
+  { ssr: false },
+)
+
+// The partial-recon dialog and its input-logic tooltips, fetched when a Run first opens it.
+const PartialReconModal = dynamic(
+  () => loadChunk(() => import('./WorkflowView/PartialReconModal').then(m => m.PartialReconModal), {
+    label: 'the partial recon settings',
+    fallback: dialogChunkFailed('Partial Recon'),
+  }),
+  { ssr: false },
+)
+
+/** The applied built-in preset as the form keeps it: its id, while that names a built-in preset. */
+type AppliedPreset = { id: string }
+function getPresetById(id: string): AppliedPreset | undefined {
+  return BUILTIN_PRESET_IDS.has(id) ? { id } : undefined
+}
+
+/** Mounted from the first time `open` is true, then kept, so a closed modal keeps its state. */
+function useMountedOnceOpen(open: boolean): boolean {
+  const [mounted, setMounted] = useState(open)
+  if (open && !mounted) setMounted(true)
+  return mounted || open
+}
 
 /** The `share: secret` columns (registry): the owner's alone, never in a collaborator's save. */
 const OWNER_SECRET_KEYS: readonly string[] = shareSecretFields().map(f => f.key)
@@ -249,6 +259,9 @@ function PresetLoadWarning({ saves, documentKeys = [] }: { saves: boolean; docum
     </>
   )
 }
+
+const NO_KEYS: string[] = []
+const ANCHOR_WAIT_MS = 8_000
 
 const RECON_TAB_IDS = new Set<string>(['preset', 'target','discovery', 'port', 'http', 'resource', 'jsrecon', 'vuln', 'cve', 'security'])
 // All valid tab ids, for validating a `?tab=` deep-link.
@@ -381,6 +394,33 @@ function withoutDerived<T extends Record<string, unknown>>(row: T | undefined): 
   return clone as T
 }
 
+/** Shown once per version when a newer row changed a setting the person is editing too. */
+export const CHANGED_WHILE_EDITING =
+  'Settings you are editing were changed elsewhere; reload the project before saving'
+
+/**
+ * The form moved onto a newer server row, in place (PROJ-2): a remount would lose the tab, the view,
+ * an open modal and re-send every mount request. A field not edited takes the row's value; an edited
+ * one keeps the person's. `conflicts` are the edited fields the server changed too: taking the row's
+ * version then would let the next save overwrite that change unseen.
+ *
+ * Not mergeServerRow: that one forces the RoE artefacts into the form, which would drop an RoE edit.
+ */
+export function rebaseFormOnRow<T extends object>(
+  form: T,
+  baseline: T,
+  row: Record<string, unknown>,
+): { form: T; baseline: T; edited: string[]; conflicts: string[] } {
+  const now = form as Record<string, unknown>
+  const saved = baseline as Record<string, unknown>
+  const edited = [...new Set([...Object.keys(now), ...Object.keys(saved)])].filter(k => !deepEqual(now[k], saved[k]))
+  const conflicts = edited.filter(k => k in row && !deepEqual(row[k], saved[k]) && !deepEqual(row[k], now[k]))
+  const nextBaseline = { ...saved, ...row }
+  const nextForm = { ...nextBaseline }
+  for (const k of edited) nextForm[k] = now[k]
+  return { form: nextForm as T, baseline: nextBaseline as T, edited, conflicts }
+}
+
 export function ProjectForm({
   initialData,
   onSubmit,
@@ -394,6 +434,7 @@ export function ProjectForm({
   const { alertError, alertWarning, confirm: confirmModal, dangerConfirm } = useAlertModal()
   const toast = useToast()
   const router = useRouter()
+  const queryClient = useQueryClient()
   // Saves a loaded preset. The mutation (not a bare fetch) so the cached project
   // is invalidated and a later visit is not seeded with the pre-preset settings.
   const presetSaveMutation = useUpdateProject()
@@ -437,11 +478,13 @@ export function ProjectForm({
 
   // Partial Recon
   const [partialReconToolId, setPartialReconToolId] = useState<string | null>(null)
+  const partialModalMounted = useMountedOnceOpen(partialReconToolId !== null)
   const [isPartialReconStarting, setIsPartialReconStarting] = useState(false)
 
   // Recon Preset
   const [isPresetModalOpen, setIsPresetModalOpen] = useState(false)
-  const [appliedPreset, setAppliedPreset] = useState<ReconPreset | null>(() => {
+  const presetModalMounted = useMountedOnceOpen(isPresetModalOpen)
+  const [appliedPreset, setAppliedPreset] = useState<AppliedPreset | null>(() => {
     if (initialData?.reconPresetId) {
       return getPresetById(initialData.reconPresetId as string) ?? null
     }
@@ -500,13 +543,35 @@ export function ProjectForm({
     if (anchor) openSection(anchor)
   }, [openSection])
 
-  // Both setters above batch into one render, so by the time this runs the
-  // section has been committed and can be scrolled to. Cleared either way: a
-  // missing element must not leave a scroll armed for a later tab switch.
+  // Both setters above batch into one render, but the section is a chunk of its own
+  // (formSections): it may draw a moment later, so the scroll waits for it to appear.
+  // Cleared either way, at the latest after a few seconds: a missing element must not
+  // leave a scroll armed for a later tab switch.
   useEffect(() => {
     if (!pendingAnchor) return
-    document.getElementById(pendingAnchor)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
-    setPendingAnchor(null)
+    const scrolled = () => {
+      const target = document.getElementById(pendingAnchor)
+      target?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+      return target !== null
+    }
+    if (scrolled()) {
+      setPendingAnchor(null)
+      return
+    }
+    const done = () => {
+      observer.disconnect()
+      clearTimeout(giveUp)
+      setPendingAnchor(null)
+    }
+    const observer = new MutationObserver(() => {
+      if (scrolled()) done()
+    })
+    observer.observe(document.body, { childList: true, subtree: true })
+    const giveUp = setTimeout(done, ANCHOR_WAIT_MS)
+    return () => {
+      observer.disconnect()
+      clearTimeout(giveUp)
+    }
   }, [pendingAnchor])
 
   // Prefer URL param on settings page so wordlist upload etc. always get a real id.
@@ -548,17 +613,9 @@ export function ProjectForm({
   const tradecraftV2 = useTradecraftV2(mode === 'edit' && projectId ? projectId : null)
   const writeSummary = writeAccessSummary(formAccess)
 
-  // GitHub Access Token check (stored in Global Settings, not project): the owner's, on a shared project.
-  const [ownGithubToken, setHasGithubToken] = useState(false)
-  useEffect(() => {
-    if (!userId || notOwner) return
-    fetch(`/api/users/${userId}/settings`)
-      .then(r => r.ok ? r.json() : null)
-      .then(settings => {
-        if (settings) setHasGithubToken(!!settings.githubAccessToken)
-      })
-      .catch(() => setHasGithubToken(false))
-  }, [userId, notOwner])
+  // GitHub Access Token check (stored in Global Settings, not project): the owner's, on a shared
+  // project; one's own from the settings query the key sections share.
+  const ownGithubToken = useUserSettings(userId, { enabled: !notOwner, select: selectGithubTokenSet }).data === true
   const hasGithubToken = notOwner ? ownerCatalog?.catalog?.keys.githubAccessToken === true : ownGithubToken
 
   const presetRefusal = levelRefusalText(formAccess, 'preset:apply')
@@ -582,12 +639,21 @@ export function ProjectForm({
   const serverRowRef = useRef<Record<string, unknown> | null>(
     initialData ? { ...(initialData as Record<string, unknown>) } : null
   )
-  const adoptSavedVersion = useCallback((row: unknown) => {
+  // A newer version the form chose not to take (an edited setting changed there too): its next save
+  // keeps the version it had, so the PUT refuses it (409) instead of overwriting that change.
+  const declinedVersionRef = useRef<string | null>(null)
+  const declineVersion = useCallback((row: object) => {
+    const version = versionOf((row as { updatedAt?: unknown }).updatedAt)
+    if (version && isNewerVersion(version, declinedVersionRef.current)) declinedVersionRef.current = version
+  }, [])
+  /** Takes the row's version and fields; returns the row, so a caller can announce it after. */
+  const adoptSavedVersion = useCallback(<T,>(row: T): T => {
     const version = versionOf((row as { updatedAt?: unknown } | null | undefined)?.updatedAt)
     if (version) savedVersionRef.current = version
     if (row && typeof row === 'object' && !Array.isArray(row)) {
       serverRowRef.current = { ...(serverRowRef.current ?? {}), ...(row as Record<string, unknown>) }
     }
+    return row
   }, [])
   // True when the server wrote the row and only a step after the write failed
   // (`stage: 'after_write'`). The save happened, so the row's new version is
@@ -595,27 +661,21 @@ export function ProjectForm({
   const savedDespiteError = useCallback(async (error: unknown): Promise<boolean> => {
     if (!(error instanceof ApiError) || error.body?.stage !== 'after_write' || !projectId) return false
     try {
-      adoptSavedVersion(await fetchJson(`/api/projects/${projectId}`, undefined, 'Could not reload the project'))
+      const row = adoptSavedVersion(await fetchProjectRow(queryClient, projectId) as unknown as Record<string, unknown>)
+      announceProjectWrite(projectId, row.updatedAt, row)
     } catch {
       /* the next save then reports the stale version itself */
     }
     return true
-  }, [projectId, adoptSavedVersion])
-  // The upload sections write the row through their own endpoints. The row is read back so a
-  // later skills event does not take the uploaded column for another writer's change; only
-  // when it is still at the announced version, so no one else's write is taken as known.
+  }, [projectId, adoptSavedVersion, queryClient])
+  // The upload sections write the row through their own endpoints and announce its new version,
+  // which the next save sends. The row at that version comes back through the page's query (the
+  // announce makes it be read again): the rebase effect below then takes it as the row known, so a
+  // later skills event does not take the uploaded column for another writer's change.
   useEffect(() => {
     if (!projectId || mode !== 'edit') return
     return onProjectWrite(projectId, version => {
-      savedVersionRef.current = version
-      void fetch(`/api/projects/${projectId}`)
-        .then(res => (res.ok ? res.json() : null))
-        .then(row => {
-          if (row && versionOf(row.updatedAt) === version) {
-            serverRowRef.current = { ...(serverRowRef.current ?? {}), ...(row as Record<string, unknown>) }
-          }
-        })
-        .catch(() => {})
+      if (isNewerVersion(version, savedVersionRef.current)) savedVersionRef.current = version
     })
   }, [projectId, mode])
   const formDataRef = useRef(formData)
@@ -629,10 +689,10 @@ export function ProjectForm({
     if (!projectId || mode !== 'edit' || (change.projectId && change.projectId !== projectId)) return
     const dirtyToggles = !deepEqual(formData.attackSkillConfig, baseline.attackSkillConfig)
     try {
-      const res = await fetch(`/api/projects/${projectId}`)
-      if (!res.ok) return
-      const row = await res.json()
+      // Through the page's query: the row read here is the one every reader of the project gets.
+      const row = await fetchProjectRow(queryClient, projectId) as unknown as Record<string, unknown> & { attackSkillConfig?: unknown }
       if (!onlySkillTogglesChanged(serverRowRef.current, row)) {
+        declineVersion(row)
         toast.warning('This project was changed in another window; reload it before saving')
         return
       }
@@ -645,11 +705,13 @@ export function ProjectForm({
       }
       // A toggle changed here, before the event or while the row was read, is not overwritten.
       if (dirtyToggles || !deepEqual(local, formData.attackSkillConfig)) {
+        declineVersion(row)
         toast.warning('Your skill toggles were changed by a save elsewhere; reload before saving')
         return
       }
-      setFormData(prev => ({ ...prev, attackSkillConfig: row.attackSkillConfig }))
-      setBaseline(prev => ({ ...prev, attackSkillConfig: row.attackSkillConfig }))
+      const toggles = row.attackSkillConfig as ProjectFormData['attackSkillConfig']
+      setFormData(prev => ({ ...prev, attackSkillConfig: toggles }))
+      setBaseline(prev => ({ ...prev, attackSkillConfig: toggles }))
       adoptSavedVersion(row)
     } catch {
       // The next full save's stale check still guards the row.
@@ -679,13 +741,11 @@ export function ProjectForm({
   const detectedHostIp = useDetectedHostIp()
   // The same scan cluster the graph toolbar shows. Only polls in edit mode with
   // a saved project: a create form has nothing to scan.
+  // Its scanners, like the recon hooks around it, select their part of the
+  // project's one shared status read (useScanStatus): one poll serves them all.
   const scans = useScanControls({
     projectId: mode === 'edit' ? projectId : null,
     enabled: mode === 'edit' && Boolean(projectId),
-    // Slower than the graph page's default: this surface reports status, it is
-    // not the live view, and matching the default would double the orchestrator
-    // status traffic whenever both are open.
-    pollingInterval: 15_000,
   })
   useScanErrorToast('GVM scan', scans.gvm.error, scans.gvm.getLastStartError)
   useScanErrorToast('GitHub Secret Hunt', scans.githubHunt.error, scans.githubHunt.getLastStartError)
@@ -708,10 +768,15 @@ export function ProjectForm({
     projectId: mode === 'edit' ? (projectId ?? null) : null,
     enabled: mode === 'edit',
   })
-  const runningPartialToolIds = new Set(
-    activePartialRecons
-      .filter(r => r.status === 'running' || r.status === 'starting')
-      .map(r => r.tool_id)
+  // One Set per distinct running list, not per poll answer: the workflow diagram redraws on a new one.
+  const runningPartialKey = activePartialRecons
+    .filter(r => r.status === 'running' || r.status === 'starting')
+    .map(r => r.tool_id)
+    .sort()
+    .join('\n')
+  const runningPartialToolIds = useMemo(
+    () => new Set(runningPartialKey ? runningPartialKey.split('\n') : []),
+    [runningPartialKey],
   )
 
   const {
@@ -727,13 +792,13 @@ export function ProjectForm({
   // SSE logs for the currently visible partial recon drawer
   const {
     logsMap: partialReconLogsMap,
+    earlierMap: partialReconEarlierMap,
     phaseMap: partialReconPhaseMap,
     error: partialReconStreamError,
     clearLogsForRun: clearPartialReconLogsForRun,
   } = useMultiPartialReconSSE({
     projectId: projectId ?? null,
     activeRunId: activePartialLogsRunId,
-    onComplete: () => { refetchPartialReconStatuses() },
   })
   // The drawer shows a run's own error only; a log stream that could not be
   // reopened would otherwise just stop updating. Retries are not announced.
@@ -782,12 +847,13 @@ export function ProjectForm({
   // A list that failed to load is not an empty one: it never shows the gate.
   const toastRef = useRef(toast)
   toastRef.current = toast
+  // Through the account's cached provider and model queries, which the pickers and the Jev lookup share.
   useEffect(() => {
     if (mode !== 'create' || !userId) return
-    fetchJson<unknown>(`/api/users/${userId}/llm-providers`, undefined, 'Could not check your LLM providers')
+    readLlmProviders(queryClient, userId)
       .then(async (providers) => {
         if (hasNoConfiguredProvider(providers)) {
-          const models = await fetchModelOptions(userId).catch(() => null)
+          const models = await readModelOptions(queryClient, userId).catch(() => null)
           setLoopAvailable(models ? loopModelOffered(models) : false)
           const instance = models ? instanceModelOffered(models) : false
           setInstanceAvailable(instance)
@@ -803,7 +869,7 @@ export function ProjectForm({
         setProviderChecked(true)
         toastRef.current.warning(errorMessage(err, 'Could not check your LLM providers'))
       })
-  }, [mode, userId])
+  }, [mode, userId, queryClient])
 
   // Log drawers pin to the body wrapper, which moves as the form scrolls.
   useDrawerOffsets(bodyRef, { trackScroll: true })
@@ -819,14 +885,16 @@ export function ProjectForm({
   }, [formAccess])
   // One notice per field while the person keeps trying (a locked text box gets a key press each time).
   const refusalShownAt = useRef<Record<string, number>>({})
-  const announceRefusal = (refusal: FieldChangeRefusal) => {
+  const announceRefusal = useCallback((refusal: FieldChangeRefusal) => {
     const now = Date.now()
     if (now - (refusalShownAt.current[refusal.key] ?? 0) < 4000) return
     refusalShownAt.current[refusal.key] = now
     toast.warning(refusal.text, 'Not changed')
-  }
+  }, [toast])
 
-  const updateField = <K extends keyof ProjectFormData>(
+  // Stable across keystrokes, like every callback a section gets: a new one would render each
+  // memoized section again (sliceMemo compares the props other than `data` by identity).
+  const updateField = useCallback(<K extends keyof ProjectFormData>(
     field: K,
     value: ProjectFormData[K]
   ) => {
@@ -838,40 +906,59 @@ export function ProjectForm({
       return
     }
     setFormData(prev => ({ ...prev, [field]: value }))
-  }
+  }, [readOnly, changeRefusal, announceRefusal])
 
+  // One autosave PUT at a time (PROJ-3). Each reads the version the previous one adopted: sent
+  // together, the second carried the version from before the first and the form's own first write
+  // refused it as stale, a 409 that reverted the toggle and blamed "someone else". Toggles made while
+  // a PUT is out wait in `autoSavePendingRef` and ride together in the next one.
+  const autoSaveChainRef = useRef<Promise<void>>(Promise.resolve())
+  const autoSavePendingRef = useRef<Record<string, unknown> | null>(null)
   // Auto-save a single toggle field directly to DB (used in workflow mode). It sends the row's
   // version as the full save does (step 5.2): a value someone else changed since is refused (409),
   // and the form then takes the row as it is now, keeping this person's other unsaved edits.
-  const autoSaveField = useCallback(async <K extends keyof ProjectFormData>(
+  const autoSaveField = useCallback(<K extends keyof ProjectFormData>(
     field: K,
     value: ProjectFormData[K]
-  ) => {
+  ): Promise<void> => {
     // updateField has already said why a refused change was not made.
-    if (!projectId || mode !== 'edit' || readOnly || changeRefusal({ [field]: value })) return
-    try {
-      const saved = await saveProjectFields(projectId, { [field]: value }, savedVersionRef.current, 'Failed to save')
-      if (!saved.ok) {
-        toast.warning(STALE_FIELD_NOTICE)
-        const row = await reloadProjectRow(projectId)
-        if (row) onServerRowMergedRef.current(row, [field as string])
-        return
+    if (!projectId || mode !== 'edit' || readOnly || changeRefusal({ [field]: value })) return Promise.resolve()
+    const flushQueued = autoSavePendingRef.current !== null
+    autoSavePendingRef.current = { ...(autoSavePendingRef.current ?? {}), [field]: value }
+    if (flushQueued) return autoSaveChainRef.current
+    const flush = async () => {
+      const fields = autoSavePendingRef.current ?? {}
+      autoSavePendingRef.current = null
+      const asFormFields = fields as Partial<ProjectFormData>
+      try {
+        const saved = await saveProjectFields(projectId, fields, savedVersionRef.current, 'Failed to save')
+        if (!saved.ok) {
+          toast.warning(STALE_FIELD_NOTICE)
+          const row = await fetchProjectRow(queryClient, projectId).catch(() => null)
+          if (row) onServerRowMergedRef.current(row as unknown as Record<string, unknown>, Object.keys(fields))
+          return
+        }
+        adoptSavedVersion(saved.row)
+        // The header's summary of this project (tool confirmation, stealth, its save version) takes the row.
+        announceProjectWrite(projectId, saved.version, saved.row)
+        // Workflow toggles persist immediately; adopt the saved field into the
+        // baseline so the batched Update button + guard don't flag it as unsaved.
+        setBaseline(prev => ({ ...prev, ...asFormFields }))
+      } catch (err) {
+        if (await savedDespiteError(err)) {
+          setBaseline(prev => ({ ...prev, ...asFormFields }))
+          toast.error(`Setting saved, but a step after the save failed: ${toApiError(err, 'Failed to save').message}`)
+          return
+        }
+        toast.error(toApiError(err, 'Failed to save setting').message)
       }
-      adoptSavedVersion(saved.row)
-      // Workflow toggles persist immediately; adopt the saved field into the
-      // baseline so the batched Update button + guard don't flag it as unsaved.
-      setBaseline(prev => ({ ...prev, [field]: value }))
-    } catch (err) {
-      if (await savedDespiteError(err)) {
-        setBaseline(prev => ({ ...prev, [field]: value }))
-        toast.error(`Setting saved, but a step after the save failed: ${toApiError(err, 'Failed to save').message}`)
-        return
-      }
-      toast.error(toApiError(err, 'Failed to save setting').message)
     }
-  }, [projectId, mode, readOnly, changeRefusal, toast, setBaseline, adoptSavedVersion, savedDespiteError])
+    // A flush that failed in a way the handlers above did not foresee must not stop the next one.
+    autoSaveChainRef.current = autoSaveChainRef.current.then(flush).catch(console.error)
+    return autoSaveChainRef.current
+  }, [projectId, mode, readOnly, changeRefusal, toast, setBaseline, adoptSavedVersion, savedDespiteError, queryClient])
 
-  const updateMultipleFields = (fields: Partial<ProjectFormData>) => {
+  const updateMultipleFields = useCallback((fields: Partial<ProjectFormData>) => {
     if (readOnly) return
     const refusal = changeRefusal(fields as Record<string, unknown>)
     if (refusal) {
@@ -879,14 +966,16 @@ export function ProjectForm({
       return
     }
     setFormData(prev => ({ ...prev, ...fields }))
-  }
+  }, [readOnly, changeRefusal, announceRefusal])
 
-  // Fields edited and not yet saved, so a RoE replace that overwrites one can say so.
+  // Fields edited and not yet saved, so a RoE replace that overwrites one can say so. A walk over
+  // every column, so only while the RoE tab shows, not on each keystroke elsewhere.
   const unsavedKeys = useMemo(() => {
+    if (activeTab !== 'roe') return NO_KEYS
     const now = formData as unknown as Record<string, unknown>
     const saved = baseline as unknown as Record<string, unknown>
     return Object.keys(now).filter(k => !deepEqual(now[k], saved[k]))
-  }, [formData, baseline])
+  }, [formData, baseline, activeTab])
 
   /**
    * Take the row the RoE route saved (mergeServerRow), so the next "Update
@@ -910,6 +999,50 @@ export function ProjectForm({
   // autoSaveField is declared before this callback; it reaches it through the ref.
   const onServerRowMergedRef = useRef(onServerRowMerged)
   onServerRowMergedRef.current = onServerRowMerged
+
+  // The row the settings page holds: its query, which every same-tab write reaches and which the page
+  // reads again on mount (useProjectRow). A newer one than the form saves with is rebased
+  // onto in place (PROJ-2), so a form opened on a cached row, or left open while MCP wrote the row,
+  // neither shows the old values nor refuses its own next save as someone else's change.
+  const pageRow = mode === 'edit' ? initialData as Record<string, unknown> | undefined : undefined
+  const pageRowRef = useRef(pageRow)
+  pageRowRef.current = pageRow
+  const pageVersion = versionOf(pageRow?.updatedAt)
+  const rebaseOnPageRow = useCallback(() => {
+    const row = pageRowRef.current
+    const version = versionOf(row?.updatedAt)
+    if (!row || !version || !isNewerVersion(version, savedVersionRef.current)) return
+    if (declinedVersionRef.current && !isNewerVersion(version, declinedVersionRef.current)) return
+    const next = { ...withoutDerived(row), jevProviderId: row.jevProviderId ?? null }
+    const rebased = rebaseFormOnRow(formDataNowRef.current, baselineRef.current, next)
+    setFormData(rebased.form)
+    setBaseline(rebased.baseline)
+    if (rebased.conflicts.length) {
+      declineVersion(row)
+      toast.warning(CHANGED_WHILE_EDITING)
+      return
+    }
+    adoptSavedVersion(row)
+    if (!rebased.edited.includes('reconPresetId')) {
+      const presetId = row.reconPresetId
+      setAppliedPreset(prev => (typeof presetId === 'string'
+        ? (prev?.id === presetId ? prev : getPresetById(presetId) ?? null)
+        : null))
+    }
+  }, [setBaseline, declineVersion, toast, adoptSavedVersion])
+  useEffect(() => {
+    if (!pageVersion) return
+    if (!isNewerVersion(pageVersion, savedVersionRef.current)) {
+      // The version the form saves with, as the server answered it (an upload's announced write
+      // read back): the row the form now knows.
+      if (pageVersion === savedVersionRef.current && pageRowRef.current) {
+        serverRowRef.current = { ...(serverRowRef.current ?? {}), ...pageRowRef.current }
+      }
+      return
+    }
+    // On the autosave chain: a toggle's PUT in flight settles first, and its answer may be this row.
+    autoSaveChainRef.current = autoSaveChainRef.current.then(rebaseOnPageRow).catch(console.error)
+  }, [pageVersion, rebaseOnPageRow])
 
   /**
    * Load a preset: confirm, replace every preset-owned setting, and in edit mode
@@ -1016,6 +1149,8 @@ export function ProjectForm({
       return
     }
     try {
+      // The mutation announces the whole row the PUT answered (useUpdateProject): the header's summary
+      // and the version it saves with take it.
       adoptSavedVersion(await presetSaveMutation.mutateAsync({ projectId, data: versioned as Partial<Project> }))
       setBaseline(prev => ({ ...prev, ...saved }) as ProjectFormData)
       toast.success(`Preset "${presetName}" loaded and saved`, 'Preset Loaded')
@@ -1037,7 +1172,7 @@ export function ProjectForm({
   const ensureProviderConfigured = async (): Promise<boolean> => {
     if (mode !== 'create' || !userId) return true
     try {
-      const providers = await fetchJson<unknown>(`/api/users/${userId}/llm-providers`, undefined, 'Could not check your LLM providers')
+      const providers = await readLlmProviders(queryClient, userId, { fresh: true })
       setNoProvider(hasNoConfiguredProvider(providers) && !instanceAvailable)
       if (providerGateApplies(providers, formData.agentOpenaiModel as string, loopAvailable, instanceAvailable)) {
         setShowProviderGate(true)
@@ -1213,30 +1348,52 @@ export function ProjectForm({
   // Update Settings / Start to Scan on a scan section's own header. The first is
   // the top bar's submit; the second saves in place (nothing to save = go now)
   // and then opens that scan's modal on the graph page.
-  const updateSettingsFromSection = () => {
-    void handleSubmit({ preventDefault: () => {} } as React.FormEvent)
-  }
+  // The two act on the form as it is when clicked; read through a ref, so the header they sit in
+  // is one element per state, not a new one per keystroke for every Other Scans section.
+  const sectionSaveRef = useRef({ handleSubmit, handleSaveAndStay, isDirty })
+  sectionSaveRef.current = { handleSubmit, handleSaveAndStay, isDirty }
+  const updateSettingsFromSection = useCallback(() => {
+    void sectionSaveRef.current.handleSubmit({ preventDefault: () => {} } as React.FormEvent)
+  }, [])
 
-  const startScanFromSection = (scan: ScanModal) => {
+  const startScanFromSection = useCallback((scan: ScanModal) => {
     if (!projectId) return
     const openScan = () => router.push(graphScanHref(projectId, scan))
-    if (!isDirty) {
+    if (!sectionSaveRef.current.isDirty) {
       openScan()
       return
     }
-    void handleSaveAndStay(openScan)
-  }
+    void sectionSaveRef.current.handleSaveAndStay(openScan)
+  }, [projectId, router])
 
-  const sectionScanActions = (scan: ScanModal, scanLabel: string) =>
-    mode === 'edit' && projectId ? (
-      <SectionScanActions
-        onUpdateSettings={updateSettingsFromSection}
-        onStartScan={() => startScanFromSection(scan)}
-        scanLabel={scanLabel}
-        isDirty={isDirty}
-        isSubmitting={isSubmitting}
-      />
-    ) : undefined
+  const sectionScanActions = useMemo(() => {
+    const actions = (scan: ScanModal, scanLabel: string) =>
+      mode === 'edit' && projectId ? (
+        <SectionScanActions
+          onUpdateSettings={updateSettingsFromSection}
+          onStartScan={() => startScanFromSection(scan)}
+          scanLabel={scanLabel}
+          isDirty={isDirty}
+          isSubmitting={isSubmitting}
+        />
+      ) : undefined
+    return { gvm: actions('gvm', 'the GVM scan'), other: actions('other', 'Other Scans') }
+  }, [mode, projectId, isDirty, isSubmitting, updateSettingsFromSection, startScanFromSection])
+
+  // Opening a partial recon, one stable callback per tool, or none where the form cannot run one.
+  const openPartialRecon = useCallback((toolId: string) => setPartialReconToolId(toolId), [])
+  const canRunPartial = mode === 'edit' && Boolean(projectId)
+  const runPartial = useMemo(() => {
+    const byTool = new Map<string, () => void>()
+    return (toolId: string): (() => void) | undefined => {
+      if (!canRunPartial) return undefined
+      if (!byTool.has(toolId)) byTool.set(toolId, () => openPartialRecon(toolId))
+      return byTool.get(toolId)
+    }
+  }, [canRunPartial, openPartialRecon])
+  const openTargetTab = useCallback(() => setActiveTab('target'), [])
+  const openAttackTab = useCallback(() => setActiveTab('attack'), [])
+  const openRoeTab = useCallback(() => setActiveTab('roe'), [])
 
   // The roots a partial run covers, as the form holds them. The modal shows them
   // only when it cannot fetch graph-inputs; the orchestrator decides the scope.
@@ -1379,6 +1536,7 @@ export function ProjectForm({
         selectionRefusal: ownerCatalog.pickRefusal,
       } : null}
     >
+    <LiveFormData.Provider value={formDataRef}>
     <form onSubmit={handleSubmit} className={styles.form}>
       <div className={styles.header}>
         <h1 className={styles.title}>
@@ -1631,10 +1789,10 @@ export function ProjectForm({
                 projectId={projectId}
                 mode={mode}
                 onSave={onSaveAndStay && !readOnly ? handleSaveAndStay : undefined}
-                onRunPartial={(toolId) => setPartialReconToolId(toolId)}
+                onRunPartial={openPartialRecon}
                 runningPartialToolIds={runningPartialToolIds}
                 onAutoSaveField={autoSaveField}
-                onOpenRoe={() => setActiveTab('roe' as TabId)}
+                onOpenRoe={openRoeTab}
               />
             )}
 
@@ -1666,11 +1824,11 @@ export function ProjectForm({
 
         {activeTab === 'discovery' && viewMode === 'tabs' && (
           <>
-            <SubdomainDiscoverySection data={formData} updateField={updateField} onRun={mode === 'edit' && projectId ? () => setPartialReconToolId('SubdomainDiscovery') : undefined} />
-            <ShodanSection data={formData} updateField={updateField} onRun={mode === 'edit' && projectId ? () => setPartialReconToolId('Shodan') : undefined} />
-            <UrlscanSection data={formData} updateField={updateField} onRun={mode === 'edit' && projectId ? () => setPartialReconToolId('Urlscan') : undefined} />
-            <OsintEnrichmentSection data={formData} updateField={updateField} onRun={mode === 'edit' && projectId ? () => setPartialReconToolId('OsintEnrichment') : undefined} onRunUncover={mode === 'edit' && projectId ? () => setPartialReconToolId('Uncover') : undefined} />
-            <OriginDiscoverySection data={formData} updateField={updateField} onRun={mode === 'edit' && projectId ? () => setPartialReconToolId('OriginDiscovery') : undefined} />
+            <SubdomainDiscoverySection data={formData} updateField={updateField} onRun={runPartial('SubdomainDiscovery')} />
+            <ShodanSection data={formData} updateField={updateField} onRun={runPartial('Shodan')} />
+            <UrlscanSection data={formData} updateField={updateField} onRun={runPartial('Urlscan')} />
+            <OsintEnrichmentSection data={formData} updateField={updateField} onRun={runPartial('OsintEnrichment')} onRunUncover={runPartial('Uncover')} />
+            <OriginDiscoverySection data={formData} updateField={updateField} onRun={runPartial('OriginDiscovery')} />
           </>
         )}
 
@@ -1682,54 +1840,54 @@ export function ProjectForm({
                 <span>Both port scanners are disabled. The recon pipeline will skip port scanning entirely - downstream modules (HTTP probe, vulnerability scanning) require open ports to function and will produce no results.</span>
               </div>
             )}
-            <NaabuSection data={formData} updateField={updateField} onRun={mode === 'edit' && projectId ? () => setPartialReconToolId('Naabu') : undefined} />
-            <NmapSection data={formData} updateField={updateField} onRun={mode === 'edit' && projectId ? () => setPartialReconToolId('Nmap') : undefined} />
+            <NaabuSection data={formData} updateField={updateField} onRun={runPartial('Naabu')} />
+            <NmapSection data={formData} updateField={updateField} onRun={runPartial('Nmap')} />
 
-            <TlsxSection data={formData} updateField={updateField} onRun={mode === 'edit' && projectId ? () => setPartialReconToolId('Tlsx') : undefined} />
-            <MasscanSection data={formData} updateField={updateField} onRun={mode === 'edit' && projectId ? () => setPartialReconToolId('Masscan') : undefined} />
+            <TlsxSection data={formData} updateField={updateField} onRun={runPartial('Tlsx')} />
+            <MasscanSection data={formData} updateField={updateField} onRun={runPartial('Masscan')} />
           </>
         )}
 
         {activeTab === 'http' && viewMode === 'tabs' && (
           <>
-            <HttpxSection data={formData} updateField={updateField} onRun={mode === 'edit' && projectId ? () => setPartialReconToolId('Httpx') : undefined} />
-            <IpAttributionSection data={formData} updateField={updateField} onRun={mode === 'edit' && projectId ? () => setPartialReconToolId('IpAttribution') : undefined} />
+            <HttpxSection data={formData} updateField={updateField} onRun={runPartial('Httpx')} />
+            <IpAttributionSection data={formData} updateField={updateField} onRun={runPartial('IpAttribution')} />
           </>
         )}
 
         {activeTab === 'resource' && viewMode === 'tabs' && (
           <>
-            <KatanaSection data={formData} updateField={updateField} onRun={mode === 'edit' && projectId ? () => setPartialReconToolId('Katana') : undefined} />
-            <OpenApiSection data={formData} updateField={updateField} onRun={mode === 'edit' && projectId ? () => setPartialReconToolId('OpenAPI') : undefined} projectId={mode === 'edit' ? projectId : undefined} />
-            <ZapAjaxSpiderSection data={formData} updateField={updateField} onRun={mode === 'edit' && projectId ? () => setPartialReconToolId('ZapAjaxSpider') : undefined} />
-            <HakrawlerSection data={formData} updateField={updateField} onRun={mode === 'edit' && projectId ? () => setPartialReconToolId('Hakrawler') : undefined} />
-            <JsluiceSection data={formData} updateField={updateField} onRun={mode === 'edit' && projectId ? () => setPartialReconToolId('Jsluice') : undefined} />
-            <FfufSection data={formData} updateField={updateField} projectId={projectId} mode={mode} onRun={mode === 'edit' && projectId ? () => setPartialReconToolId('Ffuf') : undefined} />
-            <GauSection data={formData} updateField={updateField} onRun={mode === 'edit' && projectId ? () => setPartialReconToolId('Gau') : undefined} />
-            <ParamSpiderSection data={formData} updateField={updateField} onRun={mode === 'edit' && projectId ? () => setPartialReconToolId('ParamSpider') : undefined} />
-            <KiterunnerSection data={formData} updateField={updateField} onRun={mode === 'edit' && projectId ? () => setPartialReconToolId('Kiterunner') : undefined} />
-            <ArjunSection data={formData} updateField={updateField} onRun={mode === 'edit' && projectId ? () => setPartialReconToolId('Arjun') : undefined} />
-            <ResourceEnumAiSection data={formData} updateField={updateField} onRun={mode === 'edit' && projectId ? () => setPartialReconToolId('EndpointAiClassifier') : undefined} />
-            <AiSurfaceReconSection data={formData} updateField={updateField} onRun={mode === 'edit' && projectId ? () => setPartialReconToolId('AiSurfaceRecon') : undefined} />
+            <KatanaSection data={formData} updateField={updateField} onRun={runPartial('Katana')} />
+            <OpenApiSection data={formData} updateField={updateField} onRun={runPartial('OpenAPI')} projectId={mode === 'edit' ? projectId : undefined} />
+            <ZapAjaxSpiderSection data={formData} updateField={updateField} onRun={runPartial('ZapAjaxSpider')} />
+            <HakrawlerSection data={formData} updateField={updateField} onRun={runPartial('Hakrawler')} />
+            <JsluiceSection data={formData} updateField={updateField} onRun={runPartial('Jsluice')} />
+            <FfufSection data={formData} updateField={updateField} projectId={projectId} mode={mode} onRun={runPartial('Ffuf')} />
+            <GauSection data={formData} updateField={updateField} onRun={runPartial('Gau')} />
+            <ParamSpiderSection data={formData} updateField={updateField} onRun={runPartial('ParamSpider')} />
+            <KiterunnerSection data={formData} updateField={updateField} onRun={runPartial('Kiterunner')} />
+            <ArjunSection data={formData} updateField={updateField} onRun={runPartial('Arjun')} />
+            <ResourceEnumAiSection data={formData} updateField={updateField} onRun={runPartial('EndpointAiClassifier')} />
+            <AiSurfaceReconSection data={formData} updateField={updateField} onRun={runPartial('AiSurfaceRecon')} />
           </>
         )}
 
         {activeTab === 'jsrecon' && viewMode === 'tabs' && (
           <>
-            <JsReconSection data={formData} updateField={updateField} projectId={projectId} mode={mode} onRun={mode === 'edit' && projectId ? () => setPartialReconToolId('JsRecon') : undefined} />
-            <SerializedScanSection data={formData} updateField={updateField} onRun={mode === 'edit' && projectId ? () => setPartialReconToolId('SerializedScan') : undefined} />
-            <SupplyChainReconSection data={formData} updateField={updateField} onRun={mode === 'edit' && projectId ? () => setPartialReconToolId('SupplyChainRecon') : undefined} />
+            <JsReconSection data={formData} updateField={updateField} projectId={projectId} mode={mode} onRun={runPartial('JsRecon')} />
+            <SerializedScanSection data={formData} updateField={updateField} onRun={runPartial('SerializedScan')} />
+            <SupplyChainReconSection data={formData} updateField={updateField} onRun={runPartial('SupplyChainRecon')} />
           </>
         )}
 
         {activeTab === 'vuln' && viewMode === 'tabs' && (
           <>
-            <NucleiSection data={formData} updateField={updateField} onRun={mode === 'edit' && projectId ? () => setPartialReconToolId('Nuclei') : undefined} />
-            <TakeoverSection data={formData} updateField={updateField} onRun={mode === 'edit' && projectId ? () => setPartialReconToolId('SubdomainTakeover') : undefined} />
-            <VhostSniSection data={formData} updateField={updateField} onRun={mode === 'edit' && projectId ? () => setPartialReconToolId('VhostSni') : undefined} />
-            <GraphqlScanSection data={formData} updateField={updateField} projectId={projectId} mode={mode} onRun={mode === 'edit' && projectId ? () => setPartialReconToolId('GraphqlScan') : undefined} />
-            <WebCachePoisonSection data={formData} updateField={updateField} onRun={mode === 'edit' && projectId ? () => setPartialReconToolId('WebCachePoison') : undefined} />
-            <RouteExposureSection data={formData} updateField={updateField} onRun={mode === 'edit' && projectId ? () => setPartialReconToolId('RouteExposure') : undefined} onOpenAuth={() => setActiveTab('target')} onOpenAgentSkills={() => setActiveTab('attack')} />
+            <NucleiSection data={formData} updateField={updateField} onRun={runPartial('Nuclei')} />
+            <TakeoverSection data={formData} updateField={updateField} onRun={runPartial('SubdomainTakeover')} />
+            <VhostSniSection data={formData} updateField={updateField} onRun={runPartial('VhostSni')} />
+            <GraphqlScanSection data={formData} updateField={updateField} projectId={projectId} mode={mode} onRun={runPartial('GraphqlScan')} />
+            <WebCachePoisonSection data={formData} updateField={updateField} onRun={runPartial('WebCachePoison')} />
+            <RouteExposureSection data={formData} updateField={updateField} onRun={runPartial('RouteExposure')} onOpenAuth={openTargetTab} onOpenAgentSkills={openAttackTab} />
           </>
         )}
 
@@ -1741,25 +1899,25 @@ export function ProjectForm({
         )}
 
         {activeTab === 'security' && viewMode === 'tabs' && (
-          <SecurityChecksSection data={formData} updateField={updateField} onRun={mode === 'edit' && projectId ? () => setPartialReconToolId('SecurityChecks') : undefined} />
+          <SecurityChecksSection data={formData} updateField={updateField} onRun={runPartial('SecurityChecks')} />
         )}
 
         {activeTab === 'integrations' && (
           <>
             <GvmScanSection data={formData} updateField={updateField}
-              actions={sectionScanActions('gvm', 'the GVM scan')} />
+              actions={sectionScanActions.gvm} />
             <GithubSection data={formData} updateField={updateField} hasGithubToken={hasGithubToken}
-              actions={sectionScanActions('other', 'Other Scans')} />
+              actions={sectionScanActions.other} />
             <TrufflehogSection data={formData} updateField={updateField}
               projectId={projectId ?? null} mode={mode}
-              actions={sectionScanActions('other', 'Other Scans')} />
+              actions={sectionScanActions.other} />
             {/* Supply-Chain (L1): its input (uploaded SBOM / lockfile, GitHub
                 repository, or an org to batch) is configured here, next to the
                 other Other-Scans tools. The card in Other Scans owns only the
                 run controls and stays disabled until this is set. */}
             <SupplyChainScanSection data={formData} updateField={updateField}
               projectId={projectId ?? null} mode={mode}
-              actions={sectionScanActions('other', 'Other Scans')} />
+              actions={sectionScanActions.other} />
           </>
         )}
 
@@ -1773,7 +1931,7 @@ export function ProjectForm({
 
         {activeTab === 'attack' && (
           <AttackSkillsSection data={formData} updateField={updateField} projectId={mode === 'edit' ? projectId : null}
-                               onOpenRoe={() => setActiveTab('roe' as TabId)} />
+                               onOpenRoe={openRoeTab} />
         )}
 
         {activeTab === 'sourcecode' && (
@@ -1794,7 +1952,7 @@ export function ProjectForm({
       </div>
 
       {/* Recon Preset modal */}
-      <ReconPresetModal
+      {presetModalMounted && <ReconPresetModal
         isOpen={isPresetModalOpen}
         onClose={() => setIsPresetModalOpen(false)}
         onSelect={(preset) => loadPreset({ kind: 'builtin', preset })}
@@ -1802,7 +1960,7 @@ export function ProjectForm({
         currentPresetId={appliedPreset?.id}
         userId={userId}
         hostnamePolicy={{ ipMode: formData.ipMode, ipHostnameMode: formData.ipHostnameMode }}
-      />
+      />}
 
       {/* User Preset: Save modal */}
       <SavePresetModal
@@ -1826,7 +1984,7 @@ export function ProjectForm({
       />
 
       {/* Partial Recon Config Modal */}
-      <PartialReconModal
+      {partialModalMounted && <PartialReconModal
         isOpen={!!partialReconToolId}
         toolId={partialReconToolId}
         onClose={() => setPartialReconToolId(null)}
@@ -1838,7 +1996,7 @@ export function ProjectForm({
         userId={userId ?? undefined}
         openapiSources={formData.openapiSources}
         ipTargets={formData.ipMode ? formData.targetIps : null}
-      />
+      />}
 
       {/* Partial Recon Logs Drawer */}
       {activePartialLogsRun && (
@@ -1846,6 +2004,7 @@ export function ProjectForm({
           isOpen={!!activePartialLogsRunId}
           onClose={() => setActivePartialLogsRunId(null)}
           logs={partialReconLogsMap[activePartialLogsRunId!] || []}
+          earlier={partialReconEarlierMap[activePartialLogsRunId!]}
           currentPhase={partialLogsToolLabel}
           currentPhaseNumber={partialReconPhaseMap[activePartialLogsRunId!]?.phaseNumber || null}
           status={(activePartialLogsRun.status as ReconStatus) || 'idle'}
@@ -1957,6 +2116,7 @@ export function ProjectForm({
         onDownloadSupplyChainJSON={() => projectId && window.open(`/api/supply-chain/${projectId}/download`, '_blank')}
       />
     </form>
+    </LiveFormData.Provider>
     </JevSelectionProvider>
     </RegistryFieldsReadOnly.Provider>
     </OwnerCatalogContext.Provider>

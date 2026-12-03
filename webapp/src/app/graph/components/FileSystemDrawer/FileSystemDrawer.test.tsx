@@ -1236,6 +1236,8 @@ describe('FileSystemDrawer: polling lifecycle', () => {
       const jobCalls = fetchCalls.filter(c => c.url.includes('/api/agent/workspace/jobs'))
       expect(jobCalls.length).toBeGreaterThanOrEqual(1)
     })
+    // A tick skips while a read is still out (FS-1), so the first one lands before the clock moves.
+    await vi.waitFor(() => expect(screen.queryByText('Loading…')).toBeNull())
     const before = fetchCalls.filter(c => c.url.includes('/workspace/jobs')).length
     await act(async () => { vi.advanceTimersByTime(5500) })
     const after = fetchCalls.filter(c => c.url.includes('/workspace/jobs')).length
@@ -1266,10 +1268,50 @@ describe('FileSystemDrawer: polling lifecycle', () => {
       const listCalls = fetchCalls.filter(c => c.url.includes('/api/agent/workspace/list'))
       expect(listCalls.length).toBeGreaterThanOrEqual(1)
     })
+    await vi.waitFor(() => expect(screen.queryByText('Loading…')).toBeNull())
     const before = fetchCalls.filter(c => c.url.includes('/workspace/list')).length
     await act(async () => { vi.advanceTimersByTime(5500) })
     const after = fetchCalls.filter(c => c.url.includes('/workspace/list')).length
     expect(after).toBeGreaterThan(before)
+  })
+
+  // W2 review, finding 8: a hidden tab polls nothing, and is brought up to date when shown again.
+  describe('a hidden tab', () => {
+    let visibility: DocumentVisibilityState
+    const showTab = (state: DocumentVisibilityState) => {
+      visibility = state
+      act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    }
+    beforeEach(() => {
+      visibility = 'visible'
+      vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility)
+    })
+
+    test.each([
+      ['Files', '/workspace/list'],
+      ['Jobs', '/workspace/jobs'],
+    ])('the %s tab polls nothing while hidden, and reads at once when shown again', async (tab, path) => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      setListResponse([])
+      setJobsResponse([])
+      render(<FileSystemDrawer isOpen={true} onClose={() => {}} projectId="p1" />)
+      if (tab === 'Jobs') fireEvent.click(screen.getByText('Jobs'))
+      const calls = () => fetchCalls.filter(c => c.url.includes(path)).length
+      await vi.waitFor(() => expect(calls()).toBeGreaterThanOrEqual(1))
+      await vi.waitFor(() => expect(screen.queryByText('Loading…')).toBeNull())
+
+      showTab('hidden')
+      const hidden = calls()
+      await act(async () => { vi.advanceTimersByTime(30_000) })
+      expect(calls()).toBe(hidden)
+
+      showTab('visible')
+      await vi.waitFor(() => expect(calls()).toBe(hidden + 1))
+      // A tick skips while a read is still out (FS-1): the one made on return settles first.
+      await act(async () => { await vi.advanceTimersByTimeAsync(50) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(5500) })
+      expect(calls()).toBeGreaterThan(hidden + 1)
+    })
   })
 
   test('Files-tab polling pauses while previewing', async () => {

@@ -9,7 +9,7 @@
  * the queue action rather than showing a button that can never be enabled.
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
+import { render as renderUnwrapped, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
 
 const toastSuccess = vi.fn()
 const alertError = vi.fn()
@@ -26,6 +26,10 @@ vi.mock('@/components/ui/AlertModal/AlertModal', () => ({
 }))
 
 import { OtherScansModal } from './OtherScansModal'
+import { QueryProvider } from '@/providers/QueryProvider'
+
+// The modal reads the saved project row through the app's query client.
+const render = (ui: Parameters<typeof renderUnwrapped>[0]) => renderUnwrapped(ui, { wrapper: QueryProvider })
 
 /** One configured source, so the Start counts below stay about Supply-Chain. */
 const TRUFFLEHOG_PROFILES = [

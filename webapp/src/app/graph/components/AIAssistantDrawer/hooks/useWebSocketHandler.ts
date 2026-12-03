@@ -22,7 +22,8 @@ import {
 } from '@/lib/websocket-types'
 import type { ChatItem, Message, FileDownloadItem, Phase, FireteamItem, FireteamMemberPanel } from '../types'
 import type { ThinkingItem, ToolExecutionItem, PlanWaveItem, DeepThinkItem, BoardFindingItem } from '../AgentTimeline'
-import { findToolCardIndex, settleRunningTools } from './toolCardState'
+import { appendOutputChunk, findToolCardIndex, isToolCard, settleRunningTools } from './toolCardState'
+import type { ChatTimeline } from './useChatState'
 import { agentErrorText, isPersistFailedNotice, reopensPendingRequest, type AgentErrorPayload } from './agentErrorText'
 import {
   fireteamUndoKey, refusedAnswer, withFireteamWaveRestored, withItemRestored, withoutItem,
@@ -48,9 +49,12 @@ import {
   handleLatsComplete,
 } from './latsChatState'
 
+const isLatsCard = (searchId: string) => (item: ChatItem) => item.type === 'lats_search' && item.search_id === searchId
+
 interface WebSocketHandlerDeps {
-  // From useChatState
+  // From useChatState: `timeline` for the per-event writes, `setChatItems` for whole-timeline ones.
   setChatItems: React.Dispatch<React.SetStateAction<ChatItem[]>>
+  timeline: ChatTimeline
   setIsLoading: (v: boolean) => void
   setIsStopped: (v: boolean) => void
   setIsStopping: (v: boolean) => void
@@ -83,6 +87,9 @@ interface WebSocketHandlerDeps {
   // (TOOL_COMPLETE, FIRETEAM_TOOL_COMPLETE, TASK_COMPLETE, FIRETEAM_COMPLETED).
   // Debounced internally so concurrent wave tools coalesce into one refetch.
   onGraphMutation?: () => void
+  // Fired with onGraphMutation: a tool that ran may have opened or closed a shell session, which the
+  // sessions list otherwise learns only at its next poll.
+  onShellSessionsMayChange?: () => void
   // Agent in the Loop: the live status of a loop run (never persisted).
   setLoopStatus?: (status: LoopStatusView | null) => void
   // A model call waiting for the provider's rate limit (never persisted).
@@ -95,7 +102,7 @@ interface WebSocketHandlerDeps {
 
 export function useWebSocketHandler(deps: WebSocketHandlerDeps) {
   const {
-    setChatItems, setIsLoading, setIsStopped, setIsStopping,
+    setChatItems, timeline, setIsLoading, setIsStopped, setIsStopping,
     setCurrentPhase, setIterationCount, setAttackPathType, setTodoList,
     todoList, itemIdCounter,
     setAwaitingApproval, setApprovalRequest,
@@ -105,7 +112,7 @@ export function useWebSocketHandler(deps: WebSocketHandlerDeps) {
     awaitingQuestionRef, isProcessingQuestion,
     awaitingToolConfirmationRef, isProcessingToolConfirmation,
     pendingApprovalToolId, pendingApprovalWaveId, answerUndo, setAnswerText, setSelectedOptions,
-    onGraphMutation, setLoopStatus, setRateLimitWait, onSandboxStatus, sessionId,
+    onGraphMutation, onShellSessionsMayChange, setLoopStatus, setRateLimitWait, onSandboxStatus, sessionId,
   } = deps
 
   // Use a ref to avoid recreating the callback when todoList changes
@@ -118,16 +125,61 @@ export function useWebSocketHandler(deps: WebSocketHandlerDeps) {
   // callback (deps: []) always hits the latest onGraphMutation.
   const onGraphMutationRef = useRef(onGraphMutation)
   useEffect(() => { onGraphMutationRef.current = onGraphMutation }, [onGraphMutation])
+  const onShellSessionsMayChangeRef = useRef(onShellSessionsMayChange)
+  useEffect(() => { onShellSessionsMayChangeRef.current = onShellSessionsMayChange }, [onShellSessionsMayChange])
   const graphRefetchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const triggerGraphRefetch = useCallback(() => {
     if (graphRefetchTimerRef.current) clearTimeout(graphRefetchTimerRef.current)
     graphRefetchTimerRef.current = setTimeout(() => {
       graphRefetchTimerRef.current = null
       onGraphMutationRef.current?.()
+      onShellSessionsMayChangeRef.current?.()
     }, 500)
   }, [])
   useEffect(() => () => {
     if (graphRefetchTimerRef.current) clearTimeout(graphRefetchTimerRef.current)
+  }, [])
+
+  // The timeline writes, held in a ref like the rest of what the stable handler below reads.
+  const timelineRef = useRef(timeline)
+  useEffect(() => { timelineRef.current = timeline }, [timeline])
+
+  /**
+   * The standalone tool card an event belongs to gets `update`. The event's step_id finds its card
+   * from the newest end without copying the timeline; without one (legacy events, restored legacy
+   * rows) the card is the first running one of that tool, as findToolCardIndex says.
+   */
+  const updateToolCard = useCallback((
+    toolName: string,
+    stepId: string | null | undefined,
+    update: (tool: ToolExecutionItem) => ToolExecutionItem,
+  ) => {
+    if (stepId && timelineRef.current.update(it => isToolCard(it) && it.step_id === stepId, it => update(it as ToolExecutionItem))) return
+    setChatItems(prev => {
+      const i = findToolCardIndex(prev, toolName, stepId)
+      if (i === -1) return prev
+      const next = update(prev[i] as ToolExecutionItem)
+      if (next === prev[i]) return prev
+      const out = prev.slice()
+      out[i] = next
+      return out
+    })
+  }, [setChatItems])
+
+  /**
+   * A fireteam reducer (fireteamChatState.ts) applied to the newest card of that fireteam alone:
+   * each reducer changes one card, found from the newest end, so it runs on a one-card list. With
+   * no such card the reducer runs on an empty list, for its own warning.
+   */
+  const updateFireteam = useCallback((fireteamId: string, reduce: (items: ChatItem[]) => ChatItem[]) => {
+    const found = timelineRef.current.update(
+      it => it.type === 'fireteam' && it.fireteam_id === fireteamId,
+      it => {
+        const out = reduce([it])
+        return out.length === 1 ? out[0] : it
+      },
+    )
+    if (!found) reduce([])
   }, [])
 
   /**
@@ -246,7 +298,7 @@ export function useWebSocketHandler(deps: WebSocketHandlerDeps) {
           stall: message.payload.stall ?? null,
           answeredBy: message.payload.answeredBy ?? null,
         }
-        setChatItems(prev => [...prev, thinkingItem])
+        timelineRef.current.append(thinkingItem)
         if (!awaitingToolConfirmationRef.current && !awaitingApprovalRef.current && !awaitingQuestionRef.current) {
           setIsLoading(true)
         }
@@ -258,18 +310,13 @@ export function useWebSocketHandler(deps: WebSocketHandlerDeps) {
         const pendingWaveId = pendingApprovalWaveId.current
         if (pendingWaveId) {
           pendingApprovalWaveId.current = null
-          setChatItems((prev: ChatItem[]) => {
-            const idx = prev.findIndex(item => item.type === 'plan_wave' && item.id === pendingWaveId)
-            if (idx !== -1) {
-              const wave = prev[idx] as PlanWaveItem
-              return [
-                ...prev.slice(0, idx),
-                { ...wave, wave_id: message.payload.wave_id, status: 'running' as const, approving: undefined, timestamp: new Date(), tool_count: message.payload.tool_count || wave.tool_count },
-                ...prev.slice(idx + 1),
-              ]
-            }
-            return prev
-          })
+          timelineRef.current.update(
+            item => item.type === 'plan_wave' && item.id === pendingWaveId,
+            (item) => {
+              const wave = item as PlanWaveItem
+              return { ...wave, wave_id: message.payload.wave_id, status: 'running' as const, approving: undefined, timestamp: new Date(), tool_count: message.payload.tool_count || wave.tool_count }
+            },
+          )
         } else {
           const waveItem: PlanWaveItem = {
             type: 'plan_wave',
@@ -281,7 +328,7 @@ export function useWebSocketHandler(deps: WebSocketHandlerDeps) {
             tools: [],
             status: 'running',
           }
-          setChatItems((prev: ChatItem[]) => [...prev, waveItem])
+          timelineRef.current.append(waveItem)
         }
         if (!awaitingToolConfirmationRef.current && !awaitingApprovalRef.current && !awaitingQuestionRef.current) {
           setIsLoading(true)
@@ -292,12 +339,10 @@ export function useWebSocketHandler(deps: WebSocketHandlerDeps) {
       case MessageType.TOOL_START: {
         const wave_id = message.payload.wave_id
         if (wave_id) {
-          setChatItems((prev: ChatItem[]) => {
-            const waveIndex = prev.findIndex(
-              item => item.type === 'plan_wave' && (item as PlanWaveItem).wave_id === wave_id
-            )
-            if (waveIndex !== -1) {
-              const waveItem = prev[waveIndex] as PlanWaveItem
+          timelineRef.current.update(
+            item => item.type === 'plan_wave' && (item as PlanWaveItem).wave_id === wave_id,
+            (item) => {
+              const waveItem = item as PlanWaveItem
               const pendingIdx = waveItem.tools.findIndex(
                 t => t.tool_name === message.payload.tool_name && t.status === 'pending_approval'
               )
@@ -310,11 +355,7 @@ export function useWebSocketHandler(deps: WebSocketHandlerDeps) {
                   tool_args: message.payload.tool_args,
                   step_index: message.payload.step_index,
                 }
-                return [
-                  ...prev.slice(0, waveIndex),
-                  { ...waveItem, tools: updatedTools },
-                  ...prev.slice(waveIndex + 1),
-                ]
+                return { ...waveItem, tools: updatedTools }
               }
               const nestedTool: ToolExecutionItem = {
                 type: 'tool_execution',
@@ -326,13 +367,9 @@ export function useWebSocketHandler(deps: WebSocketHandlerDeps) {
                 output_chunks: [],
                 step_index: message.payload.step_index,
               }
-              return [
-                ...prev.slice(0, waveIndex),
-                { ...waveItem, tools: [...waveItem.tools, nestedTool] },
-                ...prev.slice(waveIndex + 1),
-              ]
-            }
-            const fallbackTool: ToolExecutionItem = {
+              return { ...waveItem, tools: [...waveItem.tools, nestedTool] }
+            },
+            () => ({
               type: 'tool_execution',
               id: `tool-${Date.now()}-${itemIdCounter.current++}`,
               timestamp: new Date(),
@@ -340,18 +377,16 @@ export function useWebSocketHandler(deps: WebSocketHandlerDeps) {
               tool_args: message.payload.tool_args,
               status: 'running',
               output_chunks: [],
-            }
-            return [...prev, fallbackTool]
-          })
+            }),
+          )
         } else {
           const pendingToolId = pendingApprovalToolId.current
           if (pendingToolId) {
             pendingApprovalToolId.current = null
-            setChatItems((prev: ChatItem[]) => prev.map((item: ChatItem) =>
-              'type' in item && item.type === 'tool_execution' && item.id === pendingToolId
-                ? { ...item, status: 'running' as const, approving: undefined, timestamp: new Date(), tool_args: message.payload.tool_args, step_id: message.payload.step_id }
-                : item
-            ))
+            timelineRef.current.update(
+              item => item.type === 'tool_execution' && item.id === pendingToolId,
+              item => ({ ...item as ToolExecutionItem, status: 'running' as const, approving: undefined, timestamp: new Date(), tool_args: message.payload.tool_args, step_id: message.payload.step_id }),
+            )
           } else {
             const toolItem: ToolExecutionItem = {
               type: 'tool_execution',
@@ -363,7 +398,7 @@ export function useWebSocketHandler(deps: WebSocketHandlerDeps) {
               output_chunks: [],
               step_id: message.payload.step_id,
             }
-            setChatItems((prev: ChatItem[]) => [...prev, toolItem])
+            timelineRef.current.append(toolItem)
           }
         }
         if (!awaitingToolConfirmationRef.current && !awaitingApprovalRef.current && !awaitingQuestionRef.current) {
@@ -373,45 +408,34 @@ export function useWebSocketHandler(deps: WebSocketHandlerDeps) {
       }
 
       case MessageType.TOOL_OUTPUT_CHUNK: {
+        // The hottest event of a run: one card changes, and neither the timeline nor the card's
+        // output is copied (appendOutputChunk).
         const chunkWaveId = message.payload.wave_id
-        setChatItems(prev => {
-          if (chunkWaveId) {
-            const waveIndex = prev.findIndex(
-              item => item.type === 'plan_wave' && (item as PlanWaveItem).wave_id === chunkWaveId
-            )
-            if (waveIndex !== -1) {
-              const waveItem = prev[waveIndex] as PlanWaveItem
+        if (chunkWaveId) {
+          timelineRef.current.update(
+            item => item.type === 'plan_wave' && (item as PlanWaveItem).wave_id === chunkWaveId,
+            (item) => {
+              const waveItem = item as PlanWaveItem
               const chunkStepIdx = message.payload.step_index
               const toolIdx = waveItem.tools.findIndex(
                 t => t.tool_name === message.payload.tool_name && t.status === 'running'
                   && (chunkStepIdx == null || t.step_index === chunkStepIdx)
               )
-              if (toolIdx !== -1) {
-                const updatedTools = [...waveItem.tools]
-                updatedTools[toolIdx] = {
-                  ...updatedTools[toolIdx],
-                  output_chunks: [...updatedTools[toolIdx].output_chunks, message.payload.chunk],
-                }
-                return [
-                  ...prev.slice(0, waveIndex),
-                  { ...waveItem, tools: updatedTools },
-                  ...prev.slice(waveIndex + 1),
-                ]
+              if (toolIdx === -1) return waveItem
+              const updatedTools = [...waveItem.tools]
+              updatedTools[toolIdx] = {
+                ...updatedTools[toolIdx],
+                output_chunks: appendOutputChunk(updatedTools[toolIdx].output_chunks, message.payload.chunk),
               }
-            }
-            return prev
-          }
-          const toolIndex = findToolCardIndex(prev, message.payload.tool_name, message.payload.step_id)
-          if (toolIndex !== -1) {
-            const toolItem = prev[toolIndex] as ToolExecutionItem
-            return [
-              ...prev.slice(0, toolIndex),
-              { ...toolItem, output_chunks: [...toolItem.output_chunks, message.payload.chunk] },
-              ...prev.slice(toolIndex + 1),
-            ]
-          }
-          return prev
-        })
+              return { ...waveItem, tools: updatedTools }
+            },
+          )
+          break
+        }
+        updateToolCard(message.payload.tool_name, message.payload.step_id, tool => ({
+          ...tool,
+          output_chunks: appendOutputChunk(tool.output_chunks, message.payload.chunk),
+        }))
         break
       }
 
@@ -419,83 +443,54 @@ export function useWebSocketHandler(deps: WebSocketHandlerDeps) {
         // The tool returned; its analysis (tool_complete) comes with the next
         // think turn. Freeze the card at the tool's real duration so a slow or
         // stalled turn no longer reads as a hung tool.
-        setChatItems(prev => {
-          const toolIndex = findToolCardIndex(prev, message.payload.tool_name, message.payload.step_id)
-          if (toolIndex === -1) return prev
-          const toolItem = prev[toolIndex] as ToolExecutionItem
-          if (toolItem.status !== 'running') return prev
-          return [
-            ...prev.slice(0, toolIndex),
-            {
-              ...toolItem,
-              finished: true,
-              finishedSuccess: message.payload.success,
-              duration: message.payload.duration_ms ?? Date.now() - toolItem.timestamp.getTime(),
-            },
-            ...prev.slice(toolIndex + 1),
-          ]
-        })
+        updateToolCard(message.payload.tool_name, message.payload.step_id, toolItem => (
+          toolItem.status !== 'running' ? toolItem : {
+            ...toolItem,
+            finished: true,
+            finishedSuccess: message.payload.success,
+            duration: message.payload.duration_ms ?? Date.now() - toolItem.timestamp.getTime(),
+          }
+        ))
         break
       }
 
       case MessageType.TOOL_COMPLETE: {
         const completeWaveId = message.payload.wave_id
         if (completeWaveId) {
-          setChatItems(prev => {
-            const waveIndex = prev.findIndex(
-              item => item.type === 'plan_wave' && (item as PlanWaveItem).wave_id === completeWaveId
-            )
-            if (waveIndex !== -1) {
-              const waveItem = prev[waveIndex] as PlanWaveItem
+          timelineRef.current.update(
+            item => item.type === 'plan_wave' && (item as PlanWaveItem).wave_id === completeWaveId,
+            (item) => {
+              const waveItem = item as PlanWaveItem
               const completeStepIdx = message.payload.step_index
               const toolIdx = waveItem.tools.findIndex(
                 t => t.tool_name === message.payload.tool_name && t.status === 'running'
                   && (completeStepIdx == null || t.step_index === completeStepIdx)
               )
-              if (toolIdx !== -1) {
-                const updatedTools = [...waveItem.tools]
-                const toolItem = updatedTools[toolIdx]
-                const elapsed = Date.now() - toolItem.timestamp.getTime()
-                updatedTools[toolIdx] = {
-                  ...toolItem,
-                  status: message.payload.success ? 'success' : 'error',
-                  final_output: message.payload.output_summary,
-                  actionable_findings: message.payload.actionable_findings || [],
-                  recommended_next_steps: message.payload.recommended_next_steps || [],
-                  duration: elapsed,
-                }
-                return [
-                  ...prev.slice(0, waveIndex),
-                  { ...waveItem, tools: updatedTools },
-                  ...prev.slice(waveIndex + 1),
-                ]
-              }
-            }
-            return prev
-          })
-        } else {
-          setChatItems(prev => {
-            const toolIndex = findToolCardIndex(prev, message.payload.tool_name, message.payload.step_id)
-            if (toolIndex !== -1) {
-              const toolItem = prev[toolIndex] as ToolExecutionItem
+              if (toolIdx === -1) return waveItem
+              const updatedTools = [...waveItem.tools]
+              const toolItem = updatedTools[toolIdx]
               const elapsed = Date.now() - toolItem.timestamp.getTime()
-              const updatedItem: ToolExecutionItem = {
+              updatedTools[toolIdx] = {
                 ...toolItem,
                 status: message.payload.success ? 'success' : 'error',
                 final_output: message.payload.output_summary,
                 actionable_findings: message.payload.actionable_findings || [],
                 recommended_next_steps: message.payload.recommended_next_steps || [],
-                duration: message.payload.duration_ms ?? toolItem.duration ?? elapsed,
-                interrupted: false,
+                duration: elapsed,
               }
-              return [
-                ...prev.slice(0, toolIndex),
-                updatedItem,
-                ...prev.slice(toolIndex + 1),
-              ]
-            }
-            return prev
-          })
+              return { ...waveItem, tools: updatedTools }
+            },
+          )
+        } else {
+          updateToolCard(message.payload.tool_name, message.payload.step_id, toolItem => ({
+            ...toolItem,
+            status: message.payload.success ? 'success' : 'error',
+            final_output: message.payload.output_summary,
+            actionable_findings: message.payload.actionable_findings || [],
+            recommended_next_steps: message.payload.recommended_next_steps || [],
+            duration: message.payload.duration_ms ?? toolItem.duration ?? Date.now() - toolItem.timestamp.getTime(),
+            interrupted: false,
+          }))
           setIsLoading(false)
         }
         triggerGraphRefetch()
@@ -503,12 +498,10 @@ export function useWebSocketHandler(deps: WebSocketHandlerDeps) {
       }
 
       case MessageType.PLAN_COMPLETE: {
-        setChatItems((prev: ChatItem[]) => {
-          const waveIndex = prev.findIndex(
-            (item: ChatItem) => item.type === 'plan_wave' && (item as PlanWaveItem).wave_id === message.payload.wave_id
-          )
-          if (waveIndex !== -1) {
-            const waveItem = prev[waveIndex] as PlanWaveItem
+        timelineRef.current.update(
+          item => item.type === 'plan_wave' && (item as PlanWaveItem).wave_id === message.payload.wave_id,
+          (item) => {
+            const waveItem = item as PlanWaveItem
             let status: PlanWaveItem['status'] = 'success'
             if (message.payload.total_steps === 0) {
               // An empty plan (no steps) completed with nothing to fail: success,
@@ -520,37 +513,22 @@ export function useWebSocketHandler(deps: WebSocketHandlerDeps) {
             } else if (message.payload.failed > 0) {
               status = 'partial'
             }
-            return [
-              ...prev.slice(0, waveIndex),
-              { ...waveItem, status },
-              ...prev.slice(waveIndex + 1),
-            ]
-          }
-          return prev
-        })
+            return { ...waveItem, status }
+          },
+        )
         break
       }
 
       case MessageType.PLAN_ANALYSIS: {
-        setChatItems(prev => {
-          const waveIndex = prev.findIndex(
-            (item: ChatItem) => 'type' in item && item.type === 'plan_wave' && (item as PlanWaveItem).wave_id === message.payload.wave_id
-          )
-          if (waveIndex !== -1) {
-            const waveItem = prev[waveIndex] as PlanWaveItem
-            return [
-              ...prev.slice(0, waveIndex),
-              {
-                ...waveItem,
-                interpretation: message.payload.interpretation,
-                actionable_findings: message.payload.actionable_findings || [],
-                recommended_next_steps: message.payload.recommended_next_steps || [],
-              },
-              ...prev.slice(waveIndex + 1),
-            ]
-          }
-          return prev
-        })
+        timelineRef.current.update(
+          item => item.type === 'plan_wave' && (item as PlanWaveItem).wave_id === message.payload.wave_id,
+          item => ({
+            ...item as PlanWaveItem,
+            interpretation: message.payload.interpretation,
+            actionable_findings: message.payload.actionable_findings || [],
+            recommended_next_steps: message.payload.recommended_next_steps || [],
+          }),
+        )
         break
       }
 
@@ -564,21 +542,29 @@ export function useWebSocketHandler(deps: WebSocketHandlerDeps) {
           iteration: message.payload.iteration,
           phase: message.payload.phase,
         }
-        setChatItems(prev => [...prev, deepThinkItem])
+        timelineRef.current.append(deepThinkItem)
         break
       }
 
-      case MessageType.LATS_START:
-        setChatItems(prev => handleLatsStart(prev, message.payload))
+      // Each LATS reducer changes the one card of its search, so it runs on that card alone; with
+      // no card, on an empty list (a start or an orphan update seeds one, a complete warns).
+      case MessageType.LATS_START: {
+        const p = message.payload
+        timelineRef.current.update(isLatsCard(p.search_id), it => handleLatsStart([it], p)[0], () => handleLatsStart([], p)[0])
         break
+      }
 
-      case MessageType.LATS_TREE_UPDATE:
-        setChatItems(prev => handleLatsUpdate(prev, message.payload))
+      case MessageType.LATS_TREE_UPDATE: {
+        const p = message.payload
+        timelineRef.current.update(isLatsCard(p.search_id), it => handleLatsUpdate([it], p)[0], () => handleLatsUpdate([], p)[0])
         break
+      }
 
-      case MessageType.LATS_COMPLETE:
-        setChatItems(prev => handleLatsComplete(prev, message.payload))
+      case MessageType.LATS_COMPLETE: {
+        const p = message.payload
+        if (!timelineRef.current.update(isLatsCard(p.search_id), it => handleLatsComplete([it], p)[0])) handleLatsComplete([], p)
         break
+      }
 
       case MessageType.PHASE_UPDATE:
         setCurrentPhase(message.payload.current_phase as Phase)
@@ -590,17 +576,11 @@ export function useWebSocketHandler(deps: WebSocketHandlerDeps) {
 
       case MessageType.TODO_UPDATE:
         setTodoList(message.payload.todo_list)
-        setChatItems(prev => {
-          if (prev.length === 0) return prev
-          const lastItem = prev[prev.length - 1]
-          if ('type' in lastItem && lastItem.type === 'thinking') {
-            return [
-              ...prev.slice(0, -1),
-              { ...lastItem, updated_todo_list: message.payload.todo_list }
-            ]
-          }
-          return prev
-        })
+        // The newest item only, when it is a thought.
+        timelineRef.current.update(
+          () => true,
+          last => (last.type === 'thinking' ? { ...last, updated_todo_list: message.payload.todo_list } : last),
+        )
         break
 
       case MessageType.APPROVAL_REQUEST:
@@ -672,28 +652,23 @@ export function useWebSocketHandler(deps: WebSocketHandlerDeps) {
             status: 'pending_approval',
             isFireteamEscalation: true,
           }
-          setChatItems((prev: ChatItem[]) => {
-            // Find the most recent FireteamItem and inject the pending wave
-            // into the matching member's panel. Fall back to top-level only
-            // if no open fireteam or member match is found.
-            let injected = false
-            const next = prev.slice()
-            for (let i = next.length - 1; i >= 0 && !injected; i--) {
-              const it = next[i]
-              if (!('type' in it) || it.type !== 'fireteam') continue
+          // Inject the pending wave into the matching member's panel of the most recent fireteam
+          // that has one; fall back to top level only if there is none.
+          const isEscalatingMember = (m: FireteamMemberPanel) =>
+            Boolean((escalatedAgentId && m.member_id === escalatedAgentId)
+              || (escalatedAgentName && m.name === escalatedAgentName))
+          timelineRef.current.update(
+            it => it.type === 'fireteam' && (it as FireteamItem).members.some(isEscalatingMember),
+            (it) => {
               const ft = it as FireteamItem
-              const memberIdx = ft.members.findIndex((m: FireteamMemberPanel) =>
-                (escalatedAgentId && m.member_id === escalatedAgentId)
-                || (escalatedAgentName && m.name === escalatedAgentName),
-              )
-              if (memberIdx < 0) continue
+              const memberIdx = ft.members.findIndex(isEscalatingMember)
               const member = ft.members[memberIdx]
               const updatedMember: FireteamMemberPanel = {
                 ...member,
                 status: 'needs_confirmation',
                 planWaves: [...member.planWaves, waveItem],
               }
-              const updatedFt: FireteamItem = {
+              return {
                 ...ft,
                 members: [
                   ...ft.members.slice(0, memberIdx),
@@ -701,20 +676,17 @@ export function useWebSocketHandler(deps: WebSocketHandlerDeps) {
                   ...ft.members.slice(memberIdx + 1),
                 ],
               }
-              next[i] = updatedFt
-              injected = true
-            }
-            if (!injected) {
+            },
+            () => {
               // No matching fireteam member. Render at top level so the
               // operator can still approve/reject, but log so the mismatch is
               // visible when debugging.
               console.warn('[fireteam] escalation with no matching member panel', {
                 agentId: escalatedAgentId, agentName: escalatedAgentName,
               })
-              return [...prev, waveItem]
-            }
-            return next
-          })
+              return waveItem
+            },
+          )
           break
         }
 
@@ -741,7 +713,7 @@ export function useWebSocketHandler(deps: WebSocketHandlerDeps) {
             tools: pendingTools,
             status: 'pending_approval',
           }
-          setChatItems((prev: ChatItem[]) => [...prev, waveItem])
+          timelineRef.current.append(waveItem)
         } else {
           const tool = confTools[0] || {}
           pendingApprovalWaveId.current = null
@@ -782,53 +754,53 @@ export function useWebSocketHandler(deps: WebSocketHandlerDeps) {
 
       case MessageType.FIRETEAM_DEPLOYED: {
         const p = message.payload as FireteamDeployedPayload
-        setChatItems(prev => handleFireteamDeployed(prev, p))
+        timelineRef.current.append(handleFireteamDeployed([], p)[0])
         break
       }
       case MessageType.FIRETEAM_MEMBER_STARTED: {
         const p = message.payload as FireteamMemberStartedPayload
-        setChatItems(prev => handleFireteamMemberStarted(prev, p))
+        updateFireteam(p.fireteam_id, items => handleFireteamMemberStarted(items, p))
         break
       }
       case MessageType.FIRETEAM_THINKING: {
         const p = message.payload as FireteamThinkingPayload
-        setChatItems(prev => handleFireteamThinking(prev, p))
+        updateFireteam(p.fireteam_id, items => handleFireteamThinking(items, p))
         break
       }
       case MessageType.FIRETEAM_TOOL_START: {
         const p = message.payload as FireteamToolStartPayload
-        setChatItems(prev => handleFireteamToolStart(prev, p))
+        updateFireteam(p.fireteam_id, items => handleFireteamToolStart(items, p))
         break
       }
       case MessageType.FIRETEAM_TOOL_OUTPUT_CHUNK: {
         const p = message.payload as FireteamToolOutputChunkPayload
-        setChatItems(prev => handleFireteamToolOutputChunk(prev, p))
+        updateFireteam(p.fireteam_id, items => handleFireteamToolOutputChunk(items, p))
         break
       }
       case MessageType.FIRETEAM_TOOL_COMPLETE: {
         const p = message.payload as FireteamToolCompletePayload
-        setChatItems(prev => handleFireteamToolComplete(prev, p))
+        updateFireteam(p.fireteam_id, items => handleFireteamToolComplete(items, p))
         triggerGraphRefetch()
         break
       }
       case MessageType.FIRETEAM_PLAN_START: {
         const p = message.payload as FireteamPlanStartPayload
-        setChatItems(prev => handleFireteamPlanStart(prev, p))
+        updateFireteam(p.fireteam_id, items => handleFireteamPlanStart(items, p))
         break
       }
       case MessageType.FIRETEAM_PLAN_COMPLETE: {
         const p = message.payload as FireteamPlanCompletePayload
-        setChatItems(prev => handleFireteamPlanComplete(prev, p))
+        updateFireteam(p.fireteam_id, items => handleFireteamPlanComplete(items, p))
         break
       }
       case MessageType.FIRETEAM_MEMBER_COMPLETED: {
         const p = message.payload as FireteamMemberCompletedPayload
-        setChatItems(prev => handleFireteamMemberCompleted(prev, p))
+        updateFireteam(p.fireteam_id, items => handleFireteamMemberCompleted(items, p))
         break
       }
       case MessageType.FIRETEAM_COMPLETED: {
         const p = message.payload as FireteamCompletedPayload
-        setChatItems(prev => handleFireteamCompleted(prev, p))
+        updateFireteam(p.fireteam_id, items => handleFireteamCompleted(items, p))
         triggerGraphRefetch()
         break
       }
@@ -860,22 +832,20 @@ export function useWebSocketHandler(deps: WebSocketHandlerDeps) {
         // Does NOT set awaitingToolConfirmation/isLoading: other members keep
         // running in parallel; we only want to present the confirmation card
         // inline on the single member that asked.
-        setChatItems((prev: ChatItem[]) => {
-          const next = prev.slice()
-          for (let i = next.length - 1; i >= 0; i--) {
-            const it = next[i]
-            if (!('type' in it) || it.type !== 'fireteam') continue
+        const found = timelineRef.current.update(
+          it => it.type === 'fireteam'
+            && (it.fireteam_id === p.fireteam_id || it.fireteam_id === p.wave_id)
+            && it.members.some(m => m.member_id === p.member_id),
+          (it) => {
             const ft = it as FireteamItem
-            if (ft.fireteam_id !== p.fireteam_id && ft.fireteam_id !== p.wave_id) continue
             const memberIdx = ft.members.findIndex((m: FireteamMemberPanel) => m.member_id === p.member_id)
-            if (memberIdx < 0) continue
             const member = ft.members[memberIdx]
             const updatedMember: FireteamMemberPanel = {
               ...member,
               status: 'needs_confirmation',
               planWaves: [...member.planWaves, pendingWave],
             }
-            next[i] = {
+            return {
               ...ft,
               members: [
                 ...ft.members.slice(0, memberIdx),
@@ -883,11 +853,9 @@ export function useWebSocketHandler(deps: WebSocketHandlerDeps) {
                 ...ft.members.slice(memberIdx + 1),
               ],
             }
-            return next
-          }
-          console.warn('[fireteam] awaiting_confirmation for unknown wave/member', p)
-          return prev
-        })
+          },
+        )
+        if (!found) console.warn('[fireteam] awaiting_confirmation for unknown wave/member', p)
         break
       }
 
@@ -913,14 +881,14 @@ export function useWebSocketHandler(deps: WebSocketHandlerDeps) {
         const payload = message.payload as AgentErrorPayload & { recoverable?: boolean }
         // The chat stopped being saved: worth saying, but the run goes on.
         if (isPersistFailedNotice(payload)) {
-          setChatItems(prev => [...prev, {
+          timelineRef.current.append({
             type: 'message',
             id: `error-${Date.now()}`,
             role: 'assistant',
             content: 'This chat is not being saved.',
             error: agentErrorText(payload),
             timestamp: new Date(),
-          } as Message])
+          } as Message)
           break
         }
         const refused = refusedAnswer(payload)
@@ -945,10 +913,8 @@ export function useWebSocketHandler(deps: WebSocketHandlerDeps) {
         }
         // A non-recoverable error ends the run; a recoverable one (e.g. a bad
         // client frame) can arrive mid-run and must not close live cards.
-        setChatItems(prev => [
-          ...(payload.recoverable === false ? settleRunningTools(prev) : prev),
-          errorMessage,
-        ])
+        if (payload.recoverable === false) setChatItems(prev => [...settleRunningTools(prev), errorMessage])
+        else timelineRef.current.append(errorMessage)
         setIsLoading(false)
         break
       }
@@ -989,7 +955,7 @@ export function useWebSocketHandler(deps: WebSocketHandlerDeps) {
           source: message.payload.source,
           projectId: message.payload.projectId,
         }
-        setChatItems(prev => [...prev, fileItem])
+        timelineRef.current.append(fileItem)
         break
       }
 
@@ -1010,7 +976,7 @@ export function useWebSocketHandler(deps: WebSocketHandlerDeps) {
           created: p.created === true,
           proven: p.proven === true,
         }
-        setChatItems(prev => [...prev, tag])
+        timelineRef.current.append(tag)
         break
       }
     }

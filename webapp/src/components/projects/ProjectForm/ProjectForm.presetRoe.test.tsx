@@ -12,6 +12,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AlertProvider, ToastProvider } from '@/components/ui'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), refresh: vi.fn() }) }))
+// The sections without their chunks: a tab reads at once (formSections.testUtils).
+vi.mock('./formSections', async () => (await import('./formSections.testUtils')).eagerFormSections())
 vi.mock('next/dynamic', () => ({ default: () => () => null }))
 vi.mock('@/providers/ProjectProvider', () => ({ useProject: () => ({ userId: 'alice' }), useOptionalProject: () => ({ userId: 'alice' }) }))
 vi.mock('@/hooks/useReconStatus', () => ({ default: () => ({ state: null }) }))
@@ -33,7 +35,7 @@ vi.mock('./UserPresetDrawer', () => ({
 
 import { ProjectForm } from './ProjectForm'
 import { MINIMAL_DEFAULTS } from './formDefaults'
-import { STALE_SAVE_MESSAGE } from '@/lib/projectVersion'
+import { STALE_SAVE_MESSAGE, onProjectWrite } from '@/lib/projectVersion'
 
 const V1 = '2026-10-12T10:00:00.000Z'
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -112,5 +114,36 @@ describe('Load Preset and the RoE document', () => {
     fireEvent.click(screen.getByText('load-user-preset'))
     fireEvent.click(await screen.findByRole('button', { name: 'Replace and save' }))
     expect(await screen.findByText(/was loaded but NOT saved: This project changed since you opened it/)).toBeInTheDocument()
+  })
+
+  // ProjectProvider holds the version the graph header saves with: a preset save it was not told
+  // about made the header's next single-field save a 409 against this tab's own write.
+  test('a saved preset is announced with the row the PUT answered', async () => {
+    const heard = vi.fn()
+    const stop = onProjectWrite('p1', heard)
+    try {
+      draw()
+      fireEvent.click(screen.getByText('load-user-preset'))
+      fireEvent.click(await screen.findByRole('button', { name: 'Replace and save' }))
+      await waitFor(() => expect(heard).toHaveBeenCalledTimes(1))
+      expect(heard).toHaveBeenCalledWith('2026-10-13T00:00:00.000Z', { id: 'p1', updatedAt: '2026-10-13T00:00:00.000Z' })
+    } finally {
+      stop()
+    }
+  })
+
+  test('a refused preset save (409) announces nothing', async () => {
+    h.putStatus = 409
+    const heard = vi.fn()
+    const stop = onProjectWrite('p1', heard)
+    try {
+      draw()
+      fireEvent.click(screen.getByText('load-user-preset'))
+      fireEvent.click(await screen.findByRole('button', { name: 'Replace and save' }))
+      await screen.findByText(/was loaded but NOT saved/)
+      expect(heard).not.toHaveBeenCalled()
+    } finally {
+      stop()
+    }
   })
 })

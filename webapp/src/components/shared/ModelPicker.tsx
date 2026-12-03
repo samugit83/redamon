@@ -12,7 +12,8 @@ import { WikiInfoButton } from '@/components/ui/WikiInfoButton'
 import { isLoopModel } from '@/lib/agentInTheLoop'
 import { formatApiError, toApiError } from '@/lib/apiError'
 import styles from '@/components/projects/ProjectForm/ProjectForm.module.css'
-import { MODELS_LOAD_FAILED, fetchModelOptions } from './modelOptions'
+import { MODELS_LOAD_FAILED } from './modelOptions'
+import { useModelOptions } from '@/hooks/useModelOptions'
 import { useOwnerCatalogSource } from '@/hooks/useOwnerCatalog'
 
 interface ModelPickerProps {
@@ -37,7 +38,7 @@ interface ModelPickerProps {
 
 /**
  * Reusable model picker that mirrors the AgentBehaviourSection LLM selector.
- * Fetches the user's available models from /api/models?userId=, groups by
+ * Reads the user's available models (the shared useModelOptions query), groups by
  * provider, supports search-as-you-type, and falls back to a manual text
  * input when /api/models fails. Shared by AgentBehaviourSection (agent
  * conversational model) and TargetSection (recon AI hook model).
@@ -46,6 +47,8 @@ interface ModelPickerProps {
  * the project OWNER's models instead, read once for the form, and only at Manage:
  * below it the picker shows the stored model and is disabled with the reason.
  */
+const NO_MODELS: Record<string, ModelOption[]> = {}
+
 export function ModelPicker({
   userId,
   value,
@@ -57,10 +60,6 @@ export function ModelPicker({
   disabled,
   emptyLabel,
 }: ModelPickerProps) {
-  const [fetchedModels, setFetchedModels] = useState<Record<string, ModelOption[]>>({})
-  const [fetchLoading, setFetchLoading] = useState(true)
-  // The failure's cause, e.g. "Failed to load models (agent_unreachable · HTTP 503)".
-  const [fetchError, setFetchError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const dropdownRef = useRef<HTMLDivElement>(null)
@@ -72,13 +71,13 @@ export function ModelPicker({
   const provided = models !== undefined || ownerSource !== null
   const isDisabled = !!disabled || lockedReason !== null
 
-  useEffect(() => {
-    if (provided) return
-    fetchModelOptions(userId)
-      .then(setFetchedModels)
-      .catch(err => setFetchError(formatApiError({ ...toApiError(err, MODELS_LOAD_FAILED), reason: MODELS_LOAD_FAILED })))
-      .finally(() => setFetchLoading(false))
-  }, [userId, provided])
+  const own = useModelOptions(userId, { enabled: !provided })
+  const fetchedModels = own.data ?? NO_MODELS
+  const fetchLoading = own.isPending
+  // The failure's cause, e.g. "Failed to load models (agent_unreachable · HTTP 503)".
+  const fetchError = own.error
+    ? formatApiError({ ...toApiError(own.error, MODELS_LOAD_FAILED), reason: MODELS_LOAD_FAILED })
+    : null
 
   const allModels = models ?? ownerSource?.models ?? fetchedModels
   const modelsLoading = ownerSource

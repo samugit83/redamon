@@ -10,13 +10,15 @@
  * Run: npx vitest run --no-file-parallelism src/app/admin/users/page.test.tsx
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, within, waitFor, fireEvent } from '@testing-library/react'
+import { render, screen, cleanup, within, waitFor, fireEvent, act } from '@testing-library/react'
 import type { ReactNode } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthContext } from '@/providers/authContext'
 import { FLAGS_ON, fakeAuth } from '@/providers/__testing__/fakeAuth'
 import { AlertProvider } from '@/components/ui'
 import type { PermissionId } from '@/lib/authz/permissions'
 import type { DirectoryPage, DirectoryRow } from '@/lib/authz/userDirectory'
+import { staticKeys } from '@/lib/queryKeys'
 
 const h = vi.hoisted(() => ({
   search: '',
@@ -24,10 +26,10 @@ const h = vi.hoisted(() => ({
   push: vi.fn(),
   setUserId: vi.fn(async () => null),
 }))
-vi.mock('next/navigation', () => ({
+// useSearchParams follows the history API, as Next's does: the page writes its filters there.
+vi.mock('next/navigation', async () => ({
+  ...(await import('../__testing__/addressBar')).addressBarNavigation(),
   useRouter: () => ({ replace: h.replace, push: h.push }),
-  useSearchParams: () => new URLSearchParams(h.search),
-  usePathname: () => '/admin/users',
 }))
 vi.mock('next/link', () => ({
   __esModule: true,
@@ -40,6 +42,7 @@ vi.mock('@/components/admin/LegacyAccessCard', () => ({ LegacyAccessCard: () => 
 vi.mock('@/components/admin/WhatChangedCard', () => ({ WhatChangedCard: () => <section>update notes card</section> }))
 
 import AdminUsersPage from './page'
+import { navigateTo, openAddress } from '../__testing__/addressBar'
 
 const FLAGS_GOV = { ...FLAGS_ON, governance: true }
 const ALL_ACTIONS: DirectoryRow['actions'] = ['edit', 'assign_permissions', 'disable', 'reset_credentials', 'revoke_sessions', 'impersonate', 'delete']
@@ -66,6 +69,9 @@ function page(users: DirectoryRow[], over: Partial<DirectoryPage> = {}): Directo
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 let fetchMock: ReturnType<typeof vi.fn>
 let directory: (url: URL) => Response
+/** GET /api/admin/users/[id], which a row action reads to patch its row. */
+let account: (id: string) => Response
+const detailOf = (user: DirectoryRow) => json({ user, owned: [], shared: { state: 'off' }, audit: { rows: [] } })
 
 beforeEach(() => {
   h.search = ''
@@ -73,9 +79,11 @@ beforeEach(() => {
   h.push.mockReset()
   h.setUserId.mockReset().mockResolvedValue(null)
   directory = () => json(page([]))
+  account = (id) => detailOf(row(id))
   fetchMock = vi.fn(async (input: string, init?: RequestInit) => {
     const url = new URL(String(input), 'http://redamon.test')
     if (url.pathname === '/api/admin/users') return directory(url)
+    if (url.pathname.startsWith('/api/admin/users/')) return account(decodeURIComponent(url.pathname.split('/').pop()!))
     if (init?.method === 'DELETE' || init?.method === 'POST') return json({ ok: true })
     return json({})
   })
@@ -89,16 +97,27 @@ afterEach(() => {
 function renderPage(held: PermissionId[] = ['users:read']) {
   const base = fakeAuth(FLAGS_GOV, held)
   const auth = { ...base, user: { ...base.user!, id: 'adm-a', name: 'Admin A', role: 'admin' as const, email: 'adm-a@e2e.local', accountType: 'admin' as const } }
-  return render(
-    <AuthContext.Provider value={auth}>
-      <AlertProvider><AdminUsersPage /></AlertProvider>
-    </AuthContext.Provider>,
-  )
+  openAddress(h.search ? `/admin/users?${h.search}` : '/admin/users')
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return {
+    ...render(
+      <QueryClientProvider client={client}>
+        <AuthContext.Provider value={auth}>
+          <AlertProvider><AdminUsersPage /></AlertProvider>
+        </AuthContext.Provider>
+      </QueryClientProvider>,
+    ),
+    client,
+  }
 }
 
 const directoryCalls = () => fetchMock.mock.calls
   .map(([u]) => new URL(String(u), 'http://redamon.test'))
   .filter((u) => u.pathname === '/api/admin/users')
+const accountReads = () => fetchMock.mock.calls
+  .map(([u, init]) => [new URL(String(u), 'http://redamon.test'), init] as const)
+  .filter(([u, init]) => u.pathname.startsWith('/api/admin/users/') && (init?.method ?? 'GET') === 'GET')
+  .map(([u]) => u.pathname)
 const rowOf = (name: string) => screen.getByRole('link', { name }).closest('tr')!
 
 describe('what the directory shows', () => {
@@ -155,7 +174,7 @@ describe('filters and pagination', () => {
     fireEvent.change(screen.getByLabelText('Name or email'), { target: { value: ' ada ' } })
     fireEvent.click(screen.getByRole('button', { name: 'Search' }))
     await waitFor(() => expect(directoryCalls().at(-1)!.searchParams.get('q')).toBe('ada'))
-    expect(h.replace).toHaveBeenLastCalledWith('/admin/users?q=ada', { scroll: false })
+    expect(window.history.replaceState).toHaveBeenLastCalledWith(null, '', '/admin/users?q=ada')
 
     fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'disabled' } })
     fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'member' } })
@@ -167,7 +186,22 @@ describe('filters and pagination', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
     await waitFor(() => expect(directoryCalls().at(-1)!.search).toBe(''))
-    expect(h.replace).toHaveBeenLastCalledWith('/admin/users', { scroll: false })
+    expect(window.history.replaceState).toHaveBeenLastCalledWith(null, '', '/admin/users')
+    expect(h.replace).not.toHaveBeenCalled()
+  })
+
+  test('the filters follow the address: the Users nav item clears what a filtered view showed', async () => {
+    h.search = 'status=disabled&q=ada'
+    renderPage()
+    await screen.findByText('No account matches these filters.')
+    expect(screen.getByLabelText('Status')).toHaveValue('disabled')
+    expect(screen.getByLabelText('Name or email')).toHaveValue('ada')
+    act(() => navigateTo('/admin/users'))
+    await waitFor(() => expect(directoryCalls().at(-1)!.search).toBe(''))
+    expect(screen.getByLabelText('Status')).toHaveValue('')
+    expect(screen.getByLabelText('Name or email')).toHaveValue('')
+    expect(await screen.findByText('No accounts yet.')).toBeInTheDocument()
+    expect(h.replace).not.toHaveBeenCalled()
   })
 
   test('the set filter offers member sets and admin profiles in their own groups', async () => {
@@ -245,8 +279,8 @@ describe('row actions follow the hierarchy', () => {
     }))
   })
 
-  test('Delete asks in the app\'s dialog first: cancelled sends nothing, confirmed deletes and reads the list again', async () => {
-    directory = () => json(page([row('m-1', { actions: ['delete'] })]))
+  test('Delete asks in the app\'s dialog first: cancelled sends nothing, confirmed deletes and drops the row without reading the list', async () => {
+    directory = () => json(page([row('m-1', { actions: ['delete'] }), row('m-2')]))
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: 'Delete m-1 name' }))
     let dialog = await screen.findByRole('dialog')
@@ -260,7 +294,9 @@ describe('row actions follow the hierarchy', () => {
     dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/users/m-1', expect.objectContaining({ method: 'DELETE' })))
-    await waitFor(() => expect(directoryCalls().length).toBe(reads + 1))
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'm-1 name' })).toBeNull())
+    expect(screen.getByText('Showing 1 of 1 account')).toBeInTheDocument()
+    expect(directoryCalls().length).toBe(reads)
   })
 
   test('deleting an admin asks for the person\'s own password and sends it', async () => {
@@ -293,16 +329,17 @@ describe('row actions follow the hierarchy', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
-  test('Reset credentials keeps its link on screen while the list reads again', async () => {
+  test('Reset credentials keeps its link on screen while the row is read again', async () => {
     directory = () => json(page([row('m-1', { actions: ['reset_credentials'] })]))
     const link = 'http://redamon.test/invite/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
     let answerRead: () => void = () => {}
     fetchMock.mockImplementation(async (input: string, init?: RequestInit) => {
       const url = new URL(String(input), 'http://redamon.test')
-      if (url.pathname === '/api/admin/users') {
+      if (url.pathname === '/api/admin/users') return directory(url)
+      if (url.pathname === '/api/admin/users/m-1') {
         // The read after the reset stays open, as a real one does for a few ms.
-        if (directoryCalls().length > 1) await new Promise<void>((r) => { answerRead = r })
-        return directory(url)
+        await new Promise<void>((r) => { answerRead = r })
+        return detailOf(row('m-1', { actions: ['reset_credentials'], mustChangePassword: true }))
       }
       if (init?.method === 'POST') return json({ mode: 'link', link, expiresAt: '2026-11-25T00:00:00.000Z' })
       return json({})
@@ -312,11 +349,93 @@ describe('row actions follow the hierarchy', () => {
     const dialog = await screen.findByRole('dialog')
     const reads = directoryCalls().length
     fireEvent.click(within(dialog).getByRole('button', { name: 'Reset credentials' }))
-    await waitFor(() => expect(directoryCalls().length).toBe(reads + 1))
+    await waitFor(() => expect(accountReads()).toEqual(['/api/admin/users/m-1']))
     expect(await within(screen.getByRole('dialog')).findByLabelText('Reset link')).toHaveValue(link)
     expect(screen.queryByText('Loading the accounts…')).toBeNull()
     answerRead()
-    await waitFor(() => expect(screen.getByLabelText('Reset link')).toHaveValue(link))
+    await waitFor(() => expect(within(rowOf('m-1 name')).getByText('Must change password')).toBeInTheDocument())
+    expect(screen.getByLabelText('Reset link')).toHaveValue(link)
+    expect(directoryCalls().length).toBe(reads)
+  })
+
+  test('a row action on a "Load more" row patches that row in place: both pages, the row and its reset link stay', async () => {
+    const link = 'http://redamon.test/invite/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB'
+    directory = (url) => (url.searchParams.get('cursor') === 'c1'
+      ? json(page([row('m-2', { actions: ['reset_credentials'] })], { total: 2 }))
+      : json(page([row('m-1')], { total: 2, nextCursor: 'c1' })))
+    fetchMock.mockImplementation(async (input: string, init?: RequestInit) => {
+      const url = new URL(String(input), 'http://redamon.test')
+      if (url.pathname === '/api/admin/users') return directory(url)
+      if (url.pathname === '/api/admin/users/m-2') return detailOf(row('m-2', { actions: ['reset_credentials'], mustChangePassword: true }))
+      if (init?.method === 'POST') return json({ mode: 'link', link, expiresAt: '2026-11-25T00:00:00.000Z' })
+      return json({})
+    })
+    renderPage()
+    await screen.findByRole('link', { name: 'm-1 name' })
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Reset the credentials of m-2 name' }))
+    const reads = directoryCalls().length
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Reset credentials' }))
+    await waitFor(() => expect(within(rowOf('m-2 name')).getByText('Must change password')).toBeInTheDocument())
+    expect(accountReads()).toEqual(['/api/admin/users/m-2'])
+    expect(directoryCalls().length).toBe(reads)
+    expect(screen.getByText('Showing 2 of 2 accounts')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'm-1 name' })).toBeInTheDocument()
+    expect(within(screen.getByRole('dialog')).getByLabelText('Reset link')).toHaveValue(link)
+  })
+
+  test('a row action on an account that is gone takes its row out of the list', async () => {
+    directory = () => json(page([row('m-1', { actions: ['disable'] }), row('m-2')]))
+    account = () => json({ error: 'User not found', code: 'user_not_found' }, 404)
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Disable m-1 name' }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Disable' }))
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'm-1 name' })).toBeNull())
+    expect(screen.getByText('Showing 1 of 1 account')).toBeInTheDocument()
+    expect(directoryCalls()).toHaveLength(1)
+  })
+
+  test('inviting an account reads the loaded pages again and keeps them', async () => {
+    directory = (url) => (url.searchParams.get('cursor') === 'c1'
+      ? json(page([row('m-2')], { total: 2 }))
+      : json(page([row('m-1')], { total: 2, nextCursor: 'c1' })))
+    renderPage(['users:read', 'users:create'])
+    await screen.findByRole('link', { name: 'm-1 name' })
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
+    await screen.findByRole('link', { name: 'm-2 name' })
+    const reads = directoryCalls().length
+    fireEvent.click(screen.getByRole('button', { name: 'Invite user' }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'New person' } })
+    fireEvent.change(within(dialog).getByLabelText('Email'), { target: { value: 'new@example.com' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create the invite link' }))
+    await waitFor(() => expect(directoryCalls().length).toBe(reads + 2))
+    expect(directoryCalls().slice(reads).map((u) => u.searchParams.get('cursor'))).toEqual([null, 'c1'])
+    expect(screen.getByRole('link', { name: 'm-2 name' })).toBeInTheDocument()
+  })
+
+  test('an invite and a delete mark the directory the act-as selector reads (`[\'users\']`) stale', async () => {
+    directory = () => json(page([row('m-1', { actions: ['delete'] })]))
+    const { client } = renderPage(['users:read', 'users:create'])
+    client.setQueryData(staticKeys.userDirectory(), [])
+    const stale = () => client.getQueryState(staticKeys.userDirectory())?.isInvalidated
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Invite user' }))
+    let dialog = await screen.findByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'New person' } })
+    fireEvent.change(within(dialog).getByLabelText('Email'), { target: { value: 'new@example.com' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create the invite link' }))
+    await waitFor(() => expect(stale()).toBe(true))
+
+    client.setQueryData(staticKeys.userDirectory(), [])
+    expect(stale()).toBe(false)
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    fireEvent.click(screen.getByRole('button', { name: 'Delete m-1 name' }))
+    dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'm-1 name' })).toBeNull())
+    expect(stale()).toBe(true)
   })
 
   test('Invite user shows only to a users:create holder', async () => {

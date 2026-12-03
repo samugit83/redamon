@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireLevel, requirePermission } from '@/lib/authz/guards'
-import prisma from '@/lib/prisma'
 import { internalError } from '@/lib/routeErrors'
 import { readFile } from 'fs/promises'
 import { existsSync } from 'fs'
@@ -22,20 +21,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     const raw = requireLevel(auth, 'R*')
     if (raw) return raw
 
-    // Verify project exists
-    const project = await prisma.project.findUnique({
-      where: { id: projectId },
-      select: { id: true, name: true }
-    })
-
-    if (!project) {
-      return NextResponse.json(
-        { error: 'Project not found' },
-        { status: 404 }
-      )
-    }
-
-    // Construct the JSON file path using projectId
+    // projectId names a project the access check found, so it is an id, never a path.
     const jsonFileName = `recon_${projectId}.json`
     const jsonFilePath = path.join(RECON_OUTPUT_PATH, jsonFileName)
 
@@ -73,16 +59,6 @@ export async function HEAD(request: NextRequest, { params }: RouteParams) {
     if (auth instanceof NextResponse) return auth
     const raw = requireLevel(auth, 'R*')
     if (raw) return raw
-
-    // Verify project exists
-    const project = await prisma.project.findUnique({
-      where: { id: projectId },
-      select: { id: true }
-    })
-
-    if (!project) {
-      return new NextResponse(null, { status: 404 })
-    }
 
     const jsonFilePath = path.join(RECON_OUTPUT_PATH, `recon_${projectId}.json`)
 

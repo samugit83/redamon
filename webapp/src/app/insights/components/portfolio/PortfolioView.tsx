@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { useQueries } from '@tanstack/react-query'
+import { queryClass } from '@/lib/queryKeys'
 import { AlertTriangle, ArrowLeft, ArrowUpRight, CircleDashed, Flame, Info, RefreshCw, Search, ShieldCheck } from 'lucide-react'
 import { fetchJson } from '@/lib/apiError'
 import type { ProjectListItem } from '@/hooks/useProjects'
@@ -69,7 +70,7 @@ export function PortfolioView({ state, projects, listState, onOpen, onBack }: {
     queries: scoped.map(p => ({
       queryKey: ['insights-v2', 'summary', p.id],
       queryFn: () => limiter(() => fetchJson<InsightsSummary>(`/api/insights/summary?projectId=${encodeURIComponent(p.id)}`, undefined, 'Insights could not read this project')),
-      staleTime: 60_000,
+      ...queryClass.project,
       retry: 1,
     })),
   })

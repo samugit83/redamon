@@ -44,6 +44,7 @@ import { clearInstanceRootCacheForTests } from '@/lib/authz/root'
 import { clearCapabilityCachesForTests, resolveCapabilities } from '@/lib/authz/capabilities'
 import { setNowForTests } from '@/lib/authz/clock'
 import { builtinSet, FULL_ADMIN_PROFILE_ID } from '@/lib/authz/builtinSets'
+import { PERMISSION_IDS } from '@/lib/authz/permissions'
 import { __resetThrottle } from '@/lib/loginThrottle'
 import { GET, PUT } from './route'
 
@@ -139,7 +140,7 @@ describe('GET: what an account holds, and why', () => {
     expect(body.assignment).not.toHaveProperty('adminProfileId')
     expect((body.sets as Array<{ id: string; via: string }>).map((s) => [s.id, s.via])).toEqual([['builtin:default-member', 'default']])
     const explain = body.explain as Array<{ permission: string; held: boolean; reasons: Array<{ kind: string }> }>
-    expect(explain.length).toBe(101)
+    expect(explain.map((e) => e.permission).sort()).toEqual([...PERMISSION_IDS].sort())
     expect(explain.find((e) => e.permission === 'recon:scan')).toMatchObject({ held: true })
     expect(explain.find((e) => e.permission === 'users:read')).toMatchObject({ held: false, reasons: [{ kind: 'not_granted' }] })
   })

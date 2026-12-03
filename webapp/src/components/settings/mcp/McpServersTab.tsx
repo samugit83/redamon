@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Plus, Pencil, Trash2, Loader2, AlertTriangle, CheckCircle2, XCircle, Server, Terminal, Globe, Zap, Eye, EyeOff } from 'lucide-react'
 import {
   mcpServerSchema,
@@ -21,6 +22,7 @@ import { readApiError, toApiError, type ApiError } from '@/lib/apiError'
 import { actionFailedText, failureText, saveWarningLines } from '../failureText'
 import { useDirtyState } from '@/hooks/useDirtyState'
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard'
+import { readMcpServersFresh } from '@/hooks/useMcpServers'
 import styles from './McpServersTab.module.css'
 
 /**
@@ -230,6 +232,7 @@ export default function McpServersTab({ userId, onDirtyChange }: Props) {
   }, [reentryFocus])
   const { dangerConfirm, alertError } = useAlertModal()
   const toast = useToast()
+  const queryClient = useQueryClient()
 
   // The save is stored even when the agent did not reload it; say so.
   const warnIfNotReloaded = useCallback((body: unknown) => {
@@ -248,25 +251,22 @@ export default function McpServersTab({ userId, onDirtyChange }: Props) {
   useEffect(() => { onDirtyChange?.(dirty) }, [dirty, onDirtyChange])
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange])
 
+  // Always from the server, on opening and after each write here; the answer also updates the
+  // shared query the tool matrix and the AI drawer read.
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const r = await fetch(`/api/users/${userId}/mcp`)
-      if (r.ok) {
-        const data = await r.json()
-        setServers(Array.isArray(data.servers) ? data.servers.map(withListDefaults) : [])
-        setStdioAllowed(data.stdioAllowed !== false)
-        setLoadError(null)
-      } else {
-        setLoadError(failureText(LOAD_FAILED, await readApiError(r, LOAD_FAILED)))
-      }
+      const data = await readMcpServersFresh(queryClient, userId)
+      setServers(Array.isArray(data.servers) ? (data.servers as MCPServer[]).map(withListDefaults) : [])
+      setStdioAllowed(data.stdioAllowed !== false)
+      setLoadError(null)
     } catch (e) {
       console.error('load mcp servers', e)
       setLoadError(failureText(LOAD_FAILED, e))
     } finally {
       setLoading(false)
     }
-  }, [userId])
+  }, [userId, queryClient])
 
   useEffect(() => {
     if (userId) load()

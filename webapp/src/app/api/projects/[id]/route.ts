@@ -29,12 +29,14 @@ import { templateSelectionRefusal, withoutUnselectableTemplates } from '@/lib/nu
 import { isStdioServer } from '@/lib/mcp/schema'
 import { ownerRunsStdio, serversForAgent } from '@/lib/mcp/userServerAccess'
 import { scannerJobRefusal } from '@/lib/authz/jobCredential'
-import { projectReadView, scanReadView } from '@/lib/authz/projectReadView'
+import { holdsShareSecret, projectReadView, scanReadView } from '@/lib/authz/projectReadView'
 import { actorFields, auditActorOf } from '@/lib/auditActor'
 import { myAccessView, type ProjectAccess } from '@/lib/authz/projectAccess'
 import { rbacFlags } from '@/lib/authz/flags'
 import { classifyChange, riskSelect, settingsRefusal } from '@/lib/authz/settingsRisk'
 import { offIdsForProject, parseTradecraftOff, writeProjectChoices } from '@/lib/tradecraft/projectChoices'
+import { conditionalJson } from '@/lib/conditionalJson'
+import { parseFieldsParam, selectFields } from '@/lib/projectFields'
 
 // Agent API, for the soft (LLM) guardrail on a scope edit. Mirrors the POST route.
 const AGENT_API_URL = process.env.AGENT_API_URL || 'http://localhost:8080'
@@ -68,6 +70,12 @@ const NOT_WRITABLE_BY_SAVE: ReadonlySet<string> = new Set([
 const RESCOPE_ONLY_FIELDS: readonly string[] = rescopableFields().map(f => f.key)
   .filter(k => k !== 'domainBatchHosts' && !(IP_HOSTNAME_FIELDS as readonly string[]).includes(k))
 
+/**
+ * The Rules of Engagement document (up to 9 MB) is served only by /roe/download, and a save never
+ * writes it (it is upload-managed), so the GET and the PUT never read its bytes from Postgres.
+ */
+const WITHOUT_ROE_DOCUMENT = { roeDocumentData: true } as const
+
 /** Audited by name only: the value is a credential or a whole document. */
 function auditsValue(key: string): boolean {
   const reason = field(key)?.read_deny_reason
@@ -97,14 +105,24 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     }
     const isServiceCaller = isInternalRequest(request) || isScannerRequest(request)
     let access: ProjectAccess | null = null
+    // A service caller's answer never depends on ?fields=: the agent's settings fetch and the scans
+    // read the whole row they always read.
+    let fields: ReadonlySet<string> | null = null
     if (!isServiceCaller) {
       const auth = await requirePermission(request, 'recon:read', { projectId: id })
       if (auth instanceof NextResponse) return auth
       access = auth.access
+      const asked = parseFieldsParam(request.nextUrl.searchParams)
+      if (!asked.ok) {
+        return NextResponse.json(
+          { error: asked.error, code: asked.code, ...(asked.unknown ? { unknown: asked.unknown } : {}) }, { status: 400 })
+      }
+      fields = asked.fields
     }
 
     const project = await prisma.project.findUnique({
       where: { id },
+      omit: WITHOUT_ROE_DOCUMENT,
       include: {
         user: {
           select: {
@@ -132,12 +150,14 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       )
     }
 
-    // Exclude binary document data from regular responses (use /roe/download instead).
+    // The read omits the RoE document; dropping the key again keeps it out of every answer
+    // should a read ever return it (use /roe/download instead).
     // The auth profile carries the recorded/entered session: recon and the agent
     // get it whole, a browser only ever gets metadata + hasValue (write-only UI).
     const {
       roeDocumentData: _binary, authProfile, nodeFilter, nodeFilterExemptions, tradecraftChoices, ...rest
     } = project as typeof project & {
+      roeDocumentData?: unknown
       nodeFilter?: { mode: string; applyToScans: boolean; rules: unknown; revision: number } | null
       nodeFilterExemptions?: { label: string; nodeKey: string }[]
       tradecraftChoices?: { resourceId: string }[]
@@ -225,7 +245,13 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       : isServiceCaller ? scanReadView(projectForCaller) : projectReadView(projectForCaller, access)
     const mine = access && rbacFlags().sharing ? { myAccess: myAccessView(access, project.user) } : {}
     const tradecraft = isServiceCaller ? {} : { tradecraftOff: (tradecraftChoices ?? []).map(c => c.resourceId).sort() }
-    return NextResponse.json({ ...body, ...mine, ...tradecraft, ...skillOverridesField })
+    const answer = { ...body, ...mine, ...tradecraft, ...skillOverridesField }
+    if (isServiceCaller) return NextResponse.json(answer)
+    // The selection narrows the reader's own view, and the ETag hashes the bytes this reader gets,
+    // so neither can hand one reader's view to another (R#10). An answer that holds the owner's
+    // secrets gets no ETag and `no-store`, so no copy of it lands in the browser's disk cache.
+    const out = fields ? selectFields(answer, fields) : answer
+    return conditionalJson(request, out, { secret: holdsShareSecret(out) })
   } catch (error) {
     return internalError(error, 'Failed to fetch project')
   }
@@ -643,7 +669,8 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
           const { count } = await tx.project.updateMany({ where: { id, updatedAt: expectedVersion }, data: updateData })
           if (count === 0) return null
         } else {
-          await tx.project.update({ where: { id }, data: updateData })
+          // The row is read again below, after the choices; this answer is discarded.
+          await tx.project.update({ where: { id }, data: updateData, select: { id: true } })
         }
         const was = await offIdsForProject(tx, id)
         const off = await writeProjectChoices(tx, {
@@ -652,7 +679,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
           off: tradecraftOff,
           viewer: { personId: eff.userId, actorId: auth.actingAs ? auth.principal.id : null },
         })
-        return { was, off, row: await tx.project.findUnique({ where: { id } }) }
+        return { was, off, row: await tx.project.findUnique({ where: { id }, omit: WITHOUT_ROE_DOCUMENT }) }
       })
       if (!written) return NextResponse.json({ error: STALE_SAVE_MESSAGE, code: 'stale_save' }, { status: 409 })
       stage = 'after_write'
@@ -670,12 +697,13 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
         return NextResponse.json({ error: STALE_SAVE_MESSAGE, code: 'stale_save' }, { status: 409 })
       }
       stage = 'after_write'
-      project = await prisma.project.findUnique({ where: { id } })
+      project = await prisma.project.findUnique({ where: { id }, omit: WITHOUT_ROE_DOCUMENT })
       if (!project) return NextResponse.json({ error: 'Project not found' }, { status: 404 })
     } else {
       project = await prisma.project.update({
         where: { id },
-        data: updateData
+        data: updateData,
+        omit: WITHOUT_ROE_DOCUMENT,
       })
     }
     stage = 'after_write'
@@ -750,7 +778,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
 
     // Exclude binary document data from response (same as GET), and the owner's secret columns
     // from anyone else's (a collaborator's save answers the row as their GET reads it, step 5.2).
-    const { roeDocumentData: _binary, ...projectWithoutBinary } = project
+    const { roeDocumentData: _binary, ...projectWithoutBinary } = project as typeof project & { roeDocumentData?: unknown }
     return NextResponse.json({
       ...projectReadView(projectWithoutBinary, auth.access),
       scopeGroups: resolveScopeGroups(project).groups,

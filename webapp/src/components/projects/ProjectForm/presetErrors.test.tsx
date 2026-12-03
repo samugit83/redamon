@@ -5,7 +5,8 @@
  * not as a JSON parse error.
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
+import { screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 
 const ui = vi.hoisted(() => ({
   toast: { success: vi.fn(), error: vi.fn() },

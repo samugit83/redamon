@@ -21,7 +21,8 @@
  * Run: npx vitest run --no-file-parallelism src/app/projects/page.actAsDefault.test.tsx
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
+import { screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 import type { RbacFlags } from '@/lib/authz/flags'
 import { FLAGS_OFF, FLAGS_ON } from '@/providers/__testing__/fakeAuth'
 
@@ -46,7 +47,7 @@ const h = vi.hoisted(() => ({
   create: vi.fn(),
   granted: new Set<string>(),
   // Stable across renders, as Next's are: the provider's callbacks depend on them.
-  router: { push: () => {}, replace: () => {} },
+  router: { push: () => {}, replace: () => {}, refresh: () => {} },
   searchParams: new URLSearchParams(''),
 }))
 
@@ -80,6 +81,7 @@ vi.mock('./ImportModal', () => ({ ImportModal: () => null }))
 vi.mock('./page.module.css', () => ({ default: new Proxy({}, { get: (_t, k) => String(k) }) }))
 
 import { ProjectProvider } from '@/providers/ProjectProvider'
+import { QueryProvider } from '@/providers/QueryProvider'
 import { rememberActAsPick } from '@/lib/actAsPick'
 import ProjectsPage from './page'
 
@@ -96,7 +98,8 @@ function signedIn(flags: RbacFlags, over: Partial<NonNullable<Auth['user']>> = {
 }
 const LOADING: Auth = { user: null, isLoading: true, flags: null, refresh: async () => {} }
 
-const page = () => <ProjectProvider><ProjectsPage /></ProjectProvider>
+// The provider reads the project row through the app's query client.
+const page = () => <QueryProvider><ProjectProvider><ProjectsPage /></ProjectProvider></QueryProvider>
 const userSelect = () => screen.getByRole('combobox', { name: 'User' }) as HTMLSelectElement
 const actAsCalls = () => calls.filter((c) => c.url === '/api/auth/act-as')
 const actAsPosts = () => actAsCalls().filter((c) => c.method === 'POST')

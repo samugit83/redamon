@@ -84,7 +84,7 @@ vi.mock('@/lib/report/reportData', () => ({
   },
 }))
 vi.mock('@/lib/report/reportTemplate', () => ({ generateReportHtml: () => '<html></html>' }))
-vi.mock('fs', async (orig) => ({ ...(await orig<typeof import('fs')>()), writeFileSync: vi.fn(), mkdirSync: vi.fn(), existsSync: () => true }))
+vi.mock('fs/promises', async (orig) => ({ ...(await orig<typeof import('fs/promises')>()), writeFile: vi.fn(), mkdir: vi.fn() }))
 vi.mock('@/lib/roe/review', async (orig) => ({
   ...(await orig<typeof import('@/lib/roe/review')>()),
   buildReplaceReview: async () => ({ changes: [], rejected: [], ignored: [], kept: [], implausible: false, modelChangeCount: 0 }),

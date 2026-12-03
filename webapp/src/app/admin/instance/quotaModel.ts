@@ -136,6 +136,31 @@ export function quotaPatch(saved: QuotaDraft, draft: QuotaDraft): QuotaPatchBody
   return Object.keys(patch).length ? patch : null
 }
 
+const sameCells = (a: Cells | undefined, b: Cells | undefined) =>
+  a === b || (!!a && !!b && QUOTA_FIELDS.every((f) => a[f].mode === b[f].mode && a[f].value === b[f].value))
+
+/**
+ * The person's unsaved edits carried onto quotas that changed elsewhere (another panel's Save hands
+ * back fresh quotas, maybe another administrator's). Entry by entry, as the Save sends them: an
+ * entry edited here keeps its draft (a removal stays removed), every other entry takes the new
+ * values, so the next Save never undoes a change this person did not make.
+ */
+export function rebaseDraft(saved: QuotaDraft, draft: QuotaDraft, next: QuotaDraft): QuotaDraft {
+  const out: QuotaDraft = {
+    defaults: sameCells(saved.defaults, draft.defaults) ? next.defaults : draft.defaults,
+    perSet: { ...next.perSet },
+    perUser: { ...next.perUser },
+  }
+  for (const key of ['perSet', 'perUser'] as const) {
+    for (const id of new Set([...Object.keys(saved[key]), ...Object.keys(draft[key])])) {
+      if (sameCells(saved[key][id], draft[key][id])) continue
+      if (draft[key][id]) out[key][id] = draft[key][id]
+      else delete out[key][id]
+    }
+  }
+  return out
+}
+
 /** One entry in words for a summary line: "Projects owned 2, Scans at once unlimited". */
 export function entrySummary(entry: QuotaEntry): string {
   const parts = QUOTA_FIELD_SPECS.filter((s) => Object.hasOwn(entry, s.field))

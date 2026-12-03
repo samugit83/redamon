@@ -36,6 +36,7 @@ vi.mock('@/app/api/graph/neo4j', () => ({
 }))
 
 import { admittedByCurrentPolicy, markOutOfPolicy } from './ipHostnamePolicy'
+import { clearCache, getCached, setCached } from '@/app/api/graph/cache'
 import { admittedByCurrentPolicy as previewCopy } from './ipHostnamePreview'
 
 const NAMES = ['app.example.com', 'old.example.com', 'blog.example.net']
@@ -49,6 +50,7 @@ beforeEach(() => {
   graph.calls = []
   graph.fail = null
   graph.closed = 0
+  clearCache()
 })
 
 describe('admittedByCurrentPolicy', () => {
@@ -122,5 +124,15 @@ describe('markOutOfPolicy', () => {
     graph.fail = new Error('neo4j down')
     await expect(markOutOfPolicy('p1', 'owner', row())).rejects.toThrow('neo4j down')
     expect(graph.closed).toBe(1)
+  })
+
+  // Freshness audit: the Graph page's cached copy kept showing the names as scanned for up to the
+  // cache's TTL, and the mark stamps no write time the ETag would see.
+  test("a mark drops the project's cached graph; nothing to mark keeps it", async () => {
+    setCached('p1', { nodes: [{ id: 'n1' }], links: [] })
+    await markOutOfPolicy('p1', 'owner', row({ ipHostnameMode: 'scan_all' }))
+    expect(getCached('p1')).not.toBeNull()
+    await markOutOfPolicy('p1', 'owner', row())
+    expect(getCached('p1')).toBeNull()
   })
 })

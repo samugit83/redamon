@@ -1,7 +1,7 @@
 'use client'
 
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useCan } from '@/hooks/useCan'
 import { useAlertModal } from '@/components/ui'
 import { ForbiddenNotice, forbiddenPermission } from '@/components/auth/ForbiddenNotice'
@@ -14,17 +14,13 @@ import {
   GROUP_OPTIONS, TABS, TAB_FILTERS, downloadName, hasFilters, queryOf, viewFrom, type Filters, type ViewState,
 } from './auditView'
 import { ConsoleHeader } from '../ConsoleHeader'
+import { replaceFilters, useAddressDraft, useAddressFilters } from '../consoleAddress'
+import { adminKeys, pagesOf, useConsoleList } from '../consoleList'
 import { SECTION_ICONS } from '../consoleIcons'
 import consoleStyles from '../admin.module.css'
 import pageStyles from '@/app/settings/users/page.module.css'
 import usersStyles from '../users/users.module.css'
 import styles from './audit.module.css'
-
-type View =
-  | { kind: 'loading' }
-  | { kind: 'denied'; permission: string }
-  | { kind: 'error'; message: string }
-  | { kind: 'ready'; page: AuditPage; more: 'idle' | 'loading' | string }
 
 type ExportFormat = 'csv' | 'json'
 
@@ -38,42 +34,33 @@ type ExportFormat = 'csv' | 'json'
  */
 export default function AdminAuditPage() {
   const uid = useId()
-  const router = useRouter()
-  const searchParams = useSearchParams()
   const canExport = useCan('audit:export')
   const { alertError } = useAlertModal()
-  const [view, setView] = useState<ViewState>(() => viewFrom(searchParams))
-  const [draft, setDraft] = useState<Filters>(view.filters)
-  const [state, setState] = useState<View>({ kind: 'loading' })
+  const view = useAddressFilters(viewFrom)
+  const [draft, setDraft] = useAddressDraft<Filters>(view.filters, queryOf(view))
   const [selected, setSelected] = useState<AuditEntryView | null>(null)
   const [exporting, setExporting] = useState<ExportFormat | null>(null)
   const [exported, setExported] = useState<string | null>(null)
-  const generation = useRef(0)
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([])
+  const queryClient = useQueryClient()
 
-  const load = useCallback(async (v: ViewState) => {
-    const mine = ++generation.current
-    setState({ kind: 'loading' })
-    try {
-      const page = await fetchJson<AuditPage>(`/api/admin/audit?${queryOf(v)}`, { cache: 'no-store' }, 'Could not read the audit log')
-      if (mine !== generation.current) return
-      setState({ kind: 'ready', page, more: 'idle' })
-    } catch (err) {
-      if (mine !== generation.current) return
-      const error = toApiError(err, 'Could not read the audit log')
-      const permission = forbiddenPermission(error)
-      setState(permission ? { kind: 'denied', permission } : { kind: 'error', message: error.message })
-    }
-  }, [])
-
-  useEffect(() => { void load(view) }, [load, view])
+  const list = useConsoleList(adminKeys.audit(), queryOf(view), (cursor, signal) => fetchJson<AuditPage>(
+    `/api/admin/audit?${queryOf(view, cursor ? { cursor } : {})}`, { cache: 'no-store', signal },
+    cursor ? 'Could not read more rows' : 'Could not read the audit log',
+  ))
+  const shown = list.isPlaceholderData ? null : pagesOf(list.data, (p) => p.entries)
+  const failure = list.error ? toApiError(list.error, 'Could not read the audit log') : null
+  const denied = failure && !list.isFetchNextPageError ? forbiddenPermission(failure) : null
+  const moreError = failure && shown && (list.isFetchNextPageError || list.isRefetchError) ? failure.message : null
+  // From the first page again: the newest rows are what a person applying filters looks for.
+  const readAgain = () => void queryClient.resetQueries({ queryKey: adminKeys.audit(queryOf(view)), exact: true })
 
   function apply(next: ViewState) {
-    setView(next)
-    setDraft(next.filters)
     setExported(null)
     const qs = queryOf(next)
-    router.replace(qs ? `/admin/audit?${qs}` : '/admin/audit', { scroll: false })
+    // The same filters applied again read the rows again; new ones arrive through the address.
+    if (qs === queryOf(view)) readAgain()
+    else replaceFilters('/admin/audit', qs)
   }
 
   function submit(e: FormEvent) {
@@ -95,21 +82,6 @@ export default function AdminAuditPage() {
     e.preventDefault()
     tabRefs.current[to]?.focus()
     switchTab(TABS[to].id)
-  }
-
-  async function loadMore() {
-    if (state.kind !== 'ready' || !state.page.nextCursor) return
-    const { page } = state
-    const mine = generation.current
-    setState({ ...state, more: 'loading' })
-    try {
-      const next = await fetchJson<AuditPage>(`/api/admin/audit?${queryOf(view, { cursor: page.nextCursor! })}`, { cache: 'no-store' }, 'Could not read more rows')
-      if (mine !== generation.current) return
-      setState({ kind: 'ready', page: { ...next, entries: [...page.entries, ...next.entries] }, more: 'idle' })
-    } catch (err) {
-      if (mine !== generation.current) return
-      setState({ kind: 'ready', page, more: toApiError(err, 'Could not read more rows').message })
-    }
   }
 
   async function exportAs(format: ExportFormat) {
@@ -214,31 +186,29 @@ export default function AdminAuditPage() {
 
         {exported && <p className={usersStyles.count} role="status">{exported}</p>}
 
-        {state.kind === 'loading' && <p className={consoleStyles.state} role="status">Loading the audit rows…</p>}
-        {state.kind === 'denied' && <ForbiddenNotice permission={state.permission} />}
-        {state.kind === 'error' && (
+        {denied ? <ForbiddenNotice permission={denied} /> : !shown && (failure && !list.isFetching ? (
           <div className={pageStyles.errorState}>
-            <div className={pageStyles.error} role="alert">{state.message}</div>
-            <button type="button" className={pageStyles.actionButton} onClick={() => void load(view)}>Retry</button>
+            <div className={pageStyles.error} role="alert">{failure.message}</div>
+            <button type="button" className={pageStyles.actionButton} onClick={readAgain}>Retry</button>
           </div>
-        )}
-        {state.kind === 'ready' && (
-          state.page.entries.length === 0 ? (
+        ) : <p className={consoleStyles.state} role="status">Loading the audit rows…</p>)}
+        {shown && !denied && (
+          shown.rows.length === 0 ? (
             <p className={consoleStyles.state}>{filtered ? 'No row matches these filters.' : 'No row recorded yet.'}</p>
           ) : (
             <>
               <p className={usersStyles.count} aria-live="polite">
-                Showing {state.page.entries.length} row{state.page.entries.length === 1 ? '' : 's'}{state.page.nextCursor ? ' (more below)' : ''}
+                Showing {shown.rows.length} row{shown.rows.length === 1 ? '' : 's'}{list.hasNextPage ? ' (more below)' : ''}
               </p>
-              <AuditRows table={state.page.table} entries={state.page.entries} onOpen={setSelected} />
-              {state.page.nextCursor && (
+              <AuditRows table={shown.last.table} entries={shown.rows} onOpen={setSelected} />
+              {list.hasNextPage && (
                 <div className={usersStyles.more}>
-                  <button type="button" className={pageStyles.actionButton} onClick={() => void loadMore()} disabled={state.more === 'loading'}>
-                    {state.more === 'loading' ? 'Loading…' : 'Load more'}
+                  <button type="button" className={pageStyles.actionButton} onClick={() => void list.fetchNextPage()} disabled={list.isFetchingNextPage}>
+                    {list.isFetchingNextPage ? 'Loading…' : 'Load more'}
                   </button>
                 </div>
               )}
-              {state.more !== 'idle' && state.more !== 'loading' && <div className={pageStyles.error} role="alert">{state.more}</div>}
+              {moreError && <div className={pageStyles.error} role="alert">{moreError}</div>}
             </>
           )
         )}

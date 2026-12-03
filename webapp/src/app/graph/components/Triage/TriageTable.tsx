@@ -22,6 +22,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { hashKey, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query'
 import { Loader2, EyeOff, Check, X, RotateCcw } from 'lucide-react'
 import { useAlertModal, useToast, WikiInfoButton } from '@/components/ui'
 import { useProject } from '@/providers/ProjectProvider'
@@ -46,10 +47,58 @@ import {
 import { triageBodyErrorText } from '@/lib/triage/errorText'
 import type { BoardDeepLink } from '../../deepLinks'
 import { toApiError } from '@/lib/apiError'
+import { projectKeys, queryClass } from '@/lib/queryKeys'
+import { TABLE_READ } from '../RedZoneTables/tableCache'
+import { useRefreshInsights } from '@/app/insights/hooks/useInsights'
 import { useRefusal } from '@/hooks/useRefusal'
 import styles from './TriageTable.module.css'
 
 const BOARD_LOAD_FAILED = 'The Priority Board could not be loaded'
+
+/** One read of the board: its rows (capped server-side) and what the server says about them. */
+interface Board {
+  findings: TriageFinding[]
+  /** Server-side total of the filtered set, which can exceed what was returned. */
+  total: number
+  facets: Facets | null
+  /** Agent findings no run has scored since they were last seen (the run hint). */
+  agentUntriaged: number
+  /** The run whose results the board shows, as the server names it from its run records (B9).
+   *  Guessing it from the rows' newest `triaged_at` breaks on an imported project, which has
+   *  scores but no runs. */
+  latestRunId: string | null
+}
+
+type RowErrors = Record<string, { message: string; reload: boolean }>
+const NO_FINDINGS: TriageFinding[] = []
+const NO_ROW_ERRORS: RowErrors = {}
+
+async function readBoard(projectId: string, filter: BoardFilter | null, signal: AbortSignal): Promise<Board> {
+  const query = new URLSearchParams({ projectId })
+  if (filter) query.set(filter.param, filter.value)
+  let res: Response
+  try {
+    res = await fetch(`/api/triage/findings?${query.toString()}`, { signal })
+  } catch (e) {
+    // A TypeError is fetch getting no answer at all; its "Failed to fetch" says nothing.
+    throw toApiError(e, BOARD_LOAD_FAILED)
+  }
+  if (!res.ok) {
+    // The status rides along for the retry policy (no retry on a 4xx) and the 401 pause.
+    throw Object.assign(
+      new Error(triageBodyErrorText(await res.json().catch(() => ({})), res.status, BOARD_LOAD_FAILED)),
+      { status: res.status })
+  }
+  const body = await res.json()
+  const findings: TriageFinding[] = body.findings ?? []
+  return {
+    findings,
+    total: body.total ?? findings.length,
+    facets: body.facets ?? null,
+    agentUntriaged: typeof body.agentUntriaged === 'number' ? body.agentUntriaged : 0,
+    latestRunId: body.latestRunId ?? null,
+  }
+}
 
 export type { TriageFinding, TriageStatus, TriageTier } from './triageLayers'
 export { TIER_LABELS } from './triageLayers'
@@ -264,31 +313,16 @@ export function TriageTable({ projectId, onViewMuted, deepLink, onDeepLinkApplie
   // A read share reads the board and changes nothing on it (step 4.11): each row action says why.
   const verdictRefusal = useRefusal('triage:verdict', projectId)?.text ?? null
   const muteRefusal = useRefusal('triage:mute', projectId)?.text ?? null
-  const [findings, setFindings] = useState<TriageFinding[]>([])
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
-  /** Server-side total of the filtered set, which can exceed what was returned. */
-  const [total, setTotal] = useState(0)
-  const [facets, setFacets] = useState<Facets | null>(null)
-  /** Agent findings no run has scored since they were last seen (the run hint). */
-  const [agentUntriaged, setAgentUntriaged] = useState(0)
-  /** The run whose results the board shows, as the server names it from its
-   *  run records (B9). Guessing it from the rows' newest `triaged_at` breaks
-   *  on an imported project, which has scores but no runs. */
-  const [latestRunId, setLatestRunId] = useState<string | null>(null)
   const [tierFilter, setTierFilter] = useState<TriageTier | 'all'>('all')
   const [boardFilter, setBoardFilter] = useState<BoardFilter | null>(null)
   const [dispositionFilter, setDispositionFilter] = useState<Disposition | 'all'>('all')
   /** Search text a link carried; the board has no search box, so it shows as a removable chip. */
   const [queryFilter, setQueryFilter] = useState<string | null>(null)
-  const [rowErrors, setRowErrors] = useState<Record<string, { message: string; reload: boolean }>>({})
   const [selected, setSelected] = useState<DetailTarget | null>(null)
   const [showProgress, setShowProgress] = useState(false)
   /** True when the run was launched from this mount, rather than re-attached. */
   const startedHereRef = useRef(false)
-  /** A filter change can race the previous fetch; only the newest may land. */
-  const loadSeqRef = useRef(0)
   /** Findings the panel found gone: dropped from the board on purpose, so the
    *  panel stays open to say so instead of closing under the operator. */
   const goneRef = useRef(new Set<string>())
@@ -297,39 +331,74 @@ export function TriageTable({ projectId, onViewMuted, deepLink, onDeepLinkApplie
   const { dangerConfirm } = useAlertModal()
   const toast = useToast()
 
-  const load = useCallback(async () => {
-    if (!projectId) return
-    const seq = ++loadSeqRef.current
-    setLoading(true)
-    setError(null)
-    try {
-      const query = new URLSearchParams({ projectId })
-      if (boardFilter) query.set(boardFilter.param, boardFilter.value)
-      const f = await fetch(`/api/triage/findings?${query.toString()}`)
-      if (!f.ok) {
-        throw new Error(triageBodyErrorText(await f.json().catch(() => ({})), f.status, BOARD_LOAD_FAILED))
-      }
-      const findingsBody = await f.json()
-      if (seq !== loadSeqRef.current) return
-      setFindings(findingsBody.findings ?? [])
-      setTotal(findingsBody.total ?? (findingsBody.findings ?? []).length)
-      setFacets(findingsBody.facets ?? null)
-      setAgentUntriaged(typeof findingsBody.agentUntriaged === 'number' ? findingsBody.agentUntriaged : 0)
-      setLatestRunId(findingsBody.latestRunId ?? null)
-      setRowErrors({})
-    } catch (e) {
-      if (seq !== loadSeqRef.current) return
-      // A TypeError is fetch getting no answer at all; its "Failed to fetch" says nothing.
-      setError(e instanceof Error && !(e instanceof TypeError)
-        ? e.message : toApiError(e, BOARD_LOAD_FAILED).message)
-    } finally {
-      if (seq === loadSeqRef.current) setLoading(false)
-    }
-  }, [projectId, boardFilter])
+  // Cached per project and server filter (TABLE-17): coming back to the tab draws the board at
+  // once and asks again behind it, a filter change keeps the rows on screen until its own arrive,
+  // and the key carries the project, so another project's late answer never lands here.
+  const queryClient = useQueryClient()
+  const boardScope = boardFilter ? `${boardFilter.param}:${boardFilter.value}` : 'all'
+  const boardKey = useMemo(() => projectKeys.table(projectId ?? '', 'triage', boardScope), [projectId, boardScope])
+  const board = useQuery({
+    queryKey: boardKey,
+    queryFn: ({ signal }) => readBoard(projectId!, boardFilter, signal),
+    enabled: !!projectId,
+    ...queryClass.heavy(projectKeys.table(projectId ?? '', 'triage')),
+    ...TABLE_READ,
+  })
+  const findings = board.data?.findings ?? NO_FINDINGS
+  const total = board.data?.total ?? 0
+  const facets = board.data?.facets ?? null
+  const agentUntriaged = board.data?.agentUntriaged ?? 0
+  const latestRunId = board.data?.latestRunId ?? null
+  const error = board.error ? board.error.message : null
+  const loading = board.isFetching
 
-  useEffect(() => {
-    void load()
-  }, [load])
+  /** Every board view reads again: the one on screen now, the other filters when next shown. */
+  const load = useCallback(async () => {
+    if (projectId) await queryClient.invalidateQueries({ queryKey: projectKeys.table(projectId, 'triage') })
+  }, [projectId, queryClient])
+
+  /** A write this board already applied to its rows marks every other view of `family` stale. */
+  const invalidateElsewhere = useCallback((family: QueryKey) => {
+    const shown = hashKey(boardKey)
+    void queryClient.invalidateQueries({ queryKey: family, predicate: q => q.queryHash !== shown })
+  }, [boardKey, queryClient])
+
+  /**
+   * The graph map (the node drawer's disposition, a muted node) and Insights read what a mute, a
+   * verdict or a run writes: the map reads again if it is fetched, Insights when next shown. The
+   * board itself is left to the caller, which patched its rows or reads them again.
+   */
+  const refreshInsights = useRefreshInsights()
+  const graphChanged = useCallback(() => {
+    if (!projectId) return
+    void queryClient.invalidateQueries({ queryKey: projectKeys.graph(projectId), exact: true })
+    refreshInsights(projectId)
+  }, [projectId, queryClient, refreshInsights])
+
+  /** A run's end: it rescored the whole project, so the board and every other read of it. */
+  const afterRun = useCallback(async () => {
+    graphChanged()
+    if (projectId) await queryClient.invalidateQueries({ queryKey: projectKeys.table(projectId) })
+  }, [graphChanged, projectId, queryClient])
+
+  /** Applies a write's answer to the rows on screen. The read time is kept, so the rows a write
+   *  did not touch go stale when the read would have, and the row errors of this read stay. */
+  const patchFindings = useCallback((update: (rows: TriageFinding[]) => TriageFinding[]) => {
+    queryClient.setQueryData<Board>(
+      boardKey,
+      prev => prev && { ...prev, findings: update(prev.findings) },
+      { updatedAt: queryClient.getQueryState(boardKey)?.dataUpdatedAt },
+    )
+  }, [boardKey, queryClient])
+
+  // A row's failed verdict, shown until the board is read again.
+  const readAt = board.dataUpdatedAt
+  const [rowErrorState, setRowErrorState] = useState<{ readAt: number; errors: RowErrors }>(
+    { readAt: 0, errors: NO_ROW_ERRORS })
+  const rowErrors = rowErrorState.readAt === readAt ? rowErrorState.errors : NO_ROW_ERRORS
+  const editRowErrors = useCallback((update: (prev: RowErrors) => RowErrors) => {
+    setRowErrorState(prev => ({ readAt, errors: update(prev.readAt === readAt ? prev.errors : NO_ROW_ERRORS) }))
+  }, [readAt])
 
   useEffect(() => {
     setSelected(null)
@@ -345,11 +414,11 @@ export function TriageTable({ projectId, onViewMuted, deepLink, onDeepLinkApplie
     setTierFilter(deepLink.tier ?? 'all')
     setQueryFilter(deepLink.q)
     if (!deepLink.finding) { onDeepLinkApplied?.(); return }
-    if (loading && findings.length === 0) return
+    if (board.isLoading) return
     const row = findings.find(f => f.id === deepLink.finding && (!deepLink.label || f.label === deepLink.label))
     if (row) setSelected({ id: row.id, label: row.label, name: row.name })
     onDeepLinkApplied?.()
-  }, [deepLink, findings, loading, onDeepLinkApplied])
+  }, [deepLink, findings, board.isLoading, onDeepLinkApplied])
 
   // Triage is a run of the CypherFix pipeline (score -> group -> review ->
   // fix items -> publish), driven over the same WebSocket the CypherFix page
@@ -363,7 +432,7 @@ export function TriageTable({ projectId, onViewMuted, deepLink, onDeepLinkApplie
     // started here keeps going after you navigate away, and re-attaching is the
     // only way to see it again.
     autoConnect: true,
-    onComplete: () => { void load() },
+    onComplete: () => { void afterRun() },
   })
 
   // R8: reload on EVERY terminal state, not just success. A run that errored
@@ -378,8 +447,8 @@ export function TriageTable({ projectId, onViewMuted, deepLink, onDeepLinkApplie
     }
     if (lastTerminalRef.current === triage.status) return
     lastTerminalRef.current = triage.status
-    void load()
-  }, [triage.status, load])
+    void afterRun()
+  }, [triage.status, afterRun])
 
   // A run outlives the tab that started it, so on (re)connect the server
   // replays a run already in progress. Surfacing that matters -- otherwise a
@@ -423,12 +492,17 @@ export function TriageTable({ projectId, onViewMuted, deepLink, onDeepLinkApplie
       { name: finding.name || finding.id, nodeId: finding.id },
       {
         // Drop it locally rather than refetching: the graph write already
-        // succeeded, and a round trip here just makes it feel slow.
-        onMuted: () => setFindings(prev => prev.filter(f => f.id !== finding.id)),
+        // succeeded, and a round trip here just makes it feel slow. Every
+        // other table, the map and Insights still list it until they read again.
+        onMuted: () => {
+          patchFindings(prev => prev.filter(f => f.id !== finding.id))
+          invalidateElsewhere(projectKeys.table(projectId ?? ''))
+          graphChanged()
+        },
         onStale: load,
       },
     ),
-    [muteNode, load],
+    [muteNode, load, patchFindings, invalidateElsewhere, graphChanged, projectId],
   )
 
   /** Each loaded row's disposition (lib/triage/disposition.ts), read once per
@@ -553,11 +627,13 @@ export function TriageTable({ projectId, onViewMuted, deepLink, onDeepLinkApplie
         }
         const row = body.row as TriageFinding | null | undefined
         if (row && row.id) {
-          setFindings(prev => prev.map(x =>
+          patchFindings(prev => prev.map(x =>
             x.id === finding.id && x.label === finding.label ? { ...x, ...row } : x))
+          invalidateElsewhere(projectKeys.table(projectId))
         } else {
           await load()
         }
+        graphChanged()
         toast.success(VERDICT_TOASTS[status] +
           (body.rescored === false ? ' The score follows at the next run.' : ''))
         return { ok: true }
@@ -565,21 +641,22 @@ export function TriageTable({ projectId, onViewMuted, deepLink, onDeepLinkApplie
         return { ok: false, message: toApiError(e, 'The verdict could not be saved: the server did not answer.').message }
       }
     },
-    [projectId, dangerConfirm, toast, load],
+    [projectId, dangerConfirm, toast, load, patchFindings, invalidateElsewhere, graphChanged],
   )
 
   const rowVerdict = useCallback(async (finding: TriageFinding, status: VerdictStatus) => {
     const key = rowKey(finding)
     setBusyId(finding.id)
-    setRowErrors(prev => {
+    editRowErrors(prev => {
       if (!(key in prev)) return prev
-      const { [key]: _dropped, ...rest } = prev
+      const rest = { ...prev }
+      delete rest[key]
       return rest
     })
     try {
       const result = await postVerdict(finding, status, '')
       if (!result.ok && !result.cancelled) {
-        setRowErrors(prev => ({
+        editRowErrors(prev => ({
           ...prev,
           [key]: {
             message: result.message,
@@ -590,7 +667,7 @@ export function TriageTable({ projectId, onViewMuted, deepLink, onDeepLinkApplie
     } finally {
       setBusyId(null)
     }
-  }, [postVerdict])
+  }, [postVerdict, editRowErrors])
 
   const openDetail = useCallback((f: TriageFinding) => {
     setSelected({ id: f.id, label: f.label, name: f.name || f.id })
@@ -619,8 +696,8 @@ export function TriageTable({ projectId, onViewMuted, deepLink, onDeepLinkApplie
   const dropSelected = useCallback(() => {
     if (!selected) return
     goneRef.current.add(rowKey(selected))
-    setFindings(prev => prev.filter(x => !(x.id === selected.id && x.label === selected.label)))
-  }, [selected])
+    patchFindings(prev => prev.filter(x => !(x.id === selected.id && x.label === selected.label)))
+  }, [selected, patchFindings])
 
   const filterValue = boardFilter ? `${boardFilter.param}:${boardFilter.value}` : ''
   const onFilterChange = useCallback((value: string) => {
@@ -641,7 +718,7 @@ export function TriageTable({ projectId, onViewMuted, deepLink, onDeepLinkApplie
     return <div className={styles.empty}>Select a project to rank its findings.</div>
   }
 
-  if (loading && findings.length === 0 && !error) {
+  if (board.isLoading) {
     return (
       <div className={styles.empty}>
         <Loader2 className={styles.spin} size={18} /> Loading findings...
@@ -1005,7 +1082,7 @@ export function TriageTable({ projectId, onViewMuted, deepLink, onDeepLinkApplie
                             <MultiMuteButton
                               compact
                               seed={{ name: f.name || f.id, nodeId: f.id, graphId: f.node_id, label: f.label }}
-                              onMuted={keys => setFindings(prev => prev.filter(x => !keys.includes(x.id)))}
+                              onMuted={keys => patchFindings(prev => prev.filter(x => !keys.includes(x.id)))}
                             />
                             <MuteButton
                               busy={busy}
@@ -1060,6 +1137,8 @@ export function TriageTable({ projectId, onViewMuted, deepLink, onDeepLinkApplie
         phase={triage.currentPhase}
         progress={triage.progress}
         findings={triage.findings}
+        findingCount={triage.findingCount}
+        remediationCount={triage.remediationCount}
         thinking={triage.thinking}
         error={triage.error}
         notice={triage.notice}

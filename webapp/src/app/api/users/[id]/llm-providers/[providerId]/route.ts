@@ -9,6 +9,7 @@ import { refuseWhileActingAsOn } from '@/lib/authz/actAsRefusals'
 import { requireStepUp } from '@/lib/authz/stepUp'
 import { maskProvider, restoreMaskedHeaders } from '@/lib/llmProviderMask'
 import { requireSelfPermission } from '@/lib/authz/selfService'
+import { forgetModelLists } from '@/lib/modelListCache'
 
 interface RouteParams {
   params: Promise<{ id: string; providerId: string }>
@@ -186,6 +187,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
       where: { id: providerId },
       data: updateData,
     })
+    forgetModelLists(id)
 
     return NextResponse.json(maskProvider(provider as unknown as Record<string, unknown>))
   } catch (error) {
@@ -221,6 +223,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
       await tx.userLlmProvider.delete({ where: { id: providerId } })
       return cleared.count
     })
+    forgetModelLists(id)
 
     return NextResponse.json({
       success: true, affectedProjects,

@@ -38,6 +38,11 @@ function skippedReason(code: string): string {
   return 'the model call failed'
 }
 
+/** The list names the target (`targetLabel`); a row added from a generate answer carries the scope instead. */
+function targetOf(project: NonNullable<ReportMeta['project']>): string {
+  return project.targetLabel ?? projectTargetLabel(project)
+}
+
 function riskClass(label?: string): string {
   switch (label?.toLowerCase()) {
     case 'critical': return styles.riskCritical
@@ -56,7 +61,7 @@ export default function ReportsPage() {
     deleteReportAsync, isDeleting, hasNextPage, loadMore, isLoadingMore,
   } = useAllReports()
 
-  const { data: projects } = useProjects(userId || undefined)
+  const { data: projects } = useProjects(userId || undefined, { enabled: !!userId })
   const [selectedProjectId, setSelectedProjectId] = useState<string>('')
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null)
   // Reports span projects, so each action reads its own project's access from the list rows
@@ -239,8 +244,8 @@ export default function ReportsPage() {
                   {report.project && (
                     <>
                       <span className={styles.projectName}>{report.project.name}</span>
-                      {projectTargetLabel(report.project) && (
-                        <span className={styles.projectDomain}>{projectTargetLabel(report.project)}</span>
+                      {targetOf(report.project) && (
+                        <span className={styles.projectDomain}>{targetOf(report.project)}</span>
                       )}
                       <span className={styles.sep}>|</span>
                     </>

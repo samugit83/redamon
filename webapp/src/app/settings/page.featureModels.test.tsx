@@ -7,7 +7,8 @@
  * copy riding that save would put back models changed since the page loaded.
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, within, fireEvent, waitFor, act } from '@testing-library/react'
+import { screen, cleanup, within, fireEvent, waitFor, act } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 import { ToastProvider } from '@/components/ui/Toast/Toast'
 
 const nav = vi.hoisted(() => ({ tab: 'providers' }))

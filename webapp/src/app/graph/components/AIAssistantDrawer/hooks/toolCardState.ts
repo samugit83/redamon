@@ -11,8 +11,18 @@
 import type { ChatItem } from '../types'
 import type { PlanWaveItem, ToolExecutionItem } from '../AgentTimeline'
 
-function isToolCard(item: ChatItem): item is ToolExecutionItem {
+export function isToolCard(item: ChatItem): item is ToolExecutionItem {
   return 'type' in item && item.type === 'tool_execution'
+}
+
+/**
+ * A tool's output with one more streamed chunk, kept as one string: appending to the list of
+ * chunks copied the list on every chunk, O(n²) over a long output (DRAWER-4). Readers join the
+ * list, so its length is not part of the contract.
+ */
+export function appendOutputChunk(chunks: readonly string[], chunk: string): string[] {
+  if (chunks.length === 0) return [chunk]
+  return [(chunks.length === 1 ? chunks[0] : chunks.join('')) + chunk]
 }
 
 /**

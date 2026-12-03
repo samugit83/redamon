@@ -116,6 +116,27 @@ describe('Root', () => {
   })
 })
 
+describe('reads that overtake each other (SHELL-17)', () => {
+  test('an earlier read that answers last does not bring back an offer that is gone', async () => {
+    let answerFirst!: (r: Response) => void
+    let reads = 0
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url !== '/api/root/transfer' || init?.method) return json({ withdrawn: true })
+      reads += 1
+      // The mount's read is slow and still sees the offer; the event's read sees none.
+      if (reads === 1) return new Promise<Response>((resolve) => { answerFirst = resolve })
+      return json({ offer: null })
+    })
+    show()
+    await waitFor(() => expect(reads).toBe(1))
+    window.dispatchEvent(new Event(ROOT_TRANSFER_CHANGED_EVENT))
+    await waitFor(() => expect(reads).toBe(2))
+    answerFirst(json({ offer: { ...OFFER, forYou: false } }))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(screen.queryByRole('status', { name: /Root transfer/ })).toBeNull()
+  })
+})
+
 describe('nothing shown', () => {
   test('no offer', async () => {
     show()

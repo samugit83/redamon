@@ -1,7 +1,10 @@
 /**
  * @vitest-environment jsdom
  */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import type { QueryClient } from '@tanstack/react-query'
+import { newTestQueryClient, render } from '@/hooks/__testing__/queryRender'
+import { userKeys } from '@/lib/queryKeys'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const toastSuccess = vi.fn()
@@ -667,5 +670,52 @@ describe('ID-25: re-pointing a saved provider asks for the password (review of 1
     expect(await screen.findByText(/Password is incorrect/)).toBeInTheDocument()
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(onSave).not.toHaveBeenCalled()
+  })
+})
+
+// A provider change reaches every reader of the account's providers and models (P2-4): the lists
+// are cached per account, and the server drops its own model list on the same write.
+describe('LlmProviderForm save invalidates the account reads', () => {
+  beforeEach(() => {
+    cleanup()
+    vi.restoreAllMocks()
+    toastSuccess.mockReset()
+    toastError.mockReset()
+  })
+  afterEach(cleanup)
+
+  function seeded() {
+    const queryClient = newTestQueryClient()
+    for (const user of ['user-1', 'user-2']) {
+      queryClient.setQueryData(userKeys.llmProviders(user), [])
+      queryClient.setQueryData(userKeys.models(user), {})
+    }
+    return queryClient
+  }
+  const invalidated = (client: QueryClient, key: readonly unknown[]) => client.getQueryState(key)?.isInvalidated
+
+  test('a saved provider invalidates its account providers and model lists, and no other account', async () => {
+    mockFetch({})
+    const queryClient = seeded()
+    const onSave = vi.fn()
+    render(<LlmProviderForm userId="user-1" provider={PROVIDER} onSave={onSave} onCancel={vi.fn()} />, { queryClient })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Enable reasoning effort' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Update Provider' }))
+    await waitFor(() => expect(onSave).toHaveBeenCalled())
+    expect(invalidated(queryClient, userKeys.llmProviders('user-1'))).toBe(true)
+    expect(invalidated(queryClient, userKeys.models('user-1'))).toBe(true)
+    expect(invalidated(queryClient, userKeys.llmProviders('user-2'))).toBe(false)
+    expect(invalidated(queryClient, userKeys.models('user-2'))).toBe(false)
+  })
+
+  test('a refused save leaves the cached reads as they are', async () => {
+    mockFetch({ provider: { ok: false, status: 400, json: async () => ({ error: 'Bad request' }) } })
+    const queryClient = seeded()
+    render(<LlmProviderForm userId="user-1" provider={PROVIDER} onSave={vi.fn()} onCancel={vi.fn()} />, { queryClient })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Enable reasoning effort' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Update Provider' }))
+    await waitFor(() => expect(toastError).toHaveBeenCalled())
+    expect(invalidated(queryClient, userKeys.llmProviders('user-1'))).toBe(false)
+    expect(invalidated(queryClient, userKeys.models('user-1'))).toBe(false)
   })
 })

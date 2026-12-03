@@ -1,40 +1,45 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import type { RedZoneTableResponse, RedZoneTableSlug } from './types'
-import { useMuteNodeContext } from '../MuteNode'
-import { readApiError, toApiError } from '@/lib/apiError'
+import { TABLE_READ } from './tableCache'
+import { fetchJson } from '@/lib/apiError'
+import { projectKeys, queryClass } from '@/lib/queryKeys'
+
+/** Every route under /api/analytics/redzone: the single sheets, plus the multi-sheet AI tables. */
+export type RedZoneRoute = RedZoneTableSlug | 'aiSurface' | 'aiRisk'
+
+/**
+ * One /api/analytics/redzone route's answer, cached per project and route.
+ *
+ * A tab switch draws the cached rows at once and asks again behind them (TABLE_READ), and a
+ * read behind rows already shown (a mount, stale, invalidated, Refresh) keeps them on screen:
+ * `isLoading` is true only while there is nothing to show. A mute does not refetch here; the
+ * page invalidates every table of the project (useInvalidateGraphTables), which also reaches the
+ * sheets not mounted. Another project's rows are never shown: the key carries the project, and
+ * the placeholder only bridges keys inside this project's tables.
+ */
+export function useRedZoneRoute<R>(route: RedZoneRoute, projectId: string | null) {
+  const query = useQuery({
+    queryKey: projectKeys.redzone(projectId ?? '', route),
+    queryFn: ({ signal }) =>
+      fetchJson<R>(`/api/analytics/redzone/${route}?projectId=${encodeURIComponent(projectId!)}`, { signal }, 'Failed to load'),
+    enabled: !!projectId,
+    ...queryClass.heavy(projectKeys.table(projectId ?? '')),
+    ...TABLE_READ,
+  })
+  const { refetch: queryRefetch } = query
+  // Stable, so the memoized shell its Refresh button sits in does not re-render for it.
+  const refetch = useCallback(() => { void queryRefetch() }, [queryRefetch])
+  return {
+    data: query.data ?? null,
+    isLoading: query.isLoading,
+    error: query.error ? query.error.message : null,
+    refetch,
+  }
+}
 
 export function useRedZoneTable<T>(slug: RedZoneTableSlug, projectId: string | null) {
-  const [data, setData] = useState<RedZoneTableResponse<T> | null>(null)
-  const [isLoading, setIsLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  const fetchData = useCallback(async () => {
-    if (!projectId) {
-      setData(null)
-      return
-    }
-    setIsLoading(true)
-    setError(null)
-    try {
-      const res = await fetch(`/api/analytics/redzone/${slug}?projectId=${encodeURIComponent(projectId)}`)
-      if (!res.ok) throw await readApiError(res, 'Failed to load')
-      const json = (await res.json()) as RedZoneTableResponse<T>
-      setData(json)
-    } catch (e) {
-      setError(toApiError(e, 'Failed to load').message)
-    } finally {
-      setIsLoading(false)
-    }
-  }, [slug, projectId])
-
-  // Every route filters muted nodes out, so refetching on a mute (from this
-  // table, another one or the node drawer) is what drops the muted row.
-  const { epoch: muteEpoch } = useMuteNodeContext()
-  useEffect(() => {
-    fetchData()
-  }, [fetchData, muteEpoch])
-
-  return { data, isLoading, error, refetch: fetchData }
+  return useRedZoneRoute<RedZoneTableResponse<T>>(slug, projectId)
 }

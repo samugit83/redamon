@@ -16,7 +16,8 @@
  * Run: npx vitest run --no-file-parallelism src/app/graph/ownerCatalogSurfaces.test.tsx
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, renderHook, screen, cleanup, fireEvent, within, waitFor, act } from '@testing-library/react'
+import { screen, cleanup, fireEvent, within, waitFor, act } from '@testing-library/react'
+import { render, renderHook } from '@/hooks/__testing__/queryRender'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ReactNode } from 'react'
@@ -54,6 +55,7 @@ vi.mock('./components/OtherScansModal/useSupplyChainConfig', () => ({
 }))
 
 import { OtherScansModal } from './components/OtherScansModal/OtherScansModal'
+import { QueryProvider } from '@/providers/QueryProvider'
 import { useApiKeyModal } from './components/AIAssistantDrawer/hooks/useApiKeyModal'
 import { useModelPicker } from './components/AIAssistantDrawer/hooks/useModelPicker'
 import { useAttackSkillData } from './components/AIAssistantDrawer/hooks/useAttackSkillData'
@@ -131,6 +133,7 @@ const TRUFFLE_PROFILES = [{
 }]
 
 function otherScans(value: OwnerCatalogSource | null, hasGithubToken = false) {
+  // The modal reads the saved project row through the app's query client.
   return render(
     <OwnerCatalogContext.Provider value={value}>
       <OtherScansModal
@@ -140,6 +143,7 @@ function otherScans(value: OwnerCatalogSource | null, hasGithubToken = false) {
         onStartGithubHunt={vi.fn()} onStartTrufflehog={vi.fn()} onStartSupplyChain={vi.fn()}
       />
     </OwnerCatalogContext.Provider>,
+    { wrapper: QueryProvider },
   )
 }
 const card = (title: string) => screen.getByRole('heading', { name: title }).closest('.card') as HTMLElement
@@ -357,13 +361,14 @@ describe("the graph page provides one owner catalog around both surfaces", () =>
   test('Other Scans and the AI drawer sit inside it', () => {
     const spans = provided()
     expect(spans.some(s => s.includes('<OtherScansModal'))).toBe(true)
-    expect(spans.some(s => s.includes('<AgentDrawer'))).toBe(true)
+    // The page mounts the gated drawer memoized (`const MemoAgentDrawer = memo(AgentDrawer)`).
+    expect(spans.some(s => s.includes('<MemoAgentDrawer'))).toBe(true)
+    expect(pageSrc).toContain('const MemoAgentDrawer = memo(AgentDrawer)')
   })
 
   test("the page's own GitHub token check is skipped while the owner's catalog answers it", () => {
-    const at = pageSrc.indexOf('fetch(`/api/users/${userId}/settings`)')
-    const effect = pageSrc.slice(pageSrc.lastIndexOf('useEffect(', at), pageSrc.indexOf('}, [', at) + 60)
-    expect(effect).toContain('readsOwnerCatalog')
+    // The person's own settings query is not even enabled on a project they do not own.
+    expect(pageSrc).toContain('useUserSettings(userId, { enabled: !readsOwnerCatalog, select: selectGithubTokenSet })')
     expect(pageSrc).toContain('hasGithubToken={githubTokenSet}')
     expect(pageSrc).toMatch(/const githubTokenSet = ownerCatalog\s*\?\s*ownerCatalog\.catalog\?\.keys\.githubAccessToken === true\s*:\s*hasGithubToken/)
   })

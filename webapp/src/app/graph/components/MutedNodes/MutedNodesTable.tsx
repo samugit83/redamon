@@ -30,6 +30,7 @@ import {
   type MutedFacets, type MutedFilters, type MutedNodesFocus, type MutedRow, type MutedVia,
 } from './mutedNodes'
 import { NodeIdCell, NodeIdTh } from '../RedZoneTables/nodeId'
+import { useMuteNodeContext } from '../MuteNode/MuteNodeContext'
 import styles from './MutedNodesTable.module.css'
 
 /** A thrown route failure keeps its text; fetch's own TypeError ("Failed to fetch") becomes `network_error`. */
@@ -59,6 +60,7 @@ export function MutedNodesTable({ projectId, onOpenRule, focus }: MutedNodesTabl
   const { userId } = useProject()
   const { alertError } = useAlertModal()
   const toast = useToast()
+  const { notifyMuted } = useMuteNodeContext()
 
   const [filters, setFilters] = useState<MutedFilters>(() => focusFilters(focus))
   const [searchDraft, setSearchDraft] = useState('')
@@ -164,6 +166,8 @@ export function MutedNodesTable({ projectId, onOpenRule, focus }: MutedNodesTabl
       const body = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(triageBodyErrorText(body, res.status, 'The findings could not be unmuted.'))
       const n = Number(body.unmuted ?? 0)
+      // The graph and every cached table hide muted nodes: an unmute changes them as a mute does.
+      if (n > 0) notifyMuted()
       if (n === 0) {
         // The node was replaced (a rescan or an activation) since this page loaded.
         toast.warning('Nothing was unmuted: the list was out of date and has been reloaded.')
@@ -178,7 +182,7 @@ export function MutedNodesTable({ projectId, onOpenRule, focus }: MutedNodesTabl
     } finally {
       setBusy(false)
     }
-  }, [projectId, toast, alertError, load])
+  }, [projectId, toast, alertError, load, notifyMuted])
 
   const runExport = useCallback(async (format: 'csv' | 'json') => {
     if (!projectId) return

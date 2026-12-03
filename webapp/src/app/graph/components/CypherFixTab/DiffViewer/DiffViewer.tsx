@@ -58,13 +58,15 @@ export function DiffViewer({
     codefix.startFix(remediation.id)
   }, [codefix, remediation.id, ensureFeatureModel])
 
+  // Stable, so the memoized diff entries of the activity log do not re-render on every frame.
+  const { sendBlockDecision } = codefix
   const handleAccept = useCallback((blockId: string) => {
-    codefix.sendBlockDecision(blockId, 'accept')
-  }, [codefix])
+    sendBlockDecision(blockId, 'accept')
+  }, [sendBlockDecision])
 
   const handleReject = useCallback((blockId: string, reason?: string) => {
-    codefix.sendBlockDecision(blockId, 'reject', reason)
-  }, [codefix])
+    sendBlockDecision(blockId, 'reject', reason)
+  }, [sendBlockDecision])
 
   // Stats
   const blockStats = useMemo(() => {

@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
-import type { Conversation, ConversationWithMessages } from '@/hooks/useConversations'
+import { readListedConversation, type Conversation, type ConversationWithMessages } from '@/hooks/useConversations'
+import { isWholeConversationList } from '@/lib/conversationList'
 import type { AgentVulnerabilityMode } from '@/lib/agentVulnerabilities/types'
 import { ApiError } from '@/lib/apiError'
 import type {
@@ -15,6 +16,7 @@ import type {
   ThinkingItem, ToolExecutionItem, PlanWaveItem, DeepThinkItem, FireteamItem, FireteamMemberPanel, FireteamMemberStatus,
 } from '../AgentTimeline'
 import type { ActiveSkill } from './useSendHandlers'
+import type { RebuildChatItems } from './useChatState'
 import { foldLatsRestoreMarkers, type LatsRestoreEvent } from './latsChatState'
 import { reconcileTimeline } from './timelineReconcile'
 import { settleRunningTools } from './toolCardState'
@@ -161,17 +163,23 @@ interface ConversationRestorationDeps {
   loadConversation: (id: string) => Promise<ConversationWithMessages | null>
   /** False when the delete failed: the chat on screen is then kept. */
   deleteConversation: (id: string, mode?: AgentVulnerabilityMode) => Promise<boolean | void>
-  /** The ApiError when the list could not be read. */
-  fetchConversations: () => Promise<Conversation[] | ApiError | undefined>
+  /** The ApiError when the list could not be read. `cached`: the shared list while it is fresh. */
+  fetchConversations: (opts?: { cached?: boolean }) => Promise<Conversation[] | ApiError | undefined>
   /** Shows a failure the person would otherwise not see (a toast). */
   notifyError?: (message: string) => void
   // Props
   onSwitchSession?: (sessionId: string) => void
+  /**
+   * Starts the agent socket's ticket for the session a restore opens, beside its reads; answers how to
+   * drop it unused. The caller decides whether that session's socket will open at all.
+   */
+  primeTicket?: (conv: Conversation) => () => void
   onRefetchGraph?: () => void
   projectId: string
   userId: string
   // From useChatState
   setChatItems: React.Dispatch<React.SetStateAction<ChatItem[]>>
+  rebuildChatItems: RebuildChatItems
   setCurrentPhase: (v: Phase) => void
   setAttackPathType: (v: string) => void
   setIterationCount: (v: number) => void
@@ -195,12 +203,42 @@ interface ConversationRestorationDeps {
   pendingApprovalWaveId: React.MutableRefObject<string | null>
   // Active skill
   setActiveSkill: (v: ActiveSkill | null) => void
-  updateConvMeta: (updates: Record<string, unknown>) => Promise<void>
+  /** Writes the conversation's fields: the one on screen, or `conversationId` when given. */
+  updateConvMeta: (updates: Record<string, unknown>, conversationId?: string) => Promise<void>
   // Main component
   handleNewChat: () => void
   // A chat to open from elsewhere ("Open chat" on an agent finding, a ?chat= link).
   pendingChatOpen?: PendingChatOpen | null
   onPendingChatOpenConsumed?: () => void
+}
+
+/** The session's Fireteam deployments, or none when they cannot be read (the timeline restores without them). */
+async function readFireteams(sessionId: string): Promise<FireteamRow[]> {
+  try {
+    const res = await fetch(`/api/conversations/by-session/${sessionId}/fireteams`)
+    if (!res.ok) return []
+    const { fireteams }: { fireteams?: FireteamRow[] } = await res.json()
+    return Array.isArray(fireteams) ? fireteams : []
+  } catch (e) {
+    console.warn('[fireteam] restore fetch failed:', e)
+    return []
+  }
+}
+
+/** The conversation's chat skill as read: found, deleted (404), refused otherwise, or not reached. */
+type ChatSkillRead = { skill: ActiveSkill } | { gone: true } | { refused: true } | { unreachable: true }
+
+async function readChatSkill(userId: string, skillId: string): Promise<ChatSkillRead> {
+  try {
+    const res = await fetch(`/api/users/${userId}/chat-skills/${skillId}`)
+    if (res.ok) {
+      const skill = await res.json()
+      return { skill: { id: skill.id, name: skill.name, category: skill.category, content: skill.content } }
+    }
+    return res.status === 404 ? { gone: true } : { refused: true }
+  } catch {
+    return { unreachable: true }
+  }
 }
 
 /** The viewer's own conversation for `sessionId`: a chat belongs to its author, so another person's is never opened from a link. */
@@ -211,9 +249,9 @@ export function ownConversationFor(list: Conversation[], sessionId: string): Con
 export function useConversationRestoration(deps: ConversationRestorationDeps) {
   const {
     loadConversation, deleteConversation, fetchConversations,
-    onSwitchSession, onRefetchGraph,
+    onSwitchSession, primeTicket, onRefetchGraph,
     projectId, userId,
-    setChatItems, setCurrentPhase, setAttackPathType, setIterationCount,
+    setChatItems, rebuildChatItems, setCurrentPhase, setAttackPathType, setIterationCount,
     setIsLoading, setIsStopped, setIsStopping, setTodoList,
     // Ref-suffixed so the React Compiler treats these hook arguments as refs.
     isRestoringConversation: isRestoringConversationRef, shouldAutoScroll: shouldAutoScrollRef,
@@ -244,24 +282,47 @@ export function useConversationRestoration(deps: ConversationRestorationDeps) {
   const conversationIdRef = useRef<string | null>(null)
   useLayoutEffect(() => { conversationIdRef.current = conversationId }, [conversationId])
 
-  // Fetch + auto-refresh conversations when history panel opens
-  useEffect(() => {
-    if (showHistory && projectId && userId) {
-      fetchConversations()
-      const interval = setInterval(fetchConversations, 5000)
-      return () => clearInterval(interval)
-    }
-  }, [showHistory, projectId, userId, fetchConversations])
+  // One token per restore (DRAWER-5): a click, a project's restore, a chat opened from elsewhere. An
+  // answer that arrives after a newer restore started, or after the session moved some other way
+  // (cancelRestore), is dropped, so the slower of two clicks can no longer win and move the socket.
+  const restoreTokenRef = useRef(0)
+  const cancelRestore = useCallback(() => { restoreTokenRef.current += 1 }, [])
+  // The restore still reading, if any (a click, the project's restore, a chat opened from elsewhere;
+  // never a resync). A message sent meanwhile binds the session on screen: cancelPendingRestore drops
+  // that restore, which would otherwise move the socket to the saved session while the new run streams
+  // into the one on screen. With none pending it changes nothing, so a resync reading keeps its answer.
+  const restoringTokenRef = useRef<number | null>(null)
+  const cancelPendingRestore = useCallback(() => {
+    if (restoringTokenRef.current === null) return
+    restoringTokenRef.current = null
+    restoreTokenRef.current += 1
+  }, [])
+  const restoreDone = useCallback((token: number) => {
+    if (restoringTokenRef.current === token) restoringTokenRef.current = null
+  }, [])
+
+  // The list a restore looks a session up in: the shared one as cached while fresh (the page read it on
+  // load, the history keeps it fresh), so opening the drawer or a chat link reads nothing again. A
+  // session it lacks is asked for afresh before it is called absent: the cache can predate a chat
+  // started since, in another tab. It only finds the row: the run state comes from the row the
+  // restore reads beside the messages.
+  const listHolding = useCallback(async (has: (rows: Conversation[]) => boolean) => {
+    const cached = await fetchConversations({ cached: true })
+    return Array.isArray(cached) && !has(cached) ? fetchConversations() : cached
+  }, [fetchConversations])
 
   // eslint-disable-next-line react-hooks/preserve-manual-memoization -- the omitted deps are the drawer's state setters and refs, passed in and stable; the compiler cannot see that through the hook's parameters
   const handleSelectConversation = useCallback(async (
     conv: Conversation,
-    opts?: { resync?: boolean; isRunActive?: () => boolean },
+    opts?: { resync?: boolean; isRunActive?: () => boolean; token?: number },
   ) => {
     // Resync mode re-reads a *running* session already on screen (triggered on
     // socket connect) and folds the fresh DB timeline back in via reconcile,
     // instead of switching sessions / resetting interaction state.
     const isResync = opts?.resync === true
+    // A resync starts no restore of its own: it only yields to one that starts while it reads.
+    const token = isResync ? restoreTokenRef.current : (opts?.token ?? ++restoreTokenRef.current)
+    if (!isResync) restoringTokenRef.current = token
 
     // Clear any pending interaction modal (question / approval / tool
     // confirmation) from the PREVIOUSLY-viewed session BEFORE restoring, so a
@@ -281,8 +342,22 @@ export function useConversationRestoration(deps: ConversationRestorationDeps) {
       pendingApprovalWaveIdRef.current = null
     }
 
-    const full = await loadConversation(conv.id)
-    if (!full) return
+    // The conversation, its Fireteams and its chat skill are all named by the row, so they are read
+    // together and applied in one go (P1-12): no read waits for another, nor for a render. The socket's
+    // ticket for the session is minted beside them (a resync stays on its socket): a restore that is
+    // overtaken, fails, or opens the session read-only drops it unused.
+    const dropTicket = isResync ? undefined : primeTicket?.(conv)
+    const [full, fireteams, skillRead] = await Promise.all([
+      loadConversation(conv.id),
+      readFireteams(conv.sessionId),
+      !isResync && conv.activeSkillId ? readChatSkill(userId, conv.activeSkillId) : null,
+    ])
+    // From here the restore applies without waiting: nothing is pending any more.
+    if (!isResync) restoreDone(token)
+    if (restoreTokenRef.current !== token || !full) {
+      dropTicket?.()
+      return
+    }
     // Each row's data is the payload the agent persisted for its type, read here
     // unchecked as it always has been.
     const rows = full.messages as PersistedMessage[]
@@ -784,80 +859,68 @@ export function useConversationRestoration(deps: ConversationRestorationDeps) {
       }
     }
 
-    // Fetch fireteams for this session and append as FireteamItem[].
-    // We do this in parallel with the message restore: the fireteams API
-    // gives us a snapshot of all deployments and their members so the UI
-    // can rebuild per-member panels on resume without replaying every
-    // streaming event.
-    try {
-      const ftRes = await fetch(`/api/conversations/by-session/${conv.sessionId}/fireteams`)
-      if (ftRes.ok) {
-        const { fireteams }: { fireteams?: FireteamRow[] } = await ftRes.json()
-        if (Array.isArray(fireteams) && fireteams.length > 0) {
-          for (const f of fireteams) {
-            const startedAt = f.startedAt ? new Date(f.startedAt) : new Date()
-            const completedAt = f.completedAt ? new Date(f.completedAt) : undefined
-            const waveStatus: FireteamItem['status'] = ((): FireteamItem['status'] => {
-              const s = f.status || 'running'
-              return isFireteamStatus(s) ? s : 'completed'
-            })()
-            // If the wave is terminal, any DB-recorded member that's still
-            // `running` is stale (the per-member PATCH may have failed, or
-            // the row predates the backend fix that patches members on
-            // cancel). Cascade the wave's terminal status down so the UI
-            // doesn't show specialists "RUNNING" under a CANCELLED header.
-            const isTerminal = waveStatus !== 'running'
-            const cascadeMemberStatus =
-              waveStatus === 'cancelled' ? 'cancelled'
-              : waveStatus === 'timeout' ? 'timeout'
-              : waveStatus === 'failed' ? 'error'
-              : 'success'
-            restored.push({
-              type: 'fireteam',
-              id: f.fireteamIdKey,
-              fireteam_id: f.fireteamIdKey,
-              iteration: f.iteration ?? 0,
-              plan_rationale: f.planRationale ?? '',
-              timestamp: startedAt,
-              started_at: startedAt,
-              completed_at: completedAt,
-              status: waveStatus,
-              status_counts: f.statusCounts ?? undefined,
-              wall_clock_seconds: f.wallClockSeconds ?? undefined,
-              members: (f.members ?? []).map((m) => {
-                const rawStatus = m.status
-                const memberStatus = isTerminal
-                  && (rawStatus === 'running' || rawStatus === 'needs_confirmation' || !rawStatus)
-                  ? cascadeMemberStatus
-                  : rawStatus
-                return {
-                  member_id: m.memberIdKey,
-                  name: m.name,
-                  task: m.task ?? '',
-                  skills: m.skills ?? [],
-                  status: memberStatus,
-                  started_at: m.startedAt ? new Date(m.startedAt) : startedAt,
-                  completed_at: m.completedAt
-                    ? new Date(m.completedAt)
-                    : (isTerminal ? (completedAt ?? new Date()) : undefined),
-                  tools: [],
-                  planWaves: [],
-                  iterations_used: m.iterationsUsed ?? 0,
-                  tokens_used: m.tokensUsed ?? 0,
-                  input_tokens_used: 0,
-                  output_tokens_used: 0,
-                  findings_count: m.findingsCount ?? 0,
-                  completion_reason: m.completionReason
-                    ?? (memberStatus !== rawStatus ? `wave_${waveStatus}` : undefined),
-                  error_message: m.errorMessage ?? undefined,
-                } as FireteamMemberPanel
-              }),
-            })
-          }
-        }
-      }
-    } catch (e) {
-      console.warn('[fireteam] restore fetch failed:', e)
+    // The session's Fireteam deployments, read above beside the messages: a snapshot of every
+    // deployment and its members, so the UI rebuilds per-member panels on resume without replaying
+    // every streaming event.
+    for (const f of fireteams) {
+      const startedAt = f.startedAt ? new Date(f.startedAt) : new Date()
+      const completedAt = f.completedAt ? new Date(f.completedAt) : undefined
+      const waveStatus: FireteamItem['status'] = ((): FireteamItem['status'] => {
+        const s = f.status || 'running'
+        return isFireteamStatus(s) ? s : 'completed'
+      })()
+      // If the wave is terminal, any DB-recorded member that's still
+      // `running` is stale (the per-member PATCH may have failed, or
+      // the row predates the backend fix that patches members on
+      // cancel). Cascade the wave's terminal status down so the UI
+      // doesn't show specialists "RUNNING" under a CANCELLED header.
+      const isTerminal = waveStatus !== 'running'
+      const cascadeMemberStatus =
+        waveStatus === 'cancelled' ? 'cancelled'
+        : waveStatus === 'timeout' ? 'timeout'
+        : waveStatus === 'failed' ? 'error'
+        : 'success'
+      restored.push({
+        type: 'fireteam',
+        id: f.fireteamIdKey,
+        fireteam_id: f.fireteamIdKey,
+        iteration: f.iteration ?? 0,
+        plan_rationale: f.planRationale ?? '',
+        timestamp: startedAt,
+        started_at: startedAt,
+        completed_at: completedAt,
+        status: waveStatus,
+        status_counts: f.statusCounts ?? undefined,
+        wall_clock_seconds: f.wallClockSeconds ?? undefined,
+        members: (f.members ?? []).map((m) => {
+          const rawStatus = m.status
+          const memberStatus = isTerminal
+            && (rawStatus === 'running' || rawStatus === 'needs_confirmation' || !rawStatus)
+            ? cascadeMemberStatus
+            : rawStatus
+          return {
+            member_id: m.memberIdKey,
+            name: m.name,
+            task: m.task ?? '',
+            skills: m.skills ?? [],
+            status: memberStatus,
+            started_at: m.startedAt ? new Date(m.startedAt) : startedAt,
+            completed_at: m.completedAt
+              ? new Date(m.completedAt)
+              : (isTerminal ? (completedAt ?? new Date()) : undefined),
+            tools: [],
+            planWaves: [],
+            iterations_used: m.iterationsUsed ?? 0,
+            tokens_used: m.tokensUsed ?? 0,
+            input_tokens_used: 0,
+            output_tokens_used: 0,
+            findings_count: m.findingsCount ?? 0,
+            completion_reason: m.completionReason
+              ?? (memberStatus !== rawStatus ? `wave_${waveStatus}` : undefined),
+            error_message: m.errorMessage ?? undefined,
+          } as FireteamMemberPanel
+        }),
+      })
     }
 
     // ---- Replay fireteam-scoped ChatMessage rows into member panels ----
@@ -1103,8 +1166,11 @@ export function useConversationRestoration(deps: ConversationRestorationDeps) {
       // is read NOW (isRunActive), not taken from before the read: a STOPPED or
       // final response that arrived meanwhile must win. Session/interaction/
       // skill state is left untouched so an in-flight run isn't disturbed.
+      // The whole timeline, the items past the cap included: the stored one can be longer than the
+      // live window, and a rewrite of that window alone would push its overflow into an earlier
+      // store that already holds those items.
       const running = opts?.isRunActive ? opts.isRunActive() : full.agentRunning
-      setChatItems(prev => {
+      rebuildChatItems(prev => {
         const merged = reconcileTimeline(restored, prev)
         return running ? merged : settleRunningTools(merged)
       })
@@ -1116,20 +1182,28 @@ export function useConversationRestoration(deps: ConversationRestorationDeps) {
       return
     }
 
+    // The run state of the row read just now, beside its messages: `conv` comes from the list as
+    // cached (listHolding), which can predate a run started since (another tab, MCP, the agent
+    // resuming), and a session restored as idle with its run going would keep its socket closed.
+    const running = full.agentRunning ?? conv.agentRunning
+    const phase = (full.currentPhase || conv.currentPhase || 'informational') as Phase
+    const iterations = full.iterationCount ?? conv.iterationCount ?? 0
+
     // Read-only (step 5.8): leave the live session first (a fresh one of the viewer's own, so no event of
     // a run streams into this view), then show the timeline. Not remembered as the project's session, no
     // conversation id to save into, no prompt re-armed and no skill restored.
     const readOnly = (full.access ?? conv.access)?.readOnly === true
     if (readOnly) {
+      dropTicket?.()
       pendingResyncConvRef.current = null
       // handleNewChat moves the socket to a fresh session id, on which the drawer clears the chat
       // (useSessionChangeReset) unless a restore set this: that clear wiped the timeline set below.
       isRestoringConversationRef.current = true
       handleNewChat()
       setChatItems(settleRunningTools(restored))
-      setCurrentPhase((conv.currentPhase || 'informational') as Phase)
+      setCurrentPhase(phase)
       setAttackPathType(lastAttackPathType)
-      setIterationCount(conv.iterationCount || 0)
+      setIterationCount(iterations)
       setTodoList(lastTodoList)
       setIsLoading(false)
       setIsStopped(false)
@@ -1143,15 +1217,15 @@ export function useConversationRestoration(deps: ConversationRestorationDeps) {
 
     // A conversation that is not running has no tool left to finish: a start
     // with no complete was cut off (stop, crash) and must not tick forever.
-    setChatItems(conv.agentRunning ? restored : settleRunningTools(restored))
+    setChatItems(running ? restored : settleRunningTools(restored))
     setConversationId(conv.id)
     // Remember this conversation as the project's active session so switching
     // projects later restores it (per-project session memory).
     saveProjectSession(projectId, conv.id)
-    setCurrentPhase((conv.currentPhase || 'informational') as Phase)
+    setCurrentPhase(phase)
     setAttackPathType(lastAttackPathType)
-    setIterationCount(conv.iterationCount || 0)
-    setIsLoading(conv.agentRunning)
+    setIterationCount(iterations)
+    setIsLoading(running)
     setIsStopped(false)
     setTodoList(lastTodoList)
     shouldAutoScrollRef.current = true
@@ -1161,25 +1235,16 @@ export function useConversationRestoration(deps: ConversationRestorationDeps) {
     // behind the live stream (backend persist queue lag), so we re-read once the
     // socket connects. Cleared when selecting an idle session or starting a new
     // chat.
-    pendingResyncConvRef.current = conv.agentRunning ? conv : null
+    pendingResyncConvRef.current = running ? { ...conv, agentRunning: true } : null
 
-    // Restore active skill from conversation
-    if (conv.activeSkillId) {
-      try {
-        const res = await fetch(`/api/users/${userId}/chat-skills/${conv.activeSkillId}`)
-        if (res.ok) {
-          const skill = await res.json()
-          setActiveSkill({ id: skill.id, name: skill.name, category: skill.category, content: skill.content })
-        } else if (res.status === 404) {
-          // Skill was deleted, clear from conversation
-          updateConvMeta({ activeSkillId: '' }).catch(() => {})
-          setActiveSkill(null)
-        }
-      } catch {
-        // Skill may have been deleted or network error
-        setActiveSkill(null)
-      }
-    } else {
+    // The conversation's chat skill, read beside it. A deleted one is cleared from THIS conversation
+    // (the one on screen is still the previous until this render commits).
+    if (skillRead && 'skill' in skillRead) {
+      setActiveSkill(skillRead.skill)
+    } else if (skillRead && 'gone' in skillRead) {
+      updateConvMeta({ activeSkillId: '' }, conv.id).catch(() => {})
+      setActiveSkill(null)
+    } else if (!skillRead || 'unreachable' in skillRead) {
       setActiveSkill(null)
     }
 
@@ -1219,7 +1284,7 @@ export function useConversationRestoration(deps: ConversationRestorationDeps) {
     onSwitchSession?.(conv.sessionId)
     // projectId: the hook outlives a project switch, and a stale one saved a conversation as
     // the PREVIOUS project's session, so coming back opened a new chat instead of it.
-  }, [loadConversation, onSwitchSession, projectId, userId, setActiveSkill, updateConvMeta, handleNewChat])
+  }, [loadConversation, onSwitchSession, primeTicket, projectId, userId, setActiveSkill, updateConvMeta, handleNewChat, restoreDone])
 
   // A chat asked for from elsewhere: opened from the viewer's own list, once per request.
   const handledChatTokenRef = useRef<number | null>(null)
@@ -1227,22 +1292,31 @@ export function useConversationRestoration(deps: ConversationRestorationDeps) {
     if (!pendingChatOpen || handledChatTokenRef.current === pendingChatOpen.token) return
     handledChatTokenRef.current = pendingChatOpen.token
     const { sessionId: wanted } = pendingChatOpen
+    const token = ++restoreTokenRef.current
+    restoringTokenRef.current = token
     void (async () => {
-      const list = await fetchConversations()
-      if (list instanceof ApiError) {
-        notifyError?.(`Could not open the chat: ${list.message}`)
-      } else {
-        const conv = ownConversationFor(Array.isArray(list) ? list : [], wanted)
-        if (conv) {
-          setShowHistory(false)
-          await handleSelectConversation(conv)
-        } else {
-          notifyError?.('That chat is not one of your sessions in this project, or it was deleted.')
-        }
+      const list = await listHolding((rows) => rows.some((c) => c.sessionId === wanted))
+      const rows = Array.isArray(list) ? list : []
+      let conv = ownConversationFor(rows, wanted)
+      // An older session than the list's newest rows is asked for by itself before it is called absent.
+      if (!conv && Array.isArray(list) && !isWholeConversationList(list) && restoreTokenRef.current === token) {
+        const row = await readListedConversation(projectId, { sessionId: wanted })
+        conv = row ? ownConversationFor([row], wanted) : undefined
       }
+      if (restoreTokenRef.current !== token) {
+        // Overtaken by another restore or session change: nothing to open or to say.
+      } else if (list instanceof ApiError) {
+        notifyError?.(`Could not open the chat: ${list.message}`)
+      } else if (conv) {
+        setShowHistory(false)
+        await handleSelectConversation(conv, { token })
+      } else {
+        notifyError?.('That chat is not one of your sessions in this project, or it was deleted.')
+      }
+      restoreDone(token)
       onPendingChatOpenConsumed?.()
     })()
-  }, [pendingChatOpen, fetchConversations, handleSelectConversation, notifyError, onPendingChatOpenConsumed])
+  }, [pendingChatOpen, projectId, listHolding, handleSelectConversation, notifyError, onPendingChatOpenConsumed, restoreDone])
 
   // Called when the agent socket (re)connects. If we just restored a running
   // session, re-read it now that the backend has flushed its persist queue and
@@ -1306,25 +1380,35 @@ export function useConversationRestoration(deps: ConversationRestorationDeps) {
     }
   }, [deleteConversation, onRefetchGraph, conversationId, readOnlyView, handleNewChat])
 
-  // Restore the active session for the CURRENT project (called on project
-  // switch). If the project had a session open, re-open it (which also re-points
-  // the live websocket sessionId via onSwitchSession); otherwise start a fresh
-  // empty chat. Prevents the previous project's conversation from leaking in.
-  const restoreForProject = useCallback(async () => {
+  // Restore the active session for the CURRENT project (at the drawer's mount and on a project
+  // switch). If the project had a session open, re-open it (which also re-points the live websocket
+  // sessionId via onSwitchSession); otherwise start a fresh empty chat. Prevents the previous
+  // project's conversation from leaking in. At mount the chat is already blank on the fresh session
+  // the page made: a new chat there would only make a second session id, read again (NEW-SESS-9).
+  const restoreForProject = useCallback(async ({ atMount = false }: { atMount?: boolean } = {}) => {
+    const token = ++restoreTokenRef.current
     const savedId = getProjectSession(projectId)
     if (savedId) {
-      const list = await fetchConversations()
+      restoringTokenRef.current = token
+      const list = await listHolding((rows) => rows.some((c) => c.id === savedId))
+      if (restoreTokenRef.current !== token) return
       if (list instanceof ApiError) {
         notifyError?.(`Could not reopen your last session: ${list.message}`)
       }
-      const match = Array.isArray(list) ? list.find((c) => c.id === savedId) : undefined
+      let match = Array.isArray(list) ? list.find((c) => c.id === savedId) : undefined
+      // The saved session may be older than the list's newest rows: asked for by itself before a new chat.
+      if (!match && Array.isArray(list) && !isWholeConversationList(list)) {
+        match = (await readListedConversation(projectId, { id: savedId })) ?? undefined
+        if (restoreTokenRef.current !== token) return
+      }
       if (match) {
-        await handleSelectConversation(match)
+        await handleSelectConversation(match, { token })
         return
       }
+      restoreDone(token)
     }
-    handleNewChat()
-  }, [projectId, fetchConversations, handleSelectConversation, handleNewChat, notifyError])
+    if (!atMount) handleNewChat()
+  }, [projectId, listHolding, handleSelectConversation, handleNewChat, notifyError, restoreDone])
 
   return {
     conversationId,
@@ -1336,6 +1420,8 @@ export function useConversationRestoration(deps: ConversationRestorationDeps) {
     handleHistoryNewChat,
     handleDeleteConversation,
     restoreForProject,
+    cancelRestore,
+    cancelPendingRestore,
     readOnlyView,
     clearReadOnlyView,
   }

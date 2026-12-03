@@ -17,6 +17,7 @@ import { renderHook, act, waitFor } from '@testing-library/react'
 vi.mock('./agentWsUrl', () => ({ buildAgentWsUrl: () => 'ws://agent.test/ws/cypherfix-triage' }))
 
 import { useCypherFixTriageWS } from './useCypherFixTriageWS'
+import { DEFAULT_STREAM_CAP } from '@/lib/streamBuffer'
 
 class FakeSocket {
   static instances: FakeSocket[] = []
@@ -101,6 +102,30 @@ describe('useCypherFixTriageWS terminal states', () => {
     act(() => { result.current.startTriage() })
     expect(result.current.status).toBe('connected')
     expect(sock.sent.map(m => m.type)).toContain('start_triage')
+    unmount()
+  })
+})
+
+describe('useCypherFixTriageWS counts every finding, not the capped list', () => {
+  test('past the 5,000 the list keeps, the count goes on; the finished run gives its own total', async () => {
+    const { result, sock, unmount } = await connectedRun()
+    const sent = DEFAULT_STREAM_CAP + 250
+    act(() => {
+      for (let i = 0; i < sent; i++) {
+        sock.receive({ type: 'triage_finding', payload: { title: `finding ${i}`, severity: 'low', category: 'web', cveIds: [], affectedAssets: 1 } })
+      }
+    })
+    await waitFor(() => expect(result.current.findings).toHaveLength(DEFAULT_STREAM_CAP))
+    expect(result.current.findingCount).toBe(sent)
+    expect(result.current.findings.at(-1)?.title).toBe(`finding ${sent - 1}`)
+    expect(result.current.remediationCount).toBeNull()
+
+    act(() => { sock.receive({ type: 'triage_complete', payload: { total_remediations: 4_321, by_severity: {}, by_type: {}, summary: '' } }) })
+    expect(result.current.remediationCount).toBe(4_321)
+
+    act(() => { result.current.startTriage() })
+    await waitFor(() => expect(result.current.findingCount).toBe(0))
+    expect(result.current.remediationCount).toBeNull()
     unmount()
   })
 })
@@ -192,6 +217,47 @@ describe('useCypherFixTriageWS says why it failed (G-3, G-6, G-33, G-34, G-35, G
     })
     expect(result.current.error).toBe(
       'The triage run stopped because of an internal error. (internal_error · KeyError · in reviewing)')
+    unmount()
+  })
+})
+
+/**
+ * CFX-2: findings and reasoning chunks go through stream buffers. A burst of findings re-renders
+ * the board once, a chunk extends the thought in place, and a new run releases the last one's.
+ */
+describe('useCypherFixTriageWS stream buffering', () => {
+  const finding = (i: number) => ({ type: 'triage_finding', payload: { title: `finding ${i}`, severity: 'high' } })
+
+  test('a burst of findings is one render, after the frame, newest last', async () => {
+    let renders = 0
+    const hook = renderHook(() => { renders++; return useCypherFixTriageWS({ userId: 'u1', projectId: 'p1', autoConnect: true }) })
+    await waitFor(() => expect(FakeSocket.instances).toHaveLength(1))
+    const sock = FakeSocket.instances[0]
+    act(() => { sock.onopen?.() })
+    act(() => { sock.receive({ type: 'connected', session_id: 's1' }) })
+    const before = renders
+    act(() => { for (let i = 0; i < 100; i++) sock.receive(finding(i)) })
+    expect(renders).toBe(before)
+    await waitFor(() => expect(hook.result.current.findings).toHaveLength(100))
+    expect(renders).toBe(before + 1)
+    expect(hook.result.current.findings.at(-1)).toMatchObject({ title: 'finding 99' })
+    hook.unmount()
+  })
+
+  test('chunks extend the thought; a new thought replaces it; a new run releases both', async () => {
+    const { result, sock, unmount } = await connectedRun()
+    act(() => {
+      sock.receive({ type: 'thinking', payload: { thought: 'Grouping' } })
+      sock.receive({ type: 'thinking_chunk', payload: { chunk: ' by host' } })
+    })
+    await waitFor(() => expect(result.current.thinking).toBe('Grouping by host'))
+    act(() => { sock.receive({ type: 'thinking', payload: { thought: 'Ranking' } }) })
+    await waitFor(() => expect(result.current.thinking).toBe('Ranking'))
+    act(() => { sock.receive(finding(1)) })
+    await waitFor(() => expect(result.current.findings).toHaveLength(1))
+    act(() => { result.current.startTriage() })
+    await waitFor(() => expect(result.current.findings).toEqual([]))
+    expect(result.current.thinking).toBe('')
     unmount()
   })
 })

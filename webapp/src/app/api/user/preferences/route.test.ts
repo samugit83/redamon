@@ -179,7 +179,7 @@ describe('PATCH /api/user/preferences', () => {
       makeRequest({ featureKey: 'nodeDetailsTable', value: { Domain: { hiddenColumns: ['a'] } } }) as never
     )
 
-    expect(res.status).toBe(200)
+    expect(res.status).toBe(204)
     const writtenData = mockUpdate.mock.calls[0][0].data
     expect(writtenData.uiPreferences).toEqual({
       otherFeature: { keep: 'me' },
@@ -248,6 +248,18 @@ describe('PATCH /api/user/preferences', () => {
     mockFindUnique.mockResolvedValue(null)
     const res = await PATCH(makeRequest({ featureKey: 'k', value: {} }) as never)
     expect(res.status).toBe(404)
+  })
+
+  test('the answer is small: 204 with no body, and the stored blob is not read back', async () => {
+    mockRequireSession.mockResolvedValue(makeSession())
+    const big = { tableFilters: { p1: { s: { col: { selected: Array.from({ length: 5000 }, (_, i) => `v${i}`) } } } } }
+    mockFindUnique.mockResolvedValue({ uiPreferences: big })
+    mockUpdate.mockResolvedValue({ id: 'user-1' })
+    const res = await PATCH(makeRequest({ featureKey: 'theme', value: 'dark' }) as never)
+    expect(res.status).toBe(204)
+    expect(await res.text()).toBe('')
+    expect(mockUpdate.mock.calls[0][0].select).toEqual({ id: true })
+    expect(mockUpdate.mock.calls[0][0].data.uiPreferences).toEqual({ ...big, theme: 'dark' })
   })
 
   test('500 when prisma update throws', async () => {

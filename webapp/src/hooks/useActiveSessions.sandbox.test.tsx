@@ -9,8 +9,10 @@
  *
  * Run: npx vitest run src/hooks/useActiveSessions.sandbox.test.tsx
  */
-import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, test, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest'
 import { renderHook, act, waitFor, cleanup } from '@testing-library/react'
+import { QueryClient, QueryClientProvider, notifyManager } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
 import { useActiveSessions } from './useActiveSessions'
 
 const json = (status: number, body: unknown) =>
@@ -29,6 +31,11 @@ const LIVE = {
 let answer: (url: string, init?: RequestInit) => Response | Promise<Response>
 let fetchMock: ReturnType<typeof vi.fn>
 
+
+// The cache tells its readers on its next tick; here at once, so a check right after an awaited act
+// reads what the cache holds (the hook keeps no copy of its own).
+beforeAll(() => notifyManager.setScheduler((cb) => cb()))
+afterAll(() => notifyManager.setScheduler((cb) => setTimeout(cb, 0)))
 beforeEach(() => {
   answer = () => json(200, LIVE)
   fetchMock = vi.fn(async (url: string, init?: RequestInit) => answer(url, init))
@@ -39,8 +46,16 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+/** A query client of its own per hook, so no read is shared between tests; reads are not retried. */
+function withQueries(outer?: (props: { children: ReactNode }) => ReactNode) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{outer ? outer({ children }) : children}</QueryClientProvider>
+  )
+}
+
 async function mounted() {
-  const hook = renderHook(() => useActiveSessions({ enabled: true }))
+  const hook = renderHook(() => useActiveSessions({ enabled: true }), { wrapper: withQueries() })
   await waitFor(() => expect(hook.result.current.sessions).toHaveLength(2))
   return hook
 }
@@ -118,7 +133,7 @@ describe('rows are (sandbox, number)', () => {
   test('a row id is encoded: a planted "../emergency-stop-all?" stays inside the kill route (review F2)', async () => {
     const planted = { ...LIVE, jobs: [{ id: '../emergency-stop-all?', sandbox: 'aaaaa1', name: 'handler' }] }
     answer = () => json(200, planted)
-    const hook = renderHook(() => useActiveSessions({ enabled: true }))
+    const hook = renderHook(() => useActiveSessions({ enabled: true }), { wrapper: withQueries() })
     await waitFor(() => expect(hook.result.current.jobs).toHaveLength(1))
     const row = hook.result.current.jobs[0]
     await act(async () => { await hook.result.current.killJob({ id: row.id, sandbox: row.sandbox ?? null }) })

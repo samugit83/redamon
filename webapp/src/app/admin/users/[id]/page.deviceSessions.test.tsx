@@ -10,6 +10,7 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, cleanup, within, waitFor, fireEvent } from '@testing-library/react'
 import type { ReactNode } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthContext } from '@/providers/authContext'
 import { FLAGS_ON, fakeAuth } from '@/providers/__testing__/fakeAuth'
 import { AlertProvider } from '@/components/ui'
@@ -65,7 +66,9 @@ afterEach(() => {
 function renderPage() {
   return render(
     <AuthContext.Provider value={fakeAuth({ ...FLAGS_ON, governance: true }, ['users:read', 'users:revoke_sessions'])}>
-      <AlertProvider><AdminUserDetailPage /></AlertProvider>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <AlertProvider><AdminUserDetailPage /></AlertProvider>
+      </QueryClientProvider>
     </AuthContext.Provider>,
   )
 }

@@ -1,11 +1,12 @@
 'use client'
 
-import { Fragment, memo, useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, memo, useCallback, useMemo, useState } from 'react'
 import { RedZoneTableShell } from './RedZoneTableShell'
+import { useRedZoneRoute } from './useRedZoneTable'
 import { useRedZoneFilters } from './useRedZoneFilters'
 import { UPDATED_AT_COLUMN, UpdatedAtCell, UpdatedAtTh, useUpdatedAtSort } from './updatedAt'
 import { NODE_ID_COLUMN, NodeIdCell, NodeIdTh } from './nodeId'
-import { MuteNodeButton, useMuteNodeContext } from '../MuteNode'
+import { MuteNodeButton } from '../MuteNode'
 import type { RedZoneExportConfig } from './exportCsv'
 import {
   SeverityBadge, Mono, Truncated, NumCell, ListCell, LinkedListCell, filterRowsByText,
@@ -413,9 +414,7 @@ function isSheetKey(v: string | null | undefined): v is SheetKey {
 }
 
 export const SupplyChainScaTable = memo(function SupplyChainScaTable({ projectId, initialSheet }: Props) {
-  const [data, setData] = useState<ScaResponse | null>(null)
-  const [isLoading, setIsLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const { data, isLoading, error, refetch } = useRedZoneRoute<ScaResponse>('supplyChainSca', projectId)
   const [active, setActive] = useState<SheetKey>(isSheetKey(initialSheet) ? initialSheet : 'verdicts')
   const [search, setSearch] = useState('')
   const [limit, setLimit] = useState(PAGE_SIZE)
@@ -425,25 +424,6 @@ export const SupplyChainScaTable = memo(function SupplyChainScaTable({ projectId
   const toggleIncident = useCallback((findingId: string) => {
     setExpanded(prev => ({ ...prev, [findingId]: !prev[findingId] }))
   }, [])
-
-  const fetchData = useCallback(async () => {
-    if (!projectId) { setData(null); return }
-    setIsLoading(true); setError(null)
-    try {
-      const res = await fetch(`/api/analytics/redzone/supplyChainSca?projectId=${encodeURIComponent(projectId)}`)
-      if (!res.ok) {
-        const b = await res.json().catch(() => ({ error: `HTTP ${res.status}` }))
-        throw new Error(b.error || `HTTP ${res.status}`)
-      }
-      setData((await res.json()) as ScaResponse)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load')
-    } finally { setIsLoading(false) }
-  }, [projectId])
-
-  // Muted rows are filtered server-side, so a mute anywhere means a refetch.
-  const { epoch: muteEpoch } = useMuteNodeContext()
-  useEffect(() => { fetchData() }, [fetchData, muteEpoch])
 
   // The three sheets have disjoint row shapes; the shell + text filter work on
   // plain records, and each table body narrows back to its own row type.
@@ -467,7 +447,7 @@ export const SupplyChainScaTable = memo(function SupplyChainScaTable({ projectId
     filtered.length > 0
       ? { rows: sortedRows, sheetName: SHEET_LABEL[active], fileSlug: `supply-chain-sca-${active}`, columns: EXPORT_COLUMNS[active] }
       : undefined,
-    [filtered, active])
+    [filtered.length, sortedRows, active])
 
   const m = data?.meta
   // The unversioned count is deliberately loud: those packages were inventoried
@@ -501,7 +481,7 @@ export const SupplyChainScaTable = memo(function SupplyChainScaTable({ projectId
       searchPlaceholder={`Search ${SHEET_LABEL[active].toLowerCase()}...`}
       exportConfig={exportConfig}
       filterUi={filterUi}
-      onRefresh={fetchData}
+      onRefresh={refetch}
       isLoading={isLoading}
       error={error}
       rowCount={rows.length}

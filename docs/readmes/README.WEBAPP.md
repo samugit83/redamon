@@ -156,6 +156,141 @@ The owner helpers keep their signatures and ask the same policy instead of compa
 
 A draggable chat overlay (`src/components/navigator/`, mounted in `AppLayout` inside the disclaimer gate) that answers questions about RedAmon's docs and the selected project's data. The browser talks to `/api/navigator/projects/:pid/*` (threads, messages as `text/event-stream`, stop, status, the owner's collaborator policy); the messages route relays the agent's NDJSON (`agentic/navigator/`) after validating every event (`src/lib/navigator/events.ts`, `stream.ts`). Project reads are the agent's callbacks to `/api/internal/navigator/tools/:name`, authorized fresh per call (`src/lib/navigator/tools/run.ts`) and served by the inbound MCP server's read functions through a session context (`tools/sessionContext.ts`). Live runs live in an in-memory registry on `globalThis` (`runRegistry.ts`): the webapp is a single replica. Rules: the `navigator` skill.
 
+## Data loading
+
+Every page runs on one Node process, so a request the browser does not send is the cheapest one.
+The rules below keep pages from reading the same thing twice, from polling what they are already
+told, and from blocking a click on data.
+
+### Reads go through React Query, keyed from one module
+
+- **Keys:** `src/lib/queryKeys.ts` holds every key: `projectKeys.*`, `userKeys.*`, `staticKeys.*`
+  (the admin lists keep theirs in `src/app/admin/consoleList.ts`). A key is
+  `[resource, scope id, ...detail]`. The resource comes first, so a family is one prefix:
+  `invalidateQueries({ queryKey: projectKeys.table(id) })` reaches every table of the project. The
+  project or user id comes second, so another project's or person's answer is never served.
+- **Each read** is a `useQuery` with a key from that module. Its `queryFn` passes `signal` and
+  throws an `ApiError` (`fetchJson` / `readApiError`), because the retry policy and the 401 pause
+  read its `status`.
+- **No copies:** never copy query data into `useState`; derive it with `select` or `useMemo`.
+- **Mutations:** call `setQueryData` when the answer is the row; otherwise invalidate the family.
+  What the tab learns without asking the server (a socket event merged into a list) goes through
+  `patchQueryData`: it writes nothing when nothing changed and keeps the last answer's
+  `dataUpdatedAt`, so a patch never makes a query look fresh.
+- **Polls:** a component that re-renders on a poll does not read `isFetching` or `dataUpdatedAt`
+  unless it shows them. React Query restarts an observer's interval on every update of its query,
+  `setQueryData` included, so a poll whose query is also patched counts its pace from the server's
+  last answer (`pollFromLastAnswer`, which `liveRefetchInterval` uses): the drawer's run-state patches
+  once kept the running-chats poll from ever firing.
+- **Copies into state:** a component that copies query data into state (a form, a switch) reads it
+  fresh when it opens (`fetchProjectRow`, `isFetchedAfterMount`), never from the cache: Global
+  Settings shows and saves only an answer read after it mounted, since its PUT reads an empty key
+  as "erase it".
+- **Lint:** a `no-restricted-syntax` warning flags a `fetch` started inside an effect in `src/app`
+  and `src/components`. Streams and uploads are allowlisted in `eslint.config.mjs`
+  (`STREAMS_AND_UPLOADS`).
+
+### Freshness classes
+
+A read spreads its class: `useQuery({ queryKey, queryFn, ...queryClass.slow })`.
+
+**No cached answer is served as current.** The agent, scans, MCP tools, another tab, another person
+and an administrator write what these reads show, and the tab hears of none of it. So `slow`,
+`project` and `heavy` show the cached answer at once and read again in the background on every
+mount (`refetchOnMount: 'always'`; observers mounted together share one request), and, once older
+than their `staleTime`, when the tab is shown again (`refetchOnWindowFocus: true`). Their
+`staleTime` only spaces those focus reads. A read that overrides its class's `staleTime` with
+`Infinity` (an answer that cannot change, such as a diff between two fixed versions) is not read
+again on mount. A read that sets its own `staleTime` instead of a class follows the same rule when
+anyone else writes it.
+
+| Class | `staleTime` | On mount / focus | For |
+|---|---|---|---|
+| `static` | `Infinity` (dropped on an identity change) | never again | answers that cannot change while the page lives: GVM availability |
+| `slow` | 5 min | every mount / focus after 5 min | the person's own settings, LLM providers, model list, presets, MCP servers, own permissions, password policy, host IP, the user directory |
+| `project` | 60 s | every mount / focus after 60 s | the project row and list, conversations, Tradecraft counts, reports, remediations, Insights, traffic facets, plugin items |
+| `live` | 0; polled every 5 s while work runs, 30 s otherwise unless the read names its own idle pace (`liveRefetchInterval`) | every mount / every focus | scan status, running conversations (idle 10 s), agent sessions (idle 10 s), the AI Gauntlet run |
+| `heavy(family)` | 30 s, keeping the previous rows only within `family` (`keepPreviousWithin`) | every mount / focus after 30 s | the graph tables, traffic pages |
+| `version` | 1 h | after 1 h | the update check |
+
+**Polls besides `live`:** the toolbar's chat count reads the conversation list every 30 s while the
+page is shown (`useConversationList(id, { poll: true })`); the history panel reads it every 5 s
+while it is open.
+
+**Shared `QueryProvider` defaults** (a read with no class):
+- `retryRead`: no retry on a 4xx, one retry on a 5xx or no answer.
+- Window-focus refetch is off unless the class turns it on (`slow`, `project`, `heavy`, `live`).
+- A 401 pauses every background poll until `/api/auth/me` reads back. It resumes on its own at most
+  every 10 s, or at once on an identity change, and only for the account the cache was read as
+  (AuthProvider tells the client): another account, or none, clears the cache and reloads the page.
+
+### What invalidates what
+
+| Data | Updated when |
+|---|---|
+| `projectKeys.row(id)` | Every write announces itself: `announceProjectWrite(id, updatedAt, row?)` in `src/lib/projectVersion.ts`. `useProjectWriteSync`, mounted once in `QueryProvider`, merges the row or invalidates the key. A writer whose effect lands on project rows server side (LLM provider delete, user-skill changes, preset delete, version activation) calls `markProjectsStale()`, which reads the row on screen again at once (every cached row without a project id). Beyond that, every mount reads the row again, and a navigation or a return to the tab re-reads a row older than 60 s, which covers MCP agents and other tabs. A summary (a subset of the row) never patches the cached row; it only invalidates it. A read older than the cached row never replaces it. |
+| `projectKeys.scanStatus(id)` | Start, stop, pause and resume write the answer and invalidate. A scan's SSE `complete` event writes the final status with `setQueryData`. |
+| `projectKeys.graph(id)` and `projectKeys.table(id)` | Every mount (the cached map and rows stay on screen meanwhile). A scan going from running to done, also when it ended while /graph was closed (finished scans are remembered per project for the whole tab), or a run that started after the page read its status and ended between two polls (another start time, or a new run key): a fresh read that bypasses the server cache. Scan progress (the debounced log ticks) and the agent's tool completions refresh the graph and the tables (`useGraphRefresh`), with one more read just after the server cache's 10 s, so the agent's last write shows. A mute or unmute, a node delete, a version activation, and the Priority Board's mutes, verdicts and run ends (these also mark the project's Insights stale). |
+| Server graph cache (`app/api/graph/cache.ts`, 10 s) | Every webapp write that changes the graph calls `invalidateCache(projectId)`: mutes, verdicts, node and conversation deletes, version activation, ownership transfer, purge of orphan chains, the triage run's end, `markOutOfPolicy` and `seedProjectDomains` (which also covers the project PUT and the MCP scope tools). Its ETag hashes each node's write time and each link's ends and type, plus a per-project count of the webapp's own graph writes, so a change of properties alone is never answered 304. |
+| `projectKeys.conversations(id, …)` | The agent socket's run-state events (`useConversationRunSync`, through `patchQueryData`), session create, rename and delete; the running rows' poll (5 s / 10 s) and the toolbar's list poll (30 s) for runs and chats started elsewhere. A write's answer never sets the run state (`agentRunning`, phase, iteration): the agent writes it on the row asynchronously. A restore takes the run state from the row it reads beside the messages, never from the cached list. |
+| `userKeys.agentSessions(uid)` | Every agent tool completion on the drawer's socket (`invalidateAgentSessions`), the kill actions, and the poll (3 s with the Sessions tab open, 5 s with rows, 10 s without). |
+| `projectKeys.tradecraft(id)` | A save of the project's switches posts `TRADECRAFT_COUNTS_CHANNEL` with its id; a resource added, edited, deleted or refreshed (and a refresh job's end), the search settings and the librarian model post it with `projectId: null`, which every project's badge hears, in every tab. |
+| `staticKeys.userDirectory()` (`['users']`) | Account create, update and delete, and the admin console's invite, delete and row actions. |
+| `userKeys.permissions(uid)` | Any 403 from a query or a mutation (`ownPermissionsSync`); every mount (Slow class). |
+| `userKeys.llmProviders`, `userKeys.models` | Provider create, update or delete. The server's per-user model-list cache (`src/lib/modelListCache.ts`) is dropped too. An instance provider's create, update or delete invalidates both families for every account in the tab. |
+| Every read of one project (`readsOfProject`) | Its access ended or it is gone (the stale-access poll): removed, so nothing of it shows again without a read that succeeds; the project lists are invalidated. |
+| Everything | An identity change: act-as start or stop resets every query and clears the mutation cache, then refreshes the router; logout loads `/login` from scratch. |
+
+### The project row
+
+`useProjectRow(id)` (`src/hooks/useProjectRow.ts`) is the only reader of `GET /api/projects/[id]`
+in the browser. `ProjectProvider` derives the header's project summary from it. Every mount shows the
+cached row and reads it again; `ProjectForm` rebases onto a newer row when it has no unsaved edits;
+with unsaved edits, the edits stay and the save's version check (409) remains the safety net. Inside
+an existing async flow, read the row with `fetchProjectRow(queryClient, id)`, which always asks the
+server (the drawer's skill toggles and the capture switch copy it into state, so they read it so).
+
+### Navigation
+
+- **Loading boundaries:** every top-level segment has a `loading.tsx` (built from
+  `src/components/layout/AppLayout/RouteSkeleton.tsx`), so a click commits at once and shows a
+  skeleton of the page's layout. They render no data, and the admin and plugin gates still run
+  around them.
+- **Header links:** they do not prefetch on viewport. 1.5 s after the session and the project are
+  read, one idle callback prefetches each header route whole (page included), so a click shows the
+  page straight away instead of its skeleton. Pointer or focus raises the priority.
+- **URL-only state:** filters and tabs are written with `window.history.replaceState` /
+  `pushState`, never `router.replace`.
+- **`experimental.staleTimes`** is left at Next's default.
+
+### Lazy chunks
+
+- **What loads on demand:** the AI drawer (mounted on first open, or as soon as one of the person's
+  own runs is active; prefetched on idle and on pointer intent), the graph canvas, the /graph views,
+  the settings form sections, the Global Settings tabs, the Navigator panel, Recharts and the
+  plugin-screen Markdown.
+- **/graph views have no loading fallback of their own.** Once the graph has answered, their chunks
+  are warmed one at a time, and a tab switch renders the new view in a deferred render, so the old
+  view stays until the new one is ready. A fallback would be held about 300 ms by React even when the
+  chunk is already loaded.
+- **`loadChunk`:** each one loads through `loadChunk` (`src/components/ui/LazyChunk`), which
+  retries the import, then shows Retry in place, then offers a page reload. A failed chunk never
+  blanks the page.
+
+### Streams
+
+Logs and timelines that grow while a scan or an agent runs go through `useStreamBuffer`
+(`src/lib/streamBuffer.ts`):
+- **Cap:** a ring capped at 5,000 live items, with older ones behind `loadEarlier`. The newest items
+  are never dropped.
+- **Batching:** one render per animation frame, so a chunk never copies the whole list; a
+  `resetKey` releases the previous session.
+- **Paused:** nothing renders while the document is hidden or the view is closed (`paused`).
+- **Split view:** `buffer` with `useStreamBufferView` lets the component that holds the stream push
+  items without re-rendering, while a leaf renders them.
+Current users: the agent chat timeline, the scan logs, partial recon, CypherFix triage and CodeFix,
+and the AI Gauntlet log.
+
 ## Prerequisites
 
 **Neo4j must be running first.** This webapp connects to the existing Neo4j instance in `../graph_db/`.

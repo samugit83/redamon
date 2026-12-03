@@ -112,11 +112,15 @@ class TestSettingsPageUI(unittest.TestCase):
         self.assertIn("from '@/lib/rotationTools'", self.content)
 
     def test_fetch_settings_has_field(self):
-        """fetchSettings response handler must include wpscanApiToken."""
-        count = self.content.count("wpscanApiToken: data.wpscanApiToken || ''")
-        # Two handlers: initial fetch + save-and-refresh
-        self.assertEqual(count, 2,
-                        f"Expected 2 fetchSettings handlers with wpscanApiToken, found {count}")
+        """The settings answer's mapping must include wpscanApiToken.
+
+        One function maps the answer for both the first read and the read after a save (the save
+        writes its answer into the shared settings query, which the page derives from).
+        """
+        mapping = re.search(r'^function settingsFromAnswer\(.*?^\}', self.content, re.M | re.S)
+        self.assertIsNotNone(mapping, 'settingsFromAnswer not found')
+        self.assertIn("wpscanApiToken: data.wpscanApiToken || ''", mapping.group(0))
+        self.assertIn('settingsFromAnswer(settingsAnswer)', self.content)
 
     # The page takes each tool key's label, hint and signup link from the credential
     # catalogue (keyText), which the inline key editors around the app read too.
@@ -215,10 +219,10 @@ class TestUseApiKeyModal(unittest.TestCase):
         self.assertIn('Object.keys(API_KEY_INFO)', derive.group(1))
         self.assertRegex(derive.group(1), r'!\s*settings\[API_KEY_INFO\[\w+\]\.field\]')
 
-        fetch = re.search(r'const fetchApiKeyStatus = useCallback\((.*?)\n  \}, \[',
-                          self.content, re.S)
-        self.assertIsNotNone(fetch, 'fetchApiKeyStatus not found')
-        self.assertIn('setMissingApiKeys(missingKeyTools(settings))', fetch.group(1))
+        # The own settings are the shared settings query, derived through missingKeyTools.
+        own = re.search(r'useUserSettings\(userId, \{[^}]*\}\)', self.content)
+        self.assertIsNotNone(own, 'the own-settings read (useUserSettings) not found')
+        self.assertIn('select: missingKeyTools', own.group(0))
         self.assertIn('missingKeyTools(ownerKeys)', self.content)
 
 

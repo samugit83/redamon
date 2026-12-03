@@ -2,9 +2,8 @@
 
 import type { ReactNode } from 'react'
 import Image from 'next/image'
-// Guarded drop-in for next/link: consults the unsaved-changes guard before
-// navigating, so header links prompt when a dirty form would lose edits.
-import { GuardedLink as Link } from '@/components/GuardedLink'
+// Guarded (a dirty form prompts before the header navigates away) and prefetched only when idle.
+import { HeaderLink as Link, HeaderPrefetcher } from './HeaderLink'
 import { usePathname } from 'next/navigation'
 import { Crosshair, FolderOpen, Shield, BookOpen, TrendingUp, FileText, Settings, Users, SlidersHorizontal, Network, Puzzle, LayoutDashboard } from 'lucide-react'
 import { ThemeToggle } from '@/components/ThemeToggle'
@@ -14,8 +13,9 @@ import { AdminBanners } from '@/components/admin/CompatBanner'
 import { ActAsBannerSlot } from '@/components/auth/ActAsBanner'
 import { ProjectTransferBanners } from '@/components/projects/OwnershipTransfer/ProjectTransferBanners'
 import { useAuth } from '@/providers/AuthProvider'
+import type { PermissionId } from '@/lib/authz/permissions'
 import { useCan, useRbacFlags } from '@/hooks/useCan'
-import { holdsConsolePermission } from '@/app/admin/consoleSections'
+import { holdsConsolePermission, openSections } from '@/app/admin/consoleSections'
 import { useProject } from '@/providers/ProjectProvider'
 import styles from './GlobalHeader.module.css'
 
@@ -25,7 +25,11 @@ export function GlobalHeader() {
   const canReadUsers = useCan('users:read')
   // Governance switch on (step 6.1): "Admin" to the console replaces "Users", for any console permission.
   const governance = useRbacFlags()?.governance === true
-  const showAdmin = governance && holdsConsolePermission((p) => capabilities.has(p))
+  const holds = (p: PermissionId) => capabilities.has(p)
+  const showAdmin = governance && holdsConsolePermission(holds)
+  // Straight to the first section the console would open, not /admin and its client redirect.
+  // 'no': the Shares section needs users:read, which opens Users first anyway.
+  const adminHref = openSections(holds, 'no')[0]?.href ?? '/admin'
   const { projectId } = useProject()
 
   const coreNav: Array<{ label: string; href: string; icon: ReactNode; isNew?: boolean }> = [
@@ -43,8 +47,17 @@ export function GlobalHeader() {
     { label: 'Reports', href: '/reports', icon: <FileText size={14} /> },
   ]
 
+  const prefetchHrefs = [
+    ...coreNav.map((item) => item.href),
+    '/projects',
+    ...(showAdmin ? [adminHref] : []),
+    ...(!governance && canReadUsers ? ['/settings/users'] : []),
+    '/settings',
+  ]
+
   return (
     <>
+    <HeaderPrefetcher hrefs={prefetchHrefs} />
     <header className={styles.header}>
       <Link href="/graph" className={styles.logo}>
         <Image src="/logo.png" alt="RedAmon" width={28} height={28} className={styles.logoImg} />
@@ -83,7 +96,7 @@ export function GlobalHeader() {
 
         {showAdmin && (
           <Link
-            href="/admin"
+            href={adminHref}
             className={`${styles.navItem} ${pathname === '/admin' || pathname.startsWith('/admin/') ? styles.navItemActive : ''}`}
           >
             <LayoutDashboard size={14} />

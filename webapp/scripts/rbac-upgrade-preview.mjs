@@ -652,6 +652,9 @@ export const DOWNGRADE_TABLES = [
   { table: 'navigator_threads', step: null, feature: 'AI Navigator', lost: "every person's AI Navigator conversations" },
   { table: 'navigator_messages', step: null, feature: 'AI Navigator', lost: 'the questions and answers of those conversations' },
   { table: 'navigator_project_policies', step: null, feature: 'AI Navigator', lost: "owners' choice to let collaborators use AI Navigator on their projects" },
+  { table: 'project_code_sources', step: null, feature: 'White-box mode', lost: "the source code attached to each project: where it comes from, what it leaves out and the snapshot new sessions pin" },
+  { table: 'code_snapshots', step: null, feature: 'White-box mode', lost: "the records of each project's source snapshots, with their status and their brief's state" },
+  { table: 'agent_session_modes', step: null, feature: 'White-box mode', lost: 'which chat sessions were switched to white-box and the snapshot each pinned: every session is black-box again' },
 ]
 
 /**
@@ -709,6 +712,7 @@ export const DOWNGRADE_COLUMNS = [
   ]).map(([column, unset, lost]) => ({ table: 'projects', column, step: null, feature: 'Logs management', unset, lost })),
   { table: 'remediations', column: 'affected_asset_count', step: null, feature: 'CypherFix affected-asset total', unset: '0', lost: "how many hosts each fix item affects (the five it lists stay; the next triage run counts them again)" },
   { table: 'remediations', column: 'agent_heartbeat_at', step: null, feature: 'CypherFix one session per fix item', unset: 'NULL', lost: "when each running CodeFix session last checked in (the older release does not stop a second session on the same item)" },
+  { table: 'remediations', column: 'code_locations', step: null, feature: 'White-box mode', unset: "'{}'", lost: "where white-box sessions placed each fix item's flaw in the attached source, which CodeFix starts from" },
   ...[
     ['storage_mode', "'live'", 'whether each tradecraft resource keeps its pages (Stored) or reads them live'],
     ['forced_type', "''", "each tradecraft resource's forced site type"],

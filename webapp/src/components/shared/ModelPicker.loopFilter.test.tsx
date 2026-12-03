@@ -3,7 +3,8 @@
  * picker (recon AI model, Tradecraft, features) passes excludeLoop.
  */
 import { describe, test, expect, vi, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent } from '@testing-library/react'
+import { screen, cleanup, fireEvent } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 import { ModelPicker } from './ModelPicker'
 import { ModelPickerModal } from '@/app/graph/components/AIAssistantDrawer/ModelPickerModal'
 import { LOOP_WIKI_URL } from '@/app/graph/components/AIAssistantDrawer/hooks/loopStatus'

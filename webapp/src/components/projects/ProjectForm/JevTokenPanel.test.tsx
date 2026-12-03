@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react'
+import { screen, fireEvent, waitFor, cleanup } from '@testing-library/react'
+import { render } from '@/hooks/__testing__/queryRender'
 import { JevSelectionProvider, useHasJevProvider, notifyJevProviderChanged } from '@/hooks/useHasJevProvider'
 import { JevTokenPanel } from './JevTokenPanel'
 import { JevEngineControl } from './JevEngineControl'
@@ -117,7 +118,7 @@ describe('project Jev provider picker', () => {
   test('a shared/admin view lists the known project owner, never the actor’s configurations or add form', async () => {
     render(<Form owner="project-owner" actor="actor" initial="direct" />)
     await screen.findByTestId('jev-provider-selected')
-    expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/api/users/project-owner/llm-providers')
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/api/users/project-owner/llm-providers', expect.objectContaining({ signal: expect.any(AbortSignal) }))
     expect(screen.queryByRole('button', { name: 'Add Jev configuration' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Manage/ })).not.toBeInTheDocument()
   })

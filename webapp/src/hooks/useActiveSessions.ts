@@ -1,8 +1,10 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef, useContext } from 'react'
+import { useEffect, useCallback, useContext, useMemo } from 'react'
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { MsfSession, MsfJob, NonMsfSession, SessionInteractResult, SessionsData } from '@/lib/websocket-types'
 import { ApiError, readApiError, toApiError } from '@/lib/apiError'
+import { liveRefetchInterval, queryClass, userKeys } from '@/lib/queryKeys'
 import { useCan, useRbacFlags } from '@/hooks/useCan'
 import { AuthContext } from '@/providers/authContext'
 
@@ -66,7 +68,7 @@ export const NO_SESSION_ROWS: ShownSessionLists = { sessions: [], jobs: [], nonM
 export const STALE_ROW_MAX_MS = 60_000
 
 /** GET /api/agent/sessions's answer, as far as the lists read it. */
-type SessionsAnswer = Partial<Record<'sessions' | 'jobs' | 'non_msf_sessions' | 'unavailable_count' | 'unavailable', unknown>>
+type SessionsAnswer = Partial<Record<'sessions' | 'jobs' | 'non_msf_sessions' | 'unavailable_count' | 'unavailable' | 'busy', unknown>>
 
 /** How many sandboxes the agent could not ask; 0 for a missing or malformed count. */
 export function unavailableCountOf(answer: SessionsAnswer): number {
@@ -146,12 +148,110 @@ export function busyInstancesOf(answer: { busy?: unknown }): string[] {
 }
 
 /**
- * Whose rows the lists hold: the signed-in account and the account it acts as. A kept row never
- * outlives it, so an act-as switch never shows the rows read for the other account.
+ * Whose rows the lists hold: the account acted as, else the one signed in. It keys the cache, so a
+ * kept row never outlives it and an act-as switch never shows the rows read for the other account.
  */
-export function useSessionsViewerKey(): string {
+function useSessionsViewerId(): string {
   const user = useContext(AuthContext)?.user
-  return `${user?.id ?? ''}:${user?.actingAs?.id ?? ''}`
+  return user?.actingAs?.id ?? user?.id ?? ''
+}
+
+/**
+ * What the cache holds for the lists: the rows as shown (each stamped `listedAt`, which the keeping
+ * rule reads), and the rows a kill was sent for, by sessionRowKey, hidden until an answer stops
+ * listing them. The rows come from the previous answer, so the cache, not a component, is the memory.
+ */
+interface SessionsCache {
+  lists: ShownSessionLists
+  unavailableCount: number
+  busyInstances: string[]
+  killing: { sessions: string[]; jobs: string[] }
+}
+
+const NO_SESSIONS: SessionsCache = { lists: NO_SESSION_ROWS, unavailableCount: 0, busyInstances: [], killing: { sessions: [], jobs: [] } }
+
+/** The cache after `answer`, given the one before: rows kept as nextSessionLists says, killed ones hidden. */
+function nextSessionsCache(before: SessionsCache, answer: SessionsAnswer, now: number): SessionsCache {
+  const listedKeys = (value: unknown) =>
+    new Set(Array.isArray(value) ? value.map(r => sessionRowKey(r as { id: number | string; sandbox?: string | null })) : [])
+  const liveSessions = listedKeys(answer.sessions)
+  const liveJobs = listedKeys(answer.jobs)
+  // A kill is pending while the answer still lists its row; one gone from the server is done.
+  const killing = {
+    sessions: before.killing.sessions.filter(k => liveSessions.has(k)),
+    jobs: before.killing.jobs.filter(k => liveJobs.has(k)),
+  }
+  const lists = nextSessionLists(before.lists, answer, now)
+  return {
+    lists: {
+      ...lists,
+      sessions: lists.sessions.filter(s => !killing.sessions.includes(sessionRowKey(s))),
+      jobs: lists.jobs.filter(j => !killing.jobs.includes(sessionRowKey(j))),
+    },
+    unavailableCount: unavailableCountOf(answer),
+    busyInstances: busyInstancesOf(answer),
+    killing,
+  }
+}
+
+type Kind = 'sessions' | 'jobs'
+
+/** The cache with a kill sent for `key` (hidden at once), or withdrawn (shown again by the next read). */
+function withKill(cache: SessionsCache | undefined, kind: Kind, key: string, pending: boolean): SessionsCache | undefined {
+  if (!cache) return cache
+  const others = cache.killing[kind].filter(k => k !== key)
+  const killing = { ...cache.killing, [kind]: pending ? [...others, key] : others }
+  if (!pending) return { ...cache, killing }
+  const rows = (cache.lists[kind] as Array<ShownRow<{ id: number | string; sandbox?: string | null }>>).filter(r => sessionRowKey(r) !== key)
+  return { ...cache, killing, lists: { ...cache.lists, [kind]: rows } }
+}
+
+function sessionsQuery(queryClient: QueryClient, viewer: string) {
+  const queryKey = userKeys.agentSessions(viewer)
+  return {
+    queryKey,
+    queryFn: async ({ signal }: { signal: AbortSignal }): Promise<SessionsCache> => {
+      const resp = await fetch('/api/agent/sessions', { cache: 'no-store', signal })
+      if (!resp.ok) throw await readApiError(resp, 'Failed to fetch sessions')
+      const answer: SessionsAnswer = await resp.json()
+      // Read once the answer is in: a kill clicked while it was on its way is still hidden.
+      return nextSessionsCache(queryClient.getQueryData<SessionsCache>(queryKey) ?? NO_SESSIONS, answer, Date.now())
+    },
+  }
+}
+
+function withoutListedAt<T extends { listedAt?: number }>(row: T): T {
+  const shown = { ...row }
+  delete shown.listedAt
+  return shown
+}
+
+/**
+ * What the lists show. `listedAt` is new on every answer: left on the rows it would make every poll
+ * a new list, and the sessions panel and the page would render each time for nothing (SESS-1).
+ */
+function shownOf(cache: SessionsCache) {
+  return {
+    sessions: cache.lists.sessions.map(withoutListedAt),
+    jobs: cache.lists.jobs.map(withoutListedAt),
+    nonMsfSessions: cache.lists.nonMsfSessions.map(withoutListedAt),
+    unavailableCount: cache.unavailableCount,
+    busyInstances: cache.busyInstances,
+  }
+}
+
+const hasRows = (cache: SessionsCache) =>
+  cache.lists.sessions.length + cache.lists.jobs.length + cache.lists.nonMsfSessions.length > 0
+/** The poll while no session is listed: a session the agent opens shows within this, or at its tool's end. */
+export const SESSIONS_IDLE_POLL_MS = 10_000
+const IDLE_POLL = liveRefetchInterval(hasRows, SESSIONS_IDLE_POLL_MS)
+
+/**
+ * After an agent tool ended (the drawer's socket): it may have opened or closed a shell session, so
+ * the lists are read again now instead of at the next poll. Every viewer's key in this tab.
+ */
+export function invalidateAgentSessions(client: QueryClient): Promise<void> {
+  return client.invalidateQueries({ queryKey: [userKeys.agentSessions('')[0]] })
 }
 
 /**
@@ -187,7 +287,8 @@ function drivePath(kind: 'sessions' | 'jobs', ref: SessionRef, action: 'interact
 
 interface UseActiveSessionsOptions {
   enabled?: boolean
-  fastPoll?: boolean // 3s when true, 10s when false
+  /** The sessions tab is on screen: read every 3 s. Otherwise 5 s with rows, SESSIONS_IDLE_POLL_MS without. */
+  fastPoll?: boolean
 }
 
 interface UseActiveSessionsReturn {
@@ -213,78 +314,42 @@ interface UseActiveSessionsReturn {
 }
 
 const FAST_INTERVAL = 3000
-const SLOW_INTERVAL = 10000
+const EMPTY_SHOWN = shownOf(NO_SESSIONS)
 
+/**
+ * The shell sessions and jobs of every Kali sandbox the viewer may see, one query per viewer
+ * (`userKeys.agentSessions`), shared by every reader on the page.
+ */
 export function useActiveSessions({
   enabled = true,
   fastPoll = false,
 }: UseActiveSessionsOptions = {}): UseActiveSessionsReturn {
-  const viewer = useSessionsViewerKey()
-  // The lists and the viewer they were read for (kept rows never pass to another viewer).
-  const [shown, setShown] = useState<{ viewer: string; lists: ShownSessionLists }>(() => ({ viewer, lists: NO_SESSION_ROWS }))
-  const viewerRef = useRef(viewer)
-  useEffect(() => { viewerRef.current = viewer }, [viewer])
-  const [unavailableCount, setUnavailableCount] = useState(0)
-  const [busyInstances, setBusyInstances] = useState<string[]>([])
-  const [isLoading, setIsLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const pollingRef = useRef<NodeJS.Timeout | null>(null)
-  // Track killed sessions/jobs (by sessionRowKey) so polls don't re-add them
-  const killedSessionsRef = useRef<Set<string>>(new Set())
-  const killedJobsRef = useRef<Set<string>>(new Set())
+  const queryClient = useQueryClient()
+  const viewer = useSessionsViewerId()
   const access = useSessionsAccess()
   const refused = access === 'refused'
   const active = enabled && access === 'allowed'
+  const query = useMemo(() => sessionsQuery(queryClient, viewer), [queryClient, viewer])
+  const { queryKey } = query
+
+  const read = useQuery({
+    ...query,
+    enabled: active,
+    ...queryClass.live,
+    refetchInterval: fastPoll ? FAST_INTERVAL : IDLE_POLL,
+    // The next tick is the retry; a failed read keeps the rows shown and sets the error.
+    retry: false,
+    select: shownOf,
+  })
 
   // An act-as switch can take agent:sessions away mid-page: the rows read before are not this set's.
   useEffect(() => {
-    if (!refused) return
-    setShown(prev => ({ viewer: prev.viewer, lists: NO_SESSION_ROWS }))
-    setUnavailableCount(0)
-    setBusyInstances([])
-    setError(null)
-  }, [refused])
+    if (refused) void queryClient.resetQueries({ queryKey, exact: true })
+  }, [refused, queryClient, queryKey])
 
-  const fetchSessions = useCallback(async () => {
-    const askedFor = viewerRef.current
-    try {
-      const resp = await fetch('/api/agent/sessions', { cache: 'no-store' })
-      if (!resp.ok) {
-        throw await readApiError(resp, 'Failed to fetch sessions')
-      }
-      const data = await resp.json()
-      const liveSessions: MsfSession[] = Array.isArray(data.sessions) ? data.sessions : []
-      const liveJobs: MsfJob[] = Array.isArray(data.jobs) ? data.jobs : []
-      // Clear killed keys that are truly gone from the server
-      for (const key of killedSessionsRef.current) {
-        if (!liveSessions.some(s => sessionRowKey(s) === key)) killedSessionsRef.current.delete(key)
-      }
-      for (const key of killedJobsRef.current) {
-        if (!liveJobs.some(j => sessionRowKey(j) === key)) killedJobsRef.current.delete(key)
-      }
-      const pendingSessions = new Set(killedSessionsRef.current)
-      const pendingJobs = new Set(killedJobsRef.current)
-      const now = Date.now()
-      setShown(prev => {
-        const lists = nextSessionLists(prev.viewer === askedFor ? prev.lists : NO_SESSION_ROWS, data, now)
-        // Filter out sessions/jobs that are pending kill
-        return {
-          viewer: askedFor,
-          lists: {
-            ...lists,
-            sessions: lists.sessions.filter(s => !pendingSessions.has(sessionRowKey(s))),
-            jobs: lists.jobs.filter(j => !pendingJobs.has(sessionRowKey(j))),
-          },
-        }
-      })
-      setUnavailableCount(unavailableCountOf(data))
-      setBusyInstances(busyInstancesOf(data))
-      setError(null)
-    } catch (err) {
-      // Don't clear sessions on transient errors - keep showing last known state
-      setError(toApiError(err, 'Failed to fetch sessions').message)
-    }
-  }, [])
+  const readAgain = useCallback(async () => {
+    await queryClient.invalidateQueries({ queryKey, exact: true })
+  }, [queryClient, queryKey])
 
   const interactWithSession = useCallback(async (session: number | SessionRef, command: string): Promise<SessionInteractResult> => {
     try {
@@ -303,85 +368,44 @@ export function useActiveSessions({
     }
   }, [])
 
-  // A failed kill puts the row back (the session is still alive) and rejects,
-  // so the caller can say why; it used to stay hidden from every later poll.
-  const killSession = useCallback(async (session: number | SessionRef) => {
-    const ref = refOf(session)
+  // The row is hidden at once and stays hidden from every later read until the server stops listing
+  // it. A failed kill puts the row back (the session is still alive) and rejects, so the caller can
+  // say why; it used to stay hidden from every later poll.
+  const kill = useCallback(async (kind: Kind, target: number | SessionRef) => {
+    const ref = refOf(target)
     const key = sessionRowKey(ref)
-    // Mark as killed immediately so polls don't re-add it
-    killedSessionsRef.current.add(key)
-    setShown(prev => ({ ...prev, lists: { ...prev.lists, sessions: prev.lists.sessions.filter(s => sessionRowKey(s) !== key) } }))
+    const noun = kind === 'sessions' ? 'session' : 'job'
+    queryClient.setQueryData<SessionsCache>(queryKey, prev => withKill(prev, kind, key, true))
     try {
-      const resp = await fetch(drivePath('sessions', ref, 'kill'), { method: 'POST' })
-      if (!resp.ok) throw await driveFailure(resp, `Failed to kill session ${ref.id}`, `Session ${ref.id}: no answer in time; the kill may still complete`)
-      await throwIfConsoleBusy(resp, `Session ${ref.id} was not killed`)
-    } catch (err) {
-      killedSessionsRef.current.delete(key)
-      await fetchSessions()
-      throw toApiError(err, `Failed to kill session ${ref.id}`)
-    }
-  }, [fetchSessions])
-
-  const killJob = useCallback(async (job: number | SessionRef) => {
-    const ref = refOf(job)
-    const key = sessionRowKey(ref)
-    // Mark as killed immediately so polls don't re-add it
-    killedJobsRef.current.add(key)
-    setShown(prev => ({ ...prev, lists: { ...prev.lists, jobs: prev.lists.jobs.filter(j => sessionRowKey(j) !== key) } }))
-    try {
-      const resp = await fetch(drivePath('jobs', ref, 'kill'), { method: 'POST' })
-      if (!resp.ok) throw await driveFailure(resp, `Failed to kill job ${ref.id}`, `Job ${ref.id}: no answer in time; the stop may still complete`)
-      await throwIfConsoleBusy(resp, `Job ${ref.id} was not stopped`)
-    } catch (err) {
-      killedJobsRef.current.delete(key)
-      await fetchSessions()
-      throw toApiError(err, `Failed to kill job ${ref.id}`)
-    }
-  }, [fetchSessions])
-
-  // Initial fetch
-  useEffect(() => {
-    if (!active) return
-    setIsLoading(true)
-    fetchSessions().finally(() => setIsLoading(false))
-  }, [active, fetchSessions])
-
-  // Smart polling
-  useEffect(() => {
-    if (!active) return
-
-    if (pollingRef.current) {
-      clearInterval(pollingRef.current)
-    }
-
-    const interval = fastPoll ? FAST_INTERVAL : SLOW_INTERVAL
-    pollingRef.current = setInterval(fetchSessions, interval)
-
-    return () => {
-      if (pollingRef.current) {
-        clearInterval(pollingRef.current)
-        pollingRef.current = null
+      const resp = await fetch(drivePath(kind, ref, 'kill'), { method: 'POST' })
+      if (!resp.ok) {
+        throw await driveFailure(resp, `Failed to kill ${noun} ${ref.id}`, kind === 'sessions'
+          ? `Session ${ref.id}: no answer in time; the kill may still complete`
+          : `Job ${ref.id}: no answer in time; the stop may still complete`)
       }
+      await throwIfConsoleBusy(resp, kind === 'sessions' ? `Session ${ref.id} was not killed` : `Job ${ref.id} was not stopped`)
+    } catch (err) {
+      queryClient.setQueryData<SessionsCache>(queryKey, prev => withKill(prev, kind, key, false))
+      await readAgain()
+      throw toApiError(err, `Failed to kill ${noun} ${ref.id}`)
     }
-  }, [active, fastPoll, fetchSessions])
+  }, [queryClient, queryKey, readAgain])
+  const killSession = useCallback((session: number | SessionRef) => kill('sessions', session), [kill])
+  const killJob = useCallback((job: number | SessionRef) => kill('jobs', job), [kill])
 
-  const { sessions, jobs, nonMsfSessions } = shown.lists
-  const totalCount = sessions.length + nonMsfSessions.length
+  const shown = (!refused && read.data) || EMPTY_SHOWN
+  const error = !refused && read.error ? toApiError(read.error, 'Failed to fetch sessions').message : null
 
   return {
-    sessions,
-    jobs,
-    nonMsfSessions,
-    unavailableCount,
-    busyInstances,
-    isLoading: isLoading || (enabled && access === 'pending'),
+    ...shown,
+    isLoading: read.isLoading || (enabled && access === 'pending'),
     error,
-    totalCount,
+    totalCount: shown.sessions.length + shown.nonMsfSessions.length,
     refused,
     interactWithSession,
     killSession,
     killJob,
-    refetch: fetchSessions,
+    refetch: readAgain,
   }
 }
 

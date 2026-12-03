@@ -16,7 +16,7 @@ import { ConnectionStatus } from '@/lib/websocket-types'
 
 vi.mock('./agentWsUrl', () => ({ buildAgentWsUrl: () => 'ws://agent.test/ws/agent?probe=1' }))
 
-import { useAgentWebSocket } from './useAgentWebSocket'
+import { PRIMED_TICKET_MAX_AGE_MS, useAgentWebSocket } from './useAgentWebSocket'
 
 // Minimal WebSocket stand-in: records what was sent and lets a test drive the
 // close event with a specific code.
@@ -715,5 +715,116 @@ describe('useAgentWebSocket attempt cap', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(90_000 + config.reconnectInterval) })
     expect(result.current.status).not.toBe(ConnectionStatus.FAILED)
     expect(FakeSocket.instances).toHaveLength(3)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// P1-12 rest (W2-D): the ticket of a session opened from the history is minted beside its reads
+// (primeTicket), and only that session's socket uses it, once (R#2).
+// ---------------------------------------------------------------------------
+
+describe('a ticket primed for the session being opened', () => {
+  let mintedFor: string[]
+  let answerFor: (sessionId: string, n: number) => Response | Promise<Response>
+  beforeEach(() => {
+    mintedFor = []
+    answerFor = (sid, n) => ({ ok: true, json: async () => ({ ticket: `tkt-${sid}-${n}` }) }) as unknown as Response
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+      const { sessionId } = JSON.parse(String(init?.body))
+      mintedFor.push(sessionId)
+      return answerFor(sessionId, mintedFor.length)
+    }))
+  })
+  afterEach(() => { cleanup(); vi.useRealTimers() })
+
+  const initOf = (sock: FakeSocket) => JSON.parse(sock.sent.find(s => JSON.parse(s).type === 'init')!).payload
+
+  async function switchTo(hook: { rerender: (p: typeof config) => void }, sessionId: string) {
+    hook.rerender({ ...config, sessionId })
+    const sock = FakeSocket.instances.at(-1)!
+    await act(async () => { sock.onopen?.() })
+    await waitFor(() => expect(sock.sent).toHaveLength(1))
+    return sock
+  }
+
+  test('is minted at once, before its socket exists, and is the ticket that socket sends: no second mint', async () => {
+    const hook = renderHook((p: typeof config) => useAgentWebSocket(p), { initialProps: config })
+    act(() => { hook.result.current.primeTicket('s2') })
+    expect(mintedFor).toEqual(['s2'])
+    expect(FakeSocket.instances).toHaveLength(1)
+    const sock = await switchTo(hook, 's2')
+    expect(initOf(sock)).toMatchObject({ session_id: 's2', ticket: 'tkt-s2-1' })
+    expect(mintedFor).toEqual(['s2'])
+  })
+
+  test('a superseded click\'s ticket is never used: the last session opened mints and sends its own', async () => {
+    let lateAnswer!: (r: Response) => void
+    answerFor = (sid, n) => (sid === 's2'
+      ? new Promise<Response>((r) => { lateAnswer = r })
+      : ({ ok: true, json: async () => ({ ticket: `tkt-${sid}-${n}` }) }) as unknown as Response)
+    const hook = renderHook((p: typeof config) => useAgentWebSocket(p), { initialProps: config })
+    act(() => { hook.result.current.primeTicket('s2') })
+    act(() => { hook.result.current.primeTicket('s3') })
+    const sock = await switchTo(hook, 's3')
+    await act(async () => { lateAnswer({ ok: true, json: async () => ({ ticket: 'tkt-s2-late' }) } as unknown as Response) })
+    expect(initOf(sock)).toMatchObject({ session_id: 's3', ticket: 'tkt-s3-2' })
+    expect(sock.sent).toHaveLength(1)
+  })
+
+  test('a dropped ticket (its restore overtaken or read-only) is not used: the socket mints its own', async () => {
+    const hook = renderHook((p: typeof config) => useAgentWebSocket(p), { initialProps: config })
+    let drop!: () => void
+    act(() => { drop = hook.result.current.primeTicket('s2') })
+    act(() => drop())
+    const sock = await switchTo(hook, 's2')
+    expect(initOf(sock).ticket).toBe('tkt-s2-2')
+    expect(mintedFor).toEqual(['s2', 's2'])
+  })
+
+  test('is taken once: a reconnect of the same session mints again', async () => {
+    const hook = renderHook((p: typeof config) => useAgentWebSocket(p), { initialProps: config })
+    act(() => { hook.result.current.primeTicket('s2') })
+    const first = await switchTo(hook, 's2')
+    expect(initOf(first).ticket).toBe('tkt-s2-1')
+    act(() => { first.fireClose(1006) })
+    await waitFor(() => expect(FakeSocket.instances.length).toBeGreaterThan(2))
+    const again = FakeSocket.instances.at(-1)!
+    await act(async () => { again.onopen?.() })
+    await waitFor(() => expect(again.sent).toHaveLength(1))
+    expect(initOf(again).ticket).toBe('tkt-s2-2')
+  })
+
+  test('belongs to its session only: another session\'s socket mints its own', async () => {
+    const hook = renderHook((p: typeof config) => useAgentWebSocket(p), { initialProps: config })
+    act(() => { hook.result.current.primeTicket('s2') })
+    const sock = await switchTo(hook, 's9')
+    expect(initOf(sock)).toMatchObject({ session_id: 's9', ticket: 'tkt-s9-2' })
+  })
+
+  test('a refusal at the prime is asked again when the socket connects', async () => {
+    answerFor = (sid, n) => (n === 1
+      ? ({ ok: false, status: 409, json: async () => ({ error: 'A version is being activated', code: 'graph_activating' }) }) as unknown as Response
+      : ({ ok: true, json: async () => ({ ticket: `tkt-${sid}-${n}` }) }) as unknown as Response)
+    const hook = renderHook((p: typeof config) => useAgentWebSocket(p), { initialProps: config })
+    act(() => { hook.result.current.primeTicket('s2') })
+    const sock = await switchTo(hook, 's2')
+    expect(initOf(sock).ticket).toBe('tkt-s2-2')
+  })
+
+  test(`one older than ${PRIMED_TICKET_MAX_AGE_MS / 1000} s is not used: the ticket would expire on its way`, async () => {
+    const t0 = Date.now()
+    const now = vi.spyOn(Date, 'now').mockReturnValue(t0)
+    const hook = renderHook((p: typeof config) => useAgentWebSocket(p), { initialProps: config })
+    act(() => { hook.result.current.primeTicket('s2') })
+    now.mockReturnValue(t0 + PRIMED_TICKET_MAX_AGE_MS)
+    const sock = await switchTo(hook, 's2')
+    now.mockRestore()
+    expect(initOf(sock).ticket).toBe('tkt-s2-2')
+  })
+
+  test('the session already on the socket is never primed: its socket is bound', async () => {
+    const hook = renderHook((p: typeof config) => useAgentWebSocket(p), { initialProps: config })
+    act(() => { hook.result.current.primeTicket('s1') })
+    expect(mintedFor).toEqual([])
   })
 })

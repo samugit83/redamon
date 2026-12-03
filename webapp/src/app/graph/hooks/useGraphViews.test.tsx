@@ -83,3 +83,22 @@ describe('useGraphViews failures', () => {
     expect(out).toEqual({ error: 'Failed to execute query (network_error)', status: 0, code: 'network_error' })
   })
 })
+
+describe('useGraphViews across a project switch (GRAPH-11)', () => {
+  test("the previous project's views are gone at once, and its late list never lands", async () => {
+    let releaseA: (r: Response) => void = () => {}
+    fetchMock.mockImplementation((url: string) => {
+      if (url === '/api/graph-views?projectId=pA') return new Promise<Response>(r => { releaseA = r })
+      if (url === '/api/graph-views?projectId=pB') return Promise.resolve(json(200, [{ id: 'vB', name: 'B view' }]))
+      return Promise.resolve(json(200, {}))
+    })
+    const { result, rerender } = renderHook(({ id }: { id: string }) => useGraphViews(id), { initialProps: { id: 'pA' } })
+    rerender({ id: 'pB' })
+    expect(result.current.views).toEqual([])
+    await waitFor(() => expect(result.current.views.map(v => v.id)).toEqual(['vB']))
+
+    await act(async () => { releaseA(json(200, [{ id: 'vA', name: 'A view' }])) })
+    expect(result.current.views.map(v => v.id)).toEqual(['vB'])
+    expect(result.current.isLoading).toBe(false)
+  })
+})

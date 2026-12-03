@@ -65,10 +65,10 @@ async function router(input: RequestInfo | URL, init: RequestInit = {}): Promise
   return json({ code: 'not_found' }, 404)
 }
 
-function Panel({ projectId }: { projectId: string }) {
+function Panel({ projectId, pagePath = '/graph' }: { projectId: string; pagePath?: string }) {
   return (
     <NavigatorPanel id="nav" open projectId={projectId} projectName={projectId} userId="alice" style={{}}
-      onClose={() => {}} onOpenAgent={() => {}} agentAllowed onAnswerDone={() => {}} onResetPosition={() => {}} pagePath="/graph" />
+      onClose={() => {}} onOpenAgent={() => {}} agentAllowed onAnswerDone={() => {}} onResetPosition={() => {}} pagePath={pagePath} />
   )
 }
 
@@ -77,6 +77,7 @@ function mount(projectId = 'pA') {
   const view = render(<QueryClientProvider client={client}><Panel projectId={projectId} /></QueryClientProvider>)
   return {
     switchTo: (pid: string) => view.rerender(<QueryClientProvider client={client}><Panel projectId={pid} /></QueryClientProvider>),
+    navigate: (path: string) => view.rerender(<QueryClientProvider client={client}><Panel projectId={projectId} pagePath={path} /></QueryClientProvider>),
   }
 }
 
@@ -155,6 +156,15 @@ describe('sending', () => {
     await typeAndSend('hello')
     await waitFor(() => expect(h.gateCalls).toEqual(['navigator']))
     expect(JSON.parse(posts('/messages')[0].body!)).toMatchObject({ threadId: 'tA', text: 'hello', pageContext: { path: '/graph' } })
+  })
+
+  test('a send carries the page shown when it is sent, after a navigation', async () => {
+    const { navigate } = mount('pA')
+    await screen.findByText('answer in tA')
+    navigate('/insights')
+    await typeAndSend('what is on this page?')
+    await waitFor(() => expect(posts('/messages')).toHaveLength(1))
+    expect(JSON.parse(posts('/messages')[0].body!)).toMatchObject({ pageContext: { path: '/insights' } })
   })
 
   test('refused before anything was saved (project_busy): Retry sends the same text again', async () => {

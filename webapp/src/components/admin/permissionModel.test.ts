@@ -6,7 +6,7 @@
  * Run: npx vitest run --no-file-parallelism src/components/admin/permissionModel.test.ts
  * @vitest-environment node
  */
-import { describe, test, expect } from 'vitest'
+import { describe, test, expect, vi, beforeAll, afterAll } from 'vitest'
 import {
   changeBody, draftChanges, draftOf, givableFrom, givingOf, heldDiff, offeredMemberSets, previewOf, reasonText, setRelations,
   stepUpNeeded,
@@ -20,6 +20,16 @@ const EVEN_LATER = '2027-01-01T00:00:00.000Z'
 const PAST = '2026-11-01T00:00:00.000Z'
 const sets = memberSetList().sets
 const profiles = profileList().sets
+
+// changeBody and draftChanges read the wall clock (the screens never pass one), so the clock is
+// NOW for the whole file: the dates above stay where they are relative to it on any day.
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(NOW)
+})
+afterAll(() => {
+  vi.useRealTimers()
+})
 
 describe('permission model', () => {
   test('givable: what is held, and what only an instance cap removes (permissionAdmin.ts givable)', () => {

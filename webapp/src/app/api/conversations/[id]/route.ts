@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { internalError, safeErrorCode, upstreamFailure } from '@/lib/routeErrors'
 import prisma from '@/lib/prisma'
 import { getGraphSession } from '../../graph/neo4j'
+import { invalidateCache } from '../../graph/cache'
 import { requireEffectiveUser, requireConversationAccess } from '@/lib/access'
 import { requireAlso, requirePermission } from '@/lib/authz/guards'
 import { readOnlyConversationRefusal, requireConversationRead } from '@/lib/authz/conversationAccess'
@@ -241,6 +242,7 @@ export async function DELETE(
         } finally {
           await neo4jSession.close()
         }
+        invalidateCache(conversation.projectId)
       } catch (graphError) {
         return internalError(graphError, 'Could not delete the session\'s findings: the session is kept, try again', {
           log: 'Failed to delete the session\'s attack chain and agent vulnerabilities (the conversation is kept)',
@@ -256,6 +258,7 @@ export async function DELETE(
         } finally {
           await neo4jSession.close()
         }
+        invalidateCache(conversation.projectId)
       } catch (neo4jError) {
         console.error('Failed to delete attack chain nodes from Neo4j (continuing):', neo4jError)
         warnings.push({ step: 'graph_cleanup', code: safeErrorCode(neo4jError) })

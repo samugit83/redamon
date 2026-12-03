@@ -1,9 +1,12 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { AiAttackRunState, AiFinding, AiTarget } from '@/lib/aiAttackSurface'
 import { readScanStartError, scanStartNetworkError, type ScanStartError } from '@/lib/scanStartError'
-import { formatApiError, readApiError, toApiError } from '@/lib/apiError'
+import { fetchJson, formatApiError, readApiError, toApiError, type ApiError } from '@/lib/apiError'
+import { LIVE_ACTIVE_POLL_MS, projectKeys, queryClass } from '@/lib/queryKeys'
+import { StreamBuffer } from '@/lib/streamBuffer'
 
 export interface AiAttackLogLine {
   log: string
@@ -42,12 +45,25 @@ export interface LaunchPayload {
 }
 
 const STOP_FAILED = 'Failed to stop AI Gauntlet scan'
+const STATUS_FAILED = 'AI Gauntlet status unavailable'
+
+/** One run's status, inside the project's scan-status family. */
+export const aiGauntletRunKey = (projectId: string, runId: string) =>
+  [...projectKeys.scanStatus(projectId, 'ai-gauntlet'), runId] as const
+
+const isLive = (run: AiAttackRunState | undefined) =>
+  !run || run.status === 'running' || run.status === 'starting' || run.status === 'stopping'
 
 export function useAiAttackSurface(projectId: string | null) {
+  const queryClient = useQueryClient()
   const [targets, setTargets] = useState<AiTarget[]>([])
   const [findings, setFindings] = useState<AiFinding[]>([])
-  const [run, setRun] = useState<AiAttackRunState | null>(null)
-  const [logs, setLogs] = useState<AiAttackLogLine[]>([])
+  // The run the page follows; its state is the status query's, which every answer that names the
+  // run (the launch, the run list, a stop) seeds and the poll keeps current.
+  const [followed, setFollowed] = useState<string | null>(null)
+  // AAS-1: the run's log, rendered by its own leaf (useStreamBufferView). A line is an O(1) push
+  // that re-renders neither this hook's page nor the findings, once per frame at most, capped.
+  const [logBuffer] = useState(() => new StreamBuffer<AiAttackLogLine>({ resetKey: projectId }))
   const [phase, setPhase] = useState<{ name: string | null; num: number | null }>({ name: null, num: null })
   const [launching, setLaunching] = useState(false)
   const [stopping, setStopping] = useState(false)
@@ -57,70 +73,105 @@ export function useAiAttackSurface(projectId: string | null) {
   // and a failed poll keeps the last known run instead of making it look idle.
   const [targetsError, setTargetsError] = useState<string | null>(null)
   const [findingsError, setFindingsError] = useState<string | null>(null)
-  const [statusError, setStatusError] = useState<string | null>(null)
+  // The run list's failure; the poll's own is the status query's error.
+  const [listError, setListError] = useState<string | null>(null)
   const [streamError, setStreamError] = useState<string | null>(null)
 
   const esRef = useRef<EventSource | null>(null)
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const lastStartErrorRef = useRef<ScanStartError | null>(null)
+  // Bumped when the page leaves a project (a switch, or unmount). Every read
+  // checks it after its await, so a slow answer for project A never lands in
+  // project B's view.
+  const scopeRef = useRef(0)
+
+  // A project switch shows the new project from scratch: nothing of A's run,
+  // logs or findings, so Stop can only ever target this project's own run.
+  const [shownProject, setShownProject] = useState(projectId)
+  if (shownProject !== projectId) {
+    setShownProject(projectId)
+    setTargets([]); setFindings([]); setFollowed(null); setPhase({ name: null, num: null })
+    setLaunching(false); setStopping(false); setLoadingTargets(false); setError(null)
+    setTargetsError(null); setFindingsError(null); setListError(null); setStreamError(null)
+  }
+
+  // A's lines go before the new project's first paint (the reset above runs during render, where the
+  // buffer cannot publish).
+  useLayoutEffect(() => { logBuffer.reset(projectId) }, [logBuffer, projectId])
+
+  // AAS-3: a Live read keyed by project and run, in place of a 3 s setInterval that ignored hidden
+  // tabs and stacked calls on a slow server. React Query skips its ticks while the tab is hidden
+  // and never overlaps them; it stops once the run is over, and while a stop is on its way.
+  const status = useQuery<AiAttackRunState, ApiError>({
+    queryKey: aiGauntletRunKey(projectId ?? '', followed ?? ''),
+    queryFn: ({ signal }) => fetchJson<AiAttackRunState>(
+      `/api/ai-attack-surface/${projectId}/${followed}/status`, { signal }, STATUS_FAILED),
+    enabled: !!projectId && !!followed,
+    ...queryClass.live,
+    // A run is followed from the answer that named it, as fresh as a poll's: the first read waits
+    // for the first tick instead of asking again at once.
+    staleTime: LIVE_ACTIVE_POLL_MS,
+    refetchInterval: (query) => (!stopping && isLive(query.state.data) ? LIVE_ACTIVE_POLL_MS : false),
+  })
+  const run = followed ? status.data ?? null : null
+  const statusError = status.error ? toApiError(status.error, STATUS_FAILED).message : listError
+
+  /** Follow `state`'s run from that answer on. */
+  const follow = useCallback((state: AiAttackRunState) => {
+    if (!projectId) return
+    queryClient.setQueryData(aiGauntletRunKey(projectId, state.run_id), state)
+    setFollowed(state.run_id)
+  }, [projectId, queryClient])
 
   const stopStream = useCallback(() => {
     esRef.current?.close()
     esRef.current = null
-    if (pollRef.current) {
-      clearInterval(pollRef.current)
-      pollRef.current = null
-    }
   }, [])
 
   const loadTargets = useCallback(async () => {
     if (!projectId) return
+    const scope = scopeRef.current
     setLoadingTargets(true)
     try {
       const r = await fetch(`/api/ai-attack-surface/${projectId}/targets`)
       if (!r.ok) throw await readApiError(r, 'Failed to load the LLM endpoints')
       const d = await r.json()
+      if (scope !== scopeRef.current) return
       setTargets(d.targets || [])
       setTargetsError(null)
     } catch (e) {
+      if (scope !== scopeRef.current) return
       setTargetsError(toApiError(e, 'Failed to load the LLM endpoints').message)
     } finally {
-      setLoadingTargets(false)
+      if (scope === scopeRef.current) setLoadingTargets(false)
     }
   }, [projectId])
 
   const loadFindings = useCallback(async () => {
     if (!projectId) return
+    const scope = scopeRef.current
     try {
       const r = await fetch(`/api/ai-attack-surface/${projectId}/findings`)
       if (!r.ok) throw await readApiError(r, 'Failed to load AI Gauntlet findings')
       const d = await r.json()
+      if (scope !== scopeRef.current) return
       setFindings(d.findings || [])
       setFindingsError(null)
     } catch (e) {
+      if (scope !== scopeRef.current) return
       setFindingsError(toApiError(e, 'Failed to load AI Gauntlet findings').message)
     }
   }, [projectId])
 
-  const pollStatus = useCallback(async (runId: string) => {
-    if (!projectId) return
-    try {
-      const r = await fetch(`/api/ai-attack-surface/${projectId}/${runId}/status`)
-      if (!r.ok) throw await readApiError(r, 'AI Gauntlet status unavailable')
-      const d: AiAttackRunState = await r.json()
-      setRun(d)
-      setStatusError(null)
-      if (d.status === 'completed' || d.status === 'error') {
-        stopStream()
-        loadFindings()
-      }
-    } catch (e) {
-      setStatusError(toApiError(e, 'AI Gauntlet status unavailable').message)
-    }
-  }, [projectId, stopStream, loadFindings])
+  // A finished run closes its stream and reads its findings, whichever answer said so.
+  const finishedRun = run && (run.status === 'completed' || run.status === 'error') ? run.run_id : null
+  useEffect(() => {
+    if (!finishedRun) return
+    stopStream()
+    void loadFindings()
+  }, [finishedRun, stopStream, loadFindings])
 
-  // Open the SSE log stream + status polling for a run. Reusable by launch AND
-  // by reconnect-on-mount (so a page refresh re-attaches to an in-flight scan).
+  // Open the SSE log stream for a run. Reusable by launch AND by reconnect-on-mount (so a page
+  // refresh re-attaches to an in-flight scan); the followed run's status query polls beside it.
   const attachStream = useCallback((runId: string) => {
     if (!projectId) return
     stopStream()
@@ -129,11 +180,11 @@ export function useAiAttackSurface(projectId: string | null) {
     setStreamError(null)
     // The server replays the full log history on (re)connect; reset our view on
     // open so a refresh/reconnect restores everything without duplicating lines.
-    es.onopen = () => { setLogs([]); setPhase({ name: null, num: null }); setStreamError(null) }
+    es.onopen = () => { logBuffer.clear(); setPhase({ name: null, num: null }); setStreamError(null) }
     es.addEventListener('log', (ev: MessageEvent) => {
       try {
         const data = JSON.parse(ev.data) as AiAttackLogLine
-        setLogs((prev) => [...prev, data])
+        logBuffer.push(data)
         if (data.isPhaseStart && data.phase) {
           setPhase({ name: data.phase, num: data.phaseNumber ?? null })
         }
@@ -155,45 +206,50 @@ export function useAiAttackSurface(projectId: string | null) {
     // only while the run is still live.
     es.onerror = () => {
       es.close()
+      // A closed source must not read as attached, or reconnect() never re-attaches.
+      if (esRef.current === es) esRef.current = null
       setStreamError((prev) => prev ?? 'Log stream lost')
-      void pollStatus(runId)
+      void queryClient.refetchQueries({ queryKey: aiGauntletRunKey(projectId, runId), exact: true })
     }
-    pollRef.current = setInterval(() => pollStatus(runId), 3000)
-  }, [projectId, stopStream, pollStatus])
+  }, [projectId, stopStream, queryClient, logBuffer])
 
   // On mount / project change, re-attach to any still-running scan so the page
   // is stateful across reloads (status + phase + live logs all restored).
   const reconnect = useCallback(async () => {
     if (!projectId || esRef.current) return
+    const scope = scopeRef.current
     try {
       const r = await fetch(`/api/ai-attack-surface/${projectId}/all`)
       // An orchestrator that cannot list its runs is not "no run in flight".
       if (!r.ok) throw await readApiError(r, 'AI Gauntlet status unavailable')
       const d = await r.json()
-      setStatusError(null)
+      if (scope !== scopeRef.current) return
+      setListError(null)
       const active = (d.runs || []).find(
         (x: AiAttackRunState) => x.status === 'running' || x.status === 'starting')
       // Re-check after the await: a launch during the fetch may have attached a
       // stream already (avoid a double-attach race).
       if (active && !esRef.current) {
-        setRun(active)
+        follow(active)
         attachStream(active.run_id)
       }
     } catch (e) {
-      setStatusError(toApiError(e, 'AI Gauntlet status unavailable').message)
+      if (scope !== scopeRef.current) return
+      setListError(toApiError(e, STATUS_FAILED).message)
     }
-  }, [projectId, attachStream])
+  }, [projectId, attachStream, follow])
 
   const launch = useCallback(async (payload: LaunchPayload): Promise<AiAttackRunState | null> => {
     if (!projectId) return null
     setLaunching(true)
     setStopping(false)
     setError(null)
-    setLogs([])
+    logBuffer.clear()
     setFindings([])
     setPhase({ name: null, num: null })
     stopStream()
     lastStartErrorRef.current = null
+    const scope = scopeRef.current
     try {
       let r: Response
       try {
@@ -211,11 +267,14 @@ export function useAiAttackSurface(projectId: string | null) {
         throw new Error(lastStartErrorRef.current.message)
       }
       const d = await r.json()
-      setRun(d)
-      setStatusError(null)
+      // Launched for a project the page has left: its page re-attaches on return.
+      if (scope !== scopeRef.current) return d
+      follow(d)
+      setListError(null)
       attachStream(d.run_id)
       return d
     } catch (e) {
+      if (scope !== scopeRef.current) return null
       if (!lastStartErrorRef.current) lastStartErrorRef.current = scanStartNetworkError(e, 'Launch failed')
       const failed = lastStartErrorRef.current
       setError(formatApiError({
@@ -223,9 +282,9 @@ export function useAiAttackSurface(projectId: string | null) {
       }))
       return null
     } finally {
-      setLaunching(false)
+      if (scope === scopeRef.current) setLaunching(false)
     }
-  }, [projectId, attachStream, stopStream])
+  }, [projectId, attachStream, stopStream, follow, logBuffer])
 
   const getLastStartError = useCallback(() => lastStartErrorRef.current, [])
 
@@ -236,31 +295,46 @@ export function useAiAttackSurface(projectId: string | null) {
     setStopping(true)
     stopStream()
     setError(null)
+    const scope = scopeRef.current
+    const key = aiGauntletRunKey(projectId, run.run_id)
+    // A poll answer still on its way predates the stop: it must not land after the stop's.
+    void queryClient.cancelQueries({ queryKey: key, exact: true })
     try {
       const r = await fetch(`/api/ai-attack-surface/${projectId}/${run.run_id}/stop`, { method: 'POST' })
       if (!r.ok) throw await readApiError(r, STOP_FAILED)
       const d = await r.json().catch(() => null) as AiAttackRunState | null
-      if (d && d.status) setRun(d)            // use the authoritative stopped state
-      else setRun((prev) => (prev ? { ...prev, status: 'idle' } : prev))
+      if (scope !== scopeRef.current) return
+      // The stop's answer is the run's state: the authoritative stopped one, or idle.
+      queryClient.setQueryData<AiAttackRunState>(key, (prev) =>
+        d && d.status ? d : prev && { ...prev, status: 'idle' })
     } catch (e) {
+      if (scope !== scopeRef.current) return
       // The run is still live as far as anyone knows: keep it, say why the stop
       // failed, and resume the stream + poll the stop froze.
       const failed = toApiError(e, STOP_FAILED)
       setError(failed.reason === STOP_FAILED ? failed.message : `Stop failed: ${failed.message}`)
       attachStream(run.run_id)
     } finally {
-      setStopping(false)
+      if (scope === scopeRef.current) setStopping(false)
     }
-    loadFindings()
-  }, [projectId, run, stopStream, loadFindings, attachStream])
+    if (scope === scopeRef.current) loadFindings()
+  }, [projectId, run, stopStream, loadFindings, attachStream, queryClient])
 
-  useEffect(() => () => stopStream(), [stopStream])
+  // Leaving a project (a switch, or unmount) detaches its stream: it was bound to it, and
+  // reconnect() for the next project bails out while a stream is still attached. The status
+  // poll is keyed by project, so the switch's reset of the followed run ends it.
+  const leaveProject = useCallback(() => {
+    scopeRef.current++
+    lastStartErrorRef.current = null
+    stopStream()
+  }, [stopStream])
+  useEffect(() => leaveProject, [projectId, leaveProject])
 
   // Re-attach to an in-flight scan on mount / project change (statefulness).
   useEffect(() => { reconnect() }, [reconnect])
 
   return {
-    targets, findings, run, logs, phase, launching, stopping, loadingTargets, error,
+    targets, findings, run, logBuffer, phase, launching, stopping, loadingTargets, error,
     targetsError, findingsError, statusError, streamError,
     loadTargets, loadFindings, launch, stop, reconnect, getLastStartError,
   }

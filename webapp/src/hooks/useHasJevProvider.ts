@@ -1,9 +1,12 @@
 'use client'
 
-import { createContext, createElement, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, createElement, useCallback, useContext, useEffect, type ReactNode } from 'react'
 import { isJevProvider } from '@/lib/llmProviderKinds'
-import { readApiError, toApiError } from '@/lib/apiError'
+import { toApiError } from '@/lib/apiError'
 import type { CatalogProvider } from '@/lib/ownerCatalog'
+import { useQueryClient } from '@tanstack/react-query'
+import { useLlmProviders } from '@/hooks/useLlmProviders'
+import { userKeys } from '@/lib/queryKeys'
 
 export type JevProviderStatus = 'loading' | 'yes' | 'no' | 'error'
 
@@ -45,6 +48,19 @@ export interface JevCatalogLookup {
 /** Stands in for the masked key of a catalog row: the catalog says a key is stored, never which. */
 const STORED = '••••'
 
+/**
+ * The Jev rows of an account's provider list. A 200 that is not a list (an error payload, a proxy
+ * page) tells us nothing about the account, so it is a failed lookup, not "no configurations".
+ */
+function jevRowsOf(rows: unknown): JevProviderRow[] {
+  if (!Array.isArray(rows)) throw new Error('Invalid Jev configuration lookup response')
+  return rows.filter((row): row is JevProviderRow =>
+    row !== null && typeof row === 'object' && typeof row.id === 'string' &&
+    typeof row.providerType === 'string' &&
+    typeof row.name === 'string' && typeof row.apiKey === 'string' && typeof row.modelIdentifier === 'string' &&
+    isJevProvider(row))
+}
+
 const CHANGED_EVENT = 'redamon:jev-provider-changed'
 const JevSelectionContext = createContext<JevSelectionState | null>(null)
 
@@ -53,7 +69,8 @@ const JevSelectionContext = createContext<JevSelectionState | null>(null)
  *
  * The project form's Target panel can add one inline, and Settings can delete one;
  * without this, every engine switch on the page would keep reading the old list
- * until the page reloads.
+ * until the page reloads. (The provider form also invalidates the account's provider
+ * query; this event reaches a lookup that reads the list again regardless.)
  */
 export function notifyJevProviderChanged(): void {
   if (typeof window !== 'undefined') window.dispatchEvent(new Event(CHANGED_EVENT))
@@ -80,57 +97,32 @@ export function JevSelectionProvider({
   catalog?: JevCatalogLookup | null
   children: ReactNode
 }) {
-  const [lookup, setLookup] = useState<{
-    ownerUserId: string | null
-    nonce: number
-    status: 'loading' | 'ready' | 'error'
-    providers: JevProviderRow[]
-    error: string | null
-  }>({ ownerUserId: null, nonce: 0, status: 'loading', providers: [], error: null })
-  const [nonce, setNonce] = useState(0)
-  const refresh = useCallback(() => setNonce(n => n + 1), [])
+  const fromCatalog = catalog !== null
+  // The account's provider query, shared with Global Settings and the form's provider gate; its
+  // key carries the owner, so a previous owner's configurations are never shown.
+  const rows = useLlmProviders(ownerUserId, { enabled: !fromCatalog, select: jevRowsOf })
+  const queryClient = useQueryClient()
+  // Read again from nothing: until the new list answers, a removed configuration is not shown as selected.
+  const refresh = useCallback(() => {
+    if (ownerUserId) void queryClient.resetQueries({ queryKey: userKeys.llmProviders(ownerUserId), exact: true })
+  }, [queryClient, ownerUserId])
 
   useEffect(() => {
+    if (fromCatalog) return
     window.addEventListener(CHANGED_EVENT, refresh)
     return () => window.removeEventListener(CHANGED_EVENT, refresh)
-  }, [refresh])
+  }, [refresh, fromCatalog])
 
-  const fromCatalog = catalog !== null
-  useEffect(() => {
-    if (!ownerUserId || fromCatalog) return
-    let cancelled = false
-    ;(async () => {
-      try {
-        const response = await fetch(`/api/users/${ownerUserId}/llm-providers`)
-        if (!response.ok) throw await readApiError(response, 'Could not load the project owner’s Jev configurations')
-        const rows: unknown = await response.json()
-        // A 200 that is not a list (an error payload, a proxy page) tells us nothing
-        // about the account, so it is a failed lookup, not "no configurations".
-        if (!Array.isArray(rows)) throw new Error('Invalid Jev configuration lookup response')
-        const providers = rows.filter((row): row is JevProviderRow =>
-          row !== null && typeof row === 'object' && typeof row.id === 'string' &&
-          typeof row.providerType === 'string' &&
-          typeof row.name === 'string' && typeof row.apiKey === 'string' && typeof row.modelIdentifier === 'string' &&
-          isJevProvider(row))
-        if (!cancelled) setLookup({ ownerUserId, nonce, status: 'ready', providers, error: null })
-      } catch (error) {
-        if (!cancelled) setLookup({ ownerUserId, nonce, status: 'error', providers: [],
-          error: toApiError(error, 'Could not load Jev configurations').message })
-      }
-    })()
-    return () => { cancelled = true }
-  }, [ownerUserId, nonce, fromCatalog])
-
-  // Never show a previous owner's configurations, even for the render before an effect runs.
+  // A refresh after a failure shows as loading, as the first read does.
   const lookupStatus = catalog ? catalog.status
     : ownerUnavailable ? 'limited'
-    : !ownerUserId || lookup.ownerUserId !== ownerUserId || lookup.nonce !== nonce ? 'loading'
-    : lookup.status
+    : !ownerUserId || rows.isPending || (rows.isError && rows.isFetching) ? 'loading'
+    : rows.isError ? 'error' : 'ready'
   const providers = lookupStatus !== 'ready' ? []
     : catalog ? catalog.providers.map(row => ({
       id: row.id, name: row.name, providerType: row.type, apiKey: row.hasKey ? STORED : '', modelIdentifier: '',
     }))
-    : lookup.providers
+    : rows.data ?? []
   const provider = providers.find(row =>
     row.id === selectedProviderId && typeof row.apiKey === 'string' && row.apiKey.trim()) ?? null
   const status: JevProviderStatus = lookupStatus === 'loading' ? 'loading'
@@ -139,7 +131,8 @@ export function JevSelectionProvider({
 
   return createElement(JevSelectionContext.Provider, { value: {
     status, lookupStatus, provider, providers, selectedProviderId, ownerUserId,
-    error: lookupStatus !== 'error' ? null : catalog ? catalog.error : lookup.error,
+    error: lookupStatus !== 'error' ? null : catalog ? catalog.error
+      : toApiError(rows.error, 'Could not load Jev configurations').message,
     selectionRefusal: catalog?.selectionRefusal ?? null,
     refresh: catalog ? catalog.retry : refresh,
   } }, children)

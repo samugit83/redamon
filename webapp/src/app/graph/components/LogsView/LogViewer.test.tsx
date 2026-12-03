@@ -129,6 +129,28 @@ describe('LogViewer', () => {
     expect(screen.getByRole('button', { name: /Load earlier/ })).toBeInTheDocument()
   })
 
+  test('with more held lines than a page, the file\'s earlier text is one click away, and what it loads is drawn', async () => {
+    const held = Array.from({ length: 1_200 }, (_, i) => `held ${i}`)
+    const tail = held.join('\n') + '\n'
+    const end = 5_000_000
+    fetchMock
+      .mockResolvedValueOnce(textResponse(tail, end))
+      .mockResolvedValueOnce(textResponse('cut\nolder 1\nolder 2\n', end - tail.length))
+    viewer(FINISHED)
+    await flush()
+    // Only the newest page is drawn, and the file's earlier text does not wait for the rest of it.
+    expect(messages()).toHaveLength(500)
+    expect(screen.getByRole('button', { name: /Show 500 earlier lines/ })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Load earlier lines/ }))
+    await flush()
+    const shown = messages()
+    expect(shown.slice(0, 3)).toEqual(['older 1', 'older 2', 'held 0'])
+    expect(shown).toHaveLength(1_202)
+    expect(shown.at(-1)).toBe('held 1199')
+    expect(screen.queryByRole('button', { name: /earlier lines \(/ })).toBeNull()
+    expect(screen.getByRole('button', { name: /Load earlier lines/ })).toBeInTheDocument()
+  })
+
   test('a file rotated under the tail is read again from its tail', async () => {
     fetchMock
       .mockResolvedValueOnce(textResponse('old\n', 100))

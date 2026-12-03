@@ -7,6 +7,7 @@ import { agentFetch, AgentUnreachableError } from '@/lib/agentFetch'
 import { internalError, upstreamErrorResponse, upstreamFailureResponse } from '@/lib/routeErrors'
 import { entitledInstanceProviders, instanceProvidersInForce } from '@/lib/instanceProviders/entitlement'
 import { instanceModelGroups, type ModelGroups } from '@/lib/instanceProviders/models'
+import { cachedModelList, modelListFingerprint } from '@/lib/modelListCache'
 
 // The agent asks every provider at once, each with its own 15-20 s budget; a slow
 // Bedrock listing can outlast agentFetch's 30 s default.
@@ -42,6 +43,8 @@ async function agentModels(providers: unknown[] | null): Promise<ModelGroups> {
 
 // POST /api/models { userId? } - Fetch available AI models from all configured providers.
 // Body-based (not query-string) so plaintext apiKey values never appear in access logs.
+// The answer is kept per effective user for 5 minutes, until a provider row changes
+// (lib/modelListCache.ts).
 //
 // self:llm_providers lists the effective user's own providers. With RBAC_GOVERNANCE_ENABLED on the
 // answer also holds the instance providers an administrator assigned to a set that user holds
@@ -68,7 +71,7 @@ export async function POST(request: NextRequest) {
 
     // Only ever load the EFFECTIVE user's providers; the body userId cannot be
     // used to enumerate another user's configured providers.
-    let providers: unknown[] = []
+    let providers: Array<{ id?: unknown; updatedAt?: unknown }> = []
     const instance = userId ? await entitledInstanceProviders(effectiveUserId) : []
     if (ownProviders && userId) {
       const rows = await prisma.userLlmProvider.findMany({ where: { userId: effectiveUserId } })
@@ -76,12 +79,20 @@ export async function POST(request: NextRequest) {
       providers = rows.filter(isChatProvider)
     }
 
+    // Without a userId the agent lists its environment's providers, a different list.
+    const scope = `${ownProviders ? 'own' : 'instance'}:${userId ? 'account' : 'environment'}`
     try {
-      const own = ownProviders ? await agentModels(providers.length > 0 ? providers : null) : {}
-      const shared = await instanceModelGroups(instance, (rows) => agentModels(rows))
-      return NextResponse.json({ ...own, ...shared })
+      const groups = await cachedModelList(effectiveUserId, scope, modelListFingerprint([...providers, ...instance]), async () => {
+        const [own, shared] = await Promise.all([
+          ownProviders ? agentModels(providers.length > 0 ? providers : null) : {},
+          instanceModelGroups(instance, (rows) => agentModels(rows)),
+        ])
+        return { ...own, ...shared }
+      })
+      return NextResponse.json(groups)
     } catch (error) {
-      if (error instanceof AgentModelsFailed) return error.response
+      // Every request that waited on the same listing answers its own copy of the failure.
+      if (error instanceof AgentModelsFailed) return error.response.clone()
       throw error
     }
   } catch (error) {

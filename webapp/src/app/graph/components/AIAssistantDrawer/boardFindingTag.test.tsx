@@ -10,11 +10,11 @@ import React from 'react'
 import { describe, test, expect, vi, afterEach } from 'vitest'
 import { render, screen, cleanup, renderHook, act } from '@testing-library/react'
 import { MessageType } from '@/lib/websocket-types'
-import type { ChatItem } from './types'
 import type { BoardFindingItem } from './AgentTimeline'
 import { AgentTimeline } from './AgentTimeline'
 import { useWebSocketHandler } from './hooks/useWebSocketHandler'
-import { useChatState } from './hooks/useChatState'
+import { groupChatItems } from './hooks/useChatState'
+import { ringTimeline } from './hooks/__testing__/chatTimeline'
 import { endsRateLimitWait } from './hooks/rateLimitWait'
 
 vi.mock('next/link', () => ({
@@ -24,15 +24,12 @@ vi.mock('next/link', () => ({
 afterEach(cleanup)
 
 function handler(sessionId = 'session-1') {
-  let items: ChatItem[] = []
-  const setChatItems = vi.fn((update: ChatItem[] | ((prev: ChatItem[]) => ChatItem[])) => {
-    items = typeof update === 'function' ? update(items) : update
-  })
+  const { setChatItems, timeline, items } = ringTimeline()
   const setRateLimitWait = vi.fn()
   const noop = vi.fn()
   const ref = { current: false }
   const { result } = renderHook(() => useWebSocketHandler({
-    setChatItems, setIsLoading: noop, setIsStopped: noop, setIsStopping: noop,
+    setChatItems, timeline, setIsLoading: noop, setIsStopped: noop, setIsStopping: noop,
     setCurrentPhase: noop, setIterationCount: noop, setAttackPathType: noop, setTodoList: noop,
     todoList: [], itemIdCounter: { current: 0 },
     setAwaitingApproval: noop, setApprovalRequest: noop, setAwaitingQuestion: noop, setQuestionRequest: noop,
@@ -44,7 +41,7 @@ function handler(sessionId = 'session-1') {
   } as never))
   const send = (type: MessageType, payload: unknown) =>
     act(() => result.current.handleWebSocketMessage({ type, payload, timestamp: 't' } as never))
-  return { send, items: () => items, setRateLimitWait }
+  return { send, items, setRateLimitWait }
 }
 
 const frame = {
@@ -92,14 +89,13 @@ describe('the timeline', () => {
   })
 
   test('the tag sits inside the timeline group, never splitting it', () => {
-    const { result } = renderHook(() => useChatState())
-    act(() => result.current.setChatItems([
+    const grouped = groupChatItems([
       { type: 'thinking', id: 't1', timestamp: new Date(), thought: 'x', reasoning: '', iteration: 1, phase: 'informational' } as never,
       item(),
       { type: 'thinking', id: 't2', timestamp: new Date(), thought: 'y', reasoning: '', iteration: 2, phase: 'informational' } as never,
-    ]))
-    expect(result.current.groupedChatItems).toHaveLength(1)
-    expect(result.current.groupedChatItems[0].type).toBe('timeline')
+    ])
+    expect(grouped).toHaveLength(1)
+    expect(grouped[0].type).toBe('timeline')
   })
 
   test('a new row says it was added and links to the board row', () => {

@@ -6,8 +6,11 @@ import { icons } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { createPortal } from 'react-dom'
 import { Modal } from '@/components/ui/Modal/Modal'
+import { useQueryClient } from '@tanstack/react-query'
 import { useAlertModal, useToast, WikiInfoButton } from '@/components/ui'
-import { fetchJson, readApiError, toApiError } from '@/lib/apiError'
+import { readApiError, toApiError } from '@/lib/apiError'
+import { markProjectsStale } from '@/lib/projectStale'
+import { presetRemoved, presetsChanged, PRESETS_READ_FAILED, useUserPresets } from '@/hooks/useUserPresets'
 import { RECON_PRESETS, type ReconPreset } from '@/lib/recon-presets'
 import { IP_PRESETS_RELYING_ON_HOSTNAMES, matchesTargetFilter, type TargetFilter } from '@/lib/recon-presets/targeting'
 import { ipHostnameModeOf } from '@/lib/scopeGroups'
@@ -27,6 +30,8 @@ interface PresetListItem extends PresetProvenance {
   description: string
   createdAt: string
 }
+
+const NO_PRESETS: PresetListItem[] = []
 
 interface ReconPresetDrawerProps {
   isOpen: boolean
@@ -171,10 +176,13 @@ export function ReconPresetModal({
   // "which preset do I pick for a local/IP test?" question that a flat list hides.
   const [targetFilter, setTargetFilter] = useState<TargetFilter>('all')
 
-  // --- My Presets state ---
-  const [userPresets, setUserPresets] = useState<PresetListItem[]>([])
-  const [isLoadingPresets, setIsLoadingPresets] = useState(false)
-  const [presetsError, setPresetsError] = useState<string | null>(null)
+  // --- My Presets: the person's preset list, shared with the preset drawer ---
+  const queryClient = useQueryClient()
+  const presetList = useUserPresets<PresetListItem>(userId, { enabled: isOpen && activeView === 'user' })
+  const userPresets = presetList.data ?? NO_PRESETS
+  const isLoadingPresets = presetList.isPending && presetList.isFetching
+  // A failed read says so in place of the list: an empty list would read as "no presets".
+  const presetsError = presetList.isError ? toApiError(presetList.error, PRESETS_READ_FAILED).message : null
   // The preset (built-in or user) whose load is in progress, confirmation included.
   const [loadingPresetId, setLoadingPresetId] = useState<string | null>(null)
   const [deletingPresetId, setDeletingPresetId] = useState<string | null>(null)
@@ -182,23 +190,6 @@ export function ReconPresetModal({
 
   // --- Generate modal ---
   const [isGenerateModalOpen, setIsGenerateModalOpen] = useState(false)
-
-  // A failed read says so in place of the list: an empty list would read as "no presets".
-  const loadUserPresets = () =>
-    fetchJson<PresetListItem[]>(`/api/presets?userId=${userId}`, undefined, 'Failed to load presets')
-      .then((list) => {
-        setUserPresets(list)
-        setPresetsError(null)
-      })
-      .catch((err) => setPresetsError(toApiError(err, 'Failed to load presets').message))
-
-  // Fetch user presets when switching to "user" view
-  useEffect(() => {
-    if (!isOpen || activeView !== 'user' || !userId) return
-
-    setIsLoadingPresets(true)
-    loadUserPresets().finally(() => setIsLoadingPresets(false))
-  }, [isOpen, activeView, userId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Close on Escape
   const handleKeyDown = useCallback(
@@ -251,8 +242,10 @@ export function ReconPresetModal({
         method: 'DELETE',
       })
       if (!res.ok) throw await readApiError(res, 'Failed to delete preset')
+      // The badge naming it was cleared from every project that loaded it.
+      markProjectsStale()
 
-      setUserPresets((prev) => prev.filter((p) => p.id !== preset.id))
+      if (userId) presetRemoved(queryClient, userId, preset.id)
       toast.success(`Preset "${preset.name}" deleted`, 'Preset Deleted')
     } catch (err) {
       toast.error(toApiError(err, 'Failed to delete preset').message)
@@ -262,7 +255,7 @@ export function ReconPresetModal({
   }
 
   const handlePresetSaved = () => {
-    if (userId) void loadUserPresets()
+    void presetsChanged(queryClient, userId)
   }
 
   if (!isOpen) return null

@@ -1,12 +1,11 @@
 'use client'
 
-import { useRef, useEffect, useCallback, useMemo } from 'react'
+import { useRef, useEffect, useLayoutEffect, useCallback, useMemo, useState } from 'react'
 import dynamic from 'next/dynamic'
 import * as THREE from 'three'
-import SpriteText from 'three-spritetext'
 import { GraphData, GraphNode, GraphLink } from '../../types'
 import { getNodeColor, getNodeSize, getGlowLevel } from '../../utils'
-import { getLinkColor, getLinkWidth3D, getParticleCount, getParticleWidth, getParticleColor, getParticleSpeed } from '../../utils/linkHelpers'
+import { getLinkColor, getLinkWidth3D, getParticleCount, getParticleWidth, getParticleColor, getParticleSpeed, isLinkConnectedToNode } from '../../utils/linkHelpers'
 import {
   LINK_SIZES,
   BASE_SIZES,
@@ -20,14 +19,30 @@ import {
 } from '../../config'
 import { TIER_CONFIG, getAdaptiveForceConfig } from '../../config/graph'
 import { isAgentFindingNode, isGoalFinding } from '../../utils/nodeHelpers'
-import { useAnimationFrame } from '../../hooks'
-import { useGraphRendering, type GraphInstance } from '../../hooks/useGraphRendering'
+import { useGraphRendering, type GlowAnimation, type GraphInstance } from '../../hooks/useGraphRendering'
+import { linkTooltip, nodeTooltip } from './tooltipLabels'
+import { createNodeResources, type NodeResources } from './nodeResources'
+import { createLabelSprite } from './labelSprite'
+import { useLayoutPlan } from './layoutMemory'
 
 const LABEL_DISTANCE_THRESHOLD = 300
+/** Labels drawn per pass when many come into range at once; the rest follow on the next frames. */
+export const LABELS_PER_PASS = 150
+const CHAIN_RING_OPACITY = 0.7
+/** How long the library loop stays awake after a selection: link particles move only inside it. */
+export const PARTICLE_BURST_MS = 4000
+/** three-forcegraph's own d3AlphaDecay, which a normal 3D run keeps. */
+const D3_ALPHA_DECAY = 0.0228
 
 const ForceGraph3D = dynamic(() => import('react-force-graph-3d'), {
   ssr: false,
 })
+
+// Accessors that read nothing from props live here, so they keep one identity: react-kapsule
+// passes every prop whose identity changed to the library, and three-forcegraph re-digests
+// (or, for linkWidth, rebuilds) every object on each one.
+const nodeColorOf = (node: object) => getNodeColor(node as GraphNode)
+const particleSpeedOf = (link: object) => getParticleSpeed(link as GraphLink)
 
 const isExploitType = (node: GraphNode) => node.type === 'ExploitGvm' || node.type === 'ChainFinding'
 const isChainType = (node: GraphNode) =>
@@ -45,47 +60,128 @@ interface GraphCanvas3DProps {
   themeVersion?: number
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   externalGraphRef?: React.MutableRefObject<any>
+  /** False while the canvas stays mounted but hidden: rendering pauses, nothing is freed. */
+  active?: boolean
+  /** Remembers settled positions under this key (a project) across mounts; none without it. */
+  layoutCacheKey?: string
 }
 
 // What disposal touches on a Three.js object (`three` is untyped here: src/types/three.d.ts).
 interface Disposable { dispose(): void }
+interface DisposableMaterial extends Disposable { map?: Disposable | null }
 interface SceneObject {
   geometry?: Disposable
-  material?: Disposable | Disposable[]
-  dispose?: unknown
+  material?: DisposableMaterial | DisposableMaterial[]
   traverse(visit: (child: SceneObject) => void): void
 }
 
-// ── Dispose all geometries + materials in a group ──
+// ── Dispose all geometries + materials (and a label's texture) in a group ──
 function disposeGroup(group: SceneObject) {
   group.traverse((child) => {
-    if (child.geometry) {
-      child.geometry.dispose()
-    }
-    if (child.material) {
-      if (Array.isArray(child.material)) {
-        child.material.forEach((m) => m.dispose())
-      } else {
-        child.material.dispose()
-      }
-    }
-    // SpriteText has a dispose method for its canvas texture
-    if (typeof child.dispose === 'function' && child !== group) {
-      child.dispose()
+    child.geometry?.dispose()
+    const materials = Array.isArray(child.material) ? child.material : child.material ? [child.material] : []
+    for (const material of materials) {
+      material.map?.dispose()
+      material.dispose()
     }
   })
+}
+
+// three-render-objects hit-tests the whole scene, recursively, for hover every 50 ms while
+// the loop runs, and the Raycaster ignores `visible`: a hidden selection ring or a far label
+// would still catch the pointer. Only the main mesh, a shown label and a cluster's count
+// (which fills the torus hole) take hits; the node group resolves any of them to the node.
+const skipRaycast = () => {}
+interface Raycastable { visible: boolean; raycast: (...args: unknown[]) => void }
+function raycastWhileVisible(object: object) {
+  const target = object as Raycastable
+  const raycast = target.raycast
+  target.raycast = function (this: Raycastable, ...args: unknown[]) {
+    if (this.visible) raycast.apply(this, args)
+  }
+}
+
+interface Ring { scale: { set: (x: number, y: number, z: number) => void }; material?: { opacity: number } }
+function poseRing(ring: Ring | undefined, scale: number, opacity: number) {
+  if (!ring) return
+  ring.scale.set(scale, scale, 1)
+  if (ring.material) ring.material.opacity = opacity
+}
+// The phase depends only on the time and the glow level, so rings sharing a material agree on
+// its opacity.
+function pulseRing(ring: Ring, phase: number) {
+  const wave = Math.sin(phase)
+  poseRing(ring, wave * 0.15 + 1, wave * 0.2 + 0.4)
+}
+
+// `three` is untyped here (src/types/three.d.ts).
+/* eslint-disable @typescript-eslint/no-explicit-any */
+/** A built node and the parts the selection, the glow and the labels change, found without a scene walk. */
+interface NodeParts {
+  group: any
+  mainMesh: any
+  selectionRing: any
+  chainRing?: any
+  glowRing?: any
+  /** Built on first need, when the node comes within LABEL_DISTANCE_THRESHOLD with labels on. */
+  label?: any
+  labelSpec?: { text: string; height: number; y: number }
+}
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
+function attachLabel(parts: NodeParts, color: string) {
+  const { text, height, y } = parts.labelSpec!
+  const sprite = createLabelSprite(text, height, color)
+  sprite.position.y = y
+  sprite.name = 'label'
+  raycastWhileVisible(sprite)
+  parts.group.add(sprite)
+  parts.label = sprite
+  return sprite
+}
+
+type MainKind = 'node' | 'cluster' | 'special'
+function mainMaterial(resources: NodeResources, kind: MainKind, color: string) {
+  return resources.material(`${kind}:${color}`, () => {
+    if (kind === 'special') {
+      // A ghostly polyhedron seen from every side: three would draw a transparent DoubleSide
+      // material in two passes, re-validating its program before each one.
+      return new THREE.MeshLambertMaterial({
+        color, transparent: true, opacity: 0.12, emissive: color, emissiveIntensity: 0.3,
+        side: THREE.DoubleSide, forceSinglePass: true,
+      })
+    }
+    // Opaque: the 0.9 opacity nodes had put every sphere on the sorted transparent path.
+    return kind === 'cluster'
+      ? new THREE.MeshLambertMaterial({ color, emissive: color, emissiveIntensity: 0.2 })
+      : new THREE.MeshLambertMaterial({ color })
+  })
+}
+
+/** A flat ring material; with an opacity it is transparent, drawn in one pass (rings have no back to hide). */
+function ringMaterial(resources: NodeResources, key: string, color: string, opacity?: number) {
+  return resources.material(key, () => new THREE.MeshBasicMaterial({
+    color,
+    side: THREE.DoubleSide,
+    ...(opacity === undefined ? {} : { transparent: true, opacity, forceSinglePass: true }),
+  }))
+}
+
+function ringGeometry(resources: NodeResources, inner: number, outer: number, segments: number) {
+  return resources.geometry(`ring:${inner}:${outer}:${segments}`, () => new THREE.RingGeometry(inner, outer, segments))
 }
 
 // ── Build a full-detail node group ──
 function buildFullDetail(
   graphNode: GraphNode,
+  resources: NodeResources,
   sphereSegments: number,
   ringSegments: number,
   enableGlow: boolean,
   enableWireframe: boolean,
   enableLabels: boolean,
   labelColor: string,
-) {
+): NodeParts {
   const group = new THREE.Group()
   const sphereSize = BASE_SIZES.node3D * getNodeSize(graphNode)
   const nodeColor = getNodeColor(graphNode)
@@ -114,184 +210,121 @@ function buildFullDetail(
   // selection ring would be hidden inside it - scale it out for clusters.
   const selectInner = isCluster ? 1.85 : THREE_CONFIG.selectionRingScale.inner
   const selectOuter = isCluster ? 2.05 : THREE_CONFIG.selectionRingScale.outer
-  const selectGeometry = new THREE.RingGeometry(
-    sphereSize * selectInner,
-    sphereSize * selectOuter,
-    ringSegments
+  const selectRing = new THREE.Mesh(
+    ringGeometry(resources, sphereSize * selectInner, sphereSize * selectOuter, ringSegments),
+    ringMaterial(resources, 'selectionRing', SELECTION_COLORS.ring),
   )
-  const selectMaterial = new THREE.MeshBasicMaterial({
-    color: SELECTION_COLORS.ring,
-    transparent: true,
-    opacity: THREE_CONFIG.selectionRingOpacity,
-    side: THREE.DoubleSide,
-  })
-  const selectRing = new THREE.Mesh(selectGeometry, selectMaterial)
   selectRing.lookAt(0, 0, 1)
   selectRing.name = 'selectionRing'
   selectRing.visible = false
+  selectRing.raycast = skipRaycast
   group.add(selectRing)
+  const parts: NodeParts = { group, selectionRing: selectRing, mainMesh: null }
 
   // Active chain ring (always created for chain/exploit nodes, hidden by default)
   if (isChainNode || isExploit) {
-    const activeGeometry = new THREE.RingGeometry(
-      sphereSize * 1.8,
-      sphereSize * 2.0,
-      6
+    const activeRing = new THREE.Mesh(
+      ringGeometry(resources, sphereSize * 1.8, sphereSize * 2.0, 6),
+      ringMaterial(resources, 'chainRing', CHAIN_SESSION_COLORS.activeRing, CHAIN_RING_OPACITY),
     )
-    const activeMaterial = new THREE.MeshBasicMaterial({
-      color: CHAIN_SESSION_COLORS.activeRing,
-      transparent: true,
-      opacity: 0.7,
-      side: THREE.DoubleSide,
-    })
-    const activeRing = new THREE.Mesh(activeGeometry, activeMaterial)
     activeRing.lookAt(0, 0, 1)
     activeRing.name = 'chainRing'
     activeRing.visible = false
-    activeRing.userData.glowLevel = 'high'
+    activeRing.raycast = skipRaycast
     group.add(activeRing)
+    parts.chainRing = activeRing
   }
 
   // Glow ring for high/critical severity
   const glowLevel = getGlowLevel(graphNode)
   if (enableGlow && glowLevel) {
     const glowColor = (isChainNode || isExploit) ? effectiveColor : nodeColor
-    const glowGeometry = new THREE.RingGeometry(
-      sphereSize * THREE_CONFIG.glowRingScale.inner,
-      sphereSize * THREE_CONFIG.glowRingScale.outer,
-      ringSegments
+    const glowRing = new THREE.Mesh(
+      ringGeometry(resources, sphereSize * THREE_CONFIG.glowRingScale.inner, sphereSize * THREE_CONFIG.glowRingScale.outer, ringSegments),
+      ringMaterial(resources, `glowRing:${glowLevel}:${glowColor}`, glowColor, THREE_CONFIG.glowRingOpacity),
     )
-    const glowMaterial = new THREE.MeshBasicMaterial({
-      color: glowColor,
-      transparent: true,
-      opacity: THREE_CONFIG.glowRingOpacity,
-      side: THREE.DoubleSide,
-    })
-    const glowRing = new THREE.Mesh(glowGeometry, glowMaterial)
     glowRing.lookAt(0, 0, 1)
     glowRing.name = 'glowRing'
     glowRing.userData.glowLevel = glowLevel
+    glowRing.raycast = skipRaycast
     group.add(glowRing)
+    parts.glowRing = glowRing
   }
 
   // Hugs the sphere inside the glow and selection rings, so all three stay readable.
   if (isAgentFindingNode(graphNode)) {
-    const agentGeometry = new THREE.RingGeometry(sphereSize * 1.02, sphereSize * 1.14, ringSegments)
-    const agentMaterial = new THREE.MeshBasicMaterial({
-      color: AGENT_FINDING_COLORS.agentFindingRing,
-      transparent: true,
-      opacity: 0.95,
-      side: THREE.DoubleSide,
-    })
-    const agentRing = new THREE.Mesh(agentGeometry, agentMaterial)
+    const agentRing = new THREE.Mesh(
+      ringGeometry(resources, sphereSize * 1.02, sphereSize * 1.14, ringSegments),
+      ringMaterial(resources, 'agentFindingRing', AGENT_FINDING_COLORS.agentFindingRing),
+    )
     agentRing.lookAt(0, 0, 1)
     agentRing.name = 'agentFindingRing'
+    agentRing.raycast = skipRaycast
     group.add(agentRing)
   }
 
-  // Main geometry
-  let geometry
-  if (isCluster) {
+  let shape: string
+  if (isCluster) shape = `torus:${sphereSize}`
+  else if (isExploit) shape = `octahedron:${sphereSize}`
+  else if (isChainNode) shape = `dodecahedron:${sphereSize}`
+  else shape = `sphere:${sphereSize}:${sphereSegments}`
+  const geometry = resources.geometry(shape, () => {
     // Torus: ring of radius torusRadius, tube thickness tubeRadius
-    geometry = new THREE.TorusGeometry(sphereSize * 1.25, sphereSize * 0.45, 12, 32)
-  } else if (isExploit) {
-    geometry = new THREE.OctahedronGeometry(sphereSize * 1.2)
-  } else if (isChainNode) {
-    geometry = new THREE.DodecahedronGeometry(sphereSize * 1.1)
-  } else {
-    geometry = new THREE.SphereGeometry(sphereSize, sphereSegments, sphereSegments)
-  }
+    if (isCluster) return new THREE.TorusGeometry(sphereSize * 1.25, sphereSize * 0.45, 12, 32)
+    if (isExploit) return new THREE.OctahedronGeometry(sphereSize * 1.2)
+    if (isChainNode) return new THREE.DodecahedronGeometry(sphereSize * 1.1)
+    return new THREE.SphereGeometry(sphereSize, sphereSegments, sphereSegments)
+  })
 
   const isSpecialNode = isExploit || isChainNode
-  const material = isCluster
-    ? new THREE.MeshLambertMaterial({
-        color: nodeColor,
-        transparent: false,
-        opacity: 1,
-        emissive: nodeColor,
-        emissiveIntensity: 0.2,
-      })
+  const mesh = new THREE.Mesh(geometry, isCluster
+    ? mainMaterial(resources, 'cluster', nodeColor)
     : isSpecialNode
-    ? new THREE.MeshLambertMaterial({
-        color: effectiveColor,
-        transparent: true,
-        opacity: 0.12,
-        emissive: effectiveColor,
-        emissiveIntensity: 0.3,
-        side: THREE.DoubleSide,
-      })
-    : new THREE.MeshLambertMaterial({
-        color: nodeColor,
-        transparent: true,
-        opacity: THREE_CONFIG.nodeOpacity,
-      })
-  const mesh = new THREE.Mesh(geometry, material)
+    ? mainMaterial(resources, 'special', effectiveColor)
+    : mainMaterial(resources, 'node', nodeColor))
   mesh.name = 'mainMesh'
   group.add(mesh)
+  parts.mainMesh = mesh
 
   // Cluster: big count sprite at the center of the torus (always faces camera)
   if (isCluster) {
     const count = graphNode.clusterChildren?.length ?? 0
     const countText = count >= 1000 ? `${Math.floor(count / 100) / 10}k` : `${count}`
-    const countSprite = new SpriteText(countText)
-    countSprite.color = labelColor
-    countSprite.fontWeight = 'bold'
-    countSprite.textHeight = sphereSize * 0.6
+    const countSprite = createLabelSprite(countText, sphereSize * 0.6, labelColor, 'bold')
     countSprite.name = 'countSprite'
     group.add(countSprite)
   }
 
-  // Wireframe for exploit nodes
-  if (enableWireframe && isExploit) {
-    const wireMaterial = new THREE.MeshBasicMaterial({
-      color: effectiveColor,
-      wireframe: true,
-      transparent: true,
-      opacity: 0.6,
-    })
-    const wireMesh = new THREE.Mesh(geometry, wireMaterial)
+  const wireframe = (color: string, opacity: number) => {
+    const wireMesh = new THREE.Mesh(geometry, resources.material(`wireframe:${color}:${opacity}`, () =>
+      new THREE.MeshBasicMaterial({ color, wireframe: true, transparent: true, opacity })))
     wireMesh.name = 'wireframe'
+    wireMesh.raycast = skipRaycast
     group.add(wireMesh)
   }
-
-  // Wireframe for external domain nodes
-  if (enableWireframe && graphNode.type === 'ExternalDomain') {
-    const wireMaterial = new THREE.MeshBasicMaterial({
-      color: nodeColor,
-      wireframe: true,
-      transparent: true,
-      opacity: 0.5,
-    })
-    const wireMesh = new THREE.Mesh(geometry, wireMaterial)
-    wireMesh.name = 'wireframe'
-    group.add(wireMesh)
-  }
+  if (enableWireframe && isExploit) wireframe(effectiveColor, 0.6)
+  if (enableWireframe && graphNode.type === 'ExternalDomain') wireframe(nodeColor, 0.5)
 
   // Edge outline for chain nodes
   if (enableWireframe && isChainNode) {
-    const edges = new THREE.EdgesGeometry(geometry, 15)
-    const lineMaterial = new THREE.LineBasicMaterial({
-      color: effectiveColor,
-      transparent: true,
-      opacity: 0.7,
-    })
-    const lineSegments = new THREE.LineSegments(edges, lineMaterial)
+    const lineSegments = new THREE.LineSegments(
+      resources.geometry(`edges:${shape}`, () => new THREE.EdgesGeometry(geometry, 15)),
+      resources.material(`edgeOutline:${effectiveColor}`, () =>
+        new THREE.LineBasicMaterial({ color: effectiveColor, transparent: true, opacity: 0.7 })),
+    )
     lineSegments.name = 'edgeOutline'
+    lineSegments.raycast = skipRaycast
     group.add(lineSegments)
   }
 
-  // Label (always created, visibility toggled via mutation)
   if (enableLabels) {
-    const labelText = isCluster
-      ? `${graphNode.clusterChildren?.length ?? 0} ${graphNode.clusterChildType ?? ''}`
-      : graphNode.name
-    const sprite = new SpriteText(labelText)
-    sprite.color = labelColor
-    sprite.textHeight = BASE_SIZES.label3D * (isCluster ? 1.3 : 1)
-    sprite.position.y = sphereSize + BASE_SIZES.label3D
-    sprite.name = 'label'
-    sprite.visible = true // toggled by showLabels mutation
-    group.add(sprite)
+    parts.labelSpec = {
+      text: isCluster
+        ? `${graphNode.clusterChildren?.length ?? 0} ${graphNode.clusterChildType ?? ''}`
+        : graphNode.name,
+      height: BASE_SIZES.label3D * (isCluster ? 1.3 : 1),
+      y: sphereSize + BASE_SIZES.label3D,
+    }
   }
 
   // Store node metadata for mutation lookups
@@ -304,7 +337,7 @@ function buildFullDetail(
   group.userData.nodeColor = nodeColor
   group.userData.effectiveColor = effectiveColor
 
-  return group
+  return parts
 }
 
 export function GraphCanvas3D({
@@ -318,27 +351,62 @@ export function GraphCanvas3D({
   activeChainId,
   themeVersion = 0,
   externalGraphRef,
+  active = true,
+  layoutCacheKey,
 }: GraphCanvas3DProps) {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const nodeCache = useRef<Map<string, any>>(new Map())
+  const nodeCache = useRef<Map<string, NodeParts>>(new Map())
+  const [resources] = useState(createNodeResources)
+  // Use ref for labelColor so nodeThreeObject callback doesn't change ref on theme toggle
+  // (theme change is handled by the themeVersion effect which disposes + refresh()). A layout
+  // effect runs before the library's debounced digest reads it.
+  const labelColor = isDark ? BACKGROUND_COLORS.dark.label : BACKGROUND_COLORS.light.label
+  const labelColorRef = useRef(labelColor)
+  useLayoutEffect(() => { labelColorRef.current = labelColor }, [labelColor])
+  const invalidateRef = useRef<() => void>(() => {})
   const updateLabels = useCallback((graph: GraphInstance) => {
     const cameraPos = graph.camera?.().position
-    nodeCache.current.forEach((group) => {
-      const label = group.getObjectByName('label')
-      if (label) label.visible = !!(showLabels && cameraPos && cameraPos.distanceTo(group.position) < LABEL_DISTANCE_THRESHOLD)
+    let budget = LABELS_PER_PASS
+    let deferred = false
+    nodeCache.current.forEach((parts) => {
+      const inRange = !!(showLabels && cameraPos && cameraPos.distanceTo(parts.group.position) < LABEL_DISTANCE_THRESHOLD)
+      if (inRange && !parts.label && parts.labelSpec) {
+        if (budget === 0) {
+          deferred = true
+          return
+        }
+        budget--
+        attachLabel(parts, labelColorRef.current)
+      }
+      if (parts.label) parts.label.visible = inRange
     })
+    // Another frame draws the next batch, and calls back here.
+    if (deferred) invalidateRef.current()
   }, [showLabels])
-  // Must match what the frame loop below animates, or the scene sleeps with a ring
-  // mid-pulse: the glow ring buildFullDetail adds for getGlowLevel, and the chain
-  // ring it shows on chain/exploit nodes of the active chain.
+  // Must match what glowAnimation poses, or a ring stops mid-pulse: the glow ring
+  // buildFullDetail adds for getGlowLevel, and the chain ring it shows on chain/exploit
+  // nodes of the active chain.
   const hasAnimatedNodes = useMemo(() => data.nodes.some(node =>
     !!getGlowLevel(node) ||
     (!!activeChainId && node.properties?.chain_id === activeChainId && (isChainType(node) || isExploitType(node)))
   ), [data, activeChainId])
   const hasParticles = useMemo(() => data.links.some(link => getParticleCount(link, selectedNode?.id) > 0), [data, selectedNode?.id])
-  const { graphRef, bindGraphRef, invalidate, onEngineStop, onEngineTick } = useGraphRendering(
-    hasAnimatedNodes || hasParticles, true, updateLabels,
+  const glowAnimation = useMemo<GlowAnimation>(() => ({
+    frame: (time) => nodeCache.current.forEach(({ glowRing, chainRing }) => {
+      if (glowRing) {
+        const speed = glowRing.userData.glowLevel === 'critical' ? ANIMATION_CONFIG.criticalSpeed : ANIMATION_CONFIG.highSpeed
+        pulseRing(glowRing, time * speed)
+      }
+      if (chainRing?.visible) pulseRing(chainRing, time * ANIMATION_CONFIG.highSpeed)
+    }),
+    rest: () => nodeCache.current.forEach(({ glowRing, chainRing }) => {
+      poseRing(glowRing, 1, THREE_CONFIG.glowRingOpacity)
+      poseRing(chainRing, 1, CHAIN_RING_OPACITY)
+    }),
+  }), [])
+  const { graphRef, bindGraphRef, invalidate, onEngineStop, onEngineTick, keepAwake } = useGraphRendering(
+    true, updateLabels, hasAnimatedNodes ? glowAnimation : null, active,
   )
+  useLayoutEffect(() => { invalidateRef.current = invalidate }, [invalidate])
 
   // Sync internal ref to external ref (for parent component access)
   useEffect(() => {
@@ -348,10 +416,13 @@ export function GraphCanvas3D({
 
   // Always use full quality -- no LOD, no tier degradation
   const forceConfig = useMemo(() => getAdaptiveForceConfig(data.nodes.length), [data.nodes.length])
-  // Use ref for labelColor so nodeThreeObject callback doesn't change ref on theme toggle
-  // (theme change is handled by the themeVersion effect which disposes + refresh())
-  const labelColorRef = useRef(isDark ? BACKGROUND_COLORS.dark.label : BACKGROUND_COLORS.light.label)
-  labelColorRef.current = isDark ? BACKGROUND_COLORS.dark.label : BACKGROUND_COLORS.light.label
+  const normalRun = useMemo(() => ({ ...forceConfig, alphaDecay: D3_ALPHA_DECAY }), [forceConfig])
+  const layout = useLayoutPlan(data, 3, normalRun, layoutCacheKey)
+  const settleLayout = layout.settle
+  const handleEngineStop = useCallback(() => {
+    onEngineStop()
+    settleLayout()
+  }, [onEngineStop, settleLayout])
 
   // Slow down zoom and rotation speed for smoother navigation
   useEffect(() => {
@@ -375,16 +446,17 @@ export function GraphCanvas3D({
   useEffect(() => {
     const cache = nodeCache.current
     return () => {
-      cache.forEach(disposeGroup)
+      cache.forEach(({ group }) => disposeGroup(group))
       cache.clear()
+      resources.release()
     }
-  }, [])
+  }, [resources])
 
   // ── Theme change: clear cache + refresh to rebuild all nodes ──
   useEffect(() => {
     if (themeVersion === prevThemeVersion.current) return
     prevThemeVersion.current = themeVersion
-    nodeCache.current.forEach(disposeGroup)
+    nodeCache.current.forEach(({ group }) => disposeGroup(group))
     nodeCache.current.clear()
     graphRef.current?.refresh()
   }, [themeVersion, graphRef])
@@ -394,8 +466,9 @@ export function GraphCanvas3D({
   const nodeThreeObject = useCallback((node: object) => {
     const graphNode = node as GraphNode
 
-    const group = buildFullDetail(
+    const parts = buildFullDetail(
       graphNode,
+      resources,
       fullTier.sphereSegments,
       fullTier.ringSegments,
       fullTier.enableGlow,
@@ -404,23 +477,37 @@ export function GraphCanvas3D({
       labelColorRef.current,
     )
 
-    nodeCache.current.set(graphNode.id, group)
-    return group
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fullTier])
+    nodeCache.current.set(graphNode.id, parts)
+    return parts.group
+  }, [fullTier, resources])
 
 
   // ── Selection + active chain: direct Three.js mutation (NO nodeThreeObject rebuild) ──
   const selectedNodeId = selectedNode?.id
+
+  // A new linkWidth makes three-forcegraph clear and rebuild every link, so linkWidth keeps one
+  // identity and reads the selection from a ref. linkColor changes with the selection: that
+  // re-digests the links, and the digest swaps each cylinder whose width changed.
+  const selectedNodeIdRef = useRef(selectedNodeId)
+  useLayoutEffect(() => { selectedNodeIdRef.current = selectedNodeId }, [selectedNodeId])
+  const linkWidth = useCallback((link: object) => getLinkWidth3D(link as GraphLink, selectedNodeIdRef.current), [])
+  const linkColor = useCallback((link: object) => getLinkColor(link as GraphLink, selectedNodeId), [selectedNodeId])
+  const particleCount = useCallback((link: object) => getParticleCount(link as GraphLink, selectedNodeId), [selectedNodeId])
+  const particleWidth = useCallback((link: object) => getParticleWidth(link as GraphLink, selectedNodeId), [selectedNodeId])
+  const particleColor = useCallback((link: object) => getParticleColor(link as GraphLink, activeChainId), [activeChainId])
+  // Every arrow is its own cone geometry and material, re-aimed on each rendered frame even with
+  // the layout stopped, so only the selected node's links carry one. With no selection the length
+  // is a plain 0, and three-forcegraph skips the arrow pass altogether.
+  const arrowLength = useCallback((link: object) =>
+    selectedNodeId && isLinkConnectedToNode(link as GraphLink, selectedNodeId) ? LINK_SIZES.arrowLength3D : 0, [selectedNodeId])
+  const handleNodeClick = useCallback((node: object) => onNodeClick(node as GraphNode), [onNodeClick])
   useEffect(() => {
-    nodeCache.current.forEach((group, nodeId) => {
+    nodeCache.current.forEach(({ group, selectionRing, chainRing, mainMesh }, nodeId) => {
       const ud = group.userData
       const isSelected = nodeId === selectedNodeId
 
-      const selRing = group.getObjectByName('selectionRing')
-      if (selRing) selRing.visible = isSelected
+      selectionRing.visible = isSelected
 
-      const chainRing = group.getObjectByName('chainRing')
       if (chainRing) {
         chainRing.visible = !!(activeChainId && ud.chainId === activeChainId)
       }
@@ -439,14 +526,11 @@ export function GraphCanvas3D({
         } else {
           newColor = ud.nodeColor
         }
-        const mainMesh = group.getObjectByName('mainMesh')
-        if (mainMesh?.material) {
-          mainMesh.material.color.set(newColor)
-          if (mainMesh.material.emissive) mainMesh.material.emissive.set(newColor)
-        }
+        // Swapped, not recoloured: the material is shared with every node of that colour.
+        mainMesh.material = mainMaterial(resources, 'special', newColor)
       }
     })
-  }, [selectedNodeId, activeChainId])
+  }, [selectedNodeId, activeChainId, resources])
 
   useEffect(() => {
     if (graphRef.current) updateLabels(graphRef.current)
@@ -455,35 +539,13 @@ export function GraphCanvas3D({
 
   useEffect(() => { invalidate(true) }, [data, invalidate])
 
-  useAnimationFrame(
-    (time) => {
-      nodeCache.current.forEach((group) => {
-        // Glow ring animation
-        const glowRing = group.getObjectByName('glowRing')
-        if (glowRing) {
-          const level = glowRing.userData.glowLevel || 'high'
-          const speed = level === 'critical' ? ANIMATION_CONFIG.criticalSpeed : ANIMATION_CONFIG.highSpeed
-          const pulse = Math.sin(time * speed) * 0.15 + 1
-          const opacity = Math.sin(time * speed) * 0.2 + 0.4
-          glowRing.scale.set(pulse, pulse, 1)
-          if (glowRing.material) glowRing.material.opacity = opacity
-        }
-
-        // Chain ring animation (if visible)
-        const chainRing = group.getObjectByName('chainRing')
-        if (chainRing?.visible) {
-          const speed = ANIMATION_CONFIG.highSpeed
-          const pulse = Math.sin(time * speed) * 0.15 + 1
-          const opacity = Math.sin(time * speed) * 0.2 + 0.4
-          chainRing.scale.set(pulse, pulse, 1)
-          if (chainRing.material) chainRing.material.opacity = opacity
-        }
-      })
-    },
-    hasAnimatedNodes
-  )
+  useEffect(() => {
+    if (hasParticles) keepAwake(PARTICLE_BURST_MS)
+  }, [selectedNodeId, hasParticles, keepAwake])
 
   // ── Reheat simulation + clean cache when data changes ──
+  // Only for a full layout run: a hold or a merge must not be restarted at full heat.
+  const layoutMode = layout.mode
   const prevNodeCount3DRef = useRef(0)
   const prevLinkCount3DRef = useRef(0)
   useEffect(() => {
@@ -502,40 +564,41 @@ export function GraphCanvas3D({
         nodeCache.current.delete(id)
       }
     })
-    if (structureChanged) {
+    if (structureChanged && layoutMode === 'full') {
       const timer = setTimeout(() => {
         graphRef.current?.d3ReheatSimulation()
       }, ANIMATION_CONFIG.initDelay)
       return () => clearTimeout(timer)
     }
-  }, [data, graphRef])
+  }, [data, graphRef, layoutMode])
 
   return (
     <ForceGraph3D
       ref={bindGraphRef}
       graphData={data}
-      onEngineStop={onEngineStop}
+      onEngineStop={handleEngineStop}
       onEngineTick={onEngineTick}
-      nodeLabel={(node) => `${(node as GraphNode).name} (${(node as GraphNode).type})`}
-      nodeColor={(node) => getNodeColor(node as GraphNode)}
+      nodeLabel={nodeTooltip}
+      nodeColor={nodeColorOf}
       nodeRelSize={BASE_SIZES.node3D}
       nodeOpacity={THREE_CONFIG.nodeOpacity}
-      linkLabel={(link) => (link as GraphLink).type}
-      linkColor={(link) => getLinkColor(link as GraphLink, selectedNodeId)}
-      linkWidth={(link) => getLinkWidth3D(link as GraphLink, selectedNodeId)}
-      linkDirectionalParticles={(link) => getParticleCount(link as GraphLink, selectedNodeId)}
-      linkDirectionalParticleWidth={(link) => getParticleWidth(link as GraphLink, selectedNodeId)}
-      linkDirectionalParticleColor={(link) => getParticleColor(link as GraphLink, activeChainId)}
-      linkDirectionalParticleSpeed={(link) => getParticleSpeed(link as GraphLink)}
-      linkDirectionalArrowLength={LINK_SIZES.arrowLength3D}
+      linkLabel={linkTooltip}
+      linkColor={linkColor}
+      linkWidth={linkWidth}
+      linkDirectionalParticles={particleCount}
+      linkDirectionalParticleWidth={particleWidth}
+      linkDirectionalParticleColor={particleColor}
+      linkDirectionalParticleSpeed={particleSpeedOf}
+      linkDirectionalArrowLength={selectedNodeId ? arrowLength : 0}
       linkDirectionalArrowRelPos={1}
       backgroundColor={isDark ? BACKGROUND_COLORS.dark.graph : BACKGROUND_COLORS.light.graph}
       width={width}
       height={height}
-      cooldownTime={forceConfig.cooldownTime}
-      cooldownTicks={forceConfig.cooldownTicks}
-      warmupTicks={forceConfig.warmupTicks}
-      onNodeClick={(node) => onNodeClick(node as GraphNode)}
+      cooldownTime={layout.run.cooldownTime}
+      cooldownTicks={layout.run.cooldownTicks}
+      warmupTicks={layout.run.warmupTicks}
+      d3AlphaDecay={layout.run.alphaDecay}
+      onNodeClick={handleNodeClick}
       nodeThreeObject={nodeThreeObject}
     />
   )

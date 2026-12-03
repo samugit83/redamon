@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
 import { getGraphSession } from '../../../graph/neo4j'
+import { invalidateCache } from '../../../graph/cache'
 import { requirePermission } from '@/lib/authz/guards'
 import { internalKeyHeaders } from '@/lib/agentAuth'
 
@@ -74,6 +75,8 @@ export async function POST(
       }
     } finally {
       await neo4jSession.close()
+      // Also when a later delete failed: the chains purged before it are gone.
+      if (purged > 0) invalidateCache(projectId)
     }
 
     return NextResponse.json({ purged, stopped })

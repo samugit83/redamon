@@ -11,6 +11,7 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, cleanup, within, waitFor, fireEvent } from '@testing-library/react'
 import type { ReactNode } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthContext } from '@/providers/authContext'
 import { FLAGS_ON, fakeAuth } from '@/providers/__testing__/fakeAuth'
 import { AlertProvider } from '@/components/ui'
@@ -22,10 +23,10 @@ const h = vi.hoisted(() => ({
   replace: vi.fn(),
   sections: [] as Array<{ id: string }>,
 }))
-vi.mock('next/navigation', () => ({
+// useSearchParams follows the history API, as Next's does: the page writes its filters there.
+vi.mock('next/navigation', async () => ({
+  ...(await import('../__testing__/addressBar')).addressBarNavigation(),
   useRouter: () => ({ replace: h.replace, push: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(h.search),
-  usePathname: () => '/admin/projects',
 }))
 vi.mock('next/link', () => ({
   __esModule: true,
@@ -34,6 +35,7 @@ vi.mock('next/link', () => ({
 vi.mock('@/app/admin/AdminConsole', () => ({ useConsoleSections: () => h.sections }))
 
 import AdminProjectsPage from './page'
+import { openAddress } from '../__testing__/addressBar'
 
 const FLAGS_GOV = { ...FLAGS_ON, governance: true, sharing: true }
 const NO_ACTIONS = { openReadOnly: false, breakGlass: false, delete: false, revokeShares: false }
@@ -95,7 +97,13 @@ afterEach(() => {
 function renderPage(id = 'adm-a') {
   const base = fakeAuth(FLAGS_GOV, ['projects:oversee', 'users:read'])
   const auth = { ...base, user: { ...base.user!, id, name: 'Admin', role: 'admin' as const, email: `${id}@e2e.local`, accountType: 'admin' as const } }
-  return render(<AuthContext.Provider value={auth}><AlertProvider><AdminProjectsPage /></AlertProvider></AuthContext.Provider>)
+  openAddress(h.search ? `/admin/projects?${h.search}` : '/admin/projects')
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={client}>
+      <AuthContext.Provider value={auth}><AlertProvider><AdminProjectsPage /></AlertProvider></AuthContext.Provider>
+    </QueryClientProvider>,
+  )
 }
 
 const calls = (path: string) => fetchMock.mock.calls
@@ -182,7 +190,8 @@ describe('actions need their permission (the server says which a row offers)', (
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete the project' }))
     await waitFor(() => expect(deletes()).toEqual([{ path: '/api/admin/projects/p-1', body: { stepUpPassword: 'root-pass' } }]))
     expect(await screen.findByRole('status')).toHaveTextContent('Deleted p-1 name (owned by Member A).')
-    await waitFor(() => expect(calls('/api/admin/projects')).toHaveLength(2))
+    await waitFor(() => expect(screen.queryByText('p-1 name')).toBeNull())
+    expect(calls('/api/admin/projects')).toHaveLength(1)
   })
 
   test("Root's break-glass through step 4.14's dialog and route; never on Root's own project", async () => {
@@ -239,6 +248,50 @@ describe('actions need their permission (the server says which a row offers)', (
     expect(await screen.findByRole('status')).toHaveTextContent("Revoked Member B's share of p-1 name.")
   })
 
+  test('a delete on a "Load more" row takes it out in place: the other rows and pages stay, nothing is read again', async () => {
+    const gone = new Set<string>()
+    const ROOT = { openReadOnly: true, breakGlass: false, delete: true, revokeShares: false }
+    projectsAnswer = (url) => {
+      const rows = (url.searchParams.get('cursor') === 'c-1' ? [project('p-2'), project('p-3')] : [project('p-1')]).filter((p) => !gone.has(p.id))
+      return json(page(rows, { actions: ROOT, total: 3 - gone.size, nextCursor: url.searchParams.get('cursor') ? null : 'c-1' }))
+    }
+    deleteAnswer = (url) => { gone.add(url.pathname.split('/').pop()!); return json({ deleted: {} }) }
+    renderPage('root-1')
+    await screen.findByText('p-1 name')
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete p-2 name' }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Continue' }))
+    await waitFor(() => expect(within(screen.getByRole('dialog')).getByLabelText('Your password')).toBeInTheDocument())
+    fireEvent.change(within(screen.getByRole('dialog')).getByLabelText('Your password'), { target: { value: 'root-pass' } })
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete the project' }))
+    await waitFor(() => expect(screen.queryByText('p-2 name')).toBeNull())
+    expect(screen.getByText('p-1 name')).toBeInTheDocument()
+    expect(screen.getByText('p-3 name')).toBeInTheDocument()
+    expect(screen.getByText('Showing 2 of 2 projects')).toBeInTheDocument()
+    expect(screen.queryByText('Loading the projects…')).toBeNull()
+    expect(calls('/api/admin/projects').map((u) => u.searchParams.get('cursor'))).toEqual([null, 'c-1'])
+  })
+
+  test('a revoke in an open share list keeps the list open and drops the share', async () => {
+    let collaborators = 1
+    projectsAnswer = () => json(page([project('p-1', { collaborators })], { actions: { openReadOnly: true, breakGlass: false, delete: false, revokeShares: true } }))
+    sharesAnswer = () => json({ shares: [share()], nextCursor: null, total: 1, actions: { revoke: true } } satisfies SharesOverview)
+    deleteAnswer = () => { collaborators = 0; return json({ revoked: {}, forced: true, socketsClosed: true }) }
+    renderPage('root-1')
+    fireEvent.click(await screen.findByRole('button', { name: 'Show 1 share' }))
+    const table = await screen.findByRole('table', { name: 'Shares of p-1 name' })
+    fireEvent.click(within(table).getByRole('button', { name: "Revoke Member B's share of p-1 name" }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Continue' }))
+    await waitFor(() => expect(within(screen.getByRole('dialog')).getByLabelText('Your password')).toBeInTheDocument())
+    fireEvent.change(within(screen.getByRole('dialog')).getByLabelText('Your password'), { target: { value: 'root-pass' } })
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Revoke the share' }))
+    expect(await screen.findByText('p-1 name is not shared with anyone.')).toBeInTheDocument()
+    // The row's count follows in place, with no read of the list or of the shares.
+    expect(screen.queryByRole('button', { name: /Show 1 share|Hide 1 share/ })).toBeNull()
+    expect(calls('/api/admin/projects')).toHaveLength(1)
+    expect(calls('/api/admin/shares')).toHaveLength(1)
+  })
+
   test('an admin who lists the shares gets no Revoke; an unshared project says so', async () => {
     projectsAnswer = () => json(page([project('p-1', { collaborators: 1 })]))
     sharesAnswer = () => json({ shares: [share()], nextCursor: null, total: 1, actions: { revoke: false } } satisfies SharesOverview)
@@ -276,10 +329,11 @@ describe('search and paging', () => {
     expect(calls('/api/admin/projects')[1].searchParams.get('cursor')).toBe('c-1')
     fireEvent.change(screen.getByLabelText('Project or owner'), { target: { value: 'acme' } })
     fireEvent.click(screen.getByRole('button', { name: 'Search' }))
-    expect(h.replace).toHaveBeenCalledWith('/admin/projects?q=acme', { scroll: false })
+    expect(window.history.replaceState).toHaveBeenCalledWith(null, '', '/admin/projects?q=acme')
     await waitFor(() => expect(calls('/api/admin/projects').at(-1)!.searchParams.get('q')).toBe('acme'))
     fireEvent.click(await screen.findByRole('button', { name: 'Clear filters' }))
-    expect(h.replace).toHaveBeenLastCalledWith('/admin/projects', { scroll: false })
+    expect(window.history.replaceState).toHaveBeenLastCalledWith(null, '', '/admin/projects')
+    expect(h.replace).not.toHaveBeenCalled()
   })
 
   test('?owner=<id> from the address lists one account and says so', async () => {
