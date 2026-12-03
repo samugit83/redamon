@@ -26,7 +26,6 @@ import { LiveViewTabs } from './components/LiveViewTabs/LiveViewTabs'
 import type { JsReconData } from './components/JsReconTable'
 import { exportJsRecon, type JsReconExportFormat } from './jsReconExport'
 import { agentStatusSummary, useConversationList, useRunningConversations } from '@/hooks/useConversations'
-import { useInvalidateGraphTables } from './components/RedZoneTables/tableCache'
 import { parseLogParam } from './components/LogsView/logsDisplay'
 import { useAllNodesViewStore } from './allNodesView'
 // Every view but the map is its own chunk, loaded when its tab first opens.
@@ -42,6 +41,7 @@ import { GitHubStarBanner as GitHubStarBannerView } from './components/GitHubSta
 import { ProjectWriters } from '@/components/projects/ProjectWriters'
 import { useGraphData, useDimensions, useNodeSelection, useTableData, useGraphViews } from './hooks'
 import { useScanVersions } from './hooks/useScanVersions'
+import { useGraphRefresh } from './hooks/useGraphRefresh'
 import { useGraphRenderGate } from './hooks/useGraphRenderGate'
 import { useAfterGraph } from './hooks/useAfterGraph'
 import { liveScan, statusOf, useLiveCompletion, type LiveScan } from './hooks/useLiveCompletion'
@@ -379,19 +379,14 @@ export default function GraphPage() {
     void (is3D ? import('react-force-graph-3d') : import('react-force-graph-2d')).catch(() => {})
   }, [prefetchCanvas, is3D])
 
-  // Debounced refetch: SSE log events fire rapidly during a scan; we only need
-  // to re-pull the graph at most once per ~1.5s to pick up newly written nodes.
-  const refetchGraphDebounceRef = useRef<NodeJS.Timeout | null>(null)
-  const triggerGraphRefetch = useCallback(() => {
-    if (refetchGraphDebounceRef.current) return
-    refetchGraphDebounceRef.current = setTimeout(() => {
-      refetchGraphDebounceRef.current = null
-      refetchGraph()
-    }, 1500)
-  }, [refetchGraph])
-  useEffect(() => () => {
-    if (refetchGraphDebounceRef.current) clearTimeout(refetchGraphDebounceRef.current)
-  }, [])
+  // A scan's log lines (debounced), a mute, a rule apply, a deleted node or an agent's tool:
+  // the map, every table and Insights read the same graph, so each refresh reaches all of them.
+  const {
+    invalidateGraphReads,
+    refetchGraphAndTables,
+    refreshDuringScan: triggerGraphRefetch,
+    refreshAfterAgentWrite,
+  } = useGraphRefresh(projectId, refetchGraph)
 
   // Execute filter Cypher when selected filter changes or when graph data refreshes
   // (so the filtered view stays in sync with live recon/agent data)
@@ -562,12 +557,6 @@ export default function GraphPage() {
   }, [])
   // Muted Nodes opens on these filters when set (Multi mute's one batch).
   const [mutedFocus, setMutedFocus] = useState<MutedNodesFocus | null>(null)
-  // A mute, a rule apply or a deleted node also changes what every table route answers.
-  const invalidateGraphTables = useInvalidateGraphTables(projectId)
-  const refetchGraphAndTables = useCallback(() => {
-    void refetchGraph()
-    invalidateGraphTables()
-  }, [refetchGraph, invalidateGraphTables])
   const { status: nodeFilterStatus, refresh: refreshNodeFilterStatus } = useNodeFilterStatus(projectId, refetchGraphAndTables)
 
   // A tab switch unmounts the view being left, so a dirty form in it (Mute
@@ -993,13 +982,13 @@ export default function GraphPage() {
   // to catch background graph-DB writes that may still be flushing.
   const refetchAfterCompletion = useCallback(() => {
     refetchFresh()
-    invalidateGraphTables()
+    invalidateGraphReads()
     const t = setTimeout(() => {
       refetchFresh()
-      invalidateGraphTables()
+      invalidateGraphReads()
     }, 3000)
     return () => clearTimeout(t)
-  }, [refetchFresh, invalidateGraphTables])
+  }, [refetchFresh, invalidateGraphReads])
 
   // A scan that ends in error used to change only a badge (and the drawer line,
   // if it happened to be open): say so, with the reason the orchestrator kept.
@@ -1039,6 +1028,8 @@ export default function GraphPage() {
   }
   for (const run of allPartialReconRuns) scanStatuses[`partialRecon:${run.run_id}`] = liveScan(run, projectId)
   useLiveCompletion(projectId, scanStatuses, ended => {
+    // A recon run may have saved a version; the list is one small read, so any end asks it.
+    refreshScanVersions()
     const kinds = new Set(ended.map(key => key.split(':')[0]))
     if (kinds.has('recon')) void checkReconData()
     if (kinds.has('gvm')) void checkGvmData()
@@ -1577,8 +1568,8 @@ export default function GraphPage() {
   const handleVersionActivated = useCallback(() => {
     refetchFresh()
     refetchGraph()
-    invalidateGraphTables()
-  }, [refetchFresh, refetchGraph, invalidateGraphTables])
+    invalidateGraphReads()
+  }, [refetchFresh, refetchGraph, invalidateGraphReads])
   const runJsReconExport = useCallback(async (format: JsReconExportFormat) => {
     if (jsReconExporting || !jsReconData) return
     setJsReconExporting(format)
@@ -2086,7 +2077,7 @@ export default function GraphPage() {
         toolPhaseMap={currentProject?.agentToolPhaseMap}
         stealthMode={currentProject?.stealthMode}
         onToggleStealth={handleToggleStealth}
-        onRefetchGraph={refetchGraph}
+        onRefetchGraph={refreshAfterAgentWrite}
         isOtherChainsHidden={isOtherChainsHidden}
         onToggleOtherChains={handleToggleOtherChains}
         hasOtherChains={sessionChainIds.length > 1 || (sessionChainIds.length === 1 && sessionChainIds[0] !== sessionId)}

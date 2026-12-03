@@ -32,20 +32,21 @@ describe('the /graph page invalidates its tables', () => {
     expect(pageSrc).toMatch(/useNodeFilterStatus\(projectId, refetchGraphAndTables\)/)
   })
 
-  test('refetchGraphAndTables refetches the graph and invalidates every table of the project', () => {
-    expect(pageSrc).toMatch(/const invalidateGraphTables = useInvalidateGraphTables\(projectId\)/)
-    expect(body(/const refetchGraphAndTables = useCallback/)).toMatch(/refetchGraph\(\)[\s\S]*invalidateGraphTables\(\)/)
+  // What the hook's two refreshes do is in hooks/useGraphRefresh.test.tsx.
+  test('refetchGraphAndTables and the scan refresh come from useGraphRefresh, on the page\'s graph refetch', () => {
+    const refresh = body(/\binvalidateGraphReads,\n/)
+    expect(refresh).toMatch(/^[^}]*refetchGraphAndTables,[^}]*refreshDuringScan: triggerGraphRefetch,[^}]*\} = useGraphRefresh\(projectId, refetchGraph\)/)
   })
 
   test('on a scan that ended, with the graph and its delayed second read', () => {
     const completion = body(/const refetchAfterCompletion = useCallback/)
-    expect(completion.match(/invalidateGraphTables\(\)/g)).toHaveLength(2)
+    expect(completion.match(/invalidateGraphReads\(\)/g)).toHaveLength(2)
   })
 
   test('on a version activation and a deleted node', () => {
     // A stable callback, for the memoized version manager.
     expect(pageSrc).toContain('onActivated={handleVersionActivated}')
-    expect(body(/const handleVersionActivated = useCallback\(\(\) => \{/)).toMatch(/^[^}]*invalidateGraphTables\(\)/)
+    expect(body(/const handleVersionActivated = useCallback\(\(\) => \{/)).toMatch(/^[^}]*invalidateGraphReads\(\)/)
     expect(body(/toast\.success\('Node deleted'\)/)).toMatch(/refetchGraphAndTables\(\)/)
   })
 })

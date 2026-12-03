@@ -10,6 +10,11 @@
  * graph. After the page's first read, an end also counts when the run that ended is another than
  * the one remembered (its start time), or a run key that was not there (a new partial recon run).
  *
+ * Freshness audit: what was seen lived in the mount, so a scan watched running, then left when
+ * /graph unmounted, ended unseen; the next visit drew the graph from the cache the visit before
+ * filled. What was seen is kept per project for the tab, and the live graph is asked again on
+ * every mount.
+ *
  * Run: npx vitest run src/app/graph/hooks/useLiveCompletion.test.tsx
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
@@ -18,8 +23,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement, type ReactNode } from 'react'
 
 import { useGraphData } from './useGraphData'
-import { endedLive, liveScan, statusOf, useLiveCompletion, type LiveScan } from './useLiveCompletion'
+import { endedLive, forgetSeenScans, liveScan, statusOf, useLiveCompletion, type LiveScan } from './useLiveCompletion'
 
+beforeEach(() => { forgetSeenScans() })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 const T1 = '2026-11-13T10:00:00Z'
@@ -124,11 +130,32 @@ describe('useLiveCompletion', () => {
     expect(onEnded.mock.calls).toEqual([[['gvm']]])
   })
 
-  test("a project switch forgets the previous project's scans, and the new project's first read is remembered only", () => {
+  test("a project switch keeps each project's scans apart, and the new project's first read is remembered only", () => {
     const { onEnded, rerender } = mount({ scope: 'pA', scans: { recon: scan('running') } })
     rerender({ scope: 'pB', scans: { recon: undefined } })
     rerender({ scope: 'pB', scans: { recon: scan('completed', T2), 'partialRecon:r9': scan('completed', T2) } })
     expect(onEnded).not.toHaveBeenCalled()
+    // Back on pA, whose recon was seen running and ended while pB was shown.
+    rerender({ scope: 'pA', scans: { recon: scan('completed') } })
+    expect(onEnded.mock.calls).toEqual([[['recon']]])
+  })
+
+  test('a scan seen running, then left when the page unmounted, counts when the next mount reads its end', () => {
+    const first = mount({ scans: { recon: scan('running') } })
+    first.unmount()
+    const back = mount({ scans: { recon: scan('completed') } })
+    expect(first.onEnded).not.toHaveBeenCalled()
+    expect(back.onEnded.mock.calls).toEqual([[['recon']]])
+  })
+
+  test('a run started and ended while the page was closed counts on the next mount; one already counted does not', () => {
+    const first = mount({ scans: { recon: scan('completed', T1) } })
+    first.unmount()
+    const back = mount({ scans: { recon: scan('completed', T2) } })
+    expect(back.onEnded.mock.calls).toEqual([[['recon']]])
+    back.unmount()
+    const again = mount({ scans: { recon: scan('completed', T2) } })
+    expect(again.onEnded).not.toHaveBeenCalled()
   })
 
   test('the cleanup it returned runs on unmount', () => {
@@ -187,6 +214,40 @@ describe('the graph refetch the page wires to it', () => {
     await waitFor(() => expect(result.current.data).toBeTruthy())
     rerender({ s: 'completed' })
     await waitFor(() => expect(freshReads()).toBe(1))
+  })
+
+  test('a recon watched running, then left, that ends while /graph is closed sends one on the return', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const shared = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children)
+    const first = renderHook(({ s, at }: PageProps) => usePage(s, at), {
+      wrapper: shared, initialProps: { s: 'running' } as PageProps,
+    })
+    await waitFor(() => expect(first.result.current.data).toBeTruthy())
+    first.unmount()
+    expect(freshReads()).toBe(0)
+
+    const back = renderHook(({ s, at }: PageProps) => usePage(s, at), {
+      wrapper: shared, initialProps: { s: 'completed' } as PageProps,
+    })
+    // The cached map is drawn at once, and read past every cache behind it.
+    expect(back.result.current.data).toBeTruthy()
+    await waitFor(() => expect(freshReads()).toBe(1))
+  })
+
+  test('a return to /graph asks for the live graph again, behind the map it drew from the cache', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const shared = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children)
+    const first = renderHook(() => useGraphData('p1'), { wrapper: shared })
+    await waitFor(() => expect(first.result.current.data).toBeTruthy())
+    first.unmount()
+    const graphReads = () => fetchMock.mock.calls.filter(c => String(c[0]).startsWith('/api/graph')).length
+    expect(graphReads()).toBe(1)
+
+    const back = renderHook(() => useGraphData('p1'), { wrapper: shared })
+    expect(back.result.current.data).toBeTruthy()
+    expect(back.result.current.isLoading).toBe(false)
+    await waitFor(() => expect(graphReads()).toBe(2))
+    expect(freshReads()).toBe(0)
   })
 
   test('a recon started elsewhere that ran entirely between two polls sends one', async () => {

@@ -60,8 +60,10 @@ describe('the Triage tab can actually launch a run', () => {
 
   test('the table reloads when a run completes', () => {
     // Without this the operator launches triage, it finishes, and the verdicts
-    // never appear until a manual refresh.
-    expect(SRC).toMatch(/onComplete:\s*\(\)\s*=>\s*\{\s*void load\(\)/)
+    // never appear until a manual refresh. afterRun reads the board again with
+    // every other table, the map and Insights (TriageTable.cache.test.tsx).
+    expect(SRC).toMatch(/onComplete:\s*\(\)\s*=>\s*\{\s*void afterRun\(\)/)
+    expect(SRC).toMatch(/const afterRun = useCallback\(async \(\) => \{[^}]*invalidateQueries\(\{ queryKey: projectKeys\.table\(projectId\) \}\)/)
   })
 
   test('page.tsx mounts the tab (so the wiring above is reachable)', () => {

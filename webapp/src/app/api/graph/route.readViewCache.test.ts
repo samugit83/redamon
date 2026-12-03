@@ -12,6 +12,7 @@
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
 import { NextRequest } from 'next/server'
+import { DateTime, int, type Integer } from 'neo4j-driver'
 import { driverNode, driverRecord, driverRel } from './__testing__/driverValues'
 
 const h = vi.hoisted(() => ({
@@ -183,5 +184,36 @@ describe('concurrent misses', () => {
     const next = await as(OWNER)
     expect(h.liveReads).toBe(2)
     expect(next.body!.nodes).toHaveLength(2)
+  })
+})
+
+/**
+ * Freshness audit: the ETag hashed node ids, counts and triage results only, so a node a scan
+ * rewrote in place (same ids, a new property and write time) answered 304, and the browser kept
+ * the payload its ETag store held. The owner and a read collaborator each revalidate their view.
+ */
+describe('a node rewritten in place', () => {
+  const at = (second: number) => new DateTime(int(2026), int(11), int(3), int(9), int(0), int(second), int(0), int(0))
+  const graphWith = (severity: string, updatedAt: DateTime<Integer>) => [
+    driverRecord({
+      n: driverNode(1, ['AttackChain'], props({ chain_id: 'c1', name: 'chain' })),
+      r: driverRel(101, 1, 2, 'HAS_STEP'),
+      m: driverNode(2, ['ChainStep'], props({ chain_id: 'c1', tool_name: 'execute_curl', thought: THOUGHT, severity, updated_at: updatedAt })),
+    }),
+  ]
+
+  test.each([OWNER, COLLABORATOR])('is no 304 for a browser holding the ETag from before (%s)', async (who) => {
+    h.records = graphWith('high', at(1))
+    const before = await as(who)
+    // The next read past the server cache's TTL: the same ids and counts.
+    clearCache()
+    h.records = graphWith('critical', at(2))
+    const after = await as(who, { 'if-none-match': before.etag! })
+    expect(after.status).toBe(200)
+    expect(after.etag).not.toBe(before.etag)
+    expect(stepOf(after.body!).properties.severity).toBe('critical')
+    // Nothing rewritten: the same ETag, a 304.
+    clearCache()
+    expect((await as(who, { 'if-none-match': after.etag! })).status).toBe(304)
   })
 })

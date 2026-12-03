@@ -1,8 +1,9 @@
 /**
- * TABLE-1 for JS Recon: one cached query per project. A tab switch inside the Heavy staleTime
- * downloads nothing, an invalidation (the page's answer to a mute or a scan that ended) reads past
- * the route's 10 s cache and keeps the rows on screen meanwhile, and a project switch shows none of
- * the previous project's rows.
+ * TABLE-1 for JS Recon: one cached query per project. A tab switch draws the cached rows at once
+ * and asks again behind them (a scan may have written them while the tab was not shown), an
+ * invalidation (the page's answer to a mute or a scan's writes) reads past the route's 10 s cache
+ * and keeps the rows on screen meanwhile, and a project switch shows none of the previous
+ * project's rows.
  *
  * Run: npx vitest run src/app/graph/components/JsReconTable/jsReconCache.test.tsx
  */
@@ -47,8 +48,9 @@ function held() {
   return { answer: () => promise, release: (r: Response) => release(r) }
 }
 
-test('a tab switch inside the Heavy staleTime draws the cached rows and downloads nothing', async () => {
-  answers.p1 = [() => json({ secrets: [secret('1', 'a.example.com')] })]
+test('a tab switch inside the Heavy staleTime draws the cached rows at once and asks again behind them', async () => {
+  const reread = held()
+  answers.p1 = [() => json({ secrets: [secret('1', 'a.example.com')] }), reread.answer]
   const { wrapper } = setup()
   const first = render(<JsReconTable projectId="p1" search="" />, { wrapper })
   expect(await screen.findByText(/a\.example\.com/)).toBeInTheDocument()
@@ -57,8 +59,12 @@ test('a tab switch inside the Heavy staleTime draws the cached rows and download
   render(<JsReconTable projectId="p1" search="" />, { wrapper })
   expect(screen.getByText(/a\.example\.com/)).toBeInTheDocument()
   expect(screen.queryByText(/Loading JS Recon data/)).toBeNull()
-  await act(async () => { await new Promise(r => setTimeout(r, 10)) })
-  expect(reads()).toHaveLength(1)
+  await waitFor(() => expect(reads()).toHaveLength(2))
+  expect(screen.getByText(/a\.example\.com/)).toBeInTheDocument()
+
+  await act(async () => { reread.release(json({ secrets: [secret('2', 'b.example.com')] })) })
+  expect(await screen.findByText(/b\.example\.com/)).toBeInTheDocument()
+  expect(screen.queryByText(/a\.example\.com/)).toBeNull()
 })
 
 test('an invalidation reads past the route cache and keeps the rows on screen while it does', async () => {

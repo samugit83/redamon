@@ -43,6 +43,7 @@ import { POST as createRun } from './route'
 import { POST as heartbeat } from './[runId]/heartbeat/route'
 import { POST as publish } from './[runId]/publish/route'
 import { POST as finish } from './[runId]/finish/route'
+import { clearCache, getCached, setCached } from '@/app/api/graph/cache'
 
 const OWNER = 'ownerUser'
 const PROJECT = 'proj1'
@@ -387,5 +388,27 @@ describe('POST .../finish', () => {
   test('a failed trim never fails the finish', async () => {
     prismaMock.triageRun.deleteMany.mockRejectedValue(new Error('db down'))
     expect((await finish(post('/x', { status: 'completed' }), runParams())).status).toBe(200)
+  })
+
+  // Freshness audit: a run publishes its triage layers straight to Neo4j, and they stamp no
+  // write time, so the Graph page kept the dispositions from before the run in the server's cache.
+  test.each(['completed', 'failed', 'stopped'])("a %s run drops the project's cached graph", async (status) => {
+    clearCache()
+    setCached(PROJECT, { nodes: [{ id: 'f1' }], links: [] })
+    await finish(post('/x', { status }), runParams())
+    expect(getCached(PROJECT)).toBeNull()
+  })
+
+  test('so does a late one; an unknown run drops nothing', async () => {
+    clearCache()
+    setCached(PROJECT, { nodes: [{ id: 'f1' }], links: [] })
+    prismaMock.triageRun.findUnique.mockResolvedValue(null)
+    await finish(post('/x', { status: 'completed' }), runParams())
+    expect(getCached(PROJECT)).not.toBeNull()
+
+    prismaMock.triageRun.findUnique.mockResolvedValue({ id: 'run1', projectId: PROJECT, actorUserId: OWNER, realActorUserId: null })
+    prismaMock.triageRun.updateMany.mockResolvedValue({ count: 0 })
+    await finish(post('/x', { status: 'completed' }), runParams())
+    expect(getCached(PROJECT)).toBeNull()
   })
 })

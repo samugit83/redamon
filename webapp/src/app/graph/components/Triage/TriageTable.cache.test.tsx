@@ -1,6 +1,7 @@
 /**
  * TABLE-17: the Priority Board loaded on every visit with no cache. It is one query per project
- * and server filter now: coming back to the tab downloads nothing, a project switch shows none of
+ * and server filter now: coming back to the tab draws the cached board at once and asks again
+ * behind it (a triage run or a verdict from MCP changes it unseen), a project switch shows none of
  * the previous project's findings, a filter change keeps the rows on screen, and a mute on the
  * board drops the row in place while every other table of the project is marked stale.
  *
@@ -24,9 +25,10 @@ vi.mock('@/providers/ProjectProvider', () => ({
   useProject: () => ({ userId: 'u1' }),
   useOptionalProject: () => ({ userId: 'u1' }),
 }))
+const run = vi.hoisted(() => ({ status: 'idle' }))
 vi.mock('@/hooks/useCypherFixTriageWS', () => ({
   useCypherFixTriageWS: () => ({
-    status: 'idle', currentPhase: null, progress: null, findings: [],
+    status: run.status, currentPhase: null, progress: null, findings: [],
     error: null, thinking: '', startTriage: vi.fn(), stopTriage: vi.fn(), disconnect: vi.fn(),
   }),
 }))
@@ -52,8 +54,12 @@ const boardReads = () => fetchMock.mock.calls.filter(c => String(c[0]).includes(
 
 beforeEach(() => {
   boards = {}
+  run.status = 'idle'
   fetchMock = vi.fn((url: string) => {
     if (url.includes('/api/triage/mute')) return reply({ muted: true, label: 'Vulnerability' })
+    if (url.includes('/api/triage/verdict')) {
+      return reply({ updated: true, rescored: true, row: { ...finding('f1', 'Missing header'), triage_status: 'confirmed', triage_source: 'human' } })
+    }
     const m = /\/api\/triage\/findings\?projectId=([^&]+)/.exec(url)
     if (m && boards[m[1]]) return boards[m[1]]()
     return reply({ findings: [], total: 0 })
@@ -78,18 +84,25 @@ function held() {
 }
 
 describe('the Priority Board cache', () => {
-  test('coming back to the tab draws the board and downloads nothing', async () => {
+  test('coming back to the tab draws the cached board at once and asks again behind it', async () => {
     boards.p1 = () => reply({ findings: [finding('f1', 'Missing header')], total: 1 })
     const { wrapper } = setup()
     const first = render(<TriageTable projectId="p1" />, { wrapper })
     expect(await screen.findByText('Missing header')).toBeInTheDocument()
     first.unmount()
 
+    const reread = held()
+    boards.p1 = reread.answer
     render(<TriageTable projectId="p1" />, { wrapper })
     expect(screen.getByText('Missing header')).toBeInTheDocument()
     expect(screen.queryByText(/Loading findings/)).toBeNull()
-    await act(async () => { await new Promise(r => setTimeout(r, 10)) })
-    expect(boardReads()).toHaveLength(1)
+    await waitFor(() => expect(boardReads()).toHaveLength(2))
+    expect(screen.getByText('Missing header')).toBeInTheDocument()
+
+    // A verdict made elsewhere (MCP, another tab) while the board was not shown.
+    await act(async () => { reread.release({ findings: [finding('f2', 'Open redirect')], total: 1 }) })
+    await waitFor(() => expect(screen.queryByText('Missing header')).toBeNull())
+    expect(screen.getByText('Open redirect')).toBeInTheDocument()
   })
 
   test("a project switch shows none of the previous project's findings", async () => {
@@ -131,6 +144,7 @@ describe('the Priority Board cache', () => {
     mockDangerConfirm.mockResolvedValue(true)
     const { client, wrapper } = setup()
     client.setQueryData(projectKeys.redzone('p1', 'takeover'), { rows: [] })
+    seedReadsOfTheGraph(client)
     render(<TriageTable projectId="p1" />, { wrapper })
     expect(await screen.findByText('Missing header')).toBeInTheDocument()
 
@@ -140,5 +154,65 @@ describe('the Priority Board cache', () => {
     expect(boardReads()).toHaveLength(1)
     expect(client.getQueryState(projectKeys.redzone('p1', 'takeover'))?.isInvalidated).toBe(true)
     expect(client.getQueryState(projectKeys.table('p1', 'triage', 'all'))?.isInvalidated).toBe(false)
+    expectGraphAndInsightsStale(client)
+  })
+})
+
+/** The map's live graph, a saved version of it, and Insights' reads of this project and another. */
+function seedReadsOfTheGraph(client: QueryClient) {
+  client.setQueryData(projectKeys.graph('p1'), { nodes: [], links: [] })
+  client.setQueryData(projectKeys.graph('p1', 'v1'), { nodes: [], links: [] })
+  client.setQueryData(['insights-v2', 'summary', 'p1'], {})
+  client.setQueryData(['insights-v2', 'triage-findings', 'p1'], {})
+  client.setQueryData(['insights-v2', 'summary', 'p2'], {})
+}
+function expectGraphAndInsightsStale(client: QueryClient) {
+  expect(client.getQueryState(projectKeys.graph('p1'))?.isInvalidated).toBe(true)
+  expect(client.getQueryState(['insights-v2', 'summary', 'p1'])?.isInvalidated).toBe(true)
+  expect(client.getQueryState(['insights-v2', 'triage-findings', 'p1'])?.isInvalidated).toBe(true)
+  // A saved version never changes, and another project's Insights are not this write's.
+  expect(client.getQueryState(projectKeys.graph('p1', 'v1'))?.isInvalidated).toBe(false)
+  expect(client.getQueryState(['insights-v2', 'summary', 'p2'])?.isInvalidated).toBe(false)
+}
+
+/**
+ * Freshness audit: a mute, a verdict and a run's end refreshed the board only. The node drawer
+ * reads a finding's disposition from the graph map, and Insights counts the board's decisions,
+ * so both kept the state from before until they happened to read again.
+ */
+describe('a write on the board reaches the map and Insights', () => {
+  test('a verdict patches its row in place, and marks the map, Insights and every other table stale', async () => {
+    boards.p1 = () => reply({ findings: [finding('f1', 'Missing header')], total: 1 })
+    const { client, wrapper } = setup()
+    client.setQueryData(projectKeys.redzone('p1', 'takeover'), { rows: [] })
+    client.setQueryData(projectKeys.table('p1', 'triage', 'decidedBy:person'), { findings: [], total: 0 })
+    seedReadsOfTheGraph(client)
+    render(<TriageTable projectId="p1" />, { wrapper })
+    expect(await screen.findByText('Missing header')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTitle(/^Mark this real/))
+    await waitFor(() => expect(fetchMock.mock.calls.some(c => String(c[0]).includes('/api/triage/verdict'))).toBe(true))
+    await waitFor(() => expectGraphAndInsightsStale(client))
+    expect(boardReads()).toHaveLength(1)
+    expect(client.getQueryState(projectKeys.table('p1', 'triage', 'all'))?.isInvalidated).toBe(false)
+    expect(client.getQueryState(projectKeys.table('p1', 'triage', 'decidedBy:person'))?.isInvalidated).toBe(true)
+    expect(client.getQueryState(projectKeys.redzone('p1', 'takeover'))?.isInvalidated).toBe(true)
+  })
+
+  test("a run's end reads the board again, and marks the map, Insights and every other table stale", async () => {
+    boards.p1 = () => reply({ findings: [finding('f1', 'Missing header')], total: 1 })
+    const { client, wrapper } = setup()
+    client.setQueryData(projectKeys.redzone('p1', 'takeover'), { rows: [] })
+    seedReadsOfTheGraph(client)
+    const { rerender } = render(<TriageTable projectId="p1" />, { wrapper })
+    expect(await screen.findByText('Missing header')).toBeInTheDocument()
+
+    run.status = 'running'
+    rerender(<TriageTable projectId="p1" />)
+    run.status = 'completed'
+    rerender(<TriageTable projectId="p1" />)
+    await waitFor(() => expect(boardReads()).toHaveLength(2))
+    expectGraphAndInsightsStale(client)
+    expect(client.getQueryState(projectKeys.redzone('p1', 'takeover'))?.isInvalidated).toBe(true)
   })
 })

@@ -19,7 +19,7 @@ import {
 } from '../RedZoneTables/updatedAt'
 import { NODE_ID_KEY, NodeIdCell, NodeIdTh, withNodeId } from '../RedZoneTables/nodeId'
 import { MuteNodeButton } from '../MuteNode'
-import { TABLE_GC_MS } from '../RedZoneTables/tableCache'
+import { TABLE_READ } from '../RedZoneTables/tableCache'
 import { type ValidationTone, validationLabel, validationRank, validationTone } from '@/lib/secrets/validationStatus'
 import { alternateNameLabel, detectionMethodLabel } from '@/lib/secrets/jsReconSecret'
 import {
@@ -452,8 +452,9 @@ const NO_DATA = 'No JS Recon data. Run a recon scan with JS Recon enabled.'
 export const JsReconTable = memo(function JsReconTable({
   projectId, search, onDataLoaded,
 }: JsReconTableProps) {
-  // Cached per project like the RedZone sheets; the page invalidates it on a mute or a scan
-  // that ended. null is the route's 404: this project has no JS Recon data.
+  // Cached per project like the RedZone sheets, and asked again behind the cached rows on every
+  // mount; the page invalidates it on a mute or a scan's writes. null is the route's 404: this
+  // project has no JS Recon data.
   const query = useQuery({
     queryKey: projectKeys.table(projectId ?? '', 'jsRecon'),
     queryFn: async ({ signal, client, queryKey }): Promise<JsReconData | null> => {
@@ -470,7 +471,7 @@ export const JsReconTable = memo(function JsReconTable({
     },
     enabled: !!projectId,
     ...queryClass.heavy(projectKeys.table(projectId ?? '')),
-    gcTime: TABLE_GC_MS,
+    ...TABLE_READ,
   })
   const isLoading = query.isLoading
   const error = query.error ? query.error.message : query.data === null ? NO_DATA : null

@@ -48,7 +48,8 @@ import { triageBodyErrorText } from '@/lib/triage/errorText'
 import type { BoardDeepLink } from '../../deepLinks'
 import { toApiError } from '@/lib/apiError'
 import { projectKeys, queryClass } from '@/lib/queryKeys'
-import { TABLE_GC_MS } from '../RedZoneTables/tableCache'
+import { TABLE_READ } from '../RedZoneTables/tableCache'
+import { useRefreshInsights } from '@/app/insights/hooks/useInsights'
 import { useRefusal } from '@/hooks/useRefusal'
 import styles from './TriageTable.module.css'
 
@@ -331,8 +332,8 @@ export function TriageTable({ projectId, onViewMuted, deepLink, onDeepLinkApplie
   const toast = useToast()
 
   // Cached per project and server filter (TABLE-17): coming back to the tab draws the board at
-  // once, a filter change keeps the rows on screen until its own arrive, and the key carries the
-  // project, so another project's late answer never lands here.
+  // once and asks again behind it, a filter change keeps the rows on screen until its own arrive,
+  // and the key carries the project, so another project's late answer never lands here.
   const queryClient = useQueryClient()
   const boardScope = boardFilter ? `${boardFilter.param}:${boardFilter.value}` : 'all'
   const boardKey = useMemo(() => projectKeys.table(projectId ?? '', 'triage', boardScope), [projectId, boardScope])
@@ -341,7 +342,7 @@ export function TriageTable({ projectId, onViewMuted, deepLink, onDeepLinkApplie
     queryFn: ({ signal }) => readBoard(projectId!, boardFilter, signal),
     enabled: !!projectId,
     ...queryClass.heavy(projectKeys.table(projectId ?? '', 'triage')),
-    gcTime: TABLE_GC_MS,
+    ...TABLE_READ,
   })
   const findings = board.data?.findings ?? NO_FINDINGS
   const total = board.data?.total ?? 0
@@ -361,6 +362,24 @@ export function TriageTable({ projectId, onViewMuted, deepLink, onDeepLinkApplie
     const shown = hashKey(boardKey)
     void queryClient.invalidateQueries({ queryKey: family, predicate: q => q.queryHash !== shown })
   }, [boardKey, queryClient])
+
+  /**
+   * The graph map (the node drawer's disposition, a muted node) and Insights read what a mute, a
+   * verdict or a run writes: the map reads again if it is fetched, Insights when next shown. The
+   * board itself is left to the caller, which patched its rows or reads them again.
+   */
+  const refreshInsights = useRefreshInsights()
+  const graphChanged = useCallback(() => {
+    if (!projectId) return
+    void queryClient.invalidateQueries({ queryKey: projectKeys.graph(projectId), exact: true })
+    refreshInsights(projectId)
+  }, [projectId, queryClient, refreshInsights])
+
+  /** A run's end: it rescored the whole project, so the board and every other read of it. */
+  const afterRun = useCallback(async () => {
+    graphChanged()
+    if (projectId) await queryClient.invalidateQueries({ queryKey: projectKeys.table(projectId) })
+  }, [graphChanged, projectId, queryClient])
 
   /** Applies a write's answer to the rows on screen. The read time is kept, so the rows a write
    *  did not touch go stale when the read would have, and the row errors of this read stay. */
@@ -413,7 +432,7 @@ export function TriageTable({ projectId, onViewMuted, deepLink, onDeepLinkApplie
     // started here keeps going after you navigate away, and re-attaching is the
     // only way to see it again.
     autoConnect: true,
-    onComplete: () => { void load() },
+    onComplete: () => { void afterRun() },
   })
 
   // R8: reload on EVERY terminal state, not just success. A run that errored
@@ -428,8 +447,8 @@ export function TriageTable({ projectId, onViewMuted, deepLink, onDeepLinkApplie
     }
     if (lastTerminalRef.current === triage.status) return
     lastTerminalRef.current = triage.status
-    void load()
-  }, [triage.status, load])
+    void afterRun()
+  }, [triage.status, afterRun])
 
   // A run outlives the tab that started it, so on (re)connect the server
   // replays a run already in progress. Surfacing that matters -- otherwise a
@@ -474,15 +493,16 @@ export function TriageTable({ projectId, onViewMuted, deepLink, onDeepLinkApplie
       {
         // Drop it locally rather than refetching: the graph write already
         // succeeded, and a round trip here just makes it feel slow. Every
-        // other table still lists it until it reads again.
+        // other table, the map and Insights still list it until they read again.
         onMuted: () => {
           patchFindings(prev => prev.filter(f => f.id !== finding.id))
           invalidateElsewhere(projectKeys.table(projectId ?? ''))
+          graphChanged()
         },
         onStale: load,
       },
     ),
-    [muteNode, load, patchFindings, invalidateElsewhere, projectId],
+    [muteNode, load, patchFindings, invalidateElsewhere, graphChanged, projectId],
   )
 
   /** Each loaded row's disposition (lib/triage/disposition.ts), read once per
@@ -609,10 +629,11 @@ export function TriageTable({ projectId, onViewMuted, deepLink, onDeepLinkApplie
         if (row && row.id) {
           patchFindings(prev => prev.map(x =>
             x.id === finding.id && x.label === finding.label ? { ...x, ...row } : x))
-          invalidateElsewhere(projectKeys.table(projectId, 'triage'))
+          invalidateElsewhere(projectKeys.table(projectId))
         } else {
           await load()
         }
+        graphChanged()
         toast.success(VERDICT_TOASTS[status] +
           (body.rescored === false ? ' The score follows at the next run.' : ''))
         return { ok: true }
@@ -620,7 +641,7 @@ export function TriageTable({ projectId, onViewMuted, deepLink, onDeepLinkApplie
         return { ok: false, message: toApiError(e, 'The verdict could not be saved: the server did not answer.').message }
       }
     },
-    [projectId, dangerConfirm, toast, load, patchFindings, invalidateElsewhere],
+    [projectId, dangerConfirm, toast, load, patchFindings, invalidateElsewhere, graphChanged],
   )
 
   const rowVerdict = useCallback(async (finding: TriageFinding, status: VerdictStatus) => {
