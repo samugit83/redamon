@@ -398,7 +398,7 @@ describe('a whole row stands for PROJECT_FRESH_MS (W1 review, findings 1 and 2)'
     expect(screen.getByTestId('stealth')).toHaveTextContent('true')
   })
 
-  test('a write marked stale in this tab is read at the next navigation, even within 60 s', async () => {
+  test('a write marked stale in this tab without a project reads the row on screen at once, even within 60 s', async () => {
     nav.search = 'project=P1'
     const { rerender } = mount()
     await flush()
@@ -406,12 +406,12 @@ describe('a whole row stands for PROJECT_FRESH_MS (W1 review, findings 1 and 2)'
     writtenElsewhere()
     act(() => markProjectsStale())
     await flush()
-    expect(reads).toEqual(['P1'])
-
-    navigate(rerender, '/insights', 'project=P1')
-    await flush()
     expect(reads).toEqual(['P1', 'P1'])
     expect(screen.getByTestId('version')).toHaveTextContent(V2)
+
+    // Read once: the navigations that follow find it fresh.
+    navigate(rerender, '/insights', 'project=P1')
+    await flush()
     navigate(rerender, '/graph', 'project=P1')
     await flush()
     expect(reads).toEqual(['P1', 'P1'])

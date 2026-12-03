@@ -4,6 +4,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { fetchJson, toApiError } from '@/lib/apiError'
 import type { DirectoryRow, UserDetail } from '@/lib/authz/userDirectory'
 import { adminKeys, editRows } from '../consoleList'
+import { staticKeys } from '@/lib/queryKeys'
 
 export function readAccount(id: string, signal?: AbortSignal): Promise<UserDetail> {
   return fetchJson<UserDetail>(`/api/admin/users/${encodeURIComponent(id)}`, { cache: 'no-store', signal }, 'Could not read the account')
@@ -19,11 +20,20 @@ export function dropAccountRow(client: QueryClient, id: string): void {
   editRows<DirectoryRow>(client, adminKeys.users(), 'users', (rows) => rows.filter((r) => r.id !== id))
 }
 
+/**
+ * The user directory outside the console (the header's act-as selector, the account and project
+ * pages): an account invited, deleted or changed here is read again there.
+ */
+export function directoryChanged(client: QueryClient): void {
+  void client.invalidateQueries({ queryKey: staticKeys.userDirectory() })
+}
+
 /** After a delete: out of the lists, and its cached detail and tokens with it. */
 export function forgetAccount(client: QueryClient, id: string): void {
   dropAccountRow(client, id)
   client.removeQueries({ queryKey: adminKeys.user(id) })
   client.removeQueries({ queryKey: adminKeys.userTokens(id) })
+  directoryChanged(client)
 }
 
 /**
@@ -33,6 +43,7 @@ export function forgetAccount(client: QueryClient, id: string): void {
  * account that is gone (404) leaves the lists.
  */
 export async function rereadAccount(client: QueryClient, id: string): Promise<void> {
+  directoryChanged(client)
   try {
     const detail = await client.fetchQuery({
       queryKey: adminKeys.user(id),

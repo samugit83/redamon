@@ -350,12 +350,12 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   }, [loadReady, urlProjectId, searchParams, pathname, wantProject, refetchIfStale])
 
   // A write in this tab that changed project rows on the server without announcing the row
-  // (lib/projectStale.ts): the project named is read again now when a page shows it; without a name
-  // every row is read again at its next navigation or mount.
+  // (lib/projectStale.ts): the project named, or every row without a name, is read again now when a
+  // page shows it, and at its next mount otherwise.
   useEffect(() => onProjectsStale((projectId) => {
     void queryClient.invalidateQueries(projectId
       ? { queryKey: projectKeys.row(projectId), exact: true }
-      : { queryKey: projectRowFamily, refetchType: 'none' })
+      : { queryKey: projectRowFamily })
   }), [queryClient])
 
   // A write of the shown project announced with its row (a settings autosave, the RoE apply) shows at

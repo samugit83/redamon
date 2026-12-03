@@ -9,9 +9,9 @@
  *
  * A writer that announces the row it saved uses `announceProjectWrite` instead (projectVersion.ts).
  * ProjectProvider turns a mark into an invalidation: a writer that knows the one project it changed
- * names it, and that row is read again at once when a page shows it; without a name, every cached
- * row is read again at its next navigation or mount. Writes from outside the tab (MCP, another tab,
- * a collaborator) are caught by the row's own age limit instead (the Project query class).
+ * names it; without a name, every cached row is marked. Either way a row a page shows is read again
+ * at once, and any other at its next mount. Writes from outside the tab (MCP, another tab, a
+ * collaborator) are read at the next mount or return to the tab (the Project query class).
  */
 type Listener = (projectId: string | null) => void
 
