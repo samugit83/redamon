@@ -1,6 +1,6 @@
 'use client'
 
-import { memo, useState, useRef, useCallback, useEffect, useMemo } from 'react'
+import { memo, useState, useRef, useCallback, useEffect, useMemo, useDeferredValue } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { LiveGraphToolbar } from './components/LiveGraphToolbar/LiveGraphToolbar'
 import {
@@ -36,6 +36,7 @@ import {
   MutedNodesTable, NetInitAccessTable, NodeDetailsTable, NodeFiltersView, ParamMatrixTable, ReconDeltaTable,
   RoeViewer, RouteExposureTable, ScanScheduleTable, SecretsTable, SharedInfraTable, SupplyChainScaTable,
   TakeoverTable, ThreatIntelTable, TriageTable, WebCachePoisonTable, WebInitAccessTable,
+  usePrefetchViewsWhenIdle,
 } from './lazyViews'
 import { GitHubStarBanner as GitHubStarBannerView } from './components/GitHubStarBanner'
 import { ProjectWriters } from '@/components/projects/ProjectWriters'
@@ -133,7 +134,13 @@ export default function GraphPage() {
   const muteRefusal = useRefusal('triage:mute', projectId)
   const graphEditRefused = usePermissionRefused('graph:edit', projectId)
 
-  const [activeView, setActiveView] = useState<ViewMode>('graph')
+  // The tab bar shows the view picked (selectedView) at once; the body follows it in a deferred
+  // render (activeView), which keeps the old view up while a lazy view's first render waits for
+  // its chunk and then draws the new one in its place (lazyViews.tsx). The views have no Suspense
+  // boundary of their own, so the body must render from activeView: an urgent render of a view
+  // not yet loaded would suspend into the route's loading.tsx. tableViewMode trails its pick alike.
+  const [selectedView, setActiveView] = useState<ViewMode>('graph')
+  const activeView = useDeferredValue(selectedView)
 
   // The full row for the RoE viewer: the one ProjectProvider already holds for the header, so the
   // RoE tab reads nothing more unless that row is older than 60 s.
@@ -276,6 +283,7 @@ export default function GraphPage() {
   // The drawer's code is fetched once the page is idle after the graph answered, or on a pointer or
   // focus on its button, whichever comes first: its first open no longer waits for the chunk.
   usePrefetchAgentDrawerWhenIdle(afterGraph.ready)
+  usePrefetchViewsWhenIdle(afterGraph.ready)
 
   // Check if user has a GitHub access token configured in global settings (the owner's, on a
   // project the person does not own: answered by the owner catalog).
@@ -527,7 +535,8 @@ export default function GraphPage() {
   // The All Nodes search, and what its table shows, are read by the tabs and the table themselves
   // (allNodesView.ts): typing re-renders them, not this page, which reads the store only to export.
   const allNodesView = useAllNodesViewStore()
-  const [tableViewMode, setTableViewMode] = useState<TableViewMode>('nodeDetails')
+  const [selectedTableMode, setTableViewMode] = useState<TableViewMode>('nodeDetails')
+  const tableViewMode = useDeferredValue(selectedTableMode)
   // Sheet to pre-select inside a multi-sheet table when deep-linked (?sheet=...).
   // Cleared on any manual table switch so it never overrides a later manual open.
   const [deepLinkSheet, setDeepLinkSheet] = useState<string | null>(null)
@@ -571,16 +580,16 @@ export default function GraphPage() {
     void navGuard.confirmAllGuards().then(ok => { if (ok) apply() })
   }, [navGuard])
   const changeView = useCallback((view: ViewMode) => {
-    guardedSwitch(view !== activeView, () => setActiveView(view))
-  }, [guardedSwitch, activeView])
+    guardedSwitch(view !== selectedView, () => setActiveView(view))
+  }, [guardedSwitch, selectedView])
   const changeTableViewMode = useCallback((mode: TableViewMode) => {
-    guardedSwitch(activeView === 'table' && mode !== tableViewMode, () => {
+    guardedSwitch(selectedView === 'table' && mode !== selectedTableMode, () => {
       setDeepLinkSheet(null)
       setNodeFilterFocus(null)
       setMutedFocus(null)
       setTableViewMode(mode)
     })
-  }, [guardedSwitch, activeView, tableViewMode])
+  }, [guardedSwitch, selectedView, selectedTableMode])
 
   const [jsReconSearch, setJsReconSearch] = useState('')
   // Held with the project it came from: the toolbar exports it, and a switch made
@@ -1758,7 +1767,7 @@ export default function GraphPage() {
       <LiveViewTabs
         projectId={projectId}
         afterGraphReady={afterGraph.ready}
-        activeView={activeView}
+        activeView={selectedView}
         onViewChange={changeView}
         allNodesView={allNodesView}
         allNodesRows={effectiveTableRows}
@@ -1771,7 +1780,7 @@ export default function GraphPage() {
         selectedFilterId={selectedFilterId}
         onSelectFilter={setSelectedFilterId}
         onDeleteFilter={handleDeleteFilter}
-        tableViewMode={tableViewMode}
+        tableViewMode={selectedTableMode}
         onTableViewModeChange={changeTableViewMode}
         nodeFilterStatus={nodeFilterStatus}
         jsReconSearch={jsReconSearch}
