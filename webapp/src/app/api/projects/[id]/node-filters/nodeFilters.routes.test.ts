@@ -278,6 +278,23 @@ describe('status', () => {
 })
 
 describe('preview', () => {
+
+  test('hides unexpected exception details', async () => {
+    h.agentFetch.mockRejectedValueOnce(new Error('secret detail postgres://user:pass@host/db'))
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const res = await postPreview(json('/p', { mode: 'denylist', rules: RULES }), params)
+      const body = await res.json()
+      expect(res.status).toBe(500)
+      expect(body).toEqual({ error: 'Failed to preview the node filter', code: expect.any(String) })
+      expect(JSON.stringify(body)).not.toContain('secret detail')
+      expect(JSON.stringify(body)).not.toContain('postgres://')
+      expect(log).toHaveBeenCalledWith('[nodeFilters] preview failed:', expect.anything())
+    } finally {
+      log.mockRestore()
+    }
+  })
+
   test('sends the draft and the exemptions to the agent, with a 25 s budget', async () => {
     h.agentFetch.mockResolvedValue(new Response(JSON.stringify({ ok: true, kinds: {} }), { status: 200 }))
     const res = await postPreview(json('/p', { mode: 'denylist', rules: RULES, kinds: ['vuln.nuclei'] }), params)

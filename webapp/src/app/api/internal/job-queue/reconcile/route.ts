@@ -20,6 +20,7 @@
  * orchestrator's listing instead, since one project runs several at once.
  */
 import { NextRequest, NextResponse } from 'next/server'
+import { internalError } from '@/lib/routeErrors'
 import prisma from '@/lib/prisma'
 import { isInternalRequest } from '@/lib/session'
 import { readDegradedSourceCount } from '@/lib/scanCoverage'
@@ -272,10 +273,6 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ ok: true, closed, running: running.length, scansClosed })
   } catch (error) {
-    console.error('[jobQueue] reconcile failed:', error)
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Internal server error' },
-      { status: 500 },
-    )
+    return internalError(error, 'Internal server error', { log: '[jobQueue] reconcile failed' })
   }
 }
