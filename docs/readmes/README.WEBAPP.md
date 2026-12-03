@@ -174,8 +174,18 @@ told, and from blocking a click on data.
   read its `status`.
 - **No copies:** never copy query data into `useState`; derive it with `select` or `useMemo`.
 - **Mutations:** call `setQueryData` when the answer is the row; otherwise invalidate the family.
+  What the tab learns without asking the server (a socket event merged into a list) goes through
+  `patchQueryData`: it writes nothing when nothing changed and keeps the last answer's
+  `dataUpdatedAt`, so a patch never makes a query look fresh.
 - **Polls:** a component that re-renders on a poll does not read `isFetching` or `dataUpdatedAt`
-  unless it shows them.
+  unless it shows them. React Query restarts an observer's interval on every update of its query,
+  `setQueryData` included, so a poll whose query is also patched counts its pace from the server's
+  last answer (`pollFromLastAnswer`, which `liveRefetchInterval` uses): the drawer's run-state patches
+  once kept the running-chats poll from ever firing.
+- **Copies into state:** a component that copies query data into state (a form, a switch) reads it
+  fresh when it opens (`fetchProjectRow`, `isFetchedAfterMount`), never from the cache: Global
+  Settings shows and saves only an answer read after it mounted, since its PUT reads an empty key
+  as "erase it".
 - **Lint:** a `no-restricted-syntax` warning flags a `fetch` started inside an effect in `src/app`
   and `src/components`. Streams and uploads are allowlisted in `eslint.config.mjs`
   (`STREAMS_AND_UPLOADS`).
@@ -184,18 +194,32 @@ told, and from blocking a click on data.
 
 A read spreads its class: `useQuery({ queryKey, queryFn, ...queryClass.slow })`.
 
-| Class | `staleTime` | For |
-|---|---|---|
-| `static` | `Infinity` (dropped on an identity change) | host IP, password policy, GVM availability |
-| `slow` | 5 min | the person's own settings, LLM providers, model list, presets, MCP servers, own permissions |
-| `project` | 60 s | the project row and other project data that collaborators and agents also write |
-| `live` | 0; polled every 5 s while work runs, 30 s otherwise (`liveRefetchInterval`) | scan status, running conversations, agent sessions, the AI Gauntlet run |
-| `heavy(family)` | 30 s, keeping the previous rows only within `family` (`keepPreviousWithin`) | the graph tables, traffic pages |
-| `version` | 1 h | the update check |
+**No cached answer is served as current.** The agent, scans, MCP tools, another tab, another person
+and an administrator write what these reads show, and the tab hears of none of it. So `slow`,
+`project` and `heavy` show the cached answer at once and read again in the background on every
+mount (`refetchOnMount: 'always'`; observers mounted together share one request), and, once older
+than their `staleTime`, when the tab is shown again (`refetchOnWindowFocus: true`). Their
+`staleTime` only spaces those focus reads. A read that overrides its class's `staleTime` with
+`Infinity` (an answer that cannot change, such as a diff between two fixed versions) is not read
+again on mount. A read that sets its own `staleTime` instead of a class follows the same rule when
+anyone else writes it.
 
-**Shared `QueryProvider` defaults:**
+| Class | `staleTime` | On mount / focus | For |
+|---|---|---|---|
+| `static` | `Infinity` (dropped on an identity change) | never again | answers that cannot change while the page lives: GVM availability |
+| `slow` | 5 min | every mount / focus after 5 min | the person's own settings, LLM providers, model list, presets, MCP servers, own permissions, password policy, host IP, the user directory |
+| `project` | 60 s | every mount / focus after 60 s | the project row and list, conversations, Tradecraft counts, reports, remediations, Insights, traffic facets, plugin items |
+| `live` | 0; polled every 5 s while work runs, 30 s otherwise unless the read names its own idle pace (`liveRefetchInterval`) | every mount / every focus | scan status, running conversations (idle 10 s), agent sessions (idle 10 s), the AI Gauntlet run |
+| `heavy(family)` | 30 s, keeping the previous rows only within `family` (`keepPreviousWithin`) | every mount / focus after 30 s | the graph tables, traffic pages |
+| `version` | 1 h | after 1 h | the update check |
+
+**Polls besides `live`:** the toolbar's chat count reads the conversation list every 30 s while the
+page is shown (`useConversationList(id, { poll: true })`); the history panel reads it every 5 s
+while it is open.
+
+**Shared `QueryProvider` defaults** (a read with no class):
 - `retryRead`: no retry on a 4xx, one retry on a 5xx or no answer.
-- Window-focus refetch is off, except for `live`.
+- Window-focus refetch is off unless the class turns it on (`slow`, `project`, `heavy`, `live`).
 - A 401 pauses every background poll until `/api/auth/me` reads back. It resumes on its own at most
   every 10 s, or at once on an identity change, and only for the account the cache was read as
   (AuthProvider tells the client): another account, or none, clears the cache and reloads the page.
@@ -204,11 +228,14 @@ A read spreads its class: `useQuery({ queryKey, queryFn, ...queryClass.slow })`.
 
 | Data | Updated when |
 |---|---|
-| `projectKeys.row(id)` | Every write announces itself: `announceProjectWrite(id, updatedAt, row?)` in `src/lib/projectVersion.ts`. `useProjectWriteSync`, mounted once in `QueryProvider`, merges the row or invalidates the key. A writer whose effect lands on project rows server side (LLM provider delete, user-skill changes, preset delete, version activation) calls `markProjectsStale()`. Beyond that, a navigation or a return to the tab re-reads a row older than 60 s, which covers MCP agents and other tabs. A summary (a subset of the row) never patches the cached row; it only invalidates it. A read older than the cached row never replaces it. |
+| `projectKeys.row(id)` | Every write announces itself: `announceProjectWrite(id, updatedAt, row?)` in `src/lib/projectVersion.ts`. `useProjectWriteSync`, mounted once in `QueryProvider`, merges the row or invalidates the key. A writer whose effect lands on project rows server side (LLM provider delete, user-skill changes, preset delete, version activation) calls `markProjectsStale()`, which reads the row on screen again at once (every cached row without a project id). Beyond that, every mount reads the row again, and a navigation or a return to the tab re-reads a row older than 60 s, which covers MCP agents and other tabs. A summary (a subset of the row) never patches the cached row; it only invalidates it. A read older than the cached row never replaces it. |
 | `projectKeys.scanStatus(id)` | Start, stop, pause and resume write the answer and invalidate. A scan's SSE `complete` event writes the final status with `setQueryData`. |
 | `projectKeys.graph(id)` and `projectKeys.table(id)` | A scan going from running to done (a live transition only, not "already done at mount"), or a run that started after the page read its status and ended between two polls (another start time, or a new run key), a mute or unmute, a node delete, a version activation. |
-| `projectKeys.conversations(id, …)` | The agent socket's run-state events (`useConversationRunSync`), session create, rename and delete. A write's answer never sets the run state (`agentRunning`, phase, iteration): the agent writes it on the row asynchronously. |
-| `userKeys.permissions(uid)` | Any 403 from a query or a mutation (`ownPermissionsSync`). |
+| `projectKeys.conversations(id, …)` | The agent socket's run-state events (`useConversationRunSync`, through `patchQueryData`), session create, rename and delete; the running rows' poll (5 s / 10 s) and the toolbar's list poll (30 s) for runs and chats started elsewhere. A write's answer never sets the run state (`agentRunning`, phase, iteration): the agent writes it on the row asynchronously. A restore takes the run state from the row it reads beside the messages, never from the cached list. |
+| `userKeys.agentSessions(uid)` | Every agent tool completion on the drawer's socket (`invalidateAgentSessions`), the kill actions, and the poll (3 s with the Sessions tab open, 5 s with rows, 10 s without). |
+| `projectKeys.tradecraft(id)` | A save of the project's switches posts `TRADECRAFT_COUNTS_CHANNEL` with its id; a resource added, edited, deleted or refreshed (and a refresh job's end), the search settings and the librarian model post it with `projectId: null`, which every project's badge hears, in every tab. |
+| `staticKeys.userDirectory()` (`['users']`) | Account create, update and delete, and the admin console's invite, delete and row actions. |
+| `userKeys.permissions(uid)` | Any 403 from a query or a mutation (`ownPermissionsSync`); every mount (Slow class). |
 | `userKeys.llmProviders`, `userKeys.models` | Provider create, update or delete. The server's per-user model-list cache (`src/lib/modelListCache.ts`) is dropped too. An instance provider's create, update or delete invalidates both families for every account in the tab. |
 | Every read of one project (`readsOfProject`) | Its access ended or it is gone (the stale-access poll): removed, so nothing of it shows again without a read that succeeds; the project lists are invalidated. |
 | Everything | An identity change: act-as start or stop resets every query and clears the mutation cache, then refreshes the router; logout loads `/login` from scratch. |
@@ -216,10 +243,11 @@ A read spreads its class: `useQuery({ queryKey, queryFn, ...queryClass.slow })`.
 ### The project row
 
 `useProjectRow(id)` (`src/hooks/useProjectRow.ts`) is the only reader of `GET /api/projects/[id]`
-in the browser. `ProjectProvider` derives the header's project summary from it. `ProjectForm`
-re-checks it on mount and rebases onto a newer row when it has no unsaved edits; with unsaved
-edits, the edits stay and the save's version check (409) remains the safety net. Inside an
-existing async flow, read the row with `fetchProjectRow(queryClient, id)`.
+in the browser. `ProjectProvider` derives the header's project summary from it. Every mount shows the
+cached row and reads it again; `ProjectForm` rebases onto a newer row when it has no unsaved edits;
+with unsaved edits, the edits stay and the save's version check (409) remains the safety net. Inside
+an existing async flow, read the row with `fetchProjectRow(queryClient, id)`, which always asks the
+server (the drawer's skill toggles and the capture switch copy it into state, so they read it so).
 
 ### Navigation
 
