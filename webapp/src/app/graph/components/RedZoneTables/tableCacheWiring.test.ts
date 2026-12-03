@@ -35,7 +35,7 @@ describe('the /graph page invalidates its tables', () => {
   // What the hook's two refreshes do is in hooks/useGraphRefresh.test.tsx.
   test('refetchGraphAndTables and the scan refresh come from useGraphRefresh, on the page\'s graph refetch', () => {
     const refresh = body(/\binvalidateGraphReads,\n/)
-    expect(refresh).toMatch(/^[^}]*refetchGraphAndTables,[^}]*refreshDuringScan: triggerGraphRefetch,\s*\} = useGraphRefresh\(projectId, refetchGraph\)/)
+    expect(refresh).toMatch(/^[^}]*refetchGraphAndTables,[^}]*refreshDuringScan: triggerGraphRefetch,[^}]*\} = useGraphRefresh\(projectId, refetchGraph\)/)
   })
 
   test('on a scan that ended, with the graph and its delayed second read', () => {

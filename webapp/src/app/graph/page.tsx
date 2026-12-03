@@ -385,6 +385,7 @@ export default function GraphPage() {
     invalidateGraphReads,
     refetchGraphAndTables,
     refreshDuringScan: triggerGraphRefetch,
+    refreshAfterAgentWrite,
   } = useGraphRefresh(projectId, refetchGraph)
 
   // Execute filter Cypher when selected filter changes or when graph data refreshes
@@ -2076,7 +2077,7 @@ export default function GraphPage() {
         toolPhaseMap={currentProject?.agentToolPhaseMap}
         stealthMode={currentProject?.stealthMode}
         onToggleStealth={handleToggleStealth}
-        onRefetchGraph={refetchGraphAndTables}
+        onRefetchGraph={refreshAfterAgentWrite}
         isOtherChainsHidden={isOtherChainsHidden}
         onToggleOtherChains={handleToggleOtherChains}
         hasOtherChains={sessionChainIds.length > 1 || (sessionChainIds.length === 1 && sessionChainIds[0] !== sessionId)}

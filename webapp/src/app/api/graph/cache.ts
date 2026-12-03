@@ -3,6 +3,7 @@ import {
   GRAPH_PERF_DEBUG,
   GRAPH_CACHE_MAX_ENTRIES,
   GRAPH_CACHE_MAX_ELEMENTS,
+  GRAPH_CACHE_TTL_MS,
 } from './config'
 import { invalidateGraphFollowers } from './flightMemo'
 import type { TruncationInfo } from './truncate'
@@ -77,7 +78,7 @@ function writesOf(projectId: string): number {
   return state().writes.get(projectId) ?? 0
 }
 
-const TTL = 10_000 // 10 seconds
+const TTL = GRAPH_CACHE_TTL_MS
 
 /**
  * What a finding's disposition reads from the Priority Board. A triage run or a

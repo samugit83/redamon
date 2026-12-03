@@ -16,7 +16,8 @@ import type { ReactNode } from 'react'
 
 import { projectKeys } from '@/lib/queryKeys'
 import { useRedZoneTable } from '../components/RedZoneTables/useRedZoneTable'
-import { SCAN_REFRESH_MS, useGraphRefresh } from './useGraphRefresh'
+import { AGENT_WRITE_TRAILING_MS, SCAN_REFRESH_MS, useGraphRefresh } from './useGraphRefresh'
+import { GRAPH_CACHE_TTL_MS } from '@/app/api/graph/config'
 
 const json = (body: unknown) =>
   new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
@@ -124,6 +125,47 @@ describe('a write that is done (an agent tool, a mute, a deleted node)', () => {
   })
 })
 
+/**
+ * The agent writes Neo4j without telling the webapp, and the server serves a project's graph from
+ * its cache for GRAPH_CACHE_TTL_MS: the read after the agent's last tool could get the copy from
+ * before it, and nothing read again after.
+ */
+describe("an agent's write", () => {
+  test('refreshes the map and the tables at once, and the map once more after the last of a burst', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    answers = [() => json({ rows: [{ hostname: 'a.example.com' }] }), () => json({ rows: [{ hostname: 'b.example.com' }] })]
+    const { result, refetchGraph } = setup()
+    await waitFor(() => expect(result.current.table.data?.rows[0]?.hostname).toBe('a.example.com'))
+
+    act(() => { result.current.refresh.refreshAfterAgentWrite() })
+    expect(refetchGraph).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(result.current.table.data?.rows[0]?.hostname).toBe('b.example.com'))
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(AGENT_WRITE_TRAILING_MS / 2) })
+    act(() => { result.current.refresh.refreshAfterAgentWrite() })
+    expect(refetchGraph).toHaveBeenCalledTimes(2)
+    // The first write's trailing read was folded into the second's.
+    await act(async () => { await vi.advanceTimersByTimeAsync(AGENT_WRITE_TRAILING_MS - 10) })
+    expect(refetchGraph).toHaveBeenCalledTimes(2)
+    await act(async () => { await vi.advanceTimersByTimeAsync(20) })
+    expect(refetchGraph).toHaveBeenCalledTimes(3)
+  })
+
+  test("its trailing read lands after the server's cached copy has expired", () => {
+    expect(AGENT_WRITE_TRAILING_MS).toBeGreaterThan(GRAPH_CACHE_TTL_MS)
+    expect(AGENT_WRITE_TRAILING_MS - GRAPH_CACHE_TTL_MS).toBeLessThanOrEqual(1_000)
+  })
+
+  test('no trailing read is left to fire after the page unmounts', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { result, refetchGraph, unmount } = setup()
+    act(() => { result.current.refresh.refreshAfterAgentWrite() })
+    unmount()
+    await act(async () => { await vi.advanceTimersByTimeAsync(AGENT_WRITE_TRAILING_MS + 100) })
+    expect(refetchGraph).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('the page wires it', () => {
   const pageSrc = readFileSync(join(process.cwd(), 'src/app/graph/page.tsx'), 'utf8')
 
@@ -132,8 +174,8 @@ describe('the page wires it', () => {
     expect(pageSrc.match(/onGraphChanged=\{triggerGraphRefetch\}/g)).toHaveLength(2)
   })
 
-  test("the agent drawer's tool completions refresh the map and the tables", () => {
-    expect(pageSrc).toContain('onRefetchGraph={refetchGraphAndTables}')
+  test("the agent drawer's tool completions refresh the map and the tables, and the map once more", () => {
+    expect(pageSrc).toContain('onRefetchGraph={refreshAfterAgentWrite}')
     expect(pageSrc).not.toContain('onRefetchGraph={refetchGraph}')
   })
 })
