@@ -17,6 +17,7 @@ vi.mock('@/lib/prisma', () => ({ default: {
   ...Object.fromEntries(['conversation', 'chatMessage', 'remediation', 'report', 'scanVersion',
     'scanJob', 'scanSchedule', 'engagementAuthorization', 'roeDocumentRevision', 'nodeFilterExemption', 'userMuteRulesPreset'].map(name => [name, { findMany: vi.fn(async () => []) }])),
   projectNodeFilter: { findUnique: vi.fn(async () => null) },
+  projectCodeSource: { findUnique: vi.fn(async () => null) },
   userProjectPreset: { findMany: vi.fn(async () => [{ id: 'preset', settings: h.preset }]) },
 } }))
 vi.mock('@/lib/authz/guards', () => import('@/lib/authz/__testing__/routeGuardDoubles').then(m => m.overEffectiveUser()))
