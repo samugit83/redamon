@@ -125,6 +125,89 @@ class ProcedureBypassRegressionTests(unittest.TestCase):
             )
 
 
+#: A CALL whose name is backtick-quoted, or written without parentheses, or
+#: both, beside the name the gate must read. The procedure gate reads the name
+#: Neo4j resolves, however it is spelled, and refuses it on its own: the function
+#: gate reads only a name followed by `(`, so it never sees a bare call.
+#: `apoc.meta.*` is loaded in Neo4j (docker-compose.yml's procedure allowlist)
+#: and lists every tenant's labels, relationship types and property keys with
+#: counts. Neo4j 5.26 plans each standalone form (EXPLAIN); inside a query it
+#: asks for the parentheses, and the gate reads the name either way.
+QUOTED_OR_BARE_CALLS = [
+    ("CALL apoc . meta . stats", "apoc.meta.stats"),
+    ("CALL /* c */ apoc.meta.stats", "apoc.meta.stats"),
+    ("CALL `apoc`.`meta`.`stats`", "apoc.meta.stats"),
+    ("CALL `apoc`.`meta`.`data`", "apoc.meta.data"),
+    ("CALL `apoc`.meta.schema", "apoc.meta.schema"),
+    ("CALL apoc.`meta`.stats", "apoc.meta.stats"),
+    ("CALL `dbms`.`listConfig`", "dbms.listConfig"),
+    ("CALL`apoc`.`meta`.`stats`", "apoc.meta.stats"),
+    ("CALL/**/apoc.meta.stats", "apoc.meta.stats"),
+    ("CALL /* c */ `apoc` . `meta` . `graph` YIELD nodes RETURN nodes", "apoc.meta.graph"),
+    ("CALL // c\n`apoc`.meta.data YIELD label RETURN label", "apoc.meta.data"),
+    ("CALL\tapoc.meta.stats YIELD labels RETURN labels", "apoc.meta.stats"),
+    ("call `APOC`.`Meta`.`Stats`", "APOC.Meta.Stats"),
+    (ANCHOR + "CALL `apoc`.`meta`.`stats` YIELD labels RETURN labels", "apoc.meta.stats"),
+    ("MATCH (d:Domain) WITH d LIMIT 1 CALL `dbms`.`listConfig` YIELD name RETURN name",
+     "dbms.listConfig"),
+    ("CALL { CALL `apoc`.`meta`.`stats` YIELD labels RETURN labels } RETURN labels",
+     "apoc.meta.stats"),
+    ("MATCH (d:Domain) RETURN d.name AS v UNION CALL `apoc`.`meta`.`stats` YIELD labels "
+     "RETURN labels AS v", "apoc.meta.stats"),
+    ("OPTIONAL CALL `apoc`.`meta`.`data` YIELD label RETURN label", "apoc.meta.data"),
+    ("CALL `apoc.meta.stats`", "apoc.meta.stats"),
+]
+
+
+class QuotedOrBareProcedureNamesAreRefused(unittest.TestCase):
+    """The allowlist refuses a named call however the name is spelled."""
+
+    def _refusal(self, cypher: str) -> str:
+        with self.assertRaises(TenantScopeError, msg=f"STILL APPROVED: {cypher!r}") as ei:
+            scope_query(cypher, "attacker-user", "attacker-project")
+        return str(ei.exception)
+
+    def test_the_procedure_gate_reads_the_name_neo4j_resolves(self):
+        for cypher, name in QUOTED_OR_BARE_CALLS:
+            with self.subTest(cypher=cypher):
+                self.assertEqual(find_disallowed_procedure(cypher), name)
+
+    def test_refused_by_the_allowlist_alone(self):
+        for cypher, name in QUOTED_OR_BARE_CALLS:
+            with self.subTest(cypher=cypher):
+                message = self._refusal(cypher)
+                self.assertIn("not permitted", message)
+                self.assertIn(name, message)
+
+    def test_a_name_the_reader_cannot_take_apart_is_refused_not_skipped(self):
+        for cypher in (
+            "CALL `1db`.labels",
+            "CALL `db.labels",
+            "CALL db.",
+            "CALL db.labels`x`",
+            "CALL db.labels-x()",
+        ):
+            with self.subTest(cypher=cypher):
+                self.assertTrue(find_disallowed_procedure(cypher))
+                self._refusal(cypher)
+
+    def test_an_allowlisted_procedure_stays_allowed_however_it_is_spelled(self):
+        # The reading changed, not the list: the schema introspection calls
+        # stay allowed in every spelling Neo4j resolves to them.
+        for cypher in (
+            "CALL db.labels",
+            "CALL db.labels() YIELD label RETURN label",
+            "CALL `db`.`labels`",
+            "call `DB`.`PropertyKeys`",
+            "CALL /* c */ db.relationshipTypes",
+            "CALL db . labels",
+            "CALL db.schema.visualization()",
+        ):
+            with self.subTest(cypher=cypher):
+                self.assertIsNone(find_disallowed_procedure(cypher))
+                self.assertEqual(scope_query(cypher, "u1", "p1"), cypher)
+
+
 class LegitimateQueriesStillWorkTests(unittest.TestCase):
     """The fix must not break the queries the product actually runs."""
 
@@ -170,6 +253,20 @@ class LegitimateQueriesStillWorkTests(unittest.TestCase):
 
     def test_a_procedure_name_in_a_comment_is_not_a_false_positive(self):
         self._approved("// CALL apoc.cypher.run\nMATCH (i:IP) RETURN i.address")
+
+    def test_a_quoted_alias_or_a_property_named_call_is_not_a_procedure(self):
+        self._approved("MATCH (v:Vulnerability) RETURN count(*) AS `call count`")
+        self._approved("MATCH (v:Vulnerability) RETURN v.call")
+
+    def test_a_subquery_after_a_comment_is_not_a_procedure(self):
+        self._approved(
+            "MATCH (d:Domain) CALL /* scoped */ { WITH d MATCH (d)-[:HAS_SUBDOMAIN]->(s:Subdomain) "
+            "RETURN s LIMIT 5 } RETURN d.name, s.name"
+        )
+        self._approved(
+            "MATCH (d:Domain) CALL\n(d) { MATCH (d)-[:HAS_SUBDOMAIN]->(s:Subdomain) "
+            "RETURN s } RETURN s.name"
+        )
 
 
 class FindDisallowedProcedureUnitTests(unittest.TestCase):

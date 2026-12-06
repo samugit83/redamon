@@ -314,3 +314,66 @@ describe('finding 7: below Raw data & files a view may not name step content', (
     }
   })
 })
+
+// Neo4j's pre-parser reads `CYPHER 5`, `CYPHER runtime=...` at the head of a query and ends the
+// version at the first letter, so `CYPHER 5CALL db.labels` runs CALL db.labels and `CYPHER 5LOAD CSV`
+// fetches a URL (Neo4j 5.26, EXPLAIN: READ_ONLY). The option is refused as unreadable, and the clause
+// reader counts a keyword right after a number on its own.
+describe('the CYPHER pre-parser option, and a keyword written against a number', () => {
+  test.each([
+    'CYPHER 5CALL db.labels',
+    'CYPHER 5CALL `db`.`labels`',
+    'CYPHER 5CALL apoc.meta.stats',
+    'EXPLAIN CYPHER 5CALL db.labels',
+    "CYPHER 5LOAD CSV FROM 'http://203.0.113.10/x' AS r MATCH (d:Domain) RETURN r",
+    'CYPHER 5SHOW TRANSACTIONS',
+    '/* c */ cypher 5CALL apoc.meta.stats',
+    'CYPHER 5CYPHER 5CALL db.labels',
+    'CYPHER 5 MATCH (d:Domain) RETURN d',
+    'CYPHER runtime=slotted MATCH (d:Domain) RETURN d',
+    'PROFILE CYPHER 5 MATCH (d:Domain) RETURN d',
+    '// c\nCyPhEr 5 EXPLAIN MATCH (d:Domain) RETURN d',
+  ])('the option is refused: %s', q => {
+    expect(unreadableQuery(q)).toContain('CYPHER pre-parser option')
+    expect(refused(q)).toBe(true)
+  })
+
+  test.each([
+    ["CYPHER 5LOAD CSV FROM 'http://203.0.113.10/x' AS r RETURN r", 'LOAD'],
+    ['CYPHER 5CALL db.labels', 'CALL'],
+    ['CYPHER 5CALL `db`.`labels`', 'CALL'],
+    ['CYPHER 5CALL apoc.meta.stats', 'CALL'],
+    ['EXPLAIN CYPHER 5CALL db.labels', 'CALL'],
+    ['CYPHER 5SHOW TRANSACTIONS', 'SHOW'],
+    ["CYPHER 5TERMINATE TRANSACTIONS 'neo4j-transaction-1'", 'TERMINATE'],
+    ['RETURN 1CREATE (x:Pwn)', 'CREATE'],
+  ])('the clause reader counts a keyword right after a number: %s', (q, word) => {
+    expect(findWriteClause(q)).toBe(word)
+  })
+
+  test.each([
+    'MATCH (p:Port) WHERE p.number IN [443, 0x50, 0o17, 1_000, .5, 1e-3, 7.5E0] RETURN p',
+    'MATCH (d:Domain) WITH d AS x5call RETURN x5call.name',
+    'MATCH (i:IP) RETURN i.ipv4set',
+    'MATCH (d:Domain) RETURN d.cypher',
+    "MATCH (d:Domain) WHERE d.note = 'CYPHER 5CALL db.labels' RETURN d",
+    '// CYPHER 5\nMATCH (d:Domain) RETURN d',
+    'EXPLAIN MATCH (d:Domain) RETURN d',
+  ])('a number Neo4j reads as one, and CYPHER anywhere but the head, still run: %s', q => {
+    expect(ran(q)).toContain('project_id: $projectId')
+  })
+})
+
+describe('a // comment Neo4j ends at a bare CR', () => {
+  // Neo4j 5.26 ends a line comment at CR as well as LF. The query that runs is this filter's own
+  // view, with each comment removed up to its LF, so the text after the CR never reaches Neo4j.
+  test.each([
+    'MATCH (d:Domain) RETURN d.name AS name // c\rUNION MATCH (n) RETURN n.name AS name',
+    'MATCH (d:Domain) WITH d LIMIT 1 // c\rCALL db.labels() YIELD label RETURN label',
+    'MATCH (d:Domain) WITH d LIMIT 1 // c\rMATCH (s:Secret) RETURN s.value AS v',
+    '// c\rCYPHER 5CALL db.labels',
+  ])('nothing after the CR runs: %j', q => {
+    const v = verdict(q)
+    if ('run' in v) expect(v.run).not.toMatch(/UNION|db\.labels|Secret|CYPHER/)
+  })
+})

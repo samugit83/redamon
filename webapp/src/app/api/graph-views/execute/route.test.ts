@@ -154,6 +154,23 @@ describe('a view cannot write, whatever its text (fix of the 4.3 review finding 
     expect(mockRun).not.toHaveBeenCalled()
   })
 
+  // Neo4j's pre-parser ends `CYPHER 5` at the first letter: `5LOAD CSV` fetches a URL from inside
+  // the database container, `5CALL db.labels` lists every project's labels.
+  test.each([
+    'CYPHER 5CALL db.labels',
+    'CYPHER 5CALL `db`.`labels`',
+    'CYPHER 5CALL apoc.meta.stats',
+    'EXPLAIN CYPHER 5CALL db.labels',
+    "CYPHER 5LOAD CSV FROM 'http://203.0.113.10/x' AS r MATCH (d:Domain) RETURN r",
+    'CYPHER 5SHOW TRANSACTIONS',
+  ])('the CYPHER pre-parser option is refused before Neo4j is opened: %s', async (query) => {
+    const res = await run(query)
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toContain('CYPHER pre-parser option')
+    expect(mockOpen).not.toHaveBeenCalled()
+    expect(mockRun).not.toHaveBeenCalled()
+  })
+
   test.each([
     ['MATCH (n:`Domain`) RETURN n', 200],
     ['MATCH (n /* ( */) RETURN n', 200],

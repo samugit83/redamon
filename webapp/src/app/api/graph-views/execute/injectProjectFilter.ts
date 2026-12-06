@@ -113,7 +113,20 @@ function readQuery(cypher: string): ReadQuery | { problem: string } {
   }
   const semicolon = code.indexOf(';')
   if (semicolon !== -1 && code.slice(semicolon + 1).trim() !== '') return { problem: 'more than one statement (;)' }
+  // Neo4j's pre-parser reads `CYPHER 5`, `CYPHER runtime=...` at the head (before or after EXPLAIN and
+  // PROFILE) and ends the version at the first letter: `CYPHER 5CALL db.labels` runs CALL db.labels.
+  if (opensWithPreparserOption(code)) return { problem: 'a CYPHER pre-parser option (CYPHER 5, runtime=, planner=, ...): write the query without it' }
   return { code, literals }
+}
+
+/** True when the code opens with the CYPHER option, past EXPLAIN and PROFILE. Past the head it is a name. */
+function opensWithPreparserOption(code: string): boolean {
+  for (let i = skipWs(code, 0); ; ) {
+    const word = wordAt(code, i).toUpperCase()
+    if (word === 'CYPHER') return true
+    if (word !== 'EXPLAIN' && word !== 'PROFILE') return false
+    i = skipWs(code, i + word.length)
+  }
 }
 
 function restore(code: string, literals: string[]): string {
@@ -643,11 +656,23 @@ export function hasVariableLengthPath(cypher: string): boolean {
 // reach the system database, SHOW TRANSACTIONS lists other sessions' queries).
 // The session is read-only as well (route.ts), so Neo4j refuses a write this
 // list misses; the list answers a clear 400 first. Not after `.` or `:`:
-// `n.set` is a property, `:Load` a label.
+// `n.set` is a property, `:Load` a label; nor inside a name (keywordStartsAt).
 const REFUSED_CLAUSE_RE = new RegExp(
-  '(?<![.:\\w])(CREATE|MERGE|DELETE|DETACH|SET|REMOVE|DROP|CALL|FOREACH|LOAD|USE|SHOW|ALTER|GRANT|DENY|REVOKE|TERMINATE)(?!\\w)',
+  '(?<![.:])(CREATE|MERGE|DELETE|DETACH|SET|REMOVE|DROP|CALL|FOREACH|LOAD|USE|SHOW|ALTER|GRANT|DENY|REVOKE|TERMINATE)(?!\\w)',
   'gi',
 )
+
+/**
+ * True when a keyword at `index` is a token of its own: nothing but a number before it in its run of
+ * name characters. Right after a number it is the clause, since Neo4j's pre-parser ends `CYPHER 5`
+ * at the first letter (`CYPHER 5LOAD CSV` is LOAD CSV); after a letter or `_` it is part of a name
+ * (`x5set`). Walked back rather than a look-behind, which would rescan the run at every position.
+ */
+function keywordStartsAt(code: string, index: number): boolean {
+  let i = index
+  while (i > 0 && /\w/.test(code[i - 1])) i--
+  return i === index || /\d/.test(code[i])
+}
 
 /** The first clause a view may not run (upper case), or null; an unreadable query answers its first word. */
 export function findWriteClause(cypher: string): string | null {
@@ -656,6 +681,7 @@ export function findWriteClause(cypher: string): string | null {
   REFUSED_CLAUSE_RE.lastIndex = 0
   let m: RegExpExecArray | null
   while ((m = REFUSED_CLAUSE_RE.exec(code)) !== null) {
+    if (!keywordStartsAt(code, m.index)) continue
     const word = m[1].toUpperCase()
     // A SHOW command only ever opens a statement, so right after AS it is an alias (`AS show`).
     // Not for the others: `WITH 1 AS AS LOAD CSV ...` is an alias named AS, then a LOAD clause.

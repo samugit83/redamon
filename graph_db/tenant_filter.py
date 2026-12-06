@@ -21,22 +21,56 @@ Injection is therefore best-effort over ALL node-pattern shapes, and
 `find_unscoped_node_pattern` is the backstop: anything that still cannot be
 proven scoped must not be executed. Callers should use `scope_query`, which
 does both.
+
+Neo4j's pre-parser option (`CYPHER 5`, `CYPHER runtime=...`) is refused before
+anything else is read. The pre-parser ends its version number at the first
+letter, so `CYPHER 5CALL apoc.meta.stats` runs `CALL apoc.meta.stats`, where
+`\\b` sees no word boundary between `5` and `C`. For the same reason every
+keyword reader here counts a keyword written right after a number
+(`_keyword_starts_at`).
 """
 
 import bisect
 import re
-from typing import Iterator, List, Optional, Tuple
+from typing import Iterator, List, Optional, Pattern, Tuple
+
+
+def _keyword_starts_at(text: str, start: int) -> bool:
+    """True when a keyword spelled at `start` is a token of its own for Neo4j:
+    no name character before it, or a run of them that starts with a digit.
+
+    `\\b` is the wrong test: it finds no boundary between a digit and a letter,
+    and Neo4j's pre-parser ends its version number at the first letter. A run
+    that starts with a letter or `_` is one name (`x5call`), for Neo4j too.
+    """
+    i = start
+    while i > 0 and (text[i - 1].isalnum() or text[i - 1] == '_'):
+        i -= 1
+    return i == start or text[i].isdigit()
+
+
+def _keyword_matches(regex: Pattern, text: str) -> Iterator[re.Match]:
+    """The matches of `regex` that start a token (`_keyword_starts_at`).
+
+    A regex whose keyword can run on into another one (`DETACH\\s+DELETE`) is a
+    lookahead, so that a match refused here (`aDETACH DELETE`, a name and then
+    the clause) never consumes the keyword after it.
+    """
+    for match in regex.finditer(text):
+        if _keyword_starts_at(text, match.start()):
+            yield match
+
 
 _WRITE_CLAUSE_RE = re.compile(
-    r'\b(CREATE|MERGE|DELETE|DETACH\s+DELETE|SET|REMOVE|DROP|ALTER|'
+    r'(?=(CREATE|MERGE|DELETE|DETACH\s+DELETE|SET|REMOVE|DROP|ALTER|'
     r'LOAD\s+CSV|START\s+DATABASE|STOP\s+DATABASE|GRANT|DENY|REVOKE|'
-    r'ENABLE\s+SERVER|DEALLOCATE|REALLOCATE|TERMINATE)\b',
+    r'ENABLE\s+SERVER|DEALLOCATE|REALLOCATE|TERMINATE)(?!\w))',
     re.IGNORECASE,
 )
 
 _WRITE_PROCEDURE_RE = re.compile(
-    r'\bCALL\s+(apoc\.(create|merge|refactor|periodic|trigger|schema|atomic)|'
-    r'apoc\.cypher\.(runWrite|doIt)|dbms\.)\b',
+    r'(?=CALL\s+(apoc\.(create|merge|refactor|periodic|trigger|schema|atomic)|'
+    r'apoc\.cypher\.(runWrite|doIt)|dbms\.)\b)',
     re.IGNORECASE,
 )
 
@@ -71,30 +105,116 @@ _ALLOWED_PROCEDURES = frozenset({
     "db.propertykeys",
 })
 
-_CALL_RE = re.compile(r'\bCALL\s+([A-Za-z_][\w.]*)', re.IGNORECASE)
+_CALL_KEYWORD_RE = re.compile(r'CALL(?!\w)', re.IGNORECASE)
+_IDENTIFIER_RE = re.compile(r'[A-Za-z_]\w*')
 
-#: A subquery `CALL { ... }` has no procedure name and is scoped like any other
-#: clause, so it is allowed; only a NAMED procedure call is gated.
-_CALL_SUBQUERY_RE = re.compile(r'\bCALL\s*\{')
+#: Where a `//` comment ends. Neo4j 5.26 ends one at CR as well as LF, and at
+#: nothing else (read-only EXPLAIN over every BMP character); ended at LF only,
+#: the text after `// c\r` was comment to every check here and code to Neo4j.
+#: The other line breaks of `str.splitlines` end it here too, although Neo4j
+#: reads them as comment: the reader then takes the break for code, where
+#: `find_disallowed_character` refuses it, so a lexer that reads one of them as
+#: a line end cannot hide code either.
+_LINE_BREAK_RE = re.compile(r'[\n\r\x0b\x0c\x1c-\x1e\x85\u2028\u2029]')
+
+
+def _line_comment_end(text: str, i: int) -> int:
+    """The index where the `//` comment that starts at `i` ends: its line break,
+    which the caller reads as code, or the end of the text. Every reader that
+    skips a line comment ends it here."""
+    match = _LINE_BREAK_RE.search(text, i)
+    return len(text) if match is None else match.start()
+
+
+def _skip_blank(text: str, i: int) -> int:
+    """The index of the first character at or after `i` that is not whitespace
+    or inside a comment."""
+    n = len(text)
+    while i < n:
+        if text[i].isspace():
+            i += 1
+        elif text.startswith('//', i):
+            i = _line_comment_end(text, i)
+        elif text.startswith('/*', i):
+            close = text.find('*/', i + 2)
+            i = n if close == -1 else close + 2
+        else:
+            break
+    return i
+
+
+def _read_procedure_name(text: str, i: int) -> Tuple[Optional[str], int]:
+    """Read a dotted name at `i` the way Neo4j does: each part bare or
+    backtick-quoted, whitespace and comments allowed around each dot.
+
+    Returns the parts joined by `.` and the index after the last part, or None
+    when no part starts at `i` or a backtick is never closed.
+    """
+    parts: List[str] = []
+    n = len(text)
+    while True:
+        if i < n and text[i] == '`':
+            close = text.find('`', i + 1)
+            if close == -1:
+                return None, i
+            parts.append(text[i + 1:close])
+            i = close + 1
+        else:
+            match = _IDENTIFIER_RE.match(text, i)
+            if match is None:
+                return None, i
+            parts.append(match.group(0))
+            i = match.end()
+        after = _skip_blank(text, i)
+        if after < n and text[after] == '.':
+            i = _skip_blank(text, after + 1)
+            continue
+        return '.'.join(parts), i
+
+
+def _called_procedures(query: str) -> Iterator[str]:
+    """Each procedure the query CALLs, named as Neo4j resolves it.
+
+    The `CALL` keyword counts only in code positions, so an alias such as
+    `` `call count` `` or a string that mentions a call is not one. The name is
+    read whole however it is spelled (`` `apoc`.`meta`.`stats` ``,
+    `apoc . meta . stats`, a comment after `CALL`), with or without the
+    parentheses. A `CALL` followed by no name start yields nothing: `CALL {` and
+    `CALL (vars) {` are subqueries, scoped like any other clause.
+
+    Fails closed: a name this reader does not take apart (a backtick never
+    closed, a name running on into a backtick or a `-`, a dot with nothing after
+    it) yields the text after `CALL`, so the allowlist refuses it rather than
+    skips it.
+    """
+    is_code, _ = code_positions(query)
+    n = len(query)
+    for m in _keyword_matches(_CALL_KEYWORD_RE, query):
+        if not is_code[m.start()]:
+            continue
+        start = _skip_blank(query, m.end())
+        # A name starts with a letter, `_` or a backtick. `CALL {` and
+        # `CALL (vars) {` are subqueries.
+        if start >= n or not (query[start].isalpha() or query[start] in '_`'):
+            continue
+        name, end = _read_procedure_name(query, start)
+        ends_cleanly = (end >= n or query[end].isspace() or query[end] in '(;}'
+                        or query.startswith(('//', '/*'), end))
+        if name is None or not ends_cleanly:
+            rest = query[start:].split(None, 1)
+            yield rest[0][:80] if rest else 'CALL'
+            continue
+        yield name
 
 
 def find_disallowed_procedure(query: str) -> Optional[str]:
     """Return the name of the first CALLed procedure that is not allowlisted.
 
-    Only code positions are inspected, so a procedure name appearing inside a
-    string literal is not a false positive. This gates the `CALL <proc>` form;
+    Names are read by `_called_procedures`, which takes a quoted or
+    parenthesis-less name whole. This gates the `CALL <proc>` form;
     `find_disallowed_call` is the broader gate that also covers FUNCTION calls.
     """
-    is_code, _ = code_positions(query)
-    for m in _CALL_RE.finditer(query):
-        # Ignore a match that lies inside a string literal or a comment.
-        if not is_code[m.start()]:
-            continue
-        # `CALL {` subquery: the regex needs a name, so this cannot match, but
-        # guard explicitly in case of `CALL  {`.
-        if _CALL_SUBQUERY_RE.match(query, m.start()):
-            continue
-        name = m.group(1)
+    for name in _called_procedures(query):
         if name.lower() not in _ALLOWED_PROCEDURES:
             return name
     return None
@@ -131,8 +251,7 @@ def _normalise_calls(cypher: str) -> str:
     while i < n:
         ch = cypher[i]
         if ch == '/' and i + 1 < n and cypher[i + 1] == '/':
-            nl = cypher.find('\n', i)
-            i = n if nl == -1 else nl + 1
+            i = _line_comment_end(cypher, i)
             out.append(' ')
             continue
         if ch == '/' and i + 1 < n and cypher[i + 1] == '*':
@@ -254,12 +373,12 @@ def has_variable_length_path(cypher: str) -> bool:
 #: `LOAD CSV` fetches a URL from inside the database container. None of them has
 #: a pattern to scope. Not after `.`, `:` or `$`: `n.show`, `:Load`, `$use` are
 #: a property, a label and a parameter.
-_OFF_GRAPH_CLAUSE_RE = re.compile(r'(?<![.:$\w])(SHOW|USE|LOAD)(?!\w)', re.IGNORECASE)
+_OFF_GRAPH_CLAUSE_RE = re.compile(r'(?<![.:$])(SHOW|USE|LOAD)(?!\w)', re.IGNORECASE)
 
 
 def find_off_graph_clause(cypher: str) -> Optional[str]:
     """Return the first SHOW / USE / LOAD clause keyword (upper case), or None."""
-    match = _OFF_GRAPH_CLAUSE_RE.search(_code_only(cypher))
+    match = next(_keyword_matches(_OFF_GRAPH_CLAUSE_RE, _code_only(cypher)), None)
     return match.group(1).upper() if match else None
 
 
@@ -395,15 +514,50 @@ def names_muted_label(cypher: str) -> bool:
 
 def find_disallowed_write_operation(cypher: str) -> Optional[str]:
     """Return a disallowed write clause/procedure name, or None for read-only Cypher."""
-    proc_match = _WRITE_PROCEDURE_RE.search(cypher)
+    proc_match = next(_keyword_matches(_WRITE_PROCEDURE_RE, cypher), None)
     if proc_match:
         return proc_match.group(1)
 
-    match = _WRITE_CLAUSE_RE.search(cypher)
+    match = next(_keyword_matches(_WRITE_CLAUSE_RE, cypher), None)
     if match:
         return re.sub(r'\s+', ' ', match.group(1).upper())
 
     return None
+
+
+#: A word as the head of a query spells it: the pre-parser's EXPLAIN, PROFILE
+#: and CYPHER, or the statement's first clause.
+_HEAD_WORD_RE = re.compile(r'[A-Za-z_]\w*')
+
+
+def find_preparser_option(cypher: str) -> Optional[str]:
+    """Return 'CYPHER' when the query opens with Neo4j's pre-parser option, or None.
+
+    Neo4j reads `CYPHER 5`, `CYPHER runtime=...` and the like before the
+    statement, in any case, after comments, before or after EXPLAIN and
+    PROFILE. Its pre-parser ends the version number at the first letter, so
+    `CYPHER 5CALL apoc.meta.stats` runs `CALL apoc.meta.stats` and
+    `CYPHER 5LOAD CSV ...` fetches a URL from inside the database container. No
+    graph read needs the option, and each one selects a parser or a planner
+    these readers do not model, so it is refused rather than read. Anywhere past
+    the head, CYPHER is a name.
+
+    `scope_query` refuses it, and each function that calls
+    `find_disallowed_write_operation` also calls `scope_query`
+    (tests/test_tenant_filter_preparser.py).
+    """
+    i = 0
+    while True:
+        i = _skip_blank(cypher, i)
+        word = _HEAD_WORD_RE.match(cypher, i)
+        if word is None:
+            return None
+        upper = word.group(0).upper()
+        if upper == 'CYPHER':
+            return upper
+        if upper not in ('EXPLAIN', 'PROFILE'):
+            return None
+        i = word.end()
 
 
 class TenantScopeError(Exception):
@@ -437,8 +591,7 @@ def code_positions(cypher: str) -> Tuple[List[bool], List[int]]:
     while i < n:
         ch = cypher[i]
         if ch == '/' and i + 1 < n and cypher[i + 1] == '/':
-            newline = cypher.find('\n', i)
-            i = n if newline == -1 else newline + 1
+            i = _line_comment_end(cypher, i)
             continue
         if ch == '/' and i + 1 < n and cypher[i + 1] == '*':
             close = cypher.find('*/', i + 2)
@@ -715,7 +868,8 @@ def _prev_code_word(cypher: str, before: int, is_code: List[bool]) -> str:
     end = i + 1
     while i >= 0 and is_code[i] and _is_name_char(cypher[i]):
         i -= 1
-    return cypher[i + 1:end].upper()
+    # A number before the word is not part of it (`_keyword_starts_at`).
+    return cypher[i + 1:end].lstrip('0123456789').upper()
 
 
 def _next_token_char(cypher: str, i: int) -> Optional[str]:
@@ -729,8 +883,7 @@ def _next_token_char(cypher: str, i: int) -> Optional[str]:
             close = cypher.find('*/', i + 2)
             i = n if close == -1 else close + 2
         elif cypher.startswith('//', i):
-            newline = cypher.find('\n', i)
-            i = n if newline == -1 else newline + 1
+            i = _line_comment_end(cypher, i)
         else:
             return cypher[i]
     return None
@@ -851,8 +1004,7 @@ def _neutral_map_view(props: str) -> str:
     while i < n:
         char = props[i]
         if props.startswith('//', i):
-            newline = props.find('\n', i)
-            i = n if newline == -1 else newline + 1
+            i = _line_comment_end(props, i)
             out.append(' ')
         elif props.startswith('/*', i):
             close = props.find('*/', i + 2)
@@ -1348,6 +1500,13 @@ _UNICODE_ESCAPE_RE = re.compile(r"\\u[0-9A-Fa-f]{4}")
 
 
 def _scope_query(cypher: str, user_id: str, project_id: str) -> str:
+    # Before anything else is read: the option changes how Neo4j reads the rest.
+    if find_preparser_option(cypher):
+        raise TenantScopeError(
+            "Query rejected: the CYPHER pre-parser option (CYPHER 5, runtime=, "
+            "planner=, ...) is not allowed in a graph query. Write the query without it."
+        )
+
     if _UNICODE_ESCAPE_RE.search(cypher):
         raise TenantScopeError(
             "Query rejected: a \\uXXXX escape is not allowed in a graph query. Write the "

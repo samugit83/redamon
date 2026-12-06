@@ -128,6 +128,100 @@ def main():
     resp = run(api.graph_exec(req(op="cypher", cypher="MATCH (n:Foo) CALL apoc.atomic.add(n,'x',1) RETURN n", user_id="U", project_id="P")))
     check("apoc.atomic.* rejected 403", resp.status_code == 403)
 
+    from graph_db import tenant_filter as _tf
+
+    def exec_cypher(cypher, *patches):
+        cap = {}
+        with mock.patch.object(api, "_graph_exec_get_driver", return_value=_FakeDriver(cap)):
+            for p in patches:
+                p.start()
+            try:
+                resp = run(api.graph_exec(req(op="cypher", cypher=cypher, user_id="U", project_id="P")))
+            finally:
+                for p in patches:
+                    p.stop()
+        return resp, cap
+
+    print("=== op=cypher: the CYPHER pre-parser option never reaches Neo4j ===")
+    # Neo4j's pre-parser ends `CYPHER 5` at the first letter, so `5LOAD CSV` is
+    # LOAD CSV: a URL fetched from inside the database container. The glued CALL
+    # and SHOW forms hold no labelled node, so this route's pattern check refuses
+    # them whatever the filter reads; query_graph below has no such check.
+    resp, cap = exec_cypher("CYPHER 5LOAD CSV FROM 'http://203.0.113.10/x' AS r MATCH (d:Domain) RETURN r")
+    check("refused before Neo4j: CYPHER 5LOAD CSV", resp.status_code in (400, 403) and "q" not in cap)
+    check("the LOAD CSV form names the pre-parser option or the LOAD clause",
+          any(word in resp.body.decode() for word in ("pre-parser", "LOAD CSV")))
+
+    print("=== op=cypher: a quoted procedure name is read whole ===")
+    # Inside a query Neo4j 5.26 plans a call only with its parentheses, which
+    # the function gate also refuses; it is off here so the procedure gate is
+    # checked on its own.
+    no_function_gate = mock.patch.object(_tf, "find_disallowed_call", return_value=None)
+    for cypher in ("MATCH (d:Domain) WITH d LIMIT 1 CALL `apoc`.`meta`.`stats`() YIELD labels RETURN labels",
+                   "MATCH (d:Domain) WITH d LIMIT 1 CALL /* c */ apoc.meta.stats() YIELD labels RETURN labels",
+                   "MATCH (d:Domain) WITH d LIMIT 1 CALL `dbms`.`listConfig`() YIELD name RETURN name"):
+        resp, cap = exec_cypher(cypher, no_function_gate)
+        check(f"refused before Neo4j by the procedure gate alone: {cypher[32:62]!r}",
+              resp.status_code in (400, 403) and "q" not in cap)
+
+    print("=== op=cypher: a // comment ends at a bare CR, as Neo4j ends it ===")
+    # Neo4j 5.26 ends a line comment at `\r` as well as `\n`. Read to `\n` only,
+    # the text after `// c\r` was comment to every check here and code to Neo4j.
+    cr_refused = [
+        "MATCH (d:Domain) WITH d LIMIT 1 // c\rCALL apoc.meta.stats() YIELD labels RETURN labels",
+        "MATCH (d:Domain) WITH d LIMIT 1 // c\rRETURN apoc.meta.cypher.types(d) AS t",
+        "MATCH (d:Domain {user_id: $tenant_user_id, project_id: $tenant_project_id // c\r"
+        ", user_id: 'victim-user', project_id: 'victim-project'\n}) RETURN d.name AS name",
+    ]
+    for cypher in cr_refused:
+        resp, cap = exec_cypher(cypher)
+        check(f"CR form refused before Neo4j: {cypher[:40]!r}", resp.status_code in (400, 403) and "q" not in cap)
+    # A pattern past the CR is scoped like any other: Neo4j runs only the scoped text.
+    for cypher, scoped in (
+        ("MATCH (d:Domain) RETURN d.name AS name // c\rUNION MATCH (n) RETURN n.name AS name",
+         "(n:!Muted {user_id: $tenant_user_id, project_id: $tenant_project_id})"),
+        ("MATCH (d:Domain) WITH d LIMIT 1 // c\rMATCH (s:Secret) RETURN s.value AS v",
+         "(s:Secret&!Muted {user_id: $tenant_user_id, project_id: $tenant_project_id})"),
+    ):
+        resp, cap = exec_cypher(cypher)
+        check(f"CR form runs only scoped: {cypher[:40]!r}", resp.status_code == 200 and scoped in cap.get("q", ""))
+    # With injection off, the backstop alone refuses the pattern past the CR.
+    first = "MATCH (d:Domain {user_id: $tenant_user_id, project_id: $tenant_project_id})"
+    no_injection = mock.patch.object(_tf, "inject_tenant_filter", side_effect=lambda c, u, p: c)
+    for cypher in (first + " RETURN d.name AS name // c\rUNION MATCH (n) RETURN n.name AS name",
+                   first + " WITH d LIMIT 1 // c\rMATCH (s:Secret) RETURN s.value AS v"):
+        resp, cap = exec_cypher(cypher, no_injection)
+        check(f"CR form refused by the backstop alone: {cypher[-38:]!r}", resp.status_code == 400 and "q" not in cap)
+
+    print("=== query_graph: a statement with no node pattern never reaches Neo4j ===")
+    # /graph/exec asks for a labelled pattern; the agent's query_graph has only
+    # scope_query, so a standalone call or command gets there whole. Neo4j 5.26
+    # plans each of these (EXPLAIN): every tenant's label counts, the server
+    # configuration, every session's running query.
+    import tools
+    from agent_context import current_project_id, current_user_id
+    graph = mock.MagicMock()
+    with mock.patch.object(tools, "Neo4jGraph", return_value=graph):
+        manager = tools.Neo4jToolManager("bolt://x", "u", "p", llm=mock.MagicMock())
+        query_graph = manager.get_tool()
+    for cypher in ("CALL `apoc`.`meta`.`stats`",
+                   "CALL /* c */ apoc.meta.stats",
+                   "CALL `dbms`.`listConfig`",
+                   "CYPHER 5CALL apoc.meta.stats",
+                   "CYPHER 5SHOW TRANSACTIONS",
+                   "// c\rSHOW TRANSACTIONS",
+                   "// c\rCALL apoc.meta.stats"):
+        graph.reset_mock()
+        manager._generate_cypher = mock.AsyncMock(return_value=cypher)
+        tokens = [current_user_id.set("U"), current_project_id.set("P")]
+        try:
+            out = run(query_graph.ainvoke({"question": "describe the graph"}))
+        finally:
+            current_user_id.reset(tokens[0])
+            current_project_id.reset(tokens[1])
+        check(f"query_graph refuses before Neo4j: {cypher!r}",
+              str(out).startswith("Error") and not graph.query.called)
+
     print("=== S8/I8/D7: /graph/exec and /emergency-stop-all require internal auth ===")
     # Neither is LLM-rate-limited — graph reads are cheap high-frequency, not
     # billed LLM calls (regression guard). /graph/exec takes the master key or a
