@@ -50,6 +50,7 @@ from agent_in_the_loop.routes import router as loop_router
 from orchestrator import AgentOrchestrator
 from project_settings import DEFAULT_AGENT_SETTINGS as _DEFAULT_AGENT_SETTINGS
 from orchestrator_helpers import normalize_content
+from orchestrator_helpers.llm_retry import ModelRefusalError, raise_if_refused
 from plugin_api import router as plugin_router
 from tradecraft.api import router as tradecraft_v2_router
 from tradecraft.jobs import recover_on_boot as tradecraft_recover_on_boot
@@ -555,12 +556,16 @@ async def _invoke_feature_llm(feature: str, model: str, llm, messages):
     """(response, None), or (None, the JSONResponse to return).
 
     A key or model the provider refuses is `model_unavailable`, which opens the
-    model picker. Anything else is transient and keeps the model.
+    model picker. A request the model's safety filter declined is
+    `model_refused`: asking again is declined again. Anything else is transient
+    and keeps the model.
     """
     try:
-        return await llm.ainvoke(messages), None
+        return raise_if_refused(await llm.ainvoke(messages), label=feature), None
     except Exception as exc:                                      # noqa: BLE001
         log_provider_error(feature, model, exc)
+        if isinstance(exc, ModelRefusalError):
+            return None, _feature_error("model_refused", model, 502, str(exc))
         if is_model_unavailable_error(exc):
             return None, _feature_error("model_unavailable", model, 503,
                                         MODEL_UNAVAILABLE_MESSAGE.format(model=model), exc)
@@ -739,6 +744,7 @@ async def llm_ffuf_extensions(body: FfufExtensionsRequest, cred: Optional[dict] 
             SystemMessage(content=_FFUF_EXT_SYSTEM_PROMPT + "\n\n" + UNTRUSTED_OUTPUT_GUIDANCE),
             HumanMessage(content=user_msg),
         ])
+        raise_if_refused(response, label="ffuf-extensions")
     except Exception as e:
         logger.error(f"ffuf-extensions: LLM call failed: {e}")
         return JSONResponse(content={"error": f"LLM call failed: {e}"}, status_code=502)
@@ -845,6 +851,7 @@ async def llm_nuclei_tags(body: NucleiTagsRequest, cred: Optional[dict] = Depend
             SystemMessage(content=_NUCLEI_TAGS_SYSTEM_PROMPT + "\n\n" + UNTRUSTED_OUTPUT_GUIDANCE),
             HumanMessage(content=user_msg),
         ])
+        raise_if_refused(response, label="nuclei-tags")
     except Exception as e:
         logger.error(f"nuclei-tags: LLM call failed: {e}")
         return JSONResponse(content={"error": f"LLM call failed: {e}"}, status_code=502)
@@ -960,6 +967,7 @@ async def llm_waf_classify(body: WafClassifyRequest, cred: Optional[dict] = Depe
             SystemMessage(content=_WAF_CLASSIFY_SYSTEM_PROMPT + "\n\n" + UNTRUSTED_OUTPUT_GUIDANCE),
             HumanMessage(content=user_msg),
         ])
+        raise_if_refused(response, label="waf-classify")
     except Exception as e:
         logger.error(f"waf-classify: LLM call failed: {e}")
         return JSONResponse(content={"error": f"LLM call failed: {e}"}, status_code=502)
@@ -1088,6 +1096,7 @@ async def llm_nuclei_fp_filter(body: NucleiFpFilterRequest, cred: Optional[dict]
             SystemMessage(content=_NUCLEI_FP_FILTER_SYSTEM_PROMPT + "\n\n" + UNTRUSTED_OUTPUT_GUIDANCE),
             HumanMessage(content=user_msg),
         ])
+        raise_if_refused(response, label="nuclei-fp-filter")
     except Exception as e:
         logger.error(f"nuclei-fp-filter: LLM call failed: {e}")
         return JSONResponse(content={"error": f"LLM call failed: {e}"}, status_code=502)
@@ -1225,6 +1234,7 @@ async def llm_takeover_classify(body: TakeoverClassifyRequest, cred: Optional[di
             SystemMessage(content=_TAKEOVER_CLASSIFY_SYSTEM_PROMPT + "\n\n" + UNTRUSTED_OUTPUT_GUIDANCE),
             HumanMessage(content=user_msg),
         ])
+        raise_if_refused(response, label="takeover-classify")
     except Exception as e:
         logger.error(f"takeover-classify: LLM call failed: {e}")
         return JSONResponse(content={"error": f"LLM call failed: {e}"}, status_code=502)

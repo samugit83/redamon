@@ -106,8 +106,8 @@ async def classify_attack_path(
 
         except Exception as e:
             if getattr(e, "no_retry", False):
-                # An Agent in the Loop step that was not answered: asking again
-                # would wait for the same absent driver. Take the safe default.
+                # An unanswered Agent in the Loop step, or a safety refusal:
+                # asking again gets the same answer. Take the safe default.
                 last_error = f"not retried: {type(e).__name__}"
                 logger.warning(f"Attempt {attempt + 1}/{max_retries}: {last_error}")
                 break

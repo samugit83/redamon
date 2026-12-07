@@ -26,6 +26,8 @@ Public API:
   * ``ainvoke_through_rate_limits(llm, messages, *, waiter)`` — one call
     that waits out a rate limit, for call sites with their own loop.
   * ``describe_llm_failure(exc)`` — a fixed sentence a person may read.
+  * ``raise_if_refused(response, *, label)`` — turn a model's safety refusal
+    (an HTTP 200 whose ``stop_reason`` is ``refusal``) into ``ModelRefusalError``.
 
 Rate limits. A 429 means the account's per-minute window is full, so the
 next try only passes once the window resets. The SDKs' own retries are over
@@ -209,6 +211,59 @@ def heal_llm_param_error(
     return None
 
 
+_REFUSAL_CATEGORY = re.compile(r"^[a-z_]{1,40}$")
+
+
+class ModelRefusalError(RuntimeError):
+    """The model declined the request: an HTTP 200 whose ``stop_reason`` is
+    ``refusal``, e.g. Anthropic's cyber safety classifier on Claude Opus 5.5
+    (issue #262). Its content is empty or partial and is discarded, so the
+    caller must not read it as an answer that lacked JSON.
+
+    Never retried (``no_retry``): the same request is declined again. The text
+    is fixed words plus the category, which is checked against
+    ``_REFUSAL_CATEGORY``; it holds no transient phrase and nothing the
+    provider wrote, so it may reach the person.
+    """
+
+    no_retry = True
+
+    def __init__(self, category: str | None = None):
+        self.category = category
+        super().__init__(
+            "The model declined this request: its provider's safety filter refused it "
+            f"({'category ' + category if category else 'no category given'}). "
+            "It was not retried, because the same request is declined again. "
+            "Choose another model for this project."
+        )
+
+
+def model_refusal(response: Any) -> ModelRefusalError | None:
+    """The refusal a model answer carries, or None when it is an answer.
+
+    LangChain puts the API's ``stop_reason`` (and ``stop_details``) in the
+    message's ``response_metadata`` when it is ``refusal``.
+    """
+    meta = getattr(response, "response_metadata", None)
+    if not isinstance(meta, dict) or meta.get("stop_reason") != "refusal":
+        return None
+    details = meta.get("stop_details")
+    category = details.get("category") if isinstance(details, dict) else None
+    if not (isinstance(category, str) and _REFUSAL_CATEGORY.match(category)):
+        category = None
+    return ModelRefusalError(category)
+
+
+def raise_if_refused(response: Any, *, label: str = "llm") -> Any:
+    """Return ``response``, or raise ``ModelRefusalError`` when the model declined."""
+    refusal = model_refusal(response)
+    if refusal is None:
+        return response
+    logger.warning("[%s] model declined the request (stop_reason=refusal, category=%s)",
+                   label, refusal.category)
+    raise refusal
+
+
 def is_transient_llm_error(exc: BaseException) -> bool:
     """Classify an LLM-call exception as transient (worth retrying) or not.
 
@@ -239,6 +294,8 @@ def llm_error_reason(exc: BaseException) -> str:
     chat shows: the exception's class and the provider's HTTP status, never its
     text, which can quote part of a key or the prompt. The log keeps the text."""
     from llm_builder import provider_error_details
+    if isinstance(exc, ModelRefusalError):
+        return f"llm_error: ModelRefusalError (declined, {exc.category or 'no category'})"
     details = provider_error_details(exc)
     label = details.get("error_class") or "LLM call failed"
     if "provider_status" in details:
@@ -251,6 +308,9 @@ def describe_llm_failure(exc: BaseException) -> str:
     provider's HTTP status and how long the rate limit was waited for. Fixed
     words only; the provider's text can quote part of a key or the prompt."""
     from llm_builder import provider_error_details
+    if isinstance(exc, ModelRefusalError):
+        return ("the model's safety filter declined the request"
+                + (f" (category {exc.category})" if exc.category else ""))
     details = provider_error_details(exc)
     kind = details.get("provider_error_kind")
     parts = [_KIND_WORDS.get(kind) or details.get("error_class") or "the model call failed"]
@@ -468,10 +528,13 @@ class RateLimitWaiter:
                 pass
 
 
-async def _ainvoke(llm: Any, messages: Any, attempt_timeout_s: float | None) -> Any:
+async def _ainvoke(llm: Any, messages: Any, attempt_timeout_s: float | None,
+                   label: str = "llm") -> Any:
     if attempt_timeout_s:
-        return await asyncio.wait_for(llm.ainvoke(messages), attempt_timeout_s)
-    return await llm.ainvoke(messages)
+        response = await asyncio.wait_for(llm.ainvoke(messages), attempt_timeout_s)
+    else:
+        response = await llm.ainvoke(messages)
+    return raise_if_refused(response, label=label)
 
 
 async def ainvoke_through_rate_limits(
@@ -481,16 +544,18 @@ async def ainvoke_through_rate_limits(
     waiter: RateLimitWaiter,
 ) -> Any:
     """One ``llm.ainvoke`` that waits out the provider's rate limit, and only
-    that: every other error is raised for the caller's own loop to judge. Pass
-    the same waiter for every attempt of that loop."""
+    that: every other error, and a refusal (``ModelRefusalError``), is raised
+    for the caller's own loop to judge. Pass the same waiter for every attempt
+    of that loop."""
     from llm_builder import provider_error_kind
     while True:
         try:
-            return await llm.ainvoke(messages)
+            response = await llm.ainvoke(messages)
         except Exception as exc:
             if provider_error_kind(exc) == "rate_limited" and await waiter.wait(exc):
                 continue
             raise
+        return raise_if_refused(response, label=waiter.label)
 
 
 async def retry_llm_call(
@@ -515,6 +580,7 @@ async def retry_llm_call(
         the final attempt — wasted latency before the raise.
       * On non-transient errors (auth, schema, model-not-found, token
         limit, an empty quota, etc.), re-raises immediately — no point retrying.
+        A safety refusal is one of them: ``ModelRefusalError``, raised at once.
       * On exhaustion, re-raises the last exception unchanged so callers
         can match on the original type/message.
       * ``attempt_timeout_s`` bounds each attempt, not the waits between
@@ -529,7 +595,7 @@ async def retry_llm_call(
     healed: set[str] = set()
     while True:
         try:
-            return await _ainvoke(llm, messages, attempt_timeout_s)
+            return await _ainvoke(llm, messages, attempt_timeout_s, label)
         except Exception as first_exc:
             exc = first_exc
             # Self-heal (once per param): a model that rejects `temperature` or
@@ -547,7 +613,7 @@ async def retry_llm_call(
                     label, heal_key,
                 )
                 try:
-                    return await _ainvoke(llm, messages, attempt_timeout_s)
+                    return await _ainvoke(llm, messages, attempt_timeout_s, label)
                 except Exception as healed_exc:
                     exc = healed_exc
                 heal = heal_llm_param_error(llm, exc, already_healed=frozenset(healed))
