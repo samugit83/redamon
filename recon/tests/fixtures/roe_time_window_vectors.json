@@ -21,6 +21,9 @@
     {"name": "the time is read in the window's timezone (inside)", "days": ["wednesday"], "start": "09:00", "end": "18:00", "timezone": "Europe/Rome", "now": "2026-03-25T08:30:00+00:00", "result": "allowed"},
     {"name": "an overnight window in a timezone admits its local small hours", "days": ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"], "start": "22:00", "end": "06:00", "timezone": "Europe/Rome", "now": "2026-03-25T23:30:00+00:00", "result": "allowed"},
     {"name": "an unknown timezone is refused, never read as UTC", "days": ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"], "start": "00:00", "end": "23:59", "timezone": "Not/AZone", "now": "2026-03-25T14:00:00+00:00", "result": "invalid_timezone"},
-    {"name": "a window that is switched off admits any time", "enabled": false, "days": [], "start": "09:00", "end": "18:00", "timezone": "UTC", "now": "2026-03-28T03:00:00+00:00", "result": "allowed"}
+    {"name": "a window that is switched off admits any time", "enabled": false, "days": [], "start": "09:00", "end": "18:00", "timezone": "UTC", "now": "2026-03-28T03:00:00+00:00", "result": "allowed"},
+    {"name": "an overnight window admits the small hours of a listed day's next morning", "days": ["friday"], "start": "22:00", "end": "06:00", "timezone": "UTC", "now": "2026-03-28T02:00:00+00:00", "result": "allowed"},
+    {"name": "an overnight window refuses the small hours that belong to a day it did not list", "days": ["monday"], "start": "22:00", "end": "06:00", "timezone": "UTC", "now": "2026-03-30T02:00:00+00:00", "result": "refused"},
+    {"name": "an overnight window still refuses a listed day's evening before its start", "days": ["friday"], "start": "22:00", "end": "06:00", "timezone": "UTC", "now": "2026-03-27T21:59:00+00:00", "result": "refused"}
   ]
 }

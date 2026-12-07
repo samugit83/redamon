@@ -139,14 +139,15 @@ def _check_roe_time_window(settings: dict, _now=None) -> tuple[bool, str]:
     (recon_orchestrator/api.py ``_check_roe_time_window``) and admits a scan
     start by it, so the two must agree on every case: both run
     recon/tests/fixtures/roe_time_window_vectors.json. The end minute is
-    inclusive, an end before the start crosses midnight, and an unknown
-    timezone refuses rather than being read as UTC, which could shift the
-    window by hours.
+    inclusive, an end before the start crosses midnight and its small hours
+    count against the day the window opened on (a Friday 22:00-06:00 window
+    owns Saturday 02:00), and an unknown timezone refuses rather than being
+    read as UTC, which could shift the window by hours.
     """
     if not settings.get('ROE_ENABLED') or not settings.get('ROE_TIME_WINDOW_ENABLED'):
         return True, ""
 
-    from datetime import datetime as _dt
+    from datetime import datetime as _dt, timedelta as _td
     import zoneinfo as _zi
 
     tz_name = settings.get('ROE_TIME_WINDOW_TIMEZONE', 'UTC')
@@ -157,14 +158,19 @@ def _check_roe_time_window(settings: dict, _now=None) -> tuple[bool, str]:
 
     now = (_now or _dt.now(tz)).astimezone(tz)
 
-    allowed_days = [str(d).lower() for d in settings.get('ROE_TIME_WINDOW_DAYS') or []]
-    current_day = now.strftime('%A').lower()
-    if current_day not in allowed_days:
-        return False, f"Current day ({current_day}) is not in allowed days: {', '.join(allowed_days)} ({tz_name})"
-
     start = settings.get('ROE_TIME_WINDOW_START_TIME', '09:00')
     end = settings.get('ROE_TIME_WINDOW_END_TIME', '18:00')
     current_time = now.strftime('%H:%M')
+
+    # An overnight window's small hours belong to the day it opened on: with a
+    # Friday 22:00-06:00 window the 02:00 that follows is Friday's, and a Monday
+    # 02:00 belongs to Sunday, which a Monday-only window never authorised.
+    day_of = now - _td(days=1) if start > end and current_time <= end else now
+    allowed_days = [str(d).lower() for d in settings.get('ROE_TIME_WINDOW_DAYS') or []]
+    current_day = day_of.strftime('%A').lower()
+    if current_day not in allowed_days:
+        return False, f"Current day ({current_day}) is not in allowed days: {', '.join(allowed_days)} ({tz_name})"
+
     if not _time_in_window(current_time, start, end):
         return False, f"Current time ({current_time} {tz_name}) is outside allowed window ({start}\u2013{end})"
 
