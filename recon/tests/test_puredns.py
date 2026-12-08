@@ -416,6 +416,12 @@ def test_fetch_mapping_completeness():
 def test_input_file_content():
     """Subdomain list should be written one-per-line to the input file."""
     from recon.main_recon_modules.domain_recon import run_puredns_resolve
+    from recon.helpers import circuit_breaker as cb
+
+    # The three failure-path tests above note degradations for "puredns"; the
+    # process-global breaker can already be open by the time this test runs,
+    # which would short-circuit run_puredns_resolve before it ever shells out.
+    cb.reset_registry()
 
     subs = ["z.example.com", "a.example.com", "m.example.com"]
     settings = {"PUREDNS_ENABLED": True}
