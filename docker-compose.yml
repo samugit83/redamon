@@ -599,6 +599,14 @@ services:
       KALI_SANDBOX_MAX_CONCURRENT: ${KALI_SANDBOX_MAX_CONCURRENT:-}
       KALI_SANDBOX_PORT_POOL: ${KALI_SANDBOX_PORT_POOL:-}
       KALI_SANDBOX_PORT_HOLD_HOURS: ${KALI_SANDBOX_PORT_HOLD_HOURS:-}
+      # Comma-separated resolver list for spawned sandboxes. Empty (default) =
+      # host-following: the embedded resolver forwards to the daemon upstream,
+      # which tracks the host WAN (VPN up -> VPN DNS, down -> ISP DNS).
+      KALI_SANDBOX_DNS: ${KALI_SANDBOX_DNS:-}
+      # Extra resolver candidates for the live-resolver probe that runs before
+      # puredns/massdns inside the recon container (comma-separated). Empty
+      # (default) = built-in candidate set only.
+      REDAMON_RESOLVER_CANDIDATES: ${REDAMON_RESOLVER_CANDIDATES:-}
       # Existing knob, now applied to each person's sandbox terminal.
       TERMINAL_MAX_SESSIONS: ${TERMINAL_MAX_SESSIONS:-}
       # Inbound API auth: the orchestrator validates this on every request (except
