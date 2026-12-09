@@ -16,6 +16,7 @@ const mockReportFindFirst = vi.fn()
 const mockReadFile = vi.fn()
 const mockUnlink = vi.fn()
 const mockPrismaDelete = vi.fn()
+const mockReportCount = vi.fn()
 
 vi.mock('@/lib/authz/guards', () => import('@/lib/authz/__testing__/routeGuardDoubles').then(m => m.overEffectiveUser()))
 vi.mock('@/lib/access', () => ({
@@ -23,7 +24,13 @@ vi.mock('@/lib/access', () => ({
   requireProjectAccess: (...a: unknown[]) => mockRequireProjectAccess(...a),
 }))
 vi.mock('@/lib/prisma', () => ({
-  default: { report: { findFirst: (...a: unknown[]) => mockReportFindFirst(...a), delete: (...a: unknown[]) => mockPrismaDelete(...a) } },
+  default: {
+    report: {
+      findFirst: (...a: unknown[]) => mockReportFindFirst(...a),
+      count: (...a: unknown[]) => mockReportCount(...a),
+      delete: (...a: unknown[]) => mockPrismaDelete(...a),
+    },
+  },
 }))
 // Only the async API is doubled: a synchronous read or unlink would reach the real fs, where
 // /data/reports/r.html does not exist, and every answer below would change.
@@ -46,6 +53,7 @@ beforeEach(() => {
   mockReadFile.mockResolvedValue(Buffer.from('<html><body>report</body></html>'))
   mockUnlink.mockResolvedValue(undefined)
   mockPrismaDelete.mockResolvedValue({})
+  mockReportCount.mockResolvedValue(0)
 })
 
 describe('GET report — security headers', () => {
@@ -109,6 +117,15 @@ describe('the file is read and removed off the event loop (REP-2)', () => {
     expect(res.status).toBe(204)
     expect(mockUnlink).toHaveBeenCalledWith('/data/reports/r.html')
     expect(order).toEqual(['file', 'row'])
+  })
+
+  test('a file another report row still names is kept; only this row goes', async () => {
+    mockReportCount.mockResolvedValue(1)
+    const res = await DELETE(new NextRequest('http://x', { method: 'DELETE' }), params('p1', 'r1'))
+    expect(res.status).toBe(204)
+    expect(mockReportCount).toHaveBeenCalledWith({ where: { filePath: '/data/reports/r.html', NOT: { id: 'r1' } } })
+    expect(mockUnlink).not.toHaveBeenCalled()
+    expect(mockPrismaDelete).toHaveBeenCalledWith({ where: { id: 'r1' } })
   })
 
   test('a delete whose file is already gone still removes the row', async () => {

@@ -11,8 +11,8 @@ import { REFERENCE_LINKS_BUNDLE_PATH } from '@/lib/graphReferenceLinks'
 import JSZip from 'jszip'
 import { randomUUID } from 'crypto'
 import { writeFileSync, mkdirSync, existsSync } from 'fs'
-import path from 'path'
 import { safeBasename } from '@/lib/safePath'
+import { newReportFilePath, reportOutputDir } from '@/lib/report/reportFiles'
 import { orchestratorFetch } from '@/lib/orchestrator'
 import { envelopeForKind } from '@/lib/jobQueue'
 import { allErrors, validateNodeFilters } from '@/lib/nodeFilters/validate'
@@ -65,7 +65,6 @@ export function coerceDegradedSources(value: unknown): number | null {
 export const maxDuration = 300
 
 const RECON_ORCHESTRATOR_URL = process.env.RECON_ORCHESTRATOR_URL || 'http://localhost:8010'
-const REPORT_OUTPUT_PATH = process.env.REPORT_OUTPUT_PATH || '/data/reports'
 
 
 
@@ -556,14 +555,15 @@ export async function POST(request: NextRequest) {
       }> = JSON.parse(await reportsFile.async('text'))
 
       if (reportMeta.length > 0) {
-        if (!existsSync(REPORT_OUTPUT_PATH)) {
-          mkdirSync(REPORT_OUTPUT_PATH, { recursive: true })
+        if (!existsSync(reportOutputDir())) {
+          mkdirSync(reportOutputDir(), { recursive: true })
         }
 
         for (const rm of reportMeta) {
           // The filename comes from the attacker-controllable import archive.
           // Reject anything that is not a plain basename so a crafted
-          // `../../../app/evil.html` cannot escape REPORT_OUTPUT_PATH.
+          // `../../../app/evil.html` cannot escape the report folder; the file
+          // itself gets a fresh name, so it never lands on another report's.
           const safeName = safeBasename(rm.filename)
           if (!safeName) {
             console.warn('Skipping report with unsafe filename during import:', rm.filename)
@@ -573,8 +573,8 @@ export async function POST(request: NextRequest) {
           if (!htmlFile) continue
 
           const htmlContent = await htmlFile.async('nodebuffer')
-          const filePath = path.join(REPORT_OUTPUT_PATH, safeName)
-          writeFileSync(filePath, htmlContent)
+          const filePath = newReportFilePath(safeName)
+          writeFileSync(filePath, htmlContent, { flag: 'wx' })
 
           await prisma.report.create({
             data: {

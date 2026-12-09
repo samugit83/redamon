@@ -8,15 +8,14 @@ import {
 } from '@/lib/report/agentFindings'
 import { generateReportHtml, type LLMNarratives } from '@/lib/report/reportTemplate'
 import { mkdir, writeFile } from 'fs/promises'
-import path from 'path'
 import { requirePermission } from '@/lib/authz/guards'
 import { readFeatureModel, featureModelErrorResponse } from '@/lib/featureModels'
 import { callFeatureAgent } from '@/lib/featureAgentCall'
 import { providerFailureDetail } from '@/lib/llmFeatures'
 import { internalError } from '@/lib/routeErrors'
 import { ownerCredentialRefusal, recordFeatureSpend } from '@/lib/authz/ownerSpend'
+import { newReportFilePath, reportOutputDir } from '@/lib/report/reportFiles'
 
-const REPORT_OUTPUT_PATH = process.env.REPORT_OUTPUT_PATH || '/data/reports'
 const NARRATIVES_TIMEOUT_MS = 300_000
 
 interface RouteParams {
@@ -113,13 +112,13 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const html = generateReportHtml(reportData, narratives)
 
     // 4. Write to disk, off the event loop (REP-2)
-    await mkdir(REPORT_OUTPUT_PATH, { recursive: true })
+    await mkdir(reportOutputDir(), { recursive: true })
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-').substring(0, 19)
     const safeName = reportData.project.name.replace(/[^a-zA-Z0-9_-]/g, '_').substring(0, 40)
     const filename = `report_${safeName}_${timestamp}.html`
-    const filePath = path.join(REPORT_OUTPUT_PATH, filename)
+    const filePath = newReportFilePath(filename)
     const htmlBuffer = Buffer.from(html, 'utf-8')
-    await writeFile(filePath, htmlBuffer)
+    await writeFile(filePath, htmlBuffer, { flag: 'wx' })
 
     // 5. Save metadata to DB
     const report = await prisma.report.create({

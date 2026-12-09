@@ -80,10 +80,17 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ error: 'Report not found' }, { status: 404 })
     }
 
-    try {
-      await unlink(report.filePath)
-    } catch (err) {
-      if (!isMissing(err)) throw err
+    // A report imported before each one got its own file can share it with
+    // another project's report: the file goes only with the last row naming it.
+    const sharers = await prisma.report.count({
+      where: { filePath: report.filePath, NOT: { id: report.id } },
+    })
+    if (sharers === 0) {
+      try {
+        await unlink(report.filePath)
+      } catch (err) {
+        if (!isMissing(err)) throw err
+      }
     }
 
     // Delete DB row
