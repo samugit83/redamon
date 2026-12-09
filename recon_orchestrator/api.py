@@ -353,7 +353,7 @@ def _check_roe_time_window(project: dict, _now=None) -> None:
     if not (derive_roe_enabled(project) and project.get('roeTimeWindowEnabled')):
         return
 
-    from datetime import datetime
+    from datetime import datetime, timedelta
     try:
         import zoneinfo
     except ImportError:
@@ -372,11 +372,17 @@ def _check_roe_time_window(project: dict, _now=None) -> None:
         )
 
     now_local = (_now or datetime.now(tz)).astimezone(tz)
-    day_name = now_local.strftime('%A').lower()
-    allowed_days = [str(d).lower() for d in project.get('roeTimeWindowDays') or []]
     start_time = project.get('roeTimeWindowStartTime', '09:00')
     end_time = project.get('roeTimeWindowEndTime', '18:00')
     current_time = now_local.strftime('%H:%M')
+
+    # An overnight window's small hours belong to the day it opened on, as in
+    # the recon container's copy: the 02:00 after a Friday 22:00-06:00 window is
+    # Friday's, and a Monday 02:00 is Sunday's, which a Monday-only window never
+    # authorised.
+    day_of = now_local - timedelta(days=1) if start_time > end_time and current_time <= end_time else now_local
+    day_name = day_of.strftime('%A').lower()
+    allowed_days = [str(d).lower() for d in project.get('roeTimeWindowDays') or []]
 
     if day_name not in allowed_days:
         raise HTTPException(

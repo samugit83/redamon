@@ -34,13 +34,21 @@ export function insideScanWindow(at: Date, row: WindowRow): boolean {
     timeZone, weekday: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   }).formatToParts(at)
   const get = (type: string) => parts.find(p => p.type === type)?.value ?? ''
-  const day = get('weekday').toLowerCase()
   const time = `${get('hour')}:${get('minute')}`
 
   const days = Array.isArray(row.roeTimeWindowDays) ? row.roeTimeWindowDays.map(d => String(d).toLowerCase()) : []
-  if (!days.includes(day)) return false
   const start = typeof row.roeTimeWindowStartTime === 'string' ? row.roeTimeWindowStartTime : '09:00'
   const end = typeof row.roeTimeWindowEndTime === 'string' ? row.roeTimeWindowEndTime : '18:00'
+  // An overnight window's small hours belong to the day it opened on: the 02:00
+  // after a Friday 22:00-06:00 window is Friday's, and a Monday 02:00 is
+  // Sunday's, which a Monday-only window never authorised.
+  const overnight = start > end && time <= end
+  const day = overnight
+    ? new Intl.DateTimeFormat('en-US', { timeZone, weekday: 'long' })
+        .format(new Date(at.getTime() - 86_400_000)).toLowerCase()
+    : get('weekday').toLowerCase()
+
+  if (!days.includes(day)) return false
   return start <= end ? time >= start && time <= end : time >= start || time <= end
 }
 
