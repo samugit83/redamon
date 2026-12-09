@@ -27,8 +27,8 @@ vi.mock('@/lib/access', () => ({
   requireProjectAccess: vi.fn().mockResolvedValue(null),
 }))
 vi.mock('@/lib/prisma', () => {
-  const matches = (r: Record<string, unknown>, where: Record<string, unknown>) =>
-    Object.entries(where ?? {}).every(([k, v]) => {
+  const matches = (r: Record<string, unknown>, where: Record<string, unknown>): boolean =>
+    Object.entries(where ?? {}).every(([k, v]): boolean => {
       if (k === 'NOT') return !matches(r, v as Record<string, unknown>)
       return r[k] === v
     })
