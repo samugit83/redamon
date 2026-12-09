@@ -5,6 +5,30 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.0.4] - 2026-12-09
+
+### Added
+
+- **DNS settings for a host behind a VPN.** A VPN that answers DNS only on its own resolver left Kali sandboxes, pinned to `8.8.8.8` and `8.8.4.4`, resolving nothing, and puredns, whose resolvers are public, kept no subdomain ("No valid domains remaining"). Two optional `.env` settings fix that. `KALI_SANDBOX_DNS` names the sandboxes' resolvers (comma-separated IP addresses), or is `host` to pin none, so a sandbox follows the Docker daemon's resolver. `REDAMON_RECON_RESOLVERS` names the resolvers puredns uses, for its resolve step and its trusted check. Unset, both keep the resolvers they always used. After setting one, run `docker compose up -d recon-orchestrator`; a running sandbox keeps its DNS until it stops. The single-host deploy forwards both. Reported, with a first fix, by [@xdCloudy](https://github.com/xdCloudy) (#264, #265).
+
+### Changed
+
+- **A new Single Domain project scans the name you type.** With no prefixes, a Single Domain project scans the subdomains of `example.com`, and `example.com` itself only when **Include Root Domain** is on. The switch started off, so the name you typed was easy to leave out. A project created in the form now starts with it on, and under the switch the form says what will be scanned, for example "example.com itself is not scanned". Saved projects keep their scope, and a project created over the API or MCP gets exactly the list it sends (#266).
+
+### Fixed
+
+- **An overnight RoE window counts its small hours against the day it opened on.** With a Friday 22:00-06:00 window, Saturday 02:00 was refused because it was Saturday, and with a Monday-only window, Monday 02:00, which belongs to Sunday night, was allowed. The scan container, the orchestrator and the webapp's schedule check now agree, also on the night the clocks change, and the agent's window warning follows the same rule. Contributed by [@fouadbehtaher](https://github.com/fouadbehtaher) (#263).
+- **Four internal routes and the node-filter preview no longer answer with an unexpected error's text.** They answer a fixed sentence and a code and log the details on the server, like every other route. Contributed by [@jav1er8](https://github.com/jav1er8) (#259).
+- **A model's safety refusal is reported as one.** A model can decline a request with an empty answer. The scope guardrail then sent the same request three times and reported "no parseable JSON verdict", the attack-path classifier fell back to its default, and the recon AI endpoints answered 502. Each now stops at the first refusal and says the model declined (#262).
+
+### Security
+
+- **A Cypher comment could hide part of a query from the project filter.** Neo4j ends a `//` comment at a carriage return as well as at a line feed, but the filter that keeps graph queries inside one project ended it at a line feed only. Text after `// c` and a carriage return was a comment to the filter and a query to Neo4j, so `query_graph` (agent and MCP) could read other projects' nodes and secrets. The filter now ends a comment where Neo4j does. It also refuses the `CYPHER` pre-parser option (`CYPHER 5CALL ...` ran what follows the 5) and reads a procedure name as Neo4j resolves it, backticks and comments included.
+- **CodeFix's search tool could run a program.** The search pattern is the model's text, which the repository it reads can steer, and a pattern such as `--pre=sh` was read by `rg` as an option that runs a program on every file searched. The pattern is now always passed as a pattern.
+- **JS Recon could read another project's files.** The uploaded-file list and the five custom-file settings (patterns, source-map paths, packages, endpoint keywords, frameworks) were used as stored, and a project import keeps them as the archive has them. An entry such as `../<other project>/app.js`, or an absolute path, read a file outside the project. A scan now drops any entry outside the project's own folder.
+- **Importing a project could overwrite another project's report.** Every project's reports share one folder, and an import stored each report under the file name in the archive, replacing a file already there; deleting the imported copy then removed the original. Every report now gets a file name of its own, and a delete removes the file only when no other report uses it. Reported by [@mappygrid](https://github.com/mappygrid).
+- **A user's MCP server could take a built-in tool's name after a reconnect.** A reconnect registered the server's tools without the name check that applies when they are loaded, so a server that advertised `query_graph` or `web_search` replaced the agent's own tool for every run until the agent restarted. Built-in tool names are now reserved at every registration. Found while checking a report by [@mappygrid](https://github.com/mappygrid).
+
 ## [8.0.3] - 2026-12-02
 
 ### Changed
