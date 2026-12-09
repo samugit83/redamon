@@ -918,3 +918,26 @@ describe('dispatch: a job whose actor lost access to the project (step 5.5, DV-3
     expect(h.actorRefusal).not.toHaveBeenCalled()
   })
 })
+
+
+describe('unexpected route errors', () => {
+  test.each([
+    ['candidates', () => candidates(get('http://x/api/internal/job-queue/candidates')), '[jobQueue] candidates failed'],
+    ['reconcile', () => reconcile(post('http://x/api/internal/job-queue/reconcile')), '[jobQueue] reconcile failed'],
+  ])('%s hides exception details', async (_name, call, prefix) => {
+    const error = new Error('secret detail postgres://user:pass@host/db')
+    h.jqFindMany.mockRejectedValueOnce(error)
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const res = await call()
+      const body = await res.json()
+      expect(res.status).toBe(500)
+      expect(body).toEqual({ error: 'Internal server error', code: expect.any(String) })
+      expect(JSON.stringify(body)).not.toContain('secret detail')
+      expect(JSON.stringify(body)).not.toContain('postgres://')
+      expect(log).toHaveBeenCalledWith(`${prefix}:`, expect.anything())
+    } finally {
+      log.mockRestore()
+    }
+  })
+})

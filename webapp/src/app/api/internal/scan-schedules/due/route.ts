@@ -9,6 +9,7 @@
  * takes.
  */
 import { NextRequest, NextResponse } from 'next/server'
+import { internalError } from '@/lib/routeErrors'
 import prisma from '@/lib/prisma'
 import { isInternalRequest } from '@/lib/session'
 import { activationStates } from '@/lib/activationLock'
@@ -58,10 +59,6 @@ export async function GET(request: NextRequest) {
       })),
     })
   } catch (error) {
-    console.error('[scanScheduler] due lookup failed:', error)
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Failed to read due schedules' },
-      { status: 500 }
-    )
+    return internalError(error, 'Failed to read due schedules', { log: '[scanScheduler] due lookup failed' })
   }
 }

@@ -1328,6 +1328,72 @@ def _refresh_shared_resolvers(src: Path, shared: Path) -> None:
         print(f"[!][Puredns] Could not refresh the shared resolver list: {e}")
 
 
+def _probe_resolver(ip: str, timeout: float = 2.0) -> bool:
+    """True iff ``ip`` answers a DNS query for a stable public name in time.
+
+    NXDOMAIN/NODATA still count as alive — the resolver answered. Only silence
+    (timeout, refused, unreachable) counts as dead.
+    """
+    try:
+        import dns.resolver
+        res = dns.resolver.Resolver(configure=False)
+        res.nameservers = [ip]
+        res.timeout = timeout
+        res.lifetime = timeout + 0.5
+        try:
+            res.resolve("google.com", "A")
+        except (dns.resolver.NXDOMAIN, dns.resolver.NoAnswer):
+            pass  # answered, just without an A record — the resolver is alive
+        except Exception:
+            return False
+        return True
+    except ImportError:
+        return False
+
+
+def _live_resolver_list(timeout: float = 2.0) -> list:
+    """Resolvers that answer right now, in order, for the shared puredns list.
+
+    The weekly bundled download (~12k public resolvers) is dead whenever the
+    host routes through a VPN that blocks third-party DNS, and massdns gives
+    each query one resolver with no fallback: dead entries are lost queries,
+    and puredns' validation phase then rejects every candidate ("No valid
+    domains remaining"). Probe a small candidate set instead and keep only
+    what answers:
+    - REDAMON_RESOLVER_CANDIDATES: comma-separated operator-supplied resolvers
+      (VPN resolvers, corporate DNS, Pi-hole, ...), tried first. compose
+      forwards the knob to the recon container only when it is set.
+    - 192.168.65.7, Docker Desktop's internal resolver: reachable from every
+      bridge and forwards to whatever DNS the host currently uses, so it
+      follows the host's WAN. Dead on other setups — the probe filters it out.
+    - 10.64.0.1, Mullvad's resolver: behind a DNS-blocking VPN it is often the
+      only candidate that also answers NEGATIVE queries properly, which
+      wildcard detection needs. Probe-filtered when Mullvad is not active.
+    - non-loopback system resolvers. A loopback one is this container's
+      embedded resolver; default-bridge tool containers have none and refuse
+      127.0.0.11. 10.255.255.254 is the WSL DNS-tunnel placeholder, which is
+      unreachable from containers.
+    - a public shortlist for redundancy when no VPN is up.
+    Candidates probe through the same NAT egress the tool containers use, so
+    verdicts transfer to their perspective. If nothing answers, the caller
+    keeps the downloaded list.
+    """
+    from recon.helpers.system_resolvers import system_resolvers
+    candidates = [c.strip() for c in
+                  os.environ.get("REDAMON_RESOLVER_CANDIDATES", "").split(",")
+                  if c.strip()]
+    candidates += ["192.168.65.7", "10.64.0.1"]
+    candidates += [r for r in system_resolvers()
+                   if not r.startswith("127.") and r not in ("::1", "10.255.255.254")]
+    candidates += ["1.1.1.1", "1.0.0.1", "8.8.8.8", "8.8.4.4", "9.9.9.9"]
+    uniq = list(dict.fromkeys(candidates))
+    if not uniq:
+        return []
+    with ThreadPoolExecutor(max_workers=min(6, len(uniq))) as ex:
+        verdicts = list(ex.map(lambda ip: (ip, _probe_resolver(ip, timeout)), uniq))
+    return [ip for ip, alive in verdicts if alive]
+
+
 # Why puredns was meant to run and did not, as the coverage note words it.
 _PUREDNS_SKIP_REASONS = {
     "breaker_open": "paused after repeated failures",
@@ -1403,6 +1469,19 @@ def run_puredns_resolve(subdomains: list, domain: str, settings: dict = None) ->
     resolver_shared = data_dir / "resolvers.txt"
 
     _refresh_shared_resolvers(resolver_src, resolver_shared)
+
+    # Rebuild the shared list from resolvers that answer right now: massdns
+    # gives each query one resolver with no fallback, so the weekly 12k-entry
+    # download is mostly dead entries behind a VPN that blocks third-party DNS.
+    live = _live_resolver_list()
+    if live:
+        try:
+            _atomic_install(resolver_shared,
+                            lambda tmp: tmp.write_text("\n".join(live) + "\n", encoding="utf-8"))
+            print(f"[+][Puredns] Using {len(live)} live resolver(s): {', '.join(live)}")
+        except OSError as e:
+            print(f"[!][Puredns] Live resolver list write failed ({e}); keeping the downloaded list")
+
     if not resolver_shared.exists():
         print(f"[!][Puredns] No resolver list found — skipping")
         return _puredns_skipped(subdomains, "no_resolvers")
@@ -1417,6 +1496,12 @@ def run_puredns_resolve(subdomains: list, domain: str, settings: dict = None) ->
         docker_image,
         'resolve', f'/data/{input_file.name}',
         '-r', '/data/resolvers.txt',
+        # puredns validates candidates against a SEPARATE trusted-resolver list;
+        # its built-in default is public resolvers, which a VPN that blocks
+        # third-party DNS kills — and then the validation step rejects every
+        # candidate ("No valid domains remaining"). Point it at the same live
+        # list so validation uses resolvers that answer right now.
+        '--resolvers-trusted', '/data/resolvers.txt',
         '--write', f'/data/{output_file.name}',
         '-q',
     ]
