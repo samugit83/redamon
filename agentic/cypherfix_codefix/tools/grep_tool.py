@@ -16,7 +16,10 @@ async def github_grep(state, pattern: str, path: str = ".", glob: str = None,
         return f"Error: {exc}"
 
     repo_path = target.parent if target.is_file() else target
-    cmd = ["rg", pattern]
+    # The pattern is the model's text. Passed bare, a pattern such as `--pre=sh`
+    # was read as an option and ran a program on every file searched, so it only
+    # ever travels behind -e, and the path behind --.
+    cmd = ["rg", "-e", pattern]
 
     if output_mode == "files_with_matches":
         cmd.append("-l")
@@ -36,8 +39,7 @@ async def github_grep(state, pattern: str, path: str = ".", glob: str = None,
     if output_mode == "content":
         cmd.append("-n")
 
-    cmd.extend(["--max-count", "1000"])
-    cmd.append(str(target))
+    cmd.extend(["--max-count", "1000", "--", str(target)])
 
     try:
         result = subprocess.run(
