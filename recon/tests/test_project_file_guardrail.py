@@ -279,3 +279,45 @@ def test_a_scan_with_no_project_id_still_gets_its_shipped_defaults():
     out = sanitize_project_file_settings(dict(settings))
     for key in PATH_KEYS:
         assert out.get(key) == settings.get(key), key
+
+
+# --- JS recon's uploaded and custom files ------------------------------------------
+# These columns are upload-managed, so the settings route refuses them, but an
+# import or a restore writes every column as the archive has it. A custom-file
+# path pointed at /proc/self/environ, or an uploaded-file entry with a directory
+# part, made JS recon read a file of the recon container or another project.
+
+def test_the_js_recon_file_columns_are_registered_as_paths():
+    for key in ("JS_RECON_CUSTOM_PATTERNS", "JS_RECON_CUSTOM_SOURCEMAP_PATHS",
+                "JS_RECON_CUSTOM_PACKAGES", "JS_RECON_CUSTOM_ENDPOINT_KEYWORDS",
+                "JS_RECON_CUSTOM_FRAMEWORKS"):
+        assert key in PATH_KEYS, key
+    assert "JS_RECON_UPLOADED_FILES" in NAME_KEYS
+
+
+def test_only_this_projects_js_recon_custom_folder_is_readable():
+    mine = "/data/js-recon-custom/proj123/patterns/p.txt"
+    assert _inside_allowed_root(mine, "proj123") is True
+    assert _inside_allowed_root(mine, "other") is False
+    assert _inside_allowed_root(mine, "") is False
+    assert _inside_allowed_root("/data/js-recon-custom/loose.txt", "proj123") is False
+    assert _inside_allowed_root("/data/js-recon-custom", "proj123") is False
+
+
+def test_an_imported_custom_file_path_outside_the_project_is_dropped(capsys):
+    settings = dict(DEFAULT_SETTINGS, PROJECT_ID="proj123")
+    settings["JS_RECON_CUSTOM_PATTERNS"] = "/proc/self/environ"
+    settings["JS_RECON_CUSTOM_SOURCEMAP_PATHS"] = "/data/js-recon-custom/other/sourcemap/s.txt"
+    settings["JS_RECON_CUSTOM_PACKAGES"] = "/data/js-recon-custom/proj123/packages/p.txt"
+    out = sanitize_project_file_settings(settings)
+    assert out["JS_RECON_CUSTOM_PATTERNS"] == DEFAULT_SETTINGS["JS_RECON_CUSTOM_PATTERNS"]
+    assert out["JS_RECON_CUSTOM_SOURCEMAP_PATHS"] == DEFAULT_SETTINGS["JS_RECON_CUSTOM_SOURCEMAP_PATHS"]
+    assert out["JS_RECON_CUSTOM_PACKAGES"] == "/data/js-recon-custom/proj123/packages/p.txt"
+    assert "[guardrail]" in capsys.readouterr().out
+
+
+def test_an_imported_uploaded_file_entry_with_a_directory_part_is_dropped():
+    settings = dict(DEFAULT_SETTINGS)
+    settings["JS_RECON_UPLOADED_FILES"] = ["app.js", "../other/app.js", "/proc/self/environ"]
+    out = sanitize_project_file_settings(settings)
+    assert out["JS_RECON_UPLOADED_FILES"] == ["app.js"]

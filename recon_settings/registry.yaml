@@ -4815,7 +4815,7 @@ fields:
     traffic: active
     roe_capped: false
     mcp: never
-    validator: free_text
+    validator: project_file
     deny_reason: upload-managed
     group: not-tuning
     written_by: "/api/js-recon/[projectId]/custom-files"
@@ -4830,7 +4830,7 @@ fields:
     traffic: active
     roe_capped: false
     mcp: never
-    validator: free_text
+    validator: project_file
     deny_reason: upload-managed
     group: not-tuning
     written_by: "/api/js-recon/[projectId]/custom-files"
@@ -4845,7 +4845,7 @@ fields:
     traffic: active
     roe_capped: false
     mcp: never
-    validator: free_text
+    validator: project_file
     deny_reason: upload-managed
     group: not-tuning
     written_by: "/api/js-recon/[projectId]/custom-files"
@@ -4859,7 +4859,7 @@ fields:
     traffic: active
     roe_capped: false
     mcp: never
-    validator: free_text
+    validator: project_file
     deny_reason: upload-managed
     group: wordlist
     written_by: "/api/js-recon/[projectId]/custom-files"
@@ -4874,7 +4874,7 @@ fields:
     traffic: active
     roe_capped: false
     mcp: never
-    validator: free_text
+    validator: project_file
     deny_reason: upload-managed
     group: not-tuning
     written_by: "/api/js-recon/[projectId]/custom-files"
@@ -5176,7 +5176,7 @@ fields:
     traffic: active
     roe_capped: false
     mcp: never
-    validator: free_text
+    validator: project_file_name
     deny_reason: upload-managed
     group: wordlist
     written_by: "/api/js-recon/[projectId]/upload"

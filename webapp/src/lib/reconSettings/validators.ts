@@ -61,14 +61,17 @@ const FORBIDDEN_HEADERS = new Set(['host', 'authorization', 'cookie', 'proxy-aut
  * relied on.
  */
 /**
- * The one shared root that also holds per-project uploads, at
- * `<root>/<projectId>/<name>`. Every other root holds shipped or
- * operator-mounted files that any project may read.
+ * The shared roots that hold per-project uploads, at `<root>/<projectId>/...`.
+ * Every other root holds shipped or operator-mounted files that any project may
+ * read. The JS recon custom root ships nothing, so only a project's own folder
+ * is readable in it.
  */
 const PROJECT_UPLOAD_ROOT = '/app/recon/wordlists'
+const JS_RECON_CUSTOM_ROOT = '/data/js-recon-custom'
 
 const PROJECT_FILE_ROOTS: readonly string[] = [
   '/app/recon/wordlists',
+  JS_RECON_CUSTOM_ROOT,
   '/app/custom_templates',
   '/custom-templates',
   '/usr/share/seclists',
@@ -113,11 +116,11 @@ export function isInsideProjectFileRoot(raw: unknown, projectId = ''): boolean {
   const resolved = normalisePath(raw.trim())
   if (resolved === null) return false
   for (const root of PROJECT_FILE_ROOTS) {
-    if (resolved === root) return true
+    if (resolved === root) return root !== JS_RECON_CUSTOM_ROOT
     if (!resolved.startsWith(root + '/')) continue
-    if (root !== PROJECT_UPLOAD_ROOT) return true
+    if (root !== PROJECT_UPLOAD_ROOT && root !== JS_RECON_CUSTOM_ROOT) return true
     const relative = resolved.slice(root.length + 1)
-    if (!relative.includes('/')) return true // a shipped list, not an upload
+    if (!relative.includes('/')) return root === PROJECT_UPLOAD_ROOT // a shipped list, not an upload
     return projectId !== '' && relative.slice(0, relative.indexOf('/')) === projectId
   }
   return false

@@ -1040,13 +1040,18 @@ def apply_roe_rate_cap(settings: dict[str, Any]) -> dict[str, Any]:
 # Until the registry work these columns were simply refused by name on the MCP
 # surface, and there was no check at all on the recon side. The deny list WAS the
 # control; this is what replaces it.
-# The one shared root that also holds per-project uploads, at
-# `<root>/<project_id>/<name>`. Every OTHER root holds only shipped or
-# operator-mounted files, which every project may read.
+# The shared roots that hold per-project uploads, at `<root>/<project_id>/...`.
+# Every OTHER root holds only shipped or operator-mounted files, which every
+# project may read.
 _PROJECT_UPLOAD_ROOT = "/app/recon/wordlists"
+# JS recon's custom pattern, sourcemap, package, keyword and framework files.
+# Unlike the wordlist root it ships nothing, so only a project's own folder is
+# readable in it.
+_JS_RECON_CUSTOM_ROOT = "/data/js-recon-custom"
 
 _PROJECT_FILE_ROOTS = (
     "/app/recon/wordlists",      # shipped lists + the per-project upload dir
+    _JS_RECON_CUSTOM_ROOT,
     "/app/custom_templates",     # operator-supplied nuclei templates
     "/custom-templates",         # the same directory as the scan container sees it
     "/usr/share/seclists",       # shipped system wordlists (the ffuf default)
@@ -1069,7 +1074,9 @@ def _inside_allowed_root(raw: Any, project_id: str = "") -> bool:
     report what matched, so pointing one at a neighbouring project's directory
     reflects that project's uploaded file into this scan's graph. Inside the
     upload root a path is therefore allowed only when it is a shipped list
-    sitting directly in it, or when it is under THIS project's directory.
+    sitting directly in it, or when it is under THIS project's directory. The
+    JS recon custom root ships nothing, so there only THIS project's directory
+    counts.
     """
     if not isinstance(raw, str) or not raw.strip():
         return False
@@ -1078,17 +1085,18 @@ def _inside_allowed_root(raw: Any, project_id: str = "") -> bool:
     except (OSError, ValueError):
         return False
     upload_root = os.path.realpath(_PROJECT_UPLOAD_ROOT)
+    custom_root = os.path.realpath(_JS_RECON_CUSTOM_ROOT)
     for root in _PROJECT_FILE_ROOTS:
         real_root = os.path.realpath(root)
         if resolved == real_root:
-            return True
+            return real_root != custom_root
         if not resolved.startswith(real_root + os.sep):
             continue
-        if real_root != upload_root:
+        if real_root not in (upload_root, custom_root):
             return True
         relative = resolved[len(real_root) + 1:]
         if os.sep not in relative:
-            return True  # a shipped list, not an upload
+            return real_root == upload_root  # a shipped list, not an upload
         return bool(project_id) and relative.split(os.sep, 1)[0] == project_id
     return False
 

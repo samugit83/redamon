@@ -52,6 +52,13 @@ describe('the shared upload root is scoped to one project', () => {
     expect(isInsideProjectFileRoot(`/app/recon/wordlists/${MINE}-evil/x.txt`, MINE)).toBe(false)
   })
 
+  test("JS recon's custom-file root ships nothing: only my own folder is readable", () => {
+    expect(isInsideProjectFileRoot(`/data/js-recon-custom/${MINE}/patterns/p.txt`, MINE)).toBe(true)
+    expect(isInsideProjectFileRoot(`/data/js-recon-custom/${THEIRS}/patterns/p.txt`, MINE)).toBe(false)
+    expect(isInsideProjectFileRoot('/data/js-recon-custom/loose.txt', MINE)).toBe(false)
+    expect(isInsideProjectFileRoot('/data/js-recon-custom', MINE)).toBe(false)
+  })
+
   test('the other roots hold shipped files and stay readable', () => {
     for (const root of ['/usr/share/seclists', '/usr/share/wordlists', '/app/custom_templates']) {
       expect(isInsideProjectFileRoot(`${root}/a/b/c.txt`, ''), root).toBe(true)

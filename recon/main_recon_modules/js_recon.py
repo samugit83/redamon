@@ -658,9 +658,16 @@ def _load_uploaded_files(settings: dict, project_id: str) -> list:
         return []
 
     loaded = []
+    real_dir = upload_dir.resolve()
     for filename in uploaded_files:
+        # The list comes from the project row, which an import or a restore can
+        # also write: only a plain name inside this project's own folder is read.
+        if (not isinstance(filename, str) or filename in ('', '.', '..')
+                or Path(filename).name != filename or '\\' in filename or '\0' in filename):
+            print(f"[!][JsRecon] Skipping uploaded-file entry that is not a plain file name: {filename!r}")
+            continue
         filepath = upload_dir / filename
-        if not filepath.is_file():
+        if filepath.resolve().parent != real_dir or not filepath.is_file():
             continue
         try:
             content = filepath.read_text(encoding='utf-8', errors='replace')
