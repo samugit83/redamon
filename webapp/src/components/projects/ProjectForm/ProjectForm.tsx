@@ -46,7 +46,7 @@ import type { PartialReconParams, PartialReconState } from '@/lib/recon-types'
 import { PARTIAL_RECON_TOTAL_PHASES } from '@/lib/recon-types'
 import type { ReconStatus } from '@/lib/recon-types'
 import { WORKFLOW_TOOLS } from './WorkflowView/workflowDefinition'
-import { MINIMAL_DEFAULTS } from './formDefaults'
+import { MINIMAL_DEFAULTS, NEW_PROJECT_DEFAULTS } from './formDefaults'
 import { ReconLogsDrawer } from '@/app/graph/components/ReconLogsDrawer'
 import { PartialReconBadges } from '@/components/PartialReconBadges'
 import styles from './ProjectForm.module.css'
@@ -447,6 +447,7 @@ export function ProjectForm({
   const [defaultsWarning, setDefaultsWarning] = useState<string | null>(null)
   const [formData, setFormData] = useState<ProjectFormData>(() => ({
     ...MINIMAL_DEFAULTS,
+    ...(mode === 'create' ? NEW_PROJECT_DEFAULTS : {}),
     ...withoutDerived(initialData as Record<string, unknown>),
     jevProviderId: mode === 'create' ? null : initialData?.jevProviderId ?? null,
   } as ProjectFormData))

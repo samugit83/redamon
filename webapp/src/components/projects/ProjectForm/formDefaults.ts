@@ -41,3 +41,15 @@ export const MINIMAL_DEFAULTS: Partial<Project> = {
   domainBatchHosts: [],
   scanModules: ['domain_discovery', 'port_scan', 'http_probe', 'resource_enum', 'vuln_scan'],
 }
+
+/**
+ * What the form adds for a project being CREATED, over MINIMAL_DEFAULTS and the
+ * backend's defaults. Include Root Domain starts on (`.` is the target itself),
+ * because a person who types example.com expects example.com to be scanned, and
+ * an empty list scans only its subdomains. Deliberately not a column default:
+ * every saved project keeps its list, and a project created over the API or MCP
+ * gets exactly the list it sends.
+ */
+export const NEW_PROJECT_DEFAULTS: Partial<Project> = {
+  subdomainList: ['.'],
+}

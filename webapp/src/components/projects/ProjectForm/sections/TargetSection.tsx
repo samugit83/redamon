@@ -28,6 +28,7 @@ import { IpHostnamePreview } from '../IpHostnamePreview'
 import { ModelPicker } from '@/components/shared/ModelPicker'
 import { excludeLoop } from '@/lib/agentInTheLoop'
 import { useProject } from '@/providers/ProjectProvider'
+import { NEW_PROJECT_DEFAULTS } from '../formDefaults'
 import styles from '../ProjectForm.module.css'
 
 type FormData = Omit<Project, 'id' | 'userId' | 'createdAt' | 'updatedAt' | 'user'>
@@ -65,7 +66,24 @@ function toStoredPrefixes(displayValue: string, includeRoot: boolean): string[] 
   return prefixes
 }
 
-const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
+/** What a single-domain project scans, in words. The scan root is a target only
+ *  with Include Root, which is easy to miss when the list of prefixes is empty
+ *  and the form names the root as "scan root". */
+export function singleDomainScanSummary(
+  target: string, prefixCount: number, includeRoot: boolean, discoveryOn: boolean,
+): string {
+  const notRoot = `${target} itself is not scanned.`
+  if (prefixCount === 0) {
+    if (!discoveryOn) return `Scanned: ${target} only.`
+    return includeRoot
+      ? `Scanned: ${target} and every subdomain discovered under it.`
+      : `Scanned: the subdomains discovered under ${target}. ${notRoot}`
+  }
+  const listed = prefixCount === 1 ? 'the 1 listed subdomain' : `the ${prefixCount} listed subdomains`
+  return includeRoot ? `Scanned: ${target} and ${listed}.` : `Scanned: ${listed} of ${target}. ${notRoot}`
+}
+
+const WEEKDAYS =['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
 
 // Helper to parse IP textarea into array
 function parseIpList(text: string): string[] {
@@ -309,6 +327,9 @@ export function TargetSection({ data, updateField, mode = 'create', savedScope, 
     if (next !== 'domain') {
       updateField('targetDomain', '')
       updateField('subdomainList', [])
+    } else if (targetMode !== 'domain') {
+      // Back to a single domain: start over as a new project does, root included.
+      updateField('subdomainList', [...(NEW_PROJECT_DEFAULTS.subdomainList ?? [])])
     }
     if (next !== 'ip') {
       updateField('targetIps', [])
@@ -938,8 +959,21 @@ export function TargetSection({ data, updateField, mode = 'create', savedScope, 
                       </>
                     )}
                   </p>
+                  {singleGroup && !targetInvalid && (
+                    <p className={styles.toggleDescription} data-testid="single-domain-scan-summary">
+                      <strong>
+                        {singleDomainScanSummary(
+                          singleGroup.scanRoot,
+                          data.subdomainList.filter(s => s !== '.').length,
+                          includesRootDomain,
+                          !!data.subdomainDiscoveryEnabled,
+                        )}
+                      </strong>
+                    </p>
+                  )}
                 </div>
                 <Toggle
+                  aria-label="Include Root Domain"
                   checked={includesRootDomain}
                   onChange={handleRootDomainToggle}
                   disabled={isLocked || forceIncludeRootDomain}

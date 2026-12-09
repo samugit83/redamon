@@ -1500,7 +1500,7 @@ source that offered the name.
 📖 **Key Parameters:**
 ```python
 TARGET_DOMAIN = "example.com"           # Root domain
-SUBDOMAIN_LIST = []                     # Empty = discover ALL
+SUBDOMAIN_LIST = []                     # Empty = discover ALL subdomains; "." adds example.com itself
 USE_BRUTEFORCE_FOR_SUBDOMAINS = False   # Brute force mode
 ```
 
@@ -2259,7 +2259,7 @@ All settings are managed through the webapp project form or via environment vari
 | Setting | Default | Description |
 |---------|---------|-------------|
 | `TARGET_DOMAIN` | — | Root domain to scan |
-| `SUBDOMAIN_LIST` | `[]` | Empty = discover all |
+| `SUBDOMAIN_LIST` | `[]` | Empty = discover all subdomains, not the target name itself; `"."` adds it (Include Root Domain, on for a project created in the form) |
 | `SCAN_MODULES` | all 5 modules | Modules to run |
 | `NAABU_TOP_PORTS` | `"1000"` | Top-N ports to scan |
 | `NAABU_SCAN_TYPE` | `"s"` | SYN scan |

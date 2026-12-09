@@ -573,3 +573,59 @@ describe('a widening save warns about enabled schedules (WEB-35, D-21)', () => {
     expect(screen.queryByText(/will run the wider scope/)).not.toBeInTheDocument()
   })
 })
+
+describe('single domain: the form says whether the target itself is scanned', () => {
+  const summary = () => screen.getByTestId('single-domain-scan-summary').textContent
+
+  test('an empty list without the root scans only the subdomains, and says so', () => {
+    renderSection({ domainBatchMode: false, targetDomain: 'example.com', subdomainList: [] })
+    expect(summary()).toBe('Scanned: the subdomains discovered under example.com. example.com itself is not scanned.')
+  })
+
+  test('with the root included it names the target and its subdomains', () => {
+    renderSection({ domainBatchMode: false, targetDomain: 'example.com', subdomainList: ['.'] })
+    expect(summary()).toBe('Scanned: example.com and every subdomain discovered under it.')
+  })
+
+  test('listed prefixes are counted, and the root is named either way', () => {
+    // Prefixes turn Subdomain Discovery off on mount; start it off so the
+    // render does not write a field before the harness is ready.
+    renderSection({ domainBatchMode: false, targetDomain: 'example.com', subdomainList: ['www.', 'api.'], subdomainDiscoveryEnabled: false })
+    expect(summary()).toBe('Scanned: the 2 listed subdomains of example.com. example.com itself is not scanned.')
+    cleanup()
+    renderSection({ domainBatchMode: false, targetDomain: 'example.com', subdomainList: ['www.', '.'], subdomainDiscoveryEnabled: false })
+    expect(summary()).toBe('Scanned: example.com and the 1 listed subdomain.')
+  })
+
+  test('a saved project says it too, where the switch is locked', () => {
+    const data = { ...BASE, domainBatchMode: false, targetDomain: 'example.com', subdomainList: [] }
+    render(<TargetSection data={data as never} updateField={vi.fn() as never} mode="edit" />)
+    expect(summary()).toContain('example.com itself is not scanned.')
+  })
+
+  test('the toggle moves the summary', () => {
+    renderSection({ domainBatchMode: false, targetDomain: 'example.com', subdomainList: [] })
+    fireEvent.click(screen.getByRole('switch', { name: 'Include Root Domain' }))
+    expect(summary()).toBe('Scanned: example.com and every subdomain discovered under it.')
+  })
+
+  test('no summary for a name that is not a valid target', () => {
+    renderSection({ domainBatchMode: false, targetDomain: 'co.uk', subdomainList: [] })
+    expect(screen.queryByTestId('single-domain-scan-summary')).toBeNull()
+  })
+})
+
+describe('single domain: back to Single Domain starts with the root included', () => {
+  test('leaving Domain batch for Single Domain seeds the root marker', () => {
+    const s = renderSection({ domainBatchMode: true, domainBatchHosts: ['a.example.com'] })
+    fireEvent.click(screen.getByText('Single Domain'))
+    expect(s.data.domainBatchMode).toBe(false)
+    expect(s.data.subdomainList).toEqual(['.'])
+  })
+
+  test('clicking the card already chosen keeps the prefixes typed', () => {
+    const s = renderSection({ domainBatchMode: false, targetDomain: 'example.com', subdomainList: ['www.'], subdomainDiscoveryEnabled: false })
+    fireEvent.click(screen.getByText('Single Domain'))
+    expect(s.data.subdomainList).toEqual(['www.'])
+  })
+})
