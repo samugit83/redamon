@@ -6,12 +6,15 @@
  * refused under a RoE that is about to apply? Same semantics: the window only
  * binds while the engagement limits are live and it is switched on, the day is
  * the weekday in the window's own timezone, the end time is inclusive, and a
- * start later than the end is an overnight window.
+ * start later than the end is an overnight window, whose small hours count
+ * against the day it opened on.
  *
  * Throws on a timezone Intl does not know, so a caller fails closed rather than
  * guessing which schedules to pause.
  */
 import { deriveRoeEnabled } from '@/lib/engagement'
+
+const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
 
 export interface WindowRow {
   roeGlobalMaxRps?: unknown
@@ -41,12 +44,13 @@ export function insideScanWindow(at: Date, row: WindowRow): boolean {
   const end = typeof row.roeTimeWindowEndTime === 'string' ? row.roeTimeWindowEndTime : '18:00'
   // An overnight window's small hours belong to the day it opened on: the 02:00
   // after a Friday 22:00-06:00 window is Friday's, and a Monday 02:00 is
-  // Sunday's, which a Monday-only window never authorised.
+  // Sunday's, which a Monday-only window never authorised. The day before is
+  // taken by its place in the week, not as the weekday 24 hours earlier: the
+  // night clocks go forward, 24 hours before 00:30 is two calendar days back.
+  const today = WEEKDAYS.indexOf(get('weekday').toLowerCase())
+  if (today < 0) return false
   const overnight = start > end && time <= end
-  const day = overnight
-    ? new Intl.DateTimeFormat('en-US', { timeZone, weekday: 'long' })
-        .format(new Date(at.getTime() - 86_400_000)).toLowerCase()
-    : get('weekday').toLowerCase()
+  const day = WEEKDAYS[overnight ? (today + 6) % 7 : today]
 
   if (!days.includes(day)) return false
   return start <= end ? time >= start && time <= end : time >= start || time <= end

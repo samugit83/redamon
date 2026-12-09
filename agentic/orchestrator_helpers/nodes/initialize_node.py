@@ -3,7 +3,7 @@
 import asyncio
 import logging
 import zoneinfo
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from langchain_core.messages import AIMessage, HumanMessage
 
@@ -396,25 +396,35 @@ def _roe_timing_warnings(now_utc: datetime, get=None) -> list[str]:
     if read('ROE_TIME_WINDOW_ENABLED', False):
         tz_name = read('ROE_TIME_WINDOW_TIMEZONE', 'UTC')
         try:
-            now_local = now_utc.astimezone(zoneinfo.ZoneInfo(tz_name))
-            day_name = now_local.strftime('%A').lower()
-            allowed_days = read('ROE_TIME_WINDOW_DAYS', [])
+            tz = zoneinfo.ZoneInfo(tz_name)
+        except (zoneinfo.ZoneInfoNotFoundError, ValueError, TypeError):
+            # The enforcing copies refuse an unknown timezone rather than read it
+            # as UTC, and the workspace mirror refuses on any warning here.
+            tz = None
+            warnings.append(f"The testing window's timezone ({tz_name}) is not recognised, so the window cannot be checked.")
+        if tz is not None:
+            now_local = now_utc.astimezone(tz)
+            allowed_days = [str(d).lower() for d in read('ROE_TIME_WINDOW_DAYS', []) or []]
             start_time = read('ROE_TIME_WINDOW_START_TIME', '09:00')
             end_time = read('ROE_TIME_WINDOW_END_TIME', '18:00')
+            current_time = now_local.strftime('%H:%M')
+            # The same rule as the three enforcing copies (recon/helpers/roe_scope.py,
+            # recon_orchestrator/api.py, webapp/src/lib/roe/scanWindow.ts), checked
+            # by the same vectors: an overnight window's small hours belong to the
+            # day it opened on. Aware datetime arithmetic is wall-clock, so the day
+            # before stays one calendar day back across a DST change.
+            overnight = start_time > end_time and current_time <= end_time
+            day_name = (now_local - timedelta(days=1) if overnight else now_local).strftime('%A').lower()
 
             if day_name not in allowed_days:
                 warnings.append(f"Current day ({day_name.capitalize()}) is outside the allowed testing window.")
             else:
-                current_time = now_local.strftime('%H:%M')
-                # Handle overnight windows (e.g. 22:00 - 06:00)
                 if start_time <= end_time:
                     outside = current_time < start_time or current_time > end_time
                 else:
                     outside = current_time < start_time and current_time > end_time
                 if outside:
                     warnings.append(f"Current time ({current_time} {tz_name}) is outside the allowed window ({start_time}-{end_time}).")
-        except Exception:
-            pass
 
     return warnings
 

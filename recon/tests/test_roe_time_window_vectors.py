@@ -1,8 +1,9 @@
 """recon/helpers/roe_scope.py _check_roe_time_window against the shared window vectors.
 
 The orchestrator image cannot import recon code, so it keeps its own copy of
-this check (recon_orchestrator/api.py) and the webapp a third one
-(webapp/src/lib/roe/scanWindow.ts). All three run
+this check (recon_orchestrator/api.py), the webapp a third one
+(webapp/src/lib/roe/scanWindow.ts) and the agent a warning-only fourth
+(agentic/orchestrator_helpers/nodes/initialize_node.py). All four run
 fixtures/roe_time_window_vectors.json: the orchestrator used to accept an
 overnight window that this container then refused, so every nightly run
 started and exited 1 (R-32).
@@ -54,9 +55,10 @@ def test_vector(v):
         assert v['timezone'] in reason and 'timezone' in reason
 
 
-def test_the_orchestrator_and_the_webapp_read_the_same_vectors_file():
+def test_the_orchestrator_the_webapp_and_the_agent_read_the_same_vectors_file():
     for copy in (_REPO / 'recon_orchestrator' / 'tests' / 'test_roe_time_window_vectors.py',
-                 _REPO / 'webapp' / 'src' / 'lib' / 'roe' / 'scanWindow.vectors.test.ts'):
+                 _REPO / 'webapp' / 'src' / 'lib' / 'roe' / 'scanWindow.vectors.test.ts',
+                 _REPO / 'agentic' / 'tests' / 'test_roe_time_window_vectors.py'):
         if not copy.exists():
             pytest.skip(f'{copy.parent.name} source not mounted in this image')
         assert 'roe_time_window_vectors.json' in copy.read_text()
