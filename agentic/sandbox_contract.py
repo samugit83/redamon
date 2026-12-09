@@ -499,7 +499,13 @@ def limits(envelope: int, cpu_count: Optional[int]) -> dict:
 # why no cap_drop and no no-new-privileges.
 CAP_ADD = ("NET_ADMIN", "NET_RAW")
 SECURITY_OPT = ("seccomp=unconfined",)
-DNS = ("8.8.8.8", "8.8.4.4")
+# Host-following DNS by default: empty means the sandbox gets no pinned
+# resolver, and its embedded resolver forwards to the daemon's upstream chain,
+# which tracks the host's active WAN (VPN up -> VPN DNS, VPN down -> ISP DNS).
+# Pinning public resolvers here breaks resolution whenever the VPN intercepts
+# or blocks them (Mullvad, for example, only answers on its own resolver and
+# drops 8.8.8.8/1.1.1.1). To pin explicitly: KALI_SANDBOX_DNS=8.8.8.8,8.8.4.4
+DNS = tuple(_d.strip() for _d in os.environ.get("KALI_SANDBOX_DNS", "").split(",") if _d.strip())
 RESTART_POLICY = MappingProxyType({"Name": "no"})
 
 HEALTH_PROBE_PORTS = (8000, 8002, 8003, 8004, 8005, 8013, 8015, 8016)
