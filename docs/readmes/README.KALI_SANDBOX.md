@@ -316,7 +316,7 @@ Rules:
 | Never in the environment | the webapp, agent, scanner and orchestrator keys (`INTERNAL_API_KEY`, `SCANNER_API_KEY`, `AUTH_SECRET`, `ORCHESTRATOR_API_KEY`, ...), any database or Neo4j credential, the instance's ngrok and chisel credentials, and any user id (only the key) |
 | Limits | memory and memory+swap equal the envelope (1 GiB by default); 4096 processes; half the host's CPUs, at least 1 and at most 4, at CPU weight 256, below the 1024 of every service, so under contention the platform's services win over any number of sandboxes |
 | Privileges | `NET_ADMIN`, `NET_RAW`, `seccomp=unconfined`. No `cap_drop` and no `no-new-privileges`: the tools need root's file access and `execve` unchanged (the `orchestrator-container-spawn` skill says why) |
-| DNS | `8.8.8.8`, `8.8.4.4` |
+| DNS | `8.8.8.8`, `8.8.4.4` unless `KALI_SANDBOX_DNS` names other resolvers (comma-separated IP addresses), or is `host`: then none is pinned, and the sandbox's embedded resolver forwards to the Docker daemon's, which follows the host's network, as behind a VPN that answers DNS only on its own resolver. An entry that is not an IP address is dropped, since Docker would refuse to start the container |
 | Restart policy | none: the orchestrator manages the lifecycle |
 | Log | the container log rotates at 10 MB, three files kept, when the daemon's default log driver is `json-file` or `local`; under any other default driver it is left as the operator set it |
 | Healthcheck | a Python probe that connects to ports 8000, 8002, 8003, 8004, 8005, 8013, 8015 and 8016 on `127.0.0.1` and fails unless all accept; every 2 s, 2 s timeout, 3 retries, a start period equal to the start timeout. The orchestrator reads the health once a second while a start waits |

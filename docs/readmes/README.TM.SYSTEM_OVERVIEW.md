@@ -1168,7 +1168,7 @@ Outbound connections leave the host to:
 - **Upstream feeds**: KB ingestion, MSF/Nuclei updates, image pulls.
 - **Webapp**: `/api/version/check` reads the project's `VERSION` from `raw.githubusercontent.com`; the plugin catalog, archives and icons from `PLUGINS_DOWNLOAD_HOSTS` (`raw.githubusercontent.com`, `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` by default; `https` only, the host re-checked on every redirect and the connected address required to be public).
 - **Tunnel edges** (ngrok cloud / chisel server) from the sandbox of each person who turned their own tunnel on (`platform:tunnels`, never under act-as; a sandbox starts with none). A sandbox's reverse-shell listener accepts inbound from engagement targets only through its person's tunnel or, with a port pool, while a deploy has it opened per engagement (`./deploy.sh revshell-open`).
-- **DNS**: every Kali sandbox resolves through `8.8.8.8`/`8.8.4.4` (the contract's `DNS`); nginx's OCSP stapling through `1.1.1.1`/`8.8.8.8`.
+- **DNS**: every Kali sandbox resolves through `8.8.8.8`/`8.8.4.4` (the contract's `DNS`) unless `KALI_SANDBOX_DNS` names other resolvers or `host` (the Docker daemon's, following the host's network); puredns through its bundled public list, or `REDAMON_RECON_RESOLVERS` when set; nginx's OCSP stapling through `1.1.1.1`/`8.8.8.8`.
 
 **Plugin workers have no egress at all**: a plugin's model calls leave from the agent, to the provider of the model chosen for that plugin by the token's tenant.
 

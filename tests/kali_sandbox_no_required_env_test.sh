@@ -44,7 +44,7 @@ pass() { PASS=$((PASS+1)); printf '  \033[0;32mPASS\033[0m %s\n' "$1"; }
 fail() { FAIL=$((FAIL+1)); printf '  \033[0;31mFAIL\033[0m %s\n' "$1"; }
 section() { printf '\n\033[1m== %s ==\033[0m\n' "$1"; }
 
-VARS="KALI_SANDBOX_IDLE_MINUTES KALI_SANDBOX_MAX_CONCURRENT KALI_SANDBOX_PORT_POOL KALI_SANDBOX_PORT_HOLD_HOURS"
+VARS="KALI_SANDBOX_IDLE_MINUTES KALI_SANDBOX_MAX_CONCURRENT KALI_SANDBOX_PORT_POOL KALI_SANDBOX_PORT_HOLD_HOURS KALI_SANDBOX_DNS"
 
 # Every compose file but the base: the root overlays, the single-host deploy
 # overlay and the orchestrator's standalone file.

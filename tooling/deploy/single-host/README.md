@@ -164,6 +164,8 @@ flag it manages. Control KB with `ENABLE_KB` only.
 | `KALI_SANDBOX_MAX_CONCURRENT` | The most Kali sandboxes running at once (one per person and view), a whole number (`0` blocks every new one; the deploy refuses anything else). Advised on a multi-user server; blank -> `init`/`update` remove the key, and only the memory governor limits them. |
 | `KALI_SANDBOX_IDLE_MINUTES` | Minutes without use before a Kali sandbox stops, a whole number of at least 1 (the deploy refuses anything else). Blank -> `init`/`update` remove the key, and the default, 20, holds. |
 | `KALI_SANDBOX_PORT_HOLD_HOURS` | Hours a stopped or replaced Kali sandbox's pool port goes to nobody else and back to its person (and view) on their next start, so a late callback never lands in another person's sandbox; a whole number, `0` frees it at once (the deploy refuses anything else). Blank -> `init`/`update` remove the key, and the default, 24, holds. |
+| `KALI_SANDBOX_DNS` | The resolvers pinned into every Kali sandbox, comma-separated IP addresses, or `host` to pin none so a sandbox follows the Docker daemon's resolver (the deploy refuses anything else). Blank -> `init`/`update` remove the key, and the default, `8.8.8.8,8.8.4.4`, holds. |
+| `REDAMON_RECON_RESOLVERS` | The resolvers puredns uses to check discovered subdomains, comma-separated IP addresses (the deploy refuses anything else). Blank -> `init`/`update` remove the key, and puredns keeps its bundled public list. |
 | `TUNNELS_ENABLED` | Unused: written to the server `.env`, read by nothing. Tunnels are per person, in each person's own Kali sandbox, behind the `platform:tunnels` permission. |
 
 ### First admin (required for init)
@@ -652,7 +654,7 @@ application `.env`.
 | `APP_DIR` | `COMPOSE_PROJECT_NAME` (do not change between init/update) |
 | `ADMIN_*` | first-admin creation on init |
 | `NVD_API_KEY`, `KB_EMBEDDING_*`, `TUNNELS_ENABLED`, `OSV_DB_*` | appended to the server `.env` |
-| `KALI_SANDBOX_PORT_POOL`, `KALI_SANDBOX_MAX_CONCURRENT`, `KALI_SANDBOX_IDLE_MINUTES`, `KALI_SANDBOX_PORT_HOLD_HOURS` | written to the server `.env` when set, removed from it when blank (the orchestrator reads them) |
+| `KALI_SANDBOX_PORT_POOL`, `KALI_SANDBOX_MAX_CONCURRENT`, `KALI_SANDBOX_IDLE_MINUTES`, `KALI_SANDBOX_PORT_HOLD_HOURS`, `KALI_SANDBOX_DNS`, `REDAMON_RECON_RESOLVERS` | written to the server `.env` when set, removed from it when blank (the orchestrator reads them) |
 | `HOST_IP` (an IPv4 address) | `HOST_LAN_IP` in the server `.env`, the LHOST the agent suggests |
 
 Intentionally hands-off (redamon.sh owns these; the deploy only verifies): `AUTH_SECRET`,

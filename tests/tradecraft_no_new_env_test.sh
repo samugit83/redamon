@@ -121,6 +121,10 @@ ENV_EXAMPLE_BASE="$ENV_EXAMPLE_BASE LOGS_QUOTA_GB LOGS_MAX_FILE_MB"
 # Phase 4 (plan §5.2): the caps on a scan run's Verbose/Debug detail, optional variables of
 # the orchestrator, documented commented out.
 ENV_EXAMPLE_BASE="$ENV_EXAMPLE_BASE LOGS_DETAIL_MAX_FILE_MB LOGS_DETAIL_MAX_RUN_MB"
+# DNS behind a VPN (#264, owner's agreement 2026-12-09): the resolvers pinned into the
+# sandboxes and the ones puredns uses, optional variables of the orchestrator,
+# documented commented out; unset, each keeps the resolvers it always used.
+ENV_EXAMPLE_BASE="$ENV_EXAMPLE_BASE KALI_SANDBOX_DNS REDAMON_RECON_RESOLVERS"
 
 check() {  # <name> <base list> <current list>
     local added

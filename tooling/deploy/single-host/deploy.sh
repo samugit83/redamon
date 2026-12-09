@@ -131,7 +131,10 @@ CERT_BASE="${LEGACY_CERT_DIR:-$SCRIPT_DIR}"
 # .env by init and update, so the app's defaults hold (no port pool, no count limit,
 # 20 idle minutes, a 24-hour hold on a stopped sandbox's pool port).
 : "${KALI_SANDBOX_PORT_POOL:=}"; : "${KALI_SANDBOX_MAX_CONCURRENT:=}"; : "${KALI_SANDBOX_IDLE_MINUTES:=}"
-: "${KALI_SANDBOX_PORT_HOLD_HOURS:=}"
+: "${KALI_SANDBOX_PORT_HOLD_HOURS:=}"; : "${KALI_SANDBOX_DNS:=}"
+# The resolvers puredns uses (comma-separated IPs). Empty: removed from the server .env,
+# so puredns keeps its bundled public list.
+: "${REDAMON_RECON_RESOLVERS:=}"
 # Inbound MCP server (/api/mcp-server): an external AI agent connects IN with a
 # bearer token and acts as one RedAmon user. OFF by default -- a credentialed
 # programmatic surface must be switched on deliberately, never inherited by an
@@ -290,6 +293,12 @@ preflight_validate() {
     || die "KALI_SANDBOX_IDLE_MINUTES ('${KALI_SANDBOX_IDLE_MINUTES}') must be a whole number of minutes, at least 1 (blank: 20)"
   [[ -z "${KALI_SANDBOX_PORT_HOLD_HOURS}" || "${KALI_SANDBOX_PORT_HOLD_HOURS}" =~ ^[0-9]{1,9}$ ]] \
     || die "KALI_SANDBOX_PORT_HOLD_HOURS ('${KALI_SANDBOX_PORT_HOLD_HOURS}') must be a whole number of hours (0: a stopped sandbox's pool port is free at once; blank: 24)"
+  # Docker refuses to start a container with a malformed --dns, so a typo here would stop
+  # every sandbox; the orchestrator drops such an entry, and this says so before deploying.
+  [[ -z "${KALI_SANDBOX_DNS}" || "${KALI_SANDBOX_DNS}" == "host" || "${KALI_SANDBOX_DNS}" =~ ^[0-9A-Fa-f:.]+(,[0-9A-Fa-f:.]+)*$ ]] \
+    || die "KALI_SANDBOX_DNS ('${KALI_SANDBOX_DNS}') must be comma-separated IP addresses, or host (blank: 8.8.8.8,8.8.4.4)"
+  [[ -z "${REDAMON_RECON_RESOLVERS}" || "${REDAMON_RECON_RESOLVERS}" =~ ^[0-9A-Fa-f:.]+(,[0-9A-Fa-f:.]+)*$ ]] \
+    || die "REDAMON_RECON_RESOLVERS ('${REDAMON_RECON_RESOLVERS}') must be comma-separated IP addresses (blank: puredns's bundled list)"
   # The orchestrator would quietly fall back to 20 GB on anything else, while the operator
   # believes the folder is capped where they said.
   [[ -z "${LOGS_QUOTA_GB}" || "${LOGS_QUOTA_GB}" =~ ^[0-9]{1,6}(\.[0-9]{1,3})?$ ]] \
@@ -492,6 +501,7 @@ build_deploy_env() {
              REDAMON_WEIGHT_WEBAPP REDAMON_WEIGHT_NEO4J REDAMON_WEIGHT_AGENT \
              REVSHELL_TARGET_CIDRS TUNNELS_ENABLED \
              KALI_SANDBOX_PORT_POOL KALI_SANDBOX_MAX_CONCURRENT KALI_SANDBOX_IDLE_MINUTES KALI_SANDBOX_PORT_HOLD_HOURS \
+             KALI_SANDBOX_DNS REDAMON_RECON_RESOLVERS \
              MCP_SERVER_ENABLED MCP_EDGE_ALLOW_BEARER MCP_CLIENT_CIDRS \
              MCP_TOKEN_RETENTION_DAYS MCP_LLM_DAILY_BUDGET MCP_RATE_MUTE_PER_MIN \
              MCP_RATE_READ_PER_MIN MCP_RATE_QUERY_PER_MIN MCP_RATE_WRITE_PER_MIN \
@@ -633,6 +643,8 @@ seed_or_unset KALI_SANDBOX_PORT_POOL "\${KALI_SANDBOX_PORT_POOL}"
 seed_or_unset KALI_SANDBOX_MAX_CONCURRENT "\${KALI_SANDBOX_MAX_CONCURRENT}"
 seed_or_unset KALI_SANDBOX_IDLE_MINUTES "\${KALI_SANDBOX_IDLE_MINUTES}"
 seed_or_unset KALI_SANDBOX_PORT_HOLD_HOURS "\${KALI_SANDBOX_PORT_HOLD_HOURS}"
+seed_or_unset KALI_SANDBOX_DNS "\${KALI_SANDBOX_DNS}"
+seed_or_unset REDAMON_RECON_RESOLVERS "\${REDAMON_RECON_RESOLVERS}"
 # The LHOST the agent and the project settings suggest. redamon.sh would detect the
 # default route's source address, which on a cloud host behind 1:1 NAT is the private
 # one, while a target reaches revshell-open's forwarders at the public one. A DNS name
@@ -1126,6 +1138,8 @@ seed_or_unset KALI_SANDBOX_PORT_POOL "\${KALI_SANDBOX_PORT_POOL}"
 seed_or_unset KALI_SANDBOX_MAX_CONCURRENT "\${KALI_SANDBOX_MAX_CONCURRENT}"
 seed_or_unset KALI_SANDBOX_IDLE_MINUTES "\${KALI_SANDBOX_IDLE_MINUTES}"
 seed_or_unset KALI_SANDBOX_PORT_HOLD_HOURS "\${KALI_SANDBOX_PORT_HOLD_HOURS}"
+seed_or_unset KALI_SANDBOX_DNS "\${KALI_SANDBOX_DNS}"
+seed_or_unset REDAMON_RECON_RESOLVERS "\${REDAMON_RECON_RESOLVERS}"
 # The LHOST the agent and the project settings suggest. redamon.sh would detect the
 # default route's source address, which on a cloud host behind 1:1 NAT is the private
 # one, while a target reaches revshell-open's forwarders at the public one. A DNS name
