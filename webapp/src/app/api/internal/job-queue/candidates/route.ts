@@ -8,6 +8,7 @@
  * thing that reserves, at dispatch. Internal-key only.
  */
 import { NextRequest, NextResponse } from 'next/server'
+import { internalError } from '@/lib/routeErrors'
 import prisma from '@/lib/prisma'
 import { isInternalRequest } from '@/lib/session'
 
@@ -72,10 +73,6 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({ candidates, activeCount })
   } catch (error) {
-    console.error('[jobQueue] candidates failed:', error)
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Internal server error' },
-      { status: 500 },
-    )
+    return internalError(error, 'Internal server error', { log: '[jobQueue] candidates failed' })
   }
 }

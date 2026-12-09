@@ -11,6 +11,7 @@
  * The agent stops at 20 s and marks the result partial; this call gives up at 25 s.
  */
 import { NextRequest, NextResponse } from 'next/server'
+import { internalError } from '@/lib/routeErrors'
 import { requirePermission } from '@/lib/authz/guards'
 import { triageCaller } from '@/lib/triage/routeCaller'
 import { readJsonBody } from '@/lib/jsonBody'
@@ -72,7 +73,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     if (err instanceof AgentUnreachableError) {
       return NextResponse.json({ error: err.message }, { status: 503 })
     }
-    return NextResponse.json({ error: err instanceof Error ? err.message : 'preview failed' }, { status: 500 })
+    return internalError(err, 'Failed to preview the node filter', { log: '[nodeFilters] preview failed' })
   } finally {
     inFlight.delete(caller.projectId)
   }

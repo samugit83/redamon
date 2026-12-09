@@ -561,3 +561,25 @@ describe('POST /run: a schedule whose actor lost access to the project (step 5.5
     expect(h.actorRefusal).not.toHaveBeenCalled()
   })
 })
+
+
+describe('unexpected route errors', () => {
+  test.each([
+    ['due', () => h.findScheduleMany, () => due(req('http://x/api/internal/scan-schedules/due')), 'Failed to read due schedules', '[scanScheduler] due lookup failed'],
+    ['run', () => h.findSchedule, () => run(req('http://x/api/internal/scan-schedules/s1/run', {}), sp('s1')), 'Failed to run the schedule', '[scanScheduler] run failed'],
+  ])('%s hides exception details', async (_name, dependency, call, message, prefix) => {
+    dependency().mockRejectedValueOnce(new Error('secret detail postgres://user:pass@host/db'))
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const res = await call()
+      const body = await res.json()
+      expect(res.status).toBe(500)
+      expect(body).toEqual({ error: message, code: expect.any(String) })
+      expect(JSON.stringify(body)).not.toContain('secret detail')
+      expect(JSON.stringify(body)).not.toContain('postgres://')
+      expect(log).toHaveBeenCalledWith(`${prefix}:`, expect.anything())
+    } finally {
+      log.mockRestore()
+    }
+  })
+})
