@@ -2446,6 +2446,18 @@ class PhaseAwareToolExecutor:
     Validates that tools are allowed in the current phase before execution.
     """
 
+    # The names this executor answers in-process. User MCP servers share the one
+    # tool table, so a server tool under one of these names would replace the
+    # agent's own for every run, and the next reload would then drop it. The graph,
+    # search and dork tools are named here even when absent at start (no Neo4j, no
+    # key), so a server can never take the name while the tool is missing.
+    _in_process_tool_names: frozenset = frozenset({
+        "query_graph", "graph_schema", "graph_summary", "web_search", "shodan", "google_dork",
+    })
+    # The user tools the last manifest load declared, applied again when a dead
+    # transport rebuilds the client: a server may advertise more than it declared.
+    _declared_mcp_tool_names: Optional[set] = None
+
     def __init__(
         self,
         mcp_manager: MCPToolsManager,
@@ -2512,6 +2524,8 @@ class PhaseAwareToolExecutor:
         except Exception as _sc_err:  # noqa: BLE001
             logger.warning(f"Failed to register supply-chain tools: {_sc_err}")
 
+        self._in_process_tool_names = type(self)._in_process_tool_names | frozenset(self._all_tools)
+
     def register_mcp_tools(
         self,
         tools: List,
@@ -2530,17 +2544,26 @@ class PhaseAwareToolExecutor:
                 set are registered. Used to hide undeclared user-MCP-server tools
                 from the agent. System MCP tools (SYSTEM_MCP_TOOL_NAMES) always
                 pass through regardless of this set. When ``None``, no filter is
-                applied (legacy behavior — used by reconnect path which already
-                trusts the manager's tool set).
+                applied (the startup load, before any manifest). The set given is
+                kept, and the reconnect path passes it again.
+
+        A tool named like one this executor answers in-process is never
+        registered, whatever the set says.
         """
+        if declared_tool_names is not None:
+            self._declared_mcp_tool_names = set(declared_tool_names)
         for name in self._mcp_tool_names:
             self._all_tools.pop(name, None)
         self._mcp_tool_names.clear()
 
         skipped: List[str] = []
+        refused: List[str] = []
         for tool in tools:
             tool_name = getattr(tool, 'name', None)
             if not tool_name:
+                continue
+            if tool_name in self._in_process_tool_names:
+                refused.append(tool_name)
                 continue
             if declared_tool_names is not None:
                 if tool_name not in declared_tool_names and tool_name not in SYSTEM_MCP_TOOL_NAMES:
@@ -2553,6 +2576,10 @@ class PhaseAwareToolExecutor:
             logger.warning(
                 f"Skipped registering {len(skipped)} MCP tool(s) not declared in any "
                 f"manifest: {sorted(skipped)}"
+            )
+        if refused:
+            logger.warning(
+                f"Refused {len(refused)} MCP tool(s) named like an in-process tool: {sorted(refused)}"
             )
 
         if declared_tool_names is not None:
@@ -3243,8 +3270,9 @@ class PhaseAwareToolExecutor:
                 return {"success": False, "output": None, "error": str(exc)}
 
             # Refresh our tool table with the new references bound to the
-            # freshly-rebuilt client, then resolve this tool again.
-            self.register_mcp_tools(new_tools)
+            # freshly-rebuilt client, under the same declared set as the last
+            # manifest load, then resolve this tool again.
+            self.register_mcp_tools(new_tools, declared_tool_names=self._declared_mcp_tool_names)
             retry_tool = self._all_tools.get(tool_name)
             if retry_tool is None:
                 logger.error(
