@@ -77,6 +77,57 @@ def body_of(lock_text: str) -> str:
     return "".join(lines)
 
 
+_REQ_LINE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?==([^\s\\;]+)")
+_HASH_LINE = re.compile(r"^\s+--hash=sha256:([0-9a-f]{64})")
+
+
+def pypi_hashes(name: str, version: str) -> set[str]:
+    """Every file PyPI publishes for name==version; empty when PyPI has no such release."""
+    import urllib.error
+    import urllib.request
+    try:
+        with urllib.request.urlopen(f"https://pypi.org/pypi/{name}/{version}/json", timeout=60) as r:
+            return {u["digests"]["sha256"] for u in json.load(r)["urls"]}
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return set()
+        raise
+
+
+def complete_hashes(body: str, fetch=pypi_hashes) -> str:
+    """Add PyPI's hashes of each pinned version to a lock resolved with an extra index.
+
+    download.pytorch.org mirrors PyPI packages (markupsafe, jinja2, ...) and lists many
+    of them without a hash. For such a package uv hashes one file it downloads, which in
+    a --universal resolve is the first wheel listed (markupsafe got only its macOS arm64
+    hash), and pip given both indexes may download the Linux wheel from either one and
+    refuse it. The mirrored files are PyPI's own bytes, so PyPI's hashes cover them. A
+    local version (torch==X+cpu) exists only on the extra index and keeps uv's hashes.
+    """
+    lines = body.splitlines()
+    out, i = [], 0
+    while i < len(lines):
+        line = lines[i]
+        m = _REQ_LINE.match(line)
+        if not m or not line.rstrip().endswith("\\"):
+            out.append(line)
+            i += 1
+            continue
+        hashes, j = [], i + 1
+        while j < len(lines) and _HASH_LINE.match(lines[j]):
+            hashes.append(_HASH_LINE.match(lines[j]).group(1))
+            j += 1
+        name, version = m.groups()
+        merged = set(hashes) if "+" in version else set(hashes) | fetch(name, version)
+        indent = re.match(r"^(\s+)", lines[i + 1]).group(1) if hashes else "    "
+        ordered = sorted(merged)
+        out.append(line)
+        out += [f"{indent}--hash=sha256:{h}" + (" \\" if k < len(ordered) - 1 else "")
+                for k, h in enumerate(ordered)]
+        i = j
+    return "\n".join(out) + ("\n" if body.endswith("\n") else "")
+
+
 def _tar(files: dict[str, bytes]) -> bytes:
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w") as tar:
@@ -122,6 +173,8 @@ def resolve(name: str, spec: dict, uv_args: list[str]) -> str:
         sys.stderr.write(proc.stderr.decode(errors="replace"))
         raise SystemExit(f"lock {name}: uv failed")
     body = strip_vcs(proc.stdout.decode())
+    if any(a.startswith("--extra-index-url") or a.startswith("--index-url") for a in spec.get("uv_args", [])):
+        body = complete_hashes(body)
     return HEADER.format(name=name, python=spec["python"],
                          inputs=", ".join(spec.get("in", []) + ([f"the {name} lock's extra in versions/pins.json"] if extra else []))) + body
 

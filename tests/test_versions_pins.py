@@ -219,6 +219,32 @@ def test_lock_reads_a_lock_without_its_header():
     assert lock.body_of("# Locked by x\n# change the intent\na==1\n") == "a==1\n"
 
 
+def test_lock_adds_pypi_hashes_to_a_package_mirrored_on_the_extra_index():
+    mac, linux, cpu = "1" * 64, "2" * 64, "3" * 64
+    body = ("markupsafe==3.0.3 \\\n    --hash=sha256:" + mac + "\n    # via jinja2\n"
+            "torch==2.15.0+cpu \\\n    --hash=sha256:" + cpu + "\n    # via garak\n")
+    asked = []
+
+    def fetch(name, version):
+        asked.append((name, version))
+        return {mac, linux}
+
+    out = lock.complete_hashes(body, fetch=fetch)
+    assert out == ("markupsafe==3.0.3 \\\n    --hash=sha256:" + mac + " \\\n    --hash=sha256:" + linux
+                   + "\n    # via jinja2\n"
+                   "torch==2.15.0+cpu \\\n    --hash=sha256:" + cpu + "\n    # via garak\n")
+    # a local version exists only on the extra index: PyPI is not asked
+    assert asked == [("markupsafe", "3.0.3")]
+
+
+def test_every_pytorch_index_lock_hashes_the_linux_markupsafe_wheel():
+    # PyPI's markupsafe-3.0.3-cp312-cp312-manylinux2014_x86_64 wheel; the locks once held
+    # only the macOS arm64 hash, and pip refused the Linux wheel the image installs.
+    linux_cp312 = "d6dd0be5b5b189d31db7cda48b91d7e0a9795f31430b7f271219ab30f1d3ac9d"
+    for name in ("ai-attack-garak", "ai-attack-pyrit", "ai-attack-giskard"):
+        assert linux_cp312 in (REPO / PINS["locks"][name]["out"]).read_text(), name
+
+
 def test_every_lock_carries_the_header_lock_py_writes():
     for name, spec in PINS["locks"].items():
         first = (REPO / spec["out"]).read_text().splitlines()[0]
