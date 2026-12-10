@@ -1329,6 +1329,7 @@ All deep-dive documentation lives in the `docs/readmes/` folder alongside this f
 | [TECH_STACK.md](TECH_STACK.md) | Detailed technology role descriptions organized by layer |
 | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | OS-specific issues and fixes (Linux, Windows, macOS) |
 | [README.TESTING.md](README.TESTING.md) | How the tests run (the per-file Docker gate, tiers) and how to write them |
+| [README.VERSIONS.md](README.VERSIONS.md) | Every pinned image, tool and lock (`versions/pins.json`), `./redamon.sh versions` and `verify`, how to move a version, what cannot be pinned |
 | [README.LOGS.md](README.LOGS.md) | Every project's logs in `./logs`: the scan log archive, the agent's per-run logs, levels, redaction, retention, the file service, who reads what |
 | [README.MEMORY_GOVERNOR.md](README.MEMORY_GOVERNOR.md) | How RedAmon keeps one host from running out of RAM while scans and agent sessions run at once |
 | [README.SECURITY_POSTURE.md](README.SECURITY_POSTURE.md) | The defense-in-depth control catalog: every security layer in the product, with its evidence |

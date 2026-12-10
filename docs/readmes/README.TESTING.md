@@ -137,7 +137,7 @@ four levels:
   suites pin what compose and `redamon.sh` must keep: `tests/kali_sandbox_removed_test.sh` (no
   shared Kali container: `kali-sandbox` is build-only, no compose file publishes 4444 or hands
   the agent a Kali address or token, the update map rebuilds the image as a tool image,
-  `_retire_shared_kali` and the daily Metasploit refresh run only where they should, the
+  `_retire_shared_kali` runs only where it should and no command rebuilds Kali on a schedule, the
   previous release's deploy overlay still renders), `tests/kali_sandbox_guests_test.sh` (the
   agent and the capture proxy forward nothing, the proxy refuses `10.214.0.0/16`),
   `tests/kali_sandbox_no_required_env_test.sh` (no `KALI_SANDBOX_*` variable is ever required)

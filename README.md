@@ -273,6 +273,8 @@ All lifecycle management is handled by a single script:
 | `./redamon.sh update --preview` | Pull and build like `update`, print what it changes for the accounts, and restart nothing |
 | `./redamon.sh supply-chain-sync [ecosystems]` | Populate the offline OSV database for the supply-chain feature (default: `npm`; e.g. `npm PyPI Go`) |
 | `./redamon.sh purge` | Remove everything including all data, the Kali sandboxes' networks and their nuclei templates volume, every person's Kali output and template copies (`mcp/output/users`, `mcp/output/templates`) and the reverse-shell port holds |
+| `./redamon.sh versions` | List every pinned image, tool and Python lock this checkout builds (`--group kali`, `--json`, `--kali-drift`) |
+| `./redamon.sh verify` | Check that the code, the built images and the running containers match those pins (`--static` without Docker) |
 
 
 ### Updating to a New Version
@@ -284,6 +286,8 @@ Just run:
 ```
 
 The script pulls the latest code from GitHub, detects which Dockerfiles and source files changed, rebuilds only the affected images, and restarts the updated services. Your databases, scan results, and reports are preserved -- volumes are never deleted.
+
+Every image, tool and dependency is pinned in the repository (`versions/pins.json` and hashed lock files), so an update builds exactly the versions that release was tested with, and a rebuild never picks up a newer upstream release on its own. `./redamon.sh verify` confirms what is running matches; see [README.VERSIONS.md](docs/readmes/README.VERSIONS.md).
 
 > **One-time note when a release adds a new background service.** `update` re-execs the freshly-pulled script so new build/start rules apply automatically -- but only for the script version you are updating *from*. When updating *from a version that predates this self-heal* (i.e. your first update onto it), run `./redamon.sh up` once right after `update` so any newly added core service is started:
 >
@@ -960,6 +964,7 @@ How RedAmon's services fit together: the Next.js webapp, the LangGraph agent, th
 | Architecture Diagrams | [docs/readmes/ARCHITECTURE.md](docs/readmes/ARCHITECTURE.md) |
 | Technology Stack | [docs/readmes/TECH_STACK.md](docs/readmes/TECH_STACK.md) |
 | Troubleshooting | [docs/readmes/TROUBLESHOOTING.md](docs/readmes/TROUBLESHOOTING.md) |
+| Pinned Versions (images, tools, locks; how to move one) | [docs/readmes/README.VERSIONS.md](docs/readmes/README.VERSIONS.md) |
 | Changelog | [CHANGELOG.md](CHANGELOG.md) |
 | Full Disclaimer | [DISCLAIMER.md](DISCLAIMER.md) |
 | Third-Party Licenses | [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md) |

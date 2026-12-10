@@ -28,7 +28,7 @@ mcp/kali-sandbox/wordlists/                committed (the core pack, about 75 MB
   LICENSES/  NOTICE.md  tech-local.yaml  tech-aliases.json
   build_index.py      the image build step
           |
-          |  Dockerfile: COPY to /opt/wordlists/ (early), then build_index.py (after the Metasploit refresh)
+          |  Dockerfile: COPY to /opt/wordlists/ (early), then build_index.py (after the last apt install)
           v
 /opt/wordlists/       in the Kali image
   files/...           the committed lists
@@ -56,10 +56,10 @@ agent: the tool's registry entry carries a short map (agentic/prompts/wordlists_
   download from SecLists (`common.txt`, `big.txt`, `raft-medium-directories.txt`,
   `10k-most-common.txt`) are now links from their old `/usr/share/seclists/...` paths to the
   committed copies.
-- **The build step runs after the Metasploit refresh.** `redamon.sh update` refreshes Metasploit
-  in a late layer (`MSF_REFRESH_STAMP`); an index built before it would describe files the
-  refresh may have changed. The committed files are copied early, so that 75 MB layer stays
-  cached.
+- **The build step runs after the last package install.** Kali's apt packages cannot be pinned
+  (kali-rolling keeps no old versions), so the index has to describe the packages this build
+  actually installed; an index built before an install would miss what it changed. The
+  committed files are copied early, so that 75 MB layer stays cached.
 - **Derived colon files.** Metasploit's `*_userpass.txt` files are space-separated (`root toor`),
   which `hydra -C` cannot read. The build writes a `user:pass` copy of each to
   `/opt/wordlists/derived/<id>-colon.txt`: split on the first space only (passwords may hold

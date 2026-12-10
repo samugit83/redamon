@@ -137,8 +137,8 @@ replacement.
   image with the fixed name once. A start without the image answers 503
   `sandbox_image_missing`, naming those commands.
 - **Updating.** `./redamon.sh update` rebuilds the image when `mcp/kali-sandbox/`
-  or `mcp/requirements.txt` changed, and a completed update (not `--preview`)
-  refreshes its Metasploit layers, normally once a day (section 18). A change elsewhere under `mcp/` (the servers, which every sandbox
+  or `mcp/requirements.txt` changed, and only then: its Metasploit modules are
+  those of the last build (section 18). A change elsewhere under `mcp/` (the servers, which every sandbox
   mounts read-only) rebuilds and restarts nothing: each running sandbox notices the
   new server code or the new image at its next idle tick and drains onto a new
   instance, without cutting what it still runs (section 9).
@@ -1064,13 +1064,14 @@ takes a few seconds; the first Metasploit call in a fresh sandbox waits another
   running sandbox keeps the copy it started with, and the nuclei server lists the
   templates it finds at its own start, so an upload or a deletion reaches a sandbox
   at its next start.
-- **Metasploit modules** ship with the image. Its last layers upgrade the
-  `metasploit-framework` package when it is built with the build argument
-  `MSF_REFRESH_STAMP`, recorded in the image label `redamon.msf_refresh`;
-  a completed `./redamon.sh update` (not `--preview`) rebuilds them with the day's
-  date, normally once a day, never writing
-  the stamp to `.env`, and a failed refresh build only warns. Running sandboxes
-  drain onto the new image (section 9).
+- **Metasploit modules** ship with the image and change only when the image is
+  rebuilt: `./redamon.sh update` rebuilds it when its own files change, never on a
+  schedule. The `metasploit-framework` version comes from kali-rolling, which
+  cannot be pinned; every build compares what apt installed with
+  `mcp/kali-sandbox/kali-packages.lock` and records the difference in
+  `/etc/redamon/kali-apt-drift.txt`, which `./redamon.sh verify` reports
+  (`docs/readmes/README.VERSIONS.md`). Running sandboxes drain onto a new image
+  (section 9).
 - Packages a shell installs at run time are lost at the next stop.
 
 ## 19. Known limits
