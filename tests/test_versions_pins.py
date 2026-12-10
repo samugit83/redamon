@@ -272,20 +272,25 @@ DEB = 'ARG DEBIAN_SNAPSHOT=20260101T000000Z\nRUN sed -i "s|deb.debian.org|snapsh
     (f"FROM debian:12@{D1}\nRUN apt-get update && apt-get install -y curl\n", "Debian apt without the snapshot archive"),
     (f"FROM debian:12@{D1}\n{DEB}RUN git clone https://github.com/x/y /y && make -C /y\n",
      "git clone built from a branch head (check out a commit)"),
+    (f"FROM golang:1@{D1} AS b\nRUN apk add --no-cache gcc\nFROM alpine:3@{D1}\nRUN apk add --no-cache curl\n",
+     "apk in the stage that ships (Alpine packages cannot be pinned)"),
+    (f"FROM alpine:3@{D1} AS base\nRUN apk add --no-cache curl\nFROM base\n",
+     "apk in the stage that ships (Alpine packages cannot be pinned)"),
 ])
 def test_each_dockerfile_rule_catches_its_violation(text, rule):
     assert rule in _df(text)
 
 
 def test_the_pinned_forms_pass():
-    text = (f"FROM golang:1@{D1} AS build\nRUN go install github.com/x/y@v1.2.3\n"
+    # apk in a builder stage is allowed: only the binary it builds ships
+    text = (f"FROM alpine:3@{D1} AS tools\nRUN apk add --no-cache git\n"
+            f"FROM golang:1@{D1} AS build\nRUN go install github.com/x/y@v1.2.3\n"
             f"FROM build\nFROM python:3@{D1}\n{DEB}"
             "RUN apt-get update && apt-get install -y curl\n"
             "RUN pip install --no-cache-dir --require-hashes -r /tmp/r.lock && pip install --no-deps x==1\n"
             "RUN npm ci --omit=dev && npm install -g yarn@1.22.22\n"
             "RUN gem install bundler -v 4.1.1\n"
-            f"RUN git clone https://github.com/x/y /y && git -C /y checkout {'a' * 40}\n"
-            f"FROM alpine:3@{D1}\nRUN apk add --no-cache git\n")
+            f"RUN git clone https://github.com/x/y /y && git -C /y checkout {'a' * 40}\n")
     assert _df(text) == []
 
 

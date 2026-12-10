@@ -105,12 +105,25 @@ def scan_dockerfile(path: str, text: str) -> list[Finding]:
     stages: set[str] = set()
     stage_has_snapshot = False
     stage_debian = False
-    for n, instr in instructions(text):
+    instrs = instructions(text)
+    # The last FROM starts the stage that ships. Alpine's index drops old versions, so
+    # an apk package cannot be pinned: apk is allowed only in a builder stage, whose
+    # packages never reach the image (README.VERSIONS.md section 5).
+    # A stage built FROM an earlier stage carries that stage's apk packages with it.
+    final_from = max((n for n, i in instrs if _FROM.match(i)), default=0)
+    ran_apk: dict[str, bool] = {}
+    current, current_apk = "", False
+    for n, instr in instrs:
         m = _FROM.match(instr)
         if m:
             ref, alias = m.group(1), m.group(2)
             if ref not in stages and ref != "scratch" and _DIGEST not in ref:
                 found.append(Finding(path, n, "base image by tag", instr))
+            if current:
+                ran_apk[current] = current_apk
+            current, current_apk = alias or "", ref in stages and ran_apk.get(ref, False)
+            if n == final_from and current_apk:
+                found.append(Finding(path, n, "apk in the stage that ships (Alpine packages cannot be pinned)", instr))
             if alias:
                 stages.add(alias)
             stage_has_snapshot = False
@@ -138,6 +151,10 @@ def scan_dockerfile(path: str, text: str) -> list[Finding]:
             if re.search(r"\bapt-get install\b", cmd) and stage_debian and not stage_has_snapshot \
                     and not _allowed(path, "apt-get"):
                 found.append(Finding(path, n, "Debian apt without the snapshot archive", cmd))
+            if re.search(r"\bapk (add|upgrade)\b", cmd) and not _allowed(path, "apk"):
+                current_apk = True
+            if re.search(r"\bapk (add|upgrade)\b", cmd) and n > final_from and not _allowed(path, "apk"):
+                found.append(Finding(path, n, "apk in the stage that ships (Alpine packages cannot be pinned)", cmd))
         if "git clone" in instr and not _allowed(path, "git clone"):
             if not _GIT_COMMIT.search(instr) and "${" not in instr.split("git clone", 1)[1]:
                 found.append(Finding(path, n, "git clone built from a branch head (check out a commit)", instr))

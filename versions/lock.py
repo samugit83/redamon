@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import os
 import re
 import subprocess
 import sys
@@ -29,7 +30,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PINS = ROOT / "versions" / "pins.json"
-UV_IMAGE = "redamon-agent:latest"
+# uv comes from the agent image (agentic/requirements.lock pins it). An agent image
+# built before the pins has none: build it, or point REDAMON_UV_IMAGE at one that has
+# (e.g. redamon-agent:pinned).
+UV_IMAGE = os.environ.get("REDAMON_UV_IMAGE", "redamon-agent:latest")
 
 HEADER = (
     "# Locked by versions/lock.py ({name}, Python {python}). Do not edit by hand:\n"
@@ -179,6 +183,14 @@ def resolve(name: str, spec: dict, uv_args: list[str]) -> str:
                          inputs=", ".join(spec.get("in", []) + ([f"the {name} lock's extra in versions/pins.json"] if extra else []))) + body
 
 
+def check_uv() -> None:
+    proc = subprocess.run(["docker", "run", "--rm", "--entrypoint", "uv", UV_IMAGE, "--version"],
+                          capture_output=True, text=True)
+    if proc.returncode != 0:
+        raise SystemExit(f"{UV_IMAGE} has no uv (an agent image built before the version pins?): "
+                         "rebuild it with ./redamon.sh update, or set REDAMON_UV_IMAGE to an image that has uv")
+
+
 def _q(s: str) -> str:
     return "'" + s.replace("'", "'\\''") + "'"
 
@@ -202,6 +214,7 @@ def main() -> int:
     unknown = [n for n in names if n not in locks]
     if not names or unknown:
         ap.error(f"name one of: {', '.join(locks)}" + (f" (unknown: {', '.join(unknown)})" if unknown else ""))
+    check_uv()
     uv_args = (["--upgrade"] if a.upgrade else []) + [x for p in a.upgrade_package for x in ("--upgrade-package", p)]
     if a.all:
         names = [n for n in names if not locks[n].get("frozen") or a.re_resolve]
