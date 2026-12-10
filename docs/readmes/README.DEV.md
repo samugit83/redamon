@@ -815,11 +815,12 @@ This is the most important table for day-to-day development. It tells you exactl
 | `scanners/{baddns_scan,wcvs,codefix_sandbox,supply_chain_analyzer}/**` | `docker compose --profile tools build <service>` (`baddns-scanner`, `wcvs`, `codefix-sandbox`, `supply-chain-analyzer`) | Build-only images with their code baked in, run per scan; `update` rebuilds the one whose folder changed |
 | `scanners/capture_proxy/**`, `recon_orchestrator/{hard_guardrail,ip_denylist}.py` | `docker compose --profile capture build capture-proxy` | Both capture services run that image, which the orchestrator starts on demand and never builds; it also bakes the two orchestrator guard files. `update` rebuilds it and moves a running proxy onto it |
 | `webapp/package.json` (new dep) | `docker compose build webapp && docker compose up -d webapp` | New npm packages require image rebuild |
-| `agentic/requirements.txt` (new dep) | `docker compose build agent && docker compose up -d agent` | New pip packages require image rebuild |
-| `recon_orchestrator/requirements.txt` | `docker compose build recon-orchestrator && docker compose up -d recon-orchestrator` | Same |
-| `recon/requirements.txt` | `docker compose --profile tools build recon` | The next scan is spawned from the new image |
+| `agentic/requirements.txt` (new dep) | `./versions/lock.py agent`, then `docker compose build agent && docker compose up -d agent` | Images install from the hashed lock, not the requirements file: re-lock first, or the gate fails the lock as behind its intent and the build never sees the package |
+| `recon_orchestrator/requirements.txt` | `./versions/lock.py recon-orchestrator`, then `docker compose build recon-orchestrator && docker compose up -d recon-orchestrator` | Same |
+| `recon/requirements.txt` | `./versions/lock.py recon`, then `docker compose --profile tools build recon` | The next scan is spawned from the new image |
+| Any other `requirements*.txt` | `./versions/lock.py <lock>` (`--list` maps each lock to its intent files), then rebuild its image | The lock is what the Dockerfile installs |
 | Any `Dockerfile` | `docker compose build <service> && docker compose up -d <service>` | Dockerfile changes always need rebuild |
-| Bump a pinned tool/model (T15/T17) | rebuild the affected image | `recon/Dockerfile`+`requirements.txt` and `services/knowledge_base/curation/pins.py` pin third-party pulls to commits/tags; a moved/removed pin **fails the build loudly**. Edit the pin, then rebuild. |
+| Bump a pinned image, tool or model | edit its value in `versions/pins.json`, run `./versions/sync.py` (writes every site) and `./versions/lock.py <lock>` for each lock that reads it, then rebuild the affected image | Every version lives once in `pins.json`; the gate fails a site that differs from it (`sync.py --check`) or anything left floating. A moved or removed pin **fails the build loudly**. The procedure, with its tests, is [README.VERSIONS.md](README.VERSIONS.md) section 6 |
 | `docker-compose.yml` | `docker compose up -d` | Compose detects config changes and recreates affected containers |
 | `services/plugin_runner/**` (supervisor, worker, SDK, proxy) | `docker compose --profile plugins build plugin-runner`, then `./redamon.sh up` | Baked into one image, `redamon-plugin-runner`, that both plugin services run; `up` recreates them from the new image |
 | `docker-compose.plugins.yml` | `./redamon.sh up` | Only `redamon.sh` loads the overlay |
@@ -894,7 +895,7 @@ names the cause.
 
 1. **Never use `prisma migrate`** — The project uses `prisma db push` (push-based workflow). Migrations are not tracked.
 2. **Never build the webapp locally** with `npx` or `npm run build` — Always use `docker compose build webapp`. The local `node_modules` may differ from the container image.
-3. **Never add Python imports** to `agentic/` without ensuring the package is listed in `requirements.txt` and the image has been rebuilt — Otherwise the container will crash-loop on startup.
+3. **Never add Python imports** to `agentic/` without ensuring the package is listed in `requirements.txt`, re-locked with `./versions/lock.py agent` (the image installs `agentic/requirements.lock`, never the requirements file) and the image has been rebuilt — Otherwise the container will crash-loop on startup. A version you add anywhere else (an image, a tool, a download) goes into `versions/pins.json` and `./versions/sync.py` writes it into its sites.
 4. **LLM API keys are per-user** — They are configured in the webapp UI at `/settings` and stored in PostgreSQL. They are NOT environment variables.
 5. **Docker timestamps** use RFC3339Nano format with nanoseconds — If you parse them in Python, truncate to 6 fractional digits before passing to `datetime.fromisoformat()`.
 6. **Agent source code is baked into the image** -- Unlike `recon_orchestrator/` (which is volume-mounted), `agentic/` source code is copied into the Docker image at build time. You MUST rebuild the agent image after editing `.py` files in `agentic/`: `docker compose build agent && docker compose up -d agent`.

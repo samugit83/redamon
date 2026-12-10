@@ -15,7 +15,7 @@ version, and the few things that cannot be pinned.
 |---|---|---|
 | Base images (`FROM`) and compose images | `name:tag@sha256:<index digest>`: the tag is for people, the digest is what Docker pulls | every `Dockerfile`, `docker-compose*.yml`, `graph_db/` and `services/postgres_db/` compose files |
 | Tool images run at scan time (nuclei, httpx, naabu, ...) | `repo@sha256:<digest>` in the recon defaults; the docker broker allowlists those digests only, so a pull by tag of an allowlisted repository is refused | `recon/project_settings.py`, `recon/entrypoint.sh`, `services/docker_broker/broker.py` |
-| Debian packages (`apt-get` in Debian-based images) | `snapshot.debian.org` at one date, `ARG DEBIAN_SNAPSHOT` | the 11 Dockerfiles that declare it |
+| Debian packages (`apt-get` in Debian-based images) | `snapshot.debian.org` at one date, `ARG DEBIAN_SNAPSHOT` | every Debian-based Dockerfile (the `apt:debian-snapshot` pin's sites in `pins.json`; a gate test fails one that skips it) |
 | Python packages | hash-locked files (`*.lock`) resolved by `uv`, installed with `pip install --require-hashes` | 17 locks, listed by `./versions/lock.py --list` |
 | Python packages from git | stripped from the lock (pip refuses a VCS line under `--require-hashes`) and installed `--no-deps` at the commit `pins.json` names; their own dependencies are in the lock | agent, recon, Kali |
 | npm tools | `npm ci` from a committed `package-lock.json` per tool; single-file tools (`yarn`, `pnpm`) at an exact version | `scanners/*/`, `agentic/Dockerfile` |
@@ -55,7 +55,7 @@ image digest in `recon_settings/registry.yaml` rebuilds the settings registry).
 | `./redamon.sh versions` | the table of every pin, by group (`--group kali`, `--json`, `--kali-drift`) | python3 |
 | `./redamon.sh verify` | every check below; exit 1 when one fails (`--static` for the checks without Docker, `--tag pinned` to inspect `redamon-*:pinned`) | python3, Docker for the image checks |
 | `./versions/sync.py [--check]` | write the pins into their sites, or report the sites that differ | python3 |
-| `./versions/lock.py <name> [--upgrade \| --upgrade-package P]` | re-resolve a lock inside the agent image (`uv`); without `--upgrade` it keeps every version the lock already has | Docker, a built `redamon-agent` |
+| `./versions/lock.py <name> [--upgrade \| --upgrade-package P] [--re-resolve]` | re-resolve a lock inside the agent image (`uv`); without `--upgrade` it keeps every version the lock already has. A frozen lock (`kali-venv`, the tested Kali venv) refuses without `--re-resolve`. A lock resolved with an extra index (the PyTorch one) also gets PyPI's hashes of each pinned version, since that index mirrors PyPI packages without hashes | Docker, an agent image with `uv` (`redamon-agent:latest`, or the image in `REDAMON_UV_IMAGE`); network access to PyPI |
 | `./versions/floating.py` | list every version that would be resolved at build or run time | python3, git |
 | `./versions/kali_packages.sh [tag]` | write `kali-packages.lock` from a built Kali image, after it passed its tests | Docker |
 
@@ -63,7 +63,8 @@ image digest in `recon_settings/registry.yaml` rebuilds the settings registry).
 
 - **pins**: every site carries its pinned value (`sync.py --check`);
 - **floating**: no `:latest`, no tag without a digest, no `@latest`, no unhashed `pip install`,
-  no `npm install` without a lock, no branch-head clone, no Debian apt outside the snapshot;
+  no `npm install` without a lock, no branch-head clone, no Debian apt outside the snapshot,
+  no `apk` in the stage that ships;
 - **locks**: every lock exists, is hashed, has no VCS line and covers every requirement its
   intent files name;
 - **images**: each built image's installed Python packages are exactly its locks;
@@ -96,7 +97,7 @@ floating reference or leaves a lock behind its intent file is red.
 | What | Why | What RedAmon does |
 |---|---|---|
 | Kali apt packages | kali-rolling keeps no old versions and has no snapshot service | records the tested set, reports drift at build time (section 4) |
-| `apk add` in Alpine builder stages | Alpine's index drops old versions | builder stages only (compilers); nothing from them ships but the binary they build |
+| `apk add` in Alpine builder stages | Alpine's index drops old versions | builder stages only (compilers); nothing from them ships but the binary they build. `floating.py` fails an `apk` in the final stage, or in a stage the final one is built `FROM` |
 | Runtime data feeds | they are data, meant to be current | nuclei templates (the recon setting `nucleiAutoUpdateTemplates`, on by default, and the Kali templates volume, refreshed daily), the OSV database and incident intel (24 h TTL sidecars), the opt-in KB refresh |
 | GVM feeds | the feed images carry the feed data | the feed images are pinned by digest, so the data is frozen until a bump moves them |
 | A custom `TORCH_CUDA_INDEX_URL` | no lock exists for an index of the operator's own | the build installs unpinned and warns; the default CPU and `cu124` indexes have locks |
