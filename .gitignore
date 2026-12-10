@@ -264,6 +264,7 @@ docs/readmes/agent_prompts/
 .torch-variant
 .update-pending
 .tradecraft-cache-removed
+.unpinned-images-removed
 
 # Claude Code config
 .claude/

@@ -153,7 +153,7 @@ That's it. No Node.js, Python, or security tools needed on your host.
 > **With OpenVAS** adds 4 more runtime containers (gvmd, ospd-openvas, gvm-postgres, gvm-redis) plus ~8 one-shot data-init containers for vulnerability feeds (~170K+ NVTs). First launch takes ~30 minutes for GVM feed synchronization.
 > Dynamic recon and scan containers are spawned on-demand during operations and require additional resources.
 
-> **Disk sizing for a real deployment.** The figures above are bare minimums to build and run the stack (fixed platform footprint: ~70 GB without OpenVAS, ~95 GB with - measured by true on-disk image size after deduplicating the shared Kali base layers). For an **always-on server running real engagements**, add **~100 GB of free space for operational data** - the Neo4j attack graph, scan artifacts/outputs, Postgres, and container logs all grow with use. That means **200 GB without OpenVAS, 250 GB with OpenVAS**, each leaving well over 100 GB free for operations. See the [deployment guide](https://github.com/samugit83/redamon/wiki/Deploying-to-a-Server) for the full breakdown.
+> **Disk sizing for a real deployment.** The figures above are bare minimums to build and run the stack (fixed platform footprint: ~70 GB without OpenVAS, ~95 GB with - measured by true on-disk image size after deduplicating the shared Kali base layers). For an **always-on server running real engagements**, add **~100 GB of free space for operational data** - the Neo4j attack graph, scan artifacts/outputs, Postgres, and container logs all grow with use. That means **200 GB without OpenVAS, 250 GB with OpenVAS**, each leaving well over 100 GB free for operations. See the [deployment guide](https://github.com/samugit83/redamon/wiki/Deploying-to-a-Server) for the full breakdown. To get back the space a failed or hand-run build left behind, run `./redamon.sh prune`.
 
 ### 1. Clone & Install
 
@@ -267,6 +267,7 @@ All lifecycle management is handled by a single script:
 | `./redamon.sh down` | Stop services and this stack's Kali sandboxes, keeping their reverse-shell port holds (preserves data) |
 | `./redamon.sh status` | Show running services, version, GVM mode, KB state, plugin platform state (and why it cannot run on this host, when it cannot), and this stack's Kali sandboxes |
 | `./redamon.sh clean` | Remove containers + images (Kali sandboxes are stopped, keeping their port holds), keep data |
+| `./redamon.sh prune` | Free the disk space RedAmon does not need: build cache that is not part of an image (a failed or hand-run build leaves it) and old versions of its images. Keeps your data, the running services and every image RedAmon runs (`--yes` skips the prompt) |
 | `./redamon.sh create-admin` | Create the admin login (or reset it) -- use if no prompt appeared at install |
 | `./redamon.sh reset-password` | Reset an existing user's password from the terminal |
 | `./redamon.sh set-root <email>` | Make that account the instance's Root, or confirm it (break-glass; moving Root signs both accounts out) |
@@ -368,12 +369,12 @@ docker compose --profile tools down --rmi local --volumes --remove-orphans  # Fu
 
 **Reclaim disk space:**
 ```bash
+./redamon.sh prune                                # Unused build cache + old image versions; keeps data and every image RedAmon runs
 docker system df                                  # Show Docker disk usage (add -v for per-image breakdown)
-docker image prune -f                             # Remove dangling images (auto-run by `./redamon.sh install` and `update`)
-docker builder prune -f                           # Drop unused build cache (auto-run after every successful build; opt out with REDAMON_NO_AUTO_PRUNE=1)
-docker builder prune -af                          # Drop ALL build cache, including what the current images reuse -- frees no extra disk and makes the next rebuild cold
 docker container prune -f                         # Remove stopped containers
 ```
+
+> `install` and `update` already run this cleanup after every successful build (`REDAMON_NO_AUTO_PRUNE=1` turns off its build-cache part and the one-time removal of pre-pin tool images). `./redamon.sh prune` adds the build cache a failed or hand-run build left behind. Prefer it to a hand-run `docker image prune` or `docker system prune`. The images RedAmon pulls by digest (recon tools, GVM, Postgres, Neo4j) carry no tag until RedAmon tags them `<repo>:redamon-pinned` before its own cleanup, so on Docker's classic image store a hand-run prune deletes any that a scan pulled since then, and the next scan downloads them again. With `-a` those commands also delete the scanner images, which have no container between scans. `docker builder prune -af` frees no more disk than the plain form: the extra cache it drops is the images' own layers, which stay on disk, so it only makes the next rebuild start cold.
 
 > For a complete development reference -- hot-reload rules, common commands, important rules, and AI-assisted coding guidelines -- see the **[Developer Guide](docs/readmes/README.DEV.md)**.
 
