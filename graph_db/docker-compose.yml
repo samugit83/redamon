@@ -3,7 +3,7 @@
 
 services:
   neo4j:
-    image: neo4j:5.26-community
+    image: neo4j:5.26-community@sha256:0b5d3ab6ec1b866890dbfb53bf4fe1cf039f9e03c96165599a403005b7e7bcc3
     container_name: redamon-neo4j
     ports:
       - "7474:7474"  # HTTP browser interface

@@ -25,6 +25,7 @@ and the prune are real.
 """
 from __future__ import annotations
 
+from recon.tests.pinned_images import image
 import copy
 import inspect
 import json
@@ -237,8 +238,8 @@ class _Docker:
         self.calls.append(list(cmd))
         if cmd[:2] == ["docker", "info"]:
             return subprocess.CompletedProcess(cmd, 0 if self.running else 1, "", "")
-        if cmd[:2] == ["docker", "images"]:
-            return subprocess.CompletedProcess(cmd, 0, "", "")
+        if cmd[:3] == ["docker", "image", "inspect"]:
+            return subprocess.CompletedProcess(cmd, 1, "", "No such image")
         if cmd[:2] == ["docker", "pull"]:
             return subprocess.CompletedProcess(cmd, 0 if self.pull_ok else 1, "",
                                                "manifest unknown")
@@ -263,7 +264,7 @@ class TestHttpxFailure:
         docker = _Docker(monkeypatch, pull_ok=False)
         result = hp.run_http_probe(_http_recon(), settings={})
         assert "image" in _http_degraded(result)
-        assert ["docker", "pull", "projectdiscovery/httpx:latest"] in docker.calls
+        assert ["docker", "pull", image("projectdiscovery/httpx")] in docker.calls
         docker.popen.assert_not_called()
 
     def test_regression_docker_missing_read_as_no_live_url(self, monkeypatch):

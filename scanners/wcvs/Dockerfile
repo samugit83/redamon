@@ -9,9 +9,9 @@
 # Build:  docker compose --profile tools build wcvs
 # Run:    docker run --rm --net=host redamon-wcvs /wcvs -u https://example.com -gr
 #
-# Pin WCVS_REF to a release tag/commit for reproducible builds.
+# WCVS publishes no release tags, so WCVS_REF is a commit (versions/pins.json).
 # -----------------------------------------------------------------------------
-FROM golang:1.23-bookworm AS builder
+FROM golang:1.23-bookworm@sha256:167053a2bb901972bf2c1611f8f52c44d5fe7e762e5cab213708d82c421614db AS builder
 
 # Retry helper for transient network failures. Module fetches from the Go proxy
 # stall and get reset mid-transfer on some networks (observed on the larger
@@ -20,12 +20,12 @@ FROM golang:1.23-bookworm AS builder
 RUN printf '#!/bin/sh\nmax=6; n=0; until "$@"; do n=$((n+1)); [ $n -ge $max ] && exit 1; echo "Retry $n/$max ..."; sleep $((n*5)); done\n' \
     > /usr/local/bin/retry && chmod +x /usr/local/bin/retry
 
-ARG WCVS_REF=master
+ARG WCVS_REF=75159ea557772447a7760184e1f08e3cc3395090
 # HTTP/1.1: bookworm's git 2.39 + GitHub's edge answer the HTTP/2
 # git-upload-pack POST with 401, which git reports as a credential prompt.
 RUN git -c http.version=HTTP/1.1 clone https://github.com/Hackmanit/Web-Cache-Vulnerability-Scanner.git /src \
     && cd /src \
-    && git checkout "${WCVS_REF}"
+    && git -c advice.detachedHead=false checkout "${WCVS_REF}"
 
 WORKDIR /src
 
@@ -41,7 +41,16 @@ RUN retry go mod download \
     && CGO_ENABLED=0 retry go build -o /wcvs .
 
 # -----------------------------------------------------------------------------
-FROM debian:bookworm-slim
+FROM debian:bookworm-slim@sha256:88200866dfff7ea7f5cbcb6ec7c8a701889efe6fe859fe64d6990e4b07ea4171
+
+# Debian packages come from snapshot.debian.org at a fixed instant, so a rebuild
+# installs the same versions as the build that was tested (versions/pins.json).
+# The snapshot must be no older than the base image.
+ARG DEBIAN_SNAPSHOT=20261210T000000Z
+RUN sed -i -e "s|http://deb.debian.org/debian-security|http://snapshot.debian.org/archive/debian-security/${DEBIAN_SNAPSHOT}|" \
+           -e "s|http://deb.debian.org/debian|http://snapshot.debian.org/archive/debian/${DEBIAN_SNAPSHOT}|" \
+        /etc/apt/sources.list.d/debian.sources \
+    && printf 'Acquire::Check-Valid-Until "false";\nAcquire::Retries "5";\n' > /etc/apt/apt.conf.d/99redamon-snapshot
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \

@@ -17,6 +17,7 @@ Docker is a fake (`subprocess.run`, `subprocess.Popen`); the wrappers run for re
 """
 from __future__ import annotations
 
+from recon.tests.pinned_images import image
 import io
 import json
 import shutil
@@ -47,7 +48,7 @@ RUN_ID = "5d1c0b7a-2e4f-4a1b-9c3d-7e6f5a4b3c2d"
 DOMAIN = "example.com"
 A = f"app.{DOMAIN}"
 U1, U2 = f"https://{A}/api/users", f"https://{A}/api/orders"
-HTTPX_IMAGE = "projectdiscovery/httpx:latest"
+HTTPX_IMAGE = image("projectdiscovery/httpx")
 
 
 @pytest.fixture(autouse=True)
@@ -138,7 +139,7 @@ def _gaps(source_prefix):
 # GAU, and the httpx probes that verify its URLs and read their methods
 # ---------------------------------------------------------------------------
 
-GAU_IMAGE = "sxcurity/gau:latest"
+GAU_IMAGE = image("sxcurity/gau")
 
 
 class TestGau:
@@ -280,7 +281,7 @@ class TestSubfinderAndAmass:
         found, record = _sources(dr.run_subfinder, fake, DOMAIN)
         assert found == {f"a.{DOMAIN}"} and fake.kills == []
         assert _without_name(fake.runs[0]) == [
-            "docker", "run", "--rm", "projectdiscovery/subfinder:latest", "-d", DOMAIN,
+            "docker", "run", "--rm", image("projectdiscovery/subfinder"), "-d", DOMAIN,
             "-json", "-silent", "-timeout", "30", "-max-time", "10"]
         assert fake.calls[0][1]["timeout"] == 720
         assert record.call_args_list == [mock.call("subfinder", cb.Outcome.OK)]
@@ -303,7 +304,7 @@ class TestSubfinderAndAmass:
         assert found == {f"a.{DOMAIN}"} and fake.kills == []
         assert cmd[:4] == ["docker", "run", "--rm", "-v"]
         assert cmd[4].startswith("/tmp/redamon/.amass_temp_") and cmd[4].endswith(":/root/.config/amass")
-        assert cmd[5:] == ["caffix/amass:latest", "enum", "-d", DOMAIN, "-timeout", "10"]
+        assert cmd[5:] == [image("caffix/amass"), "enum", "-d", DOMAIN, "-timeout", "10"]
 
 
 @pytest.fixture
@@ -348,7 +349,7 @@ class TestPuredns:
         cmd = _without_name(fake.runs[0])
         inp, out = cmd[cmd.index("resolve") + 1], cmd[cmd.index("--write") + 1]
         assert inp.startswith(f"/data/puredns_input_{DOMAIN}_") and out.startswith(f"/data/puredns_output_{DOMAIN}_")
-        assert cmd == ["docker", "run", "--rm", "-v", "/tmp/redamon:/data", "frost19k/puredns:latest",
+        assert cmd == ["docker", "run", "--rm", "-v", "/tmp/redamon:/data", image("frost19k/puredns"),
                        "resolve", inp, "-r", "/data/resolvers.txt", "--write", out, "-q"]
         assert fake.calls[0][1]["timeout"] == 600
 
@@ -362,7 +363,7 @@ class TestPuredns:
         assert names == SUBS
         cleanups = fake.runs[1:]
         assert [_without_name(c)[:-1] for c in cleanups] == [
-            ["docker", "run", "--rm", "-v", "/tmp/redamon:/cleanup", "alpine", "rm", "-f"]] * 2
+            ["docker", "run", "--rm", "-v", "/tmp/redamon:/cleanup", image("alpine"), "rm", "-f"]] * 2
         assert sorted(c[-1].split("_")[1] for c in cleanups) == ["input", "output"]
         fake.assert_killed_by_name(1, 2)
         assert all(kw["timeout"] == 60 for c, kw in fake.calls[1:] if c[:2] == ["docker", "run"])
@@ -418,7 +419,7 @@ def test_a_timed_out_zap_seed_is_stopped_by_its_name_and_its_export_is_kept():
     fake = FakeDocker({"timeout": True, "write": write})
     with _docker(fake):
         urls, meta = zap.run_zap_ajax_spider(
-            target_urls=[f"https://{A}/"], docker_image="ghcr.io/zaproxy/zaproxy:stable",
+            target_urls=[f"https://{A}/"], docker_image=image("ghcr.io/zaproxy/zaproxy"),
             allowed_hosts=[A], custom_headers=[], exclude_patterns=[], max_urls=1000,
             max_duration=10, max_crawl_depth=5, max_crawl_states=0, number_of_browsers=1,
             browser_id="firefox-headless", event_wait=1000, reload_wait=1000,
@@ -487,7 +488,7 @@ class TestKatana:
                 mock.patch("helpers.proxy_routing.get_capture_routing", return_value=(None, None),
                            create=True):
             return katana_helpers.run_katana_crawler(
-                target_urls=[f"https://{A}"], docker_image="projectdiscovery/katana:latest",
+                target_urls=[f"https://{A}"], docker_image=image("projectdiscovery/katana"),
                 depth=2, max_urls=max_urls, rate_limit=10, timeout=30, js_crawl=False,
                 params_only=False, allowed_hosts={A}, custom_headers=[], exclude_patterns=[])
 
@@ -527,7 +528,7 @@ class TestHakrawler:
         with _popen(proc), _docker(fake), \
                 mock.patch.object(hakrawler_helpers, "per_url_budget", return_value=0.3):
             return hakrawler_helpers.run_hakrawler_crawler(
-                target_urls=[f"https://{A}"], docker_image="jauderho/hakrawler:latest", depth=2,
+                target_urls=[f"https://{A}"], docker_image=image("jauderho/hakrawler"), depth=2,
                 threads=5, timeout=30, max_urls=max_urls, include_subs=False, insecure=True,
                 allowed_hosts={A}, custom_headers=[], exclude_patterns=[], parallelism=1)
 

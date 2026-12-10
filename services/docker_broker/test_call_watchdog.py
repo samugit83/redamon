@@ -25,6 +25,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import broker  # noqa: E402
 from mock_daemon import ToolDaemon, call, request_bytes, serve_broker, status_of  # noqa: E402
+from pinned_images import image  # noqa: E402
 
 V = "/v1.57"
 RUN = dict(zip(broker.RUN_LABELS, ("full_recon", "cmprojwatch00000000", "runwatch")))
@@ -467,13 +468,13 @@ def test_a_container_with_an_open_call_counts_against_the_cap(manual_passes, mon
 
     async def go(sock):
         cid, r, w = await _kept_attach(daemon, sock, "sbk-ended")            # exited, its attach open
-        first = await call(sock, request_bytes("POST", f"{V}/containers/create?name=sbk-c1", {"Image": "alpine"},
+        first = await call(sock, request_bytes("POST", f"{V}/containers/create?name=sbk-c1", {"Image": image("alpine")},
                                                headers=HDR))
-        second = await call(sock, request_bytes("POST", f"{V}/containers/create?name=sbk-c2", {"Image": "alpine"},
+        second = await call(sock, request_bytes("POST", f"{V}/containers/create?name=sbk-c2", {"Image": image("alpine")},
                                                 headers=HDR))
         w.close()                                                             # the caller lets it go
         await asyncio.sleep(0.5)
-        third = await call(sock, request_bytes("POST", f"{V}/containers/create?name=sbk-c3", {"Image": "alpine"},
+        third = await call(sock, request_bytes("POST", f"{V}/containers/create?name=sbk-c3", {"Image": image("alpine")},
                                                headers=HDR))
         return first, second, third
     first, second, third = _run(daemon, go, seconds=60)
@@ -492,7 +493,7 @@ def test_a_client_that_never_reads_holds_no_more_than_the_cap(manual_passes, mon
     async def go(sock):
         held, created = [], 0
         for i in range(16):
-            out = await call(sock, request_bytes("POST", f"{V}/containers/create?name=sbk-x{i}", {"Image": "alpine"},
+            out = await call(sock, request_bytes("POST", f"{V}/containers/create?name=sbk-x{i}", {"Image": image("alpine")},
                                                  headers=HDR))
             if status_of(out) != 201:
                 continue

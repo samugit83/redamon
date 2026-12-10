@@ -13,6 +13,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import broker  # noqa: E402
+from pinned_images import digest, image  # noqa: E402
 
 PASS = 0
 FAIL = 0
@@ -44,16 +45,16 @@ broker.ALLOWED_BIND_PREFIXES = ["/tmp/redamon"]
 # T1/T2: only /tmp/redamon is writable by default (source-tree binds must be ro).
 broker.ALLOWED_RW_PREFIXES = ["/tmp/redamon"]
 
-NAABU = "projectdiscovery/naabu:latest"
+NAABU = image("projectdiscovery/naabu")
 
 print("=== ALLOW: legitimate tool runs ===")
 allow("plain tool image", {"Image": NAABU})
 allow("net=host (needed for SYN/loopback)", {"Image": NAABU, "HostConfig": {"NetworkMode": "host"}})
 allow("bind under allowed prefix", {"Image": NAABU, "HostConfig": {"Binds": ["/tmp/redamon/x:/targets:ro"]}})
-allow("named volume on allowlist", {"Image": "projectdiscovery/nuclei:latest",
+allow("named volume on allowlist", {"Image": image("projectdiscovery/nuclei"),
       "HostConfig": {"Mounts": [{"Type": "volume", "Source": "nuclei-templates", "Target": "/root/nuclei-templates"}]}})
 allow("NET_RAW capability", {"Image": NAABU, "HostConfig": {"CapAdd": ["NET_RAW"]}})
-allow("alpine cleanup helper", {"Image": "alpine", "HostConfig": {"Binds": ["/tmp/redamon/c:/cleanup"]}})
+allow("alpine cleanup helper", {"Image": image("alpine"), "HostConfig": {"Binds": ["/tmp/redamon/c:/cleanup"]}})
 allow("bind via Mounts type=bind under prefix", {"Image": NAABU,
       "HostConfig": {"Mounts": [{"Type": "bind", "Source": "/tmp/redamon/o", "Target": "/output"}]}})
 # Supply-chain feature (plan Phase 0.5): the DIRTY analyzer image + the offline
@@ -129,24 +130,33 @@ broker.ALLOWED_BIND_PREFIXES = ["/tmp/redamon"]
 broker.ALLOWED_RW_PREFIXES = ["/tmp/redamon"]
 
 print("=== pull policy ===")
-ok, _ = broker.validate_pull("/v1.43/images/create?fromImage=projectdiscovery/naabu&tag=latest")
+ok, _ = broker.validate_pull(f"/v1.43/images/create?fromImage=projectdiscovery/naabu&tag={digest('projectdiscovery/naabu')}")
 check("ALLOW pull allowlisted", ok is True)
+# The allowlist holds digests: the same repository by a tag is another image.
+ok, _ = broker.validate_pull("/v1.43/images/create?fromImage=projectdiscovery/naabu&tag=latest")
+check("DENY pull of an allowlisted repository by tag", ok is False)
+ok, _ = broker.validate_pull("/v1.43/images/create?fromImage=projectdiscovery/naabu&tag=sha256:" + "0" * 64)
+check("DENY pull of an allowlisted repository by another digest", ok is False)
+ok, _ = broker.validate_create({"Image": "projectdiscovery/naabu:latest"})
+check("DENY create of an allowlisted repository by tag", ok is False)
+ok, _ = broker.validate_create({"Image": "projectdiscovery/naabu:latest@" + digest("projectdiscovery/naabu")})
+check("ALLOW create name:tag@digest (the digest is what runs)", ok is True)
 ok, _ = broker.validate_pull("/v1.43/images/create?fromImage=attacker/evil&tag=latest")
 check("DENY pull non-allowlisted", ok is False)
 
 # Fully-qualified docker.io/ auto-pull form (newer Docker daemons pull this way for
 # `docker run <img>` on a fresh host). These must resolve to the short allowlist names.
-ok, _ = broker.validate_pull("/v1.43/images/create?fromImage=docker.io/projectdiscovery/naabu&tag=latest")
+ok, _ = broker.validate_pull("/v1.43/images/create?fromImage=docker.io/projectdiscovery/naabu&tag=" + digest("projectdiscovery/naabu"))
 check("ALLOW pull docker.io/ prefix", ok is True)
-ok, _ = broker.validate_pull("/v1.43/images/create?fromImage=docker.io/library/alpine&tag=latest")
+ok, _ = broker.validate_pull("/v1.43/images/create?fromImage=docker.io/library/alpine&tag=" + digest("alpine"))
 check("ALLOW pull docker.io/library/ (official)", ok is True)
 # URL-encoded %2F form (exactly what the DENY logs showed in production).
-ok, _ = broker.validate_pull("/v1.43/images/create?fromImage=docker.io%2Fprojectdiscovery%2Fkatana&tag=latest")
+ok, _ = broker.validate_pull("/v1.43/images/create?fromImage=docker.io%2Fprojectdiscovery%2Fkatana&tag=" + digest("projectdiscovery/katana"))
 check("ALLOW pull url-encoded docker.io%2F", ok is True)
-ok, _ = broker.validate_pull("/v1.43/images/create?fromImage=docker.io%2Flibrary%2Falpine&tag=latest")
+ok, _ = broker.validate_pull("/v1.43/images/create?fromImage=docker.io%2Flibrary%2Falpine&tag=" + digest("alpine"))
 check("ALLOW pull url-encoded docker.io%2Flibrary%2F", ok is True)
 # Non-default registry entries must still match verbatim (not stripped).
-ok, _ = broker.validate_pull("/v1.43/images/create?fromImage=ghcr.io/zaproxy/zaproxy&tag=stable")
+ok, _ = broker.validate_pull("/v1.43/images/create?fromImage=ghcr.io/zaproxy/zaproxy&tag=" + digest("ghcr.io/zaproxy/zaproxy"))
 check("ALLOW pull non-docker.io registry (ghcr.io)", ok is True)
 # Canonicalization must NOT widen the allowlist: a docker.io/ prefix on a
 # non-allowlisted image is still denied (fails closed).
@@ -156,7 +166,7 @@ ok, _ = broker.validate_pull("/v1.43/images/create?fromImage=docker.io%2Fattacke
 check("DENY pull url-encoded non-allowlisted", ok is False)
 
 # The same canonicalization applies to container-create Image fields.
-ok, _ = broker.validate_create({"Image": "docker.io/projectdiscovery/httpx:latest"})
+ok, _ = broker.validate_create({"Image": "docker.io/" + image("projectdiscovery/httpx")})
 check("ALLOW create docker.io/ prefix", ok is True)
 ok, _ = broker.validate_create({"Image": "docker.io/attacker/evil:latest"})
 check("DENY create docker.io/ non-allowlisted", ok is False)

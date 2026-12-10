@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # =============================================================================
-# The Kali image starts as a per-user sandbox (group 1: I9) and refreshes its
-# Metasploit modules in one cheap layer (TD-14).
+# The Kali image starts as a per-user sandbox (group 1: I9), never refreshes
+# itself, and records how far Kali's unpinnable archive drifted from the tested
+# package set (versions/pins.json, docs/readmes/README.VERSIONS.md).
 # Run:  bash tests/kali_entrypoint_per_user_test.sh
 #
 # A sandbox never asks the webapp for a tunnel config, whatever its environment:
@@ -13,11 +14,12 @@
 # entrypoint's deferred_init is cut out and run with curl, msfconsole, nuclei and
 # sleep stubbed, so what it sends is observed.
 #
-# The Dockerfile: ARG MSF_REFRESH_STAMP in the final stage, before `msfdb init`;
-# the stamp is only tested for emptiness and copied into the redamon.msf_refresh
-# label (the last instruction before ENTRYPOINT), never run as code; no secret
-# reaches the build as an argument. The refresh RUN is cut out and run with only
-# stubs on PATH, hostile stamps included.
+# The Dockerfile: no Metasploit refresh layer or stamp (the modules are the
+# pinned image's); the drift RUN comes after the last apt install, compares
+# dpkg's list with kali-packages.lock, and fails only under STRICT_PINS=true; the
+# redamon.kali_sandbox label is the last instruction before ENTRYPOINT; no secret
+# reaches the build as an argument. The drift RUN is cut out and run with dpkg
+# stubbed.
 #
 # Exits 77 (the gate's "cannot run") when python3, PyYAML or a file it reads is
 # missing.
@@ -147,15 +149,15 @@ out="$(STUB_CURL_RC=7 run_init TUNNEL_AUTH_TOKEN="$TOKEN")"
 eq "a webapp that would not answer is never tried" "$(calls curl)" "0"
 eq "and never waited for" "$(calls sleep)" "0"
 
-echo "== the Dockerfile's Metasploit refresh layer =="
+echo "== the Dockerfile: no self-refresh, and the Kali apt drift record =="
 # Prints one tab-separated "ok name" or "FAIL name got want" line per check (a
-# value may hold "|", never a tab), and writes the refresh RUN's shell command
-# to its second argument for the run below.
-DF_CHECKS="$(python3 -I - "$DOCKERFILE" "$SANDBOX/refresh.sh" "$REPO_ROOT" <<'PY'
+# value may hold "|", never a tab), and writes the drift RUN's shell command to
+# its second argument for the run below.
+DF_CHECKS="$(python3 -I - "$DOCKERFILE" "$SANDBOX/drift.sh" "$REPO_ROOT" <<'PY'
 import glob, os, re, sys
 import yaml
 
-dockerfile, refresh_out, repo = sys.argv[1:4]
+dockerfile, drift_out, repo = sys.argv[1:4]
 results = []
 def check(name, got, want):
     results.append(("ok", name) if got == want else ("FAIL", name, repr(got), repr(want)))
@@ -177,37 +179,36 @@ for raw in open(dockerfile, encoding="utf-8").read().splitlines():
 def where(pred):
     return [i for i, ins in enumerate(instrs) if pred(*ins)]
 
-STAMP = "MSF_REFRESH_STAMP"
 last_from = max(where(lambda k, r: k == "FROM"))
 entry = where(lambda k, r: k == "ENTRYPOINT")
-stamp_args = where(lambda k, r: k == "ARG" and r.split("=")[0] == STAMP)
-refresh = where(lambda k, r: k == "RUN" and STAMP in r)
 msfdb = where(lambda k, r: k == "RUN" and "msfdb init" in r)
-labels = where(lambda k, r: k == "LABEL" and "redamon.msf_refresh" in r)
+labels = where(lambda k, r: k == "LABEL" and "redamon.kali_sandbox" in r)
+strict = where(lambda k, r: k == "ARG" and r.split("=")[0] == "STRICT_PINS")
+lock_copy = where(lambda k, r: k == "COPY" and r.endswith("/etc/redamon/kali-packages.lock"))
+drift = where(lambda k, r: k == "RUN" and "kali-apt-drift.txt" in r)
+apt_installs = where(lambda k, r: k == "RUN" and "apt-get install" in r)
 
 check("ENTRYPOINT is the image's last instruction", entry, [len(instrs) - 1])
-check("ARG MSF_REFRESH_STAMP is declared once, empty by default",
-      [instrs[i][1] for i in stamp_args], [STAMP + "="])
-check("one RUN reads the stamp", len(refresh), 1)
+check("no instruction names the old refresh stamp", where(lambda k, r: "MSF_REFRESH_STAMP" in r), [])
+check("no instruction sets the old refresh label", where(lambda k, r: "msf_refresh" in r), [])
+check("no RUN upgrades a package on its own", where(lambda k, r: k == "RUN" and "--only-upgrade" in r), [])
 check("msfdb init runs once", len(msfdb), 1)
-if entry and stamp_args and len(refresh) == 1 and len(msfdb) == 1:
-    a, r, m, e = stamp_args[0], refresh[0], msfdb[0], entry[0]
-    check("the stamp is declared in the final stage", a > last_from, True)
-    check("order: ARG, refresh RUN, msfdb init, ENTRYPOINT", a < r < m < e, True)
+check("ARG STRICT_PINS is declared once, false by default", [instrs[i][1] for i in strict], ["STRICT_PINS=false"])
+check("one COPY puts the lock in the image", len(lock_copy), 1)
+check("one RUN writes the drift record", len(drift), 1)
+if entry and len(msfdb) == 1 and len(strict) == 1 and len(lock_copy) == 1 and len(drift) == 1:
+    e, m, a, c, d = entry[0], msfdb[0], strict[0], lock_copy[0], drift[0]
+    check("the drift record is made in the final stage", c > last_from, True)
+    check("order: COPY lock, ARG STRICT_PINS, drift RUN", c < a < d, True)
+    check("the drift RUN comes after every apt install", d > max(apt_installs), True)
+    check("msfdb init runs in the final stage", m > last_from, True)
     check("the label is the last instruction before ENTRYPOINT",
-          instrs[e - 1], ("LABEL", 'redamon.msf_refresh="${MSF_REFRESH_STAMP}"'))
+          instrs[e - 1], ("LABEL", 'redamon.kali_sandbox="per-user"'))
     check("the label is set once", labels, [e - 1])
-    run = instrs[r][1]
-    check("the RUN only tests the stamp for emptiness",
-          re.sub(r'\[ -n "\$MSF_REFRESH_STAMP" \]', "", run).count(STAMP), 0)
-    check("the RUN only upgrades metasploit-framework",
-          re.findall(r"apt-get install [^)|;&]*", run),
-          ["apt-get install -y -qq --only-upgrade metasploit-framework"])
-    with open(refresh_out, "w", encoding="utf-8") as fh:
-        fh.write(run)
-users = where(lambda k, r: STAMP in r)
-check("nothing else reads the stamp", users,
-      sorted(stamp_args + refresh + labels))
+    run = instrs[d][1]
+    check("the drift RUN installs nothing", re.findall(r"apt-get|dpkg -i|pip install|curl|wget", run), [])
+    with open(drift_out, "w", encoding="utf-8") as fh:
+        fh.write(run[len("RUN "):] if run.startswith("RUN ") else run)
 
 SECRET = re.compile(r"TOKEN|SECRET|PASS(WORD|WD)?|PWD|KEY|AUTH|CRED|PRIVATE|COOKIE|SESSION", re.I)
 def secret_refs(text):
@@ -227,7 +228,7 @@ Loader.add_multi_constructor("!", lambda loader, suffix, node: (
 composes = set(glob.glob(os.path.join(repo, "docker-compose*.yml")))
 composes |= set(glob.glob(os.path.join(repo, "mcp", "docker-compose*.yml")))
 composes |= set(glob.glob(os.path.join(repo, "tooling", "**", "docker-compose*.yml"), recursive=True))
-builders, leaks = [], []
+builders, leaks, stamps = [], [], []
 for path in sorted(composes):
     with open(path, encoding="utf-8") as fh:
         doc = yaml.load(fh, Loader=Loader) or {}
@@ -237,12 +238,14 @@ for path in sorted(composes):
             continue
         builders.append(os.path.relpath(path, repo))
         args = build.get("args") or {}
-        pairs = (args.items() if isinstance(args, dict)
-                 else (str(a).partition("=")[::2] for a in args))
+        pairs = list(args.items() if isinstance(args, dict)
+                     else (str(a).partition("=")[::2] for a in args))
         leaks += [f"{os.path.relpath(path, repo)}:{k}" for k, v in pairs
                   if SECRET.search(str(k)) or secret_refs(str(v))]
+        stamps += [f"{os.path.relpath(path, repo)}:{k}" for k, v in pairs if "MSF_REFRESH" in str(k)]
 check("the root compose file builds the Kali image", "docker-compose.yml" in builders, True)
 check("no compose file passes a secret as a Kali build argument", leaks, [])
+check("no compose file passes a refresh stamp", stamps, [])
 
 for res in results:
     print("\t".join(res))
@@ -256,50 +259,48 @@ while IFS=$'\t' read -r verdict name got want; do
     if [[ "$verdict" == ok ]]; then ok "$name"; else bad "$name" "$got" "$want"; fi
 done <<<"$DF_CHECKS"
 
-if [[ ! -s "$SANDBOX/refresh.sh" ]]; then
-    bad "cut the refresh RUN out of the Dockerfile" "nothing" "the RUN's command"
+if [[ ! -s "$SANDBOX/drift.sh" ]]; then
+    bad "cut the drift RUN out of the Dockerfile" "nothing" "the RUN's command"
     finish
 fi
-REFRESH="$(cat "$SANDBOX/refresh.sh")"
+# /etc/redamon becomes a directory of the sandbox; dpkg-query is a stub that
+# prints $STUB_DPKG, whatever its arguments.
+mkdir -p "$SANDBOX/etc"
+DRIFT="$(sed "s|/etc/redamon/|$SANDBOX/etc/|g" "$SANDBOX/drift.sh")"
+DPKG_STUBS="$SANDBOX/dpkg-bin"
+mkdir -p "$DPKG_STUBS"
+printf '#!/bin/sh\nprintf "%%s" "$STUB_DPKG"\n' > "$DPKG_STUBS/dpkg-query"
+chmod +x "$DPKG_STUBS/dpkg-query"
 
-# run_refresh <stamp>: the RUN as Docker runs it (/bin/sh -c), the stamp in the
-# environment as a build argument is, only the stubs on PATH, and globbing off
-# so the cleanup's argument is recorded as written.
-run_refresh() {
-    : > "$CALLS"
-    env -i PATH="$STUBS" CALLS="$CALLS" STUB_APT_RC="${STUB_APT_RC:-0}" MSF_REFRESH_STAMP="$1" \
-        /bin/sh -fc "$REFRESH" </dev/null 2>&1
+# run_drift <lock body> <installed list> [STRICT_PINS]: the RUN as Docker runs it.
+run_drift() {
+    { echo "# a header line"; printf '%s' "$1"; } > "$SANDBOX/etc/kali-packages.lock"
+    env -i PATH="$DPKG_STUBS:/usr/bin:/bin" STUB_DPKG="$2" STRICT_PINS="${3:-false}" \
+        /bin/sh -c "$DRIFT" </dev/null 2>&1
 }
+LIST=$'bash=5.2-1\ncurl=8.11-1\nnmap=7.95-2\n'
 
-out="$(run_refresh "")"; rc=$?
-eq "no stamp: the layer succeeds" "$rc" "0"
-eq "no stamp: nothing runs" "$(wc -l < "$CALLS" | tr -d ' ')" "0"
+out="$(run_drift "$LIST" "$LIST")"; rc=$?
+eq "no drift: the layer succeeds" "$rc" "0"
+eq "no drift: the record is empty" "$(wc -c < "$SANDBOX/etc/kali-apt-drift.txt" | tr -d ' ')" "0"
+eq "no drift: the build log says 0 lines" "$(grep -c '^\[pins\] Kali apt: 0 line' <<<"$out")" "1"
 
-out="$(run_refresh 20261121)"; rc=$?
-eq "a stamp: the layer succeeds" "$rc" "0"
-eq "a stamp: the package lists are refreshed, then only Metasploit is upgraded" \
-    "$(grep '^apt-get' "$CALLS" | tr '\n' ';')" \
-    "apt-get [update] [-qq];apt-get [install] [-y] [-qq] [--only-upgrade] [metasploit-framework];"
-eq "a stamp: the package lists are removed afterwards" "$(grep '^rm' "$CALLS")" "rm [-rf] [/var/lib/apt/lists/*]"
+MOVED=$'bash=5.2-1\ncurl=8.12-1\nnmap=7.95-2\nzsh=5.9-6\n'
+out="$(run_drift "$LIST" "$MOVED")"; rc=$?
+eq "drift: the layer still succeeds by default" "$rc" "0"
+eq "drift: a moved package is one line each way, a new one is +" \
+    "$(tr '\n' ';' < "$SANDBOX/etc/kali-apt-drift.txt")" "- curl=8.11-1;+ curl=8.12-1;+ zsh=5.9-6;"
+eq "drift: the build log counts the lines" "$(grep -c '^\[pins\] Kali apt: 3 line' <<<"$out")" "1"
 
-out="$(STUB_APT_RC=100 run_refresh 20261121)"; rc=$?
-eq "a failed refresh does not fail the build" "$rc" "0"
-eq "a failed refresh says it was skipped" "$(grep -c '^metasploit refresh skipped$' <<<"$out")" "1"
-eq "a failed refresh still removes the package lists" "$(calls rm)" "1"
+out="$(run_drift "$LIST" "$MOVED" true)"; rc=$?
+eq "drift under STRICT_PINS=true fails the build" "$([[ $rc -ne 0 ]] && echo failed || echo passed)" "failed"
+eq "and prints what moved" "$(grep -c '^+ zsh=5.9-6$' <<<"$out")" "1"
 
-# Each payload writes a file through builtins alone, so it would work with
-# nothing on PATH. The control proves it does when a shell evaluates it.
-n=0
-for payload in '$(echo x >"$OUT")' '`echo x >"$OUT"`' 'x; echo x >"$OUT"' "x
-echo x >\"\$OUT\""; do
-    n=$((n+1)); OUT="$SANDBOX/pwned$n"
-    env -i OUT="$OUT" MSF_REFRESH_STAMP="$payload" /bin/sh -c 'eval "$MSF_REFRESH_STAMP"' >/dev/null 2>&1
-    if [[ -e "$OUT" ]]; then ok "hostile stamp $n: the control runs it when evaluated"; else bad "hostile stamp $n: the control runs it when evaluated" "no file" "a file"; fi
-    rm -f "$OUT"
-    : > "$CALLS"
-    env -i PATH="$STUBS" CALLS="$CALLS" OUT="$OUT" MSF_REFRESH_STAMP="$payload" /bin/sh -fc "$REFRESH" </dev/null >/dev/null 2>&1
-    if [[ -e "$OUT" ]]; then bad "hostile stamp $n: the layer never runs it" "it ran" "not run"; else ok "hostile stamp $n: the layer never runs it"; fi
-    eq "hostile stamp $n: it only triggers the refresh" "$(calls apt-get)" "2"
-done
+out="$(run_drift "$LIST" "$LIST" true)"; rc=$?
+eq "no drift under STRICT_PINS=true: the layer succeeds" "$rc" "0"
+
+out="$(run_drift "" "$LIST")"; rc=$?
+eq "a lock with no packages yet: every installed package is reported, the build goes on" \
+    "$rc:$(grep -c '^+ ' "$SANDBOX/etc/kali-apt-drift.txt")" "0:3"
 
 finish

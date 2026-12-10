@@ -5,7 +5,7 @@
 # via Unix socket to create and execute vulnerability scans.
 # =============================================================================
 
-FROM python:3.12-slim
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
 LABEL maintainer="RedAmon Project"
 LABEL description="Python-based GVM vulnerability scanner for RedAmon"
@@ -29,11 +29,10 @@ ENV PIP_DEFAULT_TIMEOUT=60 \
 RUN printf '#!/bin/sh\nmax=5; n=0; until "$@"; do n=$((n+1)); [ $n -ge $max ] && exit 1; echo "Retry $n/$max ..."; sleep $((n*3)); done\n' \
     > /usr/local/bin/retry && chmod +x /usr/local/bin/retry
 
-# Install dependencies (python-gvm for scanner, neo4j for graph updates).
-# One pip invocation: neo4j resolves together with the scanner deps rather than
-# paying a second full index round-trip.
-COPY scanners/gvm_scan/requirements.txt /tmp/gvm_requirements.txt
-RUN retry pip install -r /tmp/gvm_requirements.txt neo4j
+# Install dependencies (python-gvm for scanner, neo4j for graph updates): the
+# exact, hashed resolution of requirements.txt (./versions/lock.py vuln-scanner).
+COPY scanners/gvm_scan/requirements.lock /tmp/gvm_requirements.lock
+RUN retry pip install --require-hashes -r /tmp/gvm_requirements.lock
 
 # Copy project files (context is parent directory, so paths are relative to project root)
 COPY scanners/gvm_scan/ ./gvm_scan/

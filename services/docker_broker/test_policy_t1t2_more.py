@@ -14,6 +14,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import broker  # noqa: E402
+from pinned_images import image  # noqa: E402
 
 PASS = 0
 FAIL = 0
@@ -40,7 +41,7 @@ def deny(desc, body, must_mention=None):
     check(f"DENY  {desc} (reason={reason!r})", cond)
 
 
-NAABU = "projectdiscovery/naabu:latest"
+NAABU = image("projectdiscovery/naabu")
 
 print("=== T1/T2: compound mode fields (SELinux :z/:Z relabel suffixes) ===")
 broker.ALLOWED_BIND_PREFIXES = ["/tmp/redamon", "/repo"]

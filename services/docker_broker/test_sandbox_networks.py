@@ -26,6 +26,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import broker  # noqa: E402
 from mock_daemon import ToolDaemon, call, request_bytes, serve_broker, status_of  # noqa: E402
+from pinned_images import image  # noqa: E402
 
 V = "/v1.57"
 HDR = ("X-Redamon-Run: full_recon:cmprojnet0000000000:runnet",)
@@ -86,7 +87,7 @@ def _send(daemon, raw):
     return asyncio.run(asyncio.wait_for(go(), 30))
 
 
-def _create(hc=None, net=None, image="alpine"):
+def _create(hc=None, net=None, image=image("alpine")):
     body = {"Image": image, "HostConfig": hc or {}}
     if net is not None:
         body["NetworkingConfig"] = {"EndpointsConfig": net}

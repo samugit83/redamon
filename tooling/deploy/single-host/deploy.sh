@@ -955,15 +955,16 @@ sg docker -c "docker ps --filter label=redamon.sandbox=1 --format '{{.Names}}  (
 if [ "\$(sg docker -c "docker container inspect -f '{{.State.Running}}' redamon-kali" 2>/dev/null || true)" = "true" ]; then
   err "the shared Kali container redamon-kali still runs, so the images predate this checkout. In \$APP_PATH: after a failed Kali build run './redamon.sh update' again; otherwise 'docker compose build agent webapp && docker compose --profile tools build kali-sandbox', then './redamon.sh up', which removes it. If the app itself predates per-user sandboxes, REPO_BRANCH (\${REPO_BRANCH}) is older than these deploy assets"; rc=1
 fi
-# Only the per-user image sets this label (to an empty value until a Metasploit
-# refresh); the shared container's image had the same name and no such label.
+# Only the per-user image carries one of these labels (redamon.kali_sandbox from
+# 8.0.5, redamon.msf_refresh before it); the shared container's image had the same
+# name and neither.
 labels=\$(sg docker -c "docker image inspect -f '{{json .Config.Labels}}' redamon-kali-sandbox:latest" 2>/dev/null || true)
 if [ -z "\$labels" ]; then
   warn "no redamon-kali-sandbox:latest image: no Kali sandbox can start ('./redamon.sh update' builds it)"
-elif printf '%s' "\$labels" | grep -q '"redamon.msf_refresh":'; then
+elif printf '%s' "\$labels" | grep -qE '"redamon\.(kali_sandbox|msf_refresh)":'; then
   success "redamon-kali-sandbox:latest is the per-user sandbox image"
 else
-  warn "redamon-kali-sandbox:latest lacks the redamon.msf_refresh label: the Kali image was not rebuilt since per-user sandboxes, so it is the old shared container's. Rebuild it in the checkout on the server: docker compose --profile tools build kali-sandbox"
+  warn "redamon-kali-sandbox:latest lacks the per-user label: the Kali image was not rebuilt since per-user sandboxes, so it is the old shared container's. Rebuild it in the checkout on the server: docker compose --profile tools build kali-sandbox"
 fi
 # NB: tests/test_port_bindings.sh is a DEV/CI test that asserts webapp(3000) and
 # agent(8090) stay externally ROUTABLE -- the default (local) compose posture. The

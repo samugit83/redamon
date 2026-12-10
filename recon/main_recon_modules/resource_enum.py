@@ -439,7 +439,7 @@ def run_resource_enum(recon_data: dict, output_file: Optional[Path] = None, sett
     # Extract settings from passed dict
     # Katana settings
     KATANA_ENABLED = settings.get('KATANA_ENABLED', True)
-    KATANA_DOCKER_IMAGE = settings.get('KATANA_DOCKER_IMAGE', 'projectdiscovery/katana:latest')
+    KATANA_DOCKER_IMAGE = settings.get('KATANA_DOCKER_IMAGE', 'projectdiscovery/katana@sha256:5ef26e3fe506130acd818f098e63c4b295b399af501df29a9509d5c872b5e456')
     KATANA_DEPTH = settings.get('KATANA_DEPTH', 2)
     KATANA_MAX_URLS = settings.get('KATANA_MAX_URLS', 300)
     KATANA_RATE_LIMIT = settings.get('KATANA_RATE_LIMIT', 50)
@@ -453,7 +453,7 @@ def run_resource_enum(recon_data: dict, output_file: Optional[Path] = None, sett
 
     # Hakrawler settings
     HAKRAWLER_ENABLED = settings.get('HAKRAWLER_ENABLED', False)
-    HAKRAWLER_DOCKER_IMAGE = settings.get('HAKRAWLER_DOCKER_IMAGE', 'jauderho/hakrawler:latest')
+    HAKRAWLER_DOCKER_IMAGE = settings.get('HAKRAWLER_DOCKER_IMAGE', 'jauderho/hakrawler@sha256:689655aad1fb324f8de25b1ff3204f937d548b926ed8ee379ad0da16626e9655')
     HAKRAWLER_DEPTH = settings.get('HAKRAWLER_DEPTH', 2)
     HAKRAWLER_THREADS = settings.get('HAKRAWLER_THREADS', 5)
     HAKRAWLER_TIMEOUT = settings.get('HAKRAWLER_TIMEOUT', 30)
@@ -472,7 +472,7 @@ def run_resource_enum(recon_data: dict, output_file: Optional[Path] = None, sett
     JSLUICE_CONCURRENCY = settings.get('JSLUICE_CONCURRENCY', 5)
     JSLUICE_PARALLELISM = settings.get('JSLUICE_PARALLELISM', 3)
     JSLUICE_VERIFY_URLS = settings.get('JSLUICE_VERIFY_URLS', True)
-    JSLUICE_VERIFY_DOCKER_IMAGE = settings.get('JSLUICE_VERIFY_DOCKER_IMAGE', 'projectdiscovery/httpx:latest')
+    JSLUICE_VERIFY_DOCKER_IMAGE = settings.get('JSLUICE_VERIFY_DOCKER_IMAGE', 'projectdiscovery/httpx@sha256:f8275a7c6aaec187249df9eaf4ad9196f4677adfc6a51a47b4aaa1d4db4f8ffc')
     JSLUICE_VERIFY_TIMEOUT = settings.get('JSLUICE_VERIFY_TIMEOUT', 5)
     JSLUICE_VERIFY_RATE_LIMIT = settings.get('JSLUICE_VERIFY_RATE_LIMIT', 50)
     JSLUICE_VERIFY_THREADS = settings.get('JSLUICE_VERIFY_THREADS', 50)
@@ -510,7 +510,7 @@ def run_resource_enum(recon_data: dict, output_file: Optional[Path] = None, sett
 
     # ZAP Ajax Spider settings
     ZAP_AJAX_SPIDER_ENABLED = settings.get('ZAP_AJAX_SPIDER_ENABLED', False)
-    ZAP_AJAX_SPIDER_DOCKER_IMAGE = settings.get('ZAP_AJAX_SPIDER_DOCKER_IMAGE', 'ghcr.io/zaproxy/zaproxy:stable')
+    ZAP_AJAX_SPIDER_DOCKER_IMAGE = settings.get('ZAP_AJAX_SPIDER_DOCKER_IMAGE', 'ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c')
     ZAP_AJAX_SPIDER_SEED_MODE = settings.get('ZAP_AJAX_SPIDER_SEED_MODE', 'base_urls')
     ZAP_AJAX_SPIDER_MAX_DURATION = settings.get('ZAP_AJAX_SPIDER_MAX_DURATION', 10)
     ZAP_AJAX_SPIDER_MAX_CRAWL_DEPTH = settings.get('ZAP_AJAX_SPIDER_MAX_CRAWL_DEPTH', 5)
@@ -547,7 +547,7 @@ def run_resource_enum(recon_data: dict, output_file: Optional[Path] = None, sett
     # GAU settings - disable in IP mode (archives index by domain, not IP)
     ip_mode = recon_data.get("metadata", {}).get("ip_mode", False)
     GAU_ENABLED = False if ip_mode else settings.get('GAU_ENABLED', False)
-    GAU_DOCKER_IMAGE = settings.get('GAU_DOCKER_IMAGE', 'sxcurity/gau:latest')
+    GAU_DOCKER_IMAGE = settings.get('GAU_DOCKER_IMAGE', 'sxcurity/gau@sha256:e5ad95a6fce296e671b83039d84fc0629afd320cc05ac91972ce83b4ac18b862')
     GAU_PROVIDERS = list(settings.get('GAU_PROVIDERS', ['wayback', 'commoncrawl', 'otx', 'urlscan']))
 
     # If URLScan enrichment already ran and returned data, remove urlscan from GAU
@@ -562,7 +562,7 @@ def run_resource_enum(recon_data: dict, output_file: Optional[Path] = None, sett
     GAU_YEAR_RANGE = settings.get('GAU_YEAR_RANGE', None)
     GAU_VERBOSE = settings.get('GAU_VERBOSE', False)
     GAU_VERIFY_URLS = settings.get('GAU_VERIFY_URLS', True)
-    GAU_VERIFY_DOCKER_IMAGE = settings.get('GAU_VERIFY_DOCKER_IMAGE', 'projectdiscovery/httpx:latest')
+    GAU_VERIFY_DOCKER_IMAGE = settings.get('GAU_VERIFY_DOCKER_IMAGE', 'projectdiscovery/httpx@sha256:f8275a7c6aaec187249df9eaf4ad9196f4677adfc6a51a47b4aaa1d4db4f8ffc')
     GAU_VERIFY_TIMEOUT = settings.get('GAU_VERIFY_TIMEOUT', 5)
     GAU_VERIFY_RATE_LIMIT = settings.get('GAU_VERIFY_RATE_LIMIT', 50)
     GAU_VERIFY_THREADS = settings.get('GAU_VERIFY_THREADS', 50)

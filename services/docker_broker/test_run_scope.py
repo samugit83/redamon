@@ -25,6 +25,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import broker  # noqa: E402
 from mock_daemon import INFRA, ToolDaemon, call, request_bytes, serve_broker, status_of  # noqa: E402
+from pinned_images import image  # noqa: E402
 
 V = "/v1.57"
 PROJECT = "cmproj0123456789abc"
@@ -222,7 +223,7 @@ def test_a_forged_header_reaches_at_most_the_run_it_names():
 def test_a_create_still_carries_the_run_its_header_names():
     daemon = ToolDaemon()
     out = _one(daemon, "POST", f"{V}/containers/create?name=naabu-new", RUN_A,
-               body={"Image": "projectdiscovery/naabu:latest", "Labels": labelled(RUN_B)})
+               body={"Image": image("projectdiscovery/naabu"), "Labels": labelled(RUN_B)})
     assert status_of(out) == 201, out[:300]
     [c] = daemon.containers.values()
     assert {k: c["labels"].get(k) for k in broker.RUN_LABELS} == labelled(RUN_A)
@@ -233,7 +234,7 @@ def test_a_docker_run_and_a_kill_of_one_run_go_through_end_to_end():
     kill by name on timeout, every call naming the run."""
     daemon = ToolDaemon()
     create = _req("POST", f"{V}/containers/create?name=nuclei-run-a", RUN_A,
-                  body={"Image": "projectdiscovery/nuclei:latest", "HostConfig": {"AutoRemove": True}})
+                  body={"Image": image("projectdiscovery/nuclei"), "HostConfig": {"AutoRemove": True}})
 
     async def run(sock):
         created = await call(sock, create)

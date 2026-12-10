@@ -31,6 +31,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import broker  # noqa: E402
 from mock_daemon import INFRA, Daemon, request_bytes, run_through_broker, status_of  # noqa: E402
+from pinned_images import digest, image  # noqa: E402
 
 V = "/v1.57"
 OWNED = "redamon-tool-owned"
@@ -209,7 +210,7 @@ def test_a_bare_lf_cannot_smuggle_an_inspect_of_a_container_the_broker_did_not_c
 
 
 def test_a_bare_lf_cannot_smuggle_an_unchecked_create():
-    body = json.dumps({"Image": "alpine", "HostConfig": {"Binds": ["/etc:/hostetc"]}}).encode()
+    body = json.dumps({"Image": image("alpine"), "HostConfig": {"Binds": ["/etc:/hostetc"]}}).encode()
     raw = (b"GET /v1.57/_ping HTTP/1.1\r\nHost: x\nContent-Length: 0\n\n"
            b"POST /v1.57/containers/create?name=smuggled HTTP/1.1\nHost: y\nContent-Type: application/json\n"
            b"X-Pad: z\r\nContent-Length: " + str(len(body)).encode() + b"\r\n\r\n" + body)
@@ -254,7 +255,7 @@ def test_a_head_the_daemon_could_read_differently_is_refused(raw, capsys):
 
 
 def test_the_daemon_gets_only_the_allowlisted_headers():
-    body = json.dumps({"Image": "alpine"}).encode()
+    body = json.dumps({"Image": image("alpine")}).encode()
     raw = (b"POST /v1.57/containers/create HTTP/1.1\r\nHost: api.moby.localhost\r\n"
            b"User-Agent: Docker-Client/29.10.0 (linux)\r\nAccept-Encoding: gzip\r\n"
            b"Content-Type: application/json\r\nX-Redamon-Run: full_recon:p:r\r\nX-Evil: 1\r\n"
@@ -271,7 +272,8 @@ def test_the_daemon_gets_only_the_allowlisted_headers():
 
 
 def test_a_pull_keeps_its_registry_auth():
-    raw = (b"POST /v1.57/images/create?fromImage=docker.io%2Flibrary%2Falpine&tag=latest HTTP/1.1\r\n"
+    raw = (b"POST /v1.57/images/create?fromImage=docker.io%2Flibrary%2Falpine&tag=" + digest("alpine").encode()
+           + b" HTTP/1.1\r\n"
            b"Host: api.moby.localhost\r\nUser-Agent: Docker-Client/29.10.0 (linux)\r\nContent-Length: 0\r\n"
            b"X-Redamon-Run: full_recon:p:r\r\nX-Registry-Auth: e30=\r\nAccept-Encoding: gzip\r\n\r\n")
     out, daemon = _run(raw)
@@ -394,7 +396,8 @@ def test_a_head_over_the_limit_is_refused_at_once_and_a_ping_meanwhile_is_answer
 
 def test_a_large_registry_credential_still_fits_the_head():
     auth = "e" * 22000            # an 8 KiB password + 8 KiB identity token, base64-encoded: 22 KB
-    raw = (b"POST /v1.57/images/create?fromImage=docker.io%2Flibrary%2Falpine&tag=latest HTTP/1.1\r\n"
+    raw = (b"POST /v1.57/images/create?fromImage=docker.io%2Flibrary%2Falpine&tag=" + digest("alpine").encode()
+           + b" HTTP/1.1\r\n"
            b"Host: api.moby.localhost\r\nContent-Length: 0\r\nX-Registry-Auth: " + auth.encode() + b"\r\n\r\n")
     out, daemon = _run(raw)
     assert status_of(out) == 200, out[:300]
@@ -589,7 +592,7 @@ def test_one_attach_per_container_whatever_name_it_is_reached_by():
 
 
 def _create(daemon, body=None):
-    raw = request_bytes("POST", f"{V}/containers/create", body or {"Image": "alpine"})
+    raw = request_bytes("POST", f"{V}/containers/create", body or {"Image": image("alpine")})
     [resp], _ = run_through_broker([raw], daemon)
     return resp
 

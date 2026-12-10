@@ -51,7 +51,7 @@ def _extract_hostname_from_url(url: str) -> str:
     except Exception:
         return ''
 
-UNCOVER_DOCKER_IMAGE_DEFAULT = "projectdiscovery/uncover:latest"
+UNCOVER_DOCKER_IMAGE_DEFAULT = "projectdiscovery/uncover@sha256:f03536e507965813a534d1fa2761b796a123ed41f689150335a6f70bfb67af2f"
 UNCOVER_TIMEOUT = 600  # 10 minutes max
 
 

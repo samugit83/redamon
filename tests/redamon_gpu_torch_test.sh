@@ -236,9 +236,17 @@ assert_eq "both agent build blocks default to the CPU index" "$default_line" "2"
 section "contract: Dockerfile pins"
 # =============================================================================
 scanner_df="$(cat "$REPO_ROOT/scanners/ai_attack_surface_scan/Dockerfile")"
+# Each venv installs its hashed lock (versions/pins.json), which pins the +cpu
+# torch wheel, with the CPU index as the only extra index.
 for venv in garak pyrit giskard; do
-    n="$(grep -c "/opt/venv-$venv/bin/pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu" <<<"$scanner_df")"
+    n="$(grep -cE "/opt/venv-$venv/bin/pip install --no-cache-dir --require-hashes -r /tmp/$venv-requirements\.lock( |\\\\|$)" <<<"$scanner_df")"
+    assert_eq "scanner venv '$venv' installs its hashed lock" "$n" "1"
+    lock="$REPO_ROOT/scanners/ai_attack_surface_scan/adapters/$venv/requirements.lock"
+    n="$(grep -cE '^torch==[0-9.]+\+cpu ' "$lock" 2>/dev/null)"
     assert_eq "scanner venv '$venv' is pinned to the CPU wheel" "$n" "1"
+    # The CUDA torch wheels pull nvidia-*-cu12 runtimes; nvidia-riva-client (garak's API client) is not one.
+    n="$(grep -cE '^nvidia-[a-z0-9-]+-cu[0-9]+==' "$lock" 2>/dev/null)"
+    assert_eq "scanner venv '$venv' locks no CUDA runtime" "$n" "0"
 done
 assert_contains "scanner has the CPU-variant build guard" "$scanner_df" "torch CPU-variant guard"
 # The scanner is deliberately CPU-only: it must NOT accept a CUDA index.

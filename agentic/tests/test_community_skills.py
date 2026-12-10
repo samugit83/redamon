@@ -586,9 +586,13 @@ class TestDockerfileSmoke(unittest.TestCase):
         kept. Each is pinned (tests/test_t17_build_pins.py also guards the two
         clones) and wired to a /usr/local/bin entry the skills invoke."""
         c = self.content
+        # The Kali venv is one hashed lock (versions/pins.json), so the pin lives there.
+        self.assertRegex(c, r"pip install [^\n]*--require-hashes -r /tmp/venv\.lock",
+                         "the Kali venv must install from its hashed lock")
+        lock = _read(self.dockerfile.parent / "venv.lock")
         self.assertRegex(
-            c, r"pip install --no-cache-dir clairvoyance==\d+\.\d+",
-            "clairvoyance must be pinned to a released version",
+            lock, r"(?m)^clairvoyance==\d+\.\d+\.\d+ \\\n    --hash=sha256:[0-9a-f]{64}",
+            "clairvoyance must be pinned to a released version, with its hash",
         )
         for repo, wrapper in (
             ("github.com/defparam/smuggler", "/usr/local/bin/smuggler"),

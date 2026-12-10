@@ -81,7 +81,9 @@ UPDATE_PENDING_FILE="$SCRIPT_DIR/.update-pending"
 # leak past down/clean/purge — and hold the capture_* volumes purge tries to drop.
 SPAWNED_CONTAINER_NAME_FILTERS=(--filter "name=redamon-ai-attack-" --filter "name=redamon-local-llm" --filter "name=redamon-codefix-" --filter "name=redamon-capture-proxy" --filter "name=redamon-traffic-ingest")
 # The on-demand local LLM image (pulled at runtime, not built) + its models volume.
-LOCAL_LLM_IMAGE="${LOCAL_LLM_IMAGE:-ollama/ollama:latest}"
+# By digest, like every image (versions/pins.json); compose and the orchestrator
+# name the same one.
+LOCAL_LLM_IMAGE="${LOCAL_LLM_IMAGE:-ollama/ollama@sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd}"
 LOCAL_LLM_VOLUME="${LOCAL_LLM_VOLUME:-redamon_llm_models}"
 
 # Colors
@@ -3386,24 +3388,30 @@ _recon_tool_images() {
     done < <(sed -n '/^IMAGES=(/,/^)/s/^[[:space:]]*"\([^"]*\)".*/\1/p' "$SCRIPT_DIR/recon/entrypoint.sh")
 }
 
+# Every local reference to an image whose repository matches the regex $1:
+# repo:tag, or repo@digest for an image pulled by digest only, which Docker lists
+# with the tag <none> (compose pulls every pinned `name:tag@sha256:` that way).
+_image_refs_matching() {
+    docker images --digests --format '{{.Repository}} {{.Tag}} {{.Digest}}' \
+        | awk -v re="$1" '$1 ~ re {
+              if ($2 != "<none>") print $1 ":" $2
+              else if ($3 != "<none>") print $1 "@" $3
+          }' \
+        | sort -u
+}
+
+# The locally built images, the Greenbone images, the recon tool images
+# recon/entrypoint.sh pulls and the on-demand Ollama image the orchestrator
+# pulls for the AI Attack Surface judge. `docker rmi` runs here, not under
+# xargs, so a test's `docker` stub is the one called.
 remove_redamon_images() {
-    # Remove locally-built redamon images
-    docker images --format '{{.Repository}}:{{.Tag}}' \
-        | grep '^redamon-' \
-        | xargs -r docker rmi 2>/dev/null || true
-
-    # Remove GVM / Greenbone images
-    docker images --format '{{.Repository}}:{{.Tag}}' \
-        | grep 'registry.community.greenbone.net' \
-        | xargs -r docker rmi 2>/dev/null || true
-
-    # Remove the recon tool images (pulled at runtime by recon/entrypoint.sh) and
-    # the on-demand local LLM (Ollama) the orchestrator pulls for the AI Attack
-    # Surface judge/attacker.
     local img
     while IFS= read -r img; do
         docker rmi "$img" 2>/dev/null || true
-    done < <(_recon_tool_images; printf '%s\n' "$LOCAL_LLM_IMAGE")
+    done < <(_image_refs_matching '^redamon-'
+             _image_refs_matching '^registry\.community\.greenbone\.net/'
+             _recon_tool_images
+             printf '%s\n' "$LOCAL_LLM_IMAGE")
 }
 
 pull_gvm_images() {
@@ -4477,9 +4485,6 @@ cmd_update() {
             else
                 _ensure_pentest_net
                 _update_apply_env
-                # A completed update, so the daily Metasploit refresh too: sandboxes
-                # run with Metasploit's own auto-update off.
-                _kali_msf_refresh
             fi
             return
         fi
@@ -4797,8 +4802,6 @@ cmd_update() {
         exit 1
     fi
 
-    [[ "$kali_build_failed" == true ]] || _kali_msf_refresh   # not a third build of what just failed twice
-
     echo ""
     if [[ "$kali_build_failed" != true ]]; then
         success "Updated to v${new_version}!"
@@ -4857,27 +4860,6 @@ cmd_update() {
         error "  Once it builds, run ./redamon.sh update again: it builds the image and finishes this update."
         exit 1
     fi
-}
-
-# Per-user sandboxes start with Metasploit's auto-update off and take its modules
-# from the Kali image, so an update refreshes them at most once a day: when the
-# image's redamon.msf_refresh label is not today's UTC date, only the image's last
-# layers are rebuilt with today's stamp (mcp/kali-sandbox/Dockerfile). The stamp is
-# made here, exported for that one build and written nowhere; an MSF_REFRESH_STAMP
-# in .env or the environment is never used, and the label is only compared with it.
-# Outside rebuild_tools, so it never raises the update's full-build disk gate, and
-# best-effort like the capture rebuild: a failed build keeps the image it had.
-_kali_msf_refresh() {
-    local stamp label
-    stamp="$(date -u +%Y%m%d)"
-    label="$(docker image inspect -f '{{ index .Config.Labels "redamon.msf_refresh" }}' \
-        redamon-kali-sandbox:latest 2>/dev/null)" || return 0
-    [[ "$label" == "$stamp" ]] && return 0
-    info "Refreshing the Metasploit modules of the Kali sandbox image (once a day)..."
-    if ! MSF_REFRESH_STAMP="$stamp" compose_build --profile tools build kali-sandbox; then
-        warn "The Metasploit refresh of the Kali sandbox image failed; sandboxes keep the current image. The next update retries it."
-    fi
-    return 0
 }
 
 # Populate the offline OSV database volume (supply-chain feature). Lazy and
@@ -5859,6 +5841,9 @@ cmd_help() {
     echo -e "  ${GREEN}supply-chain-sync [ecos]${NC}  Populate the offline OSV DB (default: npm; e.g. 'npm PyPI Go')"
     echo -e "  ${GREEN}sca-intel-sync [--force|--seed-only]${NC}  Populate the supply-chain incident intel (supplychainattack.org; --seed-only installs the bundled offline copy, no network)"
     echo -e "  ${GREEN}test [tier]${NC}      Run the test suite: unit (default) | integration | live | all | coverage"
+    echo -e "  ${GREEN}versions${NC}         List every pinned image, tool and lock this checkout installs (--group, --json, --kali-drift)"
+    echo -e "  ${GREEN}verify${NC}           Check that the code, the built images and the running containers match the pins"
+    echo -e "                   (--static: no Docker; --tag pinned: inspect redamon-*:pinned)"
     echo -e "  ${GREEN}help${NC}             Show this help message"
     echo ""
     echo -e "${BOLD}Examples:${NC}"
@@ -5877,7 +5862,31 @@ cmd_help() {
     echo "  ./redamon.sh kb build lite    # Build Knowledge Base"
     echo "  ./redamon.sh kb update        # Refresh all KB sources"
     echo "  ./redamon.sh kb stats         # Show KB chunk counts"
+    echo "  ./redamon.sh versions         # What this checkout pins (images, tools, locks)"
+    echo "  ./redamon.sh verify           # Built and running images match the pins?"
     echo ""
+}
+
+# ---------------------------------------------------------------------------
+# Pinned versions (versions/pins.json; docs/readmes/README.VERSIONS.md)
+# ---------------------------------------------------------------------------
+# install and update build and pull only what this checkout pins; these two
+# commands only read. `versions` needs python3 alone, `verify` also asks Docker
+# what is built, pulled and running.
+_versions_need_python() {
+    command -v python3 >/dev/null 2>&1 && return 0
+    error "python3 is needed for this command (its standard library only)"
+    return 1
+}
+
+cmd_versions() {
+    _versions_need_python || return 1
+    python3 "$SCRIPT_DIR/versions/report.py" "$@"
+}
+
+cmd_verify() {
+    _versions_need_python || return 1
+    python3 "$SCRIPT_DIR/versions/verify.py" "$@"
 }
 
 # ---------------------------------------------------------------------------
@@ -5960,6 +5969,9 @@ _test_missing_input() {
 _test_run_section() {
     local name="$1" image="$2" workdir="$3" pypath="$4" testpaths="$5" covpkg="$6" exclude="$7"
     local tier="$8"
+    # REDAMON_TEST_IMAGE_TAG runs the gate against another build of every section
+    # (e.g. images built as :pinned beside the running :latest stack).
+    [[ "$image" == *:* ]] || image="$image:${REDAMON_TEST_IMAGE_TAG:-latest}"
     if ! docker image inspect "$image" >/dev/null 2>&1; then
         _test_missing_input "$name" "$image is not built" \
             "./redamon.sh install  (or: docker compose build ${image#redamon-})" "$tier"
@@ -6229,7 +6241,7 @@ _env_note_retired_kali_keys() {
         grep -qE "^[[:space:]]*(export[[:space:]]+)?${key}=[[:space:]]*[^[:space:]]" "$env_file" 2>/dev/null || continue
         case "$key" in
             *_HOST_PORT|MCP_*_PORT) why="it moved a port of the shared Kali container, and no person's sandbox publishes that port" ;;
-            MSF_AUTO_UPDATE|NUCLEI_AUTO_UPDATE) why="a sandbox never updates itself: update refreshes the Kali image's Metasploit daily and the orchestrator the shared nuclei templates" ;;
+            MSF_AUTO_UPDATE|NUCLEI_AUTO_UPDATE) why="a sandbox never updates itself: its Metasploit modules are the Kali image's, built from the pinned versions, and the orchestrator updates the shared nuclei templates" ;;
             MSF_PROJECT_LEASE_IDLE_S) why="each person's Kali sandbox has a fixed environment, with the default handover time" ;;
             *) why="each person's Kali sandbox has fixed limits and no mode switch" ;;
         esac
@@ -6281,18 +6293,13 @@ _kali_image_tag_once() {
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
 cd "$SCRIPT_DIR"
 
-# The Kali image's Metasploit refresh stamp is _kali_msf_refresh's alone. Set empty
-# here, it outranks a value in .env or the caller's environment for every other
-# build compose runs (the build argument is "${MSF_REFRESH_STAMP:-}").
-export MSF_REFRESH_STAMP=""
-
 # #163: clamp the plugin runner's `cpus:` cap to the host's core count for EVERY
 # command that can touch Docker. Done here rather than inside each command
 # because `install`, `update` and the password/KB helpers all reach
 # `docker compose up` by different routes, and a cap above the core count
 # aborts the whole `up`. `help` is excluded so it stays offline.
 case "${1:-help}" in
-    help|--help|-h) ;;
+    help|--help|-h|versions|verify) ;;
     *) export_cpu_caps ;;
 esac
 
@@ -6356,6 +6363,8 @@ case "${1:-help}" in
     supply-chain-sync) shift; cmd_supply_chain_sync "$@" ;;
     sca-intel-sync) shift; cmd_sca_intel_sync "$@" ;;
     test)           shift; cmd_test "${1:-unit}" ;;
+    versions)       shift; cmd_versions "$@" ;;
+    verify)         shift; cmd_verify "$@" ;;
     help|--help|-h) cmd_help ;;
     *)
         error "Unknown command: $1"

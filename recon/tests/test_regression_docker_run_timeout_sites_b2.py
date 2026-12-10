@@ -20,6 +20,7 @@ Reserved names and documentation ranges only.
 """
 from __future__ import annotations
 
+from recon.tests.pinned_images import image
 import json
 import subprocess
 import sys
@@ -382,7 +383,7 @@ class TestNucleiVulnScanPass:
         out.write_text(_jsonl({"template-id": "x", "matched-at": f"https://{A}",
                                "info": {"severity": "low"}}))
         name = "redamon-nuclei-detection-abc123"
-        cmd = ["docker", "run", "--rm", "--net=host", "--name", name, "projectdiscovery/nuclei:latest"]
+        cmd = ["docker", "run", "--rm", "--net=host", "--name", name, image("projectdiscovery/nuclei")]
         with mock.patch.object(subprocess, "Popen",
                                side_effect=lambda c, **k: started.append(_Streaming(c)) or started[-1]), \
                 mock.patch.object(subprocess, "run", side_effect=run):
@@ -420,7 +421,7 @@ class TestNucleiCleanup:
             out = vs.run_vuln_scan(recon, settings={
                 "NUCLEI_ENABLED": True, "NUCLEI_TAGS": ["cve"], "NUCLEI_MAX_RUNTIME": 0,
                 "CVE_LOOKUP_ENABLED": False, "SECURITY_CHECK_ENABLED": False})
-        cleanups = fake.runs("alpine")
+        cleanups = fake.runs(image("alpine"))
         assert cleanups, "no root-owned file was cleaned up"
         for cmd, kw in cleanups:
             assert kw.get("timeout"), f"the cleanup has no timeout: {cmd}"
@@ -441,7 +442,7 @@ class TestTemplatesVolume:
 
         fake = FakeDocker(run)
         with _docker(fake):
-            ok = docker_helpers.ensure_templates_volume("projectdiscovery/nuclei:latest", auto_update)
+            ok = docker_helpers.ensure_templates_volume(image("projectdiscovery/nuclei"), auto_update)
         return ok, fake
 
     def test_regression_a_template_count_timeout_stops_its_container(self):
@@ -450,7 +451,7 @@ class TestTemplatesVolume:
 
         ok, fake = self._ensure(answer)
         assert ok is False
-        ((cmd, kw),) = fake.runs("alpine")
+        ((cmd, kw),) = fake.runs(image("alpine"))
         assert kw["timeout"] == 30
         assert fake.kills == [["docker", "kill", _name_of(cmd)]]
 

@@ -204,14 +204,14 @@ def pull_httpx_docker_image(docker_image: str) -> bool:
     """Pull the httpx Docker image if not present."""
     print(f"[*][httpx] Checking Docker image: {docker_image}")
 
-    # Check if image exists
+    # `image inspect`, not `images -q`, which matches no repo@sha256 reference.
     result = subprocess.run(
-        ["docker", "images", "-q", docker_image],
+        ["docker", "image", "inspect", docker_image],
         capture_output=True,
         text=True
     )
 
-    if result.stdout.strip():
+    if result.returncode == 0:
         print(f"[✓][httpx] Image already available")
         return True
 
@@ -1030,7 +1030,7 @@ def build_httpx_command(targets_file: str, output_file: str, settings: dict,
     from recon.helpers.target_admission import admission_context
     roe_exclusions = bool(admission_context(settings).excluded)
     # Extract settings from passed dict
-    HTTPX_DOCKER_IMAGE = settings.get('HTTPX_DOCKER_IMAGE', 'projectdiscovery/httpx:latest')
+    HTTPX_DOCKER_IMAGE = settings.get('HTTPX_DOCKER_IMAGE', 'projectdiscovery/httpx@sha256:f8275a7c6aaec187249df9eaf4ad9196f4677adfc6a51a47b4aaa1d4db4f8ffc')
     HTTPX_THREADS = settings.get('HTTPX_THREADS', 50)
     HTTPX_TIMEOUT = settings.get('HTTPX_TIMEOUT', 10)
     HTTPX_RETRIES = settings.get('HTTPX_RETRIES', 2)
@@ -2128,7 +2128,7 @@ def run_http_probe(recon_data: dict, output_file: Path = None, settings: dict = 
     )
 
     # Extract settings from passed dict
-    HTTPX_DOCKER_IMAGE = settings.get('HTTPX_DOCKER_IMAGE', 'projectdiscovery/httpx:latest')
+    HTTPX_DOCKER_IMAGE = settings.get('HTTPX_DOCKER_IMAGE', 'projectdiscovery/httpx@sha256:f8275a7c6aaec187249df9eaf4ad9196f4677adfc6a51a47b4aaa1d4db4f8ffc')
     HTTPX_THREADS = settings.get('HTTPX_THREADS', 50)
     HTTPX_TIMEOUT = settings.get('HTTPX_TIMEOUT', 10)
     HTTPX_RATE_LIMIT = settings.get('HTTPX_RATE_LIMIT', 50)

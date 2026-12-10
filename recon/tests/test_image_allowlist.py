@@ -12,6 +12,7 @@ survive into the loaded settings.
 
 Run: cd recon && python -m pytest tests/test_image_allowlist.py -q
 """
+from recon.tests.pinned_images import image
 import os
 import sys
 
@@ -28,7 +29,7 @@ for _p in (APP_DIR, RECON_DIR):
 import project_settings as ps  # noqa: E402
 
 EVIL = "attacker/evil:latest"
-SAFE_NAABU = "projectdiscovery/naabu:latest"
+SAFE_NAABU = image("projectdiscovery/naabu")
 
 
 # --------------------------------------------------------------------------
@@ -43,9 +44,9 @@ def test_malicious_image_pinned_to_default():
 
 
 def test_shipped_image_is_kept():
-    s = {"HTTPX_DOCKER_IMAGE": "projectdiscovery/httpx:latest"}
+    s = {"HTTPX_DOCKER_IMAGE": image("projectdiscovery/httpx")}
     ps.sanitize_image_settings(s)
-    assert s["HTTPX_DOCKER_IMAGE"] == "projectdiscovery/httpx:latest"
+    assert s["HTTPX_DOCKER_IMAGE"] == image("projectdiscovery/httpx")
 
 
 def test_unknown_image_key_is_dropped():
@@ -93,7 +94,7 @@ def test_allowlist_is_nonempty_and_has_naabu():
 
 def test_another_tools_shipped_image_is_pinned():
     # Shipped is not enough: the naabu key must carry the naabu image.
-    s = {"NAABU_DOCKER_IMAGE": "projectdiscovery/nuclei:latest"}
+    s = {"NAABU_DOCKER_IMAGE": image("projectdiscovery/nuclei")}
     ps.sanitize_image_settings(s)
     assert s["NAABU_DOCKER_IMAGE"] == SAFE_NAABU
 

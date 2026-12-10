@@ -89,7 +89,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
 
     # Naabu Port Scanner
     'NAABU_ENABLED': True,
-    'NAABU_DOCKER_IMAGE': 'projectdiscovery/naabu:latest',
+    'NAABU_DOCKER_IMAGE': 'projectdiscovery/naabu@sha256:67c120a669954b768354197fc04328e08027898dc821bc8f276b3e26cd21f6aa',
     'NAABU_TOP_PORTS': '1000',
     'NAABU_CUSTOM_PORTS': '',
     'NAABU_RATE_LIMIT': 1000,
@@ -131,7 +131,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
 
     # httpx HTTP Probing
     'HTTPX_ENABLED': True,
-    'HTTPX_DOCKER_IMAGE': 'projectdiscovery/httpx:latest',
+    'HTTPX_DOCKER_IMAGE': 'projectdiscovery/httpx@sha256:f8275a7c6aaec187249df9eaf4ad9196f4677adfc6a51a47b4aaa1d4db4f8ffc',
     'HTTPX_THREADS': 50,
     'HTTPX_TIMEOUT': 10,
     'HTTPX_RETRIES': 2,
@@ -225,7 +225,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     'NUCLEI_MAX_REDIRECTS': 10,
     'NUCLEI_SCAN_ALL_IPS': False,
     'NUCLEI_INTERACTSH': True,
-    'NUCLEI_DOCKER_IMAGE': 'projectdiscovery/nuclei:latest',
+    'NUCLEI_DOCKER_IMAGE': 'projectdiscovery/nuclei@sha256:582d5546902e67052097cb2d07296c642d50a1afc5e44623cb038845df9a32eb',
     'NUCLEI_AI_TAGS': False,
     'NUCLEI_TAGS_AI_USE_JEV': False,
     # Cascade-gated by AI_IN_PIPELINE. When on, is_false_positive() falls
@@ -291,7 +291,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     # non-HTTP TLS port, quieter than -jarm (already default-on in httpx) and
     # net-zero on the 5 SSL ports http_probe already dials and discards.
     'TLSX_ENABLED': True,
-    'TLSX_DOCKER_IMAGE': 'projectdiscovery/tlsx:latest',
+    'TLSX_DOCKER_IMAGE': 'projectdiscovery/tlsx@sha256:6ee6a07c5a633149d5e0482c6df654c9975be97bb7733ec91faaa72a7940295b',
     'TLSX_SCAN_MODE': 'auto',                # ctls|ztls|openssl|auto
     'TLSX_CONCURRENCY': 50,                  # tlsx default is 300; 50 is quieter
     'TLSX_TIMEOUT': 5,                       # per-handshake -timeout (seconds)
@@ -338,7 +338,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
 
     # Katana Web Crawler
     'KATANA_ENABLED': True,
-    'KATANA_DOCKER_IMAGE': 'projectdiscovery/katana:latest',
+    'KATANA_DOCKER_IMAGE': 'projectdiscovery/katana@sha256:5ef26e3fe506130acd818f098e63c4b295b399af501df29a9509d5c872b5e456',
     'KATANA_DEPTH': 2,
     'KATANA_MAX_URLS': 300000,
     'KATANA_RATE_LIMIT': 50,
@@ -408,7 +408,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
 
     # ZAP Ajax Spider Browser Crawler
     'ZAP_AJAX_SPIDER_ENABLED': False,
-    'ZAP_AJAX_SPIDER_DOCKER_IMAGE': 'ghcr.io/zaproxy/zaproxy:stable',
+    'ZAP_AJAX_SPIDER_DOCKER_IMAGE': 'ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c',
     'ZAP_AJAX_SPIDER_SEED_MODE': 'base_urls',
     'ZAP_AJAX_SPIDER_MAX_DURATION': 10,
     'ZAP_AJAX_SPIDER_MAX_CRAWL_DEPTH': 5,
@@ -430,7 +430,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
 
     # GAU Passive URL Discovery
     'GAU_ENABLED': False,
-    'GAU_DOCKER_IMAGE': 'sxcurity/gau:latest',
+    'GAU_DOCKER_IMAGE': 'sxcurity/gau@sha256:e5ad95a6fce296e671b83039d84fc0629afd320cc05ac91972ce83b4ac18b862',
     'GAU_PROVIDERS': ['wayback', 'commoncrawl', 'otx', 'urlscan'],
     'GAU_MAX_URLS': 50000,
     'GAU_TIMEOUT': 60,
@@ -445,7 +445,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     'GAU_YEAR_RANGE': [],
     'GAU_VERBOSE': False,
     'GAU_VERIFY_URLS': True,
-    'GAU_VERIFY_DOCKER_IMAGE': 'projectdiscovery/httpx:latest',
+    'GAU_VERIFY_DOCKER_IMAGE': 'projectdiscovery/httpx@sha256:f8275a7c6aaec187249df9eaf4ad9196f4677adfc6a51a47b4aaa1d4db4f8ffc',
     'GAU_VERIFY_TIMEOUT': 5,
     'GAU_VERIFY_RATE_LIMIT': 100,
     'GAU_VERIFY_THREADS': 50,
@@ -465,7 +465,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
 
     # Hakrawler Web Crawler
     'HAKRAWLER_ENABLED': True,
-    'HAKRAWLER_DOCKER_IMAGE': 'jauderho/hakrawler:latest',
+    'HAKRAWLER_DOCKER_IMAGE': 'jauderho/hakrawler@sha256:689655aad1fb324f8de25b1ff3204f937d548b926ed8ee379ad0da16626e9655',
     'HAKRAWLER_DEPTH': 2,
     'HAKRAWLER_THREADS': 5,
     'HAKRAWLER_TIMEOUT': 30,
@@ -485,7 +485,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     'JSLUICE_CONCURRENCY': 5,
     'JSLUICE_PARALLELISM': 5,
     'JSLUICE_VERIFY_URLS': True,
-    'JSLUICE_VERIFY_DOCKER_IMAGE': 'projectdiscovery/httpx:latest',
+    'JSLUICE_VERIFY_DOCKER_IMAGE': 'projectdiscovery/httpx@sha256:f8275a7c6aaec187249df9eaf4ad9196f4677adfc6a51a47b4aaa1d4db4f8ffc',
     'JSLUICE_VERIFY_TIMEOUT': 5,
     'JSLUICE_VERIFY_RATE_LIMIT': 50,
     'JSLUICE_VERIFY_THREADS': 50,
@@ -780,7 +780,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     # Uncover (ProjectDiscovery multi-engine search)
     'UNCOVER_ENABLED': False,
     'UNCOVER_MAX_RESULTS': 50000,
-    'UNCOVER_DOCKER_IMAGE': 'projectdiscovery/uncover:latest',
+    'UNCOVER_DOCKER_IMAGE': 'projectdiscovery/uncover@sha256:f03536e507965813a534d1fa2761b796a123ed41f689150335a6f70bfb67af2f',
     'UNCOVER_QUAKE_API_KEY': '',
     'UNCOVER_HUNTER_API_KEY': '',
     'UNCOVER_PUBLICWWW_API_KEY': '',
@@ -806,7 +806,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     'KNOCKPY_RECON_MAX_RESULTS': 5000,
     'SUBFINDER_ENABLED': True,
     'SUBFINDER_MAX_RESULTS': 5000,
-    'SUBFINDER_DOCKER_IMAGE': 'projectdiscovery/subfinder:latest',
+    'SUBFINDER_DOCKER_IMAGE': 'projectdiscovery/subfinder@sha256:2f5ddea311db2a8b848e40f1b669fc655d0eb78b74a74ead93d3850e372b12bf',
 
     # Amass (OWASP subdomain enumeration)
     'AMASS_ENABLED': False,
@@ -815,11 +815,11 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     'AMASS_ACTIVE': False,
     'AMASS_BRUTE': False,
     'AMASS_BRUTE_WORDLISTS': ['default'],
-    'AMASS_DOCKER_IMAGE': 'caffix/amass:latest',
+    'AMASS_DOCKER_IMAGE': 'caffix/amass@sha256:b11100806a4fd31990103a92d296cd5b7dd5442502e3cf51aceeeaa397305d08',
 
     # Puredns (wildcard filtering — runs after discovery, before DNS resolution)
     'PUREDNS_ENABLED': True,
-    'PUREDNS_DOCKER_IMAGE': 'frost19k/puredns:latest',
+    'PUREDNS_DOCKER_IMAGE': 'frost19k/puredns@sha256:942ea6b9cc2d1919bbe5db948ca7e60a5a20c22e21b107b8494b494b55031621',
     'PUREDNS_THREADS': 0,          # 0 = auto-detect
     'PUREDNS_RATE_LIMIT': 0,       # 0 = unlimited
     'PUREDNS_WILDCARD_BATCH': 0,   # 0 = default batch size
@@ -857,7 +857,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
 
     # GraphQL Cop (external Docker-based misconfig scanner -- Phase 2 §17)
     'GRAPHQL_COP_ENABLED': False,                   # Master toggle (opt-in)
-    'GRAPHQL_COP_DOCKER_IMAGE': 'dolevf/graphql-cop:1.14',
+    'GRAPHQL_COP_DOCKER_IMAGE': 'dolevf/graphql-cop@sha256:fc0a02cd61076a4092703f7e48e9b1f340a8f61c1ee38539201a8bb47c5bc88d',
     'GRAPHQL_COP_TIMEOUT': 120,                     # Seconds per endpoint
     'GRAPHQL_COP_FORCE_SCAN': False,                # -f flag: scan even if endpoint isn't GraphQL-like
     'GRAPHQL_COP_DEBUG': False,                     # -d flag: X-GraphQL-Cop-Test header per request

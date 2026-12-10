@@ -377,7 +377,7 @@ def run_vuln_scan(recon_data: dict, output_file: Path = None, settings: dict = N
     NUCLEI_MAX_REDIRECTS = settings.get('NUCLEI_MAX_REDIRECTS', 10)
     NUCLEI_SCAN_ALL_IPS = settings.get('NUCLEI_SCAN_ALL_IPS', False)
     NUCLEI_INTERACTSH = settings.get('NUCLEI_INTERACTSH', True)
-    NUCLEI_DOCKER_IMAGE = settings.get('NUCLEI_DOCKER_IMAGE', 'projectdiscovery/nuclei:latest')
+    NUCLEI_DOCKER_IMAGE = settings.get('NUCLEI_DOCKER_IMAGE', 'projectdiscovery/nuclei@sha256:582d5546902e67052097cb2d07296c642d50a1afc5e44623cb038845df9a32eb')
     NUCLEI_AI_TAGS = settings.get('NUCLEI_AI_TAGS', False)
     NUCLEI_TAGS_AI_USE_JEV = settings.get('NUCLEI_TAGS_AI_USE_JEV', False)
     WAF_AI_CLASSIFIER = settings.get('WAF_AI_CLASSIFIER', False)
@@ -1115,10 +1115,10 @@ def run_vuln_scan(recon_data: dict, output_file: Path = None, settings: dict = N
                 try:
                     Path(path_str).unlink(missing_ok=True)
                 except PermissionError:
-                    from recon.helpers.docker_helpers import run_tool_container
+                    from recon.helpers.docker_helpers import HELPER_IMAGE, run_tool_container
                     run_tool_container(
                         ["docker", "run", "--rm", "-v", f"{nuclei_temp_dir}:/cleanup",
-                         "alpine", "rm", "-f", f"/cleanup/{Path(path_str).name}"],
+                         HELPER_IMAGE, "rm", "-f", f"/cleanup/{Path(path_str).name}"],
                         tool="nuclei-cleanup", timeout=60)
 
             # The directory is this run's alone, so whatever is left in it can go.

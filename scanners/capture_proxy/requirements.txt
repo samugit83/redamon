@@ -1,0 +1,5 @@
+# Capture proxy. mitmproxy is held on 11.1.3: capture_addon.py reaches into its private
+# modules (proxy.layers.http._http1, ._events) and works around what that release does
+# (the HTTP/1 head it keeps, a client socket it leaves open), so a bump means re-reading them.
+mitmproxy==11.1.3
+psycopg[binary]~=3.2

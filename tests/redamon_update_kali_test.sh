@@ -6,8 +6,8 @@
 #     running, lets the rest of the update finish, keeps the unfinished-update
 #     marker and ends non-zero naming the build, so a deploy cannot read the update
 #     as done; a failure of any other tool image only warns, as it always did;
-#   - an update with nothing to pull is a completed update too: it refreshes the
-#     image's Metasploit layers once a day (never with --preview);
+#   - an update with nothing to pull is a completed update too, and builds no
+#     Kali image: the image is the pinned build, never refreshed on its own;
 #   - an update with nothing to pull while this checkout's redamon-kali still
 #     exists means the images predate the code (a manual `git pull`): it recreates
 #     nothing, names the rebuild, and ends non-zero; `up` then removes the container;
@@ -86,14 +86,13 @@ docker() {
         "image inspect")
             if [[ "$*" == *redamon-kali-sandbox:latest* ]]; then
                 [[ "${STUB_KALI_IMAGE:-1}" == 1 ]] || return 1
-                [[ "$*" == *msf_refresh* ]] && printf '%s\n' "${STUB_MSF_LABEL-}"
             fi ;;
     esac
     return 0
 }
 # A build fails when it names an image listed in STUB_BUILD_FAILS.
 compose_build() {
-    record "compose_build $* STAMP=${MSF_REFRESH_STAMP:-} NOPRUNE=${REDAMON_NO_AUTO_PRUNE:-}"
+    record "compose_build $* NOPRUNE=${REDAMON_NO_AUTO_PRUNE:-}"
     local img
     for img in ${STUB_BUILD_FAILS:-}; do
         [[ " $* " == *" $img "* ]] && return 1
@@ -106,7 +105,6 @@ _reconcile_capture_if_running() { record "RESTART capture_refresh"; }
 ensure_capture_proxy_running()  { record "RESTART capture_start"; }
 STUBS
 
-TODAY="$(date -u +%Y%m%d)"
 # update [--pulled] <cmd_update args...>: OUT and RC set. --pulled runs the re-exec'd
 # copy (the pull already happened); without it, an update with nothing to pull.
 update() {
@@ -124,11 +122,11 @@ calls()   { cat "$W/calls.log"; }
 count()   { grep -cE -- "$1" "$W/calls.log"; }
 pending() { if [[ -f "$W/.update-pending" ]]; then cat "$W/.update-pending"; else echo absent; fi; }
 RM='^docker rm -f redamon-kali$'
-KALI_ALONE='^compose_build --profile tools build kali-sandbox STAMP= '
-MSF="^compose_build --profile tools build kali-sandbox STAMP=$TODAY "
+KALI_ALONE='^compose_build --profile tools build kali-sandbox NOPRUNE='
+KALI_ANY='^compose_build --profile tools build .*kali-sandbox'
 
 export COMPOSE_PROJECT_NAME=kaliupd
-export STUB_SHARED=1 STUB_SHARED_PROJECT=kaliupd STUB_KALI_IMAGE=1 STUB_MSF_LABEL="$TODAY" \
+export STUB_SHARED=1 STUB_SHARED_PROJECT=kaliupd STUB_KALI_IMAGE=1 \
        STUB_BUILD_FAILS="" STUB_CHANGED="" STUB_RUNNING="postgres webapp agent"
 
 # =============================================================================
@@ -147,7 +145,6 @@ has "it is the last word" "ERROR" "$(tail -n4 <<<"$OUT")"
 eq "the unfinished-update marker stays for that rerun" "$(head -n1 <<<"$(pending)")" "oldhead"
 eq "noting that the core services already run the update, so up still starts" \
    "$(sed -n 2p <<<"$(pending)")" "core-current"
-eq "no daily Metasploit refresh on top of the failed build" "$(count "$MSF")" "0"
 
 STUB_KALI_IMAGE=0 STUB_CHANGED=webapp/src/app/page.tsx STUB_BUILD_FAILS=kali-sandbox update --pulled
 [[ "$RC" -ne 0 ]] && ok "a missing Kali image that does not build fails it too" || bad "a missing Kali image that fails" "exit 0" "non-zero"
@@ -178,24 +175,19 @@ eq "no second build of the Kali image" "$(count "$KALI_ALONE")" "0"
 eq "redamon-kali goes" "$(count "$RM")" "1"
 
 # =============================================================================
-section "nothing to pull: the daily Metasploit refresh"
-STUB_SHARED=0 STUB_MSF_LABEL=20000101 update
+section "nothing to pull: no Kali build"
+STUB_SHARED=0 update
 eq "the update exits 0" "$RC" "0"
 has "says it is up to date" "Already up to date" "$OUT"
-eq "an older label: one refresh build" "$(count "$MSF")" "1"
-l_apply="$(grep -n '^APPLY_ENV$' "$W/calls.log" | head -n1 | cut -d: -f1)"
-l_msf="$(grep -nE "$MSF" "$W/calls.log" | head -n1 | cut -d: -f1)"
-[[ -n "$l_apply" && -n "$l_msf" && "$l_apply" -lt "$l_msf" ]] \
-    && ok "after the .env reached the services" || bad "apply < refresh" "apply=$l_apply refresh=$l_msf" "ascending"
-STUB_SHARED=0 STUB_MSF_LABEL="$TODAY" update
-eq "today's label: no refresh build" "$(count "$MSF")" "0"
-STUB_SHARED=0 STUB_MSF_LABEL=20000101 update --preview
-eq "never with --preview" "$(count "$MSF")" "0"
-eq "which still exits 0" "$RC" "0"
+has "the .env still reaches the services" "APPLY_ENV" "$(calls)"
+eq "and no Kali image is built" "$(count "$KALI_ANY")" "0"
+STUB_SHARED=0 update --preview
+eq "--preview builds no Kali image either" "$(count "$KALI_ANY")" "0"
+eq "and still exits 0" "$RC" "0"
 
 # =============================================================================
 section "nothing to pull, and this checkout's redamon-kali is still here"
-STUB_MSF_LABEL=20000101 update
+update
 [[ "$RC" -ne 0 ]] && ok "the update ends non-zero" || bad "an update over images older than the code" "exit 0" "non-zero"
 eq "redamon-kali is not removed" "$(count "$RM")" "0"
 hasnt "the .env is not applied: nothing is recreated from the old images" "APPLY_ENV" "$(calls)"
@@ -206,10 +198,10 @@ has "it says the images predate the checkout" "the images predate this checkout"
 for cmd in "docker compose build agent webapp" "docker compose --profile tools build kali-sandbox" "./redamon.sh up"; do
     has "it names: $cmd" "ERROR     $cmd" "$OUT"
 done
-STUB_MSF_LABEL=20000101 update --preview
+update --preview
 [[ "$RC" -ne 0 ]] && ok "--preview says so as well" || bad "--preview over images older than the code" "exit 0" "non-zero"
 eq "and removes nothing" "$(count "$RM")" "0"
-STUB_SHARED_PROJECT=other-stack STUB_MSF_LABEL=20000101 update
+STUB_SHARED_PROJECT=other-stack update
 eq "another compose project's redamon-kali: up to date as usual" "$RC" "0"
 has "the .env is applied" "APPLY_ENV" "$(calls)"
 eq "and that container is left alone" "$(count "$RM")" "0"

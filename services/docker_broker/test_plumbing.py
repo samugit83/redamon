@@ -18,6 +18,7 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import broker  # noqa: E402
+from pinned_images import image  # noqa: E402
 
 TMP = tempfile.mkdtemp(prefix="broker-plumb-")
 MOCK_SOCK = os.path.join(TMP, "upstream.sock")
@@ -91,14 +92,14 @@ async def main():
         # 1. allowed create -> forwarded, response relayed
         received.clear()
         resp = await send(make_request("POST", "/v1.43/containers/create",
-                                       {"Image": "projectdiscovery/naabu:latest"}))
+                                       {"Image": image("projectdiscovery/naabu")}))
         check("allowed create -> 200 relayed", b"200 OK" in resp and b"deadbeef" in resp)
         check("allowed create -> reached upstream", len(received) == 1 and b"create" in received[0])
 
         # 2. denied create (host root) -> 403, NEVER reaches upstream (the safety property)
         received.clear()
         resp = await send(make_request("POST", "/v1.43/containers/create",
-                                       {"Image": "projectdiscovery/naabu:latest",
+                                       {"Image": image("projectdiscovery/naabu"),
                                         "HostConfig": {"Binds": ["/:/host"]}}))
         check("denied create -> 403", b"403" in resp and b"denied by docker-broker" in resp)
         check("denied create -> did NOT reach upstream", len(received) == 0)
@@ -106,7 +107,7 @@ async def main():
         # 3. denied privileged -> blocked, not forwarded
         received.clear()
         resp = await send(make_request("POST", "/v1.43/containers/create",
-                                       {"Image": "projectdiscovery/naabu:latest",
+                                       {"Image": image("projectdiscovery/naabu"),
                                         "HostConfig": {"Privileged": True}}))
         check("denied privileged -> 403", b"403" in resp)
         check("denied privileged -> not forwarded", len(received) == 0)
@@ -124,7 +125,7 @@ async def main():
 
         # 6. BYPASS: create-path variations must NOT smuggle an unvalidated create
         #    (trailing slash / double slash) with a malicious body to upstream.
-        evil = {"Image": "projectdiscovery/naabu:latest", "HostConfig": {"Binds": ["/:/host"]}}
+        evil = {"Image": image("projectdiscovery/naabu"), "HostConfig": {"Binds": ["/:/host"]}}
         for variant in ("/v1.43/containers/create/", "/v1.43//containers/create",
                         "//containers/create", "/containers/create/"):
             received.clear()

@@ -37,7 +37,7 @@ STUBS='
 RED=""; GREEN=""; YELLOW=""; NC=""
 docker() {
     case "$1" in
-        images) return 0 ;;          # nothing pulled yet
+        image)  return 1 ;;          # `image inspect`: nothing pulled yet
         pull)   sleep 30 ;;          # a slow registry
     esac
 }

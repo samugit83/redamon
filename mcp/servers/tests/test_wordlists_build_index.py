@@ -1,6 +1,6 @@
 """The wordlist build step (mcp/kali-sandbox/wordlists/build_index.py) on a synthetic tree.
 
-It runs in the Kali image after the Metasploit refresh layer and must fail the build on a
+It runs in the Kali image after every package install and must fail the build on a
 broken catalog, never ship a half index. Covers PLAN.md section 14 "Build step": the failures,
 skipped optional package files, package_resolve, aliases (O5 links), the colon derivation rule and bounded profiling.
 

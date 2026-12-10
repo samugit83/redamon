@@ -37,6 +37,7 @@ if not os.path.isfile(os.path.join(_REPO, "recon", "project_settings.py")):
                 allow_module_level=True)
 
 from recon.project_settings import ALLOWED_TOOL_IMAGES, DEFAULT_SETTINGS  # noqa: E402
+from pinned_images import image  # noqa: E402
 
 _ENTRYPOINT = os.path.join(_REPO, "recon", "entrypoint.sh")
 
@@ -52,15 +53,11 @@ RECON_IMAGES_OUTSIDE_BROKER: dict[str, str] = {}
 # allowlist and should be dropped from broker.py, after which this test fails
 # until the line here goes too.
 BROKER_IMAGES_BEYOND_RECON: dict[str, tuple[str | None, str]] = {
-    "alpine": (
+    image("alpine"): (
         "recon/helpers/docker_helpers.py",
         "recon's temp-file cleanup and nuclei-template volume probe "
         "(docker_helpers.ensure_templates_volume, vuln_scan.py, domain_recon.py) "
-        "run `docker run alpine` through DOCKER_HOST=broker",
-    ),
-    "alpine:latest": (
-        "recon/helpers/docker_helpers.py",
-        "the spelling the daemon normalizes the bare `alpine` above to",
+        "run the pinned alpine through DOCKER_HOST=broker",
     ),
     "redamon-supply-chain-analyzer:latest": (
         "scanners/supply_chain_common/guarddog_runner.py",
@@ -203,7 +200,7 @@ def test_entrypoint_prepull_list_equals_docker_image_defaults():
 
 
 def test_wcvs_and_tlsx_specifically_are_on_both():
-    for img in ("projectdiscovery/tlsx:latest", "redamon-wcvs:latest"):
+    for img in (image("projectdiscovery/tlsx"), "redamon-wcvs:latest"):
         assert img in ALLOWED_TOOL_IMAGES
         assert _broker_allows(img)
 

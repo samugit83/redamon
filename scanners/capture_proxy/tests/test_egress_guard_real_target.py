@@ -1134,11 +1134,16 @@ class ResolverAndRouteReading(unittest.TestCase):
 class TheImagePinsTheTestedMitmproxy(unittest.TestCase):
     def test_the_dockerfile_pins_exactly_the_mitmproxy_these_tests_run(self):
         # The addon relies on mitmproxy internals (the pinned dial, the close of a
-        # socket mitmproxy left open): the image must carry the version tested.
+        # socket mitmproxy left open): the image must carry the version tested,
+        # which the hashed lock the Dockerfile installs decides.
         import re
         from mitmproxy import version
         dockerfile = (ROOT / "Dockerfile").read_text()
-        self.assertEqual(re.findall(r'"mitmproxy([^"]*)"', dockerfile), [f"=={version.VERSION}"])
+        self.assertIn("--require-hashes -r /tmp/capture-requirements.lock", dockerfile)
+        lock = (ROOT / "requirements.lock").read_text()
+        self.assertEqual(re.findall(r"^mitmproxy==(\S+)", lock, re.M), [version.VERSION])
+        intent = (ROOT / "requirements.txt").read_text()
+        self.assertEqual(re.findall(r"^mitmproxy==(\S+)", intent, re.M), [version.VERSION])
 
 
 if __name__ == "__main__":

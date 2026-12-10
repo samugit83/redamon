@@ -129,21 +129,22 @@ fi
 # =============================================================================
 echo -e "${YELLOW}[*] Checking ProjectDiscovery Docker images...${NC}"
 
-# List of images used by recon modules
+# List of images used by recon modules. Registry images are pinned by digest
+# (versions/pins.json); the locally built ones by the build that made them.
 IMAGES=(
-    "projectdiscovery/naabu:latest"
-    "projectdiscovery/httpx:latest"
-    "projectdiscovery/katana:latest"
-    "projectdiscovery/nuclei:latest"
-    "projectdiscovery/subfinder:latest"
-    "projectdiscovery/tlsx:latest"
-    "sxcurity/gau:latest"
-    "caffix/amass:latest"
-    "frost19k/puredns:latest"
-    "jauderho/hakrawler:latest"
-    "projectdiscovery/uncover:latest"
-    "dolevf/graphql-cop:1.14"
-    "ghcr.io/zaproxy/zaproxy:stable"
+    "projectdiscovery/naabu@sha256:67c120a669954b768354197fc04328e08027898dc821bc8f276b3e26cd21f6aa"
+    "projectdiscovery/httpx@sha256:f8275a7c6aaec187249df9eaf4ad9196f4677adfc6a51a47b4aaa1d4db4f8ffc"
+    "projectdiscovery/katana@sha256:5ef26e3fe506130acd818f098e63c4b295b399af501df29a9509d5c872b5e456"
+    "projectdiscovery/nuclei@sha256:582d5546902e67052097cb2d07296c642d50a1afc5e44623cb038845df9a32eb"
+    "projectdiscovery/subfinder@sha256:2f5ddea311db2a8b848e40f1b669fc655d0eb78b74a74ead93d3850e372b12bf"
+    "projectdiscovery/tlsx@sha256:6ee6a07c5a633149d5e0482c6df654c9975be97bb7733ec91faaa72a7940295b"
+    "sxcurity/gau@sha256:e5ad95a6fce296e671b83039d84fc0629afd320cc05ac91972ce83b4ac18b862"
+    "caffix/amass@sha256:b11100806a4fd31990103a92d296cd5b7dd5442502e3cf51aceeeaa397305d08"
+    "frost19k/puredns@sha256:942ea6b9cc2d1919bbe5db948ca7e60a5a20c22e21b107b8494b494b55031621"
+    "jauderho/hakrawler@sha256:689655aad1fb324f8de25b1ff3204f937d548b926ed8ee379ad0da16626e9655"
+    "projectdiscovery/uncover@sha256:f03536e507965813a534d1fa2761b796a123ed41f689150335a6f70bfb67af2f"
+    "dolevf/graphql-cop@sha256:fc0a02cd61076a4092703f7e48e9b1f340a8f61c1ee38539201a8bb47c5bc88d"
+    "ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c"
     "redamon-wcvs:latest"
     # Locally built, like WCVS. It was absent from this list entirely, so a
     # missing baddns image was discovered mid-scan rather than at startup where
@@ -152,7 +153,8 @@ IMAGES=(
 )
 
 for IMAGE in "${IMAGES[@]}"; do
-    if docker images -q "$IMAGE" 2>/dev/null | grep -q .; then
+    # `docker images -q` matches no repo@digest reference; inspect resolves both forms.
+    if docker image inspect "$IMAGE" >/dev/null 2>&1; then
         echo -e "${GREEN}[+] $IMAGE already pulled${NC}"
     elif [[ "$IMAGE" == redamon-* ]]; then
         # Locally-built image (WCVS, BadDNS) — never pull from a registry.
@@ -166,7 +168,7 @@ for IMAGE in "${IMAGES[@]}"; do
         echo -e "${YELLOW}[!] $IMAGE not found locally — build with: docker compose --profile tools build ${SERVICE}${NC}"
     else
         echo -e "${YELLOW}[*] Pulling $IMAGE...${NC}"
-        if [[ "$IMAGE" == "sxcurity/gau:latest" ]] && [[ "$(uname -m)" =~ ^(arm64|aarch64)$ ]]; then
+        if [[ "$IMAGE" == sxcurity/gau@* ]] && [[ "$(uname -m)" =~ ^(arm64|aarch64)$ ]]; then
             { docker pull --platform linux/amd64 "$IMAGE" 2>/dev/null & wait $!; } || echo -e "${RED}[!] Failed to pull $IMAGE${NC}"
         else
             { docker pull "$IMAGE" 2>/dev/null & wait $!; } || echo -e "${RED}[!] Failed to pull $IMAGE${NC}"

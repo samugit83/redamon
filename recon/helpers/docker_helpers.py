@@ -16,6 +16,9 @@ from typing import Optional, Sequence
 
 # Volume name for persistent nuclei templates
 NUCLEI_TEMPLATES_VOLUME = "nuclei-templates"
+# The helper container that counts templates and removes root-owned temp files;
+# the broker allowlists this exact ref (versions/pins.json moves both).
+HELPER_IMAGE = "alpine@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf"
 
 
 # =============================================================================
@@ -42,25 +45,32 @@ def is_docker_running() -> bool:
 
 
 def _image_on_host(docker_image: str) -> bool:
-    """True when the image is already in the local Docker store. Never raises."""
+    """True when the image is already in the local Docker store. Never raises.
+
+    `docker image inspect`, not `docker images -q`: the latter matches no
+    repo@sha256 reference, and every registry tool image is pinned that way."""
     try:
-        result = subprocess.run(["docker", "images", "-q", docker_image],
+        result = subprocess.run(["docker", "image", "inspect", docker_image],
                                 capture_output=True, text=True, timeout=30)
-        return result.returncode == 0 and bool(result.stdout.strip())
+        return result.returncode == 0
     except Exception:
         return False
 
 
 def pull_image_or_use_local(docker_image: str, label: str, *,
                             platform: Optional[str] = None, timeout: int = 300) -> bool:
-    """Pull `docker_image` so a moving tag stays current, and fall back to the copy
-    already on this host when the pull fails. Never raises.
+    """Make sure `docker_image` is on this host. Never raises.
 
-    A pull fails for reasons that say nothing about the image: no DNS, a registry
-    rate limit, an offline host. Treating that as "tool unavailable" silently drops
-    the tool from the run, even though it would have worked from the local copy.
-    False only when the pull failed AND there is no local copy.
+    A digest reference already on the host is used as is: its bytes cannot
+    change, so a pull would only spend registry quota. Otherwise it is pulled,
+    falling back to the copy already here when the pull fails: a pull fails for
+    reasons that say nothing about the image (no DNS, a registry rate limit, an
+    offline host), and treating that as "tool unavailable" silently drops a tool
+    that would have worked from the local copy. False only when the pull failed
+    AND there is no local copy.
     """
+    if "@sha256:" in docker_image and _image_on_host(docker_image):
+        return True
     cmd = ["docker", "pull"] + (["--platform", platform] if platform else []) + [docker_image]
     reason = ""
     try:
@@ -233,7 +243,7 @@ def pull_nuclei_docker_image(docker_image: str) -> bool:
     Pull the nuclei Docker image if not present.
     
     Args:
-        docker_image: The Docker image name (e.g., 'projectdiscovery/nuclei:latest')
+        docker_image: The Docker image name (e.g., 'projectdiscovery/nuclei@sha256:<digest>')
         
     Returns:
         True if successful, False otherwise
@@ -280,7 +290,7 @@ def ensure_templates_volume(docker_image: str, auto_update: bool = False) -> boo
             check_result = run_tool_container(
                 ["docker", "run", "--rm",
                  "-v", f"{NUCLEI_TEMPLATES_VOLUME}:/root/nuclei-templates",
-                 "alpine",
+                 HELPER_IMAGE,
                  "sh", "-c", "find /root/nuclei-templates -name '*.yaml' 2>/dev/null | head -5 | wc -l"],
                 tool="nuclei-templates-count", timeout=30, record=False)
             if check_result.timed_out:
@@ -354,7 +364,7 @@ def pull_katana_docker_image(docker_image: str) -> bool:
     Pull the Katana Docker image if not present.
     
     Args:
-        docker_image: The Docker image name (e.g., 'projectdiscovery/katana:latest')
+        docker_image: The Docker image name (e.g., 'projectdiscovery/katana@sha256:<digest>')
         
     Returns:
         True if successful, False otherwise

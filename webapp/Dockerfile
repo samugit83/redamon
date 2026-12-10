@@ -4,7 +4,14 @@
 # ============================================
 
 # Stage 1: Dependencies
-FROM node:22-slim AS deps
+FROM node:22-slim@sha256:d649c27dae7ba0137b3cef5dd75baa422c08dc3d9e3fc0c23dfb172dc3cc6436 AS deps
+# Debian packages come from snapshot.debian.org at a fixed instant, so a rebuild
+# installs the same versions as the build that was tested (versions/pins.json).
+ARG DEBIAN_SNAPSHOT=20261210T000000Z
+RUN sed -i -e "s|http://deb.debian.org/debian-security|http://snapshot.debian.org/archive/debian-security/${DEBIAN_SNAPSHOT}|" \
+           -e "s|http://deb.debian.org/debian|http://snapshot.debian.org/archive/debian/${DEBIAN_SNAPSHOT}|" \
+        /etc/apt/sources.list.d/debian.sources \
+    && printf 'Acquire::Check-Valid-Until "false";\nAcquire::Retries "5";\n' > /etc/apt/apt.conf.d/99redamon-snapshot
 RUN apt-get update && apt-get install -y --no-install-recommends \
         openssl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
@@ -22,7 +29,7 @@ RUN npm config set fetch-retries 5 && \
     npm ci --no-audit --no-fund && npm cache clean --force
 
 # Stage 2: Builder
-FROM node:22-slim AS builder
+FROM node:22-slim@sha256:d649c27dae7ba0137b3cef5dd75baa422c08dc3d9e3fc0c23dfb172dc3cc6436 AS builder
 WORKDIR /app
 
 COPY --from=deps /app/node_modules ./node_modules
@@ -46,12 +53,17 @@ ENV NODE_OPTIONS=--max-old-space-size=4096
 RUN npm run build
 
 # Stage 3: Runner (Production)
-FROM node:22-slim AS runner
+FROM node:22-slim@sha256:d649c27dae7ba0137b3cef5dd75baa422c08dc3d9e3fc0c23dfb172dc3cc6436 AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 
+ARG DEBIAN_SNAPSHOT=20261210T000000Z
+RUN sed -i -e "s|http://deb.debian.org/debian-security|http://snapshot.debian.org/archive/debian-security/${DEBIAN_SNAPSHOT}|" \
+           -e "s|http://deb.debian.org/debian|http://snapshot.debian.org/archive/debian/${DEBIAN_SNAPSHOT}|" \
+        /etc/apt/sources.list.d/debian.sources \
+    && printf 'Acquire::Check-Valid-Until "false";\nAcquire::Retries "5";\n' > /etc/apt/apt.conf.d/99redamon-snapshot
 RUN apt-get update && apt-get install -y --no-install-recommends \
         openssl ca-certificates wget \
     && rm -rf /var/lib/apt/lists/*
@@ -97,12 +109,15 @@ COPY --from=builder /app/node_modules/prisma/package.json /tmp/prisma-pkg.json
 # (~100MB), and on a slow or flaky link the default single-shot fetch dies with
 #   npm error code ECONNRESET / npm error network aborted
 # killing the whole build. Retry with backoff instead of failing on one reset.
+# Both versions are the ones package-lock.json locks, and the standalone output's
+# copy of that lock pins their dependencies, so this resolves nothing new.
 RUN PRISMA_VER=$(node -p "require('/tmp/prisma-pkg.json').version") && \
+    BCRYPTJS_VER=$(node -p "require('/app/package-lock.json').packages['node_modules/bcryptjs'].version") && \
     npm config set fetch-retries 5 && \
     npm config set fetch-retry-mintimeout 20000 && \
     npm config set fetch-retry-maxtimeout 180000 && \
     npm config set fetch-timeout 900000 && \
-    npm install --no-save "prisma@${PRISMA_VER}" bcryptjs && \
+    npm install --no-save "prisma@${PRISMA_VER}" "bcryptjs@${BCRYPTJS_VER}" && \
     npm cache clean --force && rm /tmp/prisma-pkg.json
 
 # Entrypoint: migrate, sync schema to PostgreSQL, then start server.

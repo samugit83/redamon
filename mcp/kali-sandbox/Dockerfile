@@ -2,10 +2,14 @@
 # Kali's bundled Go (1.25.x) is older than osv-scanner v2.4.0 requires (>=1.26.4),
 # so we build it here on golang:1-bookworm (glibc, ABI-compatible with Kali) and
 # COPY the static binary into the sandbox below.
-FROM golang:1-bookworm AS osv-builder
+FROM golang:1-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS osv-builder
 RUN GOBIN=/out go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.4.0
 
-FROM kalilinux/kali-rolling:latest
+# Kali rolling has no dated snapshot of its apt archive to pin to, so the base is
+# fixed by digest and every non-apt install below by version and checksum. What
+# apt installs is recorded against kali-packages.lock near the end of this file
+# (`./redamon.sh verify` reports any drift).
+FROM kalilinux/kali-rolling@sha256:007d88a0c53beea522372fcb259cf07e2134e1fbeb10ac5dcfdaf2b56a3ee8cd
 
 LABEL maintainer="RedAmon Project"
 LABEL description="Kali Linux sandbox with MCP servers for agentic penetration testing"
@@ -90,11 +94,11 @@ RUN apt-get update && apt-get install -y --fix-missing \
     gcc \
     g++ \
     make \
-    # Toolchain for source-built Python wheels. The Kali base ships an
-    # ever-newer python3 (FROM ...:latest), so any pinned dependency can lose
-    # its pre-built wheel on the next base bump and fall back to compiling from
-    # source. Keeping the full build toolchain here makes that fallback succeed
-    # regardless of Python version, instead of failing on a missing tool:
+    # Toolchain for source-built Python wheels. Kali's apt ships an ever-newer
+    # python3 (its archive has no snapshot to pin), so a locked dependency can
+    # lose its pre-built wheel on a Python bump and fall back to compiling from
+    # its hashed sdist. Keeping the full build toolchain here makes that fallback
+    # succeed regardless of Python version, instead of failing on a missing tool:
     #   - cmake / ninja-build: unicorn (via pwntools)
     #   - libgit2-dev / pkg-config: pygit2 (via guarddog)
     #   - python3-dev: C-extension headers (Python.h)
@@ -128,32 +132,43 @@ RUN printf '#!/bin/sh\nmax=5; n=0; until "$@"; do n=$((n+1)); [ $n -ge $max ] &&
 RUN mkdir -p /usr/share/ysoserial \
     && retry curl -fsSL -o /usr/share/ysoserial/ysoserial.jar \
        https://github.com/frohoff/ysoserial/releases/download/v0.0.6/ysoserial-all.jar \
+    && echo "2c9bddd6a1a4ec66c1078ea97dacb61eb66d1c41aec7b6d21e3c72214ce170f1  /usr/share/ysoserial/ysoserial.jar" | sha256sum -c - \
     && printf '#!/bin/sh\nexec java -jar /usr/share/ysoserial/ysoserial.jar "$@"\n' \
        > /usr/local/bin/ysoserial \
     && chmod +x /usr/local/bin/ysoserial
 
-# Install Go (required for naabu and nuclei)
-# Handle ARM64 (Apple Silicon) vs AMD64 automatically
+# Install Go (required for naabu and nuclei), checked against go.dev's sha256s.
+# Handle ARM64 (Apple Silicon) vs AMD64 automatically. A module whose go.mod asks
+# for a newer toolchain makes `go install` fetch that exact release (GOTOOLCHAIN
+# auto, verified by the Go checksum database), so each tool builds with the Go
+# its version names.
 RUN ARCH=$(dpkg --print-architecture) && \
-    if [ "$ARCH" = "arm64" ]; then GO_ARCH="arm64"; else GO_ARCH="amd64"; fi && \
-    retry wget -q https://go.dev/dl/go1.25.7.linux-${GO_ARCH}.tar.gz && \
-    tar -C /usr/local -xzf go1.25.7.linux-${GO_ARCH}.tar.gz && \
-    rm go1.25.7.linux-${GO_ARCH}.tar.gz
+    case "$ARCH" in \
+      amd64) GO_SHA=12e6d6a191091ae27dc31f6efc630e3a3b8ba409baf3573d955b196fdf086005 ;; \
+      arm64) GO_SHA=ba611a53534135a81067240eff9508cd7e256c560edd5d8c2fef54f083c07129 ;; \
+      *) echo "unsupported architecture: $ARCH" >&2; exit 1 ;; \
+    esac && \
+    retry wget -q https://go.dev/dl/go1.25.7.linux-${ARCH}.tar.gz && \
+    echo "${GO_SHA}  go1.25.7.linux-${ARCH}.tar.gz" | sha256sum -c - && \
+    tar -C /usr/local -xzf go1.25.7.linux-${ARCH}.tar.gz && \
+    rm go1.25.7.linux-${ARCH}.tar.gz
 
 ENV PATH="${PATH}:/usr/local/go/bin:/root/go/bin"
 ENV GOPATH="/root/go"
 
+# Every `go install` below names an exact module version (a tag, or the
+# pseudo-version of a commit for the tools that publish none).
 # Install ProjectDiscovery tools (naabu, nuclei, interactsh, subfinder, katana)
 # Source: https://github.com/projectdiscovery/naabu (AGPL-3.0)
 # Source: https://github.com/projectdiscovery/nuclei (AGPL-3.0)
 # Source: https://github.com/projectdiscovery/interactsh (MIT)
 # Source: https://github.com/projectdiscovery/subfinder (MIT)
 # Source: https://github.com/projectdiscovery/katana (MIT)
-RUN retry go install -v github.com/projectdiscovery/naabu/v2/cmd/naabu@latest \
-    && retry go install -v github.com/projectdiscovery/nuclei/v3/cmd/nuclei@latest \
-    && retry go install -v github.com/projectdiscovery/interactsh/cmd/interactsh-client@latest \
-    && retry go install -v github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest \
-    && retry go install -v github.com/projectdiscovery/katana/cmd/katana@latest
+RUN retry go install -v github.com/projectdiscovery/naabu/v2/cmd/naabu@v2.8.0 \
+    && retry go install -v github.com/projectdiscovery/nuclei/v3/cmd/nuclei@v3.11.1 \
+    && retry go install -v github.com/projectdiscovery/interactsh/cmd/interactsh-client@v1.4.1 \
+    && retry go install -v github.com/projectdiscovery/subfinder/v2/cmd/subfinder@v2.17.0 \
+    && retry go install -v github.com/projectdiscovery/katana/cmd/katana@v1.9.0
 
 # Install API security testing tools (Go-based)
 # Source: https://github.com/ffuf/ffuf (MIT) - Fast web fuzzer
@@ -161,30 +176,30 @@ RUN retry go install -v github.com/projectdiscovery/naabu/v2/cmd/naabu@latest \
 # Source: https://github.com/hahwul/dalfox (MIT) - XSS vulnerability scanner
 # Source: https://github.com/projectdiscovery/dnsx (MIT) - Fast DNS toolkit
 # Source: https://github.com/Emoe/kxss (Apache-2.0) - Per-character XSS reflection probe
-RUN retry go install -v github.com/ffuf/ffuf/v2@latest \
-    && retry go install -v github.com/projectdiscovery/httpx/cmd/httpx@latest \
-    && retry go install -v github.com/hahwul/dalfox/v2@latest \
-    && retry go install -v github.com/projectdiscovery/dnsx/cmd/dnsx@latest \
-    && retry go install -v github.com/Emoe/kxss@latest
+RUN retry go install -v github.com/ffuf/ffuf/v2@v2.3.0 \
+    && retry go install -v github.com/projectdiscovery/httpx/cmd/httpx@v1.13.0 \
+    && retry go install -v github.com/hahwul/dalfox/v2@v2.13.1 \
+    && retry go install -v github.com/projectdiscovery/dnsx/cmd/dnsx@v1.3.1 \
+    && retry go install -v github.com/Emoe/kxss@v0.0.0-20260531193025-acb2dc76e840
 
 # Install jsluice -- JavaScript static analyzer for hidden endpoints and secrets
 # Source: https://github.com/BishopFox/jsluice (MIT)
 # Requires CGO for tree-sitter bindings; gcc already installed above
-RUN CGO_ENABLED=1 retry go install -v github.com/BishopFox/jsluice/cmd/jsluice@latest
+RUN CGO_ENABLED=1 retry go install -v github.com/BishopFox/jsluice/cmd/jsluice@v0.0.0-20240110145140-0ddfab153e06
 
 # Install betterleaks -- git repository secret scanner (API keys, passwords, tokens).
 # Gitleaks successor from the same author (Zach Rice); drop-in CLI, reads .gitleaks.toml,
 # gitleaks-compatible JSON, and parallelises the git-log walk via --git-workers.
 # Source: https://github.com/betterleaks/betterleaks (MIT)
-RUN retry go install -v github.com/betterleaks/betterleaks@latest
+RUN retry go install -v github.com/betterleaks/betterleaks@v1.10.1
 
 # Install OWASP Amass (subdomain enumeration & network mapping)
 # Source: https://github.com/owasp-amass/amass (Apache-2.0)
-RUN retry go install -v github.com/owasp-amass/amass/v4/...@master
+RUN retry go install -v github.com/owasp-amass/amass/v4/...@v4.2.0
 
 # Install GAU (GetAllUrls) -- passive URL discovery from web archives
 # Source: https://github.com/lc/gau (MIT)
-RUN retry go install -v github.com/lc/gau/v2/cmd/gau@latest
+RUN retry go install -v github.com/lc/gau/v2/cmd/gau@v2.2.4
 
 # Install vulnx -- ProjectDiscovery CVE intelligence CLI (successor to cvemap).
 # Aggregates NVD, CISA KEV, EPSS, HackerOne, GitHub PoCs, and Nuclei template
@@ -192,51 +207,72 @@ RUN retry go install -v github.com/lc/gau/v2/cmd/gau@latest
 # https://github.com/projectdiscovery/vulnx (MIT). Used by the cve_intel tool.
 # Optional PDCP key (configured per-user from /settings, never via env vars or
 # build args) is injected at call time via the cve_intel MCP wrapper.
-RUN retry go install -v github.com/projectdiscovery/vulnx/v2/cmd/vulnx@latest
+RUN retry go install -v github.com/projectdiscovery/vulnx/v2/cmd/vulnx@v2.1.0
 
 # Install subzy: subdomain takeover fingerprint scanner.
 # Maintained fingerprint corpus (90+ providers) sharper than httpx -td banks for
 # unclaimed-resource detection. Source: https://github.com/PentestPad/subzy (GPL-2.0;
 # invoked as separate-process CLI, mere aggregation).
 # Used by the Subdomain Takeover community skill.
-RUN retry go install -v github.com/PentestPad/subzy@latest
+RUN retry go install -v github.com/PentestPad/subzy@v1.2.1
 
-# Update nuclei templates
-RUN nuclei -update-templates || true
+# nuclei templates at a fixed release, fetched by the commit its tag names (a
+# tag can move, a commit cannot; GitHub does not promise byte-identical
+# archives, so there is no sha256, as with the KB feeds in curation/pins.py).
+# This is the image's copy: a sandbox with NUCLEI_AUTO_UPDATE on refreshes them
+# at run time. The wordlist catalog names files under helpers/wordlists.
+ARG NUCLEI_TEMPLATES_VERSION=v10.5.4
+ARG NUCLEI_TEMPLATES_COMMIT=e7a2f7f0267cc447568b0463bf398a85685e6793
+RUN retry curl -fsSL -o /tmp/nuclei-templates.tgz \
+       "https://github.com/projectdiscovery/nuclei-templates/archive/${NUCLEI_TEMPLATES_COMMIT}.tar.gz" \
+    && mkdir -p /root/nuclei-templates /root/.config/nuclei \
+    && tar -xzf /tmp/nuclei-templates.tgz -C /root/nuclei-templates --strip-components=1 \
+    && rm /tmp/nuclei-templates.tgz \
+    && printf '{"nuclei-templates-directory":"/root/nuclei-templates","custom-s3-templates-directory":"/root/nuclei-templates/s3","custom-github-templates-directory":"/root/nuclei-templates/github","custom-gitlab-templates-directory":"/root/nuclei-templates/gitlab","custom-azure-templates-directory":"/root/nuclei-templates/azure","nuclei-templates-version":"%s"}' \
+       "$NUCLEI_TEMPLATES_VERSION" > /root/.config/nuclei/.templates-config.json \
+    && test -s /root/nuclei-templates/helpers/wordlists/adminer-paths.txt
 
 # Create virtual environment for Python dependencies
 RUN python3 -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
-# Global pip constraints bind every `pip install` below (issue #181): a later
-# isolated install (e.g. semgrep) can otherwise silently downgrade a pinned dep
-# in this shared venv and the build still exits 0. With PIP_CONSTRAINT set, such
-# a version skew becomes a hard build failure instead of a runtime crash-loop.
+# Every package /opt/venv holds, in one layer: venv.lock is the tested set, each
+# version pinned and hashed. It covers the MCP servers (../requirements.txt) and
+# every Python tool and library below (venv-requirements.txt says which needs
+# what): the redagraph CLI's neo4j, guarddog==3.0.1, the cloned tools'
+# dependencies, playwright, semgrep, the SOAP/SAML/WebSocket and cloud SDK
+# skill libraries, the AD tools (hashID, bloodhound, certipy-ad, ldapdomaindump,
+# bloodyAD), and clairvoyance==2.5.5 (no-install-ok: our tools). --no-deps is
+# deliberate: the cloned tools pin releases that conflict (graphql-cop and
+# SSTImap hold requests and urllib3 back), so the tested set is not one a
+# resolver would choose, and this install resolves nothing.
+# ./versions/lock.py kali-venv re-resolves it from venv-requirements.txt and
+# venv-overrides.txt.
+COPY kali-sandbox/venv.lock /tmp/venv.lock
+RUN pip install --no-cache-dir --no-deps --require-hashes -r /tmp/venv.lock \
+    && rm /tmp/venv.lock
+
+# Global pip constraints bind every later `pip install` in this venv, at build
+# and at run time (issue #181): an install of some other package can otherwise
+# silently move mcp or fastmcp under the MCP servers, and the build still exits
+# 0. With PIP_CONSTRAINT set, such a skew becomes a hard failure instead of a
+# runtime crash-loop.
 COPY kali-sandbox/pip-constraints.txt /etc/pip-constraints.txt
 ENV PIP_CONSTRAINT=/etc/pip-constraints.txt
-
-# Install Python MCP dependencies
-COPY requirements.txt /tmp/requirements.txt
-RUN pip install --no-cache-dir -r /tmp/requirements.txt
-
-# Neo4j driver for the redagraph CLI (tenant-scoped graph queries from the shell)
-RUN pip install --no-cache-dir neo4j
 
 # Supply-chain L3 tools (plan Phase 1):
 #  - osv-scanner: offline verdict engine (binary from the builder stage above).
 #    Reads the redamon-osv-db volume (mounted read-only in docker-compose); the
 #    execute_osv_scanner MCP tool sets OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY.
 #  - guarddog: behavioural analysis. execute_guarddog dispatches the actual
-#    tarball unpack to the hardened analyzer image, but guarddog is installed
-#    here too for local metadata checks / fallback. no-install-ok: our tool.
+#    tarball unpack to the hardened analyzer image, but guarddog==3.0.1 is in
+#    venv.lock too, for local metadata checks / fallback. no-install-ok: our tool.
 COPY --from=osv-builder /out/osv-scanner /usr/local/bin/osv-scanner
-RUN pip install --no-cache-dir guarddog==3.0.1   # no-install-ok
 
 # Install API security testing tools (Python-based)
 # jwt_tool - JWT exploitation toolkit (alg:none, key confusion, cracking)
 # Source: https://github.com/ticarpi/jwt_tool (GPL-3.0)
-RUN pip install --no-cache-dir pycryptodomex termcolor ratelimit \
-    && retry git clone https://github.com/ticarpi/jwt_tool.git /opt/jwt_tool \
+RUN retry git clone https://github.com/ticarpi/jwt_tool.git /opt/jwt_tool \
     && git -C /opt/jwt_tool -c advice.detachedHead=false checkout 3bc7407cf2222d6a821dcc19c776e5a1b1cb9a9b \
     && chmod +x /opt/jwt_tool/jwt_tool.py \
     && ln -s /opt/jwt_tool/jwt_tool.py /usr/local/bin/jwt_tool
@@ -245,36 +281,36 @@ RUN pip install --no-cache-dir pycryptodomex termcolor ratelimit \
 # Source: https://github.com/dolevf/graphql-cop (BSD-3-Clause)
 RUN retry git clone https://github.com/dolevf/graphql-cop.git /opt/graphql-cop \
     && git -C /opt/graphql-cop -c advice.detachedHead=false checkout 2b7e086efae672f28b419c7fcdfe6b48d846c9dc \
-    && pip install --no-cache-dir -r /opt/graphql-cop/requirements.txt \
     && chmod +x /opt/graphql-cop/graphql-cop.py \
     && ln -s /opt/graphql-cop/graphql-cop.py /usr/local/bin/graphql-cop
 
 # GraphQLmap - GraphQL exploitation engine
 # Source: https://github.com/swisskyrepo/GraphQLmap (MIT)
-# Note: Install via setup.py to get the 'graphqlmap' command. Skip readline
-# from requirements.txt as it fails on Python 3.13 (Linux Python has readline built-in)
+# Note: Install via setup.py to get the 'graphqlmap' command, with --no-deps: its
+# one dependency, requests, is in venv.lock, and its requirements.txt names a
+# readline that fails on Python 3.13+ (Linux Python has readline built-in)
 RUN retry git clone https://github.com/swisskyrepo/GraphQLmap.git /opt/graphqlmap \
     && git -C /opt/graphqlmap -c advice.detachedHead=false checkout 59305d7570c8fbbb04a324e869ec9a196c150936 \
     && cd /opt/graphqlmap \
-    && pip install --no-cache-dir requests \
-    && pip install --no-cache-dir -e .
+    && pip install --no-cache-dir --no-deps -e .
 
-# Playwright browser automation (for web application recon & interaction)
-RUN pip install --no-cache-dir playwright \
-    && playwright install chromium \
+# Playwright browser automation (for web application recon & interaction). The
+# package is in venv.lock; its version fixes the Chromium build it downloads.
+RUN playwright install chromium \
     && playwright install-deps chromium \
     && rm -rf /var/lib/apt/lists/*
 
-# ParamSpider — passive URL parameter discovery from Wayback Machine
+# ParamSpider — passive URL parameter discovery from Wayback Machine, at the
+# commit recon/requirements.txt pins too; its dependencies are in venv.lock.
 # Source: https://github.com/devanshbatham/ParamSpider (MIT)
-RUN retry pip install --no-cache-dir git+https://github.com/devanshbatham/ParamSpider.git
+RUN retry pip install --no-cache-dir --no-deps \
+    "paramspider @ git+https://github.com/devanshbatham/ParamSpider.git@c44bdaae54789b237028e309b603d1aa5ad52e5e"
 
-# semgrep — source-aware static analysis (rule packs from semgrep registry).
-# Used by the source-aware-sast Chat Skill when the operator provides a repo
-# (git clone target) for a black-box-bridged code review. Pinned via pip in the
-# shared venv; no apt package because the upstream Kali build lags semgrep releases.
+# semgrep — source-aware static analysis (rule packs from semgrep registry), in
+# venv.lock. Used by the source-aware-sast Chat Skill when the operator provides
+# a repo (git clone target) for a black-box-bridged code review. No apt package
+# because the upstream Kali build lags semgrep releases.
 # Source: https://github.com/semgrep/semgrep (LGPL-2.1)
-RUN retry pip install --no-cache-dir semgrep
 
 # Node.js + npm (for the prototype-pollution Chat Skill: gadget testing via execute_code Node workers).
 # Apt list was wiped by the earlier core-tools layer, so update first.
@@ -282,23 +318,20 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends nodejs npm \
     && rm -rf /var/lib/apt/lists/*
 
-# Python libs powering the SOAP, SAML, and WebSocket Chat Skills via execute_code.
+# Python libs powering the SOAP, SAML, and WebSocket Chat Skills via execute_code
+# (in venv.lock):
 # - websockets: ws/wss client for CSWSH and per-message-auth probes.
 # - zeep: SOAP client for WS-Security / XSW probing.
 # - python3-saml: SAML XSW / Comment Injection / Golden SAML construction.
-RUN pip install --no-cache-dir websockets zeep python3-saml
-
-# Cloud SDKs powering the AWS / Azure / GCP Chat Skills via execute_code.
-# Heavy CLIs (awscli, az, gcloud) are skipped in favor of the Python SDKs which
-# are both lighter and more script-friendly inside the agent's execute_code path.
+#
+# Cloud SDKs powering the AWS / Azure / GCP Chat Skills via execute_code (in
+# venv.lock). Heavy CLIs (awscli, az, gcloud) are skipped in favor of the Python
+# SDKs which are both lighter and more script-friendly inside the agent's
+# execute_code path.
 # - boto3 + botocore: AWS API access, IAM enumeration, IMDS interaction.
 # - msal + azure-identity + azure-mgmt-resource: Entra ID / Azure resource probes.
 # - google-auth + google-api-python-client + google-cloud-storage: GCP service
 #   accounts, IAM, Storage probes.
-RUN pip install --no-cache-dir \
-    boto3 \
-    msal azure-identity azure-mgmt-resource \
-    google-auth google-api-python-client google-cloud-storage
 
 # Post-exploitation enumerators (Linux side, served via /opt/tools/linux/).
 # Used by the Linux Privilege Escalation Chat Skill and the Docker Escape skill
@@ -308,15 +341,23 @@ RUN pip install --no-cache-dir \
 # - LinEnum.sh:  rebootuser/LinEnum Linux enumeration helper
 # - pspy64:      DominicBreuker/pspy real-time process snooper (no root needed)
 # - deepce.sh:   stealthcopter/deepce Docker container escape primitive scanner
+# Release assets by tag, the scripts with no releases by commit; every file is
+# checked against the sha256 recorded here.
 RUN mkdir -p /opt/tools/linux \
     && retry curl -fsSL -o /opt/tools/linux/linpeas.sh \
        https://github.com/peass-ng/PEASS-ng/releases/download/20260708-abaa95f3/linpeas.sh \
     && retry curl -fsSL -o /opt/tools/linux/LinEnum.sh \
-       https://raw.githubusercontent.com/rebootuser/LinEnum/master/LinEnum.sh \
+       https://raw.githubusercontent.com/rebootuser/LinEnum/65475312171107e9373dd8b06c9757610f0653d8/LinEnum.sh \
     && retry curl -fsSL -o /opt/tools/linux/pspy64 \
        https://github.com/DominicBreuker/pspy/releases/download/v1.2.1/pspy64 \
     && retry curl -fsSL -o /opt/tools/linux/deepce.sh \
-       https://raw.githubusercontent.com/stealthcopter/deepce/main/deepce.sh \
+       https://raw.githubusercontent.com/stealthcopter/deepce/663a0403b4b7a55bef402074c96a856478bb31d9/deepce.sh \
+    && printf '%s  %s\n' \
+         88be27761ec94c75f4d14208ab431a4bdc18e55f3521f2f33b092ec25e4afe65 /opt/tools/linux/linpeas.sh \
+         bdefadb0a866f3e289711afccb46fa2fa1081ccfa3e89c22fdddbd57e48dda5b /opt/tools/linux/LinEnum.sh \
+         c93f29a5cc1347bdb90e14a12424e6469c8cfea9a20b800bc249755f0043a3bb /opt/tools/linux/pspy64 \
+         2c8301c3e8d12c01f6ad39e9513f5a7011ccaaee7eee1f40951a38b756d3bf98 /opt/tools/linux/deepce.sh \
+       | sha256sum -c - \
     && chmod +x /opt/tools/linux/*
 
 # Post-exploitation enumerators (Windows side, served via /opt/tools/windows/).
@@ -329,33 +370,35 @@ RUN mkdir -p /opt/tools/windows \
     && retry curl -fsSL -o /opt/tools/windows/winPEASx64.exe \
        https://github.com/peass-ng/PEASS-ng/releases/download/20260708-abaa95f3/winPEASx64.exe \
     && retry curl -fsSL -o /opt/tools/windows/PowerUp.ps1 \
-       https://raw.githubusercontent.com/PowerShellMafia/PowerSploit/master/Privesc/PowerUp.ps1 \
+       https://raw.githubusercontent.com/PowerShellMafia/PowerSploit/428d9061a4275b0f996eeae19239472766602e60/Privesc/PowerUp.ps1 \
     && retry curl -fsSL -o /opt/tools/windows/PrivescCheck.ps1 \
-       https://github.com/itm4n/PrivescCheck/releases/download/2026.07.02-1/PrivescCheck.ps1
+       https://github.com/itm4n/PrivescCheck/releases/download/2026.07.02-1/PrivescCheck.ps1 \
+    && printf '%s  %s\n' \
+         f82742849349ffd45545fc358466300973f9e38b413882e77f14ecbc6f5fdcae /opt/tools/windows/winPEASx64.exe \
+         9d59d4c128570eb80c0e8d13e2185030f93d965278b203c91dd196b2e1d3cd22 /opt/tools/windows/PowerUp.ps1 \
+         fbc5523ef94e61455bac494b3662063e2769d3a7c0f663c33c85e0f01c94f6f2 /opt/tools/windows/PrivescCheck.ps1 \
+       | sha256sum -c -
 
-# AD/post-exploitation Python tools
+# AD/post-exploitation Python tools (in venv.lock)
 # hashID: hash type identification (MD5, NTLM, bcrypt, etc) — unmaintained since 2015 but functional
 # bloodhound: Active Directory relationship collector (attack path analysis)
 # certipy-ad: AD Certificate Services exploitation (ESC1-ESC13) — pins impacket~=0.13.0
 # ldapdomaindump: LDAP enumeration (users, groups, password policies)
 # bloodyAD: live AD abuse primitives (password reset, group add, SPN set) driven by BloodHound edges
 # networkx + orjson: power the /opt/adkc/bhgraph helper (BloodHound JSON → in-memory graph, no Neo4j)
-RUN pip install --no-cache-dir hashID bloodhound certipy-ad ldapdomaindump \
-    bloodyAD networkx orjson
 
 # gMSADumper: read gMSA passwords when BloodHound flags ReadGMSAPassword edge.
 # Not on PyPI — install from git. Source: https://github.com/micahvandeusen/gMSADumper
 # (GPL-3.0; invoked as separate-process CLI, mere aggregation)
 RUN retry git clone https://github.com/micahvandeusen/gMSADumper.git /opt/gMSADumper \
     && git -C /opt/gMSADumper -c advice.detachedHead=false checkout e03187ca5c2b38b8742a20b919ebe38633c0b084 \
-    && pip install --no-cache-dir ldap3 pyasn1 \
     && chmod +x /opt/gMSADumper/gMSADumper.py \
     && ln -sf /opt/gMSADumper/gMSADumper.py /usr/local/bin/gMSADumper.py \
     && ln -sf /opt/gMSADumper/gMSADumper.py /usr/local/bin/gMSADumper
 
 # kerbrute — fast Kerberos pre-auth based user enumeration + password spray
 # Source: https://github.com/ropnop/kerbrute (Apache-2.0)
-RUN retry go install -v github.com/ropnop/kerbrute@latest
+RUN retry go install -v github.com/ropnop/kerbrute@v1.0.3
 
 # AD kill-chain helper: BloodHound JSON → NetworkX path-finder (Option A, no Neo4j)
 COPY kali-sandbox/adkc/bhgraph.py /opt/adkc/bhgraph.py
@@ -402,31 +445,30 @@ RUN apt-get update \
          ln -sf /usr/share/wordlists/rockyou.txt \
                 /usr/share/seclists/Passwords/Leaked-Databases/rockyou.txt; \
        fi \
-    && retry curl -sL https://raw.githubusercontent.com/danielmiessler/SecLists/47c02ddb16744a80c79fe19880096868c4c90cee/Usernames/xato-net-10-million-usernames.txt \
-        -o /usr/share/seclists/Usernames/xato-net-10-million-usernames.txt
+    && retry curl -fsSL https://raw.githubusercontent.com/danielmiessler/SecLists/47c02ddb16744a80c79fe19880096868c4c90cee/Usernames/xato-net-10-million-usernames.txt \
+        -o /usr/share/seclists/Usernames/xato-net-10-million-usernames.txt \
+    && echo "19b5af05756996c82c1e77f17406e85a6dccb08be55d5ea31d09c050dcbb1da5  /usr/share/seclists/Usernames/xato-net-10-million-usernames.txt" | sha256sum -c -
 
 # SSTImap — Server-Side Template Injection detection & exploitation
 # Source: https://github.com/vladko312/SSTImap (GPL-3.0; invoked as separate-process CLI, mere aggregation)
 RUN retry git clone https://github.com/vladko312/SSTImap.git /opt/sstimap \
     && git -C /opt/sstimap -c advice.detachedHead=false checkout d4f09055b15967b0e2265f20eb348a7ec2f25a2c \
-    && pip install --no-cache-dir -r /opt/sstimap/requirements.txt \
     && chmod +x /opt/sstimap/sstimap.py \
     && ln -s /opt/sstimap/sstimap.py /usr/local/bin/sstimap
 
 # tplmap: SSTI scanner that complements SSTImap by covering Smarty and Velocity
 # engines that the SSTImap plugin set does not currently fingerprint.
 # Source: https://github.com/epinna/tplmap (GPL-3.0). Lightly maintained but the
-# core engine runs on Python 3. Pinned deps are old, so install into an isolated
-# venv to avoid clashes with /opt/venv. Failures during the pinned-requirements
-# install are non-fatal: the wrapper still launches the tool with relaxed deps,
-# and the SSTI community skill documents an SSTImap-only fallback.
+# core engine runs on Python 3. Its own pinned requirements (PyYAML 5.1.2,
+# requests 2.22) do not build on this Python, so it runs in an isolated venv on
+# the base deps in tplmap.lock (tplmap-requirements.txt), clear of /opt/venv;
+# the SSTI community skill documents an SSTImap-only fallback.
+COPY kali-sandbox/tplmap.lock /tmp/tplmap.lock
 RUN retry git clone https://github.com/epinna/tplmap.git /opt/tplmap \
     && git -C /opt/tplmap -c advice.detachedHead=false checkout 616b0e527f62dd0930e6346ede6bef79e9bcf717 \
     && python3 -m venv /opt/tplmap/venv \
-    && /opt/tplmap/venv/bin/pip install --no-cache-dir requests pysocks \
-       || echo "WARNING: tplmap base deps install hit issues; tplmap may be degraded" \
-    && (/opt/tplmap/venv/bin/pip install --no-cache-dir -r /opt/tplmap/requirements.txt \
-        || echo "WARNING: tplmap pinned requirements failed; falling back to base deps") \
+    && PIP_CONSTRAINT= /opt/tplmap/venv/bin/pip install --no-cache-dir --no-deps --require-hashes -r /tmp/tplmap.lock \
+    && rm /tmp/tplmap.lock \
     && chmod +x /opt/tplmap/tplmap.py \
     && printf '#!/bin/sh\nexec /opt/tplmap/venv/bin/python /opt/tplmap/tplmap.py "$@"\n' \
        > /usr/local/bin/tplmap \
@@ -461,11 +503,10 @@ RUN apt-get update \
 # Insecure Deserialization skill. Forges a signed/encrypted __VIEWSTATE when the
 # machineKey is leaked / default / known (ObjectStateFormatter deserialization).
 # Not on PyPI; cloned from upstream. Source: https://github.com/0xacb/viewgen (MIT).
-# Deps (colored, viewstate, pycryptodome) install into the shared venv; the
-# `viewgen` script's python3 shebang resolves to that venv (first on PATH).
+# Deps (colored, viewstate, pycryptodome) are in venv.lock; the `viewgen`
+# script's python3 shebang resolves to that venv (first on PATH).
 RUN retry git clone https://github.com/0xacb/viewgen.git /opt/viewgen \
     && git -C /opt/viewgen -c advice.detachedHead=false checkout 06e26dea866fda5e62e9abedff326977c099b6bc \
-    && pip install --no-cache-dir -r /opt/viewgen/requirements.txt \
     && chmod +x /opt/viewgen/viewgen \
     && ln -s /opt/viewgen/viewgen /usr/local/bin/viewgen
 
@@ -477,10 +518,10 @@ RUN retry git clone https://github.com/0xacb/viewgen.git /opt/viewgen \
 # fail the build-pin check if a pin is dropped.
 # -------------------------------------------------------------------------
 
-# clairvoyance: recovers a GraphQL schema when introspection is disabled, by
-# walking field-suggestion error messages (api_testing GraphQL track).
+# clairvoyance==2.5.5 (in venv.lock): recovers a GraphQL schema when
+# introspection is disabled, by walking field-suggestion error messages
+# (api_testing GraphQL track).
 # Source: https://github.com/nikitastupin/clairvoyance (MIT).
-RUN retry pip install --no-cache-dir clairvoyance==2.5.5
 
 # smuggler: HTTP request smuggling detection (CL.TE/TE.CL/TE.TE) over raw
 # sockets (request_smuggling). Stdlib plus its own bundled lib/.
@@ -508,9 +549,9 @@ RUN ln -sf /root/go/bin/httpx /opt/venv/bin/httpx
 RUN mkdir -p /opt/mcp_servers /opt/output
 
 # The wordlist catalog (docs/readmes/README.WORDLISTS.md): the committed lists, catalog.yaml and
-# their licences, copied straight to their final place. Before the servers and the Metasploit
-# refresh, so this ~75 MB layer stays cached through both; build_index.py (below the refresh)
-# adds only links, derived files and the index, so no list is stored twice.
+# their licences, copied straight to their final place. Before the servers, so this ~75 MB layer
+# stays cached through a change to them; build_index.py (near the end) adds only links, derived
+# files and the index, so no list is stored twice.
 COPY kali-sandbox/wordlists/ /opt/wordlists/
 
 # Copy MCP servers
@@ -551,37 +592,65 @@ RUN python3 -c "from fastmcp import FastMCP" \
 RUN . /opt/venv/bin/activate 2>/dev/null || true ; \
     python3 -c "import h2, hpack, hyperframe; import httpx; httpx.Client(http2=True); print('[smoke] h2 / httpx[http2] OK')"
 
-# Install ngrok (for optional single-port TCP tunneling of reverse shells)
+# Install ngrok (for optional single-port TCP tunneling of reverse shells). The
+# versioned .deb from ngrok's apt pool, checked against the sha256 its Packages
+# index lists (the CDN's "stable" tarball has no version); only the binary is
+# taken from it. Optional: a failed download warns instead of failing the build.
 RUN ARCH=$(dpkg --print-architecture) && \
-    retry curl -sSLf "https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-v3-stable-linux-${ARCH}.tgz" \
-    | tar -xz -C /usr/local/bin \
-    || echo "WARNING: ngrok download failed (CDN may be down), skipping"
+    case "$ARCH" in \
+      amd64) NGROK_SHA=7b8d56ff9eff875b4b5668e29c1d5c1a3be948991884bfa98d8c4f1c958dd9e0 ;; \
+      arm64) NGROK_SHA=a57e535f63f0cf787b8c0d7e3870f6f63be96cca1d4cd3943e94d468da80246d ;; \
+      *) NGROK_SHA=unsupported ;; \
+    esac && \
+    { retry curl -fsSL -o /tmp/ngrok.deb \
+        "https://ngrok-agent.s3.amazonaws.com/pool/main/n/ngrok/ngrok_3.39.13-0_${ARCH}.deb" \
+      && echo "${NGROK_SHA}  /tmp/ngrok.deb" | sha256sum -c - \
+      && dpkg-deb -x /tmp/ngrok.deb /tmp/ngrok \
+      && install -m 0755 /tmp/ngrok/usr/local/bin/ngrok /usr/local/bin/ngrok; } \
+    || echo "WARNING: ngrok download failed or did not match its checksum, skipping"; \
+    rm -rf /tmp/ngrok.deb /tmp/ngrok
 
 # Install chisel (for optional multi-port TCP tunneling — reverse shells + web delivery)
 RUN CHISEL_VERSION="1.11.4" && \
     ARCH=$(dpkg --print-architecture) && \
-    retry curl -sSL "https://github.com/jpillora/chisel/releases/download/v${CHISEL_VERSION}/chisel_${CHISEL_VERSION}_linux_${ARCH}.gz" \
-    | gunzip > /usr/local/bin/chisel && \
+    case "$ARCH" in \
+      amd64) CHISEL_SHA=fecd47fcbd78514a1f8041897acbea8be3cdbb91afb98e32c3fc8bdc5ba53e27 ;; \
+      arm64) CHISEL_SHA=51f1ef688740ee354ad38257253e876ef9863b31f266e5b63dc3626a658810f6 ;; \
+      *) echo "unsupported architecture: $ARCH" >&2; exit 1 ;; \
+    esac && \
+    retry curl -fsSL -o /tmp/chisel.gz "https://github.com/jpillora/chisel/releases/download/v${CHISEL_VERSION}/chisel_${CHISEL_VERSION}_linux_${ARCH}.gz" && \
+    echo "${CHISEL_SHA}  /tmp/chisel.gz" | sha256sum -c - && \
+    gunzip -c /tmp/chisel.gz > /usr/local/bin/chisel && \
+    rm /tmp/chisel.gz && \
     chmod +x /usr/local/bin/chisel
 
 # Expose ports for MCP servers (SSE/HTTP transport) + tunnel manager + ngrok API + terminal WS
 EXPOSE 8000 8002 8003 8004 8005 8014 8015 8016 4040
 
-# Bumped by `redamon.sh update` (MSF_REFRESH_STAMP=<date>) so only the layers from
-# here on are rebuilt: per-user sandboxes start with auto-updates off and take their
-# Metasploit modules from the image. The stamp is only tested for emptiness, never run.
-ARG MSF_REFRESH_STAMP=
-RUN if [ -n "$MSF_REFRESH_STAMP" ]; then \
-      (apt-get update -qq && apt-get install -y -qq --only-upgrade metasploit-framework) \
-      || echo "metasploit refresh skipped"; \
-      rm -rf /var/lib/apt/lists/*; \
-    fi
+# What apt installed, against kali-packages.lock (package=version, one per line,
+# generated from the build that was tested). Kali's archive cannot be pinned, so
+# a later build may get other versions: the difference is written to
+# /etc/redamon/kali-apt-drift.txt, which `./redamon.sh verify` reads. A build with
+# --build-arg STRICT_PINS=true fails on any drift instead. After the last apt
+# install in this file, so it sees every package the image ships.
+COPY kali-sandbox/kali-packages.lock /etc/redamon/kali-packages.lock
+ARG STRICT_PINS=false
+RUN dpkg-query -W -f='${Package}=${Version}\n' | LC_ALL=C sort > /etc/redamon/kali-packages.installed \
+    && { LC_ALL=C grep -v '^#' /etc/redamon/kali-packages.lock | LC_ALL=C sort \
+         | LC_ALL=C comm -3 - /etc/redamon/kali-packages.installed \
+         | sed -e 's/^\t/+ /' -e 't' -e 's/^/- /'; } > /etc/redamon/kali-apt-drift.txt \
+    && n=$(grep -c . /etc/redamon/kali-apt-drift.txt || true) \
+    && echo "[pins] Kali apt: ${n} line(s) differ from kali-packages.lock" \
+    && if [ "$n" -gt 0 ] && [ "$STRICT_PINS" = "true" ]; then \
+         head -40 /etc/redamon/kali-apt-drift.txt >&2; exit 1; \
+       fi
 
-# Initialize Metasploit database (speeds up first run)
+# Initialize Metasploit database (speeds up first run). Sandboxes take their
+# Metasploit modules from the image.
 RUN msfdb init || true
 
-# The wordlist index, built AFTER the Metasploit refresh above so it describes the
-# package lists this image really ships. No network. It checks every committed list's sha256
+# The wordlist index, built after every install so it describes the package
+# lists this image really ships. No network. It checks every committed list's sha256
 # and licence, fails on a missing required list, links /opt/wordlists/<category>/<id>, derives
 # user:pass copies of space-separated pair files, makes the old /usr/share/seclists download
 # paths links to the committed copies, and writes index.json. Then a smoke test of `wl`
@@ -597,9 +666,9 @@ RUN python3 /opt/wordlists/build_index.py \
     && echo "[smoke] /opt/wordlists: ${size_mb} MB" \
     && test "$size_mb" -le 110
 
-# The day the layer above last refreshed Metasploit (empty: not since a full build);
-# `redamon.sh update` reads it so it refreshes at most once a day.
-LABEL redamon.msf_refresh="${MSF_REFRESH_STAMP}"
+# Marks the per-user sandbox image (the old shared container's image had the same
+# name); tooling/deploy/single-host/deploy.sh checks for it.
+LABEL redamon.kali_sandbox="per-user"
 
 # Entrypoint handles updates + launches MCP servers
 ENTRYPOINT ["/opt/entrypoint.sh"]

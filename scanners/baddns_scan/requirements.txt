@@ -1,0 +1,3 @@
+# Upstream bumps its Finding schema and CLI flags occasionally: move this only
+# after checking the normalizer in recon/helpers/takeover_helpers.py still matches.
+baddns==2.1.0

@@ -29,9 +29,10 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _COMPOSE = os.path.join(os.path.dirname(os.path.dirname(_HERE)), "docker-compose.yml")
 sys.path.insert(0, _HERE)
 import broker  # noqa: E402
+from pinned_images import image  # noqa: E402
 
 REPO = "/srv/red amon"          # a space, like many real checkouts
-NAABU = "projectdiscovery/naabu:latest"
+NAABU = image("projectdiscovery/naabu")
 
 if not os.path.isfile(_COMPOSE):
     pytest.skip("docker-compose.yml is not in this checkout", allow_module_level=True)

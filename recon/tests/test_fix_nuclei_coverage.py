@@ -13,6 +13,7 @@ C8 - the targets and JSONL files live in a directory unique to the run, so two
 """
 from __future__ import annotations
 
+from recon.tests.pinned_images import image
 import re
 import subprocess
 import sys
@@ -213,7 +214,7 @@ class TestTemplateUpdateTimeout:
                 return subprocess.CompletedProcess(cmd, 0, "", "")
             if cmd[:2] == ["docker", "kill"]:
                 return subprocess.CompletedProcess(cmd, 0, "", "")
-            if "alpine" in cmd:
+            if image("alpine") in cmd:
                 if count_raises:
                     raise subprocess.TimeoutExpired(cmd, 30)
                 return subprocess.CompletedProcess(cmd, 0, template_count, "")
@@ -224,7 +225,7 @@ class TestTemplateUpdateTimeout:
             raise AssertionError(f"unexpected command {cmd}")
 
         monkeypatch.setattr(docker_helpers.subprocess, "run", fake_run)
-        return docker_helpers.ensure_templates_volume("projectdiscovery/nuclei:latest",
+        return docker_helpers.ensure_templates_volume(image("projectdiscovery/nuclei"),
                                                       auto_update=True), commands
 
     def test_an_update_timeout_over_existing_templates_skips_nuclei(self, monkeypatch):

@@ -4,3 +4,6 @@
 #   garak 0.15.1 needs datasets<4.0 ; pyrit 0.14.0 needs datasets>=4.8.0
 #   (and promptfoo is a Node.js tool). The spine talks to Neo4j only.
 neo4j>=5.0.0
+# The promptfoo adapter parses promptfoo's generated redteam file (always YAML)
+# to apply the local encoding strategies offline (adapters/promptfoo/local_strategies.py).
+PyYAML>=6.0

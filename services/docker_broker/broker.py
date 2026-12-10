@@ -64,20 +64,22 @@ UPSTREAM_SOCK = os.environ.get("DOCKER_BROKER_UPSTREAM", "/var/run/docker.sock")
 LISTEN_SOCK = os.environ.get("DOCKER_BROKER_LISTEN", "/run/broker/docker.sock")
 
 # Tool images the recon pipeline is allowed to run (the V3 set + cleanup helpers).
+# Registry images by digest, as recon/project_settings.py names them
+# (versions/pins.json keeps the copies equal); local builds by their tag.
 _DEFAULT_ALLOWED_IMAGES = [
-    "projectdiscovery/naabu:latest",
-    "projectdiscovery/httpx:latest",
-    "projectdiscovery/katana:latest",
-    "projectdiscovery/nuclei:latest",
-    "projectdiscovery/uncover:latest",
-    "projectdiscovery/subfinder:latest",
-    "projectdiscovery/tlsx:latest",
-    "caffix/amass:latest",
-    "frost19k/puredns:latest",
-    "sxcurity/gau:latest",
-    "jauderho/hakrawler:latest",
-    "ghcr.io/zaproxy/zaproxy:stable",
-    "dolevf/graphql-cop:1.14",
+    "projectdiscovery/naabu@sha256:67c120a669954b768354197fc04328e08027898dc821bc8f276b3e26cd21f6aa",
+    "projectdiscovery/httpx@sha256:f8275a7c6aaec187249df9eaf4ad9196f4677adfc6a51a47b4aaa1d4db4f8ffc",
+    "projectdiscovery/katana@sha256:5ef26e3fe506130acd818f098e63c4b295b399af501df29a9509d5c872b5e456",
+    "projectdiscovery/nuclei@sha256:582d5546902e67052097cb2d07296c642d50a1afc5e44623cb038845df9a32eb",
+    "projectdiscovery/uncover@sha256:f03536e507965813a534d1fa2761b796a123ed41f689150335a6f70bfb67af2f",
+    "projectdiscovery/subfinder@sha256:2f5ddea311db2a8b848e40f1b669fc655d0eb78b74a74ead93d3850e372b12bf",
+    "projectdiscovery/tlsx@sha256:6ee6a07c5a633149d5e0482c6df654c9975be97bb7733ec91faaa72a7940295b",
+    "caffix/amass@sha256:b11100806a4fd31990103a92d296cd5b7dd5442502e3cf51aceeeaa397305d08",
+    "frost19k/puredns@sha256:942ea6b9cc2d1919bbe5db948ca7e60a5a20c22e21b107b8494b494b55031621",
+    "sxcurity/gau@sha256:e5ad95a6fce296e671b83039d84fc0629afd320cc05ac91972ce83b4ac18b862",
+    "jauderho/hakrawler@sha256:689655aad1fb324f8de25b1ff3204f937d548b926ed8ee379ad0da16626e9655",
+    "ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c",
+    "dolevf/graphql-cop@sha256:fc0a02cd61076a4092703f7e48e9b1f340a8f61c1ee38539201a8bb47c5bc88d",
     "redamon-baddns:latest",
     "redamon-wcvs:latest",
     # Supply-chain feature (plan Phase 0.5/2): the DIRTY analyzer, spawned by a
@@ -89,8 +91,7 @@ _DEFAULT_ALLOWED_IMAGES = [
     # (recon/helpers/js_recon/trufflehog_bridge.py). The orchestrator's own
     # TruffleHog scans use the real socket and need no entry.
     "redamon-trufflehog:latest",
-    "alpine",          # temp-file cleanup helper
-    "alpine:latest",
+    "alpine@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf",  # temp-file cleanup helper
 ]
 
 
@@ -110,8 +111,8 @@ def _canonical_image(image: str) -> str:
     what makes the daemon's fully-qualified auto-pull form compare equal to the
     short names operators put on the allowlist:
 
-        docker.io/projectdiscovery/naabu:latest -> projectdiscovery/naabu:latest
-        docker.io/library/alpine:latest         -> alpine:latest
+        docker.io/projectdiscovery/naabu@sha256:<d>  -> projectdiscovery/naabu@sha256:<d>
+        docker.io/library/alpine@sha256:<d>          -> alpine@sha256:<d>
 
     A `docker run <img>` for an image that isn't present locally triggers the
     daemon to pull `docker.io/<img>` (newer Docker/BuildKit fully-qualify it), so
@@ -128,6 +129,14 @@ def _canonical_image(image: str) -> str:
             break
     if image.startswith("library/"):
         image = image[len("library/"):]
+    # name:tag@digest runs the digest whatever the tag says, so it compares as
+    # name@digest; the digest still has to be the allowlisted one.
+    if "@" in image:
+        name, digest = image.split("@", 1)
+        last = name.rsplit("/", 1)[-1]
+        if ":" in last:
+            name = name[: len(name) - len(last)] + last.split(":", 1)[0]
+        image = f"{name}@{digest}"
     return image
 
 
@@ -253,7 +262,6 @@ _ROUTES = tuple((label, frozenset(methods), re.compile(_V + path + "$"), kind)
     ("container-read", ("GET",), rf"containers/{_NAME}/(?:logs|json)", "owned"),
     ("container-remove", ("DELETE",), rf"containers/{_NAME}", "owned"),
     ("image-pull", ("POST",), r"images/create", "pull"),
-    ("image-list", ("GET",), r"images/json", "plain"),
     ("image-inspect", ("GET",), r"images/(.+)/json", "image"),
     ("volume-inspect", ("GET",), rf"volumes/{_NAME}", "volume"),
     ("volume-create", ("POST",), r"volumes/create", "volume-create"),
@@ -1178,7 +1186,9 @@ def validate_pull(path: str) -> tuple[bool, str]:
     if not from_image:
         return False, "pull without fromImage denied"
     tag = params.get("tag", "")
-    image = f"{from_image}:{tag}" if tag else from_image
+    # `docker pull repo@sha256:...` arrives as fromImage=repo&tag=sha256:...
+    sep = "@" if tag.startswith("sha256:") else ":"
+    image = f"{from_image}{sep}{tag}" if tag else from_image
     if _image_allowed(image) or _image_allowed(from_image):
         return True, "ok"
     return False, f"pull of non-allowlisted image denied: {image!r}"

@@ -10,6 +10,7 @@ The run-level sweep over the same builders, from GROUP 1's real output, is
 test_regression_ip_mode_scope_leaks.py. Documentation ranges (RFC 5737 /
 RFC 3849), the private 10.0.0.0/8 and reserved names only.
 """
+from recon.tests.pinned_images import image
 import importlib
 import json
 import sys
@@ -176,7 +177,7 @@ def _nuclei_cmd(**kwargs):
     from recon.helpers.nuclei_helpers import build_nuclei_command
     with mock.patch("helpers.proxy_routing.get_capture_routing", return_value=(None, None)):
         return build_nuclei_command("/tmp/redamon/n/t.txt", "/tmp/redamon/n/o.jsonl",
-                                    "projectdiscovery/nuclei:latest", **kwargs)
+                                    image("projectdiscovery/nuclei"), **kwargs)
 
 
 def test_ip_mode_nuclei_follows_same_host_redirects_only():
@@ -522,7 +523,7 @@ def test_domain_mode_takeover_nuclei_command_is_unchanged(tmp_path):
         expected = build_nuclei_command(
             targets_file=str(tmp_path / "nuclei_takeover_targets.txt"),
             output_file=str(tmp_path / "nuclei_takeover_output.jsonl"),
-            docker_image="projectdiscovery/nuclei:latest", severity=["critical", "high", "medium"],
+            docker_image=image("projectdiscovery/nuclei"), severity=["critical", "high", "medium"],
             templates=["http/takeovers/", "dns/"], rate_limit=50, bulk_size=25, concurrency=25,
             timeout=10, retries=1, exclude_tags=[], system_resolvers=True, follow_redirects=True,
             max_redirects=10, interactsh=False, container_name="c", max_host_error=30)

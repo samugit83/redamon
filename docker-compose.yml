@@ -31,7 +31,7 @@ services:
   # ===========================================================================
 
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16-alpine@sha256:16bc17c64a573ef34162af9298258d1aec548232985b33ed7b1eac33ba35c229
     container_name: redamon-postgres
     logging: *default-logging
     mem_limit: ${POSTGRES_MEM:-1g}          # sized from host RAM by redamon.sh
@@ -60,7 +60,7 @@ services:
       - redamon
 
   neo4j:
-    image: neo4j:5.26-community
+    image: neo4j:5.26-community@sha256:0b5d3ab6ec1b866890dbfb53bf4fe1cf039f9e03c96165599a403005b7e7bcc3
     container_name: redamon-neo4j
     logging: *default-logging
     # Memory governor (Part 4): container hard cap MUST exceed heap + pagecache or
@@ -121,7 +121,7 @@ services:
   # scan tasks that nothing will ever run (issue #174).
 
   gvm-vt:
-    image: registry.community.greenbone.net/community/vulnerability-tests
+    image: registry.community.greenbone.net/community/vulnerability-tests@sha256:b381dade4ee06d661111f6831c43bcf82a8470b1f3508d2500d52622af90f889
     container_name: redamon-gvm-vt
     logging: *default-logging
     mem_limit: ${GVM_DATA_MEM:-1g}    # per-loader cap; redamon.sh floors it at 512m (the feed copy OOMs below ~128m)
@@ -132,7 +132,7 @@ services:
       - vt_data:/mnt
 
   gvm-notus-data:
-    image: registry.community.greenbone.net/community/notus-data
+    image: registry.community.greenbone.net/community/notus-data@sha256:ae256b46fc42e8057dd5470b625920012b5691a2d8d397570f8c2330187bb712
     container_name: redamon-gvm-notus-data
     logging: *default-logging
     mem_limit: ${GVM_DATA_MEM:-1g}    # per-loader cap; redamon.sh floors it at 512m (the feed copy OOMs below ~128m)
@@ -141,7 +141,7 @@ services:
       - notus_data:/mnt
 
   gvm-scap-data:
-    image: registry.community.greenbone.net/community/scap-data
+    image: registry.community.greenbone.net/community/scap-data@sha256:092eb4c2cb17e7ce37f788bdb50ad731611acf7d9cb64001b4e21f0b4f44b0cc
     container_name: redamon-gvm-scap-data
     logging: *default-logging
     mem_limit: ${GVM_DATA_MEM:-1g}    # per-loader cap; redamon.sh floors it at 512m (the feed copy OOMs below ~128m)
@@ -150,7 +150,7 @@ services:
       - scap_data:/mnt
 
   gvm-cert-bund-data:
-    image: registry.community.greenbone.net/community/cert-bund-data
+    image: registry.community.greenbone.net/community/cert-bund-data@sha256:5eec964e0d76da3bb4f1cc191ef687a799c0ea8384b48f053ff176fd1ec02f23
     container_name: redamon-gvm-cert-data
     logging: *default-logging
     mem_limit: ${GVM_DATA_MEM:-1g}    # per-loader cap; redamon.sh floors it at 512m (the feed copy OOMs below ~128m)
@@ -159,7 +159,7 @@ services:
       - cert_data:/mnt
 
   gvm-dfn-cert-data:
-    image: registry.community.greenbone.net/community/dfn-cert-data
+    image: registry.community.greenbone.net/community/dfn-cert-data@sha256:4775173b995b8967ddf26febf90f176649424151296be81775e8b51166ecd514
     container_name: redamon-gvm-dfn-cert
     logging: *default-logging
     mem_limit: ${GVM_DATA_MEM:-1g}    # per-loader cap; redamon.sh floors it at 512m (the feed copy OOMs below ~128m)
@@ -170,7 +170,7 @@ services:
       - gvm-cert-bund-data
 
   gvm-data-objects:
-    image: registry.community.greenbone.net/community/data-objects
+    image: registry.community.greenbone.net/community/data-objects@sha256:af28f5837610b50a78cf2be5feed16fd623ff0657670a52325e9bc9818a29fa2
     container_name: redamon-gvm-data-objects
     logging: *default-logging
     mem_limit: ${GVM_DATA_MEM:-1g}    # per-loader cap; redamon.sh floors it at 512m (the feed copy OOMs below ~128m)
@@ -181,7 +181,7 @@ services:
       - data_objects:/mnt
 
   gvm-report-formats:
-    image: registry.community.greenbone.net/community/report-formats
+    image: registry.community.greenbone.net/community/report-formats@sha256:b88c9f99bba96d8afc4b186d59d6469aaab2f8a62c64a3f33b261f8104c91238
     container_name: redamon-gvm-report-formats
     logging: *default-logging
     mem_limit: ${GVM_DATA_MEM:-1g}    # per-loader cap; redamon.sh floors it at 512m (the feed copy OOMs below ~128m)
@@ -194,7 +194,7 @@ services:
       - gvm-data-objects
 
   gvm-gpg-data:
-    image: registry.community.greenbone.net/community/gpg-data
+    image: registry.community.greenbone.net/community/gpg-data@sha256:73d620578abdc405d35ca260cd10c547816ad02e84373c89e1581b49b0e24df6
     container_name: redamon-gvm-gpg-data
     logging: *default-logging
     mem_limit: ${GVM_DATA_MEM:-1g}    # per-loader cap; redamon.sh floors it at 512m (the feed copy OOMs below ~128m)
@@ -205,7 +205,7 @@ services:
   # --- GVM runtime services ---
 
   gvm-redis:
-    image: registry.community.greenbone.net/community/redis-server:stable
+    image: registry.community.greenbone.net/community/redis-server@sha256:83227e34b276bf7c7453a91bbfc070341af58f7ff40eb707ed6724965fe3846c
     container_name: redamon-gvm-redis
     logging: *default-logging
     mem_limit: ${GVM_REDIS_MEM:-1g}   # sized from host RAM by redamon.sh (holds the whole VT feed; routinely multi-GB)
@@ -214,7 +214,7 @@ services:
       - gvm_redis_socket:/run/redis/
 
   gvm-postgres:
-    image: registry.community.greenbone.net/community/pg-gvm:stable
+    image: registry.community.greenbone.net/community/pg-gvm@sha256:a18d9e2f0cbba7839e65547a2331ce8f984500e8c4fbe91d08f9a48036d03fa2
     container_name: redamon-gvm-postgres
     logging: *default-logging
     mem_limit: ${GVM_POSTGRES_MEM:-1g}   # sized from host RAM by redamon.sh (GVM's own database)
@@ -246,7 +246,7 @@ services:
       start_period: 30s
 
   gvmd:
-    image: registry.community.greenbone.net/community/gvmd:stable
+    image: registry.community.greenbone.net/community/gvmd@sha256:a84fa243c77f259e4649d2dfac2f349939f96a37bf7701889949033b64284ccc
     container_name: redamon-gvm-gvmd
     logging: *default-logging
     mem_limit: ${GVMD_MEM:-3g}              # sized from host RAM by redamon.sh (gvm profile)
@@ -276,7 +276,7 @@ services:
         condition: service_completed_successfully
 
   gvm-ospd:
-    image: registry.community.greenbone.net/community/ospd-openvas:stable
+    image: registry.community.greenbone.net/community/ospd-openvas@sha256:31a85272abc77521c98451ce6834ed7d2f887e98ff1b26ff3fd94f00d000b169
     container_name: redamon-gvm-ospd
     logging: *default-logging
     mem_limit: ${GVM_OSPD_MEM:-2g}   # sized from host RAM by redamon.sh (the actual OpenVAS scanner: heaviest of the stack)
@@ -784,7 +784,7 @@ services:
       # layer. Spawned on scan launch, torn down when the last job finishes;
       # weights persist in the redamon_llm_models volume. Host network -> the
       # spawned scan containers reach it at localhost:11434.
-      LOCAL_LLM_IMAGE: ${LOCAL_LLM_IMAGE:-ollama/ollama:latest}
+      LOCAL_LLM_IMAGE: ${LOCAL_LLM_IMAGE:-ollama/ollama@sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd}
       LOCAL_LLM_MODEL: ${LOCAL_LLM_MODEL:-qwen2.5:7b}
       LOCAL_LLM_PORT: ${LOCAL_LLM_PORT:-11434}
       LOCAL_LLM_GPU: ${LOCAL_LLM_GPU:-}
@@ -818,8 +818,6 @@ services:
     build:
       context: ./mcp
       dockerfile: kali-sandbox/Dockerfile
-      args:
-        MSF_REFRESH_STAMP: "${MSF_REFRESH_STAMP:-}"
     image: redamon-kali-sandbox:latest
     profiles: ["tools"]
 

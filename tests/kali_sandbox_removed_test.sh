@@ -22,8 +22,9 @@
 #     is still here, and `up` removes it);
 #   - the update map: mcp/kali-sandbox/ and mcp/requirements.txt rebuild the tool
 #     image, mcp/servers/ rebuilds and restarts nothing, a missing image is built;
-#   - `_kali_msf_refresh`: once a day, its own stamp, a failed build only warns,
-#     never in --preview or after a failed Kali build, never the full gate;
+#   - no Metasploit refresh: the Kali image is the pinned build (versions/pins.json),
+#     so an update builds it only when its inputs change or it is missing, and no
+#     command passes a refresh stamp;
 #   - the deploy overlay of the previous release (tests/fixtures/
 #     deploy_overlay_v7.9.0/, a verbatim copy) still renders against this base.
 #
@@ -158,8 +159,8 @@ for i, path in enumerate([base] + overlays):
         if kali.get("image") != "redamon-kali-sandbox:latest":
             print(f"base: kali-sandbox image {kali.get('image')!r}")
         args = (kali.get("build") or {}).get("args") or {}
-        if args.get("MSF_REFRESH_STAMP") != "${MSF_REFRESH_STAMP:-}":
-            print(f"base: kali-sandbox build args {args!r}")
+        if "MSF_REFRESH_STAMP" in args:
+            print(f"base: kali-sandbox still passes a refresh stamp: {args!r}")
 PY
 }
 
@@ -569,19 +570,17 @@ docker() {
         "image inspect")
             if [[ "$*" == *redamon-kali-sandbox:latest* ]]; then
                 [[ "${STUB_KALI_IMAGE:-1}" == 1 ]] || return 1
-                [[ "$*" == *msf_refresh* ]] && printf '%s\n' "${STUB_MSF_LABEL-}"
             fi ;;
     esac
     return 0
 }
-compose_build() { record "compose_build $* STAMP=${MSF_REFRESH_STAMP:-}"; [[ "$*" == *"build kali-sandbox"* ]] && return "${STUB_MSF_BUILD_RC:-0}"; return 0; }
+compose_build() { record "compose_build $*"; return 0; }
 _converge_running_core()        { record "RESTART converge"; }
 plugins_converge()              { record "RESTART plugins_converge"; }
 _reconcile_capture_if_running() { record "RESTART capture_refresh"; }
 ensure_capture_proxy_running()  { record "RESTART capture_start"; }
 STUBS
 
-TODAY="$(date -u +%Y%m%d)"
 run_update() {  # run_update <cmd_update args...>; RC and OUT set
     : > "$W/calls.log"; rm -f "$W/.update-pending" "$W/.env"
     OUT="$( (
@@ -593,11 +592,11 @@ run_update() {  # run_update <cmd_update args...>; RC and OUT set
 calls() { cat "$W/calls.log"; }
 line_of() { grep -nE -- "$1" "$W/calls.log" | head -n1 | cut -d: -f1; }
 RM='^docker rm -f redamon-kali$'
-MSF="^compose_build --profile tools build kali-sandbox STAMP="
+KALI_BUILD="^compose_build --profile tools build .*kali-sandbox"
 
 export COMPOSE_PROJECT_NAME=updproj
-export STUB_SHARED=1 STUB_KALI_IMAGE=1 STUB_MSF_LABEL=20000101 STUB_CHANGED=docker-compose.yml \
-       STUB_DISK_RC=0 STUB_PREVIEW_RC=0 STUB_MSF_BUILD_RC=0 STUB_RUNNING="postgres webapp agent"
+export STUB_SHARED=1 STUB_KALI_IMAGE=1 STUB_CHANGED=docker-compose.yml \
+       STUB_DISK_RC=0 STUB_PREVIEW_RC=0 STUB_RUNNING="postgres webapp agent"
 
 section "update retires the shared container only after every build"
 run_update
@@ -628,48 +627,31 @@ assert_eq "and builds nothing" "$(grep -c '^compose_build' "$W/calls.log")" "0"
 
 section "update: the Kali image's rules"
 STUB_CHANGED=mcp/kali-sandbox/Dockerfile run_update
-assert_contains "a change under mcp/kali-sandbox/ builds the tool image" "$(calls)" "compose_build --profile tools build kali-sandbox STAMP="
+assert_contains "a change under mcp/kali-sandbox/ builds the tool image" "$(calls)" "compose_build --profile tools build kali-sandbox"
 assert_not_contains "never as a core service" "$(calls)" "compose_build build kali-sandbox"
-STUB_MSF_LABEL="$TODAY" STUB_CHANGED=mcp/servers/nuclei_server.py run_update
+STUB_CHANGED=mcp/servers/nuclei_server.py run_update
 assert_eq "mcp/servers/ only: nothing is built" "$(grep -c '^compose_build' "$W/calls.log")" "0"
 assert_eq "and nothing is restarted" "$(grep -c '^docker compose up' "$W/calls.log")" "0"
 STUB_KALI_IMAGE=0 STUB_CHANGED=webapp/src/app/page.tsx run_update
 assert_contains "a missing Kali image is built with the tool images" "$(grep '^compose_build --profile tools build' "$W/calls.log" | head -n1)" "kali-sandbox"
 assert_contains "and that raises the full-build disk gate" "$(calls)" "DISK_GATE $DISK_FULL_BUILD_GB"
 
-section "update: the daily Metasploit refresh"
+section "update: no Metasploit refresh"
 STUB_CHANGED=webapp/src/app/page.tsx run_update
-assert_eq "an older label: one refresh build" "$(grep -cE "$MSF" "$W/calls.log")" "1"
-assert_contains "with today's stamp, for that command only" "$(grep -E "$MSF" "$W/calls.log")" "STAMP=$TODAY"
-ascending "after the core converged, before ensure_admin" \
-    "$(line_of '^docker compose up -d --no-deps webapp')" "$(line_of "$MSF")" "$(line_of '^ENSURE_ADMIN$')"
-assert_eq "no other build carries the stamp" "$(grep '^compose_build' "$W/calls.log" | grep -vE "$MSF" | grep -c 'STAMP=[^ ]')" "0"
-assert_eq "the stamp is never written to .env" "$(grep -c MSF_REFRESH_STAMP "$W/.env" 2>/dev/null || echo 0)" "0"
-STUB_MSF_LABEL="$TODAY" STUB_CHANGED=webapp/src/app/page.tsx run_update
-assert_eq "today's label: no refresh build" "$(grep -cE "$MSF" "$W/calls.log")" "0"
-STUB_MSF_LABEL="" STUB_CHANGED=webapp/src/app/page.tsx run_update
-assert_eq "an image never refreshed (empty label): one refresh build" "$(grep -cE "$MSF" "$W/calls.log")" "1"
-MSF_REFRESH_STAMP=19990101 STUB_CHANGED=webapp/src/app/page.tsx run_update
-assert_contains "a stamp in the environment is not used" "$(grep -E "$MSF" "$W/calls.log")" "STAMP=$TODAY"
-STUB_MSF_LABEL="\$(touch $W/pwned)" STUB_CHANGED=webapp/src/app/page.tsx run_update
-if [[ -e "$W/pwned" ]]; then fail "the image label is never evaluated"; else pass "the image label is never evaluated"; fi
-STUB_MSF_BUILD_RC=1 STUB_CHANGED=webapp/src/app/page.tsx run_update
-assert_eq "a failed refresh build does not fail the update" "$RC" "0"
-assert_contains "it warns" "$OUT" "WARN"
-assert_contains "and the update goes on" "$(calls)" "ENSURE_ADMIN"
+assert_eq "a webapp-only update exits 0" "$RC" "0"
+assert_eq "and does not build the Kali image" "$(grep -cE "$KALI_BUILD" "$W/calls.log")" "0"
 STUB_CHANGED=README.md run_update
-assert_eq "a refresh alone never raises the full-build disk gate" "$(grep -c "^DISK_GATE $DISK_FULL_BUILD_GB" "$W/calls.log")" "0"
-assert_eq "but it still runs" "$(grep -cE "$MSF" "$W/calls.log")" "1"
-dispatch="$(sed -n '/^if \[\[ "\${BASH_SOURCE\[0\]}" == "\${0}" \]\]; then$/,$p' "$REPO_ROOT/redamon.sh")"
-ascending "every other build gets an empty stamp, whatever .env or the caller says" \
-    "$(grep -nxF 'export MSF_REFRESH_STAMP=""' <<< "$dispatch" | head -n1 | cut -d: -f1)" \
-    "$(grep -nF 'case "${1:-help}" in' <<< "$dispatch" | head -n1 | cut -d: -f1)"
+assert_eq "a docs-only update builds nothing for Kali" "$(grep -cE "$KALI_BUILD" "$W/calls.log")" "0"
+assert_eq "and never raises the full-build disk gate" "$(grep -c "^DISK_GATE $DISK_FULL_BUILD_GB" "$W/calls.log")" "0"
+assert_eq "redamon.sh passes no refresh stamp anywhere" "$(grep -c 'MSF_REFRESH_STAMP' "$REPO_ROOT/redamon.sh")" "0"
+assert_eq "and has no refresh function" \
+    "$( (source "$W/stubs.sh"; declare -F _kali_msf_refresh >/dev/null && echo defined || echo absent) 2>/dev/null)" "absent"
 run_update --preview
-assert_eq "not in --preview" "$(grep -cE "$MSF" "$W/calls.log")" "0"
+assert_eq "--preview builds nothing for Kali" "$(grep -cE "$KALI_BUILD" "$W/calls.log")" "0"
 : > "$W/calls.log"
 OUT="$( (source "$W/stubs.sh"; set -euo pipefail; unset REDAMON_UPDATE_FROM; STUB_SHARED=0 STUB_PULL_MOVES=false cmd_update) 2>&1 </dev/null)"
 assert_contains "nothing to pull: the update says so" "$OUT" "Already up to date"
-assert_eq "and refreshes Metasploit like any completed update" "$(grep -cE "$MSF" "$W/calls.log")" "1"
+assert_eq "and builds no Kali image" "$(grep -cE "$KALI_BUILD" "$W/calls.log")" "0"
 # Beside this checkout's redamon-kali the images predate the code (a manual git pull,
 # or an earlier failed Kali build): refused, and the container is left for `up`.
 : > "$W/calls.log"

@@ -808,7 +808,7 @@ def run_subfinder(domain: str, settings: dict = None) -> set:
         print(f"[-][Subfinder] Disabled — skipping")
         return set()
 
-    docker_image = settings.get('SUBFINDER_DOCKER_IMAGE', 'projectdiscovery/subfinder:latest')
+    docker_image = settings.get('SUBFINDER_DOCKER_IMAGE', 'projectdiscovery/subfinder@sha256:2f5ddea311db2a8b848e40f1b669fc655d0eb78b74a74ead93d3850e372b12bf')
     max_results = settings.get('SUBFINDER_MAX_RESULTS', 5000)
 
     print(f"[*][Subfinder] Running passive enumeration...")
@@ -938,7 +938,7 @@ def run_amass(domain: str, settings: dict = None) -> set:
         print(f"[-][Amass] Disabled — skipping")
         return set()
 
-    docker_image = settings.get('AMASS_DOCKER_IMAGE', 'caffix/amass:latest')
+    docker_image = settings.get('AMASS_DOCKER_IMAGE', 'caffix/amass@sha256:b11100806a4fd31990103a92d296cd5b7dd5442502e3cf51aceeeaa397305d08')
     max_results = settings.get('AMASS_MAX_RESULTS', 5000)
     timeout_min = settings.get('AMASS_TIMEOUT', 10)
     active = settings.get('AMASS_ACTIVE', False)
@@ -1408,7 +1408,7 @@ def run_puredns_resolve(subdomains: list, domain: str, settings: dict = None) ->
     if _source_skipped("puredns", "Puredns"):
         return _puredns_skipped(subdomains, "breaker_open")
 
-    docker_image = settings.get('PUREDNS_DOCKER_IMAGE', 'frost19k/puredns:latest')
+    docker_image = settings.get('PUREDNS_DOCKER_IMAGE', 'frost19k/puredns@sha256:942ea6b9cc2d1919bbe5db948ca7e60a5a20c22e21b107b8494b494b55031621')
     threads = settings.get('PUREDNS_THREADS', 0)
     rate_limit = settings.get('PUREDNS_RATE_LIMIT', 0)
     wildcard_batch = settings.get('PUREDNS_WILDCARD_BATCH', 0)
@@ -1469,7 +1469,7 @@ def run_puredns_resolve(subdomains: list, domain: str, settings: dict = None) ->
     if skip_validation:
         command.append('--skip-validation')
 
-    from recon.helpers.docker_helpers import run_tool_container
+    from recon.helpers.docker_helpers import HELPER_IMAGE, run_tool_container
     try:
         result = run_tool_container(command, tool="puredns", timeout=600)
 
@@ -1513,7 +1513,7 @@ def run_puredns_resolve(subdomains: list, domain: str, settings: dict = None) ->
                 try:
                     run_tool_container(
                         ["docker", "run", "--rm", "-v", f"{data_dir}:/cleanup",
-                         "alpine", "rm", "-f", f"/cleanup/{tmp.name}"],
+                         HELPER_IMAGE, "rm", "-f", f"/cleanup/{tmp.name}"],
                         tool="puredns-cleanup", timeout=60)
                 except Exception:  # noqa: BLE001 - best-effort cleanup
                     pass

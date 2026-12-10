@@ -148,9 +148,15 @@ label() {  # label <the image's labels as JSON, or nothing for no image>: the ve
     sg() { [[ -n "$L" ]] && printf '%s\n' "$L"; }
     eval "$LABEL"
 }
-eq "the per-user image (empty stamp) passes" \
+eq "the per-user image passes" \
+    "$(label '{"maintainer":"RedAmon Project","redamon.kali_sandbox":"per-user"}' | cut -c1-3)" "OK "
+eq "a per-user image built before 8.0.5 (empty refresh stamp) passes" \
     "$(label '{"maintainer":"RedAmon Project","redamon.msf_refresh":""}' | cut -c1-3)" "OK "
-eq "a refreshed one too" "$(label '{"redamon.msf_refresh":"20261101"}' | cut -c1-3)" "OK "
+eq "and one an older update refreshed" "$(label '{"redamon.msf_refresh":"20261101"}' | cut -c1-3)" "OK "
+case "$(label '{"redamon.kali_sandboxed":"x"}')" in
+    "WARN "*) ok "a look-alike label name does not pass" ;;
+    *) bad "a look-alike label name does not pass" "$(label '{"redamon.kali_sandboxed":"x"}')" "WARN" ;;
+esac
 case "$(label '{"maintainer":"RedAmon Project"}')" in
     "WARN "*"was not rebuilt"*) ok "the old shared image (no label) warns that it was not rebuilt" ;;
     *) bad "the old shared image warns" "$(label '{"maintainer":"RedAmon Project"}')" "WARN ... not rebuilt" ;;

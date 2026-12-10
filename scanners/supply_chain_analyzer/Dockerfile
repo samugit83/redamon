@@ -16,11 +16,11 @@
 
 # Stage 1: build the osv-scanner binary from the pinned tag (reliable across
 # release-asset naming changes). osv-scanner v2.4.0 requires Go >= 1.26.4.
-FROM golang:1-bookworm AS osv-builder
+FROM golang:1-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS osv-builder
 RUN GOBIN=/out go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.4.0
 
 # Stage 2: runtime. Python base (guarddog) + Node (retire.js) + the osv binary.
-FROM python:3.11-slim-bookworm
+FROM python:3.11-slim-bookworm@sha256:f06d01d4ba3f8ad5af45a3ec87df19c1d317d8e8961edc0fabda61811af6f7cf
 
 ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -31,6 +31,15 @@ ENV DEBIAN_FRONTEND=noninteractive \
     PIP_CACHE_DIR=/tmp/.pip \
     XDG_CACHE_HOME=/tmp/.cache
 
+# Debian packages come from snapshot.debian.org at a fixed instant, so a rebuild
+# installs the same versions as the build that was tested (versions/pins.json).
+# The snapshot must be no older than the base image.
+ARG DEBIAN_SNAPSHOT=20261210T000000Z
+RUN sed -i -e "s|http://deb.debian.org/debian-security|http://snapshot.debian.org/archive/debian-security/${DEBIAN_SNAPSHOT}|" \
+           -e "s|http://deb.debian.org/debian|http://snapshot.debian.org/archive/debian/${DEBIAN_SNAPSHOT}|" \
+        /etc/apt/sources.list.d/debian.sources \
+    && printf 'Acquire::Check-Valid-Until "false";\nAcquire::Retries "5";\n' > /etc/apt/apt.conf.d/99redamon-snapshot
+
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates curl git nodejs npm \
     && rm -rf /var/lib/apt/lists/*
@@ -38,13 +47,20 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # osv-scanner binary from the build stage.
 COPY --from=osv-builder /out/osv-scanner /usr/local/bin/osv-scanner
 
-# retire.js (black-box JS harvest) pinned. no-install-ok: this is our own tool
-# install at image-build time, never a target-derived manifest resolve (S1).
-RUN npm install -g retire@5.4.3   # no-install-ok
+# retire.js (black-box JS harvest) pinned: retire@5.4.3 and its whole tree, from
+# retire/package-lock.json. no-install-ok: this is our own tool install at
+# image-build time, never a target-derived manifest resolve (S1).
+COPY scanners/supply_chain_analyzer/retire/ /opt/retire/
+RUN cd /opt/retire && npm ci --omit=dev --no-audit --no-fund \
+    && ln -s /opt/retire/node_modules/.bin/retire /usr/local/bin/retire \
+    && rm -rf /tmp/.npm \
+    && retire --version   # no-install-ok
 
-# GuardDog (behavioural analysis) pinned; pulls semgrep + yara.
-# no-install-ok: our tool, not a target manifest.
-RUN pip install --no-cache-dir guarddog==3.0.1   # no-install-ok
+# GuardDog (behavioural analysis) pinned: guarddog==3.0.1 with semgrep, yara and
+# every other dependency hashed in requirements.lock (./versions/lock.py
+# supply-chain-analyzer). no-install-ok: our tool, not a target manifest.
+COPY scanners/supply_chain_analyzer/requirements.lock /tmp/analyzer-requirements.lock
+RUN pip install --no-cache-dir --require-hashes -r /tmp/analyzer-requirements.lock   # no-install-ok
 
 # Warm GuardDog's typosquatting top-packages cache at build time (network is
 # available here). The hardened runtime is read-only and may be network-isolated,

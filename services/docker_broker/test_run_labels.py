@@ -20,6 +20,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import broker  # noqa: E402
+from pinned_images import image  # noqa: E402
 
 PROJECT = "cmproj0123456789abc"
 RUN = "6f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
@@ -27,7 +28,7 @@ RUN_LABELS = {"redamon.project_id", "redamon.run_id", "redamon.run_kind"}
 
 
 def _cfg(labels=None):
-    cfg = {"Image": "projectdiscovery/naabu:latest"}
+    cfg = {"Image": image("projectdiscovery/naabu")}
     if labels is not None:
         cfg["Labels"] = dict(labels)
     return cfg

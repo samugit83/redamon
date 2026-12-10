@@ -30,6 +30,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import broker  # noqa: E402
 from mock_daemon import request_bytes, run_through_broker, status_of  # noqa: E402
+from pinned_images import digest, image  # noqa: E402
 
 V = "/v1.57"
 CREATE = f"{V}/containers/create"
@@ -69,7 +70,7 @@ def _fresh_log_limits(monkeypatch):
 
 def test_lowercase_privileged_and_binds_are_refused():
     resp = _assert_refused("POST", CREATE, _raw(
-        '{"Image":"alpine","HostConfig":{"privileged":true,"binds":["/etc:/hostetc:ro"]}}'))
+        '{"Image":"' + image("alpine") + '","HostConfig":{"privileged":true,"binds":["/etc:/hostetc:ro"]}}'))
     assert b"Privileged=true denied" in resp
 
 
@@ -93,7 +94,7 @@ def test_lowercase_privileged_and_binds_are_refused():
     {"Memory": 0, "memory": 0},
 ], ids=lambda hc: ",".join(hc))
 def test_a_host_config_key_in_another_case_is_refused(host_config):
-    _assert_refused("POST", CREATE, {"Image": "alpine", "HostConfig": host_config})
+    _assert_refused("POST", CREATE, {"Image": image("alpine"), "HostConfig": host_config})
 
 
 @pytest.mark.parametrize("mount", [
@@ -109,37 +110,37 @@ def test_a_host_config_key_in_another_case_is_refused(host_config):
                                         "Options": {"type": "none", "o": "bind", "device": "/"}}}},
 ], ids=["type-source", "source-sock", "volume-source", "readOnly", "volumeOptions", "driverconfig"])
 def test_a_mount_key_in_another_case_is_refused(mount):
-    _assert_refused("POST", CREATE, {"Image": "alpine", "HostConfig": {"Mounts": [mount]}})
+    _assert_refused("POST", CREATE, {"Image": image("alpine"), "HostConfig": {"Mounts": [mount]}})
 
 
 def test_a_second_labels_cannot_empty_the_owner_label():
     _assert_refused("POST", CREATE, _raw(
-        '{"Image":"alpine","Labels":{"a":"b"},"labels":{"redamon.broker-owned":""}}'))
+        '{"Image":"' + image("alpine") + '","Labels":{"a":"b"},"labels":{"redamon.broker-owned":""}}'))
 
 
 def test_a_second_image_cannot_swap_the_image():
-    _assert_refused("POST", CREATE, _raw('{"Image":"alpine","image":"redamon-agent:latest"}'))
+    _assert_refused("POST", CREATE, _raw('{"Image":"' + image("alpine") + '","image":"redamon-agent:latest"}'))
 
 
 def test_a_second_host_config_cannot_add_to_the_checked_one():
     _assert_refused("POST", CREATE, _raw(
-        '{"Image":"alpine","HostConfig":{"Binds":["/tmp/redamon/x:/x"]},"hostconfig":{"Privileged":true}}'))
+        '{"Image":"' + image("alpine") + '","HostConfig":{"Binds":["/tmp/redamon/x:/x"]},"hostconfig":{"Privileged":true}}'))
 
 
 @pytest.mark.parametrize("raw", [
-    r'{"Image":"alpine","HostConfig":{"Bind\u017f":["/etc:/e:ro"]}}',          # long s -> Binds
-    r'{"Image":"alpine","HostConfig":{"Mas\u212aedPaths":[]}}',               # Kelvin sign -> MaskedPaths
-    r'{"Image":"alpine","Label\u017f":{"redamon.broker-owned":""}}',
+    r'{"Image":"' + image("alpine") + '","HostConfig":{"Bind\u017f":["/etc:/e:ro"]}}',          # long s -> Binds
+    r'{"Image":"' + image("alpine") + '","HostConfig":{"Mas\u212aedPaths":[]}}',               # Kelvin sign -> MaskedPaths
+    r'{"Image":"' + image("alpine") + '","Label\u017f":{"redamon.broker-owned":""}}',
 ], ids=["long-s", "kelvin", "labels-long-s"])
 def test_a_non_ascii_look_alike_of_a_field_is_refused(raw):
     _assert_refused("POST", CREATE, _raw(raw))
 
 
 @pytest.mark.parametrize("raw", [
-    '{"Image":"alpine","HostConfig":{"Privileged":true},"HostConfig":{}}',
-    '{"Image":"alpine","HostConfig":{"Binds":["/etc:/e:ro"],"Binds":[]}}',
-    '{"Image":"alpine","Labels":{"x":"1"},"Labels":{"redamon.broker-owned":""}}',
-    '{"Image":"alpine","Labels":{"k":"1","k":"2"}}',
+    '{"Image":"' + image("alpine") + '","HostConfig":{"Privileged":true},"HostConfig":{}}',
+    '{"Image":"' + image("alpine") + '","HostConfig":{"Binds":["/etc:/e:ro"],"Binds":[]}}',
+    '{"Image":"' + image("alpine") + '","Labels":{"x":"1"},"Labels":{"redamon.broker-owned":""}}',
+    '{"Image":"' + image("alpine") + '","Labels":{"k":"1","k":"2"}}',
 ], ids=["HostConfig", "Binds", "Labels", "a label"])
 def test_a_repeated_key_is_refused(raw):
     resp = _assert_refused("POST", CREATE, _raw(raw))
@@ -148,13 +149,13 @@ def test_a_repeated_key_is_refused(raw):
 
 def test_a_host_config_field_at_the_top_level_is_refused():
     # Engines that still embed HostConfig in the create wrapper read these there.
-    _assert_refused("POST", CREATE, {"Image": "alpine", "Privileged": True})
-    _assert_refused("POST", CREATE, {"Image": "alpine", "VolumeDriver": "attacker/plugin", "HostConfig": {}})
+    _assert_refused("POST", CREATE, {"Image": image("alpine"), "Privileged": True})
+    _assert_refused("POST", CREATE, {"Image": image("alpine"), "VolumeDriver": "attacker/plugin", "HostConfig": {}})
 
 
 # The bodies Docker CLI 29.10.0 sends, recorded off the wire. A plain
 # `docker create alpine echo hi`:
-CLI_PLAIN = '{"Hostname":"","Domainname":"","User":"","AttachStdin":false,"AttachStdout":true,"AttachStderr":true,"Tty":false,"OpenStdin":false,"StdinOnce":false,"Env":null,"Cmd":["echo","hi"],"Image":"alpine","Volumes":{},"WorkingDir":"","Entrypoint":null,"Labels":{},"HostConfig":{"Binds":null,"ContainerIDFile":"","LogConfig":{"Type":"","Config":{}},"NetworkMode":"default","PortBindings":{},"RestartPolicy":{"Name":"no","MaximumRetryCount":0},"AutoRemove":false,"VolumeDriver":"","VolumesFrom":null,"ConsoleSize":[0,0],"CapAdd":null,"CapDrop":null,"CgroupnsMode":"","Dns":null,"DnsOptions":[],"DnsSearch":[],"ExtraHosts":null,"GroupAdd":null,"IpcMode":"","Cgroup":"","Links":null,"OomScoreAdj":0,"PidMode":"","Privileged":false,"PublishAllPorts":false,"ReadonlyRootfs":false,"SecurityOpt":null,"UTSMode":"","UsernsMode":"","ShmSize":0,"Isolation":"","CpuShares":0,"Memory":0,"NanoCpus":0,"CgroupParent":"","BlkioWeight":0,"BlkioWeightDevice":[],"BlkioDeviceReadBps":[],"BlkioDeviceWriteBps":[],"BlkioDeviceReadIOps":[],"BlkioDeviceWriteIOps":[],"CpuPeriod":0,"CpuQuota":0,"CpuRealtimePeriod":0,"CpuRealtimeRuntime":0,"CpusetCpus":"","CpusetMems":"","Devices":[],"DeviceCgroupRules":null,"DeviceRequests":null,"MemoryReservation":0,"MemorySwap":0,"MemorySwappiness":-1,"OomKillDisable":false,"PidsLimit":0,"Ulimits":null,"CpuCount":0,"CpuPercent":0,"IOMaximumIOps":0,"IOMaximumBandwidth":0,"MaskedPaths":null,"ReadonlyPaths":null},"NetworkingConfig":{"EndpointsConfig":{"default":{"IPAMConfig":null,"Links":null,"Aliases":null,"DriverOpts":null,"GwPriority":0,"NetworkID":"","EndpointID":"","Gateway":"","IPAddress":"","MacAddress":"","IPPrefixLen":0,"IPv6Gateway":"","GlobalIPv6Address":"","GlobalIPv6PrefixLen":0,"DNSNames":null}}}}'  # noqa: E501
+CLI_PLAIN = '{"Hostname":"","Domainname":"","User":"","AttachStdin":false,"AttachStdout":true,"AttachStderr":true,"Tty":false,"OpenStdin":false,"StdinOnce":false,"Env":null,"Cmd":["echo","hi"],"Image":"' + image("alpine") + '","Volumes":{},"WorkingDir":"","Entrypoint":null,"Labels":{},"HostConfig":{"Binds":null,"ContainerIDFile":"","LogConfig":{"Type":"","Config":{}},"NetworkMode":"default","PortBindings":{},"RestartPolicy":{"Name":"no","MaximumRetryCount":0},"AutoRemove":false,"VolumeDriver":"","VolumesFrom":null,"ConsoleSize":[0,0],"CapAdd":null,"CapDrop":null,"CgroupnsMode":"","Dns":null,"DnsOptions":[],"DnsSearch":[],"ExtraHosts":null,"GroupAdd":null,"IpcMode":"","Cgroup":"","Links":null,"OomScoreAdj":0,"PidMode":"","Privileged":false,"PublishAllPorts":false,"ReadonlyRootfs":false,"SecurityOpt":null,"UTSMode":"","UsernsMode":"","ShmSize":0,"Isolation":"","CpuShares":0,"Memory":0,"NanoCpus":0,"CgroupParent":"","BlkioWeight":0,"BlkioWeightDevice":[],"BlkioDeviceReadBps":[],"BlkioDeviceWriteBps":[],"BlkioDeviceReadIOps":[],"BlkioDeviceWriteIOps":[],"CpuPeriod":0,"CpuQuota":0,"CpuRealtimePeriod":0,"CpuRealtimeRuntime":0,"CpusetCpus":"","CpusetMems":"","Devices":[],"DeviceCgroupRules":null,"DeviceRequests":null,"MemoryReservation":0,"MemorySwap":0,"MemorySwappiness":-1,"OomKillDisable":false,"PidsLimit":0,"Ulimits":null,"CpuCount":0,"CpuPercent":0,"IOMaximumIOps":0,"IOMaximumBandwidth":0,"MaskedPaths":null,"ReadonlyPaths":null},"NetworkingConfig":{"EndpointsConfig":{"default":{"IPAMConfig":null,"Links":null,"Aliases":null,"DriverOpts":null,"GwPriority":0,"NetworkID":"","EndpointID":"","Gateway":"","IPAddress":"","MacAddress":"","IPPrefixLen":0,"IPv6Gateway":"","GlobalIPv6Address":"","GlobalIPv6PrefixLen":0,"DNSNames":null}}}}'  # noqa: E501
 # And with most of the options a tool could pass (-i -v x2 --cap-add NET_RAW
 # --cap-drop ALL --tmpfs -e --network host --memory --cpus --pids-limit
 # --read-only --user --entrypoint -w --label --health-cmd --ulimit --mount x2
@@ -162,7 +163,7 @@ CLI_PLAIN = '{"Hostname":"","Domainname":"","User":"","AttachStdin":false,"Attac
 # --expose --restart --log-driver --log-opt --device-read-bps --sysctl
 # --shm-size --memory-swap --oom-score-adj --hostname); its third --mount, a
 # tmpfs mount the broker refuses by type, is left out.
-CLI_RICH = '{"Hostname":"h","Domainname":"","User":"1000","AttachStdin":true,"AttachStdout":true,"AttachStderr":true,"ExposedPorts":{"80/tcp":{},"9090/tcp":{}},"Tty":false,"OpenStdin":true,"StdinOnce":true,"Env":["A=1"],"Cmd":["echo","hi"],"Healthcheck":{"Test":["CMD-SHELL","true"]},"Image":"alpine","Volumes":{},"WorkingDir":"/w","Entrypoint":["sh"],"Labels":{"k":"v"},"StopSignal":"SIGINT","StopTimeout":5,"HostConfig":{"Binds":["nuclei-templates:/root/nuclei-templates","/tmp/redamon/x:/x:ro"],"ContainerIDFile":"","LogConfig":{"Type":"json-file","Config":{"max-size":"1m"}},"NetworkMode":"host","PortBindings":{"80/tcp":[{"HostIp":"127.0.0.1","HostPort":"8080"}]},"RestartPolicy":{"Name":"no","MaximumRetryCount":0},"AutoRemove":false,"VolumeDriver":"","VolumesFrom":null,"ConsoleSize":[0,0],"CapAdd":["CAP_NET_RAW"],"CapDrop":["ALL"],"CgroupnsMode":"","Dns":["1.1.1.1"],"DnsOptions":[],"DnsSearch":[],"ExtraHosts":["a:1.2.3.4"],"GroupAdd":null,"IpcMode":"","Cgroup":"","Links":null,"OomScoreAdj":10,"PidMode":"","Privileged":false,"PublishAllPorts":false,"ReadonlyRootfs":true,"SecurityOpt":["no-new-privileges"],"Tmpfs":{"/t":"size=1m"},"UTSMode":"","UsernsMode":"","ShmSize":67108864,"Sysctls":{"net.ipv4.ip_forward":"0"},"Isolation":"","CpuShares":0,"Memory":1073741824,"NanoCpus":1000000000,"CgroupParent":"","BlkioWeight":0,"BlkioWeightDevice":[],"BlkioDeviceReadBps":[{"Path":"/dev/null","Rate":1048576}],"BlkioDeviceWriteBps":[],"BlkioDeviceReadIOps":[],"BlkioDeviceWriteIOps":[],"CpuPeriod":0,"CpuQuota":0,"CpuRealtimePeriod":0,"CpuRealtimeRuntime":0,"CpusetCpus":"","CpusetMems":"","Devices":[],"DeviceCgroupRules":null,"DeviceRequests":null,"MemoryReservation":0,"MemorySwap":2147483648,"MemorySwappiness":-1,"OomKillDisable":false,"PidsLimit":100,"Ulimits":[{"Name":"nofile","Hard":20,"Soft":10}],"CpuCount":0,"CpuPercent":0,"IOMaximumIOps":0,"IOMaximumBandwidth":0,"Mounts":[{"Type":"volume","Source":"redamon-osv-db","Target":"/osv","ReadOnly":true,"VolumeOptions":{"NoCopy":true}},{"Type":"bind","Source":"/tmp/redamon/b","Target":"/b","BindOptions":{"Propagation":"rslave"}}],"MaskedPaths":null,"ReadonlyPaths":null,"Init":true},"NetworkingConfig":{"EndpointsConfig":{}}}'  # noqa: E501
+CLI_RICH = '{"Hostname":"h","Domainname":"","User":"1000","AttachStdin":true,"AttachStdout":true,"AttachStderr":true,"ExposedPorts":{"80/tcp":{},"9090/tcp":{}},"Tty":false,"OpenStdin":true,"StdinOnce":true,"Env":["A=1"],"Cmd":["echo","hi"],"Healthcheck":{"Test":["CMD-SHELL","true"]},"Image":"' + image("alpine") + '","Volumes":{},"WorkingDir":"/w","Entrypoint":["sh"],"Labels":{"k":"v"},"StopSignal":"SIGINT","StopTimeout":5,"HostConfig":{"Binds":["nuclei-templates:/root/nuclei-templates","/tmp/redamon/x:/x:ro"],"ContainerIDFile":"","LogConfig":{"Type":"json-file","Config":{"max-size":"1m"}},"NetworkMode":"host","PortBindings":{"80/tcp":[{"HostIp":"127.0.0.1","HostPort":"8080"}]},"RestartPolicy":{"Name":"no","MaximumRetryCount":0},"AutoRemove":false,"VolumeDriver":"","VolumesFrom":null,"ConsoleSize":[0,0],"CapAdd":["CAP_NET_RAW"],"CapDrop":["ALL"],"CgroupnsMode":"","Dns":["1.1.1.1"],"DnsOptions":[],"DnsSearch":[],"ExtraHosts":["a:1.2.3.4"],"GroupAdd":null,"IpcMode":"","Cgroup":"","Links":null,"OomScoreAdj":10,"PidMode":"","Privileged":false,"PublishAllPorts":false,"ReadonlyRootfs":true,"SecurityOpt":["no-new-privileges"],"Tmpfs":{"/t":"size=1m"},"UTSMode":"","UsernsMode":"","ShmSize":67108864,"Sysctls":{"net.ipv4.ip_forward":"0"},"Isolation":"","CpuShares":0,"Memory":1073741824,"NanoCpus":1000000000,"CgroupParent":"","BlkioWeight":0,"BlkioWeightDevice":[],"BlkioDeviceReadBps":[{"Path":"/dev/null","Rate":1048576}],"BlkioDeviceWriteBps":[],"BlkioDeviceReadIOps":[],"BlkioDeviceWriteIOps":[],"CpuPeriod":0,"CpuQuota":0,"CpuRealtimePeriod":0,"CpuRealtimeRuntime":0,"CpusetCpus":"","CpusetMems":"","Devices":[],"DeviceCgroupRules":null,"DeviceRequests":null,"MemoryReservation":0,"MemorySwap":2147483648,"MemorySwappiness":-1,"OomKillDisable":false,"PidsLimit":100,"Ulimits":[{"Name":"nofile","Hard":20,"Soft":10}],"CpuCount":0,"CpuPercent":0,"IOMaximumIOps":0,"IOMaximumBandwidth":0,"Mounts":[{"Type":"volume","Source":"redamon-osv-db","Target":"/osv","ReadOnly":true,"VolumeOptions":{"NoCopy":true}},{"Type":"bind","Source":"/tmp/redamon/b","Target":"/b","BindOptions":{"Propagation":"rslave"}}],"MaskedPaths":null,"ReadonlyPaths":null,"Init":true},"NetworkingConfig":{"EndpointsConfig":{}}}'  # noqa: E501
 
 
 @pytest.mark.parametrize("raw", [CLI_PLAIN, CLI_RICH], ids=["plain", "rich"])
@@ -251,9 +252,9 @@ def test_a_pull_with_a_body_is_refused():
 
 
 @pytest.mark.parametrize("query", [
-    "fromImage=docker.io%2Fprojectdiscovery%2Fnaabu&tag=latest",
-    "fromImage=docker.io%2Fprojectdiscovery%2Fnaabu&platform=linux%2Famd64&tag=latest",
-    "fromImage=docker.io%2Flibrary%2Falpine&tag=latest",
+    f"fromImage=docker.io%2Fprojectdiscovery%2Fnaabu&tag={digest('projectdiscovery/naabu')}",
+    f"fromImage=docker.io%2Fprojectdiscovery%2Fnaabu&platform=linux%2Famd64&tag={digest('projectdiscovery/naabu')}",
+    f"fromImage=docker.io%2Flibrary%2Falpine&tag={digest('alpine')}",
 ])
 def test_the_cli_pulls_are_still_forwarded(query):
     resp, daemon = _send("POST", f"{PULL}?{query}", None)
@@ -266,15 +267,15 @@ def test_the_cli_pulls_are_still_forwarded(query):
 # ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("body", [
-    {"Image": "alpine", "HostConfig": {"privileged": True}},
-    {"Image": "alpine", "image": "busybox"},
-    {"Image": "alpine", "HostConfig": {"Mounts": [{"type": "bind", "source": "/", "target": "/h"}]}},
-    {"Image": "alpine", "NetworkingConfig": {"EndpointsConfig": {"n": {"IPAMConfig": {}, "ipamConfig": {}}}}},
-    {"Image": "alpine", "Healthcheck": {"Test": ["CMD", "true"], "test": ["CMD", "id"]}},
-    {"Image": "alpine", "HostConfig": {"Mounts": [{"Type": "volume", "Source": "redamon-osv-db",
+    {"Image": image("alpine"), "HostConfig": {"privileged": True}},
+    {"Image": image("alpine"), "image": "busybox"},
+    {"Image": image("alpine"), "HostConfig": {"Mounts": [{"type": "bind", "source": "/", "target": "/h"}]}},
+    {"Image": image("alpine"), "NetworkingConfig": {"EndpointsConfig": {"n": {"IPAMConfig": {}, "ipamConfig": {}}}}},
+    {"Image": image("alpine"), "Healthcheck": {"Test": ["CMD", "true"], "test": ["CMD", "id"]}},
+    {"Image": image("alpine"), "HostConfig": {"Mounts": [{"Type": "volume", "Source": "redamon-osv-db",
                                                    "Target": "/d", "ReadOnly": True,
                                                    "Volume\u017fOptions": {}}]}},
-    ["Image", "alpine"],
+    ["Image", image("alpine")],
 ])
 def test_validate_create_refuses_what_the_daemon_would_read_differently(body):
     ok, reason = broker.validate_create(body)
@@ -296,10 +297,10 @@ def test_every_struct_the_field_catalog_names_is_in_it():
 # ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("raw", [
-    '{"Image":"alpine","Labels":{"Foo":"1","foo":"2"}}',                       # -l Foo=1 -l foo=2
-    '{"Image":"alpine","HostConfig":{"Tmpfs":{"/Data":"","/data":""}}}',      # --tmpfs /Data --tmpfs /data
-    '{"Image":"alpine","Labels":{"stra\u00dfe":"1","STRASSE":"2"}}',          # str.upper folds \u00df to SS
-    '{"Image":"alpine","Volumes":{"/A":{},"/a":{}},"HostConfig":{"Sysctls":{"net.X":"1","net.x":"2"},'
+    '{"Image":"' + image("alpine") + '","Labels":{"Foo":"1","foo":"2"}}',                       # -l Foo=1 -l foo=2
+    '{"Image":"' + image("alpine") + '","HostConfig":{"Tmpfs":{"/Data":"","/data":""}}}',      # --tmpfs /Data --tmpfs /data
+    '{"Image":"' + image("alpine") + '","Labels":{"stra\u00dfe":"1","STRASSE":"2"}}',          # str.upper folds \u00df to SS
+    '{"Image":"' + image("alpine") + '","Volumes":{"/A":{},"/a":{}},"HostConfig":{"Sysctls":{"net.X":"1","net.x":"2"},'
     '"LogConfig":{"Type":"json-file","Config":{"Max-Size":"1m","max-size":"2m"}}},'
     '"NetworkingConfig":{"EndpointsConfig":{"Net":{},"net":{}}}}',
 ], ids=["labels", "tmpfs", "sharp-s", "volumes-sysctls-logconfig-endpoints"])
@@ -341,7 +342,7 @@ def test_an_exact_repeat_inside_a_map_is_refused():
 # ---------------------------------------------------------------------------
 
 def test_a_lone_case_variant_is_forwarded_under_the_api_spelling():
-    resp, daemon = _send("POST", CREATE, {"Image": "alpine", "HostConfig": {
+    resp, daemon = _send("POST", CREATE, {"Image": image("alpine"), "HostConfig": {
         "CPURealtimePeriod": 0, "CPURealtimeRuntime": 0, "readonlyRootfs": True, "privileged": False}})
     assert status_of(resp) == 201, resp[:300]
     [sent] = [r for r in daemon.received if r["path"] == CREATE]
@@ -352,7 +353,7 @@ def test_a_lone_case_variant_is_forwarded_under_the_api_spelling():
 
 
 def test_a_renamed_field_is_checked_under_the_api_spelling():
-    resp = _assert_refused("POST", CREATE, {"Image": "alpine", "HostConfig": {"cAPaDD": ["SYS_ADMIN"]}})
+    resp = _assert_refused("POST", CREATE, {"Image": image("alpine"), "HostConfig": {"cAPaDD": ["SYS_ADMIN"]}})
     assert b"capability not allowed: 'SYS_ADMIN'" in resp
 
 
@@ -374,7 +375,7 @@ def test_a_lone_case_variant_in_a_volume_or_network_create_is_renamed():
                          "Options": {}}]},
 ], ids=["any-block-device", "one-char-device", "gpus"])
 def test_device_cgroup_rules_and_device_requests_are_refused(host_config):
-    resp = _assert_refused("POST", CREATE, {"Image": "alpine", "HostConfig": host_config})
+    resp = _assert_refused("POST", CREATE, {"Image": image("alpine"), "HostConfig": host_config})
     assert b"device cgroup rules and device requests denied" in resp
 
 
@@ -389,13 +390,13 @@ def test_device_cgroup_rules_and_device_requests_are_refused(host_config):
     "no-new-privileges:false",
 ])
 def test_a_security_option_other_than_no_new_privileges_is_refused(opt):
-    resp = _assert_refused("POST", CREATE, {"Image": "alpine", "HostConfig": {"SecurityOpt": [opt]}})
+    resp = _assert_refused("POST", CREATE, {"Image": image("alpine"), "HostConfig": {"SecurityOpt": [opt]}})
     assert b"SecurityOpt" in resp
 
 
 @pytest.mark.parametrize("opt", ["no-new-privileges", "no-new-privileges:true", "no-new-privileges=true"])
 def test_no_new_privileges_is_allowed(opt):
-    ok, reason = broker.validate_create({"Image": "alpine", "HostConfig": {"SecurityOpt": [opt]}})
+    ok, reason = broker.validate_create({"Image": image("alpine"), "HostConfig": {"SecurityOpt": [opt]}})
     assert ok, reason
 
 
@@ -417,7 +418,7 @@ def test_a_body_over_the_json_cap_is_refused_before_it_is_read(target, kind):
 
 def test_a_large_body_under_the_cap_is_still_allowed():
     labels = {f"k{i}": "" for i in range(broker.JSON_BODY_MAX // 32)}
-    body = json.dumps({"Image": "alpine", "Labels": labels}).encode()
+    body = json.dumps({"Image": image("alpine"), "Labels": labels}).encode()
     assert broker.JSON_BODY_MAX // 4 < len(body) <= broker.JSON_BODY_MAX
     resp, daemon = _send("POST", CREATE, body)
     assert status_of(resp) == 201, resp[:300]
@@ -448,21 +449,21 @@ VOLUME_RO = {"Type": "volume", "Source": "redamon-osv-db", "Target": "/d", "Read
 
 
 @pytest.mark.parametrize("target,body", [
-    (CREATE, {"Image": "alpine", "HostConfig": "x"}),
-    (CREATE, {"Image": "alpine", "HostConfig": ["x"]}),
-    (CREATE, {"Image": "alpine", "HostConfig": {"Mounts": {"Type": "bind"}}}),
-    (CREATE, {"Image": "alpine", "HostConfig": {"Mounts": ["/etc:/e"]}}),
-    (CREATE, {"Image": "alpine", "HostConfig": {"Mounts": [{**VOLUME_RO, "VolumeOptions": "x"}]}}),
-    (CREATE, {"Image": "alpine", "HostConfig": {"CapAdd": 5}}),
-    (CREATE, {"Image": "alpine", "HostConfig": {"SecurityOpt": 5}}),
-    (CREATE, {"Image": "alpine", "HostConfig": {"Memory": "1"}}),
-    (CREATE, {"Image": "alpine", "HostConfig": {"PidsLimit": "1"}}),
-    (CREATE, {"Image": ["alpine"]}),
+    (CREATE, {"Image": image("alpine"), "HostConfig": "x"}),
+    (CREATE, {"Image": image("alpine"), "HostConfig": ["x"]}),
+    (CREATE, {"Image": image("alpine"), "HostConfig": {"Mounts": {"Type": "bind"}}}),
+    (CREATE, {"Image": image("alpine"), "HostConfig": {"Mounts": ["/etc:/e"]}}),
+    (CREATE, {"Image": image("alpine"), "HostConfig": {"Mounts": [{**VOLUME_RO, "VolumeOptions": "x"}]}}),
+    (CREATE, {"Image": image("alpine"), "HostConfig": {"CapAdd": 5}}),
+    (CREATE, {"Image": image("alpine"), "HostConfig": {"SecurityOpt": 5}}),
+    (CREATE, {"Image": image("alpine"), "HostConfig": {"Memory": "1"}}),
+    (CREATE, {"Image": image("alpine"), "HostConfig": {"PidsLimit": "1"}}),
+    (CREATE, {"Image": [image("alpine")]}),
     (CREATE, {"Image": 5}),
-    (CREATE, {"Image": "alpine", "NetworkingConfig": "x"}),
-    (CREATE, {"Image": "alpine", "NetworkingConfig": {"EndpointsConfig": ["x"]}}),
-    (CREATE, {"Image": "alpine", "NetworkingConfig": {"EndpointsConfig": {"n": "x"}}}),
-    (CREATE, {"Image": "alpine", "Healthcheck": "x"}),
+    (CREATE, {"Image": image("alpine"), "NetworkingConfig": "x"}),
+    (CREATE, {"Image": image("alpine"), "NetworkingConfig": {"EndpointsConfig": ["x"]}}),
+    (CREATE, {"Image": image("alpine"), "NetworkingConfig": {"EndpointsConfig": {"n": "x"}}}),
+    (CREATE, {"Image": image("alpine"), "Healthcheck": "x"}),
     (VOLUME, {"Name": ["nuclei-templates"]}),
     (NETWORK, {"Name": {"a": 1}}),
     (NETWORK, {"Name": NET_C, "IPAM": "x"}),
@@ -504,7 +505,7 @@ GIB = 1024 ** 3
 def test_negative_or_unlimited_values_get_the_caps(monkeypatch, host_config, expected):
     monkeypatch.setattr(broker, "BROKER_TOOL_PIDS", 512)
     monkeypatch.setattr(broker, "BROKER_TOOL_MEM", 2 * GIB)
-    resp, daemon = _send("POST", CREATE, {"Image": "alpine", "HostConfig": host_config})
+    resp, daemon = _send("POST", CREATE, {"Image": image("alpine"), "HostConfig": host_config})
     assert status_of(resp) == 201, resp[:300]
     [sent] = [r for r in daemon.received if r["path"] == CREATE]
     hc = json.loads(sent["body"])["HostConfig"]
@@ -524,8 +525,8 @@ def test_the_cli_body_still_gets_the_pids_cap_and_the_default_swap(monkeypatch):
 
 @pytest.mark.parametrize("body", [
     {"Image": "x" * 60_000},
-    {"Image": "alpine", "HostConfig": {"Binds": ["/etc" + "/x" * 30_000 + ":/e"]}},
-    {"Image": "alpine", "HostConfig": {"\u017f" * 10_000: 1}},     # 60 KB escaped, under the body cap
+    {"Image": image("alpine"), "HostConfig": {"Binds": ["/etc" + "/x" * 30_000 + ":/e"]}},
+    {"Image": image("alpine"), "HostConfig": {"\u017f" * 10_000: 1}},     # 60 KB escaped, under the body cap
 ], ids=["image", "bind", "key-path"])
 def test_a_refusal_echoes_at_most_a_few_hundred_characters(body, capsys):
     resp = _assert_refused("POST", CREATE, body)

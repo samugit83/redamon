@@ -2,13 +2,15 @@
 # The role is selected by the compose `command:` + env + network, not the image,
 # so isolation comes from placement (proxy: pentest-net, no DB creds; ingest:
 # redamon-network, scoped INSERT-only role), per plan §15.2 / §15.10.
-FROM python:3.12-slim
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
 # Pinned deps (§15.10: the proxy parses untrusted target responses — keep patched).
 # mitmproxy for the capture proxy; psycopg3 (already the stack's PG driver) for ingest.
 # mitmproxy exactly: capture_addon.py relies on its internals (the pinned dial, the
 # close of a client socket 11.1.3 leaves open), so an upgrade is a tested change.
-RUN pip install --no-cache-dir "mitmproxy==11.1.3" "psycopg[binary]~=3.2"
+# requirements.lock is the exact, hashed resolution (./versions/lock.py capture-proxy).
+COPY scanners/capture_proxy/requirements.lock /tmp/capture-requirements.lock
+RUN pip install --no-cache-dir --require-hashes -r /tmp/capture-requirements.lock
 
 # Non-root, least-privilege user (§15.10). Spool + bodies volumes are the only
 # writable paths at runtime (compose mounts them; root fs is read-only).

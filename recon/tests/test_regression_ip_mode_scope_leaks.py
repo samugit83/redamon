@@ -21,6 +21,7 @@ Only documentation addresses (RFC 5737, RFC 3849) and reserved names are used.
 """
 from __future__ import annotations
 
+from recon.tests.pinned_images import image
 import copy
 import ipaddress
 import json
@@ -692,7 +693,7 @@ def test_domain_mode_httpx_command_is_unchanged(monkeypatch):
     assert _normalised(cmd) == [
         "docker", "run", "--rm", "--net=host", "--name", "<name>",
         "-v", "<tmp>:/targets:ro", "-v", "<tmp>:/output",
-        "projectdiscovery/httpx:latest",
+        image("projectdiscovery/httpx"),
         "-l", "/targets/targets.txt", "-o", "/output/httpx_output.json",
         "-json", "-silent", "-nc", "-t", "50", "-timeout", "10", "-retries", "2", "-rl", "50",
         "-fr", "-maxr", "10",
@@ -709,7 +710,7 @@ def test_domain_mode_nuclei_command_is_unchanged(monkeypatch):
         "docker", "run", "--rm", "--net=host", "--name", "<name>",
         "-v", "<tmp>:/targets:ro", "-v", "<tmp>:/output",
         "-v", "nuclei-templates:/root/nuclei-templates",
-        "projectdiscovery/nuclei:latest",
+        image("projectdiscovery/nuclei"),
         "-l", "/targets/targets_detection.txt", "-jsonl", "-o", "/output/nuclei_detection.jsonl",
         "-silent", "-nc", "-duc", "-stats", "-stats-interval", "30",
         "-severity", "critical,high,medium,low",

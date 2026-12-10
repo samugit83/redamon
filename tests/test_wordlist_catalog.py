@@ -227,13 +227,15 @@ def _docker_lines():
     return DOCKERFILE.read_text().splitlines()
 
 
-def test_copy_goes_to_the_runtime_path_before_the_refresh_and_the_build_after_it():
+def test_copy_goes_to_the_runtime_path_and_the_build_runs_after_every_install():
     lines = _docker_lines()
     copy = next(i for i, l in enumerate(lines) if l.startswith("COPY kali-sandbox/wordlists/"))
     assert lines[copy].split() == ["COPY", "kali-sandbox/wordlists/", "/opt/wordlists/"], "no src/ copy"
-    arg = next(i for i, l in enumerate(lines) if l.startswith("ARG MSF_REFRESH_STAMP"))
+    last_apt = max(i for i, l in enumerate(lines) if "apt-get install" in l and not l.lstrip().startswith("#"))
+    drift = next(i for i, l in enumerate(lines) if "kali-apt-drift.txt" in l and not l.lstrip().startswith("#"))
     build = next(i for i, l in enumerate(lines) if "python3 /opt/wordlists/build_index.py" in l)
-    assert copy < arg < build, "COPY early, the index after the Metasploit refresh"
+    assert copy < build, "the lists are copied before the index is built"
+    assert last_apt < drift < build, "the index describes the packages the image really ships"
     assert lines[build].startswith("RUN ")
 
 

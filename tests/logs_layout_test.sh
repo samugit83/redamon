@@ -95,9 +95,6 @@ docker() {
     case "$1" in
         version) [[ "$*" == *Server.Version* ]] && echo "29.8.0"; return 0 ;;
         image)
-            # The Kali image refreshed today: update's daily Metasploit refresh
-            # (_kali_msf_refresh) has nothing to build here.
-            [[ "${2:-}" == inspect && "$*" == *redamon.msf_refresh* ]] && date -u +%Y%m%d
             return 0 ;;
         inspect)
             [[ "$*" == *NetworkSettings.Networks* ]] && printf '%s\n' redamon-network redamon-plugins-edge

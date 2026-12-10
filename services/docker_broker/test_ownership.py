@@ -21,6 +21,7 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import broker  # noqa: E402
+from pinned_images import image  # noqa: E402
 
 TMP = tempfile.mkdtemp(prefix="broker-own-")
 MOCK_SOCK = os.path.join(TMP, "upstream.sock")
@@ -111,7 +112,7 @@ async def main():
         # test_create_injects_owner_label
         received.clear()
         await send(make_request("POST", "/v1.43/containers/create",
-                                {"Image": "projectdiscovery/naabu:latest"}))
+                                {"Image": image("projectdiscovery/naabu")}))
         check("create injects redamon.broker-owned label",
               len(received) == 1 and b"redamon.broker-owned" in received[0])
 

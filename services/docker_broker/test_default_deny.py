@@ -18,6 +18,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import broker  # noqa: E402
 from mock_daemon import INFRA, Daemon, created_id, request_bytes, run_through_broker, status_of  # noqa: E402
+from pinned_images import digest, image  # noqa: E402
 
 V = "/v1.56"
 OWNED = "redamon-jsth-1a2b3c4d-5e6f7a8b"
@@ -55,7 +56,11 @@ REFUSED = [
     ("GET", f"{V}/containers/{INFRA}/archive?path=/app", None),
     ("POST", f"{V}/containers/{INFRA}/kill", None),
     ("POST", f"{V}/containers/{INFRA}/stop", None),
-    # images: everything but pull, list and inspect of a tool image
+    # images: everything but pull and inspect of a tool image. No tool lists
+    # images (presence checks use inspect, which also resolves repo@digest), and
+    # a tool repository by a tag is another image than the pinned one.
+    ("GET", f"{V}/images/json?filters=%7B%22reference%22%3A%7B%22alpine%3Alatest%22%3Atrue%7D%7D", None),
+    ("GET", f"{V}/images/projectdiscovery/nuclei:latest/json", None),
     ("POST", f"{V}/images/projectdiscovery/nuclei:latest/tag?repo=redamon-recon&tag=latest", None),
     ("POST", f"{V}/images/redamon-recon:latest/push", None),
     ("DELETE", f"{V}/images/redamon-recon:latest?force=1", None),
@@ -144,9 +149,8 @@ ALLOWED = [
     ("GET", "/_ping"),
     ("GET", f"{V}/version"),
     ("GET", f"{V}/info"),
-    ("GET", f"{V}/images/json?filters=%7B%22reference%22%3A%7B%22alpine%3Alatest%22%3Atrue%7D%7D"),
-    ("POST", f"{V}/images/create?fromImage=docker.io%2Fprojectdiscovery%2Fnaabu&tag=latest"),
-    ("GET", f"{V}/images/projectdiscovery/nuclei:latest/json"),
+    ("POST", f"{V}/images/create?fromImage=docker.io%2Fprojectdiscovery%2Fnaabu&tag={digest('projectdiscovery/naabu')}"),
+    ("GET", f"{V}/images/{image('projectdiscovery/nuclei')}/json"),
     ("GET", f"{V}/images/redamon-baddns:latest/json"),
     ("GET", f"{V}/volumes/nuclei-templates"),
     ("GET", f"{V}/networks/redamon-supply-chain-net"),
@@ -216,7 +220,7 @@ def test_a_dangerous_network_create_is_refused(body):
 def test_a_docker_run_is_allowed_end_to_end_and_its_container_is_then_owned():
     """create -> attach -> wait -> start, the order Docker CLI 29 uses."""
     create = request_bytes("POST", f"{V}/containers/create?name=redamon-nuclei-x",
-                           {"Image": "projectdiscovery/nuclei:latest", "HostConfig": {"AutoRemove": True}})
+                           {"Image": image("projectdiscovery/nuclei"), "HostConfig": {"AutoRemove": True}})
     steps = [
         request_bytes("HEAD", "/_ping"),
         create,

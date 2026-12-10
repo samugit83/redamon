@@ -4,7 +4,7 @@ description: >
   The wordlist catalog of the Kali sandbox: committed third-party lists under their own licences,
   cleaned of payloads and real-world data and checked by a scan independent of the cleaning code,
   never a named-breach corpus or an unlicensed list; catalog.yaml as the source of truth with
-  every path a prompt names required; the index built after the Metasploit refresh; a read-only
+  every path a prompt names required; the index built after the last package install; a read-only
   `wordlists` tool offered beside any wordlist consumer, which sees only the run's own project.
   Trigger: editing mcp/kali-sandbox/wordlists/, mcp/servers/wordlists_lib.py or wl.py,
   tooling/scripts/wordlists/, the `wordlists` tool, its registry entry or
@@ -65,7 +65,7 @@ tool wiring follows `agentic-tool-integration`; tests follow `redamon-testing`.
 - **`hydra -C` takes `user:pass` files only.** Metasploit's `*_userpass.txt` are space-separated:
   name their `/opt/wordlists/derived/<id>-colon.txt` copy for hydra, the original for
   Metasploit's `USERPASS_FILE`.
-- **The index is built after the Metasploit refresh layer, the files are COPYed before it.** A
+- **The index is built after the image's last package install, the files are COPYed before it.** A
   change to how the index is produced must touch a file under `mcp/kali-sandbox/wordlists/`, or
   `redamon.sh update` will not rebuild the image. Bump `SCHEMA_VERSION` in both `build_index.py`
   and `wordlists_lib.py` for an incompatible index; the library refuses an index it does not know.

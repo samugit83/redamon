@@ -5,7 +5,7 @@ endpoint (alias overloading, batch query DoS, directive overloading, GraphiQL
 detection, trace mode, GET-based CSRF, unhandled errors, etc.) and normalizes
 the JSON output into RedAmon's Vulnerability dict shape.
 
-Pinned to `dolevf/graphql-cop:1.14` (DockerHub). Re-verify TITLE_TO_KEY on image
+Pinned to the `dolevf/graphql-cop:1.14` image by digest (DockerHub). Re-verify TITLE_TO_KEY on image
 bumps -- graphql-cop's JSON output discriminates by `title`, not by internal key.
 
 Phase 2 integration per PLAN_INTEGRATION_GRAPH_QL.md §17.
@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 from typing import Dict, List, Optional
 
 
-DEFAULT_IMAGE = 'dolevf/graphql-cop:1.14'
+DEFAULT_IMAGE = 'dolevf/graphql-cop@sha256:fc0a02cd61076a4092703f7e48e9b1f340a8f61c1ee38539201a8bb47c5bc88d'
 
 # --------------------------------------------------------------------------
 # graphql-cop test registry
@@ -111,7 +111,7 @@ def run_graphql_cop(
     if not settings.get('GRAPHQL_COP_ENABLED', False):
         return None
 
-    # The pinned image (dolevf/graphql-cop:1.14) has no `-e` flag: it runs all
+    # The pinned image (graphql-cop 1.14) has no `-e` flag: it runs all
     # its tests and the per-test toggles only filter the report afterwards. An
     # excluded DoS test would still hit the target, so excluding any of them
     # keeps graphql-cop from running at all. A configuration choice, not a

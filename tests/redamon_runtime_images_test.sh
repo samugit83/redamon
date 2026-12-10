@@ -49,12 +49,39 @@ else
   pass "no redamon-* image in the pulled list"
 fi
 
+# Docker lists an image pulled by digest only with the tag <none>: it must be
+# removed by repo@digest, the way compose pulled it, not by an unusable repo:<none>.
 removed=""
-docker() { [[ "$1" == "rmi" ]] && removed="$removed $2"; return 0; }
-LOCAL_LLM_IMAGE="ollama/ollama:test"
+images_out='redamon-agent latest <none>
+redamon-agent <none> <none>
+registry.community.greenbone.net/community/gvmd <none> sha256:aaaa
+registry.community.greenbone.net/community/pg-gvm stable sha256:bbbb
+neo4j <none> sha256:cccc'
+docker() {
+  case "$1" in
+    images) printf '%s\n' "$images_out" ;;
+    rmi) shift; removed="$removed $*" ;;
+  esac
+  return 0
+}
+LOCAL_LLM_IMAGE="ollama/ollama@sha256:test"
 remove_redamon_images >/dev/null 2>&1
-for img in projectdiscovery/tlsx:latest dolevf/graphql-cop:1.14 ghcr.io/zaproxy/zaproxy:stable ollama/ollama:test; do
-  if [[ " $removed " == *" $img "* ]]; then pass "rmi $img"; else fail "rmi $img not called"; fi
+want=(redamon-agent:latest
+      registry.community.greenbone.net/community/gvmd@sha256:aaaa
+      registry.community.greenbone.net/community/pg-gvm:stable
+      ollama/ollama@sha256:test)
+want+=($(printf '%s\n' "$listed" | grep -E 'tlsx|graphql-cop|zaproxy'))
+[[ ${#want[@]} -eq 7 ]] && pass "tlsx, graphql-cop and zaproxy are in the pulled list" \
+  || fail "expected tlsx, graphql-cop and zaproxy in: $listed"
+for img in "${want[@]}"; do
+  if [[ " $removed " == *" $img "* ]]; then pass "rmi $img"; else fail "rmi $img not called (called:$removed)"; fi
+done
+for img in "redamon-agent:<none>" "neo4j@sha256:cccc"; do
+  if [[ " $removed " == *" $img "* ]]; then fail "rmi $img: not RedAmon's, or not a reference"; else pass "no rmi $img"; fi
+done
+for img in $(printf '%s\n' "$listed"); do
+  [[ "$img" == *@sha256:* ]] && continue
+  fail "a pulled tool image is not pinned by digest: $img"
 done
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"

@@ -50,6 +50,7 @@ _REPO = os.path.dirname(os.path.dirname(_HERE))
 sys.path.insert(0, _HERE)
 import broker  # noqa: E402
 from mock_daemon import Daemon, created_id, request_bytes, run_through_broker, status_of  # noqa: E402
+from pinned_images import image  # noqa: E402
 
 if not os.path.isfile(os.path.join(_REPO, "recon", "main.py")):
     pytest.skip("recon/ is not in this checkout", allow_module_level=True)
@@ -134,11 +135,11 @@ def entrypoint_commands() -> list:
     # Commands only: drop comments and quoted strings (echoed build hints).
     code = re.sub(r'"[^"\n]*"', '""', re.sub(r"#.*", "", text))
     subs = set(re.findall(r"(?<![\w-])docker\s+([a-z]+)", code))
-    assert subs <= {"info", "images", "pull"}, (
-        f"recon/entrypoint.sh runs docker {sorted(subs - {'info', 'images', 'pull'})}: model it here")
+    assert subs <= {"info", "image", "pull"}, (
+        f"recon/entrypoint.sh runs docker {sorted(subs - {'info', 'image', 'pull'})}: model it here")
     cmds = [["docker", "info"]]
     for img in images:
-        cmds += [["docker", "images", "-q", img], ["docker", "pull", img],
+        cmds += [["docker", "image", "inspect", img], ["docker", "pull", img],
                  ["docker", "pull", "--platform", "linux/amd64", img]]
     return cmds
 
@@ -238,8 +239,12 @@ def create_body(o: dict) -> dict:
 
 
 def _qualified(image: str) -> tuple:
-    """The CLI's fromImage/tag split, Docker Hub names fully qualified."""
-    name, tag = (image.rsplit(":", 1) + ["latest"])[:2] if ":" in image.split("/")[-1] else (image, "latest")
+    """The CLI's fromImage/tag split, Docker Hub names fully qualified. A digest
+    reference sends the digest as the tag (tag=sha256:...)."""
+    if "@" in image:
+        name, tag = image.split("@", 1)
+    else:
+        name, tag = (image.rsplit(":", 1) + ["latest"])[:2] if ":" in image.split("/")[-1] else (image, "latest")
     first = name.split("/", 1)[0]
     if "/" not in name:
         name = f"docker.io/library/{name}"
@@ -275,7 +280,7 @@ def cli_requests(argv: list) -> list:
     if sub == "kill":
         # The container exists because the same run created it through the broker.
         name = args[-1]
-        return [_req("POST", f"{API}/containers/create?name={name}", {"Image": "alpine"}),
+        return [_req("POST", f"{API}/containers/create?name={name}", {"Image": image("alpine")}),
                 ping, _req("POST", f"{API}/containers/{name}/kill")]
     if sub == "pull":
         platform = args[args.index("--platform") + 1] if "--platform" in args else ""
@@ -452,7 +457,7 @@ class Recorder:
             rc = self.rc.get(tuple(argv[1:3]), self.rc.get((argv[1],), 0))
             # The nuclei-templates probe (alpine counting *.yaml) reports an
             # empty volume, so the template update runs too.
-            out = "" if rc else ("0" if argv[1] == "run" and "alpine" in argv else "")
+            out = "" if rc else ("0" if argv[1] == "run" and image("alpine") in argv else "")
             return subprocess.CompletedProcess(argv, rc, stdout=out if kw.get("text") else out.encode(),
                                                stderr="" if kw.get("text") else b"")
         return subprocess.CompletedProcess(argv, 0, stdout="" if kw.get("text") else b"",
@@ -522,18 +527,20 @@ URLS = ["https://app.example.com/", "https://app.example.com/login"]
 def drive_docker_helpers(rec):
     from recon.helpers import docker_helpers as dh
     dh.is_docker_running()
-    with _flags(rec, rc={("pull",): 1}):
-        dh.pull_image_or_use_local("projectdiscovery/nuclei:latest", "t", platform="linux/amd64")
+    # Absent from the host, so the pull runs (a pinned digest already here skips it).
+    with _flags(rec, rc={("pull",): 1, ("image", "inspect"): 1}):
+        dh.pull_image_or_use_local(image("projectdiscovery/nuclei"), "t", platform="linux/amd64")
     with _flags(rec, rc={("volume", "inspect"): 1}):
-        dh.ensure_templates_volume("projectdiscovery/nuclei:latest")       # creates, then updates
-    dh.ensure_templates_volume("projectdiscovery/nuclei:latest", auto_update=True)  # counts, then updates
+        dh.ensure_templates_volume(image("projectdiscovery/nuclei"))       # creates, then updates
+    dh.ensure_templates_volume(image("projectdiscovery/nuclei"), auto_update=True)  # counts, then updates
     dh.kill_container("redamon-nuclei-update-0123456789ab")
 
 
 def drive_naabu(rec):
     from recon.main_recon_modules import port_scan
     port_scan.is_docker_running()
-    port_scan.pull_naabu_docker_image("projectdiscovery/naabu:latest")
+    with _flags(rec, rc={("image", "inspect"): 1}):
+        port_scan.pull_naabu_docker_image(image("projectdiscovery/naabu"))
     tmp = _scratch(".naabu_temp_0123456789ab")
     port_scan.build_naabu_command(str(tmp / "targets.txt"), str(tmp / "naabu.json"),
                                   {"NAABU_SCAN_TYPE": "s", "NAABU_TOP_PORTS": "100"})
@@ -542,7 +549,8 @@ def drive_naabu(rec):
 def drive_httpx(rec):
     from recon.main_recon_modules import http_probe
     http_probe.is_docker_running()
-    http_probe.pull_httpx_docker_image("projectdiscovery/httpx:latest")
+    with _flags(rec, rc={("image", "inspect"): 1}):
+        http_probe.pull_httpx_docker_image(image("projectdiscovery/httpx"))
     tmp = _scratch(".httpx_temp_0123456789ab")
     http_probe.build_httpx_command(str(tmp / "targets.txt"), str(tmp / "httpx.json"), {},
                                    container_name="redamon-httpx-0123456789ab")
@@ -560,7 +568,7 @@ def drive_nuclei(rec):
     tmp = _scratch(".nuclei_temp_0123456789abcdef")
     nuclei_helpers.build_nuclei_command(
         targets_file=str(tmp / "targets.txt"), output_file=str(tmp / "out.jsonl"),
-        docker_image="projectdiscovery/nuclei:latest", tags=["cve"],
+        docker_image=image("projectdiscovery/nuclei"), tags=["cve"],
         selected_custom_templates=["springboot-env-bypass.yaml"], container_name="redamon-nuclei-x")
     from recon.main_recon_modules import vuln_scan
     vuln_scan._nuclei_kill_container("redamon-nuclei-x")
@@ -577,22 +585,22 @@ def drive_takeover(rec):
 def drive_crawlers(rec):
     from recon.helpers.resource_enum import gau_helpers, hakrawler_helpers, jsluice_helpers, \
         katana_helpers, kiterunner_helpers, zap_ajax_spider_helpers
-    katana_helpers.run_katana_crawler(URLS, "projectdiscovery/katana:latest", 2, 100, 10, 10, True,
+    katana_helpers.run_katana_crawler(URLS, image("projectdiscovery/katana"), 2, 100, 10, 10, True,
                                       False, {"app.example.com"}, [], [])
-    hakrawler_helpers.run_hakrawler_crawler(URLS, "jauderho/hakrawler:latest", 2, 2, 10, 100, False,
+    hakrawler_helpers.run_hakrawler_crawler(URLS, image("jauderho/hakrawler"), 2, 2, 10, 100, False,
                                             False, {"app.example.com"}, [], [])
-    gau_helpers.run_gau_for_domain("example.com", "sxcurity/gau:latest", ["wayback"], 2, 10, [], 100,
+    gau_helpers.run_gau_for_domain("example.com", image("sxcurity/gau"), ["wayback"], 2, 10, [], 100,
                                    urlscan_api_key="0123456789abcdef0123456789abcdef")
-    gau_helpers.verify_gau_urls(URLS, "projectdiscovery/httpx:latest", 2, 10, 10, [200])
-    gau_helpers.detect_gau_methods(URLS, "projectdiscovery/httpx:latest", 2, 10, 10)
-    jsluice_helpers.verify_jsluice_urls(URLS, "projectdiscovery/httpx:latest", 2, 10, 10, [200])
+    gau_helpers.verify_gau_urls(URLS, image("projectdiscovery/httpx"), 2, 10, 10, [200])
+    gau_helpers.detect_gau_methods(URLS, image("projectdiscovery/httpx"), 2, 10, 10)
+    jsluice_helpers.verify_jsluice_urls(URLS, image("projectdiscovery/httpx"), 2, 10, 10, [200])
     kr = [{"url": u, "method": "GET"} for u in URLS]
     for mode in ("options", "bruteforce"):
-        kiterunner_helpers.detect_kiterunner_methods(kr, "projectdiscovery/httpx:latest", True, mode,
+        kiterunner_helpers.detect_kiterunner_methods(kr, image("projectdiscovery/httpx"), True, mode,
                                                      ["POST", "PUT"], 10, 10, 2)
     with _flags(rec, timeout_runs=True):
         zap_ajax_spider_helpers.run_zap_ajax_spider(
-            ["https://app.example.com/"], "ghcr.io/zaproxy/zaproxy:stable", {"app.example.com"}, [], [],
+            ["https://app.example.com/"], image("ghcr.io/zaproxy/zaproxy"), {"app.example.com"}, [], [],
             100, 1, 2, 10, 1, "firefox-headless", 1000, 1000, True, True, False, True, True)
 
 
@@ -713,7 +721,7 @@ def _replay(argvs, broker_mod):
 def test_the_static_scan_finds_the_known_sites(sites):
     # A broken parser must fail here, not make the coverage check pass vacuously.
     subs = {s for _, _, s in sites}
-    assert len(sites) >= 40 and {"run", "kill", "pull", "info", "images", "image", "volume",
+    assert len(sites) >= 40 and {"run", "kill", "pull", "info", "image", "volume",
                                  "network"} <= subs, sorted(sites)
 
 
@@ -816,5 +824,5 @@ def test_every_tool_network_is_used(captured):
 def test_a_tool_mount_of_the_repository_root_or_a_dotfile_would_be_refused(shipped_broker):
     """The other side of the coin: the policy these invocations pass is not open."""
     for spec in (f"{REPO_HOST}/.env:/x:ro", f"{REPO_HOST}:/x:ro", "redamon-osv-db:/osv-db"):
-        refusals, _ = _replay([["docker", "run", "--rm", "-v", spec, "alpine", "true"]], shipped_broker)
+        refusals, _ = _replay([["docker", "run", "--rm", "-v", spec, image("alpine"), "true"]], shipped_broker)
         assert refusals, spec

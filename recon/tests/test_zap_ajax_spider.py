@@ -4,6 +4,7 @@ Unit tests for ZAP Ajax Spider resource enumeration integration.
 
 from __future__ import annotations
 
+from recon.tests.pinned_images import image
 import importlib.util
 import re
 from pathlib import Path
@@ -169,7 +170,7 @@ def test_zap_ajax_settings_defaults_and_stealth_override():
     from recon.project_settings import DEFAULT_SETTINGS, apply_stealth_overrides
 
     assert DEFAULT_SETTINGS["ZAP_AJAX_SPIDER_ENABLED"] is False
-    assert DEFAULT_SETTINGS["ZAP_AJAX_SPIDER_DOCKER_IMAGE"] == "ghcr.io/zaproxy/zaproxy:stable"
+    assert DEFAULT_SETTINGS["ZAP_AJAX_SPIDER_DOCKER_IMAGE"] == image("ghcr.io/zaproxy/zaproxy")
     assert DEFAULT_SETTINGS["ZAP_AJAX_SPIDER_SEED_MODE"] == "base_urls"
     assert DEFAULT_SETTINGS["ZAP_AJAX_SPIDER_CUSTOM_HEADERS"] == []
 
@@ -317,7 +318,7 @@ def test_zap_container_passes_the_ceiling_it_sized_the_heap_from(monkeypatch):
 
     zap.run_zap_ajax_spider(
         ["https://example.com/"],          # target_urls
-        "ghcr.io/zaproxy/zaproxy:stable",  # docker_image
+        image("ghcr.io/zaproxy/zaproxy"),  # docker_image
         ["example.com"],                   # allowed_hosts
         [],                                # custom_headers
         [],                                # exclude_patterns
@@ -357,7 +358,7 @@ def test_zap_container_passes_the_ceiling_it_sized_the_heap_from(monkeypatch):
 def _run_spider(zap, seeds, **overrides):
     args = dict(
         target_urls=seeds,
-        docker_image="ghcr.io/zaproxy/zaproxy:stable",
+        docker_image=image("ghcr.io/zaproxy/zaproxy"),
         allowed_hosts=[],
         custom_headers=[],
         exclude_patterns=[],

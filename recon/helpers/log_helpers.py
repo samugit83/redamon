@@ -9,7 +9,7 @@ Output format (designed to be readable in the drawer's monospace terminal):
 
     [*][Naabu] Effective settings for this run:
     [*][Naabu]   # Docker image
-    [*][Naabu]   NAABU_DOCKER_IMAGE        = 'projectdiscovery/naabu:latest'
+    [*][Naabu]   NAABU_DOCKER_IMAGE        = 'projectdiscovery/naabu@sha256:...'
     [*][Naabu]   # Port configuration
     [*][Naabu]   NAABU_TOP_PORTS           = 1000
     [*][Naabu]   NAABU_CUSTOM_PORTS        = '21,22,80,443,3306,...' (47 chars)

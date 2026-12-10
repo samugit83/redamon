@@ -14,6 +14,7 @@ Run (inside the redamon-recon image):
 """
 from __future__ import annotations
 
+from recon.tests.pinned_images import image
 import re
 import sys
 from pathlib import Path
@@ -80,8 +81,8 @@ def _wordlist_mounted(cmd):
     if mount not in cmd:
         return False
     i = cmd.index(mount)
-    image = cmd.index("caffix/amass:latest")
-    assert cmd[i - 1] == "-v" and i < image, "the wordlist mount must precede the image"
+    at = cmd.index(image("caffix/amass"))
+    assert cmd[i - 1] == "-v" and i < at, "the wordlist mount must precede the image"
     assert cmd[cmd.index("-w") + 1] == "/wordlist/jhaddix-all.txt"
     return True
 
@@ -226,7 +227,7 @@ class TestJhaddixNotSelected:
         i = cmd.index("--name")
         assert cmd[i + 1].startswith("amass-")
         del cmd[i:i + 2]
-        assert cmd == ["docker", "run", "--rm", "-v", config, "caffix/amass:latest",
+        assert cmd == ["docker", "run", "--rm", "-v", config, image("caffix/amass"),
                        "enum", "-d", "example.test", "-timeout", "7", "-brute"]
 
 

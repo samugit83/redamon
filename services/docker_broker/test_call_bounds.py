@@ -31,6 +31,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import broker  # noqa: E402
 from mock_daemon import (Daemon, ToolDaemon, call, request_bytes, run_through_broker,  # noqa: E402
                          serve_broker, status_of)
+from pinned_images import image  # noqa: E402
 
 V = "/v1.57"
 ATTACH_HEADERS = ("Connection: Upgrade", "Upgrade: tcp")
@@ -56,7 +57,7 @@ def _with_daemon(daemon, go, seconds=60):
 
 
 def _create(name, body=None):
-    return request_bytes("POST", f"{V}/containers/create?name={name}", body or {"Image": "alpine"})
+    return request_bytes("POST", f"{V}/containers/create?name={name}", body or {"Image": image("alpine")})
 
 
 def _deny_lines(capsys):
@@ -102,7 +103,7 @@ def test_a_refused_or_failed_create_gives_its_place_back(monkeypatch):
     daemon = ToolDaemon()
 
     async def go(sock):
-        bad = status_of(await call(sock, _create("sbk-p", {"Image": "alpine", "HostConfig": {"Privileged": True}})))
+        bad = status_of(await call(sock, _create("sbk-p", {"Image": image("alpine"), "HostConfig": {"Privileged": True}})))
         good = status_of(await call(sock, _create("sbk-q")))
         return bad, good, broker._admitted
     assert _with_daemon(daemon, go) == (403, 201, 0)
@@ -143,7 +144,7 @@ def test_a_count_the_daemon_never_answers_does_not_hold_every_create(monkeypatch
 # 3. DENY lines per refusal class
 # ---------------------------------------------------------------------------
 
-PRIVILEGED = {"Image": "alpine", "HostConfig": {"Privileged": True}}
+PRIVILEGED = {"Image": image("alpine"), "HostConfig": {"Privileged": True}}
 
 
 def test_junk_refusals_cannot_hide_a_privileged_create(capsys):
@@ -199,8 +200,8 @@ def test_a_flood_of_varied_refusals_stays_bounded(capsys):
     for i in range(300):
         reqs += [
             request_bytes("POST", f"{V}/containers/create", {"Image": f"evil/{i}"}),
-            request_bytes("POST", f"{V}/containers/create", {"Image": "alpine", "HostConfig": {"CapAdd": [f"C{i}X"]}}),
-            request_bytes("POST", f"{V}/containers/create", {"Image": "alpine", "HostConfig": {"PidMode": f"host{i}"}}),
+            request_bytes("POST", f"{V}/containers/create", {"Image": image("alpine"), "HostConfig": {"CapAdd": [f"C{i}X"]}}),
+            request_bytes("POST", f"{V}/containers/create", {"Image": image("alpine"), "HostConfig": {"PidMode": f"host{i}"}}),
             request_bytes("POST", f"{V}/containers/x{i}/kill"),
             request_bytes("GET", f"{V}/nope/{i}"),
         ]
@@ -359,7 +360,7 @@ def test_the_body_caps_are_256_kib_for_a_create_and_64_kib_for_a_volume_or_netwo
 
 
 def _padded(size, extra=None):
-    base = {"Image": "alpine", "Labels": {"pad": ""}, **(extra or {})}
+    base = {"Image": image("alpine"), "Labels": {"pad": ""}, **(extra or {})}
     body = json.dumps({**base, "Labels": {"pad": "v" * (size - len(json.dumps(base)))}}).encode()
     assert len(body) == size
     return body
@@ -390,7 +391,7 @@ def test_a_nuclei_create_with_a_thousand_custom_templates_still_goes_through():
     cmd = ["-l", "/targets/targets.txt", "-jsonl", "-o", "/output/nuclei.jsonl"]
     for i in range(1000):
         cmd += ["-t", f"/custom-templates/project-templates/cmproj0123456789abc/template-{i:04d}-check.yaml"]
-    body = {"Image": "projectdiscovery/nuclei:latest", "Cmd": cmd,
+    body = {"Image": image("projectdiscovery/nuclei"), "Cmd": cmd,
             "HostConfig": {"Binds": ["/tmp/redamon/.nuclei_temp_0123456789ab:/output"], "NetworkMode": "host"}}
     size = len(json.dumps(body))
     assert 64 * 1024 < size < broker.CREATE_BODY_MAX, size
@@ -420,7 +421,7 @@ def test_the_pending_body_budget_holds_32_mib_at_most(monkeypatch):
     ("GET", f"{V}/info", None),
     ("GET", f"{V}/containers/sbk-h/json", None),
     ("POST", f"{V}/containers/sbk-h/kill", None),
-    ("POST", f"{V}/containers/create?name=sbk-new", {"Image": "alpine"}),
+    ("POST", f"{V}/containers/create?name=sbk-new", {"Image": image("alpine")}),
     ("HEAD", "/_ping", None),
 ], ids=lambda v: str(v)[:40])
 def test_a_caller_that_half_closes_after_its_request_still_gets_the_answer(method, target, body):
@@ -502,7 +503,7 @@ def _flood():
 
 def test_a_class_cycling_flood_writes_little_and_hides_no_attempt(capsys):
     attempts = [request_bytes("POST", f"{V}/containers/create", PRIVILEGED),
-                request_bytes("POST", f"{V}/containers/create", b'{"Image":"alpine","Labels":{"a":"1"},"Labels":{}}'),
+                request_bytes("POST", f"{V}/containers/create", b'{"Image":"' + image("alpine").encode() + b'","Labels":{"a":"1"},"Labels":{}}'),
                 b"GET /v1.57/_ping HTTP/1.1\r\nHost: x\nContent-Length: 0\n\nGET /v1.57/info HTTP/1.1\r\n\r\n"]
     attempts += [request_bytes(m, p) for m, p in DANGEROUS]
     responses, daemon = run_through_broker(_flood() + attempts, Daemon())
@@ -530,7 +531,7 @@ def test_bodies_that_do_not_parse_are_one_class_per_kind_and_a_repeated_key_its_
         try:
             for raw in undecodable:
                 await call(sock, request_bytes("POST", f"{V}/containers/create", raw))
-            await call(sock, request_bytes("POST", f"{V}/containers/create", b'{"Image":"alpine","Image":"x"}'))
+            await call(sock, request_bytes("POST", f"{V}/containers/create", b'{"Image":"' + image("alpine").encode() + b'","Image":"x"}'))
         finally:
             await close()
     asyncio.run(go())
@@ -562,7 +563,7 @@ def test_more_capped_classes_than_the_cap_log_the_cap_and_one_summary(capsys):
 
 @pytest.mark.parametrize("given,sent", [(-1, 30), (100000, 30), (31, 30), (30, 30), (7, 7), (0, 0), (None, None)])
 def test_a_create_has_its_stop_timeout_capped(given, sent):
-    body = {"Image": "alpine"} if given is None else {"Image": "alpine", "StopTimeout": given}
+    body = {"Image": image("alpine")} if given is None else {"Image": image("alpine"), "StopTimeout": given}
     [resp], daemon = run_through_broker([request_bytes("POST", f"{V}/containers/create", body)], Daemon())
     assert status_of(resp) == 201, resp[:300]
     [fwd] = [r for r in daemon.received if r["path"] == f"{V}/containers/create"]
@@ -572,7 +573,7 @@ def test_a_create_has_its_stop_timeout_capped(given, sent):
 @pytest.mark.parametrize("given", ["30", 1.5, True, [1]])
 def test_a_create_stop_timeout_that_is_not_an_integer_is_refused(given):
     [resp], daemon = run_through_broker(
-        [request_bytes("POST", f"{V}/containers/create", {"Image": "alpine", "StopTimeout": given})], Daemon())
+        [request_bytes("POST", f"{V}/containers/create", {"Image": image("alpine"), "StopTimeout": given})], Daemon())
     assert status_of(resp) == 403, resp[:300]
 
 
@@ -610,7 +611,7 @@ ESCAPES = [("POST", f"{V}/containers/redamon-recon-orchestrator/exec", {"Cmd": [
            ("POST", f"{V}/exec/abc/start", None), ("POST", f"{V}/build", None),
            ("POST", f"{V}/images/redamon-recon:latest/push", None), ("DELETE", f"{V}/volumes/redamon-osv-db", None),
            ("POST", f"{V}/plugins/pull?remote=evil", None), ("POST", f"{V}/swarm/init", None)]
-DRAIN = [request_bytes("POST", f"{V}/containers/create", {"Image": "alpine", "HostConfig": hc})
+DRAIN = [request_bytes("POST", f"{V}/containers/create", {"Image": image("alpine"), "HostConfig": hc})
          for hc in ({"Privileged": True}, {"VolumesFrom": ["x"]}, {"Devices": [{"PathOnHost": "/dev/sda"}]})
          for _ in range(21)]
 
@@ -651,10 +652,10 @@ def test_an_escape_call_off_the_allowlist_is_always_logged(prelude, capsys):
     {"Mounts": [{"Type": "volume", "Source": "redamon_postgres_data is not a JSON object"}]},
 ], ids=lambda hc: next(iter(hc)))
 def test_an_escape_refusal_is_an_alarm_whatever_its_values(hc, capsys):
-    body = {"Image": "alpine", "HostConfig": hc}
+    body = {"Image": image("alpine"), "HostConfig": hc}
     ok, reason = broker.validate_create(json.loads(json.dumps(body)))
     assert not ok and broker._validator_pool(reason) == "alarm", reason
-    noise = [request_bytes("POST", f"{V}/containers/create", {"Image": "alpine", "HostConfig": {k: v}})
+    noise = [request_bytes("POST", f"{V}/containers/create", {"Image": image("alpine"), "HostConfig": {k: v}})
              for k, v in (("Memory", "x"), ("Binds", "x"), ("PidsLimit", 1.5), ("LogConfig", 1), ("Mounts", 1),
                           ("Ulimits", 1), ("RestartPolicy", 1), ("CapAdd", 1), ("SecurityOpt", 1))]
     noise += [request_bytes("POST", f"{V}/containers/create", b"{" * (i + 1)) for i in range(4)]
@@ -702,12 +703,12 @@ def test_an_encoded_or_websocket_escape_call_is_an_alarm(method, path):
 def _noise_flood():
     """More noise classes than DENY_FIRST_NOISE: junk paths, shape errors, bodies that do not parse."""
     flood = [request_bytes(m, f"{V}/zz/x") for m in ("GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS")]
-    flood += [request_bytes("POST", f"{V}/containers/create", {"Image": "alpine", "HostConfig": {k: v}})
+    flood += [request_bytes("POST", f"{V}/containers/create", {"Image": image("alpine"), "HostConfig": {k: v}})
               for k, v in (("Memory", "x"), ("MemorySwap", "x"), ("PidsLimit", "x"), ("Binds", "x"), ("CapAdd", "x"),
                            ("SecurityOpt", "x"), ("LogConfig", 1), ("RestartPolicy", 1), ("Mounts", 1), ("Ulimits", 1))]
     flood += [request_bytes("POST", f"{V}/containers/create", body) for body in
-              ({"Image": "alpine", "HostConfig": "x"}, {"Image": "alpine", "Healthcheck": 1},
-               {"Image": "alpine", "NetworkingConfig": 1}, {"Image": "alpine", "StopTimeout": "x"}, b"{")]
+              ({"Image": image("alpine"), "HostConfig": "x"}, {"Image": image("alpine"), "Healthcheck": 1},
+               {"Image": image("alpine"), "NetworkingConfig": 1}, {"Image": image("alpine"), "StopTimeout": "x"}, b"{")]
     flood += [request_bytes("POST", f"{V}/volumes/create", b"{"), request_bytes("POST", f"{V}/networks/create", b"{")]
     return flood
 

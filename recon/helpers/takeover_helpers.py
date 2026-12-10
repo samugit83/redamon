@@ -5,7 +5,7 @@ Helpers for the layered subdomain takeover module.
 
 Layers:
     1. Subjack  (DNS-first, primary, Apache-2.0 Go binary installed in container)
-    2. Nuclei   (fingerprint-based, reuses projectdiscovery/nuclei:latest)
+    2. Nuclei   (fingerprint-based, reuses the pinned projectdiscovery/nuclei image)
        with template flags -t http/takeovers/ -t dns/
 
 Scoring rules: see score_finding().

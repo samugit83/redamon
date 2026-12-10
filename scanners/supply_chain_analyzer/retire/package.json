@@ -1,0 +1,8 @@
+{
+  "name": "redamon-retire",
+  "private": true,
+  "description": "Pins the retire CLI and its whole dependency tree; installed with npm ci (see the Dockerfile).",
+  "dependencies": {
+    "retire": "5.4.3"
+  }
+}

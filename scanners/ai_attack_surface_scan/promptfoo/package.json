@@ -1,0 +1,8 @@
+{
+  "name": "redamon-promptfoo",
+  "private": true,
+  "description": "Pins the promptfoo CLI and its whole dependency tree; installed with npm ci (see the Dockerfile).",
+  "dependencies": {
+    "promptfoo": "0.121.17"
+  }
+}

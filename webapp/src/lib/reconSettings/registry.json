@@ -16837,7 +16837,7 @@
   "amass": {
    "enabled_key": "AMASS_ENABLED",
    "form_section": "SubdomainDiscoverySection",
-   "image": "caffix/amass:latest",
+   "image": "caffix/amass@sha256:b11100806a4fd31990103a92d296cd5b7dd5442502e3cf51aceeeaa397305d08",
    "module": "recon.main_recon_modules.domain_recon",
    "partial_recon_module": "subdomain_discovery",
    "phase": "domain_discovery",
@@ -17005,7 +17005,7 @@
   "gau": {
    "enabled_key": "GAU_ENABLED",
    "form_section": "GauSection",
-   "image": "sxcurity/gau:latest",
+   "image": "sxcurity/gau@sha256:e5ad95a6fce296e671b83039d84fc0629afd320cc05ac91972ce83b4ac18b862",
    "module": "recon.main_recon_modules.resource_enum",
    "partial_recon_module": "web_crawling",
    "phase": "resource_enum",
@@ -17048,7 +17048,7 @@
   "graphql_cop": {
    "enabled_key": "GRAPHQL_COP_ENABLED",
    "form_section": "GraphqlScanSection",
-   "image": "dolevf/graphql-cop:1.14",
+   "image": "dolevf/graphql-cop@sha256:fc0a02cd61076a4092703f7e48e9b1f340a8f61c1ee38539201a8bb47c5bc88d",
    "partial_recon_module": "graphql_scanning",
    "phase": "vuln_scan",
    "title": "GraphQL Cop",
@@ -17082,7 +17082,7 @@
   "hakrawler": {
    "enabled_key": "HAKRAWLER_ENABLED",
    "form_section": "HakrawlerSection",
-   "image": "jauderho/hakrawler:latest",
+   "image": "jauderho/hakrawler@sha256:689655aad1fb324f8de25b1ff3204f937d548b926ed8ee379ad0da16626e9655",
    "module": "recon.main_recon_modules.resource_enum",
    "partial_recon_module": "web_crawling",
    "phase": "resource_enum",
@@ -17104,7 +17104,7 @@
   "httpx": {
    "enabled_key": "HTTPX_ENABLED",
    "form_section": "HttpxSection",
-   "image": "projectdiscovery/httpx:latest",
+   "image": "projectdiscovery/httpx@sha256:f8275a7c6aaec187249df9eaf4ad9196f4677adfc6a51a47b4aaa1d4db4f8ffc",
    "module": "recon.main_recon_modules.http_probe",
    "partial_recon_module": "http_probing",
    "phase": "http_probe",
@@ -17171,7 +17171,7 @@
     "The crawl scope is fixed at fqdn (the seed URLs' exact hosts) and is not a setting. Katana's output is filtered to the seed hosts, so a wider scope would only send requests to hosts no scan admitted and discard the results."
    ],
    "form_section": "KatanaSection",
-   "image": "projectdiscovery/katana:latest",
+   "image": "projectdiscovery/katana@sha256:5ef26e3fe506130acd818f098e63c4b295b399af501df29a9509d5c872b5e456",
    "module": "recon.main_recon_modules.resource_enum",
    "partial_recon_module": "web_crawling",
    "phase": "resource_enum",
@@ -17242,7 +17242,7 @@
   "naabu": {
    "enabled_key": "NAABU_ENABLED",
    "form_section": "NaabuSection",
-   "image": "projectdiscovery/naabu:latest",
+   "image": "projectdiscovery/naabu@sha256:67c120a669954b768354197fc04328e08027898dc821bc8f276b3e26cd21f6aa",
    "isolated_fn": "run_port_scan_isolated",
    "module": "recon.main_recon_modules.port_scan",
    "partial_recon_module": "port_scanning",
@@ -17282,7 +17282,7 @@
   "nuclei": {
    "enabled_key": "NUCLEI_ENABLED",
    "form_section": "NucleiSection",
-   "image": "projectdiscovery/nuclei:latest",
+   "image": "projectdiscovery/nuclei@sha256:582d5546902e67052097cb2d07296c642d50a1afc5e44623cb038845df9a32eb",
    "module": "recon.main_recon_modules.vuln_scan",
    "partial_recon_module": "vulnerability_scanning",
    "phase": "vuln_scan",
@@ -17410,7 +17410,7 @@
   "puredns": {
    "enabled_key": "PUREDNS_ENABLED",
    "form_section": "SubdomainDiscoverySection",
-   "image": "frost19k/puredns:latest",
+   "image": "frost19k/puredns@sha256:942ea6b9cc2d1919bbe5db948ca7e60a5a20c22e21b107b8494b494b55031621",
    "module": "recon.main_recon_modules.domain_recon",
    "partial_recon_module": "subdomain_discovery",
    "phase": "domain_discovery",
@@ -17524,7 +17524,7 @@
   "subfinder": {
    "enabled_key": "SUBFINDER_ENABLED",
    "form_section": "SubdomainDiscoverySection",
-   "image": "projectdiscovery/subfinder:latest",
+   "image": "projectdiscovery/subfinder@sha256:2f5ddea311db2a8b848e40f1b669fc655d0eb78b74a74ead93d3850e372b12bf",
    "module": "recon.main_recon_modules.domain_recon",
    "partial_recon_module": "subdomain_discovery",
    "phase": "domain_discovery",
@@ -17581,7 +17581,7 @@
   "tlsx": {
    "enabled_key": "TLSX_ENABLED",
    "form_section": "TlsxSection",
-   "image": "projectdiscovery/tlsx:latest",
+   "image": "projectdiscovery/tlsx@sha256:6ee6a07c5a633149d5e0482c6df654c9975be97bb7733ec91faaa72a7940295b",
    "module": "recon.main_recon_modules.tls_scan",
    "partial_recon_module": "tlsx_scanning",
    "phase": "http_probe",
@@ -17601,7 +17601,7 @@
   "uncover": {
    "enabled_key": "UNCOVER_ENABLED",
    "form_section": "OsintEnrichmentSection",
-   "image": "projectdiscovery/uncover:latest",
+   "image": "projectdiscovery/uncover@sha256:f03536e507965813a534d1fa2761b796a123ed41f689150335a6f70bfb67af2f",
    "isolated_fn": "run_uncover_expansion_isolated",
    "module": "recon.main_recon_modules.uncover_enrich",
    "partial_recon_module": "osint_enrichment",
@@ -17697,7 +17697,7 @@
   "zap": {
    "enabled_key": "ZAP_AJAX_SPIDER_ENABLED",
    "form_section": "ZapAjaxSpiderSection",
-   "image": "ghcr.io/zaproxy/zaproxy:stable",
+   "image": "ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c",
    "module": "recon.main_recon_modules.resource_enum",
    "partial_recon_module": "web_crawling",
    "phase": "resource_enum",

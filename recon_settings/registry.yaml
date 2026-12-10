@@ -26,7 +26,7 @@ tools:
     phase: domain_discovery
     traffic: passive
     enabled_key: "AMASS_ENABLED"
-    image: "caffix/amass:latest"
+    image: "caffix/amass@sha256:b11100806a4fd31990103a92d296cd5b7dd5442502e3cf51aceeeaa397305d08"
     module: "recon.main_recon_modules.domain_recon"
     partial_recon_module: "subdomain_discovery"
     form_section: "SubdomainDiscoverySection"
@@ -162,7 +162,7 @@ tools:
     phase: resource_enum
     traffic: passive
     enabled_key: "GAU_ENABLED"
-    image: "sxcurity/gau:latest"
+    image: "sxcurity/gau@sha256:e5ad95a6fce296e671b83039d84fc0629afd320cc05ac91972ce83b4ac18b862"
     module: "recon.main_recon_modules.resource_enum"
     partial_recon_module: "web_crawling"
     form_section: "GauSection"
@@ -185,7 +185,7 @@ tools:
     phase: vuln_scan
     traffic: active
     enabled_key: "GRAPHQL_COP_ENABLED"
-    image: "dolevf/graphql-cop:1.14"
+    image: "dolevf/graphql-cop@sha256:fc0a02cd61076a4092703f7e48e9b1f340a8f61c1ee38539201a8bb47c5bc88d"
     partial_recon_module: "graphql_scanning"
     form_section: "GraphqlScanSection"
   gvm:
@@ -206,7 +206,7 @@ tools:
     phase: resource_enum
     traffic: active
     enabled_key: "HAKRAWLER_ENABLED"
-    image: "jauderho/hakrawler:latest"
+    image: "jauderho/hakrawler@sha256:689655aad1fb324f8de25b1ff3204f937d548b926ed8ee379ad0da16626e9655"
     module: "recon.main_recon_modules.resource_enum"
     partial_recon_module: "web_crawling"
     form_section: "HakrawlerSection"
@@ -220,7 +220,7 @@ tools:
     phase: http_probe
     traffic: active
     enabled_key: "HTTPX_ENABLED"
-    image: "projectdiscovery/httpx:latest"
+    image: "projectdiscovery/httpx@sha256:f8275a7c6aaec187249df9eaf4ad9196f4677adfc6a51a47b4aaa1d4db4f8ffc"
     module: "recon.main_recon_modules.http_probe"
     partial_recon_module: "http_probing"
     form_section: "HttpxSection"
@@ -260,7 +260,7 @@ tools:
     phase: resource_enum
     traffic: active
     enabled_key: "KATANA_ENABLED"
-    image: "projectdiscovery/katana:latest"
+    image: "projectdiscovery/katana@sha256:5ef26e3fe506130acd818f098e63c4b295b399af501df29a9509d5c872b5e456"
     module: "recon.main_recon_modules.resource_enum"
     partial_recon_module: "web_crawling"
     form_section: "KatanaSection"
@@ -313,7 +313,7 @@ tools:
     phase: port_scan
     traffic: active
     enabled_key: "NAABU_ENABLED"
-    image: "projectdiscovery/naabu:latest"
+    image: "projectdiscovery/naabu@sha256:67c120a669954b768354197fc04328e08027898dc821bc8f276b3e26cd21f6aa"
     module: "recon.main_recon_modules.port_scan"
     isolated_fn: "run_port_scan_isolated"
     partial_recon_module: "port_scanning"
@@ -341,7 +341,7 @@ tools:
     phase: vuln_scan
     traffic: active
     enabled_key: "NUCLEI_ENABLED"
-    image: "projectdiscovery/nuclei:latest"
+    image: "projectdiscovery/nuclei@sha256:582d5546902e67052097cb2d07296c642d50a1afc5e44623cb038845df9a32eb"
     module: "recon.main_recon_modules.vuln_scan"
     partial_recon_module: "vulnerability_scanning"
     form_section: "NucleiSection"
@@ -422,7 +422,7 @@ tools:
     phase: domain_discovery
     traffic: active
     enabled_key: "PUREDNS_ENABLED"
-    image: "frost19k/puredns:latest"
+    image: "frost19k/puredns@sha256:942ea6b9cc2d1919bbe5db948ca7e60a5a20c22e21b107b8494b494b55031621"
     module: "recon.main_recon_modules.domain_recon"
     partial_recon_module: "subdomain_discovery"
     form_section: "SubdomainDiscoverySection"
@@ -500,7 +500,7 @@ tools:
     phase: domain_discovery
     traffic: passive
     enabled_key: "SUBFINDER_ENABLED"
-    image: "projectdiscovery/subfinder:latest"
+    image: "projectdiscovery/subfinder@sha256:2f5ddea311db2a8b848e40f1b669fc655d0eb78b74a74ead93d3850e372b12bf"
     module: "recon.main_recon_modules.domain_recon"
     partial_recon_module: "subdomain_discovery"
     form_section: "SubdomainDiscoverySection"
@@ -544,7 +544,7 @@ tools:
     phase: http_probe
     traffic: active
     enabled_key: "TLSX_ENABLED"
-    image: "projectdiscovery/tlsx:latest"
+    image: "projectdiscovery/tlsx@sha256:6ee6a07c5a633149d5e0482c6df654c9975be97bb7733ec91faaa72a7940295b"
     module: "recon.main_recon_modules.tls_scan"
     partial_recon_module: "tlsx_scanning"
     form_section: "TlsxSection"
@@ -558,7 +558,7 @@ tools:
     phase: domain_discovery
     traffic: passive
     enabled_key: "UNCOVER_ENABLED"
-    image: "projectdiscovery/uncover:latest"
+    image: "projectdiscovery/uncover@sha256:f03536e507965813a534d1fa2761b796a123ed41f689150335a6f70bfb67af2f"
     module: "recon.main_recon_modules.uncover_enrich"
     isolated_fn: "run_uncover_expansion_isolated"
     partial_recon_module: "osint_enrichment"
@@ -624,7 +624,7 @@ tools:
     phase: resource_enum
     traffic: active
     enabled_key: "ZAP_AJAX_SPIDER_ENABLED"
-    image: "ghcr.io/zaproxy/zaproxy:stable"
+    image: "ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c"
     module: "recon.main_recon_modules.resource_enum"
     partial_recon_module: "web_crawling"
     form_section: "ZapAjaxSpiderSection"

@@ -6,7 +6,7 @@
 # Stage 1a: Build jsluice binary (Go-based JS analyzer, requires CGO for tree-sitter)
 # Static linking required: Alpine uses musl but the final image uses Debian/glibc
 # Source: https://github.com/BishopFox/jsluice (MIT)
-FROM golang:1.22-alpine AS jsluice-builder
+FROM golang:1.22-alpine@sha256:1699c10032ca2582ec89a24a1312d986a3f094aed3d5c1147b19880afe40e052 AS jsluice-builder
 RUN printf '#!/bin/sh\nmax=5; n=0; until "$@"; do n=$((n+1)); [ $n -ge $max ] && exit 1; echo "Retry $n/$max ..."; sleep $((n*5)); done\n' \
     > /usr/local/bin/retry && chmod +x /usr/local/bin/retry
 RUN retry apk add --no-cache gcc musl-dev && \
@@ -14,7 +14,7 @@ RUN retry apk add --no-cache gcc musl-dev && \
         github.com/BishopFox/jsluice/cmd/jsluice@0ddfab153e060a9eeaded4d8669233f7c071e7e4
 
 # Stage 1b: Build ffuf binary (pure Go, no CGO needed)
-FROM golang:1.22-alpine AS ffuf-builder
+FROM golang:1.22-alpine@sha256:1699c10032ca2582ec89a24a1312d986a3f094aed3d5c1147b19880afe40e052 AS ffuf-builder
 RUN printf '#!/bin/sh\nmax=5; n=0; until "$@"; do n=$((n+1)); [ $n -ge $max ] && exit 1; echo "Retry $n/$max ..."; sleep $((n*5)); done\n' \
     > /usr/local/bin/retry && chmod +x /usr/local/bin/retry
 # T17: pinned to the v2.1.0 release tag (was @latest -> moving pseudo-version).
@@ -24,7 +24,7 @@ RUN CGO_ENABLED=0 retry go install github.com/ffuf/ffuf/v2@v2.1.0
 # Source: https://github.com/haccer/subjack (Apache-2.0)
 # Recent subjack tip requires Go >= 1.25, so we use a matching builder.
 # Fingerprints are compiled into the binary — no runtime data file required.
-FROM golang:1.25-alpine AS subjack-builder
+FROM golang:1.25-alpine@sha256:1ae0735f00daffa3aaf1363a5184c0d2dc55c78e3db4ec70241cdac97bf84b59 AS subjack-builder
 RUN printf '#!/bin/sh\nmax=5; n=0; until "$@"; do n=$((n+1)); [ $n -ge $max ] && exit 1; echo "Retry $n/$max ..."; sleep $((n*5)); done\n' \
     > /usr/local/bin/retry && chmod +x /usr/local/bin/retry
 # T17: pinned to a specific commit (subjack publishes no stable release tags).
@@ -33,11 +33,17 @@ RUN CGO_ENABLED=0 retry go install github.com/haccer/subjack@b53899ce6230767beb1
 # Stage 1e: Build osv-scanner (Go). Supply-Chain recon (L2) runs it OFFLINE
 # against the mounted redamon-osv-db to verdict harvested packages. Needs Go
 # >= 1.26.4 (v2.4.0), newer than the other builders, so use golang:1-bookworm.
-FROM golang:1-bookworm AS osv-builder
+FROM golang:1-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS osv-builder
 RUN GOBIN=/out go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.4.0
 
 # Stage 1c: Build masscan from source (C project, requires libpcap)
-FROM debian:bookworm-slim AS masscan-builder
+FROM debian:bookworm-slim@sha256:88200866dfff7ea7f5cbcb6ec7c8a701889efe6fe859fe64d6990e4b07ea4171 AS masscan-builder
+# Debian packages from snapshot.debian.org at a fixed instant (versions/pins.json).
+ARG DEBIAN_SNAPSHOT=20261210T000000Z
+RUN sed -i -e "s|http://deb.debian.org/debian-security|http://snapshot.debian.org/archive/debian-security/${DEBIAN_SNAPSHOT}|" \
+           -e "s|http://deb.debian.org/debian|http://snapshot.debian.org/archive/debian/${DEBIAN_SNAPSHOT}|" \
+        /etc/apt/sources.list.d/debian.sources \
+    && printf 'Acquire::Check-Valid-Until "false";\nAcquire::Retries "5";\n' > /etc/apt/apt.conf.d/99redamon-snapshot
 RUN apt-get update && apt-get install -y --no-install-recommends \
     git gcc make libpcap-dev ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
@@ -50,7 +56,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && make -j$(nproc)
 
 # Stage 2: Main recon image
-FROM python:3.11-slim-bookworm
+FROM python:3.11-slim-bookworm@sha256:f06d01d4ba3f8ad5af45a3ec87df19c1d317d8e8961edc0fabda61811af6f7cf
 
 LABEL maintainer="RedAmon Team"
 LABEL description="RedAmon Reconnaissance Module - Automated OSINT Framework"
@@ -67,6 +73,15 @@ ENV PYTHONPATH=/app
 # Set working directory
 WORKDIR /app
 
+# Debian packages come from snapshot.debian.org at a fixed instant, so a rebuild
+# installs the same versions as the build that was tested (versions/pins.json).
+# The snapshot must be no older than the base image.
+ARG DEBIAN_SNAPSHOT=20261210T000000Z
+RUN sed -i -e "s|http://deb.debian.org/debian-security|http://snapshot.debian.org/archive/debian-security/${DEBIAN_SNAPSHOT}|" \
+           -e "s|http://deb.debian.org/debian|http://snapshot.debian.org/archive/debian/${DEBIAN_SNAPSHOT}|" \
+        /etc/apt/sources.list.d/debian.sources \
+    && printf 'Acquire::Check-Valid-Until "false";\nAcquire::Retries "5";\n' > /etc/apt/apt.conf.d/99redamon-snapshot
+
 # Add Docker official APT repository (for up-to-date CLI)
 # Retry helper for transient network failures
 RUN printf '#!/bin/sh\nmax=5; n=0; until "$@"; do n=$((n+1)); [ $n -ge $max ] && exit 1; echo "Retry $n/$max ..."; sleep $((n*5)); done\n' \
@@ -75,19 +90,21 @@ RUN printf '#!/bin/sh\nmax=5; n=0; until "$@"; do n=$((n+1)); [ $n -ge $max ] &&
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
     && install -m 0755 -d /etc/apt/keyrings \
     && retry curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc \
+    && echo "1500c1f56fa9e26b9b8f42452a553675796ade0807cdce11975eb98170b3a570  /etc/apt/keyrings/docker.asc" | sha256sum -c - \
     && chmod a+r /etc/apt/keyrings/docker.asc \
     && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian \
     $(. /etc/os-release && echo "$VERSION_CODENAME") stable" > /etc/apt/sources.list.d/docker.list \
     && rm -rf /var/lib/apt/lists/*
 
 # Install system dependencies
-# - Docker CLI for orchestrating ProjectDiscovery containers
+# - Docker CLI for orchestrating ProjectDiscovery containers. Docker's repo keeps
+#   every release, so the exact version pins it; the snapshot pins the rest.
 # - DNS utilities for domain resolution
 # - Git for installing knock-subdomains
 # - Build tools for Python packages
 RUN apt-get update && apt-get install -y --no-install-recommends \
     # Docker CLI (to communicate with host Docker daemon)
-    docker-ce-cli \
+    docker-ce-cli=5:29.10.1-1~debian.12~bookworm \
     # DNS utilities
     dnsutils \
     bind9-host \
@@ -127,16 +144,21 @@ RUN mkdir -p /app/recon/output \
              /data/.env \
     && chown -R redamon:redamon /app /data
 
-# Copy requirements first (for better Docker layer caching)
-COPY recon/requirements.txt /app/recon/requirements.txt
+# Copy requirements first (for better Docker layer caching). requirements.lock is
+# the exact, hashed resolution of requirements.txt (./versions/lock.py recon).
+COPY recon/requirements.lock /app/recon/requirements.lock
 
-# Install Python dependencies. The `git config` is not incidental: two
-# requirements are `git+https://` VCS installs, and pip shells out to
-# bookworm's git 2.39, whose HTTP/2 git-upload-pack POST GitHub answers with
-# 401 (surfacing as a credential prompt in a TTY-less build).
+# Install Python dependencies. The two `git+https://` requirements cannot carry
+# hashes, so the lock holds their dependencies and they install with --no-deps at
+# the commits requirements.txt names. The `git config` is not incidental: pip
+# shells out to bookworm's git 2.39, whose HTTP/2 git-upload-pack POST GitHub
+# answers with 401 (surfacing as a credential prompt in a TTY-less build).
 RUN git config --system http.version HTTP/1.1 && \
-    pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir -r /app/recon/requirements.txt
+    pip install --no-cache-dir pip==26.3 && \
+    pip install --no-cache-dir --require-hashes -r /app/recon/requirements.lock && \
+    pip install --no-cache-dir --no-deps \
+        "knock-subdomains @ git+https://github.com/guelfoweb/knock.git@da43fdd2399f9ca5a39229cb8ba3e51249f53e30" \
+        "paramspider @ git+https://github.com/devanshbatham/ParamSpider.git@c44bdaae54789b237028e309b603d1aa5ad52e5e"
 
 # Patch an upstream arjun typo (arjun 2.2.7, __main__.py): on an unhealthy URL
 # (HTTP 400/413/418/429/503) it prints `request.status_code`, but `request` is

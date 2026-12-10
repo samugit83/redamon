@@ -16,6 +16,7 @@ Covers:
 
 Run with: python -m pytest recon/tests/test_graphql_deep.py -v -s
 """
+from recon.tests.pinned_images import image
 import pytest
 import json
 import os
@@ -40,9 +41,9 @@ sys.path.insert(0, _recon_dir)
 
 def _docker_available() -> bool:
     try:
-        r = subprocess.run(['docker', 'images', '-q', 'dolevf/graphql-cop:1.14'],
+        r = subprocess.run(['docker', 'image', 'inspect', image("dolevf/graphql-cop")],
                            capture_output=True, text=True, timeout=10)
-        return r.returncode == 0 and bool(r.stdout.strip())
+        return r.returncode == 0
     except Exception:
         return False
 
@@ -72,7 +73,7 @@ class TestGraphqlCopCLIAcceptance(unittest.TestCase):
     Unreachable target (127.0.0.1:1) used so tests don't depend on a live GraphQL
     service -- we only care that flags are parsed without 'no such option' errors.
     """
-    IMAGE = 'dolevf/graphql-cop:1.14'
+    IMAGE = image("dolevf/graphql-cop")
     UNREACHABLE = 'http://127.0.0.1:1/graphql'
 
     def _run(self, *extra_args, timeout=20) -> subprocess.CompletedProcess:
@@ -161,7 +162,7 @@ class TestGraphqlCopRealOutputParsing(unittest.TestCase):
         url = f'http://host.docker.internal:{self.server_port}/graphql'
         # Fall back to --network host on Linux (host.docker.internal may not resolve)
         cmd = ['docker', 'run', '--rm', '--network', 'host',
-               'dolevf/graphql-cop:1.14',
+               image("dolevf/graphql-cop"),
                '-t', f'http://127.0.0.1:{self.server_port}/graphql',
                '-o', 'json', '-f', *extra_args]
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
@@ -575,7 +576,7 @@ class TestSettingsFlow(unittest.TestCase):
             out = fetch_project_settings('p1', 'http://webapp:3000')
         self.assertTrue(out['GRAPHQL_COP_ENABLED'])
         # Images are fixed: the row's value never reaches the settings.
-        self.assertEqual(out['GRAPHQL_COP_DOCKER_IMAGE'], 'dolevf/graphql-cop:1.14')
+        self.assertEqual(out['GRAPHQL_COP_DOCKER_IMAGE'], image("dolevf/graphql-cop"))
         self.assertEqual(out['GRAPHQL_COP_TIMEOUT'], 99)
         self.assertTrue(out['GRAPHQL_COP_FORCE_SCAN'])
         self.assertTrue(out['GRAPHQL_COP_DEBUG'])
@@ -631,7 +632,7 @@ class TestSubprocessCmdConstruction(unittest.TestCase):
     def test_baseline_cmd(self):
         cmd = self._capture_cmd({'GRAPHQL_COP_ENABLED': True})
         self.assertEqual(cmd[:3], ['docker', 'run', '--rm'])
-        self.assertIn('dolevf/graphql-cop:1.14', cmd)
+        self.assertIn(image("dolevf/graphql-cop"), cmd)
         self.assertIn('-t', cmd)
         self.assertIn('https://x/graphql', cmd)
         self.assertIn('-o', cmd)
@@ -642,7 +643,7 @@ class TestSubprocessCmdConstruction(unittest.TestCase):
             'GRAPHQL_COP_ENABLED': True,
             'GRAPHQL_COP_DOCKER_IMAGE': 'my.reg/fork:custom'})
         self.assertIn('my.reg/fork:custom', cmd)
-        self.assertNotIn('dolevf/graphql-cop:1.14', cmd)
+        self.assertNotIn(image("dolevf/graphql-cop"), cmd)
 
     def test_force_scan_flag(self):
         cmd = self._capture_cmd({

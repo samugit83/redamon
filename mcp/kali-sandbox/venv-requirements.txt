@@ -1,0 +1,58 @@
+# Everything /opt/venv holds beyond ../requirements.txt (the MCP servers' own deps).
+# Intent only: the image installs venv.lock, every package pinned and hashed, with
+# --no-deps. ./versions/lock.py kali-venv re-resolves it from this file, the MCP
+# requirements and venv-overrides.txt.
+
+# redagraph CLI (tenant-scoped graph queries from the shell)
+neo4j
+# Supply-chain L3: behavioural analysis, our own tool
+guarddog==3.0.1
+# jwt_tool (cloned at a commit in the Dockerfile)
+pycryptodomex
+termcolor
+ratelimit
+# graphql-cop (cloned at a commit; its requirements.txt pins requests==2.25.1, which
+# venv-overrides.txt supersedes, as the sequential installs always did)
+requests
+simplejson
+PySocks
+# ParamSpider: resolved here for its dependencies, installed with --no-deps at the
+# commit the Dockerfile names
+paramspider @ git+https://github.com/devanshbatham/ParamSpider.git@c44bdaae54789b237028e309b603d1aa5ad52e5e
+colorama
+# source-aware SAST skill
+semgrep
+# SOAP / SAML / WebSocket skills
+websockets
+zeep
+python3-saml
+# AWS / Azure / GCP skills
+boto3
+msal
+azure-identity
+azure-mgmt-resource
+google-auth
+google-api-python-client
+google-cloud-storage
+# AD / post-exploitation
+hashID
+bloodhound
+certipy-ad
+ldapdomaindump
+bloodyAD
+networkx
+orjson
+# gMSADumper (cloned at a commit)
+ldap3
+pyasn1
+# SSTImap (cloned at a commit). Its requirements.txt also names argparse, the PyPI
+# backport of a stdlib module: the stdlib copy wins on sys.path, so it is left out.
+mechanize
+html5lib
+urllib3
+# viewgen (cloned at a commit)
+colored
+viewstate
+pycryptodome
+# api_testing GraphQL track
+clairvoyance==2.5.5

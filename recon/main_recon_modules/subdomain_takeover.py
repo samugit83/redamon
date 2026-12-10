@@ -716,7 +716,7 @@ def _run_nuclei_takeover(urls: list[str], work_dir: Path, settings: dict) -> lis
         _note_layer_unchecked("Nuclei", urls, "Docker unavailable")
         return []
 
-    nuclei_image = settings.get("NUCLEI_DOCKER_IMAGE", "projectdiscovery/nuclei:latest")
+    nuclei_image = settings.get("NUCLEI_DOCKER_IMAGE", "projectdiscovery/nuclei@sha256:582d5546902e67052097cb2d07296c642d50a1afc5e44623cb038845df9a32eb")
     try:
         pull_nuclei_docker_image(nuclei_image)
     except Exception as e:

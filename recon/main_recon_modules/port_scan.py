@@ -106,14 +106,14 @@ def pull_naabu_docker_image(docker_image: str) -> bool:
     """Pull the Naabu Docker image if not present."""
     print(f"[*][Naabu] Checking Docker image: {docker_image}")
 
-    # Check if image exists
+    # `image inspect`, not `images -q`, which matches no repo@sha256 reference.
     result = subprocess.run(
-        ["docker", "images", "-q", docker_image],
+        ["docker", "image", "inspect", docker_image],
         capture_output=True,
         text=True
     )
 
-    if result.stdout.strip():
+    if result.returncode == 0:
         print(f"[✓][Naabu] Image already available")
         return True
 
@@ -253,7 +253,7 @@ def build_naabu_command(targets_file: str, output_file: str, settings: dict,
         List of command arguments
     """
     # Extract settings from passed dict
-    NAABU_DOCKER_IMAGE = settings.get('NAABU_DOCKER_IMAGE', 'projectdiscovery/naabu:latest')
+    NAABU_DOCKER_IMAGE = settings.get('NAABU_DOCKER_IMAGE', 'projectdiscovery/naabu@sha256:67c120a669954b768354197fc04328e08027898dc821bc8f276b3e26cd21f6aa')
     NAABU_TOP_PORTS = settings.get('NAABU_TOP_PORTS', '1000')
     NAABU_CUSTOM_PORTS = settings.get('NAABU_CUSTOM_PORTS', '')
     NAABU_RATE_LIMIT = settings.get('NAABU_RATE_LIMIT', 1000)
@@ -624,7 +624,7 @@ def run_port_scan(recon_data: dict, output_file: Path = None, settings: dict = N
     )
 
     # Extract settings from passed dict
-    NAABU_DOCKER_IMAGE = settings.get('NAABU_DOCKER_IMAGE', 'projectdiscovery/naabu:latest')
+    NAABU_DOCKER_IMAGE = settings.get('NAABU_DOCKER_IMAGE', 'projectdiscovery/naabu@sha256:67c120a669954b768354197fc04328e08027898dc821bc8f276b3e26cd21f6aa')
     NAABU_TOP_PORTS = settings.get('NAABU_TOP_PORTS', '1000')
     NAABU_CUSTOM_PORTS = settings.get('NAABU_CUSTOM_PORTS', '')
     NAABU_RATE_LIMIT = settings.get('NAABU_RATE_LIMIT', 1000)

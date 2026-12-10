@@ -103,7 +103,10 @@ def sample(client, seconds: float, interval: float = 1.0):
                 recon_now += mem
                 recon_peak = max(recon_peak, mem)
                 continue
-            tk = _tool_key(c.image.tags[0] if c.image.tags else "")
+            # A tool image pulled by digest carries no tag; the reference the
+            # container was created from names it either way.
+            ref = (c.attrs.get("Config") or {}).get("Image") or (c.image.tags[0] if c.image.tags else "")
+            tk = _tool_key(ref)
             if tk:
                 tool_peaks[tk] = max(tool_peaks.get(tk, 0), mem)
                 siblings_now += mem

@@ -6,8 +6,9 @@ up its tools, every `docker pull` failed, and Katana and Hakrawler were skipped
 The scan then ran with no crawler at all. Naabu and httpx already checked the
 local store first; these helpers did not.
 
-The pull is still attempted first, so a moving tag such as :latest stays current
-whenever the registry is reachable.
+A tag is still pulled first, so it stays current whenever the registry is
+reachable; a digest reference already on the host is used without a pull, since
+its bytes cannot change.
 """
 from __future__ import annotations
 
@@ -27,12 +28,13 @@ def _proc(returncode=0, stdout="", stderr=""):
 
 
 def _docker(pull: mock.Mock, local_ids: str = ""):
-    """A fake `subprocess.run`: `pull` answers `docker pull`, the store holds `local_ids`."""
+    """A fake `subprocess.run`: `pull` answers `docker pull`; `docker image inspect`
+    finds the image when the store holds `local_ids`."""
     def run(cmd, **_kw):
         if cmd[:2] == ["docker", "pull"]:
             return pull(cmd)
-        if cmd[:2] == ["docker", "images"]:
-            return _proc(stdout=local_ids)
+        if cmd[:3] == ["docker", "image", "inspect"]:
+            return _proc(0, stdout=f"[{{\"Id\": \"{local_ids.strip()}\"}}]") if local_ids else _proc(1, stderr="No such image")
         raise AssertionError(f"unexpected command {cmd}")
     return run
 
@@ -111,3 +113,20 @@ def test_the_pull_helpers_no_longer_carry_their_own_bare_pull():
     import inspect
     for _, fn in CALLERS:
         assert '"docker", "pull"' not in inspect.getsource(fn), fn.__name__
+
+
+PINNED = "example/tool@sha256:" + "a" * 64
+
+
+def test_a_digest_already_on_the_host_is_not_pulled_again():
+    pull = mock.Mock(return_value=_proc(0))
+    with mock.patch.object(dh.subprocess, "run", side_effect=_docker(pull, "sha256:abc\n")):
+        assert dh.pull_image_or_use_local(PINNED, "Tool") is True
+    pull.assert_not_called()
+
+
+def test_a_digest_not_on_the_host_is_pulled():
+    pull = mock.Mock(return_value=_proc(0))
+    with mock.patch.object(dh.subprocess, "run", side_effect=_docker(pull, "")):
+        assert dh.pull_image_or_use_local(PINNED, "Tool") is True
+    assert pull.call_args.args[0] == ["docker", "pull", PINNED]

@@ -1,0 +1,4 @@
+# Our own tool (the no-install-ok marker in the Dockerfile): behavioural analysis
+# of the unpacked tarball. The version is also named in the sites
+# tests/test_tool_version_pins.py checks.
+guarddog==3.0.1

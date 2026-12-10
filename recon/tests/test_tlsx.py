@@ -7,6 +7,7 @@ plan repeatedly got wrong.
 
 from __future__ import annotations
 
+from recon.tests.pinned_images import image
 import json
 import sys
 from pathlib import Path
@@ -34,7 +35,7 @@ def test_base_flags_present_exactly_once():
     for flag in ("-json", "-silent", "-duc", "-tps", "-se"):
         assert cmd.count(flag) == 1, flag
     assert cmd.count("-hash") == 1 and "sha256" in cmd
-    assert "projectdiscovery/tlsx:latest" in cmd
+    assert image("projectdiscovery/tlsx") in cmd
 
 
 def test_never_emits_output_filters():

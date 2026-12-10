@@ -64,6 +64,10 @@ networkx>=3.0
 langgraph-checkpoint-postgres>=2.0.0
 psycopg[binary,pool]>=3.2.0
 
+# stdio Python-ecosystem MCP servers (`uvx mcp-...`), added from the Settings UI
+# without rebuilding the image; versions/lock.py also resolves with it
+uv>=0.4
+
 # Test toolchain (baked so `run_tests.sh` / `redamon.sh test` need no runtime
 # install). Kept in sync with the root requirements-test.txt. See
 # docs/readmes/README.TESTING.md.

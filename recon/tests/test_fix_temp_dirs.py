@@ -18,6 +18,7 @@ Run (inside the redamon-recon image):
 """
 from __future__ import annotations
 
+from recon.tests.pinned_images import image
 import json
 import os
 import shutil
@@ -388,7 +389,7 @@ class TestPurednsTempFiles:
         assert cmd == [
             "docker", "run", "--rm",
             "-v", "/tmp/redamon:/data",
-            "frost19k/puredns:latest",
+            image("frost19k/puredns"),
             "resolve", f"/data/{inp.name}",
             "-r", "/data/resolvers.txt",
             "--write", f"/data/{out.name}",

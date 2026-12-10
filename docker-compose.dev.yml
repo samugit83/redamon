@@ -10,7 +10,7 @@
 services:
   webapp:
     build: !reset null
-    image: node:22-alpine
+    image: node:22-alpine@sha256:968df39aedcea65eeb078fb336ed7191baf48f972b4479711397108be0966920
     working_dir: /app
     # Dev override: `next dev --turbopack` compiles on-demand and needs FAR more
     # memory than the prod `next start`. The base service's 1g memory-governor cap
@@ -25,7 +25,12 @@ services:
       - sh
       - -c
       - |
-        npm install || exit 1
+        # npm ci installs exactly package-lock.json; the marker skips it while the
+        # lock is unchanged, since npm ci empties node_modules first.
+        if ! cmp -s package-lock.json node_modules/.redamon-installed-lock; then
+          npm ci --no-audit --no-fund || exit 1
+          cp package-lock.json node_modules/.redamon-installed-lock
+        fi
         node scripts/migrate-trufflehog-profiles.mjs || exit 1
         node scripts/add-js-recon-trufflehog-column.mjs || exit 1
         node scripts/db-push-locked.mjs db push --accept-data-loss || exit 1

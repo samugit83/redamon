@@ -62,7 +62,7 @@ for fn in _assert_checkout_writable _warn_root_owned_runtime_files _migrate_reor
           export_resource_caps reconcile_gvm_admin_password verify_core_running \
           _confirm_root _urlscan_backfill_once _old_page_cache_volume_remove_once \
           ensure_core_images setup_zram ensure_tool_images _ensure_pentest_net \
-          _retire_shared_kali _kali_msf_refresh _reconcile_capture_if_running \
+          _retire_shared_kali _reconcile_capture_if_running \
           ensure_capture_proxy_running; do
     eval "$fn() { :; }"
 done

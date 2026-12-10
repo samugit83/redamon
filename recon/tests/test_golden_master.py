@@ -21,6 +21,7 @@ Run: python -m pytest recon/tests/test_golden_master.py -v
 """
 from __future__ import annotations
 
+from recon.tests.pinned_images import image
 import json
 
 import pytest
@@ -162,8 +163,8 @@ def test_a_hostile_docker_image_is_pinned_to_the_shipped_default():
     settings, so the row's values never reach the resolved settings.
     """
     resolved = _baseline("hostile_docker_image")
-    assert resolved["NUCLEI_DOCKER_IMAGE"] == "projectdiscovery/nuclei:latest"
-    assert resolved["NAABU_DOCKER_IMAGE"] == "projectdiscovery/naabu:latest"
+    assert resolved["NUCLEI_DOCKER_IMAGE"] == image("projectdiscovery/nuclei")
+    assert resolved["NAABU_DOCKER_IMAGE"] == image("projectdiscovery/naabu")
     assert "attacker/evil" not in json.dumps(resolved)
 
 

@@ -11,6 +11,7 @@ findings kept by the caller) instead of scanning with it.
 """
 from __future__ import annotations
 
+from recon.tests.pinned_images import image
 import subprocess
 import sys
 from pathlib import Path
@@ -33,7 +34,7 @@ def _docker(monkeypatch, *, volume_exists=True, update_times_out=False):
             return subprocess.CompletedProcess(cmd, 0, "", "")
         if cmd[:2] == ["docker", "kill"]:
             return subprocess.CompletedProcess(cmd, 0, "", "")
-        if "alpine" in cmd:
+        if image("alpine") in cmd:
             return subprocess.CompletedProcess(cmd, 0, "5", "")
         if "-ut" in cmd:
             if update_times_out:
@@ -53,7 +54,7 @@ def _updater_name(commands):
 class TestRegressionTemplateUpdateTimeout:
     def test_regression_template_update_timeout_left_updater_running(self, monkeypatch):
         commands = _docker(monkeypatch, update_times_out=True)
-        ok = docker_helpers.ensure_templates_volume("projectdiscovery/nuclei:latest",
+        ok = docker_helpers.ensure_templates_volume(image("projectdiscovery/nuclei"),
                                                     auto_update=True)
         assert ok is False
         name = _updater_name(commands)

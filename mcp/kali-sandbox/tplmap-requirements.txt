@@ -1,0 +1,4 @@
+# tplmap's own isolated venv. Its upstream requirements.txt (PyYAML 5.1.2,
+# requests 2.22) does not build on this Python, so the wrapper runs on these.
+requests
+pysocks

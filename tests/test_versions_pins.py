@@ -1,0 +1,273 @@
+"""The version pins: versions/pins.json and the tools that keep the code equal to it.
+
+Every image, tool, download and lock that install or update uses is fixed in this
+checkout (docs/readmes/README.VERSIONS.md). Covered here, hermetically:
+
+  - every site of every pin carries the pinned value (versions/sync.py --check), and
+    sync.py rewrites a site, and only a site, when a value moves;
+  - nothing resolves a version at build or run time (versions/floating.py), with each
+    rule proven on a planted violation so a scanner that matches nothing turns red;
+  - every digest the build or the stack names is one pins.json owns, so a new base
+    image or service cannot be added without a pin;
+  - every lock exists, is hashed and covers its intent (versions/verify.py --static);
+  - lock.py's pin references, VCS stripping and header handling.
+
+Run (root-agent section, agent image):
+  python -m pytest tests/test_versions_pins.py -q
+"""
+from __future__ import annotations
+
+import importlib.util
+import json
+import re
+import shutil
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parent.parent
+VERSIONS = REPO / "versions"
+PINS = json.loads((VERSIONS / "pins.json").read_text())
+
+
+def _load(name: str):
+    spec = importlib.util.spec_from_file_location(f"versions_{name}", VERSIONS / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod  # a @dataclass looks its module up while the class is built
+    sys.path.insert(0, str(VERSIONS))
+    try:
+        spec.loader.exec_module(mod)
+    finally:
+        sys.path.remove(str(VERSIONS))
+    return mod
+
+
+sync = _load("sync")
+floating = _load("floating")
+lock = _load("lock")
+verify = _load("verify")
+report = _load("report")
+
+
+# --------------------------------------------------------------------------- the tree
+
+
+def test_every_site_carries_its_pinned_value():
+    problems = sync.run(write=False)
+    assert not problems, "\n".join(map(str, problems)) + "\n-> ./versions/sync.py writes pins.json's values"
+
+
+def test_nothing_floats():
+    findings = floating.scan()
+    assert not findings, "\n".join(map(str, findings))
+
+
+def test_the_static_verification_passes(capsys):
+    r = verify.Report()
+    verify.check_static(r)
+    assert r.failed == 0, capsys.readouterr().out
+
+
+def test_every_pin_is_described():
+    groups = set(report.GROUP_ORDER)
+    for pin_id, pin in PINS["pins"].items():
+        for key in ("kind", "group", "what", "track", "values", "sites"):
+            assert key in pin, f"{pin_id}: no {key}"
+        assert pin["group"] in groups, f"{pin_id}: group {pin['group']!r} is not one report.py prints"
+        assert pin["values"], f"{pin_id}: no values"
+        assert pin["what"].strip() and pin["track"].strip(), pin_id
+        for name in sync._PLACEHOLDER.findall(" ".join(s["match"] for s in pin["sites"])):
+            assert name in pin["values"], f"{pin_id}: a site names {{{name}}}, which has no value"
+
+
+# Pins with no site: their value is read by lock.py (a lock's `extra`), not written into a file.
+_VALUE_ONLY = {"pip:torch-cpu", "pip:torch-cu124"}
+
+
+def test_a_pin_without_a_site_is_read_by_a_lock():
+    used = " ".join(" ".join(spec.get("extra", [])) for spec in PINS["locks"].values())
+    for pin_id, pin in PINS["pins"].items():
+        if pin["sites"]:
+            continue
+        assert pin_id in _VALUE_ONLY, f"{pin_id} has no site and is not a known value-only pin"
+        assert "{" + pin_id + "." in used, f"{pin_id} is value-only but no lock reads it"
+
+
+def _owned_digests() -> set[str]:
+    return {v for pin in PINS["pins"].values() for k, v in pin["values"].items() if k == "digest"}
+
+
+def test_every_digest_the_build_and_the_stack_name_is_owned_by_a_pin():
+    owned = _owned_digests()
+    unowned = []
+    for path in floating.tracked_files():
+        name = path.rsplit("/", 1)[-1]
+        if not (name.startswith("Dockerfile") or re.match(r"docker-compose[^/]*\.ya?ml$", name)
+                or path in {"recon/project_settings.py", "services/docker_broker/broker.py", "redamon.sh",
+                            "recon/helpers/docker_helpers.py", "recon_orchestrator/local_llm_manager.py"}):
+            continue
+        text = (REPO / path).read_text()
+        for m in re.finditer(r"[a-z0-9./_-]+@(sha256:[0-9a-f]{64})", text):
+            if m.group(1) not in owned:
+                unowned.append(f"{path}: {m.group(0)}")
+    assert not unowned, "add a pin to versions/pins.json for:\n" + "\n".join(unowned)
+
+
+def test_every_debian_dockerfile_reads_the_snapshot_pin():
+    pin = PINS["pins"]["apt:debian-snapshot"]
+    listed = {s["file"]: s.get("count", 1) for s in pin["sites"]}
+    found = {}
+    for path in floating.tracked_files():
+        if path.rsplit("/", 1)[-1].startswith("Dockerfile"):
+            n = (REPO / path).read_text().count("ARG DEBIAN_SNAPSHOT=")
+            if n:
+                found[path] = n
+    assert found == listed, "apt:debian-snapshot's sites must name every stage that declares it"
+
+
+def test_the_images_section_names_real_locks_and_compose_images():
+    compose = (REPO / "docker-compose.yml").read_text()
+    for image, envs in PINS["images"].items():
+        assert image.split(":")[0] in compose, f"{image} is not an image docker-compose.yml builds"
+        for _python, names in envs:
+            for name in names:
+                assert name in PINS["locks"], f"{image}: no lock named {name}"
+
+
+def test_the_in_image_check_is_valid_python():
+    compile(verify._IN_IMAGE, "verify._IN_IMAGE", "exec")
+
+
+# --------------------------------------------------------------------------- sync.py
+
+
+def _mini_repo(tmp_path: Path, pins: dict, files: dict[str, str]) -> Path:
+    (tmp_path / "versions").mkdir()
+    shutil.copy(VERSIONS / "sync.py", tmp_path / "versions" / "sync.py")
+    (tmp_path / "versions" / "pins.json").write_text(json.dumps({"pins": pins}))
+    for rel, text in files.items():
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text(text)
+    spec = importlib.util.spec_from_file_location(f"mini_sync_{tmp_path.name}", tmp_path / "versions" / "sync.py")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+D1 = "sha256:" + "1" * 64
+D2 = "sha256:" + "2" * 64
+
+
+def test_sync_rewrites_only_the_sites(tmp_path):
+    pins = {
+        "image:x": {"values": {"digest": D2}, "sites": [{"file": "Dockerfile", "match": "FROM x:1@{digest}", "count": 2}]},
+        "dl:tool": {"values": {"version": "1.5.0", "sha256_amd64": "b" * 64},
+                    "sites": [{"file": "Dockerfile", "match": "tool-{version}-${ARCH}.tgz"},
+                              {"file": "Dockerfile", "match": "amd64) sha={sha256_amd64}"}]},
+    }
+    df = (f"FROM x:1@{D1} AS a\nFROM x:1@{D1}\nRUN curl tool-1.4.0-${{ARCH}}.tgz \\\n"
+          f"    && case $a in amd64) sha={'a' * 64} ;; esac\n# FROM y:1@{D1} stays\n")
+    mod = _mini_repo(tmp_path, pins, {"Dockerfile": df})
+    problems = mod.run(write=False)
+    assert len(problems) == 4 and all("pins.json says" in str(p) for p in problems)
+    assert (tmp_path / "Dockerfile").read_text() == df, "--check changes nothing"
+    assert mod.run(write=True) == []
+    out = (tmp_path / "Dockerfile").read_text()
+    assert out.count(f"FROM x:1@{D2}") == 2 and "tool-1.5.0-${ARCH}.tgz" in out and f"sha={'b' * 64}" in out
+    assert f"# FROM y:1@{D1} stays" in out, "a line no site matches is left alone"
+    assert mod.run(write=False) == []
+
+
+def test_sync_reports_a_missing_site_and_a_wrong_count(tmp_path):
+    pins = {"a": {"values": {"version": "2"}, "sites": [{"file": "f.txt", "match": "a=={version}", "count": 2},
+                                                         {"file": "f.txt", "match": "b=={version}"},
+                                                         {"file": "gone.txt", "match": "a=={version}"}]}}
+    mod = _mini_repo(tmp_path, pins, {"f.txt": "a==2\n"})
+    msgs = " | ".join(map(str, mod.run(write=False)))
+    assert "1 matches" in msgs and "expected 2" in msgs
+    assert "no line matches 'b=={version}'" in msgs
+    assert "gone.txt: file not found" in msgs
+
+
+def test_a_shell_variable_is_never_a_placeholder():
+    regex, names = sync.compile_match("go{version}.linux-${arch}.tar.gz")
+    assert names == ["version"]
+    assert regex.search("go1.25.7.linux-${arch}.tar.gz").group("version") == "1.25.7"
+
+
+# --------------------------------------------------------------------------- lock.py
+
+
+def test_lock_extra_reads_its_values_from_the_pins():
+    pins = {"git:x": {"values": {"commit": "c" * 40}}}
+    assert lock.expand("x @ git+https://h/x.git@{git:x.commit}", pins) == f"x @ git+https://h/x.git@{'c' * 40}"
+    with pytest.raises(SystemExit):
+        lock.expand("{git:x.version}", pins)
+
+
+def test_lock_strips_vcs_lines_with_their_comments():
+    text = ("a==1 \\\n    --hash=sha256:" + "a" * 64 + "\n    # via -r req.txt\n"
+            "b @ git+https://h/b.git@" + "b" * 40 + "\n    # via -r req.txt\n"
+            "c==3 \\\n    --hash=sha256:" + "c" * 64 + "\n")
+    out = lock.strip_vcs(text)
+    assert "git+" not in out and out.count("==") == 2 and "c==3" in out
+
+
+def test_lock_reads_a_lock_without_its_header():
+    assert lock.body_of("# Locked by x\n# change the intent\na==1\n") == "a==1\n"
+
+
+def test_every_lock_carries_the_header_lock_py_writes():
+    for name, spec in PINS["locks"].items():
+        first = (REPO / spec["out"]).read_text().splitlines()[0]
+        want = "# Frozen by versions/lock.py" if spec.get("frozen") else "# Locked by versions/lock.py"
+        assert first.startswith(want + f" ({name}, Python {spec['python']})"), f"{spec['out']}: {first}"
+
+
+# --------------------------------------------------------------------------- floating.py: each rule catches
+
+
+def _df(text: str):
+    return [f.rule for f in floating.scan_dockerfile("Dockerfile", text)]
+
+
+DEB = 'ARG DEBIAN_SNAPSHOT=20260101T000000Z\nRUN sed -i "s|deb.debian.org|snapshot.debian.org/${DEBIAN_SNAPSHOT}|" /x\n'
+
+
+@pytest.mark.parametrize("text, rule", [
+    ("FROM python:3.11-slim\n", "base image by tag"),
+    (f"FROM golang:1@{D1} AS b\nRUN go install github.com/x/y@latest\n", "go install @latest"),
+    (f"FROM python:3@{D1}\n{DEB}RUN pip install requests\n", "pip install without --require-hashes or --no-deps"),
+    (f"FROM node:22@{D1}\n{DEB}RUN npm install -g promptfoo\n", "npm install without a lock or exact versions (use npm ci)"),
+    (f"FROM ruby:3@{D1}\n{DEB}RUN gem install bundler\n", "gem install without -v"),
+    (f"FROM debian:12@{D1}\n{DEB}RUN curl -L https://github.com/x/y/releases/latest/download/y\n", "download of the latest release"),
+    (f"FROM debian:12@{D1}\nRUN apt-get update && apt-get install -y curl\n", "Debian apt without the snapshot archive"),
+    (f"FROM debian:12@{D1}\n{DEB}RUN git clone https://github.com/x/y /y && make -C /y\n",
+     "git clone built from a branch head (check out a commit)"),
+])
+def test_each_dockerfile_rule_catches_its_violation(text, rule):
+    assert rule in _df(text)
+
+
+def test_the_pinned_forms_pass():
+    text = (f"FROM golang:1@{D1} AS build\nRUN go install github.com/x/y@v1.2.3\n"
+            f"FROM build\nFROM python:3@{D1}\n{DEB}"
+            "RUN apt-get update && apt-get install -y curl\n"
+            "RUN pip install --no-cache-dir --require-hashes -r /tmp/r.lock && pip install --no-deps x==1\n"
+            "RUN npm ci --omit=dev && npm install -g yarn@1.22.22\n"
+            "RUN gem install bundler -v 4.1.1\n"
+            f"RUN git clone https://github.com/x/y /y && git -C /y checkout {'a' * 40}\n"
+            f"FROM alpine:3@{D1}\nRUN apk add --no-cache git\n")
+    assert _df(text) == []
+
+
+def test_compose_and_code_rules():
+    assert [f.rule for f in floating.scan_compose("docker-compose.yml", "    image: postgres:16-alpine\n")] \
+        == ["compose image by tag"]
+    assert floating.scan_compose("docker-compose.yml",
+                                 f"    image: postgres:16@{D1}\n    image: redamon-agent:latest\n"
+                                 f"    image: ${{X:-redamon-recon:latest}}\n") == []
+    code = 'IMG = "projectdiscovery/nuclei:latest"\nOK = "redamon-agent:latest"\n# "alpine:latest" in a comment\n'
+    assert [f.text.strip() for f in floating.scan_code("x.py", code)] == ['IMG = "projectdiscovery/nuclei:latest"']

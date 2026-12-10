@@ -4,11 +4,10 @@ T17 — build-time supply-chain pin regression (recon + Kali images).
 Pure text scan of the Dockerfiles and recon/requirements.txt; no docker, no
 deps, runs anywhere:  python3 tests/test_t17_build_pins.py
 
-Scope is DELIBERATELY narrow — it locks exactly what the T17 remediation pinned,
-and must NOT false-fail on the residuals the commit left unpinned on purpose
-(the ProjectDiscovery `go install ...@latest` tools in the Kali image, and the
-raw LinEnum/deepce/PowerUp scripts still on their default branch). Those are a
-documented residual, not part of this closure.
+Scope is DELIBERATELY narrow — it locks exactly what the T17 remediation pinned.
+The rest of the build (the Kali `go install` tools, the raw LinEnum/deepce/PowerUp
+scripts, every base image and lock) is pinned since 8.0.5 and checked repo-wide
+by tests/test_versions_pins.py.
 
 Locked invariants:
   * recon/Dockerfile has NO `go install ...@latest` (jsluice/ffuf/subjack pinned)

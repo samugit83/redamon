@@ -46,7 +46,10 @@ logger = logging.getLogger(__name__)
 
 # Ollama image. Pinned via env for reproducibility (§9); a floating default
 # keeps first-run setup zero-touch.
-LLM_IMAGE = os.environ.get("LOCAL_LLM_IMAGE", "ollama/ollama:latest")
+LLM_IMAGE = os.environ.get(
+    "LOCAL_LLM_IMAGE",
+    "ollama/ollama@sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd",
+)
 # Judge/attacker model. §12.4 open question (llama3.1-8b vs qwen2.5-7b) is
 # settled by env until the offline benchmark locks it.
 LLM_MODEL = os.environ.get("LOCAL_LLM_MODEL", "qwen2.5:7b")

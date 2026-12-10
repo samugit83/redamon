@@ -17,8 +17,9 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import broker  # noqa: E402
+from pinned_images import image  # noqa: E402
 
-IMAGE = "projectdiscovery/naabu:latest"
+IMAGE = image("projectdiscovery/naabu")
 
 
 def create(labels):

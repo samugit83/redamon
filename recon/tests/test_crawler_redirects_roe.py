@@ -23,6 +23,7 @@ addresses otherwise.
 """
 from __future__ import annotations
 
+from recon.tests.pinned_images import image
 import socket
 import sys
 import threading
@@ -85,7 +86,7 @@ def _fake_popen(katana: list, hakrawler: list, lines=()):
         proc.poll.return_value = 0
         proc.returncode = 0
         proc.wait.return_value = 0
-        if "projectdiscovery/katana:latest" in cmd:
+        if image("projectdiscovery/katana") in cmd:
             katana.append(list(cmd))
             proc.stdout.readline.side_effect = [line + "\n" for line in lines] + [""]
             proc.stderr.read.return_value = ""
@@ -111,7 +112,7 @@ def _katana_cmd(**kwargs) -> list:
         p.start()
     try:
         katana_helpers.run_katana_crawler(
-            [f"https://{HOST}"], "projectdiscovery/katana:latest", 2, 100, 10, 30,
+            [f"https://{HOST}"], image("projectdiscovery/katana"), 2, 100, 10, 30,
             False, False, {HOST}, [], [], **kwargs)
     finally:
         for p in patches:
@@ -123,7 +124,7 @@ def _katana_cmd(**kwargs) -> list:
 #: The argv katana got before this fix, flag for flag (test_katana_field_scope).
 KATANA_ARGV = [
     "docker", "run", "--rm", "--net=host", "-v", "/tmp/redamon:/tmp/redamon",
-    "projectdiscovery/katana:latest",
+    image("projectdiscovery/katana"),
     "-list", "/tmp/redamon/katana_targets_deadbeef.txt",
     "-d", "2", "-silent", "-nc", "-rl", "10", "-p", "5", "-c", "10",
     "-timeout", "30", "-crawl-duration", "30s", "-fs", "fqdn",
@@ -185,7 +186,7 @@ def _hakrawler_cmds(include_subs=True, **kwargs) -> list:
         p.start()
     try:
         hakrawler_helpers.run_hakrawler_crawler(
-            [f"https://{HOST}"], "jauderho/hakrawler:latest", 2, 5, 30, 100,
+            [f"https://{HOST}"], image("jauderho/hakrawler"), 2, 5, 30, 100,
             include_subs, True, {HOST}, [], [], 1, **kwargs)
     finally:
         for p in patches:
@@ -198,7 +199,7 @@ def _hakrawler_cmds(include_subs=True, **kwargs) -> list:
     return cmd
 
 
-HAKRAWLER_ARGV = ["docker", "run", "--rm", "--net=host", "-i", "jauderho/hakrawler:latest",
+HAKRAWLER_ARGV = ["docker", "run", "--rm", "--net=host", "-i", image("jauderho/hakrawler"),
                   "-d", "2", "-t", "5", "-timeout", "30", "-u", "-insecure", "-subs"]
 
 

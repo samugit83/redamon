@@ -1,0 +1,11 @@
+# uv overrides for ./versions/lock.py kali-venv. The cloned tools pin old releases
+# that later installs in one shared venv used to win over; these keep that outcome
+# explicit instead of order-dependent. Lifting one is a tested change (SSTImap and
+# graphql-cop against the guinea pigs).
+requests~=2.27.1
+urllib3~=1.26.9
+simplejson==3.17.6
+termcolor==2.2.0
+PySocks==1.7.1
+mechanize~=0.4.8
+html5lib~=1.1

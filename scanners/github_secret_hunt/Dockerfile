@@ -5,7 +5,7 @@
 # exposed secrets, API keys, and credentials in GitHub repositories.
 # =============================================================================
 
-FROM python:3.12-slim
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
 LABEL maintainer="RedAmon Project"
 LABEL description="Python-based GitHub secret hunter for RedAmon"
@@ -13,9 +13,10 @@ LABEL description="Python-based GitHub secret hunter for RedAmon"
 # Set working directory
 WORKDIR /app
 
-# Install dependencies
-COPY scanners/github_secret_hunt/requirements.txt /tmp/github_requirements.txt
-RUN pip install --no-cache-dir -r /tmp/github_requirements.txt
+# Install dependencies: the exact, hashed resolution of requirements.txt
+# (./versions/lock.py github-hunter)
+COPY scanners/github_secret_hunt/requirements.lock /tmp/github_requirements.lock
+RUN pip install --no-cache-dir --require-hashes -r /tmp/github_requirements.lock
 
 # Copy project files (context is parent directory, so paths are relative to project root)
 COPY scanners/github_secret_hunt/ ./github_secret_hunt/

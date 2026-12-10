@@ -128,7 +128,7 @@ def build_tlsx_command(targets_file: str, targets_dir: str, settings: dict,
     ``container_name``: the name the run timeout kills the container by.
     """
     settings = settings or {}
-    image = settings.get("TLSX_DOCKER_IMAGE", "projectdiscovery/tlsx:latest")
+    image = settings.get("TLSX_DOCKER_IMAGE", "projectdiscovery/tlsx@sha256:6ee6a07c5a633149d5e0482c6df654c9975be97bb7733ec91faaa72a7940295b")
     concurrency = int(settings.get("TLSX_CONCURRENCY", 50))
     timeout = int(settings.get("TLSX_TIMEOUT", 5))
     retries = int(settings.get("TLSX_RETRIES", 1))
