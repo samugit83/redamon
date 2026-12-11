@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.0.6] - 2026-12-11
+
+### Fixed
+
+- **An update that stops halfway says so.** `update` downloads the new release, then rebuilds the images it changed. When something stopped it in between that was not one of its own checks, such as an image that failed to build or a file it could not write, the last line was that command's own error (for example `touch: setting times of '.env': Permission denied`). The prompt came back, and the update looked finished while every service still ran the previous release. It now ends with `The update to v<new> did NOT finish: the code is v<new>, but the services still run v<old>.` and says what to do: fix the error above, then run `./redamon.sh update` again, which finishes the update. Rebuilding one image by hand with `docker compose build` is not a fix: the other services stay on the old release. If an earlier update stopped this way, run `./redamon.sh update` (after the `chown` below if `.env` was the cause): it rebuilds everything changed since that update started.
+- **`update` checks that it can write `.env` before it starts.** A `sudo ./redamon.sh install`, `up` or `update` rewrites `.env` as root, and the next `update` without `sudo` stopped right after downloading the new code, before building any image. `update` now stops first, names the files it cannot write and gives the command that fixes them, `sudo chown -R "$(id -un):$(id -gn)" .`, as it already did for `.git` and `.torch-variant`. It checks `.update-pending` too, which a `sudo` update that stopped leaves owned by root. From an older release, the check runs right after the download, and the update says to run it again once the files are fixed.
+- **`status` no longer shows a version the services do not run.** Its `Version:` line is the version of the code in the folder, so after an update that stopped, or a manual `git pull`, it showed the new release over the old containers. `status` now warns under that line when an update did not finish, or when the webapp image was built for another release, and says to run `./redamon.sh update`.
+
 ## [8.0.5] - 2026-12-10
 
 ### Added
