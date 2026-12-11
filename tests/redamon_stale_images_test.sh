@@ -14,6 +14,9 @@
 #     pre-pull commit, not the already-pulled file), and a disk or RAM refusal
 #     says the images are still that release and how to finish;
 #   - the marker gains `core-current` once the core services run the new images;
+#   - a re-exec'd update that stops for any reason it did not explain itself (a
+#     failed build, a write `set -e` ends on) says last that it did not finish;
+#   - `status` names a stopped update, or a webapp image of another release;
 #   - nothing to pull, but a webapp image of an earlier release (a manual pull):
 #     the update rebuilds from the commit that release started at, found in real
 #     git history; a release not behind this checkout is refused with the rebuild.
@@ -53,10 +56,10 @@ success() { echo "OK $*"; }
 warn()    { echo "WARN $*"; }
 error()   { echo "ERROR $*"; }
 print_banner() { :; }
-for fn in _assert_checkout_writable _warn_root_owned_runtime_files _migrate_reorg_layout \
+for fn in _warn_root_owned_runtime_files _migrate_reorg_layout \
           _migrate_legacy_kbase_flag _kb_export_env _gpu_export_env _gpu_compose_overlay \
           check_prerequisites require_plugin_engine _restore_runtime_tracked_files \
-          export_version ensure_auth_secrets ensure_logs_dir \
+          export_version ensure_logs_dir \
           ensure_wiki_checkout mcp_server_preflight ensure_volume_ownership ensure_db_secrets \
           ensure_gvm_secret ensure_osv_db ensure_sca_intel _map_plugin_consumers \
           export_resource_caps reconcile_gvm_admin_password verify_core_running \
@@ -68,10 +71,14 @@ for fn in _assert_checkout_writable _warn_root_owned_runtime_files _migrate_reor
 done
 preflight_ram_gate()  { record "RAM_GATE"; return "${STUB_RAM_RC:-0}"; }
 preflight_disk_gate() { record "DISK_GATE"; return "${STUB_DISK_RC:-0}"; }
+# Both are called bare: a non-zero return ends the update under `set -e`, as the real
+# `exit 1` and the real `touch` on an unwritable .env do.
+_assert_checkout_writable() { record "WRITABLE_CHECK"; return "${STUB_WRITABLE_RC:-0}"; }
+ensure_auth_secrets() { record "AUTH_SECRETS"; return "${STUB_SECRETS_RC:-0}"; }
 _plugins_build_runner() { record "PLUGINS_BUILD"; }
 _plugins_prepare() { record "PLUGINS_PREPARE"; }
 plugins_converge() { record "PLUGINS_CONVERGE"; return "${STUB_CONVERGE_RC:-0}"; }
-_update_preview() { record "PREVIEW"; return 0; }
+_update_preview() { record "PREVIEW"; return "${STUB_PREVIEW_RC:-0}"; }
 _update_apply_env() { record "APPLY_ENV"; }
 _converge_running_core() { record "CONVERGE"; }
 ensure_admin() { record "ENSURE_ADMIN"; }
@@ -269,6 +276,118 @@ KEEP_MARKER=1 update
 has "the next update resumes from the marker's first line" "EXEC REDAMON_UPDATE_FROM=oldhead" "$(calls)"
 hasnt "never from the whole file" "core-current" "$(grep '^EXEC' "$W/calls.log")"
 rm -f "$W/.update-pending"
+
+# =============================================================================
+section "an update that stops after its pull says it did not finish"
+# The field report: a root-owned .env stopped the re-exec'd copy on a bare `touch`, and
+# the only output was touch's own line. The update looked finished, and `status` showed
+# the new VERSION over three-week-old containers.
+NOTICE="ERROR The update to v9.9.9 did NOT finish"
+WEB=webapp/src/app/page.tsx
+STUB_CHANGED=$WEB update --pulled
+hasnt "a finished update says nothing of it" "did NOT finish" "$OUT"
+
+STUB_CHANGED=$WEB STUB_SECRETS_RC=1 update --pulled
+[[ "$RC" -ne 0 ]] && ok "a write that fails under set -e ends the update" || bad "a failed .env write" "exit 0" "non-zero"
+has "saying the code and the services are on different releases" \
+    "$NOTICE: the code is v9.9.9, but the services still run v9.9.7." "$OUT"
+has "and how to finish it" "run ./redamon.sh update again: it finishes this update." "$OUT"
+[[ "$(tail -n1 <<<"$OUT")" == *"it finishes this update."* ]] \
+    && ok "as the last thing it prints" || bad "the notice's place" "$(tail -n1 <<<"$OUT")" "the last line"
+eq "nothing is built" "$(count '^compose_build')" "0"
+eq "the marker keeps the pre-pull commit" "$(marker)" "oldhead|"
+
+STUB_WRITABLE_RC=1 update --pulled
+has "an unwritable checkout found after the pull says it" "$NOTICE" "$OUT"
+eq "with the marker already written" "$(marker)" "oldhead|"
+STUB_WRITABLE_RC=1 update
+[[ "$RC" -ne 0 ]] && ok "before the pull an unwritable checkout stops the update" || bad "an unwritable checkout" "exit 0" "non-zero"
+eq "with nothing pulled" "$(count '^PULL$')" "0"
+hasnt "and nothing to finish" "did NOT finish" "$OUT"
+
+STUB_CHANGED=$WEB STUB_BUILD_FAILS=webapp update --pulled
+has "a failed image build says it" "$NOTICE: the code is v9.9.9" "$OUT"
+STUB_CHANGED=$WEB STUB_CONVERGE_RC=1 update --pulled
+has "a stop after the core services restarted says what runs" \
+    "$NOTICE: the core services run it, but a tool image or the plugin services may not." "$OUT"
+
+STUB_CHANGED=$WEB STUB_DISK_RC=1 update --pulled
+hasnt "a disk refusal keeps to its own hint" "did NOT finish" "$OUT"
+eq "which says once how to finish" "$(grep -c 'run ./redamon.sh update' <<<"$OUT")" "1"
+STUB_CHANGED=$WEB STUB_PREVIEW_RC=1 update --pulled
+[[ "$RC" -ne 0 ]] && ok "an operator's no ends the update" || bad "a refused preview" "exit 0" "non-zero"
+has "with its own warning" "Run ./redamon.sh update to finish it" "$OUT"
+hasnt "and no second one" "did NOT finish" "$OUT"
+STUB_CHANGED=$WEB STUB_PREVIEW_RC=2 update --pulled --preview
+[[ "$RC" -ne 0 ]] && ok "a preview with no report ends non-zero" || bad "a preview with no report" "exit 0" "non-zero"
+hasnt "a preview stops on purpose" "did NOT finish" "$OUT"
+STUB_CHANGED=mcp/kali-sandbox/Dockerfile STUB_BUILD_FAILS=kali-sandbox update --pulled
+[[ "$RC" -ne 0 ]] && ok "a Kali image that does not build fails the update" || bad "a failed Kali build" "exit 0" "non-zero"
+has "with its own message" "The Kali sandbox image did not build" "$OUT"
+hasnt "and no second one" "did NOT finish" "$OUT"
+rm -f "$W/.update-pending"
+
+# A `sudo` update that stopped leaves the marker root-owned: the re-exec'd copy cannot
+# rewrite it, and that stop must say so too.
+printf 'stale\n' > "$W/.update-pending"; chmod a-w "$W/.update-pending"
+if [[ -w "$W/.update-pending" ]]; then
+    echo "  SKIP unwritable-marker case (running as root)"
+else
+    KEEP_MARKER=1 STUB_CHANGED=$WEB update --pulled
+    [[ "$RC" -ne 0 ]] && ok "an unwritable marker stops the update" || bad "an unwritable marker" "exit 0" "non-zero"
+    has "and the stop says the update did not finish" "$NOTICE" "$OUT"
+fi
+chmod u+w "$W/.update-pending"; rm -f "$W/.update-pending"
+
+# =============================================================================
+section "status says when the services run older images than the code"
+STUB_LABEL=9.9.9 run _status_update_report 9.9.9
+eq "images of this release: nothing to say" "$OUT" ""
+for label in 0.0.0 ""; do
+    STUB_LABEL="$label" run _status_update_report 9.9.9
+    eq "an unknown release ('$label'): nothing to say" "$OUT" ""
+done
+STUB_WEBAPP_IMAGE=0 run _status_update_report 9.9.9
+eq "no webapp image: nothing to say (the service list shows it)" "$OUT" ""
+STUB_LABEL=9.9.8 run _status_update_report 9.9.9
+has "a webapp image of another release is named" \
+    "WARN The webapp image was built for v9.9.8, but this checkout is v9.9.9" "$OUT"
+has "with the fix" "Run ./redamon.sh update to rebuild it." "$OUT"
+
+printf 'oldhead\n' > "$W/.update-pending"
+STUB_LABEL=9.9.8 run _status_update_report 9.9.9
+has "a stopped update is named" "WARN An update stopped before it finished" "$OUT"
+has "with the way to finish it" "Run ./redamon.sh update to finish it." "$OUT"
+hasnt "once: not the image's release as well" "webapp image was built" "$OUT"
+printf 'oldhead\ncore-current\n' > "$W/.update-pending"
+run _status_update_report 9.9.9
+has "an update whose core services run it says what is left" \
+    "WARN An update did not finish: the core services run it" "$OUT"
+
+status() {
+    : > "$W/calls.log"
+    OUT="$( (
+        # shellcheck disable=SC1091
+        source "$W/stubs.sh"; set -euo pipefail
+        for fn in _status_plugins_report _status_core_service_report _status_memory_report \
+                  _status_kali_sandboxes; do
+            eval "$fn() { :; }"
+        done
+        _kb_get_faiss_count() { echo 0; }
+        _kb_get_neo4j_count() { echo 0; }
+        cmd_status
+    ) 2>&1 </dev/null)"; RC=$?
+}
+printf 'oldhead\n' > "$W/.update-pending"
+status
+eq "status exits 0" "$RC" "0"
+has "under the Version line" "WARN An update stopped before it finished" \
+    "$(grep -A1 'Version:' <<<"$OUT" | tail -n1)"
+eq "and writes nothing: the marker is as it was" "$(marker)" "oldhead|"
+rm -f "$W/.update-pending"
+status
+eq "status of a finished update exits 0" "$RC" "0"
+hasnt "and warns of nothing" "WARN" "$OUT"
 
 # =============================================================================
 section "nothing to pull, and the webapp image is an earlier release (a manual pull)"

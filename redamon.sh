@@ -1926,9 +1926,13 @@ _diverged_by_runtime_scribbles_only() {
 # user-owned checkout; the next non-root run then fails PIECEMEAL - git cannot
 # rewrite .git/index, _gpu_export_env cannot write .torch-variant - and the user
 # is left on a partially applied update with three unrelated-looking errors.
+# .env is the file a `sudo` install, up or update leaves root-owned (persist_memory_env
+# replaces it); unwritable, it stopped the update after its pull, on a bare `touch` in
+# ensure_auth_secrets, before any image was built.
 _assert_checkout_writable() {
     local unwritable=() p
-    for p in "$SCRIPT_DIR" "$SCRIPT_DIR/.git" "$SCRIPT_DIR/.git/index" "$TORCH_VARIANT_MARKER"; do
+    for p in "$SCRIPT_DIR" "$SCRIPT_DIR/.git" "$SCRIPT_DIR/.git/index" "$TORCH_VARIANT_MARKER" \
+             "$SCRIPT_DIR/.env" "$UPDATE_PENDING_FILE"; do
         [[ -e "$p" ]] || continue
         [[ -w "$p" ]] || unwritable+=("$p")
     done
@@ -2466,6 +2470,35 @@ _update_resume_hint() {
     [[ -n "${REDAMON_UPDATE_FROM:-}" ]] || return 0
     error "  The code is already updated but not rebuilt. Once fixed, run ./redamon.sh update"
     error "  again: it finishes this update."
+    UPDATE_FINISH_TOLD=true
+}
+
+# The release the re-exec'd update updates from: VERSION at the pre-pull commit, since
+# the checkout's own file already holds the new one.
+_update_from_version() {
+    local v
+    v="$(git -C "$SCRIPT_DIR" show "${REDAMON_UPDATE_FROM:-}:VERSION" 2>/dev/null | tr -d '[:space:]')" || v=""
+    printf '%s' "${v:-unknown}"
+}
+
+# EXIT trap of the re-exec'd update. Any stop past the pull leaves the code on the new
+# release and the services on the old one, and a stop that is none of the update's own
+# checks (a failed image build, a write `set -e` ends on) printed only someone else's
+# error: the update looked finished, and `status` already showed the new VERSION.
+# Silent when the update said how to finish it (UPDATE_FINISH_TOLD) or did finish.
+_update_unfinished_notice() {
+    local rc=$? to from
+    [[ $rc -ne 0 && -f "$UPDATE_PENDING_FILE" && "${UPDATE_FINISH_TOLD:-false}" != true ]] || return 0
+    to="$(get_version)"
+    echo ""
+    if _update_core_current; then
+        error "The update to v${to} did NOT finish: the core services run it, but a tool image or the plugin services may not."
+    else
+        from="$(_update_from_version)"
+        [[ "$from" == unknown ]] && from="the previous release" || from="v${from}"
+        error "The update to v${to} did NOT finish: the code is v${to}, but the services still run ${from}."
+    fi
+    error "  Fix the error above, then run ./redamon.sh update again: it finishes this update."
 }
 
 # The pre-pull commit of an unfinished update, when it is still an ancestor of $1 (the
@@ -4509,8 +4542,10 @@ cmd_update() {
         shift
     done
     # The re-exec'd copy: the pull already happened, so whatever stops this run from
-    # here on must leave the next `update` a way to finish it.
+    # here on must leave the next `update` a way to finish it, and say so. The trap
+    # comes first: a marker an earlier `sudo` update left root-owned stops the write.
     if [[ -n "${REDAMON_UPDATE_FROM:-}" ]]; then
+        trap _update_unfinished_notice EXIT
         printf '%s\n' "$REDAMON_UPDATE_FROM" > "$UPDATE_PENDING_FILE"
     fi
     if [[ "$gpu_mode" == "on" ]]; then
@@ -4543,8 +4578,7 @@ cmd_update() {
     # release: it reads the file at the commit it updates from.
     local old_version
     if [[ -n "${REDAMON_UPDATE_FROM:-}" ]]; then
-        old_version="$(git -C "$SCRIPT_DIR" show "${REDAMON_UPDATE_FROM}:VERSION" 2>/dev/null | tr -d '[:space:]')" || old_version=""
-        old_version="${old_version:-unknown}"
+        old_version="$(_update_from_version)"
     else
         old_version="$(get_version)"
     fi
@@ -4773,12 +4807,14 @@ cmd_update() {
     _update_preview "$preview_only" "$webapp_rebuilt" || preview_rc=$?
     if [[ "$preview_only" == true ]]; then
         info "Preview only: the images are built and nothing was restarted. ./redamon.sh update applies v${new_version}."
+        UPDATE_FINISH_TOLD=true
         [[ $preview_rc -eq 0 ]] || exit 1
         return 0
     fi
     if [[ $preview_rc -eq 1 ]]; then
         warn "Update stopped before any service restarted: v${old_version} keeps running on the old images."
         warn "  Run ./redamon.sh update to finish it; it shows the preview again."
+        UPDATE_FINISH_TOLD=true
         exit 1
     fi
 
@@ -4989,6 +5025,7 @@ cmd_update() {
         error "  where there was none), and the shared Kali container redamon-kali, if this host still has it, was kept."
         error "  The build's own output says why: docker compose --profile tools build kali-sandbox"
         error "  Once it builds, run ./redamon.sh update again: it builds the image and finishes this update."
+        UPDATE_FINISH_TOLD=true
         exit 1
     fi
 }
@@ -5771,6 +5808,7 @@ cmd_status() {
 
     print_banner
     echo -e "  ${CYAN}Version:${NC}       v${version}"
+    _status_update_report "$version"
 
     # GVM feature gate
     if is_gvm_enabled; then
@@ -5844,6 +5882,23 @@ cmd_status() {
     fi
 
     _status_kali_sandboxes
+}
+
+# The Version line is the checkout's VERSION, not what runs: an update that stopped
+# after its pull, or a manual `git pull`, leaves the services on older images under a
+# version number that says otherwise.
+_status_update_report() {
+    local version="$1" image
+    if [[ -f "$UPDATE_PENDING_FILE" ]]; then
+        _warn_update_pending
+        return 0
+    fi
+    image="$(_webapp_image_version)"
+    if [[ -n "$image" && "$image" != "$version" ]]; then
+        warn "The webapp image was built for v${image}, but this checkout is v${version}: the code changed without a rebuild."
+        warn "  Run ./redamon.sh update to rebuild it."
+    fi
+    return 0
 }
 
 # Names and status only: a sandbox's environment holds its tokens.

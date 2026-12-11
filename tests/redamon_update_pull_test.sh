@@ -89,6 +89,7 @@ run_strict() {
         source "$1"
         SCRIPT_DIR="$2"
         TORCH_VARIANT_MARKER="$2/.torch-variant"
+        UPDATE_PENDING_FILE="$2/.update-pending"
         shift 2
         "$@"
         printf "__END__"
@@ -210,9 +211,31 @@ section "unit: _assert_checkout_writable"
 # ============================================================================
 SCRIPT_DIR="$(make_pair writable)"
 TORCH_VARIANT_MARKER="$SCRIPT_DIR/.torch-variant"
+UPDATE_PENDING_FILE="$SCRIPT_DIR/.update-pending"
 printf 'cpu' > "$TORCH_VARIANT_MARKER"
+printf 'AUTH_SECRET=x\n' > "$SCRIPT_DIR/.env"
+printf 'oldhead\n' > "$UPDATE_PENDING_FILE"
 run_capture _assert_checkout_writable
 assert_eq "a normal user-owned checkout passes" "$RC" "0"
+
+# .env: a `sudo` up leaves it root-owned, and the update used to die after its pull on
+# ensure_auth_secrets' bare `touch`, with no image built. The marker: a `sudo` update
+# that stopped leaves it root-owned, and the next update must rewrite it.
+for name in .env .update-pending; do
+    chmod a-w "$SCRIPT_DIR/$name"
+    if [[ -w "$SCRIPT_DIR/$name" ]]; then
+        echo "  SKIP unwritable $name case (running as root)"
+    else
+        run_capture _assert_checkout_writable
+        assert_eq "an unwritable $name aborts the update" "$RC" "1"
+        assert_contains "and names it" "$OUT" "$SCRIPT_DIR/$name"
+        assert_contains "with the sudo chown fix" "$OUT" "chown -R"
+    fi
+    chmod u+w "$SCRIPT_DIR/$name"
+done
+rm -f "$SCRIPT_DIR/.env" "$UPDATE_PENDING_FILE"
+run_capture _assert_checkout_writable
+assert_eq "a checkout with no .env and no marker yet passes" "$RC" "0"
 
 chmod a-w "$TORCH_VARIANT_MARKER"
 if [[ -w "$TORCH_VARIANT_MARKER" ]]; then
