@@ -29,7 +29,7 @@ export const INSTANCE_MODEL_PREFIX = 'instance/'
  */
 export const INSTANCE_PROVIDER_KINDS = [
   'openai', 'anthropic', 'openrouter', 'deepseek', 'gemini', 'glm', 'kimi', 'qwen', 'xai', 'mistral',
-  'bedrock', 'openai_compatible',
+  'orcarouter', 'bedrock', 'openai_compatible',
 ] as const
 export type InstanceProviderKind = typeof INSTANCE_PROVIDER_KINDS[number]
 

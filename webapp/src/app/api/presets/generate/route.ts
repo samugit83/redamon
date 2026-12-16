@@ -81,6 +81,7 @@ function resolveModel(model: string): Resolved {
     'qwen/': 'qwen',
     'xai/': 'xai',
     'mistral/': 'mistral',
+    'orcarouter/': 'orcarouter',
   }
   for (const [prefix, type] of Object.entries(prefixMap)) {
     if (model.startsWith(prefix)) {
@@ -119,6 +120,7 @@ function defaultBaseUrlFor(providerType: string): string {
     case 'qwen': return 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1'
     case 'xai': return 'https://api.x.ai/v1'
     case 'mistral': return 'https://api.mistral.ai/v1'
+    case 'orcarouter': return 'https://api.orcarouter.ai/v1'
     default: return 'https://api.openai.com/v1'
   }
 }
@@ -437,6 +439,7 @@ export async function POST(request: NextRequest) {
           qwen: 'Qwen (Alibaba)',
           xai: 'xAI (Grok)',
           mistral: 'Mistral AI',
+          orcarouter: 'OrcaRouter',
         }
         return featureModelErrorResponse('model_unavailable', 'preset_generator', {
           model,

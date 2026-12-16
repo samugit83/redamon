@@ -257,3 +257,30 @@ export const mistralProbe: ProbeDef = {
   endpoint: 'GET api.mistral.ai/v1/models',
   run: async ctx => parseMistral(await ctx.http(requestMistral(ctx.key))),
 }
+
+// ---------------------------------------------------------------------------
+// C11 OrcaRouter
+// ---------------------------------------------------------------------------
+
+export function requestOrcarouter(key: string): ProbeRequest {
+  return { method: 'GET', url: 'https://api.orcarouter.ai/v1/models', headers: bearer(key) }
+}
+
+export function parseOrcarouter(res: ProbeResponse): ProbeResult {
+  const ok = listed(res)
+  if (ok) return ok
+  return fail(res)
+}
+
+export const orcarouterProbe: ProbeDef = {
+  ...LLM_PROBE,
+  id: 'llm-orcarouter',
+  service: 'orcarouter',
+  label: 'OrcaRouter',
+  kind: 'validity',
+  costNote: MODELS_COST,
+  docsUrl: 'https://www.orcarouter.ai/',
+  dashboardUrl: 'https://www.orcarouter.ai/console',
+  endpoint: 'GET api.orcarouter.ai/v1/models',
+  run: async ctx => parseOrcarouter(await ctx.http(requestOrcarouter(ctx.key))),
+}

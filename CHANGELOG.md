@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **OrcaRouter provider.** Add an `sk-orca-...` key in Settings and select an `orcarouter/<model-id>` model (for example `orcarouter/openai/gpt-5.5`); models are discovered from `https://api.orcarouter.ai/v1/models` with a seed fallback. For authorized security evaluations, OrcaRouter Cyber models require business verification; per-key model and spend limits, guardrails, routing rules and the Agent Firewall (for tool-using clients) are configured in OrcaRouter, not enabled by this change.
+
 ## [8.0.6] - 2026-12-11
 
 ### Fixed

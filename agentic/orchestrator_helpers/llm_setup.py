@@ -192,6 +192,7 @@ def parse_model_provider(model_name: str) -> tuple[str, str]:
       - "qwen/<model>"        → ("qwen", "<model>")
       - "xai/<model>"         → ("xai", "<model>")
       - "mistral/<model>"     → ("mistral", "<model>")
+      - "orcarouter/<model>"  → ("orcarouter", "<model>")
       - "loop/<name>"         → ("loop", "<name>")  Agent in the Loop, not a provider:
                                 an external MCP client answers, no key is involved
       - "instance/<id>/<model>" → ("instance", "<id>/<model>")  an administrator's
@@ -225,6 +226,8 @@ def parse_model_provider(model_name: str) -> tuple[str, str]:
         return ("xai", model_name[len("xai/"):])
     elif model_name.startswith("mistral/"):
         return ("mistral", model_name[len("mistral/"):])
+    elif model_name.startswith("orcarouter/"):
+        return ("orcarouter", model_name[len("orcarouter/"):])
     elif model_name.startswith("loop/"):
         return ("loop", model_name[len("loop/"):])
     elif model_name.startswith(INSTANCE_MODEL_PREFIX):
@@ -260,6 +263,7 @@ def setup_llm(
     qwen_api_key: str | None = None,
     xai_api_key: str | None = None,
     mistral_api_key: str | None = None,
+    orcarouter_api_key: str | None = None,
     openai_compat_api_key: str | None = None,
     openai_compat_base_url: str | None = None,
     aws_access_key_id: str | None = None,
@@ -519,6 +523,18 @@ def setup_llm(
             temperature=0,
         )
 
+    elif provider == "orcarouter":
+        if not orcarouter_api_key:
+            raise ValueError(
+                f"OrcaRouter API key is required for model '{model_name}'"
+            )
+        llm = ChatOpenAI(
+            model=api_model,
+            api_key=orcarouter_api_key,
+            base_url="https://api.orcarouter.ai/v1",
+            temperature=0,
+        )
+
     elif provider == "bedrock":
         from langchain_aws import ChatBedrockConverse
         if aws_bearer_token:
@@ -671,6 +687,7 @@ def _build_llm_from_settings(model: str, settings: dict) -> BaseChatModel:
     qwen_p = _resolve_provider_key(user_providers, "qwen")
     xai_p = _resolve_provider_key(user_providers, "xai")
     mistral_p = _resolve_provider_key(user_providers, "mistral")
+    orcarouter_p = _resolve_provider_key(user_providers, "orcarouter")
     return setup_llm(
         model,
         openai_api_key=(openai_p or {}).get("apiKey"),
@@ -683,6 +700,7 @@ def _build_llm_from_settings(model: str, settings: dict) -> BaseChatModel:
         qwen_api_key=(qwen_p or {}).get("apiKey"),
         xai_api_key=(xai_p or {}).get("apiKey"),
         mistral_api_key=(mistral_p or {}).get("apiKey"),
+        orcarouter_api_key=(orcarouter_p or {}).get("apiKey"),
         aws_access_key_id=(bedrock_p or {}).get("awsAccessKeyId"),
         aws_secret_access_key=(bedrock_p or {}).get("awsSecretKey"),
         aws_bearer_token=(bedrock_p or {}).get("awsBearerToken"),

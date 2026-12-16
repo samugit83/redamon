@@ -83,7 +83,7 @@ describe('which rule a provider gets, as setup_llm picks it', () => {
     expect(builtinSendsTemperature('openai', 'gpt-4o')).toBe(true)
     // Moonshot's reasoning models accept only 1, so the agent never sends it.
     expect(builtinSendsTemperature('kimi', 'moonshot-v1-8k')).toBe(false)
-    for (const type of ['openrouter', 'deepseek', 'gemini', 'glm', 'qwen', 'xai', 'mistral']) {
+    for (const type of ['openrouter', 'deepseek', 'gemini', 'glm', 'qwen', 'xai', 'mistral', 'orcarouter']) {
       expect(builtinSendsTemperature(type, 'any-model'), type).toBe(true)
     }
   })

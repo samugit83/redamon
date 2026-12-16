@@ -19,7 +19,7 @@ const POLICY_FAILED = 'The policy was not changed'
 const KIND_LABELS: Record<string, string> = {
   openai: 'OpenAI', anthropic: 'Anthropic', openrouter: 'OpenRouter', deepseek: 'DeepSeek', gemini: 'Google Gemini',
   glm: 'GLM (Zhipu AI)', kimi: 'Kimi (Moonshot)', qwen: 'Qwen (Alibaba)', xai: 'xAI (Grok)', mistral: 'Mistral AI',
-  bedrock: 'AWS Bedrock', openai_compatible: 'OpenAI-compatible endpoint',
+  orcarouter: 'OrcaRouter', bedrock: 'AWS Bedrock', openai_compatible: 'OpenAI-compatible endpoint',
 }
 
 interface ProviderRow {

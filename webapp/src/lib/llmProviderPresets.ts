@@ -74,6 +74,7 @@ export const PROVIDER_TYPES = [
   { id: 'qwen', name: 'Qwen (Alibaba)', description: 'Open-source models from Alibaba with strong reasoning.', Icon: SiQwen as ProviderIcon, apiKeyUrl: 'https://bailian.console.aliyun.com/?apiKey=1#/api-key' },
   { id: 'xai', name: 'xAI (Grok)', description: 'Grok models by xAI - state-of-the-art reasoning.', Icon: SiXai as ProviderIcon, apiKeyUrl: 'https://console.x.ai/' },
   { id: 'mistral', name: 'Mistral AI', description: 'Mistral models - open-weight and commercial.', Icon: SiMistral as ProviderIcon, apiKeyUrl: 'https://console.mistral.ai/api-keys/' },
+  { id: 'orcarouter', name: 'OrcaRouter', description: 'One key for red-team evaluations and blue-team review of gateway rules.', Icon: LuSparkles as ProviderIcon, apiKeyUrl: 'https://www.orcarouter.ai/console' },
   { id: 'bedrock', name: 'AWS Bedrock', description: 'AWS Bedrock foundation models', Icon: FaAws as ProviderIcon, apiKeyUrl: 'https://console.aws.amazon.com/iam/home#/security_credentials' },
   { id: 'openai_compatible', name: 'OpenAI-Compatible', description: 'Any OpenAI-compatible endpoint (Ollama, vLLM, Groq, etc.)', Icon: LuSettings as ProviderIcon, apiKeyUrl: '' },
   { id: 'jev_openrouter', name: 'OpenRouter (Jev)', description: 'Native Jev typed decision API via OpenRouter (not chat)', Icon: SiOpenrouter as ProviderIcon, apiKeyUrl: 'https://openrouter.ai/settings/keys' },

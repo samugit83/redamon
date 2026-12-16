@@ -122,10 +122,13 @@ Configured **per-user** in the webapp UI (`/settings`), not in `.env`.
 | **Anthropic** (Claude Opus 4.6, Sonnet 4.5, Haiku 4.5) | [docs.anthropic.com](https://docs.anthropic.com) |
 | **AWS Bedrock** (Claude, Titan, Llama, Cohere) | [docs.aws.amazon.com/bedrock](https://docs.aws.amazon.com/bedrock/) |
 | **OpenRouter** (300+ models via single API key) | [openrouter.ai/docs](https://openrouter.ai/docs) |
+| **OrcaRouter** (OpenAI-compatible gateway) | [orcarouter.ai](https://www.orcarouter.ai/) |
 | **Ollama** (local models) | [ollama.com](https://ollama.com) |
 | **vLLM** (local models) | [docs.vllm.ai](https://docs.vllm.ai) |
 | **LM Studio** (local models) | [lmstudio.ai](https://lmstudio.ai) |
 | **OpenAI-Compatible** (any endpoint) | Supports any server implementing the OpenAI API format |
+
+For authorized security evaluations, **OrcaRouter** gives red teams models from several vendors through one OpenAI-compatible key and blue teams an audit trail of which rules fired to refine before rollout. Configure it per user in `/settings` with an `sk-orca-...` key from the [console](https://www.orcarouter.ai/console); the base URL is fixed at `https://api.orcarouter.ai/v1`, and models come from `/v1/models` with a seed fallback. Select models with the `orcarouter/` prefix, for example `orcarouter/openai/gpt-5.5`. Cyber models require business verification; per-key model and spend limits, guardrails, routing rules and the Agent Firewall (for tool-using clients) are configured in the OrcaRouter gateway, not by this integration.
 
 OpenAI-compatible (Ollama) providers expose an optional reasoning control in **Global Settings → LLM Providers**. The webapp persists the enabled state and selected `low`, `medium`, `high`, or `max` effort per provider. When enabled, the agent forwards the value as `reasoning_effort` through the OpenAI-compatible chat-completions API; when disabled it sends nothing, preserving the model's default. `max` is available for models that support it, while models with binary thinking may treat effort levels identically. Enabling reasoning on a model without the thinking capability makes the endpoint reject the request with a 400 (`"<model>" does not support thinking`); `retry_llm_call` self-heals this by dropping `reasoning_effort` and retrying once, so a misconfigured provider degrades gracefully instead of failing every call.
 

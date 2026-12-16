@@ -1022,6 +1022,7 @@ class CodeFixOrchestrator:
         qwen_p = _resolve_provider_key(user_providers, "qwen")
         xai_p = _resolve_provider_key(user_providers, "xai")
         mistral_p = _resolve_provider_key(user_providers, "mistral")
+        orcarouter_p = _resolve_provider_key(user_providers, "orcarouter")
 
         return setup_llm(
             model,
@@ -1035,6 +1036,7 @@ class CodeFixOrchestrator:
             qwen_api_key=(qwen_p or {}).get("apiKey"),
             xai_api_key=(xai_p or {}).get("apiKey"),
             mistral_api_key=(mistral_p or {}).get("apiKey"),
+            orcarouter_api_key=(orcarouter_p or {}).get("apiKey"),
             aws_access_key_id=(bedrock_p or {}).get("awsAccessKeyId"),
             aws_secret_access_key=(bedrock_p or {}).get("awsSecretKey"),
             aws_bearer_token=(bedrock_p or {}).get("awsBearerToken"),

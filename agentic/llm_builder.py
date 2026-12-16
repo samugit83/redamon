@@ -29,7 +29,8 @@ PROVIDER_FETCH_TIMEOUT_S = 10
 MODEL_UNAVAILABLE_MESSAGE = "Your model {model} could not be used"
 
 _BUILTIN_PROVIDERS = ("openai", "anthropic", "openrouter", "bedrock", "deepseek",
-                      "gemini", "glm", "kimi", "qwen", "xai", "mistral")
+                      "gemini", "glm", "kimi", "qwen", "xai", "mistral",
+                      "orcarouter")
 
 #: Provider rows whose key is for something other than a chat model (TypeSafe
 #: Jev). Every path that builds a chat LLM from "a provider row" must skip
@@ -57,7 +58,8 @@ INSTANCE_MODEL_PREFIX = "instance/"
 _INSTANCE_KEYED_KINDS = {
     "openai": "openai", "anthropic": "anthropic", "openrouter": "openrouter",
     "deepseek": "deepseek", "gemini": "gemini", "glm": "glm", "kimi": "kimi",
-    "qwen": "qwen", "xai": "xai", "mistral": "mistral", "bedrock": "bedrock",
+    "qwen": "qwen", "xai": "xai", "mistral": "mistral",
+    "orcarouter": "orcarouter", "bedrock": "bedrock",
 }
 
 
@@ -295,6 +297,7 @@ def build_llm_from_providers(model: str, providers: list):
         qwen_api_key=keys["qwen"].get("apiKey"),
         xai_api_key=keys["xai"].get("apiKey"),
         mistral_api_key=keys["mistral"].get("apiKey"),
+        orcarouter_api_key=keys["orcarouter"].get("apiKey"),
         aws_access_key_id=bedrock.get("awsAccessKeyId"),
         aws_secret_access_key=bedrock.get("awsSecretKey"),
         aws_bearer_token=bedrock.get("awsBearerToken"),

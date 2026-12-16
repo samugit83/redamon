@@ -5,9 +5,9 @@
  */
 import { describe, test, expect } from 'vitest'
 import {
-  anthropicProbe, geminiProbe, glmProbe, googleReason, mistralProbe, openaiProbe, qwenProbe,
-  parseAnthropic, parseGemini, parseGlm, parseMistral, parseOpenai, parseQwen,
-  requestAnthropic, requestGemini, requestGlm, requestMistral, requestOpenai, requestQwen,
+  anthropicProbe, geminiProbe, glmProbe, googleReason, mistralProbe, openaiProbe, orcarouterProbe, qwenProbe,
+  parseAnthropic, parseGemini, parseGlm, parseMistral, parseOpenai, parseOrcarouter, parseQwen,
+  requestAnthropic, requestGemini, requestGlm, requestMistral, requestOpenai, requestOrcarouter, requestQwen,
 } from './validity'
 import { html, res, runProbe, allStrings } from '../../testUtils'
 import type { ProbeDef, ProbeResponse } from '../../types'
@@ -24,6 +24,7 @@ describe('request: exact method, URL and headers; the key only ever in a header'
     ['Anthropic', requestAnthropic, 'https://api.anthropic.com/v1/models?limit=1', { 'x-api-key': KEY, 'anthropic-version': '2023-06-01' }],
     ['Gemini', requestGemini, 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { 'x-goog-api-key': KEY }],
     ['Mistral', requestMistral, 'https://api.mistral.ai/v1/models', BEARER],
+    ['OrcaRouter', requestOrcarouter, 'https://api.orcarouter.ai/v1/models', BEARER],
   ])('%s', (_name, build, url, headers) => {
     const r = build(KEY)
     expect(r).toEqual({ method: 'GET', url, headers })
@@ -36,7 +37,7 @@ describe('request: exact method, URL and headers; the key only ever in a header'
 })
 
 describe('the shared 2xx rule', () => {
-  const parsers = { parseGlm, parseQwen, parseOpenai, parseAnthropic, parseGemini, parseMistral }
+  const parsers = { parseGlm, parseQwen, parseOpenai, parseAnthropic, parseGemini, parseMistral, parseOrcarouter }
 
   test.each(Object.entries(parsers))('%s: a 2xx listing -> valid_no_usage', (_name, parse) => {
     expect(parse(res(200, MODEL_LIST))).toEqual({ outcome: 'valid_no_usage', meters: [], account: undefined, notes: undefined })
@@ -249,6 +250,14 @@ describe('C10 Mistral: classified by status', () => {
   })
 })
 
+describe('C11 OrcaRouter: classified by status', () => {
+  test('401 -> invalid_key, 429 -> rate_limited, 5xx -> provider_error', () => {
+    expect(parseOrcarouter(res(401, { error: { message: 'invalid key', type: 'authentication_error' } })).error?.kind).toBe('invalid_key')
+    expect(parseOrcarouter(res(429, { error: { message: 'too many requests' } })).error?.kind).toBe('rate_limited')
+    expect(parseOrcarouter(html(503)).error?.kind).toBe('provider_error')
+  })
+})
+
 describe('probes', () => {
   const probes: [ProbeDef, string, string][] = [
     [glmProbe, 'llm-glm', 'glm'],
@@ -257,6 +266,7 @@ describe('probes', () => {
     [anthropicProbe, 'llm-anthropic', 'anthropic'],
     [geminiProbe, 'llm-gemini', 'gemini'],
     [mistralProbe, 'llm-mistral', 'mistral'],
+    [orcarouterProbe, 'llm-orcarouter', 'orcarouter'],
   ]
 
   test.each(probes)('%# LLM row contract', (probe, id, service) => {
