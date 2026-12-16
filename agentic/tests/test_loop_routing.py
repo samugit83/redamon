@@ -31,6 +31,7 @@ class Routing(unittest.TestCase):
             "qwen/x": ("qwen", "x"),
             "xai/x": ("xai", "x"),
             "mistral/x": ("mistral", "x"),
+            "orcarouter/openai/gpt-5.5": ("orcarouter", "openai/gpt-5.5"),
             "claude-opus-4-6": ("anthropic", "claude-opus-4-6"),
             "gpt-4o": ("openai", "gpt-4o"),
             "looper": ("openai", "looper"),

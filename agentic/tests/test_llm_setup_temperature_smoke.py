@@ -41,6 +41,7 @@ _PINNED_ZERO_PROVIDERS = [
     ("qwen/qwen-max", "qwen_api_key"),
     ("xai/grok-4", "xai_api_key"),
     ("mistral/mistral-large-latest", "mistral_api_key"),
+    ("orcarouter/openai/gpt-5.5", "orcarouter_api_key"),
     ("openrouter/anthropic/claude-3.5-sonnet", "openrouter_api_key"),
 ]
 

@@ -231,7 +231,7 @@ The lists above are the behaviour with the default permission sets. Identity (`R
 
 Open **http://localhost:3000/settings** (gear icon in the header) to configure everything. No `.env` file is needed.
 
-- **LLM Providers** -- add API keys for OpenAI, Anthropic, OpenRouter, AWS Bedrock, or any OpenAI-compatible endpoint (Ollama, vLLM, Groq, etc.). Each provider can be tested before saving. The model selector in project settings **dynamically fetches** available models from configured providers.
+- **LLM Providers** -- add API keys for OpenAI, Anthropic, OpenRouter, OrcaRouter, AWS Bedrock, or any OpenAI-compatible endpoint (Ollama, vLLM, Groq, etc.). Each provider can be tested before saving. The model selector in project settings **dynamically fetches** available models from configured providers.
 - **API Keys** -- Tavily, Shodan, SerpAPI, NVD, Vulners, URLScan, and threat intelligence keys (Censys, FOFA, OTX, Netlas, VirusTotal, ZoomEye, CriminalIP) to enable extended agent capabilities (web search, OSINT, CVE lookups, passive threat intel). **Uncover multi-engine search** keys (Quake, Hunter, PublicWWW, HunterHow, Google, Onyphe, Driftnet) expand target discovery across 13 search engines -- shared keys (Shodan, Censys, FOFA, etc.) are automatically reused. Supports **key rotation** -- configure multiple keys per tool with automatic round-robin rotation to avoid rate limits.
 - **Tunneling** -- configure your own ngrok or chisel tunnel for reverse shells. It runs in your own Kali sandbox, so turning it on or changing it takes the Tunnels permission (`platform:tunnels`); turning it off does not. Changes apply without a container restart, and a sandbox that restarts comes back with the tunnel off. A chat uses it only when the project's Tunnel Provider names it too; it delivers to port 4444 inside your sandbox, and a chisel server serves one person.
 
@@ -755,7 +755,9 @@ Every safety guarantee that applies to the root agent also applies to every memb
 
 ### AI Model Providers
 
-Supports **12 providers** and **400+ models**: OpenAI, Anthropic, Google Gemini, DeepSeek, GLM (Zhipu AI), Kimi (Moonshot), Qwen (Alibaba), xAI (Grok), Mistral AI, OpenRouter, AWS Bedrock, and any **OpenAI-compatible endpoint** (Ollama, vLLM, LM Studio, Groq, etc.). Models are dynamically fetched, no hardcoded lists.
+Supports **13 providers** and **400+ models**: OpenAI, Anthropic, Google Gemini, DeepSeek, GLM (Zhipu AI), Kimi (Moonshot), Qwen (Alibaba), xAI (Grok), Mistral AI, OpenRouter, OrcaRouter, AWS Bedrock, and any **OpenAI-compatible endpoint** (Ollama, vLLM, LM Studio, Groq, etc.). Models are dynamically fetched, no hardcoded lists.
+
+For authorized security evaluations, **OrcaRouter** lets red teams evaluate models from several vendors through one OpenAI-compatible key, and gives blue teams an audit trail of which rules fired so they can refine them before rollout. Add an `sk-orca-...` key from the [OrcaRouter console](https://www.orcarouter.ai/console) in **Settings → LLM Providers**; RedAmon uses the fixed endpoint `https://api.orcarouter.ai/v1` and discovers models from `/models`, falling back to a short seed list if discovery fails. Select a model by its `orcarouter/<model-id>` id, for example `orcarouter/openai/gpt-5.5`. OrcaRouter Cyber models require business verification, while per-key model and spend limits, guardrails, routing rules and the Agent Firewall (for tool-using clients) are configured separately in the OrcaRouter gateway; adding the provider here does not grant Cyber access or enable those controls.
 
 **Agent in the Loop** is not a provider and needs no key: it hands a chat's reasoning to your own Claude Code or Codex over the MCP server (see above).
 

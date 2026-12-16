@@ -43,7 +43,7 @@ import { openrouterProbe, jevOpenrouterProbe } from './providers/llm/openrouter'
 import { deepseekProbe } from './providers/llm/deepseek'
 import { kimiProbe } from './providers/llm/moonshot'
 import { xaiProbe } from './providers/llm/xai'
-import { anthropicProbe, geminiProbe, glmProbe, mistralProbe, openaiProbe, qwenProbe } from './providers/llm/validity'
+import { anthropicProbe, geminiProbe, glmProbe, mistralProbe, openaiProbe, orcarouterProbe, qwenProbe } from './providers/llm/validity'
 import { openaiCompatibleProbe } from './providers/llm/openaiCompatible'
 import { jevProbe } from './providers/llm/jev'
 import { bedrockProbe } from './providers/llm/bedrock'
@@ -109,6 +109,7 @@ export const LLM_PROBES: Readonly<Record<string, ProbeDef>> = {
   qwen: qwenProbe,
   xai: xaiProbe,
   mistral: mistralProbe,
+  orcarouter: orcarouterProbe,
   bedrock: bedrockProbe,
   openai_compatible: openaiCompatibleProbe,
   jev: jevProbe,

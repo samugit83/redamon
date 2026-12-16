@@ -228,6 +228,74 @@ async def fetch_mistral_models(api_key: str = "") -> list[dict]:
 
 
 # ---------------------------------------------------------------------------
+# OrcaRouter
+# ---------------------------------------------------------------------------
+# Verified seed used when /v1/models is unavailable. Keep the raw ids in sync
+# with the OrcaRouter integration guide; the picker gets the provider prefix.
+_ORCAROUTER_FALLBACK_MODELS: list[tuple[str, str]] = [
+    ("openai/gpt-5.5", "GPT-5.5"),
+    ("anthropic/claude-opus-4.8", "Claude Opus 4.8"),
+    ("google/gemini-3.5-flash", "Gemini 3.5 Flash"),
+    ("deepseek/deepseek-v4-pro", "DeepSeek V4 Pro"),
+    ("orcarouter/auto", "OrcaRouter Auto"),
+]
+
+_ORCAROUTER_MAX_MODELS = 500
+
+
+async def fetch_orcarouter_models(api_key: str = "") -> list[dict]:
+    """Fetch models from OrcaRouter's OpenAI-compatible /v1/models endpoint.
+
+    Live discovery is authoritative when it returns valid entries; an
+    unreachable or empty listing falls back to the verified seed so a new
+    installation still has selectable models.
+    """
+    if not api_key:
+        return []
+
+    discovered: list[dict] = []
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            resp = await client.get(
+                "https://api.orcarouter.ai/v1/models",
+                headers={"Authorization": f"Bearer {api_key}"},
+            )
+            resp.raise_for_status()
+
+        payload = resp.json()
+        data = payload.get("data", []) if isinstance(payload, dict) else []
+        if isinstance(data, list):
+            for m in data[:_ORCAROUTER_MAX_MODELS]:
+                if not isinstance(m, dict):
+                    continue
+                mid = m.get("id")
+                if not isinstance(mid, str) or not mid.strip():
+                    continue
+                mid = mid.strip()
+                name = m.get("name")
+                ctx = m.get("context_length")
+                discovered.append(_model(
+                    id=f"orcarouter/{mid}",
+                    name=name if isinstance(name, str) and name.strip() else mid,
+                    context_length=ctx if isinstance(ctx, int) and not isinstance(ctx, bool) else None,
+                    description="OrcaRouter",
+                ))
+    except Exception as e:
+        logger.warning(f"OrcaRouter /v1/models unreachable, using fallback list: {type(e).__name__}: {e}")
+
+    if not discovered:
+        for mid, mname in _ORCAROUTER_FALLBACK_MODELS:
+            discovered.append(_model(
+                id=f"orcarouter/{mid}",
+                name=mname,
+                description="OrcaRouter",
+            ))
+
+    discovered.sort(key=lambda m: m["id"], reverse=True)
+    return discovered
+
+
+# ---------------------------------------------------------------------------
 # DeepSeek
 # ---------------------------------------------------------------------------
 # Curated fallback used if /v1/models is unreachable. Keep ids in sync with the
@@ -564,6 +632,8 @@ async def fetch_all_models(
             tasks_db[f"xAI Grok ({pname})"] = fetch_xai_models(api_key=p.get("apiKey", ""))
         elif ptype == "mistral":
             tasks_db[f"Mistral AI ({pname})"] = fetch_mistral_models(api_key=p.get("apiKey", ""))
+        elif ptype == "orcarouter":
+            tasks_db[f"OrcaRouter ({pname})"] = fetch_orcarouter_models(api_key=p.get("apiKey", ""))
         elif ptype == "bedrock":
             tasks_db[f"AWS Bedrock ({pname})"] = fetch_bedrock_models(
                 region=p.get("awsRegion", "us-east-1"),

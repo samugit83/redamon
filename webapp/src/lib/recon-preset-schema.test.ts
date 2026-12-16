@@ -656,6 +656,7 @@ function resolveModel(model: string): Resolved {
     'qwen/': 'qwen',
     'xai/': 'xai',
     'mistral/': 'mistral',
+    'orcarouter/': 'orcarouter',
   }
   for (const [prefix, type] of Object.entries(prefixMap)) {
     if (model.startsWith(prefix)) {
@@ -749,6 +750,11 @@ describe('resolveModel', () => {
       kind: 'builtin',
       providerType: 'mistral',
       modelId: 'mistral-small',
+    })
+    expect(resolveModel('orcarouter/openai/gpt-5.5')).toEqual({
+      kind: 'builtin',
+      providerType: 'orcarouter',
+      modelId: 'openai/gpt-5.5',
     })
   })
 })

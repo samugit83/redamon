@@ -686,6 +686,7 @@ def _build_llm_with_model_for_user(model_name: str, user_id: Optional[str]):
     qwen_p = _resolve_provider_key(user_providers, "qwen")
     xai_p = _resolve_provider_key(user_providers, "xai")
     mistral_p = _resolve_provider_key(user_providers, "mistral")
+    orcarouter_p = _resolve_provider_key(user_providers, "orcarouter")
 
     custom_llm_config = _pick_custom_provider(user_providers, model_name)
 
@@ -701,6 +702,7 @@ def _build_llm_with_model_for_user(model_name: str, user_id: Optional[str]):
         qwen_api_key=(qwen_p or {}).get("apiKey"),
         xai_api_key=(xai_p or {}).get("apiKey"),
         mistral_api_key=(mistral_p or {}).get("apiKey"),
+        orcarouter_api_key=(orcarouter_p or {}).get("apiKey"),
         aws_access_key_id=(bedrock_p or {}).get("awsAccessKeyId"),
         aws_secret_access_key=(bedrock_p or {}).get("awsSecretKey"),
         aws_bearer_token=(bedrock_p or {}).get("awsBearerToken"),
@@ -2077,6 +2079,7 @@ def _build_llm_for_user(user_id: Optional[str], purpose: str = "out-of-run clien
     qwen_p = _resolve_provider_key(user_providers, "qwen")
     xai_p = _resolve_provider_key(user_providers, "xai")
     mistral_p = _resolve_provider_key(user_providers, "mistral")
+    orcarouter_p = _resolve_provider_key(user_providers, "orcarouter")
     return setup_llm(
         model_name,
         openai_api_key=(openai_p or {}).get("apiKey"),
@@ -2089,6 +2092,7 @@ def _build_llm_for_user(user_id: Optional[str], purpose: str = "out-of-run clien
         qwen_api_key=(qwen_p or {}).get("apiKey"),
         xai_api_key=(xai_p or {}).get("apiKey"),
         mistral_api_key=(mistral_p or {}).get("apiKey"),
+        orcarouter_api_key=(orcarouter_p or {}).get("apiKey"),
         aws_access_key_id=(bedrock_p or {}).get("awsAccessKeyId"),
         aws_secret_access_key=(bedrock_p or {}).get("awsSecretKey"),
         aws_bearer_token=(bedrock_p or {}).get("awsBearerToken"),
@@ -2716,6 +2720,16 @@ async def test_llm_provider(body: LlmProviderTestRequest):
                 )
             pick = next((m for m in available if "small" in m["id"].lower() or "nemo" in m["id"].lower()), available[0])
             llm = setup_llm(pick["id"], mistral_api_key=body.apiKey)
+        elif ptype == "orcarouter":
+            from orchestrator_helpers.model_providers import fetch_orcarouter_models
+            available = await fetch_orcarouter_models(api_key=body.apiKey)
+            if not available:
+                return JSONResponse(
+                    content={"success": False, "error": "No OrcaRouter models available for this API key"},
+                    status_code=400,
+                )
+            pick = next((m for m in available if m["id"].lower().endswith("/auto")), available[0])
+            llm = setup_llm(pick["id"], orcarouter_api_key=body.apiKey)
         elif ptype == "bedrock":
             from orchestrator_helpers.model_providers import fetch_bedrock_models
             available = await fetch_bedrock_models(
@@ -3948,6 +3962,7 @@ async def _build_cypher_manager(user_id: str, project_id: str):
                 qwen_api_key=key("qwen").get("apiKey"),
                 xai_api_key=key("xai").get("apiKey"),
                 mistral_api_key=key("mistral").get("apiKey"),
+                orcarouter_api_key=key("orcarouter").get("apiKey"),
                 aws_access_key_id=bedrock.get("awsAccessKeyId"),
                 aws_secret_access_key=bedrock.get("awsSecretKey"),
                 aws_bearer_token=bedrock.get("awsBearerToken"),

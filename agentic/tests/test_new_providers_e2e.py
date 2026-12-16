@@ -91,6 +91,7 @@ from orchestrator_helpers.model_providers import (  # noqa: E402
     fetch_qwen_models,
     fetch_xai_models,
     fetch_mistral_models,
+    fetch_orcarouter_models,
 )
 
 
@@ -129,6 +130,13 @@ PROVIDERS = [
         "id_prefix": "mistral",
         "expected_host": "api.mistral.ai",
         "setup_kwarg": "mistral_api_key",
+    },
+    {
+        "label": "OrcaRouter",
+        "fetcher": fetch_orcarouter_models,
+        "id_prefix": "orcarouter",
+        "expected_host": "api.orcarouter.ai",
+        "setup_kwarg": "orcarouter_api_key",
     },
 ]
 
