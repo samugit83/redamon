@@ -45,7 +45,36 @@ let providerId = ''
 let tokenId = ''
 let driveToken = ''
 let providerModel = ''
+/** Unique to this run, so a provider an interrupted earlier run left behind is never the one picked. */
+const PROVIDER_NAME = `E2E mock provider ${Date.now().toString(36)}`
 const sessions: Record<'A' | 'B' | 'C', string> = { A: '', B: '', C: '' }
+
+/**
+ * The scripted driver, trying a wait or a submit again when the webapp could not reach the agent for
+ * a moment (a dev server compiling a route holds its event loop long enough to miss a connect). Any
+ * other failure still fails the test.
+ */
+class PatientDriver extends Driver {
+  async wait(waitSeconds = 20, sessionId = this.session) {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await super.wait(waitSeconds, sessionId)
+      } catch (err) {
+        if (attempt >= 4 || !/agent is unreachable/i.test(String(err))) throw err
+        await new Promise(r => setTimeout(r, 3_000))
+      }
+    }
+  }
+
+  /** A submit refused as `agent_unreachable` never reached the agent, so sending it again is safe. */
+  async submit(stepId: string, answer: string) {
+    for (let attempt = 1; ; attempt++) {
+      const r = await super.submit(stepId, answer)
+      if (!r.isError || attempt >= 4 || !/agent is unreachable|agent_unreachable/i.test(r.text)) return r
+      await new Promise(res => setTimeout(res, 3_000))
+    }
+  }
+}
 
 // --- the mock provider's log ---------------------------------------------------------
 
@@ -68,21 +97,35 @@ const input = (page: Page) => page.getByPlaceholder('Ask a question or type /ski
 /** The drawer header's model chip: a button whose title is the model it shows. */
 const chip = (page: Page) => page.locator('button[class*="modelBadge"]')
 
+/**
+ * Opens the drawer if it is shut. /graph closes every drawer when its project changes, and the
+ * ?project= one is applied after the first render (later still on a dev server compiling the page),
+ * so every step that needs the drawer asks for it again.
+ */
+async function ensureDrawer(page: Page) {
+  const fresh = page.getByRole('button', { name: 'Start new session' })
+  // A drawer still rendering covers the toggle, and a click without a timeout of its own would wait
+  // on it until the test's, leaving the retry no attempt to see the drawer open.
+  if (!(await fresh.isVisible())) await page.getByRole('button', { name: 'Toggle AI Agent' }).click({ timeout: 5_000 })
+  await expect(fresh).toBeVisible({ timeout: 15_000 })
+}
+
 async function openDrawer(page: Page) {
   await page.goto(`/graph?project=${projectId}`)
   await page.waitForFunction(() => document.documentElement.style.getPropertyValue('--drawer-bottom') !== '')
-  const fresh = page.getByRole('button', { name: 'Start new session' })
   await expect(async () => {
-    if (!(await fresh.isVisible())) await page.getByRole('button', { name: 'Toggle AI Agent' }).click()
-    await expect(fresh).toBeVisible({ timeout: 3_000 })
-    await page.waitForTimeout(500)
-    await expect(fresh).toBeVisible()
-  }).toPass({ timeout: 90_000 })
+    await ensureDrawer(page)
+    await page.waitForTimeout(1_000)
+    await ensureDrawer(page)
+  }).toPass({ timeout: 120_000 })
 }
 
 async function newChat(page: Page) {
-  await page.getByRole('button', { name: 'Start new session' }).click()
-  await expect(input(page)).toBeEnabled({ timeout: 30_000 })
+  await expect(async () => {
+    await ensureDrawer(page)
+    await page.getByRole('button', { name: 'Start new session' }).click({ timeout: 10_000 })
+    await expect(input(page)).toBeEnabled({ timeout: 10_000 })
+  }).toPass({ timeout: 120_000 })
 }
 
 async function send(page: Page, text: string): Promise<string> {
@@ -92,23 +135,42 @@ async function send(page: Page, text: string): Promise<string> {
   return newSession(api, projectId, before)
 }
 
+/** Picks `option` in the chip's picker; a model list that failed to load is asked again by reopening it. */
 async function pickModel(page: Page, search: string, option: string) {
-  await chip(page).click()
-  await expect(page.getByRole('heading', { name: 'Change Model (this chat only)' })).toBeVisible()
-  await page.getByPlaceholder('Search models...').fill(search)
-  await page.locator('[class*="modelListOptionName"]', { hasText: option }).first().click()
-  await expect(page.getByRole('heading', { name: 'Change Model (this chat only)' })).toHaveCount(0)
+  const heading = page.getByRole('heading', { name: 'Change Model (this chat only)' })
+  await expect(async () => {
+    if (!(await heading.isVisible())) await chip(page).click({ timeout: 10_000 })
+    await expect(heading).toBeVisible({ timeout: 5_000 })
+    await page.getByPlaceholder('Search models...').fill(search)
+    const choice = page.locator('[class*="modelListOptionName"]', { hasText: option }).first()
+    try {
+      await expect(choice).toBeVisible({ timeout: 20_000 })
+    } catch (err) {
+      await page.keyboard.press('Escape')
+      throw err
+    }
+    await choice.click({ timeout: 10_000 })
+  }).toPass({ timeout: 150_000 })
+  await expect(heading).toHaveCount(0)
 }
 
 /** The history row of a chat: its session id is the title of the short id it shows. */
 function historyRow(page: Page, sessionId: string) {
-  return page.locator('[class*="ConversationHistory-module"][class*="item"]', {
-    has: page.locator(`[title="${sessionId}"]`),
-  })
+  // The row's own class, not itemContent/itemMeta inside it, which would also match "item".
+  const row = '[class*="ConversationHistory-module"][class*="__item "], [class*="ConversationHistory-module"][class$="__item"]'
+  return page.locator(row, { has: page.locator(`[title="${sessionId}"]`) })
+}
+
+async function openHistory(page: Page) {
+  await expect(async () => {
+    await ensureDrawer(page)
+    await page.getByRole('button', { name: 'Session history' }).click({ timeout: 10_000 })
+    await expect(page.getByTitle('Back to chat')).toBeVisible({ timeout: 10_000 })
+  }).toPass({ timeout: 60_000 })
 }
 
 async function openFromHistory(page: Page, sessionId: string) {
-  await page.getByRole('button', { name: 'Session history' }).click()
+  await openHistory(page)
   await historyRow(page, sessionId).click()
   await expect(input(page)).toBeVisible({ timeout: 30_000 })
 }
@@ -154,7 +216,7 @@ test.beforeAll(async ({ browser }) => {
   test.skip(tools.isError, `Agent in the Loop is off on this deployment: ${tools.text.slice(0, 120)}`)
 
   const provider = await api.post(`/api/users/${userId}/llm-providers`, {
-    data: { providerType: 'openai_compatible', name: 'E2E mock provider', baseUrl: MOCK_URL,
+    data: { providerType: 'openai_compatible', name: PROVIDER_NAME, baseUrl: MOCK_URL,
             modelIdentifier: MOCK_MODEL, apiKey: 'e2e-mock-key' },
   })
   expect(provider.ok(), await provider.text()).toBeTruthy()
@@ -167,7 +229,7 @@ test.beforeAll(async ({ browser }) => {
   })
   expect(project.ok(), await project.text()).toBeTruthy()
   projectId = (await project.json()).id
-  await context.close()
+  // The context stays open: `api` is its request client, used by every test and afterAll.
 })
 
 test.afterAll(async () => {
@@ -193,7 +255,7 @@ test('1. a chat switched to Agent in the Loop runs on the loop, and only that ch
   await expect(chip(page)).toHaveText(LOOP_LABEL)
 
   const callsBefore = mockCalls().length
-  const d = new Driver(api, driveToken)
+  const d = new PatientDriver(api, driveToken)
   sessions.A = await send(page, 'Chat A: runs on Agent in the Loop')
   d.session = sessions.A
   expect(await storedChatModel(sessions.A)).toBe('loop/mcp')
@@ -226,7 +288,7 @@ test('2. a new chat starts on the project model and runs on its provider, not th
   expect(new Set(calls.map(c => c.model))).toEqual(new Set([MOCK_MODEL]))
 
   // No step of chat B ever waited for a driver.
-  const d = new Driver(api, driveToken)
+  const d = new PatientDriver(api, driveToken)
   const waited = await d.wait(2, sessions.B)
   expect(waited.step).toBeNull()
   expect((waited.sessions ?? []).map((s: { sessionId?: string }) => s.sessionId)).not.toContain(sessions.B)
@@ -237,7 +299,7 @@ test('2. a new chat starts on the project model and runs on its provider, not th
 
 test('3. the history list shows each chat\'s model, and both survive a reload', async ({ page }) => {
   await openDrawer(page)
-  await page.getByRole('button', { name: 'Session history' }).click()
+  await openHistory(page)
   await expect(historyRow(page, sessions.A).locator('[class*="modelBadge"]')).toHaveText(LOOP_LABEL)
   await expect(historyRow(page, sessions.B).locator('[class*="modelBadge"]')).toHaveText(providerModel)
   await expect(historyRow(page, sessions.A).locator('[class*="modelBadgeLoop"]')).toHaveCount(1)
@@ -265,7 +327,7 @@ test('4. a pick on an existing chat changes that chat only', async ({ page }) =>
   await expect(chip(page)).toHaveText(LOOP_LABEL)
   // And back: B returns to the provider, A stays on the loop.
   await openFromHistory(page, sessions.B)
-  await pickModel(page, 'E2E mock', 'E2E mock provider')
+  await pickModel(page, PROVIDER_NAME, PROVIDER_NAME)
   await expect(chip(page)).toHaveText(providerModel)
   await expect.poll(() => storedChatModel(sessions.B)).toBe(providerModel)
   expect(await storedChatModel(sessions.A)).toBe('loop/mcp')
@@ -277,7 +339,11 @@ test('5. the project\'s model for new chats reaches only chats created afterward
   expect(saved.ok(), await saved.text()).toBeTruthy()
 
   await page.goto(`/projects/${projectId}/settings`)
-  await expect(page.getByText('LLM Model for new chats').first()).toBeVisible({ timeout: 60_000 })
+  const label = page.getByText('LLM Model for new chats').first()
+  await expect(async () => {
+    await page.getByRole('button', { name: 'Agent Behaviour', exact: true }).click({ timeout: 10_000 })
+    await expect(label).toBeVisible({ timeout: 10_000 })
+  }).toPass({ timeout: 90_000 })
 
   await openDrawer(page)
   await openFromHistory(page, sessions.B)
