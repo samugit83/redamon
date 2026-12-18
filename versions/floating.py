@@ -11,7 +11,8 @@ Debian `apt-get install` that reads today's archive instead of the snapshot.
 
 What is deliberately out of scope is listed in EXEMPT_PATHS and in ALLOWED (each with
 its reason), and documented in docs/readmes/README.VERSIONS.md: the Kali archive,
-which keeps no history, the apk index of the Alpine builder stages, and the runtime data feeds.
+which keeps no history, the apk index of the Alpine builder stages, the runtime data feeds,
+and the GVM images, whose registry deletes an old digest.
 """
 from __future__ import annotations
 
@@ -44,6 +45,11 @@ ALLOWED: dict[tuple[str, str], str] = {
         "the same custom-index fallback",
     ("webapp/src/lib/trufflehogSources.ts", "docker save myimage:latest"):
         "an example command shown to the user",
+    **{(compose, "image: registry.community.greenbone.net/community/"):
+        "Greenbone's registry publishes no version tags and deletes a digest once its tag moves on, "
+        "within days for the daily feed images (#271); pins.json lists them as floating-image, so both "
+        "compose files name the same tag"
+       for compose in ("docker-compose.yml", "scanners/gvm_scan/docker-compose.yml")},
 }
 
 
@@ -172,7 +178,7 @@ def scan_compose(path: str, text: str) -> list[Finding]:
         if not m:
             continue
         ref = m.group(1)
-        if _LOCAL_BUILD.match(ref) or _DIGEST in ref:
+        if _LOCAL_BUILD.match(ref) or _DIGEST in ref or _allowed(path, line):
             continue
         found.append(Finding(path, n, "compose image by tag", line))
     return found

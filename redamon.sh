@@ -1299,7 +1299,7 @@ prune_stale_build_cache() {
 }
 
 # The images RedAmon runs but never builds (versions/pins.json, kind "image": the
-# recon tools, GVM, Postgres, Neo4j, Ollama, the alpine helper) are pulled by digest,
+# recon tools, Postgres, Neo4j, Ollama, the alpine helper) are pulled by digest,
 # so they carry no tag. Docker's classic image store (overlay2) counts an untagged
 # image as dangling, and `docker image prune` deletes it whenever no container uses
 # it: between scans that is every recon tool, so each build's cleanup deleted them
@@ -1367,7 +1367,33 @@ _remove_superseded_pinned_images() {
         done < <(awk -v r="$repo" -v keep="$digest" \
                      '$1 == r && $2 == "<none>" && $3 ~ /^sha256:/ && $3 != keep {print $3}' <<< "$listing")
     done <<< "$pins"
+    _remove_dropped_pin_copies "$pins" "$listing"
     return 0
+}
+
+# An image whose pin was dropped keeps the redamon-pinned tag an earlier release gave
+# it, and that tag would hold its old copy on disk for good: the GVM images, pinned by
+# digest in 8.0.5 and 8.0.6 and pulled by tag again since Greenbone's registry deletes
+# old digests (#271). The tag goes, and so do the repo's digest-only copies, except a
+# digest a current tag also names. `docker rmi` refuses a copy a container still uses.
+#   $1: _pinned_runtime_images' rows   $2: `docker images --digests` as "repo tag digest"
+_remove_dropped_pin_copies() {
+    local pins="$1" listing="$2" repo old dropped
+    dropped="$(awk -v t="$PINNED_IMAGE_TAG" '$2 == t {print $1}' <<< "$listing" | sort -u \
+               | grep -vxF -f <(cut -f1 <<< "$pins") || true)"
+    while IFS= read -r repo; do
+        [[ -n "$repo" ]] || continue
+        docker rmi "$repo:$PINNED_IMAGE_TAG" >/dev/null 2>&1 || true
+        [[ "$repo" == */* ]] || continue
+        while IFS= read -r old; do
+            [[ -n "$old" ]] || continue
+            docker rmi "$repo@$old" >/dev/null 2>&1 || true
+        done < <(awk -v r="$repo" -v t="$PINNED_IMAGE_TAG" '
+                     $1 != r || $3 !~ /^sha256:/ {next}
+                     $2 == "<none>" || $2 == t {old[$3] = 1; next}
+                     {current[$3] = 1}
+                     END {for (d in old) if (!(d in current)) print d}' <<< "$listing" | sort)
+    done <<< "$dropped"
 }
 
 # Dangling images, after a build. Without the pin list it cannot tell a pinned image
@@ -1381,9 +1407,10 @@ prune_dangling_images() {
     docker image prune -f >/dev/null 2>&1 || true
 }
 
-# Before the images were pinned, install pulled the recon tools and GVM by a floating
-# tag (projectdiscovery/nuclei:latest, gvmd:stable). They run by digest now, so those
-# copies are never used again, and a tagged image is never dangling. Library images
+# Before the images were pinned, install pulled the recon tools by a floating tag
+# (projectdiscovery/nuclei:latest). They run by digest now, so those copies are never
+# used again, and a tagged image is never dangling. The GVM images run by tag again,
+# so their tagged copies are the live ones and are not listed here. Library images
 # are left alone as above. Returns 1 while a container still uses one of them.
 UNPINNED_IMAGES_MARKER="$SCRIPT_DIR/.unpinned-images-removed"
 _remove_unpinned_images() {
@@ -1392,7 +1419,7 @@ _remove_unpinned_images() {
     # A floating copy that IS the pinned digest then only loses its old tag.
     _protect_pinned_images || return 1
     while IFS=$'\t' read -r repo digest floating group; do
-        [[ "$group" == recon-tools || "$group" == gvm ]] || continue
+        [[ "$group" == recon-tools ]] || continue
         [[ "$repo" == */* ]] || continue
         docker image inspect "$floating" >/dev/null 2>&1 || continue
         if docker rmi "$floating" >/dev/null 2>&1; then
@@ -3646,11 +3673,19 @@ remove_redamon_images() {
              _pinned_tag_refs)
 }
 
+# A pull error the same pull will hit again: the registry no longer serves the image,
+# or refuses it. Retrying one only adds minutes before the same failure (#271).
+_pull_error_is_permanent() {
+    grep -qiE 'not found|manifest unknown|denied|unauthorized|does not exist' <<< "$1"
+}
+
+# Returns 1, never exits, when an image could not be pulled: GVM comes from a registry
+# RedAmon does not control, and its callers still start the core services without it.
 pull_gvm_images() {
     # GVM images are large (~250MB each) and can fail with "unexpected EOF"
     # due to a known Docker+Go 1.24 bug (moby/moby#49513) and Greenbone
-    # registry instability. Pull individually with retries.
-    local max_retries=5
+    # registry instability. Pull individually, retrying an error that can pass.
+    local max_retries=5 svc
     local gvm_services
     gvm_services=$(docker compose config --services 2>/dev/null | grep '^gvm-')
 
@@ -3679,49 +3714,54 @@ pull_gvm_images() {
     fi
 
     info "Pulling GVM images (with retry)..."
-    local failed=()
-    for svc in $gvm_services; do
-        local attempt=1
-        while [[ $attempt -le $max_retries ]]; do
-            if docker compose pull "$svc" 2>/dev/null; then
+    local failed=() reasons=() attempt out reason eof=false permanent=false
+    # gvmd has no gvm- prefix.
+    for svc in $gvm_services gvmd; do
+        attempt=1
+        while true; do
+            if out="$(docker compose pull "$svc" 2>&1)"; then
                 break
             fi
-            if [[ $attempt -lt $max_retries ]]; then
-                warn "Pull failed for $svc (attempt $attempt/$max_retries), retrying..."
+            reason="$(grep -v '^[[:space:]]*$' <<< "$out" | tail -n1 || true)"
+            if _pull_error_is_permanent "$out"; then
+                permanent=true
+            elif [[ $attempt -lt $max_retries ]]; then
+                warn "Pull failed for $svc (attempt $attempt/$max_retries), retrying: ${reason:-no error message}"
                 sleep 5
+                attempt=$((attempt + 1))
+                continue
             fi
-            ((attempt++))
-        done
-        if [[ $attempt -gt $max_retries ]]; then
+            [[ "$out" == *"unexpected EOF"* ]] && eof=true
             failed+=("$svc")
-        fi
-    done
-
-    # Also pull gvmd separately (no gvm- prefix)
-    local attempt=1
-    while [[ $attempt -le $max_retries ]]; do
-        if docker compose pull gvmd 2>/dev/null; then
+            reasons+=("$svc: ${reason:-no error message}")
             break
-        fi
-        if [[ $attempt -lt $max_retries ]]; then
-            warn "Pull failed for gvmd (attempt $attempt/$max_retries), retrying..."
-            sleep 3
-        fi
-        ((attempt++))
+        done
     done
-    if [[ $attempt -gt $max_retries ]]; then
-        failed+=(gvmd)
-    fi
 
     if [[ ${#failed[@]} -gt 0 ]]; then
-        error "Failed to pull after $max_retries attempts: ${failed[*]}"
+        error "Could not pull these GVM images: ${failed[*]}"
+        for reason in "${reasons[@]}"; do
+            error "  $reason"
+        done
         echo ""
-        echo -e "  ${YELLOW}This is often caused by a Docker+Go 1.24 bug (moby/moby#49513).${NC}"
-        echo -e "  ${YELLOW}Try: echo '{\"max-concurrent-downloads\":1}' | sudo tee /etc/docker/daemon.json${NC}"
-        echo -e "  ${YELLOW}Then: sudo systemctl restart docker && ./redamon.sh up${NC}"
-        exit 1
+        if [[ "$permanent" == true ]]; then
+            echo -e "  ${YELLOW}The registry does not serve these images (or refuses them): retrying will not help.${NC}"
+            echo -e "  ${YELLOW}If this RedAmon is not the latest release, ./redamon.sh update brings the current image names.${NC}"
+        fi
+        if [[ "$eof" == true ]]; then
+            echo -e "  ${YELLOW}An 'unexpected EOF' is often a Docker+Go 1.24 bug (moby/moby#49513).${NC}"
+            echo -e "  ${YELLOW}Try: echo '{\"max-concurrent-downloads\":1}' | sudo tee /etc/docker/daemon.json${NC}"
+            echo -e "  ${YELLOW}Then: sudo systemctl restart docker && ./redamon.sh up${NC}"
+        fi
+        return 1
     fi
     success "All GVM images pulled successfully."
+}
+
+# The callers' line when pull_gvm_images failed: the core services start without GVM.
+_warn_starting_without_gvm() {
+    warn "Starting without GVM: the core services run, GVM scans cannot."
+    warn "  ./redamon.sh up pulls the GVM images again."
 }
 
 # Run `docker compose up -d` and, when it fails, say WHY if the cause is a feed
@@ -4244,8 +4284,10 @@ cmd_install() {
     ensure_sca_intel
 
     # Pull GVM images with retry (large images, unreliable registry)
-    if [[ "$gvm_mode" == "true" ]]; then
-        pull_gvm_images
+    local gvm_start="$gvm_mode"
+    if [[ "$gvm_mode" == "true" ]] && ! pull_gvm_images; then
+        gvm_start=false
+        _warn_starting_without_gvm
     fi
 
     # Before the first `up`: it loads the plugins overlay into COMPOSE_FILE.
@@ -4255,7 +4297,7 @@ cmd_install() {
     info "Starting services..."
     _retire_shared_kali
     _ensure_pentest_net
-    if [[ "$gvm_mode" == "true" ]]; then
+    if [[ "$gvm_start" == "true" ]]; then
         gvm_up_or_diagnose --force-recreate
     else
         # shellcheck disable=SC2086
@@ -4977,18 +5019,23 @@ cmd_update() {
         if [[ -z "$gvm_svcs" ]]; then
             warn "No gvm-* services in the compose config; skipping GVM convergence."
         else
-            local gvm_flags=()
+            local gvm_flags=() gvm_pulled=true
             if [[ "$rebuild_all" == "true" ]]; then
                 info "Recreating GVM containers to apply compose changes..."
-                pull_gvm_images true
+                pull_gvm_images true || gvm_pulled=false
                 gvm_flags=(--force-recreate)
             else
                 info "Converging GVM containers onto the current resource caps..."
             fi
             # Non-fatal: an update must still finish, bump the version and run its
             # own stack verification even if GVM itself will not come up.
-            # shellcheck disable=SC2086
-            gvm_up_or_diagnose "${gvm_flags[@]}" $gvm_svcs || warn "GVM stack did not converge -- see above; core services are unaffected."
+            if [[ "$gvm_pulled" != "true" ]]; then
+                warn "GVM was not updated: its containers are left as they were; the core services are updated."
+                warn "  ./redamon.sh up pulls the GVM images again."
+            else
+                # shellcheck disable=SC2086
+                gvm_up_or_diagnose "${gvm_flags[@]}" $gvm_svcs || warn "GVM stack did not converge -- see above; core services are unaffected."
+            fi
         fi
     fi
 
@@ -5404,8 +5451,12 @@ cmd_up_dev() {
     _retire_shared_kali
     _ensure_pentest_net
 
-    if [[ "$gvm_flag" == "true" ]]; then
-        pull_gvm_images
+    local gvm_start="$gvm_flag"
+    if [[ "$gvm_flag" == "true" ]] && ! pull_gvm_images; then
+        gvm_start=false
+        _warn_starting_without_gvm
+    fi
+    if [[ "$gvm_start" == "true" ]]; then
         # shellcheck disable=SC2086
         docker compose $DEV_COMPOSE $GPU_COMPOSE_ARGS $PLUGINS_COMPOSE_ARGS up -d
     else
@@ -5514,13 +5565,15 @@ cmd_up() {
     info "Starting RedAmon (GVM: ${gvm_mode})..."
 
     # Pull GVM images with retry (large images, unreliable registry)
-    if [[ "$gvm_mode" == "true" ]]; then
-        pull_gvm_images
+    local gvm_start="$gvm_mode"
+    if [[ "$gvm_mode" == "true" ]] && ! pull_gvm_images; then
+        gvm_start=false
+        _warn_starting_without_gvm
     fi
 
     _retire_shared_kali
     _ensure_pentest_net
-    if [[ "$gvm_mode" == "true" ]]; then
+    if [[ "$gvm_start" == "true" ]]; then
         gvm_up_or_diagnose
     else
         # shellcheck disable=SC2086

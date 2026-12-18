@@ -3,14 +3,16 @@
 # The images RedAmon pulls by digest survive the cleanup after a build, and the
 # copies nothing runs any more are removed.
 #
-# The recon tools, GVM, Postgres, Neo4j, Ollama and the alpine helper are pinned by
-# digest and carry no tag. On Docker's classic image store the dangling-image prune
+# The recon tools, Postgres, Neo4j, Ollama and the alpine helper are pinned by
+# digest and carry no tag. The GVM images are not: Greenbone's registry deletes an
+# old digest within days (#271), so they run by tag and must survive as such. On Docker's classic image store the dangling-image prune
 # that install and update run after a build deleted each one no container used,
 # which between scans is every recon tool. Checked here:
 #   _pinned_runtime_images            every kind "image" pin, as the runtime names it
 #   prune_dangling_images             tags each pinned image before the prune; prunes
 #                                     nothing when it cannot read the pins
-#   _remove_superseded_pinned_images  old digest-only versions of RedAmon's own repos
+#   _remove_superseded_pinned_images  old digest-only versions of RedAmon's own repos,
+#                                     and the copies a dropped pin left (#271)
 #   _remove_unpinned_images_once      the pre-pin floating tags, once
 #   remove_redamon_images             clean/purge also drop the redamon-pinned tags
 #   cmd_prune                         the plain builder prune, never -a
@@ -71,7 +73,7 @@ import json, sys
 pins = json.load(open(sys.argv[1]))["pins"]
 print(sum(1 for p in pins.values() if p.get("kind") == "image"))' "$REPO_ROOT/versions/pins.json")"
 got_n="$(grep -c . <<< "$ROWS")"
-[[ "$got_n" -ge 20 && "$got_n" == "$want_n" ]] && pass "one row per kind \"image\" pin ($got_n)" \
+[[ "$got_n" -ge 15 && "$got_n" == "$want_n" ]] && pass "one row per kind \"image\" pin ($got_n)" \
   || fail "rows: $got_n, image pins: $want_n"
 
 # The refs Docker is actually given (compose, recon, the helper, Ollama), reduced to
@@ -90,9 +92,11 @@ while IFS= read -r ref; do
   if grep -qF "$ref" <<< "$(awk -F'\t' '{print $1 "@" $2}' <<< "$ROWS")"; then :
   else fail "recon pulls $ref but no image pin names it"; fi
 done <<< "$(_recon_tool_images)"
-for repo in projectdiscovery/nuclei registry.community.greenbone.net/community/gvmd postgres alpine ollama/ollama; do
+for repo in projectdiscovery/nuclei postgres alpine ollama/ollama; do
   [[ -n "$(pin_of "$repo")" ]] && pass "pinned: $repo" || fail "no row for $repo"
 done
+grep -q 'greenbone' <<< "$ROWS" && fail "a GVM image is a digest row: $(grep greenbone <<< "$ROWS")" \
+  || pass "no GVM image is a digest row (they run by tag)"
 
 section "prune_dangling_images tags the pinned images before it prunes"
 NAABU="$(pin_of projectdiscovery/naabu)"; PG="$(pin_of postgres)"
@@ -128,25 +132,55 @@ for ref in "projectdiscovery/naabu@$NAABU" "projectdiscovery/naabu@sha256:0ld2" 
 done
 [[ "$(grep -c '^rmi ' "$CALLS")" == 1 ]] && pass "one removal" || fail "removals: $(grep '^rmi ' "$CALLS")"
 
+section "_remove_superseded_pinned_images: the copies a dropped pin left (#271)"
+# A host that updated through 8.0.5/8.0.6 pulled the GVM images by digest and tagged
+# them redamon-pinned. GVM runs by tag now: that tag and those copies are garbage, but
+# a digest the live :stable tag also names is the running image.
+G=registry.community.greenbone.net/community
+LISTING="$G/gvmd redamon-pinned sha256:0ldgvmd
+$G/gvmd <none> sha256:0lder
+$G/gvmd stable sha256:n3wgvmd
+$G/ospd-openvas redamon-pinned sha256:samedigest
+$G/ospd-openvas stable sha256:samedigest
+projectdiscovery/naabu redamon-pinned $NAABU
+gone-library redamon-pinned sha256:l1b
+gone-library <none> sha256:l1b0ld
+someone/else <none> sha256:0ld4"
+reset_calls
+_remove_superseded_pinned_images
+for ref in "$G/gvmd:redamon-pinned" "$G/gvmd@sha256:0ldgvmd" "$G/gvmd@sha256:0lder" \
+           "$G/ospd-openvas:redamon-pinned" "gone-library:redamon-pinned"; do
+  called "rmi $ref" && pass "removes $ref" || fail "kept $ref: $(cat "$CALLS")"
+done
+for ref in "$G/gvmd@sha256:n3wgvmd" "$G/gvmd:stable" "$G/ospd-openvas@sha256:samedigest" \
+           "$G/ospd-openvas:stable" "projectdiscovery/naabu:redamon-pinned" \
+           "gone-library@sha256:l1b0ld" "someone/else@sha256:0ld4"; do
+  called "rmi $ref" && fail "removed $ref" || pass "keeps $ref"
+done
+t="$(line_of "rmi $G/gvmd:redamon-pinned")"; r="$(line_of "rmi $G/gvmd@sha256:0ldgvmd")"
+[[ -n "$t" && -n "$r" && "$t" -lt "$r" ]] && pass "untags before removing the digest copies" \
+  || fail "untag line $t, digest line $r"
+
 section "_remove_unpinned_images_once"
 UNPINNED_IMAGES_MARKER="$TMP/marker"
-GVMD="$(pin_of registry.community.greenbone.net/community/gvmd)"
+NUCLEI="$(pin_of projectdiscovery/nuclei)"
 PRESENT="projectdiscovery/nuclei:latest ghcr.io/zaproxy/zaproxy:stable
 registry.community.greenbone.net/community/gvmd:stable dolevf/graphql-cop:1.14
 alpine:latest postgres:16-alpine neo4j:5.26-community ollama/ollama:latest
-registry.community.greenbone.net/community/gvmd@$GVMD"
+projectdiscovery/nuclei@$NUCLEI"
 PRESENT="$(tr '\n' ' ' <<< "$PRESENT")"; LISTING=""
 reset_calls
 _remove_unpinned_images_once
-for ref in projectdiscovery/nuclei:latest ghcr.io/zaproxy/zaproxy:stable \
-           registry.community.greenbone.net/community/gvmd:stable dolevf/graphql-cop:1.14; do
+for ref in projectdiscovery/nuclei:latest ghcr.io/zaproxy/zaproxy:stable dolevf/graphql-cop:1.14; do
   called "rmi $ref" && pass "removes $ref" || fail "kept $ref"
 done
 for ref in alpine:latest postgres:16-alpine neo4j:5.26-community ollama/ollama:latest; do
   called "rmi $ref" && fail "removed $ref, which other projects use" || pass "keeps $ref"
 done
-t="$(line_of "tag registry.community.greenbone.net/community/gvmd@$GVMD registry.community.greenbone.net/community/gvmd:redamon-pinned")"
-r="$(line_of "rmi registry.community.greenbone.net/community/gvmd:stable")"
+called "rmi registry.community.greenbone.net/community/gvmd:stable" \
+  && fail "removed gvmd:stable, the image GVM runs" || pass "keeps gvmd:stable, the image GVM runs"
+t="$(line_of "tag projectdiscovery/nuclei@$NUCLEI projectdiscovery/nuclei:redamon-pinned")"
+r="$(line_of "rmi projectdiscovery/nuclei:latest")"
 [[ -n "$t" && -n "$r" && "$t" -lt "$r" ]] && pass "tags the pinned copy before removing the floating tag" \
   || fail "tag line $t, rmi line $r"
 [[ -f "$UNPINNED_IMAGES_MARKER" ]] && pass "marker written" || fail "no marker"

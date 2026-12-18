@@ -1403,230 +1403,230 @@
       ]
     },
     "image:gvm:cert-bund-data": {
-      "kind": "image",
+      "kind": "floating-image",
       "group": "gvm",
-      "what": "GVM feed data (frozen: move it at every update run)",
+      "what": "GVM feed data; its registry keeps no old digest (#271)",
       "track": "docker-tag registry.community.greenbone.net/community/cert-bund-data:latest",
       "values": {
-        "digest": "sha256:5eec964e0d76da3bb4f1cc191ef687a799c0ea8384b48f053ff176fd1ec02f23"
+        "tag": "latest"
       },
       "sites": [
         {
           "file": "docker-compose.yml",
-          "match": "registry.community.greenbone.net/community/cert-bund-data@{digest}"
+          "match": "registry.community.greenbone.net/community/cert-bund-data:{tag}"
         },
         {
           "file": "scanners/gvm_scan/docker-compose.yml",
-          "match": "registry.community.greenbone.net/community/cert-bund-data@{digest}"
+          "match": "registry.community.greenbone.net/community/cert-bund-data:{tag}"
         }
       ]
     },
     "image:gvm:data-objects": {
-      "kind": "image",
+      "kind": "floating-image",
       "group": "gvm",
-      "what": "GVM feed data (frozen: move it at every update run)",
+      "what": "GVM feed data; its registry keeps no old digest (#271)",
       "track": "docker-tag registry.community.greenbone.net/community/data-objects:latest",
       "values": {
-        "digest": "sha256:af28f5837610b50a78cf2be5feed16fd623ff0657670a52325e9bc9818a29fa2"
+        "tag": "latest"
       },
       "sites": [
         {
           "file": "docker-compose.yml",
-          "match": "registry.community.greenbone.net/community/data-objects@{digest}"
+          "match": "registry.community.greenbone.net/community/data-objects:{tag}"
         },
         {
           "file": "scanners/gvm_scan/docker-compose.yml",
-          "match": "registry.community.greenbone.net/community/data-objects@{digest}"
+          "match": "registry.community.greenbone.net/community/data-objects:{tag}"
         }
       ]
     },
     "image:gvm:dfn-cert-data": {
-      "kind": "image",
+      "kind": "floating-image",
       "group": "gvm",
-      "what": "GVM feed data (frozen: move it at every update run)",
+      "what": "GVM feed data; its registry keeps no old digest (#271)",
       "track": "docker-tag registry.community.greenbone.net/community/dfn-cert-data:latest",
       "values": {
-        "digest": "sha256:4775173b995b8967ddf26febf90f176649424151296be81775e8b51166ecd514"
+        "tag": "latest"
       },
       "sites": [
         {
           "file": "docker-compose.yml",
-          "match": "registry.community.greenbone.net/community/dfn-cert-data@{digest}"
+          "match": "registry.community.greenbone.net/community/dfn-cert-data:{tag}"
         },
         {
           "file": "scanners/gvm_scan/docker-compose.yml",
-          "match": "registry.community.greenbone.net/community/dfn-cert-data@{digest}"
+          "match": "registry.community.greenbone.net/community/dfn-cert-data:{tag}"
         }
       ]
     },
     "image:gvm:gpg-data": {
-      "kind": "image",
+      "kind": "floating-image",
       "group": "gvm",
-      "what": "GVM feed data (frozen: move it at every update run)",
+      "what": "GVM feed data; its registry keeps no old digest (#271)",
       "track": "docker-tag registry.community.greenbone.net/community/gpg-data:latest",
       "values": {
-        "digest": "sha256:73d620578abdc405d35ca260cd10c547816ad02e84373c89e1581b49b0e24df6"
+        "tag": "latest"
       },
       "sites": [
         {
           "file": "docker-compose.yml",
-          "match": "registry.community.greenbone.net/community/gpg-data@{digest}"
+          "match": "registry.community.greenbone.net/community/gpg-data:{tag}"
         },
         {
           "file": "scanners/gvm_scan/docker-compose.yml",
-          "match": "registry.community.greenbone.net/community/gpg-data@{digest}"
+          "match": "registry.community.greenbone.net/community/gpg-data:{tag}"
         }
       ]
     },
     "image:gvm:gvmd": {
-      "kind": "image",
+      "kind": "floating-image",
       "group": "gvm",
-      "what": "GVM service",
+      "what": "GVM service; its registry keeps no old digest (#271)",
       "track": "docker-tag registry.community.greenbone.net/community/gvmd:stable",
       "values": {
-        "digest": "sha256:a84fa243c77f259e4649d2dfac2f349939f96a37bf7701889949033b64284ccc"
+        "tag": "stable"
       },
       "sites": [
         {
           "file": "docker-compose.yml",
-          "match": "registry.community.greenbone.net/community/gvmd@{digest}"
+          "match": "registry.community.greenbone.net/community/gvmd:{tag}"
         },
         {
           "file": "scanners/gvm_scan/docker-compose.yml",
-          "match": "registry.community.greenbone.net/community/gvmd@{digest}"
+          "match": "registry.community.greenbone.net/community/gvmd:{tag}"
         }
       ]
     },
     "image:gvm:notus-data": {
-      "kind": "image",
+      "kind": "floating-image",
       "group": "gvm",
-      "what": "GVM feed data (frozen: move it at every update run)",
+      "what": "GVM feed data; its registry keeps no old digest (#271)",
       "track": "docker-tag registry.community.greenbone.net/community/notus-data:latest",
       "values": {
-        "digest": "sha256:ae256b46fc42e8057dd5470b625920012b5691a2d8d397570f8c2330187bb712"
+        "tag": "latest"
       },
       "sites": [
         {
           "file": "docker-compose.yml",
-          "match": "registry.community.greenbone.net/community/notus-data@{digest}"
+          "match": "registry.community.greenbone.net/community/notus-data:{tag}"
         },
         {
           "file": "scanners/gvm_scan/docker-compose.yml",
-          "match": "registry.community.greenbone.net/community/notus-data@{digest}"
+          "match": "registry.community.greenbone.net/community/notus-data:{tag}"
         }
       ]
     },
     "image:gvm:ospd-openvas": {
-      "kind": "image",
+      "kind": "floating-image",
       "group": "gvm",
-      "what": "GVM service",
+      "what": "GVM service; its registry keeps no old digest (#271)",
       "track": "docker-tag registry.community.greenbone.net/community/ospd-openvas:stable",
       "values": {
-        "digest": "sha256:31a85272abc77521c98451ce6834ed7d2f887e98ff1b26ff3fd94f00d000b169"
+        "tag": "stable"
       },
       "sites": [
         {
           "file": "docker-compose.yml",
-          "match": "registry.community.greenbone.net/community/ospd-openvas@{digest}"
+          "match": "registry.community.greenbone.net/community/ospd-openvas:{tag}"
         },
         {
           "file": "scanners/gvm_scan/docker-compose.yml",
-          "match": "registry.community.greenbone.net/community/ospd-openvas@{digest}"
+          "match": "registry.community.greenbone.net/community/ospd-openvas:{tag}"
         }
       ]
     },
     "image:gvm:pg-gvm": {
-      "kind": "image",
+      "kind": "floating-image",
       "group": "gvm",
-      "what": "GVM service",
+      "what": "GVM service; its registry keeps no old digest (#271)",
       "track": "docker-tag registry.community.greenbone.net/community/pg-gvm:stable",
       "values": {
-        "digest": "sha256:a18d9e2f0cbba7839e65547a2331ce8f984500e8c4fbe91d08f9a48036d03fa2"
+        "tag": "stable"
       },
       "sites": [
         {
           "file": "docker-compose.yml",
-          "match": "registry.community.greenbone.net/community/pg-gvm@{digest}"
+          "match": "registry.community.greenbone.net/community/pg-gvm:{tag}"
         },
         {
           "file": "scanners/gvm_scan/docker-compose.yml",
-          "match": "registry.community.greenbone.net/community/pg-gvm@{digest}"
+          "match": "registry.community.greenbone.net/community/pg-gvm:{tag}"
         }
       ]
     },
     "image:gvm:redis-server": {
-      "kind": "image",
+      "kind": "floating-image",
       "group": "gvm",
-      "what": "GVM service",
+      "what": "GVM service; its registry keeps no old digest (#271)",
       "track": "docker-tag registry.community.greenbone.net/community/redis-server:stable",
       "values": {
-        "digest": "sha256:83227e34b276bf7c7453a91bbfc070341af58f7ff40eb707ed6724965fe3846c"
+        "tag": "stable"
       },
       "sites": [
         {
           "file": "docker-compose.yml",
-          "match": "registry.community.greenbone.net/community/redis-server@{digest}"
+          "match": "registry.community.greenbone.net/community/redis-server:{tag}"
         },
         {
           "file": "scanners/gvm_scan/docker-compose.yml",
-          "match": "registry.community.greenbone.net/community/redis-server@{digest}"
+          "match": "registry.community.greenbone.net/community/redis-server:{tag}"
         }
       ]
     },
     "image:gvm:report-formats": {
-      "kind": "image",
+      "kind": "floating-image",
       "group": "gvm",
-      "what": "GVM feed data (frozen: move it at every update run)",
+      "what": "GVM feed data; its registry keeps no old digest (#271)",
       "track": "docker-tag registry.community.greenbone.net/community/report-formats:latest",
       "values": {
-        "digest": "sha256:b88c9f99bba96d8afc4b186d59d6469aaab2f8a62c64a3f33b261f8104c91238"
+        "tag": "latest"
       },
       "sites": [
         {
           "file": "docker-compose.yml",
-          "match": "registry.community.greenbone.net/community/report-formats@{digest}"
+          "match": "registry.community.greenbone.net/community/report-formats:{tag}"
         },
         {
           "file": "scanners/gvm_scan/docker-compose.yml",
-          "match": "registry.community.greenbone.net/community/report-formats@{digest}"
+          "match": "registry.community.greenbone.net/community/report-formats:{tag}"
         }
       ]
     },
     "image:gvm:scap-data": {
-      "kind": "image",
+      "kind": "floating-image",
       "group": "gvm",
-      "what": "GVM feed data (frozen: move it at every update run)",
+      "what": "GVM feed data; its registry keeps no old digest (#271)",
       "track": "docker-tag registry.community.greenbone.net/community/scap-data:latest",
       "values": {
-        "digest": "sha256:092eb4c2cb17e7ce37f788bdb50ad731611acf7d9cb64001b4e21f0b4f44b0cc"
+        "tag": "latest"
       },
       "sites": [
         {
           "file": "docker-compose.yml",
-          "match": "registry.community.greenbone.net/community/scap-data@{digest}"
+          "match": "registry.community.greenbone.net/community/scap-data:{tag}"
         },
         {
           "file": "scanners/gvm_scan/docker-compose.yml",
-          "match": "registry.community.greenbone.net/community/scap-data@{digest}"
+          "match": "registry.community.greenbone.net/community/scap-data:{tag}"
         }
       ]
     },
     "image:gvm:vulnerability-tests": {
-      "kind": "image",
+      "kind": "floating-image",
       "group": "gvm",
-      "what": "GVM feed data (frozen: move it at every update run)",
+      "what": "GVM feed data; its registry keeps no old digest (#271)",
       "track": "docker-tag registry.community.greenbone.net/community/vulnerability-tests:latest",
       "values": {
-        "digest": "sha256:b381dade4ee06d661111f6831c43bcf82a8470b1f3508d2500d52622af90f889"
+        "tag": "latest"
       },
       "sites": [
         {
           "file": "docker-compose.yml",
-          "match": "registry.community.greenbone.net/community/vulnerability-tests@{digest}"
+          "match": "registry.community.greenbone.net/community/vulnerability-tests:{tag}"
         },
         {
           "file": "scanners/gvm_scan/docker-compose.yml",
-          "match": "registry.community.greenbone.net/community/vulnerability-tests@{digest}"
+          "match": "registry.community.greenbone.net/community/vulnerability-tests:{tag}"
         }
       ]
     },

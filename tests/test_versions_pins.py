@@ -114,6 +114,40 @@ def test_every_digest_the_build_and_the_stack_name_is_owned_by_a_pin():
     assert not unowned, "add a pin to versions/pins.json for:\n" + "\n".join(unowned)
 
 
+GREENBONE = "registry.community.greenbone.net/community/"
+
+
+def test_no_greenbone_image_is_pinned_by_digest():
+    # Greenbone's registry has no version tags and deletes a digest once its tag moves
+    # on: the digests pinned in 8.0.5 were gone within days and every GVM pull failed (#271).
+    digests = []
+    for path in floating.tracked_files():
+        if re.match(r"docker-compose[^/]*\.ya?ml$", path.rsplit("/", 1)[-1]):
+            digests += [f"{path}: {m.group(0)}" for m in
+                        re.finditer(re.escape(GREENBONE) + r"[a-z0-9._-]+@sha256:", (REPO / path).read_text())]
+    assert not digests, "pull Greenbone images by tag (README.VERSIONS.md section 5):\n" + "\n".join(digests)
+    gvm = {k: p for k, p in PINS["pins"].items() if p["group"] == "gvm"}
+    assert len(gvm) == 12
+    for pin_id, pin in gvm.items():
+        assert pin["kind"] == "floating-image", pin_id
+        assert pin["track"].endswith(":" + pin["values"]["tag"]), f"{pin_id}: track and tag differ"
+        assert all(s["match"].startswith(GREENBONE) and s["match"].endswith(":{tag}") for s in pin["sites"]), pin_id
+
+
+def test_the_greenbone_allowance_covers_only_greenbone_images_in_the_two_compose_files():
+    line = f"    image: {GREENBONE}gvmd:stable\n"
+    for path in ("docker-compose.yml", "scanners/gvm_scan/docker-compose.yml"):
+        assert floating.scan_compose(path, line) == []
+        assert floating.scan_code(path, f"    image: {GREENBONE}scap-data:latest\n") == []
+        assert [f.rule for f in floating.scan_compose(path, "    image: postgres:16-alpine\n")] \
+            == ["compose image by tag"]
+    assert [f.rule for f in floating.scan_compose("docker-compose.dev.yml", line)] == ["compose image by tag"]
+
+
+def test_the_report_marks_a_floating_image_as_not_pinned():
+    assert report.short(PINS["pins"]["image:gvm:gvmd"]) == "gvmd:stable (not pinned)"
+
+
 def test_every_debian_dockerfile_reads_the_snapshot_pin():
     pin = PINS["pins"]["apt:debian-snapshot"]
     listed = {s["file"]: s.get("count", 1) for s in pin["sites"]}

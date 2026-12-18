@@ -19,7 +19,7 @@ PINS = ROOT / "versions" / "pins.json"
 GROUP_ORDER = ["images", "gvm", "recon-tools", "agent", "recon", "scanners", "kali"]
 GROUP_TITLE = {
     "images": "Base and service images",
-    "gvm": "GVM / OpenVAS (feed images are frozen data: bump them often)",
+    "gvm": "GVM / OpenVAS (pulled by tag: Greenbone's registry keeps no old digest)",
     "recon-tools": "Recon tool images (run docker-in-docker)",
     "agent": "Agent image",
     "recon": "Recon image",
@@ -33,6 +33,8 @@ def short(pin: dict) -> str:
     if pin["kind"] in ("image", "base-image"):
         tag = pin["track"].split()[1].rsplit("/", 1)[-1]
         return f"{tag} @{values['digest'][7:19]}"
+    if pin["kind"] == "floating-image":
+        return f"{pin['track'].split()[1].rsplit('/', 1)[-1]} (not pinned)"
     if "version" in values:
         out = values["version"]
         if "commit" in values:

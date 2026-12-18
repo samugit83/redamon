@@ -13,7 +13,7 @@ version, and the few things that cannot be pinned.
 
 | What | How it is pinned | Where |
 |---|---|---|
-| Base images (`FROM`) and compose images | `name:tag@sha256:<index digest>`: the tag is for people, the digest is what Docker pulls | every `Dockerfile`, `docker-compose*.yml`, `graph_db/` and `services/postgres_db/` compose files |
+| Base images (`FROM`) and compose images | `name:tag@sha256:<index digest>`: the tag is for people, the digest is what Docker pulls. The GVM images are the exception (section 5) | every `Dockerfile`, `docker-compose*.yml`, `graph_db/` and `services/postgres_db/` compose files |
 | Tool images run at scan time (nuclei, httpx, naabu, ...) | `repo@sha256:<digest>` in the recon defaults; the docker broker allowlists those digests only, so a pull by tag of an allowlisted repository is refused | `recon/project_settings.py`, `recon/entrypoint.sh`, `services/docker_broker/broker.py` |
 | Debian packages (`apt-get` in Debian-based images) | `snapshot.debian.org` at one date, `ARG DEBIAN_SNAPSHOT` | every Debian-based Dockerfile (the `apt:debian-snapshot` pin's sites in `pins.json`; a gate test fails one that skips it) |
 | Python packages | hash-locked files (`*.lock`) resolved by `uv`, installed with `pip install --require-hashes` | 17 locks, listed by `./versions/lock.py --list` |
@@ -31,7 +31,9 @@ A version is written once, in `versions/pins.json`, even when it appears in many
 Each pin has:
 
 - `kind` (`base-image`, `image`, `apt-snapshot`, `pip`, `npm`, `go-module`, `git`,
-  `download`, ...), a `group` (`images`, `gvm`, `recon-tools`, `agent`, `recon`,
+  `download`, ...), and `floating-image` for an image that cannot be pinned (the GVM
+  images, section 5): its value is the tag both compose files name, and nothing pulls it
+  by digest, protects it as a pinned image or checks its digest; a `group` (`images`, `gvm`, `recon-tools`, `agent`, `recon`,
   `scanners`, `kali`) and a sentence `what`;
 - `track`: where a newer version is announced (a registry tag, a GitHub release, PyPI);
 - `values`: the pinned data, for example `{"tag": "...", "digest": "sha256:..."}` or
@@ -105,7 +107,7 @@ floating reference or leaves a lock behind its intent file is red.
 | Kali apt packages | kali-rolling keeps no old versions and has no snapshot service | records the tested set, reports drift at build time (section 4) |
 | `apk add` in Alpine builder stages | Alpine's index drops old versions | builder stages only (compilers); nothing from them ships but the binary they build. `floating.py` fails an `apk` in the final stage, or in a stage the final one is built `FROM` |
 | Runtime data feeds | they are data, meant to be current | nuclei templates (the recon setting `nucleiAutoUpdateTemplates`, on by default, and the Kali templates volume, refreshed daily), the OSV database and incident intel (24 h TTL sidecars), the opt-in KB refresh |
-| GVM feeds | the feed images carry the feed data | the feed images are pinned by digest, so the data is frozen until a bump moves them |
+| GVM images (the 4 services and the 8 feed images) | Greenbone's registry (`registry.community.greenbone.net`) publishes no version tags, only `stable`, `latest` and `edge`, and deletes a digest once its tag moves on: the feed images are rebuilt daily, and the digests pinned on 10 December 2026 could no longer be pulled on the 15th (#271). A digest pin breaks `install` and `update` within days | pulled by tag: `:stable` for `gvmd`, `pg-gvm`, `ospd-openvas` and `redis-server`, `:latest` for the feeds, which Greenbone builds for its current `stable` software. `pins.json` lists them as `floating-image`, so both compose files name the same tag. `install` and `up` pull an image the host does not have; `update` pulls them all again when its release changes `docker-compose.yml`. A pull that fails starts the core services without GVM, and `./redamon.sh up` tries again |
 | A custom `TORCH_CUDA_INDEX_URL` | no lock exists for an index of the operator's own | the build installs unpinned and warns; the default CPU and `cu124` indexes have locks |
 
 ## 6. Moving a version
