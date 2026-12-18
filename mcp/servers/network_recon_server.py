@@ -1491,14 +1491,14 @@ def cve_intel(args: str, api_key: str = "") -> str:
     """
     Query ProjectDiscovery vulnx for structured CVE intelligence.
 
-    vulnx is the successor to cvemap. It aggregates NVD, CISA KEV, EPSS scoring,
-    HackerOne CVE Discovery, public GitHub PoCs, Nuclei template availability,
-    and CPE mappings into a single queryable dataset (refreshed every ~6 hours).
+    vulnx queries ProjectDiscovery's SecurityContext index: NVD, CISA and
+    VulnCheck KEV, EPSS scoring, public PoCs and Nuclei template availability
+    (refreshed every ~6 hours).
 
     Use this tool to answer questions like:
       - "Get full intel on CVE-2024-21887"
-      - "List CRITICAL CVEs in confluence with EPSS > 0.5 and a Nuclei template"
-      - "Show KEV-listed CVEs for Apache published in the last 30 days"
+      - "Which CVEs affect Apache httpd 2.4.52, and which have a Nuclei template?"
+      - "Show KEV-listed CVEs for a product, or published in the last 30 days"
 
     NO traffic is sent to the pentest target -- queries hit the PDCP cloud only.
     The optional PDCP API key is silently injected by the agent executor when
@@ -1517,37 +1517,37 @@ def cve_intel(args: str, api_key: str = "") -> str:
         Single CVE lookup (full enrichment):
         - "id CVE-2024-21887 --json"
 
-        Search by product + severity + KEV status (CISA actively-exploited):
-        - "search 'product:confluence AND severity:critical AND is_kev:true' --json --limit 10"
+        CVEs of one exact product version, highest EPSS first:
+        - "search --product apache:http_server --version 2.4.52 --sort-desc epss_score --json --fields cve_id,severity,epss_score,is_kev,is_template --limit 20"
 
         High-EPSS CVEs with a Nuclei template (immediately verifiable):
-        - "search 'epss_score:>0.7 AND is_template:true' --json --limit 20"
+        - "search 'epss_score:>=0.7 AND is_template:true' --json --fields cve_id,severity,epss_score --limit 20"
+
+        KEV-listed CVEs of a product:
+        - "search 'product:atlassian:confluence_data_center AND is_kev:true' --json --limit 10"
 
         CVEs published in the last 30 days affecting Apache:
         - "search 'vendor:apache AND age_in_days:<30' --json --limit 25"
 
-        Filter by CVSS range:
-        - "search 'cvss_score:>=9 AND severity:critical' --json --limit 15"
+        Critical CVEs with a public PoC, remote and unauthenticated:
+        - "search 'cvss_score:>=9 AND is_poc:true AND is_remote:true AND NOT is_auth:true' --json --limit 15"
 
-        Lookup CVEs that have public PoCs and HackerOne reports (high signal):
-        - "search 'is_poc:true AND is_hackerone:true' --json --limit 20"
+        Count KEV CVEs per vendor:
+        - "analyze --fields vendor=10 --query 'is_kev:true' --json"
 
-        Field selection (lean output):
-        - "search 'product:wordpress' --fields cve_id,severity,epss_score,is_kev,is_template --json --limit 30"
-
-        List the 69 searchable filter fields:
+        List the searchable fields, with examples:
         - "filters"
-
-        Aggregate counts by vendor (top vulnerable vendors):
-        - "analyze --field affected_products.vendor --json"
 
         Connectivity / API-key sanity check:
         - "healthcheck"
 
-    Searchable fields (subset, run "filters" for the full 69):
-        cve_id, severity, cvss_score, epss_score, age_in_days, vuln_type, tags,
-        is_kev, is_poc, is_template, is_remote, is_hackerone,
-        affected_products.vendor, affected_products.product, cve_created_at
+    Query rules: a product is NVD's vendor:product (nginx is f5:nginx; a bare
+    name NVD gives several vendors is refused, and the error lists them).
+    Scores are minimums (cvss_score:>=N, epss_score:>=N). One vendor and one
+    product per search, no wildcards. Searchable fields: cve_id, cpe, severity,
+    cvss_score, epss_score, is_kev, is_vkev, is_poc, is_template, is_remote,
+    is_auth, is_ransomware, is_initial_access, is_oss, cwe, vendor, product,
+    age_in_days, cve_created_at, vuln_status.
     """
     try:
         cmd_args = shlex.split(args)
