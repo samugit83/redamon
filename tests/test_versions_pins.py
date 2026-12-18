@@ -302,3 +302,118 @@ def test_compose_and_code_rules():
                                  f"    image: ${{X:-redamon-recon:latest}}\n") == []
     code = 'IMG = "projectdiscovery/nuclei:latest"\nOK = "redamon-agent:latest"\n# "alpine:latest" in a comment\n'
     assert [f.text.strip() for f in floating.scan_code("x.py", code)] == ['IMG = "projectdiscovery/nuclei:latest"']
+
+
+# --------------------------------------------------------------------------- baked files
+# verify's `baked` check, with Docker faked: each image or container is a dict of the
+# files it holds. The field report it covers: a broker and a recon image built from
+# other code than the checkout, which the package check cannot see.
+
+
+def _tar_of(name: str, data: bytes) -> bytes:
+    import io
+    import tarfile
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w") as tar:
+        info = tarfile.TarInfo(name)
+        info.size = len(data)
+        tar.addfile(info, io.BytesIO(data))
+    return buf.getvalue()
+
+
+class _FakeDocker:
+    def __init__(self, images: dict[str, dict[str, bytes]], containers: dict[str, dict[str, bytes]]):
+        self.images, self.containers, self.calls, self.live = images, containers, [], set()
+
+    def __call__(self, *args, input=None, timeout=300):
+        import subprocess
+        self.calls.append(args)
+        out, rc = b"", 0
+        if args[:2] == ("image", "inspect"):
+            rc = 0 if args[2] in self.images else 1
+        elif args[:2] == ("container", "inspect"):
+            rc = 0 if args[2] in self.containers else 1
+        elif args[0] == "create":
+            ref = args[-1]
+            cid = "cid-" + ref.split(":")[0]
+            self.containers[cid] = self.images[ref]
+            self.live.add(cid)
+            out = cid.encode() + b"\n"
+        elif args[0] == "cp":
+            source, path = args[1].split(":", 1)
+            files = self.containers.get(source, {})
+            if path in files:
+                out = _tar_of(path.rsplit("/", 1)[-1], files[path])
+            else:
+                rc = 1
+        elif args[:2] == ("rm", "-v"):
+            self.live.discard(args[2])
+        return subprocess.CompletedProcess(args, rc, out, b"")
+
+
+def _checkout(rel: str) -> bytes:
+    return (REPO / rel).read_bytes()
+
+
+def _current_images():
+    recon = {"/app/entrypoint.sh": _checkout("recon/entrypoint.sh"),
+             "/app/.image-inputs/requirements.lock": _checkout("recon/requirements.lock")}
+    broker = {"/app/broker.py": _checkout("services/docker_broker/broker.py")}
+    return ({"redamon-recon:latest": recon, "redamon-docker-broker:latest": broker},
+            {"redamon-docker-broker": dict(broker)})
+
+
+def _baked(monkeypatch, images, containers, tag="latest"):
+    fake = _FakeDocker(images, containers)
+    monkeypatch.setattr(verify, "_docker", fake)
+    r = verify.Report()
+    verify.check_baked(r, tag)
+    return r, fake
+
+
+def test_baked_files_of_this_checkout_pass(monkeypatch, capsys):
+    r, fake = _baked(monkeypatch, *_current_images())
+    out = capsys.readouterr().out
+    assert r.failed == 0, out
+    assert out.count("OK    baked") == 4, out
+    assert not fake.live, "every container it created is removed"
+    assert ("create", "--pull", "never", "redamon-recon:latest") in fake.calls
+
+
+def test_a_recon_image_built_from_other_code_fails(monkeypatch, capsys):
+    images, containers = _current_images()
+    images["redamon-recon:latest"]["/app/entrypoint.sh"] += b"# older\n"
+    r, fake = _baked(monkeypatch, images, containers)
+    out = capsys.readouterr().out
+    assert r.failed == 1, out
+    assert "redamon-recon:latest was built from another recon/entrypoint.sh" in out
+    assert "./redamon.sh update" in out
+    assert not fake.live
+
+
+def test_a_running_broker_from_other_code_fails_even_over_a_current_image(monkeypatch, capsys):
+    images, containers = _current_images()
+    containers["redamon-docker-broker"]["/app/broker.py"] = b"# the broker before the pins\n"
+    r, _ = _baked(monkeypatch, images, containers)
+    out = capsys.readouterr().out
+    assert r.failed == 1, out
+    assert "the running redamon-docker-broker container was built from another services/docker_broker/broker.py" in out
+
+
+def test_an_image_from_before_the_lock_was_baked_is_a_note(monkeypatch, capsys):
+    images, containers = _current_images()
+    del images["redamon-recon:latest"]["/app/.image-inputs/requirements.lock"]
+    r, _ = _baked(monkeypatch, images, containers)
+    out = capsys.readouterr().out
+    assert r.failed == 0, out
+    assert "NOTE  baked     redamon-recon:latest has no /app/.image-inputs/requirements.lock" in out
+
+
+def test_an_unbuilt_image_is_a_note_and_another_tag_skips_the_container(monkeypatch, capsys):
+    images, containers = _current_images()
+    containers["redamon-docker-broker"]["/app/broker.py"] = b"# other\n"
+    r, fake = _baked(monkeypatch, {}, containers, tag="pinned")
+    out = capsys.readouterr().out
+    assert r.failed == 0, out
+    assert "redamon-recon:pinned is not built" in out
+    assert not any(c[:2] == ("container", "inspect") for c in fake.calls)

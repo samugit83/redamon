@@ -13,6 +13,8 @@ Static:
 Docker:
   images    each built image's installed Python packages are exactly its locks
   kali      the Kali image's apt drift file is empty (Kali's archive cannot be pinned)
+  baked     the files the recon and broker images bake, and the running broker's, are
+            this checkout's: a scan runs the checkout's recon code on them
   pulled    the pinned service and tool images are present, and every running
             container of a pinned service runs its pinned digest
 
@@ -22,11 +24,13 @@ pulled yet, is reported and does not fail the run: install and update build and 
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import re
 import shutil
 import subprocess
 import sys
+import tarfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -227,6 +231,71 @@ def check_kali(r: Report, tag: str) -> None:
         r.ok("kali", f"{ref} installs exactly kali-packages.lock")
 
 
+# Files an image bakes that this checkout's code runs against. A scan runs the recon code
+# mounted from the checkout on the recon image's entrypoint and packages, and the broker's
+# broker.py decides which tool images that code may run; one built from other code fails
+# scans (a refused tool image, a pull of a retired tag). The package check above sees
+# neither: the entrypoint is no package, and the broker (stdlib only) has no lock.
+# redamon.sh's _stale_baked_services reads the same files, for update and status.
+BAKED = (
+    ("redamon-recon", "/app/entrypoint.sh", "recon/entrypoint.sh"),
+    ("redamon-recon", "/app/.image-inputs/requirements.lock", "recon/requirements.lock"),
+    ("redamon-docker-broker", "/app/broker.py", "services/docker_broker/broker.py"),
+)
+BROKER_CONTAINER = "redamon-docker-broker"
+
+
+def _read_out(source: str, path: str) -> bytes | None:
+    """One file out of a container, created or running, or None when it has none."""
+    proc = _docker("cp", f"{source}:{path}", "-")
+    if proc.returncode != 0:
+        return None
+    try:
+        with tarfile.open(fileobj=io.BytesIO(proc.stdout)) as tar:
+            member = next((m for m in tar.getmembers() if m.isfile()), None)
+            return tar.extractfile(member).read() if member else None
+    except tarfile.TarError:
+        return None
+
+
+def _compare_baked(r: Report, label: str, source: str, files: list[tuple[str, str]]) -> None:
+    for inside, rel in files:
+        got = _read_out(source, inside)
+        if got is None:
+            r.note("baked", f"{label} has no {inside}: it was built before that file was baked in")
+        elif got != (ROOT / rel).read_bytes():
+            r.fail("baked", f"{label} was built from another {rel} than this checkout's "
+                            f"-> ./redamon.sh update rebuilds it")
+        else:
+            r.ok("baked", f"{label} {inside} is this checkout's {rel}")
+
+
+def check_baked(r: Report, tag: str) -> None:
+    by_image: dict[str, list[tuple[str, str]]] = {}
+    for image, inside, rel in BAKED:
+        by_image.setdefault(image, []).append((inside, rel))
+    for image, files in by_image.items():
+        ref = f"{image}:{tag}"
+        if not _image_exists(ref):
+            r.note("baked", f"{ref} is not built")
+            continue
+        # --pull never: the image is built here, never looked up on a registry by its name.
+        proc = _docker("create", "--pull", "never", ref)
+        cid = proc.stdout.decode().strip()
+        if proc.returncode != 0 or not cid:
+            r.note("baked", f"{ref}: could not read its files (docker create failed)")
+            continue
+        try:
+            _compare_baked(r, ref, cid, files)
+        finally:
+            _docker("rm", "-v", cid)
+    # The running broker, not only its image: a rebuilt image changes nothing until
+    # the container is recreated. Only for :latest, which is what the stack runs.
+    if tag == "latest" and _docker("container", "inspect", BROKER_CONTAINER).returncode == 0:
+        _compare_baked(r, f"the running {BROKER_CONTAINER} container", BROKER_CONTAINER,
+                       [(inside, rel) for image, inside, rel in BAKED if image == "redamon-docker-broker"])
+
+
 def check_pulled(r: Report) -> None:
     doc = json.loads(PINS.read_text())
     wanted: dict[str, str] = {}
@@ -298,6 +367,7 @@ def main() -> int:
             print("Built images")
             check_images(r, a.tag)
             check_kali(r, a.tag)
+            check_baked(r, a.tag)
             print("Pulled images and running containers")
             check_pulled(r)
     print(f"\n{'FAILED: ' + str(r.failed) + ' check(s)' if r.failed else 'All version checks passed.'}")

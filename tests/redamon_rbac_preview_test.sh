@@ -187,7 +187,9 @@ has "without --preview the up-to-date path still applies the .env" "APPLY_ENV" "
 fresh
 ( source "$W/stubs.sh"; set -euo pipefail; STUB_PULL_MOVES=true cmd_update --preview ) </dev/null >/dev/null 2>&1
 has "the pulled script is re-executed with --preview" "EXEC REDAMON_UPDATE_FROM=oldhead bash $W/redamon.sh update --preview" "$(calls)"
-eq "and nothing ran before it but the pull" "$(grep -vE '^(PULL|EXEC )' "$W/calls.log" | wc -l | tr -d ' ')" "0"
+# Reading the webapp image's release label is no change: it decides how far back the
+# re-exec'd copy diffs (a manual pull before this update).
+eq "and nothing ran before it but the pull" "$(grep -vE '^(PULL|EXEC |docker image inspect )' "$W/calls.log" | wc -l | tr -d ' ')" "0"
 
 # =============================================================================
 section "the call site and its contract with the script"

@@ -59,6 +59,18 @@ These checks run before any core service is (re)created, so a stack that was run
 
 ---
 
+## A scan stops at once, or `update` names an image that did not build
+
+A scan runs the recon code from the checkout inside the recon image, and the Docker broker
+decides which tool images it may run. Both are built from the checkout, so a scan checks
+first that they were built from the same code.
+
+| Symptom | Cause | Fix |
+|---------|-------|-----|
+| The scan log ends with `This scan's images do not match the RedAmon code it runs:`, then `the recon image was built from other code` or `the docker-broker was built from other code`, then `Nothing was scanned.` | The code changed without a rebuild: a `git pull` without `update`, or an update whose recon image did not build. Before 8.0.7 such a scan ran anyway and failed later: tlsx refused with `image not on allowlist` (exit 125), or fifteen `Failed to pull …:latest` lines on every run | `./redamon.sh update`. It rebuilds the image even when there is nothing to pull. `./redamon.sh status` names the image, and `./redamon.sh verify` (the `baked` lines) the file that differs |
+| `update` ends with `These tool images did not build and still hold the previous release: <images>`, exit status 1, and `Rebuilt:` shows `<image> (failed)` | That image's build failed; the rest of the update finished and the core services run the new release | `docker compose --profile tools build <image>` shows the build error (often disk space or a download that failed). Once it builds, `./redamon.sh update` builds it and finishes the update |
+| A partial run's report lists a root as `degraded` instead of under `Roots scanned` | The tool ran but did not check part of what it was given (a host that did not answer, a time budget); the lines above the report name what. A root `failed: tlsx …` means tlsx gave no answer at all and nothing was written | Fix what those lines name, then run it again. Earlier findings of what was not checked are kept |
+
 ## The graph page hangs, 502s, or Neo4j logs "network aborts"
 
 These three symptoms usually appear together on a project with a very large

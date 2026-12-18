@@ -5,7 +5,8 @@
 #   - a Kali image that does not build leaves the shared container redamon-kali
 #     running, lets the rest of the update finish, keeps the unfinished-update
 #     marker and ends non-zero naming the build, so a deploy cannot read the update
-#     as done; a failure of any other tool image only warns, as it always did;
+#     as done; a failure of any other tool image ends it the same way, naming the
+#     image (a scan runs the new code on it), without keeping redamon-kali;
 #   - an update with nothing to pull is a completed update too, and builds no
 #     Kali image: the image is the pinned build, never refreshed on its own;
 #   - an update with nothing to pull while this checkout's redamon-kali still
@@ -155,19 +156,37 @@ STUB_CHANGED="mcp/kali-sandbox/Dockerfile scanners/wcvs/Dockerfile" STUB_BUILD_F
 [[ "$RC" -ne 0 ]] && ok "both failing: the update ends non-zero" || bad "both tool builds fail" "exit 0" "non-zero"
 eq "and keeps redamon-kali" "$(count "$RM")" "0"
 
-section "another tool image that does not build only warns, as before"
+section "another tool image that does not build fails the update too, after the rest of it"
+# The field report: the recon image's build failed, the update said "Updated", and every
+# scan after it ran the old image's entrypoint against the new broker.
 STUB_CHANGED="mcp/kali-sandbox/Dockerfile scanners/wcvs/Dockerfile" STUB_BUILD_FAILS=wcvs update --pulled
-eq "the update exits 0" "$RC" "0"
-has "with a warning naming the build" "WARN One or more tool images failed to build" "$OUT"
+[[ "$RC" -ne 0 ]] && ok "the update ends non-zero" || bad "a failed wcvs build" "exit 0" "non-zero"
+has "with a warning naming the batch" "WARN One or more tool images failed to build" "$OUT"
 eq "the Kali image is built alone to learn which one failed" "$(count "$KALI_ALONE")" "1"
 has "without pruning the failed image's partial cache" "NOPRUNE=1" "$(grep -E "$KALI_ALONE" "$W/calls.log")"
-eq "it built, so redamon-kali goes" "$(count "$RM")" "1"
-eq "and the update is finished" "$(pending)" "absent"
-has "and announced" "OK Updated to v9.9.9!" "$OUT"
+eq "and so is wcvs" "$(count '^compose_build --profile tools build wcvs NOPRUNE=1$')" "1"
+eq "the Kali image built, so redamon-kali goes" "$(count "$RM")" "1"
+has "the core services are still restarted" "RESTART converge" "$(calls)"
+hasnt "no success is announced" "OK Updated to" "$OUT"
+has "the warning names the image that failed" "WARN Updated to v9.9.9, all but these tool images: wcvs" "$OUT"
+has "Rebuilt marks it" "wcvs (failed)" "$OUT"
+hasnt "and only it" "kali-sandbox (failed)" "$OUT"
+has "the error names it" "These tool images did not build and still hold the previous release: wcvs." "$OUT"
+has "and its build" "docker compose --profile tools build wcvs" "$OUT"
+hasnt "not the Kali message" "The Kali sandbox image did not build" "$OUT"
+has "and the rerun that finishes the update" "run ./redamon.sh update again" "$OUT"
+has "it is the last word" "ERROR" "$(tail -n4 <<<"$OUT")"
+eq "the marker stays for that rerun" "$(head -n1 <<<"$(pending)")" "oldhead"
+eq "noting that the core services run the update" "$(sed -n 2p <<<"$(pending)")" "core-current"
 
 STUB_CHANGED=scanners/wcvs/Dockerfile STUB_BUILD_FAILS=wcvs update --pulled
-eq "without the Kali image in the build: exits 0" "$RC" "0"
-eq "and builds nothing more" "$(count "$KALI_ALONE")" "0"
+[[ "$RC" -ne 0 ]] && ok "without the Kali image in the build: ends non-zero too" || bad "wcvs alone fails" "exit 0" "non-zero"
+eq "and builds no Kali image" "$(count "$KALI_ALONE")" "0"
+
+STUB_CHANGED="scanners/wcvs/Dockerfile scanners/baddns_scan/Dockerfile" STUB_BUILD_FAILS=wcvs update --pulled
+eq "an image after the failed one is built alone too" "$(count '^compose_build --profile tools build baddns-scanner NOPRUNE=1$')" "1"
+has "and listed as rebuilt" "Rebuilt:" "$(grep -F 'baddns-scanner' <<<"$OUT")"
+hasnt "not as failed" "baddns-scanner (failed)" "$OUT"
 
 STUB_CHANGED="mcp/kali-sandbox/Dockerfile scanners/wcvs/Dockerfile" update --pulled
 eq "nothing fails: exits 0" "$RC" "0"

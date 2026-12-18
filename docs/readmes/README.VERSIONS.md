@@ -70,6 +70,12 @@ image digest in `recon_settings/registry.yaml` rebuilds the settings registry).
 - **images**: each built image's installed Python packages are exactly its locks;
 - **kali**: the Kali image's apt drift file is empty; drift is a note, not a failure, since
   Kali's archive cannot be held still (build with `STRICT_PINS=true` to refuse it);
+- **baked**: the recon image's `/app/entrypoint.sh` and `/app/.image-inputs/requirements.lock`,
+  and the broker's `/app/broker.py` (in its image and its running container), are this
+  checkout's files. A scan runs the checkout's recon code on them, and neither is a package the
+  `images` check can see. `update` and `status` read the same files (`_stale_baked_services`),
+  and a scan refuses to start on a recon image built from other code
+  (`recon/helpers/image_freshness.py`);
 - **pulled**: the pinned service and tool images are present, and every running container of
   a pinned service runs its pinned digest.
 

@@ -2583,28 +2583,44 @@ _refuse_stale_images() {
     return 0
 }
 
-# _stale_webapp_base <old head> <new head>. Nothing to pull (the two are equal), but
-# the webapp image was built for an earlier release: a manual `git pull`, which
-# leaves no marker. Sets STALE_WEBAPP_BASE to the commit that first wrote that
-# release into VERSION, so the update rebuilds everything changed since (a build from
-# a later commit of that release only makes the diff a superset). Empty when there
-# was something to pull, or the image's release is unknown or current; returns 1,
-# naming the rebuild, when that release is not in this checkout's history.
+# _stale_webapp_base <old head> <new head>. The webapp image was built for a release
+# older than the one the update starts from: a manual `git pull`, which leaves no
+# marker, before this update or instead of one. Sets STALE_WEBAPP_BASE to the commit
+# that first wrote that release into VERSION, so the update rebuilds everything
+# changed since (a build from a later commit of that release only makes the diff a
+# superset). Diffing from the old head alone left the images the manual pull changed
+# on the release before it. Empty when the image's release is unknown, current, or
+# the one the update starts from. With nothing to pull, a release not in this
+# checkout's history returns 1, naming the rebuild; with something pulled it only
+# warns, since the pull's own diff is still rebuilt.
 _stale_webapp_base() {
     STALE_WEBAPP_BASE=""
-    [[ "$1" == "$2" ]] || return 0
-    local have want commit=""
+    local have want from="" commit="" tip=HEAD
     have="$(_webapp_image_version)"
     want="$(get_version)"
     [[ -n "$have" && "$have" != "$want" ]] || return 0
+    if [[ "$1" != "$2" ]]; then
+        tip="$1"
+        from="$(git -C "$SCRIPT_DIR" show "$1:VERSION" 2>/dev/null | tr -d '[:space:]')" || from=""
+        [[ -n "$from" && "$have" != "$from" ]] || return 0
+    fi
     # Not `| head -n1`: under pipefail git's SIGPIPE would fail the whole lookup.
     commit="$(git -C "$SCRIPT_DIR" log --reverse --format=%H -G"^${have//./\\.}\$" -- VERSION 2>/dev/null)" || commit=""
     commit="${commit%%$'\n'*}"
     if [[ -n "$commit" ]] \
         && [[ "$(git -C "$SCRIPT_DIR" show "${commit}:VERSION" 2>/dev/null | tr -d '[:space:]')" == "$have" ]] \
-        && git -C "$SCRIPT_DIR" merge-base --is-ancestor "$commit" HEAD 2>/dev/null; then
-        info "Nothing to pull, but the webapp image was built for v${have}: rebuilding what changed since then."
+        && git -C "$SCRIPT_DIR" merge-base --is-ancestor "$commit" "$tip" 2>/dev/null; then
+        if [[ -n "$from" ]]; then
+            info "The webapp image was built for v${have}, before v${from} this update starts from: rebuilding what changed since v${have}."
+        else
+            info "Nothing to pull, but the webapp image was built for v${have}: rebuilding what changed since then."
+        fi
         STALE_WEBAPP_BASE="$commit"
+        return 0
+    fi
+    if [[ -n "$from" ]]; then
+        warn "The webapp image was built for v${have}, which is not an earlier release of this checkout:"
+        warn "  this update rebuilds only what changed since v${from}."
         return 0
     fi
     error "Nothing to pull, but the webapp image was built for v${have} and this checkout is v${want},"
@@ -2612,6 +2628,60 @@ _stale_webapp_base() {
     error "    REDAMON_VERSION=${want} docker compose build docker-broker recon-orchestrator agent webapp"
     error "    ./redamon.sh up"
     return 1
+}
+
+# _baked_files_differ <image|container> <ref> <scratch dir> (<path inside> <path in checkout>)...
+# True only when a file it could read differs from the checkout's: a missing image or
+# container, or one built before the file was baked into it, is not called stale.
+_baked_files_differ() {
+    local kind="$1" ref="$2" tmp="$3" from="" differs=1
+    shift 3
+    if [[ "$kind" == container ]]; then
+        from="$ref"
+    else
+        # --pull never: these images are built here, and a missing one must not be
+        # looked up on a registry under the same name.
+        from="$(docker create --pull never "$ref" 2>/dev/null)" || from=""
+    fi
+    [[ -n "$from" ]] || return 1
+    while [[ $# -ge 2 ]]; do
+        rm -f "$tmp/baked" "$tmp/baked.tar"
+        # As a tar on stdout, which the shell writes: a snap-confined docker client
+        # cannot write a path outside the home directory itself.
+        if [[ -f "$SCRIPT_DIR/$2" ]] && docker cp "$from:$1" - > "$tmp/baked.tar" 2>/dev/null \
+            && tar -xOf "$tmp/baked.tar" > "$tmp/baked" 2>/dev/null \
+            && ! cmp -s "$tmp/baked" "$SCRIPT_DIR/$2"; then
+            differs=0
+            break
+        fi
+        shift 2
+    done
+    [[ "$kind" == container ]] || docker rm -v "$from" >/dev/null 2>&1 || true
+    return "$differs"
+}
+
+# The services whose image bakes a file this checkout has changed since it was built.
+# A scan runs the checkout's recon code on the recon image's entrypoint and Python
+# packages, and the broker decides which tool images that code may run, so either one
+# built from other code fails scans (a refused tool image, a pull of a retired tag).
+# Read from the files, not a version label: a release that leaves them alone keeps an
+# older image current, and the diff `update` maps misses a manual pull or a build that
+# failed. The broker is read from its container first: a rebuilt image changes
+# nothing until the container is recreated. Prints the compose services.
+_stale_baked_services() {
+    local tmp stale=""
+    tmp="$(mktemp -d 2>/dev/null)" || return 0
+    if _baked_files_differ image redamon-recon:latest "$tmp" \
+            /app/entrypoint.sh recon/entrypoint.sh \
+            /app/.image-inputs/requirements.lock recon/requirements.lock; then
+        stale="recon"
+    fi
+    if _baked_files_differ container redamon-docker-broker "$tmp" /app/broker.py services/docker_broker/broker.py \
+        || _baked_files_differ image redamon-docker-broker:latest "$tmp" /app/broker.py services/docker_broker/broker.py; then
+        stale="${stale:+$stale }docker-broker"
+    fi
+    rm -rf "$tmp"
+    printf '%s' "$stale"
 }
 
 # Stops install, update and up on an engine the plugin networks cannot run on, before
@@ -4643,14 +4713,19 @@ cmd_update() {
                 error "    ./redamon.sh up"
                 exit 1
             fi
-            success "Already up to date (v$(get_version))."
-            if [[ "$preview_only" == true ]]; then
-                info "Nothing to preview: there is no new version to apply."
-            else
-                _ensure_pentest_net
-                _update_apply_env
+            local stale_baked
+            stale_baked="$(_stale_baked_services)"
+            if [[ -z "$stale_baked" ]]; then
+                success "Already up to date (v$(get_version))."
+                if [[ "$preview_only" == true ]]; then
+                    info "Nothing to preview: there is no new version to apply."
+                else
+                    _ensure_pentest_net
+                    _update_apply_env
+                fi
+                return
             fi
-            return
+            info "Nothing to pull, but these images were built from other code than this checkout: ${stale_baked}. Rebuilding them."
         fi
 
         # Self-heal across versions: re-exec the freshly-pulled script so the
@@ -4692,6 +4767,14 @@ cmd_update() {
 
     local rebuild_capture=false rebuild_plugins=false
     _map_tool_changes "$changed_files"
+    # The diff cannot see an image a manual pull or a failed build left behind.
+    local stale_svc
+    for stale_svc in $(_stale_baked_services); do
+        case "$stale_svc" in
+            recon) [[ " ${rebuild_tools[*]-} " == *" recon "* ]] || rebuild_tools+=(recon) ;;
+            *) [[ " ${rebuild_core[*]-} " == *" $stale_svc "* ]] || rebuild_core+=("$stale_svc") ;;
+        esac
+    done
     if [[ "$rebuild_plugins" != "true" ]] && ! docker image inspect "$PLUGINS_RUNNER_IMAGE" >/dev/null 2>&1; then
         rebuild_plugins=true
     fi
@@ -4750,21 +4833,25 @@ cmd_update() {
 
     # Rebuild tool-profile images. A tool image is build-only (not a running core
     # service), so a failure here must NOT abort the rest of the update (core
-    # services, broker, auth key). Warn and continue; the existing tool image keeps
-    # working until its build is fixed. The Kali image is the exception at the end:
-    # every person's sandbox starts from it and speaks the new release's protocol,
-    # so the update still finishes but fails, and the shared container stays.
-    local kali_build_failed=false
+    # services, broker, auth key): it continues, and fails at the end naming the
+    # image, with the marker kept so the next `update` builds it. A scan runs this
+    # checkout's code on the tool images, so one left on the old release is not a
+    # finished update: the recon image's entrypoint then calls broker routes the new
+    # broker no longer has. The shared Kali container stays while the Kali image has
+    # not built: every person's sandbox starts from it and speaks the new protocol.
+    local kali_build_failed=false tool_build_failed=() tool
     if [[ ${#rebuild_tools[@]} -gt 0 ]]; then
         info "Rebuilding tool images: ${rebuild_tools[*]}"
         if ! compose_build --profile tools build "${rebuild_tools[@]}"; then
-            warn "One or more tool images failed to build (${rebuild_tools[*]}); continuing with the core update. Re-run the build later: docker compose --profile tools build ${rebuild_tools[*]}"
+            warn "One or more tool images failed to build (${rebuild_tools[*]}); building each alone to find which, then continuing with the core update."
             # The status does not name the image that failed, and a failed batch skips
-            # the batches after it: building the Kali image alone settles it, a cache
-            # hit when it did build. No prune: it would drop the partial cache of the
+            # the batches after it: building each image alone settles it, a cache hit
+            # for one that did build. No prune: it would drop the partial cache of the
             # image that failed, which its retry resumes from.
-            if [[ " ${rebuild_tools[*]} " == *" kali-sandbox "* ]] \
-                && ! REDAMON_NO_AUTO_PRUNE=1 compose_build --profile tools build kali-sandbox; then
+            for tool in "${rebuild_tools[@]}"; do
+                REDAMON_NO_AUTO_PRUNE=1 compose_build --profile tools build "$tool" || tool_build_failed+=("$tool")
+            done
+            if [[ " ${tool_build_failed[*]-} " == *" kali-sandbox "* ]]; then
                 kali_build_failed=true
             fi
         fi
@@ -4953,9 +5040,9 @@ cmd_update() {
         plugins_converge || exit 1
     fi
     # Everything the release changed is built and applied; what remains is a health
-    # check. Not the Kali image when it failed: the marker stays, so the next `update`
+    # check. Not a tool image that failed: the marker stays, so the next `update`
     # builds it and finishes this one.
-    [[ "$kali_build_failed" == true ]] || rm -f "$UPDATE_PENDING_FILE"
+    [[ ${#tool_build_failed[@]} -gt 0 ]] || rm -f "$UPDATE_PENDING_FILE"
 
     # An update that leaves the stack down must not report success. This is the
     # exact gap the v6.1.1 -> v6.4.1 field report hit: the update finished, said
@@ -4969,15 +5056,23 @@ cmd_update() {
     fi
 
     echo ""
-    if [[ "$kali_build_failed" != true ]]; then
+    if [[ ${#tool_build_failed[@]} -eq 0 ]]; then
         success "Updated to v${new_version}!"
-    else
+    elif [[ "${tool_build_failed[*]}" == kali-sandbox ]]; then
         warn "Updated to v${new_version}, all but the Kali sandbox image (see the end of this output)."
+    else
+        warn "Updated to v${new_version}, all but these tool images: ${tool_build_failed[*]} (see the end of this output)."
     fi
     if [[ ${#rebuild_core[@]} -gt 0 || ${#rebuild_tools[@]} -gt 0 ]]; then
-        local rebuilt_list="${rebuild_core[*]:+${rebuild_core[*]} }${rebuild_tools[*]}"
-        [[ "$kali_build_failed" == true ]] && rebuilt_list="${rebuilt_list/kali-sandbox/kali-sandbox (failed)}"
-        echo -e "  ${CYAN}Rebuilt:${NC}  ${rebuilt_list}"
+        local rebuilt_list="${rebuild_core[*]:+${rebuild_core[*]} }"
+        for tool in ${rebuild_tools[@]+"${rebuild_tools[@]}"}; do
+            if [[ " ${tool_build_failed[*]-} " == *" $tool "* ]]; then
+                rebuilt_list="${rebuilt_list}${tool} (failed) "
+            else
+                rebuilt_list="${rebuilt_list}${tool} "
+            fi
+        done
+        echo -e "  ${CYAN}Rebuilt:${NC}  ${rebuilt_list% }"
     fi
     if [[ ${#restart_only[@]} -gt 0 ]]; then
         echo -e "  ${CYAN}Restarted:${NC} ${restart_only[*]}"
@@ -5019,11 +5114,22 @@ cmd_update() {
     ensure_capture_proxy_running
 
     # Last, so the deploy (and anyone scripting this) cannot read the update as done.
-    if [[ "$kali_build_failed" == true ]]; then
+    if [[ ${#tool_build_failed[@]} -gt 0 ]]; then
+        local others=()
+        for tool in "${tool_build_failed[@]}"; do
+            [[ "$tool" == kali-sandbox ]] || others+=("$tool")
+        done
         echo ""
-        error "The Kali sandbox image did not build: each person's sandbox starts from the previous image (none starts"
-        error "  where there was none), and the shared Kali container redamon-kali, if this host still has it, was kept."
-        error "  The build's own output says why: docker compose --profile tools build kali-sandbox"
+        if [[ "$kali_build_failed" == true ]]; then
+            error "The Kali sandbox image did not build: each person's sandbox starts from the previous image (none starts"
+            error "  where there was none), and the shared Kali container redamon-kali, if this host still has it, was kept."
+        fi
+        if [[ ${#others[@]} -gt 0 ]]; then
+            error "These tool images did not build and still hold the previous release: ${others[*]}."
+            error "  Scans that run them use the old image, and a scan refuses to start while the recon image"
+            error "  does not match this checkout's code."
+        fi
+        error "  The build's own output says why: docker compose --profile tools build ${tool_build_failed[*]}"
         error "  Once it builds, run ./redamon.sh update again: it builds the image and finishes this update."
         UPDATE_FINISH_TOLD=true
         exit 1
@@ -5897,6 +6003,11 @@ _status_update_report() {
     if [[ -n "$image" && "$image" != "$version" ]]; then
         warn "The webapp image was built for v${image}, but this checkout is v${version}: the code changed without a rebuild."
         warn "  Run ./redamon.sh update to rebuild it."
+    fi
+    image="$(_stale_baked_services)"
+    if [[ -n "$image" ]]; then
+        warn "These images were built from other code than this checkout: ${image}. Scans may fail or refuse to start."
+        warn "  Run ./redamon.sh update to rebuild them."
     fi
     return 0
 }

@@ -19,7 +19,14 @@
 #   - `status` names a stopped update, or a webapp image of another release;
 #   - nothing to pull, but a webapp image of an earlier release (a manual pull):
 #     the update rebuilds from the commit that release started at, found in real
-#     git history; a release not behind this checkout is refused with the rebuild.
+#     git history; a release not behind this checkout is refused with the rebuild;
+#   - something pulled, but the webapp image is older than the release the update
+#     starts from (a manual pull, then update): the same lookup widens the diff, and
+#     a release not behind the start only warns;
+#   - the recon image's entrypoint and package lock, and the broker's broker.py (its
+#     container first, then its image), read out and compared with the checkout:
+#     `update` rebuilds the one that differs, with or without something to pull,
+#     and `status` names it.
 #
 # redamon.sh is sourced (its BASH_SOURCE guard stops the dispatch); the real
 # cmd_up, cmd_up_dev and cmd_update run against a stubbed `docker`, `git` and
@@ -117,6 +124,11 @@ compose_build() {
     done
     return 0
 }
+# The real check reads files out of images; its own section below runs it. Elsewhere
+# the docker stub has no files, so it names nothing unless a test says what it finds.
+if [[ -n "${STUB_STALE_BAKED+x}" ]]; then
+    _stale_baked_services() { record "STALE_BAKED"; printf '%s' "$STUB_STALE_BAKED"; }
+fi
 STUBS
 
 # run <function> [args...]: OUT and RC set; the marker is left as the test set it.
@@ -454,10 +466,129 @@ lookup 2.0.0
 lookup 0.0.0
 eq "an unknown release: nothing to rebuild" "$STALE" ""
 eq "and no refusal" "$RC" "0"
-OUT="$( ( source "$W/stubs.sh"; set -euo pipefail; unset -f git; SCRIPT_DIR="$R"
-          STUB_LABEL=1.0.0; _stale_webapp_base oldhead newhead; echo "BASE=${STALE_WEBAPP_BASE}" ) 2>&1 )"
-eq "something was pulled: the diff already covers it, no lookup" "$(sed -n 's/^BASE=//p' <<<"$OUT")" ""
 [[ -n "$c1100" && -n "$c150" ]] || bad "fixture commits" "missing" "present"
+
+# Something was pulled, from 1.1.0 to 1.10.0. The field report: a manual `git pull`
+# first, then `update`, whose diff from the pulled head left the images the manual
+# pull changed on the release before it.
+pulled() {   # pulled <image label>: STALE and RC set, from c110 to c1100
+    OUT="$( (
+        # shellcheck disable=SC1091
+        source "$W/stubs.sh"; set -euo pipefail
+        unset -f git; SCRIPT_DIR="$R"
+        get_version() { tr -d '[:space:]' < "$R/VERSION"; }
+        STUB_LABEL="$1"
+        _stale_webapp_base "$c110" "$c1100"
+        echo "BASE=${STALE_WEBAPP_BASE}"
+    ) 2>&1 </dev/null)"; RC=$?
+    STALE="$(sed -n 's/^BASE=//p' <<<"$OUT")"
+}
+pulled 1.0.0
+eq "pulled, image older than the start: rebuild from its release" "$STALE" "$c100"
+has "saying why" "INFO The webapp image was built for v1.0.0, before v1.1.0 this update starts from" "$OUT"
+pulled 1.1.0
+eq "pulled, image of the release it starts from: the pull's diff covers it" "$STALE" ""
+eq "with nothing said" "$(grep -c '^INFO\|^WARN\|^ERROR' <<<"$OUT")" "0"
+pulled 1.10.0
+eq "pulled, image already of the new release: nothing more" "$STALE" ""
+for label in 1.5.0 2.0.0; do
+    pulled "$label"
+    eq "pulled, $label not behind the start: the update goes on" "$RC" "0"
+    eq "from the pull's diff alone" "$STALE" ""
+    has "warning that it rebuilds only that" "this update rebuilds only what changed since v1.1.0" "$OUT"
+done
+pulled 0.0.0
+eq "pulled, unknown release: nothing" "$STALE" ""
+
+# =============================================================================
+section "images built from other code than the checkout (files read out of them)"
+# Each image or container is a directory under $W/img; `docker cp` copies from it.
+baked() {   # baked: OUT set to what _stale_baked_services names
+    : > "$W/calls.log"
+    OUT="$( (
+        # shellcheck disable=SC1091
+        source "$W/stubs.sh"; set -euo pipefail
+        SCRIPT_DIR="$W/co"
+        docker() {
+            record "docker $*"
+            case "$1" in
+                create)
+                    local ref="${*: -1}" id
+                    id="cid-${ref%%:*}"
+                    [[ -d "$W/img/$id" ]] || return 1
+                    echo "$id" ;;
+                cp)   # docker cp <ref>:<path> - streams a tar of the one file
+                    local from="$W/img/${2%%:*}${2#*:}"
+                    [[ -f "$from" && "$3" == - ]] || return 1
+                    tar -cf - -C "$(dirname "$from")" "$(basename "$from")" ;;
+            esac
+            return 0
+        }
+        _stale_baked_services
+    ) 2>&1 </dev/null)"
+}
+put() { mkdir -p "$(dirname "$1")"; printf '%s\n' "$2" > "$1"; }
+reset_baked() {
+    rm -rf "$W/img" "$W/co"
+    put "$W/co/recon/entrypoint.sh" entry-v2
+    put "$W/co/recon/requirements.lock" lock-v2
+    put "$W/co/services/docker_broker/broker.py" broker-v2
+    put "$W/img/cid-redamon-recon/app/entrypoint.sh" entry-v2
+    put "$W/img/cid-redamon-recon/app/.image-inputs/requirements.lock" lock-v2
+    put "$W/img/cid-redamon-docker-broker/app/broker.py" broker-v2
+    put "$W/img/redamon-docker-broker/app/broker.py" broker-v2
+}
+reset_baked; baked
+eq "every file matches: nothing named" "$OUT" ""
+has "an image is read without pulling it" "docker create --pull never redamon-recon:latest" "$(calls)"
+eq "and every container it created is removed" "$(count '^docker create')" "$(count '^docker rm -v cid-')"
+
+reset_baked; put "$W/img/cid-redamon-recon/app/entrypoint.sh" entry-v1; baked
+eq "the recon image's entrypoint differs: recon" "$OUT" "recon"
+reset_baked; put "$W/img/cid-redamon-recon/app/.image-inputs/requirements.lock" lock-v1; baked
+eq "its package lock differs: recon" "$OUT" "recon"
+reset_baked; rm "$W/img/cid-redamon-recon/app/.image-inputs/requirements.lock"; baked
+eq "an image built before the lock was baked, same entrypoint: nothing" "$OUT" ""
+reset_baked; rm -rf "$W/img/cid-redamon-recon"; baked
+eq "no recon image: nothing (it is built when missing)" "$OUT" ""
+eq "and nothing to remove" "$(count '^docker rm -v cid-redamon-recon')" "0"
+
+reset_baked; put "$W/img/redamon-docker-broker/app/broker.py" broker-v1; baked
+eq "a broker container from older code, over a current image: docker-broker" "$OUT" "docker-broker"
+reset_baked; rm -rf "$W/img/redamon-docker-broker"; put "$W/img/cid-redamon-docker-broker/app/broker.py" broker-v1; baked
+eq "no broker container, an older image: docker-broker" "$OUT" "docker-broker"
+reset_baked; rm -rf "$W/img/redamon-docker-broker" "$W/img/cid-redamon-docker-broker"; baked
+eq "no broker at all: nothing" "$OUT" ""
+
+reset_baked; put "$W/img/cid-redamon-recon/app/entrypoint.sh" entry-v1
+put "$W/img/redamon-docker-broker/app/broker.py" broker-v1; baked
+eq "both: both, recon first" "$OUT" "recon docker-broker"
+rm -rf "$W/img" "$W/co"
+
+# =============================================================================
+section "update and status over images built from other code"
+STUB_STALE_BAKED="" update
+has "nothing stale, nothing to pull: up to date" "Already up to date" "$OUT"
+STUB_STALE_BAKED=recon update
+eq "nothing to pull but a stale recon image: the update goes on" "$RC" "0"
+has "into the rebuild" "EXEC REDAMON_UPDATE_FROM=newhead" "$(calls)"
+has "saying why" "these images were built from other code than this checkout: recon" "$OUT"
+hasnt "not up to date" "Already up to date" "$OUT"
+eq "nothing is recreated from the old images first" "$(count '^APPLY_ENV$')" "0"
+
+STUB_STALE_BAKED="recon docker-broker" update --pulled
+eq "the rebuild exits 0" "$RC" "0"
+has "it builds the recon image" "compose_build --profile tools build recon" "$(calls)"
+has "and the broker" "compose_build build docker-broker" "$(calls)"
+has "and recreates the broker" "docker compose up -d --no-deps docker-broker" "$(calls)"
+STUB_STALE_BAKED=recon STUB_CHANGED="recon/main.py" update --pulled
+eq "named once when the diff names it too" "$(grep -c 'build recon' "$W/calls.log")" "1"
+
+STUB_STALE_BAKED=recon run _status_update_report 9.9.9
+has "status names it" "WARN These images were built from other code than this checkout: recon." "$OUT"
+has "with the fix" "Run ./redamon.sh update to rebuild them." "$OUT"
+STUB_STALE_BAKED="" run _status_update_report 9.9.9
+eq "and says nothing when none is" "$OUT" ""
 
 # The repository's own history: every release VERSION ever held finds a commit
 # whose VERSION is that release (skips when this checkout has no history).
