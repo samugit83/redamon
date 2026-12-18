@@ -67,8 +67,8 @@ def run_graphqlscan(config: dict) -> None:
             "domain": roots[0] if roots else "",
             "domains": roots,
             "http_probe": {"by_url": {}},
-            "resource_enum": {"endpoints": {}, "parameters": {}, "discovered_urls": []},
-            "js_recon": {"findings": []},
+            "resource_enum": {"by_base_url": {}, "discovered_urls": []},
+            "js_recon": {"endpoints": []},
             "metadata": {
                 "roe": {
                     "ROE_ENABLED": settings.get("ROE_ENABLED", False),
@@ -87,7 +87,10 @@ def run_graphqlscan(config: dict) -> None:
     # Guard: no targets at all -> nothing to do
     final_user_endpoints = (settings.get('GRAPHQL_ENDPOINTS', '') or '').strip()
     baseurl_count = len(recon_data['http_probe']['by_url'])
-    endpoint_count = sum(len(v) for v in recon_data['resource_enum']['endpoints'].values())
+    # Endpoints sit under resource_enum.by_base_url, the shape the builder writes
+    # and discovery reads; there is no resource_enum.endpoints.
+    by_base = (recon_data.get('resource_enum') or {}).get('by_base_url') or {}
+    endpoint_count = sum(len((base or {}).get('endpoints') or {}) for base in by_base.values())
     if baseurl_count == 0 and endpoint_count == 0 and not final_user_endpoints:
         print(f"[!][GraphQL] No targets available (graph empty, no custom URLs, GRAPHQL_ENDPOINTS blank).")
         print(f"[!][GraphQL] Enable 'Include graph targets' OR paste Custom URLs in the modal OR set GRAPHQL_ENDPOINTS in the GraphQL tab.")

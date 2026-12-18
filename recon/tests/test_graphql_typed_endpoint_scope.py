@@ -221,7 +221,7 @@ class TestPartialRecon:
         builder_result = {
             "domain": "example.com", "domains": ["example.com"],
             "http_probe": {"by_url": {"https://www.example.com": {"status_code": 404}}},
-            "resource_enum": {"by_base_url": {}, "endpoints": {}, "discovered_urls": []},
+            "resource_enum": {"by_base_url": {}, "discovered_urls": []},
             "js_recon": {"endpoints": []},
             "metadata": {"roe": {"ROE_ENABLED": False, "ROE_EXCLUDED_HOSTS": []}},
         }

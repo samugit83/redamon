@@ -176,27 +176,32 @@ class TestRunVulnScanIsolated(unittest.TestCase):
 # §9.1.c _build_graphql_data_from_graph
 # ============================================================================
 
+def _neo4j_returning(baseurl_rows=None, endpoint_rows=None, js_rows=None):
+    """A Neo4jClient mock whose session.run answers the builder's three queries
+    (BaseURLs, Endpoints, JS Recon's GraphQL endpoints) with these rows, in order."""
+    client = MagicMock()
+    client.verify_connection.return_value = True
+    session = MagicMock()
+    responses = [
+        iter([MagicMock(__getitem__=lambda self, k, r=r: r[k]) for r in (baseurl_rows or [])]),
+        iter([MagicMock(__getitem__=lambda self, k, r=r: r[k]) for r in (endpoint_rows or [])]),
+        iter([MagicMock(__getitem__=lambda self, k, r=r: r[k]) for r in (js_rows or [])]),
+    ]
+    session.run.side_effect = responses
+    client.driver.session.return_value.__enter__.return_value = session
+    client.driver.session.return_value.__exit__.return_value = False
+    client.__enter__.return_value = client
+    client.__exit__.return_value = False
+    return client
+
+
 class TestBuildGraphqlDataFromGraph(unittest.TestCase):
     """Verifies the graph builder assembles the shapes the full pipeline writes,
     which is what discovery reads (plan 12.12): http_probe.by_url +
     resource_enum.by_base_url + js_recon.endpoints."""
 
     def _mock_neo4j(self, baseurl_rows=None, endpoint_rows=None, js_rows=None):
-        """Build a Neo4jClient mock whose session.run returns the given rows per query."""
-        client = MagicMock()
-        client.verify_connection.return_value = True
-        session = MagicMock()
-        responses = [
-            iter([MagicMock(__getitem__=lambda self, k, r=r: r[k]) for r in (baseurl_rows or [])]),
-            iter([MagicMock(__getitem__=lambda self, k, r=r: r[k]) for r in (endpoint_rows or [])]),
-            iter([MagicMock(__getitem__=lambda self, k, r=r: r[k]) for r in (js_rows or [])]),
-        ]
-        session.run.side_effect = responses
-        client.driver.session.return_value.__enter__.return_value = session
-        client.driver.session.return_value.__exit__.return_value = False
-        client.__enter__.return_value = client
-        client.__exit__.return_value = False
-        return client
+        return _neo4j_returning(baseurl_rows, endpoint_rows, js_rows)
 
     def _call_with(self, **rows):
         with patch('recon.partial_recon_modules.graph_builders.__import__', side_effect=ImportError), \
@@ -315,8 +320,8 @@ class TestRunGraphqlscan(unittest.TestCase):
             with patch('recon.project_settings.get_settings', return_value={'GRAPHQL_SECURITY_ENABLED': False}), \
                  patch('recon.partial_recon_modules.graphql_scanning._build_graphql_data_from_graph',
                        return_value={'domain': 'example.com', 'http_probe': {'by_url': {'https://x': {}}},
-                                     'resource_enum': {'endpoints': {}, 'parameters': {}, 'discovered_urls': []},
-                                     'js_recon': {'findings': []},
+                                     'resource_enum': {'by_base_url': {}, 'discovered_urls': []},
+                                     'js_recon': {'endpoints': []},
                                      'metadata': {'roe': {}}}), \
                  patch('recon.graphql_scan.run_graphql_scan') as mock_scan, \
                  patch('graph_db.Neo4jClient'):
@@ -338,8 +343,8 @@ class TestRunGraphqlscan(unittest.TestCase):
             with patch('recon.project_settings.get_settings', return_value={'GRAPHQL_CONCURRENCY': 5, 'GRAPHQL_RATE_LIMIT': 10}), \
                  patch('recon.partial_recon_modules.graphql_scanning._build_graphql_data_from_graph',
                        return_value={'domain': 'example.com', 'http_probe': {'by_url': {'https://x': {}}},
-                                     'resource_enum': {'endpoints': {}, 'parameters': {}, 'discovered_urls': []},
-                                     'js_recon': {'findings': []},
+                                     'resource_enum': {'by_base_url': {}, 'discovered_urls': []},
+                                     'js_recon': {'endpoints': []},
                                      'metadata': {'roe': {}}}), \
                  patch('recon.graphql_scan.run_graphql_scan') as mock_scan, \
                  patch('graph_db.Neo4jClient'):
@@ -374,7 +379,8 @@ class TestRunGraphqlscan(unittest.TestCase):
                 # scanner got called with an empty-targets recon_data
                 recon_data, _ = mock_scan.call_args[0]
                 self.assertEqual(recon_data['http_probe']['by_url'], {})
-                self.assertEqual(recon_data['resource_enum']['endpoints'], {})
+                self.assertEqual(recon_data['resource_enum']['by_base_url'], {})
+                self.assertEqual(recon_data['js_recon']['endpoints'], [])
         finally:
             self._unpatch_env()
 
@@ -387,8 +393,8 @@ class TestRunGraphqlscan(unittest.TestCase):
                  patch('recon.partial_recon_modules.graphql_scanning._build_graphql_data_from_graph',
                        return_value={'domain': 'example.com',
                                      'http_probe': {'by_url': {}},
-                                     'resource_enum': {'endpoints': {}, 'parameters': {}, 'discovered_urls': []},
-                                     'js_recon': {'findings': []},
+                                     'resource_enum': {'by_base_url': {}, 'discovered_urls': []},
+                                     'js_recon': {'endpoints': []},
                                      'metadata': {'roe': {}}}), \
                  patch('recon.graphql_scan.run_graphql_scan') as mock_scan, \
                  patch('graph_db.Neo4jClient') as MockClient:
@@ -409,8 +415,8 @@ class TestRunGraphqlscan(unittest.TestCase):
                  patch('recon.partial_recon_modules.graphql_scanning._build_graphql_data_from_graph',
                        return_value={'domain': 'example.com',
                                      'http_probe': {'by_url': {'https://api.x.com': {}}},
-                                     'resource_enum': {'endpoints': {}, 'parameters': {}, 'discovered_urls': []},
-                                     'js_recon': {'findings': []},
+                                     'resource_enum': {'by_base_url': {}, 'discovered_urls': []},
+                                     'js_recon': {'endpoints': []},
                                      'metadata': {'roe': {}}}), \
                  patch('recon.graphql_scan.run_graphql_scan', return_value=None) as mock_scan, \
                  patch('graph_db.Neo4jClient') as MockClient:
@@ -443,8 +449,8 @@ class TestRunGraphqlscan(unittest.TestCase):
                  patch('recon.partial_recon_modules.graphql_scanning._build_graphql_data_from_graph',
                        return_value={'domain': 'example.com',
                                      'http_probe': {'by_url': {}},
-                                     'resource_enum': {'endpoints': {}, 'parameters': {}, 'discovered_urls': []},
-                                     'js_recon': {'findings': []},
+                                     'resource_enum': {'by_base_url': {}, 'discovered_urls': []},
+                                     'js_recon': {'endpoints': []},
                                      'metadata': {'roe': {}}}), \
                  patch('recon.graphql_scan.run_graphql_scan', side_effect=capture), \
                  patch('graph_db.Neo4jClient') as MockClient:
@@ -479,8 +485,8 @@ class TestRunGraphqlscan(unittest.TestCase):
                  patch('recon.partial_recon_modules.graphql_scanning._build_graphql_data_from_graph',
                        return_value={'domain': 'example.com',
                                      'http_probe': {'by_url': {}},
-                                     'resource_enum': {'endpoints': {}, 'parameters': {}, 'discovered_urls': []},
-                                     'js_recon': {'findings': []},
+                                     'resource_enum': {'by_base_url': {}, 'discovered_urls': []},
+                                     'js_recon': {'endpoints': []},
                                      'metadata': {'roe': {}}}), \
                  patch('recon.graphql_scan.run_graphql_scan', side_effect=capture), \
                  patch('graph_db.Neo4jClient') as MockClient:
@@ -512,8 +518,8 @@ class TestRunGraphqlscan(unittest.TestCase):
                  patch('recon.partial_recon_modules.graphql_scanning._build_graphql_data_from_graph',
                        return_value={'domain': 'example.com',
                                      'http_probe': {'by_url': {}},
-                                     'resource_enum': {'endpoints': {}, 'parameters': {}, 'discovered_urls': []},
-                                     'js_recon': {'findings': []},
+                                     'resource_enum': {'by_base_url': {}, 'discovered_urls': []},
+                                     'js_recon': {'endpoints': []},
                                      'metadata': {'roe': {}}}), \
                  patch('recon.graphql_scan.run_graphql_scan', return_value=None), \
                  patch('graph_db.Neo4jClient') as MockClient:
@@ -547,8 +553,8 @@ class TestRunGraphqlscan(unittest.TestCase):
                  patch('recon.partial_recon_modules.graphql_scanning._build_graphql_data_from_graph',
                        return_value={'domain': 'example.com',
                                      'http_probe': {'by_url': {}},
-                                     'resource_enum': {'endpoints': {}, 'parameters': {}, 'discovered_urls': []},
-                                     'js_recon': {'findings': []},
+                                     'resource_enum': {'by_base_url': {}, 'discovered_urls': []},
+                                     'js_recon': {'endpoints': []},
                                      'metadata': {'roe': {}}}), \
                  patch('recon.graphql_scan.run_graphql_scan', return_value=None), \
                  patch('graph_db.Neo4jClient') as MockClient:
@@ -569,6 +575,73 @@ class TestRunGraphqlscan(unittest.TestCase):
         finally:
             self._unpatch_env()
 
+
+class TestRunGraphqlscanOnTheBuildersOutput(unittest.TestCase):
+    """run_graphqlscan fed what _build_graphql_data_from_graph really returns.
+    The tests above hand it a dict of their own, which hid a target count that
+    read a key the builder does not write (KeyError on every graph-targets run)."""
+
+    _SETTINGS = {'GRAPHQL_ENDPOINTS': '', 'ROE_ENABLED': False, 'ROE_EXCLUDED_HOSTS': []}
+    _CONFIG = {'tool_id': 'GraphqlScan', 'domain': 'example.com', 'include_graph_targets': True}
+
+    def setUp(self):
+        os.environ['USER_ID'], os.environ['PROJECT_ID'] = 'u1', 'p1'
+
+    def tearDown(self):
+        for key in ('USER_ID', 'PROJECT_ID'):
+            os.environ.pop(key, None)
+
+    def _run_on_graph(self, client):
+        from recon.partial_recon_modules.graphql_scanning import run_graphqlscan
+        with patch('recon.project_settings.get_settings', return_value=dict(self._SETTINGS)), \
+             patch('graph_db.Neo4jClient', return_value=client), \
+             patch('recon.partial_recon_modules.graph_builders.graph_url_scope',
+                   return_value=lambda host: True), \
+             patch('recon.graphql_scan.run_graphql_scan') as mock_scan:
+            run_graphqlscan(dict(self._CONFIG))
+        return mock_scan
+
+    def test_an_empty_graph_ends_with_nothing_to_scan(self):
+        client = _neo4j_returning()
+        mock_scan = self._run_on_graph(client)
+        mock_scan.assert_not_called()
+        client.update_graph_from_graphql_scan.assert_not_called()
+
+    def test_a_graph_with_endpoints_is_scanned_and_written_back(self):
+        client = _neo4j_returning(
+            baseurl_rows=[{'url': 'https://www.example.com', 'host': 'www.example.com',
+                           'status_code': 200, 'content_type': 'text/html'}],
+            endpoint_rows=[{'base_url': 'https://www.example.com', 'path': '/graphql',
+                            'method': 'POST', 'parameters': ['query']}],
+        )
+        mock_scan = self._run_on_graph(client)
+        mock_scan.assert_called_once()
+        recon_data, _ = mock_scan.call_args[0]
+        self.assertIn('/graphql',
+                      recon_data['resource_enum']['by_base_url']['https://www.example.com']['endpoints'])
+        client.update_graph_from_graphql_scan.assert_called_once()
+
+    def test_endpoints_alone_are_targets(self):
+        """The count reads the endpoints under resource_enum.by_base_url: with no
+        BaseURL and no custom URL, an endpoint there still runs the scan."""
+        recon_data = {
+            'domain': 'example.com', 'domains': ['example.com'],
+            'http_probe': {'by_url': {}},
+            'resource_enum': {'by_base_url': {'https://www.example.com': {'endpoints': {
+                '/graphql': {'path': '/graphql', 'methods': ['POST'],
+                             'parameters': {'query': [], 'body': [], 'path': []}}}}},
+                              'discovered_urls': []},
+            'js_recon': {'endpoints': []},
+            'metadata': {'roe': {}},
+        }
+        from recon.partial_recon_modules.graphql_scanning import run_graphqlscan
+        with patch('recon.project_settings.get_settings', return_value=dict(self._SETTINGS)), \
+             patch('recon.partial_recon_modules.graphql_scanning._build_graphql_data_from_graph',
+                   return_value=recon_data), \
+             patch('graph_db.Neo4jClient'), \
+             patch('recon.graphql_scan.run_graphql_scan') as mock_scan:
+            run_graphqlscan(dict(self._CONFIG))
+        mock_scan.assert_called_once()
 
 
 # ============================================================================
