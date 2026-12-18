@@ -252,13 +252,19 @@ export function AIAssistantDrawer({
     onAgentVulnerabilitiesDeleted: (result) => toast.success(agentVulnerabilitiesDeletedText(result), 'Session deleted'),
   })
 
-  // A new chat's row is created with the model picked before its first message, if any.
-  const { pendingFor: pendingChatModel, created: chatModelCreated } = chatModel
+  // A new chat's row is created with the model picked before its first message, if any; a chat the
+  // drawer creates or opens tells useChatModel its own model, so a chat older than the list shows it.
+  const { pendingFor: pendingChatModel, known: chatModelKnown } = chatModel
   const createChat = useCallback(async (sid: string): Promise<Conversation | null> => {
     const conv = await createConversation(sid, pendingChatModel(sid))
-    if (conv) chatModelCreated(sid, conv.agentModel)
+    if (conv) chatModelKnown(sid, conv.agentModel)
     return conv
-  }, [createConversation, pendingChatModel, chatModelCreated])
+  }, [createConversation, pendingChatModel, chatModelKnown])
+  const loadChat = useCallback(async (id: string) => {
+    const full = await loadConversation(id)
+    if (full?.sessionId && full.agentModel !== undefined) chatModelKnown(full.sessionId, full.agentModel)
+    return full
+  }, [loadConversation, chatModelKnown])
 
   // ─── handleNewChat (cross-cutting - touches state from multiple hooks) ─────
   // Defined before useConversationRestoration via a stable ref pattern
@@ -285,7 +291,7 @@ export function AIAssistantDrawer({
     readOnlyView,
     clearReadOnlyView,
   } = useConversationRestoration({
-    loadConversation,
+    loadConversation: loadChat,
     deleteConversation,
     fetchConversations,
     onSwitchSession,

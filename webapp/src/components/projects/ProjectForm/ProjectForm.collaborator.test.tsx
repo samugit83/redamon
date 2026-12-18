@@ -155,7 +155,7 @@ function draw(myAccess: MyAccess | undefined, ownerId = 'alice', { workflow = fa
 
 const tab = (label: string) => fireEvent.click(screen.getAllByRole('button').find(b => b.textContent?.trim() === label)!)
 const toggleRow = (label: string) => within(screen.getByText(label).parentElement!.parentElement!).getByRole('switch')
-const llmPicker = () => screen.getByText('LLM Model').parentElement!.querySelector('[aria-disabled], [class*="modelSelectorInput"]') as HTMLElement
+const llmPicker = () => screen.getByText('LLM Model for new chats').parentElement!.querySelector('[aria-disabled], [class*="modelSelectorInput"]') as HTMLElement
 const catalogRead = (models: boolean) => asked().filter(u => u === `/api/projects/p1/owner-catalog${models ? '?models=1' : ''}`).length
 
 describe('ProjectForm opened by a collaborator', () => {

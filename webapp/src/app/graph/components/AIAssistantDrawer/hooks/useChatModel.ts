@@ -1,26 +1,16 @@
-import { useCallback, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback, useState, useSyncExternalStore } from 'react'
+import { hashKey, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { readApiError } from '@/lib/apiError'
 import { chatModel } from '@/lib/conversationModel'
-import { projectKeys, queryClass } from '@/lib/queryKeys'
-import { patchConversationRows } from '@/hooks/useConversations'
+import { projectKeys } from '@/lib/queryKeys'
+import { conversationKeys, patchConversationRows, type Conversation } from '@/hooks/useConversations'
 
-export const CHAT_MODEL_READ_FAILED = "Could not read this chat's model"
 export const CHAT_MODEL_SAVE_FAILED = 'Could not change the model of this chat'
 
-/** What the chat's row says: whether it exists yet, and its own model. */
+/** A chat whose row the drawer has seen: it exists, with its own model (null: none of its own). */
 export interface StoredChatModel {
-  exists: boolean
+  exists: true
   model: string | null
-}
-
-async function readStoredChatModel(projectId: string, sessionId: string, signal?: AbortSignal): Promise<StoredChatModel> {
-  const url = `/api/conversations?projectId=${encodeURIComponent(projectId)}&sessionId=${encodeURIComponent(sessionId)}`
-  const res = await fetch(url, { signal })
-  if (!res.ok) throw await readApiError(res, CHAT_MODEL_READ_FAILED)
-  const rows = (await res.json()) as Array<{ sessionId?: string; agentModel?: string | null }>
-  const row = Array.isArray(rows) ? rows.find(r => r.sessionId === sessionId) : undefined
-  return row ? { exists: true, model: row.agentModel ?? null } : { exists: false, model: null }
 }
 
 export interface ChatModelState {
@@ -34,59 +24,71 @@ export interface ChatModelState {
   pick: (modelId: string) => Promise<void>
   /** The pick a chat not created yet waits with, for the create of `sessionId`; undefined otherwise. */
   pendingFor: (sessionId: string) => string | undefined
-  /** The row the drawer just created: its model is the chat's from now on. */
-  created: (sessionId: string, model: string | null | undefined) => void
+  /** A row the drawer created or loaded: its model is the chat's from now on. */
+  known: (sessionId: string, model: string | null | undefined) => void
 }
 
 /**
- * Each chat's own agent model (lib/conversationModel.ts) as the drawer shows and changes it. Read
- * per session from the chat's own row, so a chat older than the history list still shows its model,
- * and a pick changes only this chat.
+ * What the cache holds under `queryKey`, re-rendered when it changes. No observer: an observer would
+ * hand the query its own options, and the conversation list's reader is another hook's.
+ */
+function useCachedData<T>(queryClient: QueryClient, queryKey: QueryKey): T | undefined {
+  const hash = hashKey(queryKey)
+  const subscribe = useCallback((notify: () => void) => queryClient.getQueryCache().subscribe((event) => {
+    if (event.query.queryHash === hash) notify()
+  }), [queryClient, hash])
+  // getQueryData answers the same reference until the data changes: a stable snapshot.
+  const read = useCallback(() => queryClient.getQueryCache().get<T>(hash)?.state.data, [queryClient, hash])
+  return useSyncExternalStore(subscribe, read, read)
+}
+
+/**
+ * Each chat's own agent model (lib/conversationModel.ts) as the drawer shows and changes it. It reads
+ * nothing itself: the model comes from the rows the drawer already holds, the conversation list (W2-D:
+ * a restore never reads the list again) and the rows it creates or loads (`known`), so a chat older
+ * than the list still shows its own model once it is opened. A pick changes only this chat.
  */
 export function useChatModel(projectId: string, sessionId: string, projectModel: string | null | undefined): ChatModelState {
   const queryClient = useQueryClient()
   const enabled = !!projectId && !!sessionId
-  const stored = useQuery({
-    queryKey: projectKeys.chatModel(projectId, sessionId),
-    queryFn: ({ signal }) => readStoredChatModel(projectId, sessionId, signal),
-    enabled,
-    ...queryClass.project,
-    retry: false,
-  })
+  const seen = useCachedData<StoredChatModel>(queryClient, projectKeys.chatModel(projectId, sessionId))
+  const listed = useCachedData<Conversation[]>(queryClient, conversationKeys.list(projectId))
+    ?.find((c) => c.sessionId === sessionId)
   const [pending, setPending] = useState<{ sessionId: string; model: string } | null>(null)
   const waiting = pending && pending.sessionId === sessionId ? pending.model : null
 
+  const known = useCallback((sid: string, model: string | null | undefined) => {
+    queryClient.setQueryData<StoredChatModel>(projectKeys.chatModel(projectId, sid), { exists: true, model: model ?? null })
+    setPending((p) => (p && p.sessionId === sid ? null : p))
+  }, [projectId, queryClient])
+
   const pick = useCallback(async (modelId: string) => {
     if (!enabled) return
-    const key = projectKeys.chatModel(projectId, sessionId)
-    const now: StoredChatModel = queryClient.getQueryData<StoredChatModel>(key)
-      ?? await queryClient.fetchQuery<StoredChatModel>({ queryKey: key, queryFn: ({ signal }) => readStoredChatModel(projectId, sessionId, signal) })
-    if (!now.exists) {
-      setPending({ sessionId, model: modelId })
-      return
-    }
     const res = await fetch(`/api/conversations/by-session/${encodeURIComponent(sessionId)}/model`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ agentModel: modelId }),
     })
+    // No row with this session yet (a new chat): the pick waits for the create of its first message.
+    // A row the drawer has seen is a refusal when answered 404, never a chat still to create.
+    const seenRow = queryClient.getQueryData(projectKeys.chatModel(projectId, sessionId)) !== undefined
+      || (queryClient.getQueryData<Conversation[]>(conversationKeys.list(projectId)) ?? []).some((c) => c.sessionId === sessionId)
+    if (res.status === 404 && !seenRow) {
+      setPending({ sessionId, model: modelId })
+      return
+    }
     if (!res.ok) throw await readApiError(res, CHAT_MODEL_SAVE_FAILED)
     const saved = (await res.json()) as { agentModel?: string | null }
     const model = saved.agentModel ?? modelId
-    queryClient.setQueryData<StoredChatModel>(key, { exists: true, model })
+    known(sessionId, model)
     patchConversationRows(queryClient, projectId, { sessionId }, { agentModel: model })
-  }, [enabled, projectId, queryClient, sessionId])
+  }, [enabled, known, projectId, queryClient, sessionId])
 
   const pendingFor = useCallback(
     (sid: string) => (pending && pending.sessionId === sid ? pending.model : undefined),
     [pending],
   )
 
-  const created = useCallback((sid: string, model: string | null | undefined) => {
-    queryClient.setQueryData<StoredChatModel>(projectKeys.chatModel(projectId, sid), { exists: true, model: model ?? null })
-    setPending(p => (p && p.sessionId === sid ? null : p))
-  }, [projectId, queryClient])
-
-  const own = stored.data?.exists ? stored.data.model : null
-  return { model: chatModel(own ?? waiting, projectModel), pick, pendingFor, created }
+  const own = seen ? seen.model : listed ? listed.agentModel ?? null : null
+  return { model: chatModel(own ?? waiting, projectModel), pick, pendingFor, known }
 }
