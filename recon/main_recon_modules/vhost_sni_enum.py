@@ -234,7 +234,16 @@ def run_vhost_sni_enrichment(
         inject_discovered = False
 
     print(f"[*][VhostSni] Probing {len(ip_port_map)} IP target(s) with concurrency={concurrency}")
-    for ip, ports in ip_port_map.items():
+    from recon.helpers import shutdown
+    targets = list(ip_port_map.items())
+    for index, (ip, ports) in enumerate(targets):
+        if shutdown.stop_requested():
+            # Every probe would be refused from here on: one line, not two per IP.
+            left = targets[index:]
+            print(f"[!][VhostSni] Run stopping: {len(left)} IP(s) not probed -- "
+                  f"their previous findings are kept")
+            unchecked_ports.extend(_port_key(i, p.get("port")) for i, ps in left for p in ps)
+            break
         try:
             ip_result = _probe_single_ip(
                 ip=ip,
