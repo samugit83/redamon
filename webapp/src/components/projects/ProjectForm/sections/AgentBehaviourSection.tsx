@@ -122,14 +122,15 @@ export function AgentBehaviourSection({ data, updateField, detectedHostIp }: Age
             <h3 className={styles.subSectionTitle}>LLM & Phase Configuration</h3>
             <div className={styles.fieldRow}>
               <div className={styles.fieldGroup}>
-                <label className={styles.fieldLabel}>LLM Model</label>
+                <label className={styles.fieldLabel}>LLM Model for new chats</label>
                 <ModelPicker
                   userId={userId}
                   value={data.agentOpenaiModel}
                   onChange={(id) => updateField('agentOpenaiModel', id)}
                 />
                 <span className={styles.fieldHint}>
-                  Model used by the agent. Configure providers in Global Settings.
+                  The model a new chat starts on. Each chat keeps its own model: change it from the chat&apos;s
+                  model chip, and other chats are not affected. Configure providers in Global Settings.
                 </span>
               </div>
             </div>

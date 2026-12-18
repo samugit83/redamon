@@ -100,9 +100,11 @@ describe('family prefixes', () => {
       projectKeys.conversations('p1', 'list'),
       projectKeys.conversations('p1', 'running'),
       projectKeys.conversation('p1', 'c1'),
+      projectKeys.chatModel('p1', 's1'),
       projectKeys.conversations('p2', 'list'),
+      projectKeys.chatModel('p2', 's1'),
     ]
-    expect(invalidatedBy(projectKeys.conversations('p1'), chats)).toEqual(chats.slice(0, 3))
+    expect(invalidatedBy(projectKeys.conversations('p1'), chats)).toEqual(chats.slice(0, 4))
   })
 
   test('the row is not the prefix of another resource: a row write refetches only the row', () => {

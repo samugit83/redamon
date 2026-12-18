@@ -493,6 +493,9 @@ export async function POST(request: NextRequest) {
             agentRunning: false,
             currentPhase: conv.currentPhase,
             iterationCount: conv.iterationCount,
+            // The new project's model, never the exported chat's: that one may name the
+            // exporting account's provider, or Agent in the Loop, which only a person picks.
+            agentModel: newProject.agentOpenaiModel,
           },
         })
         conversationIdMap.set(conv.id, newConv.id)

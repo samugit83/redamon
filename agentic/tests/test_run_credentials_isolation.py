@@ -59,7 +59,7 @@ class _Reset(unittest.TestCase):
     def setUp(self):
         self._orig_fetch = ps.fetch_agent_settings
         self.projects = {}
-        ps.fetch_agent_settings = lambda pid, _url: dict(self.projects[pid])
+        ps.fetch_agent_settings = lambda pid, _url, **_kw: dict(self.projects[pid])
         patcher = mock.patch.object(llm_setup, "setup_llm", side_effect=_fake_setup_llm)
         self.setup_llm = patcher.start()
         self.addCleanup(patcher.stop)

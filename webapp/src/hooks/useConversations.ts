@@ -22,6 +22,8 @@ export interface Conversation {
   currentPhase: string
   iterationCount: number
   activeSkillId: string
+  /** The chat's own agent model (lib/conversationModel.ts); null on a row from before the column. */
+  agentModel?: string | null
   createdAt: string
   updatedAt: string
   access?: ConversationAccess
@@ -197,9 +199,9 @@ export function useRunningConversations(projectId: string | null | undefined) {
 
 /** The fields of a row that the drawer's socket and its writes learn; nothing else of a row is patched. */
 export type ConversationRowPatch = Partial<Pick<Conversation,
-  'title' | 'status' | 'agentRunning' | 'currentPhase' | 'iterationCount' | 'activeSkillId' | 'updatedAt'>>
+  'title' | 'status' | 'agentRunning' | 'currentPhase' | 'iterationCount' | 'activeSkillId' | 'agentModel' | 'updatedAt'>>
 
-const PATCHED_FIELDS = ['title', 'status', 'agentRunning', 'currentPhase', 'iterationCount', 'activeSkillId', 'updatedAt'] as const
+const PATCHED_FIELDS = ['title', 'status', 'agentRunning', 'currentPhase', 'iterationCount', 'activeSkillId', 'agentModel', 'updatedAt'] as const
 
 /** `row` with the patch's fields, or `row` itself when none of them changes it. */
 function patched(row: Conversation, patch: ConversationRowPatch): Conversation {
@@ -371,14 +373,15 @@ export function useConversations(projectId: string, userId: string, options: Use
     }
   }, [projectId, userId, fail, queryClient])
 
-  const createConversation = useCallback(async (sessionId: string): Promise<Conversation | null> => {
+  /** `agentModel` is a model picked in the drawer before the chat's first message; left out, the project's. */
+  const createConversation = useCallback(async (sessionId: string, agentModel?: string): Promise<Conversation | null> => {
     if (!projectId || !userId) return null
 
     try {
       const res = await fetch('/api/conversations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ projectId, userId, sessionId }),
+        body: JSON.stringify({ projectId, userId, sessionId, ...(agentModel ? { agentModel } : {}) }),
       })
       if (!res.ok) throw await readApiError(res, FAILED.create)
       const conversation = await res.json()

@@ -1219,10 +1219,12 @@ fields:
     validator: free_text
     group: llm
     meaning: >-
-      Model used by the agent. Configure providers in Global Settings. It may
-      also be Agent in the Loop (`loop/mcp`), where your own Claude Code or
-      Codex answers each step; only a person selects that, in the project
-      form, and MCP writes cannot set it.
+      The model a new chat of this project starts on. Each chat then keeps its
+      own model, changed from the chat's model chip, so changing this one
+      reaches only the chats created afterwards. Configure providers in Global
+      Settings. It may also be Agent in the Loop (`loop/mcp`), where your own
+      Claude Code or Codex answers each step; only a person selects that, in
+      the project form or a chat, and MCP writes cannot set it.
   agentPayloadUseHttps:
     tool: agent
     runtime_key: null

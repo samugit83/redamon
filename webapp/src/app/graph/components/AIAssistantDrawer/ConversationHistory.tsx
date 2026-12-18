@@ -6,6 +6,8 @@ import type { Conversation } from '@/hooks/useConversations'
 import type { AgentVulnerabilityMode } from '@/lib/agentVulnerabilities/types'
 import { CONVERSATION_LIST_LIMIT, isWholeConversationList } from '@/lib/conversationList'
 import { DeleteSessionModal } from './DeleteSessionModal'
+import { formatModelDisplay } from './phaseConfig'
+import { isLoopModel } from '@/lib/agentInTheLoop'
 import styles from './ConversationHistory.module.css'
 
 const PHASE_COLORS: Record<string, { color: string; bg: string }> = {
@@ -178,6 +180,14 @@ export function ConversationHistory({
                       {conv.iterationCount > 0 && (
                         <span className={styles.itemTime}>
                           Step {conv.iterationCount}
+                        </span>
+                      )}
+                      {conv.agentModel && (
+                        <span
+                          className={`${styles.modelBadge} ${isLoopModel(conv.agentModel) ? styles.modelBadgeLoop : ''}`}
+                          title={`This chat runs on ${conv.agentModel}`}
+                        >
+                          {formatModelDisplay(conv.agentModel)}
                         </span>
                       )}
                       {conv.agentRunning && <span className={styles.runningDot} title="Agent running" />}

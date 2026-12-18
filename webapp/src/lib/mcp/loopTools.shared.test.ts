@@ -98,7 +98,7 @@ describe('project list by permission', () => {
     expect(where.AND).toEqual([
       { OR: [{ userId: ME }, { sharedWith: ME }] },
       { NOT: { userId: ME } },
-      { OR: [{ agentOpenaiModel: { startsWith: 'loop/' } }, { conversations: { some: { agentRunning: true } } }] },
+      { OR: [{ agentOpenaiModel: { startsWith: 'loop/' } }, { conversations: { some: { agentModel: { startsWith: 'loop/' } } } }, { conversations: { some: { agentRunning: true } } }] },
     ])
   })
 

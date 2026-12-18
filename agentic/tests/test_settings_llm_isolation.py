@@ -31,7 +31,7 @@ import agent_context as ac
 
 def _fake_fetch(key_map):
     """Return a fetch fn: project_id -> settings dict with per-project overrides."""
-    def _f(project_id, webapp_url):
+    def _f(project_id, webapp_url, *, session_id=None):
         s = dict(ps.DEFAULT_AGENT_SETTINGS)
         for k, per_proj in key_map.items():
             s[k] = per_proj[project_id]

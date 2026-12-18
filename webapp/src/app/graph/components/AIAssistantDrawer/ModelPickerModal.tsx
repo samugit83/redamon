@@ -20,8 +20,8 @@ interface ModelPickerModalProps {
   /** The failure with its cause; `true` when only the fact is known. */
   modelsError: boolean | string | null
   filteredModels: Record<string, ModelOption[]>
+  /** This chat's model: the picker changes this chat only. */
   modelName?: string
-  onModelChange?: (modelId: string) => void
   handleSelectModel: (id: string) => void
 }
 
@@ -35,7 +35,6 @@ export function ModelPickerModal({
   modelsError,
   filteredModels,
   modelName,
-  onModelChange,
   handleSelectModel,
 }: ModelPickerModalProps) {
   if (!showModelModal) return null
@@ -44,7 +43,7 @@ export function ModelPickerModal({
     <div className={styles.settingsModalOverlay} onClick={() => setShowModelModal(false)}>
       <div className={`${styles.settingsModal} ${styles.modelModal}`} onClick={e => e.stopPropagation()}>
         <div className={styles.settingsModalHeader}>
-          <h2 className={styles.settingsModalTitle}>Change Model</h2>
+          <h2 className={styles.settingsModalTitle}>Change Model (this chat only)</h2>
           <button className={styles.settingsModalClose} onClick={() => setShowModelModal(false)}>
             <X size={16} />
           </button>
@@ -70,12 +69,17 @@ export function ModelPickerModal({
             ) : modelsError ? (
               <div className={styles.modelListEmpty}>
                 <span>{typeof modelsError === 'string' ? modelsError : 'Failed to load models'}. Type a model ID manually:</span>
+                {/* Saved on Enter: each keystroke would otherwise change the chat's model. */}
                 <input
+                  key={modelName || ''}
                   className={styles.modelModalManualInput}
                   type="text"
-                  value={modelName || ''}
-                  onChange={(e) => onModelChange?.(e.target.value)}
-                  placeholder="e.g. claude-opus-4-6, gpt-5.2, openrouter/meta-llama/llama-4-maverick"
+                  defaultValue={modelName || ''}
+                  onKeyDown={(e) => {
+                    const typed = e.currentTarget.value.trim()
+                    if (e.key === 'Enter' && typed) handleSelectModel(typed)
+                  }}
+                  placeholder="e.g. claude-opus-4-6, gpt-5.2, openrouter/meta-llama/llama-4-maverick (Enter to use)"
                 />
               </div>
             ) : Object.keys(filteredModels).length === 0 ? (

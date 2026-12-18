@@ -2539,6 +2539,11 @@ model Conversation {
   currentPhase   String        @default("informational") @map("current_phase")
   iterationCount Int           @default(0) @map("iteration_count")
   activeSkillId  String        @default("") @map("active_skill_id")
+  // The agent model of this chat alone (a provider model id or `loop/mcp`). Copied from the
+  // project's agentOpenaiModel when the chat is created, then changed only by its author in the
+  // drawer, so one chat's pick never moves another. Null only on a row from before the column
+  // (scripts/backfill-conversation-agent-model.mjs fills those): it runs on the project's model.
+  agentModel     String?       @map("agent_model")
   createdAt      DateTime      @default(now()) @map("created_at")
   updatedAt      DateTime      @updatedAt @map("updated_at")
   // R1: nullable actor columns (populated going forward only; MUST stay nullable).

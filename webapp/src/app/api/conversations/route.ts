@@ -4,6 +4,8 @@ import prisma from '@/lib/prisma'
 import { requirePermission } from '@/lib/authz/guards'
 import { conversationListScope } from '@/lib/authz/conversationAccess'
 import { CONVERSATION_LIST_LIMIT } from '@/lib/conversationList'
+import { chatModelPickRefusal } from '@/lib/authz/chatModelPick'
+import { newChatModel } from '@/lib/newChatModel'
 
 // GET /api/conversations?projectId=X: the effective user's own conversations (the client-supplied userId
 // is ignored as an auth input) and, with write sharing in force, the others' they may read, each with its
@@ -50,6 +52,7 @@ export async function GET(request: NextRequest) {
         currentPhase: true,
         iterationCount: true,
         activeSkillId: true,
+        agentModel: true,
         createdAt: true,
         updatedAt: true,
       },
@@ -78,9 +81,19 @@ export async function POST(request: NextRequest) {
     if (auth instanceof NextResponse) return auth
     const eff = auth.effective
 
+    // The chat starts on the project's model; a model the person picked in the drawer before the
+    // first message is theirs to pick only as a later change would be.
+    const projectModel = await newChatModel(projectId)
+    let agentModel = projectModel
+    if (body.agentModel !== undefined && body.agentModel !== null && body.agentModel !== projectModel) {
+      const refused = chatModelPickRefusal(request, auth, body.agentModel)
+      if (refused) return refused
+      agentModel = (body.agentModel as string).trim()
+    }
+
     // Owner is the effective user, never a client-supplied body value.
     const conversation = await prisma.conversation.create({
-      data: { projectId, userId: eff.userId, sessionId },
+      data: { projectId, userId: eff.userId, sessionId, agentModel },
     })
 
     return NextResponse.json(conversation, { status: 201 })

@@ -945,6 +945,35 @@ export async function clearedForNewOwner(tx: Tx, project: MovingProject, newOwne
   return { data, cleared }
 }
 
+export const CHAT_MODELS_CLEARED_FIELD = 'conversationAgentModel'
+
+/**
+ * Each chat keeps its own agent model (Conversation.agentModel), and after the move every chat runs on
+ * the new owner's providers. A chat whose model is a `custom/<providerId>` the new owner does not hold
+ * would name a provider nobody can use there, so it takes the project's model as the move left it, as
+ * the project's own model column does above. Answers the line the new owner is shown, or null.
+ */
+async function chatModelsForNewOwner(tx: Tx, projectId: string, newOwnerId: string, projectModel: string): Promise<ClearedSetting | null> {
+  const chats = await tx.conversation.findMany({ where: { projectId, agentModel: { not: null } }, select: { agentModel: true } })
+  const custom = [...new Set(chats.map((c) => c.agentModel).filter((m): m is string => typeof m === 'string' && m.startsWith('custom/')))]
+  if (custom.length === 0) return null
+  const providers = await tx.userLlmProvider.findMany({
+    where: { id: { in: custom.map((m) => m.slice('custom/'.length)) } },
+    select: { id: true, userId: true, name: true },
+  })
+  const providerById = new Map(providers.map((p) => [p.id, p]))
+  const foreign = custom.filter((m) => providerById.get(m.slice('custom/'.length))?.userId !== newOwnerId)
+  if (foreign.length === 0) return null
+  const { count } = await tx.conversation.updateMany({ where: { projectId, agentModel: { in: foreign } }, data: { agentModel: projectModel } })
+  if (count === 0) return null
+  const names = foreign.map((m) => providerById.get(m.slice('custom/'.length))?.name).filter((n): n is string => !!n).sort()
+  return {
+    field: CHAT_MODELS_CLEARED_FIELD,
+    label: `Chats on a model of the previous owner (${count}), now on ${projectModel}`,
+    ...(names.length ? { values: names } : {}),
+  }
+}
+
 /**
  * Step (3), in the caller's transaction: the project, its shares, its captured traffic, the old owner's
  * schedules, the consent, the authenticated-session profile's owner, the conversations that follow the
@@ -979,6 +1008,9 @@ async function moveInPostgres(
     } as Prisma.ProjectUncheckedUpdateManyInput,
   })
   if (count !== 1) throw new MoveAborted('project_changed')
+
+  const chats = await chatModelsForNewOwner(tx, projectId, to, (data.agentOpenaiModel ?? project.agentOpenaiModel) as string)
+  if (chats) cleared.push(chats)
 
   // Each choice names one of the old owner's resources: all of the new owner's start on (§3.4, R-068).
   const { count: tradecraftChoices } = await tx.tradecraftProjectChoice.deleteMany({ where: { projectId } })

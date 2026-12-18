@@ -39,8 +39,8 @@ export const MAX_LOOP_PROJECT_IDS = 2000
 const STEP_ID_RE = /^[0-9a-f]{32}$/
 
 const NO_LOOP_PROJECT_HINT =
-  'No project of yours uses Agent in the Loop. A person picks it as the agent model in the ' +
-  'project form.'
+  'No chat of yours uses Agent in the Loop. A person picks it as the model of a chat, in the ' +
+  "chat drawer's model picker, or as the model new chats of a project start on, in the project form."
 
 function assertLoopEnabled(): void {
   if (!agentInTheLoopEnabled()) {
@@ -52,12 +52,21 @@ function assertLoopEnabled(): void {
   }
 }
 
-// A project a loop run can be in NOW: on a loop model, or with a chat running (a project
-// switched to another model mid-run still serves its open step).
+// A project a loop run can be in NOW: a chat on a loop model (each chat keeps its own), new chats
+// starting on one (the first step can open before the run flag is written), or a chat running (a
+// chat switched to another model mid-run still serves its open step).
 const LOOP_OR_RUNNING = [
   { agentOpenaiModel: { startsWith: LOOP_PREFIX } },
+  { conversations: { some: { agentModel: { startsWith: LOOP_PREFIX } } } },
   { conversations: { some: { agentRunning: true } } },
 ]
+
+// Whether the project holds a chat on a loop model: one row is enough.
+const LOOP_CHAT = { where: { agentModel: { startsWith: LOOP_PREFIX } }, select: { id: true }, take: 1 } as const
+
+type LoopProjectRow = { id: string; agentOpenaiModel: string; conversations?: Array<{ id: string }> }
+
+const usesLoop = (r: LoopProjectRow): boolean => isLoopModel(r.agentOpenaiModel) || (r.conversations?.length ?? 0) > 0
 
 /**
  * The projects where the token's user may use the loop NOW (step 5.10): the ones they own, and
@@ -69,7 +78,7 @@ const LOOP_OR_RUNNING = [
 async function loopProjects(token: ResolvedMcpToken): Promise<{ ids: string[]; anyLoop: boolean }> {
   const owned = await prisma.project.findMany({
     where: { userId: token.userId, OR: LOOP_OR_RUNNING },
-    select: { id: true, agentOpenaiModel: true },
+    select: { id: true, agentOpenaiModel: true, conversations: LOOP_CHAT },
     take: MAX_LOOP_PROJECT_IDS + 1,
   })
   const rows = owned.length > MAX_LOOP_PROJECT_IDS
@@ -82,7 +91,7 @@ async function loopProjects(token: ResolvedMcpToken): Promise<{ ids: string[]; a
       'too_many_loop_projects'
     )
   }
-  return { ids: rows.map((r) => r.id), anyLoop: rows.some((r) => isLoopModel(r.agentOpenaiModel)) }
+  return { ids: rows.map((r) => r.id), anyLoop: rows.some(usesLoop) }
 }
 
 const LOOP_LEVEL = PERMISSIONS['agent:loop'].level ?? 'O'
@@ -91,7 +100,7 @@ const LOOP_LEVEL = PERMISSIONS['agent:loop'].level ?? 'O'
 async function sharedLoopProjects(
   token: ResolvedMcpToken,
   take: number,
-): Promise<Array<{ id: string; agentOpenaiModel: string }>> {
+): Promise<LoopProjectRow[]> {
   const reach = token.sharedProjects ?? null
   if (!reach) return []
   const visible = await visibleProjects({ userId: token.userId })
@@ -105,10 +114,10 @@ async function sharedLoopProjects(
         ...(reach.allowlist.length > 0 ? [{ id: { in: [...reach.allowlist] } }] : []),
       ],
     },
-    select: { id: true, agentOpenaiModel: true },
+    select: { id: true, agentOpenaiModel: true, conversations: LOOP_CHAT },
     take,
   })
-  const kept: Array<{ id: string; agentOpenaiModel: string }> = []
+  const kept: LoopProjectRow[] = []
   for (const row of candidates) {
     try {
       await mcpProjectAccess(token, row.id, LOOP_LEVEL)

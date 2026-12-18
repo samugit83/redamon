@@ -62,6 +62,8 @@ describeRoutePermissions('conversations and the agent assistants', [
   onConversation(at('POST /api/conversations/[id]/messages', () => import('./[id]/messages/route'), 'agent:chat', c1, { role: 'user', content: 'x' })),
   onConversation(at('GET /api/conversations/by-session/[sessionId]', () => import('./by-session/[sessionId]/route'), 'agent:chat', s1)),
   onConversation(at('PATCH /api/conversations/by-session/[sessionId]', () => import('./by-session/[sessionId]/route'), 'agent:chat', s1, { title: 't' })),
+  onConversation(at('PUT /api/conversations/by-session/[sessionId]/model', () => import('./by-session/[sessionId]/model/route'),
+    'agent:chat', s1, { agentModel: 'gpt-5' })),
   onConversation(at('POST /api/conversations/by-session/[sessionId]/messages', () => import('./by-session/[sessionId]/messages/route'),
     'agent:chat', s1, { role: 'user', content: 'x' })),
   onConversation(at('GET /api/conversations/by-session/[sessionId]/fireteams', () => import('./by-session/[sessionId]/fireteams/route'), 'agent:chat', s1)),

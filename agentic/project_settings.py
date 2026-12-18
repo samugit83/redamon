@@ -744,7 +744,8 @@ def _coerce_skill_text_overrides(raw: Any) -> dict[str, dict]:
 
 
 def fetch_agent_settings(project_id: str, webapp_url: str, *,
-                         include_skill_overrides: bool = True) -> dict[str, Any]:
+                         include_skill_overrides: bool = True,
+                         session_id: Optional[str] = None) -> dict[str, Any]:
     """
     Fetch agent settings from webapp API.
 
@@ -754,6 +755,10 @@ def fetch_agent_settings(project_id: str, webapp_url: str, *,
         include_skill_overrides: Also ask for approved plugin overrides of built-in
             skill text. A caller that never renders skill text (text-to-cypher) turns
             it off, so the webapp does not compute or send them there.
+        session_id: The chat this turn belongs to. Each chat keeps its own agent
+            model (Conversation.agentModel), which replaces the project's
+            OPENAI_MODEL; without one, or for a chat of another project, the
+            project's model stays.
 
     Returns:
         Dictionary of settings in SCREAMING_SNAKE_CASE format
@@ -763,6 +768,9 @@ def fetch_agent_settings(project_id: str, webapp_url: str, *,
     url = f"{webapp_url.rstrip('/')}/api/projects/{project_id}?includeSkillContent=true"
     if include_skill_overrides:
         url += "&includeSkillOverrides=true"
+    if session_id:
+        from urllib.parse import quote
+        url += f"&sessionId={quote(session_id, safe='')}"
     logger.info(f"Fetching agent settings from {url}")
 
     response = requests.get(url, headers=INTERNAL_HEADERS, timeout=30)
@@ -776,6 +784,12 @@ def fetch_agent_settings(project_id: str, webapp_url: str, *,
         value = project.get(column, DEFAULT_AGENT_SETTINGS[key])
         cast = _AGENT_SETTING_CASTS.get(key)
         settings[key] = cast(value) if cast else value
+
+    # The chat's own model replaces the project's before anything reads OPENAI_MODEL: the
+    # custom/ and instance/ resolution below must match the model this turn runs on.
+    chat_model = project.get('chatAgentModel') if session_id else None
+    if isinstance(chat_model, str) and chat_model.strip():
+        settings['OPENAI_MODEL'] = chat_model.strip()
 
     # User-managed MCP servers (UI-driven, see /settings/mcp). The webapp
     # /api/projects/[id] route includes user.settings.mcpServers in its
@@ -1072,7 +1086,7 @@ _DEBUG_LOG_OVERRIDES: dict[str, Any] = {
 }
 
 
-def load_project_settings(project_id: str) -> dict[str, Any]:
+def load_project_settings(project_id: str, session_id: Optional[str] = None) -> dict[str, Any]:
     """
     Fetch settings for a specific project from webapp API.
 
@@ -1081,6 +1095,8 @@ def load_project_settings(project_id: str) -> dict[str, Any]:
 
     Args:
         project_id: The project ID received from the frontend
+        session_id: The chat of this turn, whose own model the turn runs on
+            (fetch_agent_settings); None keeps the project's model.
 
     Returns:
         Dictionary of settings in SCREAMING_SNAKE_CASE format
@@ -1095,7 +1111,7 @@ def load_project_settings(project_id: str) -> dict[str, Any]:
         settings[SETTINGS_SOURCE_KEY] = "default"
     else:
         try:
-            settings = fetch_agent_settings(project_id, webapp_url)
+            settings = fetch_agent_settings(project_id, webapp_url, session_id=session_id)
             logger.info(f"Loaded {len(settings)} agent settings from API for project {project_id}")
             settings[SETTINGS_SOURCE_KEY] = "api"
             if settings.get('PROJECT_UPDATED_AT'):

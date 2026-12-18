@@ -1,5 +1,5 @@
 /**
- * The graph page's stealth and model switches (step 5.2, SH-40): each saves one field with the
+ * The graph page's stealth switch (step 5.2, SH-40): it saves one field with the
  * header's version; a stale 409 says "Someone else changed this project" and the header takes the row
  * as it is now; a saved field moves the header's version forward; another failure is shown as before.
  * The whole row (the save's answer, the read after a 409) is announced before the summary is handed
@@ -47,10 +47,9 @@ function hook() {
   return { save: result.current, setCurrentProject }
 }
 
-describe('the stealth and model switches of the graph page (step 5.2)', () => {
+describe('the stealth switch of the graph page (step 5.2)', () => {
   test.each([
     ['stealth mode', 'stealthMode', true],
-    ['the agent model', 'agentOpenaiModel', 'm-2'],
   ] as const)('%s: sends the header version, then takes the saved version', async (_what, field, value) => {
     const { save, setCurrentProject } = hook()
     await act(() => save(field, value, 'Could not save'))
@@ -58,7 +57,7 @@ describe('the stealth and model switches of the graph page (step 5.2)', () => {
     expect(setCurrentProject).toHaveBeenCalledWith({ ...CURRENT, [field]: value, updatedAt: V2 })
   })
 
-  test.each([['stealthMode', true], ['agentOpenaiModel', 'm-2']] as const)('auto-save stale -> 409 and reload (%s)', async (field, value) => {
+  test.each([['stealthMode', true]] as const)('auto-save stale -> 409 and reload (%s)', async (field, value) => {
     h.put = () => json(409, { error: 'changed', code: 'stale_save' })
     const { save, setCurrentProject } = hook()
     await act(() => save(field, value, 'Could not save'))

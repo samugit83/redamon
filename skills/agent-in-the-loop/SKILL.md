@@ -78,7 +78,12 @@ metadata:
   `MCP_SCOPE_COPY` with `loopTokenProblem`, never a hand list; the loop tools refuse wider
   tokens ([loopScopes.ts](../../webapp/src/lib/mcp/loopScopes.ts)).
 - **A person picks the brain.** MCP writes, presets, imports and user defaults never set a
-  loop model (`loopModelRefusal`, the preset checks, `rememberedDefaults`).
+  loop model (`loopModelRefusal`, the preset checks, `rememberedDefaults`). Each chat keeps
+  its own model (`Conversation.agentModel`; the project's `agentOpenaiModel` is only what a
+  new chat starts on), and a pick on a chat goes through `chatModelPickRefusal`
+  ([chatModelPick.ts](../../webapp/src/lib/authz/chatModelPick.ts): same origin, Manage,
+  `agent:loop` for a loop id). A reader that asks "does this person use the loop" looks at
+  the chats too, as `LOOP_OR_RUNNING` in loopTools.ts does.
 - **Any change to the step shape bumps `contractVersion`** (agent `CONTRACT_VERSION`, the
   skill pack's `LOOP_CONTRACT_VERSION`), so a client's out-of-date skill says so.
 - **A new loop tool** joins `LOOP_TOOL_NAMES` (withdrawn while the switch is off), every MCP

@@ -472,7 +472,7 @@ class TheOrchestratorSplitsThem(unittest.IsolatedAsyncioTestCase):
         orch = orchestrator_mod.AgentOrchestrator()
         orch._initialized = True
         orch.graph = Graph()
-        orch._apply_project_settings = lambda _pid: None
+        orch._apply_project_settings = lambda _pid, _sid=None: None
         orch._mcp_toolset_lease = lease
         broker = mock.MagicMock()
         broker.run_scope = run_scope
@@ -510,7 +510,7 @@ class TheOrchestratorSplitsThem(unittest.IsolatedAsyncioTestCase):
         orch._initialized = True
         orch.graph = Graph()
         orch.llm = mock.MagicMock()
-        orch._apply_project_settings = lambda _pid: None
+        orch._apply_project_settings = lambda _pid, _sid=None: None
         orch._mcp_toolset_lease = lease
         await orch.invoke(question="list the hosts", user_id=COLLAB, project_id=PID, session_id=SID,
                           tenant_user_id=OWNER)

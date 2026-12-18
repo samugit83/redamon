@@ -8,11 +8,14 @@ import { toProjectSummary, type ProjectRead, type ProjectSummary } from '@/lib/p
 import { markProjectsStale } from '@/lib/projectStale'
 import { announceProjectWrite } from '@/lib/projectVersion'
 
-/** The project fields the graph page saves one at a time. */
-export type HeaderProjectField = 'stealthMode' | 'agentOpenaiModel'
+/**
+ * The project fields the graph page saves one at a time. Not the agent model: the drawer's picker
+ * changes the open chat's own model (useChatModel), never the project's.
+ */
+export type HeaderProjectField = 'stealthMode'
 
 /**
- * One field of the open project saved from the graph page (stealth mode, the agent model), with the
+ * One field of the open project saved from the graph page (stealth mode), with the
  * row's version as the header last read it (step 5.2, SH-40): a value someone else changed since is
  * refused, and the header then takes the row as it is now instead of overwriting it. A saved field
  * moves the header's version forward, so the next save is not refused for this one.
@@ -24,7 +27,7 @@ export function useProjectFieldSave(
   projectId: string | null | undefined,
   currentProject: ProjectSummary | null,
   setCurrentProject: (project: ProjectSummary | null) => void,
-): (field: HeaderProjectField, value: boolean | string, failure: string) => Promise<void> {
+): (field: HeaderProjectField, value: boolean, failure: string) => Promise<void> {
   const toast = useToast()
   return useCallback(async (field, value, failure) => {
     if (!projectId) return

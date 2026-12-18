@@ -378,6 +378,26 @@
   border-color: currentColor;
 }
 
+/* Each chat keeps its own model: the badge tells two chats of one project apart at a glance. */
+.modelBadge {
+  display: inline-block;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 6px;
+  font-size: 0.625rem;
+  font-weight: 600;
+  border-radius: 3px;
+  border: 1px solid var(--border-default);
+  color: var(--text-secondary);
+}
+
+.modelBadgeLoop {
+  color: var(--accent-primary, #3b82f6);
+  border-color: currentColor;
+}
+
 .shareButton {
   display: flex;
   align-items: center;

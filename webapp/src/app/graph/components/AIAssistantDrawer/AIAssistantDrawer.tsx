@@ -20,6 +20,7 @@ import { useScrollBehavior } from './hooks/useScrollBehavior'
 import { useAttackSkillData } from './hooks/useAttackSkillData'
 import { useApiKeyModal, API_KEY_INFO } from './hooks/useApiKeyModal'
 import { useModelPicker } from './hooks/useModelPicker'
+import { CHAT_MODEL_SAVE_FAILED, useChatModel } from './hooks/useChatModel'
 import { useSettingsModal } from './hooks/useSettingsModal'
 import { useWebSocketHandler } from './hooks/useWebSocketHandler'
 import { useConversationRestoration } from './hooks/useConversationRestoration'
@@ -41,6 +42,7 @@ import { useRateLimitWait } from './hooks/rateLimitWait'
 import { SANDBOX_RETRY_NOT_SENT, useSandboxStatus } from './hooks/sandboxStatus'
 import { useSandboxUnavailable } from '@/hooks/useSandboxUnavailable'
 import { useConversationHistoryPoll, useConversationPolicy, useConversationRunSync, useConversations, type Conversation } from '@/hooks/useConversations'
+import { errorMessage } from '@/lib/apiError'
 import { useProjectAccess, useRefusal } from '@/hooks/useRefusal'
 import { spendsOwnCredentials } from '@/lib/readOnlyProject'
 import { useNavigatorObstacle } from '@/components/navigator/obstacles'
@@ -87,8 +89,7 @@ export function AIAssistantDrawer({
   sessionId,
   onResetSession,
   onSwitchSession,
-  modelName,
-  onModelChange,
+  modelName: projectModelName,
   toolPhaseMap,
   stealthMode = false,
   onToggleStealth,
@@ -192,6 +193,14 @@ export function AIAssistantDrawer({
     fetchApiKeyStatus,
   } = useApiKeyModal(userId)
 
+  // Each chat keeps its own model: the picker changes this chat only, never the project's.
+  const chatModel = useChatModel(projectId, sessionId, projectModelName)
+  const modelName = chatModel.model
+  const { pick: pickChatModel } = chatModel
+  const onModelChange = useCallback((modelId: string) => {
+    pickChatModel(modelId).catch((err: unknown) => toast.error(errorMessage(err, CHAT_MODEL_SAVE_FAILED), 'Model not changed'))
+  }, [pickChatModel, toast])
+
   const {
     showModelModal, setShowModelModal,
     modelSearch, setModelSearch,
@@ -242,6 +251,14 @@ export function AIAssistantDrawer({
     onDeleteWarnings: (warnings) => toast.warning(deleteWarningsText(warnings), 'Session deleted with warnings'),
     onAgentVulnerabilitiesDeleted: (result) => toast.success(agentVulnerabilitiesDeletedText(result), 'Session deleted'),
   })
+
+  // A new chat's row is created with the model picked before its first message, if any.
+  const { pendingFor: pendingChatModel, created: chatModelCreated } = chatModel
+  const createChat = useCallback(async (sid: string): Promise<Conversation | null> => {
+    const conv = await createConversation(sid, pendingChatModel(sid))
+    if (conv) chatModelCreated(sid, conv.agentModel)
+    return conv
+  }, [createConversation, pendingChatModel, chatModelCreated])
 
   // ─── handleNewChat (cross-cutting - touches state from multiple hooks) ─────
   // Defined before useConversationRestoration via a stable ref pattern
@@ -471,7 +488,7 @@ export function AIAssistantDrawer({
     sendQuery: sendQueryForRun, sendGuidance, sendSkillInject, sendApproval, sendToolConfirmation,
     sendFireteamMemberConfirmation, sendAnswer, sendStop, sendResume: sendResumeForRun, sendToolStop,
     conversationId, setConversationId, projectId, userId, sessionId,
-    createConversation, saveMessage, updateConvMeta, cancelPendingRestore,
+    createConversation: createChat, saveMessage, updateConvMeta, cancelPendingRestore,
   })
 
   // A decision made while the socket is down would be shown as sent and never
@@ -742,7 +759,6 @@ export function AIAssistantDrawer({
         modelsError={modelsError}
         filteredModels={filteredModels}
         modelName={modelName}
-        onModelChange={onModelChange}
         handleSelectModel={handleSelectModel}
       />
 

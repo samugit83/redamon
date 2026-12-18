@@ -717,8 +717,11 @@ def _client_cache(orchestrator) -> LlmClientCache:
     return cache
 
 
-def apply_project_settings(orchestrator, project_id: str) -> None:
+def apply_project_settings(orchestrator, project_id: str, session_id: str | None = None) -> None:
     """Load the project's settings and bind THIS run's model client to the task.
+
+    The model is the chat's own (`session_id`, Conversation.agentModel), else the
+    project's: two chats of one project can run on two models, or providers, at once.
 
     The client is the cache entry of the run's own model id, provider fingerprint
     and owner. A run whose model cannot be built gets no client, never another
@@ -726,7 +729,7 @@ def apply_project_settings(orchestrator, project_id: str) -> None:
     synchronous, so the binding is atomic for this task; nodes, Fireteam members
     and text-to-Cypher read it through `current_llm`.
     """
-    settings = load_project_settings(project_id)
+    settings = load_project_settings(project_id, session_id)
 
     # HTTP traffic capture (Phase 1): the per-project routing gate is now read
     # from the (task-isolated) CAPTURE_PROXY_ENABLED setting at tool-execution

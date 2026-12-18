@@ -91,7 +91,7 @@ def _orchestrator(graph):
     orch._streaming_callbacks, orch._guidance_queues, orch._graph_view_cyphers = {}, {}, {}
     orch.graph = graph
 
-    def apply(_project_id):
+    def apply(_project_id, _session_id=None):
         ps._settings_ctx.set(dict(ps.DEFAULT_AGENT_SETTINGS))
         ac.current_llm.set(object())
 

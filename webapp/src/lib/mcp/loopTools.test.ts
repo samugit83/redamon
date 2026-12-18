@@ -64,12 +64,13 @@ const noAgentCall = () => {
 }
 
 describe('the project list sent to the agent', () => {
-  test('only projects a loop run can be in: on a loop model, or with a chat running', async () => {
+  test('only projects a loop run can be in: new chats on a loop model, a chat on one, or a chat running', async () => {
     await loopWaitStep(ctx(), {})
     const where = h.findProjects.mock.calls[0][0].where
     expect(where.userId).toBe('owner')
     expect(where.OR).toEqual([
       { agentOpenaiModel: { startsWith: 'loop/' } },
+      { conversations: { some: { agentModel: { startsWith: 'loop/' } } } },
       { conversations: { some: { agentRunning: true } } },
     ])
     expect(h.wait.mock.calls[0][0].projectIds).toEqual(['p1', 'p2'])
@@ -122,7 +123,7 @@ describe('refusals before the agent', () => {
   test('a user with no project at all gets the hint, not the agent', async () => {
     h.findProjects.mockResolvedValue([])
     const out = await loopWaitStep(ctx(), {})
-    expect(out).toEqual({ step: null, sessions: [], hint: expect.stringMatching(/No project of yours uses Agent in the Loop/) })
+    expect(out).toEqual({ step: null, sessions: [], hint: expect.stringMatching(/No chat of yours uses Agent in the Loop/) })
     await expect(loopGetStep(ctx(), { stepId: STEP })).rejects.toMatchObject({ code: 'not_found' })
     await expect(loopSubmitStep(ctx(), { stepId: STEP, answer: 'x' })).rejects.toMatchObject({ code: 'step_closed' })
     noAgentCall()
@@ -174,7 +175,20 @@ describe('the hint when no project uses the loop', () => {
   test('nothing came back: the hint says why', async () => {
     h.wait.mockResolvedValue({ step: null, sessions: [], hint: 'No RedAmon chat' })
     const out = await loopWaitStep(ctx(), {})
-    expect(out.hint).toMatch(/No project of yours uses Agent in the Loop/)
+    expect(out.hint).toMatch(/No chat of yours uses Agent in the Loop/)
+    expect(out.hint).toMatch(/model picker/)
+  })
+
+  test('a project whose default is another model but one chat is on the loop: no hint, the project is sent', async () => {
+    h.findProjects.mockResolvedValue([{ id: 'p2', agentOpenaiModel: 'gpt-5', conversations: [{ id: 'c-loop' }] }])
+    h.wait.mockResolvedValue({ step: null, sessions: [], hint: 'No RedAmon chat' })
+    const out = await loopWaitStep(ctx(), {})
+    expect(out.hint).toBe('No RedAmon chat')
+    expect(h.wait.mock.calls[0][0].projectIds).toEqual(['p2'])
+    expect(h.findProjects.mock.calls[0][0].select).toEqual({
+      id: true, agentOpenaiModel: true,
+      conversations: { where: { agentModel: { startsWith: 'loop/' } }, select: { id: true }, take: 1 },
+    })
   })
 
   test('a step of a project switched away mid-turn is still served', async () => {

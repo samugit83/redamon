@@ -30,6 +30,7 @@ vi.mock('@/lib/prisma', () => ({
       createMany: (...a: unknown[]) => h.createMany(...a),
     },
     fireteam: { create: (...a: unknown[]) => h.fireteamCreate(...a) },
+    project: { findUnique: vi.fn().mockResolvedValue({ agentOpenaiModel: 'gpt-5' }) },
   },
 }))
 vi.mock('@/lib/session', () => ({ isInternalRequest: () => true }))
@@ -105,7 +106,8 @@ describe.each(routes)('by-session $name POST: the run must be the conversation\'
     h.create.mockResolvedValue({ ...OWNER_CONV, id: 'c-new', userId: 'reader', projectId: 'p-reader', title: null })
     const res = await post({ userId: 'reader', projectId: 'p-reader' })
     expect(res.status).toBe(201)
-    expect(h.create).toHaveBeenCalledWith({ data: expect.objectContaining({ userId: 'reader', projectId: 'p-reader', sessionId: 's-owner' }) })
+    // A chat the drawer did not create first starts on its project's model, like any new chat.
+    expect(h.create).toHaveBeenCalledWith({ data: expect.objectContaining({ userId: 'reader', projectId: 'p-reader', sessionId: 's-owner', agentModel: 'gpt-5' }) })
     expect(wrote()).toBe(1)
   })
 })

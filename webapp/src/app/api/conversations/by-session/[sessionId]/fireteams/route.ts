@@ -6,6 +6,7 @@ import { requireEffectiveUser, requireConversationAccessBySession } from '@/lib/
 import { requirePermission } from '@/lib/authz/guards'
 import { conversationRunRefusal } from '@/lib/authz/conversationRun'
 import { requireConversationRead } from '@/lib/authz/conversationAccess'
+import { newChatModel } from '@/lib/newChatModel'
 
 /** A member as the agent posts it; `tools` is the current name of the `skills` column. */
 interface FireteamMemberInput {
@@ -62,7 +63,7 @@ export async function POST(
         )
       }
       conversation = await prisma.conversation.create({
-        data: { userId, projectId, sessionId },
+        data: { userId, projectId, sessionId, agentModel: await newChatModel(projectId) },
       })
     } else if (internal) {
       const refused = conversationRunRefusal(conversation, body, sessionId)

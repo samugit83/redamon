@@ -176,6 +176,9 @@ export const projectKeys = {
   /** One conversation with its messages, inside the project's family. */
   conversation: (projectId: string, conversationId: string) =>
     ['conversations', projectId, 'detail', conversationId] as const,
+  /** One chat's own agent model, by session id, inside the project's family (lib/conversationModel.ts). */
+  chatModel: (projectId: string, sessionId: string) =>
+    ['conversations', projectId, 'model', sessionId] as const,
   tradecraft: (projectId: string) => ['tradecraft', projectId] as const,
   remediations: (projectId: string, filters?: Record<string, unknown>) =>
     filters === undefined ? (['remediations', projectId] as const) : (['remediations', projectId, filters] as const),

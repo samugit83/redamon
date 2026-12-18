@@ -243,7 +243,7 @@ vi.mock('./projectAccess', async (orig) => ({
 
 import {
   acceptTransfer, cancelTransfer, declineTransfer, offerTransfer, transferBusy, transferStateFor, transfersForAccount,
-  acknowledgeCleared, MODEL_COLUMNS, TRANSFER_OFFER_DAYS, readClearedSettings,
+  acknowledgeCleared, MODEL_COLUMNS, TRANSFER_OFFER_DAYS, readClearedSettings, CHAT_MODELS_CLEARED_FIELD,
 } from './ownershipTransfer'
 import { PERMISSIONS } from './permissions'
 import { meetsLevel } from './projectAccess'
@@ -520,6 +520,32 @@ describe('accept moves Postgres and graph', () => {
     const { cleared } = await (await accept()).json()
     expect(rows('tradecraftProjectChoice')).toEqual([{ projectId: 'proj-2', resourceId: 'tc-old-1', createdById: OLD }])
     expect(cleared).toContainEqual({ field: 'tradecraftOff', label: 'Tradecraft resources of the previous owner turned off in this project' })
+  })
+
+  test("each chat's own model: one on the old owner's custom provider takes the project's, every other is kept", async () => {
+    const chatModels = { 'c-old': 'custom/prov-old', 'c-inherited': 'loop/mcp', 'c-collab': 'custom/prov-new', 'c-elsewhere': 'custom/prov-old' }
+    for (const c of rows('conversation')) c.agentModel = chatModels[c.id as keyof typeof chatModels]
+    await offer()
+    const { cleared } = await (await accept()).json()
+    expect(Object.fromEntries(rows('conversation').map((c) => [c.id, c.agentModel]))).toEqual({
+      'c-old': 'claude-opus-4-6', 'c-inherited': 'loop/mcp', 'c-collab': 'custom/prov-new', 'c-elsewhere': 'custom/prov-old',
+    })
+    expect(cleared).toContainEqual({
+      field: CHAT_MODELS_CLEARED_FIELD,
+      label: 'Chats on a model of the previous owner (1), now on claude-opus-4-6',
+      values: ["Olga's OpenAI-compatible"],
+    })
+  })
+
+  test("each chat's own model: a failed move leaves them as they were; none to move lists nothing", async () => {
+    for (const c of rows('conversation')) c.agentModel = 'custom/prov-old'
+    await offer()
+    h.state.failNextWrite = 'projectCollaborator'
+    expect((await accept()).status).not.toBe(200)
+    expect(rows('conversation').map((c) => c.agentModel)).toEqual(['custom/prov-old', 'custom/prov-old', 'custom/prov-old', 'custom/prov-old'])
+    for (const c of rows('conversation')) c.agentModel = 'gpt-5'
+    const { cleared } = await (await accept()).json()
+    expect(cleared.map((c: { field: string }) => c.field)).not.toContain(CHAT_MODELS_CLEARED_FIELD)
   })
 
   test('tradecraft choices: a failed move leaves them as they were', async () => {

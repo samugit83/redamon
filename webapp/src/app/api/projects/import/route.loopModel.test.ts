@@ -12,7 +12,7 @@ import { describe, test, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
 import JSZip from 'jszip'
 
-const h = vi.hoisted(() => ({ createProject: vi.fn(), findUser: vi.fn() }))
+const h = vi.hoisted(() => ({ createProject: vi.fn(), findUser: vi.fn(), createConversation: vi.fn() }))
 
 vi.mock('@/lib/authz/guards', () => import('@/lib/authz/__testing__/routeGuardDoubles').then(m => m.overEffectiveUser()))
 vi.mock('@/lib/access', () => ({
@@ -23,6 +23,7 @@ vi.mock('@/lib/prisma', () => ({
     project: { create: (...a: unknown[]) => h.createProject(...a) },
     user: { findUnique: (...a: unknown[]) => h.findUser(...a) },
     engagementAuthorization: { create: vi.fn() },
+    conversation: { create: (...a: unknown[]) => h.createConversation(...a) },
   },
 }))
 vi.mock('@/app/api/graph/neo4j', () => ({ getGraphSession: vi.fn() }))
@@ -42,7 +43,8 @@ const THIRD_PARTY_AUTH = [{
 
 async function bundle(
   project: Record<string, unknown>,
-  authorizations: unknown[] | null
+  authorizations: unknown[] | null,
+  conversations?: unknown[],
 ): Promise<NextRequest> {
   const zip = new JSZip()
   zip.file('manifest.json', JSON.stringify({ version: '1', projectName: 'imported' }))
@@ -54,6 +56,7 @@ async function bundle(
   if (authorizations !== null) {
     zip.file('engagement/authorizations.json', JSON.stringify(authorizations))
   }
+  if (conversations) zip.file('conversations/conversations.json', JSON.stringify(conversations))
   // 'arraybuffer', not 'uint8array': a Uint8Array<ArrayBufferLike> is not a
   // valid BlobPart under this tsconfig.
   const buf = await zip.generateAsync({ type: 'arraybuffer' })
@@ -64,7 +67,8 @@ async function bundle(
 
 beforeEach(() => {
   vi.clearAllMocks()
-  h.createProject.mockResolvedValue({ id: 'new', name: 'imported' })
+  h.createProject.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: 'new', name: 'imported', ...data }))
+  h.createConversation.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: `c-${data.sessionId}`, ...data }))
   h.findUser.mockResolvedValue({ defaultAgentModel: null })
 })
 
@@ -100,5 +104,24 @@ describe('a loop model in the bundle', () => {
     expect(created().agentOpenaiModel).toBe('gpt-5')
     expect((await res.json()).warnings.join('\n')).not.toMatch(/Agent in the Loop/)
     expect(h.findUser).not.toHaveBeenCalled()
+  })
+})
+
+describe("the bundle's chats", () => {
+  const chat = (id: string, agentModel: unknown) => ({
+    id, sessionId: `s-${id}`, title: id, status: 'completed', currentPhase: 'informational', iterationCount: 1, agentModel,
+  })
+
+  test("each takes the new project's model, never the exported chat's (another account's provider, or the loop)", async () => {
+    const res = await POST(await bundle({ agentOpenaiModel: 'gpt-5' }, null,
+      [chat('a', 'loop/mcp'), chat('b', 'custom/prov-of-the-exporter'), chat('c', undefined)]))
+    expect(res.status).toBe(200)
+    const models = h.createConversation.mock.calls.map(([arg]) => (arg as { data: Record<string, unknown> }).data.agentModel)
+    expect(models).toEqual(['gpt-5', 'gpt-5', 'gpt-5'])
+  })
+
+  test('a bundle on the loop: its chats take the model the project was imported with', async () => {
+    await POST(await bundle({ agentOpenaiModel: 'loop/mcp' }, null, [chat('a', 'loop/mcp')]))
+    expect((h.createConversation.mock.calls[0][0] as { data: Record<string, unknown> }).data.agentModel).toBe('claude-opus-4-6')
   })
 })

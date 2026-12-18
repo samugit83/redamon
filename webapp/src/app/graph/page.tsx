@@ -1097,10 +1097,6 @@ export default function GraphPage() {
     (newValue: boolean) => saveProjectField('stealthMode', newValue, 'Could not change Stealth Mode'),
     [saveProjectField])
 
-  const handleModelChange = useCallback(
-    (modelId: string) => saveProjectField('agentOpenaiModel', modelId, 'Could not change the agent model'),
-    [saveProjectField])
-
   const handleStartRecon = useCallback(() => {
     setIsReconModalOpen(true)
   }, [])
@@ -2074,7 +2070,6 @@ export default function GraphPage() {
         onResetSession={resetSession}
         onSwitchSession={switchSession}
         modelName={currentProject?.agentOpenaiModel}
-        onModelChange={handleModelChange}
         toolPhaseMap={currentProject?.agentToolPhaseMap}
         stealthMode={currentProject?.stealthMode}
         onToggleStealth={handleToggleStealth}

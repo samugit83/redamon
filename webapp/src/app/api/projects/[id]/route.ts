@@ -25,6 +25,7 @@ import type { ResolvedPart } from '@/lib/plugins/overrides'
 import { cleanOpenApiSources, normalizeOpenApiSourceIds, validateOpenApiSettings } from '@/lib/validation/openapiSettings'
 import { internalError } from '@/lib/routeErrors'
 import { projectModelProblem } from '@/lib/agentInTheLoop'
+import { isWsSessionId } from '@/lib/wsTicket'
 import { templateSelectionRefusal, withoutUnselectableTemplates } from '@/lib/nucleiTemplateOwnership'
 import { isStdioServer } from '@/lib/mcp/schema'
 import { ownerRunsStdio, serversForAgent } from '@/lib/mcp/userServerAccess'
@@ -208,6 +209,18 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       }
     }
 
+    // The agent's settings fetch for a chat turn names the chat (?sessionId=): its own model,
+    // which the agent runs instead of agentOpenaiModel. Only a chat of THIS project answers, so a
+    // session id from elsewhere never lends its model; null keeps the project's (an older chat).
+    let chatModelField: { chatAgentModel?: string | null } = {}
+    const chatSession = request.nextUrl.searchParams.get('sessionId')
+    if (chatSession !== null && isInternalRequest(request)) {
+      const chat = isWsSessionId(chatSession)
+        ? await prisma.conversation.findFirst({ where: { sessionId: chatSession, projectId: id }, select: { agentModel: true } })
+        : null
+      chatModelField = { chatAgentModel: chat?.agentModel ?? null }
+    }
+
     // If ?includeSkillContent=true, the enabled user skills' texts for agent consumption:
     // only those set to true (a missing toggle is OFF, as the form shows it), at most 20,
     // never a quarantined one (lib/userSkillAgentPayload.ts). The master key only (NF-15):
@@ -234,6 +247,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
         userAttackSkills: skills,
         userMcpServers,
         ...skillOverridesField,
+        ...chatModelField,
       })
     }
 
@@ -245,7 +259,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       : isServiceCaller ? scanReadView(projectForCaller) : projectReadView(projectForCaller, access)
     const mine = access && rbacFlags().sharing ? { myAccess: myAccessView(access, project.user) } : {}
     const tradecraft = isServiceCaller ? {} : { tradecraftOff: (tradecraftChoices ?? []).map(c => c.resourceId).sort() }
-    const answer = { ...body, ...mine, ...tradecraft, ...skillOverridesField }
+    const answer = { ...body, ...mine, ...tradecraft, ...skillOverridesField, ...chatModelField }
     if (isServiceCaller) return NextResponse.json(answer)
     // The selection narrows the reader's own view, and the ETag hashes the bytes this reader gets,
     // so neither can hand one reader's view to another (R#10). An answer that holds the owner's

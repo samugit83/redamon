@@ -676,6 +676,7 @@ export const DOWNGRADE_COLUMNS = [
   { table: 'scan_schedules', column: 'paused_reason', step: '5.5', unset: 'NULL', lost: 'why a schedule paused itself (it stays paused)' },
   { table: 'conversations', column: 'former_author_id', step: '5.8', unset: 'NULL', lost: "the former author of a conversation passed to the project owner when the author's account was deleted" },
   { table: 'conversations', column: 'former_author_label', step: '5.8', unset: 'NULL', lost: "that former author's name or email" },
+  { table: 'conversations', column: 'agent_model', step: null, feature: 'A model per chat', unset: 'NULL', lost: "each chat's own agent model: every chat runs on its project's model again" },
   { table: 'audit_log', column: 'on_behalf_of_user_id', step: '2.1', unset: 'NULL', lost: 'the account an admin acted as, on each audit row (the rows stay)' },
   { table: 'audit_log', column: 'project_id', step: '2.1', unset: 'NULL', lost: 'the project of each audit row' },
   { table: 'audit_log', column: 'permission', step: '2.1', unset: 'NULL', lost: 'the permission each audited action used' },

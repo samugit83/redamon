@@ -131,7 +131,6 @@ describe('project setting changes from the toolbar and drawer (P-21, G-19)', () 
   const saveSrc = readFileSync(join(process.cwd(), 'src/lib/projectFieldSave.ts'), 'utf8')
   test.each([
     ['handleToggleStealth', 'stealthMode', 'Could not change Stealth Mode'],
-    ['handleModelChange', 'agentOpenaiModel', 'Could not change the agent model'],
   ])('%s shows the server\'s refusal and a network failure', (name, field, fallback) => {
     const body = handler(name)
     expect(body).toContain(`saveProjectField('${field}',`)
@@ -139,6 +138,11 @@ describe('project setting changes from the toolbar and drawer (P-21, G-19)', () 
     expect(saveSrc).toContain('throw await readApiError(res, failure)')
     expect(hookSrc).toContain('toast.error(toApiError(error, failure).message)')
     expect(hookSrc).not.toContain('if (res.ok && currentProject)')
+  })
+
+  test("the drawer's model picker changes the open chat only, never the project's model", () => {
+    expect(pageSrc).not.toContain("saveProjectField('agentOpenaiModel'")
+    expect(pageSrc).not.toContain('onModelChange=')
   })
 })
 

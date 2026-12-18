@@ -8,6 +8,7 @@ import { requirePermission } from '@/lib/authz/guards'
 import { conversationRunRefusal } from '@/lib/authz/conversationRun'
 import { readOnlyConversationRefusal } from '@/lib/authz/conversationAccess'
 import { conversationTitleFromUserMessage } from '@/lib/agentQueryEnvelope'
+import { newChatModel } from '@/lib/newChatModel'
 
 // POST /api/conversations/by-session/[sessionId]/messages
 // Append messages by session ID (used by the agent backend with X-Internal-Key -
@@ -48,7 +49,7 @@ export async function POST(
         )
       }
       conversation = await prisma.conversation.create({
-        data: { projectId, userId, sessionId },
+        data: { projectId, userId, sessionId, agentModel: await newChatModel(projectId) },
       })
     } else if (internal) {
       const refused = conversationRunRefusal(conversation, body, sessionId)

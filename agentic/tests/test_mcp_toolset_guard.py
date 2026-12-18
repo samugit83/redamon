@@ -389,7 +389,7 @@ class _Runs(_Loading):
         self.addCleanup(ps._settings_ctx.set, None)
 
     def _as_owner(self, orch, owner, servers, graph):
-        def apply(_project_id):
+        def apply(_project_id, _session_id=None):
             ps._settings_ctx.set({**ps.DEFAULT_AGENT_SETTINGS, "USER_MCP_SERVERS": servers})
             ac.current_llm.set(object())
         orch._apply_project_settings = apply

@@ -232,8 +232,11 @@ class AgentOrchestrator:
     # LLM & PROJECT SETTINGS
     # =========================================================================
 
-    def _apply_project_settings(self, project_id: str) -> None:
+    def _apply_project_settings(self, project_id: str, session_id: Optional[str] = None) -> None:
         """Load project settings and bind this run's model client and tradecraft catalog.
+
+        `session_id` is the chat of the turn: the client is built from that chat's own
+        model (each chat keeps one), so a pick in one chat never moves another.
 
         No credential is written onto a shared manager here (RBAC T17): the search
         tools, their rotation pools and the tradecraft GitHub token are read at call
@@ -241,7 +244,7 @@ class AgentOrchestrator:
         key means none, never the previous run's. The user MCP toolset is admitted at
         run start (_mcp_toolset_lease), under the guard of mcp_toolset_guard.
         """
-        apply_project_settings(self, project_id)
+        apply_project_settings(self, project_id, session_id)
 
         # Tradecraft 2.0 (T9.2): the run's catalog binds the library and its registry entries to
         # this task; nothing bound (no catalog) offers no tradecraft tool. Read from this task's
@@ -863,7 +866,7 @@ class AgentOrchestrator:
         if not self._initialized:
             raise RuntimeError("Orchestrator not initialized. Call initialize() first.")
 
-        self._apply_project_settings(project_id)
+        self._apply_project_settings(project_id, session_id)
 
         # Fail fast: if no LLM could be configured, return an error immediately
         if self.llm is None:
@@ -1149,7 +1152,7 @@ class AgentOrchestrator:
         if not self._initialized:
             raise RuntimeError("Orchestrator not initialized. Call initialize() first.")
 
-        self._apply_project_settings(project_id)
+        self._apply_project_settings(project_id, session_id)
 
         # Fail fast: if no LLM could be configured, return an error immediately
         # instead of letting the guardrail's fail-closed mask it as "Target Blocked".
@@ -1221,7 +1224,7 @@ class AgentOrchestrator:
         if not self._initialized:
             raise RuntimeError("Orchestrator not initialized. Call initialize() first.")
 
-        self._apply_project_settings(project_id)
+        self._apply_project_settings(project_id, session_id)
 
         if self.llm is None:
             return await self._report_llm_unavailable(streaming_callback, user_id, project_id, session_id)
@@ -1305,7 +1308,7 @@ class AgentOrchestrator:
         if not self._initialized:
             raise RuntimeError("Orchestrator not initialized. Call initialize() first.")
 
-        self._apply_project_settings(project_id)
+        self._apply_project_settings(project_id, session_id)
 
         if self.llm is None:
             return await self._report_llm_unavailable(streaming_callback, user_id, project_id, session_id)
@@ -1383,7 +1386,7 @@ class AgentOrchestrator:
         if not self._initialized:
             raise RuntimeError("Orchestrator not initialized. Call initialize() first.")
 
-        self._apply_project_settings(project_id)
+        self._apply_project_settings(project_id, session_id)
 
         if self.llm is None:
             return await self._report_llm_unavailable(streaming_callback, user_id, project_id, session_id)
@@ -1467,7 +1470,7 @@ class AgentOrchestrator:
         if not self._initialized:
             raise RuntimeError("Orchestrator not initialized. Call initialize() first.")
 
-        self._apply_project_settings(project_id)
+        self._apply_project_settings(project_id, session_id)
 
         if self.llm is None:
             return await self._report_llm_unavailable(streaming_callback, user_id, project_id, session_id)

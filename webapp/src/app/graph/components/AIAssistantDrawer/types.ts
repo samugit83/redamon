@@ -72,8 +72,11 @@ export interface AIAssistantDrawerProps {
   sessionId: string
   onResetSession?: () => string
   onSwitchSession?: (sessionId: string) => void
+  /**
+   * The project's agent model: what a new chat starts on, and the model of a chat from before chats
+   * kept their own. The drawer shows and changes the open chat's own model (useChatModel).
+   */
   modelName?: string
-  onModelChange?: (modelId: string) => void
   toolPhaseMap?: Record<string, string[]>
   stealthMode?: boolean
   onToggleStealth?: (newValue: boolean) => void
