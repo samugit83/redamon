@@ -1075,7 +1075,7 @@ Applied by nginx on the `:443` origin (`redamon.conf.tmpl` + `nginx/snippets/`):
 
 ### 10.4 Agent WebSocket endpoints
 
-The four `/ws/*` paths, the feature each serves, the access control implemented in the agent, and the deploy-posture nginx gate in front. Every ticket names its socket (`aud`), so a ticket for one socket opens no other. The Origin rule for the three gated sockets: the Origin's hostname must equal the Host's (a different port is allowed), a missing Origin is allowed, and `AGENT_CORS_ORIGINS` is an explicit superset.
+The four `/ws/*` paths, the feature each serves, the access control implemented in the agent, and the deploy-posture nginx gate in front. Every ticket names its socket (`aud`), so a ticket for one socket opens no other. The Origin rule for the three gated sockets: the Origin's hostname must equal the Host's (a different port is allowed; both are read as URL hosts, so case is ignored and an IPv6 literal is compared without its brackets; a malformed Host is refused), a missing Origin is allowed, and `AGENT_CORS_ORIGINS` is an explicit superset.
 
 | Path | Feature | App-layer auth (agent) | nginx gate (deploy) |
 |------|---------|------------------------|---------------------|

@@ -151,7 +151,8 @@ def check_ws_origin(origin: Optional[str], host: Optional[str], extra_allowed=No
       hostname of the Host the connection was reached on (cross-PORT on the same
       host is allowed, matching the local LAN posture where the UI is :3000 and
       the agent is :8090). This avoids the local-LAN regression a strict
-      _cors_origins-only gate would cause.
+      _cors_origins-only gate would cause. Both are compared as a URL parser
+      reads them: case ignored, an IPv6 literal without its brackets.
     - extra_allowed (e.g. AGENT_CORS_ORIGINS) is an explicit superset for genuine
       cross-origin deployments.
     """
@@ -161,13 +162,16 @@ def check_ws_origin(origin: Optional[str], host: Optional[str], extra_allowed=No
     if origin in allowed:
         return True
     try:
-        from urllib.parse import urlparse
+        from urllib.parse import urlparse, urlsplit
         origin_host = urlparse(origin).hostname
+        # Host goes through the same parser as Origin, which unbrackets an IPv6
+        # literal and lowercases a name: a bare host.split(":") cuts "[::1]:8090"
+        # to "[", which no Origin matches. A malformed Host raises: refused.
+        host_only = urlsplit("//" + host).hostname if host else None
     except Exception:
         return False
-    if not origin_host or not host:
+    if not origin_host or not host_only:
         return False
-    host_only = host.split(":")[0]
     return origin_host == host_only
 
 

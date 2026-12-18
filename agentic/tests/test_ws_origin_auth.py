@@ -64,6 +64,68 @@ class OriginCheck(unittest.TestCase):
                                         ["http://localhost:3000"]))
 
 
+class HostHeaderParsing(unittest.TestCase):
+    """The Host header is read as a URL host, like the Origin: an IPv6 literal
+    without its brackets, case ignored, anything malformed refused (#270)."""
+
+    def test_same_host_ipv6_loopback_cross_port_allowed(self):
+        self.assertTrue(check_ws_origin("http://[::1]:3000", "[::1]:8090", []))
+
+    def test_same_host_ipv6_lan_cross_port_allowed(self):
+        self.assertTrue(check_ws_origin("http://[2001:db8::5]:3000", "[2001:db8::5]:8090", []))
+
+    def test_ipv6_host_without_port_allowed(self):
+        # A reverse proxy on 443 forwards a Host with no port.
+        self.assertTrue(check_ws_origin("https://[2001:db8::5]", "[2001:db8::5]", []))
+
+    def test_ipv6_host_case_ignored(self):
+        self.assertTrue(check_ws_origin("http://[2001:db8::5]:3000", "[2001:DB8::5]:8090", []))
+
+    def test_hostname_case_ignored(self):
+        self.assertTrue(check_ws_origin("https://redamon.example.com", "RedAmon.Example.com:443", []))
+
+    def test_different_ipv6_rejected(self):
+        self.assertFalse(check_ws_origin("http://[::2]:3000", "[::1]:8090", []))
+
+    def test_ipv6_prefix_is_not_a_match(self):
+        # The old split(":") compared only the text before the first colon.
+        self.assertFalse(check_ws_origin("http://[2001:db8::6]:3000", "[2001:db8::5]:8090", []))
+
+    def test_cross_site_to_ipv6_host_rejected(self):
+        self.assertFalse(check_ws_origin("https://evil.example.com", "[::1]:8090", []))
+
+    def test_ipv6_origin_to_ipv4_host_rejected(self):
+        # Two spellings of loopback are two hosts to a browser: no equivalence.
+        self.assertFalse(check_ws_origin("http://[::1]:3000", "127.0.0.1:8090", []))
+        self.assertFalse(check_ws_origin("http://127.0.0.1:3000", "[::1]:8090", []))
+
+    def test_ipv4_is_exact_not_prefix(self):
+        self.assertFalse(check_ws_origin("http://192.168.1.10:3000", "192.168.1.100:8090", []))
+
+    def test_unclosed_bracket_rejected(self):
+        self.assertFalse(check_ws_origin("http://[::1]:3000", "[::1", []))
+
+    def test_bracketed_name_rejected(self):
+        # Brackets hold only an IP literal; a name in them is a malformed Host.
+        self.assertFalse(check_ws_origin("http://evil.example.com", "[evil.example.com]:8090", []))
+
+    def test_port_only_host_rejected(self):
+        self.assertFalse(check_ws_origin("http://[::1]:3000", ":8090", []))
+
+    def test_missing_host_rejected(self):
+        self.assertFalse(check_ws_origin("http://[::1]:3000", None, []))
+        self.assertFalse(check_ws_origin("http://[::1]:3000", "", []))
+
+    def test_opaque_origin_rejected(self):
+        # A sandboxed iframe or file:// page sends the literal Origin "null".
+        self.assertFalse(check_ws_origin("null", "[::1]:8090", []))
+
+    def test_allowlisted_ipv6_origin_needs_exact_match(self):
+        allow = ["http://[::1]:3000"]
+        self.assertTrue(check_ws_origin("http://[::1]:3000", "agent:8090", allow))
+        self.assertFalse(check_ws_origin("http://[::1]:3001", "agent:8090", allow))
+
+
 class AuthorizeGate(unittest.TestCase):
     def setUp(self):
         self._prev = os.environ.get("AGENT_WS_TICKET_SECRET")
@@ -90,6 +152,24 @@ class AuthorizeGate(unittest.TestCase):
                                      _sign(_claims(sub="real", pid="rp", sid="rs")), [], aud="kali-terminal")
         self.assertTrue(ok)
         self.assertEqual(claims["sub"], "real")
+
+    def test_same_host_ipv6_with_valid_ticket_opens(self):
+        for aud in ("kali-terminal", "cypherfix-triage", "cypherfix-codefix"):
+            ok, claims, reason = authorize_ws("http://[::1]:3000", "[::1]:8090",
+                                              _sign(_claims(aud=aud)), [], aud=aud)
+            self.assertTrue(ok, f"{aud}: {reason}")
+            self.assertEqual(claims["aud"], aud)
+
+    def test_same_host_ipv6_still_needs_a_ticket(self):
+        ok, _, reason = authorize_ws("http://[::1]:3000", "[::1]:8090", None, [], aud="kali-terminal")
+        self.assertFalse(ok)
+        self.assertIn("ticket", reason)
+
+    def test_cross_site_to_ipv6_host_refused_before_ticket(self):
+        ok, _, reason = authorize_ws("https://evil.example.com", "[::1]:8090",
+                                     _sign(_claims()), [], aud="kali-terminal")
+        self.assertFalse(ok)
+        self.assertIn("origin", reason)
 
     def test_fail_closed_when_secret_unset(self):
         os.environ.pop("AGENT_WS_TICKET_SECRET", None)
