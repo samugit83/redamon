@@ -103,11 +103,20 @@ sum_alloc() { local s=0 m; for m in "${_ALLOC_MB[@]}"; do s=$(( s + m )); done; 
 mb() { printf '%s' "${1%m}"; }
 
 # --- weights renormalise per profile, so enabling one shrinks everyone else
-# --- rather than over-committing the host.
+# --- rather than over-committing the host. The transient tier is left out, as in
+# --- inv_check below: the GVM feed loaders exit before the stack is in use, and
+# --- their floor (8 x 512m) alone is a quarter of a 16 GB host.
+sum_running() {
+    local s=0 i
+    for i in "${!_ALLOC_MB[@]}"; do
+        [[ "${_ALLOC_TIERS[$i]}" == "t" ]] || s=$(( s + _ALLOC_MB[i] ))
+    done
+    printf '%s' "$s"
+}
 for combo in "0 0 base" "1 0 +gvm" "0 1 +kb" "1 1 +gvm+kb"; do
     read -r g k label <<< "$combo"
     alloc_at 16384 "$g" "$k"
-    tot="$(sum_alloc)"
+    tot="$(sum_running)"
     if [[ "$tot" -gt 0 && "$tot" -le $(( _ALLOC_SERVICES_MB * 200 / 100 )) ]]; then
         ok "weights normalise ($label)"
     else
@@ -528,6 +537,102 @@ if [[ "$_GVM_DATA_MIN_MB" -ge 256 ]]; then
 else
     bad "the loader floor carries margin" "$_GVM_DATA_MIN_MB" ">= 256"
 fi
+
+echo "== gvmd's limit holds its VT feed import (#268) =="
+# REGRESSION (#268): gvmd's share was below the ~3.2 GiB its first VT feed import
+# peaks at on every host under ~41 GB without swap (2710m on a 32 GB host). The
+# kernel killed gvmd partway, gvmd started over, and the VT table stayed empty for
+# good while the container looked healthy. Like GVM_DATA's, the floor is set by the
+# feed, so it is asserted at every size, with and without KB, on a host whose swap
+# is 0 (the real probe would make these results depend on the machine running them).
+_saved_swap_fn="$(declare -f _swap_total_mb)"
+_swap_total_mb() { printf '0'; }
+for kb in 0 1; do
+    for host in 9728 12288 16384 24576 31736 40960; do
+        fresh_process; WANT_GVM=1; WANT_KB="$kb"; STUB_MEM="$host"
+        # A host below the profile's minimums gets floors only, and the gate refuses it.
+        allocate_memory || continue
+        if [[ "$(mb "${GVMD_MEM:-0m}")" -ge "$_GVMD_MIN_MB" ]]; then
+            ok "GVMD_MEM >= ${_GVMD_MIN_MB}m at ${host}MB (kb=$kb)"
+        else
+            bad "GVMD_MEM >= ${_GVMD_MIN_MB}m at ${host}MB (kb=$kb)" "${GVMD_MEM:-<unset>}" ">= ${_GVMD_MIN_MB}m"
+        fi
+    done
+done
+# Measured: 3 GiB failed the import and 3.5 GiB passed it, so the floor must be
+# above the boundary, not on it.
+if [[ "$_GVMD_MIN_MB" -ge 3584 ]]; then
+    ok "the gvmd floor is above the measured 3.5 GiB boundary"
+else
+    bad "the gvmd floor is above the measured 3.5 GiB boundary" "$_GVMD_MIN_MB" ">= 3584"
+fi
+
+# A floor on the ceiling, not a fixed size: above it gvmd still follows the host.
+fresh_process; WANT_GVM=1; WANT_KB=0; STUB_MEM=65536;  allocate_memory; g64="$(mb "$GVMD_MEM")"
+fresh_process; WANT_GVM=1; WANT_KB=0; STUB_MEM=131072; allocate_memory; g128="$(mb "$GVMD_MEM")"
+if [[ "$g64" -gt "$_GVMD_MIN_MB" && "$g128" -gt "$g64" ]]; then
+    ok "above the floor gvmd still grows with the host (${g64}m -> ${g128}m)"
+else
+    bad "above the floor gvmd still grows with the host" "${g64}m -> ${g128}m" "> ${_GVMD_MIN_MB}m and growing"
+fi
+
+# The raise is budgeted, not bolted on: with GVM on, every service peaking at once
+# still fits in RAM at every size the gate accepts, because the burst clamp gives
+# the other services less headroom where the raise binds. Sizes the allocator calls
+# infeasible are refused by the gate and skipped here.
+worst_case_fits() {  # <label> <host MB> <swap MB>
+    local tot=0 i
+    for i in "${!_ALLOC_MB[@]}"; do
+        [[ "${_ALLOC_TIERS[$i]}" == "t" ]] || tot=$(( tot + _ALLOC_MB[i] ))
+    done
+    if [[ $(( tot + _ALLOC_OS_MB )) -le $(( $2 + $3 )) ]]; then
+        ok "$1: os + every ceiling <= RAM + swap"
+    else
+        bad "$1: os + every ceiling <= RAM + swap" "$(( tot + _ALLOC_OS_MB ))" "<= $(( $2 + $3 ))"
+    fi
+}
+for kb in 0 1; do
+    for host in 9728 10240 12288 16384 24576 31736 65536 131072; do
+        fresh_process; WANT_GVM=1; WANT_KB="$kb"; STUB_MEM="$host"
+        allocate_memory || continue
+        worst_case_fits "${host}MB +gvm kb=$kb, no swap" "$host" 0
+    done
+done
+# With enough swap the burst rises to 2.5, and the same identity holds with swap.
+unset BURST_FACTOR
+for host in 16384 31736; do
+    _swap_total_mb() { printf '%s' "$(( STUB_MEM / 4 ))"; }
+    fresh_process; WANT_GVM=1; WANT_KB=0; STUB_MEM="$host"
+    if allocate_memory; then
+        worst_case_fits "${host}MB +gvm, swap 25%" "$host" "$(( host / 4 ))"
+    else
+        bad "${host}MB +gvm, swap 25%: feasible" "infeasible" "feasible"
+    fi
+done
+export BURST_FACTOR=1.75
+_swap_total_mb() { printf '0'; }
+
+# Where the clamp does not bind (a 32 GB host), the floor changes gvmd and nothing
+# else: every other service keeps the limit it had without the floor.
+_real_gvmd_min="$_GVMD_MIN_MB"
+others_at() {
+    local v out=""
+    fresh_process; WANT_GVM=1; WANT_KB=0; STUB_MEM=31736; allocate_memory
+    for v in "${MEM_VARS[@]}"; do [[ "$v" == GVMD_MEM ]] || out="$out $v=${!v:-}"; done
+    printf '%s' "$out"
+}
+_GVMD_MIN_MB=0;                without_floor="$(others_at)"
+_GVMD_MIN_MB="$_real_gvmd_min"; with_floor="$(others_at)"
+eq "on a 32 GB host the floor raises gvmd alone" "$with_floor" "$without_floor"
+
+# An operator's pin still wins, even one below the floor: it is theirs to keep.
+fresh_process
+printf 'GVMD_MEM=3g\n' > "$MEM_TMP/.env"
+WANT_GVM=1; WANT_KB=0; STUB_MEM=31736; allocate_memory
+eq "a GVMD_MEM pin in .env is left to compose" "${GVMD_MEM:-<unset>}" "<unset>"
+rm -f "$MEM_TMP/.env"
+eval "$_saved_swap_fn"
+WANT_KB=0
 
 WANT_GVM=0; fresh_process; STUB_MEM=31736; allocate_memory
 eq "GVM vars are absent when the profile is off" "${GVM_OSPD_MEM:-<unset>}" "<unset>"

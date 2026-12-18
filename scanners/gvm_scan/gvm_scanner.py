@@ -191,7 +191,11 @@ class GVMScanner:
                     if "Connection refused" in error_msg or "No such file" in error_msg:
                         reason = "gvmd socket not available yet"
                     elif "not found" in error_msg.lower() and "config" in error_msg.lower():
-                        reason = "scan configs not loaded yet (feed sync in progress)"
+                        # gvmd loads the scan configs only after it has imported the
+                        # VT feed, and an import killed at gvmd's memory cap never
+                        # finishes (#268): only the host can tell the two apart.
+                        reason = ("scan configs not loaded yet (the feed import is still running, "
+                                  "or stuck: ./redamon.sh status on the host says which)")
                     elif "not found" in error_msg.lower() and "scanner" in error_msg.lower():
                         reason = "OpenVAS scanner not registered yet"
                     elif "not reachable" in error_msg:

@@ -556,6 +556,23 @@ _GVM_DATA_CONTAINERS=8
 # Over-committing here is safe in a way it would not be for a service: these are
 # one-shot containers that exit before any scan is admitted.
 _GVM_DATA_MIN_MB=512
+# gvmd's limit must also hold its import of the VT feed. With an empty VT table (a
+# first start, or a rebuild of gvmd's data) gvmd loads every VT from ospd-openvas
+# in one pass, beside its SCAP import. Measured in December 2026 (196,449 VTs, no
+# swap): 3661 MiB of cgroup memory at the peak of a first start, ~3.2 GiB for the
+# VT import alone, ~0.5 GiB at rest. gvmd's proportional share is below that on
+# every host under ~41 GB without swap: the kernel kills gvmd at its cap, gvmd
+# starts the import over, and the VT table stays empty for good while the
+# container looks healthy (#268). Like _GVM_DATA_MIN_MB this is set by the feed,
+# not by the host, so it binds on most real hosts. It is a floor on gvmd's
+# CEILING, applied after the burst and budgeted by the burst clamp, never a claim
+# on the guaranteed services budget: the peak lasts only as long as the import.
+# A first start was killed at 2710 MiB and finished at 4096 MiB with 435 MiB to
+# spare (and the peak counts page cache the kernel reclaims before it kills).
+# Raising it raises GVM's minimum host size (allocate_memory refuses a host whose
+# other services leave no room for it): 4608 would refuse a 10 GB VM. A feed
+# that outgrows it shows in `./redamon.sh status`, which names the pin that fixes it.
+_GVMD_MIN_MB=4096
 _MEM_SPEC_KB="KB_REFRESH:150:512:b"
 # The plugin runner (supervisor + one worker per plugin version). Its floor fits the
 # supervisor and one worker at rest; workers are also capped one by one with RLIMIT_AS
@@ -856,7 +873,7 @@ allocate_memory() {
     #
     # so `os + reserved + SUM(burst ceilings) <= MemTotal + swap` holds by
     # construction at every host size and every profile combination.
-    local reserved_total=0 burst_fair=0
+    local reserved_total=0 burst_fair=0 gvmd_fair=0
     for (( i = 0; i < n; i++ )); do
         case "${_ALLOC_TIERS[$i]}" in
             # TRANSIENT: one-shot containers that exit before the stack is in
@@ -866,16 +883,30 @@ allocate_memory() {
             # 24 MB and OOM-killed the feed copy (#176). Excluded from both sides
             # of the cushion equation.
             t) ;;
-            b) burst_fair=$(( burst_fair + _ALLOC_MB[i] )) ;;
+            b) burst_fair=$(( burst_fair + _ALLOC_MB[i] ))
+               [[ "${_ALLOC_NAMES[$i]}" == "GVMD" ]] && gvmd_fair="${_ALLOC_MB[$i]}" ;;
             *) reserved_total=$(( reserved_total + _ALLOC_MB[i] )) ;;
         esac
     done
-    local cushion max_burst
+    local cushion max_burst others gvmd_short=0
     local swap_mb; swap_mb="$(_swap_total_mb)"
     [[ "$swap_mb" =~ ^[0-9]+$ ]] || swap_mb=0   # never let an empty read poison the sum
     cushion=$(( total + swap_mb - os_mb - reserved_total ))
     if [[ "$burst_fair" -gt 0 && "$cushion" -gt 0 ]]; then
         max_burst=$(( cushion * 100 / burst_fair ))
+        # gvmd's ceiling is raised to _GVMD_MIN_MB after the burst. Where that raise
+        # binds, budget gvmd at the raised value: the other burst services share
+        # what is left, so the worst case still fits.
+        if [[ "$gvmd_fair" -gt 0 && $(( gvmd_fair * max_burst / 100 )) -lt "$_GVMD_MIN_MB" ]]; then
+            others=$(( burst_fair - gvmd_fair ))
+            if [[ "$others" -gt 0 && "$cushion" -gt "$_GVMD_MIN_MB" ]]; then
+                max_burst=$(( (cushion - _GVMD_MIN_MB) * 100 / others ))
+            else
+                max_burst=100
+            fi
+            # Below 100% even the bare shares do not fit beside the import.
+            gvmd_short=$(( others + _GVMD_MIN_MB - cushion ))
+        fi
         [[ "$max_burst" -lt 100 ]] && max_burst=100
         [[ "$burst_pct" -gt "$max_burst" ]] && burst_pct="$max_burst"
     fi
@@ -887,6 +918,9 @@ allocate_memory() {
         [[ "${_ALLOC_TIERS[$i]}" == "b" ]] && cur=$(( cur * burst_pct / 100 ))
         [[ "$cur" -gt "$blast_mb" ]] && cur="$blast_mb"
         [[ "$cur" -lt "$floor" ]] && cur="$floor"
+        # Never below what the VT feed import needs; the clamp above budgeted it.
+        # Not on the infeasible path, which hands out floors only.
+        [[ "${_ALLOC_NAMES[$i]}" == "GVMD" && "$cur" -lt "$_GVMD_MIN_MB" ]] && cur="$_GVMD_MIN_MB"
         _ALLOC_MB[$i]="$cur"
     done
 
@@ -900,6 +934,12 @@ allocate_memory() {
     if [[ "$pool_short" -gt 0 ]]; then
         _ALLOC_FEASIBLE=0
         _ALLOC_SHORTFALL_MB="$pool_short"
+    fi
+    # Nor a host where the other services, at their bare shares, leave no room for
+    # gvmd's VT import: GVM would start there and never import its feed.
+    if [[ "$gvmd_short" -gt 0 ]]; then
+        _ALLOC_FEASIBLE=0
+        _ALLOC_SHORTFALL_MB=$(( _ALLOC_SHORTFALL_MB + gvmd_short ))
     fi
 
     _mem_export_all
@@ -4183,15 +4223,6 @@ cmd_install() {
     # that break the NEXT update. Say so at the point the mistake is made.
     _warn_root_owned_runtime_files
 
-    # Gate BEFORE any Docker work. `install` used to build 16 images (30-60 min)
-    # and only then discover the host was too small, because the RAM gate lived
-    # in cmd_up and install ends in a raw `docker compose up -d`. `update` never
-    # ran it at all.
-    if ! preflight_ram_gate; then exit 1; fi
-    if ! preflight_disk_gate "$DISK_FULL_BUILD_GB" "install"; then exit 1; fi
-
-    ensure_wiki_checkout
-
     local version
     version="$(get_version)"
     info "Installing RedAmon v${version}..."
@@ -4233,6 +4264,22 @@ cmd_install() {
             info "Mode: CPU-only PyTorch build (no NVIDIA container runtime detected)"
         fi
     fi
+    # The dispatch sized every service before the markers above existed, so a first
+    # `install --gvm` started GVM on the compose fallbacks, sized everything else as
+    # if GVM were not there, and wrote a .env block without GVM (#268). Size the
+    # stack again for the profiles this install runs.
+    export_resource_caps
+
+    # Gate BEFORE any Docker work, and after the sizing above, so `--gvm` and
+    # `--kbase` are gated with their services counted. `install` used to build 16
+    # images (30-60 min) and only then discover the host was too small, because the
+    # RAM gate lived in cmd_up and install ends in a raw `docker compose up -d`.
+    # `update` never ran it at all.
+    if ! preflight_ram_gate; then exit 1; fi
+    if ! preflight_disk_gate "$DISK_FULL_BUILD_GB" "install"; then exit 1; fi
+
+    ensure_wiki_checkout
+
     _kb_export_env
     _gpu_export_env      # freeze CPU/CUDA torch decision into .torch-variant
     _gpu_compose_overlay # honor the frozen GPU decision at runtime (inert on CPU)
@@ -4364,6 +4411,7 @@ cmd_install() {
         # announced first; best-effort (never aborts the install).
         reconcile_gvm_admin_password
         warn "GVM/OpenVAS feed sync takes ~30 minutes on first run."
+        warn "  ./redamon.sh status shows when the VT feed is imported, or why it is stuck."
         echo -e "  ${CYAN}GVM credentials:${NC} admin / (see GVM_PASSWORD in .env)"
     fi
 }
@@ -5904,6 +5952,77 @@ _status_memory_report() {
     fi
 }
 
+# The containers the GVM feed check reads (tests point them at a copy of the stack).
+_GVMD_CONTAINER=redamon-gvm-gvmd
+_GVM_PG_CONTAINER=redamon-gvm-postgres
+
+# The VTs in gvmd's database; empty when it cannot be read (gvmd still creating it).
+_gvm_vt_count() {
+    docker exec "$_GVM_PG_CONTAINER" psql -U gvmd -d gvmd -tAc 'SELECT count(*) FROM nvts' \
+        2>/dev/null | tr -dc '0-9' || true
+}
+
+# The processes the kernel killed in gvmd's container for its memory cap since the
+# container started (cgroup v2, else v1); empty when it cannot be read.
+_gvmd_oom_kills() {
+    docker exec "$_GVMD_CONTAINER" sh -c \
+        'cat /sys/fs/cgroup/memory.events 2>/dev/null || cat /sys/fs/cgroup/memory/memory.oom_control 2>/dev/null' \
+        2>/dev/null | awk '$1 == "oom_kill" { print $2; exit }' || true
+}
+
+# gvmd holds no VTs until it has imported the VT feed, and a memory cap below what
+# that import needs kills it partway, over and over, while the container still
+# looks healthy and scans wait for scan configs that never come (#268). Say which:
+# imported, still on its way, or stuck, with the fix for the last.
+_status_gvm_feed_report() {
+    is_gvm_enabled || return 0
+    local state cap_bytes cap_mb vts kills want_mb want_gb fix
+    read -r state cap_bytes <<< "$(docker inspect -f '{{.State.Status}} {{.HostConfig.Memory}}' \
+        "$_GVMD_CONTAINER" 2>/dev/null)"
+    # Not running: the container table above already says so.
+    [[ "$state" == "running" ]] || return 0
+    [[ "$cap_bytes" =~ ^[0-9]+$ ]] || cap_bytes=0
+    cap_mb=$(( cap_bytes / 1048576 ))
+
+    echo ""
+    echo -e "  ${CYAN}GVM feed:${NC}"
+    vts="$(_gvm_vt_count)"
+    if [[ -z "$vts" ]]; then
+        echo -e "    ${YELLOW}gvmd's database cannot be read yet${NC} (gvmd is still starting)"
+        return 0
+    fi
+    if [[ "$vts" -gt 0 ]]; then
+        echo -e "    ${GREEN}${vts} VTs imported${NC}"
+        return 0
+    fi
+
+    kills="$(_gvmd_oom_kills)"
+    [[ "$kills" =~ ^[0-9]+$ ]] || kills=0
+    if [[ "$kills" -eq 0 && ( "$cap_mb" -eq 0 || "$cap_mb" -ge "$_GVMD_MIN_MB" ) ]]; then
+        echo -e "    ${YELLOW}0 VTs imported so far.${NC} gvmd imports the VT feed after the SecInfo data: ~30 min on a first start."
+        return 0
+    fi
+
+    # A cap of 1.5x the one that failed, and never below the import's own floor.
+    want_mb=$(( cap_mb * 3 / 2 ))
+    [[ "$want_mb" -lt "$_GVMD_MIN_MB" ]] && want_mb="$_GVMD_MIN_MB"
+    want_gb=$(( (want_mb + 1023) / 1024 ))
+    if _mem_pinned GVMD_MEM; then
+        fix="GVMD_MEM is pinned in .env at $(_env_knob GVMD_MEM): raise it to ${want_gb}g, then run ./redamon.sh up"
+    elif [[ "$cap_mb" -lt "$_GVMD_MIN_MB" ]]; then
+        fix="Run ./redamon.sh up: it recreates gvmd with at least ${_GVMD_MIN_MB}MB"
+    else
+        fix="Add GVMD_MEM=${want_gb}g to .env, outside the memory governor's block, then run ./redamon.sh up"
+    fi
+    if [[ "$kills" -gt 0 ]]; then
+        echo -e "    ${RED}VT feed NOT imported:${NC} 0 VTs, and the kernel killed gvmd ${kills} time(s) at its memory cap (${cap_mb}MB)."
+        echo -e "    gvmd starts the import over each time and never finishes it. ${fix}."
+    else
+        echo -e "    ${RED}VT feed will not import:${NC} 0 VTs, and gvmd's memory cap (${cap_mb}MB) is below the ${_GVMD_MIN_MB}MB its import needs."
+        echo -e "    ${fix}."
+    fi
+}
+
 # The MB this service should have, from the allocation just computed.
 _status_expected_mb() {
     local svc="$1" i n=${#_ALLOC_NAMES[@]} key
@@ -6028,6 +6147,8 @@ cmd_status() {
     _status_core_service_report
 
     _status_memory_report
+
+    _status_gvm_feed_report
 
     # Orchestrator-spawned AI containers (NOT compose-managed, so absent above):
     # the on-demand local LLM + any in-flight AI Attack Surface scan containers.

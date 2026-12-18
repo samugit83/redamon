@@ -249,7 +249,7 @@ services:
     image: registry.community.greenbone.net/community/gvmd:stable
     container_name: redamon-gvm-gvmd
     logging: *default-logging
-    mem_limit: ${GVMD_MEM:-3g}              # sized from host RAM by redamon.sh (gvm profile)
+    mem_limit: ${GVMD_MEM:-4g}              # sized from host RAM by redamon.sh, never below 4g: its first VT feed import peaks at ~3.6g (#268)
     restart: on-failure
     volumes:
       - gvmd_data:/var/lib/gvm

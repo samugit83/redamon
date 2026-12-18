@@ -567,7 +567,7 @@ renormalises, so everyone else shrinks proportionally instead of over-committing
 | `CAPTURE_PROXY` | 40 | 128 MB | burst |
 | `DOCKER_BROKER` | 20 | 96 MB | burst |
 | `TRAFFIC_INGEST` | 20 | 96 MB | burst |
-| `GVMD` (gvm profile) | 120 | 768 MB | burst |
+| `GVMD` (gvm profile) | 120 | 768 MB (limit never below 4096 MB) | burst |
 | `GVM_OSPD` (gvm profile) | 110 | 512 MB | burst |
 | `GVM_REDIS` (gvm profile) | 90 | 256 MB | burst |
 | `GVM_POSTGRES` (gvm profile) | 50 | 256 MB | burst |
@@ -597,9 +597,31 @@ containers is 24 MB each. The loader images run `cp -r` over a multi-GB feed (th
 VT tree alone is ~2 GB / ~180k files) and are SIGKILLed below ~128 MB, so every
 host from 12 GB to 32 GB received a cap that could not work and the whole GVM
 stack failed to start ([#176](https://github.com/samugit83/redamon/issues/176)).
-The exported slice is now floored at `_GVM_DATA_MIN_MB` (**512 MB**), which is
-the only floor in the table that binds at realistic host sizes -- because this
-requirement is set by the size of the Greenbone feed, not by the host.
+The exported slice is now floored at `_GVM_DATA_MIN_MB` (**512 MB**), a floor
+that binds at realistic host sizes because this requirement is set by the size
+of the Greenbone feed, not by the host.
+
+**gvmd's VT feed import** is the other requirement the feed sets. With an empty
+VT table (a first start, or a rebuild of gvmd's data) gvmd loads every VT from
+ospd-openvas in one pass, at the same time as its SCAP and CERT imports.
+Measured in December 2026 (196,449 VTs, no swap), a first start peaks at 3661 MiB
+of cgroup memory, the VT import alone at ~3.2 GiB, against ~0.5 GiB at rest.
+gvmd's proportional share was below that on every host under ~41 GB without swap
+(2710 MiB on a 32 GB host): the kernel killed the import at the cap, gvmd started
+it over, and the VT table stayed empty for good while the container looked
+healthy ([#268](https://github.com/samugit83/redamon/issues/268)). The exported
+`GVMD_MEM` is therefore never below `_GVMD_MIN_MB` (**4096 MB**: a first start
+was killed at 2710 MiB and finished at 4096 MiB with 435 MiB to spare). Unlike
+`GVM_DATA`'s, this floor is budgeted: it applies to gvmd's *ceiling* after the
+burst, and the burst clamp below counts gvmd at the raised value, so where it
+binds the other burst services get a little less headroom and the worst case
+still fits. A host where the other burst services, even at their bare shares,
+leave no room for it is refused by `preflight_ram_gate` like one whose services
+do not fit; at 4096 MB that refuses no host the gate accepted before, and a
+higher floor would raise GVM's minimum host size. It is not a claim on the
+guaranteed services budget, and a host the allocator calls infeasible still gets
+floors only. `./redamon.sh status` shows whether the import finished, and names
+the fix (a `GVMD_MEM` pin) when the kernel killed it.
 
 **Pool tier.** `KALI` is not a container any more: each person's Kali sandbox is
 started on demand by the orchestrator and admitted from the scan pool like a scan,
@@ -646,13 +668,16 @@ max_burst = cushion / burst_fair_total
 
 so `os_reserve + reserved + SUM(burst ceilings) <= MemTotal + swap` holds **by
 construction** at every host size and profile combination, rather than because a
-constant happened to fit. In practice the base profile keeps its full 250% while
-`--gvm` clamps itself to ~230%.
+constant happened to fit. Where gvmd's import floor binds, gvmd is counted at
+`_GVMD_MIN_MB` and the other burst services share the rest:
+`max_burst = (cushion - _GVMD_MIN_MB) / (burst_fair_total - gvmd_fair)`.
+In practice the base profile keeps its full 250% while `--gvm` clamps itself to
+~230%.
 
 **Floors** are the only absolute numbers in the system, and they describe the
 *software* (a JVM cannot boot in 128 MB), not the host. They never bind at
->= 8 GB, `GVM_DATA` excepted (see above). Below that, `allocate_memory` returns
-non-zero and `preflight_ram_gate` refuses the host rather than handing out
+>= 8 GB, `GVM_DATA` and gvmd's import floor excepted (see above). Below that,
+`allocate_memory` returns non-zero and `preflight_ram_gate` refuses the host rather than handing out
 limits that cannot work -- which is why
 8 GB **with GVM + KB enabled** is now correctly rejected up front instead of
 over-committing and OOM-ing later.
