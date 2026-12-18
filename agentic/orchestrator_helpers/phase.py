@@ -11,7 +11,7 @@ from langchain_core.messages import SystemMessage, HumanMessage
 from state import AttackPathClassification
 from prompts.classification import build_classification_prompt
 from .json_utils import normalize_content, extract_json
-from .llm_retry import RateLimitWaiter, ainvoke_through_rate_limits, heal_llm_param_error
+from .llm_retry import RateLimitWaiter, ainvoke_through_rate_limits, heal_llm_param_error, heal_note
 from agent_in_the_loop.purpose import llm_purpose
 
 logger = logging.getLogger(__name__)
@@ -121,10 +121,7 @@ async def classify_attack_path(
             if heal is not None:
                 llm, heal_key = heal
                 healed.add(heal_key)
-                logger.warning(
-                    f"Attempt {attempt + 1}/{max_retries}: model rejected "
-                    f"`{heal_key}`; retrying without it."
-                )
+                logger.warning(f"Attempt {attempt + 1}/{max_retries}: {heal_note(heal_key)}.")
                 continue
             last_error = f"Unexpected error: {e}"
             logger.warning(f"Attempt {attempt + 1}/{max_retries}: {last_error}")

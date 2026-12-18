@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.0.7] - 2026-12-18
+
+### Fixed
+
+- **AWS Bedrock lists Claude again, with every model it serves only through an inference profile.** The Bedrock model list kept only the models AWS serves on demand by their base id. Bedrock serves Claude since 4.x (Opus 5.5, Sonnet 5.5, Haiku 5.5, Opus 4.8 and the others) only through an inference profile, an id that also says where AWS may route the request, so none of them appeared in any model picker, and **Test Connection** could answer "No Bedrock models available" with valid credentials. The list now shows each profile of the provider's region next to the model's name, for example **Claude Opus 5.5 (Anthropic) · global** (`bedrock/global.anthropic.claude-opus-5-5`) and **· us** (`bedrock/us.anthropic.claude-opus-5-5`). The ids come from AWS, so a model AWS adds later is listed without a RedAmon update. A model saved by its bare id (`bedrock/anthropic.claude-opus-5-5`) is called through its narrowest profile (`us` before `global`), and so is a model AWS later stops serving on demand. Claude on Bedrock is no longer sent `temperature` on the models that refuse it (Opus 4.7 and later), the same rule as the Anthropic provider. Give the IAM user `bedrock:ListInferenceProfiles` as well: without it the picker lists only the models served on demand, and the agent log says so.
+
 ## [8.0.6] - 2026-12-11
 
 ### Fixed

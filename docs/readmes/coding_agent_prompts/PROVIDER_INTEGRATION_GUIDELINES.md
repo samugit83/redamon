@@ -518,7 +518,7 @@ Use this table as a quick comparison. Every cell is a real value in today's code
 | Qwen (Alibaba) | `qwen` | `ChatOpenAI` | `https://dashscope-intl.aliyuncs.com/compatible-mode/v1` | `qwen/` | `Authorization: Bearer` | OpenAI-compat `/models` + fallback |
 | xAI (Grok) | `xai` | `ChatOpenAI` | `https://api.x.ai/v1` | `xai/` | `Authorization: Bearer` | OpenAI-compat `/models` + fallback |
 | Mistral | `mistral` | `ChatOpenAI` | `https://api.mistral.ai/v1` | `mistral/` | `Authorization: Bearer` | OpenAI-compat `/models` + fallback |
-| AWS Bedrock | `bedrock` | `ChatBedrockConverse` | (boto3, region-routed) | `bedrock/` | Two modes: SigV4 (IAM access key + secret + region) **or** Bedrock long-term API key (passed as `bedrock_api_key=` / `AWS_BEARER_TOKEN_BEDROCK`). Backend picks bearer when `awsBearerToken` is non-empty. | `bedrock.list_foundation_models(byOutputModality=TEXT, byInferenceType=ON_DEMAND)` |
+| AWS Bedrock | `bedrock` | `ChatBedrockConverse` | (boto3, region-routed) | `bedrock/` | Two modes: SigV4 (IAM access key + secret + region) **or** Bedrock long-term API key (passed as `bedrock_api_key=` / `AWS_BEARER_TOKEN_BEDROCK`). Backend picks bearer when `awsBearerToken` is non-empty. | `bedrock.list_foundation_models(byOutputModality=TEXT)` + `list_inference_profiles(typeEquals=SYSTEM_DEFINED)`: models served on demand by base id, the rest (Claude since 4.x) by profile id (`orchestrator_helpers/bedrock_models.py`) |
 | OpenAI-compatible (user supplies) | `openai_compatible` | `ChatOpenAI` | user-supplied | `custom/{providerConfigId}` | user-supplied headers | single entry, no discovery (`modelIdentifier` is the only model) |
 
 ---
@@ -592,7 +592,7 @@ A model identifier as stored in `Project.agentOpenaiModel`, `Project.aiPipelineM
 | (none - `gpt-*` / `o*` etc.) | `openai` | `gpt-4-turbo` |
 | (bare `claude-*`) | `anthropic` | `claude-opus-4-6` |
 | `openrouter/` | `openrouter` | `openrouter/meta-llama/llama-4` |
-| `bedrock/` | `bedrock` | `bedrock/anthropic.claude-3-5-sonnet-20240620-v1:0` |
+| `bedrock/` | `bedrock` | `bedrock/us.anthropic.claude-opus-5-5` (an inference profile id; `bedrock/amazon.nova-micro-v1:0` for a model served on demand) |
 | `deepseek/` | `deepseek` | `deepseek/deepseek-chat` |
 | `gemini/` | `gemini` | `gemini/gemini-2.5-pro` |
 | `glm/` | `glm` | `glm/glm-4-plus` |

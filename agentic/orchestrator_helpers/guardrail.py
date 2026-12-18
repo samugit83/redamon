@@ -22,6 +22,7 @@ from orchestrator_helpers.llm_retry import (
     RateLimitWaiter,
     ainvoke_through_rate_limits,
     heal_llm_param_error,
+    heal_note,
     is_transient_llm_error,
 )
 from agent_in_the_loop.purpose import llm_purpose
@@ -256,10 +257,7 @@ async def _invoke_guardrail(llm: Any, user_prompt: str) -> dict[str, Any]:
             if heal is not None:
                 llm, heal_key = heal
                 healed.add(heal_key)
-                logger.warning(
-                    f"Guardrail attempt {attempt + 1}: model rejected "
-                    f"`{heal_key}`; retrying without it."
-                )
+                logger.warning(f"Guardrail attempt {attempt + 1}: {heal_note(heal_key)}.")
                 continue
             if not is_transient_llm_error(e):
                 logger.warning(

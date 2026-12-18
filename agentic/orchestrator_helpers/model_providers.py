@@ -408,7 +408,9 @@ async def fetch_bedrock_models(
     secret_access_key: str = "",
     bearer_token: str = "",
 ) -> list[dict]:
-    """Fetch foundation models from AWS Bedrock.
+    """Fetch the chat models of an AWS Bedrock region: those served on demand
+    and every inference profile, which is the only way Bedrock serves Claude
+    since 4.x (``bedrock_models``).
 
     Auth mode is picked from the supplied credentials:
       - bearer_token non-empty -> Bedrock long-term API key (boto3 >= 1.39
@@ -427,68 +429,32 @@ async def fetch_bedrock_models(
 
     def _list_models() -> list[dict]:
         import boto3
+        from orchestrator_helpers.bedrock_models import list_bedrock_models
         if bearer_token:
             # boto3 has no direct kwarg for the Bedrock bearer token. Botocore
             # consults AWS_BEARER_TOKEN_BEDROCK lazily on the first request
             # (not at client construction), so the env var must stay set across
-            # the actual list_foundation_models call. A lock keeps the env var
-            # from leaking to concurrent requests.
+            # every listing call. A lock keeps the env var from leaking to
+            # concurrent requests.
             lock = _get_bedrock_bearer_lock()
             with lock:
                 prev = os.environ.get("AWS_BEARER_TOKEN_BEDROCK")
                 os.environ["AWS_BEARER_TOKEN_BEDROCK"] = bearer_token
                 try:
                     client = boto3.client("bedrock", region_name=region)
-                    response = client.list_foundation_models(
-                        byOutputModality="TEXT",
-                        byInferenceType="ON_DEMAND",
-                    )
+                    return list_bedrock_models(client, region)
                 finally:
                     if prev is None:
                         os.environ.pop("AWS_BEARER_TOKEN_BEDROCK", None)
                     else:
                         os.environ["AWS_BEARER_TOKEN_BEDROCK"] = prev
-        else:
-            client = boto3.client(
-                "bedrock",
-                region_name=region,
-                aws_access_key_id=access_key_id,
-                aws_secret_access_key=secret_access_key,
-            )
-            response = client.list_foundation_models(
-                byOutputModality="TEXT",
-                byInferenceType="ON_DEMAND",
-            )
-        summaries = response.get("modelSummaries", [])
-
-        results = []
-        for m in summaries:
-            mid = m.get("modelId", "")
-            name = m.get("modelName", mid)
-            provider = m.get("providerName", "")
-            input_mods = m.get("inputModalities", [])
-            output_mods = m.get("outputModalities", [])
-            inference_types = m.get("inferenceTypesSupported", [])
-            lifecycle = m.get("modelLifecycle", {}).get("status", "")
-            streaming = m.get("responseStreamingSupported", False)
-
-            # Only include active, on-demand, text-in/text-out, streaming models
-            if "ON_DEMAND" not in inference_types:
-                continue
-            if "TEXT" not in input_mods or "TEXT" not in output_mods:
-                continue
-            if lifecycle != "ACTIVE":
-                continue
-            if not streaming:
-                continue
-
-            results.append(_model(
-                id=f"bedrock/{mid}",
-                name=f"{name} ({provider})",
-                description=f"AWS Bedrock — {provider}",
-            ))
-
-        return results
+        client = boto3.client(
+            "bedrock",
+            region_name=region,
+            aws_access_key_id=access_key_id,
+            aws_secret_access_key=secret_access_key,
+        )
+        return list_bedrock_models(client, region)
 
     # Run boto3 call in a thread to avoid blocking the event loop
     return await asyncio.to_thread(_list_models)

@@ -185,12 +185,15 @@ def heal_llm_param_error(
     Some models reject our default sampling params: ``temperature`` (forbidden,
     or constrained by a reasoning mode) or ``reasoning_effort`` (model lacks the
     thinking capability). Both are fixable by dropping the offending param and
-    retrying once — the model then uses its own compatible default.
+    retrying once — the model then uses its own compatible default. Bedrock
+    refuses a base model id it serves only through an inference profile; that is
+    fixed by calling the model through its profile (``bedrock_models``).
 
-    Returns ``(healed_llm, heal_key)`` where ``heal_key`` is ``"temperature"`` or
-    ``"reasoning_effort"``, or ``None`` when the error isn't of that class, the
-    relevant heal was already applied (``already_healed``), or no copy of ``llm``
-    could be made. Never mutates the original ``llm``.
+    Returns ``(healed_llm, heal_key)`` where ``heal_key`` is ``"temperature"``,
+    ``"reasoning_effort"`` or ``"inference_profile"``, or ``None`` when the error
+    isn't of that class, the relevant heal was already applied
+    (``already_healed``), or no copy of ``llm`` could be made. Never mutates the
+    original ``llm``.
 
     Temperature is checked first: an error like Bedrock's "temperature may only
     be set to 1 when thinking is enabled" names both params, and dropping
@@ -208,7 +211,19 @@ def heal_llm_param_error(
         neutered = _without_reasoning_effort(llm)
         if neutered is not None:
             return neutered, "reasoning_effort"
+    if "inference_profile" not in already_healed:
+        from .bedrock_models import with_inference_profile
+        routed = with_inference_profile(llm, exc)
+        if routed is not None:
+            return routed, "inference_profile"
     return None
+
+
+def heal_note(heal_key: str) -> str:
+    """What a heal of ``heal_llm_param_error`` changed, for a log line."""
+    if heal_key == "inference_profile":
+        return "Bedrock serves this model only through an inference profile; retrying through it"
+    return f"model rejected `{heal_key}`; retrying without it"
 
 
 _REFUSAL_CATEGORY = re.compile(r"^[a-z_]{1,40}$")
@@ -608,10 +623,7 @@ async def retry_llm_call(
             while heal is not None:
                 llm, heal_key = heal
                 healed.add(heal_key)
-                logger.warning(
-                    "[%s] model rejected `%s`; retrying without it.",
-                    label, heal_key,
-                )
+                logger.warning("[%s] %s.", label, heal_note(heal_key))
                 try:
                     return await _ainvoke(llm, messages, attempt_timeout_s, label)
                 except Exception as healed_exc:
