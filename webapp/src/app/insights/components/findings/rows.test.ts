@@ -7,7 +7,10 @@
  */
 import { describe, test, expect } from 'vitest'
 import type { TriageFinding } from '@/lib/triage/layers'
-import { actNow, dispositionLine, filterRows, fixGroups, highSignalTargets, knowsLeads, toWorkRow, worklistRows } from './rows'
+import {
+  actNow, dispositionLine, filterRows, fixGroups, highSignalTargets, knowsLeads, reportableRows, toWorkRow, withPersonRows,
+  worklistRows,
+} from './rows'
 
 const base = { severity: 'high', source: 'nuclei', triage_status: 'unreviewed', triage_confidence: null, triage_reason: null } as const
 const f = (id: string, over: Partial<TriageFinding> = {}): TriageFinding => ({
@@ -54,6 +57,36 @@ describe('the Overview lists', () => {
     expect(highSignalTargets(ROWS)).toEqual([expect.objectContaining({ host: 'a.example.test', reportable: 1, T1: 1, T2: 1 })])
   })
 
+  test("a person's Real on a finding no run scored is reportable in every Overview list", () => {
+    const real = f('agent-real', { section: 1, triage_run_id: '', source: 'agent', host: 'c.example.test',
+      triage_status: 'confirmed', triage_source: 'human', triage_decided_by: 'person' })
+    const rows = [...ROWS, toWorkRow(real)]
+    expect(reportableRows(rows).map(r => r.f.id)).toEqual(['rep', 'agent-real'])
+    expect(actNow(rows).map(r => r.f.id)).toEqual(['rep', 'agent-real', 't2'])
+    expect(highSignalTargets(rows)).toEqual([
+      expect.objectContaining({ host: 'a.example.test', reportable: 1, T1: 1, T2: 1 }),
+      expect.objectContaining({ host: 'c.example.test', reportable: 1, T1: 0, T2: 0, labels: ['Vulnerability'] }),
+    ])
+  })
+
+  test('high-signal targets: a never-scored candidate, lead or stale row names no host', () => {
+    const rows = [
+      f('cand', { section: 1, triage_run_id: '', host: 'd.example.test' }),
+      f('lead', { section: 1, triage_run_id: '', host: 'd.example.test', agent_lead: true,
+        triage_status: 'confirmed', triage_source: 'human' }),
+      f('gone', { section: 1, triage_run_id: '', host: 'd.example.test', stale_since: '2026-11-20T00:00:00Z',
+        triage_status: 'confirmed', triage_source: 'human' }),
+    ].map(toWorkRow)
+    expect(highSignalTargets(rows)).toEqual([])
+  })
+
+  test('act now keeps its length; reportableRows still counts every reportable row past it', () => {
+    const many = Array.from({ length: 9 }, (_, i) => toWorkRow(f(`r${i}`, { section: 1, triage_run_id: '',
+      triage_status: 'confirmed', triage_source: 'human', triage_decided_by: 'person' })))
+    expect(actNow(many)).toHaveLength(7)
+    expect(reportableRows(many)).toHaveLength(9)
+  })
+
   test('fix groups: scored, open, counted rows only; the fix text and the best row', () => {
     const groups = fixGroups(ROWS)
     const g1 = groups.find(g => g.key === 'g1')!
@@ -87,6 +120,23 @@ describe('the line under a disposition', () => {
     const fp = toWorkRow(f('fp', { section: 2, triage_state: 'false_positive', triage_status: 'likely_noise',
                                    triage_source: 'human', triage_tier_rule: '' }))
     expect(dispositionLine(fp)).toBe('marked a false positive by a person')
+  })
+})
+
+describe('the board read past its cap', () => {
+  test("appends each person-decided row the first read missed, after the first read's rows", () => {
+    const first = [f('a'), f('b', { label: 'Secret' })]
+    const person = [f('b', { label: 'Secret', name: 'second copy' }), f('b'), f('z', { section: 1, triage_run_id: '' })]
+    const merged = withPersonRows(first, person)
+    expect(merged.map(x => `${x.label}:${x.id}`)).toEqual(['Vulnerability:a', 'Secret:b', 'Vulnerability:b', 'Vulnerability:z'])
+    // A row in both reads is the first read's own copy.
+    expect(merged[1].name).toBe('b')
+  })
+
+  test('nothing to add leaves the first read as it was', () => {
+    const first = [f('a')]
+    expect(withPersonRows(first, [])).toEqual(first)
+    expect(withPersonRows(first, [f('a')])).toEqual(first)
   })
 })
 

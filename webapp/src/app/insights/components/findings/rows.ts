@@ -57,6 +57,19 @@ export function knowsLeads(findings: TriageFinding[]): boolean {
   return findings.some(f => typeof f.agent_lead === 'boolean')
 }
 
+/**
+ * The board read past its row cap: the first rows in board order, then each row of the
+ * person-decided read that is not already among them. The board returns its top rows only,
+ * and a finding a person confirmed before any run scored it sits in "Not triaged yet", after
+ * every ranked row, so on a large project it never came back: the Reportable card counted it
+ * and no list could show it. Every reportable row is person-decided except a proven one, which
+ * is T1 and ranked first. Both reads share one order, so what is appended still follows it.
+ */
+export function withPersonRows(first: TriageFinding[], person: TriageFinding[]): TriageFinding[] {
+  const seen = new Set(first.map(rowKey))
+  return [...first, ...person.filter(f => !seen.has(rowKey(f)))]
+}
+
 /** The rows the worklist shows: never a stale one; a lead only on request. */
 export function worklistRows(rows: WorkRow[], showLeads: boolean): WorkRow[] {
   return rows.filter(r => !r.stale && (showLeads || !r.lead))
@@ -64,22 +77,34 @@ export function worklistRows(rows: WorkRow[], showLeads: boolean): WorkRow[] {
 
 const OPEN_TIERS: TriageTier[] = ['T1', 'T2']
 
+function countedOpen(rows: WorkRow[]): WorkRow[] {
+  return rows.filter(r => !r.stale && !r.lead && r.disposition !== 'excluded' && r.section !== 2)
+}
+
+/** The counted reportable rows, in board order: what the Findings tab lists under Reportable. */
+export function reportableRows(rows: WorkRow[]): WorkRow[] {
+  return countedOpen(rows).filter(r => r.disposition === 'reportable')
+}
+
 /** Reportable first, then Act now / Act soon candidates, in board order. */
 export function actNow(rows: WorkRow[], n = 7): WorkRow[] {
-  const counted = rows.filter(r => !r.stale && !r.lead && r.disposition !== 'excluded' && r.section !== 2)
-  const rep = counted.filter(r => r.disposition === 'reportable')
-  const hot = counted.filter(r => r.disposition === 'candidate' && r.section === 0 && r.tier && OPEN_TIERS.includes(r.tier))
-  return [...rep, ...hot].slice(0, n)
+  const hot = countedOpen(rows).filter(r => r.disposition === 'candidate' && r.section === 0 && r.tier && OPEN_TIERS.includes(r.tier))
+  return [...reportableRows(rows), ...hot].slice(0, n)
 }
 
 export interface Target { host: string; reportable: number; T1: number; T2: number; labels: string[]; top: WorkRow }
 
-/** Hosts carrying reportable or Act now / Act soon findings, by the board row's exact host. */
+/**
+ * Hosts carrying reportable or Act now / Act soon findings, by the board row's exact host. A
+ * reportable row counts in any section: a person's Real on a finding no run has scored yet is
+ * reportable in "Not triaged yet". Only a ranked row has a tier.
+ */
 export function highSignalTargets(rows: WorkRow[], n = 6): Target[] {
   const by = new Map<string, Target & { labelSet: Set<string> }>()
-  for (const r of rows) {
-    if (r.stale || r.lead || r.section !== 0 || !r.f.host) continue
-    if (!(r.disposition === 'reportable' || (r.disposition === 'candidate' && r.tier && OPEN_TIERS.includes(r.tier)))) continue
+  for (const r of countedOpen(rows)) {
+    if (!r.f.host) continue
+    if (!(r.disposition === 'reportable' ||
+      (r.section === 0 && r.disposition === 'candidate' && r.tier && OPEN_TIERS.includes(r.tier)))) continue
     const e = by.get(r.f.host) ?? { host: r.f.host, reportable: 0, T1: 0, T2: 0, labels: [], labelSet: new Set<string>(), top: r }
     if (r.disposition === 'reportable') e.reportable++
     if (r.tier === 'T1') e.T1++

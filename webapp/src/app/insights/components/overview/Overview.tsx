@@ -8,7 +8,7 @@ import type { Disposition } from '@/lib/triage/disposition'
 import { Card } from '../../ui/primitives'
 import { cx } from '../../ui/cx'
 import type { PipelineStatus } from '../../hooks/useInsights'
-import { actNow, highSignalTargets, type WorkRow } from '../findings/rows'
+import { actNow, highSignalTargets, reportableRows, type WorkRow } from '../findings/rows'
 import { ActNowTable, BlockersCard, BoardStatus, CveSignalsCard, HighSignalTargets } from './OverviewCards'
 import { AssetPath } from './AssetPath'
 import { CoverageCard } from './CoverageCard'
@@ -29,7 +29,8 @@ export function Overview({ projectId, s, rows, boardState, surface, surfaceState
   return (
     <div className={cx('grid-main')}>
       <div className={cx('col')}>
-        <ActNowTable rows={actNow(rows)} total={s.total} onOpen={nav.openFinding} onAll={() => nav.findings()}
+        <ActNowTable rows={actNow(rows)} reportable={reportableRows(rows).length} total={s.total} onOpen={nav.openFinding}
+          onAll={() => nav.findings()} onReportable={() => nav.findings({ disp: 'reportable' })}
           proofKinds={proofKinds} boardState={boardState} />
         {boardState === 'ok' && <HighSignalTargets targets={highSignalTargets(rows)} c={c} onHost={host => nav.findings({ host })} />}
         <Card icon={Network} title="Attack surface at a glance" flush

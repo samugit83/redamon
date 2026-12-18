@@ -16,7 +16,10 @@ import { WorkTable } from './WorkTable'
 import { filterRows, fixGroups, worklistRows, type WorkRow } from './rows'
 
 export const PAGE = 25
-/** The board's row cap (`_TRIAGE_LIST_MAX`, agentic/api.py): past it, `total` is exact and the rows are not. */
+/**
+ * The board's row cap (`_TRIAGE_LIST_MAX`, agentic/api.py): past it, `total` is exact and the rows
+ * are the first ones in board order plus the rows a person decided (`readBoardRows`).
+ */
 export const BOARD_ROW_CAP = 2000
 
 export function Worklist({ projectId, rows, boardTotal, showLeadsToggle, s, state, set, onOpen, proofKinds }: {
@@ -89,7 +92,9 @@ export function Worklist({ projectId, rows, boardTotal, showLeadsToggle, s, stat
             <span>
               {fmt(filtered.length)} of {fmt(all.length)} rows shown · board total {fmt(boardTotal)} = {fmt(s.total)} counted
               {' + '}{fmt(s.leadsPending)} leads for the agent + {fmt(s.stale)} no longer reported · board order (section, score, severity, id)
-              {boardTotal > rows.length ? ` · the board loaded ${fmt(rows.length)} of ${fmt(boardTotal)} rows (it returns at most ${fmt(BOARD_ROW_CAP)})` : ''}
+              {boardTotal > rows.length
+                ? ` · the board loaded ${fmt(rows.length)} of ${fmt(boardTotal)} rows: its first ${fmt(Math.min(rows.length, BOARD_ROW_CAP))}, then ${fmt(Math.max(0, rows.length - BOARD_ROW_CAP))} more that a person decided`
+                : ''}
             </span>
             <span className={cx('grow')} />
             <span className={cx('pager')}>

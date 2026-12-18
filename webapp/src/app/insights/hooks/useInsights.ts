@@ -11,6 +11,7 @@ import { ApiError, fetchJson } from '@/lib/apiError'
 import { queryClass } from '@/lib/queryKeys'
 import type { TriageFinding } from '@/lib/triage/layers'
 import type { ChainsAnswer, CvesAnswer, FindingsCharts, InsightsSummary, SurfaceAnswer } from '@/lib/insights/types'
+import { withPersonRows } from '../components/findings/rows'
 
 const enc = encodeURIComponent
 
@@ -43,14 +44,27 @@ export function usePipelineStatus(projectId: string | null) {
   })
 }
 
+const BOARD_READ_FAILED = 'The Priority Board rows could not be read'
+
 /**
- * The Priority Board's rows (at most 2,000, exact `total`). A 403 means no triage:read. Without the
+ * The Priority Board's rows: its first 2,000 in board order (exact `total`), and, when that is not
+ * all of them, every row a person decided (`withPersonRows`), so a finding a person confirmed is in
+ * the lists whatever its rank. The second read runs only on a project past the cap. Without the
  * facets (`facets=0`): Insights never reads them, and they cost the agent a scan of every finding.
  */
+export async function readBoardRows(projectId: string): Promise<TriageFindingsAnswer> {
+  const url = `/api/triage/findings?projectId=${enc(projectId)}&facets=0`
+  const first = await fetchJson<TriageFindingsAnswer>(url, undefined, BOARD_READ_FAILED)
+  if (!(first.total > first.findings.length)) return first
+  const person = await fetchJson<TriageFindingsAnswer>(`${url}&decidedBy=person`, undefined, BOARD_READ_FAILED)
+  return { ...first, findings: withPersonRows(first.findings, person.findings) }
+}
+
+/** The board's rows as `readBoardRows` reads them. A 403 means no triage:read. */
 export function useTriageFindings(projectId: string | null, enabled = true) {
   return useQuery({
     queryKey: ['insights-v2', 'triage-findings', projectId],
-    queryFn: () => fetchJson<TriageFindingsAnswer>(`/api/triage/findings?projectId=${enc(projectId!)}&facets=0`, undefined, 'The Priority Board rows could not be read'),
+    queryFn: () => readBoardRows(projectId!),
     enabled: !!projectId && enabled,
     ...queryClass.project,
     retry: (count, err) => !(err instanceof ApiError && err.status === 403) && count < 2,

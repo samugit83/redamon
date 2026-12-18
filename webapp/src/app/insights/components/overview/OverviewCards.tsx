@@ -12,14 +12,25 @@ import { cx } from '../../ui/cx'
 import { WorkTable } from '../findings/WorkTable'
 import type { Target, WorkRow } from '../findings/rows'
 
-export function ActNowTable({ rows, total, onOpen, onAll, proofKinds, boardState }: {
-  rows: WorkRow[]; total: number | null; onOpen: (r: WorkRow) => void; onAll: () => void
-  proofKinds?: Map<string, string>; boardState: 'ok' | 'loading' | 'forbidden' | 'error'
+/**
+ * `reportable` is every counted reportable row, so a list too short to hold them all says how many it
+ * left out and opens them: the card above counts them, and none may be out of reach.
+ */
+export function ActNowTable({ rows, reportable, total, onOpen, onAll, onReportable, proofKinds, boardState }: {
+  rows: WorkRow[]; reportable: number; total: number | null; onOpen: (r: WorkRow) => void; onAll: () => void
+  onReportable: () => void; proofKinds?: Map<string, string>; boardState: 'ok' | 'loading' | 'forbidden' | 'error'
 }) {
+  const shown = rows.filter(r => r.disposition === 'reportable').length
+  const more = boardState === 'ok' && reportable > shown
   return (
     <Card icon={ShieldCheck} title="Act on these first" flush
       sub="Reportable findings, then Act now and Act soon candidates, in Priority Board order. Open one to read its proof."
-      actions={<button type="button" className={cx('link')} onClick={onAll}>All {fmt(total)} findings <ArrowRight size={12} /></button>}>
+      actions={<button type="button" className={cx('link')} onClick={onAll}>All {fmt(total)} findings <ArrowRight size={12} /></button>}
+      foot={more ? <>
+        <span data-testid="act-now-more">Showing {fmt(shown)} of {fmt(reportable)} reportable findings.</span>
+        <span className={cx('grow')} />
+        <button type="button" className={cx('link')} onClick={onReportable}>All {fmt(reportable)} reportable <ArrowRight size={12} /></button>
+      </> : undefined}>
       {boardState === 'forbidden' ? <BoardAccessNotice />
         : boardState === 'loading' ? <div className={cx('loading')}>Reading the Priority Board…</div>
           : boardState === 'error' ? <div className={cx('err')}>The Priority Board rows could not be read.</div>
