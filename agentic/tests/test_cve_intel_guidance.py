@@ -40,6 +40,7 @@ RETIRED = ("vstatus", "epss_percentile", "is_hackerone", "vuln_type", "tags",
 
 _QUOTED = re.compile(r"""(?:search|--query)\s+(['"])(.+?)\1""")
 _CLAUSE = re.compile(r"""(?<![\w.])([a-z_.]+):(>=|<=|>|<)?("[^"]*"|[^\s()]+)""")
+_OR = re.compile(r"\|\||\bOR\b")
 
 
 def _registry_text() -> str:
@@ -74,6 +75,12 @@ def _problems(query: str) -> list[str]:
             vendors.add(value)
     if len(vendors) > 1:
         problems.append(f"several vendors in one search ({', '.join(sorted(vendors))})")
+    clauses = [(m.start(), m.end(), m.group(1)) for m in _CLAUSE.finditer(query)]
+    for op in _OR.finditer(query):
+        left = [field for _, end, field in clauses if end <= op.start()]
+        right = [field for start, _, field in clauses if start >= op.end()]
+        if left and right and left[-1] != right[0]:
+            problems.append(f"OR between different fields ({left[-1]}, {right[0]})")
     return problems
 
 
@@ -87,7 +94,9 @@ class CheckerTest(unittest.TestCase):
                       "cvss_score:>7",
                       "vendor:apache*",
                       "(vendor:apache OR vendor:f5) AND severity:critical",
-                      "is_poc:true AND is_hackerone:true"):
+                      "is_poc:true AND is_hackerone:true",
+                      "is_kev:true || is_template:true",
+                      "(is_kev:true AND is_template:true) || is_poc:true"):
             with self.subTest(query=query):
                 self.assertTrue(_problems(query))
 
@@ -97,7 +106,8 @@ class CheckerTest(unittest.TestCase):
                       "cvss_score:>=9 AND (severity:critical || severity:high)",
                       '"buffer overflow" AND is_kev:true',
                       "is_poc:true AND is_remote:true AND NOT is_auth:true",
-                      "vendor:apache AND age_in_days:<30"):
+                      "vendor:apache AND age_in_days:<30",
+                      "vendor:apache AND (severity:critical || severity:high)"):
             with self.subTest(query=query):
                 self.assertEqual(_problems(query), [])
 
@@ -132,6 +142,17 @@ class GuidanceTest(unittest.TestCase):
         """The usual question a banner asks: the CVEs of one product version."""
         for text in (_registry_text(), _mcp_docstring()):
             self.assertRegex(text, r"search --product [a-z_]+:[a-z_]+ --version \S+")
+
+    def test_id_is_never_given_a_search_flag(self):
+        """`id` refuses --limit, --fields and --detailed.
+
+        Taught as flags for every call ("ALWAYS pass --json --limit N", a bare
+        `--detailed` in the flag list), they were put on `id` in live runs.
+        """
+        for text in (_registry_text(), _mcp_docstring()):
+            self.assertNotRegex(text, r"(?i)always (pass|include) `?--json --limit")
+            self.assertNotRegex(text, r"\bid CVE[^`\n\"]*--(limit|fields|detailed)")
+            self.assertNotRegex(text, r"`--silent`, `--detailed`")
 
     def test_the_analyze_example_uses_its_current_flags(self):
         for text in (_registry_text(), _mcp_docstring()):

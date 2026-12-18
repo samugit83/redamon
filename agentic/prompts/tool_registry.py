@@ -678,7 +678,7 @@ TOOL_REGISTRY = {
     "cve_intel": {
         "purpose": "ProjectDiscovery vulnx CVE intelligence (NVD + KEV + EPSS + PoC + Nuclei templates)",
         "when_to_use": "Get structured CVE data: severity, EPSS score, KEV status, PoC links, Nuclei template availability. Prefer this over web_search(nvd) when you need exploitability scoring or KEV/PoC/template flags.",
-        "args_format": '"args": "vulnx subcommand + flags without the \'vulnx\' prefix. Always pass --json --limit N; pass --fields f1,f2 to cap token usage on multi-record results."',
+        "args_format": '"args": "vulnx subcommand + flags without the \'vulnx\' prefix. Always pass --json; on search also pass --limit N and --fields f1,f2 to cap token usage (id takes neither)."',
         "description": (
             '**cve_intel** (CVE intelligence -- passive PDCP query, no target traffic)\n'
             '   - Wraps the `vulnx` CLI, which queries ProjectDiscovery\'s SecurityContext index: NVD + '
@@ -686,9 +686,10 @@ TOOL_REGISTRY = {
             '   - **Subcommands**: `id CVE-ID [CVE-ID...]` (full records) | `search "query"` (multi-CVE) | '
             '`filters` (the searchable fields, with examples) | `analyze --fields vendor=10 --query "is_kev:true"` '
             '(counts per value) | `healthcheck`\n'
-            '   - **Output discipline**: ALWAYS pass `--json --limit N`. On `search` add '
+            '   - **Output discipline**: ALWAYS pass `--json`. On `search` add `--limit N` and '
             '`--fields cve_id,severity,cvss_score,epss_score,is_kev,is_poc,is_template`; the full record is huge. '
-            'Also: `--sort-desc epss_score`, `--offset N` (paginate), `--silent`, `--detailed`.\n'
+            'Also on `search`: `--sort-desc epss_score`, `--offset N` (paginate), `--detailed`. `id` refuses '
+            '`--limit`, `--fields` and `--detailed`: it returns the full record of each id it is given.\n'
             '   - **CVEs of one exact version** (the question a banner or a Technology node asks): '
             '`search --product VENDOR:PRODUCT --version X`, optionally narrowed by a query: '
             '`cve_intel("search --product apache:http_server --version 2.4.52 \'epss_score:>=0.5\' --sort-desc epss_score '
@@ -699,7 +700,9 @@ TOOL_REGISTRY = {
             'nothing returns no results, not an error: read NVD\'s names with '
             '`search \'vendor:atlassian\' --json --fields cve_id,affected_products --limit 5` (Confluence is '
             '`atlassian:confluence_data_center` / `atlassian:confluence_server`).\n'
-            '   - **Query rules**: AND / OR / NOT, parentheses, quoted free text (`"buffer overflow"`). Scores are '
+            '   - **Query rules**: AND / NOT, parentheses, quoted free text (`"buffer overflow"`). OR (`||`) only '
+            'between values of one field: `(severity:critical || severity:high)`; OR across fields '
+            '(`is_kev:true || is_template:true`) is refused, so run one search per field. Scores are '
             'minimums: `cvss_score:>=9`, `epss_score:>=0.5` (`>` and `<` on a score are refused). One vendor and one '
             'product per search, no wildcards.\n'
             '   - **Searchable fields** (nothing else filters): `cve_id`, `severity` (several: '

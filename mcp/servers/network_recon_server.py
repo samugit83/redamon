@@ -1543,11 +1543,15 @@ def cve_intel(args: str, api_key: str = "") -> str:
 
     Query rules: a product is NVD's vendor:product (nginx is f5:nginx; a bare
     name NVD gives several vendors is refused, and the error lists them).
-    Scores are minimums (cvss_score:>=N, epss_score:>=N). One vendor and one
-    product per search, no wildcards. Searchable fields: cve_id, cpe, severity,
-    cvss_score, epss_score, is_kev, is_vkev, is_poc, is_template, is_remote,
-    is_auth, is_ransomware, is_initial_access, is_oss, cwe, vendor, product,
-    age_in_days, cve_created_at, vuln_status.
+    Scores are minimums (cvss_score:>=N, epss_score:>=N). OR (||) only between
+    values of one field (severity:critical || severity:high); OR across fields
+    is refused, so run one search per field. One vendor and one product per
+    search, no wildcards. `id` takes several CVE ids and returns each full
+    record; it refuses --limit, --fields and --detailed, which are search
+    flags. Searchable fields: cve_id, cpe, severity, cvss_score, epss_score,
+    is_kev, is_vkev, is_poc, is_template, is_remote, is_auth, is_ransomware,
+    is_initial_access, is_oss, cwe, vendor, product, age_in_days,
+    cve_created_at, vuln_status.
     """
     try:
         cmd_args = shlex.split(args)
