@@ -50,6 +50,8 @@ from recon.partial_recon_modules.helpers import (
     _is_ip_or_cidr,
     _is_valid_hostname,
     _is_valid_url,
+    _coverage_signature,
+    STATUS_DEGRADED,
     STATUS_OK,
     filter_partial_user_input,
     ip_mode_refusal,
@@ -360,8 +362,14 @@ def _run_tool(tool_id: str, config: dict):
 
     A tool's own sys.exit() or exception fails the run rather than escaping, so
     the report is still printed. `completed` is False in that case.
+
+    A tool that returns no statuses of its own runs once over every root, so
+    the coverage it noted cut (a runtime budget, targets its tool never
+    answered) cuts every root: they are reported degraded, as run_per_root
+    reports a root whose own run cut some.
     """
     roots = scope_roots(config)
+    before = _coverage_signature()
     try:
         outcome = _dispatch(tool_id, config)
     except SystemExit as e:
@@ -373,6 +381,11 @@ def _run_tool(tool_id: str, config: dict):
         return {root: f"failed: {type(e).__name__}" for root in roots}, False
     if isinstance(outcome, dict):
         return outcome, True
+    after = _coverage_signature()
+    if before is not None and after is not None and after != before:
+        print(f"[!][Partial Recon] {tool_id} completed with degraded coverage: "
+              f"part of what it was given was not checked (see the lines above)")
+        return {root: STATUS_DEGRADED for root in roots}, True
     return {root: STATUS_OK for root in roots}, True
 
 
@@ -397,6 +410,8 @@ def main():
     # "cannot import name 'Neo4jClient' from 'graph_db' (unknown location)".
     from recon.graph_db_preflight import require_graph_db
     require_graph_db("Partial Recon")
+    from recon.helpers.image_freshness import require_images_match_code
+    require_images_match_code("Partial Recon")
 
     # HTTP traffic capture (Phase 1): configure capture-proxy routing for partial
     # recon too (each partial job is a fresh process, so it must configure itself).

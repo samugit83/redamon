@@ -28,7 +28,7 @@ from recon.partial_recon_modules.graph_builders import _build_port_scan_data_fro
 from recon.partial_recon_modules.port_scanning import measured_port_data
 
 
-def run_tlsx(config: dict) -> None:
+def run_tlsx(config: dict):
     from recon.main_recon_modules.tls_scan import run_tlsx_enrichment
 
     roots = scope_roots(config)
@@ -159,6 +159,14 @@ def run_tlsx(config: dict) -> None:
     # in place, and an IP that already read as tagged would lose cdn_source 'tlsx'.
     port_data = copy.deepcopy(recon_data) if user_ports else None
     result = run_tlsx_enrichment(recon_data, settings=settings)
+
+    # Set only when tlsx gave no answer at all (it did not start, exited with an
+    # error, or timed out before printing one); the targets are already noted not
+    # checked. As with Naabu and Nmap, nothing is written and the run fails.
+    failure = ((result.get("metadata") or {}).get("phase_errors") or {}).get("tlsx")
+    if failure:
+        print("[!][Partial Recon] tlsx produced no result: nothing written")
+        return {root: f"failed: {str(failure)[:120]}" for root in roots}
 
     print("[*][Partial Recon] Updating graph database...")
     try:

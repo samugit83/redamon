@@ -36,6 +36,8 @@ sys.path.insert(0, str(PROJECT_ROOT))
 from recon.helpers import shutdown as _shutdown
 if __name__ == "__main__":
     _shutdown.install()
+    from recon.helpers.image_freshness import require_images_match_code
+    require_images_match_code("Pipeline")
 
 from recon.project_settings import get_settings, log_scope
 

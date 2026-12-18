@@ -214,6 +214,12 @@ COPY recon_settings/ /app/recon_settings/
 COPY recon/entrypoint.sh /app/entrypoint.sh
 RUN chmod +x /app/entrypoint.sh
 
+# The lock the packages above were installed from, where the /app/recon mount
+# cannot hide it: a scan compares it, and /app/entrypoint.sh, with the mounted
+# checkout's copies and refuses to start on code this image was not built from
+# (recon/helpers/image_freshness.py). update and verify read it too.
+COPY recon/requirements.lock /app/.image-inputs/requirements.lock
+
 # Create volume mount points (NOT /app/recon/output - that's bind-mounted by the orchestrator)
 VOLUME ["/var/run/docker.sock", "/data"]
 
