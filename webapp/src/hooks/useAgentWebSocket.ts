@@ -7,7 +7,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useCallback, useState } from 'react'
 import { buildAgentWsUrl } from './agentWsUrl'
-import { describeWsClose, wsUrlForDisplay } from './agentWsClose'
+import { SESSION_MOVED_CODE, describeWsClose, wsUrlForDisplay } from './agentWsClose'
 import { ApiError } from '@/lib/apiError'
 import { mintWsTicket, type WsTicketResult } from '@/lib/wsTicket'
 import {
@@ -107,6 +107,11 @@ interface UseAgentWebSocketReturn {
   lastClose: AgentSocketClose | null
   /** The URL dialed, without its query. */
   url: string | null
+  /**
+   * Another socket of the person took this session over (SESSION_MOVED_CODE): nothing is redialed
+   * until `reconnect` takes it back, or the session changes.
+   */
+  openElsewhere: boolean
   sendQuery: (question: string) => void
   // Decisions return false when they were not sent (no authenticated socket):
   // they are never queued, a stale approval must not land on a later request.
@@ -164,6 +169,9 @@ export function useAgentWebSocket({
   const [lastClose, setLastClose] = useState<AgentSocketClose | null>(null)
   const [url, setUrl] = useState<string | null>(null)
   const urlRef = useRef<string | null>(null)
+  // The session a newer socket of the person took over, while this hook is still on it.
+  const [movedKey, setMovedKey] = useState<string | null>(null)
+  const openElsewhereRef = useRef(false)
 
   const wsRef = useRef<WebSocket | null>(null)
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null)
@@ -451,6 +459,7 @@ export function useAgentWebSocket({
         setAttempts(0)
         setError(null)
         setLastClose(null)
+        setMovedKey(null)
         startPingInterval()
         flushOutbox()
         onConnect?.(message.payload as ConnectedPayload)
@@ -497,6 +506,11 @@ export function useAgentWebSocket({
       onError?.(authError)
       return
     }
+    if (event.code === SESSION_MOVED_CODE) {
+      openElsewhereRef.current = true
+      setMovedKey(sessionKeyRef.current)
+      return
+    }
 
     retryOrFail(describeWsClose(event.code, event.reason))
   }, [stopPingInterval, onDisconnect, onError, retryOrFail])
@@ -525,6 +539,7 @@ export function useAgentWebSocket({
 
     // Reset authentication state for new connection
     isAuthenticatedRef.current = false
+    openElsewhereRef.current = false
 
     try {
       const wsUrl = getWebSocketUrl()
@@ -598,6 +613,7 @@ export function useAgentWebSocket({
   // Public API: Reconnect
   const reconnect = useCallback(() => {
     isIntentionalDisconnect.current = false
+    setMovedKey(null)
     setAttempts(0)
     connect()
   }, [connect, setAttempts])
@@ -637,7 +653,8 @@ export function useAgentWebSocket({
   // not in the middle of a run: that reconnect drops the live stream exactly
   // when it matters. A change made during a run applies once the run ends.
   useEffect(() => {
-    if (!enabled || runActive || appliedViewRef.current === graphViewCypher) return
+    // A session open elsewhere is not taken back by a view change: the view applies when it is.
+    if (!enabled || runActive || openElsewhereRef.current || appliedViewRef.current === graphViewCypher) return
     connectRef.current()
   }, [enabled, runActive, graphViewCypher])
 
@@ -648,6 +665,7 @@ export function useAgentWebSocket({
     error,
     lastClose,
     url,
+    openElsewhere: movedKey === sessionKey && status === ConnectionStatus.DISCONNECTED,
     sendQuery,
     sendApproval,
     sendToolConfirmation,

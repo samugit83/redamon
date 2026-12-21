@@ -1,7 +1,8 @@
 'use client'
 
-import React from 'react'
-import { Bot, Wifi, WifiOff, Loader2, AlertTriangle, Eye, EyeOff, History, Plus, Download, FolderOpen } from 'lucide-react'
+import React, { type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { Bot, Wifi, WifiOff, Loader2, AlertTriangle, Eye, EyeOff, History, Plus, Download, FolderOpen, Maximize2, AppWindow } from 'lucide-react'
 import { ConnectionStatus } from '@/lib/websocket-types'
 import { useTheme } from '@/hooks/useTheme'
 import { Tooltip } from '@/components/ui/Tooltip/Tooltip'
@@ -12,6 +13,7 @@ import type { Conversation } from '@/hooks/useConversations'
 import type { AgentVulnerabilityMode } from '@/lib/agentVulnerabilities/types'
 import type { ChatItem } from './types'
 import type { TokenTotals } from './hooks/useChatState'
+import strip from '@/components/ui/BrandStrip/BrandStrip.module.css'
 import styles from './AIAssistantDrawer.module.css'
 
 interface DrawerHeaderProps {
@@ -48,6 +50,22 @@ interface DrawerHeaderProps {
   conversationsError?: string | null
   /** Conversation sharing in the history (step 5.8); absent without write sharing in force. */
   historySharing?: ConversationSharingControls | null
+  /**
+   * `tab`: the agent's full-screen tab. No close button, and the Workspace button shows or hides the
+   * Workspace pane (`workspaceShown`) instead of opening its drawer.
+   */
+  variant?: 'drawer' | 'tab'
+  /** Where the header is drawn in the tab: its bar, shared with the Workspace's header. */
+  headerSlot?: HTMLElement | null
+  workspaceShown?: boolean
+  /** Drawn after the actions (the tab's theme switch). */
+  headerExtra?: ReactNode
+  /** The full-screen tab of this session (the drawer only); a link, so a middle-click opens it too. */
+  expandHref?: string | null
+  /** A history row's own full-screen tab, or null for a session that cannot open in one. */
+  historyTabHref?: (conv: Conversation) => string | null
+  /** Another tab of the person's holds this session: nothing streams here until it is taken back. */
+  openElsewhere?: boolean
 }
 
 /** The lines under the status that say why the drawer is not connected. */
@@ -93,7 +111,15 @@ export function DrawerHeader({
   agentHealthError,
   conversationsError,
   historySharing,
+  variant = 'drawer',
+  headerSlot,
+  workspaceShown = false,
+  headerExtra,
+  expandHref,
+  historyTabHref,
+  openElsewhere = false,
 }: DrawerHeaderProps) {
+  const inTab = variant === 'tab'
   const { isLight } = useTheme()
   const detailLines = connectionDetailLines({ status, connectionError, lastClose, socketUrl, agentHealthError })
 
@@ -102,6 +128,7 @@ export function DrawerHeader({
   // but on the light header they wash out, so use deeper shades for contrast.
   const getConnectionStatusColor = () => {
     if (status === ConnectionStatus.CONNECTED) return isLight ? '#047857' : '#10b981'
+    if (openElsewhere) return isLight ? '#b45309' : '#fbbf24'
     return isLight ? '#dc2626' : '#ef4444'
   }
 
@@ -109,6 +136,8 @@ export function DrawerHeader({
     const color = getConnectionStatusColor()
     if (status === ConnectionStatus.CONNECTED) {
       return <Wifi size={12} className={styles.connectionIcon} style={{ color }} />
+    } else if (openElsewhere) {
+      return <AppWindow size={12} className={styles.connectionIcon} style={{ color }} />
     } else if (status === ConnectionStatus.RECONNECTING) {
       return <Loader2 size={12} className={`${styles.connectionIcon} ${styles.spinner}`} style={{ color }} />
     } else {
@@ -117,6 +146,7 @@ export function DrawerHeader({
   }
 
   const getConnectionStatusText = () => {
+    if (openElsewhere && status !== ConnectionStatus.CONNECTED) return 'Open in another tab'
     switch (status) {
       case ConnectionStatus.CONNECTING: return 'Connecting...'
       case ConnectionStatus.CONNECTED: return 'Connected'
@@ -129,9 +159,8 @@ export function DrawerHeader({
   const { input: totalInput, output: totalOutput } = tokenTotals
   const hasTokenTotal = totalInput > 0 || totalOutput > 0
 
-  return (
-    <>
-      <div className={styles.header}>
+  const header = (
+      <div className={`${strip.strip} ${styles.header} ${inTab ? styles.headerInTab : ''}`}>
         <div className={styles.headerLeft}>
           <div className={styles.headerIcon}>
             <Bot size={16} />
@@ -212,7 +241,17 @@ export function DrawerHeader({
           >
             <Download size={14} />
           </button>
-          {onOpenFileSystem && (
+          {onOpenFileSystem && (inTab ? (
+            <button
+              className={`${styles.iconButton} ${workspaceShown ? styles.iconButtonActive : ''}`}
+              onClick={onOpenFileSystem}
+              title={workspaceShown ? 'Hide the Workspace' : 'Show the Workspace (files + jobs)'}
+              aria-label={workspaceShown ? 'Hide the Workspace' : 'Show the Workspace'}
+              aria-pressed={workspaceShown}
+            >
+              <FolderOpen size={14} />
+            </button>
+          ) : (
             <button
               className={styles.iconButton}
               onClick={onOpenFileSystem}
@@ -221,16 +260,36 @@ export function DrawerHeader({
             >
               <FolderOpen size={14} />
             </button>
+          ))}
+          {!inTab && expandHref && (
+            <a
+              className={styles.iconButton}
+              href={expandHref}
+              target="_blank"
+              rel="noopener"
+              title="Open this session full screen in a new tab"
+              aria-label="Open this session full screen in a new tab"
+            >
+              <Maximize2 size={14} />
+            </a>
           )}
-          <button
-            className={styles.closeButton}
-            onClick={onClose}
-            aria-label="Close assistant"
-          >
-            &times;
-          </button>
+          {!inTab && (
+            <button
+              className={styles.closeButton}
+              onClick={onClose}
+              aria-label="Close assistant"
+            >
+              &times;
+            </button>
+          )}
+          {headerExtra}
         </div>
       </div>
+  )
+
+  return (
+    <>
+      {inTab ? (headerSlot ? createPortal(header, headerSlot) : null) : header}
 
       {showHistory && (
         <ConversationHistory
@@ -243,6 +302,7 @@ export function DrawerHeader({
           onNewChat={handleHistoryNewChat}
           error={conversationsError}
           sharing={historySharing}
+          tabHref={historyTabHref}
         />
       )}
     </>

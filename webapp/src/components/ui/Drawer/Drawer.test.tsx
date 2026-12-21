@@ -262,3 +262,16 @@ describe('Drawer: pointer resizing', () => {
     expect(document.body.style.cursor).toBe('auto')
   })
 })
+
+describe('Drawer: a header of the caller\'s own', () => {
+  test('replaces the title bar and its close button', () => {
+    render(
+      <Drawer isOpen onClose={vi.fn()} title="Ignored" header={<div>My header</div>}>
+        <p>content</p>
+      </Drawer>
+    )
+    expect(screen.getByText('My header')).toBeInTheDocument()
+    expect(screen.queryByText('Ignored')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Close drawer' })).toBeNull()
+  })
+})

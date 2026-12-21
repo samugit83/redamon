@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   File as FileIcon,
   Folder as FolderIcon,
@@ -27,6 +28,8 @@ import {
 } from 'lucide-react'
 import { Drawer } from '@/components/ui/Drawer'
 import { useAlertModal, WikiInfoButton } from '@/components/ui'
+import strip from '@/components/ui/BrandStrip/BrandStrip.module.css'
+import { WorkspaceHeader } from './WorkspaceHeader'
 import { ApiError, errorMessage, fetchJson, readApiError, toApiError } from '@/lib/apiError'
 import { buildTarBlob } from '@/lib/workspaceUpload/tar'
 import {
@@ -94,6 +97,14 @@ export interface FileSystemDrawerProps {
   initialPath?: string
   /** When set, the drawer opens on the Jobs tab. */
   initialTab?: Tab
+  /**
+   * `panel`: the Workspace pane of the agent's full-screen tab. No drawer around it, no close or wiki
+   * button, and its header drawn in `headerSlot` (the tab's bar).
+   */
+  variant?: 'drawer' | 'panel'
+  headerSlot?: HTMLElement | null
+  /** Shown in the header beside the folder. */
+  projectName?: string | null
 }
 
 // Protected default subdirs - these cannot be renamed or deleted. Mirrors
@@ -103,6 +114,8 @@ const PROTECTED_SUBDIRS = new Set(['notes', 'tool-outputs', 'jobs', 'uploads', '
 const BULK_FAILURES_SHOWN = 5
 /** The listing's and the jobs' poll while the drawer shows them. */
 const POLL_MS = 5000
+/** The jobs read for the header's "running" chip while another tab is shown. */
+const JOBS_COUNT_POLL_MS = 15_000
 // Files up to this size keep the single-request upload and its overwrite
 // prompt; larger ones go through a resumable upload session.
 const SMALL_UPLOAD_MAX_BYTES = 32 * 1024 * 1024
@@ -185,7 +198,11 @@ export function FileSystemDrawer({
   projectId,
   initialPath = '.',
   initialTab = 'files',
+  variant = 'drawer',
+  headerSlot,
+  projectName,
 }: FileSystemDrawerProps) {
+  const inPanel = variant === 'panel'
   // RedAmon-styled modal dialogs (replaces browser-native alert/confirm).
   // Provider is mounted in app/layout.tsx.
   const { alertError, alertWarning, dangerConfirm } = useAlertModal()
@@ -423,6 +440,13 @@ export function FileSystemDrawer({
     if (isOpen && tab === 'jobs') fetchJobs()
   }, [isOpen, tab, fetchJobs])
   useVisibleInterval(() => fetchJobs(true), POLL_MS, isOpen && tab === 'jobs')
+  // Elsewhere the jobs are only counted, for the header's chip: on open, then every JOBS_COUNT_POLL_MS.
+  // A silent read, so a failure never shows on the Files tab; it skips while another read is out.
+  useEffect(() => {
+    if (isOpen) fetchJobs(true)
+  }, [isOpen, projectId, fetchJobs])
+  useVisibleInterval(() => fetchJobs(true), JOBS_COUNT_POLL_MS, isOpen && tab !== 'jobs')
+  const runningJobs = useMemo(() => jobs.filter(j => j.status === 'running').length, [jobs])
 
   // ---- Actions ----------------------------------------------------------
 
@@ -1650,6 +1674,51 @@ export function FileSystemDrawer({
     </>
   )
 
+  const header = (
+    <WorkspaceHeader
+      path={currentPath}
+      projectName={projectName}
+      runningJobs={runningJobs}
+      onShowJobs={() => setTab('jobs')}
+      className={inPanel ? styles.wsHeaderInTab : ''}
+      actions={inPanel ? undefined : (
+        <>
+          <WikiInfoButton
+            target="https://github.com/samugit83/redamon/wiki/Agent-Workspace"
+            title="Open Agent Workspace wiki page"
+            size={14}
+            className={strip.button}
+          />
+          <button type="button" className={strip.button} onClick={onClose} aria-label="Close drawer">
+            ×
+          </button>
+        </>
+      )}
+    />
+  )
+
+  // Drag events land on whatever is under the pointer (the overlay below never intercepts them), so
+  // the handlers sit on an ancestor of everything and folder rows stop their own.
+  const body = (
+    <div
+      className={styles.dragRoot}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
+      {content}
+    </div>
+  )
+
+  if (inPanel) {
+    return (
+      <div className={styles.panel}>
+        {headerSlot ? createPortal(header, headerSlot) : null}
+        <div className={styles.panelBody}>{body}</div>
+      </div>
+    )
+  }
+
   return (
     <Drawer
       isOpen={isOpen}
@@ -1657,30 +1726,14 @@ export function FileSystemDrawer({
       position="left"
       mode="overlay"
       width={`${drawerWidth}px`}
-      title="Agent Workspace"
-      headerActions={
-        <WikiInfoButton
-          target="https://github.com/samugit83/redamon/wiki/Agent-Workspace"
-          title="Open Agent Workspace wiki page"
-        />
-      }
+      header={header}
       resizable
       minWidth={MIN_WIDTH_PX}
       maxWidth={MAX_WIDTH_PX}
       onResize={setDrawerWidth}
       onResizeEnd={handleResizeEnd}
     >
-      {/* Drag events land on whatever is under the pointer (the overlay
-          below never intercepts them), so the drawer-wide handlers sit on
-          an ancestor of everything and folder rows stop their own. */}
-      <div
-        className={styles.dragRoot}
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
-      >
-        {content}
-      </div>
+      {body}
     </Drawer>
   )
 }

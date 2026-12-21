@@ -1363,6 +1363,21 @@ export function useConversationRestoration(deps: ConversationRestorationDeps) {
     )
   }, [handleSelectConversation, setChatItems, setIsLoading, setIsStopping])
 
+  // The chat on screen read again in full, its open prompts included, on the session it already has:
+  // another view of the person's held that session meanwhile (the full-screen tab), so what happened
+  // there is only in the database. As a reload of the drawer on that chat would.
+  const reopenOnScreen = useCallback(async (sessionId: string) => {
+    const id = conversationIdRef.current
+    if (!id) return
+    const token = ++restoreTokenRef.current
+    restoringTokenRef.current = token
+    await handleSelectConversation({ id, sessionId } as Conversation, { token })
+    // The session did not move, so no session change consumes the flag the restore set; left set,
+    // it would keep the next real change ("Ask agent") from clearing the chat.
+    if (restoreTokenRef.current === token) isRestoringConversationRef.current = false
+    restoreDone(token)
+  }, [handleSelectConversation, restoreDone, isRestoringConversationRef])
+
   const handleHistoryNewChat = useCallback(() => {
     pendingResyncConvRef.current = null
     setShowHistory(false)
@@ -1420,6 +1435,7 @@ export function useConversationRestoration(deps: ConversationRestorationDeps) {
     handleHistoryNewChat,
     handleDeleteConversation,
     restoreForProject,
+    reopenOnScreen,
     cancelRestore,
     cancelPendingRestore,
     readOnlyView,

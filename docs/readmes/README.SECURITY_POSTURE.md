@@ -297,7 +297,7 @@ The four agent WebSockets are the most powerful surface (they include `/ws/kali-
 
 **Same-origin check.** A server-side origin check (a defense that CORS middleware does not provide for WebSocket handshakes) runs before the socket is accepted on `/ws/kali-terminal` and the two cypherfix sockets; `/ws/agent` relies on the signed ticket alone. Allowed origins default to the webapp origin and are configurable via `AGENT_CORS_ORIGINS` (never `*`).
 
-**Anti-hijack and back-pressure.** A live session key cannot be taken over by an unverified peer (the collision is refused with close 1008 "session in use"), a verified reconnect inherits the running task and is identity-checked so a replaced connection cannot evict its successor, and new sessions past the memory-governed ceiling are refused with close 1013.
+**Anti-hijack and back-pressure.** A live session key cannot be taken over by an unverified peer (the collision is refused with close 1008 "session in use"), a verified reconnect inherits the running task and is identity-checked so a replaced connection cannot evict its successor (the replaced socket is closed with 4409 "Session opened elsewhere", which the browser does not redial: its view shows the session as open in another tab, with **Use here** to take it back), and new sessions past the memory-governed ceiling are refused with close 1013.
 
 **CORS.** The agent's FastAPI `CORSMiddleware` is scoped to the webapp origin with `allow_credentials=False`, replacing an earlier wildcard that had allowed cross-origin drive-by reads.
 

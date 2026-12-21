@@ -48,6 +48,8 @@ import { spendsOwnCredentials } from '@/lib/readOnlyProject'
 import { useNavigatorObstacle } from '@/components/navigator/obstacles'
 import type { ConversationSharingControls } from './ConversationHistory'
 import { ReadOnlyConversationNotice } from './ReadOnlyConversationNotice'
+import { SessionElsewhereNotice } from './SessionElsewhereNotice'
+import { agentTabHref } from '@/app/graph/deepLinks'
 import { useChatPersistence } from '@/hooks/useChatPersistence'
 import { useToast } from '@/components/ui'
 import { CONVERSATION_FAILURE_TITLE, DECISION_NOT_SENT, agentVulnerabilitiesDeletedText, deleteWarningsText } from './drawerNotices'
@@ -104,7 +106,13 @@ export function AIAssistantDrawer({
   onPendingNodeQueryConsumed,
   pendingChatOpen,
   onPendingChatOpenConsumed,
+  variant = 'drawer',
+  headerSlot,
+  isWorkspaceShown = false,
+  headerExtra,
+  restoreAtMount = true,
 }: AIAssistantDrawerProps) {
+  const inTab = variant === 'tab'
   // ─── State hooks ─────────────────────────────────────────────────────────────
   const [activeSkill, setActiveSkill] = useState<ActiveSkill | null>(null)
   // Agent in the Loop: the live status of this session's run (null otherwise).
@@ -286,6 +294,7 @@ export function AIAssistantDrawer({
     handleHistoryNewChat,
     handleDeleteConversation,
     restoreForProject,
+    reopenOnScreen,
     cancelRestore,
     cancelPendingRestore,
     readOnlyView,
@@ -415,11 +424,11 @@ export function AIAssistantDrawer({
 
   const {
     status, isConnected, reconnectAttempt,
-    error: socketError, lastClose, url: socketUrl,
+    error: socketError, lastClose, url: socketUrl, openElsewhere,
     sendQuery, sendGuidance, sendApproval, sendToolConfirmation,
     sendFireteamMemberConfirmation,
     sendAnswer, sendSkillInject, sendStop, sendResume, sendToolStop,
-    primeTicket,
+    primeTicket, reconnect,
   } = useAgentWebSocket({
     userId,
     projectId,
@@ -445,6 +454,13 @@ export function AIAssistantDrawer({
   })
 
   useLayoutEffect(() => { primeTicketRef.current = primeTicket }, [primeTicket])
+
+  // "Use here": the socket takes the session back from the other view, and the chat is read again,
+  // since its messages and prompts moved on over there.
+  const takeSessionHere = useCallback(() => {
+    reconnect()
+    void reopenOnScreen(sessionId)
+  }, [reconnect, reopenOnScreen, sessionId])
 
   // What the socket says of this session's run (a start, an end, a phase, a reconnect's answer) is
   // written into the conversation queries: the toolbar's badge does not wait for its poll.
@@ -594,11 +610,21 @@ export function AIAssistantDrawer({
     restoredProjectRef.current = projectId
     if (prev === projectId) return
     if (prev === null) {
-      if (!handedOverAtMount) void restoreForProject({ atMount: true })
+      if (!handedOverAtMount && restoreAtMount) void restoreForProject({ atMount: true })
       return
     }
     void restoreForProject()
-  }, [projectId, restoreForProject, handedOverAtMount])
+  }, [projectId, restoreForProject, handedOverAtMount, restoreAtMount])
+
+  // The full-screen tab of the chat on screen when it is one of the person's own (a new chat, or
+  // another person's read-only session, opens a new chat there); each history row has its own.
+  const expandHref = !inTab && projectId
+    ? agentTabHref(projectId, conversationId && !readOnlyView ? sessionId : null)
+    : null
+  const historyTabHref = useCallback(
+    (conv: Conversation) => (projectId ? agentTabHref(projectId, conv.sessionId) : null),
+    [projectId],
+  )
 
   // ─── Drawer width (persisted per-user, drag handle on left edge) ───────────
   const [drawerWidth, setDrawerWidth] = useState<number>(() => {
@@ -654,11 +680,11 @@ export function AIAssistantDrawer({
   return (
     <div
       ref={navigatorObstacleRef}
-      className={`${styles.drawer} ${isOpen ? styles.drawerOpen : ''} ${isResizing ? styles.drawerResizing : ''}`}
-      style={{ width: `${drawerWidth}px` }}
-      aria-hidden={!isOpen}
+      className={inTab ? styles.pane : `${styles.drawer} ${isOpen ? styles.drawerOpen : ''} ${isResizing ? styles.drawerResizing : ''}`}
+      style={inTab ? undefined : { width: `${drawerWidth}px` }}
+      aria-hidden={inTab ? undefined : !isOpen}
     >
-      {isOpen && (
+      {isOpen && !inTab && (
         <div
           className={styles.resizeHandle}
           onMouseDown={handleResizeStart}
@@ -694,6 +720,13 @@ export function AIAssistantDrawer({
         agentHealthError={agentHealth.status === 'offline' ? agentHealth.error : null}
         conversationsError={conversationsError}
         historySharing={historySharing}
+        variant={variant}
+        headerSlot={headerSlot}
+        workspaceShown={isWorkspaceShown}
+        headerExtra={headerExtra}
+        expandHref={expandHref}
+        historyTabHref={historyTabHref}
+        openElsewhere={openElsewhere}
       />
 
       <PhaseIndicatorBar
@@ -812,6 +845,8 @@ export function AIAssistantDrawer({
 
       {readOnlyView ? (
         <ReadOnlyConversationNotice view={readOnlyView} onNewChat={handleNewChat} />
+      ) : openElsewhere ? (
+        <SessionElsewhereNotice onUseHere={takeSessionHere} />
       ) : (
         <InputArea
           inputRef={inputRef}

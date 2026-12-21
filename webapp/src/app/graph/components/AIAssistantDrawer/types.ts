@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type {
   ThinkingItem,
   ToolExecutionItem,
@@ -95,6 +96,21 @@ export interface AIAssistantDrawerProps {
   // The `token` changes per request, so asking for the same chat again re-fires.
   pendingChatOpen?: PendingChatOpen | null
   onPendingChatOpenConsumed?: () => void
+  /**
+   * `tab`: the agent's full-screen tab (/graph/agent). The drawer fills its pane and draws its header
+   * in `headerSlot`; it has no close or expand button, and `onOpenFileSystem` shows or hides the
+   * Workspace pane (`isWorkspaceShown`).
+   */
+  variant?: 'drawer' | 'tab'
+  headerSlot?: HTMLElement | null
+  isWorkspaceShown?: boolean
+  /** Drawn after the header's actions (the tab's theme switch). */
+  headerExtra?: ReactNode
+  /**
+   * False: the first mount opens a new chat (or `pendingChatOpen`), never the project's last session.
+   * A full-screen tab is one chat, the one its link names.
+   */
+  restoreAtMount?: boolean
 }
 
 export interface PendingChatOpen {

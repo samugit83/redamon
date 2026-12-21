@@ -50,6 +50,28 @@
   opacity: 0.4;
 }
 
+/* The agent's full-screen tab: the drawer fills its pane instead of sliding over
+   the graph, and its header is drawn in the tab's bar (DrawerHeader's portal). */
+.pane {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg-secondary);
+}
+
+.pane .settingsModal {
+  max-width: 1080px;
+}
+
+/* As tall as the Workspace's tabs beside it (the tab sets --agent-tab-row). */
+.pane .phaseIndicator {
+  box-sizing: border-box;
+  min-height: var(--agent-tab-row, 0px);
+}
+
 /* =============================================================================
    HEADER
    ============================================================================= */
@@ -61,22 +83,16 @@
   gap: var(--space-2);
   flex-wrap: nowrap;
   padding: var(--space-3) var(--space-4);
-  /* RedAmon "world" background, matching redamon.org: the dotted world map (red
-     dots on a dark red-to-black base) with a soft crimson glow blooming from the
-     left. Top/bottom fade keeps the dots from touching the header edges. This is
-     a branded strip, so it stays dark in both themes on purpose. */
-  background:
-    /* light top/bottom fade so the dots melt into the edges but stay vivid in the
-       middle band (low veil opacity keeps the red dots opaque). */
-    linear-gradient(to bottom, rgba(4, 2, 2, 0.6) 0%, rgba(4, 2, 2, 0.38) 45%, rgba(4, 2, 2, 0.48) 100%),
-    /* dotted world map (muted dark-red dots) */
-    url('/agent-worldmap.svg') 28% 42% / cover no-repeat,
-    /* soft crimson glow blooming from the left */
-    radial-gradient(70% 130% at 14% 45%, rgba(183, 28, 28, 0.28) 0%, transparent 55%),
-    /* dark red to black base */
-    linear-gradient(115deg, #140505 0%, #080202 55%, #030101 100%);
-  border-bottom: 1px solid var(--border-default);
+  /* The world-map background is the BrandStrip's `.strip`, set beside this class. */
   flex-shrink: 0;
+}
+
+/* In the tab's bar: as tall as the Workspace's header beside it. The bar draws
+   the bottom border under both. */
+.headerInTab {
+  flex: 1;
+  min-width: 0;
+  border-bottom: none;
 }
 
 /* The header is a permanently-dark branded strip (world-map background), so every
@@ -143,21 +159,8 @@
   color: #fbbf24;
 }
 
-/* ── Light mode: a red-and-white take on the same world background. White base,
-   red dotted map + soft red glow, and every element re-tuned to dark/red for
-   contrast on the light strip. ───────────────────────────────────────────── */
-:global([data-theme="light"]) .header {
-  background:
-    /* light white veil: fades the dots at the edges but keeps them visible in the
-       middle band so the red map reads clearly on white. */
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0) 45%, rgba(255, 255, 255, 0.16) 100%),
-    /* red dotted world map for the light background */
-    url('/agent-worldmap-light.svg') 28% 42% / cover no-repeat,
-    /* soft red glow from the left */
-    radial-gradient(70% 130% at 14% 45%, rgba(229, 57, 53, 0.16) 0%, transparent 55%),
-    /* white to pale-red base */
-    linear-gradient(115deg, #ffffff 0%, #fff4f4 55%, #ffe9e9 100%);
-}
+/* ── Light mode: the strip turns red-and-white, and every element is re-tuned to
+   dark/red for contrast on it. ─────────────────────────────────────────────── */
 
 :global([data-theme="light"]) .header .title {
   color: #b71c1c;
@@ -199,6 +202,15 @@
   background: #ffffff;
   color: #b71c1c;
   border-color: rgba(183, 28, 28, 0.45);
+}
+
+/* After the two rules above, which would otherwise hide an "on" toggle (the Workspace shown, the
+   other chains hidden) in light mode. */
+:global([data-theme="light"]) .header .iconButtonActive,
+:global([data-theme="light"]) .header .iconButtonActive:hover:not(:disabled) {
+  background: rgba(245, 158, 11, 0.18);
+  color: #b45309;
+  border-color: rgba(217, 119, 6, 0.6);
 }
 
 .headerLeft {

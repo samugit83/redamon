@@ -135,3 +135,27 @@ describe('AppLayout signed out', () => {
     expect(requested()).not.toContain('/api/users')
   })
 })
+
+describe('AppLayout on the agent\'s full-screen tab', () => {
+  test('/graph/agent has neither header nor footer, and still needs the disclaimer', async () => {
+    mockPathname = '/graph/agent'
+    mount()
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    expect(screen.getByText('the page')).toBeInTheDocument()
+    expect(document.querySelector('header')).toBeNull()
+    expect(document.querySelector('footer')).toBeNull()
+
+    cleanup()
+    localStorage.clear()
+    mount()
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    expect(screen.queryByText('the page')).toBeNull()
+  })
+
+  test('a look-alike path keeps the full shell', async () => {
+    mockPathname = '/graph/agents'
+    mount()
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    expect(document.querySelector('header')).not.toBeNull()
+  })
+})

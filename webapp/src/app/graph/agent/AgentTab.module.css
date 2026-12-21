@@ -1,0 +1,203 @@
+/* =============================================================================
+   AGENT FULL-SCREEN TAB (/graph/agent)
+   One bar across the top (the Workspace's header, a seam, the agent's header),
+   then the Workspace pane, the drag handle and the agent pane. `--ws-px` is the
+   Workspace's width; the seam in the bar sits exactly over the handle.
+   ============================================================================= */
+
+.app {
+  --ws-px: 640px;
+  --split-w: 7px;
+  /* The row under the bar, on both sides: the Workspace's Files/Jobs tabs and the agent's phase
+     bar (a one-line bar is 43.5px), so their bottom borders meet in one line. */
+  --agent-tab-row: 44px;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-primary);
+}
+
+.bar {
+  display: flex;
+  align-items: stretch;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--border-default);
+}
+
+.barWs,
+.barAgent {
+  display: flex;
+  min-width: 0;
+}
+
+.barWs {
+  width: var(--ws-px);
+  flex-shrink: 0;
+}
+
+.barAgent {
+  flex: 1;
+}
+
+.barSeam {
+  position: relative;
+  width: var(--split-w);
+  flex-shrink: 0;
+  border-bottom: none;
+}
+
+.barSeam::before {
+  content: '';
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  left: 3px;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+:global([data-theme="light"]) .barSeam::before {
+  background: rgba(183, 28, 28, 0.18);
+}
+
+.main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.paneWs {
+  width: var(--ws-px);
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.paneAgent {
+  flex: 1;
+  min-width: 0;
+}
+
+.splitter {
+  position: relative;
+  width: var(--split-w);
+  flex-shrink: 0;
+  cursor: col-resize;
+  touch-action: none;
+  background: var(--bg-secondary);
+  outline: none;
+}
+
+.splitter::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 1px;
+  background: var(--border-default);
+  transition: background 120ms, width 120ms, left 120ms;
+}
+
+.grip {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 5px;
+  height: 34px;
+  border-radius: 3px;
+  transform: translate(-50%, -50%);
+  background: var(--border-strong, var(--border-default));
+  opacity: 0;
+  transition: opacity 120ms;
+}
+
+.splitter:hover .grip,
+.splitter:focus-visible .grip,
+.dragging .grip {
+  opacity: 1;
+}
+
+.splitter:hover::before,
+.splitter:focus-visible::before,
+.dragging .splitter::before {
+  left: 2px;
+  width: 3px;
+  background: var(--accent-primary);
+  opacity: 0.6;
+}
+
+.dragging,
+.dragging * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+
+.pill {
+  position: fixed;
+  top: 72px;
+  left: calc(var(--ws-px) + 3px);
+  z-index: 60;
+  transform: translateX(-50%);
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: var(--font-semibold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--color-gray-100, #f4f4f5);
+  background: var(--color-gray-900, #18181b);
+  border: 1px solid var(--color-gray-700, #3f3f46);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+
+/* The theme switch, at the far right of the bar: a plate so it reads on the map. */
+.headerExtra {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: var(--space-1);
+}
+
+.divider {
+  width: 1px;
+  height: 20px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.themePlate {
+  display: flex;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: var(--radius-full);
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+:global([data-theme="light"]) .divider {
+  background: rgba(183, 28, 28, 0.2);
+}
+
+:global([data-theme="light"]) .themePlate {
+  background: rgba(255, 255, 255, 0.72);
+  border-color: rgba(183, 28, 28, 0.22);
+}
+
+.message {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-6, 24px);
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.message h2 {
+  margin: 0;
+  font-size: var(--text-lg, 1.125rem);
+  color: var(--text-primary);
+}

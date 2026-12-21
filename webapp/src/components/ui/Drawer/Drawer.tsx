@@ -19,6 +19,8 @@ export interface DrawerProps {
   title?: ReactNode
   /** Optional action elements rendered in the header, immediately before the close button */
   headerActions?: ReactNode
+  /** A header of the caller's own in place of the title bar; it brings its own close button. */
+  header?: ReactNode
   /** Content of the drawer */
   children: ReactNode
   /** Additional class name */
@@ -73,6 +75,7 @@ export function Drawer({
   width = '300px',
   title,
   headerActions,
+  header,
   children,
   className = '',
   resizable = false,
@@ -300,7 +303,7 @@ export function Drawer({
       style={{ '--drawer-custom-width': hasLocalOverride ? `${currentWidth}px` : width } as React.CSSProperties}
       {...(modal && isOpen ? { role: 'dialog', 'aria-modal': true, 'aria-label': ariaLabel, tabIndex: -1 } : {})}
     >
-      {title && (
+      {header ?? (title && (
         <div className={styles.drawerHeader}>
           <h2 className={styles.drawerTitle}>{title}</h2>
           {headerActions && (
@@ -315,7 +318,7 @@ export function Drawer({
             ×
           </button>
         </div>
-      )}
+      ))}
       <div className={styles.drawerContent}>{children}</div>
       {resizable && isOpen && (
         <div

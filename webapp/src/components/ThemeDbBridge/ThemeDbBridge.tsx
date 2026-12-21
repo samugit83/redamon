@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import { useTheme } from '@/hooks/useTheme'
+import { THEME_STORAGE_KEY, useTheme } from '@/hooks/useTheme'
 import { useThemePref } from '@/hooks/useUserPreferences'
 import { useAuth } from '@/providers/AuthProvider'
 
@@ -32,6 +32,18 @@ export function ThemeDbBridge() {
   const { theme: dbTheme, isLoading, setTheme: setDbTheme } = useThemePref({ enabled: !!user })
   const initialSyncDone = useRef(false)
   const lastSyncedToDb = useRef<'light' | 'dark' | null>(null)
+
+  // A theme another tab saved reaches this one through localStorage (useTheme). That tab also wrote
+  // it to the DB, so it is marked synced here before its DOM change re-runs the effect below.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === THEME_STORAGE_KEY && (e.newValue === 'light' || e.newValue === 'dark')) {
+        lastSyncedToDb.current = e.newValue
+      }
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
 
   // Single effect handles both directions to avoid a same-pass race where the
   // local→DB branch would see a stale resolvedTheme right after the DB→local

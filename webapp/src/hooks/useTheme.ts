@@ -4,7 +4,11 @@ import { useState, useEffect, useCallback } from 'react'
 
 export type Theme = 'light' | 'dark' | 'system'
 
-const THEME_STORAGE_KEY = 'redamon-theme'
+export const THEME_STORAGE_KEY = 'redamon-theme'
+
+function isTheme(value: unknown): value is Theme {
+  return value === 'light' || value === 'dark' || value === 'system'
+}
 
 function getSystemTheme(): 'light' | 'dark' {
   if (typeof window === 'undefined') return 'dark'
@@ -14,10 +18,7 @@ function getSystemTheme(): 'light' | 'dark' {
 function getStoredTheme(): Theme {
   if (typeof window === 'undefined') return 'system'
   const stored = localStorage.getItem(THEME_STORAGE_KEY)
-  if (stored === 'light' || stored === 'dark' || stored === 'system') {
-    return stored
-  }
-  return 'system'
+  return isTheme(stored) ? stored : 'system'
 }
 
 function applyTheme(theme: Theme) {
@@ -59,6 +60,19 @@ export function useTheme() {
     mediaQuery.addEventListener('change', handleChange)
     return () => mediaQuery.removeEventListener('change', handleChange)
   }, [theme])
+
+  // A toggle in another tab of the app (the agent's full-screen tab beside the graph page): this one
+  // follows it. Only the page is changed; the tab that toggled has already saved the choice.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== THEME_STORAGE_KEY || !isTheme(e.newValue)) return
+      setThemeState(e.newValue)
+      setResolvedTheme(e.newValue === 'system' ? getSystemTheme() : e.newValue)
+      applyTheme(e.newValue)
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
 
   // Listen for data-theme attribute changes (sync across components)
   useEffect(() => {

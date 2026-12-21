@@ -17,6 +17,7 @@ import { ConnectionStatus } from '@/lib/websocket-types'
 vi.mock('./agentWsUrl', () => ({ buildAgentWsUrl: () => 'ws://agent.test/ws/agent?probe=1' }))
 
 import { PRIMED_TICKET_MAX_AGE_MS, useAgentWebSocket } from './useAgentWebSocket'
+import { SESSION_MOVED_CODE } from './agentWsClose'
 
 // Minimal WebSocket stand-in: records what was sent and lets a test drive the
 // close event with a specific code.
@@ -826,5 +827,64 @@ describe('a ticket primed for the session being opened', () => {
     const hook = renderHook((p: typeof config) => useAgentWebSocket(p), { initialProps: config })
     act(() => { hook.result.current.primeTicket('s1') })
     expect(mintedFor).toEqual([])
+  })
+})
+
+// The full-screen tab beside the drawer: the agent keeps one socket per session and closes the older
+// one with SESSION_MOVED_CODE. Redialing it would close the other view in turn, every few seconds.
+describe('useAgentWebSocket a session opened elsewhere', () => {
+  test('the moved close is not redialed and says the session is open elsewhere', async () => {
+    const { result } = renderHook(() => useAgentWebSocket(config))
+    await waitFor(() => expect(FakeSocket.instances).toHaveLength(1))
+    await openAndConnect(FakeSocket.instances[0])
+
+    act(() => { FakeSocket.instances[0].fireClose(SESSION_MOVED_CODE, 'Session opened elsewhere') })
+
+    expect(result.current.openElsewhere).toBe(true)
+    expect(result.current.status).toBe(ConnectionStatus.DISCONNECTED)
+    expect(result.current.error).toBeNull()
+    await new Promise(r => setTimeout(r, 60))
+    expect(FakeSocket.instances).toHaveLength(1)
+  })
+
+  test('reconnect takes the session back', async () => {
+    const { result } = renderHook(() => useAgentWebSocket(config))
+    await waitFor(() => expect(FakeSocket.instances).toHaveLength(1))
+    await openAndConnect(FakeSocket.instances[0])
+    act(() => { FakeSocket.instances[0].fireClose(SESSION_MOVED_CODE) })
+
+    act(() => { result.current.reconnect() })
+
+    expect(result.current.openElsewhere).toBe(false)
+    expect(FakeSocket.instances).toHaveLength(2)
+  })
+
+  test('a graph-view change does not take the session back', async () => {
+    const { result, rerender } = renderHook(
+      (p: { graphViewCypher: string }) => useAgentWebSocket({ ...config, ...p }),
+      { initialProps: { graphViewCypher: 'A' } },
+    )
+    await waitFor(() => expect(FakeSocket.instances).toHaveLength(1))
+    await openAndConnect(FakeSocket.instances[0])
+    act(() => { FakeSocket.instances[0].fireClose(SESSION_MOVED_CODE) })
+
+    rerender({ graphViewCypher: 'B' })
+    await new Promise(r => setTimeout(r, 30))
+    expect(FakeSocket.instances).toHaveLength(1)
+    expect(result.current.openElsewhere).toBe(true)
+  })
+
+  test('another session opens its own socket', async () => {
+    const { result, rerender } = renderHook(
+      (p: { sessionId: string }) => useAgentWebSocket({ ...config, ...p }),
+      { initialProps: { sessionId: 's1' } },
+    )
+    await waitFor(() => expect(FakeSocket.instances).toHaveLength(1))
+    await openAndConnect(FakeSocket.instances[0])
+    act(() => { FakeSocket.instances[0].fireClose(SESSION_MOVED_CODE) })
+
+    rerender({ sessionId: 's2' })
+    await waitFor(() => expect(FakeSocket.instances).toHaveLength(2))
+    expect(result.current.openElsewhere).toBe(false)
   })
 })

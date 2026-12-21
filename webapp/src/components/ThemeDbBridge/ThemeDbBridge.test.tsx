@@ -246,4 +246,35 @@ describe('ThemeDbBridge', () => {
     expect(patches).toHaveLength(1)
     expect(JSON.parse(patches[0].init!.body as string).value).toBe('light')
   })
+
+  // The agent's full-screen tab beside the graph page: a toggle in one tab is followed by the other,
+  // which neither writes it to the DB again nor flips it back.
+  test('a theme another tab saved is applied here and not PATCHed again', async () => {
+    setDomTheme('dark')
+    const { calls } = installFetchMock(async ({ url, init }) => {
+      if (url === '/api/auth/me') {
+        return jsonResponse({ id: 'u1', name: 'u', email: 'u@e', role: 'standard' })
+      }
+      if (url === '/api/user/preferences') {
+        if (!init?.method || init.method === 'GET') return jsonResponse({ theme: 'dark' })
+        if (init.method === 'PATCH') return jsonResponse({})
+      }
+      return new Response('', { status: 404 })
+    })
+
+    render(<ThemeDbBridge />, { wrapper: makeWrapper() })
+    await waitFor(() =>
+      expect(calls.some(c => c.url === '/api/user/preferences' && (!c.init?.method || c.init.method === 'GET'))).toBe(true)
+    )
+    await new Promise(r => setTimeout(r, 100))
+
+    act(() => {
+      localStorage.setItem('redamon-theme', 'light')
+      window.dispatchEvent(new StorageEvent('storage', { key: 'redamon-theme', oldValue: 'dark', newValue: 'light' }))
+    })
+
+    await waitFor(() => expect(getDomTheme()).toBe('light'))
+    await new Promise(r => setTimeout(r, 700))
+    expect(calls.filter(c => c.init?.method === 'PATCH')).toHaveLength(0)
+  })
 })

@@ -17,6 +17,10 @@
  *   /graph?project=<id>&chat=<session id>
  *       opens the AI drawer on that chat, when it is one of the viewer's own.
  *
+ *   /graph/agent?project=<id>[&session=<session id>]
+ *       the agent's full-screen tab on that chat (one of the viewer's own), or on
+ *       a new one: the chat and its Workspace, nothing of the graph.
+ *
  * Every value is validated: an unknown disposition or tier is dropped, never
  * passed on as a filter that matches nothing.
  */
@@ -114,4 +118,17 @@ export function chatDeepLinkHref(projectId: string, sessionId: string): string {
 export function parseChatDeepLink(params: URLSearchParams): string | null {
   const chat = params.get('chat')
   return isWsSessionId(chat) ? chat : null
+}
+
+/** The agent's full-screen tab: `sessionId` opens that chat of the viewer's, none a new one. */
+export function agentTabHref(projectId: string, sessionId?: string | null): string {
+  const p = new URLSearchParams({ project: projectId })
+  if (sessionId && isWsSessionId(sessionId)) p.set('session', sessionId)
+  return `/graph/agent?${p.toString()}`
+}
+
+/** The session id the full-screen tab's link names, or null when it names none a socket would accept. */
+export function parseAgentTabSession(params: URLSearchParams): string | null {
+  const session = params.get('session')
+  return isWsSessionId(session) ? session : null
 }

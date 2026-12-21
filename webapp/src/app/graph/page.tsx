@@ -12,6 +12,7 @@ import { AUTO_2D_THRESHOLD } from './config/graph'
 import { GraphEmptyState } from './components/GraphEmptyState'
 import { NodeDrawer as NodeDrawerView } from './components/NodeDrawer'
 import { AgentDrawer } from './components/AIAssistantDrawer'
+import { useAgentGraphWrites } from './agent/agentTab'
 import { prefetchAgentDrawer, usePrefetchAgentDrawerWhenIdle } from './components/AIAssistantDrawer/LazyAgentDrawer'
 import type { PendingChatOpen, PendingNodeQuery } from './components/AIAssistantDrawer/types'
 import { PageBottomBar as PageBottomBarView } from './components/PageBottomBar'
@@ -388,6 +389,9 @@ export default function GraphPage() {
     refreshDuringScan: triggerGraphRefetch,
     refreshAfterAgentWrite,
   } = useGraphRefresh(projectId, refetchGraph)
+  // The agent's writes from a full-screen tab of this project: that tab, not this drawer, holds the
+  // session's socket then.
+  useAgentGraphWrites(projectId, refreshAfterAgentWrite)
 
   // Execute filter Cypher when selected filter changes or when graph data refreshes
   // (so the filtered view stays in sync with live recon/agent data)
@@ -2091,6 +2095,7 @@ export default function GraphPage() {
         isOpen={isFileSystemOpen}
         onClose={closeFileSystemDrawer}
         projectId={projectId || ''}
+        projectName={currentProject?.name ?? null}
       />
 
       <ReconConfirmModal

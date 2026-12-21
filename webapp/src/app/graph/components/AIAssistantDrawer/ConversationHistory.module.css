@@ -398,6 +398,29 @@
   border-color: currentColor;
 }
 
+.tabLink {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+  color: var(--text-tertiary);
+  opacity: 0;
+  transition: all 150ms ease;
+}
+
+.item:hover .tabLink,
+.tabLink:focus-visible {
+  opacity: 1;
+}
+
+.tabLink:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
 .shareButton {
   display: flex;
   align-items: center;

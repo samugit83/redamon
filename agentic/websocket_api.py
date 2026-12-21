@@ -324,6 +324,13 @@ EMERGENCY_STOP_ALL_MESSAGE = "Emergency stop — all agents halted"
 EMERGENCY_STOP_OWN_MESSAGE = "Emergency stop — your agent runs were halted"
 
 
+#: The close a session's previous socket gets when a newer one of the same person takes the
+#: session over (another tab or the drawer opened on it). A code of its own, not 1000: the
+#: browser must not reconnect, or the two views close each other in turn every few seconds.
+SESSION_MOVED_CODE = 4409
+SESSION_MOVED_REASON = "Session opened elsewhere"
+
+
 class WebSocketManager:
     """Manages active WebSocket connections"""
 
@@ -479,7 +486,7 @@ class WebSocketManager:
                     connection.guidance_queue = old_conn.guidance_queue
                     logger.info(f"Transferred running task to new connection for {session_key}")
                 try:
-                    await old_conn.websocket.close(code=1000, reason="New connection established")
+                    await old_conn.websocket.close(code=SESSION_MOVED_CODE, reason=SESSION_MOVED_REASON)
                 except Exception as e:
                     logger.warning(f"Error closing old connection: {e}")
 

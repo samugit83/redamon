@@ -25,8 +25,29 @@ function isSignedOutPage(pathname: string): boolean {
   return SIGNED_OUT_PAGES.some((p) => pathname === p || pathname.startsWith(`${p}/`))
 }
 
+/**
+ * The pages that are one tool full screen (the agent's tab): no header, footer, update notice or
+ * Navigator, only the page and the notice of an access lost.
+ */
+const FOCUS_PAGES = ['/graph/agent']
+
+function isFocusPage(pathname: string): boolean {
+  return FOCUS_PAGES.some((p) => pathname === p || pathname.startsWith(`${p}/`))
+}
+
 export function AppLayout({ children }: AppLayoutProps) {
   const pathname = usePathname() ?? '/'
+
+  if (isFocusPage(pathname)) {
+    return (
+      <div className={styles.layout}>
+        <main className={styles.main}>
+          <DisclaimerGate>{children}</DisclaimerGate>
+        </main>
+        <AccessNoticeToast />
+      </div>
+    )
+  }
 
   if (isSignedOutPage(pathname)) {
     return (

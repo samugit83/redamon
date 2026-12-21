@@ -81,6 +81,16 @@ class SessionCap(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(peer.authenticated)
         self.assertEqual(peer.websocket.close_code, 1013)
 
+    async def test_a_verified_takeover_closes_the_previous_socket_as_moved(self):
+        """A second view of the same session (the full-screen tab beside the drawer) takes it over; the
+        first gets a close of its own, which the browser reads as "open elsewhere" and does not redial."""
+        first = await self.connect("a")
+        second = await self.connect("a", verified=True)
+        self.assertTrue(second.authenticated)
+        self.assertIs(self.mgr.active_connections["u:p:a"], second)
+        self.assertTrue(first.websocket.closed)
+        self.assertEqual(first.websocket.close_code, websocket_api.SESSION_MOVED_CODE)
+
     async def test_s6_still_refuses_an_unverified_takeover_of_a_live_connection(self):
         victim = await self.connect("a")
         attacker = await self.connect("a", verified=False)

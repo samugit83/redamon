@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { ArrowLeft, Plus, Trash2, MessageSquare, Loader2, AlertCircle, Share2, Lock } from 'lucide-react'
+import { ArrowLeft, Plus, Trash2, MessageSquare, Loader2, AlertCircle, Share2, Lock, ExternalLink } from 'lucide-react'
 import type { Conversation } from '@/hooks/useConversations'
 import type { AgentVulnerabilityMode } from '@/lib/agentVulnerabilities/types'
 import { CONVERSATION_LIST_LIMIT, isWholeConversationList } from '@/lib/conversationList'
@@ -59,6 +59,8 @@ interface ConversationHistoryProps {
   /** The list could not be loaded: shown instead of "No sessions yet", or above a stale list. */
   error?: string | null
   sharing?: ConversationSharingControls | null
+  /** A session's full-screen tab, or null for one that cannot open in it (another person's). */
+  tabHref?: (conversation: Conversation) => string | null
 }
 
 export function ConversationHistory({
@@ -71,6 +73,7 @@ export function ConversationHistory({
   loading = false,
   error = null,
   sharing = null,
+  tabHref,
 }: ConversationHistoryProps) {
   const [deleteTarget, setDeleteTarget] = useState<Conversation | null>(null)
 
@@ -147,6 +150,7 @@ export function ConversationHistory({
             const mine = conv.access?.mine !== false
             const author = conversationAuthorText(conv)
             const shareable = mine && sharing?.canShare === true && conv.access !== undefined
+            const newTabHref = mine ? tabHref?.(conv) ?? null : null
 
             return (
               <div key={conv.id}>
@@ -200,6 +204,19 @@ export function ConversationHistory({
                     </div>
                     {author && <div className={styles.itemAuthor}>{author}</div>}
                   </div>
+                  {newTabHref && (
+                    <a
+                      className={styles.tabLink}
+                      href={newTabHref}
+                      target="_blank"
+                      rel="noopener"
+                      onClick={(e) => e.stopPropagation()}
+                      title="Open full screen in a new tab"
+                      aria-label={`Open "${conv.title || 'New session'}" full screen in a new tab`}
+                    >
+                      <ExternalLink size={13} />
+                    </a>
+                  )}
                   {shareable && (
                     <button
                       className={styles.shareButton}
