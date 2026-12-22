@@ -197,11 +197,10 @@ class TestProjectSettings(unittest.TestCase):
         config = DEFAULT_AGENT_SETTINGS['ATTACK_SKILL_CONFIG']
         self.assertIn('path_traversal', config['builtIn'])
 
-    def test_master_toggle_default_on(self):
-        """Read-only file-disclosure is non-destructive, mirrors SQLi / XSS /
-        SSRF / RCE which all default ON."""
+    def test_master_toggle_default_off(self):
+        """Like every built-in skill, path traversal starts off in a new project."""
         config = DEFAULT_AGENT_SETTINGS['ATTACK_SKILL_CONFIG']
-        self.assertTrue(config['builtIn']['path_traversal'])
+        self.assertIs(config['builtIn']['path_traversal'], False)
 
     def test_oob_callback_default_on(self):
         self.assertTrue(DEFAULT_AGENT_SETTINGS['PATH_TRAVERSAL_OOB_CALLBACK_ENABLED'])
@@ -783,8 +782,8 @@ class TestFrontendArtifacts(unittest.TestCase):
 
     def test_prisma_attack_skill_config_default_includes_path_traversal(self):
         body = self._read('webapp/prisma/schema.prisma')
-        # The escaped JSON default must list the new id with a value
-        self.assertIn('\\"path_traversal\\":true', body)
+        # The escaped JSON default must list the id, off like every built-in skill
+        self.assertIn('\\"path_traversal\\":false', body)
 
 
 # ===========================================================================

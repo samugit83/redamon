@@ -171,9 +171,9 @@ class TestProjectSettings(unittest.TestCase):
         config = DEFAULT_AGENT_SETTINGS['ATTACK_SKILL_CONFIG']
         self.assertIn('sql_injection', config['builtIn'])
 
-    def test_sqli_enabled_by_default(self):
+    def test_sqli_disabled_by_default(self):
         config = DEFAULT_AGENT_SETTINGS['ATTACK_SKILL_CONFIG']
-        self.assertTrue(config['builtIn']['sql_injection'])
+        self.assertIs(config['builtIn']['sql_injection'], False)
 
     def test_sqli_level_default(self):
         self.assertEqual(DEFAULT_AGENT_SETTINGS['SQLI_LEVEL'], 1)

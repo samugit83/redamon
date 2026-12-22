@@ -58,6 +58,7 @@ TRADECRAFT_TEXT = re.compile(r"tradecraft|Library now|Your library|Library for "
 def settings(**extra):
     out = dict(ps.DEFAULT_AGENT_SETTINGS)
     config = json.loads(json.dumps(out["ATTACK_SKILL_CONFIG"]))
+    config["builtIn"]["sql_injection"] = True
     config["user"] = {"abc": True}
     out.update({"ATTACK_SKILL_CONFIG": config, "USER_ATTACK_SKILLS": [USER_SKILL], "TRADECRAFT_V2": True,
                 "TRADECRAFT_ASK": True, "PERSISTENT_CHECKPOINTER": False})

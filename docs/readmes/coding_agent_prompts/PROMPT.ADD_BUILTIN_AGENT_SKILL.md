@@ -66,7 +66,7 @@ Fill in this skill contract before writing code. Every downstream file depends o
 Skill ID (snake_case):    <skill_id>           # e.g. ssrf
 Display name:             <Human Name>         # e.g. Server-Side Request Forgery
 Short badge label:        <5 CHARS MAX>        # e.g. SSRF
-Default enabled?:         true | false         # default OFF for destructive skills (DoS, brute, phishing)
+Default enabled:          false                # every built-in skill starts off in a new project
 Required tools:           <tool names>         # must exist in TOOL_REGISTRY; see below
 Required phase guard:     <tool> in allowed_tools   # the gate on the skill's branch in _build_builtin_skill_workflow_parts
 RoE gate?:                <none | ROE_ALLOW_*>  # e.g. DoS requires ROE_ALLOW_DOS
@@ -354,13 +354,13 @@ Edit [agentic/project_settings.py](../../../agentic/project_settings.py).
         'cve_exploit': False,
         'brute_force_credential_guess': False,
         # ... every other built-in skill ...
-        '<skill_id>': <True_or_False>,    # <-- new
+        '<skill_id>': False,    # <-- new
     },
     'user': {},
 },
 ```
 
-Default to `True` only for non-destructive, widely-useful skills. Default `False` anything that is invasive, noisy, or has legal/RoE implications.
+Default it to `False`. Every built-in skill starts off in a new project, and a person turns on the ones the engagement covers. `agentic/tests/test_prisma_default_parity.py` and `AttackSkillsSection.default.test.tsx` fail on a skill that starts on.
 
 **6.2** Add any per-skill tunables to `DEFAULT_AGENT_SETTINGS`. Follow the naming pattern of existing skills:
 
@@ -383,13 +383,13 @@ These keys are what you read in `_build_builtin_skill_workflow_parts()` via `get
 Edit [webapp/prisma/schema.prisma](../../../webapp/prisma/schema.prisma). The `attackSkillConfig` field of the `Project` model has a hardcoded JSON default:
 
 ```prisma
-attackSkillConfig                    Json     @default("{\"builtIn\":{\"cve_exploit\":false,\"brute_force_credential_guess\":false,\"phishing_social_engineering\":false,\"denial_of_service\":false,\"sql_injection\":true,\"xss\":true,\"ssrf\":true,\"rce\":true,\"deserialization\":false,\"path_traversal\":true,\"access_control\":true,\"http_request_smuggling\":false,\"xxe\":true,\"crypto_attack\":true},\"user\":{}}") @map("attack_skill_config")
+attackSkillConfig                    Json     @default("{\"builtIn\":{\"cve_exploit\":false,\"brute_force_credential_guess\":false,\"phishing_social_engineering\":false,\"denial_of_service\":false,\"sql_injection\":false,\"xss\":false,\"ssrf\":false,\"rce\":false,\"deserialization\":false,\"path_traversal\":false,\"access_control\":false,\"http_request_smuggling\":false,\"xxe\":false,\"crypto_attack\":false},\"user\":{}}") @map("attack_skill_config")
 ```
 
 Add your skill ID to the JSON. Keep the escaping intact (note `\"`):
 
 ```prisma
-attackSkillConfig    Json     @default("{\"builtIn\":{\"cve_exploit\":false,...,\"crypto_attack\":true,\"<skill_id>\":<true_or_false>},\"user\":{}}") @map("attack_skill_config")
+attackSkillConfig    Json     @default("{\"builtIn\":{\"cve_exploit\":false,...,\"crypto_attack\":false,\"<skill_id>\":false},\"user\":{}}") @map("attack_skill_config")
 ```
 
 Then run:
@@ -398,21 +398,7 @@ Then run:
 docker compose exec webapp npx prisma db push
 ```
 
-Existing projects have their own stored `attackSkillConfig` JSON and will NOT auto-pick up the new key: a missing key means off on both sides (`builtIn` in `get_enabled_builtin_skills`, `user` in `get_enabled_user_skills`, where only an explicit `true` enables a skill). If you want existing rows to inherit the default, run:
-
-```bash
-docker compose exec webapp npx prisma db execute --stdin <<'SQL'
-UPDATE projects
-SET attack_skill_config = jsonb_set(
-  attack_skill_config::jsonb,
-  '{builtIn,<skill_id>}',
-  '<true_or_false>'::jsonb,
-  true
-);
-SQL
-```
-
-Ask the user first before running this; it mutates every project in the DB.
+Existing projects have their own stored `attackSkillConfig` JSON and do not get the new key. A missing key means off on both sides (`builtIn` in `get_enabled_builtin_skills`, `user` in `get_enabled_user_skills`, where only an explicit `true` enables a skill), which is the new skill's default, so no existing row needs an update.
 
 ---
 

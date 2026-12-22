@@ -170,19 +170,20 @@ type AttackSkillConfig = {
   user: Record<string, boolean>
 }
 
+// Every built-in skill starts off, as in the Prisma default and the agent's.
 const DEFAULT_CONFIG: AttackSkillConfig = {
   builtIn: {
     cve_exploit: false,
-    sql_injection: true,
-    xss: true,
-    ssrf: true,
-    rce: true,
+    sql_injection: false,
+    xss: false,
+    ssrf: false,
+    rce: false,
     deserialization: false,
-    path_traversal: true,
-    access_control: true,
+    path_traversal: false,
+    access_control: false,
     http_request_smuggling: false,
-    xxe: true,
-    crypto_attack: true,
+    xxe: false,
+    crypto_attack: false,
     brute_force_credential_guess: false,
     phishing_social_engineering: false,
     denial_of_service: false,

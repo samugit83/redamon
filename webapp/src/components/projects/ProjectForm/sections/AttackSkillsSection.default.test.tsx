@@ -1,7 +1,8 @@
 /**
- * U2 (§12, R-240, AC-46): the CVE (MSF) skill starts off in a new project, and a project
- * that saved it on keeps it on. The form's fallback, the Prisma default and the agent's
- * default say the same (agentic/tests/test_prisma_default_parity.py holds the agent side).
+ * Every built-in skill starts off in a new project (U2, §12, R-240, AC-46 for CVE (MSF)),
+ * and a project that saved one on keeps it on. The form's fallback, the Prisma default and
+ * the agent's default say the same (agentic/tests/test_prisma_default_parity.py holds the
+ * agent side).
  */
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -21,6 +22,13 @@ function draw(over: Partial<FormData> = {}) {
 
 const cveSwitch = async () => screen.findByRole('switch', { name: 'CVE (MSF)' })
 
+const BUILT_IN_NAMES = [
+  'CVE (MSF)', 'SQL Injection', 'Cross-Site Scripting', 'Server-Side Request Forgery',
+  'Remote Code Execution', 'Insecure Deserialization', 'Path Traversal / LFI / RFI',
+  'Broken Access Control', 'HTTP Request Smuggling / Desync', 'XML External Entity',
+  'Cryptographic Attacks', 'Credential Testing', 'Social Engineering Simulation', 'Availability Testing',
+]
+
 beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify([]), { status: 200 })))
 })
@@ -29,12 +37,13 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('CVE (MSF) default', () => {
-  test('new_project_shows_cve_off: no saved config falls back to off', async () => {
+describe('built-in skill defaults', () => {
+  test('new_project_shows_every_builtin_off: no saved config falls back to off', async () => {
     draw({ attackSkillConfig: undefined as unknown as FormData['attackSkillConfig'] })
     expect(await cveSwitch()).toHaveAttribute('aria-checked', 'false')
-    // The other defaults are unchanged: SQL injection still starts on.
-    expect(screen.getByRole('switch', { name: 'SQL Injection' })).toHaveAttribute('aria-checked', 'true')
+    for (const name of BUILT_IN_NAMES) {
+      expect(screen.getByRole('switch', { name }), name).toHaveAttribute('aria-checked', 'false')
+    }
   })
 
   test('a saved config without the key shows off, as the agent reads a missing key', async () => {
@@ -47,13 +56,12 @@ describe('CVE (MSF) default', () => {
     expect(await cveSwitch()).toHaveAttribute('aria-checked', 'true')
   })
 
-  test('the Prisma default for new rows has cve_exploit false and the risky skills still off', () => {
+  test('the Prisma default for new rows has every built-in skill off', () => {
     const schema = readFileSync(path.resolve(__dirname, '../../../../../prisma/schema.prisma'), 'utf8')
     const line = schema.split('\n').find(l => /^\s*attackSkillConfig\s+Json\s+@default\(/.test(l))!
     const raw = line.match(/@default\("((?:[^"\\]|\\.)*)"\)/)![1].replace(/\\"/g, '"')
     const builtIn = JSON.parse(raw).builtIn
-    expect(builtIn.cve_exploit).toBe(false)
-    expect(builtIn.sql_injection).toBe(true)
-    for (const off of ['brute_force_credential_guess', 'phishing_social_engineering', 'denial_of_service']) expect(builtIn[off]).toBe(false)
+    expect(Object.keys(builtIn).length).toBeGreaterThan(0)
+    expect(Object.entries(builtIn).filter(([, on]) => on !== false)).toEqual([])
   })
 })

@@ -77,6 +77,16 @@ class TestPrismaDefaultParity(unittest.TestCase):
         for skill in ("brute_force_credential_guess", "phishing_social_engineering", "denial_of_service"):
             self.assertIs(built_in[skill], False, skill)
 
+    def test_every_builtin_skill_starts_off_in_both_layers(self):
+        """A new project has no built-in skill on, however it is created: a person turns on
+        the ones the engagement covers."""
+        fields = json.load(open(_REGISTRY, encoding="utf-8"))["fields"]
+        prisma = _prisma_default(fields["attackSkillConfig"])["builtIn"]
+        python = ps.DEFAULT_AGENT_SETTINGS["ATTACK_SKILL_CONFIG"]["builtIn"]
+        self.assertEqual(sorted(prisma), sorted(python), "the two layers list different skills")
+        self.assertEqual(sorted(k for k, v in prisma.items() if v is not False), [], "on in Prisma")
+        self.assertEqual(sorted(k for k, v in python.items() if v is not False), [], "on in Python")
+
     def test_cve_exploit_starts_off_in_both_layers(self):
         """U2 (§12, R-240): CVE (MSF) is off in new projects, however they are created."""
         fields = json.load(open(_REGISTRY, encoding="utf-8"))["fields"]

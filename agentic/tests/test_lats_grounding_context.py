@@ -41,6 +41,8 @@ from prompts import build_builtin_skill_workflow, get_phase_tools  # noqa: E402
 # --------------------------------------------------------------------------- #
 def _settings(**over):
     s = dict(project_settings.DEFAULT_AGENT_SETTINGS)
+    # The grounded state's skill is rce; every built-in skill starts off, so turn it on.
+    s["ATTACK_SKILL_CONFIG"] = {"builtIn": {"rce": True}, "user": {}}
     s["LATS_ENABLED"] = True
     s["LATS_FULL_CONTEXT"] = True
     s["LATS_CONTEXT_WINDOW"] = 12

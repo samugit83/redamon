@@ -196,7 +196,8 @@ class TestCryptoAttackDisjointFromAccessControl(unittest.TestCase):
 
 class TestCryptoAttackInjection(unittest.TestCase):
     def test_workflow_builds_when_execute_code_allowed(self):
-        wf = build_builtin_skill_workflow(CLS, {"execute_code", "kali_shell", "execute_curl"})
+        with patch("project_settings.get_enabled_builtin_skills", return_value={CLS}):
+            wf = build_builtin_skill_workflow(CLS, {"execute_code", "kali_shell", "execute_curl"})
         self.assertTrue(wf)
         self.assertIn(CRYPTO_ATTACK_TOOLS, wf)
 
@@ -215,9 +216,9 @@ class TestCryptoAttackInjection(unittest.TestCase):
 
 
 class TestCryptoAttackProjectSettings(unittest.TestCase):
-    def test_enabled_by_default(self):
+    def test_disabled_by_default(self):
         self.assertIs(
-            ps.DEFAULT_AGENT_SETTINGS["ATTACK_SKILL_CONFIG"]["builtIn"][CLS], True)
+            ps.DEFAULT_AGENT_SETTINGS["ATTACK_SKILL_CONFIG"]["builtIn"][CLS], False)
 
 
 class TestCryptoAttackBehaviorBlurb(unittest.TestCase):
@@ -344,7 +345,8 @@ class TestCryptoAttackSystemPromptSmoke(unittest.TestCase):
 
     def test_exploitation_crypto_injects_workflow(self):
         from prompts import get_phase_tools
-        sysprompt = get_phase_tools(phase="exploitation", attack_path_type="crypto_attack")
+        with patch("project_settings.get_enabled_builtin_skills", return_value={CLS}):
+            sysprompt = get_phase_tools(phase="exploitation", attack_path_type="crypto_attack")
         for marker in ("Cryptographic Attack Workflow", "PADDING ORACLE",
                        "STOP checks", "Abandonment gate"):
             self.assertIn(marker, sysprompt, marker)
@@ -367,13 +369,13 @@ class TestCryptoAttackFrontendArtifacts(unittest.TestCase):
 
     def test_prisma_default_includes_crypto_attack(self):
         body = self._read("webapp/prisma/schema.prisma")
-        self.assertIn('\\"crypto_attack\\":true', body)
+        self.assertIn('\\"crypto_attack\\":false', body)
 
     def test_attack_skills_section_lists_crypto_attack(self):
         body = self._read(
             "webapp/src/components/projects/ProjectForm/sections/AttackSkillsSection.tsx")
         self.assertIn("id: 'crypto_attack'", body)
-        self.assertIn("crypto_attack: true", body)  # DEFAULT_CONFIG default
+        self.assertIn("crypto_attack: false", body)  # DEFAULT_CONFIG default
 
     def test_drawer_tooltip_api_lists_crypto_attack(self):
         body = self._read(

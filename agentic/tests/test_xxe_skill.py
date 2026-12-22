@@ -143,7 +143,8 @@ class TestXxeClassificationWiring(unittest.TestCase):
 
 class TestXxeInjection(unittest.TestCase):
     def test_workflow_builds_when_execute_curl_allowed(self):
-        wf = build_builtin_skill_workflow(CLS, {"execute_curl", "kali_shell", "execute_code"})
+        with patch("project_settings.get_enabled_builtin_skills", return_value={CLS}):
+            wf = build_builtin_skill_workflow(CLS, {"execute_curl", "kali_shell", "execute_code"})
         self.assertTrue(wf)
         self.assertIn(XXE_TOOLS, wf)
 
@@ -160,9 +161,9 @@ class TestXxeInjection(unittest.TestCase):
 
 
 class TestXxeProjectSettings(unittest.TestCase):
-    def test_enabled_by_default(self):
+    def test_disabled_by_default(self):
         self.assertIs(
-            ps.DEFAULT_AGENT_SETTINGS["ATTACK_SKILL_CONFIG"]["builtIn"][CLS], True)
+            ps.DEFAULT_AGENT_SETTINGS["ATTACK_SKILL_CONFIG"]["builtIn"][CLS], False)
 
 
 class TestXxeBehaviorBlurb(unittest.TestCase):
@@ -254,7 +255,8 @@ class TestXxeSystemPromptSmoke(unittest.TestCase):
 
     def test_exploitation_xxe_injects_workflow(self):
         from prompts import get_phase_tools
-        sysprompt = get_phase_tools(phase="exploitation", attack_path_type="xxe")
+        with patch("project_settings.get_enabled_builtin_skills", return_value={CLS}):
+            sysprompt = get_phase_tools(phase="exploitation", attack_path_type="xxe")
         for marker in ("XML External Entity (XXE) Injection Workflow",
                        "STOP checks", "Abandonment gate", "external DTD"):
             self.assertIn(marker, sysprompt, marker)
@@ -278,13 +280,13 @@ class TestXxeFrontendArtifacts(unittest.TestCase):
 
     def test_prisma_default_includes_xxe(self):
         body = self._read("webapp/prisma/schema.prisma")
-        self.assertIn('\\"xxe\\":true', body)
+        self.assertIn('\\"xxe\\":false', body)
 
     def test_attack_skills_section_lists_xxe(self):
         body = self._read(
             "webapp/src/components/projects/ProjectForm/sections/AttackSkillsSection.tsx")
         self.assertIn("id: 'xxe'", body)
-        self.assertIn("xxe: true", body)  # DEFAULT_CONFIG default
+        self.assertIn("xxe: false", body)  # DEFAULT_CONFIG default
 
     def test_drawer_tooltip_api_lists_xxe(self):
         body = self._read(

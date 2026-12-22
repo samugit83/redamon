@@ -454,30 +454,29 @@ DEFAULT_AGENT_SETTINGS: dict[str, Any] = {
     'DESERIALIZATION_PHAR_ENABLED': False,              # PHAR polyglot sub-section; it uploads a file to the target
 
     # Attack Skill Configuration
+    # Every built-in skill starts OFF in a new project: a person turns on the ones the
+    # engagement covers. A missing key also reads as OFF, in the UI and in
+    # get_enabled_builtin_skills, so a new skill added here must default to False too.
     'ATTACK_SKILL_CONFIG': {
         'builtIn': {
             'cve_exploit': False,
             'brute_force_credential_guess': False,
             'phishing_social_engineering': False,
             'denial_of_service': False,
-            'sql_injection': True,
-            'xss': True,
-            'ssrf': True,
-            'rce': True,
-            # Gated OFF by default (like http_request_smuggling): an operator opts
-            # in per project once the exec-gadget / egress decision is settled. A
-            # missing key reads as OFF in both the UI and get_enabled_builtin_skills.
+            'sql_injection': False,
+            'xss': False,
+            'ssrf': False,
+            'rce': False,
             'deserialization': False,
-            'path_traversal': True,
-            'access_control': True,
-            # Fail-closed OFF: execute_code / kali_shell raw sockets bypass check_egress,
+            'path_traversal': False,
+            'access_control': False,
+            # Before enabling: execute_code / kali_shell raw sockets bypass check_egress,
             # the capture proxy AND the non-disableable is_hard_blocked tool guardrail
             # (it is enforced only against declared in-scope domains, never the host a
-            # raw socket dials), and redamon.finding() does not persist. Operators enable
-            # this per project once the go-live egress/RoE decision is settled.
+            # raw socket dials), and redamon.finding() does not persist.
             'http_request_smuggling': False,
-            'xxe': True,
-            'crypto_attack': True,
+            'xxe': False,
+            'crypto_attack': False,
         },
         'user': {},
     },

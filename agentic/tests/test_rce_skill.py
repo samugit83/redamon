@@ -542,9 +542,9 @@ class TestDefaultSettings(unittest.TestCase):
         config = DEFAULT_AGENT_SETTINGS['ATTACK_SKILL_CONFIG']
         self.assertIn('rce', config['builtIn'])
 
-    def test_rce_enabled_by_default(self):
+    def test_rce_disabled_by_default(self):
         config = DEFAULT_AGENT_SETTINGS['ATTACK_SKILL_CONFIG']
-        self.assertTrue(config['builtIn']['rce'])
+        self.assertIs(config['builtIn']['rce'], False)
 
     def test_rce_oob_enabled_default(self):
         self.assertTrue(DEFAULT_AGENT_SETTINGS['RCE_OOB_CALLBACK_ENABLED'])
@@ -738,8 +738,7 @@ class TestRegressionExistingSkills(unittest.TestCase):
 @_skip_no_webapp
 class TestPrismaSchemaDefault(unittest.TestCase):
     """The Prisma schema's attackSkillConfig JSON default must parse and
-    contain rce alongside the existing skills. Drift here means new projects
-    won't get rce enabled."""
+    contain rce alongside the existing skills, off like every built-in skill."""
 
     def setUp(self):
         path = os.path.join(_agentic_dir, "..", "webapp", "prisma", "schema.prisma")
@@ -760,7 +759,7 @@ class TestPrismaSchemaDefault(unittest.TestCase):
         self.assertIn("builtIn", parsed)
         self.assertIn("user", parsed)
         self.assertIn("rce", parsed["builtIn"])
-        self.assertTrue(parsed["builtIn"]["rce"])
+        self.assertIs(parsed["builtIn"]["rce"], False)
         # Pre-existing keys still present
         for skill in ["cve_exploit", "sql_injection", "xss", "ssrf"]:
             self.assertIn(skill, parsed["builtIn"], f"{skill} missing from default")
@@ -870,7 +869,7 @@ class TestFrontendArtifacts(unittest.TestCase):
         # BUILT_IN_SKILLS array entry
         self.assertIn("id: 'rce'", content)
         # DEFAULT_CONFIG entry
-        self.assertIn("rce: true", content)
+        self.assertIn("rce: false", content)
         # Conditional render
         self.assertIn("skill.id === 'rce'", content)
 

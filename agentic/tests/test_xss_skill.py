@@ -172,9 +172,9 @@ class TestProjectSettings(unittest.TestCase):
         config = DEFAULT_AGENT_SETTINGS['ATTACK_SKILL_CONFIG']
         self.assertIn('xss', config['builtIn'])
 
-    def test_xss_enabled_by_default(self):
+    def test_xss_disabled_by_default(self):
         config = DEFAULT_AGENT_SETTINGS['ATTACK_SKILL_CONFIG']
-        self.assertTrue(config['builtIn']['xss'])
+        self.assertIs(config['builtIn']['xss'], False)
 
     def test_xss_dalfox_enabled_default(self):
         self.assertTrue(DEFAULT_AGENT_SETTINGS['XSS_DALFOX_ENABLED'])

@@ -441,6 +441,8 @@ def test_override_text_cannot_forge_log_lines(caplog):
 
 def _real_settings(**extra):
     settings = dict(project_settings.DEFAULT_AGENT_SETTINGS)
+    # Every caller renders the rce workflow, and every built-in skill starts off.
+    settings["ATTACK_SKILL_CONFIG"] = {"builtIn": {"rce": True}, "user": {}}
     settings.update(extra)
     return settings
 

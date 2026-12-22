@@ -4848,7 +4848,7 @@ flowchart LR
 | `CYPHER_MAX_RETRIES` | `3` | Neo4j text-to-Cypher retry limit |
 | `CREATE_GRAPH_IMAGE_ON_INIT` | `false` | Export LangGraph structure as PNG on startup |
 | `TOOL_PHASE_MAP` | *(see below)* | Per-tool phase access control (DB-driven) |
-| `ATTACK_SKILL_CONFIG` | SQL injection, XSS, SSRF, RCE, path traversal, access control, XXE and crypto attacks on; CVE (MSF), credential testing, social engineering, availability testing, deserialization and request smuggling off | Per-built-in skill on/off toggle (`{builtIn: {cve_exploit: false, sql_injection: true, ...}}`) |
+| `ATTACK_SKILL_CONFIG` | every built-in skill off | Per-built-in skill on/off toggle (`{builtIn: {cve_exploit: false, sql_injection: false, ...}}`); a person turns on the ones the engagement covers |
 | `USER_ATTACK_SKILLS` | `[]` | List of user-skill ids (`vulnerabilities/ssrf`, etc.) loaded from DB |
 | `XSS_DALFOX_ENABLED` | `true` | Enable dalfox WAF evasion in the XSS skill |
 | `XSS_BLIND_CALLBACK_ENABLED` | `false` | Allow interactsh OOB blind XSS callbacks |

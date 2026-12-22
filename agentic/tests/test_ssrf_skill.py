@@ -195,13 +195,10 @@ class TestProjectSettings(unittest.TestCase):
         config = DEFAULT_AGENT_SETTINGS['ATTACK_SKILL_CONFIG']
         self.assertIn('ssrf', config['builtIn'])
 
-    def test_ssrf_master_toggle_default_on(self):
-        """SSRF master toggle ships enabled-by-default, consistent with the
-        other web-skill defaults (sql_injection, xss, rce, path_traversal).
-        The earlier default-off decision was reversed; see git history of
-        agentic/project_settings.py:ATTACK_SKILL_CONFIG."""
+    def test_ssrf_master_toggle_default_off(self):
+        """Like every built-in skill, SSRF starts off in a new project."""
         config = DEFAULT_AGENT_SETTINGS['ATTACK_SKILL_CONFIG']
-        self.assertTrue(config['builtIn']['ssrf'])
+        self.assertIs(config['builtIn']['ssrf'], False)
 
     def test_all_sub_workflow_toggles_default_on(self):
         """When the master is flipped on, every sub-workflow should be enabled."""
