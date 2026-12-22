@@ -628,6 +628,7 @@ export const DOWNGRADE_TABLES = [
     lost: "Root, the security policy, the public address, the sharing policy, quotas, audit retention and the instance copy of the tunnel and TrafficMind settings (the accounts' own copies stay)",
   },
   { table: 'user_invites', step: '2.1', lost: 'invite and reset links: one not used yet stops working' },
+  { table: 'oidc_identities', step: null, feature: 'OIDC sign-in', lost: 'which provider identities can sign in as each provisioned member (the member accounts remain)' },
   { table: 'permission_sets', step: '3.3', lost: 'custom permission sets and admin profiles' },
   { table: 'user_permission_sets', step: '3.3', lost: 'which account holds which permission set' },
   { table: 'user_permission_overrides', step: '3.3', lost: 'per-account grants and denies, including the legacy grants kept as overrides' },

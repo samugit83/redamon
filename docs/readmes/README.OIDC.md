@@ -25,6 +25,7 @@ On `/login`, select **Sign in with SSO**. Configure any ingress proxy or telemet
 - First sign-in creates a passwordless standard member under the instance's normal member permission defaults. A preexisting email, including a case variant, is never linked automatically. Contact an administrator if the user already has a local account.
 - Returning users are identified by issuer and subject, not email. RedAmon does not overwrite the local email or name. Disabled accounts cannot sign in. To block future sign-ins for an existing identity, disable the account rather than deleting it while the identity still has access to the IdP client.
 - Sessions follow RedAmon's normal lifetime and revocation rules. Signing out ends the RedAmon session, not the provider session. Blocking an identity at the provider or turning off `OIDC_ENABLED` does not by itself revoke existing RedAmon sessions; use RedAmon's account and session controls as well.
+- Downgrading to a release without OIDC can drop the identity mapping table while leaving the passwordless accounts. Back up the database before downgrading.
 - Group-to-role mapping, linking existing accounts, provider-initiated logout and enforcing SSO-only login with a local recovery exception are not implemented.
 
 ## Local validation
