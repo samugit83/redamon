@@ -219,6 +219,8 @@ const IDENTITY_READERS: string[] = [
   // Step 2.8: reads no column; it names the 403 code `must_change_password`, which the
   // middleware answers only with the switch on.
   'src/lib/authz/mustChangeGate.ts',
+  // The public OIDC entry points require the OIDC switch, which requires identity.
+  'src/lib/authz/oidcAccounts.ts',
   // Step 2.8: the instance password minimum and the sign-in prompt, read only with the switch on.
   'src/lib/authz/passwordPolicyInForce.ts',
   // Step 3.11: an admin's profile, read by the permission routes and the admins:manage gate, all
@@ -270,7 +272,7 @@ const IDENTITY_READERS: string[] = [
 const IDENTITY_NAMES = new RegExp(
   '\\b(instanceSettings|userInvite|sessionVersion|mustChangePassword|passwordOnHold|pendingNotices|lastLoginAt|' +
   'adminProfileId|instance_settings|user_invites|session_version|must_change_password|password_on_hold|' +
-  'pending_notices|last_login_at|admin_profile_id)\\b',
+  'pending_notices|last_login_at|admin_profile_id|oidcIdentity|oidc_identities)\\b',
 )
 
 function productionFiles(dir: string, out: string[] = []): string[] {

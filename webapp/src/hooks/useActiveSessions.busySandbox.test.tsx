@@ -203,7 +203,7 @@ describe('a 200 that left a sandbox out', () => {
 })
 
 describe('an act-as switch', () => {
-  const FLAGS = { sharedToolsCompat: false, identity: true, permissions: false, sharing: false, sharingWrite: false, governance: false }
+  const FLAGS = { sharedToolsCompat: false, identity: true, oidc: false, permissions: false, sharing: false, sharingWrite: false, governance: false }
   const as = (actingAs: string | null): AuthContextValue => ({
     user: {
       id: 'admin1', name: 'Admin', email: 'admin@e2e.local', role: 'admin', flags: FLAGS,

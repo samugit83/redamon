@@ -95,7 +95,7 @@ const union = (...groups: ReadonlyArray<readonly string[]>): PermissionId[] => {
 const DEFAULT_MEMBER = contents(DEFAULT_MEMBER_SET_ID)
 const FULL_ADMIN = contents(FULL_ADMIN_PROFILE_ID)
 const ANALYST = contents('builtin:read-only-analyst')
-const OFF: RbacFlags = { sharedToolsCompat: false, identity: false, permissions: false, sharing: false, sharingWrite: false, governance: false }
+const OFF: RbacFlags = { sharedToolsCompat: false, identity: false, oidc: false, permissions: false, sharing: false, sharingWrite: false, governance: false }
 
 async function me(id: string, actAs?: string) {
   const row = h.users.find((u) => u.id === id)!

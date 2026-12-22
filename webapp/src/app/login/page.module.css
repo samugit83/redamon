@@ -157,6 +157,14 @@
   cursor: not-allowed;
 }
 
+.ssoLink {
+  display: block;
+  margin-top: var(--space-4);
+  text-align: center;
+  color: var(--text-primary);
+  text-decoration: underline;
+}
+
 .error {
   font-size: var(--text-sm);
   color: var(--status-error);

@@ -16,7 +16,7 @@ import type { RbacFlags } from '@/lib/authz/flags'
 import type { PermissionId } from '@/lib/authz/permissions'
 import { useActiveSessions } from './useActiveSessions'
 
-const FLAGS_OFF: RbacFlags = { sharedToolsCompat: false, identity: false, permissions: false, sharing: false, sharingWrite: false, governance: false }
+const FLAGS_OFF: RbacFlags = { sharedToolsCompat: false, identity: false, oidc: false, permissions: false, sharing: false, sharingWrite: false, governance: false }
 const FLAGS_ON: RbacFlags = { ...FLAGS_OFF, identity: true, permissions: true }
 
 function auth({ flags = null, held = [], isLoading = false }: { flags?: RbacFlags | null; held?: PermissionId[]; isLoading?: boolean }): AuthContextValue {

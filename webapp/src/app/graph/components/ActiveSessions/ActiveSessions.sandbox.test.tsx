@@ -187,7 +187,7 @@ describe("the stop warning of the person's own sandbox (OQ-G1-9 A)", () => {
   })
 
   test('without agent:sessions nothing is asked', async () => {
-    const flags: RbacFlags = { sharedToolsCompat: false, identity: true, permissions: true, sharing: false, sharingWrite: false, governance: false }
+    const flags: RbacFlags = { sharedToolsCompat: false, identity: true, oidc: false, permissions: true, sharing: false, sharingWrite: false, governance: false }
     const value: AuthContextValue = {
       user: { id: 'm1', name: 'Member', email: 'm1@e2e.local', role: 'standard', flags },
       isLoading: false, capabilities: new Set(), flags, sessionError: null,

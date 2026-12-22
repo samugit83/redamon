@@ -9,11 +9,10 @@ import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
 import { AlertProvider } from '@/components/ui'
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }))
 vi.mock('next/image', () => ({ default: (props: { alt: string }) => <span aria-label={props.alt} /> }))
 vi.mock('@/hooks/useVersionCheck', () => ({ useVersionCheck: () => ({ currentVersion: '0.0.0' }) }))
 
-import LoginPage from './page'
+import LoginPage from './LoginForm'
 
 let fetchMock: ReturnType<typeof vi.fn>
 beforeEach(() => {
@@ -31,6 +30,14 @@ function signIn() {
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'pw' } })
   fireEvent.click(screen.getByRole('button', { name: 'Sign In' }))
 }
+
+test('the SSO button appears only when enabled, alongside local sign-in', () => {
+  const { rerender } = render(<LoginPage />)
+  expect(screen.queryByRole('link', { name: 'Sign in with SSO' })).not.toBeInTheDocument()
+  rerender(<LoginPage ssoEnabled />)
+  expect(screen.getByRole('link', { name: 'Sign in with SSO' })).toHaveAttribute('href', '/api/auth/oidc/start')
+  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
+})
 
 describe('Login errors', () => {
   test('a database outage names its code and status', async () => {

@@ -87,8 +87,20 @@ model User {
   quotaUsage          QuotaUsage[]
   // AI Navigator conversations are private to their author and go with the account (never reassigned).
   navigatorThreads    NavigatorThread[]
+  oidcIdentity        OidcIdentity?
 
   @@map("users")
+}
+
+// The provider's immutable identity, never the account's email, binds an OIDC login.
+model OidcIdentity {
+  issuer  String
+  subject String
+  userId  String @unique @map("user_id")
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([issuer, subject])
+  @@map("oidc_identities")
 }
 
 /// Instance-wide settings: one row, id "instance". Until a backfill creates it from
