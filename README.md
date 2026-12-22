@@ -5,6 +5,8 @@
   <br/>
   <b><i><big><big>Unmask the hidden before the world does</big></big></i></b>
 </p>
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-samugit83-redamon-c00482a9/badge.svg)](https://www.tensorblock.co/mcp/servers/github-samugit83-redamon-c00482a9)
+
 <p align="center" style="font-size: 120%;">
   <b>RedAmon is a next-generation, enterprise-grade platform for AI-driven penetration testing, at the forefront of agentic offensive security.</b> It is self-hosted and supports multiple users and tenants, with role-based access control, Rules of Engagement enforcement and append-only audit trails. Security teams can run full-scope assessments on infrastructure they control: the attack surface mapped as a graph, exploitation driven by an agent behind human approval gates, and fixes delivered as pull requests. Local models are supported when data must not leave your environment.
 </p>
