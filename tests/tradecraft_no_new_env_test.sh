@@ -126,6 +126,11 @@ ENV_EXAMPLE_BASE="$ENV_EXAMPLE_BASE LOGS_DETAIL_MAX_FILE_MB LOGS_DETAIL_MAX_RUN_
 # documented commented out; unset, each keeps the resolvers it always used.
 ENV_EXAMPLE_BASE="$ENV_EXAMPLE_BASE KALI_SANDBOX_DNS REDAMON_RECON_RESOLVERS"
 
+# Optional webapp SSO operator settings; none is read by Tradecraft.
+OIDC_KEYS="OIDC_ENABLED OIDC_ISSUER OIDC_BASE_URL OIDC_CLIENT_ID OIDC_CLIENT_SECRET OIDC_CLIENT_AUTH_METHOD"
+WEBAPP_BASE="$WEBAPP_BASE $OIDC_KEYS"
+ENV_EXAMPLE_BASE="$ENV_EXAMPLE_BASE $OIDC_KEYS"
+
 check() {  # <name> <base list> <current list>
     local added
     added="$(comm -13 <(tr ' ' '\n' <<<"$2" | sed '/^$/d' | sort -u) <(sed '/^$/d' <<<"$3"))"

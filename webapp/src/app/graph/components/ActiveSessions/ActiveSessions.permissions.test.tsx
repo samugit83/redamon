@@ -22,7 +22,7 @@ vi.mock('./SessionTerminal', async (orig) => ({
 
 import { ActiveSessions } from './ActiveSessions'
 
-const FLAGS_OFF: RbacFlags = { sharedToolsCompat: false, identity: false, permissions: false, sharing: false, sharingWrite: false, governance: false }
+const FLAGS_OFF: RbacFlags = { sharedToolsCompat: false, identity: false, oidc: false, permissions: false, sharing: false, sharingWrite: false, governance: false }
 const FLAGS_ON: RbacFlags = { ...FLAGS_OFF, identity: true, permissions: true }
 
 function auth(flags: RbacFlags, held: PermissionId[]): AuthContextValue {

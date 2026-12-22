@@ -11,11 +11,14 @@ export const LOGIN_COOKIE_MAX_AGE = 7 * 24 * 60 * 60
  * `maxAge` is the token's own lifetime (lib/authz/sessionLifetime.ts issueLoginToken, step 2.11),
  * so the cookie never outlives the token nor drops it early.
  */
-export function setLoginCookie(response: NextResponse, request: NextRequest, token: string, maxAge = LOGIN_COOKIE_MAX_AGE): void {
+export function setLoginCookie(
+  response: NextResponse, request: NextRequest, token: string, maxAge = LOGIN_COOKIE_MAX_AGE,
+  { secure = isSecureRequest(request) }: { secure?: boolean } = {},
+): void {
   response.cookies.set(AUTH_COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: 'lax',
-    secure: isSecureRequest(request), // S12: Secure over HTTPS, else plain HTTP works
+    secure,
     path: '/',
     maxAge,
   })

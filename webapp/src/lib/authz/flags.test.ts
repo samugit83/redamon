@@ -10,6 +10,7 @@ import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest'
 const NAMES = [
   'REDAMON_SHARED_TOOLS_COMPAT',
   'RBAC_IDENTITY_ENABLED',
+  'OIDC_ENABLED',
   'RBAC_PERMISSIONS_ENABLED',
   'RBAC_SHARING_ENABLED',
   'RBAC_SHARING_WRITE_ENABLED',
@@ -19,6 +20,7 @@ const NAMES = [
 const ALL_OFF = {
   sharedToolsCompat: false,
   identity: false,
+  oidc: false,
   permissions: false,
   sharing: false,
   sharingWrite: false,
@@ -87,6 +89,7 @@ describe('rbacFlags()', () => {
     const steps: Array<[string, keyof typeof ALL_OFF]> = [
       ['REDAMON_SHARED_TOOLS_COMPAT', 'sharedToolsCompat'],
       ['RBAC_IDENTITY_ENABLED', 'identity'],
+      ['OIDC_ENABLED', 'oidc'],
       ['RBAC_PERMISSIONS_ENABLED', 'permissions'],
       ['RBAC_GOVERNANCE_ENABLED', 'governance'],
       ['RBAC_SHARING_ENABLED', 'sharing'],
@@ -168,6 +171,7 @@ describe('rbacFlags()', () => {
     expect(rbacFlags()).toEqual({
       sharedToolsCompat: false,
       identity: true,
+      oidc: true,
       permissions: true,
       sharing: true,
       sharingWrite: true,

@@ -29,6 +29,8 @@ function packageClosure(roots: string[]): string[] {
 const ROE_EXTRACTOR_FILES = ['./scripts/roe-extract.mjs', ...packageClosure(['pdfjs-dist', 'mammoth'])]
 
 const nextConfig: NextConfig = {
+  // The callback query contains a short-lived authorization code.
+  logging: { incomingRequests: { ignore: [/^\/api\/auth\/oidc\/callback(?:\?|$)/] } },
   output: 'standalone',
 
   serverExternalPackages: ['neo4j-driver', 'pdfjs-dist'],

@@ -93,6 +93,8 @@
   {"path":"/api/auth/login","guard":"public","methods":["POST"],"permission":null},
   {"path":"/api/auth/logout","guard":"public","methods":["POST"],"permission":null},
   {"path":"/api/auth/me","guard":"session","methods":["GET"],"permission":null},
+  {"path":"/api/auth/oidc/callback","guard":"public","methods":["GET"],"permission":null},
+  {"path":"/api/auth/oidc/start","guard":"public","methods":["GET"],"permission":null},
   {"path":"/api/auth/password-policy","guard":"session","methods":["GET"],"permission":null,"note":"404 with RBAC_IDENTITY_ENABLED off; any signed-in account, also one that must change its password: the password policy in force (instance minimum, deny list and rules) for the forms (ID-20, step 2.8)"},
   {"path":"/api/auth/sessions/revoke-all","guard":"session","methods":["POST"],"permission":null,"sameOrigin":true},
   {"path":"/api/community-skills","guard":"session","methods":["GET"],"permission":null},

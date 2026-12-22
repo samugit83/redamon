@@ -194,6 +194,7 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, Readonly<AuditLabel>>>
     'user.sessions_revoked': 'Signed an account out everywhere',
     'user.session_revoked': 'Signed one browser of an account out',
     'user.invite': 'Invited an account',
+    'user.oidc_provisioned': 'Provisioned an account through SSO',
     'user.invite_resent': 'Sent an invitation again',
     'user.invite_cancelled': 'Cancelled an invitation',
     'user.invite_locked': 'An invitation was locked after failed attempts',

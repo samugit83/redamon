@@ -13,6 +13,7 @@
 export interface RbacFlags {
   sharedToolsCompat: boolean
   identity: boolean
+  oidc: boolean
   permissions: boolean
   sharing: boolean
   sharingWrite: boolean
@@ -24,6 +25,7 @@ type FlagName = keyof RbacFlags
 const ENV_NAME: Record<FlagName, string> = {
   sharedToolsCompat: 'REDAMON_SHARED_TOOLS_COMPAT',
   identity: 'RBAC_IDENTITY_ENABLED',
+  oidc: 'OIDC_ENABLED',
   permissions: 'RBAC_PERMISSIONS_ENABLED',
   sharing: 'RBAC_SHARING_ENABLED',
   sharingWrite: 'RBAC_SHARING_WRITE_ENABLED',
@@ -33,6 +35,7 @@ const ENV_NAME: Record<FlagName, string> = {
 // Applied in this order, so a switch reads its requirement after that one was resolved.
 const REQUIRES: ReadonlyArray<readonly [FlagName, FlagName]> = [
   ['permissions', 'identity'],
+  ['oidc', 'identity'],
   ['sharing', 'permissions'],
   ['sharingWrite', 'sharing'],
   ['governance', 'permissions'],
@@ -75,6 +78,7 @@ function readEnv(): RbacFlags {
   return {
     sharedToolsCompat: parseSwitch(ENV_NAME.sharedToolsCompat, process.env.REDAMON_SHARED_TOOLS_COMPAT),
     identity: parseSwitch(ENV_NAME.identity, process.env.RBAC_IDENTITY_ENABLED),
+    oidc: parseSwitch(ENV_NAME.oidc, process.env.OIDC_ENABLED),
     permissions: parseSwitch(ENV_NAME.permissions, process.env.RBAC_PERMISSIONS_ENABLED),
     sharing: parseSwitch(ENV_NAME.sharing, process.env.RBAC_SHARING_ENABLED),
     sharingWrite: parseSwitch(ENV_NAME.sharingWrite, process.env.RBAC_SHARING_WRITE_ENABLED),
@@ -87,6 +91,7 @@ export function rbacFlags(): Readonly<RbacFlags> {
     ? {
         sharedToolsCompat: override.sharedToolsCompat === true,
         identity: override.identity === true,
+        oidc: override.oidc === true,
         permissions: override.permissions === true,
         sharing: override.sharing === true,
         sharingWrite: override.sharingWrite === true,

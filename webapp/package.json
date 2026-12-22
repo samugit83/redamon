@@ -35,6 +35,7 @@
     "mammoth": "1.11.0",
     "neo4j-driver": "^6.0.0",
     "next": "^16.1.0",
+    "openid-client": "^6.9.1",
     "pdfjs-dist": "5.4.296",
     "prisma": "^6.19.2",
     "react": "^19.2.0",
