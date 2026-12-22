@@ -13,6 +13,7 @@ import re
 import shutil
 import socket
 import subprocess  # noqa: F401 - the tool tests fake docker through zap.subprocess
+import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -575,8 +576,26 @@ def run_zap_ajax_spider(
               f"{container_bytes / 1024 ** 3:.2f} GiB container beside the JVM; using {browsers}")
 
     work_dir = Path(f"/tmp/redamon/zap_ajax_{uuid.uuid4().hex[:8]}")
-    work_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-    _chmod_best_effort(work_dir, 0o700)
+    # Timed: this runs before any per-seed timeout exists, so a filesystem that
+    # stops answering here would wedge the phase with nothing to kill (issue
+    # #273: 18.5 hours silent). No work dir means no seed can run: fail the phase.
+    def _make_work_dir():
+        work_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        _chmod_best_effort(work_dir, 0o700)
+
+    _, work_dir_error = _zap_run_bounded(_make_work_dir, _zap_pre_run_timeout(), "work directory setup")
+    if work_dir_error is not None:
+        print(f"[!][ZAP Ajax] Work directory setup failed - skipping ZAP Ajax this run: {work_dir_error}")
+        metadata["errors"].append({
+            "type": "timeout" if isinstance(work_dir_error, TimeoutError) else work_dir_error.__class__.__name__,
+            "seed_url": "***",
+            "message": str(work_dir_error),
+        })
+        metadata["seeds_failed"] = len(seeds)
+        metadata["seeds_succeeded"] = 0
+        metadata["failed_seeds"] = len(seeds)
+        _scope.finish("resource_enum", host_source="resource_enum")
+        return [], metadata
 
     def crawl_seed(index: int, seed_url: str) -> tuple[List[str], bool, Dict | None]:
         plan_name = f"zap_ajax_plan_{index}.yaml"
@@ -601,12 +620,26 @@ def run_zap_ajax_spider(
             logout_avoidance=logout_avoidance,
             scope_check=scope_check,
         )
-        fd = os.open(str(plan_path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as plan_file:
-            plan_file.write(plan)
-        _chmod_best_effort(plan_path, 0o600)
+        def _write_plan_and_allocate_port():
+            fd = os.open(str(plan_path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as plan_file:
+                plan_file.write(plan)
+            _chmod_best_effort(plan_path, 0o600)
+            return _allocate_zap_proxy_port()
 
-        proxy_port = _allocate_zap_proxy_port()
+        # Plan write and port allocation are local work in front of the seed's
+        # timeout, which only starts at `docker run`: a hang here used to wait
+        # forever (issue #273: 18.5 hours silent).
+        proxy_port, prep_error = _zap_run_bounded(
+            _write_plan_and_allocate_port, _zap_pre_run_timeout(), "seed setup")
+        if prep_error is not None:
+            print(f"[!][ZAP Ajax] Seed setup failed for {_safe_url_detail(seed_url)}: {prep_error}")
+            return [], True, {
+                "type": "timeout" if isinstance(prep_error, TimeoutError) else prep_error.__class__.__name__,
+                "seed_url": _safe_url_detail(seed_url),
+                "message": str(prep_error),
+            }
+
         # Named so a timed-out seed can be killed (run_tool_container does it):
         # the timeout stops only the docker CLI, and the container would
         # otherwise keep crawling while the next seed starts.
@@ -800,6 +833,44 @@ def _zap_seed_timeout(max_duration: int) -> int:
     start and export. Anything shorter cuts off a crawl that is still within plan.
     """
     return (int(max_duration) + _zap_passive_minutes(max_duration)) * 60 + 180
+
+
+# The pre-run section (work dir, plan write, proxy port) does local work only:
+# a minute is already far beyond it, and it is the only bound that covers it,
+# since no per-seed timeout starts before the first `docker run`.
+ZAP_PRE_RUN_TIMEOUT = 60
+
+
+def _zap_pre_run_timeout() -> int:
+    """Wall-clock budget for one step of the untimed pre-run section, in seconds."""
+    return ZAP_PRE_RUN_TIMEOUT
+
+
+def _zap_run_bounded(fn, timeout: int, what: str):
+    """Run `fn` in a daemon thread and give up after `timeout` seconds.
+
+    Returns `(result, None)` when it finishes, `(None, error)` when it raised,
+    and `(None, TimeoutError(...))` when it did not finish in time. The thread
+    cannot be killed (Python limitation), but it is a daemon and the caller
+    stops waiting - which is the whole point: the pre-run section had no
+    timeout at all (issue #273).
+    """
+    box: Dict = {}
+
+    def _run():
+        try:
+            box["result"] = fn()
+        except BaseException as exc:  # noqa: BLE001 - handed to the caller
+            box["error"] = exc
+
+    worker = threading.Thread(target=_run, name="zap-ajax-bounded", daemon=True)
+    worker.start()
+    worker.join(timeout)
+    if worker.is_alive():
+        return None, TimeoutError(f"{what} did not finish in {timeout}s")
+    if "error" in box:
+        return None, box["error"]
+    return box.get("result"), None
 
 
 def _zap_container_bytes() -> int:

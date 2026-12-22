@@ -7,6 +7,7 @@ from __future__ import annotations
 from recon.tests.pinned_images import image
 import importlib.util
 import re
+import time
 from pathlib import Path
 
 
@@ -545,6 +546,30 @@ def test_browsers_that_do_not_fit_the_container_are_reduced(monkeypatch):
     assert built[0]["browsers"] == 1
     assert meta["browsers_used"] == 1
     assert meta["browsers_requested"] == 4
+
+
+def test_a_hung_proxy_port_allocation_fails_the_seed_instead_of_wedging(monkeypatch):
+    """The pre-run section has no per-seed timeout, so a hang there used to wait
+    forever (issue #273: 18.5 hours silent). It must be bounded now."""
+    zap = _load_zap_module()
+    docker = _DockerRecorder()
+    monkeypatch.setattr(zap.subprocess, "run", docker)
+    monkeypatch.setattr(zap, "_zap_pre_run_timeout", lambda: 0.1)
+
+    def _hang():
+        time.sleep(30)
+        return 12345
+
+    monkeypatch.setattr(zap, "_allocate_zap_proxy_port", _hang)
+
+    started = time.monotonic()
+    _, meta = _run_spider(zap, ["https://app.example.com/"])
+    elapsed = time.monotonic() - started
+
+    assert elapsed < 5, f"the pre-run hang took {elapsed:.1f}s - it is not bounded"
+    assert not docker.runs(), "a seed whose setup hung must never start a container"
+    assert meta["seeds_failed"] == 1
+    assert meta["errors"][0]["type"] == "timeout"
 
 
 def test_heap_plus_every_browser_fits_the_container_at_any_size():
