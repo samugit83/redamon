@@ -170,6 +170,32 @@ def _first_http_status(text: str) -> str:
     m = _HTTP_STATUS_RE.search(text or "")
     return m.group(1) if m else "?"
 
+def _coerce_job_spawn_args(raw) -> tuple[Optional[dict], Optional[str]]:
+    """(args, None) when job_spawn's inner `args` is usable, else (None, error).
+
+    Local / OpenAI-compatible models routinely emit the nested tool's args as a
+    command-line string instead of a JSON object (#282). Unchecked, that string
+    reached the job runner's dict(a) and crashed the background job with a
+    ValueError the agent never saw. A JSON-object string is parsed; anything
+    else is refused here, before spawn, with an error the model can act on.
+    """
+    if raw is None:
+        return {}, None
+    if isinstance(raw, str):
+        if not raw.strip():
+            return {}, None
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            return None, ("job_spawn `args` must be a JSON object, not a "
+                          "command-line string. Pass the tool's arguments as "
+                          "structured fields.")
+    if not isinstance(raw, dict):
+        return None, (f"job_spawn `args` must be an object, "
+                      f"got {type(raw).__name__}")
+    return raw, None
+
+
 
 # curl options that send the request, or its headers, somewhere the one URL token
 # does not name: a second request (--next), a redirect, a proxy, a rewritten
@@ -2764,11 +2790,16 @@ class PhaseAwareToolExecutor:
 
         if tool_name == "job_spawn":
             target_tool = args.get("tool_name")
-            target_args = args.get("args") or {}
             label = args.get("label")
             if not target_tool:
                 return {"success": False, "output": None,
                         "error": "job_spawn requires `tool_name`"}
+            # Validate/coerce the inner args before spawning: a string-shaped
+            # `args` must fail here with an actionable error, not crash the
+            # background job silently in the runner's dict(a) (#282).
+            target_args, args_error = _coerce_job_spawn_args(args.get("args"))
+            if args_error:
+                return {"success": False, "output": None, "error": args_error}
             # Enforce phase restriction on the TARGET tool at spawn time -
             # otherwise the agent could escalate by job_spawn-ing a tool that
             # would be rejected if called directly.
