@@ -242,9 +242,13 @@ def build_nuclei_command(
     if new_templates_only:
         cmd.append("-nt")
     
-    # Headless browser
+    # Headless browser. -system-chrome makes nuclei use the chromium already
+    # in the image instead of downloading its own build via go-rod: there is
+    # no linux/arm64 build to download, so on arm64 the download fails and
+    # both passes die with "can't find a browser binary for your OS" (#276).
     if headless:
         cmd.append("-headless")
+        cmd.append("-system-chrome")
     
     # System resolvers
     if system_resolvers:
