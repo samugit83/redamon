@@ -757,6 +757,19 @@ Every safety guarantee that applies to the root agent also applies to every memb
 
 Supports **12 providers** and **400+ models**: OpenAI, Anthropic, Google Gemini, DeepSeek, GLM (Zhipu AI), Kimi (Moonshot), Qwen (Alibaba), xAI (Grok), Mistral AI, OpenRouter, AWS Bedrock, and any **OpenAI-compatible endpoint** (Ollama, vLLM, LM Studio, Groq, etc.). Models are dynamically fetched, no hardcoded lists.
 
+**Custom OpenAI-compatible provider example.** In **Settings -> LLM Providers**, add an **OpenAI-Compatible** provider (the **Custom** preset) and fill in the endpoint, model, and your own API key. The key is sent as a standard `Authorization: Bearer <your-api-key>` header; no `.env` entry is needed. For example:
+
+```json
+{
+  "providerType": "openai_compatible",
+  "baseUrl": "https://example.com/v1",
+  "modelIdentifier": "<your-model-identifier>",
+  "apiKey": "<your-api-key>"
+}
+```
+
+Replace the placeholder endpoint and model identifier with the values from your provider, then test the provider before saving.
+
 **Agent in the Loop** is not a provider and needs no key: it hands a chat's reasoning to your own Claude Code or Codex over the MCP server (see above).
 
 OpenAI-compatible provider settings include a **reasoning effort** control. Enable it to send `reasoning_effort` with `low`, `medium`, `high`, or `max`; leave it disabled to send nothing and use the model's default. Enable it only for thinking-capable models: a model without the thinking capability rejects a level, and the agent transparently retries without it. The available effort levels are model-dependent. Canonical OpenAI providers and unrelated OpenAI-compatible endpoints keep their existing behavior.
