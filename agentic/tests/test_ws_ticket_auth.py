@@ -94,7 +94,7 @@ class VerifyTicket(unittest.TestCase):
 
 # --- Part B: authenticate() takeover hardening -------------------------------
 try:
-    from websocket_api import WebSocketManager, WebSocketConnection
+    from websocket_api import SESSION_MOVED_CODE, WebSocketManager, WebSocketConnection
     _HAVE_WS = True
 except Exception as _e:  # pragma: no cover - deps missing on bare host
     _HAVE_WS = False
@@ -158,7 +158,8 @@ class AuthenticateTakeover(unittest.TestCase):
             self.assertTrue(second.authenticated)
             self.assertIs(mgr.active_connections["u:p:s"], second)
             self.assertTrue(first.websocket.closed)
-            self.assertEqual(first.websocket.close_code, 1000)
+            # Not 1000: the browser would redial it and the two views would trade the session.
+            self.assertEqual(first.websocket.close_code, SESSION_MOVED_CODE)
             self.assertIs(second._active_task, task)
             task.cancel()
 

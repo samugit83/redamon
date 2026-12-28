@@ -293,7 +293,14 @@ def cli_requests(argv: list) -> list:
         flt = json.dumps({"reference": {args[-1]: True}}, separators=(",", ":"))
         return [ping, _req("GET", f"{API}/images/json?filters=" + urllib.parse.quote(flt))]
     if sub == "image" and args[0] == "inspect":
-        return [ping, _req("GET", f"{API}/images/{args[-1]}/json")]
+        # One GET per image named, in order (recorded, Docker CLI 29.10.2).
+        rest, refs = args[1:], []
+        while rest:
+            if rest[0] == "--format":
+                rest = rest[2:]
+            else:
+                refs.append(rest.pop(0))
+        return [ping, *(_req("GET", f"{API}/images/{ref}/json") for ref in refs)]
     if sub == "volume":
         if args[0] == "inspect":
             return [ping, _req("GET", f"{API}/volumes/{args[-1]}")]
@@ -663,9 +670,16 @@ def drive_supply_chain(rec):
     gr.scan_package("npm", "left-pad", "1.3.0", argv_prefix=gr.hardened_docker_argv())
 
 
+def drive_image_freshness(rec):
+    """The pre-scan check inspects every pinned image in one call; outside the
+    recon image (no baked entrypoint) only that part runs."""
+    from recon.helpers import image_freshness
+    assert image_freshness.check(image_dir=_scratch("no-recon-image")) == []
+
+
 DRIVERS = [drive_docker_helpers, drive_naabu, drive_httpx, drive_tlsx, drive_nuclei, drive_takeover,
            drive_crawlers, drive_discovery, drive_scanners, drive_vuln_scan_cleanup, drive_trufflehog,
-           drive_supply_chain]
+           drive_supply_chain, drive_image_freshness]
 
 
 @pytest.fixture(scope="module")

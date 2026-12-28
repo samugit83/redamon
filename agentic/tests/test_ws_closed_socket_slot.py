@@ -359,7 +359,8 @@ class DeferredDisconnect(unittest.IsolatedAsyncioTestCase):
         self.mgr.disconnect_when_done(old, run)
         run.set_result(None)  # the run has ended; the old socket's cleanup is queued, not yet run
         new = await self.socket()
-        self.assertEqual(old.websocket.close_code, 1000, "the reconnect did not replace the old socket")
+        self.assertEqual(old.websocket.close_code, websocket_api.SESSION_MOVED_CODE,
+                         "the reconnect did not replace the old socket")
         await asyncio.sleep(0.05)
         self.assertIs(self.mgr.active_connections.get(KEY), new)
         self.assertEqual(self.mgr._deferred_disconnects, set())
