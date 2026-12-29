@@ -10,7 +10,7 @@ import json
 import os
 import re
 import stat
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from .semver import parse_version
@@ -55,6 +55,8 @@ class RecordedPlugin:
 class BuildRecord:
     edition_sha256: str | None
     plugins: tuple[RecordedPlugin, ...]
+    # Of the file's bytes: what the services compare to know they run the same record.
+    sha256: str | None = None
 
 
 EMPTY = BuildRecord(None, ())
@@ -124,7 +126,7 @@ def read_record(root: Path) -> BuildRecord:
         data = json.loads(raw.decode("utf-8"))
     except (ValueError, RecursionError):
         raise RecordError("is not valid JSON") from None
-    return parse_record(data)
+    return replace(parse_record(data), sha256=hashlib.sha256(raw).hexdigest())
 
 
 def _files(folder: Path, prefix: str = "") -> list[tuple[str, Path]]:

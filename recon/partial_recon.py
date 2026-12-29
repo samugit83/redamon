@@ -116,6 +116,8 @@ from recon.partial_recon_modules.osint_enrichment import (
     run_uncover,
     run_osint_enrichment,
 )
+from recon import core_plugin_stages
+from recon.helpers.partial_tools import PARTIAL_TOOL_SWITCHES
 
 
 # The only settings a partial run may override, and the only keys the modal
@@ -129,48 +131,6 @@ ALLOWED_SETTINGS_OVERRIDES = frozenset({
     "SECURITY_CHECK_ENABLED",
 })
 
-# The on/off switch(es) each partial tool runs under: its module forces them on,
-# because the operator asked for that tool. Only the tool -> switch link lives
-# here; whether stealth turns a switch off is read from the registry's stealth
-# profile (_stealth_refusal). test_partial_stealth_refusal.py fails a dispatched
-# tool with no row and a forced switch missing from every row.
-PARTIAL_TOOL_SWITCHES = {
-    "SubdomainDiscovery": ("SUBDOMAIN_DISCOVERY_ENABLED",),
-    "Naabu": ("NAABU_ENABLED",),
-    "Masscan": ("MASSCAN_ENABLED",),
-    "Nmap": ("NMAP_ENABLED",),
-    "Tlsx": ("TLSX_ENABLED",),
-    "Httpx": ("HTTPX_ENABLED",),
-    "IpAttribution": ("IP_ATTRIBUTION_ENABLED",),
-    "Katana": ("KATANA_ENABLED",),
-    "Hakrawler": ("HAKRAWLER_ENABLED",),
-    "ZapAjaxSpider": ("ZAP_AJAX_SPIDER_ENABLED",),
-    "Gau": ("GAU_ENABLED",),
-    "Jsluice": ("JSLUICE_ENABLED",),
-    "Kiterunner": ("KITERUNNER_ENABLED",),
-    "ParamSpider": ("PARAMSPIDER_ENABLED",),
-    "Ffuf": ("FFUF_ENABLED",),
-    "Arjun": ("ARJUN_ENABLED",),
-    "EndpointAiClassifier": ("RESOURCE_ENUM_AI_CLASSIFIER_ENABLED",),
-    "OpenAPI": ("OPENAPI_ENABLED",),
-    "AiSurfaceRecon": ("AI_SURFACE_RECON_ENABLED",),
-    "JsRecon": ("JS_RECON_ENABLED",),
-    "SerializedScan": ("SERIALIZED_SCAN_ENABLED",),
-    "RouteExposure": ("ROUTE_EXPOSURE_ENABLED",),
-    "SupplyChainRecon": ("SUPPLY_CHAIN_RECON_ENABLED", "JS_RECON_ENABLED"),
-    "GraphqlScan": ("GRAPHQL_SECURITY_ENABLED",),
-    "Nuclei": ("NUCLEI_ENABLED",),
-    "SubdomainTakeover": ("SUBDOMAIN_TAKEOVER_ENABLED",),
-    "VhostSni": ("VHOST_SNI_ENABLED",),
-    "WebCachePoison": ("WEB_CACHE_POISON_ENABLED",),
-    "SecurityChecks": ("SECURITY_CHECK_ENABLED",),
-    "Shodan": ("SHODAN_ENABLED",),
-    "Urlscan": ("URLSCAN_ENABLED",),
-    "Uncover": ("UNCOVER_ENABLED", "OSINT_ENRICHMENT_ENABLED"),
-    "OsintEnrichment": ("OSINT_ENRICHMENT_ENABLED",),
-    "OriginDiscovery": ("ORIGIN_DISCOVERY_ENABLED",),
-}
-
 
 def _stealth_refusal(tool_id: str, settings: dict):
     """Why stealth mode refuses this partial tool, or None.
@@ -183,6 +143,9 @@ def _stealth_refusal(tool_id: str, settings: dict):
     """
     if not settings.get("STEALTH_MODE"):
         return None
+    plugin_tool = core_plugin_stages.partial_tool(tool_id)
+    if plugin_tool is not None:
+        return None if plugin_tool.stealth_safe else f"{tool_id} is off in stealth mode"
     switches = PARTIAL_TOOL_SWITCHES.get(tool_id)
     if switches is None:
         return f"{tool_id} has no recorded on/off switch, so it does not run in stealth mode"
@@ -449,7 +412,7 @@ def main():
         print(f"[!][Partial Recon] Refusing to run: {stealth}")
         print_run_report(tool_id, {}, {root: f"refused: {stealth}" for root in scope_roots(config)})
         sys.exit(1)
-    ip_refusal = ip_mode_refusal(tool_id, settings)
+    ip_refusal = ip_mode_refusal(tool_id, settings) or core_plugin_stages.ip_mode_refusal(tool_id, settings)
     if ip_refusal:
         print(f"[!][Partial Recon] Refusing to run {tool_id}: {ip_refusal}")
         print_run_report(tool_id, {}, {root: ip_refusal for root in scope_roots(config)})
@@ -516,7 +479,8 @@ def _apply_node_filters(started_at):
         from recon.helpers.finding_sources import RECON_FINDING_SOURCES
         from recon.helpers.node_filter_sweep import SharedClient, run_node_filter_sweep
         client = SharedClient()
-        run_node_filter_sweep(user_id, project_id, started_at, RECON_FINDING_SOURCES,
+        run_node_filter_sweep(user_id, project_id, started_at,
+                              RECON_FINDING_SOURCES + core_plugin_stages.finding_sources(),
                               client_factory=client)
     except Exception as e:  # noqa: BLE001 - a sweep must never change the job's outcome
         print(f"[!][NODE-FILTER] sweep failed: {e}")
@@ -611,9 +575,11 @@ def _dispatch(tool_id: str, config: dict):
         return run_osint_enrichment(config)
     elif tool_id == "OriginDiscovery":
         return run_origin_discovery(config)
-    else:
-        print(f"[!][Partial Recon] Unknown tool_id: {tool_id}")
-        sys.exit(1)
+    plugin_tool = core_plugin_stages.partial_tool(tool_id)
+    if plugin_tool is not None:
+        return plugin_tool.run(config)
+    print(f"[!][Partial Recon] Unknown tool_id: {tool_id}")
+    sys.exit(1)
 
 
 if __name__ == "__main__":

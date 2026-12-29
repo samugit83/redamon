@@ -41,6 +41,17 @@ SCAN_GROUPS = ("recon", "partial_recon", "gvm", "github_hunt", "trufflehog",
                "supply_chain", "ai_attack")
 GROUPS = SCAN_GROUPS + ("agent", "triage", "codefix")
 
+
+def register_scan_group(group: str) -> None:
+    """Add a Core plugin's group, before the archive starts. Read both tuples from this module:
+    a copy imported by value misses it."""
+    global SCAN_GROUPS, GROUPS
+    if group in GROUPS:
+        raise ValueError(f"the log group {group} exists")
+    SCAN_GROUPS += (group,)
+    GROUPS += (group,)
+
+
 PID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 STEM_RE = re.compile(r"^[A-Za-z0-9_-]{1,160}$")
 # The agent's PerSessionRoutingHandler._SAFE, so both writers name a part alike.

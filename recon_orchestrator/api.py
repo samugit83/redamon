@@ -43,6 +43,7 @@ from scan_scheduler import scan_scheduler_loop
 from job_dispatcher import job_dispatcher_loop, run_one_dispatch_tick
 from webapp_client import internal_key as _webapp_internal_key, request_json as _webapp_request, webapp_base as _webapp_base
 from log_archive import service as log_service
+import core_plugin_jobs
 from models import (
     HealthResponse,
     CaptureProxyConfig,
@@ -52,6 +53,8 @@ from models import (
     GvmStartRequest,
     GvmState,
     GvmStatus,
+    CorePluginJobStartRequest,
+    CorePluginJobState,
     GithubHuntStartRequest,
     GithubHuntState,
     GithubHuntStatus,
@@ -185,6 +188,13 @@ except RuntimeError:
         "'./recon_settings:/app/recon_settings:ro' to the recon-orchestrator volumes and "
         "recreate the container (or set RECON_SETTINGS_PATH)."
     )
+try:
+    CORE_HOOKS_PATH = _get_host_path(_host_mounts, "/app/core_hooks", "CORE_HOOKS_PATH")
+except RuntimeError:
+    CORE_HOOKS_PATH = ""
+    logger.warning("core_hooks is not mounted into the orchestrator: no Core plugin is loaded here, and "
+                   "spawned scans use the copy baked into their image. Recreate the container "
+                   "(./redamon.sh up).")
 try:
     AI_ATTACK_SURFACE_PATH = _get_host_path(_host_mounts, "/app/ai_attack_surface_scan", "AI_ATTACK_SURFACE_PATH")
 except RuntimeError:
@@ -872,6 +882,7 @@ async def lifespan(app: FastAPI):
     # registry baked into its image rather than the host's, which is stale rather
     # than absent, so the scan still starts.
     container_manager.recon_settings_host_path = RECON_SETTINGS_PATH
+    container_manager.core_hooks_host_path = CORE_HOOKS_PATH
     # Host path of the recon dir, used by the sca-intel refresh sidecar to derive
     # supply_chain_common's host path (it runs off the scan-spawn path and so has
     # no recon_path argument of its own).
@@ -896,6 +907,10 @@ async def lifespan(app: FastAPI):
     templates = asyncio.create_task(sandbox_templates.refresh_loop(sandbox_manager))
     sandboxes = asyncio.create_task(
         _run_sandboxes(sandbox_manager, await _adopt_sandboxes(sandbox_manager)))
+    # Before the log archive, which adopts only the run kinds it knows, and before the reaper,
+    # which frees the memory of a job nobody counts.
+    container_manager.plugin_jobs = core_plugin_jobs.PluginJobs(container_manager)
+    await container_manager.plugin_jobs.adopt()
     # ---- Log archive: start ---------------------------------------------------
     # Before the reaper's first tick and the first request: both can remove a
     # finished scan container, and a scan that outlived the restart must be
@@ -2526,6 +2541,103 @@ async def stream_gvm_logs(project_id: str):
         }
 
     return EventSourceResponse(event_generator())
+
+
+# =============================================================================
+# Core plugins: what loaded, their jobs, and the routes they add
+# =============================================================================
+
+
+@app.get("/core-hooks/status")
+async def core_hooks_status():
+    """Which Core plugins this service loaded, by archive hash, and the build record the recon
+    image was built with: null for an image built without one, or not built yet."""
+    if not container_manager:
+        raise HTTPException(status_code=503, detail="Service not initialized")
+
+    def recon_record() -> Optional[str]:
+        try:
+            labels = container_manager.client.images.get(container_manager.recon_image).labels or {}
+        except Exception as e:  # noqa: BLE001
+            logger.warning(f"[core-plugins] could not read the recon image's label: {type(e).__name__}")
+            return None
+        return labels.get(core_plugin_jobs.RECORD_LABEL) or None
+
+    return {**core_plugin_jobs.status(), "reconImageRecord": await asyncio.to_thread(recon_record)}
+
+
+def _plugin_jobs(plugin_id: str, kind: str):
+    if not container_manager:
+        raise HTTPException(status_code=503, detail="Service not initialized")
+    if core_plugin_jobs.job_kind(plugin_id, kind) is None:
+        raise HTTPException(status_code=404, detail="Not found")
+    return container_manager.plugin_jobs
+
+
+@app.post("/core-plugins/{plugin_id}/jobs/{kind}/{project_id}/start", response_model=CorePluginJobState)
+async def start_core_plugin_job(plugin_id: str, kind: str, project_id: str, request: CorePluginJobStartRequest):
+    """Start a Core plugin's job, under the checks the core's own scans pass: the hard
+    guardrail, the RoE time window, the job credential's tenant and memory admission."""
+    jobs = _plugin_jobs(plugin_id, kind)
+    from core_hooks.orchestrator import JobRequest
+    from hard_guardrail import first_hard_blocked
+    from batch_scope import guardrail_targets
+
+    project = await asyncio.to_thread(_fetch_project_for_preflight, project_id)
+    hit = first_hard_blocked(guardrail_targets(project))
+    if hit:
+        raise HTTPException(status_code=403, detail=f"Hard guardrail: {hit[1]}")
+    _check_roe_time_window(project)
+    tenant = _job_tenant(project_id, request, calls_back=True)
+    actor = _job_actor(core_plugin_jobs.run_kind(plugin_id, kind), project_id, request, tenant)
+    job = JobRequest(project_id=project_id, user_id=tenant, run_id=core_plugin_jobs.new_run_id(),
+                     params=request.params)
+    try:
+        return await jobs.start(plugin_id, kind, job, webapp_api_url=_spawned_webapp_url(),
+                                job_credential=request.job_credential, actor_user_id=actor,
+                                actor_max_concurrent=request.actor_max_concurrent)
+    except ValueError as e:
+        raise _value_error_http(e)
+    except Exception as e:
+        logger.error(f"Error starting {kind} of Core plugin {plugin_id}: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/core-plugins/{plugin_id}/jobs/{kind}/{project_id}/status", response_model=CorePluginJobState)
+async def get_core_plugin_job(plugin_id: str, kind: str, project_id: str):
+    return await _plugin_jobs(plugin_id, kind).status(plugin_id, kind, project_id)
+
+
+@app.post("/core-plugins/{plugin_id}/jobs/{kind}/{project_id}/stop", response_model=CorePluginJobState)
+async def stop_core_plugin_job(plugin_id: str, kind: str, project_id: str):
+    return await _plugin_jobs(plugin_id, kind).stop(plugin_id, kind, project_id)
+
+
+@app.api_route("/core-plugins/{plugin_id}/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
+async def core_plugin_route(plugin_id: str, path: str, request: Request):
+    """A route a Core plugin added, for its own webapp part. The key middleware above has
+    already refused everyone else."""
+    found = core_plugin_jobs.match_route(plugin_id, request.method, path)
+    if found is None:
+        raise HTTPException(status_code=404, detail="Not found")
+    route, params = found
+    raw = await request.body()
+    try:
+        body = json.loads(raw) if raw else None
+    except ValueError:
+        raise HTTPException(status_code=400, detail="The body is not JSON")
+    from core_hooks.orchestrator import RouteAnswer, RouteRequest
+    try:
+        answer = await route.handler(RouteRequest(method=request.method, path_params=params,
+                                                  query=dict(request.query_params), body=body))
+        if not isinstance(answer, RouteAnswer):
+            raise TypeError(f"the handler returned {type(answer).__name__}, not a RouteAnswer")
+        if answer.body is None:
+            return Response(status_code=answer.status)
+        return JSONResponse(content=answer.body, status_code=answer.status)
+    except Exception:
+        logger.exception(f"Core plugin {plugin_id}: {request.method} {route.path} failed")
+        raise HTTPException(status_code=500, detail="The plugin's route failed. See the orchestrator's log.")
 
 
 # =============================================================================

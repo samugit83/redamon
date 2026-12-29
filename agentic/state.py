@@ -9,6 +9,7 @@ from typing import Annotated, TypedDict, Optional, List, Literal, Dict
 from datetime import datetime, timezone
 import uuid
 
+import core_plugins
 from project_settings import get_setting
 from prompt_safety import wrap_untrusted, wrap_untrusted_inline
 
@@ -69,6 +70,7 @@ def is_valid_attack_path_value(v: str) -> bool:
     """
     return (
         v in KNOWN_ATTACK_PATHS
+        or v in core_plugins.skill_ids()
         or v.startswith("user_skill:")
         or bool(_UNCLASSIFIED_RE.match(v))
     )
@@ -882,14 +884,10 @@ class AttackPathClassification(BaseModel):
     @field_validator('attack_path_type')
     @classmethod
     def validate_attack_path_type(cls, v: str) -> str:
-        if v in KNOWN_ATTACK_PATHS:
-            return v
-        if v.startswith("user_skill:"):
-            return v
-        if _UNCLASSIFIED_RE.match(v):
+        if is_valid_attack_path_value(v):
             return v
         raise ValueError(
-            f"attack_path_type must be one of {sorted(KNOWN_ATTACK_PATHS)}, "
+            f"attack_path_type must be one of {sorted(KNOWN_ATTACK_PATHS | core_plugins.skill_ids())}, "
             f"'user_skill:<id>', or match '<term>-unclassified' pattern. Got: '{v}'"
         )
 

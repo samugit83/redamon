@@ -8,9 +8,10 @@ Usage:
 
 All methods are provided by the mixin classes combined via multiple inheritance.
 MRO: BaseMixin → ReconMixin → GvmMixin → SecretMixin → OsintMixin → GraphQLMixin → CacheMixin
-     → SupplyChainMixin → NodeFilterMixin → TenancyMixin
+     → SupplyChainMixin → NodeFilterMixin → TenancyMixin → the Core plugins' mixins
 """
 
+from graph_db.core_plugins import plugin_mixins
 from graph_db.mixins.base_mixin import BaseMixin
 from graph_db.mixins.recon_mixin import ReconMixin
 from graph_db.mixins.gvm_mixin import GvmMixin
@@ -23,8 +24,12 @@ from graph_db.mixins.node_filter_mixin import NodeFilterMixin
 from graph_db.mixins.tenancy_mixin import TenancyMixin
 
 
+_PLUGIN_MIXINS = plugin_mixins(BaseMixin, ReconMixin, GvmMixin, SecretMixin, OsintMixin, GraphQLMixin, CacheMixin,
+                               SupplyChainMixin, NodeFilterMixin, TenancyMixin)
+
+
 class Neo4jClient(BaseMixin, ReconMixin, GvmMixin, SecretMixin, OsintMixin, GraphQLMixin, CacheMixin,
-                  SupplyChainMixin, NodeFilterMixin, TenancyMixin):
+                  SupplyChainMixin, NodeFilterMixin, TenancyMixin, *_PLUGIN_MIXINS):
     """
     Public Neo4j client for RedAmon. All methods provided by mixins.
 
@@ -37,5 +42,6 @@ class Neo4jClient(BaseMixin, ReconMixin, GvmMixin, SecretMixin, OsintMixin, Grap
     Web cache poisoning scanning integration: CacheMixin
     Rule-based mutes (node filters): NodeFilterMixin
     Moving a project to a new owner (ownership transfer): TenancyMixin
+    The installed Core plugins' methods, last: none replaces one above
     """
     pass

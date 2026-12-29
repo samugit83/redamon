@@ -11,6 +11,8 @@ import os
 import threading
 from typing import Optional
 
+import core_plugins
+
 # Tracks which TOOL_REGISTRY keys were injected by the most recent MCP manifest
 # load, so a subsequent load can remove them cleanly before applying the new set.
 _mcp_injected_keys: set = set()
@@ -1182,6 +1184,9 @@ TOOL_REGISTRY = {
         ),
     },
 }
+
+# Before the user MCP servers' entries, whose names are checked against this registry.
+TOOL_REGISTRY.update(core_plugins.registry_entries())
 
 # =========================================================================
 # Tradecraft (dynamic registry entries)

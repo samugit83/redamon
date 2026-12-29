@@ -4475,6 +4475,14 @@ _map_core_changes() {
             || restart_only+=(recon-orchestrator)
     fi
 
+    # core_hooks/ (the Core plugin contract and its loader) is COPY-baked into the agent
+    # image, and the orchestrator imports it from a read-only mount at start.
+    if echo "$changed_files" | grep -q "^core_hooks/"; then
+        [[ " ${rebuild_core[*]-} " == *" agent "* ]] || rebuild_core+=(agent)
+        [[ " ${rebuild_core[*]-} ${restart_only[*]-} " == *" recon-orchestrator "* ]] \
+            || restart_only+=(recon-orchestrator)
+    fi
+
     # The orchestrator imports graph_db (its Neo4jClient), for /defaults
     # recon/project_settings.py and recon/settings_registry.py, and the TruffleHog
     # source registry (trufflehog_scan.{sources,findings}, through
@@ -4511,9 +4519,10 @@ _map_tool_changes() {
     # actually changed, even under rebuild_all. This avoids spuriously rebuilding heavy
     # / fragile tool images (e.g. ai-attack-surface, whose pyrit deps need a Rust
     # toolchain on arm64) on an unrelated compose change.
-    # The recon image also COPYs recon_settings/ (the registry bounds and caps), and
-    # a scan whose host recon_settings path does not resolve runs the baked copy.
-    if echo "$changed_files" | grep -qE "^(recon|recon_settings)/"; then
+    # The recon image also COPYs recon_settings/ (the registry bounds and caps) and
+    # core_hooks/ (the Core plugin contract), and a scan whose host path for either
+    # does not resolve runs the baked copy.
+    if echo "$changed_files" | grep -qE "^(recon|recon_settings|core_hooks)/"; then
         rebuild_tools+=(recon)
     fi
     # wcvs: the Web Cache Vulnerability Scanner image (web cache poisoning module),

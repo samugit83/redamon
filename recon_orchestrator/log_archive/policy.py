@@ -23,7 +23,8 @@ from typing import Callable, Dict, Iterable, Mapping, Optional
 
 import webapp_client
 
-from .layout import GROUPS, valid_pid
+from . import layout
+from .layout import valid_pid
 
 logger = logging.getLogger(__name__)
 
@@ -72,7 +73,7 @@ class PolicyFetchError(RuntimeError):
 
 
 def defaults() -> Dict[str, GroupPolicy]:
-    return {group: DEFAULT_GROUP_POLICY for group in GROUPS}
+    return {group: DEFAULT_GROUP_POLICY for group in layout.GROUPS}
 
 
 def _complete(answer: Optional[Mapping[str, GroupPolicy]]) -> Dict[str, GroupPolicy]:
@@ -96,9 +97,10 @@ def parse_project(entry: Mapping) -> Dict[str, GroupPolicy]:
     clamps them; each is checked again here, and a value outside its domain reads as
     its default. A project that no longer exists (`exists: false`) gets the defaults:
     the gone-projects sweep removes its folder."""
+    # A Core plugin's group has no columns: it keeps the defaults.
+    out = defaults()
     if entry.get("exists") is False:
-        return defaults()
-    out = {}
+        return out
     for group, stem in COLUMN_STEMS.items():
         enabled = entry.get(f"log{stem}Enabled")
         level = entry.get(f"log{stem}Level")

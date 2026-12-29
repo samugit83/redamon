@@ -55,6 +55,7 @@ class LoadResult:
     plugins: tuple[LoadedPlugin, ...] = ()
     refused: tuple[RefusedPlugin, ...] = ()
     record_error: str | None = None
+    record_sha256: str | None = None
 
     @property
     def hooks(self) -> tuple[Any, ...]:
@@ -63,6 +64,7 @@ class LoadResult:
     def status(self) -> dict:
         """What a service reports to the webapp: ids, hashes and reasons, never a path."""
         return {
+            "recordSha256": self.record_sha256,
             "plugins": {p.id: p.archive_sha256 for p in self.plugins},
             "refused": [{"id": r.id, "reason": r.reason} for r in self.refused],
             "recordError": self.record_error,
@@ -206,7 +208,7 @@ def load(service: str, make_hooks: Callable[[str], Any], accept: Callable[[Any],
             continue
         loaded.append(one)
         logger.info("Core plugin %s %s loaded in %s", plugin.id, plugin.version, service)
-    return LoadResult(tuple(loaded), tuple(refused))
+    return LoadResult(tuple(loaded), tuple(refused), record_sha256=record.sha256)
 
 
 _results: dict[str, LoadResult] = {}

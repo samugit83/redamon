@@ -263,6 +263,8 @@ COPY services/knowledge_base/ ./knowledge_base/
 # - recon_settings/ : the recon settings registry (bounds, units, meanings). The
 #   agent serves it to describe_recon_settings and reads it to validate a write.
 COPY recon_settings/ ./recon_settings/
+# - core_hooks/ : the Core plugin contract and its loader
+COPY core_hooks/ ./core_hooks/
 COPY agentic/ ./
 
 # Make knowledge_base and graph_db importable as top-level packages

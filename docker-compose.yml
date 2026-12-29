@@ -531,6 +531,9 @@ services:
       # start without a readable registry, so a wrong path here is a failed scan
       # and not a silently different one.
       - ./recon_settings:/app/recon_settings:ro
+      # The Core plugin contract and its loader: imported here, and bound into every spawned
+      # recon container beside the recon source.
+      - ./core_hooks:/app/core_hooks:ro
       - ./scanners/gvm_scan:/app/gvm_scan:ro
       - ./scanners/gvm_scan/output:/app/gvm_scan/output:rw
       - ./scanners/github_secret_hunt:/app/github_secret_hunt:ro

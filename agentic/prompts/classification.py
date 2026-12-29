@@ -6,6 +6,7 @@ Determines both the attack methodology AND the required phase (informational/exp
 Dynamically includes only ENABLED skills in the classification prompt.
 """
 
+import core_plugins
 from project_settings import get_enabled_builtin_skills, get_enabled_user_skills, get_setting
 
 
@@ -228,6 +229,14 @@ _CLASSIFICATION_INSTRUCTIONS = {
 }
 
 
+def _plugin_section(skill) -> str:
+    return f"### {skill.id} — {skill.name}\n{skill.section.strip()}"
+
+
+def _plugin_criteria(skill) -> str:
+    return f"   - **{skill.id}**:\n      {skill.criteria.strip()}"
+
+
 # =============================================================================
 # RUNTIME SKILL GUIDE — the SAME per-skill text step-1 shows, injected EVERY turn
 # =============================================================================
@@ -257,6 +266,8 @@ def build_skill_menu(enabled_builtins: set[str], enabled_user_skills: list[dict]
             section_text, _, _ = _BUILTIN_SKILL_MAP[sid]
             parts.append(section_text.rstrip())
             parts.append(_CLASSIFICATION_INSTRUCTIONS[sid])
+    for skill in core_plugins.skills_in(enabled_builtins):
+        parts += [_plugin_section(skill), _plugin_criteria(skill)]
     for skill in (enabled_user_skills or []):
         preview = skill.get('description') or skill.get('content', '')[:500]
         if not skill.get('description') and len(skill.get('content', '')) > 500:
@@ -329,6 +340,8 @@ def build_classification_prompt(objective: str) -> str:
         if skill_id in enabled_builtins:
             section_text, _, _ = _BUILTIN_SKILL_MAP[skill_id]
             parts.append(section_text)
+    plugin_skills = core_plugins.skills_in(enabled_builtins)
+    parts += [_plugin_section(skill) + "\n" for skill in plugin_skills]
 
     # User skills — use description if available, otherwise first 500 chars of content
     for skill in enabled_user_skills:
@@ -360,6 +373,7 @@ def build_classification_prompt(objective: str) -> str:
     for skill_id in builtin_skill_ids:
         if skill_id in enabled_builtins:
             parts.append(_CLASSIFICATION_INSTRUCTIONS[skill_id])
+    parts += [_plugin_criteria(skill) for skill in plugin_skills]
 
     # User skills classification criteria
     for skill in enabled_user_skills:
@@ -390,6 +404,7 @@ def build_classification_prompt(objective: str) -> str:
     for skill_id in builtin_skill_ids:
         if skill_id in enabled_builtins:
             valid_types.append(f'"{skill_id}"')
+    valid_types += [f'"{skill.id}"' for skill in plugin_skills]
     for skill in enabled_user_skills:
         valid_types.append(f'"user_skill:{skill["id"]}"')
     valid_types.append('"<descriptive_term>-unclassified"')

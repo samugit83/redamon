@@ -100,6 +100,7 @@ def _dispatched_tools(tool_name: str, tool_args) -> list[str]:
 
 def roe_block_reason(tool_name: str, phase: str) -> str | None:
     """The Rules of Engagement verdict for one tool: a refusal message, or None."""
+    import core_plugins
     from project_settings import get_setting
 
     if not get_setting('ROE_ENABLED', False):
@@ -108,11 +109,13 @@ def roe_block_reason(tool_name: str, phase: str) -> str | None:
     forbidden = set(get_setting('ROE_FORBIDDEN_TOOLS', []))
     for cat in get_setting('ROE_FORBIDDEN_CATEGORIES', []):
         forbidden.update(CATEGORY_TOOL_MAP.get(cat, []))
+        forbidden.update(core_plugins.tools_in_roe_category(cat))
 
     if not get_setting('ROE_ALLOW_ACCOUNT_LOCKOUT', False):
         forbidden.add('execute_hydra')
     if not get_setting('ROE_ALLOW_DOS', False):
         forbidden.update(CATEGORY_TOOL_MAP.get('dos', []))
+        forbidden.update(core_plugins.tools_in_roe_category('dos'))
 
     for parent, companions in companion_tools_by_parent().items():
         if parent in forbidden:
@@ -143,12 +146,13 @@ def recon_budget_block_reason(tool_name: str, phase: str, iteration: int) -> str
     transition_phase, complete and ask_user are actions, not tools, so the
     control path out of recon is never blocked.
     """
+    import core_plugins
     from project_settings import get_setting
 
     if phase != 'informational' or not get_setting('RECON_BUDGET_GATE_ENABLED', True):
         return None
     recon_budget = get_setting('RECON_MAX_INFORMATIONAL_ITERS', 15)
-    if iteration < recon_budget or tool_name not in RECON_DISCOVERY_TOOLS:
+    if iteration < recon_budget or tool_name not in RECON_DISCOVERY_TOOLS | core_plugins.discovery_tools():
         return None
     return (
         f"RECON BUDGET EXCEEDED ({iteration} informational iterations; limit "

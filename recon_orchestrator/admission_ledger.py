@@ -137,6 +137,7 @@ class ReservationLedger:
         self._pressure_fn = pressure_fn
         self._committed: Dict[str, int] = {}      # key -> reserved bytes
         self._key_user: Dict[str, str] = {}       # D3: key -> owning user_id
+        self._envelopes: Dict[str, int] = {}      # a Core plugin's job kind -> bytes
         self._lock = asyncio.Lock()
 
     # --- configuration (read fresh so env changes / test overrides apply) -----
@@ -470,7 +471,12 @@ class ReservationLedger:
         env = rg.env_bytes("RECON_JOB_ENVELOPE_MEM", None)
         if env and env > 0:
             return env
-        return rg.scan_job_envelope(scan_type)
+        return self._envelopes.get(scan_type) or rg.scan_job_envelope(scan_type)
+
+    def set_envelope(self, scan_type: str, envelope: int) -> None:
+        """What a normal run of a Core plugin's job kind needs. The measured profile holds the
+        core's own kinds only."""
+        self._envelopes[scan_type] = envelope
 
     def snapshot(self) -> dict:
         """For GET /system/stats (Part 5)."""

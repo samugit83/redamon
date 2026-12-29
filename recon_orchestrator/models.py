@@ -225,6 +225,39 @@ class GithubHuntState(BaseModel):
     ingest_attempts: int = 0
 
 
+class CorePluginJobStatus(str, Enum):
+    """Status of a Core plugin's job"""
+    IDLE = "idle"
+    STARTING = "starting"
+    RUNNING = "running"
+    COMPLETED = "completed"
+    ERROR = "error"
+    STOPPING = "stopping"
+
+
+class CorePluginJobStartRequest(BaseModel):
+    """Request to start a Core plugin's job. `params` is the plugin's own input, which it checks."""
+    user_id: str
+    job_credential: Optional[str] = None
+    actor_user_id: Optional[str] = None
+    actor_max_concurrent: Optional[int] = Field(default=None, ge=0)
+    params: dict = Field(default_factory=dict)
+
+
+class CorePluginJobState(BaseModel):
+    """Current state of a Core plugin's job, one per project and kind"""
+    plugin_id: str
+    kind: str
+    project_id: str
+    status: CorePluginJobStatus
+    run_id: Optional[str] = None
+    started_at: Optional[datetime] = None
+    completed_at: Optional[datetime] = None
+    error: Optional[str] = None
+    container_id: Optional[str] = None
+    actor_user_id: Optional[str] = None
+
+
 class GithubHuntLogEvent(BaseModel):
     """A single log event from GitHub secret hunt container"""
     log: str

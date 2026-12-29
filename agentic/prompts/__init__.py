@@ -7,6 +7,8 @@ Includes phase-aware reasoning, tool descriptions, and structured output formats
 
 import logging
 
+import core_plugins
+
 # Re-export from base
 from .base import (
     TOOL_REGISTRY,
@@ -254,6 +256,9 @@ def _build_builtin_skill_workflow_parts(
     parts = []
     from project_settings import get_enabled_builtin_skills
     enabled_builtins = get_enabled_builtin_skills()
+    plugin_workflow = core_plugins.skill_workflow(attack_path_type, enabled_builtins, allowed_tools)
+    if plugin_workflow:
+        return [plugin_workflow]
 
     if (attack_path_type == "brute_force_credential_guess"
             and "brute_force_credential_guess" in enabled_builtins
@@ -730,6 +735,7 @@ def get_phase_tools(
     # four fields (purpose, when_to_use, args_format, description) — same
     # contract across the three phases.
     parts.append(build_informational_tool_descriptions(allowed_tools))
+    parts.extend(core_plugins.prompt_text(phase))
     # Where the skill's playbook starts: the library's line for the skill goes right before it.
     skill_at = len(parts)
 

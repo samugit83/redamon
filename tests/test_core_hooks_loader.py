@@ -1,5 +1,5 @@
 """Loading a Core plugin: what is checked, what a failure leaves behind, what is never opened."""
-import json
+import hashlib
 import sys
 from pathlib import Path
 
@@ -7,6 +7,7 @@ import pytest
 
 from core_hooks._runtime import loader, record
 from core_hooks.version import CORE_HOOKS_VERSION
+from core_plugin_example_tree import add_plugin, write_record
 
 REGISTER = "def register(hooks):\n    hooks.append('hello')\n"
 
@@ -18,18 +19,9 @@ class Hooks(list):
 
 
 def write_plugin(root: Path, plugin_id="demo", files=None, **manifest) -> dict:
-    folder = root / plugin_id
-    data = {"id": plugin_id, "version": "1.0.0", "displayName": "Demo", "coreHooks": f">={CORE_HOOKS_VERSION} <2.0.0",
-            "redamon": ">=8.2.0 <9.0.0", "services": {"agent": "python/agent"}, **manifest}
-    for path, text in {"core-plugin.json": json.dumps(data), **(files or {"python/agent/__init__.py": REGISTER})}.items():
-        (folder / path).parent.mkdir(parents=True, exist_ok=True)
-        (folder / path).write_text(text)
-    return {"id": plugin_id, "version": "1.0.0", "archiveSha256": "a" * 64, "signer": "core",
-            "treeSha256": record.tree_sha256(folder), "source": None}
-
-
-def write_record(root: Path, *plugins: dict) -> None:
-    (root / record.RECORD_NAME).write_text(json.dumps({"recordVersion": 1, "edition": None, "plugins": list(plugins)}))
+    return {**add_plugin(root, plugin_id, files or {"python/agent/__init__.py": REGISTER},
+                         **{"services": {"agent": "python/agent"}, **manifest}),
+            "id": plugin_id, "version": "1.0.0"}
 
 
 @pytest.fixture(autouse=True)
@@ -57,13 +49,16 @@ def test_a_recorded_plugin_registers_its_hooks(tmp_path):
     write_record(tmp_path, write_plugin(tmp_path))
     result = _load(tmp_path)
     assert [list(h) for h in result.hooks] == [["hello"]]
-    assert result.status() == {"plugins": {"demo": "a" * 64}, "refused": [], "recordError": None}
+    written = hashlib.sha256((tmp_path / record.RECORD_NAME).read_bytes()).hexdigest()
+    assert result.status() == {"recordSha256": written, "plugins": {"demo": "a" * 64}, "refused": [],
+                               "recordError": None}
 
 
 def test_a_folder_the_record_does_not_name_is_never_opened(tmp_path):
     write_plugin(tmp_path, "dropped", {"python/agent/__init__.py": "raise SystemExit('imported')\n"})
     write_record(tmp_path)
-    assert _load(tmp_path) == loader.LoadResult()
+    result = _load(tmp_path)
+    assert (result.plugins, result.refused) == ((), ())
 
 
 def test_a_changed_file_is_refused_before_any_of_it_runs(tmp_path):

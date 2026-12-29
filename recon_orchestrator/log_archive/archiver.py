@@ -81,9 +81,19 @@ KIND_PREFIXES = {
 }
 # Kinds with no run id of their own (TruffleHog's is its source, repeated across
 # runs): the spawn makes a log id, and the entry is named by it.
-LOG_ID_KINDS = frozenset({"gvm", "github_hunt", "supply_chain", "trufflehog"})
+LOG_ID_KINDS = {"gvm", "github_hunt", "supply_chain", "trufflehog"}
 # Kinds whose stem carries a tool (partial recon, AI attack) or a source (TruffleHog).
 TOOL_KINDS = frozenset({"partial_recon", "ai_attack", "trufflehog"})
+
+
+def register_kind(kind: str, group: str, name_prefix: str) -> None:
+    """Archive a Core plugin's job kind. Before `adopt()`, which skips a kind it does not know."""
+    if kind in KIND_GROUPS:
+        raise ValueError(f"the run kind {kind} exists")
+    KIND_GROUPS[kind] = group
+    KIND_PREFIXES[kind] = name_prefix
+    LOG_ID_KINDS.add(kind)
+
 
 _ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 

@@ -1399,7 +1399,9 @@ def reload_settings(project_id: Optional[str] = None) -> dict[str, Any]:
 def get_enabled_builtin_skills() -> set[str]:
     """Return the set of enabled built-in attack skill IDs."""
     config = get_setting('ATTACK_SKILL_CONFIG', {})
-    return {k for k, v in config.get('builtIn', {}).items() if v}
+    # A Core plugin's skill is switched on like a built-in one, and its toggle outlives the plugin.
+    known = _CORE_SKILLS | _core_plugins.skill_ids()
+    return {k for k, v in config.get('builtIn', {}).items() if v and k in known}
 
 
 # Bounds what user skills add to the classifier prompt, the per-turn skill menu and the
@@ -1446,8 +1448,9 @@ def is_tool_allowed_in_phase(tool_name: str, phase: str) -> bool:
     Resolution order:
     1. Foundational fs_*/job_* tools: always allowed (phase-agnostic, like query_graph).
     2. Project's TOOL_PHASE_MAP override (per-project, per-tool, set via UI).
-    3. MCP manifest default_phases (for tools declared by user-managed MCP servers).
-    4. Otherwise denied: a tool no map names is allowed in no phase.
+    3. The default phases a Core plugin gave its tool.
+    4. MCP manifest default_phases (for tools declared by user-managed MCP servers).
+    5. Otherwise denied: a tool no map names is allowed in no phase.
     """
     # fs_* (workspace filesystem) and job_* (background runner) are infrastructure
     # tools - blocking them by phase makes no sense. They cannot reach the network
@@ -1480,6 +1483,10 @@ def is_tool_allowed_in_phase(tool_name: str, phase: str) -> bool:
     tool_phase_map = get_setting('TOOL_PHASE_MAP', {})
     if tool_name in tool_phase_map:
         return phase in tool_phase_map[tool_name]
+
+    plugin_phases = _core_plugins.default_phases().get(tool_name)
+    if plugin_phases is not None:
+        return phase in plugin_phases
 
     # Fallback to MCP manifest default phases
     try:
@@ -1542,6 +1549,9 @@ def get_allowed_tools_for_phase(phase: str) -> list:
         allowed.update(JOB_TOOL_NAMES)
     except Exception:
         pass
+
+    allowed.update(name for name, phases in _core_plugins.default_phases().items()
+                   if name not in tool_phase_map and phase in phases)
 
     # Union with manifest-declared tools that allow this phase by default
     try:
@@ -1606,3 +1616,24 @@ def get_dos_settings_dict() -> dict:
         'dos_max_attempts': get_setting('DOS_MAX_ATTEMPTS', 3),
         'dos_connections': get_setting('DOS_CONCURRENT_CONNECTIONS', 1000),
     }
+
+
+# =============================================================================
+# CORE PLUGINS
+# =============================================================================
+# Last, so a plugin that reads this module finds it whole, and before any module can import
+# DANGEROUS_TOOLS by value. Its phases are looked up, never stored: a project keeps no row for a
+# plugin's tool unless a person sets one.
+_CORE_SKILLS = frozenset(DEFAULT_AGENT_SETTINGS['ATTACK_SKILL_CONFIG']['builtIn'])
+
+
+def core_tool_names() -> frozenset[str]:
+    """Every tool name the core uses, so none can be taken by a plugin."""
+    return (frozenset(DEFAULT_AGENT_SETTINGS['TOOL_PHASE_MAP']) | DANGEROUS_TOOLS | GRAPH_COMPANION_TOOLS
+            | TRADECRAFT_COMPANION_TOOLS | WORDLIST_COMPANION_TOOLS | _CODE_TOOL_NAMES)
+
+
+import core_plugins as _core_plugins  # noqa: E402
+
+_core_plugins.load(core_tools=core_tool_names(), core_skills=_CORE_SKILLS)
+DANGEROUS_TOOLS |= _core_plugins.dangerous_tools()

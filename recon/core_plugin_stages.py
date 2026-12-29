@@ -1,0 +1,85 @@
+"""The scan stages and partial-recon tools of the installed Core plugins.
+
+Every reader here answers nothing when no plugin is installed, so the pipeline is the core's own.
+"""
+from __future__ import annotations
+
+import copy
+from collections.abc import Callable, Mapping
+from types import MappingProxyType
+
+from core_hooks._runtime.loader import LoadResult, Refusal, load_service
+from core_hooks.recon import PartialTool, ReconHooks, ReconStage
+from graph_db.schema import NON_RECON_SOURCES
+from recon.helpers.finding_sources import RECON_FINDING_SOURCES
+from recon.helpers.partial_tools import PARTIAL_TOOL_SWITCHES
+
+
+def _names(hooks: ReconHooks) -> set[str]:
+    """What a plugin takes: two plugins' stage names can meet (`a-b` + `c`, `a` + `b_c`)."""
+    return ({s.name for s in hooks.stages} | {t.tool_id for t in hooks.partial_tools}
+            | {source for s in hooks.stages for source in s.finding_sources})
+
+
+def result() -> LoadResult:
+    taken = set(RECON_FINDING_SOURCES) | set(NON_RECON_SOURCES) | set(PARTIAL_TOOL_SWITCHES)
+
+    def accept(hooks: ReconHooks) -> None:
+        clash = sorted(_names(hooks) & taken)
+        if clash:
+            raise Refusal(f"collision:{clash[0]}")
+        taken.update(_names(hooks))
+
+    return load_service("recon", ReconHooks, accept)
+
+
+def _stages() -> list[ReconStage]:
+    return [stage for hooks in result().hooks for stage in hooks.stages]
+
+
+def finding_sources() -> tuple[str, ...]:
+    return tuple(source for stage in _stages() for source in stage.finding_sources)
+
+
+def finding_sources_by_stage() -> dict[str, tuple[str, ...]]:
+    return {stage.name: stage.finding_sources for stage in _stages() if stage.finding_sources}
+
+
+def writes_graph(name: str) -> bool:
+    """Whether a finished stage has a graph method. True for the core's own tools, which all do."""
+    return next((stage.writes_graph for stage in _stages() if stage.name == name), True)
+
+
+def _isolated(stage: ReconStage) -> Callable[[dict, Mapping], dict]:
+    def run(snapshot: dict, settings: Mapping) -> dict:
+        # The other tools of the fan-out share this snapshot.
+        found = stage.run(copy.deepcopy(snapshot), MappingProxyType(dict(settings)))
+        if not isinstance(found, dict):
+            raise TypeError(f"the stage returned {type(found).__name__}, not a dict")
+        return found
+    return run
+
+
+def tools_for(place: str, settings: Mapping) -> dict[str, Callable[[dict, Mapping], dict]]:
+    """The stages of one place that run under these settings, as a fan-out takes them."""
+    tools = {}
+    for stage in _stages():
+        if stage.place != place:
+            continue
+        if place == "active_scan" and settings.get("STEALTH_MODE") and not stage.stealth_safe:
+            print(f"[-][Pipeline] {stage.name}: not run in stealth mode")
+            continue
+        if stage.enabled(MappingProxyType(dict(settings))):
+            tools[stage.name] = _isolated(stage)
+    return tools
+
+
+def partial_tool(tool_id: str) -> PartialTool | None:
+    return next((t for hooks in result().hooks for t in hooks.partial_tools if t.tool_id == tool_id), None)
+
+
+def ip_mode_refusal(tool_id: str, settings: Mapping) -> str | None:
+    tool = partial_tool(tool_id)
+    if tool is None or tool.ip_mode or not settings.get("IP_MODE"):
+        return None
+    return "refused: IP mode (this plugin's tool works on domains only)"

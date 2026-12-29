@@ -208,6 +208,9 @@ COPY graph_db/ /app/graph_db/
 # path, which is what gives a registry edit effect without a rebuild.
 COPY recon_settings/ /app/recon_settings/
 
+# The Core plugin contract and its loader
+COPY core_hooks/ /app/core_hooks/
+
 # Note: .env file is mounted via docker-compose volume, not copied here
 
 # Copy entrypoint script

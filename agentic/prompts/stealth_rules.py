@@ -254,10 +254,12 @@ _TRADECRAFT_SECTION_BEFORE = "### execute_jsluice -- NO RESTRICTIONS"
 
 
 def stealth_mode_rules() -> str:
-    """The stealth rules of this run: with the Tradecraft tools' section when the run offers them."""
+    """The stealth rules of this run: with the Tradecraft tools' section when the run offers them, and
+    the Core plugins' tools'."""
+    import core_plugins
     from tradecraft.overlay import stealth_section
 
-    section = stealth_section()
+    section = "\n\n".join(s for s in (core_plugins.stealth_section(), stealth_section()) if s)
     if not section:
         return STEALTH_MODE_RULES
     return STEALTH_MODE_RULES.replace(_TRADECRAFT_SECTION_BEFORE, f"{section}\n\n{_TRADECRAFT_SECTION_BEFORE}", 1)

@@ -96,6 +96,7 @@ from recon.main_recon_modules.ai_surface_recon import run_ai_surface_recon
 from recon.main_recon_modules.vuln_scan import run_vuln_scan
 from recon.main_recon_modules.add_mitre import run_mitre_enrichment
 from recon.helpers.isolated_result import TopLevelKeys
+from recon import core_plugin_stages
 
 # Output directory
 OUTPUT_DIR = Path(__file__).parent / "output"
@@ -1495,8 +1496,15 @@ def _fan_out_snapshot(combined_result: dict) -> dict:
     return copy.deepcopy(combined_result)
 
 
+def _run_plugin_osint(combined_result: dict, settings: dict, output_file) -> None:
+    """The Core plugins' passive stages, beside the core's OSINT enrichment and not under its
+    switch: a stage says itself when it is on."""
+    _run_phase_a_fan_out(core_plugin_stages.tools_for("osint", settings), combined_result, settings,
+                         output_file, title="GROUP 3b: OSINT Enrichment")
+
+
 def _run_phase_a_fan_out(tools: dict, combined_result: dict, settings: dict,
-                         output_file) -> None:
+                         output_file, title: str = "GROUP 6 Phase A: Active Vulnerability Scanning") -> None:
     """GROUP 6 Phase A: run the active scanners concurrently, each on its own copy.
 
     Each answer is merged as soon as it lands, before its graph update is
@@ -1508,7 +1516,7 @@ def _run_phase_a_fan_out(tools: dict, combined_result: dict, settings: dict,
     # them together would multiply it (D3): one at a time, in the same order.
     sequential = bool(request_pacer.ceiling_rps(settings))
     mode = "one at a time under the RoE ceiling" if sequential else "fan-out"
-    print(f"\n[*][Pipeline] GROUP 6 Phase A: Active Vulnerability Scanning ({mode}: {', '.join(tools.keys())})")
+    print(f"\n[*][Pipeline] {title} ({mode}: {', '.join(tools.keys())})")
     print("-" * 40)
     with ThreadPoolExecutor(max_workers=1 if sequential else len(tools)) as pool:
         snapshot = _fan_out_snapshot(combined_result)
@@ -1520,7 +1528,8 @@ def _run_phase_a_fan_out(tools: dict, combined_result: dict, settings: dict,
                 _merge_isolated_result(combined_result, key, fut.result())
                 combined_result["metadata"]["modules_executed"].append(key)
                 save_recon_file(combined_result, output_file)
-                _graph_update_bg(f"update_graph_from_{key}", combined_result, USER_ID, PROJECT_ID)
+                if core_plugin_stages.writes_graph(key):
+                    _graph_update_bg(f"update_graph_from_{key}", combined_result, USER_ID, PROJECT_ID)
             except Exception as e:
                 print(f"[!][Pipeline] {key} failed: {e}")
                 combined_result["metadata"].setdefault("phase_errors", {})[key] = str(e)
@@ -1963,6 +1972,8 @@ def run_ip_recon(target_ips: list, settings: dict) -> dict:
             if name in combined_result:
                 _graph_update_bg(graph_method, combined_result, USER_ID, PROJECT_ID)
 
+    _run_plugin_osint(combined_result, settings, output_file)
+
     # HTTP Probe
     if "http_probe" in SCAN_MODULES:
         if not settings.get('HTTPX_ENABLED', True):
@@ -2094,6 +2105,7 @@ def run_ip_recon(target_ips: list, settings: dict) -> dict:
         if settings.get('ROUTE_EXPOSURE_ENABLED', False):
             from recon.route_exposure import run_route_exposure_isolated
             ip_phase_a['route_exposure'] = run_route_exposure_isolated
+        ip_phase_a.update(core_plugin_stages.tools_for("active_scan", settings))
     elif settings.get('SUBDOMAIN_TAKEOVER_ENABLED', False):
         # Takeover reads the names and their CNAMEs, not live URLs: a host set
         # with no web server is still checked (R-22).
@@ -2690,6 +2702,8 @@ def run_domain_recon(target: str, bruteforce: bool = False,
             if name in combined_result:
                 _graph_update_bg(graph_method, combined_result, USER_ID, PROJECT_ID)
 
+    _run_plugin_osint(combined_result, _settings, output_file)
+
     # =====================================================================
     # GROUP 4 — HTTP Probe (sequential, internally parallel via httpx threads)
     # Depends on: port scan data (open ports) + hostnames
@@ -2865,6 +2879,7 @@ def run_domain_recon(target: str, bruteforce: bool = False,
         if _settings.get('ROUTE_EXPOSURE_ENABLED', False):
             from recon.route_exposure import run_route_exposure_isolated
             phase_a_tools['route_exposure'] = run_route_exposure_isolated
+        phase_a_tools.update(core_plugin_stages.tools_for("active_scan", _settings))
     elif _settings.get('SUBDOMAIN_TAKEOVER_ENABLED', False):
         # Takeover reads the names and their CNAMEs, not live URLs: a group of
         # dangling names, the case it exists for, is still checked (R-22).
@@ -3207,7 +3222,8 @@ def _prune_recon_findings():
     except Exception:  # noqa: BLE001 - unknown coverage means no prune
         print("[!][graph-db] Finding prune skipped: this run's coverage is unknown")
         return
-    sources = [s for s in RECON_FINDING_SOURCES if s not in report.degraded_sources]
+    sources = [s for s in RECON_FINDING_SOURCES + core_plugin_stages.finding_sources()
+               if s not in report.degraded_sources]
     keep_hosts = report.skipped_hostnames()
     if report.degraded_sources or keep_hosts:
         cut = sorted(report.degraded_sources)
@@ -3302,6 +3318,11 @@ _PHASE_FINDING_SOURCES = {
     **PASSIVE_CVE_SOURCES,
 }
 
+# A plugin's stage is a phase and a writer of its own findings, under the same rule.
+_PHASE_FINDING_SOURCES.update(core_plugin_stages.finding_sources_by_stage())
+_WRITER_SOURCES.update({f"update_graph_from_{name}": name
+                        for name in core_plugin_stages.finding_sources_by_stage()})
+
 
 def _note_phase_error(phase: str, reason: str = "the phase failed") -> None:
     """Record a crashed phase's finding sources as not re-checked. Never raises."""
@@ -3369,7 +3390,8 @@ def _apply_node_filters():
     try:
         from recon.helpers.node_filter_sweep import SharedClient, run_node_filter_sweep
         client = SharedClient()
-        stats = run_node_filter_sweep(USER_ID, PROJECT_ID, _RUN_STARTED_AT, RECON_FINDING_SOURCES,
+        stats = run_node_filter_sweep(USER_ID, PROJECT_ID, _RUN_STARTED_AT,
+                                      RECON_FINDING_SOURCES + core_plugin_stages.finding_sources(),
                                       client_factory=client)
     except Exception as e:  # noqa: BLE001 - a sweep must never change the job's outcome
         print(f"[!][NODE-FILTER] sweep failed: {e}")
@@ -3649,7 +3671,8 @@ _LEGACY_PATH_SOURCES = frozenset({
 def _note_legacy_unrun_sources() -> None:
     """Keep the findings of every recon source the legacy path does not run:
     they were not re-checked, so the prune must not read them as gone."""
-    unrun = [s for s in RECON_FINDING_SOURCES if s not in _LEGACY_PATH_SOURCES]
+    unrun = [s for s in RECON_FINDING_SOURCES + core_plugin_stages.finding_sources()
+             if s not in _LEGACY_PATH_SOURCES]
     if not unrun:
         return
     print(f"[*][Pipeline] Domain discovery is off: {len(unrun)} finding source(s) this "
