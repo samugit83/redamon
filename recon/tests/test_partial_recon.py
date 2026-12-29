@@ -754,10 +754,7 @@ class TestRunNaabuCidrExpansion(unittest.TestCase):
         # /30 has 2 usable hosts: 10.0.0.1, 10.0.0.2
         call_args = mocks["port_scan"].call_args
         recon_data = call_args[0][0]
-        ipv4s = recon_data["dns"]["domain"]["ips"]["ipv4"]
-        self.assertIn("10.0.0.1", ipv4s)
-        self.assertIn("10.0.0.2", ipv4s)
-        self.assertEqual(len(ipv4s), 2)
+        self.assertEqual(_own_entries(recon_data), {"10.0.0.1", "10.0.0.2"})
 
     def test_oversized_cidr_skipped(self):
         """A /16 CIDR (65536 addresses) should be skipped."""
@@ -779,13 +776,14 @@ class TestRunNaabuCidrExpansion(unittest.TestCase):
         self.assertIn("93.184.216.34", recon_data["dns"]["domain"]["ips"]["ipv4"])
 
     def test_single_ip_user_input_injected(self):
-        """A single IP user input should be injected into the domain IPs."""
+        """A single IP user input is a target of its own, never one of the root's."""
         mocks = self._run_with_mocks(
             {"domain": "example.com", "user_inputs": ["10.0.0.1"]},
             domain_ips=[], subdomain_ips=[],
         )
         recon_data = mocks["port_scan"].call_args[0][0]
-        self.assertIn("10.0.0.1", recon_data["dns"]["domain"]["ips"]["ipv4"])
+        self.assertEqual(_own_entries(recon_data), {"10.0.0.1"})
+        self.assertEqual(recon_data["dns"]["domain"]["ips"]["ipv4"], [])
 
     def test_user_ip_not_duplicated_with_graph(self):
         """If user provides an IP already in graph, it should not appear twice."""
@@ -805,8 +803,8 @@ class TestRunNaabuCidrExpansion(unittest.TestCase):
             domain_ips=[], subdomain_ips=[],
         )
         recon_data = mocks["port_scan"].call_args[0][0]
-        self.assertIn("2001:db8::1", recon_data["dns"]["domain"]["ips"]["ipv6"])
-        self.assertEqual(recon_data["dns"]["domain"]["ips"]["ipv4"], [])
+        self.assertEqual(recon_data["dns"]["subdomains"]["2001:db8::1"]["ips"],
+                         {"ipv4": [], "ipv6": ["2001:db8::1"]})
 
     def test_all_invalid_user_inputs_no_userinput_node(self):
         """If all user inputs are invalid, no UserInput node should be created."""
@@ -823,10 +821,7 @@ class TestRunNaabuCidrExpansion(unittest.TestCase):
             domain_ips=[], subdomain_ips=[],
         )
         recon_data = mocks["port_scan"].call_args[0][0]
-        ipv4s = recon_data["dns"]["domain"]["ips"]["ipv4"]
-        self.assertIn("10.0.0.1", ipv4s)
-        self.assertIn("10.0.0.2", ipv4s)
-        self.assertEqual(len(ipv4s), 2)
+        self.assertEqual(_own_entries(recon_data), {"10.0.0.1", "10.0.0.2"})
 
     def test_recon_data_structure_matches_expected(self):
         """Verify the exact structure that extract_targets_from_recon expects."""
@@ -1002,8 +997,8 @@ class TestRunNaabuHostnameInputs(unittest.TestCase):
             resolve_results={"api.example.com": {"ipv4": ["4.3.2.1"], "ipv6": []}},
         )
         recon_data = mocks["port_scan"].call_args[0][0]
-        # IP injected into domain
-        self.assertIn("10.0.0.1", recon_data["dns"]["domain"]["ips"]["ipv4"])
+        # The IP is a target of its own
+        self.assertEqual(_own_entries(recon_data), {"10.0.0.1"})
         # Hostname added as subdomain
         self.assertIn("api.example.com", recon_data["dns"]["subdomains"])
         self.assertEqual(recon_data["dns"]["subdomains"]["api.example.com"]["ips"]["ipv4"], ["4.3.2.1"])
@@ -1173,8 +1168,8 @@ class TestRunNaabuStructuredTargets(unittest.TestCase):
         self.assertIn("1.2.3.4", sub_ips)  # from graph
         self.assertIn("10.0.0.1", sub_ips)  # from user
 
-    def test_ips_generic_injected_into_domain_bucket(self):
-        """IPs with ip_attach_to=null should appear in domain's dns entry."""
+    def test_ips_generic_get_their_own_entry(self):
+        """IPs with ip_attach_to=null are targets of their own, never the root's."""
         mocks = self._run_with_mocks(
             {
                 "domain": "example.com", "user_inputs": [],
@@ -1183,7 +1178,8 @@ class TestRunNaabuStructuredTargets(unittest.TestCase):
             domain_ips=[],
         )
         recon_data = mocks["port_scan"].call_args[0][0]
-        self.assertIn("10.0.0.1", recon_data["dns"]["domain"]["ips"]["ipv4"])
+        self.assertEqual(_own_entries(recon_data), {"10.0.0.1"})
+        self.assertEqual(recon_data["dns"]["domain"]["ips"]["ipv4"], [])
 
     def test_subdomains_resolved_and_ips_attached(self):
         """Subdomains + IPs attached to a custom subdomain from same request."""
@@ -1231,7 +1227,13 @@ class TestRunNaabuStructuredTargets(unittest.TestCase):
         # Should create UserInput for the IP (legacy behavior)
         mocks["neo4j_client"].create_user_input_node.assert_called_once()
         recon_data = mocks["port_scan"].call_args[0][0]
-        self.assertIn("10.0.0.1", recon_data["dns"]["domain"]["ips"]["ipv4"])
+        self.assertEqual(_own_entries(recon_data), {"10.0.0.1"})
+
+
+def _own_entries(recon_data):
+    """The typed addresses of a run: the dns entries keyed by an address."""
+    return {name for name, entry in recon_data["dns"]["subdomains"].items()
+            if name in entry["ips"]["ipv4"] + entry["ips"]["ipv6"]}
 
 
 def _mock_masscan_scan_result(recon_data=None):

@@ -96,7 +96,7 @@ class TestPortScanners:
         monkeypatch.setattr(port_scanning, "_resolve_hostname",
                             lambda h: {"ipv4": ["10.9.9.9"], "ipv6": []})
         with patch("recon.main_recon_modules.port_scan.run_port_scan",
-                   side_effect=lambda rd, output_file=None, settings=None: rd):
+                   side_effect=lambda rd, output_file=None, settings=None: {**rd, "port_scan": {}}):
             port_scanning.run_naabu({**BASE, **config})
         return builder
 

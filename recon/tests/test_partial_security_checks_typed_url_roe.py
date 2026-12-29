@@ -316,24 +316,47 @@ def test_graph_on_a_typed_host_the_graph_resolved_is_not_looked_up_again(monkeyp
     assert out["recon"]["dns"]["subdomains"][APP]["ips"]["ipv4"] == [APP_IP]
 
 
+@pytest.mark.parametrize("settings", [{}, ROE], ids=["no_roe", "roe"])
+def test_graph_on_a_typed_ip_is_checked_and_the_root_is_not(monkeypatch, settings):
+    out = _run(monkeypatch, settings, ips=[BARE], include_graph=True,
+               graph_recon=_graph_recon(settings or None))
+    assert ("GET", f"http://{BARE}", "") in out["sent"]        # direct_ip_http
+    assert ("GET", f"https://{BARE}", "") in out["sent"]       # direct_ip_https
+    assert _reached(out, ROOT) == []
+
+
 @pytest.mark.parametrize("settings", NO_ADDRESS_RULE, ids=_NO_ADDRESS_RULE_IDS)
-def test_graph_on_without_an_address_rule_the_dict_is_unchanged(monkeypatch, settings):
+def test_graph_on_without_an_address_rule_only_the_typed_ip_is_added(monkeypatch, settings):
     graph = _graph_recon()
     out = _run(monkeypatch, settings, urls=[f"https://{NEW}/login"], ips=[BARE],
                include_graph=True, graph_recon=graph,
                checks=lambda *_a, **_k: {"security_checks": {"findings": []}})
     assert out["resolved"] == []
     expected_dns = copy.deepcopy(graph["dns"])
-    expected_dns["domain"]["ips"]["ipv4"].append(BARE)
-    expected_dns["domain"]["has_records"] = True
+    # Its own entry: the root is no target here, so an address filed under it
+    # would never be checked.
+    expected_dns["subdomains"][BARE] = {"ips": {"ipv4": [BARE], "ipv6": []}, "has_records": True}
     assert out["recon"]["dns"] == expected_dns
     assert out["recon"]["metadata"] == {**graph["metadata"], "typed_hosts": [BARE]}
     assert set(out["recon"]["http_probe"]["by_url"]) == {f"https://{APP}", f"https://{NEW}/login"}
 
 
 # --------------------------------------------------------------------------
-# IP mode: unchanged
+# IP mode: no name is resolved here, and a typed target is checked
 # --------------------------------------------------------------------------
+
+@pytest.mark.parametrize("include_root", [True, False])
+def test_ip_mode_a_typed_target_is_checked_and_another_address_is_not(monkeypatch, include_root):
+    # The graph builder stamps the synthetic root out of scope.
+    graph = _graph_recon()
+    graph["dns"]["subdomains"], graph["http_probe"]["by_url"] = {}, {}
+    graph["port_scan"]["by_ip"] = {BARE: {"ports": [80, 443]}}
+    graph["metadata"] = {"include_root_domain": include_root, "ip_mode": True, "expanded_ips": [BARE]}
+    out = _run(monkeypatch, {}, ips=[BARE, WWW_IP], include_graph=True, graph_recon=graph)
+    assert out["recon"]["dns"]["domain"]["ips"]["ipv4"] == []
+    assert _reached(out, BARE) != []
+    assert _reached(out, WWW_IP) == [] and _reached(out, ROOT) == []
+
 
 def test_ip_mode_typed_hosts_are_not_resolved_here(monkeypatch):
     # IP mode admits a typed name only through the hostname rule's pinned
@@ -348,7 +371,7 @@ def test_ip_mode_typed_hosts_are_not_resolved_here(monkeypatch):
     out = _run(monkeypatch, ROE, urls=[f"https://{WWW}/"], ips=[BARE],
                checks=lambda *_a, **_k: {"security_checks": {"findings": []}})
     assert out["resolved"] == []
-    assert out["recon"]["dns"]["subdomains"] == {}
-    assert out["recon"]["dns"]["domain"]["ips"]["ipv4"] == [BARE]
+    assert out["recon"]["dns"]["subdomains"] == {
+        BARE: {"ips": {"ipv4": [BARE], "ipv6": []}, "has_records": True}}
     assert "include_root_domain" not in out["recon"]["metadata"]
     assert "typed_hosts" not in out["recon"]["metadata"]

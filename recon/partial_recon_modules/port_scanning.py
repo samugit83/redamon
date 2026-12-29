@@ -9,6 +9,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 
 from recon.partial_recon_modules.helpers import (
     typed_host_ok,
+    add_own_ip_entry,
     root_orgs,
     attach_org,
     _classify_ip,
@@ -249,7 +250,7 @@ def _run_port_scanner(config: dict, tool_id: str, scan_fn, label: str,
                 print(f"[!][Partial Recon] Failed to create subdomain nodes: {e}")
 
     # STEP 2: Inject user-provided IPs/CIDRs into recon_data (AFTER hostname resolution)
-    # If ip_attach_to is set, inject into that subdomain's entry; otherwise into domain IPs
+    # If ip_attach_to is set, inject into that subdomain's entry; otherwise each gets its own
     # Safety: if ip_attach_to points to a subdomain that failed resolution, fall back to generic
     if ip_attach_to and ip_attach_to not in recon_data["dns"]["subdomains"]:
         # Check if the subdomain exists in Neo4j graph already
@@ -283,8 +284,14 @@ def _run_port_scanner(config: dict, tool_id: str, scan_fn, label: str,
             target_ips = recon_data["dns"]["subdomains"][ip_attach_to]["ips"]
             print(f"[*][Partial Recon] Adding {len(user_ips)} user-provided IPs/CIDRs -> {ip_attach_to}")
         else:
-            target_ips = recon_data["dns"]["domain"]["ips"]
-            print(f"[*][Partial Recon] Adding {len(user_ips)} user-provided IPs/CIDRs -> domain (generic)")
+            print(f"[*][Partial Recon] Adding {len(user_ips)} user-provided IPs/CIDRs (generic)")
+
+        def _add_target(addr: str) -> None:
+            user_ip_addrs.append(addr)
+            if not ip_attach_to:
+                add_own_ip_entry(recon_data, addr)
+            elif addr not in target_ips[_classify_ip(addr)]:
+                target_ips[_classify_ip(addr)].append(addr)
 
         for ip_str in user_ips:
             if "/" in ip_str:
@@ -294,26 +301,15 @@ def _run_port_scanner(config: dict, tool_id: str, scan_fn, label: str,
                         print(f"[!][Partial Recon] CIDR {ip_str} too large ({network.num_addresses} hosts), max /24 (256). Skipping.")
                         continue
                     for host_ip in network.hosts():
-                        addr = str(host_ip)
-                        bucket = _classify_ip(addr)
-                        if addr not in target_ips[bucket]:
-                            target_ips[bucket].append(addr)
-                        user_ip_addrs.append(addr)
-                    if not ip_attach_to:
-                        recon_data["dns"]["domain"]["has_records"] = True
+                        _add_target(str(host_ip))
                 except ValueError:
                     print(f"[!][Partial Recon] Invalid CIDR: {ip_str}")
             else:
-                bucket = _classify_ip(ip_str)
-                if ip_str not in target_ips[bucket]:
-                    target_ips[bucket].append(ip_str)
-                    if not ip_attach_to:
-                        recon_data["dns"]["domain"]["has_records"] = True
-                user_ip_addrs.append(ip_str)
+                _add_target(ip_str)
 
     # Check we have targets
     domain_ips = recon_data["dns"]["domain"]["ips"]
-    sub_count = len(recon_data["dns"]["subdomains"])
+    sub_count = sum(1 for name in recon_data["dns"]["subdomains"] if not _is_ip_or_cidr(name))
     ip_count = len(domain_ips["ipv4"]) + len(domain_ips["ipv6"])
     for sub_data in recon_data["dns"]["subdomains"].values():
         ip_count += len(sub_data["ips"]["ipv4"]) + len(sub_data["ips"]["ipv6"])
@@ -323,7 +319,7 @@ def _run_port_scanner(config: dict, tool_id: str, scan_fn, label: str,
         print("[!][Partial Recon] Run Subdomain Discovery first, or provide IPs/subdomains manually.")
         sys.exit(1)
 
-    print(f"[+][Partial Recon] Found {ip_count} IPs across {sub_count} subdomains + domain")
+    print(f"[+][Partial Recon] Found {ip_count} IPs ({sub_count} subdomains in the scan)")
 
     # Run scan (same function as full pipeline)
     print(f"[*][Partial Recon] Running {label} port scan...")
@@ -423,10 +419,15 @@ def _normalize_masscan_result(result: dict) -> None:
         }
 
 
-def run_naabu(config: dict) -> None:
-    """Run partial port scanning using Naabu (run_port_scan from port_scan.py)."""
+def run_naabu(config: dict):
+    """Run partial port scanning using Naabu (run_port_scan from port_scan.py).
+
+    run_port_scan returns the dict with no port_scan section when it had no
+    target or naabu failed: that is a failed run, never "completed successfully".
+    """
     from recon.main_recon_modules.port_scan import run_port_scan
-    _run_port_scanner(config, tool_id="Naabu", scan_fn=run_port_scan, label="Naabu")
+    return _run_port_scanner(config, tool_id="Naabu", scan_fn=run_port_scan, label="Naabu",
+                             ran=lambda result: "port_scan" in result)
 
 
 def run_masscan(config: dict):

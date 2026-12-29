@@ -85,7 +85,8 @@ def resolve_targets_to_ips(recon_data: dict, settings: dict = None) -> Tuple[Lis
         for ip in sub_data.get("ips", {}).get("ipv4", []) + sub_data.get("ips", {}).get("ipv6", []):
             unique_ips.add(ip)
             ip_to_hostnames.setdefault(ip, [])
-            if subdomain not in ip_to_hostnames[ip]:
+            # An entry keyed by its own address (one the operator typed) has no hostname.
+            if subdomain != ip and subdomain not in ip_to_hostnames[ip]:
                 ip_to_hostnames[ip].append(subdomain)
 
     from recon.helpers.target_admission import admit_ip_map

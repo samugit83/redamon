@@ -433,7 +433,7 @@ Naabu is the reference for any tool that needs user inputs. Read these files in 
 **`partial_recon.py` -- port scanners use `_run_port_scanner()` shared helper:**
 - Reads `config["user_targets"]` with legacy `user_inputs` fallback
 - STEP 1: Resolves hostnames (if tool accepts subdomains), creates Subdomain + IP + RESOLVES_TO in Neo4j
-- STEP 2: Injects IPs into `recon_data` (into subdomain bucket if `ip_attach_to`, or domain bucket if generic)
+- STEP 2: Injects IPs into `recon_data` (into the subdomain bucket if `ip_attach_to`; if generic, each address gets its own `dns.subdomains` entry through `add_own_ip_entry`, never the domain bucket, which is scanned only when the root is a target)
 - Safety: if `ip_attach_to` subdomain doesn't exist in graph, falls back to UserInput
 - Calls the tool's scan function (same as full pipeline)
 - Normalizes results if needed (Masscan: `masscan_scan` -> `port_scan`)

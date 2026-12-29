@@ -187,7 +187,10 @@ def extract_targets_from_recon(recon_data: dict, settings: dict = None) -> Tuple
         ipv4_list = sub_ips.get("ipv4", [])
         ipv6_list = sub_ips.get("ipv6", [])
 
-        if ipv4_list or ipv6_list:
+        if subdomain in ipv4_list + ipv6_list:
+            # Keyed by its own address (one the operator typed): no hostname.
+            unique_ips.add(subdomain)
+        elif ipv4_list or ipv6_list:
             unique_hostnames.add(subdomain)
             for ip in ipv4_list + ipv6_list:
                 unique_ips.add(ip)

@@ -1018,6 +1018,18 @@ def filter_partial_user_input(config: dict, settings: dict) -> list:
     return refused
 
 
+def add_own_ip_entry(recon_data: dict, address: str) -> None:
+    """Give an address the operator typed on its own, attached to no subdomain,
+    its own dns entry, in place.
+
+    Never dns.domain: a scanner reads that entry only when the root is a target,
+    so with the root out of scope the address was silently not scanned, and with
+    it in scope the address was taken for one of the root's."""
+    ips = {"ipv4": [], "ipv6": []}
+    ips[_classify_ip(address)].append(address)
+    recon_data["dns"]["subdomains"].setdefault(address, {"ips": ips, "has_records": True})
+
+
 def _should_include_root_domain(settings: dict) -> bool:
     """
     Derive the "Include Root Domain" flag from project settings.
