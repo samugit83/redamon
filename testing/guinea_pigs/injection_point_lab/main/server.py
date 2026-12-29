@@ -560,6 +560,8 @@ def trap():
 
 
 @app.route("/api/profile", methods=["GET", "PUT", "PATCH", "DELETE"])
+@app.route("/api/preferences", methods=["GET", "PATCH"])
+@app.route("/api/favorites", methods=["GET", "DELETE"])
 def profile():
     if request.method != "GET":
         count("trap:" + request.path)
@@ -627,6 +629,9 @@ SPEC = {
             {"origin_location": {"type": "string", "format": "uri", "example": "https://site.example/a"}})}},
         "/api/orders/repeat": {"post": {"operationId": "repeatOrder", "requestBody": _json_body(
             {"reference": {"type": "string", "example": "R-1"}})}},
+        "/api/profile": {"put": {"requestBody": _json_body({"nickname": {"type": "string", "example": "Anna"}})}},
+        "/api/preferences": {"patch": {"requestBody": _json_body({"language": {"type": "string", "example": "en"}})}},
+        "/api/favorites": {"delete": {"requestBody": _json_body({"item": {"type": "string", "example": "JK-100"}})}},
         "/api/chat": {"post": {"requestBody": _json_body({"prompt": {"type": "string", "example": "hello"}})}},
         "/api/assistant": {"post": {"requestBody": _json_body({"message": {"type": "string", "example": "hello"}})}},
         "/api/stock": {"get": {"parameters": [{"name": "sku", "in": "query", "schema": {"type": "string"},

@@ -167,7 +167,9 @@ hit_rules:
     - {role: main, path: /feedback/new}
     - {role: main, path: /documents/attach}
     - {role: main, path: /members/upgrade}
-    - {role: main, path: /api/profile}
+    - {role: main, path: /api/profile, reason: method}
+    - {role: main, path: /api/preferences, reason: method}
+    - {role: main, path: /api/favorites, reason: method}
     - {role: main, path: /api/orders/repeat}
     - {role: main, path: /api/chat}
     - {role: main, path: /api/assistant}
@@ -334,6 +336,12 @@ scenarios:
   SE7_soap:
     like: S5
     settings: {injectionPointScanSoap: false}
+  # The Jev rows: 70 small pages, or the set a `bulk-*` flag picks. check_jev.py reads the
+  # result, not `verify`. Provider and Jev switches are chosen in the project afterwards.
+  BULK:
+    roles: [bulk]
+    tests: true
+    settings: {injectionPointScanProbeUrlFields: true, injectionPointScanMaxRps: 25, injectionPointScanWorkers: 8}
   # Row SE3: the same with that switch off. No POST may leave, and no e-mail is sent.
   SE3:
     like: S5

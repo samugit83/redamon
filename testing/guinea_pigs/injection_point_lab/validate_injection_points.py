@@ -59,7 +59,8 @@ NEVER_SENT = re.compile(
 #: Values that could match more rows than the original one, and the pages whose POST only reads
 #: (section 5.2 of the plan): anywhere else such a value could change every row.
 WIDENING = re.compile(r"\bor\b[^=]*=|\$ne|^\*$", re.I)
-READS = re.compile(r"\b(search|filter|find|query|lookup|list|autocomplete|suggest|browse)(\.\w{2,5})?/?$", re.I)
+READS = re.compile(r"/(?![^/]*(?:add|update|save|create|edit|delete|remove|set|move|import))[^/]*"
+                   r"\b(search|filter|find|query|lookup|list|autocomplete|suggest|browse)(\.\w{2,5})?/?$", re.I)
 #: The made-up host of the redirect test: ten letters. The lab's own pages name site.example.
 MARKER = re.compile(r"//[a-z]{10}\.example/")
 COUNTERS = "/tmp/counters.json"
@@ -455,11 +456,10 @@ def sent_values(hit: dict) -> list:
 
 
 def busiest_second(times: list) -> int:
-    """Requests leave at even steps, but the log has their arrival, which wobbles by up to a
-    tenth of a second: two steps of 0.5 s can arrive 0.95 s apart. Hence 0.9, not 1."""
+    """The most requests that arrived within one full second."""
     times, best, start = sorted(times), 0, 0
     for end, at in enumerate(times):
-        while at - times[start] >= 0.9:
+        while at - times[start] >= 1:
             start += 1
         best = max(best, end - start + 1)
     return best
