@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from typing import Optional
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 
 from recon.route_exposure import seeds
 
@@ -104,8 +104,20 @@ def is_state_changing(path: str) -> bool:
     return False
 
 
+def as_served(path: str) -> str:
+    """The path the server ends up with: `/%64elete` leaves here as `/delete`, and a
+    proxy in front of the site may decode what is left once more."""
+    for _ in range(3):
+        decoded = unquote(path or "")
+        if decoded == path:
+            break
+        path = decoded
+    return path
+
+
 def unsafe_reason(path: str) -> str:
     """Why a path is never requested ("" when it may be)."""
+    path = as_served(path)
     if not path.startswith("/") or len(path) > _MAX_PATH_LEN or _TEMPLATED.search(path):
         return "template"
     if is_static(path):

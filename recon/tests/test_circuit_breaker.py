@@ -605,6 +605,15 @@ class TestHostHealth:
         assert "[!][Host] a.example.com:443 unreachable (3 connection failures)" in out
         assert "[+][Host] a.example.com:443 responding again - resumed" in out
 
+    def test_a_scope_may_keep_the_host_out_of_the_log(self, clock, capsys):
+        scope = cb.scope((), name_hosts=False)
+        for _ in range(3):
+            scope.host_failed(self.URL, requests.exceptions.ConnectionError("x"))
+        scope.host_alive(self.URL)
+        out = capsys.readouterr().out
+        assert "[!][Host] one host unreachable" in out and "[+][Host] one host responding again" in out
+        assert "a.example.com" not in out
+
     def test_other_ports_and_hosts_are_independent(self, clock):
         hh = cb.host_health
         for _ in range(3):

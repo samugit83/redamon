@@ -231,22 +231,36 @@ def _form_format(enctype) -> str:
     return "" if kind == "text/plain" else "form"
 
 
+def _ai_marks(combined: dict) -> dict:
+    """(base, path) -> what recon knows about a page that talks to a model. The mark
+    belongs to the page: a form or a script that leads to it carries none."""
+    marks: dict = {}
+    for base, data in ((combined.get("resource_enum") or {}).get("by_base_url") or {}).items():
+        for path, endpoint in ((data.get("endpoints") if isinstance(data, dict) else None) or {}).items():
+            if isinstance(endpoint, dict) and (endpoint.get("ai_interface_type") or endpoint.get("is_ai_rag_ingest")):
+                marks[(str(base).rstrip("/"), path or "/")] = {
+                    "ai_interface_type": str(endpoint.get("ai_interface_type") or ""),
+                    "ai_rag": endpoint.get("is_ai_rag_ingest") is True}
+    for base, surface in ((combined.get("ai_surface_recon") or {}).get("by_url") or {}).items():
+        chat = surface.get("chat") if isinstance(surface, dict) else None
+        if isinstance(chat, dict) and chat.get("path"):
+            marks.setdefault((str(base).rstrip("/"), chat["path"]), {})["ai_chat"] = True
+    return marks
+
+
 def _read_endpoints(out: _Collector, combined: dict, get_forms: dict) -> None:
-    surfaces = (combined.get("ai_surface_recon") or {}).get("by_url") or {}
     by_base = (combined.get("resource_enum") or {}).get("by_base_url") or {}
     for base, data in by_base.items():
         if not isinstance(data, dict) or not base_of(str(base)):
             continue
         base = str(base).rstrip("/")
-        chat = (surfaces.get(base) or {}).get("chat") if isinstance(surfaces.get(base), dict) else None
         for path, endpoint in (data.get("endpoints") or {}).items():
             if not isinstance(endpoint, dict) or not isinstance(path, str) or endpoint.get("quarantined"):
                 continue
-            _read_endpoint(out, base, path or "/", endpoint, get_forms,
-                           chat_path=(chat or {}).get("path") if isinstance(chat, dict) else None)
+            _read_endpoint(out, base, path or "/", endpoint, get_forms)
 
 
-def _read_endpoint(out: _Collector, base: str, path: str, endpoint: dict, get_forms: dict, chat_path) -> None:
+def _read_endpoint(out: _Collector, base: str, path: str, endpoint: dict, get_forms: dict) -> None:
     methods = endpoint.get("methods") or endpoint.get("method") or ["GET"]
     methods = [str(m).upper() for m in ([methods] if isinstance(methods, str) else methods)]
     params = endpoint.get("parameters") or {}
@@ -255,9 +269,6 @@ def _read_endpoint(out: _Collector, base: str, path: str, endpoint: dict, get_fo
 
     def note(target: Target) -> Target:
         target.declared_only = declared_only
-        target.ai_interface_type = str(endpoint.get("ai_interface_type") or "")
-        target.ai_rag = endpoint.get("is_ai_rag_ingest") is True
-        target.ai_chat = bool(chat_path) and chat_path == path
         return target
 
     query = [p for p in params.get("query") or [] if isinstance(p, dict)]
@@ -412,7 +423,10 @@ def collect(combined: dict) -> Collected:
     _read_js(out, combined)
     leaked = _quarantined(combined)
     targets = [t for t in out.targets.values() if t.fields and host_path_key(t.url) not in leaked]
+    marks = _ai_marks(combined)
     for target in targets:
+        for name, value in marks.get((target.baseurl, target.path), {}).items():
+            setattr(target, name, value)
         target.archive_only = (target.baseurl, target.path) not in out.live
     _cover_same_shape(targets)
     targets.sort(key=lambda t: t.key)

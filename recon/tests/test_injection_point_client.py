@@ -49,7 +49,7 @@ def prober_answer(status):
 
 
 def page_client(one, wire=None, *, total=100, per_field=50, **over):
-    probe = client.ChargedProber({}, guard=lambda url: True, timeout=5, rps=0, transport=wire or Wire())
+    probe = client.GatedProber({}, guard=lambda url: True, timeout=5, rps=0, transport=wire or Wire())
     return client.PageClient(one, probe, client.Budget(total), per_field=per_field, login=False, **over)
 
 
@@ -138,6 +138,19 @@ def test_the_limit_of_one_field_does_not_touch_the_next_one():
         page.send(a, "1x")
     page.send(b, "2'")
     assert len(wire.sent) == 4
+
+
+def test_a_stop_during_the_wait_keeps_the_request_back(monkeypatch):
+    wire = Wire(200, 429)
+    page = page_client(target(field("q", "a")), wire)
+    stopped = []
+    monkeypatch.setattr(prober, "_stop_requested", lambda: bool(stopped))
+    page.send(None, None)
+    # The wait for a turn, and the one a 429 asks for, end after the stop.
+    monkeypatch.setattr(prober._Pacer, "wait", lambda self: stopped.append(1))
+    with pytest.raises(SlotEnded) as ended:
+        page.send(None, None)
+    assert (str(ended.value), len(wire.sent), page.requests) == ("stopped", 1, 1)
 
 
 def test_a_closed_window_stops_before_the_next_request():

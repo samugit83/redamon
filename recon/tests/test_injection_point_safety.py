@@ -29,6 +29,9 @@ def reason(*args, guard=lambda url: True, **over):
     ("/cart/delete", "state_changing"), ("/account/unsubscribe", "state_changing"),
     ("/login", "login"), ("/password/reset", "state_changing"), ("/logout", "state_changing"),
     ("/item/{id}", "out_of_scope"), ("/assets/app.js", "out_of_scope"), ("/search", ""), ("/api/products", ""),
+    # As the server reads it: requests sends `%64` as `d`, and a proxy may decode once more.
+    ("/account/%64elete", "state_changing"), ("/%6cogin", "login"), ("/account/%2564elete", "state_changing"),
+    ("/caf%C3%A9", ""), ("/100%", ""),
 ])
 def test_a_path_that_changes_something_or_signs_in_is_never_requested(path, why, method):
     assert reason(path, method) == why
@@ -55,6 +58,7 @@ def test_what_the_scope_guard_refuses_is_not_requested():
     ({"ai_interface_type": "llm-chat"}, ("q",), "/search"), ({"ai_rag": True}, ("q",), "/search"),
     ({"ai_chat": True}, ("q",), "/search"), ({}, ("q",), "/v1/chat/completions"),
     ({}, ("message",), "/api/assistant"), ({}, ("prompt",), "/tools/copilot/ask"),
+    ({}, ("prompt",), "/api/%63hat"), ({}, ("message",), "/api/%61ssistant"),
 ])
 @pytest.mark.parametrize("method", ["GET", "POST"])
 def test_a_page_that_talks_to_a_model_is_never_requested(over, fields, path, method):
@@ -77,6 +81,22 @@ def test_a_form_with_such_a_field_is_not_sent(field, why):
     assert reason("/api/profile", "POST", ("name", field)) == why
     # The same field in the form of a GET page.
     assert reason("/profile", "GET", ("name", field), is_form=True) == why
+
+
+@pytest.mark.parametrize("method", ["GET", "POST"])
+@pytest.mark.parametrize("name, value, why", [
+    ("action", "delete", "state_changing"), ("do", "removeItem", "state_changing"), ("_method", "PUT", "state_changing"),
+    ("wp_action", "cancel_order", "state_changing"), ("action", "view", ""), ("q", "delete", ""), ("sort_mode", "price", ""),
+])
+def test_an_action_named_in_a_value_counts_like_one_in_the_path(name, value, why, method):
+    said = Field(name, QUERY if method == "GET" else BODY, value=value, value_from=OBSERVED)
+    assert reason("/admin/items", method, ("id", said)) == why
+
+
+@pytest.mark.parametrize("button, why", [(("go", "Delete account"), "state_changing"), (("logout", "1"), "state_changing"),
+                                         (("send", "Send message"), ""), (("go", "Search"), "")])
+def test_the_button_of_a_form_says_what_the_form_does(button, why):
+    assert reason("/contact", "POST", ("message",), buttons=[button]) == why
 
 
 def test_an_unknown_or_multipart_body_is_not_guessed():
@@ -107,7 +127,7 @@ def test_a_secret_in_an_address_is_somebodys_only_when_an_archive_gave_it():
     ("GET", "/api/products", True), ("POST", "/search", True), ("POST", "/api/products/filter", True),
     ("POST", "/catalog/product-search", True), ("POST", "/find.php", True),
     ("POST", "/api/products", False), ("POST", "/search/save", False), ("POST", "/", False),
-    ("POST", "/research", False),
+    ("POST", "/research", False), ("POST", "/update%3Fsearch", False), ("POST", "/%73earch", False),
 ])
 def test_a_value_that_could_match_every_row_needs_a_page_that_only_reads(method, path, widening):
     assert safety.tiers(method, path) == ({NARROW, WIDENING} if widening else {NARROW})

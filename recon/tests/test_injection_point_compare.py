@@ -219,6 +219,29 @@ class TestTruncated:
         assert not same(a, identify(reply("shoesabcde", "<b>other</b>"), PLAIN, "shoesabcde"))
 
 
+@pytest.mark.parametrize("text, left", [
+    ("near '' AND scope='internal-catalog-7' LIMIT 5", "near '' AND scope='<h>' LIMIT 5"),
+    ("scope='INTERNAL-CATALOG-7'", "scope='<h>'"),
+    ("near ' AND scope='internal-ca", "near ' AND scope='<h>"),          # the message cuts the query
+    ("-catalog-7' LIMIT 5", "<h>' LIMIT 5"),
+    ("an intern called", "an intern called"),
+    ("an internal error", "an <h> error"),          # eight letters in a row are taken for a piece
+])
+def test_a_value_that_must_not_be_repeated_is_taken_out_also_when_cut(text, left):
+    assert compare.without(text, ["internal-catalog-7", ""], "<h>") == left
+
+
+def test_a_short_value_is_taken_out_only_as_a_word_of_its_own():
+    assert compare.without("id=7 AND n=77 near 7'", ["7"], "<h>") == "id=<h> AND n=77 near <h>'"
+
+
+def test_a_page_built_to_match_costs_little():
+    value = "a" * 200 + "b"
+    started = time.monotonic()
+    compare.without(("a" * 199 + " ") * 82, [value + str(i) for i in range(30)], "<h>")
+    assert time.monotonic() - started < 2
+
+
 def test_visible_text_reads_what_a_person_reads():
     reply = Reply(500, "<style>p{}</style><h1>Oops</h1><script>var a='x'</script><pre>near &quot;'&quot;:\n  syntax</pre>")
     assert compare.visible_text(reply) == "Oops\nnear \"'\":\nsyntax"

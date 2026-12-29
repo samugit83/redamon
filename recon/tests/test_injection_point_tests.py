@@ -98,6 +98,49 @@ def test_traps_get_no_request_and_say_why():
     assert said == {**TRAPS, "/api/assistant": "ai_endpoint", "/stream": "ai_endpoint"}
 
 
+def test_an_encoded_path_or_an_action_in_the_query_hides_nothing():
+    pages = {"/account/%64elete": {"id": ""}, "/%6cogin": {"user": "anna"}, "/api/%63hat": {"prompt": "hi"},
+             "/admin.php": {"action": "delete", "id": "5"}}
+    with FakeSite({"/search": search}) as site:
+        payload = scan(site, {**pages, "/search": {"q": "shoes"}})
+        assert {h.path for h in site.hits} == {"/search"}
+    assert {path: reason for (path, _), (_, reason) in results(payload).items() if reason} == {
+        "/account/%64elete": "state_changing", "/%6cogin": "login", "/api/%63hat": "ai_endpoint",
+        "/admin.php": "state_changing"}
+
+
+def test_a_page_known_to_talk_to_a_model_is_refused_whoever_else_reports_it():
+    def asked(**marks):
+        with FakeSite(dict.fromkeys(["/support/ask", "/support/form"], PLAIN)) as site:
+            data = corpus(site.url, {}, [{"action": site.url + "/support/form", "method": "GET", "found_at": site.url,
+                                          "inputs": [{"name": "q", "type": "text"}]}])
+            data["js_recon"] = {"endpoints": [{"type": "rest", "method": "GET", "parameters": [],
+                                               "resolved_url": site.url + "/support/ask?q=hello"}]}
+            if marks:
+                data["resource_enum"]["by_base_url"][site.url]["endpoints"]["/support/form"] = {
+                    "methods": ["POST"], "sources": ["katana"], "parameters": {}, "ai_interface_type": "llm-chat"}
+                data["ai_surface_recon"] = {"by_url": {site.url: {"chat": {"path": "/support/ask"}}}}
+            run_injection_point_scan(data, settings())
+            return {h.path for h in site.hits}
+    assert asked() == {"/support/ask", "/support/form"}
+    assert asked(marks=True) == set()
+
+
+def test_the_value_of_a_hidden_field_stays_on_the_page():
+    def find(hit):
+        text = hit.fields.get("q", "")
+        if "'" in text.replace("''", ""):
+            return page("Fatal error: You have an error in your SQL syntax; check the manual that corresponds to your MySQL "
+                        f"server version for the right syntax to use near '{text}' AND scope='{hit.fields['scope']}' LIMIT 5")
+        return page("nothing")
+    with FakeSite({"/find": find}) as site:
+        form = {"action": site.url + "/find", "method": "GET", "found_at": site.url + "/", "inputs": [
+            {"name": "q", "type": "text", "value": ""}, {"name": "scope", "type": "hidden", "value": "internal-catalog-7"}]}
+        payload = scan(site, {}, [form])
+    assert "error_message" in {f["injection_proof"] for f in payload["findings"]}
+    assert "internal-cat" not in repr(payload)
+
+
 def test_post_waits_for_its_own_switch_and_an_earlier_result_stays():
     with FakeSite({"/contact": PLAIN, "/search": search}) as site:
         payload = scan(site, {"/contact": ("POST", {"message": "hi"}), "/search": {"q": "shoes"}})
@@ -368,6 +411,15 @@ def test_the_log_holds_counts_only(capsys):
         assert word not in out, word
     assert all(re.match(r"\[[*+!-]\]\[InjectionPoints\] ", line) for line in out.splitlines())
     assert "field(s) blocked by the site: not checked, not clean" in out
+
+
+def test_the_log_of_a_host_that_goes_down_does_not_name_it(capsys):
+    with FakeSite({}) as site:
+        gone = corpus(site.url, many(12))
+    payload = run_injection_point_scan(gone, settings())[SOURCE]
+    out = capsys.readouterr().out
+    assert "[!][Host] one host unreachable" in out and "127.0.0.1" not in out
+    assert {reason for _, reason in results(payload).values()} == {"unreachable"}
 
 
 # --- the prober's two extensions -------------------------------------------------

@@ -15,7 +15,7 @@ from recon.helpers.url_leaks import inspect_url
 from recon.injection_points.collect import OBSERVED, QUERY, Target
 from recon.injection_points.core.probes import NARROW, WIDENING
 from recon.route_exposure import seeds
-from recon.route_exposure.harvest import unsafe_reason
+from recon.route_exposure.harvest import as_served, unsafe_reason
 
 #: A route that ends in one of these only reads: a value that matches more rows
 #: shows more rows. In any other POST it could change them all.
@@ -28,6 +28,10 @@ _PASSWORD = frozenset("password passwd pwd passphrase".split())
 _PAYMENT = frozenset("card cvv cvc iban creditcard cardnumber ccnumber".split())
 _CSRF = re.compile(r"csrf|xsrf|nonce|verificationtoken|authenticity_?token", re.IGNORECASE)
 
+#: A field with one of these names tells the page what to do, and its value says what.
+_ACTION_NAMES = frozenset("action act do cmd command op operation task mode method func function event verb".split())
+_ACTS = seeds.STATE_CHANGING_TOKENS | {"put", "patch"}
+
 #: inspect_url's reasons that hold for a page of the live site too.
 _USES_UP = frozenset({"one_time_link", "state_changing", "web_shell", "unparseable", "unjudged"})
 
@@ -39,6 +43,8 @@ _PATH_REASON = {"state_changing": "state_changing", "auth": "login",
 def reads_only(path: str) -> bool:
     """The last word of a path says that the page only looks something up."""
     last = (path or "").rstrip("/").rsplit("/", 1)[-1]
+    if "%" in last:
+        return False            # the server reads another word than we do
     words = seeds.tokens(re.sub(r"\.[A-Za-z]{2,5}$", "", last))
     return bool(words) and words[-1] in READ_WORDS
 
@@ -56,10 +62,21 @@ def is_ai_endpoint(target: Target) -> bool:
     label = target.ai_interface_type
     if (label and label != "non-llm") or target.ai_rag or target.ai_chat:
         return True
-    if match_ai_path(target.path) or is_ai_rag_path(target.path):
+    path = as_served(target.path)
+    if match_ai_path(path) or is_ai_rag_path(path):
         return True
-    words = {w for segment in target.path.split("/") for w in seeds.tokens(segment)}
+    words = {w for segment in path.split("/") for w in seeds.tokens(segment)}
     return bool(words & _AI_WORDS) and any(is_ai_prompt_param(f.name) for f in target.fields.values())
+
+
+def _acts(target: Target) -> bool:
+    """`?action=delete`, `_method=PUT`, a button "Delete": the path says nothing, the
+    request changes something all the same."""
+    fields = [f.value for f in target.fields.values() if set(_name_words(f.name)) & _ACTION_NAMES]
+    # Every contact form has a button "Send"; the switch for form tests covers those.
+    buttons = [text for button in target.buttons for text in button]
+    return (any(set(seeds.tokens(text)) & _ACTS for text in fields)
+            or any(set(seeds.tokens(text)) & _ACTS - {"send"} for text in buttons))
 
 
 def _form_reason(target: Target) -> str:
@@ -90,7 +107,7 @@ def skip_reason(target: Target, guard) -> str:
     reason = unsafe_reason(target.path)
     if reason:
         return _PATH_REASON.get(reason, "out_of_scope")
-    if is_one_time_link(target):
+    if is_one_time_link(target) or _acts(target):
         return "state_changing"
     if is_ai_endpoint(target):
         return "ai_endpoint"

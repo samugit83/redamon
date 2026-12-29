@@ -158,6 +158,43 @@ def value_forms(value: str, token: str = OURS) -> list:
     return sorted(forms.items(), key=lambda f: (-len(f[0]), f[0]))
 
 
+#: Shorter pieces of a value are ordinary words.
+_SHORTEST_PIECE = 8
+
+
+def without(text: str, values, token: str) -> str:
+    """``text`` with every one of ``values`` replaced. An error message may cut the query
+    it repeats, so the start or the end of a long value goes too."""
+    for value in sorted({v for v in values if v}, key=lambda v: (-len(v), v)):
+        forms = [form for form, _ in value_forms(value)]
+        for form in forms:
+            text = text.replace(form, token)
+        for form in dict.fromkeys(form.lower() for form in forms):
+            if len(form) > _SHORTEST_PIECE:
+                text = _without_starts(text, form, token)
+                text = _without_starts(text[::-1], form[::-1], token[::-1])[::-1]
+        if not forms:
+            text = re.sub(rf"(?<!\w){re.escape(value)}(?!\w)", lambda _: token, text)
+    return text
+
+
+def _without_starts(text: str, form: str, token: str) -> str:
+    """``form`` in lower case. Every place where the text begins like it, however far."""
+    low = text.lower()
+    if len(low) != len(text):           # a letter that grows in lower case moves every place
+        low = text
+    out, done = [], 0
+    at = low.find(form[:_SHORTEST_PIECE])
+    while at >= 0:
+        size = _SHORTEST_PIECE
+        while size < len(form) and low[at + size:at + size + 1] == form[size]:
+            size += 1
+        out += [text[done:at], token]
+        done = at + size
+        at = low.find(form[:_SHORTEST_PIECE], done)
+    return "".join(out) + text[done:]
+
+
 def _swap(text: str, forms: list) -> str:
     for form, replacement in forms:
         if form in text:

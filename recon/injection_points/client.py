@@ -63,30 +63,26 @@ class Budget:
             return self.sent >= self.total
 
 
-class _Refused(Exception):
-    """A limit was reached between the decision to send and the request."""
-
-
-class ChargedProber(prober.Prober):
-    """Asks ``charge`` (set per thread) before each request on the wire."""
+class GatedProber(prober.Prober):
+    """Asks ``gate`` (set per thread) when a request is about to leave. After the wait for
+    its turn: a stop, a closed time window or a spent budget meanwhile keeps it back."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self._charges = threading.local()
+        self._thread = threading.local()
 
-    def charging(self, charge) -> None:
-        self._charges.take = charge
+    def gate(self, gate: Callable[[], None]) -> None:
+        self._thread.gate = gate
 
-    def _send_once(self, method, url, *args, **kwargs):
-        if not self._charges.take():
-            raise _Refused
-        return super()._send_once(method, url, *args, **kwargs)
+    def _pace(self) -> None:
+        super()._pace()
+        self._thread.gate()
 
 
 class PageClient:
     """``send(slot, value)`` for one Target. Used by one thread."""
 
-    def __init__(self, target: Target, probe: ChargedProber, budget: Budget, *, per_field: int, login: bool,
+    def __init__(self, target: Target, probe: GatedProber, budget: Budget, *, per_field: int, login: bool,
                  open_now: Callable[[], bool] = lambda: True):
         self._target = target
         self._probe = probe
@@ -165,15 +161,22 @@ class PageClient:
         return True
 
     def send(self, slot: Optional[Slot], value) -> Reply:
-        if not self._open_now():
-            raise SlotEnded("stopped")
+        field = (slot.field, slot.position) if slot else None
+
+        def gate() -> None:
+            if prober._stop_requested() or not self._open_now():
+                raise SlotEnded("stopped")
+            if not self._charge(field):
+                raise SlotEnded("budget")
+
+        # Asked before the wait as well: a host's one trial request after a pause must
+        # not be given to a field that may not send any more.
+        if self._budget.spent or (field and self._spent[field] >= self._per_field):
+            raise SlotEnded("budget")
         url, body, content_type = self.build(slot, value)
-        self._probe.charging(lambda: self._charge((slot.field, slot.position) if slot else None))
-        try:
-            answer = self._probe.send(self._target.method, url, auth=self._auth or None,
-                                      body=body, content_type=content_type or None)
-        except _Refused:
-            raise SlotEnded("budget") from None
+        self._probe.gate(gate)
+        answer = self._probe.send(self._target.method, url, auth=self._auth or None,
+                                  body=body, content_type=content_type or None)
         if answer is None:
             raise SlotEnded("stopped" if prober._stop_requested() else "unreachable")
         if answer.status_code is None or answer.error:

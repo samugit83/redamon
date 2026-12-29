@@ -228,7 +228,8 @@ def _test_page(work: Work, cfg: Config, probe, budget, hosts: _Hosts, messages, 
                              open_now=open_now)
     tester = FieldTester(page.send, messages, rng=random.Random(), technologies=technologies,
                          allow=Allow(cfg.groups, safety.tiers(target.method, target.path)),
-                         limits=Limits(cfg.per_field))
+                         limits=Limits(cfg.per_field),
+                         hidden=[f.value for f in target.fields.values() if f.hidden])
     baseline = tester.learn(archived=target.archive_only)
     if baseline.replies and baseline.ended != "gone":
         # History said it, now the site does too.
@@ -283,7 +284,7 @@ class _Progress:
 def _test(combined_result: dict, settings: dict, cfg: Config, targets: list, technologies: dict) -> Tests:
     from recon.helpers import circuit_breaker as cb
 
-    scope = cb.scope((), label="InjectionPoints", unit="host(s)")
+    scope = cb.scope((), label="InjectionPoints", unit="host(s)", name_hosts=False)
     guard = build_guard(combined_result, settings)
     works, skipped = plan(targets, cfg, guard)
     chosen = sum(len(w.fields) for w in works)
@@ -296,7 +297,7 @@ def _test(combined_result: dict, settings: dict, cfg: Config, targets: list, tec
         _note_degraded("the list of known messages could not be read")
         print("[!][InjectionPoints] the list of known messages could not be read: fewer proofs this run")
     budget = client.Budget(cfg.total)
-    probe = client.ChargedProber(
+    probe = client.GatedProber(
         settings, guard=guard, timeout=cfg.timeout, rps=cfg.rps, breaker_scope=scope,
         roe_excluded=_roe_excluded(settings), pacer=client.pacer(cfg.rps), tool=SOURCE)
     hosts, progress = _Hosts(), _Progress(chosen, budget)

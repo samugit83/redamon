@@ -18,7 +18,7 @@ from typing import Callable, Optional
 from urllib.parse import urlsplit
 
 from . import probes
-from .compare import Learned, Page, Reply, identify, learn, same, segments, value_forms, visible_text
+from .compare import Learned, Page, Reply, identify, learn, same, segments, value_forms, visible_text, without
 from .messages import name as name_messages
 from .probes import AND, LDAP, NARROW, NOSQL, OR, QUERY, REDIRECT, TEMPLATE, WIDENING, Probe
 
@@ -171,8 +171,10 @@ class FieldTester:
     """
 
     def __init__(self, send: Callable, messages, *, allow: Allow, limits: Limits = Limits(), rng,
-                 technologies=(), error_page: Optional[Callable] = None):
+                 technologies=(), error_page: Optional[Callable] = None, hidden=()):
+        """``hidden``: values of hidden form fields. They never leave the tester."""
         self._send = send
+        self._hidden = tuple(hidden)
         self._messages = messages
         self._allow = allow
         self._limits = limits
@@ -735,7 +737,9 @@ class FieldTester:
         if again is not None:
             repeated = set(lines(again))
             kept = [line for line in kept if line in repeated]
-        return "\n".join(kept)
+        # Cut before the search, which a page of one repeated line could make slow, and wider
+        # than what is stored, so that a value is not cut in half.
+        return without("\n".join(kept)[:4 * MAX_BREAK_TEXT], self._hidden, "<hidden>")
 
     def _note_error_page(self, shot: _Shot) -> None:
         if self._error_page is None or not shot.usable or self._has(ERROR):
