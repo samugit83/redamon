@@ -205,7 +205,8 @@ export function InjectionPointScanSection({
       {isOpen && (
         <div className={styles.sectionContent}>
           <p className={styles.sectionDescription}>
-            Labels the input fields recon found and points out the ones the server may fetch. Sends no request.
+            Labels the input fields recon found and points out the ones the server may fetch.{' '}
+            {tests ? 'The tests below send requests.' : 'Sends no request.'}
           </p>
 
           {enabled && !hasFieldSource(data) && (

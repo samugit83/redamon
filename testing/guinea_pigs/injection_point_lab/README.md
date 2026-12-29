@@ -24,7 +24,8 @@ python3 validate_injection_points.py verify S1 <projectId>     # wait, then chec
 docker compose down
 ```
 
-`verify` writes `reports/<scenario>.md`. Delete the temp projects when you are done.
+`verify` writes `reports/<scenario>.md`. Add `--alongside` when a scan of another project ran at the same time on the
+other sites: only the scenario's own sites then count for the rate, and the report says so. Delete the temp projects when you are done.
 
 The agent's sandbox reaches neither: each person's sandbox has a network of its own, and no scan
 may target an address on it. For an agent scenario open one chat, so that the sandbox exists, then:
@@ -37,6 +38,15 @@ python3 validate_injection_points.py leave-sandbox             # when you are do
 ```
 
 `./up.sh` recreates a changed service, which takes it off the sandbox's network again.
+
+A scenario with `names` scans domains instead of addresses. Give the machine the lab's names
+first (`.test` is reserved, and the scenario turns off every tool that asks the outside world), and
+take them away afterwards:
+
+```bash
+printf '%s\n' "172.28.0.101 shop-one.test # injection-lab" "172.28.0.106 shop-two.test # injection-lab" | sudo tee -a /etc/hosts
+sudo sed -i '/# injection-lab$/d' /etc/hosts
+```
 
 ## Files
 

@@ -124,6 +124,21 @@ scenarios:
     roles: [main, node]
     tests: true
     settings: {injectionPointScanProbeUrlFields: true}
+  # A second scan of S2's project, nothing changed: the same ids, nothing twice, nothing lost.
+  S13:
+    like: S2
+    again: S2
+  # The same project with the switch `b01-fixed` on: the unproven lead of B01 goes.
+  S14:
+    like: S2
+    without: [B01]
+    results:
+      - {id: B01, role: main, path: /shop/search, field: q, result: quiet}
+  # The same project with the switch `b01-waf` on: not checked is not clean, the lead stays.
+  G12:
+    like: S2
+    results:
+      - {id: B01, role: main, path: /shop/search, field: q, result: blocked}
   # The bearer token is saved in the Authentication tab first.
   S7:
     like: S2
@@ -142,11 +157,28 @@ scenarios:
     roles: [main]
     targets: [main, twin]
     unheard: [twin]
-    settings: {roeEnabled: true, roeExcludedHosts: ["{twin}"]}
+    settings: {roeExcludedHosts: ["{twin}"]}
   H9:
     like: S2
     roles: [node]
-    settings: {roeEnabled: true, roeGlobalMaxRps: 2, injectionPointScanMaxRps: 20}
+    settings: {roeGlobalMaxRps: 2, injectionPointScanMaxRps: 20}
+  # Two domains in one batch: each group has its own field budget and its own request total,
+  # and both share one clock.
+  S10:
+    roles: [main, twin]
+    names: {main: shop-one.test, twin: shop-two.test}
+    group_budget: {fields: 20, requests: 300}
+    settings:
+      injectionPointScanProbeUrlFields: true
+      injectionPointScanMaxFieldsPerHost: 20
+      injectionPointScanMaxRequestsTotal: 300
+      injectionPointScanMaxRps: 10
+  # Without domain_discovery the pipeline takes its short path, which has no GROUP 6 Phase A:
+  # the module does not run, and what an earlier scan found stays. Second scan of S10_one.
+  S10_one:
+    like: S2
+    roles: [main]
+    names: {main: shop-one.test}
   # Stealth switches the tests off by itself: labels and SSRF leads only.
   H10:
     roles: [main]

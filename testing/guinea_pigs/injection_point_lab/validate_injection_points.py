@@ -2,8 +2,10 @@
 """End-to-end validator for the Injection Point Scan against this lab.
 
     python3 validate_injection_points.py setup S1 [--start]   # create the temp project over MCP
-    python3 validate_injection_points.py start <projectId>
+    python3 validate_injection_points.py start <projectId> [S2]   # a scenario: empty only its services' logs
     python3 validate_injection_points.py verify S1 <projectId>  # wait, then compare with expected_results.yaml
+                                                                # --alongside: another lab scan ran on the other sites
+    python3 validate_injection_points.py stop-during S2 <projectId>  # press stop while the tests run
     python3 validate_injection_points.py reset-hits
     python3 validate_injection_points.py flag b01-fixed on|off   # a behaviour switch of the main service
     python3 validate_injection_points.py join-sandbox | leave-sandbox   # for the agent scenarios
@@ -22,6 +24,7 @@ import base64
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 import time
@@ -37,6 +40,13 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 EXPECTED = yaml.safe_load((HERE / "expected_results.yaml").read_text())
 ROLES = EXPECTED["roles"]
+#: The twin runs the main service's site, so every row of `main` is a row of the twin too.
+for _rows in (*(EXPECTED[k] for k in ("ssrf_leads", "ssrf_traps", "hints", "findings", "results", "hidden_fields")),
+              EXPECTED["hit_rules"]["never_by_module"]):
+    _rows += [{**row, "role": "twin"} for row in _rows if row["role"] == "main"]
+#: Service names of a domain scenario (`names` in its row). They resolve through /etc/hosts of
+#: the machine, which a scan container and the tools it starts take over: see README.md.
+NAMES: dict = {}
 CONTAINER = "redamon-injection-{}"
 REPORTS = HERE / "reports"
 SOURCE = "injection_point_scan"
@@ -67,7 +77,7 @@ def ip(role: str) -> str:
 
 def role_of(url: str) -> str:
     host = urlsplit(url).hostname or ""
-    return next((role for role in ROLES if host and ip(role) == host), "?")
+    return next((role for role in ROLES if host and host in (ip(role), NAMES.get(role))), "?")
 
 
 # --- the product, over MCP -------------------------------------------------
@@ -103,6 +113,14 @@ def base_settings() -> dict:
     }
 
 
+#: A domain scan asks the outside world about the name. The lab's names mean nothing there.
+NO_LOOKUPS = {name: False for name in (
+    "subdomainDiscoveryEnabled", "whoisEnabled", "crtshEnabled", "hackerTargetEnabled", "subfinderEnabled",
+    "amassEnabled", "knockpyReconEnabled", "purednsEnabled", "otxEnabled", "urlscanEnabled", "uncoverEnabled",
+    "osintEnrichmentEnabled", "gauEnabled", "paramspiderEnabled", "censysEnabled", "fofaEnabled", "netlasEnabled",
+    "virusTotalEnabled", "zoomEyeEnabled", "criminalIpEnabled", "subjackEnabled", "ipAttributionEnabled")}
+
+
 def scenario_of(name: str) -> dict:
     """The scenario's row. `like` takes the rest from another one; `{role}` in a setting is
     that service's address."""
@@ -126,26 +144,35 @@ def cmd_setup(name: str, start: bool) -> str:
     if missing:
         raise SystemExit(f"not running, or not on LAB_NETWORK: {missing}")
     mcp = _mcp()
+    names = [(scenario.get("names") or {}).get(role) for role in targets]
+    settings, scope = {**base_settings(), **scenario["settings"]}, {"targetIps": [ip(r) for r in targets]}
+    if any(names):
+        for role, host in zip(targets, names):
+            if socket.gethostbyname(host) != ip(role):
+                raise SystemExit(f"{host} is not {ip(role)} in /etc/hosts: see README.md")
+        settings = {**NO_LOOKUPS, **settings}
+        if "domain_discovery" not in scenario.get("no_modules", []):
+            settings["scanModules"] = ["domain_discovery", *settings["scanModules"]]
+        scope = {"domainBatchHosts": names} if len(names) > 1 else {"targetDomain": names[0]}
     body = call(mcp, "create_project", {
-        "name": f"injection-points-e2e {name} (temp)", "engagementKind": "internal",
-        "targetIps": [ip(r) for r in targets],
-        "settings": {**base_settings(), **(scenario.get("settings") or {})},
+        "name": f"injection-points-e2e {name} (temp)", "engagementKind": "internal", **scope, "settings": settings,
         "idempotencyKey": f"injection-points-e2e-{name}-{int(time.time())}",
     })
     project_id = body.get("projectId") or body.get("id") or (body.get("project") or {}).get("id")
-    print(f"project {project_id}  targets={[ip(r) for r in targets]}")
+    print(f"project {project_id}  scope={scope}")
     if scenario.get("login"):
         # MCP has no tool for a login on purpose, so this one is typed in the browser.
         print("save its login first (Authentication tab: bearer, LAB_TOKEN), then `start`")
         return project_id
     if start:
-        cmd_start(project_id, mcp)
+        cmd_start(project_id, mcp, targets)
     return project_id
 
 
-def cmd_start(project_id: str, mcp=None) -> None:
+def cmd_start(project_id: str, mcp=None, roles=None) -> None:
+    """``roles``: only their logs are emptied, so scans of other services may run meanwhile."""
     mcp = mcp or _mcp()
-    reset_hits()
+    reset_hits(roles)
     print(json.dumps(call(mcp, "start_recon", {"projectId": project_id}))[:300])
 
 
@@ -171,8 +198,8 @@ def hits(role: str) -> list:
     return [json.loads(line) for line in out.stdout.splitlines() if line.strip()]
 
 
-def reset_hits() -> None:
-    for role in ROLES:
+def reset_hits(roles=None) -> None:
+    for role in roles or ROLES:
         subprocess.run(["docker", "exec", CONTAINER.format(role), "sh", "-c", ": > /tmp/hits.jsonl"],
                        check=False, capture_output=True)
 
@@ -338,7 +365,7 @@ def check_results(found: dict, scenario: dict) -> list:
     if not scenario.get("tests"):
         return []
     problems = []
-    want = [r for r in EXPECTED["results"] if r["role"] in scenario["roles"]]
+    want = [r for r in EXPECTED["results"] + (scenario.get("results") or []) if r["role"] in scenario["roles"]]
     want += [{**r, "id": "never sent", "result": "skipped"} for r in EXPECTED["hit_rules"]["never_by_module"]
              if r["role"] in scenario["roles"] and r.get("reason")]
     for row in want:
@@ -353,6 +380,26 @@ def check_results(found: dict, scenario: dict) -> list:
     # The module never says a field is injectable: only a scanner that proved it, or a person.
     problems += [f"{f['path']} {f['name']}: is_injectable={f['injectable']} by {f['source']}"
                  for f in found["fields"] if f["injectable"] and f["source"] == SOURCE]
+    return problems
+
+
+def identity(found: dict) -> dict:
+    """What a second scan of an unchanged site must leave exactly as it was."""
+    return {
+        "findings": sorted([v["props"]["id"], v["props"]["injection_class"], v["props"]["severity"]]
+                           for v in found["leads"]),
+        "fields": sorted([f["baseurl"], f["path"], f["method"], f["position"], f["name"], f["result"] or "",
+                          f["reason"] or ""] for f in found["fields"]),
+    }
+
+
+def check_again(now: dict, before: dict) -> list:
+    problems = []
+    for kind in ("findings", "fields"):
+        a, b = {tuple(r) for r in before[kind]}, {tuple(r) for r in now[kind]}
+        gone = sorted(a - b)
+        problems += [f"{kind}: was there before, not now: {r}" for r in gone[:10]]
+        problems += [f"{kind}: new since the scan before: {r}" for r in sorted(b - a)[:10]]
     return problems
 
 
@@ -384,8 +431,6 @@ def check_hits(log: dict, window: tuple, scenario: dict, report: list) -> list:
     lo, hi = window
     inside = [(role, h) for role in ROLES for h in log[role] if lo <= h["t"] <= hi]
     never = {(r["role"], r["path"]) for r in rules["never_by_module"]}
-    # A twin runs the main service's site.
-    never |= {("twin", path) for role, path in never if role == "main"}
     login = scenario.get("login") and scenario["settings"].get("injectionPointScanUseLogin", True)
     signed = 0
     for role, h in inside:
@@ -401,9 +446,13 @@ def check_hits(log: dict, window: tuple, scenario: dict, report: list) -> list:
             problems.append(f"the login went out, but it is off: {where}")
     if login and not signed:
         problems.append("the login is on, but no request carried it")
+    if scenario.get("alongside"):
+        others = Counter(role for role, _ in inside if role not in scenario["roles"])
+        report.append(f"- another lab scan ran at the same time; its requests, left out of the rate: {dict(others)}")
+        inside = [(role, h) for role, h in inside if role in scenario["roles"]]
     rate = busiest_second([h["t"] for _, h in inside])
     limit = scenario["settings"].get("injectionPointScanMaxRps", 5)
-    if scenario["settings"].get("roeEnabled") and scenario["settings"].get("roeGlobalMaxRps"):
+    if scenario["settings"].get("roeGlobalMaxRps"):
         limit = min(limit, scenario["settings"]["roeGlobalMaxRps"])
         everything = busiest_second([h["t"] for role in ROLES for h in log[role]])
         report.append(f"- busiest second of the whole scan, all scanners: {everything} request(s), ceiling {limit}")
@@ -414,6 +463,44 @@ def check_hits(log: dict, window: tuple, scenario: dict, report: list) -> list:
     report.append("- requests per page: " + ", ".join(
         f"{role} {path} {n}" for (role, path), n in Counter((r, h["path"]) for r, h in inside).most_common(8)))
     return list(dict.fromkeys(problems))[:40]
+
+
+def check_group_budget(found: dict, log: dict, scenario: dict, report: list) -> list:
+    """Each group of a batch is a run of its own: fields and requests are counted per group."""
+    limit, problems = scenario["group_budget"], []
+    for role in scenario["roles"]:
+        mine = [f for f in found["fields"] if role_of(f["baseurl"]) == role]
+        tested = [f for f in mine if f["result"] in ("quiet", "reacted", "blocked")]
+        waiting = [f for f in mine if f["reason"] == "budget"]
+        marked = [h["t"] for h in log[role] if any(re.search("['\"(<{]", text) for text in sent_values(h))]
+        report.append(f"- {role}: {len(tested)} field(s) tested, {len(waiting)} over the budget, "
+                      f"{len(marked)} request(s) with a test value")
+        if not tested or not waiting or not marked:
+            problems.append(f"{role}: its group did not use a budget of its own")
+        if len(tested) > limit["fields"] or len(marked) > limit["requests"]:
+            problems.append(f"{role}: over the group's budget")
+    return problems
+
+
+def stop_during(name: str, project_id: str) -> int:
+    """Press stop while the module tests, then look at what still arrived (row H13)."""
+    scenario, mcp = scenario_of(name), _mcp()
+
+    def tests() -> list:
+        return [h["t"] for role in scenario["roles"] for h in hits(role) if "%27" in h["query"]]
+    while len(tests()) < 40:
+        time.sleep(1)
+    pressed = time.time()
+    print(json.dumps(call(mcp, "stop_recon", {"projectId": project_id}))[:300])
+    state = wait(mcp, project_id)
+    time.sleep(3)
+    last = max(h["t"] for role in scenario["roles"] for h in hits(role))
+    found = read_graph(project_id)
+    results = Counter(f["result"] for f in found["fields"])
+    timeout = scenario["settings"].get("injectionPointScanTimeout", 10)
+    print(f"ended as {state}; the last request came {last - pressed:.1f} s after the stop (timeout {timeout})")
+    print(f"in the graph: {len(found['leads'])} finding(s), results {dict(results)}")
+    return 0 if last - pressed <= timeout else 1
 
 
 def check_fields(found: dict, scenario: dict, project_id: str) -> list:
@@ -436,6 +523,8 @@ def check_fields(found: dict, scenario: dict, project_id: str) -> list:
             if missing:
                 problems.append(f"{row['path']} {row['field']}: no {sorted(missing)} hint ({len(fields)} node(s))")
     for row in EXPECTED["hidden_fields"]:
+        if row["role"] not in scenario["roles"]:
+            continue
         fields = [f for f in named(row) if f["position"] == row["position"]]
         if len(fields) != 1 or fields[0]["hidden"] is not True:
             problems.append(f"hidden field {row['path']} {row['field']}: {fields}")
@@ -446,8 +535,9 @@ def check_fields(found: dict, scenario: dict, project_id: str) -> list:
     return problems
 
 
-def verify(name: str, project_id: str) -> int:
-    scenario = scenario_of(name)
+def verify(name: str, project_id: str, alongside: bool = False) -> int:
+    scenario = {**scenario_of(name), "alongside": alongside}
+    NAMES.update(scenario.get("names") or {})
     mcp = _mcp()
     state = wait(mcp, project_id)
     data = json.loads((REPO / "recon" / "output" / f"recon_{project_id}.json").read_text())
@@ -484,6 +574,8 @@ def verify(name: str, project_id: str) -> int:
         failures += check_hits(log, window, scenario, report)
         if summary.get("error"):
             failures.append(f"the module ended with {summary['error']}")
+    if scenario.get("group_budget"):
+        failures += check_group_budget(found, log, scenario, report)
     for role in scenario.get("unheard") or []:
         if log[role]:
             failures.append(f"{role} is excluded, but received {len(log[role])} request(s)")
@@ -495,6 +587,9 @@ def verify(name: str, project_id: str) -> int:
             failures += [f"sent while the module ran: {h['method']} {h['path']}" for h in inside[:10]]
         tested = [f for f in found["fields"] if f["result"]]
         failures += [f"{f['path']} {f['name']} has a test result with every test off" for f in tested[:5]]
+    now = identity(found)
+    if scenario.get("again"):
+        failures += check_again(now, json.loads((REPORTS / f"{scenario['again']}.ids.json").read_text()))
     other = scenario.get("compare_hits")
     if other:
         before = json.loads((REPORTS / f"{other}.hits.json").read_text())
@@ -513,6 +608,7 @@ def verify(name: str, project_id: str) -> int:
     report += [f"  - {f}" for f in failures]
     REPORTS.mkdir(exist_ok=True)
     (REPORTS / f"{name}.hits.json").write_text(json.dumps(log))
+    (REPORTS / f"{name}.ids.json").write_text(json.dumps(now))
     (REPORTS / f"{name}.md").write_text("\n".join(report) + "\n")
     print("\n".join(report))
     return 1 if failures else 0
@@ -522,11 +618,14 @@ def main(argv: list) -> int:
     if len(argv) >= 2 and argv[0] == "setup":
         cmd_setup(argv[1], "--start" in argv)
         return 0
-    if len(argv) == 2 and argv[0] == "start":
-        cmd_start(argv[1])
+    if len(argv) in (2, 3) and argv[0] == "start":
+        scenario = scenario_of(argv[2]) if len(argv) == 3 else {}
+        cmd_start(argv[1], roles=scenario.get("targets") or scenario.get("roles"))
         return 0
-    if len(argv) == 3 and argv[0] == "verify":
-        return verify(argv[1], argv[2])
+    if argv[:1] == ["verify"] and (len(argv) == 3 or argv[3:] == ["--alongside"]):
+        return verify(argv[1], argv[2], alongside=len(argv) == 4)
+    if len(argv) == 3 and argv[0] == "stop-during":
+        return stop_during(argv[1], argv[2])
     if argv == ["reset-hits"]:
         reset_hits()
         return 0
