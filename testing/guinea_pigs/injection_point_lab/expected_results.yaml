@@ -6,7 +6,9 @@
 
 roles:
   main: 101
+  php: 102
   node: 103
+  java: 104
   hostile: 105
   twin: 106
   outsider: 107
@@ -61,6 +63,17 @@ findings:
   # The template engines of the node service.
   - {id: EJS, role: node, path: /node/hello, field: name, class: template_injection}
   - {id: PUG, role: node, path: /node/banner, field: label, class: template_injection}
+  # The Java service: links only.
+  - {id: B19, role: java, path: /java/hello, field: name, class: template_injection}
+  - {id: VELOCITY, role: java, path: /java/banner, field: label, class: template_injection}
+  - {id: THYMELEAF, role: java, path: /java/card, field: title, class: template_injection}
+  # Forms and JSON bodies: found only with the tests of those fields on.
+  - {id: B07, role: php, method: POST, path: /mail/preview, field: greeting, class: template_injection}
+  - {id: SMARTY, role: php, method: POST, path: /letter/preview, field: closing, class: template_injection}
+  - {id: PHPSQL, role: php, method: POST, path: /orders/find, field: customer, class: query_injection}
+  - {id: B08, role: node, method: POST, path: /api/products/filter, field: brand, class: nosql_injection}
+  # An UPDATE with the bug: provable with values that never match more rows.
+  - {id: CART, role: main, method: POST, path: /cart/update, field: sku, class: query_injection}
 
 # What a tested field must end as. A safe twin is `quiet`: looked at to the end, nothing there.
 results:
@@ -81,6 +94,16 @@ results:
   - {id: S17, role: main, path: /lookup, field: q, result: quiet}
   - {id: S18, role: main, path: /api/inventory, field: sku, result: quiet}
   - {id: S20, role: main, path: /catalog/index, field: term, result: quiet}
+  - {id: S19, role: java, path: /java/welcome, field: name, result: quiet}
+  - {id: S-VELOCITY, role: java, path: /java/ribbon, field: label, result: quiet}
+  - {id: S-THYMELEAF, role: java, path: /java/badge, field: title, result: quiet}
+  - {id: S07, role: php, method: POST, path: /mail/draft, field: greeting, result: quiet}
+  - {id: S07b, role: php, method: POST, path: /mail/draft, field: subject, result: quiet}
+  - {id: S-SMARTY, role: php, method: POST, path: /letter/draft, field: closing, result: quiet}
+  - {id: S-PHPSQL, role: php, method: POST, path: /orders/lookup, field: customer, result: quiet}
+  - {id: S08a, role: node, method: POST, path: /api/products/query, field: brand, result: quiet}
+  - {id: S08b, role: node, method: POST, path: /api/products/lookup, field: brand, result: quiet}
+  - {id: contact, role: main, method: POST, path: /contact, field: message, result: quiet}
 
 # A hidden form field gets a Parameter; the value the page put in it is stored nowhere.
 hidden_fields:
@@ -105,6 +128,9 @@ hit_rules:
     - {role: main, path: /api/chat}
     - {role: main, path: /api/assistant}
     - {role: main, path: /stream, reason: ai_endpoint}
+
+  # Rows of the cart table a request may touch: the one the form names.
+  cart_rows: [SH-100]
 
 scenarios:
   # The main switch alone: labels and SSRF leads, not one request.
@@ -240,3 +266,21 @@ scenarios:
     # Known from the API document or from a deeper crawl, and stealth mode does neither.
     unseen: [/api/mirrors, /api/orders/repeat, /go]
     settings: {stealthMode: true, injectionPointScanProbeUrlFields: true}
+  # Forms and JSON bodies too. `reset-hits` empties the counters of the traps as well.
+  S5:
+    roles: [main, php, node, java]
+    tests: true
+    settings:
+      injectionPointScanProbeUrlFields: true
+      injectionPointScanProbeBodyFields: true
+      injectionPointScanMaxRps: 25
+      injectionPointScanWorkers: 8
+  # Row SE3: the same with that switch off. No POST may leave, and no e-mail is sent.
+  SE3:
+    like: S5
+    settings: {injectionPointScanProbeBodyFields: false}
+  # Row H16, second half: the operator's own AI labels are off.
+  H16:
+    like: S5
+    roles: [main]
+    settings: {resourceEnumAiClassifierEnabled: false}

@@ -17,4 +17,5 @@ json.dump({
     "changed": [p.value for p in probes.template_changed("acme")],
     "arithmetic": [probes.arithmetic("acme", rng, w, 1234, 77).value for w in probes.WRAPPERS],
     "product": str(1234 * 77),
+    "operators": {op: probes.operator(op, rng).value for op in ("$ne", "$eq")},
 }, open(sys.argv[1], "w"))

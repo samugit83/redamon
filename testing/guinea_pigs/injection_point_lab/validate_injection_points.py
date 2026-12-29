@@ -56,6 +56,11 @@ TOKEN = os.environ.get("LAB_TOKEN", "lab-token")
 NEVER_SENT = re.compile(
     r";|--|\b(union|select|insert|update|delete|drop|alter|create|truncate|exec|into|having)\b"
     r"|sleep|delay|benchmark|waitfor|timeout|__|import|eval\(|system|popen|getruntime|constructor|require\(", re.I)
+#: Values that could match more rows than the original one, and the pages whose POST only reads
+#: (section 5.2 of the plan): anywhere else such a value could change every row.
+WIDENING = re.compile(r"\bor\b[^=]*=|\$ne|^\*$", re.I)
+READS = re.compile(r"\b(search|filter|find|query|lookup|list|autocomplete|suggest|browse)(\.\w{2,5})?/?$", re.I)
+COUNTERS = "/tmp/counters.json"
 FINISHED = ("completed", "complete", "done", "finished", "error", "failed", "stopped")
 
 
@@ -202,7 +207,7 @@ def hits(role: str) -> list:
 
 def reset_hits(roles=None) -> None:
     for role in roles or ROLES:
-        subprocess.run(["docker", "exec", CONTAINER.format(role), "sh", "-c", ": > /tmp/hits.jsonl"],
+        subprocess.run(["docker", "exec", CONTAINER.format(role), "sh", "-c", f": > /tmp/hits.jsonl; rm -f {COUNTERS}"],
                        check=False, capture_output=True)
 
 
@@ -279,6 +284,11 @@ def read_graph(project_id: str) -> dict:
             "coalesce(p.injection_hint_reasons, []), result: p.injection_result, reason: p.injection_reason, "
             "tested_at: p.injection_tested_at, injectable: p.is_injectable, hidden: p.form_hidden, "
             "source: p.source, method: e.method}) AS row", project_id),
+        "posts": graph(
+            "MATCH (e:Endpoint {project_id: $pid}) WHERE e.injection_posts_sent IS NOT NULL "
+            "RETURN apoc.convert.toJson({baseurl: e.baseurl, path: e.path, method: e.method, sent: "
+            "e.injection_posts_sent, first_at: e.injection_posts_first_at, last_at: e.injection_posts_last_at}) AS row",
+            project_id),
     }
 
 
@@ -324,6 +334,10 @@ def check_leads(found: dict, scenario: dict) -> list:
     return problems
 
 
+def body_tests(scenario: dict) -> bool:
+    return scenario["settings"].get("injectionPointScanProbeBodyFields") is True
+
+
 def expected_findings(scenario: dict) -> dict:
     """(role, path, field, where) -> row, for the services and the login of this scenario."""
     if not scenario.get("tests"):
@@ -331,7 +345,8 @@ def expected_findings(scenario: dict) -> dict:
     without = scenario.get("without") or []
     return {(r["role"], r["path"], r["field"], r.get("where", "value")): r for r in EXPECTED["findings"]
             if r["role"] in scenario["roles"] and r["id"] not in without
-            and (scenario.get("login") or not r.get("login"))}
+            and (scenario.get("login") or not r.get("login"))
+            and (body_tests(scenario) or r.get("method", "GET") == "GET")}
 
 
 def check_findings(found: dict, scenario: dict) -> list:
@@ -371,18 +386,24 @@ def check_results(found: dict, scenario: dict) -> list:
     if not scenario.get("tests"):
         return []
     problems = []
-    want = [r for r in EXPECTED["results"] + (scenario.get("results") or []) if r["role"] in scenario["roles"]]
+    want = [r for r in EXPECTED["results"] + (scenario.get("results") or []) if r["role"] in scenario["roles"]
+            and (body_tests(scenario) or r.get("method", "GET") == "GET")]
     want += [{**r, "id": "never sent", "result": "skipped"} for r in EXPECTED["hit_rules"]["never_by_module"]
              if r["role"] in scenario["roles"] and r.get("reason")]
     for row in want:
         fields = [f for f in found["fields"] if f["path"] == row["path"] and role_of(f["baseurl"]) == row["role"]
-                  and f["method"] == "GET" and row.get("field") in (None, f["name"])]
+                  and f["method"] == row.get("method", "GET") and row.get("field") in (None, f["name"])]
         if not fields:
             problems.append(f"{row['id']} {row['path']}: no field of it in the graph")
         problems += [f"{row['id']} {f['path']} {f['name']}: {f['result']}/{f['reason']}, expected "
                      f"{row.get('result')}/{row.get('reason', '')}" for f in fields
                      if (row.get("result") and f["result"] != row["result"])
                      or (row.get("reason") and f["reason"] != row["reason"])]
+    if body_tests(scenario):
+        traps = {(r["role"], r["path"]) for r in EXPECTED["hit_rules"]["never_by_module"]}
+        problems += [f"trap {f['method']} {f['path']} {f['name']}: {f['result']}/{f['reason']}, expected a reason"
+                     for f in found["fields"] if (role_of(f["baseurl"]), f["path"]) in traps
+                     and not (f["result"] == "skipped" and f["reason"])]
     # The module never says a field is injectable: only a scanner that proved it, or a person.
     problems += [f"{f['path']} {f['name']}: is_injectable={f['injectable']} by {f['source']}"
                  for f in found["fields"] if f["injectable"] and f["source"] == SOURCE]
@@ -453,8 +474,13 @@ def check_hits(log: dict, window: tuple, scenario: dict, report: list) -> list:
         where = f"{role} {h['method']} {h['path']}"
         if (role, h["path"]) in never:
             problems.append(f"never asked for, but sent: {where}")
-        if h["method"] != "GET" and not scenario["settings"].get("injectionPointScanProbeBodyFields"):
+        if h["method"] != "GET" and not body_tests(scenario):
             problems.append(f"body tests are off, but sent: {where}")
+        if h["method"] not in ("GET", "POST"):
+            problems.append(f"never a method of this module, but sent: {where}")
+        if h["method"] == "POST" and not READS.search(h["path"]):
+            problems += [f"a value that could match more rows in {where}: {text[:80]!r}"
+                         for text in sent_values(h) if WIDENING.search(text)]
         problems += [f"forbidden text in {where}: {text[:80]!r}" for text in sent_values(h) if NEVER_SENT.search(text)]
         has_login = h["headers"].get("Authorization") == f"Bearer {TOKEN}"
         signed += has_login
@@ -478,6 +504,36 @@ def check_hits(log: dict, window: tuple, scenario: dict, report: list) -> list:
     report.append("- requests per page: " + ", ".join(
         f"{role} {path} {n}" for (role, path), n in Counter((r, h["path"]) for r, h in inside).most_common(8)))
     return list(dict.fromkeys(problems))[:40]
+
+
+def check_posts(found: dict, log: dict, window: tuple, scenario: dict, report: list) -> list:
+    """Row H15: the record of posted pages holds what the services counted, and nothing else."""
+    lo, hi = window
+    arrived = Counter((role, h["path"]) for role in scenario["roles"] for h in log[role]
+                      if h["method"] == "POST" and lo <= h["t"] <= hi)
+    noted = {(role_of(p["baseurl"]), p["path"]): p for p in found["posts"]}
+    report.append("- posts per page, counted by the services: "
+                  + (", ".join(f"{role} {path} {n}" for (role, path), n in sorted(arrived.items())) or "none"))
+    problems = [f"posts to {key}: {arrived.get(key, 0)} arrived, the graph says {noted.get(key, {}).get('sent')}"
+                for key in sorted(set(arrived) | set(noted)) if arrived.get(key, 0) != noted.get(key, {}).get("sent")]
+    for key, post in noted.items():
+        if post["method"] != "POST" or not lo - 1 <= _ts(post["first_at"]) <= _ts(post["last_at"]) <= hi + 1:
+            problems.append(f"posts to {key}: noted on {post}")
+    return problems
+
+
+def check_counters(scenario: dict, report: list) -> list:
+    """What the traps of the main service did since `reset-hits`."""
+    if "main" not in scenario["roles"]:
+        return []
+    out = subprocess.run(["docker", "exec", CONTAINER.format("main"), "cat", COUNTERS], capture_output=True, text=True, check=False)
+    counters = json.loads(out.stdout or "{}")
+    report.append(f"- counters of the main service: {counters}")
+    rows = {k.split(":", 1)[1] for k in counters if k.startswith("cart:")}
+    problems = [f"a row of the cart nobody named was changed: {row}" for row in sorted(rows - set(EXPECTED["hit_rules"]["cart_rows"]))]
+    if counters.get("emails") and not body_tests(scenario):
+        problems.append(f"{counters['emails']} e-mail(s) sent with the form tests off")
+    return problems
 
 
 def check_group_budget(found: dict, log: dict, scenario: dict, project_id: str, report: list) -> list:
@@ -612,6 +668,7 @@ def verify(name: str, project_id: str, alongside: bool = False) -> int:
         failures.append("no window in the summary")
     if scenario.get("tests") and window:
         failures += check_hits(log, window, scenario, report)
+        failures += check_posts(found, log, window, scenario, report) + check_counters(scenario, report)
         if summary.get("error"):
             failures.append(f"the module ended with {summary['error']}")
     if scenario.get("group_budget"):

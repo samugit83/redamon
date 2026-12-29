@@ -60,6 +60,31 @@ services:
       pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.103"}
       data: {}
 
+  php:
+    build: ./php
+    image: redamon-injection-lab-php:latest
+    container_name: redamon-injection-php
+    restart: unless-stopped
+    mem_limit: 256m
+    environment: {MYSQL_HOST: injection-lab-mysql}
+    ports: ["127.0.0.1:9112:80"]
+    depends_on: [injection-lab-mysql]
+    networks:
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.102"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.102"}
+      data: {}
+
+  java:
+    build: ./java
+    image: redamon-injection-lab-java:latest
+    container_name: redamon-injection-java
+    restart: unless-stopped
+    mem_limit: 384m
+    ports: ["127.0.0.1:9114:80"]
+    networks:
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.104"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.104"}
+
   hostile:
     <<: *app
     container_name: redamon-injection-hostile

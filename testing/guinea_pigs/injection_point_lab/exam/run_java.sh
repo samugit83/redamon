@@ -14,11 +14,11 @@ if [ "$1" = prepare ]; then
   docker build -q -t "$IMG" "$HERE" >/dev/null
   docker network inspect "$NET" >/dev/null 2>&1 || docker network create "$NET" >/dev/null
   # Maven downloads the servlet container on the first start.
-  docker run -d --name redamon-injection-java --network "$NET" --network-alias java -w /owasp/BenchmarkJava \
+  docker run -d --name redamon-injection-owasp --network "$NET" --network-alias java -w /owasp/BenchmarkJava \
     owasp/benchmark:latest ./runRemoteAccessibleBenchmark.sh >/dev/null
   mkdir -p "$W/app/data"
-  docker cp -q redamon-injection-java:/owasp/BenchmarkJava/data/benchmark-crawler-http.xml "$W/app/data/"
-  docker cp -q redamon-injection-java:/owasp/BenchmarkJava/expectedresults-1.2.csv "$W/app/"
+  docker cp -q redamon-injection-owasp:/owasp/BenchmarkJava/data/benchmark-crawler-http.xml "$W/app/data/"
+  docker cp -q redamon-injection-owasp:/owasp/BenchmarkJava/expectedresults-1.2.csv "$W/app/"
   python3 -I "$HERE/make_cases.py" "$W/app" "$W/cases" java
   for _ in $(seq 100); do
     docker run --rm --network "$NET" "$IMG" python -c "
@@ -26,11 +26,11 @@ import requests, urllib3; urllib3.disable_warnings()
 r = requests.get('https://java:8443/benchmark/', verify=False, timeout=5); print(r.status_code, len(r.text)); assert r.ok" 2>/dev/null && exit 0
     sleep 3
   done
-  docker logs --tail 20 redamon-injection-java; exit 1
+  docker logs --tail 20 redamon-injection-owasp; exit 1
 fi
 for set in injection headers; do
   docker run --rm --user "$(id -u):$(id -g)" --network "$NET" -v "$REPO:/repo:ro" -v "$W/cases:/cases:ro" -v "$OUT:/out" \
     -e PYTHONDONTWRITEBYTECODE=1 "$IMG" python /repo/testing/guinea_pigs/injection_point_lab/exam/exam.py \
     https://java:8443 "/cases/$set.json" "/out/ex8-$set.json" --workers 6
 done
-docker rm -f redamon-injection-java >/dev/null; docker network rm "$NET" >/dev/null; rm -rf "$W"
+docker rm -f redamon-injection-owasp >/dev/null; docker network rm "$NET" >/dev/null; rm -rf "$W"
