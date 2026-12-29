@@ -2141,18 +2141,22 @@ _update_core_plugins_first() {
     if [[ $# -gt 0 ]] && ! _update_can_merge "$commit" && ! _update_can_reset "$commit"; then
         _update_pull
     fi
+    local gone=()
     for id in "$@"; do
-        if ! _core_plugin_ids | grep -qxF -- "$id"; then
+        if _core_plugin_ids | grep -qxF -- "$id"; then
+            gone+=("$id")
+        else
             info "$id is not installed: nothing to remove."
-            continue
         fi
-        info "Removing $id before the update. Its data stays. This restarts RedAmon."
-        if ! { _core_updater_ready && _core_updater_run core-updater remove "$id"; }; then
-            error "$id was not removed (see above), so RedAmon was not updated."
-            return 1
-        fi
-        _core_plugins_changed
     done
+    [[ ${#gone[@]} -gt 0 ]] || return 0
+    info "Removing ${gone[*]} before the update. Its data stays. This restarts RedAmon."
+    # All in one: after an update that stopped, each can be what the other's removal fails on.
+    if ! { _core_updater_ready && _core_updater_run core-updater remove "${gone[@]}"; }; then
+        error "${gone[*]} was not removed (see above), so RedAmon was not updated."
+        return 1
+    fi
+    _core_plugins_changed
 }
 
 # After core-plugins/ changed during a command: what was read from it is read again. Compose refuses
@@ -3349,7 +3353,7 @@ _core_plugin_usage() {
     echo "  verify                      Check the installed plugins' files against the build record"
     echo "  apply [--allow-downgrade]   Carry out what was chosen on the Plugins page (for a server"
     echo "                              with REDAMON_CORE_UPDATER=off, or to finish one that stopped)"
-    echo "  remove <plugin id>          Remove a plugin and keep its data and its access key: installed again,"
+    echo "  remove <plugin id>...       Remove a plugin and keep its data and its access key: installed again,"
     echo "                              it finds them (--delete-data: delete them too, after you confirm)"
     echo "  reset-clock [<plugin id>]   Forget the latest time GitHub gave, after this machine's clock"
     echo "                              was corrected backwards"
@@ -3428,11 +3432,17 @@ cmd_core_plugin() {
                 return 1
             fi ;;
         remove)
-            if [[ ! "${1:-}" =~ ^[a-z][a-z0-9-]{1,39}$ || $# -gt 2 || ( $# -eq 2 && "$2" != --delete-data ) ]]; then
-                error "Usage: ./redamon.sh core-plugin remove <plugin id> [--delete-data]"
+            local id wrong=false
+            [[ $# -gt 0 ]] || wrong=true
+            for id in "$@"; do
+                [[ "$id" =~ ^[a-z][a-z0-9-]{1,39}$ || ( "$id" == --delete-data && $# -eq 2 && "$1" != "$id" ) ]] || wrong=true
+            done
+            if [[ "$wrong" == true ]]; then
+                error "Usage: ./redamon.sh core-plugin remove <plugin id>..."
+                error "       ./redamon.sh core-plugin remove <plugin id> --delete-data"
                 return 1
             fi
-            [[ $# -eq 1 ]] || _core_plugin_confirm_deletion "$1" || return 1 ;;
+            [[ "${2:-}" != --delete-data ]] || _core_plugin_confirm_deletion "$1" || return 1 ;;
         reset-clock)
             [[ $# -le 1 ]] || { _core_plugin_usage; return 1; }
             docker compose exec -T webapp node scripts/core-plugin-reset-clock.mjs "$@" </dev/null
@@ -3459,7 +3469,7 @@ cmd_core_plugin() {
     local rc=0
     if [[ "$command" == dev-install ]]; then
         _core_updater_run -v "$(cd "$1" && pwd):/package:ro" core-updater dev-install /package || rc=$?
-    elif [[ "$command" == remove && $# -eq 2 ]]; then
+    elif [[ "$command" == remove && "${2:-}" == --delete-data ]]; then
         _core_plugin_remove_with_data "$1" || rc=$?
     else
         _core_updater_run core-updater "$command" "$@" || rc=$?
@@ -5544,7 +5554,7 @@ cmd_update() {
             done <<<"$outside"
             error "Update stopped before RedAmon's images were built: they are still v${old_version}."
             error "  A Core plugin could not be put in place (see above). To go on without it:"
-            error "    ./redamon.sh core-plugin remove <plugin id>"
+            error "    ./redamon.sh core-plugin remove <plugin id>    (more than one: name them all in one command)"
             _update_resume_hint
             exit 1
         fi

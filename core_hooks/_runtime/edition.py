@@ -25,6 +25,8 @@ EDITION_FOLDER = ".edition"
 EDITION_FILE = "EDITION.json"
 _PATH = re.compile(r"(?:[A-Za-z0-9_][A-Za-z0-9_.-]*/)*[A-Za-z0-9_][A-Za-z0-9_.-]*")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
+#: The folder that holds core_hooks/, recon_settings/ and graph_db/: the checkout, or /app in an image.
+_CODE = Path(__file__).resolve().parents[2]
 
 
 class EditionError(RuntimeError):
@@ -88,22 +90,27 @@ def stale_files(root: Path, record: BuildRecord, code: Path) -> list[str]:
 
 
 @lru_cache(maxsize=4)
-def _installed(root: Path) -> dict[str, str]:
+def _installed(root: Path) -> tuple[dict[str, str], dict[str, str]]:
     try:
         record = read_record(root)
     except RecordError:
         # No plugin loads from a record that cannot be read (loader.py), so the public files are right.
-        return {}
-    return read_edition(root, record)[0]
+        return {}, {}
+    return read_edition(root, record)
 
 
 def edition_file(path: str) -> Path | None:
     """The edition's copy of a generated file, or None when the one in the checkout is right."""
     root = plugins_root()
-    sha256 = _installed(root).get(path)
-    if sha256 is None:
+    files, replaces = _installed(root)
+    if path not in files:
         return None
-    _checked(root, path, sha256)
+    # Some containers have the checkout mounted: after a `git pull` alone, its files are newer.
+    public = _CODE / path
+    if public.is_file() and hashlib.sha256(public.read_bytes()).hexdigest() != replaces.get(path):
+        raise EditionError(f"RedAmon's {path} is not the one the installed plugins' edition was built from: "
+                           "run ./redamon.sh update, or ./redamon.sh install")
+    _checked(root, path, files[path])
     return root / EDITION_FOLDER / path
 
 

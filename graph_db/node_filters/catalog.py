@@ -140,7 +140,7 @@ def check(cat: dict, declared_props, normalizers: dict, *, registry_keys=None,
         if not isinstance(label, str) or not IDENT.match(label):
             errors.append(f"{where}: graph_label {label!r} is not an identifier")
             continue
-        if kind.get("behaviour") == "finding" and label not in MUTEABLE:
+        if label not in MUTEABLE:
             errors.append(f"{where}: {label} cannot be muted")
         key = kind.get("key")
         if not isinstance(key, str) or not IDENT.match(key):
@@ -225,12 +225,11 @@ def check(cat: dict, declared_props, normalizers: dict, *, registry_keys=None,
         by_label.setdefault(label, []).append((kind_id, kind))
 
     if known_sources is not None:
-        claimed = set()
-        for kind in (cat.get("kinds") or {}).values():
-            claimed.update(kind.get("sources") or [])
-        claimed |= set(cat.get("unfiltered_sources") or {})
-        claimed |= set(cat.get("asset_sources") or {})
-        for source in sorted(set(known_sources) - claimed):
+        filtered = {s for kind in (cat.get("kinds") or {}).values() for s in kind.get("sources") or []}
+        unfiltered = set(cat.get("unfiltered_sources") or {}) | set(cat.get("asset_sources") or {})
+        for source in sorted(filtered & unfiltered):
+            errors.append(f"source {source!r} is in a kind and listed under unfiltered_sources or asset_sources")
+        for source in sorted(set(known_sources) - filtered - unfiltered):
             errors.append(f"source {source!r} is in no kind and not listed under "
                           "unfiltered_sources or asset_sources, with a reason")
     for source, reason in {**(cat.get("unfiltered_sources") or {}),

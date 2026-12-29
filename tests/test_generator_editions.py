@@ -130,11 +130,24 @@ def test_the_flags_belong_together(tmp_path, script):
     for flags in (["--edition", tmp_path / "e"], ["--plugin", EXAMPLE], ["--edition", tmp_path / "e", "--plugin", tmp_path]):
         assert run(script, *flags).returncode == 2
     assert not (tmp_path / "e").exists()
+    # The checkout itself: a plugin's names would land in the public files.
+    before = {path: (REPO / path).read_bytes() for path in OUTPUTS}
+    assert run(script, "--edition", REPO, "--plugin", EXAMPLE).returncode == 2
+    assert {path: (REPO / path).read_bytes() for path in OUTPUTS} == before
 
 
 KIND = """kinds:
   {name}: {{group: vulnerability, label: X, graph_label: Vulnerability, select: [{{prop: source, in: [demo]}}], sources: [demo],
     behaviour: finding, phase: 1, common: vulnerability, fields: {{}}}}
+"""
+
+
+RUNTIME = """runtime_only:
+  {key}: {{source: internal, tool: naabu, unit: none, roe_capped: false, meaning: Mine.}}
+"""
+NOTE_KIND = """kinds:
+  vuln.demo: {{group: vulnerability, label: X, graph_label: {label}, select: [{{prop: source, in: [{source}]}}], sources: [{source}],
+    behaviour: {behaviour}, phase: 1, fields: {{title: {{label: Title, type: text, prop: {prop}}}}}}}
 """
 
 
@@ -150,11 +163,26 @@ KIND = """kinds:
     ({"schema_catalog": "## Mine\n\n**Domain** - A domain\n- name (string): x\n"}, "describes Domain, which is described already, by RedAmon"),
     ({"schema_catalog": "### Mine\n"}, "must start with a '## ' heading"),
     ({"schema_catalog": '## Mine\n\nA """quote""".\n'}, "would end the Python string"),
+    ({"schema_catalog": "## Mine\n\nA\0B\n"}, "does not survive as a Python string"),
+    ({"recon_settings": RUNTIME.format(key="NAABU_RATE_LIMIT")}, "a runtime key belongs to one entry: NAABU_RATE_LIMIT (of runtime_only and naabuRateLimit)"),
+    ({"node_filters": NOTE_KIND.format(behaviour="asset", label="Domain", source="demo", prop="name")}, "kind vuln.demo: Domain cannot be muted"),
+    ({"node_filters": NOTE_KIND.format(behaviour="finding", label="Vulnerability", source="gvm", prop="name")},
+     "source 'gvm' is in a kind and listed under unfiltered_sources or asset_sources"),
 ])
 def test_what_a_plugin_may_not_add(tmp_path, inputs, why):
     done = run(EDITION, "--edition", tmp_path / "e", "--plugin", plugin(tmp_path, "demo", **inputs))
     assert done.returncode == 1 and why in done.stderr, done.stderr
     assert not (tmp_path / "e/EDITION.json").exists()
+
+
+def test_a_filter_can_name_the_plugins_own_setting(tmp_path):
+    kind = NOTE_KIND.format(behaviour="finding", label="Vulnerability", source="demo", prop="name").replace(
+        "phase: 1,", "phase: 1, overlaps: [{setting: DEMO_LIMIT, tab: vuln}],")
+    alone = run(EDITION, "--edition", tmp_path / "a", "--plugin", plugin(tmp_path, "demo", node_filters=kind))
+    assert alone.returncode == 1 and "'DEMO_LIMIT' is not a registry key" in alone.stderr
+    both = plugin(tmp_path, "both", node_filters=kind, recon_settings=RUNTIME.format(key="DEMO_LIMIT"))
+    done = run(EDITION, "--edition", tmp_path / "b", "--plugin", both)
+    assert done.returncode == 0, done.stderr
 
 
 def test_two_plugins_do_not_share_a_name(tmp_path):
@@ -203,6 +231,12 @@ def test_a_plugins_column(with_column, tmp_path):
     assert done.returncode == 0, done.stderr
     field = json.loads((tmp_path / "e/recon_settings/registry.json").read_text())["fields"]["demoOn"]
     assert (field["type"], field["default"]) == ("boolean", False)
+
+
+def test_a_plugins_column_takes_no_runtime_key_of_another(with_column, tmp_path):
+    at = plugin(tmp_path, "demo", recon_settings=FIELD.format(name="demoOn").replace("DEMO_ON", "NAABU_RATE_LIMIT"))
+    done = run(REGISTRY, "--edition", tmp_path / "e", "--plugin", at, repo=with_column)
+    assert done.returncode == 2 and "NAABU_RATE_LIMIT (of demoOn and naabuRateLimit)" in done.stderr
 
 
 @pytest.mark.parametrize("plugin_id, text, why", [

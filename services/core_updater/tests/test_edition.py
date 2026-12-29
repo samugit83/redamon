@@ -11,6 +11,7 @@ from core_updater import install
 
 from .support import ID, World
 from .test_cli import world as cli_world  # noqa: F401 - a fixture
+from .test_remove import OTHER
 from .test_install import no_waiting, nothing_left, refused  # noqa: F401 - no_waiting is a fixture
 
 TOOL = b"tools:\n  demo_tool: {title: Demo, phase: standalone, traffic: none}\n"
@@ -29,6 +30,11 @@ def world(tmp_path):
 def quick(world):
     world.new_generators("RedAmon and ")
     return world
+
+
+@pytest.fixture
+def cli_two(two, monkeypatch):
+    monkeypatch.setattr(cli, "_updater", lambda: (two.up, []))
 
 
 def made(world):
@@ -56,7 +62,7 @@ def test_a_plugin_that_adds_nothing_has_none(world):
 ])
 def test_one_that_redamon_cannot_be_built_with_changes_nothing(world, text, why):
     world.install(files={"a.txt": b""})
-    got = refused(world, world.stage("1.1.0", serial=2, **adds(text)), "settings and schema could not be built with it")
+    got = refused(world, world.stage("1.1.0", serial=2, **adds(text)), f"settings and schema could not be built with {ID}")
     assert why in got["reason"]
 
 
@@ -109,6 +115,84 @@ def test_one_that_was_cut_halfway_is_made_again_and_is_no_failed_operation(quick
     assert install.refresh_edition(quick.up) is True and made(quick) == "RedAmon and one"
     assert sorted(quick.up.status.operations.iterdir()) == known
     assert not (quick.plugins / ".edition-work").exists()
+
+
+@pytest.fixture
+def two(quick):
+    """Two plugins, and then a RedAmon that can be built with neither."""
+    quick.install(**adds(b"one"))
+    quick.install(plugin_id=OTHER, **adds(b"two"))
+    quick.new_generators("not with one two ")
+    return quick
+
+
+def test_two_that_a_new_redamon_refuses_are_replaced_together(two, cli_two, capsys):
+    two.stage("1.1.0", serial=2, **adds(b"1"))
+    two.stage("1.1.0", serial=2, plugin_id=OTHER, **adds(b"2"))
+    assert cli.main(["place"]) == 0
+    assert made(two) == "not with one two 12"
+    assert capsys.readouterr().out.count("\nplaced ") == 2
+    nothing_left(two)
+
+
+def test_the_half_of_it_is_not_taken_for_the_whole(two, cli_two, capsys):
+    two.stage("1.1.0", serial=2, **adds(b"1"))
+    assert cli.main(["place"]) == 1
+    assert f"could not be built with {OTHER}." in capsys.readouterr().err
+    assert {p["id"]: p["version"] for p in two.record()} == {ID: "1.1.0", OTHER: "1.0.0"}
+    with pytest.raises(EditionError):
+        made(two)
+    assert cli.main(["remove", OTHER]) == 0 and made(two) == "not with one two 1"
+
+
+def test_one_that_is_itself_refused_is_not_placed_and_the_other_is(two, cli_two, capsys):
+    bad = two.stage("1.1.0", serial=2, **adds(b"one again"))
+    good = two.stage("1.1.0", serial=2, plugin_id=OTHER, **adds(b"2"))
+    assert cli.main(["place"]) == 1
+    assert f"placed {good}\n" in capsys.readouterr().out
+    assert ID in two.result(bad)["reason"]
+    assert {p["id"]: p["version"] for p in two.record()} == {ID: "1.0.0", OTHER: "1.1.0"}
+
+
+def test_two_that_a_new_redamon_refuses_are_removed_together(two, cli_two, capsys):
+    before = two.snapshot()
+    for one, other in ((ID, OTHER), (OTHER, ID)):
+        assert cli.main(["remove", one]) == 1
+        assert f"./redamon.sh core-plugin remove {one} {other}. " in capsys.readouterr().out
+    assert two.snapshot() == before
+    assert cli.main(["remove", ID, OTHER]) == 0
+    assert not (two.plugins / "installed.json").exists() and not (two.plugins / ".edition").exists()
+    # Each has a report, by which the webapp learns of it.
+    done = [json.loads(p.read_text()) for p in two.up.status.operations.iterdir()]
+    assert {r["id"] for r in done if r["op"] == "remove" and r["state"] == "done"} == {ID, OTHER}
+    nothing_left(two)
+
+
+def test_a_third_one_stays_when_two_go(two, cli_two):
+    two.new_generators("RedAmon and ")
+    two.install(plugin_id="third-core-plugin", **adds(b"three"))
+    two.new_generators("not with one two ")
+    assert cli.main(["remove", ID, OTHER]) == 0
+    assert [p["id"] for p in two.record()] == ["third-core-plugin"] and made(two) == "not with one two three"
+    assert two.docker.built_from[".edition/made.txt"] == b"not with one two three"
+
+
+@pytest.mark.parametrize("why", ["not installed", "work is running"])
+def test_several_are_removed_or_none(two, cli_two, capsys, why):
+    before = two.snapshot()
+    if why == "work is running":
+        two.docker.work = ["full_recon"]
+    assert cli.main(["remove", ID, OTHER, *(["no-such-plugin"] if why == "not installed" else [])]) == 1
+    assert why in capsys.readouterr().err
+    assert two.snapshot() == before
+
+
+def test_a_removal_of_several_that_stops_says_what_is_left_to_do(two, cli_two, capsys):
+    two.docker.fails_to_build = {"webapp"}
+    two.new_generators("RedAmon and ")
+    assert cli.main(["remove", ID, OTHER]) == 1
+    assert f"{ID} is removed from core-plugins/, but RedAmon's images still hold it" in capsys.readouterr().err
+    assert [p["id"] for p in two.record()] == [OTHER]
 
 
 def test_without_a_plugin_there_is_nothing_to_build(quick):

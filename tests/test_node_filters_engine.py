@@ -121,7 +121,7 @@ class TestTheCatalogCheckRejects(unittest.TestCase):
     def _check(self, mutate, **kw):
         data = copy.deepcopy(CAT.data)
         mutate(data)
-        declared = build.label_properties
+        declared = build.label_properties_of(build.SCHEMA_CATALOG)
         return C.check(data, lambda label: set(declared(label)), self.NORMALIZERS, **kw)
 
     def test_an_undeclared_property(self):
@@ -143,6 +143,11 @@ class TestTheCatalogCheckRejects(unittest.TestCase):
         def m(d):
             d["kinds"]["secret"]["graph_label"] = "IP"
         self.assertTrue(any("cannot be muted" in e for e in self._check(m)))
+
+        def as_an_asset(d):
+            m(d)
+            d["kinds"]["secret"]["behaviour"] = "asset"
+        self.assertTrue(any("cannot be muted" in e for e in self._check(as_an_asset)))
 
     def test_an_unknown_normalizer(self):
         def m(d):

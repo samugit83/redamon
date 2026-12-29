@@ -179,7 +179,7 @@ refused "another plugin in the way"
 has "the way on names both" "update --without-core-plugin example --without-core-plugin second" "$OUT"
 hasnt "nothing was removed for nothing" "updater remove" "$(cat "$CALLS")"
 OUTSIDE=$'example 1.0.0\nsecond 1.0.0' update --without-core-plugin example --without-core-plugin second
-eq "both" "$(grep -c 'updater remove' "$CALLS"):$(git -C "$ROOT" rev-parse HEAD)" "2:$NEW"
+eq "both, in one removal" "$(grep -c 'updater remove' "$CALLS"):$(grep -c 'updater remove example second' "$CALLS"):$(git -C "$ROOT" rev-parse HEAD)" "1:1:$NEW"
 fresh; plugins example
 echo 9.9.9 > "$ROOT/VERSION"
 OUTSIDE="example 1.0.0" update --without-core-plugin example

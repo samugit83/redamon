@@ -14,9 +14,16 @@ set -uo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 command -v python3 >/dev/null 2>&1 && command -v rsync >/dev/null 2>&1 || { echo "  CANNOT RUN  needs python3 and rsync"; exit 77; }
 
+# Started in the background, a shell ignores Ctrl-C and cannot take that back itself, and one test sends it.
+[[ -z "$(trap -p INT)" ]] || exec python3 -c 'import os, signal, sys
+signal.signal(signal.SIGINT, signal.SIG_DFL)
+os.execvp("bash", ["bash", *sys.argv[1:]])' "${BASH_SOURCE[0]}" "$@"
+
 # shellcheck disable=SC1090
 source "$REPO_ROOT/redamon.sh"
 set +e
+# A gate that tests another build sets it, and this expects the names without it.
+unset REDAMON_TEST_IMAGE_TAG
 
 PASS=0; FAIL=0
 pass() { PASS=$((PASS+1)); printf '  \033[0;32mPASS\033[0m %s\n' "$1"; }

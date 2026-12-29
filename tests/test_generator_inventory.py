@@ -14,6 +14,7 @@ import pytest
 from test_generator_editions import OUTPUTS
 
 REPO = Path(__file__).resolve().parents[1]
+THIS = Path(__file__).resolve().relative_to(REPO).as_posix()
 #: What says a file is generated: its name, or its first lines.
 _SAYS_SO = re.compile(r"^\W*(?:this file is |auto-?)?generated (?:by|from|file)\b|do not edit", re.I | re.M)
 
@@ -53,7 +54,7 @@ def reason(path):
 
 
 def test_every_generated_file_is_accounted_for():
-    found = {path for path in tracked() if says_generated(path)}
+    found = {path for path in tracked() if path != THIS and says_generated(path)}
     unknown = sorted(path for path in found - OUTPUTS - ABOUT_ANOTHER if not reason(path))
     assert unknown == [], "generated, and in neither build_edition.py's output nor WITHOUT_AN_EDITION"
     assert ABOUT_ANOTHER <= found

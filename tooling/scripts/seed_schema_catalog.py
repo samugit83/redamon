@@ -304,6 +304,11 @@ def main(argv: list[str] | None = None) -> int:
     print("round-trip : byte-identical")
 
     generated = emit(segs)
+    try:
+        compile(generated, OUT.name, "exec")
+    except (SyntaxError, ValueError) as e:
+        print(f"FAIL: the source does not survive as a Python string: {e}", file=sys.stderr)
+        return 1
     if args.check:
         committed = out.read_text(encoding="utf-8") if out.exists() else ""
         if committed != generated:

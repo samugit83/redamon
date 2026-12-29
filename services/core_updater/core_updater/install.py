@@ -44,6 +44,9 @@ COMPOSE_FOLDER = ".compose"
 _WORK_PREFIX = ".work-"
 #: Not under that prefix: what a cut refresh leaves is no operation that failed.
 _EDITION_WORK = ".edition-work"
+#: What the record names between two placed plugins that RedAmon can only be built with together. No
+#: edition has this hash, so whoever reads one stops until refresh_edition has made the right one.
+_EDITION_TO_COME = "0" * 64
 _START_SECONDS = 300
 _EDITION_SECONDS = 300
 # States a container does not leave by itself.
@@ -262,18 +265,49 @@ def _render_record(plugins: list[RecordedPlugin], edition: str | None) -> str:
     ]}, indent=2) + "\n"
 
 
+class _NoEdition(Refused):
+    """RedAmon's generated files cannot be made with these plugins. `because` names those at fault."""
+
+    def __init__(self, because: list[str], why: str) -> None:
+        self.because, self.why = because, why[-250:]
+        super().__init__(f"RedAmon's settings and schema could not be built with {' and '.join(because)}. "
+                         f"Nothing was changed. {self.why}")
+
+
+def _generate(up: Updater, plugins: list[str], after: Path, folder: Path) -> str | None:
+    """What stopped the checkout's own generators, on its own files, or None."""
+    command = [sys.executable, str(up.repo / "tooling/scripts/build_edition.py"), "--edition", str(folder)]
+    for plugin_id in sorted(plugins):
+        command += ["--plugin", str(after / plugin_id)]
+    done = subprocess.run(command, capture_output=True, text=True, timeout=_EDITION_SECONDS)
+    return (done.stderr.strip() or "it does not say why") if done.returncode else None
+
+
 def _build_edition(up: Updater, plugins: list[RecordedPlugin], after: Path) -> str | None:
     """RedAmon's generated files with these plugins' entries, into `after`. Returns the hash the record
-    names, or None when none of them adds to one. The checkout's own generators, on its own files."""
-    folder = after / EDITION_FOLDER
-    command = [sys.executable, str(up.repo / "tooling/scripts/build_edition.py"), "--edition", str(folder)]
-    for plugin in sorted(plugins, key=lambda p: p.id):
-        command += ["--plugin", str(after / plugin.id)]
-    done = subprocess.run(command, capture_output=True, text=True, timeout=_EDITION_SECONDS)
-    if done.returncode:
-        raise Refused(f"RedAmon's settings and schema could not be built with it: {done.stderr.strip()[-600:]}. Nothing was changed")
+    names, or None when none of them adds to one."""
+    folder, ids = after / EDITION_FOLDER, [p.id for p in plugins]
+    why = _generate(up, ids, after, folder)
+    if why:
+        shutil.rmtree(folder, ignore_errors=True)
+        alone = after.parent / "alone"
+        alone.mkdir()
+        wrong = [i for i in ids if len(ids) > 1 and _generate(up, [i], after, alone / i)]
+        shutil.rmtree(alone, ignore_errors=True)
+        raise _NoEdition(wrong or ids, why)
     sealed = folder / EDITION_FILE
     return hashlib.sha256(sealed.read_bytes()).hexdigest() if sealed.is_file() else None
+
+
+def _edition_with(up: Updater, plugins: list[RecordedPlugin], after: Path, plugin_id: str, place: bool) -> str | None:
+    """The edition of an operation on one plugin. A placed one does not fail for another plugin, which may
+    be the next to be replaced or removed: its own is then left to refresh_edition, after the last."""
+    try:
+        return _build_edition(up, plugins, after)
+    except _NoEdition as e:
+        if place and plugin_id not in e.because:
+            return _EDITION_TO_COME
+        raise
 
 
 def _copy_others(up: Updater, plugin_id: str, after: Path) -> list[RecordedPlugin]:
@@ -292,7 +326,12 @@ def _build_without(up: Updater, operation: str, request: Request, work: Path, pr
     after = work / "next"
     after.mkdir(parents=True)
     others = _copy_others(up, request.id, after)
-    record = _render_record(others, _build_edition(up, others, after)) if others else ""
+    try:
+        record = _render_record(others, _edition_with(up, others, after, request.id, place)) if others else ""
+    except _NoEdition as e:
+        raise Refused(f"RedAmon's settings and schema cannot be built with {' and '.join(e.because)} either. Nothing was "
+                      f"changed. To remove them together: ./redamon.sh core-plugin remove {' '.join([request.id, *e.because])}. "
+                      f"{e.why}") from None
     if others:
         (after / RECORD_NAME).write_text(record, encoding="utf-8")
     elif (up.plugins / "README.md").is_file():
@@ -331,7 +370,7 @@ def _build(up: Updater, operation: str, package: Package, work: Path, progress: 
     plugins = [*others, RecordedPlugin(
         plugin_id, package.version, package.archive_sha256, signer, tree_sha256(after / plugin_id),
         package.catalog.source if signer == "core" else None)]
-    record = _render_record(plugins, _build_edition(up, plugins, after))
+    record = _render_record(plugins, _edition_with(up, plugins, after, plugin_id, place))
     (after / RECORD_NAME).write_text(record, encoding="utf-8")
 
     files = up.docker.compose_files()
@@ -632,6 +671,15 @@ def _resume(up: Updater) -> bool:
             up.status.begin(operation).failed("the server restarted before it was done. Nothing was changed")
             up.state.mark_done(operation, "failed")
     return swap is not None
+
+
+def check_removals(up: Updater, plugin_ids: list[str]) -> None:
+    """Before the first of several: one that is refused later would leave the others half done."""
+    installed = {p.id for p in _record(up).plugins}
+    for plugin_id in plugin_ids:
+        if plugin_id not in installed:
+            raise Refused(f"{plugin_id} is not installed. Nothing was changed")
+    _refuse_running_work(up)
 
 
 def recover(up: Updater) -> bool:

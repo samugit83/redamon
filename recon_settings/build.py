@@ -232,6 +232,18 @@ def check_owners(columns: dict, plugins: list[tuple[str, dict]], fields: dict) -
             + ", ".join(f"{n} (column: {columns[n].owner or 'RedAmon'}, entry: {brought.get(n, 'RedAmon')})" for n in wrong[:10]))
 
 
+def check_runtime_keys(doc: dict) -> None:
+    """A key two entries have is set by whichever is read last, and nothing fails."""
+    held: dict[str, str] = {name: "runtime_only" for name in doc["runtime_only"]}
+    twice = []
+    for name, field in sorted(doc["fields"].items()):
+        key = field.get("runtime_key")
+        if key and held.setdefault(key, name) != name:
+            twice.append(f"{key} (of {held[key]} and {name})")
+    if twice:
+        raise RegistryError("a runtime key belongs to one entry: " + ", ".join(twice))
+
+
 def build(document: dict | None = None, plugins: list[tuple[str, dict]] | None = None) -> dict:
     """Validate the YAML and join Prisma's type and default onto every field."""
     from prisma_project_columns import project_columns
@@ -242,6 +254,7 @@ def build(document: dict | None = None, plugins: list[tuple[str, dict]] | None =
         doc = {**doc, **merge({s: doc[s] for s in PLUGIN_SECTIONS}, plugins)}
     validate(doc)
     check_share_classes(doc["fields"])
+    check_runtime_keys(doc)
 
     columns = project_columns()
     fields = doc["fields"]

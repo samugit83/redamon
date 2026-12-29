@@ -239,11 +239,13 @@ SETTLE="exec -T webapp node scripts/core-plugin-settle.mjs"
     && ok "then the webapp records it" || bad "then the webapp records it" "$(calls)" "the updater first"
 STUB_APPLY_RC=4 STUB_SETTLE_RC=1 cli core-plugin apply
 eq "one that failed is recorded too, and its own exit code stays" "$RC:$(grep -c "$SETTLE" "$CALLS")" "4:1"
+cli core-plugin remove example second
+eq "several are removed in one" "$RC:$(grep -c 'core-updater remove example second |' "$CALLS")" "0:1"
 STUB_SETTLE_RC=1 cli core-plugin remove example
 eq "a webapp that does not answer makes no failure" "$RC" "0"
 cli core-plugin verify
 eq "a look records nothing" "$(grep -c "$SETTLE" "$CALLS")" "0"
-for args in "" "../x" "Example" "example --force" "example --delete-data now" "--delete-data"; do
+for args in "" "../x" "Example" "example --force" "example --delete-data now" "--delete-data" "example second --delete-data" "--delete-data example"; do
     # shellcheck disable=SC2086
     cli core-plugin remove $args
     eq "refused, nothing run: remove $args" "$([[ $RC -ne 0 ]] && echo refused):$(grep -c 'core-updater\|exec' "$CALLS")" "refused:0"

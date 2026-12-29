@@ -82,6 +82,21 @@ def test_a_wrong_one_is_an_error_and_never_the_public_file(installed, reader, pa
     assert out == "" and error in said.splitlines()[-1], said
 
 
+@pytest.mark.parametrize("reader, path, error", [
+    ("registry", "recon_settings/registry.json", "RegistryUnavailable"), ("node filters", "graph_db/node_filters/catalog.json", "CatalogError"),
+    ("schema", "graph_db/schema_catalog.py", "EditionError"),
+])
+def test_one_made_from_other_public_files_is_an_error(installed, reader, path, error):
+    """As after a `git pull` alone, where the containers that mount the checkout read the newer files."""
+    at = installed / ".edition/EDITION.json"
+    sealed = json.loads(at.read_text())
+    sealed["replaces"][path] = "0" * 64
+    at.write_text(json.dumps(sealed))
+    name_edition(installed)
+    said, failed = read(reader, installed)
+    assert said == "" and error in failed and "is not the one the installed plugins' edition was built from" in failed
+
+
 def test_an_edition_no_record_names_is_never_read(installed):
     record = json.loads((installed / "installed.json").read_text())
     (installed / "installed.json").write_text(json.dumps({**record, "edition": None}))

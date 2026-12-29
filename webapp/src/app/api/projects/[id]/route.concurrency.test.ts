@@ -47,6 +47,7 @@ vi.mock('@/lib/access', async () => {
 })
 
 import { PUT } from './route'
+import { PROJECT_SCALAR_COLUMNS } from '@/lib/projectColumns'
 import { STALE_SAVE_MESSAGE } from '@/lib/projectVersion'
 
 const LOADED_AT = '2026-09-29T10:00:00.000Z'
@@ -178,6 +179,19 @@ describe('C-3: the save never writes the row bookkeeping back', () => {
     await put({ graphqlAuthValue: 'new-secret' })
     const entry = mockAudit.mock.calls[0][0]
     expect(entry.after.changed).toEqual(['graphqlAuthValue'])
+    expect(JSON.stringify(entry)).not.toContain('secret')
+  })
+
+  test('so is a column no registry describes, as a plugin that is not installed leaves one', async () => {
+    const columns = PROJECT_SCALAR_COLUMNS as Set<string>
+    columns.add('examplePluginToken')
+    try {
+      await put({ examplePluginToken: 'new-secret' })
+    } finally {
+      columns.delete('examplePluginToken')
+    }
+    const entry = mockAudit.mock.calls[0][0]
+    expect(entry.after.changed).toEqual(['examplePluginToken'])
     expect(JSON.stringify(entry)).not.toContain('secret')
   })
 

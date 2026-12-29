@@ -7,7 +7,7 @@ import { Prisma } from '@prisma/client'
 import { isInternalRequest, isScannerRequest } from '@/lib/session'
 import { teardownProject } from '@/lib/projectTeardown'
 import { toAuthProfileMetadata } from '@/lib/authProfile'
-import { pickProjectColumns } from '@/lib/projectColumns'
+import { pickProjectColumns, PROJECT_SCALAR_COLUMNS } from '@/lib/projectColumns'
 import { internalKeyHeaders } from '@/lib/agentAuth'
 import { writeAudit } from '@/lib/audit'
 import { canonicalJson } from '@/lib/fingerprint'
@@ -78,10 +78,14 @@ const RESCOPE_ONLY_FIELDS: readonly string[] = rescopableFields().map(f => f.key
  */
 const WITHOUT_ROE_DOCUMENT = { roeDocumentData: true } as const
 
-/** Audited by name only: the value is a credential or a whole document. */
+/**
+ * Audited by name only: a credential, a whole document, or a column the registry does not describe, as
+ * a plugin's is while the plugin is not installed: nobody can say what it holds.
+ */
 function auditsValue(key: string): boolean {
-  const reason = field(key)?.read_deny_reason
-  return reason !== 'credential' && reason !== 'document_blob'
+  const entry = field(key)
+  if (!entry) return !PROJECT_SCALAR_COLUMNS.has(key)
+  return entry.read_deny_reason !== 'credential' && entry.read_deny_reason !== 'document_blob'
 }
 
 /** canonicalJson renders every Date as `{}`, which would hide a changed timestamp. */

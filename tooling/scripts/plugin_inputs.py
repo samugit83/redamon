@@ -98,6 +98,8 @@ def edition_of(parser: argparse.ArgumentParser, args: argparse.Namespace) -> Edi
         parser.error("--edition and --plugin belong together")
     if args.edition is None:
         return None
+    if args.edition.resolve() == REPO:
+        parser.error("--edition is a folder of its own: in the checkout's the plugins' entries would reach the tracked files")
     try:
         return Edition(args.edition, tuple(read_plugin(p) for p in args.plugin))
     except InputError as e:

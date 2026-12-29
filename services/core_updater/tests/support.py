@@ -241,7 +241,8 @@ class World:
         return operation
 
     def new_generators(self, text: str) -> None:
-        """A RedAmon whose generators are quick, and write `text` and the plugins' inputs."""
+        """A RedAmon whose generators are quick, and write `text` and the plugins' inputs. They fail on
+        an input that holds a word after `not with `."""
         script = self.repo / "tooling/scripts/build_edition.py"
         if (self.repo / "tooling").is_symlink():
             (self.repo / "tooling").unlink()
@@ -292,6 +293,8 @@ made = [(p / path).read_text() for p in plugins
         for path in json.loads((p / "core-plugin.json").read_text()).get("generatorInputs", {}).values()]
 if made:
     folder.mkdir()
+    if TEXT.startswith("not with ") and any(bad in "".join(made) for bad in TEXT.split()[2:]):
+        sys.exit("an entry RedAmon has too")
     (folder / "made.txt").write_text(TEXT + "".join(made))
     sha256 = hashlib.sha256((folder / "made.txt").read_bytes()).hexdigest()
     (folder / "EDITION.json").write_text(json.dumps({"editionVersion": 1, "files": {"made.txt": sha256}, "replaces": {}}))
