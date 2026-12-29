@@ -649,9 +649,20 @@ skip a form that pays, orders, deletes or writes to other people.
    when a second new token brings the same source back and it is not yours; say so in the
    evidence. These are NOT proof: a DNS lookup alone (a resolver or a filter may do it), a
    request made by your own browser or curl, a token you also opened yourself.
-2. **When the callback listener is off or nothing can leave the network:** the answer returns
-   the body of a page only the server can read, for example a path that refuses you directly
-   and answers through the field. The status code or the time alone is not enough.
+2. **A callback to your own sandbox**, when the settings turn the public listener off or the
+   target cannot reach it (an internal network). Listen on the ONE target-reachable port the
+   Pre-Configured Payload Settings name, never on another. It is also your reverse handler's:
+   run `jobs` / `ss -ltn` first, and free it as soon as the lead is settled. Serve an EMPTY
+   folder of its own, with the log outside it:
+   ```
+   kali_shell({"command": "mkdir -p /tmp/ssrf-RUN; python3 -m http.server <listen_port> --directory /tmp/ssrf-RUN >/tmp/ssrf-RUN.log 2>&1 </dev/null & echo $!"})
+   kali_shell({"command": "curl -s -o /dev/null http://127.0.0.1:<listen_port>/ && echo up"})
+   ```
+   Put `http://LHOST:LPORT/<token>` of that block in the field, then read the log. The proof is
+   the same as in 1: the token in a line whose source is the server.
+3. **When neither works:** the answer returns the body of a page only the server can read, for
+   example a path that refuses you directly and answers through the field. The status code or
+   the time alone is not enough.
 
 Once it is proven, and only then, answer two questions with one request each, and put the
 answers in the evidence:
