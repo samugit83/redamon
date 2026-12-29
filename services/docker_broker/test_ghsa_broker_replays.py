@@ -136,3 +136,17 @@ def test_compose_mounts_every_folder_a_tool_mount_starts_from():
     for _, base in broker._mount_bases()[1:]:
         rel = os.path.relpath(base, REPO)
         assert f"- ./{rel}:{broker.REPO_MOUNTS_AT}/{rel}:ro\n" in text, rel
+
+
+# ---------------------------------------------------------------------------
+# GHSA-6h9c-9pmq-7h4p: NET_ADMIN on the host's network changes the host's own.
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("cap", ["NET_ADMIN", "CAP_NET_ADMIN", "net_admin", "Cap_Net_Admin", " NET_ADMIN", "ALL"])
+@pytest.mark.parametrize("network", ["host", "none", "bridge"])
+def test_net_admin_is_refused(cap, network):
+    assert _create({"NetworkMode": network, "CapAdd": [cap]})[0] == 403
+
+
+@pytest.mark.parametrize("cap", ["NET_RAW", "CAP_NET_RAW"])
+def test_net_raw_on_the_host_network_is_kept(cap):
+    assert _create({"NetworkMode": "host", "CapAdd": [cap]})[0] == 201

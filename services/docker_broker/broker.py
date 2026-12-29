@@ -245,8 +245,10 @@ _DEFAULT_RW_PREFIXES = ["/tmp/redamon"]
 ALLOWED_RW_PREFIXES = _sane_prefixes(_DEFAULT_RW_PREFIXES + _csv_env("DOCKER_BROKER_ALLOWED_RW_PREFIXES"))
 
 # Capabilities a tool container may request (naabu SYN etc.). Everything else
-# (SYS_ADMIN, SYS_PTRACE, ALL, ...) is denied.
-ALLOWED_CAPS = {"NET_RAW", "NET_ADMIN", "CAP_NET_RAW", "CAP_NET_ADMIN"}
+# (SYS_ADMIN, SYS_PTRACE, ALL, ...) is denied. NET_ADMIN among them: most tools
+# run on the host's network, where it changes the host's interfaces, routes and
+# firewall, and no tool asks for it.
+ALLOWED_CAPS = {"NET_RAW", "CAP_NET_RAW"}
 
 # The only security option a tool container may carry, in the spellings the
 # daemon accepts for it.
