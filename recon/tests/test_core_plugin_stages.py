@@ -2,6 +2,7 @@
 
 Every core tool is off or a fake; the pipeline, the fan-out and the plugins are real.
 """
+import importlib
 import json
 import sys
 from pathlib import Path
@@ -255,3 +256,12 @@ def test_the_contract_names_the_statuses_that_count_as_scanned():
 
 def test_an_unknown_tool_still_ends_the_run(monkeypatch, tmp_path, capsys):
     assert _run_partial(monkeypatch, tmp_path, "NoSuchTool") == 1
+
+
+def test_a_graph_client_that_can_not_be_imported_does_not_stop_the_scan(monkeypatch):
+    """main.py warns about it and scans without the graph; the plugins' reader must not end that run."""
+    monkeypatch.delitem(sys.modules, "recon.core_plugin_stages", raising=False)
+    for name in [n for n in sys.modules if n.split(".")[0] == "graph_db"]:
+        monkeypatch.delitem(sys.modules, name)
+    monkeypatch.setitem(sys.modules, "graph_db", None)
+    assert importlib.import_module("recon.core_plugin_stages").result

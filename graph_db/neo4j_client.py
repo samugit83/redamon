@@ -11,7 +11,7 @@ MRO: BaseMixin → ReconMixin → GvmMixin → SecretMixin → OsintMixin → Gr
      → SupplyChainMixin → NodeFilterMixin → TenancyMixin → the Core plugins' mixins
 """
 
-from graph_db.core_plugins import plugin_mixins
+from graph_db.core_plugin_mixins import plugin_mixins
 from graph_db.mixins.base_mixin import BaseMixin
 from graph_db.mixins.recon_mixin import ReconMixin
 from graph_db.mixins.gvm_mixin import GvmMixin

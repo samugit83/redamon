@@ -36,7 +36,7 @@ def result() -> LoadResult:
 
 
 def status() -> dict:
-    from graph_db.core_plugins import result as graph_result
+    from graph_db.core_plugin_mixins import result as graph_result
     return result().status(graph_result())
 
 

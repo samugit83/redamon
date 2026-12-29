@@ -11,7 +11,6 @@ from types import MappingProxyType
 
 from core_hooks._runtime.loader import LoadResult, Refusal, load_service
 from core_hooks.recon import PartialTool, ReconHooks, ReconStage
-from graph_db.schema import NON_RECON_SOURCES
 from recon.helpers.finding_sources import RECON_FINDING_SOURCES
 from recon.helpers.partial_tools import PARTIAL_TOOL_SWITCHES
 
@@ -23,9 +22,12 @@ def _names(hooks: ReconHooks) -> set[str]:
 
 
 def result() -> LoadResult:
-    taken = set(RECON_FINDING_SOURCES) | set(NON_RECON_SOURCES) | set(PARTIAL_TOOL_SWITCHES)
+    taken = set(RECON_FINDING_SOURCES) | set(PARTIAL_TOOL_SWITCHES)
 
     def accept(hooks: ReconHooks) -> None:
+        # Here, not above: a scan whose graph client can't be imported goes on without it.
+        from graph_db.schema import NON_RECON_SOURCES
+        taken.update(NON_RECON_SOURCES)
         clash = sorted(_names(hooks) & taken)
         if clash:
             raise Refusal(f"collision:{clash[0]}")

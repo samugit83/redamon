@@ -106,8 +106,8 @@ def test_an_image_without_the_contract_has_the_cores_client(client, monkeypatch)
 
 def test_every_attribute_the_client_sets_is_reserved(client, monkeypatch):
     built, _ = client()
-    from graph_db import core_plugins
+    from graph_db import core_plugin_mixins
     from graph_db.mixins import base_mixin
     monkeypatch.setattr(base_mixin, "GraphDatabase", mock.MagicMock())
     monkeypatch.setattr(base_mixin, "init_schema", lambda session: None)
-    assert set(vars(built("bolt://x", "u", "p"))) == core_plugins._CLIENT_ATTRIBUTES
+    assert set(vars(built("bolt://x", "u", "p"))) == core_plugin_mixins._CLIENT_ATTRIBUTES
