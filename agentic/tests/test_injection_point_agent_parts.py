@@ -166,6 +166,34 @@ def test_unexplained_breaks_come_last_and_are_no_leads(skill, kinds):
     assert "They are NOT leads" in text and "NO `related_finding_ids`" in text
 
 
+@pytest.mark.parametrize("skill", PARTS)
+def test_the_leads_of_the_other_classes_are_not_forgotten(skill):
+    # A live agent proved the query leads, never saw the template lead and called the objective done.
+    text = " ".join(_render(skill, ON)[-1].split())
+    assert "Your list holds only the classes of THIS skill" in text
+    assert "`switch_skill` for a class you have not worked yet" in text
+    assert '`action="complete"` comes after the last class' in text
+
+
+def test_a_switch_is_told_to_a_skill_that_owns_the_class():
+    text = " ".join(shared.RECORD_CONTRACT.split())
+    named = {"ssrf": ["ssrf"], "template_injection": ["template_injection", "rce"],
+             "nosql_injection": ["orm_nosql_injection", "sql_injection"]}
+    for lead_class, skills in named.items():
+        assert set(skills) == set(INJECTION_POINT_LEAD_OWNERS[lead_class])
+        other = f" (else `{skills[1]}`)" if skills[1:] else ""
+        assert f"`{lead_class}` to `{skills[0]}`{other}" in text
+    assert "the others to `sql_injection`" in text
+    assert all("sql_injection" in owners for name, owners in INJECTION_POINT_LEAD_OWNERS.items() if name not in named)
+
+
+@pytest.mark.parametrize("skill", PARTS)
+def test_a_lead_behind_the_login_is_asked_with_the_projects_login(skill):
+    # recon tests with the saved login; a live agent met the login page and gave the lead up.
+    text = " ".join(_render(skill, ON)[-1].split())
+    assert "with the login saved in the project" in text and '`"use_session": true`, one URL per call' in text
+
+
 def test_the_ssrf_part_does_not_read_the_breaks():
     assert "unexplained_break" not in _render("ssrf", ON)[-1]
 

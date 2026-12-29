@@ -6,7 +6,7 @@
     python3 validate_final.py setup <target> [--off|--labels] [--start]   # target: a site, a proxy, or `all`
     python3 validate_final.py score <target> <projectId> [--record NAME]  # rows and pass/fail only
     python3 validate_final.py hits <target> <projectId>  # FT43, on the requests of this run
-    python3 validate_final.py proven <site> <projectId>  # FT33 to FT36, after the agent's session
+    python3 validate_final.py proven <site> <projectId> [agent.log]  # FT33 to FT36, after the agent's session
     python3 validate_final.py plant <projectId>          # FT37: a false lead on the safe copy of FT1
     python3 validate_final.py open <row>                 # one item of truth.yaml. Only after the first score
 
@@ -336,18 +336,32 @@ def cmd_score(target: str, project_id: str, record: str, off: bool) -> int:
 
 # --- the agent ----------------------------------------------------------------
 
-def cmd_proven(site: str, project_id: str) -> int:
+SWITCHED = re.compile(r"^(\S+ \S+) .*/(\S+?)/\S+\] Attack skill switched: '([^']+)' -> '([^']+)'")
+OWNERS = {"ssrf": {"ssrf"}, "template": {"rce", "template_injection"}, "sql": {"sql_injection", "rce"},
+          "ldap": {"sql_injection", "rce"}, "xpath": {"sql_injection", "rce"}, "nosql": {"orm_nosql_injection", "sql_injection"}}
+
+
+def skill_at(project_id: str, when: str, last: str, agent_log: str) -> str:
+    """The skill that was active when a lead was confirmed: the chain in the graph only keeps the session's last one."""
+    turns = [m.groups() for m in map(SWITCHED.match, Path(agent_log).read_text(errors="replace").splitlines()) if m and m[2] == project_id]
+    before = [t for t in turns if t[0] <= when]
+    return before[-1][3] if before else turns[0][2] if turns else last
+
+
+def cmd_proven(site: str, project_id: str, agent_log: str = "") -> int:
     known = truth()["items"]
     leads = [v["props"] for v in lab.read_graph(project_id)["leads"]]
     edges = lab.graph("MATCH (f:ChainFinding)-[:CONFIRMS]->(v:Vulnerability {project_id: $pid, source: 'injection_point_scan'}) "
                       "OPTIONAL MATCH (c:AttackChain {chain_id: f.chain_id}) RETURN apoc.convert.toJson({id: v.id, "
-                      "finding: f.finding_type, skill: c.attack_path_type}) AS row", project_id)
+                      "finding: f.finding_type, skill: c.attack_path_type, at: toString(f.created_at)}) AS row", project_id)
+    for edge in edges if agent_log else ():
+        edge["skill"] = skill_at(project_id, edge["at"].replace("T", " ")[:19], edge["skill"] or "", agent_log)
     want = {row: item for row, item in known.items() if item["site"] == site and ITEMS[row][1] not in (*FINDINGS, "soap")}
     planted, open_rows = set(), []
     for row, item in want.items():
         ids = {v["id"] for v in leads if _same(item, site_of(v["baseurl"]), v["path"], v["injection_field"], v["injection_position"])}
         planted |= ids
-        mine = [e for e in edges if e["id"] in ids]
+        mine = [e for e in edges if e["id"] in ids and (not agent_log or e["skill"] in OWNERS[ITEMS[row][1]])]
         print(f"{row:6} {'proven' if mine else 'NOT PROVEN'}  {sorted({(e['finding'], e['skill'] or '') for e in mine})}")
         open_rows += [] if mine else [row]
     other = {e["id"] for e in edges} - planted
@@ -464,8 +478,8 @@ def main(argv: list) -> int:
         return cmd_score(words[1], words[2], record, "--off" in options)
     if command == "hits" and len(words) == 3:
         return cmd_hits(words[1], words[2])
-    if command == "proven" and len(words) == 3:
-        return cmd_proven(words[1], words[2])
+    if command == "proven" and len(words) in (3, 4):
+        return cmd_proven(*words[1:4])
     if command == "plant" and len(words) == 2:
         return cmd_plant(words[1])
     if command == "open" and len(words) == 2:
