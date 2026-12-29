@@ -92,7 +92,7 @@ for a test. To add a hook, follow
 - **A stage that is left out deletes nothing.** Its finding sources are noted as degraded, so the
   prune keeps what it found before.
 - **NEVER store the access state.** `accessState(record, now)` computes it at every read. No answer
-  from GitHub changes nothing; only a refusal starts the 14 days.
+  from GitHub changes nothing: only the recorded end date or a refusal starts the 14 days.
 - **NEVER log, return or show an access key**, and never send it anywhere but `api.github.com`: a
   download follows its redirect without it. A new place that masks secrets reads
   [access_key_redaction_vectors.json](../../agentic/tests/fixtures/access_key_redaction_vectors.json).
@@ -139,9 +139,8 @@ From [agentic/core_plugins.py](../../agentic/core_plugins.py). It asks the webap
 ## Commands
 
 ```bash
-# the contract, the registries, the loader, the rules S1-S20 and their tests
-./agentic/run_tests.sh ../tests/test_core_hooks_snapshot.py
-./redamon.sh test unit                       # includes core_updater, root-agent, shell and vitest
+./agentic/run_tests.sh ../tests/test_core_hooks_snapshot.py   # the contract's snapshot alone
+./redamon.sh test unit                       # the registries, the loader, S1-S20: core_updater, root-agent, shell, vitest
 cd webapp && npx vitest run --no-file-parallelism src/lib/coreHooks src/lib/corePlugins src/lib/plugins/access \
   src/components/corePlugins src/app/api/core-plugins src/app/api/plugin-docs
 python3 tooling/scripts/core_hooks_snapshot.py --check

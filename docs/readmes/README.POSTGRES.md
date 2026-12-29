@@ -287,6 +287,9 @@ docker exec redamon-postgres pg_dump -U redamon redamon > backup.sql
 docker exec redamon-postgres pg_dump -U redamon redamon | gzip > backup.sql.gz
 ```
 
+Keep `secrets/vault/redamon_vault.key` with the backup. It encrypts the access keys of private plugins:
+a database restored without it needs them pasted again.
+
 ### Restore
 
 ```bash

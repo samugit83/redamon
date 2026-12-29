@@ -470,13 +470,13 @@ describe('the book', () => {
   })
 
   test('becomes a menu with the docs of each plugin that has some, each in a new tab', async () => {
-    answer([installed('one', 'One', { gettingStarted: null }), installed('quiet', 'Quiet', null)])
+    answer([installed('example', 'Example', { gettingStarted: null }), installed('quiet', 'Quiet', null)])
     render(<GlobalHeader />)
     fireEvent.click(await screen.findByRole('button', { name: 'Documentation' }))
     const items = screen.getAllByRole('menuitem')
     expect(items.map((i) => [i.textContent, i.getAttribute('href'), i.getAttribute('target')])).toEqual([
       ['RedAmon docs', 'https://github.com/samugit83/redamon/wiki', '_blank'],
-      ['One', '/plugin-docs/one', '_blank'],
+      ['Example', '/plugin-docs/example', '_blank'],
     ])
     expect(screen.queryByTitle('Wiki Documentation')).toBeNull()
   })

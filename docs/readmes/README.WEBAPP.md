@@ -726,7 +726,7 @@ Crash recovery, heals, revocations and clean-up; one at a time (`202 {skipped: "
 another runs). It also asks GitHub, once a day for each private plugin, whether its access key still
 opens it.
 
-**Private and Core plugins.** `POST /api/plugins/access-keys` `{key}` (`platform:plugins`) stores the
+**Private and Core plugins.** `POST /api/plugins/access-keys` `{accessKey, pluginId?}` (`platform:plugins`) stores the
 access key of private Sandboxed plugins and says what it opens. A Core plugin has routes of its own
 under `/api/core-plugins/`, for the confirmed Root, most of them with Root's password, and its docs
 are served to everyone signed in from `/api/plugin-docs/`. They are listed, with the order of their

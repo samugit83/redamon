@@ -31,9 +31,10 @@ _IMPORT = r"""['"`](@|\.[^'"`$]*)/(core-plugins|redamon-private-plugins)/[^'"`$]
 _PYTHON_IMPORT = "core_plugin_[a-z0-9_]+([.]| +import +)(agent|recon|orchestrator|graph_db)"
 #: The id in either form.
 _IMPORTED = re.compile(r"(?:core-plugins/|redamon-private-plugins/)([a-z][a-z0-9-]*)|core_plugin_([a-z][a-z0-9_]*)(?:\.| +import +)(?:agent|recon|orchestrator|graph_db)")
-_DOCS_ADDRESS = re.compile(r"/plugin-docs/([a-z][a-z0-9-]+)")
-#: RedAmon's own routes about plugins, in a folder of the same name.
-_CORE_ROUTES = "/api/internal/core-plugins/"
+#: But not a test file of the routes that serve them.
+_DOCS_ADDRESS = re.compile(r"/plugin-docs/([a-z][a-z0-9-]+)(?![a-z0-9-]|\.test\.ts)")
+#: RedAmon's own routes about plugins, in folders of the same name.
+_CORE_ROUTES = re.compile(r"/api/(?:internal/)?core-plugins/")
 #: The names tests give to plugins that are not there.
 _MADE_UP = re.compile(r"(?:example|demo|other|sample|not)(?:-.*)?")
 
@@ -69,7 +70,7 @@ def public_problems(repo: Path) -> list[str]:
     out = [f"{path}: is a plugin's file, and is tracked" for path in _git(repo, "ls-files", "-z").split("\0") if path and _PLUGIN_FILE.match(path)]
     imports = [*_grep(repo, "-E", "-e", _IMPORT, "--", "*.ts", "*.tsx", "*.js", "*.mjs"), *_grep(repo, "-E", "-e", _PYTHON_IMPORT, "--", "*.py")]
     out += [f"{path}:{line}: imports a plugin's file" for path, line, text in imports
-            if _CORE_ROUTES not in text and not _made_up_only(text)]
+            if not _CORE_ROUTES.search(text) and not _made_up_only(text)]
     for tree in _trees(repo):
         for path, line, text in _grep(tree, "-F", "-e", "/plugin-docs/"):
             for plugin_id in _DOCS_ADDRESS.findall(text):

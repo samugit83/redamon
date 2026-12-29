@@ -148,7 +148,7 @@ them is wrong. A Core plugin is a second path beside this one (§3.1): it never 
 
 | | Runs | Added by | Comes from | Signed with |
 |---|---|---|---|---|
-| **Sandboxed, public** | isolated, in the Runner | whoever holds `platform:plugins` | the catalog of `redamon-plugins`, or a release repository of its own | the official key, or the private-catalog key |
+| **Sandboxed, public** | isolated, in the Runner | whoever holds `platform:plugins` | the catalog of `redamon-plugins`. The install route also takes a public release repository, which no screen offers yet | the official key, or the private-catalog key |
 | **Sandboxed, private** | isolated, in the Runner | the same person, with an access key | a release repository that the key opens | the private-catalog key |
 | **Core, public** | as a part of RedAmon | Root, with the password | a release repository of its own | the Core key |
 | **Core, private** | as a part of RedAmon | Root, with the password and an access key | a release repository that the key opens | the Core key |
@@ -438,7 +438,8 @@ whose range includes it.
 - **Revocation.** An installed version that appears in `revoked` stops at the next
   reconcile (every `PLUGIN_RECONCILE_INTERVAL`, 5 minutes by default) that reads the new
   catalog: after the raw CDN serves it (up to 5 minutes) and RedAmon's 60-second catalog cache,
-  so about 11 minutes at worst. Its actions and worker, its menu items and the skill versions
+  so about 11 minutes at worst. The catalog of a release repository is read once an hour, so there
+  it takes a little over an hour. Its actions and worker, its menu items and the skill versions
   it proposed stop (the agent uses the built-in text), the admin's `enabled` is left as it
   is, and the card shows the reason. A revoked version is never offered for install; an admin
   brings the plugin back with **Update** to a release that is not revoked (the card offers
@@ -2275,7 +2276,9 @@ the new set, so an instance stays on the old version until an admin accepts it.
 version badges, family numbering and quarantine marks are lost, and no export holds them.
 Check first that no skill is quarantined (the banner in Global Settings). **Below 1.2.0** it drops
 the columns that say where a plugin came from, and the stored access keys: after an update back, a
-private plugin is locked until its key is pasted again. An older image keeps
+private plugin is locked until its key is pasted again. Core plugins must be removed first, and
+`./redamon.sh down` run before the older code is checked out: that release does not know the
+updater, and would leave its container running. An older image keeps
 the newer status CHECK (`plugin_overrides_status_ck2`, lower numbers only are dropped), so
 `adopted` rows do not block its start.
 

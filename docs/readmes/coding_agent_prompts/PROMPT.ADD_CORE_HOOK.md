@@ -103,8 +103,10 @@ Never merge the snapshot by hand.
 cd webapp && npx vitest run --no-file-parallelism src/lib/coreHooks src/lib/corePlugins
 ```
 
-Then install the example on a stack of your own and look at it (README.CORE_PLUGINS.md §12), and
-remove it again: `tooling/core_plugins/stack_snapshot.py` must find nothing left.
+The maintainer then installs the example on a running stack, looks at it and removes it again:
+`tooling/core_plugins/stack_snapshot.py` must find nothing left. This needs a package signed with a
+development key (README.CORE_PLUGINS.md §12), and the tool that packs one is not in this repository, so
+a pull request says that this step is still to be done.
 
 ### Phase 5: Documents
 

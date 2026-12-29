@@ -72,6 +72,7 @@ def test_a_tracked_file_of_a_plugin(repo, path):
     ("import x from '@/core-plugins/one/x'", True), ("export * from '../../redamon-private-plugins/one/x'", True), ("  import '@/core-plugins/one'", True),
     ("import x from '@/core-plugins/${id}/x'", False), ("const a = 'core-plugins/one'", False), ("import x from '@/lib/corePlugins/runtime'", False),
     ("} from '@/core-plugins/one/x'", True), ("const x = await import('@/core-plugins/one/x')", True), ("const x = require(\"../core-plugins/one/x\")", True),
+    ("read('../app/api/core-plugins/add/route.ts')", False), ("read('../app/api/internal/core-plugins/x/route.ts')", False),
 ])
 def test_code_that_imports_one(repo, line, found):
     add(repo, {"b.ts": f"const a = 1\n{line}\n"})
@@ -88,7 +89,7 @@ def test_python_that_imports_one(repo, line, found):
 
 
 def test_a_docs_address_in_the_code_or_in_the_wiki(repo):
-    add(repo, {"b.md": "/plugin-docs/example-core-plugin/Home and /plugin-docs/demo/X and /plugin-docs/<id>\n"})
+    add(repo, {"b.md": "/plugin-docs/example-core-plugin/Home and /plugin-docs/demo/X and /plugin-docs/<id>\n", "c.md": "src/app/api/plugin-docs/routes.test.ts::a test\n"})
     assert tool.public_problems(repo) == []
     add(repo, {"b.md": f"see /plugin-docs/{NAME}/Home\n"})
     add(repo / "redamon.wiki", {"Home.md": f"see /plugin-docs/{NAME}/Home\n"})

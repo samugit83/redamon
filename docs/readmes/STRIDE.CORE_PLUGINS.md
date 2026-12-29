@@ -3,7 +3,7 @@
 The threat model of everything that brings a Core plugin into RedAmon, and of the access keys that
 every private plugin has. How it works is in [README.CORE_PLUGINS.md](README.CORE_PLUGINS.md); the
 Sandboxed platform has its own trust model in
-[README.PLUGINS.md §11](README.PLUGINS.md#11-trust-model).
+[README.PLUGINS.md §10](README.PLUGINS.md#10-trust-and-security-model).
 
 > **A Core plugin is root on the server that installs it.** Its Python runs in the orchestrator,
 > which holds the Docker socket, and its TypeScript in the webapp, which holds the database and the
@@ -56,7 +56,7 @@ flowchart LR
 | A package that pretends to be a Core plugin | Ed25519 over the exact bytes of the catalog, checked by the webapp and by the updater, each with the keyring of its own image. The key decides the type; a catalog of a Sandboxed key that lists a Core plugin is refused as a whole |
 | A Core key slipped in through the settings | `PLUGINS_EXTRA_TRUSTED_KEYS` gives Sandboxed trust only. A Core development key lasts 30 days at most, verifies only what `dev-install` staged, and is shown on the Plugins page and by `./redamon.sh` while it is there |
 | A catalog served from another plugin's repository, or an old one | a catalog names its repository and its plugin; its serial may not go down, and the updater keeps its own record of the serials |
-| Someone who took over a session of Root | every operation asks for Root's password again, from the same origin, never while acting as someone. Wrong passwords are limited per account and per network address |
+| Someone who took over a session of Root | every operation asks for Root's password again, from the same origin, never while acting as someone. Wrong passwords are limited per account, and per network address where a trusted proxy reports it |
 | A repository of a stranger | the owners a release repository may have are compiled in |
 
 ### T: tampering
@@ -74,8 +74,8 @@ flowchart LR
 
 | Threat | Answer |
 |---|---|
-| "I did not install that" | every operation writes its audit row in the same transaction: who, which version, which repository, which key id. A removal with the data also records what it deletes |
-| An operation nobody can explain later | the updater's reports stay on the server, each with the reason of a failure |
+| "I did not install that" | every operation writes its audit row in the same transaction: who, which version, which repository, which key id. A removal with the data also records what it deletes. What is done from the server's command line is recorded without a person: whoever has a shell there is root |
+| An operation nobody can explain later | a failure is an audit row with its reason. The updater also keeps its last 20 reports, until the plugin is removed |
 
 ### I: information disclosure
 
@@ -84,8 +84,8 @@ flowchart LR
 | An access key leaks through RedAmon | it is encrypted, and only the webapp can decrypt it. It never enters a command line, an environment variable, the staging volume, the updater, an export, an MCP answer or an audit row, and all log redaction knows its shape |
 | A redirect takes the key to another host | the header goes only to `https://api.github.com`, on the first hop; a redirect drops it |
 | The docs of a private plugin are read by others | they are served to signed-in people of this installation only, from a listing; a request's name is never a part of a path |
-| A page of a plugin's docs reaches out from the reader's browser | no HTML, no external image; links only to its own pages, `https:` and `mailto:` |
-| The end date, the repository or the publisher's words reach everyone | the server leaves them out of the answer for anyone but the confirmed Root |
+| A page of a plugin's docs reaches out from the reader's browser | no HTML, no external image; links only to its own pages and to `https:` addresses |
+| The end date, the repository or the publisher's words reach everyone | the server leaves them out of the answer for anyone but the confirmed Root. In the last 7 days everyone signed in is told the end date, and in the grace the day it locks: their work depends on it |
 
 A holder of an access key can read and keep the code of the plugin it opens: it is built on their
 server. That is a matter for an agreement, not for technology.
@@ -118,7 +118,8 @@ server. That is a matter for an agreement, not for technology.
 - **Access ends**: 14 days later no new work begins. Nothing is deleted, and its code stays in the
   images until Root removes it.
 - **Withdrawn**: a catalog can mark a version as revoked. From then on RedAmon refuses to install it;
-  where it is already installed, it stays until Root changes the version or removes it.
+  where it is already installed, it stays until Root changes the version or removes it. RedAmon does
+  not tell Root by itself: the publisher does.
 - **Removed**: images, containers and network go; data stays unless Root chose to delete it.
 
 ### If a key leaks

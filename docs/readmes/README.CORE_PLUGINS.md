@@ -24,7 +24,7 @@ included. The threats are in [STRIDE.CORE_PLUGINS.md](STRIDE.CORE_PLUGINS.md).
 > the same maintainer signs both. Only Root can install one.
 
 RedAmon without a Core plugin works exactly as a RedAmon that has none of this: no route answers
-differently, no image changes, and `./redamon.sh update` makes the same calls.
+differently, no image changes, and `./redamon.sh update` asks nothing more.
 
 ---
 
@@ -38,7 +38,7 @@ differently, no image changes, and `./redamon.sh update` makes the same calls.
 | The updater | [`services/core_updater/`](../../services/core_updater/), [`docker-compose.core-updater.yml`](../../docker-compose.core-updater.yml) | checks a package again, builds the images, swaps them |
 | The webapp's side | [`webapp/src/lib/corePlugins/`](../../webapp/src/lib/corePlugins/) | reads catalogs, stages packages, removes plugins, answers the Plugins page |
 | Access keys and states | [`webapp/src/lib/plugins/access/`](../../webapp/src/lib/plugins/access/) | stores a key, checks it every day, says what a plugin may still do |
-| The command line | `./redamon.sh core-plugin` | everything the Plugins page does, and the development commands |
+| The command line | `./redamon.sh core-plugin` | shows, verifies, carries out what is staged, removes; and the development commands |
 | A complete example | [`tests/fixtures/core_plugin_example/`](../../tests/fixtures/core_plugin_example/) | uses every hook in every way; the tests install it |
 
 ## 2. What a package is
@@ -61,7 +61,7 @@ The archive holds `core-plugin.json`, the manifest
 | `generatorInputs` | what it adds to the recon settings, the node filters and the graph schema (§6) |
 | `owns` | what **Remove and delete its data** deletes (§9) |
 | `alwaysAvailable` | actions that work also when it is locked, beside RedAmon's own (§8) |
-| `removalRefusedWhile` | conditions of its own under which it may not be removed |
+| `removalRefusedWhile` | when it may not be removed. RedAmon knows one condition, `work_running`, and refuses a package that names another |
 | `docs` | its documentation: a folder, the first page, and optionally the Getting Started page (§10) |
 | `tests` | its tests, by part; they are never packed |
 
@@ -102,23 +102,28 @@ flowchart LR
 ```
 
 1. The webapp marks the operation in the plugin's row (`core_plugin_installs`). From then on no scan
-   and no chat begins; one that runs refuses the installation (`work_running`, with the list).
+   and no chat begins; one that runs refuses the installation (`work_running`, with the list). An
+   operation from the command line sees only running scans: a chat, triage or CodeFix run stops, and
+   the command says so before it starts.
 2. It downloads the archive, checks signature, hash, manifest, version ranges and what the plugin
    says it owns, and writes the package into the staging volume. The request comes last.
 3. The updater reads the package once and checks all of it again. It builds the images with the
    plugin's files as a named build context. Each image checks at build time that it can load its
    part ([build_check.py](../../core_hooks/_runtime/build_check.py)).
 4. Only when everything is built does it swap, under a journal: a server that restarts in the middle
-   finishes the same swap. A failure before the swap changes nothing.
+   finishes the same swap. A failure before the swap changes nothing. After it nothing is taken back:
+   the new version stays, and the report names the service that did not start.
 5. The new webapp was built with the plugin. It brings the row and the updater's report together.
 
 It takes up to 20 minutes, most of it building. The page connects again by itself. When a first
 installation fails, the Plugins page tells Root why for a day.
 
-- **Going back** to an older version is refused on the page. The package stays staged for a day, and
-  `./redamon.sh core-plugin apply --allow-downgrade` installs it.
-- **Nobody answers for 30 minutes**: the operation is shown as stuck, and Root can retry it or give
-  it up.
+- **Going back** to an older version: remove the plugin, which keeps its data, and install the older
+  version. The page offers only newer ones for an installed plugin. An older one that is asked for
+  through the route is refused by the updater and stays staged for a day; `./redamon.sh core-plugin
+  apply --allow-downgrade` carries it out.
+- **Nobody answers for 30 minutes**: the operation is shown as stuck. Root gives it up and starts
+  again.
 
 **The updater** holds the Docker socket, so it controls the server. For that reason it has no
 network, runs as the owner of the checkout with every capability dropped, sees the checkout
@@ -237,8 +242,8 @@ rdmk1.<the release repositories it opens>.<a GitHub token that can only read the
 
 The state is computed at every read from what is on record
 ([accessState.ts](../../webapp/src/lib/plugins/access/accessState.ts)) and never stored. RedAmon asks
-GitHub once a day and at each start of the webapp. No answer changes nothing; only a refusal starts
-the grace. A new key brings everything back at once, without a rebuild.
+GitHub once a day and at each start of the webapp. No answer changes nothing: only the recorded end
+date or a refusal starts the grace. A new key brings everything back at once, without a rebuild.
 
 **What a locked plugin still does** is code, not a setting: `delete`, `export`, `paste_key`, `read`,
 `remove`, `remove_and_delete_data`
@@ -250,14 +255,16 @@ leaves out a locked plugin's stage deletes nothing that the plugin found before.
 Every door through which a plugin adds work asks before the plugin's code runs. The doors, and the
 action each asks for, are in [`tests/fixtures/core_access.json`](../../tests/fixtures/core_access.json).
 
-**The clock.** RedAmon keeps the latest time GitHub gave with a good answer, and a clock more than a
-day behind it counts as past the end. After a real correction, run
-`./redamon.sh core-plugin reset-clock`. What this does not catch is in
+**The clock.** RedAmon keeps the latest time GitHub gave with a good answer. While the server's clock
+is more than a day behind it, access counts as ended: grace, or locked when the kept time is already
+past the grace. Setting the clock right ends it. `./redamon.sh core-plugin reset-clock` forgets the kept time,
+until the next good answer. What this does not catch is in
 [STRIDE.CORE_PLUGINS.md](STRIDE.CORE_PLUGINS.md).
 
 **Who sees what.** Everyone signed in sees which Core plugins are installed, in which version, and
 their docs. The end date, the repository, the buttons and the publisher's words on renewing are left
-out of the answer to anyone but the confirmed Root.
+out of the answer to anyone but the confirmed Root. One exception: on the plugin's own screens everyone
+is told the day access ends in its last 7 days, and the day it locks during the grace.
 
 ## 9. Removing
 
@@ -266,8 +273,10 @@ out of the answer to anyone but the confirmed Root.
 | Its code, images, containers, network | gone | gone |
 | Its rows, graph nodes, workspace files, logs, volumes | stay, and are found again when it is installed again | deleted, for every user and project |
 | Its access key | stays | deleted, when no other plugin uses it |
+| Which messages about it each person has seen or put off | stays | deleted |
 
-Both ask for Root's password; the second also for the plugin's id. Both are refused while work runs.
+Both ask for Root's password; the second also for the plugin's id. Both are refused while work runs
+(from the command line: while a scan runs, §4).
 What the second deletes is the manifest's `owns` list, and what older versions owned. It is shown
 before the confirmation. A table or column belongs to a plugin only when `schema.prisma` says so
 (`/// owner: core-plugin <id>`). Export the projects you want to keep first.
@@ -286,7 +295,7 @@ read it, all of them inside RedAmon, because the pages of a private plugin are p
 - **Getting Started**, offered once to Root after the installation.
 
 A page is untrusted Markdown: no HTML, no image from outside, and links only to the plugin's own
-pages, `https:` and `mailto:`. The three routes under `/api/plugin-docs/` look a name up in a
+pages and to `https:` addresses. The three routes under `/api/plugin-docs/` look a name up in a
 listing and never build a path from a request. The viewer and the Navigator give a heading the same
 anchor; [`page_vectors.json`](../../tests/fixtures/core_plugin_docs/page_vectors.json) holds both to
 it. [`docs_lint.py`](../../tooling/core_plugins/docs_lint.py) checks a docs folder before it is packed.
@@ -307,8 +316,9 @@ it. [`docs_lint.py`](../../tooling/core_plugins/docs_lint.py) checks a docs fold
 [`routeGuard.ts`](../../webapp/src/lib/corePlugins/routeGuard.ts) holds the order of the checks for
 every operation: identity switched on, a session read fresh, the same origin, a JSON body, not acting
 as someone, the confirmed Root, Root's own password. Nothing else of the request is read before. Each
-operation leaves an audit row. With the identity switch off there is no Root, the routes answer 404,
-and the command line manages Core plugins.
+operation leaves an audit row. With the identity switch off there is no Root and the routes answer
+404. The command line then still shows, verifies, updates with `./redamon.sh update` and removes what
+is installed; adding a plugin from a repository, storing a key and choosing a version need the switch on.
 
 MCP has one tool, `list_plugins`, which only reads. No MCP tool installs, removes or renews anything.
 
