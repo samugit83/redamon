@@ -5,6 +5,7 @@ Active URL discovery using Katana web crawler.
 """
 
 import os
+import re
 import select
 import subprocess
 import ssl
@@ -20,6 +21,20 @@ from recon.helpers.system_resolvers import resolver_args
 from recon.helpers.js_recon.urls import is_js_url
 from recon.helpers.target_admission import admission_context
 from .form_helpers import parse_forms_from_html
+
+
+#: The value of a query field that is an address itself, plain or percent-encoded.
+_ADDRESS_VALUE = re.compile(r"(?<==)(?:https?(?::|%3a)|/|%2f)(?:/|%2f)[^&#]*", re.I)
+
+
+def matches_exclude(url: str, patterns: List[str]) -> bool:
+    """Does an exclude pattern match this URL?
+
+    An address inside a field's value is left out of the comparison: `.png` is there to
+    drop pictures, and `/account/avatar?avatar_url=http://site/me.png` is not one but a
+    page that fetches an address."""
+    text = _ADDRESS_VALUE.sub("", url).lower()
+    return any(pattern.lower() in text for pattern in patterns)
 
 
 def redirects_contained(settings: Optional[Mapping], recon_data: Optional[Mapping]) -> bool:
@@ -267,8 +282,7 @@ def run_katana_crawler(
                         js_urls.add(url)
 
                     # Skip URLs matching exclude patterns
-                    url_lower = url.lower()
-                    if any(pattern.lower() in url_lower for pattern in exclude_patterns):
+                    if matches_exclude(url, exclude_patterns):
                         continue
 
                     # Apply params_only filter

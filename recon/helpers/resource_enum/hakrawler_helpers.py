@@ -17,7 +17,7 @@ from recon.helpers import tool_log
 from recon.helpers.docker_helpers import kill_container, pull_image_or_use_local, tool_container_name
 from recon.helpers.js_recon.urls import is_js_url
 from recon.helpers.resource_enum import tool_health
-from recon.helpers.resource_enum.katana_helpers import redirects_contained
+from recon.helpers.resource_enum.katana_helpers import matches_exclude, redirects_contained
 
 
 def per_url_budget(timeout: int) -> int:
@@ -210,8 +210,7 @@ def _crawl_single_url(
                     with urls_lock:
                         js_urls.add(url)
 
-                url_lower = url.lower()
-                if any(pattern.lower() in url_lower for pattern in exclude_patterns):
+                if matches_exclude(url, exclude_patterns):
                     continue
 
                 local_urls.add(url)
