@@ -88,7 +88,7 @@ for v in POSTGRES_CPUS NEO4J_CPUS RECON_ORCHESTRATOR_CPUS AGENT_CPUS WEBAPP_CPUS
 done
 
 echo
-echo "== hop 3: an update's webapp recreate keeps the plugins overlay =="
+echo "== hop 3: an update's webapp recreate keeps the plugin overlays =="
 # Run as the update's remote shell runs it: the heredoc line, unescaped, with `sg` and
 # `docker` stubbed, so the assertion is on the compose call it makes.
 W="$(mktemp -d)"; trap 'rm -rf "$W"' EXIT
@@ -99,9 +99,9 @@ out="$( export APP_PATH="$W" OVERLAY_DIR=/overlay LOG="$W/log"
         export -f docker
         source "$W/recreate.sh" >/dev/null 2>&1; cat "$LOG" 2>/dev/null )"
 grep -q 'up -d webapp' <<<"$out" && ok "the recreate snippet runs" || bad "the recreate snippet runs" "${out:-nothing}" "a compose up"
-grep -qF -- '-f /overlay/docker-compose.prod.yml -f docker-compose.plugins.yml up -d webapp' <<<"$out" \
-    && ok "the webapp is recreated with the prod and plugins overlays" \
-    || bad "the recreate passes both overlays" "${out:-nothing}" "-f docker-compose.plugins.yml"
+grep -qF -- '-f /overlay/docker-compose.prod.yml -f docker-compose.plugins.yml -f docker-compose.core-updater.yml up -d webapp' <<<"$out" \
+    && ok "the webapp is recreated with the prod, plugins and core-updater overlays" \
+    || bad "the recreate passes every overlay" "${out:-nothing}" "-f docker-compose.plugins.yml -f docker-compose.core-updater.yml"
 
 echo
 echo "== hop 4: the secrets gate covers both plugin secrets =="

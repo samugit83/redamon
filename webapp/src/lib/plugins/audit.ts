@@ -28,6 +28,10 @@ export const PLUGIN_AUDIT_ACTIONS = [
   'plugin.override.adopt',
   'plugin.access_rules_changed',
   'plugin.access_key_stored',
+  'core_plugin.install',
+  'core_plugin.update',
+  'core_plugin.apply',
+  'core_plugin.failed',
   'core_plugin.reset_clock',
 ] as const
 export type PluginAuditAction = (typeof PLUGIN_AUDIT_ACTIONS)[number]

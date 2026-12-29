@@ -1,0 +1,84 @@
+# Core plugins overlay: the updater that installs them, and the two folders through which it and
+# the webapp talk.
+#
+# Loaded by redamon.sh for every command, with core-plugins/.compose/<id>.json for each installed
+# Core plugin that has services of its own (_core_compose_overlay). A plain `docker compose up -d`
+# does not load it: the webapp then cannot hand over a plugin, and says so.
+services:
+  webapp:
+    volumes:
+      # The webapp puts a downloaded package in the first; the updater answers in the second.
+      - core-staging:/data/core-staging
+      - core-status:/data/core-status:ro
+
+  # Builds a Core plugin into RedAmon's images, after checking its signature again with the keys in
+  # its own image. It holds the Docker socket, so whoever controls it controls the host: it has no
+  # network, takes one fixed request, and trusts nothing the webapp says about a package.
+  # In a profile, so only redamon.sh starts it; REDAMON_CORE_UPDATER=off leaves it out, and
+  # ./redamon.sh core-plugin apply then does its work.
+  core-updater:
+    build:
+      context: .
+      dockerfile: services/core_updater/Dockerfile
+    image: redamon-core-updater:latest
+    container_name: redamon-core-updater
+    profiles: ["core-updater"]
+    network_mode: none
+    init: true
+    # The owner of the checkout, whose files it replaces, and the group of the Docker socket.
+    # redamon.sh measures both.
+    user: "${CORE_UPDATER_USER:-65534:65534}"
+    group_add: ["${CORE_UPDATER_DOCKER_GID:-65534}"]
+    cap_drop: [ALL]
+    # NOTE: no `no-new-privileges` here: on some hosts it stops every container from exec'ing its
+    # first process (see plugin-runner). The image has no setuid file instead.
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+      # Nothing here is any of its business. redamon.sh names those of the two that exist; a mount
+      # cannot be made over a folder that is not there.
+      - "${CORE_UPDATER_MASK_SECRETS:-/run/no-secrets}:size=4k,mode=0000"
+      - "${CORE_UPDATER_MASK_PRIVATE:-/run/no-private}:size=4k,mode=0000"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      # At its own path: Docker resolves the bind mounts of the services it recreates on the host.
+      - type: bind
+        source: .
+        target: "${REDAMON_REPO:-/repo}"
+        read_only: true
+      - type: bind
+        source: ./core-plugins
+        target: "${REDAMON_REPO:-/repo}/core-plugins"
+        bind:
+          create_host_path: false
+      - "/dev/null:${CORE_UPDATER_MASK_ENV_LOCAL:-/run/no-env-local}:ro"
+      # A deployment's own compose file, when it is kept outside the checkout.
+      - "${CORE_UPDATER_OUTSIDE_FILE:-/dev/null}:${CORE_UPDATER_OUTSIDE_FILE:-/run/no-outside-file}:ro"
+      - core-staging:/staging:ro
+      - core-status:/status
+      - core-updater-state:/state
+    environment:
+      REDAMON_REPO: "${REDAMON_REPO:-/repo}"
+      REDAMON_COMPOSE_FILES: "${REDAMON_COMPOSE_FILES:-}"
+      # Compose's own answer for this stack, not the variable's.
+      COMPOSE_PROJECT_NAME: "${COMPOSE_PROJECT_NAME:-redamon}"
+      REDAMON_CORE_DEV_KEYS: "${REDAMON_CORE_DEV_KEYS:-}"
+      # What redamon.sh works out for this host and does not write to .env: without them a service
+      # this container recreates would lose the value ./redamon.sh up gave it.
+      HOST_LAN_IP: "${HOST_LAN_IP:-}"
+      KB_ENABLED: "${KB_ENABLED:-}"
+      SKIP_KB: "${SKIP_KB:-}"
+      TORCH_INDEX_URL: "${TORCH_INDEX_URL:-}"
+    mem_limit: ${CORE_UPDATER_MEM:-1g}
+    pids_limit: 512
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+
+volumes:
+  core-staging:
+  core-status:
+  core-updater-state:

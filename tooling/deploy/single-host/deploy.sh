@@ -1166,9 +1166,10 @@ sg docker -c "cd \$APP_PATH && ./redamon.sh update"
 # redamon.sh rebuilds only what CHANGED. An .env-only edit changes no image, so
 # the webapp would keep running with its old environment; recreate it explicitly.
 step "Recreate webapp so a changed .env actually takes effect"
-# Explicit -f files ignore COMPOSE_FILE, where redamon.sh adds the plugins overlay; without
-# it here, every update would take the webapp off its plugin network and volume.
-sg docker -c "cd \$APP_PATH && docker compose -f docker-compose.yml -f \$OVERLAY_DIR/docker-compose.prod.yml -f docker-compose.plugins.yml up -d webapp"
+# Explicit -f files ignore COMPOSE_FILE, where redamon.sh adds the plugins and core-updater
+# overlays; without them here, every update would take the webapp off its plugin network and
+# its plugin volumes.
+sg docker -c "cd \$APP_PATH && docker compose -f docker-compose.yml -f \$OVERLAY_DIR/docker-compose.prod.yml -f docker-compose.plugins.yml -f docker-compose.core-updater.yml up -d webapp"
 EOF
   run_secrets_gate
   # nginx may have changed; re-render is idempotent + gated

@@ -13,6 +13,8 @@ import childProcess from 'node:child_process'
 
 const h = vi.hoisted(() => ({ db: null as unknown as Record<string, unknown>, audit: [] as Record<string, unknown>[] }))
 vi.mock('@/lib/prisma', () => ({ default: new Proxy({}, { get: (_t, k) => h.db[k as string] }) }))
+const core = vi.hoisted(() => ({ CORE_PLUGINS: [] as { id: string }[] }))
+vi.mock('@/lib/corePlugins/index.generated', () => core)
 vi.mock('@/lib/audit', () => ({ writeAudit: vi.fn(async (e: Record<string, unknown>) => void h.audit.push(e)) }))
 
 import { createFakePrisma, type FakePrisma } from './__testing__/fakePrisma'
@@ -111,6 +113,18 @@ describe('refusals before anything is written', () => {
     expect([e.status, e.code]).toEqual([400, 'permissions_mismatch'])
     expect(row()).toBeUndefined()
     expect(w.downloads).toEqual([])
+  })
+
+  test('the name of an installed Core plugin → 409, no row', async () => {
+    core.CORE_PLUGINS.push({ id: 'echo' })
+    try {
+      const e = await refusal(go())
+      expect([e.status, e.code]).toEqual([409, 'id_taken'])
+      expect(row()).toBeUndefined()
+      expect(w.downloads).toEqual([])
+    } finally {
+      core.CORE_PLUGINS.length = 0
+    }
   })
 
   test('the same permissions in another order are consent', async () => {

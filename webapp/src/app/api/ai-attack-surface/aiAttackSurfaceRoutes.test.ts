@@ -20,6 +20,7 @@ vi.mock('@/app/api/graph/neo4j', () => ({
 }))
 
 const findUnique = vi.fn()
+vi.mock('@/lib/corePlugins/maintenance', () => import('@/lib/corePlugins/__testing__/maintenance'))
 vi.mock('@/lib/prisma', () => ({ default: { project: { findUnique: (...a: unknown[]) => findUnique(...a) } } }))
 
 // Ownership is covered by the BOLA + live E2E tests; stub the guard open here so

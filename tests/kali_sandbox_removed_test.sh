@@ -167,7 +167,7 @@ PY
 section "compose: no running Kali service, no 4444, no shared address or token"
 OVERLAYS=()
 for f in "$REPO_ROOT"/docker-compose.dev.yml "$REPO_ROOT"/docker-compose.gpu.yml \
-         "$REPO_ROOT"/docker-compose.plugins.yml "$PROD"; do
+         "$REPO_ROOT"/docker-compose.plugins.yml "$REPO_ROOT"/docker-compose.core-updater.yml "$PROD"; do
     [[ -f "$f" ]] && OVERLAYS+=("$f")
 done
 report "docker-compose.yml and its overlays" "$(compose_violations "$COMPOSE" "${OVERLAYS[@]}")"

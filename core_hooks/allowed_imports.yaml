@@ -3,4 +3,7 @@
 # Each entry: `module`, the `names` it may take from it, and the `reason` no hook covers it. Every
 # name here is part of the contract: removing one is a major version of CORE_HOOKS_VERSION.
 version: 1
-modules: []
+modules:
+  - module: "@/lib/authz/guards"
+    names: [requireLevel, requirePermission]
+    reason: an API route of the plugin checks its person and its project as every route of the core does

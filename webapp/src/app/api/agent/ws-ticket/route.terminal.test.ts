@@ -46,6 +46,7 @@ vi.mock('@/lib/authz/projectAccess', async (orig) => {
   const real = await orig<typeof import('@/lib/authz/projectAccess')>()
   return { ...real, projectAccess: vi.fn(real.projectAccess) }
 })
+vi.mock('@/lib/corePlugins/maintenance', () => import('@/lib/corePlugins/__testing__/maintenance'))
 vi.mock('@/lib/prisma', () => ({
   default: {
     // A ticket's session that no conversation holds yet (5.3 review: sessionTicketRefusal).
@@ -70,6 +71,7 @@ vi.mock('@/lib/prisma', () => ({
 }))
 
 import { POST } from './route'
+import { INSTALLING, coreOperationRefusal } from '@/lib/corePlugins/__testing__/maintenance'
 import { projectAccess, type ProjectAccess } from '@/lib/authz/projectAccess'
 import { setFlagsForTests } from '@/lib/authz/flags'
 import { clearSharingPolicyCacheForTests } from '@/lib/authz/sharingPolicy'
@@ -140,6 +142,16 @@ describe('the Kali terminal ticket asks Exploitation & shells (W+X) on a shared 
     expect(res.status).toBe(200)
     expect(h.createWsTicket).toHaveBeenCalledWith('bob', 'P-alice', 's', 'kali-terminal', undefined, undefined, 'alice')
     expect(h.writeAudit).toHaveBeenCalledWith(expect.objectContaining({ action: 'agent.terminal_opened', targetId: 'P-alice' }))
+  })
+
+  test('a Core plugin being installed does not close it: a shell starts no run', async () => {
+    signedInAs('alice')
+    coreOperationRefusal.mockResolvedValue(INSTALLING)
+    try {
+      expect((await terminal()).status).toBe(200)
+    } finally {
+      coreOperationRefusal.mockReset()
+    }
   })
 
   test("under act-as the account's write share is asked at read (D-22): refused", async () => {

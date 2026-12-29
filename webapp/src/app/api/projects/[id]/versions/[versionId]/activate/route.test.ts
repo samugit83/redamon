@@ -59,6 +59,7 @@ vi.mock('@/lib/activationLock', () => ({
   releaseActivationLock: (...a: unknown[]) => h.release(...a),
 }))
 vi.mock('@/lib/audit', () => ({ writeAudit: vi.fn() }))
+vi.mock('@/lib/corePlugins/maintenance', () => import('@/lib/corePlugins/__testing__/maintenance'))
 vi.mock('@/lib/prisma', () => ({
   default: {
     $transaction: (...a: unknown[]) => h.transaction(...a),
@@ -87,6 +88,7 @@ vi.mock('@/lib/agentVulnReanchor', async orig => ({
   reanchorAgentVulnerabilities: (...a: unknown[]) => h.reanchor(...a),
 }))
 
+import { INSTALLING, coreOperationRefusal } from '@/lib/corePlugins/__testing__/maintenance'
 import { POST } from './route'
 import { SESSION_LABELS } from '@/lib/scanSnapshot'
 import { REANCHOR_FAILED_WARNING } from '@/lib/agentVulnReanchor'
@@ -144,6 +146,14 @@ describe('authorization', () => {
 })
 
 describe('preconditions', () => {
+  test('refused while a Core plugin is installed: nothing is frozen, cleared or locked', async () => {
+    vi.mocked(coreOperationRefusal).mockResolvedValueOnce(INSTALLING)
+    const res = await POST(req(), params('p1', 'v1'))
+    expect([res.status, (await res.json()).code]).toEqual([409, 'core_plugin_operation'])
+    expect(h.acquire).not.toHaveBeenCalled()
+    expect(h.clearGraph).not.toHaveBeenCalled()
+  })
+
   test('activating the already-current version is a no-op', async () => {
     h.requireVersion.mockResolvedValue({ ...TARGET, isCurrent: true })
     const res = await POST(req(), params('p1', 'v1'))

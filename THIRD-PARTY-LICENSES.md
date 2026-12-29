@@ -179,6 +179,16 @@ These tools power RedAmon's **Supply-Chain Discovery** module (malicious / vulne
 
 ---
 
+## Docker Tools (Core Plugin Updater)
+
+| Tool | Purpose | License | Source Repository | How Used |
+|------|---------|---------|-------------------|----------|
+| **Docker CLI** | Builds and restarts RedAmon's images when a Core plugin is installed | Apache-2.0 | https://github.com/docker/cli | Installed via `apt-get` from Docker's own archive in `services/core_updater/Dockerfile` |
+| **Docker Compose** | Reads the stack's compose files | Apache-2.0 | https://github.com/docker/compose | Installed via `apt-get` from Docker's own archive in `services/core_updater/Dockerfile` |
+| **Docker Buildx** | BuildKit client of the Docker CLI | Apache-2.0 | https://github.com/docker/buildx | Installed via `apt-get` from Docker's own archive in `services/core_updater/Dockerfile` |
+
+---
+
 ## Vulnerability Assessment (GVM/OpenVAS)
 
 | Tool | Purpose | License | Source Repository | How Used |
@@ -363,7 +373,9 @@ These are libraries and frameworks used to build RedAmon's own web application, 
 | **xmltodict** | XML to Python dict parser | MIT | https://github.com/martinblech/xmltodict | `scanners/gvm_scan/requirements.txt` |
 | **SSE-Starlette** | Server-Sent Events for Starlette/FastAPI | BSD-3-Clause | https://github.com/sysid/sse-starlette | `recon_orchestrator/requirements.txt`, `mcp/requirements.txt` |
 | **websockets** | WebSocket client and server library | BSD-3-Clause | https://github.com/python-websockets/websockets | `mcp/requirements.txt`, `agentic/requirements.txt` |
-| **PyYAML** | YAML parser and emitter | MIT | https://github.com/yaml/pyyaml | `mcp/requirements.txt` |
+| **PyYAML** | YAML parser and emitter | MIT | https://github.com/yaml/pyyaml | `mcp/requirements.txt`, `services/core_updater/requirements.txt` |
+| **cryptography** | Ed25519 signature checks of Core plugin packages | Apache-2.0 OR BSD-3-Clause | https://github.com/pyca/cryptography | `services/core_updater/requirements.txt` |
+| **jsonschema** | JSON Schema validation of Core plugin manifests and catalogs | MIT | https://github.com/python-jsonschema/jsonschema | `services/core_updater/requirements.txt` |
 | **PyCryptodome** | Cryptographic library | BSD-2-Clause | https://github.com/Legrandin/pycryptodome | `mcp/requirements.txt` |
 | **PyJWT** | JSON Web Token implementation | MIT | https://github.com/jpadilla/pyjwt | `mcp/requirements.txt` |
 | **NetworkX** | Graph/network analysis library | BSD-3-Clause | https://github.com/networkx/networkx | `agentic/requirements.txt` |

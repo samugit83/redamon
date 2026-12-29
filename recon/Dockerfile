@@ -56,6 +56,18 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && make -j$(nproc)
 
 # Stage 2: Main recon image
+# The installed Core plugins: every one the build record names, or the build fails. Checked in
+# a stage of its own, so that a folder the record does not name is in no layer of the image.
+# The Core updater gives this name another folder: the plugins as they will be.
+FROM scratch AS core_plugins
+COPY core-plugins/ /
+
+FROM python:3.11-slim-bookworm@sha256:f06d01d4ba3f8ad5af45a3ec87df19c1d317d8e8961edc0fabda61811af6f7cf AS core_plugins_checked
+ARG REDAMON_CORE_RECORD=
+COPY core_hooks/ /check/core_hooks/
+COPY --from=core_plugins / /in/
+RUN cd /check && python -m core_hooks._runtime.build_check stage /in /out --record "$REDAMON_CORE_RECORD"
+
 FROM python:3.11-slim-bookworm@sha256:f06d01d4ba3f8ad5af45a3ec87df19c1d317d8e8961edc0fabda61811af6f7cf
 
 LABEL maintainer="RedAmon Team"
@@ -210,6 +222,13 @@ COPY recon_settings/ /app/recon_settings/
 
 # The Core plugin contract and its loader
 COPY core_hooks/ /app/core_hooks/
+
+# The installed Core plugins, loaded once here. The label says which build record they are of:
+# recon has no service to ask, so it is only on an image in which they all loaded.
+COPY --from=core_plugins_checked /out/ /opt/redamon/core-plugins/
+RUN python -m core_hooks._runtime.build_check load recon.core_plugin_stages graph_db.core_plugin_mixins
+ARG REDAMON_CORE_RECORD=
+LABEL org.redamon.core-record=$REDAMON_CORE_RECORD
 
 # Note: .env file is mounted via docker-compose volume, not copied here
 

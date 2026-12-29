@@ -198,8 +198,8 @@ banner_lines="$(grep -n 'is ready!' "$SRC" | grep -v '^[0-9]*:[[:space:]]*#' | c
 assert_eq "three ready banners exist (install, up, up dev)" \
     "$(printf '%s\n' "$banner_lines" | grep -c .)" "3"
 for ln in $banner_lines; do
-    # verify_core_running must appear in the ~12 lines above each banner.
-    ctx="$(sed -n "$(( ln > 12 ? ln - 12 : 1 )),${ln}p" "$SRC")"
+    # verify_core_running must appear in the ~14 lines above each banner.
+    ctx="$(sed -n "$(( ln > 14 ? ln - 14 : 1 )),${ln}p" "$SRC")"
     if [[ "$ctx" == *"verify_core_running"* ]]; then
         pass "banner at line $ln is gated on verify_core_running"
     else

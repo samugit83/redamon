@@ -22,16 +22,23 @@ CLAIM_PATH = "/api/remediations/rem-1/codefix-claim"
 
 
 class Response:
-    def __init__(self, status_code):
+    def __init__(self, status_code, code=None):
         self.status_code = status_code
         self.is_success = 200 <= status_code < 300
+        self._code = code
+
+    def json(self):
+        if self._code is None:
+            raise ValueError("no body")
+        return {"code": self._code}
 
 
 class FakeWebapp:
     """The claim route: records every call and answers 200, or what a test sets per method.
 
-    An answer is a status code, an exception to raise, or an async callable whose
-    result is the status (to hold a call open, or to react to it).
+    An answer is a status code, a status code with the body's `code`, an exception to
+    raise, or an async callable whose result is the status (to hold a call open, or to
+    react to it).
     """
 
     def __init__(self):
@@ -72,7 +79,7 @@ class FakeWebapp:
             answer = await answer()
         if isinstance(answer, BaseException):
             raise answer
-        return Response(answer)
+        return Response(*answer) if isinstance(answer, tuple) else Response(answer)
 
 
 class FakeRepo:

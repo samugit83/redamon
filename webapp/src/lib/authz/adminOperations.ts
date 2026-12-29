@@ -320,7 +320,8 @@ async function agentRead(path: string): Promise<Fetched<unknown>> {
   }
 }
 
-async function liveScans(): Promise<Fetched<LiveScan[]>> {
+/** What the orchestrator holds: every kind, every project. */
+export async function liveScans(): Promise<Fetched<LiveScan[]>> {
   const base = process.env.RECON_ORCHESTRATOR_URL || 'http://localhost:8010'
   try {
     const res = await orchestratorFetch(`${base}/system/active-scans`, { method: 'GET' }, { timeoutMs: SOURCE_TIMEOUT_MS })
@@ -355,6 +356,14 @@ function agentSessionsOf(body: unknown): AgentSession[] {
     userId: str(r.user_id), projectId: str(r.project_id), sessionId: str(r.session_id),
     running: r.running === true, connected: r.connected === true, actorId: str(r.actor_id) || null,
   }))
+}
+
+/** What the agent runs for the whole instance: its chat sessions, and the projects a CodeFix run works on. */
+export async function liveAgentWork(): Promise<Fetched<{ sessions: AgentSession[]; codefixProjects: string[] }>> {
+  const answer = await agentRead('/agent-sessions/all')
+  if (!answer.ok) return answer
+  const projects = isRecord(answer.value) && Array.isArray(answer.value.codefix_projects) ? answer.value.codefix_projects : []
+  return { ok: true, value: { sessions: agentSessionsOf(answer.value), codefixProjects: projects.map(str).filter(Boolean) } }
 }
 
 interface ShellRow {

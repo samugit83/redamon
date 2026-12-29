@@ -97,6 +97,10 @@ CODEFIX_ERROR_MESSAGES = {
         "Another session is fixing this item. Nothing was changed. Wait for it to "
         "finish; a session that was closed lets the item go within two minutes."
     ),
+    "core_plugin_operation": (
+        "The fix did not start: RedAmon is installing or removing a Core plugin and "
+        "restarts at the end. Nothing was changed. Start it again when that is done."
+    ),
     "claim_unavailable": (
         "The fix did not start: RedAmon could not check that no other session is "
         "fixing this item. Nothing was changed. Try again in a moment."

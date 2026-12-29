@@ -23,6 +23,7 @@
  */
 import { NextRequest, NextResponse } from 'next/server'
 import { requirePermission } from '@/lib/authz/guards'
+import { coreOperationResponse } from '@/lib/corePlugins/maintenance'
 import prisma from '@/lib/prisma'
 import { requireVersionInProject, type OwnedVersion } from '@/lib/scanVersionAccess'
 import { writeAudit } from '@/lib/audit'
@@ -76,6 +77,10 @@ export const POST = withRouteErrors('Activation failed', async (request: NextReq
       { status: 409 }
     )
   }
+
+  // The restart at the end of an installation would leave the graph half restored.
+  const installing = await coreOperationResponse()
+  if (installing) return installing
 
   // S-4: held from the writer check through the pointer move. A scan start that
   // passed its own activation check, or a version save, would otherwise freeze

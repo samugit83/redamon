@@ -4,6 +4,7 @@ import { meetsLevel, projectAccess, type ProjectAccess } from '@/lib/authz/proje
 import { requirePermission } from '@/lib/authz/guards'
 import { createWsTicket } from '@/lib/auth'
 import { assertGraphNotActivating } from '@/lib/activationLock'
+import { coreOperationResponse } from '@/lib/corePlugins/maintenance'
 import { withRouteErrors } from '@/lib/routeErrors'
 import { writeAudit } from '@/lib/audit'
 import { actorFields, auditActorOf, signedInActor } from '@/lib/auditActor'
@@ -163,6 +164,13 @@ export const POST = withRouteErrors('Could not issue a ticket for the agent conn
   // the agent reasons over that graph, so it must not attach mid-swap.
   const activating = await assertGraphNotActivating(projectId)
   if (activating) return activating
+
+  // A Core plugin being installed restarts the agent, which would cut the run off. A shell starts no
+  // run of RedAmon's, so it stays open to whoever has to clean something up.
+  if (socket !== 'kali-terminal') {
+    const installing = await coreOperationResponse()
+    if (installing) return installing
+  }
 
   // Step 5.11: the chat socket is where agent runs start, so another person writing the project
   // refuses its ticket, naming them; the same person reconnects as before. Triage keeps its

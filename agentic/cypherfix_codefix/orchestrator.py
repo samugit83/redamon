@@ -101,6 +101,14 @@ def codefix_job_id(remediation_id: str, session_id: str) -> str:
     return "_".join(part for part in (remediation, session, digest) if part)
 
 
+def _answer_code(resp: httpx.Response) -> str:
+    """The `code` of a refusal, or nothing when the body has none."""
+    try:
+        return str(resp.json().get("code") or "")
+    except (ValueError, AttributeError):
+        return ""
+
+
 class RemediationLoadFailed(Exception):
     """The webapp could not hand over the remediation. `details` are safe fields."""
 
@@ -276,7 +284,7 @@ class CodeFixOrchestrator:
         # instead of deleting this one's worktree and force-pushing its branch.
         claim, details = await self._claim(remediation_id)
         if claim != "claimed":
-            code = "claim_held" if claim == "held" else "claim_unavailable"
+            code = {"held": "claim_held", "installing": "core_plugin_operation"}.get(claim, "claim_unavailable")
             logger.warning(f"CodeFix refused: claim {claim} for remediation {remediation_id}")
             await self.callback.on_error(
                 safe_error(code, codefix=True), recoverable=True, code=code, **details)
@@ -860,7 +868,7 @@ class CodeFixOrchestrator:
         return {"sessionId": self.state.session_id, "projectId": self.state.project_id}
 
     async def _claim(self, remediation_id: str) -> tuple[str, dict]:
-        """Take the item for this session: `claimed`, `held` or `unavailable`.
+        """Take the item for this session: `claimed`, `held`, `installing` or `unavailable`.
 
         `unavailable` refuses the run too: without the webapp's answer nothing
         says another session is not already fixing the item. The second item of
@@ -882,6 +890,8 @@ class CodeFixOrchestrator:
             return "unavailable", {"error_class": type(e).__name__}
         if resp.is_success:
             return "claimed", {}
+        if resp.status_code == 409 and _answer_code(resp) == "core_plugin_operation":
+            return "installing", {}
         if resp.status_code == 409:
             logger.info(f"CodeFix claim refused: another session holds remediation {remediation_id}")
             return "held", {}

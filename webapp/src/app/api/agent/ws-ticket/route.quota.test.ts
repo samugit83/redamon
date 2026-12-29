@@ -63,6 +63,7 @@ vi.mock('@/lib/authz/agentCap', () => ({ agentTicketCap: async () => [] }))
 vi.mock('@/lib/authz/projectWriters', () => ({ secondWriterResponse: async () => null }))
 vi.mock('@/lib/activationLock', () => ({ assertGraphNotActivating: async () => null }))
 vi.mock('@/lib/auth', () => ({ createWsTicket: (...a: unknown[]) => h.createWsTicket(...a) }))
+vi.mock('@/lib/corePlugins/maintenance', () => import('@/lib/corePlugins/__testing__/maintenance'))
 vi.mock('@/lib/prisma', () => ({
   default: {
     auditLog: { create: async ({ data }: { data: Record<string, unknown> }) => { h.audit.push(data); return data } },

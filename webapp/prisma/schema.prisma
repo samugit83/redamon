@@ -3625,6 +3625,25 @@ model PluginAccessKey {
 /// is core-plugins/installed.json; this row is what the instance remembers about the plugin.
 model CorePluginInstall {
   pluginId        String    @id @map("plugin_id")
+  // Null until its first installation is done.
+  version         String?
+  archiveSha256   String?   @map("archive_sha256")
+  treeSha256      String?   @map("tree_sha256")
+  // `core`, or `dev:<key id>` for a package signed with a development key.
+  signer          String?
+  runtime         String    @default("core")
+  installedAt     DateTime? @map("installed_at")
+  // No foreign key, as for PluginInstall.installedBy. Null when it was installed from the command line.
+  installedByUserId String? @map("installed_by_user_id")
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at")
+  // install | update, from Root's confirmation until the updater reports the end. While any row has
+  // one, no scan and no agent run starts (src/lib/corePlugins/maintenance.ts).
+  operation       String?
+  // The name of its folder in the staging volume and of its status file.
+  operationId     String?   @map("operation_id")
+  operationStartedAt DateTime? @map("operation_started_at")
+  // What was verified and handed to the updater, and who asked for it.
+  operationArgs   Json?     @map("operation_args")
   // The distribution repository it came from; null for a build made on this machine, which needs no key.
   source          String?
   // public | private. No default: a private plugin written without it would never be checked.

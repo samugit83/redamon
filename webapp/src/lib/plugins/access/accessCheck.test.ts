@@ -147,7 +147,7 @@ describe('what a check leaves on record', () => {
     const before = row()
     w.github.outage = outage
     await tick()
-    expect(row()).toEqual({ ...before, lastCheckAt: clock, lastCheckResult: 'unknown' })
+    expect(row()).toEqual({ ...before, lastCheckAt: clock, lastCheckResult: 'unknown', updatedAt: expect.any(Date) })
     expect(state()).toBe('active')
   })
 

@@ -49,6 +49,7 @@ vi.mock('@/lib/authz/agentCap', () => ({ agentTicketCap: async () => [] }))
 vi.mock('@/lib/authz/projectWriters', () => ({ secondWriterResponse: async () => null }))
 vi.mock('@/lib/activationLock', () => ({ assertGraphNotActivating: async () => null }))
 vi.mock('@/lib/auth', () => ({ createWsTicket: (...a: unknown[]) => h.createWsTicket(...a) }))
+vi.mock('@/lib/corePlugins/maintenance', () => import('@/lib/corePlugins/__testing__/maintenance'))
 vi.mock('@/lib/prisma', () => ({
   default: {
     // A ticket's session that no conversation holds yet (5.3 review: sessionTicketRefusal).

@@ -329,6 +329,9 @@ services:
     build:
       context: .
       dockerfile: recon/Dockerfile
+      args:
+        # The hash of core-plugins/installed.json, from redamon.sh: the image's label for it.
+        REDAMON_CORE_RECORD: "${REDAMON_CORE_RECORD:-}"
     image: redamon-recon:latest
     profiles: ["tools"]
 
@@ -534,6 +537,8 @@ services:
       # The Core plugin contract and its loader: imported here, and bound into every spawned
       # recon container beside the recon source.
       - ./core_hooks:/app/core_hooks:ro
+      # The installed Core plugins. The loader opens only the ones the build record names.
+      - ./core-plugins:/opt/redamon/core-plugins:ro
       - ./scanners/gvm_scan:/app/gvm_scan:ro
       - ./scanners/gvm_scan/output:/app/gvm_scan/output:rw
       - ./scanners/github_secret_hunt:/app/github_secret_hunt:ro
@@ -1074,6 +1079,8 @@ services:
   webapp:
     build:
       context: ./webapp
+      additional_contexts:
+        core_plugins: ./core-plugins
       args:
         REDAMON_VERSION: "${REDAMON_VERSION:-0.0.0}"
     container_name: redamon-webapp

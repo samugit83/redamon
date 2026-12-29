@@ -133,6 +133,15 @@ class SecondWriterCheck(unittest.TestCase):
         self.assertEqual(got, REFUSED)
         self.assertIn("[rbac] agent run refused project_writer_busy start=query session=sB", logs.output[0])
 
+    def test_a_core_plugin_being_installed_refuses_everyone_in_the_webapp_s_words(self):
+        error = "RedAmon is installing or removing a Core plugin. You can start this again when it is done."
+        busy = "RedAmon is installing or removing a Core plugin"
+        for person in (OWNER, COLLAB):
+            with self.assertLogs("writer_check", "WARNING") as logs:
+                got = _ask(_Webapp(409, {"error": error, "code": "core_plugin_operation", "busy": busy}), user_id=person)
+            self.assertEqual(got, WriterCheck(allowed=False, message=error, busy=busy))
+            self.assertIn("[rbac] agent run refused core_plugin_operation start=query session=sB", logs.output[0])
+
     def test_the_owner_is_refused_too_by_another_person_s_writer(self):
         self.assertEqual(_ask(_Webapp(*BUSY_409), user_id=OWNER), REFUSED)
 

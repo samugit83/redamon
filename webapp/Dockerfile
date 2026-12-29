@@ -3,6 +3,10 @@
 # Multi-stage build for optimized production image
 # ============================================
 
+# The installed Core plugins. Compose names ./core-plugins here, which is outside this build's
+# context; a build that names nothing makes a webapp without plugins.
+FROM scratch AS core_plugins
+
 # Stage 1: Dependencies
 FROM node:22-slim@sha256:d649c27dae7ba0137b3cef5dd75baa422c08dc3d9e3fc0c23dfb172dc3cc6436 AS deps
 # Debian packages come from snapshot.debian.org at a fixed instant, so a rebuild
@@ -34,6 +38,11 @@ WORKDIR /app
 
 COPY --from=deps /app/node_modules ./node_modules
 COPY . ./
+
+# Their screens, routes and docs, checked against the build record. Into this stage only: the
+# checkout is never written to.
+COPY --from=core_plugins / /core-plugins/
+RUN node scripts/place-core-plugins.mjs --plugins /core-plugins --docs /app/core-plugin-docs
 
 ARG REDAMON_VERSION=0.0.0
 ENV NEXT_PUBLIC_REDAMON_VERSION=$REDAMON_VERSION
@@ -90,11 +99,17 @@ RUN mkdir -p /data/supply-chain-uploads && chown nextjs:nodejs /data/supply-chai
 # runner image pre-creates its /plugins for uid 1001 too: Docker copies the first mounting
 # image's ownership onto an empty volume, and either service may mount it first.
 RUN mkdir -p /data/plugins && chown nextjs:nodejs /data/plugins
+# What the webapp stages for the Core updater (docker-compose.core-updater.yml)
+# and what the updater answers, which only it writes, as the owner of the checkout.
+RUN mkdir -p /data/core-staging /data/core-status && chown nextjs:nodejs /data/core-staging && chmod 0777 /data/core-status
 
 # Leverage output traces to reduce image size
 # https://nextjs.org/docs/advanced-features/output-file-tracing
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+
+# The installed Core plugins' own documentation, as the plugin's package holds it
+COPY --from=builder --chown=nextjs:nodejs /app/core-plugin-docs ./core-plugin-docs
 
 # CLI utility scripts (admin setup, password reset) and the RoE text extractor
 COPY --from=builder --chown=nextjs:nodejs /app/scripts ./scripts

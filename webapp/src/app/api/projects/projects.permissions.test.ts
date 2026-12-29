@@ -19,6 +19,7 @@ const h = vi.hoisted(() => ({
   identity: vi.fn(), projects: new Map<string, { id: string; userId: string }>(),
   downstream: vi.fn(), upstream: vi.fn(), models: {} as Record<string, unknown>,
 }))
+vi.mock('@/lib/corePlugins/maintenance', () => import('@/lib/corePlugins/__testing__/maintenance'))
 vi.mock('@/lib/session', async (orig) => ({
   ...(await orig<typeof import('@/lib/session')>()),
   getAuthzIdentity: (...a: unknown[]) => h.identity(...a),

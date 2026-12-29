@@ -5,7 +5,7 @@ import { gunzipSync } from 'zlib'
  * regular files and directories under one top folder named after the plugin. Anything a
  * general tar extractor would accept and this platform does not need (links, devices,
  * pax and GNU headers, base-256 numbers, absolute or climbing paths, backslashes, NUL or
- * control characters, duplicates, more than 2,000 entries, more than the size cap) is
+ * control characters, duplicates, more entries or bytes than the caller's caps) is
  * refused, so the reader never has to decide what an odd entry means.
  *
  * The cap applies to the whole unpacked tar stream through `maxOutputLength`, so a gzip
@@ -54,7 +54,8 @@ const TYPE_REFUSALS: Record<string, string> = {
   K: 'a GNU long name header',
 }
 
-const utf8 = new TextDecoder('utf-8', { fatal: true })
+// ignoreBOM: a mark at the start of a name stays in it, so the name is checked as it was signed.
+const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 
 /** A NUL-terminated header field; bytes after the first NUL must be NUL too. */
 function field(h: Buffer, offset: number, width: number, what: string): Buffer {
@@ -105,7 +106,8 @@ function components(name: string, isDir: boolean): string[] {
   return parts
 }
 
-export function readArchive(gz: Buffer, opts: { pluginId: string; maxBytes: number }): ReadArchive {
+export function readArchive(gz: Buffer, opts: { pluginId: string; maxBytes: number; maxEntries?: number }): ReadArchive {
+  const maxEntries = opts.maxEntries ?? ARCHIVE_MAX_ENTRIES
   if (gz.length < 2 || gz[0] !== 0x1f || gz[1] !== 0x8b) refuse('the archive is not gzip-compressed')
   let tar: Buffer
   try {
@@ -147,7 +149,7 @@ export function readArchive(gz: Buffer, opts: { pluginId: string; maxBytes: numb
     if (isDir && size !== 0) refuse(`the directory "${name}" has a size`)
 
     entries += 1
-    if (entries > ARCHIVE_MAX_ENTRIES) refuse(`the archive has more than ${ARCHIVE_MAX_ENTRIES} entries`)
+    if (entries > maxEntries) refuse(`the archive has more than ${maxEntries} entries`)
 
     const parts = components(name, isDir)
     if (parts[0] !== opts.pluginId || (!isDir && parts.length === 1)) {
@@ -172,7 +174,7 @@ export function readArchive(gz: Buffer, opts: { pluginId: string; maxBytes: numb
     if (seen === 'file') refuse(`"${rel}" appears twice`)
     kinds.set(rel, isDir ? 'dir' : 'file')
     // Staging creates every implied folder too: a few deep files must not make thousands.
-    if (kinds.size > ARCHIVE_MAX_ENTRIES) refuse(`the archive has more than ${ARCHIVE_MAX_ENTRIES} files and folders`)
+    if (kinds.size > maxEntries) refuse(`the archive has more than ${maxEntries} files and folders`)
     if (!isDir) {
       totalBytes += size
       files.push({ path: rel, mode, bytes })

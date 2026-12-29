@@ -33,6 +33,7 @@ const h = vi.hoisted(() => ({
 }))
 
 vi.mock('@/lib/session', () => ({ isInternalRequest: (...a: unknown[]) => h.isInternal(...a) }))
+vi.mock('@/lib/corePlugins/maintenance', () => import('@/lib/corePlugins/__testing__/maintenance'))
 vi.mock('@/lib/prisma', () => ({
   default: {
     scanSchedule: {
@@ -70,6 +71,7 @@ vi.mock('@/lib/scanTimeline', async orig => ({
   createScanJob: (...a: unknown[]) => h.createJob(...a),
 }))
 
+import { INSTALLING, coreOperationRefusal } from '@/lib/corePlugins/__testing__/maintenance'
 import { GET as due } from './due/route'
 import { POST as run } from './[scheduleId]/run/route'
 
@@ -179,6 +181,13 @@ describe('POST /run', () => {
     await run(req('http://x/api/internal/scan-schedules/s1/run', {}), sp('s1'))
     const data = h.updateSchedule.mock.calls[0][0].data
     expect(data).not.toHaveProperty('enabled')
+  })
+
+  test('a Core plugin being installed keeps the occurrence due: nothing starts, is queued, recorded or advanced', async () => {
+    coreOperationRefusal.mockResolvedValueOnce(INSTALLING)
+    const res = await run(req('http://x/api/internal/scan-schedules/s1/run', {}), sp('s1'))
+    expect(await res.json()).toEqual({ ok: false, blockedCode: 'core_plugin_operation', error: INSTALLING.error })
+    for (const write of [h.start, h.enqueue, h.createJob, h.updateSchedule, h.updateManySchedule]) expect(write).not.toHaveBeenCalled()
   })
 
   test('a one-off schedule is spent after firing', async () => {

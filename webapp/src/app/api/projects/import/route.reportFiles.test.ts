@@ -26,6 +26,7 @@ vi.mock('@/lib/access', () => ({
   requireEffectiveUser: vi.fn().mockResolvedValue({ userId: 'attacker' }),
   requireProjectAccess: vi.fn().mockResolvedValue(null),
 }))
+vi.mock('@/lib/corePlugins/maintenance', () => import('@/lib/corePlugins/__testing__/maintenance'))
 vi.mock('@/lib/prisma', () => {
   const matches = (r: Record<string, unknown>, where: Record<string, unknown>): boolean =>
     Object.entries(where ?? {}).every(([k, v]): boolean => {

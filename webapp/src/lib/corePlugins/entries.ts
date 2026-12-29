@@ -13,7 +13,11 @@ export interface CoreRecord {
   sha256: string
   plugins: readonly {
     id: string
+    version: string
     archiveSha256: string
+    treeSha256: string
+    /** `core`, or `dev:<key id>`. */
+    signer: string
     /** The dist repository it came from; null for a build made on this machine. */
     source: string | null
     features: readonly string[]

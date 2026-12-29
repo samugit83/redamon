@@ -35,6 +35,7 @@ vi.mock('@/lib/audit', () => ({ writeAudit: async () => undefined }))
 vi.mock('@/lib/activationLock', () => ({ assertGraphNotActivating: async () => null }))
 vi.mock('@/lib/orchestrator', () => ({ orchestratorFetch: (...a: unknown[]) => h.orchestrator(...a) }))
 vi.mock('@/lib/agentSessions', () => ({ runningSessionAuthors: async () => ({ userIds: [...h.authors] }) }))
+vi.mock('@/lib/corePlugins/maintenance', () => import('@/lib/corePlugins/__testing__/maintenance'))
 vi.mock('@/lib/prisma', () => ({
   default: {
     // A ticket's session that no conversation holds yet (5.3 review: sessionTicketRefusal).
@@ -55,6 +56,7 @@ vi.mock('@/lib/prisma', () => ({
 }))
 
 import { POST } from './route'
+import { INSTALLING, coreOperationRefusal } from '@/lib/corePlugins/__testing__/maintenance'
 import { setFlagsForTests } from '@/lib/authz/flags'
 import { clearSharingPolicyCacheForTests } from '@/lib/authz/sharingPolicy'
 import { clearCapabilityCachesForTests } from '@/lib/authz/capabilities'
@@ -106,6 +108,17 @@ describe('the agent ticket and a second writer (step 5.11)', () => {
       busy: 'Bob (bob@example.test) is running a partial recon',
       error: 'Bob (bob@example.test) is running a partial recon on this project. One person writes a project at a time: wait for it to finish, or ask them to stop it.',
     })
+    expect(h.createWsTicket).not.toHaveBeenCalled()
+  })
+
+  test.each(['agent', 'cypherfix-triage', 'cypherfix-codefix'])('while a Core plugin is being installed no %s ticket is minted, sharing on or off', async (socket) => {
+    for (const sharing of [true, false]) {
+      setFlagsForTests({ identity: true, permissions: true, sharing })
+      coreOperationRefusal.mockResolvedValueOnce(INSTALLING)
+      const res = await post(socket)
+      expect(res.status).toBe(409)
+      expect(await res.json()).toEqual({ error: INSTALLING.error, code: 'core_plugin_operation', busy: INSTALLING.busy })
+    }
     expect(h.createWsTicket).not.toHaveBeenCalled()
   })
 

@@ -134,8 +134,8 @@ function parseSignature(sigBytes: Buffer): { keyId: string; sig: Buffer } {
   return { keyId, sig: raw }
 }
 
-/** Signature, then schema; the serial is the caller's business. */
-function verifyCatalog(bytes: Buffer, sigBytes: Buffer, officialKeys: readonly TrustedKey[]): Verified {
+/** The key that signed exactly these bytes. Nothing is read from them. */
+export function verifySignature(bytes: Buffer, sigBytes: Buffer, officialKeys: readonly TrustedKey[]): { keyId: string; official: boolean } {
   const { keyId, sig } = parseSignature(sigBytes)
   const trusted = findTrustedKey(keyId, officialKeys)
   if (!trusted) {
@@ -144,6 +144,12 @@ function verifyCatalog(bytes: Buffer, sigBytes: Buffer, officialKeys: readonly T
   if (!verify(null, bytes, trusted.key, sig)) {
     throw new CatalogError('signature_invalid', `The catalog signature does not match its contents (key "${keyId}").`)
   }
+  return { keyId, official: trusted.official }
+}
+
+/** Signature, then schema; the serial is the caller's business. */
+function verifyCatalog(bytes: Buffer, sigBytes: Buffer, officialKeys: readonly TrustedKey[]): Verified {
+  const signer = verifySignature(bytes, sigBytes, officialKeys)
   let json: unknown
   try {
     json = JSON.parse(bytes.toString('utf8'))
@@ -154,7 +160,7 @@ function verifyCatalog(bytes: Buffer, sigBytes: Buffer, officialKeys: readonly T
   if (!parsed.ok) {
     throw new CatalogError('schema_invalid', 'The signed catalog does not match the catalog schema.', parsed.errors)
   }
-  return { catalog: parsed.value, keyId, official: trusted.official }
+  return { catalog: parsed.value, ...signer }
 }
 
 function result(v: Verified, replayed: boolean): LoadedCatalog {

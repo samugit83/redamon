@@ -39,6 +39,7 @@ vi.mock('@/lib/audit', () => ({ writeAudit: h.writeAudit, writeAuditTx: async ()
 vi.mock('@/lib/activationLock', () => ({ assertGraphNotActivating: async () => null }))
 // Nobody else is writing the project (step 5.11's check, route.writers.test.ts).
 vi.mock('@/lib/authz/projectWriters', () => ({ secondWriterResponse: async () => null }))
+vi.mock('@/lib/corePlugins/maintenance', () => import('@/lib/corePlugins/__testing__/maintenance'))
 vi.mock('@/lib/prisma', () => ({
   default: {
     // A ticket's session that no conversation holds yet (5.3 review: sessionTicketRefusal).

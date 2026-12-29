@@ -3,7 +3,9 @@
  *
  *   POST    takes the item for a session: `in_progress` under its session id, only while no live
  *           session holds it (the item is not `in_progress`, or its heartbeat is stale). Otherwise
- *           409, and the run stops before it clones.
+ *           409, and the run stops before it clones. Every run asks here first, one started on a
+ *           socket that was already open included, so this is also where a run is refused while a
+ *           Core plugin is being installed (409 core_plugin_operation).
  *   PATCH   the holder's heartbeat, every 30 seconds. 409 once the session no longer holds it.
  *   DELETE  the holder's release, carrying the run's ending (status, notes, blocks, PR fields).
  *           From anyone else it changes nothing: 409.
@@ -28,6 +30,7 @@ import { internalError } from '@/lib/routeErrors'
 import { isInternalRequest } from '@/lib/session'
 import { requireEffectiveUser } from '@/lib/access'
 import { requirePermission } from '@/lib/authz/guards'
+import { coreOperationResponse } from '@/lib/corePlugins/maintenance'
 import { isWsSessionId } from '@/lib/wsTicket'
 
 interface RouteParams {
@@ -140,6 +143,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const { id } = await params
     const asked = await holderRequest(request, id)
     if (asked instanceof NextResponse) return asked
+    const installing = await coreOperationResponse()
+    if (installing) return installing
     const now = new Date()
     const claimed = await prisma.remediation.updateMany({
       where: {

@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
   orchestratorFetch: vi.fn(),
 }))
 
+vi.mock('@/lib/corePlugins/maintenance', () => import('@/lib/corePlugins/__testing__/maintenance'))
 vi.mock('@/lib/prisma', () => ({
   default: {
     project: { findUnique: (...a: unknown[]) => h.findProject(...a) },

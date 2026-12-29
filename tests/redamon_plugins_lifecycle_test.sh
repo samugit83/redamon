@@ -352,7 +352,7 @@ for fn in cmd_down cmd_clean cmd_purge; do
        "$(grep -E 'docker compose .*down' <<<"$body" | grep -vc -- '--profile plugins')" "0"
     has "$fn: has a compose down" "down" "$(grep -E 'docker compose .*down' <<<"$body")"
 done
-has "purge removes volumes, so the plugins volume goes too" "--profile plugins down --volumes" \
+has "purge removes volumes, so the plugins volume goes too" "--profile plugins --profile core-updater down --volumes" \
     "$(sed -n '/^cmd_purge()/,/^}/p' "$REPO_ROOT/redamon.sh")"
 
 # =============================================================================

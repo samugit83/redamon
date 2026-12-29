@@ -61,6 +61,7 @@ vi.mock('@/lib/authz/guards', async (orig) => {
   }
 })
 // A collaborator's start writes its credits.used row first (step 5.6, C1).
+vi.mock('@/lib/corePlugins/maintenance', () => import('@/lib/corePlugins/__testing__/maintenance'))
 vi.mock('@/lib/prisma', () => ({
   default: { project: { findUnique: async () => ({ ...PROJECT }) }, auditLog: { create: async ({ data }: { data: unknown }) => data } },
 }))

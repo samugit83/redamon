@@ -67,6 +67,7 @@ import {
   actorScanRefusal, actorScanRefusalReason, inactiveScanAccount, inactiveScanReason, noticeSchedulePaused,
 } from '@/lib/authz/scanActor'
 import { queuedJobPermissions } from '@/lib/authz/queuedJobPermissions'
+import { coreOperationRefusal } from '@/lib/corePlugins/maintenance'
 
 export const runtime = 'nodejs'
 
@@ -87,6 +88,10 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     if (!schedule.enabled) {
       return NextResponse.json({ ok: false, skipped: 'disabled' }, { status: 409 })
     }
+
+    // The schedule stays due: the next tick after the installation starts this occurrence.
+    const installing = await coreOperationRefusal()
+    if (installing) return NextResponse.json({ ok: false, blockedCode: installing.code, error: installing.error })
 
     const mode = parseScanMode(schedule.scanMode) ?? 'new'
     const now = new Date()

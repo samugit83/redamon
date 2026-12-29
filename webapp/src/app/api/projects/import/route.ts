@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { forbiddenResponse, requirePermission } from '@/lib/authz/guards'
+import { asImport } from '@/lib/corePlugins/activeWork'
+import { coreOperationResponse } from '@/lib/corePlugins/maintenance'
 import { CODE_SOURCE_BUNDLE_PATH, importCodeSource } from '@/lib/projectExport/codeSource'
 import { projectQuotaRefusal } from '@/lib/authz/quotas'
 import { Prisma } from '@prisma/client'
@@ -157,6 +159,11 @@ interface ExportedRelationship {
 }
 
 export async function POST(request: NextRequest) {
+  // Counted before the refusal below is asked, so that an installation begun in between sees it.
+  return asImport(() => importProject(request))
+}
+
+async function importProject(request: NextRequest) {
   try {
     // The imported project is created under the caller's EFFECTIVE user; the
     // client-supplied ?userId is ignored so a caller cannot import a project into
@@ -165,6 +172,10 @@ export async function POST(request: NextRequest) {
     if (auth instanceof NextResponse) return auth
     const eff = auth.effective
     const userId = eff.userId
+
+    // The restart at the end of an installation would leave the project half imported.
+    const installing = await coreOperationResponse()
+    if (installing) return installing
 
     // The importer's maxProjects quota (step 6.8): an import creates a project they own.
     const overQuota = await projectQuotaRefusal(userId)

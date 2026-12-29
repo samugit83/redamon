@@ -13,6 +13,7 @@ const h = vi.hoisted(() => ({ touched: new Set<string>() }))
 
 vi.mock('@/lib/authz/guards', () => import('@/lib/authz/__testing__/routeGuardDoubles').then(m => m.overEffectiveUser()))
 vi.mock('@/lib/access', () => ({ requireEffectiveUser: vi.fn().mockResolvedValue({ userId: 'u1', role: 'user' }) }))
+vi.mock('@/lib/corePlugins/maintenance', () => import('@/lib/corePlugins/__testing__/maintenance'))
 vi.mock('@/lib/prisma', () => {
   const model = (name: string) =>
     new Proxy(

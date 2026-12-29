@@ -16,9 +16,11 @@ vi.mock('@/lib/authz/projectAccess', () => ({
   projectAccess: (...a: unknown[]) => h.projectAccess(...a),
   meetsLevel: (...a: unknown[]) => h.meetsLevel(...a),
 }))
+vi.mock('@/lib/corePlugins/maintenance', () => import('@/lib/corePlugins/__testing__/maintenance'))
 vi.mock('@/lib/prisma', () => ({ default: { triageRun: { findMany: async () => [] } } }))
 vi.mock('@/lib/activationLock', () => ({ isActivationInProgress: async () => false }))
 
+import { INSTALLING, coreOperationRefusal } from './corePlugins/__testing__/maintenance'
 import { refuseTriageStart } from './triageRun'
 import { PERMISSIONS } from '@/lib/authz/permissions'
 
@@ -42,6 +44,18 @@ describe('refuseTriageStart for a run\'s actor', () => {
     h.meetsLevel.mockReturnValue(true)
     expect(await refuseTriageStart('p1', 'collab-1', { actingAs: true })).toBeNull()
     expect(h.projectAccess).toHaveBeenCalledWith({ userId: 'collab-1' }, 'p1', { actingAs: true })
+  })
+
+  test('waits while a Core plugin is being installed, and says so only to who reaches the project', async () => {
+    h.meetsLevel.mockReturnValue(true)
+    coreOperationRefusal.mockResolvedValue(INSTALLING)
+    try {
+      expect(await refuseTriageStart('p1', 'collab-1')).toEqual({ reason: INSTALLING.error })
+      h.meetsLevel.mockReturnValue(false)
+      expect(await refuseTriageStart('p1', 'collab-1')).toEqual({ reason: 'Not found' })
+    } finally {
+      coreOperationRefusal.mockReset()
+    }
   })
 
   test('below that level, or with no access, the one "Not found"', async () => {

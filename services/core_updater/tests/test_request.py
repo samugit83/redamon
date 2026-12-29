@@ -1,0 +1,40 @@
+import json
+
+import pytest
+
+from core_updater.errors import Refused
+from core_updater.request import Request, parse_request
+
+GOOD = {"op": "install", "id": "example", "version": "1.2.3"}
+
+
+def test_a_request():
+    assert parse_request(json.dumps(GOOD).encode()) == Request("install", "example", "1.2.3")
+    assert parse_request(json.dumps({**GOOD, "op": "update"}).encode()).op == "update"
+
+
+@pytest.mark.parametrize("raw", [
+    b"", b"{", b"[]", b"null", b'"install"', b"\xff",
+    json.dumps(GOOD).encode() + b" " * 1024,
+    b'{"op": "install", "id": "example", "id": "other", "version": "1.2.3"}',
+    b"[" * 1000,
+], ids=["empty", "cut", "a list", "null", "a string", "not UTF-8", "over 1 KiB", "a key twice", "too deep"])
+def test_what_is_no_request(raw):
+    with pytest.raises(Refused):
+        parse_request(raw)
+
+
+@pytest.mark.parametrize("change", [
+    {"op": "remove"}, {"op": "exec"}, {"op": ["install"]}, {"op": None}, {"path": "/etc"}, {"version": None},
+    {"id": "../x"}, {"id": "Example"}, {"id": "example\n"}, {"id": "-x"}, {"id": 7}, {"id": "core"},
+    {"version": "1.2"}, {"version": "latest"}, {"version": "1.2.3\n"}, {"version": 1}, {"version": "1.2.3; rm"},
+], ids=str)
+def test_a_request_with_anything_else_in_it(change):
+    with pytest.raises(Refused):
+        parse_request(json.dumps({**GOOD, **change}).encode())
+
+
+@pytest.mark.parametrize("field", list(GOOD))
+def test_a_request_that_misses_a_field(field):
+    with pytest.raises(Refused):
+        parse_request(json.dumps({k: v for k, v in GOOD.items() if k != field}).encode())

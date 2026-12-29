@@ -1,0 +1,6 @@
+# Ed25519 signatures of a Core plugin's catalog.
+cryptography>=45,<49
+# The manifest and the catalog against the schemas the webapp exports.
+jsonschema>=4.23,<5
+# A plugin's compose file.
+PyYAML>=6,<7

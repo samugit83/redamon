@@ -37,6 +37,10 @@ describe('the plugin audit action names (R-11)', () => {
       'plugin.override.adopt',
       'plugin.access_rules_changed',
       'plugin.access_key_stored',
+      'core_plugin.install',
+      'core_plugin.update',
+      'core_plugin.apply',
+      'core_plugin.failed',
       'core_plugin.reset_clock',
     ])
   })

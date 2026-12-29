@@ -84,6 +84,9 @@ _assert_checkout_writable() { record "WRITABLE_CHECK"; return "${STUB_WRITABLE_R
 ensure_auth_secrets() { record "AUTH_SECRETS"; return "${STUB_SECRETS_RC:-0}"; }
 _plugins_build_runner() { record "PLUGINS_BUILD"; }
 _plugins_prepare() { record "PLUGINS_PREPARE"; }
+_core_updater_build() { record "CORE_UPDATER_BUILD"; }
+_core_updater_prepare() { record "CORE_UPDATER_PREPARE"; }
+_core_updater_converge() { record "CORE_UPDATER_CONVERGE"; }
 plugins_converge() { record "PLUGINS_CONVERGE"; return "${STUB_CONVERGE_RC:-0}"; }
 _update_preview() { record "PREVIEW"; return "${STUB_PREVIEW_RC:-0}"; }
 _update_apply_env() { record "APPLY_ENV"; }

@@ -36,6 +36,7 @@ const PEOPLE: Record<string, { id: string; name: string; email: string; role: st
   'bob-1': { id: 'bob-1', name: 'Bob Builder', email: 'bob@example.test', role: 'standard' },
 }
 
+vi.mock('@/lib/corePlugins/maintenance', () => import('@/lib/corePlugins/__testing__/maintenance'))
 vi.mock('@/lib/prisma', () => ({
   default: {
     project: { findUnique: async () => ({ ...PROJECT }) },
@@ -97,6 +98,7 @@ vi.mock('@/lib/scanTimeline', async (orig) => ({
   recordScanStart: async () => null,
 }))
 
+import { INSTALLING, coreOperationRefusal } from './corePlugins/__testing__/maintenance'
 import { dispatchStart, startUnderGraphLock } from './startScan'
 import { startFullScan } from './startFullScan'
 import { orchestratorFetch } from './orchestrator'
@@ -205,5 +207,31 @@ describe('the full scan (startFullScan)', () => {
     expect(res.ok).toBe(true)
     expect(h.prepare).toHaveBeenCalledTimes(1)
     expect(h.starts.map(s => s.path)).toEqual(['/recon/p1/start'])
+  })
+})
+
+describe('while a Core plugin is being installed', () => {
+  beforeEach(() => { coreOperationRefusal.mockResolvedValue(INSTALLING) })
+  afterEach(() => { coreOperationRefusal.mockReset() })
+  const refused = { status: 409, code: 'core_plugin_operation', busy: INSTALLING.busy, error: INSTALLING.error }
+
+  test('no start button reaches the orchestrator', async () => {
+    const res = await pressStart(OWNER)
+    expect({ status: res.status, ...(await res.json()) }).toEqual(refused)
+    expect(h.starts).toEqual([])
+  })
+
+  test.each(['partial_recon', 'gvm', 'github_hunt', 'trufflehog', 'supply_chain', 'ai_attack', 'full_recon'] as const)(
+    'a queued %s waits: a 409 the queue reads as busy, no version frozen', async (kind) => {
+      const res = await dispatchStart(kind, 'p1', { actorUserId: OWNER, payload: { tool_id: 'Naabu', graph_inputs: {} } })
+      expect(res).toMatchObject({ ok: false, ...refused })
+      expect(h.starts).toEqual([])
+      expect(h.prepare).not.toHaveBeenCalled()
+    })
+
+  test('a full scan freezes no version', async () => {
+    expect(await startFullScan({ projectId: 'p1', mode: 'new', trigger: 'manual', actorUserId: OWNER })).toMatchObject({ ok: false, ...refused })
+    expect(h.prepare).not.toHaveBeenCalled()
+    expect(h.starts).toEqual([])
   })
 })

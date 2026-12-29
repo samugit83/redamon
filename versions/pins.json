@@ -11,6 +11,36 @@
     }
   ],
   "pins": {
+    "apt:core-updater-docker": {
+      "kind": "apt",
+      "group": "images",
+      "what": "Docker CLI, compose and buildx in the Core updater image (Docker's own apt repo keeps every release)",
+      "track": "apt https://download.docker.com/linux/debian trixie docker-ce-cli docker-compose-plugin docker-buildx-plugin",
+      "values": {
+        "version_cli": "5:29.10.2-1~debian.13~trixie",
+        "version_compose": "5.8.1-1~debian.13~trixie",
+        "version_buildx": "0.39.1-1~debian.13~trixie",
+        "sha256_key": "1500c1f56fa9e26b9b8f42452a553675796ade0807cdce11975eb98170b3a570"
+      },
+      "sites": [
+        {
+          "file": "services/core_updater/Dockerfile",
+          "match": "docker-ce-cli={version_cli} "
+        },
+        {
+          "file": "services/core_updater/Dockerfile",
+          "match": "docker-compose-plugin={version_compose} "
+        },
+        {
+          "file": "services/core_updater/Dockerfile",
+          "match": "docker-buildx-plugin={version_buildx} "
+        },
+        {
+          "file": "services/core_updater/Dockerfile",
+          "match": "echo \"{sha256_key}  /etc/apt/keyrings/docker.asc\""
+        }
+      ]
+    },
     "apt:debian-snapshot": {
       "kind": "apt-snapshot",
       "group": "images",
@@ -67,6 +97,11 @@
         },
         {
           "file": "scanners/wcvs/Dockerfile",
+          "match": "ARG DEBIAN_SNAPSHOT={version}",
+          "count": 1
+        },
+        {
+          "file": "services/core_updater/Dockerfile",
           "match": "ARG DEBIAN_SNAPSHOT={version}",
           "count": 1
         },
@@ -2027,7 +2062,7 @@
     "image:python:3.11-slim": {
       "kind": "base-image",
       "group": "images",
-      "what": "agent, orchestrator and plugin runner base (Debian trixie)",
+      "what": "agent, orchestrator, plugin runner and Core updater base (Debian trixie)",
       "track": "docker-tag python:3.11-slim",
       "values": {
         "digest": "sha256:db3ff2e1800a8581e2c48a27c3995339d47bdf046da21c7627accd3d51053a93"
@@ -2043,6 +2078,10 @@
         },
         {
           "file": "services/plugin_runner/Dockerfile",
+          "match": "FROM python:3.11-slim@{digest}"
+        },
+        {
+          "file": "services/core_updater/Dockerfile",
           "match": "FROM python:3.11-slim@{digest}"
         }
       ]
@@ -2529,6 +2568,13 @@
       ],
       "python": "3.14.10",
       "platform": "x86_64-manylinux_2_28"
+    },
+    "core-updater": {
+      "out": "services/core_updater/requirements.lock",
+      "in": [
+        "services/core_updater/requirements.txt"
+      ],
+      "python": "3.11.15"
     }
   },
   "images": {
@@ -2641,6 +2687,14 @@
         "/opt/tplmap/venv/bin/python",
         [
           "kali-tplmap"
+        ]
+      ]
+    ],
+    "redamon-core-updater:latest": [
+      [
+        "python",
+        [
+          "core-updater"
         ]
       ]
     ]

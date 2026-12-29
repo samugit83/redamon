@@ -45,6 +45,7 @@ vi.mock('@/lib/authz/sharedTools', async (orig) => ({
   sharedToolAccess: async () => ({ allowed: true, via: 'admin' }),
 }))
 vi.mock('@/lib/sandbox/gateway', () => ({ touchSandbox: (userId: string, opts: unknown) => h.touchSandbox(userId, opts) }))
+vi.mock('@/lib/corePlugins/maintenance', () => import('@/lib/corePlugins/__testing__/maintenance'))
 vi.mock('@/lib/prisma', () => ({
   default: {
     project: {

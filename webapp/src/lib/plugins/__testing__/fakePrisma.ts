@@ -116,6 +116,17 @@ const TABLES: Record<TableName, TableSpec> = {
     pk: 'pluginId',
     uniques: {},
     defaults: () => ({
+      version: null,
+      archiveSha256: null,
+      treeSha256: null,
+      signer: null,
+      runtime: 'core',
+      installedAt: null,
+      installedByUserId: null,
+      operation: null,
+      operationId: null,
+      operationStartedAt: null,
+      operationArgs: null,
       source: null,
       removedAt: null,
       accessKeyId: null,
@@ -168,7 +179,7 @@ const TABLES: Record<TableName, TableSpec> = {
   auditLog: { pk: 'id', uniques: {}, defaults: () => ({ actorId: null, targetId: null, before: null, after: null, source: 'api' }) },
 }
 const HAS_UPDATED_AT: TableName[] = [
-  'pluginInstall', 'pluginData', 'pluginOverride', 'pluginPlatformState', 'conversation', 'userSettings', 'userAttackSkill',
+  'pluginInstall', 'pluginData', 'pluginOverride', 'pluginPlatformState', 'corePluginInstall', 'conversation', 'userSettings', 'userAttackSkill',
 ]
 const HAS_CREATED_AT: TableName[] = [
   'pluginInstall', 'pluginData', 'pluginOverride', 'pluginAccessKey', 'conversation', 'chatMessage', 'userAttackSkill', 'userLlmProvider',

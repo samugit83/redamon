@@ -30,6 +30,7 @@ const h = vi.hoisted(() => ({
 }))
 vi.mock('@/lib/orchestrator', () => ({ orchestratorFetch: (...a: unknown[]) => h.orchestrator(...a) }))
 vi.mock('@/lib/agentSessions', () => ({ runningSessionAuthors: (...a: unknown[]) => h.agentAuthors(...a) }))
+vi.mock('@/lib/corePlugins/maintenance', () => import('@/lib/corePlugins/__testing__/maintenance'))
 vi.mock('@/lib/prisma', () => ({
   default: {
     project: { findUnique: (...a: unknown[]) => h.projectRead(...a) },
@@ -47,6 +48,7 @@ vi.mock('@/lib/prisma', () => ({
 }))
 
 import { POST } from './route'
+import { INSTALLING, coreOperationRefusal } from '@/lib/corePlugins/__testing__/maintenance'
 import { secondWriterResponse } from '@/lib/authz/projectWriters'
 import { setFlagsForTests, type RbacFlags } from '@/lib/authz/flags'
 import { clearSharingPolicyCacheForTests } from '@/lib/authz/sharingPolicy'
@@ -119,6 +121,27 @@ describe('who may call it', () => {
     }
     expect(h.projectRead).not.toHaveBeenCalled()
     expect(await ask(check({ sessionId: 's'.repeat(WS_SESSION_ID_MAX) }))).toEqual([200, { allowed: true }])
+  })
+})
+
+describe('while a Core plugin is being installed', () => {
+  test("nobody's run starts, the owner's included, sharing on or off", async () => {
+    for (const flags of [SHARING, { ...SHARING, sharing: false }]) {
+      setFlagsForTests(flags)
+      for (const userId of ['alice', 'bob']) {
+        coreOperationRefusal.mockResolvedValueOnce(INSTALLING)
+        expect(await ask(check({ userId }))).toEqual([409, { error: INSTALLING.error, code: 'core_plugin_operation', busy: INSTALLING.busy }])
+      }
+    }
+  })
+
+  test('that is told to nobody without the internal key', async () => {
+    coreOperationRefusal.mockResolvedValue(INSTALLING)
+    try {
+      expect((await ask(check(), {}))[0]).toBe(401)
+    } finally {
+      coreOperationRefusal.mockReset()
+    }
   })
 })
 

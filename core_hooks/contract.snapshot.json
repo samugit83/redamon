@@ -262,5 +262,10 @@
       "WebappHooks.addAgentTool(tool)": "PluginAgentTool #0"
     }
   },
-  "allowedImports": {}
+  "allowedImports": {
+    "@/lib/authz/guards": {
+      "requireLevel": "allowed",
+      "requirePermission": "allowed"
+    }
+  }
 }

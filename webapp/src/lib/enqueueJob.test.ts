@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
   authProfileFindUnique: vi.fn(),
 }))
 
+vi.mock('@/lib/corePlugins/maintenance', () => import('@/lib/corePlugins/__testing__/maintenance'))
 vi.mock('@/lib/prisma', () => ({
   default: {
     project: { findUnique: (...a: unknown[]) => h.projectFindUnique(...a) },
@@ -22,6 +23,7 @@ vi.mock('@/lib/prisma', () => ({
   },
 }))
 
+import { INSTALLING, coreOperationRefusal } from './corePlugins/__testing__/maintenance'
 import { enqueueJob } from './enqueueJob'
 import { settingsFingerprint } from './jobQueue'
 
@@ -74,6 +76,12 @@ test('settingsHash is stable when the profile is unchanged', async () => {
 test('an unknown kind is refused with 400 and writes nothing', async () => {
   const r = await enqueueJob({ projectId: 'p1', userId: 'u1', kind: 'nope' })
   expect(r).toMatchObject({ ok: false, status: 400 })
+  expect(h.jqCreate).not.toHaveBeenCalled()
+})
+
+test('nothing is queued while a Core plugin is being installed', async () => {
+  coreOperationRefusal.mockResolvedValueOnce(INSTALLING)
+  expect(await enqueueJob({ projectId: 'p1', userId: 'u1', kind: 'full_recon' })).toEqual({ ok: false, status: 409, error: INSTALLING.error })
   expect(h.jqCreate).not.toHaveBeenCalled()
 })
 

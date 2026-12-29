@@ -12,6 +12,8 @@ import path from 'node:path'
 
 const h = vi.hoisted(() => ({ db: null as unknown as Record<string, unknown>, audit: [] as Record<string, unknown>[] }))
 vi.mock('@/lib/prisma', () => ({ default: new Proxy({}, { get: (_t, k) => h.db[k as string] }) }))
+const core = vi.hoisted(() => ({ settle: vi.fn(async () => {}) }))
+vi.mock('@/lib/corePlugins/operation', () => ({ settleCoreOperations: core.settle }))
 vi.mock('@/lib/audit', () => ({ writeAudit: vi.fn(async (e: Record<string, unknown>) => void h.audit.push(e)) }))
 
 import { createFakePrisma, type FakePrisma, type Row } from './__testing__/fakePrisma'
@@ -63,6 +65,18 @@ async function age(p: string, ms: number) {
   const t = new Date(Date.now() - ms)
   await fs.utimes(p, t, t)
 }
+
+describe('Core plugins', () => {
+  test('their operations are settled, and one that cannot be is reported without stopping the rest', async () => {
+    core.settle.mockClear()
+    const clean = await reconcileNow(w.deps)
+    expect(core.settle).toHaveBeenCalledTimes(1)
+    core.settle.mockRejectedValueOnce(new Error('no volume'))
+    const report = await reconcileNow(w.deps)
+    expect(report.errors.length).toBe(clean.errors.length + 1)
+    expect(report.access).toEqual(clean.access)
+  })
+})
 
 describe('folders', () => {
   test('an unreferenced version folder older than 15 minutes is removed; the active one stays', async () => {

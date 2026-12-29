@@ -161,9 +161,9 @@ def test_every_debian_dockerfile_reads_the_snapshot_pin():
 
 
 def test_the_images_section_names_real_locks_and_compose_images():
-    compose = (REPO / "docker-compose.yml").read_text()
+    compose = "".join((REPO / name).read_text() for name in ("docker-compose.yml", "docker-compose.core-updater.yml"))
     for image, envs in PINS["images"].items():
-        assert image.split(":")[0] in compose, f"{image} is not an image docker-compose.yml builds"
+        assert image.split(":")[0] in compose, f"{image} is not an image our compose files build"
         for _python, names in envs:
             for name in names:
                 assert name in PINS["locks"], f"{image}: no lock named {name}"

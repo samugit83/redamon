@@ -8,7 +8,8 @@
  * each run starts (a message, an approval, an answer to its question, a tool confirmation, a resume)
  * the agent asks here (agentic/writer_check.py) with its verified ticket's ids, and the answer is
  * the ticket's own: 200 `{allowed: true}`, or 409 `{error, code: 'project_writer_busy', busy}` naming
- * who holds the project (secondWriterResponse). The owner is read from the database, never taken
+ * who holds the project (secondWriterResponse). While a Core plugin is being installed nobody's run
+ * starts, as for the ticket: 409 `core_plugin_operation`. The owner is read from the database, never taken
  * from the agent; the person is the ticket's `sub` (an admin acting as the owner is the owner;
  * `actorId`, the admin, only reaches the log line). Only with sharing in force and the `refuse`
  * policy; an unreadable source lets the owner through and refuses anyone else.
@@ -28,6 +29,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { isInternalRequest } from '@/lib/session'
 import { logValue, withRouteErrors } from '@/lib/routeErrors'
 import { secondWriterResponse } from '@/lib/authz/projectWriters'
+import { coreOperationResponse } from '@/lib/corePlugins/maintenance'
 import { isWsSessionId } from '@/lib/wsTicket'
 
 export const runtime = 'nodejs'
@@ -59,6 +61,8 @@ export const POST = withRouteErrors('Could not check who else is writing the pro
   if (!check) {
     return NextResponse.json({ error: 'Not an agent writer check', code: 'invalid_writer_check' }, { status: 400 })
   }
+  const installing = await coreOperationResponse()
+  if (installing) return installing
   const refused = await secondWriterResponse({ projectId: check.projectId, personId: check.userId })
   if (!refused) return NextResponse.json({ allowed: true })
   console.warn(`[rbac] agent run refused code=project_writer_busy session=${logValue(check.sessionId)}${check.actorId ? ` actor=${logValue(check.actorId)}` : ''}`)

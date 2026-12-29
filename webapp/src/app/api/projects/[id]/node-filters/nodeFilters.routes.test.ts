@@ -12,6 +12,7 @@
 import { describe, test, expect, beforeEach, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 import { Prisma } from '@prisma/client'
+import { INSTALLING, coreOperationRefusal } from '@/lib/corePlugins/__testing__/maintenance'
 import { muteRulesFingerprint } from '@/lib/nodeFilters/presets'
 
 const h = vi.hoisted(() => ({
@@ -46,6 +47,7 @@ vi.mock('@/lib/agentFetch', () => ({
   agentFetch: (...a: unknown[]) => h.agentFetch(...a),
   AgentUnreachableError: class AgentUnreachableError extends Error {},
 }))
+vi.mock('@/lib/corePlugins/maintenance', () => import('@/lib/corePlugins/__testing__/maintenance'))
 vi.mock('@/lib/prisma', () => {
   const nodeFilterRun = {
     findFirst: (...a: unknown[]) => h.runFindFirst(...a),
@@ -370,6 +372,15 @@ describe('apply', () => {
     expect((await res.json()).error).toMatch(/full recon scan is running/)
     expect(h.runCreate).not.toHaveBeenCalled()
     expect(h.filterUpsert).not.toHaveBeenCalled()
+  })
+
+  test('refused while a Core plugin is installed, except for the scans to come', async () => {
+    vi.mocked(coreOperationRefusal).mockResolvedValue(INSTALLING)
+    const res = await apply({ target: 'both', versionId: 'v7', revision: 3 })
+    expect([res.status, (await res.json()).code]).toEqual([409, 'core_plugin_operation'])
+    expect(h.runCreate).not.toHaveBeenCalled()
+    expect((await apply({ target: 'scans', versionId: 'v7', revision: 3 })).status).toBe(200)
+    vi.mocked(coreOperationRefusal).mockResolvedValue(null)
   })
 
   test('refused while a version is being activated', async () => {

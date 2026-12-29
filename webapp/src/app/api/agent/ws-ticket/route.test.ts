@@ -63,6 +63,7 @@ vi.mock('@/lib/audit', () => ({
 vi.mock('@/lib/activationLock', () => ({
   assertGraphNotActivating: async () => null,
 }))
+vi.mock('@/lib/corePlugins/maintenance', () => import('@/lib/corePlugins/__testing__/maintenance'))
 vi.mock('@/lib/prisma', () => ({
   default: {
     auditLog: { findFirst: (...a: unknown[]) => mockCutoff(...a) },

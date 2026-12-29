@@ -33,6 +33,7 @@ const prismaMock = vi.hoisted(() => ({
 const isInternalMock = vi.hoisted(() => vi.fn())
 const activationMock = vi.hoisted(() => vi.fn())
 
+vi.mock('@/lib/corePlugins/maintenance', () => import('@/lib/corePlugins/__testing__/maintenance'))
 vi.mock('@/lib/prisma', () => ({ default: prismaMock }))
 vi.mock('@/lib/session', () => ({ isInternalRequest: (...a: unknown[]) => isInternalMock(...a) }))
 vi.mock('@/lib/activationLock', () => ({

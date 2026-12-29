@@ -1808,10 +1808,15 @@ async def all_agent_sessions():
     socket is open, and the admin behind an act-as run (WebSocketManager.all_sessions).
     Master key only and fail-closed: it names every user's sessions, and a session id
     is what /agent-session/stop needs. 503 when the manager is not up.
+
+    `codefix_projects`: the projects with a CodeFix run not yet torn down, which a restart of
+    this agent would cut off too.
     """
     if not ws_manager:
         return JSONResponse(content={"error": "agent not ready"}, status_code=503)
-    return {"sessions": ws_manager.all_sessions()}
+    from cypherfix_codefix.runs import open_runs
+    return {"sessions": ws_manager.all_sessions(),
+            "codefix_projects": sorted({run.project_id for run in open_runs()})}
 
 
 @app.get("/agent-sessions/count", tags=["Sessions"], dependencies=[Depends(require_configured_master_auth)])

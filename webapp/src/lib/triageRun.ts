@@ -23,6 +23,7 @@ import prisma from '@/lib/prisma'
 import { isActivationInProgress } from '@/lib/activationLock'
 import { meetsLevel, projectAccess } from '@/lib/authz/projectAccess'
 import { PERMISSIONS } from '@/lib/authz/permissions'
+import { coreOperationRefusal } from '@/lib/corePlugins/maintenance'
 import { MCP_RUN_COOLDOWN_MS, MCP_RUNS_PER_DAY } from '@/lib/triage/limits'
 
 /** Statuses in which a run still intends to write. */
@@ -290,6 +291,9 @@ export async function refuseTriageStart(
   if (await isActivationInProgress(projectId)) {
     return { reason: 'A version activation is in progress for this project.' }
   }
+
+  const installing = await coreOperationRefusal()
+  if (installing) return { reason: installing.error }
 
   const live = await findLiveTriageRun(projectId)
   if (live) {

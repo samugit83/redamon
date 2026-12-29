@@ -10,6 +10,7 @@
  */
 import { Prisma } from '@prisma/client'
 import prisma from '@/lib/prisma'
+import { coreOperationRefusal } from '@/lib/corePlugins/maintenance'
 import { envelopeForKind } from '@/lib/jobQueue'
 import { currentFingerprintFor } from '@/lib/jobFingerprint'
 
@@ -62,6 +63,9 @@ export async function enqueueJob(input: EnqueueInput): Promise<EnqueueResult> {
       }
     }
   }
+
+  const installing = await coreOperationRefusal()
+  if (installing) return { ok: false, status: installing.status, error: installing.error }
 
   const project = await prisma.project.findUnique({ where: { id: projectId } })
   if (!project) return { ok: false, status: 404, error: 'Project not found' }

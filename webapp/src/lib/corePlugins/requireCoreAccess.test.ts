@@ -9,10 +9,12 @@ const h = vi.hoisted(() => ({
   findUnique: vi.fn(),
   record: { CORE_RECORD: null as unknown },
 }))
+vi.mock('@/lib/corePlugins/maintenance', () => import('@/lib/corePlugins/__testing__/maintenance'))
 vi.mock('@/lib/prisma', () => ({ default: { corePluginInstall: { findUnique: h.findUnique } } }))
 vi.mock('./server.generated', () => h.record)
 vi.mock('./index.generated', () => ({ CORE_PLUGINS: [{ id: 'example', version: '1.0.0', displayName: 'Example Plugin' }] }))
 
+import { INSTALLING, coreOperationRefusal } from './__testing__/maintenance'
 import { accessAllowsNewWork } from './accessCondition'
 import { coreAccessResponse, requireCoreAccess } from './requireCoreAccess'
 import { CORE_ALWAYS_AVAILABLE } from './safetyFloor'
@@ -49,6 +51,15 @@ describe('new work', () => {
     const response = await coreAccessResponse('example', 'start_scan')
     expect(response?.status).toBe(403)
     expect(await response?.json()).toEqual({ error: LOCKED.error, code: LOCKED.code })
+  })
+
+  it('waits while any Core plugin is being installed; a locked plugin says that it is locked', async () => {
+    coreOperationRefusal.mockResolvedValueOnce(INSTALLING).mockResolvedValueOnce(INSTALLING)
+    h.findUnique.mockResolvedValue(STATES.active)
+    expect(await requireCoreAccess('example', 'start_scan')).toEqual(INSTALLING)
+    h.findUnique.mockResolvedValue(STATES.locked)
+    expect(await requireCoreAccess('example', 'start_scan')).toEqual(LOCKED)
+    coreOperationRefusal.mockReset()
   })
 
   it('starts in a public plugin and in one built here, which no key opens', async () => {

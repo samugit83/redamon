@@ -54,6 +54,15 @@ class TestTheClaim:
         assert session.callback.error_codes() == ["claim_held"]
         assert session.releases() == [], "a session that never held the item released it"
 
+    def test_a_core_plugin_operation_stops_the_run_before_the_clone(self):
+        """The socket was open before the installation began, so the claim is the first to ask."""
+        session = Session(["edit", "done"])
+        session.webapp.answers["POST"] = (409, "core_plugin_operation")
+        session.run()
+        assert session.repos == [] and session.model_calls == []
+        assert session.callback.error_codes() == ["core_plugin_operation"]
+        assert session.releases() == []
+
     def test_an_unanswered_claim_stops_the_run_too(self):
         session = Session(["edit", "done"])
         session.webapp.answers["POST"] = ConnectionError("webapp unreachable")
@@ -411,5 +420,5 @@ class TestTheSocket:
 def test_the_new_error_codes_have_their_own_sentences():
     from cypherfix_errors import safe_error
     generic = safe_error("no_such_code", codefix=True)
-    for code in ("claim_held", "claim_unavailable", "iteration_limit", "claim_lost", "fix_running"):
+    for code in ("claim_held", "claim_unavailable", "core_plugin_operation", "iteration_limit", "claim_lost", "fix_running"):
         assert safe_error(code, codefix=True) != generic, code

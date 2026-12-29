@@ -16,6 +16,7 @@
  */
 import { NextRequest, NextResponse } from 'next/server'
 import { requirePermission } from '@/lib/authz/guards'
+import { coreOperationResponse } from '@/lib/corePlugins/maintenance'
 import { triageCaller } from '@/lib/triage/routeCaller'
 import prisma from '@/lib/prisma'
 import { writeAudit } from '@/lib/audit'
@@ -82,6 +83,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
   let runId: string | null = null
 
   if (touchesGraph) {
+    const installing = await coreOperationResponse()
+    if (installing) return installing
     const version = await activeVersion(caller.projectId)
     if ((versionId ?? null) !== (version?.id ?? null)) {
       return NextResponse.json(

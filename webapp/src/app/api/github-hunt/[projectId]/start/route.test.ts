@@ -23,6 +23,7 @@ vi.mock('@/lib/orchestrator', () => ({ orchestratorFetch: (...a: unknown[]) => h
 vi.mock('@/lib/activationLock', () => ({ assertGraphNotActivating: async () => null }))
 // The hunt requires a prior recon output file; make it present.
 vi.mock('fs', async orig => ({ ...(await orig<typeof import('fs')>()), existsSync: () => true }))
+vi.mock('@/lib/corePlugins/maintenance', () => import('@/lib/corePlugins/__testing__/maintenance'))
 vi.mock('@/lib/prisma', () => ({
   default: {
     project: { findUnique: (...a: unknown[]) => h.findProject(...a) },

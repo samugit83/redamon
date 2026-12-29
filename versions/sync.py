@@ -75,20 +75,20 @@ class Problem:
         return f"{self.pin}: {self.where}: {self.detail}"
 
 
-def load() -> dict:
-    return json.loads(PINS.read_text())
+def load(pins: Path = PINS) -> dict:
+    return json.loads(pins.read_text())
 
 
-def _files(site: dict) -> list[Path]:
+def _files(site: dict, root: Path) -> list[Path]:
     pattern = site["file"]
     if any(c in pattern for c in "*?["):
-        return sorted(Path(p) for p in glob.glob(str(ROOT / pattern), recursive=True))
-    return [ROOT / pattern]
+        return sorted(Path(p) for p in glob.glob(str(root / pattern), recursive=True))
+    return [root / pattern]
 
 
-def run(write: bool) -> list[Problem]:
+def run(write: bool, pins_file: Path = PINS, root: Path = ROOT) -> list[Problem]:
     problems: list[Problem] = []
-    pins = load()["pins"]
+    pins = load(pins_file)["pins"]
     edits: dict[Path, str] = {}
     for pin_id, pin in pins.items():
         values = pin.get("values", {})
@@ -99,8 +99,8 @@ def run(write: bool) -> list[Problem]:
                 problems.append(Problem(pin_id, site["file"], f"template names {unknown}, which the pin has no value for"))
                 continue
             found = 0
-            for path in _files(site):
-                rel = path.relative_to(ROOT).as_posix()
+            for path in _files(site, root):
+                rel = path.relative_to(root).as_posix()
                 if not path.exists():
                     problems.append(Problem(pin_id, rel, "file not found"))
                     continue

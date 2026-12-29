@@ -33,6 +33,8 @@ apply_env() {   # apply_env <running services> [preflight rc]: the calls made, o
       ensure_auth_secrets()  { echo "ensure_auth_secrets" >> "$LOG"; }
       mcp_server_preflight() { echo "mcp_server_preflight" >> "$LOG"; return "$PREFLIGHT_RC"; }
       _plugins_prepare()     { echo "_plugins_prepare" >> "$LOG"; }
+      _core_updater_prepare()  { echo "_core_updater_prepare" >> "$LOG"; return 1; }
+      _core_updater_converge() { echo "_core_updater_converge" >> "$LOG"; }
       export_resource_caps() { echo "export_resource_caps" >> "$LOG"; }
       plugins_converge()     { echo "plugins_converge" >> "$LOG"; }
       info() { :; }
@@ -43,7 +45,7 @@ apply_env() {   # apply_env <running services> [preflight rc]: the calls made, o
 
 echo "== nothing to pull: the running services get the current .env =="
 out="$(apply_env "postgres neo4j agent webapp")"
-want=$'ensure_auth_secrets\nmcp_server_preflight\n_plugins_prepare\nexport_resource_caps\ndocker compose up -d --no-deps postgres neo4j agent webapp\nplugins_converge\nrc=0\nrc=0'
+want=$'ensure_auth_secrets\nmcp_server_preflight\n_plugins_prepare\n_core_updater_prepare\nexport_resource_caps\ndocker compose up -d --no-deps postgres neo4j agent webapp\nplugins_converge\n_core_updater_converge\nrc=0\nrc=0'
 [[ "$out" == "$want" ]] && ok "secrets, preflight, overlays and caps first, then one compose up of the running services" \
     || bad "the calls" "$(tr '\n' '|' <<<"$out")" "$(tr '\n' '|' <<<"$want")"
 grep -q -- '--no-deps' <<<"$out" && ok "--no-deps: a stopped dependency is not started" || bad "--no-deps" "absent" "present"

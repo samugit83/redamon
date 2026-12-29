@@ -26,6 +26,7 @@ vi.mock('@/lib/authz/guards', () => import('@/lib/authz/__testing__/routeGuardDo
 vi.mock('@/lib/access', () => ({
   requireEffectiveUser: vi.fn().mockResolvedValue({ userId: 'importer' }),
 }))
+vi.mock('@/lib/corePlugins/maintenance', () => import('@/lib/corePlugins/__testing__/maintenance'))
 vi.mock('@/lib/prisma', () => ({
   default: {
     project: { create: (...a: unknown[]) => h.projectCreate(...a) },

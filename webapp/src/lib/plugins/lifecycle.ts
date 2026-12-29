@@ -1,5 +1,6 @@
 import { Prisma, type PluginInstall, type PluginOverride } from '@prisma/client'
 import prisma from '@/lib/prisma'
+import { CORE_PLUGINS } from '@/lib/corePlugins/index.generated'
 import { safeErrorCode } from '@/lib/routeErrors'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
@@ -447,6 +448,11 @@ export async function install(
   }
   if (!sameSet(input.acceptedPermissions, release.permissions)) {
     throw new LifecycleError(400, 'permissions_mismatch', 'The accepted permissions must be exactly the ones this release asks for.')
+  }
+
+  // One name, one plugin: both kinds share the audit log, the access keys and the page.
+  if (CORE_PLUGINS.some((p) => p.id === pluginId)) {
+    throw new LifecycleError(409, 'id_taken', `A Core plugin named ${pluginId} is installed. Remove it first.`)
   }
 
   const existing = await findInstall(pluginId)

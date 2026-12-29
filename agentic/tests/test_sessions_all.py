@@ -198,7 +198,16 @@ class Route(unittest.TestCase):
         self.assertEqual(res.json(), {"sessions": [
             {"user_id": "uA", "project_id": "p1", "session_id": "s1", "running": True, "connected": False, "actor_id": "adm"},
             {"user_id": "uB", "project_id": "p2", "session_id": "s3", "running": True, "connected": False, "actor_id": None},
-        ]})
+        ], "codefix_projects": []})
+
+    def test_names_the_projects_of_the_codefix_runs_still_at_work(self):
+        from cypherfix_codefix import runs
+
+        def run(project, closed):
+            return mock.Mock(project_id=project, closed=mock.Mock(is_set=lambda: closed))
+        found = {(str(i), "r"): r for i, r in enumerate([run("p2", False), run("p1", False), run("p2", False), run("p3", True)])}
+        with mock.patch.dict(runs._RUNS, found, clear=True):
+            self.assertEqual(self._get().json()["codefix_projects"], ["p1", "p2"])
 
     def test_no_manager_answers_503(self):
         with mock.patch.object(self.api, "ws_manager", None):

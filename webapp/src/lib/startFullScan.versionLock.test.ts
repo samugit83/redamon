@@ -130,6 +130,7 @@ const fakePrisma = vi.hoisted(() => {
   return client
 })
 
+vi.mock('@/lib/corePlugins/maintenance', () => import('@/lib/corePlugins/__testing__/maintenance'))
 vi.mock('@/lib/prisma', () => ({ default: fakePrisma }))
 
 vi.mock('@/lib/orchestrator', () => ({

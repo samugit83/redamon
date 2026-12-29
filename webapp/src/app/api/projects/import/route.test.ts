@@ -13,10 +13,13 @@ vi.mock('@/lib/authz/guards', () => import('@/lib/authz/__testing__/routeGuardDo
 vi.mock('@/lib/access', () => ({
   requireEffectiveUser: vi.fn().mockResolvedValue({ userId: 'u1', role: 'user' }),
 }))
+vi.mock('@/lib/corePlugins/maintenance', () => import('@/lib/corePlugins/__testing__/maintenance'))
 vi.mock('@/lib/prisma', () => ({ default: {} }))
 vi.mock('@/app/api/graph/neo4j', () => ({ getGraphSession: vi.fn() }))
 vi.mock('@/lib/orchestrator', () => ({ orchestratorFetch: vi.fn() }))
 
+import { INSTALLING, coreOperationRefusal } from '@/lib/corePlugins/__testing__/maintenance'
+import { importsRunning } from '@/lib/corePlugins/activeWork'
 import { POST } from './route'
 
 function formReq(file: File): NextRequest {
@@ -37,6 +40,23 @@ beforeEach(() => {
 })
 
 describe('POST /api/projects/import (D10 caps)', () => {
+  test('refused while a Core plugin is installed: the restart would cut the import off', async () => {
+    vi.mocked(coreOperationRefusal).mockResolvedValueOnce(INSTALLING)
+    const res = await POST(formReq(new File(['x'], 'a.zip')))
+    expect([res.status, (await res.json()).code]).toEqual([409, 'core_plugin_operation'])
+  })
+
+  test('counted as running work for as long as it takes, a refused one too', async () => {
+    let seen: string[] = []
+    vi.mocked(coreOperationRefusal).mockImplementationOnce(async () => {
+      seen = importsRunning()
+      return INSTALLING
+    })
+    await POST(formReq(new File(['x'], 'a.zip')))
+    expect(seen).toEqual(['a project import'])
+    expect(importsRunning()).toEqual([])
+  })
+
   test('oversize upload -> 413', async () => {
     const big = new File(['A'.repeat(5000)], 'big.zip', { type: 'application/zip' })
     const res = await POST(formReq(big))

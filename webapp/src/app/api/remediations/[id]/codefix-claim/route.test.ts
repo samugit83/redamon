@@ -41,6 +41,7 @@ function matches(row: Row, where: Row): boolean {
   })
 }
 
+vi.mock('@/lib/corePlugins/maintenance', () => import('@/lib/corePlugins/__testing__/maintenance'))
 vi.mock('@/lib/prisma', () => ({
   default: {
     remediation: {
@@ -68,6 +69,7 @@ vi.mock('@/lib/session', () => ({ isInternalRequest: () => h.internal }))
 vi.mock('@/lib/access', () => ({ requireEffectiveUser: () => h.eff() }))
 vi.mock('@/lib/authz/guards', () => ({ requirePermission: (...a: unknown[]) => h.guard(...a) }))
 
+import { INSTALLING, coreOperationRefusal } from '@/lib/corePlugins/__testing__/maintenance'
 import { POST, PATCH, DELETE, CLAIM_STALE_MS } from './route'
 
 const PROJECT = 'proj-1'
@@ -107,6 +109,16 @@ beforeEach(() => {
 })
 
 describe('claiming an item', () => {
+  test('refused while a Core plugin is installed; a run under way keeps its item and ends', async () => {
+    item()
+    vi.mocked(coreOperationRefusal).mockResolvedValue(INSTALLING)
+    const refused = await claim('codefix-A')
+    expect([refused.status, (await refused.json()).code]).toEqual([409, 'core_plugin_operation'])
+    expect(h.writes).toBe(0)
+    vi.mocked(coreOperationRefusal).mockResolvedValue(null)
+    expect((await claim('codefix-A')).status).toBe(200)
+  })
+
   test('two claims: the first takes the item, the second gets 409 naming the holder', async () => {
     item()
     const first = await claim('codefix-A')

@@ -3,6 +3,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { Prisma, type PluginData, type PluginInstall } from '@prisma/client'
 import prisma from '@/lib/prisma'
+import { settleCoreOperations } from '@/lib/corePlugins/operation'
 import { safeErrorCode } from '@/lib/routeErrors'
 import { isValidRange, isValidVersion, satisfies } from '@/lib/semver'
 import { accessTick, type AccessTickReport } from './access/accessCheck'
@@ -61,6 +62,8 @@ import {
  * - Revocation writes `revokedReason`, never `enabled` (RV-17), and only from a catalog
  *   that verified. Stale overrides are found against the agent's part registry and never
  *   guessed when the agent cannot be asked (TD-16).
+ * - The rows of the Core plugins follow what this webapp was built with, and an operation that
+ *   ended is closed (corePlugins/operation.ts).
  * - Last, the access of private plugins is checked with GitHub when a check is due. It only
  *   records the answer (access/accessCheck.ts).
  */
@@ -620,7 +623,15 @@ export async function reconcile(deps: ReconcileDeps = {}): Promise<ReconcileRepo
       }
     }
 
-    // 6. The access of private plugins.
+    // 6. Core plugins.
+    await renewLease(holder)
+    try {
+      await settleCoreOperations()
+    } catch (e) {
+      note('settling Core plugin operations', e)
+    }
+
+    // 7. The access of private plugins.
     await renewLease(holder)
     try {
       report.access = await d.accessTick({ timeLeft })

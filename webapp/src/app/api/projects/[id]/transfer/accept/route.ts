@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireEffectiveUser } from '@/lib/access'
+import { coreOperationResponse } from '@/lib/corePlugins/maintenance'
 import { readJsonBody } from '@/lib/jsonBody'
 import { crossOriginResponse, sameOrigin } from '@/lib/plugins/sameOrigin'
 import { withRouteErrors } from '@/lib/routeErrors'
@@ -29,6 +30,9 @@ export const POST = withRouteErrors('Could not accept the project', async (reque
   if (parsed instanceof NextResponse) return parsed
   const identity = await getAuthzIdentity({ fresh: true })
   if (!identity) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  // The restart at its end would cut the move of the graph in two.
+  const installing = await coreOperationResponse()
+  if (installing) return installing
   const { id } = await params
   return acceptTransfer(request, identity, id, parsed.body.stepUpPassword)
 })

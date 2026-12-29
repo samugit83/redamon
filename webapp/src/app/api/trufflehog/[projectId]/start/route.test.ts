@@ -25,6 +25,7 @@ vi.mock('@/lib/activationLock', () => ({ assertGraphNotActivating: async () => n
 // A docker source needs no credential, so the real resolver accepts it and
 // only the engagement can refuse the start.
 const DOCKER_PROFILE = { id: 'prof1', source: 'docker', config: { images: ['registry.example.com/app:1.0'] } }
+vi.mock('@/lib/corePlugins/maintenance', () => import('@/lib/corePlugins/__testing__/maintenance'))
 vi.mock('@/lib/prisma', () => ({
   default: {
     project: { findUnique: (...a: unknown[]) => h.findProject(...a) },

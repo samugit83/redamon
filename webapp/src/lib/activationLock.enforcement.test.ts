@@ -42,6 +42,7 @@ vi.mock('@/lib/orchestrator', () => ({ orchestratorFetch: (...a: unknown[]) => h
 // startFullScan.test.ts; here the graph is free so only the LOCK can refuse.
 vi.mock('@/lib/graphWriters', () => ({ describeScanWriters: async () => null }))
 vi.mock('@/lib/nodeFilterRun', () => ({ describeNodeFilterWriter: (...a: unknown[]) => h.nodeFilterWriter(...a) }))
+vi.mock('@/lib/corePlugins/maintenance', () => import('@/lib/corePlugins/__testing__/maintenance'))
 vi.mock('@/lib/prisma', () => ({
   default: {
     // A ticket's session that no conversation holds yet (5.3 review: sessionTicketRefusal).

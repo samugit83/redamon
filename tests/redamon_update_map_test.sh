@@ -59,11 +59,12 @@ SPAWN_MOUNTED=(
 # everything one changed file makes `update` do: "<built services> | <restarted>"
 effect() {
     local rebuild_core=() restart_only=() rebuild_tools=()
-    local rebuild_capture=false rebuild_plugins=false
+    local rebuild_capture=false rebuild_plugins=false rebuild_core_updater=false
     _map_core_changes "$1"
     _map_tool_changes "$1"
     [[ "$rebuild_capture" == "true" ]] && rebuild_tools+=(capture-proxy traffic-ingest)
     [[ "$rebuild_plugins" == "true" ]] && rebuild_tools+=(plugin-runner plugin-gateway)
+    [[ "$rebuild_core_updater" == "true" ]] && rebuild_tools+=(core-updater)
     echo " ${rebuild_core[*]-} ${rebuild_tools[*]-} | ${restart_only[*]-} "
 }
 
@@ -168,6 +169,9 @@ spawn_mounted() {      # <service> <file>
 
 for entry in "${copies[@]}"; do
     svc="${entry%% *}" file="${entry#* }"
+    # Copied into a stage only: of core-plugins/ an image keeps what the build record names,
+    # and git holds no plugin.
+    [[ "$file" == core-plugins/README.md ]] && { pass; continue; }
     out="$(effect "$file")"
     built="${out%%|*}" restarted="${out#*|}"
     rebuilt=false
@@ -419,6 +423,14 @@ for entry in "${build_args[@]}"; do
 done
 assert_eq "at least the webapp takes REDAMON_VERSION as a build argument" \
     "$([[ $version_consumers -ge 1 ]] && echo yes)" "yes"
+
+section "the Core plugin updater, whose service is in an overlay of its own"
+while IFS= read -r file; do
+    [[ "$file" == *requirements* || "$file" == *Dockerfile ]] && continue
+    assert_eq "a change to $file rebuilds the updater" "$(effect "$file/x" | grep -c ' core-updater ')" "1"
+done < <(sed -n 's/^COPY \([^-].*\) [^ ]*$/\1/p' "$REPO_ROOT/services/core_updater/Dockerfile" | tr ' ' '\n' | sed 's|/$||; s|/[^/]*\.[a-z]*$||' | sort -u)
+assert_eq "its Dockerfile too" "$(effect services/core_updater/Dockerfile | tr -s ' ')" " core-updater | "
+assert_eq "an installed plugin's files are nobody's release" "$(effect core-plugins/example/core-plugin.json | tr -d ' ')" "|"
 
 section "cmd_update runs every map"
 assert_eq "_map_core_changes" "$(grep -c '^        _map_core_changes "$changed_files"$' "$REPO_ROOT/redamon.sh")" "1"

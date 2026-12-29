@@ -38,8 +38,10 @@ vi.mock('@/lib/authz/ownershipTransfer', () => ({
 }))
 vi.mock('@/lib/authz/guards', () => ({ requirePermission: (...a: unknown[]) => h.requirePermission(...a) }))
 vi.mock('@/lib/access', () => ({ requireEffectiveUser: () => h.requireEff() }))
+vi.mock('@/lib/corePlugins/maintenance', () => import('@/lib/corePlugins/__testing__/maintenance'))
 vi.mock('@/lib/session', () => ({ getAuthzIdentity: (...a: unknown[]) => h.identity(...a) }))
 
+import { INSTALLING, coreOperationRefusal } from '@/lib/corePlugins/__testing__/maintenance'
 import { GET as STATE, POST as OFFER } from './route'
 import { POST as ACCEPT } from './accept/route'
 import { POST as DECLINE } from './decline/route'
@@ -130,6 +132,15 @@ describe('only the owner offers, cancels and dismisses (project:transfer, level 
 })
 
 describe("the recipient's routes: the person signed in", () => {
+  test('a transfer is not begun while a Core plugin is being installed, and can still be declined', async () => {
+    coreOperationRefusal.mockResolvedValue(INSTALLING)
+    const res = await ACCEPT(post('/accept', { stepUpPassword: 'pw' }), params)
+    expect([res.status, (await res.json()).code]).toEqual([409, 'core_plugin_operation'])
+    expect(h.accept).not.toHaveBeenCalled()
+    expect((await DECLINE(post('/decline'), params)).status).toBe(200)
+    coreOperationRefusal.mockResolvedValue(null)
+  })
+
   test('accept and decline need a session and hand the identity and the password to the writer', async () => {
     expect((await ACCEPT(post('/accept', { stepUpPassword: 'pw' }), params)).status).toBe(200)
     expect(h.accept).toHaveBeenCalledWith(expect.any(NextRequest), IDENTITY, 'proj-1', 'pw')

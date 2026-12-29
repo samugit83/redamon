@@ -14,6 +14,7 @@ import prisma from '@/lib/prisma'
 import { currentRoeTextSha256 } from '@/lib/engagement'
 import { assertEngagementStartable } from '@/lib/engagementGate'
 import { assertGraphNotActivating } from '@/lib/activationLock'
+import { coreOperationRefusal, coreOperationResponse } from '@/lib/corePlugins/maintenance'
 import { describeNodeFilterWriter } from '@/lib/nodeFilterRun'
 import { resolveTrufflehogStart } from '@/lib/trufflehogStart'
 import { orchestratorFetch } from '@/lib/orchestrator'
@@ -222,7 +223,7 @@ export async function startUnderGraphLock(
   writer: { personId: string; ownerId?: string },
 ): Promise<NextResponse> {
   const held = await withGraphStartLock(projectId, async () =>
-    (await secondWriterResponse({ projectId, ...writer })) ?? start())
+    (await coreOperationResponse()) ?? (await secondWriterResponse({ projectId, ...writer })) ?? start())
   if (held.acquired) return held.value
   const refused = graphLockedStartRefusal(held.heldBy)
   return NextResponse.json(
@@ -244,6 +245,8 @@ async function dispatchOtherStart(
 
   const graphBusy = await graphBusyRefusal(kind, projectId)
   if (graphBusy) return graphBusy
+  const installing = await coreOperationRefusal()
+  if (installing) return { ok: false, ...installing }
 
   const project = await prisma.project.findUnique({
     where: { id: projectId },

@@ -37,6 +37,7 @@ vi.mock('@/lib/engagement', () => ({
   loadEngagement: vi.fn().mockResolvedValue({ blockers: [] }),
 }))
 vi.mock('@/lib/activationLock', () => ({ assertGraphNotActivating: vi.fn().mockResolvedValue(null) }))
+vi.mock('@/lib/corePlugins/maintenance', () => import('@/lib/corePlugins/__testing__/maintenance'))
 vi.mock('@/lib/prisma', () => ({
   default: {
     project: {

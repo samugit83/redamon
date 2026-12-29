@@ -199,6 +199,17 @@ describe('the helper', () => {
     expect(refusals()).toHaveLength(2)
   })
 
+  test("an action of Root's own is refused with the switch off too", async () => {
+    setFlagsForTests({ identity: true, permissions: false })
+    await as('admin-1', 'member-1')
+    const res = await refuseWhileActingAs({ session: (await getSession())!, always: true }, 'manage_core_plugins')
+    expect(res?.status).toBe(403)
+    expect(await res!.json()).toMatchObject({ code: 'not_while_acting_as', error: expect.stringContaining('stays with Root') })
+    expect(refusals()).toHaveLength(1)
+    await as('admin-1')
+    expect(await refuseWhileActingAs({ session: (await getSession())!, always: true }, 'manage_core_plugins')).toBeNull()
+  })
+
   test('switch off: never refuses, writes nothing', async () => {
     setFlagsForTests({ identity: true, permissions: false })
     await as('admin-1', 'member-1')

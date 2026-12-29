@@ -12,7 +12,8 @@ with sharing in force; the same person may run several things at once, as before
 
 What each answer does:
   - 200 `{"allowed": true}`: the run starts.
-  - 409 `project_writer_busy` with its sentence and `busy`: refused, in the webapp's words.
+  - 409 `project_writer_busy` or `core_plugin_operation` with its sentence and `busy`: refused, in
+    the webapp's words.
   - no answer (no internal key, the webapp unreachable or slow) or a 5xx: unverified, read as the
     webapp reads a source it cannot ask: the project's owner's run starts (the person is the
     ticket's tenant: an admin acting as the owner is the owner), anyone else's is refused.
@@ -36,6 +37,8 @@ WEBAPP_API_URL = os.environ.get("WEBAPP_API_URL", "http://webapp:3000")
 INTERNAL_HEADERS = {"X-Internal-Key": os.environ.get("INTERNAL_API_KEY", "")}
 
 WRITER_BUSY = "project_writer_busy"
+#: A Core plugin is being installed: the agent is about to restart, so nobody's run starts.
+CORE_OPERATION = "core_plugin_operation"
 
 #: What starts a run on the socket, for the log lines.
 RUN_STARTS = ("query", "approval", "question", "tool_confirmation", "resume")
@@ -124,7 +127,8 @@ async def second_writer_check(*, user_id: str, tenant_id: str, project_id: str, 
         if resp.status_code == 200 and data.get("allowed") is True:
             return WriterCheck(allowed=True)
         message, busy = _text(data.get("error")), _text(data.get("busy"))
-        if resp.status_code == 409 and data.get("code") == WRITER_BUSY and message and busy:
-            logger.warning("[rbac] agent run refused %s start=%s session=%s", WRITER_BUSY, start, _loggable(session_id))
+        code = data.get("code")
+        if resp.status_code == 409 and code in (WRITER_BUSY, CORE_OPERATION) and message and busy:
+            logger.warning("[rbac] agent run refused %s start=%s session=%s", code, start, _loggable(session_id))
             return WriterCheck(allowed=False, message=message, busy=busy)
     return _rejected(resp.status_code, start=start, session_id=session_id)

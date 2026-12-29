@@ -69,6 +69,7 @@ echo "== the reverse-shell catcher keeps one number on both sides =="
 # which the orchestrator publishes as the same number on both sides, or an
 # unpublished 4444. No compose file publishes 4444 any more.
 for f in docker-compose.yml docker-compose.dev.yml docker-compose.gpu.yml docker-compose.plugins.yml \
+         docker-compose.core-updater.yml \
          tooling/deploy/single-host/compose/docker-compose.prod.yml; do
     [[ -f "$f" ]] && no_match "$f publishes no 4444" '[:"]4444(/tcp|/udp)?"?[[:space:]]*(#.*)?$' "$f"
 done

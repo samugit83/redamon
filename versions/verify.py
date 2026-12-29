@@ -10,6 +10,8 @@ Static:
   floating  no version is resolved at build or run time              (versions/floating.py)
   locks     every lock exists, is hashed, has no VCS line, and covers every
             requirement its intent files name; the npm locks match their pins
+  plugins   an installed Core plugin's images float no version, and carry the values
+            of its own pins.json
 Docker:
   images    each built image's installed Python packages are exactly its locks
   kali      the Kali image's apt drift file is empty (Kali's archive cannot be pinned)
@@ -39,6 +41,7 @@ import sync  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 PINS = ROOT / "versions" / "pins.json"
+CORE_PLUGINS = ROOT / "core-plugins"
 
 _REQ_NAME = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
 _LOCK_PIN = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?==([^\s\\;]+)", re.M)
@@ -135,6 +138,22 @@ def check_static(r: Report) -> None:
     kali_lock = ROOT / "mcp/kali-sandbox/kali-packages.lock"
     if not [l for l in kali_lock.read_text().splitlines() if l and not l.startswith("#")]:
         r.note("locks", "mcp/kali-sandbox/kali-packages.lock lists no package yet (./versions/kali_packages.sh)")
+
+
+def check_plugins(r: Report) -> None:
+    """The plugins built into this checkout, by the same rules. Their pins stay in their own folder."""
+    record = CORE_PLUGINS / "installed.json"
+    for plugin in json.loads(record.read_text())["plugins"] if record.exists() else []:
+        folder = CORE_PLUGINS / plugin["id"]
+        found = [str(f) for path in sorted(folder.rglob("Dockerfile*"))
+                 for f in floating.scan_dockerfile(path.relative_to(ROOT).as_posix(), path.read_text())]
+        pins = folder / "pins.json"
+        if pins.exists():
+            found += [f"{plugin['id']}/pins.json: {p}" for p in sync.run(False, pins, folder)]
+        for problem in found:
+            r.fail("plugins", problem)
+        if not found:
+            r.ok("plugins", f"{plugin['id']} {plugin['version']} floats no version")
 
 
 def _docker(*args: str, input: bytes | None = None, timeout: int = 300) -> subprocess.CompletedProcess:
@@ -360,6 +379,7 @@ def main() -> int:
     r = Report()
     print("Static checks")
     check_static(r)
+    check_plugins(r)
     if not a.static:
         if not shutil.which("docker") or _docker("info").returncode != 0:
             r.fail("docker", "Docker is not reachable: run with --static, or start Docker")
