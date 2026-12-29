@@ -29,9 +29,9 @@ MAX_BLOCKED_REASKS = 3
 #: This many lost answers in a row and the site is not there any more.
 MAX_LOST = 2
 ROUNDS = 3
-#: The normal and the harmless request are asked this often again before the first
-#: conclusion that rests on a comparison: a block that shows on some loads only is often
-#: missed by the first three.
+#: The normal request is asked this often again before the first conclusion that rests on
+#: a comparison, and the harmless one when two of its pages differ: a block that shows on
+#: some loads only is often missed by the first three.
 SETTLE = 5
 #: After this many new things learned from one slot's harmless page it counts as unstable.
 MAX_RELEARN = 2
@@ -218,26 +218,27 @@ class FieldTester:
         self._known = None
 
     def _settle(self) -> None:
-        """Before a comparison may prove anything: is the normal page still the one that was
-        learned (once per endpoint), and the harmless one always the same (once per slot)?"""
-        if not self._settled:
-            self._settled = True
-            more = [r for r in (self._normal() for _ in range(SETTLE)) if r.status == self.baseline.status]
-            if any(not same(identify(r, self.baseline.learned), self.baseline.page) for r in more):
-                replies = self.baseline.replies + more
-                self._remember(replies, learn(replies))
-                raise _Relearned
-        if self._slot_settled:
+        """Before a comparison may prove anything, once per endpoint: is the normal page
+        still the one that was learned?"""
+        if self._settled:
             return
+        self._settled = True
+        more = [r for r in (self._normal() for _ in range(SETTLE)) if r.status == self.baseline.status]
+        if any(not same(identify(r, self.baseline.learned), self.baseline.page) for r in more):
+            replies = self.baseline.replies + more
+            self._remember(replies, learn(replies))
+            raise _Relearned
+
+    def _relearn_slot(self) -> None:
+        """A page of this slot did not repeat itself. When the harmless one does not either,
+        its changing places are learned as well: a page of no match has neighbours of its
+        own around the block that comes and goes."""
         shots = [self._ask(probes.harmless(self._verdict.slot.value, self._rng)) for _ in range(SETTLE)]
-        self._slot_settled = True
         if all(self._like_harmless(s) for s in shots if s.usable):
             return
-        self._slot_settled = False
         self._relearned += 1
         shots = [s for s in [self._harmless] + shots if s.reply.status == self._harmless.reply.status]
-        more = learn([s.reply for s in shots], tuple(s.text for s in shots))
-        learned = self.baseline.learned.plus(more)
+        learned = self.baseline.learned.plus(learn([s.reply for s in shots], tuple(s.text for s in shots)))
         if learned.unstable or self._relearned > MAX_RELEARN:
             self._comparable = False
         else:
@@ -263,7 +264,7 @@ class FieldTester:
             else:
                 verdict.ended = self.baseline.ended
             return verdict
-        self._slot_settled, self._relearned, self._comparable = False, 0, True
+        self._relearned, self._comparable = 0, True
         try:
             while True:
                 try:
@@ -311,9 +312,12 @@ class FieldTester:
             self._verdict.note = "validated"
             return
         if QUERY in self._allow.groups:
-            reacted = self._quotes(v)
-            if not self._has(QUERY, "error_message") and (reacted or not ignores_text):
-                self._booleans(v)
+            reactions = self._quotes(v)
+            if not self._has(QUERY, "error_message"):
+                if reactions or not ignores_text:
+                    self._booleans(v)
+                if not self._has(QUERY):
+                    self._explain_quotes(v, reactions)
         if LDAP in self._allow.groups:
             self._ldap(v)
         if TEMPLATE in self._allow.groups:
@@ -355,32 +359,38 @@ class FieldTester:
             return False
         return same(self._ask(probes.still_valid(slot.value)).page, harmless.page)
 
-    def _quotes(self, v: str) -> bool:
-        """True when a quote changed the page, twice."""
-        rng, reacted = self._rng, False
+    def _quotes(self, v: str) -> list:
+        """[(mark, first reaction, second, the doubled mark's page)] of the quotes that
+        changed the page twice. A known message ends the search."""
+        rng, reactions = self._rng, []
         for mark in probes.QUOTES:
-            def quote(times=1):
-                return probes.quote(v, rng, mark, times)
+            def quote():
+                return probes.quote(v, rng, mark)
             broken = self._ask(quote())
             if not broken.usable or self._like_harmless(broken):
                 continue
-            escaped, again = self._ask(quote(2)), self._ask(quote())
+            escaped, again = self._ask(probes.quote(v, rng, mark, 2)), self._ask(quote())
             # The message is its own evidence, on a page that repeats the value in a form
             # we do not know as well: there no two pages are ever equal.
             if self._message_lead("quote", quote, broken, again):
-                return True
-            if not self._still_harmless(v):
-                continue
-            if not (again.usable and same(broken.page, again.page)):
-                continue
-            self._settle()
-            reacted = True
+                return []
+            if self._still_harmless(v) and again.usable and same(broken.page, again.page):
+                self._settle()
+                reactions.append((mark, broken, again, escaped))
+        return reactions
+
+    def _explain_quotes(self, v: str, reactions: list) -> None:
+        """No true/false pair explains them: a pair of quotes, or an unexplained break."""
+        rng = self._rng
+        for mark, broken, again, escaped in reactions:
+            def quote(times=1):
+                return probes.quote(v, rng, mark, times)
             if self._like_harmless(escaped) and self._holds(broken, quote, lambda: quote(2)):
+                self._verdict.breaks = [b for b in self._verdict.breaks if b.trigger != "quote"]
                 self._lead(QUERY, "query_injection", "pair", broken, again)
-                return True
+                return
             if self._holds(broken, quote):
                 self._break("quote", broken)
-        return reacted
 
     def _booleans(self, v: str) -> None:
         for mark in probes.QUOTES + ("",):
@@ -389,46 +399,55 @@ class FieldTester:
                     continue
                 shot = self._opposite_answers(v, mark, form)
                 if shot is not None:
-                    self._drop(QUERY)
                     self._lead(QUERY, "query_injection", "boolean", *shot)
                     return
 
     def _opposite_answers(self, v: str, mark: str, form: str) -> Optional[tuple]:
         """The true question always gets one page, the false one always another."""
         first = None
-        for asked in range(2 * ROUNDS):
-            yes, no = (self._ask(p) for p in probes.questions(v, self._rng, mark, form))
+        for asked in range(ROUNDS + 2):
+            true, false = probes.questions(v, self._rng, mark, form)
+            yes = self._ask(true)
+            if first is None and not self._could_be_true(form, yes):
+                return None
+            no = self._ask(false)
             if not (yes.usable and no.usable) or yes.reply.status >= 500 or same(yes.page, no.page):
                 return None
             if first is None:
                 first = yes, no
             elif not (same(yes.page, first[0].page) and same(no.page, first[1].page)):
+                self._relearn_slot()
                 return None
             if asked == ROUNDS - 1:
-                if not self._means_something(v, mark, form, *first):
+                if form == OR and not self._answers_a_question(v, mark, *first):
                     return None
                 self._settle()
         return first
 
-    def _means_something(self, v: str, mark: str, form: str, yes: _Shot, no: _Shot) -> bool:
+    def _could_be_true(self, form: str, yes: _Shot) -> bool:
         """The narrowing question, when true, gives the normal page. The widening one gives
-        the page of no match when false, and when true a page of the same kind that a
-        filter for `41=41` did not write."""
-        if form == OR:
-            if yes.reply.status != self.baseline.status or not self._like_harmless(no):
-                return False
-            control = self._ask(probes.lookalike(v, self._rng, mark))
-            return control.usable and not same(control.page, yes.page)
-        normal = self._ask(Probe(v, "", added=""))
-        return normal.usable and same(self._put_back(yes), identify(normal.reply, self.baseline.learned))
+        a page of the same kind that is not the page of no match. Any other answer settles
+        it, and the false question need not be asked."""
+        if form == AND:
+            return yes.usable and same(self._put_back(yes), self.baseline.page)
+        return yes.usable and yes.reply.status == self.baseline.status and not self._like_harmless(yes)
+
+    def _answers_a_question(self, v: str, mark: str, yes: _Shot, no: _Shot) -> bool:
+        """A filter for `41=41` writes a page of its own: it does so for a look-alike too."""
+        if not self._like_harmless(no):
+            return False
+        control = self._ask(probes.lookalike(v, self._rng, mark))
+        return control.usable and not same(control.page, yes.page)
 
     def _holds(self, signal: _Shot, build: Callable, opposite: Optional[Callable] = None) -> bool:
         """The reaction and its counterpart (a harmless value unless given), asked again
         until chance is no explanation."""
+        self._relearn_slot()
         opposite = opposite or (lambda: probes.harmless(self._verdict.slot.value, self._rng))
         for _ in range(ROUNDS):
             again = self._ask(build())
             if not (again.usable and same(again.page, signal.page) and self._like_harmless(self._ask(opposite()))):
+                self._relearn_slot()
                 return False
         return True
 
@@ -575,11 +594,28 @@ class FieldTester:
         first = self._once(slot, value)
         if not (first.status in (0, 403, 429) or first.status >= 500) or (settled and first.status == 403):
             return first
+        if first.status >= 500 and slot is not None:
+            return self._usual_error(slot, value, first)
         second = self._once(slot, value)
         if second.status == first.status:
             return first
         third = self._once(slot, value)
         return first if third.status == first.status else second if third.status == second.status else third
+
+    def _usual_error(self, slot: Slot, value, first: Reply) -> Reply:
+        """A server error belongs to the value when it comes three times, before another
+        status comes twice: a scan asks so many questions that a busy server fails two in a
+        row somewhere, and one wrong page is enough to lose a real bug. Of the three, one
+        whose page came twice: the third may be an accident too."""
+        errors, others = [first], []
+        while len(errors) < 3 and len(others) < 2:
+            reply = self._once(slot, value)
+            (errors if reply.status >= 500 else others).append(reply)
+        if len(others) == 2:
+            return others[0] if others[0].status == others[1].status else others[1]
+        text = value if isinstance(value, str) else next(iter(value.values()))
+        pages = [identify(r, self.baseline.learned, text, original=slot.value) for r in errors]
+        return errors[1] if same(pages[1], pages[2]) else errors[0]
 
     def _once(self, slot: Optional[Slot], value) -> Reply:
         if slot is not None:
@@ -607,6 +643,7 @@ class FieldTester:
         self._shaky = not self._like_harmless(self._ask(probes.harmless(v, self._rng)))
         if self._shaky:
             self._settle()
+            self._relearn_slot()
         return not self._shaky
 
     def _shown(self, shot: _Shot) -> bool:

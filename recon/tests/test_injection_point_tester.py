@@ -420,12 +420,10 @@ class TestBlockedAndLost:
 
     def test_a_site_that_goes_away_keeps_what_was_found(self):
         site = Site(SHOWN)
-        real, count = site.answer, []
-
-        def answer(value):
-            count.append(1)
-            return real(value) if len(count) < 20 else Reply(0)
-        site.answer = answer
+        send = site.tester._send
+        # Gone from the moment something was proven, however many requests that took.
+        site.tester._send = lambda slot, value: Reply(0) if site.tester._verdict and site.tester._verdict.leads \
+            else send(slot, value)
         verdict = site.test()
         assert verdict.leads and verdict.ended == "unreachable"
         assert outcome([verdict]) == ("reacted", "")
@@ -508,6 +506,30 @@ class TestNoise:
         found = sum(bool(Site(noisy(GENERIC)).test().leads) for _ in range(20))
         false = sum(bool(Site(noisy(text_only)).test().leads) for _ in range(20))
         assert found >= 19 and false == 0
+
+    @pytest.mark.parametrize("answer,group,proof", [
+        (GENERIC, "query", "boolean"), (SWALLOWED, "query", "boolean"),
+        (lambda v: page("bad filter") if re.search(r"[()]", str(v).replace("\\28", "").replace("\\29", ""))
+         else text_only(v), "ldap", "pair")])
+    @pytest.mark.parametrize("length", [1, 2])
+    def test_accidents_of_the_server_lose_no_bug_wherever_they_fall(self, answer, group, proof, length):
+        for start in range(6, 70):
+            site = Site(answer, groups={group})
+            real, asked = site.send, []
+
+            def send(slot, value):
+                asked.append(1)
+                return page("error of the server", 500) if start <= len(asked) < start + length else real(slot, value)
+            site.tester._send = send
+            assert site.lead().proof == proof, start
+
+    def test_an_error_of_the_value_is_believed_after_three_answers(self):
+        site = Site(GENERIC)
+        site.tester.learn()
+        site.tester._verdict = tester.Verdict(site.slot)
+        before = len(site.sent)
+        assert site.tester._ask(probes.quote("shoes", random.Random(5), "'")).reply.status == 500
+        assert len(site.sent) - before == 3
 
     def test_a_capped_reply_lowers_what_a_comparison_proves(self):
         def cut(value):
@@ -653,4 +675,4 @@ def test_the_worked_example_of_a_generic_500():
     assert shape[0] == "R" and shape[1].startswith("R'\"(\\*<%")
     quotes = [s for s in shape if s in ("R'", "R''", "R")]
     assert quotes[:2] == ["R", "R'"] and "R''" in quotes
-    assert len([s for s in shape if isinstance(s, str) and " and " in s]) == 12
+    assert len([s for s in shape if isinstance(s, str) and " and " in s]) == 10
