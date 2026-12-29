@@ -1842,6 +1842,9 @@ class TestSameAs(unittest.TestCase):
             ({"source": "agent", "targets": [{**self.TARGET, "self": True, "agent": True}]}, "duplicate_self"),
             ({"source": "agent", "targets": [{**self.TARGET, "agent": True}]}, "duplicate_target_agent"),
             ({"source": "agent", "targets": [{**self.TARGET, "muted": True}]}, "duplicate_target_muted"),
+            ({"source": "injection_point_scan", "targets": [{**self.TARGET, "agent": True}]}, "duplicate_target_agent"),
+            ({"source": "injection_point_scan", "targets": [{**self.TARGET, "source": "injection_point_scan"}]},
+             "duplicate_target_same_scan"),
         )
         for check, reason in cases:
             client = self._client(check=check)
@@ -1849,6 +1852,10 @@ class TestSameAs(unittest.TestCase):
                 result = self.same_as(client)
                 self.assertEqual((result["updated"], result["reason"]), (False, reason))
                 self.assertEqual(len(client.queries), 2, "the lock and the check only")
+
+    def test_a_finding_of_the_injection_point_scan_can_name_another_scanners(self):
+        client = self._client(check={"source": "injection_point_scan", "targets": [{**self.TARGET, "source": "nuclei"}]})
+        self.assertTrue(self.same_as(client)["updated"])
 
     def test_an_id_two_labels_share_is_ambiguous(self):
         check = {"source": "agent", "targets": [self.TARGET, {**self.TARGET, "label": "Secret"}]}
@@ -1953,7 +1960,8 @@ class TestSameAs(unittest.TestCase):
         self.assertEqual(detail["agent_duplicates"], [dup])
         self.assertNotIn("duplicate_of", detail)
         flat = " ".join(client.queries[0].split())
-        self.assertIn("MATCH (a:Vulnerability {user_id: $user_id, project_id: $project_id, source: 'agent'})", flat)
+        self.assertIn("MATCH (a:Vulnerability {user_id: $user_id, project_id: $project_id}) "
+                      "WHERE a.source IN ['agent', 'injection_point_scan']", flat)
         self.assertIn("AND NOT a:Muted", flat)
         self.assertEqual(len(client.queries), 1, "read in the detail's own query")
 

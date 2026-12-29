@@ -26,6 +26,7 @@ import {
 import { DispositionLine } from './DispositionChip'
 import { readDisposition } from '@/lib/triage/disposition'
 import { readAgentEvidence } from '@/lib/triage/agentEvidence'
+import { INJECTION_POINT_SOURCE } from '@/lib/injectionPointDisplay'
 import { AgentEvidenceBody, type OpenChat } from './AgentEvidenceSection'
 import { triageBodyErrorText } from '@/lib/triage/errorText'
 import { priorityBoardHref } from '@/app/graph/deepLinks'
@@ -43,7 +44,7 @@ interface GroupMember {
   host: string
 }
 
-/** The recon finding an agent finding's "Same as" names, as the detail read it. */
+/** The recon finding a "Same as" names, as the detail read it. */
 interface DuplicateOfDetail {
   id: string
   label: string | null
@@ -53,10 +54,11 @@ interface DuplicateOfDetail {
   gone: boolean
 }
 
-/** An agent finding a person marked the same as this recon finding. */
+/** A finding of the agent, or of the Injection Point Scan, a person marked the same as this one. */
 interface AgentDuplicate {
   id: string
   name: string
+  source?: string
   proven: boolean
   observations: number
   marked_at: string | null
@@ -69,9 +71,9 @@ interface FindingDetail {
   review_survives_rescan?: boolean
   /** Only on the RedAmon agent's own findings: read with readAgentEvidence. */
   agent?: unknown
-  /** Only on an agent finding a person marked "Same as". */
+  /** Only on a finding a person marked "Same as". */
   duplicate_of?: DuplicateOfDetail
-  /** Only on a recon finding, when agent findings were marked the same as it. */
+  /** Only on a recon finding, when others were marked the same as it. */
   agent_duplicates?: AgentDuplicate[]
 }
 
@@ -328,8 +330,8 @@ export function TriageDetailPanel({
               standing={sameAsTarget(view, detail.data.duplicate_of, chosen)}
               demonstrated={agentEvidence?.proven === true ||
                 (view as { agent_proven?: unknown }).agent_proven === true}
-              sameAs={agentEvidence ? {
-                possible: agentEvidence.possibleDuplicates,
+              sameAs={agentEvidence || view.source === INJECTION_POINT_SOURCE ? {
+                possible: agentEvidence?.possibleDuplicates ?? [],
                 picking,
                 onPick: () => { setDecisionError(null); setPicking(true) },
                 onCancel: () => setPicking(false),
@@ -609,7 +611,7 @@ interface DecisionSectionProps {
   standing: SameAsTarget | null
   /** The agent demonstrated this finding: a "Same as" leaves the proof here. */
   demonstrated: boolean
-  /** Offered on the RedAmon agent's own findings only; null elsewhere. */
+  /** Offered on the findings of the RedAmon agent and the Injection Point Scan; null elsewhere. */
   sameAs: SameAsProps | null
   onOpenFinding?: (target: DetailTarget, hint?: OpenHint) => void
 }
@@ -702,6 +704,7 @@ function DecisionSection({
         <SameAsPicker
           projectId={projectId}
           possible={sameAs.possible}
+          source={row.source}
           demonstrated={demonstrated}
           busy={busy !== null}
           onPick={t => onDecide('duplicate', t)}
@@ -718,14 +721,16 @@ const PICKER_MATCHES = 20
 const SAME_AS_PICKER_ID = 'same-as-picker'
 
 /**
- * Picks the recon finding an agent finding is the same as: the possible
- * duplicates the agent's writer named come first, then a search over the
- * project's scanner findings. Only findings on the board are offered (muted
- * ones are not), and never another of the agent's: the agent refuses both.
+ * Picks the recon finding this one is the same as: the possible duplicates
+ * the agent's writer named come first, then a search over the project's
+ * scanner findings. Only findings on the board are offered (muted ones are
+ * not), never the agent's, and never one of the scan that found this one: the
+ * agent refuses all three.
  */
-function SameAsPicker({ projectId, possible, demonstrated, busy, onPick, onCancel }: {
+function SameAsPicker({ projectId, possible, source, demonstrated, busy, onPick, onCancel }: {
   projectId: string
   possible: string[]
+  source?: string | null
   demonstrated: boolean
   busy: boolean
   onPick: (target: DuplicateTarget) => void
@@ -756,13 +761,13 @@ function SameAsPicker({ projectId, possible, demonstrated, busy, onPick, onCance
           return
         }
         const rows = Array.isArray(body.findings) ? body.findings as TriageFinding[] : []
-        setLoad({ kind: 'ready', data: rows.filter(f => f.source !== 'agent') })
+        setLoad({ kind: 'ready', data: rows.filter(f => f.source !== 'agent' && f.source !== source) })
       } catch (e) {
         if (live) setLoad({ kind: 'error', message: toApiError(e, NO_ANSWER).message })
       }
     })()
     return () => { live = false }
-  }, [projectId, attempt])
+  }, [projectId, attempt, source])
 
   const findings = load.kind === 'ready' ? load.data : []
   const suggested = possible
@@ -779,7 +784,7 @@ function SameAsPicker({ projectId, possible, demonstrated, busy, onPick, onCance
       <button
         type="button" className={styles.sameAsItem} disabled={busy}
         onClick={() => onPick({ id: f.id, label: f.label, name: f.name || f.id })}
-        title="Mark the agent's finding the same as this one"
+        title="Mark your finding the same as this one"
       >
         <span className={styles.groupName}>{f.name || f.id}</span>
         <span className={styles.muted}>{[f.host || f.location, f.severity, f.source, f.id].filter(Boolean).join(' · ')}</span>
@@ -843,16 +848,21 @@ function SameAsPicker({ projectId, possible, demonstrated, busy, onPick, onCance
   )
 }
 
-/** On a recon finding: the agent findings a person marked the same as it. */
+/** On a recon finding: the findings a person marked the same as it. */
 function AgentDuplicatesSection({ projectId, duplicates, onOpenFinding }: {
   projectId: string
   duplicates: AgentDuplicate[]
   onOpenFinding?: (target: DetailTarget, hint?: OpenHint) => void
 }) {
+  const byScan = (d: AgentDuplicate) => d.source === INJECTION_POINT_SOURCE
+  const scans = duplicates.filter(byScan).length
+  const [who, what] = scans === 0 ? ['the RedAmon agent', 'agent findings']
+    : scans === duplicates.length ? ['the Injection Point Scan', 'findings of that scan']
+      : ['the RedAmon agent and the Injection Point Scan', 'findings']
   return (
-    <Section title="Also found by the RedAmon agent">
+    <Section title={`Also found by ${who}`}>
       <p className={styles.muted}>
-        A person marked these agent findings the same as this one, so they are counted here and not on their own.
+        A person marked these {what} the same as this one, so they are counted here and not on their own.
       </p>
       <ul className={styles.groupList} data-testid="agent-duplicates">
         {duplicates.map(d => (
@@ -860,8 +870,8 @@ function AgentDuplicatesSection({ projectId, duplicates, onOpenFinding }: {
             <FindingLink projectId={projectId} target={{ id: d.id, label: 'Vulnerability', name: d.name }}
               onOpen={onOpenFinding} />
             <span className={styles.muted}>
-              {[d.proven ? 'demonstrated' : 'not demonstrated',
-                `seen ${d.observations} ${d.observations === 1 ? 'time' : 'times'}`,
+              {[...(byScan(d) ? ['Injection Point Scan'] : [d.proven ? 'demonstrated' : 'not demonstrated',
+                `seen ${d.observations} ${d.observations === 1 ? 'time' : 'times'}`]),
                 d.marked_at ? `marked ${fmtWhen(d.marked_at)}` : ''].filter(Boolean).join(' · ')}
             </span>
           </li>

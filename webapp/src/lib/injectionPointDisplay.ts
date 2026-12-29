@@ -98,8 +98,11 @@ function list(value: unknown): string[] {
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
 const labelled = (codes: string[], table: Record<string, string>) => codes.map(c => table[c] ?? c).join('; ')
 
+/** The `source` of every finding of this scan. */
+export const INJECTION_POINT_SOURCE = 'injection_point_scan'
+
 export function isInjectionPointFinding(type: string | undefined, properties: Record<string, unknown> | undefined): boolean {
-  return type === 'Vulnerability' && properties?.source === 'injection_point_scan'
+  return type === 'Vulnerability' && properties?.source === INJECTION_POINT_SOURCE
 }
 
 /**

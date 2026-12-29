@@ -105,7 +105,8 @@ For the Cypher itself, also follow `graph-db-writes`; for a new MCP tool,
 - **An AI review never removes a finding from a deliverable.** The report,
   Insights and the MCP analytics count through `reportable.ts`: only a person's
   `likely_noise` (with `triage_source = 'human'`), a person's `duplicate` (the
-  board's "Same as" on an agent finding, whose recon finding is counted instead)
+  board's "Same as" on a finding of the agent or of the injection point scan: the
+  scanner finding it names is counted instead)
   or a resolved state takes a finding out of their numbers. A reviewer reads
   target-controlled text, so its
   `false_positive` stays counted and is labelled. The same holds for a finding's

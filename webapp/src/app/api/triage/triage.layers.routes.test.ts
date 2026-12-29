@@ -286,7 +286,7 @@ describe('the "Same as" verdict', () => {
 
   test("the agent's refusals reach the board in words, never as a 404", async () => {
     for (const reason of ['not_agent', 'duplicate_target_not_found', 'duplicate_target_agent',
-                          'duplicate_self', 'duplicate_target_muted']) {
+                          'duplicate_target_same_scan', 'duplicate_self', 'duplicate_target_muted']) {
       h.fetch.mockResolvedValueOnce(answer({ updated: false, reason, label: 'Vulnerability' }))
       const res = await sameAs()
       expect(res.status, reason).toBe(409)

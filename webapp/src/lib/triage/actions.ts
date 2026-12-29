@@ -348,7 +348,7 @@ export interface VerdictInput {
   channel: TriageChannel
   verdictBy?: string
   tokenPrefix?: string
-  /** With `duplicate` only: the recon finding the agent finding is the same as. */
+  /** With `duplicate` only: the recon finding this one is the same as. */
   duplicateOf?: string
   duplicateOfLabel?: string
 }
@@ -357,7 +357,8 @@ export interface VerdictInput {
 const DUPLICATE_REFUSALS: Record<string, { status: number; message: string }> = {
   not_agent: {
     status: 409,
-    message: 'Only a finding the RedAmon agent found can be marked the same as another. Nothing was written.',
+    message: 'Only a finding of the RedAmon agent or of the Injection Point Scan can be marked the same as another. ' +
+      'Nothing was written.',
   },
   // 409, not 404: the board reads a 404 as "the finding you decided on is gone".
   duplicate_target_not_found: {
@@ -372,6 +373,11 @@ const DUPLICATE_REFUSALS: Record<string, { status: number; message: string }> = 
   duplicate_target_agent: {
     status: 409,
     message: 'A finding can be marked the same as a scanner finding only, not as another of the agent\'s. ' +
+      'Nothing was written.',
+  },
+  duplicate_target_same_scan: {
+    status: 409,
+    message: 'A finding of the Injection Point Scan can be marked the same as another scanner\'s finding only. ' +
       'Nothing was written.',
   },
   duplicate_self: {

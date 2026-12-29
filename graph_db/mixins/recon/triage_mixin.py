@@ -37,10 +37,11 @@ See `docs/readmes/GRAPH.SCHEMA.md` for the label's schema contract, and
 
 from graph_db.agent_vulnerability import PROVEN_CYPHER as _AGENT_PROVEN
 from graph_db.agent_vulnerability import SOURCE as _AGENT_SOURCE
+from graph_db.mixins.recon.injection_point_mixin import SOURCE as _INJECTION_SOURCE
 
 #: How many of an agent finding's live sessions its detail lists.
 AGENT_DETAIL_SESSIONS = 20
-#: How many agent findings marked "Same as" a recon finding its detail lists.
+#: How many findings marked "Same as" a recon finding its detail lists.
 AGENT_DUPLICATES_LISTED = 20
 
 #: Labels a finding can be muted on. Asset and reference nodes (IP, Port,
@@ -1439,17 +1440,17 @@ class TriageMixin:
                           name: coalesce(t.name, t.title, t.detector_name, t.secret_type, t.type, ''),
                           muted: t:Muted}}
                }}) END                             AS duplicate_target,
-               // On a recon finding: the agent findings a person marked the
-               // same as it. A muted one is left out, as everywhere here.
+               // On a recon finding: the findings a person marked the same as
+               // it. A muted one is left out, as everywhere here.
                CASE WHEN coalesce(n.source, '') = '{_AGENT_SOURCE}' THEN [] ELSE COLLECT {{
-                 MATCH (a:Vulnerability {{user_id: $user_id, project_id: $project_id,
-                                         source: '{_AGENT_SOURCE}'}})
-                 WHERE a.triage_status = 'duplicate' AND a.triage_source = 'human'
+                 MATCH (a:Vulnerability {{user_id: $user_id, project_id: $project_id}})
+                 WHERE a.source IN ['{_AGENT_SOURCE}', '{_INJECTION_SOURCE}']
+                   AND a.triage_status = 'duplicate' AND a.triage_source = 'human'
                    AND a.triage_duplicate_of = coalesce(n.id, n.finding_id)
                    AND coalesce(a.triage_duplicate_of_label, {_FUNCTIONAL_LABEL}) = {_FUNCTIONAL_LABEL}
                    AND NOT a:Muted
                  WITH a ORDER BY a.triage_verdict_at DESC, a.id LIMIT {AGENT_DUPLICATES_LISTED}
-                 RETURN {{id: a.id, name: coalesce(a.name, ''),
+                 RETURN {{id: a.id, name: coalesce(a.name, ''), source: a.source,
                           proven: coalesce(a.agent_proven, false) = true,
                           observations: coalesce(a.agent_observations, 0),
                           marked_at: toString(a.triage_verdict_at)}}
@@ -2121,8 +2122,8 @@ class TriageMixin:
 
         return self._write_tx(self.driver, work, timeout)
 
-    #: The finding a "Same as" names, and the agent finding's own source, read
-    #: under the agent finding's lock. Every finding the id matches comes back,
+    #: The finding a "Same as" names, and the marked finding's own source, read
+    #: under the marked finding's lock. Every finding the id matches comes back,
     #: so two labels sharing it are `duplicate_target_ambiguous`, not a guess.
     _DUPLICATE_TARGET = """
         MATCH (n) WHERE elementId(n) = $eid
@@ -2134,16 +2135,19 @@ class TriageMixin:
                    id: coalesce(t.id, t.finding_id),
                    label: [l IN labels(t) WHERE l <> 'Muted'][0],
                    agent: coalesce(t.source, '') = '""" + _AGENT_SOURCE + """',
+                   source: coalesce(t.source, ''),
                    muted: t:Muted,
                    self: elementId(t) = $eid}} END) AS targets
         """
 
     @staticmethod
     def _duplicate_refusal(check) -> str | None:
-        """Why this "Same as" is refused, or None. Only the RedAmon agent's own
-        finding is marked, and only as the same as a recon finding: one agent
-        finding pointing at another could close a loop that hides both."""
-        if not check or check.get("source") != _AGENT_SOURCE:
+        """Why this "Same as" is refused, or None. Only a finding of the RedAmon
+        agent or of the injection point scan is marked. The agent's names a recon
+        finding, the scan's names another scanner's: two findings pointing at each
+        other would hide both."""
+        source = (check or {}).get("source")
+        if source not in (_AGENT_SOURCE, _INJECTION_SOURCE):
             return "not_agent"
         targets = list(check.get("targets") or [])
         if not targets:
@@ -2155,6 +2159,8 @@ class TriageMixin:
             return "duplicate_self"
         if target.get("agent"):
             return "duplicate_target_agent"
+        if source == _INJECTION_SOURCE and target.get("source") == source:
+            return "duplicate_target_same_scan"
         if target.get("muted"):
             return "duplicate_target_muted"
         return None
