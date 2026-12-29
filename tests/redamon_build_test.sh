@@ -20,6 +20,9 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$REPO_ROOT/redamon.sh"
 set +e
 
+# This host's free disk decides nothing here: the gate has its own suite, redamon_preflight_test.sh.
+export REDAMON_SKIP_DISK_GATE=1
+
 PASS=0; FAIL=0
 pass() { PASS=$((PASS+1)); printf '  \033[0;32mPASS\033[0m %s\n' "$1"; }
 fail() { FAIL=$((FAIL+1)); printf '  \033[0;31mFAIL\033[0m %s\n' "$1"; }

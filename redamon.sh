@@ -7230,9 +7230,6 @@ case "${1:-help}" in
         export_cpu_caps
         _core_compose_overlay ;;
 esac
-case "${1:-help}" in
-    install|update|up) _core_updater_hold || exit 1 ;;
-esac
 
 # Memory allocation, for EVERY command that can create or recreate a container.
 # Same reasoning as the CPU clamp above, and it must be here rather than inside
@@ -7248,7 +7245,7 @@ esac
 # Running it here also means the .env block is written BEFORE any `docker compose
 # up` in those commands reads it.
 case "${1:-help}" in
-    install|update|up) _env_note_retired_kali_keys; _mem_forget_parent_exports; export_resource_caps; prune_removed_containers; _kali_image_tag_once ;;
+    install|update|up) _core_updater_hold || exit 1; _env_note_retired_kali_keys; _mem_forget_parent_exports; export_resource_caps; prune_removed_containers; _kali_image_tag_once ;;
 esac
 
 case "${1:-help}" in
