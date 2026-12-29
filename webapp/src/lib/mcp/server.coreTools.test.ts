@@ -6,7 +6,7 @@
  */
 import { beforeEach, afterEach, expect, test, vi } from 'vitest'
 
-const h = vi.hoisted(() => ({ audit: vi.fn(), run: vi.fn(), access: vi.fn(), coreAccess: vi.fn() }))
+const h = vi.hoisted(() => ({ audit: vi.fn(), run: vi.fn(), access: vi.fn(), coreAccess: vi.fn(), job: vi.fn() }))
 
 vi.mock('@/lib/prisma', () => ({ default: { mcpAccessToken: { update: () => Promise.resolve() } } }))
 vi.mock('@/lib/audit', () => ({ writeAudit: (...a: unknown[]) => h.audit(...a) }))
@@ -15,6 +15,8 @@ vi.mock('@/lib/mcpAuth', async (orig) => ({
   assertMcpProjectAccess: (...a: unknown[]) => h.access(...a),
 }))
 vi.mock('@/lib/corePlugins/requireCoreAccess', () => ({ requireCoreAccess: (...a: unknown[]) => h.coreAccess(...a) }))
+// The real one reads server.generated, whose double below waits for the example, which imports this.
+vi.mock('@/lib/coreHooks/orchestrator', () => ({ readPluginJob: h.job, callPluginRoute: vi.fn() }))
 vi.mock('@/lib/corePlugins/maintenance', () => import('@/lib/corePlugins/__testing__/maintenance'))
 vi.mock('@/lib/corePlugins/index.generated', () => {
   const plugin = (id: string) => ({ id, version: '1.0.0', displayName: id })
@@ -70,6 +72,7 @@ beforeEach(() => {
   h.run.mockReset().mockResolvedValue({ done: true })
   h.access.mockReset().mockResolvedValue({ id: 'p1', userId: 'alice' })
   h.coreAccess.mockReset().mockResolvedValue(null)
+  h.job.mockReset().mockImplementation(async () => Response.json({ status: 'idle' }))
   __resetRateLimiter()
   errors = vi.spyOn(console, 'error').mockImplementation(() => {})
 })
@@ -77,8 +80,9 @@ afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks() })
 
 test('a plugin’s tools come after the core’s, with their scopes and annotations', async () => {
   const { tools } = await (await connect([])).listTools()
-  expect(tools.slice(-3).map((t) => t.name)).toEqual(['example_status', 'demo_overwrite', 'demo_stop'])
-  expect(tools.at(-3)).toMatchObject({
+  expect(tools.slice(-5).map((t) => t.name)).toEqual(
+    ['example_status', 'example_write_note', 'example_clear_note', 'demo_overwrite', 'demo_stop'])
+  expect(tools.at(-5)).toMatchObject({
     annotations: { readOnlyHint: true, destructiveHint: false },
     _meta: { [SCOPES_META_KEY]: { required: ['recon:read'] } },
     inputSchema: { required: ['projectId'] },
@@ -103,7 +107,7 @@ test('MCP_DISABLED_TOOLS withdraws a plugin’s tool too', async () => {
 
 test('the example answers for the project the core resolved', async () => {
   const result = await (await connect(['recon:read'])).callTool({ name: 'example_status', arguments: { projectId: 'p1' } })
-  expect(JSON.parse(text(result))).toEqual({ installed: true, projectId: 'p1' })
+  expect(JSON.parse(text(result))).toEqual({ installed: true, projectId: 'p1', job: 'idle' })
   expect(h.access).toHaveBeenCalledWith(expect.anything(), 'p1', 'R')
 })
 
