@@ -234,6 +234,25 @@ describe('computeReconDelta', () => {
     expect(computeReconDelta(posts1, posts2).totals).toMatchObject({ changed: 0, stable: 1 })
   })
 
+  test('the same field, page or header on another page or host is another asset', () => {
+    // These nodes carry `baseurl`, not `url`: without it fields of one name collapse into one,
+    // which hides a change and invents another.
+    const field = (id: string, over: Record<string, unknown>) => node(id, 'Parameter',
+      { name: 'next', position: 'query', baseurl: 'https://x.tld', injection_result: 'quiet', ...over })
+    const before = [field('1', { endpoint_path: '/go' }), field('2', { endpoint_path: '/go/section' }),
+      field('3', { endpoint_path: '/go', baseurl: 'https://y.tld' })]
+    expect(computeReconDelta(graph(before), graph([...before].reverse())).totals).toMatchObject({ changed: 0, stable: 3 })
+    const after = [before[0], field('2', { endpoint_path: '/go/section', injection_result: 'reacted' }), before[2]]
+    const delta = computeReconDelta(graph(before), graph(after))
+    expect(delta.changedNodes.map(n => n.changes)).toEqual([[{ field: 'injection_result', from: 'quiet', to: 'reacted' }]])
+
+    const two = (type: string, props: Record<string, unknown>) => graph(['https://x.tld', 'https://y.tld']
+      .map((baseurl, i) => node(String(i), type, { ...props, baseurl })))
+    for (const g of [two('Endpoint', { path: '/', method: 'GET' }), two('Header', { name: 'server', value: 'x' })]) {
+      expect(computeReconDelta(g, g).totals.stable).toBe(2)
+    }
+  })
+
   test('a hostname recorded on a target IP changes only when its evidence does', () => {
     // Every IP-mode run re-evaluates every recorded name and stamps the time;
     // the same names with the same reasons are no change, a new reason is one.
