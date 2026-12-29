@@ -58,6 +58,11 @@ def test_an_error_page_may_be_tested(path, name, value):
     assert safety.skip_reason(target, lambda url: True) == ""
 
 
+def test_the_page_that_prints_its_request_may_be_tested_too():
+    target, field = field_of(*pages.TRACE)
+    assert safety.skip_reason(target, lambda url: True) == "" and not field.hints
+
+
 def test_every_address_field_is_a_lead():
     for path, name, value, _opened in pages.SSRF + [(*pages.SPEAKING_LEAD, False)]:
         assert classify.is_ssrf_lead(field_of(path, name, value)[1]), path

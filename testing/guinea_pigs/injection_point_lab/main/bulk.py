@@ -81,6 +81,19 @@ def fixed(path: str, name: str, usual: str, status: int, kind: str, sentence: st
     return view
 
 
+def trace(path: str, name: str, usual: str):
+    """Names as a server keeps them, each in a cell of its own: no line reads `Cookie: x`."""
+    def view():
+        value = request.args.get(name, usual)
+        if not _SIGNS.search(value):
+            return safe(path, name, usual)()
+        rows = {"HTTP_AUTHORIZATION": request.headers.get("Authorization", "none"), "HTTP_COOKIE": pages.SECRET["cookie"],
+                "CARD ON FILE": "4000 1234 1234 1234"}
+        cells = "".join(f"<tr><td>{k}</td><td>{escape(v)}</td></tr>" for k, v in rows.items())
+        return show(path, f"<p>The desk could not finish this step for the visitor.</p><table>{cells}</table>", 500)
+    return view
+
+
 def address(path: str, name: str, usual: str, opened: bool):
     def view():
         value = request.args.get(name, "")
@@ -92,7 +105,7 @@ def address(path: str, name: str, usual: str, opened: bool):
 
 FIELDS = ([(look, row) for row in pages.LOOKS] + [(sql if row[3] == "sql" else template, row[:3]) for row in pages.BUGS]
           + [(safe, row) for row in pages.HINTED])
-MISLEADING = ([(fixed, row) for row in pages.MISLEADING] + [(look, pages.SPEAKING_FIELD), (sql, ("/find/kind", "q", "north")),
+MISLEADING = ([(fixed, row) for row in pages.MISLEADING] + [(trace, pages.TRACE), (look, pages.SPEAKING_FIELD), (sql, ("/find/kind", "q", "north")),
               (address, (*pages.SPEAKING_LEAD, False))])
 SETS = {"bulk-errors": [(fixed, row) for row in pages.ERRORS], "bulk-ssrf": [(address, row) for row in pages.SSRF],
         "bulk-misleading": MISLEADING + [(look, row) for row in pages.LOOKS[:14]], "": FIELDS}

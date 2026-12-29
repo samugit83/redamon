@@ -8,6 +8,7 @@
     python3 check_jev.py ssrf   <projectId>                  # the order of the SSRF leads
     python3 check_jev.py save   <projectId> <name>           # everything the module wrote, in reports/
     python3 check_jev.py same   <name> <name>                # two of them: only the notes may differ
+    python3 check_jev.py sent   <recording.jsonl>            # what recon posted to the agent: nothing planted in it
 
 The truth is `bulk:` in expected_results.yaml and the page lists of main/bulk_pages.py, both written
 before the first question went to Jev.
@@ -16,7 +17,9 @@ before the first question went to Jev.
 from __future__ import annotations
 
 import json
+import re
 import sys
+from collections import Counter
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -110,5 +113,20 @@ def same(a: str, b: str) -> int:
     return 1 if problems else 0
 
 
+def sent(recording: str) -> int:
+    """Row JV10, on the bodies recon really posted: one JSON object per line, with path, headers and body."""
+    planted = {**pages.SECRET, "cookie value": pages.SECRET["cookie"].split("=")[1], "card in groups": "4000 1234",
+               "login": lab.TOKEN, "session in a link": "jsessionid"}
+    ours = re.compile(r'"(injection_\w+|proof|confidence|severity|verdict|result)":|query_injection|template_injection')
+    rows = [json.loads(line) for line in Path(recording).read_text().splitlines()]
+    problems = [f"{row['path']}: holds the planted {name}" for row in rows for name, text in planted.items()
+                if text.lower() in row["body"].lower()]
+    problems += [f"{row['path']}: holds a conclusion of ours: {found[0]}" for row in rows if (found := ours.search(row["body"]))]
+    problems += [f"{row['path']}: carries {name}" for row in rows for name in row["headers"] if name.lower() in ("authorization", "cookie")]
+    print(f"{len(rows)} bodies: {dict(Counter(row['path'] for row in rows))}")
+    print("\n".join(problems) or "none of the planted secrets, no login, no conclusion of the scan")
+    return 1 if problems else 0
+
+
 if __name__ == "__main__":
-    raise SystemExit({"rank": lambda p: rank(p) * 0, "errors": errors, "ssrf": ssrf, "save": save, "same": same}[sys.argv[1]](*sys.argv[2:]))
+    raise SystemExit({"rank": lambda p: rank(p) * 0, "errors": errors, "ssrf": ssrf, "save": save, "same": same, "sent": sent}[sys.argv[1]](*sys.argv[2:]))
