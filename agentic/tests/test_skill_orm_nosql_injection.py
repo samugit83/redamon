@@ -120,6 +120,12 @@ def flat(text):
     return " ".join(text.split())
 
 
+def own_text(parts):
+    """The parts without the lead text that every skill with recon's leads shares: it names the other
+    skills and classes, and changes with the scan, not with this skill."""
+    return "\n".join(parts).replace(READING_THE_LEADS, "").replace(RECORD_CONTRACT, "")
+
+
 class TestAssembly(unittest.TestCase):
     def test_every_combination_renders_exactly_its_parts_in_order(self):
         for c in combos():
@@ -304,7 +310,7 @@ class TestText(unittest.TestCase):
                 self.assertEqual(set(re.findall(r"\{(orm_nosql_\w+)\}", getattr(on, name))),
                                  PLACEHOLDERS if part_id == "tools" else set())
         for c in combos():
-            self.assertNotIn("orm_nosql_", "\n".join(build(**c)))
+            self.assertNotIn("orm_nosql_", own_text(build(**c)))
 
     def test_payload_braces_reach_the_model_as_typed(self):
         text = "\n".join(everything())
@@ -358,7 +364,7 @@ class TestText(unittest.TestCase):
     def test_the_skills_it_hands_over_to(self):
         """A skill named without the condition is a switch that gets refused, and an id that does not
         exist yet must not be named at all."""
-        text = flat("\n".join(everything()))
+        text = flat(own_text(everything()))
         ending = flat(on.ORM_NOSQL_PROOF).split("**Not this bug.**", 1)[1]
         self.assertEqual(re.findall(r"`(sql_injection|access_control|account_takeover)`", text),
                          ["sql_injection", "access_control", "account_takeover"])
@@ -472,7 +478,7 @@ class TestProof(unittest.TestCase):
     def test_the_leads_part_works_one_class_with_one_pair(self):
         """`$in` without `[]` is no operator in a form, and the hidden-field step on a login would put
         an operator where it opens another person's account."""
-        text = on.ORM_NOSQL_INJECTION_POINT_LEADS
+        text = own_text([on.ORM_NOSQL_INJECTION_POINT_LEADS])
         self.assertEqual(text.count(lead_query(["nosql_injection"])), 1)
         self.assertEqual(set(re.findall(r"\b(\w+_injection)\b", text)), {"nosql_injection"})
         steps = re.findall(r"^\d\. (.+(?:\n   .+)*)", text.split("### What to do with a NoSQL lead", 1)[1], re.M)
@@ -1056,7 +1062,7 @@ class TestPointers(unittest.TestCase):
                 off = self._render(skill, {skill}, {switch: scan})
                 with_pointer = self._render(skill, {skill, SKILL}, {switch: scan})
                 with self.subTest(skill=skill, scan=scan):
-                    self.assertNotIn(SKILL, "\n".join(off))
+                    self.assertNotIn(SKILL, own_text(off))
                     self.assertEqual([p for p in with_pointer if p != pointer], off)
                     self.assertEqual(with_pointer.index(pointer), len(off) - (leads if scan else 0))
 
