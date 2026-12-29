@@ -5,8 +5,6 @@
 // LOCAL posture there is no nginx and a client can forge X-Forwarded-For, so we
 // record the IP as best-effort/unverified rather than attribution-grade. Set
 // TRUST_PROXY=1 (public/behind-nginx deploy) to mark it trusted.
-import type { NextRequest } from 'next/server'
-
 export interface ClientMeta {
   ip: string | null
   ipTrusted: boolean
@@ -18,7 +16,7 @@ function behindTrustedProxy(): boolean {
   return on(process.env.TRUST_PROXY) || on(process.env.DEPLOY_BEHIND_PROXY)
 }
 
-export function getClientMeta(request: NextRequest): ClientMeta {
+export function getClientMeta(request: { headers: Headers }): ClientMeta {
   const trusted = behindTrustedProxy()
   const userAgent = request.headers.get('user-agent')
   const xff = request.headers.get('x-forwarded-for')

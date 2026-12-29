@@ -267,6 +267,33 @@ describe('one lockout counter per real user across callers', () => {
   })
 })
 
+describe('the address failures count on', () => {
+  const from = (ip: string) => new NextRequest('http://localhost:3000/api/x', { method: 'POST', headers: { 'X-Forwarded-For': ip } })
+  const lockFrom = async (ip: string) => {
+    await signIn('member-1')
+    for (let i = 0; i < 5; i++) await checkStepUp(from(ip), 'guess')
+    await signIn('admin-1')
+  }
+
+  test('without a trusted proxy, naming the address of someone else locks nobody but oneself', async () => {
+    await lockFrom('192.0.2.10')
+    expect(await checkStepUp(from('192.0.2.10'), PASSWORDS['admin-1'])).toEqual({ outcome: 'ok' })
+    await signIn('member-1')
+    expect((await checkStepUp(from('192.0.2.99'), PASSWORDS['member-1'])).outcome).toBe('locked')
+  })
+
+  test('behind one, an address that guessed too often is locked, and no other', async () => {
+    vi.stubEnv('TRUST_PROXY', '1')
+    try {
+      await lockFrom('192.0.2.10')
+      expect((await checkStepUp(from('192.0.2.10'), PASSWORDS['admin-1'])).outcome).toBe('locked')
+      expect(await checkStepUp(from('192.0.2.99'), PASSWORDS['admin-1'])).toEqual({ outcome: 'ok' })
+    } finally {
+      vi.stubEnv('TRUST_PROXY', '')
+    }
+  })
+})
+
 describe('act-as never changes whose password is checked', () => {
   test('acting as a member, the admin proves THEIR password, never the member\'s', async () => {
     await signIn('admin-1', 'member-1')

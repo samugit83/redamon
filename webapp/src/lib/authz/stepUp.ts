@@ -18,6 +18,7 @@ import prisma from '@/lib/prisma'
 import { verifyPassword } from '@/lib/auth'
 import { getSession } from '@/lib/session'
 import { checkLockout, recordFailure, clearAttempts } from '@/lib/loginThrottle'
+import { getClientMeta } from '@/lib/requestMeta'
 
 export type StepUpResult =
   | { outcome: 'ok' }
@@ -29,9 +30,15 @@ export function stepUpThrottleKey(userId: string): string {
   return `mcp-token-mint:${userId}`
 }
 
-/** Some route tests hand in a bare object with only `json()`. */
-function clientIp(request: { headers?: Headers }): string | null {
-  return request.headers?.get?.('x-forwarded-for')?.split(',')[0]?.trim() || null
+/**
+ * The address to count failures on, as the sign-in counts them: only one a trusted proxy vouches for.
+ * Anyone can write X-Forwarded-For otherwise, and lock whoever comes from the address they name.
+ * Some route tests hand in a bare object with only `json()`.
+ */
+function clientIp({ headers }: { headers?: Headers }): string | null {
+  if (!headers?.get) return null
+  const { ip, ipTrusted } = getClientMeta({ headers })
+  return ipTrusted ? ip : null
 }
 
 /**
