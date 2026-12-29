@@ -1244,7 +1244,7 @@ INJECTION_POINT_LEAD_OWNERS = {
     "ldap_injection": ["sql_injection", "rce"],
     "sql_injection": ["sql_injection"],
     "xpath_injection": ["sql_injection"],
-    "nosql_injection": ["sql_injection"],
+    "nosql_injection": ["orm_nosql_injection", "sql_injection"],
 }
 
 #: Which node of _CONFIRMABLE_LABELS a cited id may CONFIRM, on a bound

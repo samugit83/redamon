@@ -68,3 +68,17 @@ PATH_TRAVERSAL_SAFE_STATE = _READ_ONLY + """
   file; never a logout of the session you test with. Reading a file already proves the
   traversal: writing one is a separate step the skill's own rules gate.
 """
+
+ORM_NOSQL_SAFE_VALUES = _values(
+    "a search result, a profile, a login answer, an error that prints a field",
+    "3 rows against 0, a session cookie was set, an `email` key present")
+
+ORM_NOSQL_SAFE_STATE = _READ_ONLY + """ A POST that only
+  reads waits for the exploitation phase too (action="transition_phase"): a JSON search, a
+  GraphQL query, a login try.
+- Never send an operator that is always true (`$ne`, `$gt`, an empty `startsWith`), or leave a
+  parameter out, on a route that updates, deletes, resets, unsubscribes or uses a token up: it
+  can hit every record. One exception, also to the first rule: the token pair of the proof, with
+  a token issued to your own test account.
+- GraphQL: queries only, never a mutation. MongoDB: never `$out` or `$merge`.
+"""

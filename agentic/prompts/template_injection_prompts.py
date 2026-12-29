@@ -549,6 +549,9 @@ _DEFAULT_PROVIDER = "oast.fun"
 _BY_SETTING = "DISABLED by the project setting"
 _BY_STEALTH = "DISABLED in stealth mode"
 _NO_KALI = "DISABLED: kali_shell is not available"
+_BY_CATEGORY = "DISABLED: the engagement forbids exploitation"
+# Short on purpose: the always-on text is a few characters under its limit.
+_BY_CEILING = "DISABLED: the engagement ends at informational"
 
 _BUDGET = ("at most 20 manual requests per field, one per second (only `ok` and `fail` may share a "
            "script, `time.sleep(1)` between them), and at most 15 fields before you report what you have")
@@ -569,11 +572,12 @@ def _provider(value) -> str:
 
 def build_template_injection_parts(get_setting, allowed_tools) -> list:
     """Assemble the skill prompt from the project's switches, the RoE and stealth mode."""
+    # Imported here: the part registry imports this module.
+    from prompts import _roe_forbids_exploitation, skill_part_seam as _seam
+
     stealth = bool(get_setting('STEALTH_MODE', False))
     kali = "kali_shell" in allowed_tools
-    # Read directly, never through ROE_ENABLED: that one is derived, and false on a project
-    # whose only rule is a forbidden category.
-    forbidden = 'exploitation' in (get_setting('ROE_FORBIDDEN_CATEGORIES', []) or [])
+    forbidden = _roe_forbids_exploitation(get_setting)
     exec_asked = bool(get_setting('TEMPLATE_INJECTION_EXEC_ENABLED', False))
     stored_asked = bool(get_setting('TEMPLATE_INJECTION_STORED_PROBES_ENABLED', False))
     oob_asked = bool(get_setting('TEMPLATE_INJECTION_OOB_CALLBACK_ENABLED', True))
@@ -587,7 +591,8 @@ def build_template_injection_parts(get_setting, allowed_tools) -> list:
     if exec_on:
         exec_state = "ON: the command step below"
     elif exec_asked:
-        exec_state = "DISABLED: the engagement forbids exploitation"
+        exec_state = (_BY_CATEGORY if 'exploitation' in (get_setting('ROE_FORBIDDEN_CATEGORIES', []) or [])
+                      else _BY_CEILING)
     else:
         exec_state = _BY_SETTING
     if stored_on:
@@ -607,9 +612,6 @@ def build_template_injection_parts(get_setting, allowed_tools) -> list:
         scanner_state = "ON: only the two command lines in the scanner step"
     else:
         scanner_state = _BY_STEALTH if stealth else _NO_KALI
-
-    # Imported here: the part registry imports this module.
-    from prompts import skill_part_seam as _seam
 
     def part(part_id, constant, kwargs=None):
         return _seam.resolve_skill_part("template_injection", part_id, constant, kwargs)

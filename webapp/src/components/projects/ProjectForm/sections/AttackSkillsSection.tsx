@@ -93,6 +93,12 @@ const BUILT_IN_SKILLS: BuiltInSkillDef[] = [
     icon: <Database size={16} />,
   },
   {
+    id: 'orm_nosql_injection',
+    name: 'ORM / NoSQL Injection',
+    description: 'Proves that a filter, a GraphQL argument or a login field reaches the database query as an operator (Django lookups, Prisma where, MongoDB $ne / $regex) and leaks a hidden field, using yes/no differences. Reads a value only when the Rules of Engagement allow data collection and exfiltration.',
+    icon: <Search size={16} />,
+  },
+  {
     id: 'xss',
     name: 'Cross-Site Scripting',
     description: 'Reflected, stored, DOM-based, and blind XSS testing with dalfox, kxss, Playwright, and CSP-bypass guidance',
@@ -195,6 +201,7 @@ const DEFAULT_CONFIG: AttackSkillConfig = {
     brute_force_credential_guess: false,
     phishing_social_engineering: false,
     denial_of_service: false,
+    orm_nosql_injection: false,
   },
   user: {},
 }

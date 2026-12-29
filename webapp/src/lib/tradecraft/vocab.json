@@ -11,6 +11,7 @@
     { "id": "xxe", "label": "XXE", "source": "skill" },
     { "id": "deserialization", "label": "Deserialization", "source": "skill" },
     { "id": "template_injection", "label": "Template injection", "source": "skill" },
+    { "id": "orm_nosql_injection", "label": "NoSQL and ORM", "source": "skill" },
     { "id": "crypto_attack", "label": "Crypto attacks", "source": "skill" },
     { "id": "cve_exploit", "label": "CVE exploitation", "source": "skill" },
     { "id": "brute_force_credential_guess", "label": "Brute force", "source": "skill" },
@@ -65,7 +66,8 @@
     { "id": "offensive_no_defense", "label": "Everything offensive, no defense", "topics": [], "kinds": ["payloads", "bypasses", "techniques", "tool_commands", "poc", "writeups", "theory"], "skip": "news and hardening guides" }
   ],
   "keywords": {
-    "sql_injection": ["sql injection", "sqli", "sql-injection", "sql", "sqlmap", "union select", "union based", "blind sql", "time-based blind", "error-based", "stacked queries", "nosql injection", "nosqli"],
+    "sql_injection": ["sql injection", "sqli", "sql-injection", "sql", "sqlmap", "union select", "union based", "blind sql", "time-based blind", "error-based", "stacked queries"],
+    "orm_nosql_injection": ["nosql injection", "nosqli", "orm injection", "orm leak", "mongodb operator injection", "prisma filter", "django lookup", "graphql filter injection"],
     "xss": ["xss", "cross-site scripting", "cross site scripting", "dom xss", "stored xss", "reflected xss", "dom clobbering", "csp bypass"],
     "ssrf": ["ssrf", "server-side request forgery", "server side request forgery", "cloud metadata", "metadata endpoint", "imds"],
     "rce": ["rce", "remote code execution", "command injection", "os command injection", "code injection", "reverse shell", "web shell", "webshell"],

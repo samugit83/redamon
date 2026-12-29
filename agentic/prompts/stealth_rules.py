@@ -135,6 +135,11 @@ stop and inform the user honestly — do NOT proceed with noisy techniques.
 - FORBIDDEN: sstimap, sqlmap, nuclei DAST templates, polyglot or delimiter lists, out-of-band callbacks, stored probes
 - A blind field needs a second true/false pair: STOP and use action="ask_user" first
 
+### orm_nosql_injection -- RESTRICTED
+- Prove ONE hidden field with at most 3 requests: the made-up field, the true condition, the false condition. One execute_curl call each, with a realistic User-Agent, at most 2 per second
+- FORBIDDEN: request loops in execute_code, redamon.batch, redamon.fuzz, a second replay of one request, two GraphQL aliases in one request, arjun, clairvoyance, sqlmap, and reading a value character by character
+- Report that the value can be read; do not read it
+
 ### kali_shell — RESTRICTED
 - Single-target, purpose-specific commands only
 - Allowed: passive lookups (whois, dig, host), downloading specific PoCs, running single-target scripts

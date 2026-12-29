@@ -134,6 +134,18 @@ from .template_injection_prompts import (
     TEMPLATE_INJECTION_INJECTION_POINT_LEADS,
     build_template_injection_parts,
 )
+from .orm_nosql_injection_prompts import (
+    ORM_NOSQL_TOOLS,
+    ORM_NOSQL_PROOF,
+    ORM_NOSQL_REFERENCE,
+    ORM_NOSQL_SCRIPTED_PROOF,
+    ORM_NOSQL_EXTRACTION,
+    ORM_NOSQL_EXTRACTION_LOGIN,
+    ORM_NOSQL_INJECTION_POINT_LEADS,
+    ACCESS_CONTROL_ORM_NOSQL_POINTER,
+    SQLI_ORM_NOSQL_POINTER,
+    build_orm_nosql_parts,
+)
 from .path_traversal_prompts import (
     PATH_TRAVERSAL_TOOLS,
     PATH_TRAVERSAL_PHP_WRAPPERS,
@@ -169,6 +181,8 @@ from .access_control_prompts import (
 from .safe_handling_prompts import (
     ACCESS_CONTROL_SAFE_STATE,
     ACCESS_CONTROL_SAFE_VALUES,
+    ORM_NOSQL_SAFE_STATE,
+    ORM_NOSQL_SAFE_VALUES,
     PATH_TRAVERSAL_SAFE_STATE,
     PATH_TRAVERSAL_SAFE_VALUES,
 )
@@ -241,6 +255,15 @@ def _msf_search_failed(execution_trace: list) -> bool:
         ):
             return True
     return False
+
+
+def _roe_forbids_exploitation(get_setting) -> bool:
+    """The engagement allows no exploitation: by category, or by a phase ceiling.
+
+    For the skill builders. Both fields are read directly, never through ROE_ENABLED: that one is
+    derived, and off on a project whose only limit is one of these two."""
+    return ('exploitation' in (get_setting('ROE_FORBIDDEN_CATEGORIES', []) or [])
+            or get_setting('ROE_MAX_SEVERITY_PHASE', 'post_exploitation') == 'informational')
 
 
 def build_builtin_skill_workflow(
@@ -343,9 +366,18 @@ def _build_builtin_skill_workflow_parts(
         parts.append(_seam.resolve_skill_part("sql_injection", "oob_workflow", SQLI_OOB_WORKFLOW))
         parts.append(_seam.resolve_skill_part(
             "sql_injection", "payload_reference", SQLI_PAYLOAD_REFERENCE))
+        # orm_nosql_injection renders nothing where execute_curl is not allowed.
+        if "orm_nosql_injection" in enabled_builtins and "execute_curl" in allowed_tools:
+            parts.append(_seam.resolve_skill_part(
+                "sql_injection", "orm_nosql_pointer", SQLI_ORM_NOSQL_POINTER))
         if get_setting('INJECTION_POINT_SCAN_ENABLED', False):
             parts.append(_seam.resolve_skill_part(
                 "sql_injection", "injection_point_leads", SQLI_INJECTION_POINT_LEADS))
+        return parts
+    elif (attack_path_type == "orm_nosql_injection"
+            and "orm_nosql_injection" in enabled_builtins
+            and "execute_curl" in allowed_tools):
+        parts.extend(build_orm_nosql_parts(get_setting, allowed_tools))
         return parts
     elif (attack_path_type == "xss"
             and "xss" in enabled_builtins
@@ -557,6 +589,9 @@ def _build_builtin_skill_workflow_parts(
                 "access_control", "safe_values", ACCESS_CONTROL_SAFE_VALUES))
         parts.append(_seam.resolve_skill_part(
             "access_control", "safe_state", ACCESS_CONTROL_SAFE_STATE))
+        if "orm_nosql_injection" in enabled_builtins:
+            parts.append(_seam.resolve_skill_part(
+                "access_control", "orm_nosql_pointer", ACCESS_CONTROL_ORM_NOSQL_POINTER))
         if get_setting('ROUTE_EXPOSURE_ENABLED', False):
             parts.append(_seam.resolve_skill_part(
                 "access_control", "route_exposure_leads", ACCESS_CONTROL_ROUTE_EXPOSURE_LEADS))
@@ -936,6 +971,19 @@ __all__ = [
     "TEMPLATE_INJECTION_RECORD",
     "TEMPLATE_INJECTION_INJECTION_POINT_LEADS",
     "build_template_injection_parts",
+    # ORM leak and NoSQL operator injection
+    "ORM_NOSQL_TOOLS",
+    "ORM_NOSQL_PROOF",
+    "ORM_NOSQL_REFERENCE",
+    "ORM_NOSQL_SCRIPTED_PROOF",
+    "ORM_NOSQL_EXTRACTION",
+    "ORM_NOSQL_EXTRACTION_LOGIN",
+    "ORM_NOSQL_INJECTION_POINT_LEADS",
+    "ACCESS_CONTROL_ORM_NOSQL_POINTER",
+    "SQLI_ORM_NOSQL_POINTER",
+    "build_orm_nosql_parts",
+    "ORM_NOSQL_SAFE_STATE",
+    "ORM_NOSQL_SAFE_VALUES",
     # Path Traversal / LFI / RFI
     "PATH_TRAVERSAL_TOOLS",
     "PATH_TRAVERSAL_PHP_WRAPPERS",

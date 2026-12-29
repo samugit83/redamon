@@ -269,6 +269,6 @@ JWT / Passport gaps   -> /skill jwt_attacks
 OAuth flows           -> /skill oauth_oidc
 GraphQL resolvers     -> /skill graphql
 ORM SQL injection     -> built-in sql_injection
-NoSQL operator injection -> dedicated NoSQL skill (when shipped) + execute_code
+NoSQL operator injection -> built-in orm_nosql_injection
 Microservice messages -> escalate to operator before crafting payload
 ```

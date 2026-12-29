@@ -781,6 +781,16 @@ def build_attack_path_behavior(attack_path_type):
             "nothing silently). Exec gadgets are gated off by default; action='complete' after the oracle "
             "proof unless the skill's settings enable Step 7."
         )
+    elif attack_path_type == "orm_nosql_injection":
+        return (
+            "In informational phase: find the filter-shaped parameters with the skill's query, then prove ONE "
+            "read-only GET filter with the requests of the skill's proof, the made-up field among them: a true "
+            "and a false condition alone prove nothing. A POST waits for exploitation, also a JSON "
+            "search, a GraphQL query or a login: request the transition once you have a candidate. Record the "
+            "proof IN THE SAME RESPONSE that reads it by filling output_analysis.chain_findings (a field, not a "
+            "tool), then stop: the yes/no difference on a hidden field is the finding, no value is needed."
+            + _injection_point_nudge(attack_path_type)
+        )
     elif attack_path_type == "template_injection":
         return (
             "In informational phase: query_graph for recon's nuclei SSTI findings first and capture "
@@ -843,6 +853,8 @@ _INJECTION_POINT_NUDGES = {
             "proof in the same response, then verify the CONFIRMS edge.",
     "sql_injection": "Recon's query injection leads are in the graph: work them first with the Injection "
                      "leads steps, record each proof in the same response, then verify the CONFIRMS edge.",
+    "orm_nosql_injection": "Recon's NoSQL leads are in the graph: work them first with the NoSQL injection "
+                           "leads steps, record each proof in the same response, then verify the CONFIRMS edge.",
     "rce": "Recon's injection leads are in the graph: check them first with the Injection leads steps, record "
            "each proof in the same response, then verify the CONFIRMS edge.",
     "template_injection": "Recon's template injection leads are in the graph: work them first with the "

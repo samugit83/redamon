@@ -98,7 +98,7 @@ def test_only_these_parts_are_new():
         "path_traversal/validate_secrets", "rce/route_exposure_consoles", "rce/heapdump_analysis",
         "rce/injection_point_leads",
         "rce/ssti_el", "rce/ssti_el_pointer", "rce/ssti_el_oob", "rce/ssti_el_reference",
-        "access_control/safe_values", "access_control/safe_state",
+        "access_control/safe_values", "access_control/safe_state", "access_control/orm_nosql_pointer",
         "path_traversal/safe_values", "path_traversal/safe_state"}
 
 

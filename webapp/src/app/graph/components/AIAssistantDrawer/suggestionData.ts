@@ -285,6 +285,22 @@ export const EXPLOITATION_GROUPS: SESubGroup[] = [
     ],
   },
   {
+    id: 'orm_nosql_injection',
+    title: 'ORM / NoSQL Injection',
+    items: [
+      {
+        suggestions: [
+          { label: 'Filter on a hidden field', prompt: 'Check the list and search endpoints for an ORM leak: can I filter by a field the response does not show? Prove it with a true and a false condition, and stop at the yes/no proof.' },
+          { label: 'JSON where object', prompt: 'Find requests whose JSON body carries a where, filter or orderBy object and test whether it reaches related tables such as the owner\'s account. Do not read any value.' },
+          { label: 'GraphQL filter vs output type', prompt: 'Compare the GraphQL filter inputs with the fields each type returns, and prove whether a field that can only be filtered leaks through the result.' },
+          { label: 'MongoDB operators on the login', prompt: 'Test the login for NoSQL operator injection with the test account I give you: put the operator in the password only, and show the true and false requests.' },
+          { label: 'Operators in form and JSON', prompt: 'Test the search and lookup parameters for MongoDB operators, as JSON, as form fields and in the query string.' },
+          { label: 'Sort by a hidden field', prompt: 'Check whether any list can be sorted by a field it does not return, and whether the order reveals something about it.' },
+        ],
+      },
+    ],
+  },
+  {
     id: 'deserialization',
     title: 'Insecure Deserialization',
     items: [

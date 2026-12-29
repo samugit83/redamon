@@ -42,6 +42,7 @@ SKILLS = (
     "http_request_smuggling",
     "xxe",
     "crypto_attack",
+    "orm_nosql_injection",
 )
 
 ALL_TOOLS = (
@@ -68,6 +69,7 @@ REQUIRED_TOOL = {
     "http_request_smuggling": "execute_code",
     "xxe": "execute_curl",
     "crypto_attack": "execute_code",
+    "orm_nosql_injection": "execute_curl",
 }
 
 ALL_ON = {
@@ -111,6 +113,7 @@ ALL_ON = {
     "PATH_TRAVERSAL_VALIDATE_SECRETS_ENABLED": True,
     "RCE_HEAPDUMP_ANALYSIS_ENABLED": True,
     "ROE_ALLOW_DATA_EXFILTRATION": True,
+    "ROE_ALLOW_ACCOUNT_LOCKOUT": True,
     "ROE_SENSITIVE_DATA_HANDLING": "limited_collection",
     "INJECTION_POINT_SCAN_ENABLED": True,
 }

@@ -35,7 +35,8 @@ enabled skill that HOUSES it and switch to that ID instead:
 | OS command injection, eval/exec code injection in other languages; template and expression injection too while `template_injection` is not enabled | `rce` |
 | Insecure deserialization: attacker bytes reaching a deserializer (Java `ObjectInputStream` / `readObject`, PHP `unserialize` / PHAR, Python pickle / `yaml.unsafe_load`, .NET `BinaryFormatter` / ViewState, Ruby `Marshal`, Jackson / FastJSON polymorphic typing), gadget chains (ysoserial, phpggc, marshalsec) | `deserialization` |
 | Local/remote file inclusion (LFI/RFI), directory/path traversal, arbitrary file read, archive-extraction (Zip/Tar Slip) | `path_traversal` |
-| SQL injection, NoSQL injection, ORM injection | `sql_injection` |
+| SQL injection (NoSQL and ORM injection too when `orm_nosql_injection` is not listed) | `sql_injection` |
+| ORM leak / ORM injection, NoSQL and MongoDB operator objects, a GraphQL or JSON filter reaching a hidden field | `orm_nosql_injection` |
 | Reflected/stored/DOM cross-site scripting, JavaScript/HTML injection into a victim browser | `xss` |
 | Server-side request forgery, webhook/URL-fetch abuse, cloud-metadata pivots, open redirect used to reach internal hosts | `ssrf` |
 | XML external entity (XXE), XML injection, attacker-supplied DOCTYPE / ENTITY / DTD, XInclude, an XML parser processing untrusted XML (SOAP, `.wsdl`, XML upload such as SVG / DOCX) | `xxe` |

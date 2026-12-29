@@ -58,15 +58,17 @@ CONSTANTS = {part_id: f"TEMPLATE_INJECTION_{part_id.upper()}" for part_id in HEA
 COMMAND_MARKERS = ("popen", "execSync", "getRuntime", "system(", "utility.Execute", ".exec(",
                    "child_process", "'system'", "<%= `")
 
-SWITCHES = ("stealth", "exec_on", "forbidden", "stored", "oob", "kali", "scan")
+SWITCHES = ("stealth", "exec_on", "forbidden", "stored", "oob", "kali", "scan", "ceiling")
 
 
 def build(stealth=False, exec_on=False, forbidden=False, stored=False, oob=True, kali=True,
-          scan=False, provider="oast.fun", extra=None):
+          scan=False, ceiling=False, provider="oast.fun", extra=None):
+    """`ceiling`: the engagement ends at the informational phase."""
     settings = {
         "STEALTH_MODE": stealth,
         "TEMPLATE_INJECTION_EXEC_ENABLED": exec_on,
         "ROE_FORBIDDEN_CATEGORIES": ["exploitation"] if forbidden else [],
+        "ROE_MAX_SEVERITY_PHASE": "informational" if ceiling else "post_exploitation",
         "TEMPLATE_INJECTION_STORED_PROBES_ENABLED": stored,
         "TEMPLATE_INJECTION_OOB_CALLBACK_ENABLED": oob,
         "TEMPLATE_INJECTION_OOB_PROVIDER": provider,
@@ -93,8 +95,8 @@ def ids(parts):
     return found
 
 
-def expected_ids(stealth, exec_on, forbidden, stored, oob, kali, scan):
-    command, lookup = exec_on and not forbidden, oob and kali and not stealth
+def expected_ids(stealth, exec_on, forbidden, stored, oob, kali, scan, ceiling=False):
+    command, lookup = exec_on and not forbidden and not ceiling, oob and kali and not stealth
     gates = {
         "engine_reference": not stealth,
         "scanners": kali and not stealth,
@@ -129,8 +131,14 @@ class TestAssembly(unittest.TestCase):
 
     def test_the_prohibition_does_not_depend_on_roe_enabled(self):
         for roe_enabled in (False, True):
-            parts = build(exec_on=True, forbidden=True, extra={"ROE_ENABLED": roe_enabled})
-            self.assertNotIn("exec_step", ids(parts))
+            for reason in ("forbidden", "ceiling"):
+                parts = build(exec_on=True, extra={"ROE_ENABLED": roe_enabled}, **{reason: True})
+                self.assertNotIn("exec_step", ids(parts), reason)
+
+    def test_a_ceiling_above_informational_is_no_prohibition(self):
+        for phase in ("exploitation", "post_exploitation", None):
+            with self.subTest(phase):
+                self.assertIn("exec_step", ids(build(exec_on=True, extra={"ROE_MAX_SEVERITY_PHASE": phase})))
 
     def test_recon_leads_part_is_last_and_only_with_its_setting(self):
         for c in combos(scan=False):
@@ -148,6 +156,10 @@ class TestSettingsBlock(unittest.TestCase):
         for kwargs, start in (
                 ({"exec_on": True}, "ON: the command step below"),
                 ({"exec_on": True, "forbidden": True}, "DISABLED: the engagement forbids exploitation"),
+                ({"exec_on": True, "ceiling": True}, "DISABLED: the engagement ends at informational"),
+                ({"exec_on": True, "forbidden": True, "ceiling": True},
+                 "DISABLED: the engagement forbids exploitation"),
+                ({"ceiling": True}, "DISABLED by the project setting"),
                 ({"forbidden": True}, "DISABLED by the project setting"),
                 ({}, "DISABLED by the project setting")):
             self.assertEqual(settings_block(build(**kwargs))["Command step"], start, kwargs)
@@ -206,13 +218,15 @@ class TestNoCommandUnlessTheStepIsOn(unittest.TestCase):
                     self.assertNotIn(marker, text)
 
     def test_forbidden_equals_off_except_the_settings_line(self):
-        for c in combos(exec_on=False, forbidden=True):
+        for c in itertools.chain(combos(exec_on=False, forbidden=True),
+                                 combos(exec_on=False, forbidden=False, ceiling=True)):
+            reason = "forbids exploitation" if c["forbidden"] else "ends at informational"
             with self.subTest(**c):
                 off = "\n".join(build(**c)).split("\n")
                 forbidden = "\n".join(build(**{**c, "exec_on": True})).split("\n")
                 self.assertEqual(len(off), len(forbidden))
                 changed = [new for old, new in zip(off, forbidden) if old != new]
-                self.assertEqual(changed, ["Command step:      DISABLED: the engagement forbids exploitation"])
+                self.assertEqual(changed, [f"Command step:      DISABLED: the engagement {reason}"])
 
     def test_the_markers_do_find_the_command_step(self):
         text = "\n".join(build(exec_on=True))

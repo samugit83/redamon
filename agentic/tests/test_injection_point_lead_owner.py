@@ -53,6 +53,20 @@ def test_every_lead_class_has_an_owner_and_every_owner_is_a_skill():
         assert set(skills) <= KNOWN_ATTACK_PATHS, injection_class
 
 
+@pytest.mark.parametrize("enabled, first", [
+    (["sql_injection"], "sql_injection"),
+    (["sql_injection", "orm_nosql_injection"], "orm_nosql_injection")])
+def test_nosql_leads_have_an_owner_with_and_without_their_own_skill(enabled, first):
+    """Off: sql_injection still owns them, or recon's NoSQL leads could never be confirmed.
+    On: orm_nosql_injection comes first and sql_injection stays co-owner."""
+    owners = writer.INJECTION_POINT_LEAD_OWNERS["nosql_injection"]
+    assert owners == ["orm_nosql_injection", "sql_injection"]
+    assert [skill for skill in owners if skill in enabled][0] == first
+    for skill in enabled:
+        _, params = _confirms_call(skill, True)
+        assert params["skill"] in params["injection_point_owners"]["nosql_injection"]
+
+
 def test_the_write_and_its_read_only_twin_apply_the_same_rule():
     rule = ("OR ($injection_point_on\n                       "
             "AND $skill IN coalesce($injection_point_owners[target.injection_class], []))")

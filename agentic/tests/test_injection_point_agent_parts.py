@@ -31,7 +31,8 @@ ON = {"INJECTION_POINT_SCAN_ENABLED": True}
 #: The skills whose part has shipped, with the heading of the part.
 PARTS = {"ssrf": "## SSRF LEADS", "sql_injection": "## INJECTION LEADS (recon found fields that reach a query)",
          "rce": "## INJECTION LEADS (recon found fields that reach a template, a shell or a directory)",
-         "template_injection": "## TEMPLATE INJECTION LEADS"}
+         "template_injection": "## TEMPLATE INJECTION LEADS",
+         "orm_nosql_injection": "## NOSQL INJECTION LEADS"}
 
 
 def _render(skill, settings, tools=ALL_TOOLS):
@@ -70,6 +71,22 @@ def test_the_part_pulls_exactly_the_classes_its_skill_may_confirm(skill):
     part = _render(skill, ON)[-1]
     asked = set(re.findall(r"'([a-z_]+)'", re.search(r"injection_class IN \[(.*?)\]", part).group(1)))
     assert asked == {c for c, owners in INJECTION_POINT_LEAD_OWNERS.items() if skill in owners}
+
+
+def _classes_of(skill, *enabled):
+    part = render_workflow(skill, ON, ALL_TOOLS, False, [], enabled=enabled)[-1]
+    return set(re.findall(r"'([a-z_]+)'", re.search(r"injection_class IN \[(.*?)\]", part).group(1)))
+
+
+def test_nosql_leads_stay_with_sql_injection_while_their_own_skill_is_off():
+    assert "nosql_injection" in _classes_of("sql_injection", "sql_injection")
+    assert render_workflow("orm_nosql_injection", ON, ALL_TOOLS, False, [], enabled=("sql_injection",)) == []
+
+
+def test_nosql_leads_reach_both_owners_while_their_own_skill_is_on():
+    both = ("orm_nosql_injection", "sql_injection")
+    assert _classes_of("orm_nosql_injection", *both) == {"nosql_injection"}
+    assert "nosql_injection" in _classes_of("sql_injection", *both)
 
 
 @pytest.mark.parametrize("skill", PARTS)

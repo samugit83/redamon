@@ -88,6 +88,12 @@ export const KNOWN_ATTACK_PATH_CONFIG: Record<string, { label: string; shortLabe
     color: 'var(--accent-info, #06b6d4)',
     bgColor: 'rgba(6, 182, 212, 0.15)',
   },
+  orm_nosql_injection: {
+    label: 'ORM / NoSQL Injection',
+    shortLabel: 'NOSQL',
+    color: 'var(--accent-green, #22c55e)',
+    bgColor: 'rgba(34, 197, 94, 0.15)',
+  },
   xss: {
     label: 'Cross-Site Scripting',
     shortLabel: 'XSS',

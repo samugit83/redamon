@@ -20,6 +20,11 @@ const BUILT_IN_SKILLS = [
     description: 'SQL injection testing with SQLMap, WAF bypass, blind injection, and OOB DNS exfiltration',
   },
   {
+    id: 'orm_nosql_injection',
+    name: 'ORM / NoSQL Injection',
+    description: 'Proves that a filter, a GraphQL argument or a login field reaches the database query as an operator (Django lookups, Prisma where, MongoDB $ne / $regex) and leaks a hidden field, using yes/no differences. Reads a value only when the Rules of Engagement allow data collection and exfiltration.',
+  },
+  {
     id: 'xss',
     name: 'Cross-Site Scripting',
     description: 'Reflected, stored, DOM-based, and blind XSS testing with dalfox, kxss, Playwright, and CSP-bypass guidance',

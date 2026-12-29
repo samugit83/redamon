@@ -487,6 +487,7 @@ DEFAULT_AGENT_SETTINGS: dict[str, Any] = {
             'http_request_smuggling': False,
             'xxe': False,
             'crypto_attack': False,
+            'orm_nosql_injection': False,
         },
         'user': {},
     },

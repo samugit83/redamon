@@ -28,7 +28,17 @@ EXPECTED = [
     ("sql_injection", "tools", "template"),
     ("sql_injection", "oob_workflow", "plain"),
     ("sql_injection", "payload_reference", "plain"),
+    ("sql_injection", "orm_nosql_pointer", "plain"),
     ("sql_injection", "injection_point_leads", "plain"),
+    ("orm_nosql_injection", "tools", "template"),
+    ("orm_nosql_injection", "safe_state", "plain"),
+    ("orm_nosql_injection", "safe_values", "plain"),
+    ("orm_nosql_injection", "proof", "plain"),
+    ("orm_nosql_injection", "reference", "plain"),
+    ("orm_nosql_injection", "scripted_proof", "plain"),
+    ("orm_nosql_injection", "extraction", "plain"),
+    ("orm_nosql_injection", "extraction_login", "plain"),
+    ("orm_nosql_injection", "injection_point_leads", "plain"),
     ("xss", "tools", "template"),
     ("xss", "blind_workflow", "plain"),
     ("xss", "payload_reference", "plain"),
@@ -85,6 +95,7 @@ EXPECTED = [
     ("access_control", "tools", "plain"),
     ("access_control", "safe_values", "plain"),
     ("access_control", "safe_state", "plain"),
+    ("access_control", "orm_nosql_pointer", "plain"),
     ("access_control", "route_exposure_leads", "plain"),
     ("access_control", "route_exposure_browser_leads", "plain"),
     ("http_request_smuggling", "tools", "plain"),
@@ -103,6 +114,7 @@ EXPECTED_PLACEHOLDERS = {
                                 "dos_max_attempts", "dos_max_duration"},
     "denial_of_service/vector_selection": {"dos_connections", "dos_max_duration"},
     "sql_injection/tools": {"sqli_level", "sqli_risk", "sqli_tamper_scripts"},
+    "orm_nosql_injection/tools": {"orm_nosql_data_handling", "orm_nosql_extraction", "orm_nosql_send_mode"},
     "xss/tools": {"xss_blind_callback_enabled", "xss_csp_bypass_enabled", "xss_dalfox_enabled"},
     "ssrf/tools": {"ssrf_cloud_metadata_enabled", "ssrf_cloud_providers", "ssrf_cloud_section",
                    "ssrf_custom_targets_section", "ssrf_dns_rebinding_enabled",
@@ -137,7 +149,7 @@ def _resolve(constant: str):
 def test_parts_and_order_are_the_published_list():
     got = [(p.skill_id, p.part_id, p.kind) for p in skill_parts.all_parts()]
     assert got == EXPECTED
-    assert len(got) == 77
+    assert len(got) == 88
 
 
 def test_text_is_the_module_constant_itself():
