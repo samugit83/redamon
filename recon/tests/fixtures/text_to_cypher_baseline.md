@@ -412,6 +412,8 @@ urlscan properties (from the newest public urlscan visit of this base URL; a vis
 - anon_status (integer): the status an anonymous GET of this route got; compare with status_code to see a route that answers without credentials
 - anon_status_at (datetime): when anon_status was measured
 - generated_by (string): on an Endpoint the route exposure scan created, the generator that found it ("seed", "version", "sibling", "catalog", "cross_host"); such an Endpoint carries source "route_exposure" and was answering 2xx with content
+- ai_interface_type (string): what kind of AI interface the path names: "llm-chat", "llm-completion", "llm-embedding", "llm-tool-call", "llm-graphql", "sse-stream" or "mcp"; "non-llm" when the path names none
+- is_ai_rag_ingest (boolean): true when the path is one that feeds documents to a RAG store; absent otherwise
 - body_format (string): what a POST body of this endpoint must be, "json" or "form", as the OpenAPI document or the HTML form declares it (set by the injection point scan)
 - injection_posts_sent (integer): how many POST requests the scan sent to this endpoint; they may have created records or sent emails on the target
 - injection_posts_first_at (string): ISO time of the first one
@@ -449,6 +451,7 @@ Additional properties present on this node type, not yet described:
 - Page type (set by http_probe when the project's Jev page-type hook is on):
 - Endpoint probe (set by js_recon on endpoints it extracted from JavaScript, when JS_RECON_VALIDATE_ENDPOINTS is on):
 - Anonymous status (set by the route exposure scan):
+- AI route (set by resource_enum from the path alone, when its AI classifier is on):
 - Test POSTs received (set by the injection point scan when its form tests are on; absent on a page it never posted to):
 - Path template (set by js_recon when the JS built the URL from a template literal):
 - _js_recon_created
