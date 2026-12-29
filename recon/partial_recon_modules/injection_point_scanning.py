@@ -87,6 +87,10 @@ def run_injection_point_scan_partial(config: dict) -> None:
             _record_user_urls(graph_client, user_urls, roots, user_id, project_id, produced)
 
     summary = result.get("summary") or {}
+    if summary and not summary.get("fields"):
+        print("[!][InjectionPoints] None of these pages has an input field, so there is nothing to label.")
+        print("[!][InjectionPoints] Run Resource Enumeration first, or paste URLs with a query string in the modal.")
+        return
     if summary.get("format_unknown"):
         print(f"[*][Partial Recon][InjectionPoints] {summary['format_unknown']} route(s) have body fields and no "
               "known body format, so those fields cannot be tested. A full scan with this module on fills it in.")

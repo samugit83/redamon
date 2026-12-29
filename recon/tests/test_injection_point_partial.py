@@ -119,6 +119,15 @@ def test_bails_with_no_targets(capsys):
     assert "No targets available" in capsys.readouterr().out
 
 
+def test_pages_without_a_field_end_with_what_to_do_next(capsys):
+    data = graph_data()
+    data["resource_enum"]["by_base_url"][BASE]["endpoints"] = {
+        "/shop": {"methods": ["GET"], "sources": ["katana"], "parameters": {"query": [], "body": []}}}
+    run({"include_graph_targets": True}, data=data)
+    out = capsys.readouterr().out
+    assert "None of these pages has an input field" in out and "Resource Enumeration" in out
+
+
 def test_settings_overrides_apply(capsys):
     client, _ = run({"include_graph_targets": True, "settings_overrides": {"INJECTION_POINT_SCAN_ENABLED": False}})
     assert "injection_point_scan" not in client.update_graph_from_injection_point_scan.call_args[0][0]

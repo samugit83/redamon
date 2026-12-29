@@ -93,3 +93,15 @@ def test_every_field_of_a_json_body_may_be_an_operator():
 def test_the_shared_classifier_still_calls_a_url_a_redirect_parameter():
     # agentic/prompts/ssrf_prompts.py and others read that category.
     assert classify_parameter("url") == "redirect_params"
+
+
+@pytest.mark.parametrize("value, reasons", [
+    ("", ["name", "value_is_url"]),                 # the graph keeps the fact, not the value
+    ("https://cdn.example/a.png", ["name", "value_is_url"]),
+    ("me.png", ["name"]),                           # a value seen now wins over what was held
+])
+def test_a_web_address_an_earlier_scan_saw_still_counts(value, reasons):
+    target = Target("http://shop.example", "/account", "POST", "form")
+    target.fields[("photo", BODY)] = Field("photo", BODY, value=value, held_url=True)
+    classify.classify(target)
+    assert target.fields[("photo", BODY)].hint_reasons == reasons

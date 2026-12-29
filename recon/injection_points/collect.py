@@ -47,6 +47,8 @@ class Field:
     input_type: str = ""
     #: The specification says this field holds a web address.
     declared_url: bool = False
+    #: An earlier scan saw a web address here. The graph keeps that fact, not the value.
+    held_url: bool = False
     hints: list = field(default_factory=list)
     hint_reasons: list = field(default_factory=list)
 
@@ -152,6 +154,7 @@ class _Collector:
             have.category = new.category
         have.input_type = have.input_type or new.input_type
         have.declared_url = have.declared_url or new.declared_url
+        have.held_url = have.held_url or new.held_url
         have.required = have.required or new.required
         # A field one form shows is a visible field, whatever another form does.
         have.hidden = have.hidden and new.hidden
@@ -186,7 +189,8 @@ def _from_parameter(param: dict, position: str, declared_only: bool) -> Field:
         type=str(param.get("type") or "string"),
         category=str(param.get("category") or (classify_parameter(name) if isinstance(name, str) else "other")),
         required=param.get("required") is True, hidden=param.get("form_hidden") is True,
-        input_type=str(param.get("input_type") or ""), declared_url=param.get("declared_url") is True)
+        input_type=str(param.get("input_type") or ""), declared_url=param.get("declared_url") is True,
+        held_url=param.get("held_url") is True)
 
 
 def _format_of(endpoint: dict, method: str) -> str:

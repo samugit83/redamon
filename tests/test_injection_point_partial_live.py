@@ -67,14 +67,16 @@ def recon_data():
                                                       sample_values=["https://cdn.example/a.png"])], sources=["gau"]),
                 "/finder": endpoint(["GET"], (), [param("term", input_type="text")]),
                 "/account": endpoint(["POST"], (), [param("email", input_type="email"),
-                                                    param("nick", input_type="text")]),
+                                                    param("nick", input_type="text"),
+                                                    param("photo", input_type="text")]),
             }}},
             "forms": [
                 {"action": BASE + "/finder", "method": "GET", "enctype": form, "found_at": BASE + "/",
                  "inputs": [entry("term"), entry("lang", "hidden", "en")]},
                 {"action": BASE + "/account", "method": "POST", "enctype": form, "found_at": BASE + "/profile",
                  "inputs": [entry("email", "email"), entry("nick"), entry("query", "hidden", "x"),
-                            entry("return_url", "hidden", "/home")]},
+                            entry("return_url", "hidden", "/home"),
+                            entry("photo", "text", "https://cdn.example/me.png")]},
             ]},
     }
 
@@ -107,7 +109,8 @@ def shape(data):
     for target in found.targets:
         classify.classify(target)
     return {(t.path, t.method): (t.body_format, t.archive_only, t.is_form,
-                                 {(f.name, f.position, f.hidden, tuple(f.hints)) for f in t.open_fields()})
+                                 {(f.name, f.position, f.hidden, tuple(f.hints), tuple(f.hint_reasons))
+                                  for f in t.open_fields()})
             for t in found.targets}
 
 
@@ -125,6 +128,7 @@ def test_a_partial_run_reads_back_the_fields_of_the_full_scan(tenant):
     values = {f.name: f.value for t in collect.collect(back).targets for f in t.open_fields()}
     assert values["q"] == "shoes" and values["page"] == "2"
     assert values["lang"] == "" and values["return_url"] == ""      # no hidden value is ever stored
+    assert values["photo"] == ""                                    # nor a form's default, only what it was
 
 
 def test_a_second_run_writes_the_same_graph(tenant):

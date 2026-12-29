@@ -2080,13 +2080,15 @@ def _build_injection_point_data_from_graph(domains, user_id: str, project_id: st
                        p.type AS type, p.category AS category, p.sample_values AS sample_values,
                        p.input_type AS input_type, p.required AS required,
                        """ + form_hidden("p") + """ AS form_hidden,
-                       'declared_url' IN coalesce(p.injection_hint_reasons, []) AS declared_url
+                       'declared_url' IN coalesce(p.injection_hint_reasons, []) AS declared_url,
+                       'value_is_url' IN coalesce(p.injection_hint_reasons, []) AS held_url
                 ORDER BY name, position
                 """,
                 uid=user_id, pid=project_id,
             ):
                 row = {k: record[k] for k in ("name", "type", "category", "input_type", "required",
-                                              "form_hidden", "declared_url") if record[k] is not None}
+                                              "form_hidden", "declared_url", "held_url")
+                       if record[k] is not None}
                 row["sample_values"] = [s for s in record["sample_values"] or [] if isinstance(s, str)]
                 fields.setdefault((record["base"], record["path"]), {}).setdefault(record["position"], []).append(row)
 

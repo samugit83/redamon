@@ -77,9 +77,13 @@ def route_words(path: str) -> set:
     return {_one_word(w, _FETCH_ROUTE) for segment in path.split("/") for w in _name_words(segment)}
 
 
+def _holds_url(field: Field) -> bool:
+    return is_url_value(field.value) or (field.held_url and not field.value)
+
+
 def _fetch_reasons(field: Field, target: Target, words: list, in_route: bool) -> list:
     """Why the server may open the address in this field, [] when nothing says so."""
-    has_url = is_url_value(field.value)
+    has_url = _holds_url(field)
     if not has_url and not field.declared_url:
         if field.type in _NOT_AN_ADDRESS_TYPE or _NUMBER.fullmatch(field.value):
             return []
@@ -113,7 +117,7 @@ def classify(target: Target) -> None:
             continue
         words = field_words(field.name)
         named = set(words)
-        jsonp = target.method == "GET" and field.name.lower() in _JSONP and not is_url_value(field.value)
+        jsonp = target.method == "GET" and field.name.lower() in _JSONP and not _holds_url(field)
         reasons = _fetch_reasons(field, target, words, bool(in_route & _FETCH_ROUTE))
         hints = []
         if reasons:
