@@ -51,7 +51,7 @@ describe('routeExposure lens route', () => {
     expect(cypher).toContain("source: 'route_exposure'")
     expect(cypher).toContain('stale_since IS NULL')
     // A working view: the deliverable-only exclusion must NOT be applied here.
-    expect(cypher).not.toContain("v.source IN ['serialized_scan', 'route_exposure']")
+    expect(cypher).not.toContain("v.source IN ['serialized_scan', 'route_exposure', 'injection_point_scan']")
     expect(cypher).toContain("ELSE 'pending' END")
     expect(cypher).toMatch(/LIMIT \d+/)
     expect(runCalls[0].params).toEqual({ pid: 'p1' })

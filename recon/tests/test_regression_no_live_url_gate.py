@@ -70,7 +70,8 @@ SETTINGS = {
     "SUPPLY_CHAIN_RECON_ENABLED": False, "MITRE_ENABLED": False,
     "GRAPHQL_SECURITY_ENABLED": False, "SUBDOMAIN_TAKEOVER_ENABLED": True,
     "VHOST_SNI_ENABLED": False, "WEB_CACHE_POISON_ENABLED": False,
-    "ORIGIN_DISCOVERY_ENABLED": False, "ROUTE_EXPOSURE_ENABLED": False, "ROE_ENABLED": False,
+    "ORIGIN_DISCOVERY_ENABLED": False, "ROUTE_EXPOSURE_ENABLED": False,
+    "INJECTION_POINT_SCAN_ENABLED": False, "ROE_ENABLED": False,
 }
 SCAN_MODULES = ["port_scan", "http_probe", "resource_enum", "vuln_scan"]
 TOKEN = re.compile(r"^[a-z0-9_]{1,64}$")
@@ -192,11 +193,11 @@ class TestRegressionNoLiveUrl:
     def test_regression_the_skipped_sources_were_pruned(self, recon_main, monkeypatch):
         _ip_run(recon_main, monkeypatch, GRAPHQL_SECURITY_ENABLED=True, VHOST_SNI_ENABLED=True,
                 WEB_CACHE_POISON_ENABLED=True, ORIGIN_DISCOVERY_ENABLED=True,
-                ROUTE_EXPOSURE_ENABLED=True)
+                ROUTE_EXPOSURE_ENABLED=True, INJECTION_POINT_SCAN_ENABLED=True)
         report = cb.coverage_report()
         for source in ("nuclei", "vuln_scan", "resource_enum", "jsluice", "url_archive",
                        "graphql_scan", "graphql_cop", "vhost_sni_enum", "cache_poisoning",
-                       "wcvs", "origin_discovery", "route_exposure"):
+                       "wcvs", "origin_discovery", "route_exposure", "injection_point_scan"):
             assert set(report.keep_hostnames(source)) == {IP, NAME}, source
         # By host, never the whole source: a Domain batch's groups that had live
         # URLs still prune them.
@@ -275,7 +276,7 @@ class TestSwitchedOffByConfiguration:
         _ip_run(recon_main, monkeypatch)
         report = cb.coverage_report()
         for source in ("graphql_scan", "vhost_sni_enum", "cache_poisoning", "origin_discovery",
-                       "route_exposure"):
+                       "route_exposure", "injection_point_scan"):
             assert report.keep_hostnames(source) == (), source
 
     def test_vuln_scan_out_of_the_modules_keeps_nothing_of_it(self, recon_main, monkeypatch):

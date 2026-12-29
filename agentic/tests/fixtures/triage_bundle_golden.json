@@ -111,6 +111,20 @@
       "triage_host": "192.0.2.10"
     }
   },
+  "injection_point_scan": {
+    "bundle": "Finding: Possible query injection (SQL, XPath or similar) in field \"q\" (GET)\nSource: injection_point_scan\nDescription: The page changed when a quote was added to this field.\n",
+    "hash": "ebb95c9f621e4997e87435c08ab04b14e101b680",
+    "legacy_bundle": "Finding: Possible query injection (SQL, XPath or similar) in field \"q\" (GET)\nSource: injection_point_scan\nDescription: The page changed when a quote was added to this field.\n",
+    "row": {
+      "description": "The page changed when a quote was added to this field.",
+      "id": "ip-1",
+      "label": "Vulnerability",
+      "matched_at": "https://app.example.test/shop/search",
+      "name": "Possible query injection (SQL, XPath or similar) in field \"q\" (GET)",
+      "source": "injection_point_scan",
+      "type": "query_injection"
+    }
+  },
   "js_recon": {
     "bundle": "Finding: dom sink\nSource: js_recon\nKind: dom_sink\nTitle: dom sink\nDetail: innerHTML from location.hash\nEvidence: el.innerHTML = location.hash\nScanner confidence: medium\n",
     "hash": "2c6ae7810cfc15d3baf4317683528ad4475ee208",

@@ -4,8 +4,8 @@ import { notMuted, agentCandidateConfirmedOrNA, AGENT_CANDIDATE_SOURCES } from '
 describe('agentCandidateConfirmedOrNA (agent-candidate pending exclusion, §12-D)', () => {
   test('is scoped to the agent-candidate sources only', () => {
     const p = agentCandidateConfirmedOrNA('v')
-    expect(p).toContain("v.source IN ['serialized_scan', 'route_exposure']")
-    expect([...AGENT_CANDIDATE_SOURCES]).toEqual(['serialized_scan', 'route_exposure'])
+    expect(p).toContain("v.source IN ['serialized_scan', 'route_exposure', 'injection_point_scan']")
+    expect([...AGENT_CANDIDATE_SOURCES]).toEqual(['serialized_scan', 'route_exposure', 'injection_point_scan'])
   })
 
   test('gates on needs_agent_confirmation and the CONFIRMS edge', () => {

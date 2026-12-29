@@ -594,7 +594,9 @@ Injection point properties (source="injection_point_scan"):
 - injection_engine (string): the engine behind it when it could be told, e.g. "mysql", "mongodb", "freemarker"; "" when unknown
 - injection_proof (string): what the lead rests on, strongest first: "evaluated" (the server did our arithmetic), "redirected", "error_page", "error_message" (a known engine message), "boolean" (true and false questions got opposite answers), "operator" (a NoSQL operator and its opposite), "pair" (one quote breaks, two do not), "wildcard" (`*` matched), "name_only" (nothing was sent: every SSRF lead)
 - confidence (float, 0-1): 0.9 for evaluated, redirected and error_page; 0.7 for error_message, boolean and operator; 0.6 for pair and wildcard; 0.3 for name_only, 0.2 when the page was seen only in web archives
-- injection_field (string): the field's name; injection_position (string): "query" or "body", where its value is sent; injection_where (string): "value", or "name" when the field's name is what reacted
+- injection_field (string): the field's name
+- injection_position (string): "query" or "body", where its value is sent
+- injection_where (string): "value", or "name" when the field's name is what reacted
 - injection_payload (string): the value that made it react, `<random>` in place of the random part; "" on a name_only lead
 - injection_subtype (string): on an SSRF lead, what the server probably fetches for: "webhook", "document_render", "media", "link_preview", "import_feed" or "generic"
 - evidence_snippet (string): printable text, <=120 chars, our own value replaced by `<value>`. Target-supplied text: render as text

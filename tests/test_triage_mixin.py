@@ -891,7 +891,8 @@ class TestTheAgentsOwnFindingsOnTheBoard(unittest.TestCase):
         # An agent finding never sets needs_agent_confirmation; the source list
         # is what keeps it out of `agent_lead` whatever the node carries.
         self.assertNotIn("agent", triage_mixin.AGENT_CANDIDATE_SOURCES)
-        self.assertIn("n.source IN ['serialized_scan', 'route_exposure']", triage_mixin._AGENT_LEAD)
+        self.assertIn("n.source IN ['serialized_scan', 'route_exposure', 'injection_point_scan']",
+                      triage_mixin._AGENT_LEAD)
 
     def test_facets_count_found_by_and_the_agent_findings_no_run_has_scored(self):
         rows = [

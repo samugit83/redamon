@@ -33,7 +33,7 @@ class TestEveryExistingBundleIsUnchanged(unittest.TestCase):
         sources = {case["row"].get("source") for case in GOLDEN.values()}
         labels = {case["row"].get("label") for case in GOLDEN.values()}
         for source in ("nuclei", "gvm", "takeover_scan", "cache_poisoning", "graphql_scan",
-                       "ai_attack", "route_exposure", "security_check", "osv"):
+                       "ai_attack", "route_exposure", "injection_point_scan", "security_check", "osv"):
             self.assertIn(source, sources)
         for label in ("ExploitGvm", "Secret", "GithubSecret", "GithubSensitiveFile",
                       "MultiscannerFinding", "JsReconFinding", "MalPackageFinding"):

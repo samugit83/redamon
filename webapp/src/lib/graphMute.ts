@@ -52,10 +52,11 @@ export function noneMuted(...variables: string[]): string {
  * `:Vulnerability {needs_agent_confirmation:true, severity:'info'}` nodes that
  * only become real once an agent skill lands a CONFIRMS edge (serialized_scan
  * for deserialization, route_exposure for unauthenticated routes and exposed
- * data). route_exposure also writes signature-proven findings under the same
- * source; those carry needs_agent_confirmation=false and pass the predicate.
+ * data, injection_point_scan for fields that may be injectable). The last two
+ * also write findings recon proves itself under the same source; those carry
+ * needs_agent_confirmation=false and pass the predicate.
  */
-export const AGENT_CANDIDATE_SOURCES = ['serialized_scan', 'route_exposure'] as const
+export const AGENT_CANDIDATE_SOURCES = ['serialized_scan', 'route_exposure', 'injection_point_scan'] as const
 
 /**
  * A WHERE fragment excluding an UNCONFIRMED agent-confirmation candidate.

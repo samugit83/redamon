@@ -55,7 +55,7 @@ _ALIVE = _probe()
 BASE = "http://10.0.0.5"
 
 #: webapp/src/lib/graphMute.ts agentCandidateConfirmedOrNA('v'), as it renders.
-EXCLUSION = ("NOT (v.source IN ['serialized_scan', 'route_exposure'] AND "
+EXCLUSION = ("NOT (v.source IN ['serialized_scan', 'route_exposure', 'injection_point_scan'] AND "
              "coalesce(v.needs_agent_confirmation, false) = true AND "
              "NOT EXISTS { (:ChainFinding)-[:CONFIRMS]->(v) })")
 

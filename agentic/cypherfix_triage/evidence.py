@@ -415,9 +415,10 @@ def _build(finding: dict, clean: bool) -> str:
 #: - serialized_scan candidates are pre-confirmation leads: a thin static
 #:   signature bundle, and a false_positive review could wrongly flip a candidate
 #:   the agent has not yet confirmed. The agent's proof-typed CONFIRMS edge is the
-#:   intended promotion path, not the built-in reviewer.
+#:   intended promotion path, not the built-in reviewer. The same holds for the
+#:   leads of route_exposure and injection_point_scan.
 SKIP_REVIEW_SOURCES = frozenset({"security_check", "osv", "retirejs", "serialized_scan",
-                                 "route_exposure"})
+                                 "route_exposure", "injection_point_scan"})
 
 
 def person_decided(status, source) -> bool:

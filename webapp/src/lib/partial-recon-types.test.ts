@@ -118,6 +118,10 @@ describe('PARTIAL_RECON_SUPPORTED_TOOLS', () => {
     expect(PARTIAL_RECON_SUPPORTED_TOOLS.has('RouteExposure')).toBe(true)
   })
 
+  test('contains InjectionPointScan', () => {
+    expect(PARTIAL_RECON_SUPPORTED_TOOLS.has('InjectionPointScan')).toBe(true)
+  })
+
   test('contains EndpointAiClassifier', () => {
     expect(PARTIAL_RECON_SUPPORTED_TOOLS.has('EndpointAiClassifier')).toBe(true)
   })

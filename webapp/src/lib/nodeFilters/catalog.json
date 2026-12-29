@@ -1833,6 +1833,204 @@
         "Select on source alone, never needs_agent_confirmation: a pending candidate must stay unmuted so the agent's query_graph (which inherits the mute exclusion) can read it. Report/Insights noise is handled by exclusion predicates, not muting."
       ]
     },
+    "vuln.injection_point_scan": {
+      "id": "vuln.injection_point_scan",
+      "group": "vulnerability",
+      "label": "Injection point",
+      "graph_label": "Vulnerability",
+      "key": "id",
+      "select": [
+        {
+          "prop": "source",
+          "in": [
+            "injection_point_scan"
+          ]
+        }
+      ],
+      "sources": [
+        "injection_point_scan"
+      ],
+      "behaviour": "finding",
+      "phase": 1,
+      "fields": {
+        "severity": {
+          "type": "ordinal",
+          "scale": "severity",
+          "normalizer": "severity",
+          "label": "Severity"
+        },
+        "cvss": {
+          "type": "number",
+          "normalizer": "cvss",
+          "label": "CVSS score"
+        },
+        "cve_ids": {
+          "type": "list",
+          "normalizer": "cve_ids",
+          "label": "CVE ids"
+        },
+        "has_cve": {
+          "type": "bool",
+          "normalizer": "has_cve",
+          "label": "Has a CVE"
+        },
+        "cve_year": {
+          "type": "number",
+          "normalizer": "cve_year",
+          "label": "Newest CVE year"
+        },
+        "name": {
+          "type": "text",
+          "normalizer": "name",
+          "label": "Name"
+        },
+        "updated_at": {
+          "type": "date",
+          "prop": "updated_at",
+          "label": "Last reported"
+        },
+        "injection_class": {
+          "type": "enum",
+          "prop": "injection_class",
+          "label": "Class",
+          "values": [
+            "ssrf",
+            "sql_injection",
+            "xpath_injection",
+            "query_injection",
+            "nosql_injection",
+            "ldap_injection",
+            "template_injection",
+            "open_redirect",
+            "verbose_error"
+          ]
+        },
+        "injection_engine": {
+          "type": "text",
+          "prop": "injection_engine",
+          "label": "Engine"
+        },
+        "injection_proof": {
+          "type": "enum",
+          "prop": "injection_proof",
+          "label": "What it rests on",
+          "values": [
+            "evaluated",
+            "redirected",
+            "error_page",
+            "error_message",
+            "boolean",
+            "operator",
+            "pair",
+            "wildcard",
+            "name_only"
+          ]
+        },
+        "injection_subtype": {
+          "type": "enum",
+          "prop": "injection_subtype",
+          "label": "SSRF sub-type",
+          "values": [
+            "webhook",
+            "document_render",
+            "media",
+            "link_preview",
+            "import_feed",
+            "generic"
+          ]
+        },
+        "needs_agent_confirmation": {
+          "type": "bool",
+          "prop": "needs_agent_confirmation",
+          "label": "Awaiting agent confirmation"
+        },
+        "confidence": {
+          "type": "number",
+          "prop": "confidence",
+          "label": "Confidence (0-1)"
+        },
+        "injection_field": {
+          "type": "text",
+          "prop": "injection_field",
+          "label": "Field"
+        },
+        "injection_position": {
+          "type": "enum",
+          "prop": "injection_position",
+          "label": "Field position",
+          "values": [
+            "query",
+            "body"
+          ]
+        },
+        "host": {
+          "type": "host",
+          "prop": "host",
+          "label": "Host"
+        },
+        "matched_at": {
+          "type": "url",
+          "prop": "matched_at",
+          "label": "URL"
+        },
+        "path": {
+          "type": "text",
+          "prop": "path",
+          "label": "Path"
+        },
+        "http_method": {
+          "type": "text",
+          "prop": "http_method",
+          "label": "Method"
+        }
+      },
+      "overlaps": [],
+      "examples": [
+        {
+          "name": "Leads awaiting confirmation",
+          "all": [
+            {
+              "field": "needs_agent_confirmation",
+              "op": "is_true"
+            }
+          ]
+        },
+        {
+          "name": "SSRF leads known only by name",
+          "all": [
+            {
+              "field": "injection_class",
+              "op": "in",
+              "value": [
+                "ssrf"
+              ]
+            },
+            {
+              "field": "injection_proof",
+              "op": "in",
+              "value": [
+                "name_only"
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Error pages with internal details",
+          "all": [
+            {
+              "field": "injection_class",
+              "op": "in",
+              "value": [
+                "verbose_error"
+              ]
+            }
+          ]
+        }
+      ],
+      "notes": [
+        "Select on source alone, never needs_agent_confirmation: the agent's graph reads leave out muted nodes, so a muted lead is never proven. Nothing mutes these leads by default; Reports and Insights leave pending ones out by their own rule."
+      ]
+    },
     "vuln.graphql": {
       "id": "vuln.graphql",
       "group": "vulnerability",

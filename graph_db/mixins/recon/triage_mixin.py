@@ -370,7 +370,7 @@ _LIVE_PROOF = f"""({_AGENT_PROVEN}
 
 #: The recon sources that write leads for the agent to confirm. A copy of
 #: AGENT_CANDIDATE_SOURCES in webapp/src/lib/graphMute.ts; a test pins the two equal.
-AGENT_CANDIDATE_SOURCES = ("serialized_scan", "route_exposure")
+AGENT_CANDIDATE_SOURCES = ("serialized_scan", "route_exposure", "injection_point_scan")
 
 #: A lead the agent has not confirmed: exactly the three conditions the webapp's
 #: agentCandidateConfirmedOrNA negates to keep it out of every deliverable count.

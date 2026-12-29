@@ -299,6 +299,7 @@ SELF_BUILT = {
     "WebCachePoison": ("recon.cache_scan", "run_cache_scan", 0, _TYPED_URL),
     "SerializedScan": ("recon.serialized_scan", "run_serialized_scan", 0, _TYPED_URL),
     "RouteExposure": ("recon.route_exposure", "run_route_exposure", 0, _TYPED_URL),
+    "InjectionPointScan": ("recon.injection_points.scanner", "run_injection_point_scan", 0, _TYPED_URL),
     "JsRecon": ("recon.main_recon_modules.js_recon", "run_js_recon", 0, _TYPED_JS),
     "SupplyChainRecon": ("recon.main_recon_modules.js_recon", "run_js_recon", 0, _TYPED_JS),
     "OpenAPI": ("recon.helpers.openapi.discovery", "run_openapi_discovery", 0,
@@ -327,7 +328,7 @@ def test_partial_builders_set_ip_mode_metadata(graph, monkeypatch):
         check(name, getattr(gb, name)(roots, "u1", PID, include_root_domain=False,
                                       domain_groups=groups))
     for name in ("_build_graphql_data_from_graph", "_build_serialized_data_from_graph",
-                 "_build_route_exposure_data_from_graph"):
+                 "_build_route_exposure_data_from_graph", "_build_injection_point_data_from_graph"):
         check(name, getattr(gb, name)(roots, "u1", PID, settings=dict(settings),
                                       domain_groups=groups))
 

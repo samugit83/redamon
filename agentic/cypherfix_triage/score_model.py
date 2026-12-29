@@ -518,6 +518,21 @@ ROUTE_EXPOSURE_CLASSES = {
     "exposed_route_catalog": FindingClass("info_disclosure", 0.3, 0.3, caps_impact=True),
 }
 
+#: injection_point_scan `type` (the finding's injection_class) -> class. Routed by
+#: source BEFORE the exploitable-class loop, which matches substrings:
+#: "nosql_injection" contains "sql_injection".
+INJECTION_POINT_CLASSES = {
+    "sql_injection": FindingClass("sqli", 0.7, 0.75),
+    "query_injection": FindingClass("sqli", 0.7, 0.75),
+    "template_injection": FindingClass("ssti", 0.7, 0.75),
+    "ssrf": FindingClass("ssrf", 0.7, 0.75),
+    "nosql_injection": FindingClass("nosql_injection", 0.7, 0.75),
+    "ldap_injection": FindingClass("ldap_injection", 0.7, 0.75),
+    "xpath_injection": FindingClass("xpath_injection", 0.7, 0.75),
+    "open_redirect": FindingClass("open_redirect", 0.3, 0.3, caps_impact=True),
+    "verbose_error": FindingClass("info_disclosure", 0.3, 0.3, caps_impact=True),
+}
+
 #: urlscan history (source "urlscan_leak") `type` -> class. A public record of
 #: what someone opened, never confirmed live by RedAmon: likelihood stays below
 #: the confirmed rows, and the history writer already caps severity at high.
@@ -678,6 +693,10 @@ CONFIDENCE_BY_SOURCE = {
     # file, a debug console), like nuclei's. Its pending leads are written info,
     # so the info gate keeps them at T4 until a proof-typed CONFIRMS edge.
     "route_exposure": 0.75,
+    # injection points: the same. Its leads are written info and stay at T4 until
+    # the agent proves them; only the redirects and error pages recon saw itself
+    # carry a severity.
+    "injection_point_scan": 0.75,
     "guarddog": 0.25,
     # never-validated secrets
     "github_hunt": 0.6,
@@ -2144,6 +2163,9 @@ def _class_for(finding: dict) -> FindingClass:
     # node, so the reason that gate exists does not apply to it.
     if source == "route_exposure":
         return _route_exposure_class(finding)
+    # The same holds for the injection point scan's.
+    if source == "injection_point_scan":
+        return INJECTION_POINT_CLASSES.get(_lower(finding.get("type")), CLASS_DEFAULT)
     # The same holds for urlscan's history, whose ids no other writer produces.
     if source == "urlscan_leak":
         return URLSCAN_LEAK_CLASSES.get(_lower(finding.get("type")), URLSCAN_LEAK_DEFAULT)

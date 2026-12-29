@@ -44,6 +44,7 @@ describe('enabledKeyLabel', () => {
   test("a tool's own switch is the tool's registry title", () => {
     expect(enabledKeyLabel('tlsxEnabled')).toBe(tool('tlsx')!.title)
     expect(enabledKeyLabel('routeExposureEnabled')).toBe(tool('route_exposure')!.title)
+    expect(enabledKeyLabel('injectionPointScanEnabled')).toBe(tool('injection_point_scan')!.title)
     expect(enabledKeyLabel('ipAttributionEnabled')).toBe(tool('ip_attribution')!.title)
     expect(enabledKeyLabel('trufflehogEnabled')).toBe(tool('trufflehog')!.title)
   })
