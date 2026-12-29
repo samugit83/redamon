@@ -55,6 +55,10 @@ export const coreCatalogSchema = z
     message: 'lists another plugin than its own',
     path: ['plugins'],
   })
+  .refine((c) => c.revoked.every((r) => r.id === c.pluginId), {
+    message: 'revokes another plugin than its own',
+    path: ['revoked'],
+  })
   .refine((c) => c.source.endsWith(`/redamon-dist-${c.pluginId}`), {
     message: 'is not the repository of its plugin',
     path: ['source'],

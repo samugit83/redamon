@@ -1,7 +1,6 @@
 import { z } from 'zod'
-import { parseWith } from '@/lib/plugins/schemas/common'
 import { distSource } from '@/lib/plugins/schemas/listing'
-import { corePluginId, sha256, version } from './fields'
+import { corePluginId, parseStrict, sha256, version } from './fields'
 
 /**
  * `core-plugins/installed.json`, the build record: which Core plugins are installed, and the
@@ -9,7 +8,9 @@ import { corePluginId, sha256, version } from './fields'
  * built, imported or read, so it is what separates an install from files someone dropped there.
  *
  * `treeSha256` is the SHA-256 of one line per regular file, `<path>\t<sha256 of the file>\n`,
- * sorted by path as bytes. A link or a special file in the tree has no hash: it refuses.
+ * sorted by path as bytes. A tree has no hash, and is refused, when it holds a link, a special
+ * file, or a file or folder name with anything but printable ASCII, a space or a backslash
+ * included: a tab or a newline in a name would let two trees share one hash.
  */
 export const buildRecordSchema = z
   .strictObject({
@@ -38,5 +39,5 @@ export const buildRecordSchema = z
 export type BuildRecord = z.infer<typeof buildRecordSchema>
 
 export function parseBuildRecord(input: unknown) {
-  return parseWith(buildRecordSchema, input)
+  return parseStrict(buildRecordSchema, input)
 }

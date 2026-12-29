@@ -36,7 +36,8 @@
       "items": {
         "type": "string",
         "pattern": "^[a-z][a-z0-9_]{1,39}(?!\\n)$"
-      }
+      },
+      "uniqueItems": true
     },
     "services": {
       "type": "object",
@@ -83,7 +84,8 @@
             "pattern": "^images\\/[a-z0-9][a-z0-9-]{0,39}(?!\\n)$"
           }
         ]
-      }
+      },
+      "uniqueItems": true
     },
     "compose": {
       "type": "string",
@@ -119,7 +121,8 @@
           "reason"
         ],
         "additionalProperties": false
-      }
+      },
+      "uniqueItems": true
     },
     "executables": {
       "maxItems": 100,
@@ -128,7 +131,8 @@
         "type": "string",
         "maxLength": 200,
         "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*(\\/[A-Za-z0-9_][A-Za-z0-9_.-]*)*(?!\\n)$"
-      }
+      },
+      "uniqueItems": true
     },
     "generatorInputs": {
       "type": "object",
@@ -162,7 +166,8 @@
       "items": {
         "type": "string",
         "pattern": "^[a-z][a-z0-9_]{1,39}(?!\\n)$"
-      }
+      },
+      "uniqueItems": true
     },
     "removalRefusedWhile": {
       "maxItems": 50,
@@ -170,7 +175,8 @@
       "items": {
         "type": "string",
         "pattern": "^[a-z][a-z0-9_]{1,39}(?!\\n)$"
-      }
+      },
+      "uniqueItems": true
     },
     "owns": {
       "type": "object",
@@ -181,7 +187,8 @@
           "items": {
             "type": "string",
             "pattern": "^[A-Z][A-Za-z0-9]{0,63}(?!\\n)$"
-          }
+          },
+          "uniqueItems": true
         },
         "columnResets": {
           "maxItems": 50,
@@ -203,7 +210,8 @@
               "column"
             ],
             "additionalProperties": false
-          }
+          },
+          "uniqueItems": true
         },
         "paths": {
           "maxItems": 50,
@@ -212,7 +220,8 @@
             "type": "string",
             "maxLength": 200,
             "pattern": "^[a-z][a-z0-9_-]*(\\/[A-Za-z0-9_][A-Za-z0-9_.-]*)*\\/\\{project\\}(\\/[A-Za-z0-9_][A-Za-z0-9_.-]*)+\\/?(?!\\n)$"
-          }
+          },
+          "uniqueItems": true
         },
         "graphLabels": {
           "maxItems": 100,
@@ -220,7 +229,8 @@
           "items": {
             "type": "string",
             "pattern": "^[A-Z][A-Za-z0-9]{0,63}(?!\\n)$"
-          }
+          },
+          "uniqueItems": true
         },
         "volumes": {
           "maxItems": 20,
@@ -228,7 +238,8 @@
           "items": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{1,100}(?!\\n)$"
-          }
+          },
+          "uniqueItems": true
         },
         "logGroups": {
           "maxItems": 20,
@@ -236,7 +247,8 @@
           "items": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9_]{1,39}(?!\\n)$"
-          }
+          },
+          "uniqueItems": true
         }
       },
       "additionalProperties": false

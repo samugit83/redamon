@@ -47,6 +47,12 @@ def test_a_checkout_never_enters_a_root_build(path):
     "core-plugins/README.md",
     "core-plugins/installed.json",
     "core-plugins/x/python/agent/__init__.py",
+    # Each of these is dropped elsewhere in the context, and the plugin's hash covers them.
+    "core-plugins/x/images/worker/Dockerfile",
+    "core-plugins/x/images/worker/.dockerignore",
+    "core-plugins/x/docker-compose.lab.yml",
+    "core-plugins/x/python/agent/env/a.py",
+    "core-plugins/x/webapp/dist/a.js",
     "core_hooks/version.py",
 ])
 def test_an_installed_core_plugin_enters_a_root_build(path):

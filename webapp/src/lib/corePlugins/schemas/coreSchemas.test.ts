@@ -65,6 +65,8 @@ describe('the catalog of a Sandboxed key', () => {
     'Ask your contact: they will send a new key.',
     'See https://example.com/renew at 10:30.',
     'Write to mailto:owner@example.com',
+    'Renew at https://example.com:8443/renew?t=x:y',
+    'Your contact (https://example.com/a) has it.',
   ])('accessHelp may be: %s', (text) => {
     expect(parsed((c) => (c.plugins[0].accessHelp = text)).ok).toBe(true)
   })
@@ -72,6 +74,7 @@ describe('the catalog of a Sandboxed key', () => {
   test.each([
     ['a script link', 'Open javascript:alert(1)'],
     ['a script link in capitals', 'Open JavaScript:alert(1)'],
+    ['a script link behind punctuation', 'Open (_javascript:alert(1))'],
     ['a plain http link', 'See http://example.com'],
     ['two links', 'See https://example.com or https://example.org'],
     ['too long a text', 'x'.repeat(501)],

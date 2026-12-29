@@ -1,6 +1,5 @@
 import { z } from 'zod'
-import { parseWith } from '@/lib/plugins/schemas/common'
-import { corePluginId, name, range, relativePath, uniqueList, version } from './fields'
+import { corePluginId, name, parseStrict, range, relativePath, uniqueList, version } from './fields'
 
 /**
  * `core-plugin.json`: what a Core plugin brings, where each part goes and what it owns. Another
@@ -97,5 +96,5 @@ export const coreManifestSchema = z.strictObject({
 export type CoreManifest = z.infer<typeof coreManifestSchema>
 
 export function parseCoreManifest(input: unknown) {
-  return parseWith(coreManifestSchema, input)
+  return parseStrict(coreManifestSchema, input)
 }

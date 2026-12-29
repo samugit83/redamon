@@ -13,7 +13,9 @@ import { buildRecordSchema } from '@/lib/corePlugins/schemas/buildRecord'
  * repository's CI (`npm run plugins:schemas` rewrites them; a vitest fails when they
  * are out of date). Cross-field rules (an action a contribution names must exist, the
  * nesting depth of a screen) do not translate to JSON Schema: the platform's zod check
- * at install remains the authority.
+ * at install remains the authority. A reader that has only these files checks by hand what they
+ * cannot say: a list naming one id or one version twice, a Core catalog whose `plugins`,
+ * `revoked` or `source` is not its own plugin's, and the links of an `accessHelp`.
  *
  * The files are read by two regex engines: JavaScript's (ECMA-262, what JSON Schema
  * specifies) and Python's `re` in the plugin repository's CI. Every pattern is

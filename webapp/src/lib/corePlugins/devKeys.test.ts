@@ -4,8 +4,9 @@
 import { describe, test, expect, beforeEach, afterEach } from 'vitest'
 import { makeKeyPair } from '@/lib/plugins/__testing__/ed25519'
 import { setNowForTests } from '@/lib/plugins/clock'
-import { OFFICIAL_KEYS } from '@/lib/plugins/keyring'
-import { FIXTURE_KEY_IDS } from './coreKeyring'
+import { OFFICIAL_KEYS, PRIVATE_CATALOG_KEYS } from '@/lib/plugins/keyring'
+import fixtureKeys from '../../../../tests/fixtures/core_keys/fixture_keys.json'
+import { CORE_KEYS, FIXTURE_KEY_IDS } from './coreKeyring'
 import { coreDevKeys } from './devKeys'
 
 beforeEach(() => setNowForTests(() => new Date('2027-01-01T00:00:00Z')))
@@ -49,10 +50,21 @@ describe('coreDevKeys', () => {
     expect(r.problems[0]).toMatch(message)
   })
 
-  test('an official id and a fixture id are refused', () => {
-    const r = read(key({}, OFFICIAL_KEYS[0].keyId), key({}, FIXTURE_KEY_IDS[0]))
-    expect(r.keys).toEqual([])
-    expect(r.problems.join('\n')).toMatch(/official key[\s\S]*test fixture key/)
+  test.each<[string, { keyId: string; publicKey: string }, RegExp]>([
+    ['an official', OFFICIAL_KEYS[0], /is an official key/],
+    ['the private-catalog', PRIVATE_CATALOG_KEYS[0], /is the private-catalog key/],
+    ['a Core', CORE_KEYS[0], /is a Core key/],
+    ...fixtureKeys.keys.map((k) => [`the ${k.use} fixture`, k, /is a test fixture key/] as [string, typeof k, RegExp]),
+  ])('%s key is refused by its id, and by its bytes under another id', (_name, shipped, message) => {
+    for (const k of [key({}, shipped.keyId), key({ publicKey: shipped.publicKey }, 'renamed')]) {
+      const r = read(k)
+      expect(r.keys).toEqual([])
+      expect(r.problems.join()).toMatch(message)
+    }
+  })
+
+  test('the fixture file holds every refused id', () => {
+    expect(fixtureKeys.keys.map((k) => k.keyId).sort()).toEqual([...FIXTURE_KEY_IDS].sort())
   })
 
   test('a bad entry does not lose the good one, and a second entry with one id is ignored', () => {

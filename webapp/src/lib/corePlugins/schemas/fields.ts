@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { RANGE_PATTERN, VERSION_PATTERN } from '@/lib/semver'
 import { PLUGIN_ID_RE, RESERVED_PLUGIN_IDS } from '@/lib/plugins/ids'
+import { parseWith, type SchemaResult } from '@/lib/plugins/schemas/common'
 
 /** Field shapes the Core schemas share. Patterns rather than refines, so the JSON Schema files carry them. */
 const NOT_RESERVED_RE = new RegExp(`^(?!(?:${[...RESERVED_PLUGIN_IDS].join('|')})$)`)
@@ -27,7 +28,24 @@ export const relativePath = z
   .max(200)
   .regex(/^[A-Za-z0-9_][A-Za-z0-9_.-]*(\/[A-Za-z0-9_][A-Za-z0-9_.-]*)*$/, 'must be a relative path inside the plugin')
 
+// A refine is lost in the JSON Schema files; the meta puts the same rule there.
 export const uniqueList = <T extends z.ZodType>(item: T, max: number) =>
-  z.array(item).max(max).refine((xs) => new Set(xs.map((x) => JSON.stringify(x))).size === xs.length, {
-    message: 'lists an entry twice',
-  })
+  z
+    .array(item)
+    .max(max)
+    .refine((xs) => new Set(xs.map((x) => JSON.stringify(x))).size === xs.length, { message: 'lists an entry twice' })
+    .meta({ uniqueItems: true })
+
+function hasProtoKey(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false
+  return Object.hasOwn(value, '__proto__') || Object.values(value).some(hasProtoKey)
+}
+
+/**
+ * `parseWith` for a contract that refuses every unknown key. zod skips an own `__proto__` key
+ * without a word, and the Python readers refuse it like any other.
+ */
+export function parseStrict<T>(schema: z.ZodType<T>, input: unknown): SchemaResult<T> {
+  if (hasProtoKey(input)) return { ok: false, errors: ['(root): holds a __proto__ key'] }
+  return parseWith(schema, input)
+}

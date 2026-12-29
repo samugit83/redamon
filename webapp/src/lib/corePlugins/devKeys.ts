@@ -1,5 +1,5 @@
 import { now } from '@/lib/plugins/clock'
-import { KEY_ID_RE, rawKey, reservedKeyId } from '@/lib/plugins/keyring'
+import { KEY_ID_RE, rawKey, reservedKey } from '@/lib/plugins/keyring'
 
 /**
  * REDAMON_CORE_DEV_KEYS: the only way to trust another Core key, for a maintainer's own
@@ -58,7 +58,7 @@ function readEntry(e: unknown, index: number): CoreDevKey | string {
   if (Object.keys(o).some((k) => !ENTRY_FIELDS.has(k))) return `entry ${index} has an unknown field`
   if (typeof o.keyId !== 'string' || !KEY_ID_RE.test(o.keyId)) return `entry ${index} has no valid keyId`
   if (!rawKey(o.publicKey)) return `key ${o.keyId} is not 32 base64 bytes of an Ed25519 public key`
-  const reserved = reservedKeyId(o.keyId)
+  const reserved = reservedKey({ keyId: o.keyId, publicKey: o.publicKey as string })
   if (reserved) return `key ${o.keyId} ${reserved}`
   const ends = instant(o.notAfter)
   if (ends === null) return `key ${o.keyId} needs a notAfter of the form YYYY-MM-DDTHH:MM:SSZ`

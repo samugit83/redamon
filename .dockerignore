@@ -80,6 +80,10 @@ agentic/mcp-data/
 redamon-plugins/
 redamon-private-plugins/
 webapp/src/core-plugins/
+# The build record's hash covers every file of an installed plugin, so a file dropped here (its
+# own Dockerfile, say) would make the image refuse the plugin as changed.
+!core-plugins/**
+core-plugins/**/.git
 
 # ---------- Shadows of baked packages ----------
 # agentic/Dockerfile bakes services/knowledge_base/ at /app/knowledge_base/ and

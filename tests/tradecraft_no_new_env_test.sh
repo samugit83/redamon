@@ -125,6 +125,10 @@ ENV_EXAMPLE_BASE="$ENV_EXAMPLE_BASE LOGS_DETAIL_MAX_FILE_MB LOGS_DETAIL_MAX_RUN_
 # sandboxes and the ones puredns uses, optional variables of the orchestrator,
 # documented commented out; unset, each keeps the resolvers it always used.
 ENV_EXAMPLE_BASE="$ENV_EXAMPLE_BASE KALI_SANDBOX_DNS REDAMON_RECON_RESOLVERS"
+# Core plugins (8.2.0, in the owner's design): the public keys that may sign a package a
+# maintainer builds on this machine. Empty everywhere else.
+WEBAPP_BASE="$WEBAPP_BASE REDAMON_CORE_DEV_KEYS"
+ENV_EXAMPLE_BASE="$ENV_EXAMPLE_BASE REDAMON_CORE_DEV_KEYS"
 
 check() {  # <name> <base list> <current list>
     local added

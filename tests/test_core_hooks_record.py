@@ -105,16 +105,26 @@ def _pipe(t):
     os.mkfifo(t / "p")
 
 
-def _newline(t):
-    (t / "a\nb").write_text("")
+def _named(name):
+    def change(t):
+        (t / name).write_text("")
+    change.__name__ = ascii(name)
+    return change
 
 
-@pytest.mark.parametrize("change", [_link, _linked_folder, _pipe, _newline])
+@pytest.mark.parametrize("change", [_link, _linked_folder, _pipe, *map(_named, (
+    "a\nb", "a\tb", "a b", "a\\b", "caf\u00e9", "a\u00a0b"))], ids=lambda c: c.__name__)
 def test_a_tree_with_anything_but_plain_files_has_no_hash(tmp_path, change):
     tree = _copy(tmp_path)
     change(tree)
     with pytest.raises(record.TreeError):
         record.tree_sha256(tree)
+
+
+def test_a_route_folder_has_a_hash(tmp_path):
+    (tmp_path / "webapp/api/[id]").mkdir(parents=True)
+    (tmp_path / "webapp/api/[id]/route.ts").write_text("")
+    assert record.tree_sha256(tmp_path)
 
 
 def test_a_linked_plugin_folder_has_no_hash(tmp_path):

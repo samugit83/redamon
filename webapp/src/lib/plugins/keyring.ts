@@ -1,4 +1,4 @@
-import { createPublicKey, type KeyObject } from 'crypto'
+import { createHash, createPublicKey, type KeyObject } from 'crypto'
 import { CORE_KEYS, FIXTURE_KEY_IDS } from '@/lib/corePlugins/coreKeyring'
 import { now } from './clock'
 
@@ -77,15 +77,23 @@ function validEntry(e: unknown, index: number): TrustedKey | null {
 }
 
 /**
- * Why a key named by an environment variable may not carry this id, or null. The id would
- * otherwise shadow a shipped key, or bring in a test key whose private half is public.
+ * Why an environment variable may not name this key, or null. Its id would shadow a shipped key;
+ * its bytes, under any id, would give a shipped key a second trust or bring in a test key whose
+ * private half is public.
  */
-export function reservedKeyId(keyId: string, official: readonly TrustedKey[] = OFFICIAL_KEYS): string | null {
-  const has = (keys: readonly TrustedKey[]) => keys.some((k) => k.keyId === keyId)
-  if (has(official)) return 'has the id of an official key'
-  if (has(PRIVATE_CATALOG_KEYS)) return 'has the id of the private-catalog key'
-  if (has(CORE_KEYS)) return 'has the id of a Core key'
-  if (FIXTURE_KEY_IDS.includes(keyId)) return 'is a test fixture key'
+export function reservedKey(
+  key: Pick<TrustedKey, 'keyId' | 'publicKey'>,
+  official: readonly TrustedKey[] = OFFICIAL_KEYS,
+): string | null {
+  const raw = rawKey(key.publicKey)
+  const is = (keys: readonly TrustedKey[]) =>
+    keys.some((k) => k.keyId === key.keyId || (raw !== null && rawKey(k.publicKey)?.equals(raw)))
+  if (is(official)) return 'is an official key or has its id'
+  if (is(PRIVATE_CATALOG_KEYS)) return 'is the private-catalog key or has its id'
+  if (is(CORE_KEYS)) return 'is a Core key or has its id'
+  // A fixture key's id is derived from its bytes, so its id is all this needs to know it by.
+  const derived = raw && createHash('sha256').update(raw).digest('hex').slice(0, 16)
+  if (FIXTURE_KEY_IDS.some((id) => id === key.keyId || id === derived)) return 'is a test fixture key'
   return null
 }
 
@@ -108,7 +116,7 @@ export function extraKeys(official: readonly TrustedKey[] = OFFICIAL_KEYS): Trus
   parsed.forEach((e, i) => {
     const k = validEntry(e, i)
     if (!k) return
-    const reserved = reservedKeyId(k.keyId, official)
+    const reserved = reservedKey(k, official)
     if (reserved) {
       warn(`key ${k.keyId} ${reserved}; ignored`)
       return
@@ -136,17 +144,22 @@ function toKeyObject(k: TrustedKey): KeyObject | null {
   }
 }
 
+/**
+ * The key `keyId` names, among `official` and then the admin's extra keys. The extra keys count
+ * only beside Sandboxed keyrings: they never give Core trust, whichever keyring is passed.
+ */
 export function findTrustedKey(
   keyId: string,
   official: readonly TrustedKey[] = OFFICIAL_KEYS,
-): { key: KeyObject; official: boolean } | null {
+): { key: KeyObject; official: boolean; trust: TrustedKey['trust'] } | null {
   const o = official.find((k) => k.keyId === keyId)
   if (o) {
     const key = usable(o) ? toKeyObject(o) : null
-    return key ? { key, official: true } : null
+    return key ? { key, official: true, trust: o.trust } : null
   }
+  if (official.some((k) => k.trust !== 'sandboxed')) return null
   const e = extraKeys(official).find((k) => k.keyId === keyId)
   if (!e || !usable(e)) return null
   const key = toKeyObject(e)
-  return key ? { key, official: false } : null
+  return key ? { key, official: false, trust: e.trust } : null
 }

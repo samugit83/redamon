@@ -22,6 +22,9 @@ _MAX_PLUGINS = 50
 PLUGIN_ID = re.compile(r"[a-z][a-z0-9-]{1,39}")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _SIGNER = re.compile(r"core|dev:[A-Za-z0-9._-]{1,64}")
+# A line of the hash is `path TAB hash NEWLINE`: a tab or a newline in a name could make two
+# different trees hash alike. ASCII only, so every writer and reader agree on the rest.
+_FILE_NAME = re.compile(r"[!-\[\]-~]+")
 _SOURCE = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/redamon-dist-[a-z][a-z0-9-]{1,39}")
 # RESERVED_PLUGIN_IDS of webapp/src/lib/plugins/ids.ts, held equal by tests/test_core_hooks_record.py.
 RESERVED_IDS = frozenset({
@@ -129,10 +132,8 @@ def _files(folder: Path, prefix: str = "") -> list[tuple[str, Path]]:
     with os.scandir(folder) as entries:
         for entry in entries:
             path = prefix + entry.name
-            # A line of the hash is `path TAB hash NEWLINE`: a control character in a name could
-            # make two different trees hash alike.
-            if not entry.name.isprintable():
-                raise TreeError("a file name holds a control character")
+            if not _FILE_NAME.fullmatch(entry.name):
+                raise TreeError("a file name holds a character that is not allowed")
             if entry.is_dir(follow_symlinks=False):
                 out += _files(Path(entry.path), path + "/")
             elif entry.is_file(follow_symlinks=False):
