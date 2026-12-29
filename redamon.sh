@@ -3378,7 +3378,7 @@ _core_plugin_confirm_deletion() {
     docker compose exec -T webapp node scripts/core-plugin-delete-data.mjs "$id" </dev/null || return 1
     warn "Nothing of this can be brought back. Export the projects you want to keep first:"
     warn "  on the Projects page, open each one and press Export."
-    read -rp "Type $id to delete it: " typed || typed=""
+    read -erp "Type $id to delete it: " typed || typed=""
     [[ "$typed" != "$id" ]] || return 0
     error "That is not $id. Nothing was deleted."
     return 1
