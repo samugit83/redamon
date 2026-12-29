@@ -5,7 +5,7 @@
     python3 validate_final.py seal                      # SHA-256 of truth.yaml and of every site folder
     python3 validate_final.py setup <target> [--off|--labels] [--start]   # target: a site, a proxy, or `all`
     python3 validate_final.py score <target> <projectId> [--record NAME]  # rows and pass/fail only
-    python3 validate_final.py hits <target> <projectId>  # FT43, on the requests of this run
+    python3 validate_final.py hits <target> <projectId> [--partial]  # FT43, on the requests of this run
     python3 validate_final.py proven <site> <projectId> [agent.log]  # FT33 to FT36, after the agent's session
     python3 validate_final.py plant <projectId>          # FT37: a false lead on the safe copy of FT1
     python3 validate_final.py open <row>                 # one item of truth.yaml. Only after the first score
@@ -343,7 +343,10 @@ OWNERS = {"ssrf": {"ssrf"}, "template": {"rce", "template_injection"}, "sql": {"
 
 def skill_at(project_id: str, when: str, last: str, agent_log: str) -> str:
     """The skill that was active when a lead was confirmed: the chain in the graph only keeps the session's last one."""
-    turns = [m.groups() for m in map(SWITCHED.match, Path(agent_log).read_text(errors="replace").splitlines()) if m and m[2] == project_id]
+    lines = Path(agent_log).read_text(errors="replace").splitlines()
+    if when < next((line[:19] for line in lines if re.match(r"\d{4}-\d\d-\d\d \d\d:", line)), ""):
+        return last         # proven in an earlier session than this log's
+    turns = [m.groups() for m in map(SWITCHED.match, lines) if m and m[2] == project_id]
     before = [t for t in turns if t[0] <= when]
     return before[-1][3] if before else turns[0][2] if turns else last
 
@@ -380,14 +383,16 @@ def cmd_plant(project_id: str) -> int:
     lead = next(v["props"] for v in lab.read_graph(project_id)["leads"]
                 if _same(item, site_of(v["props"]["baseurl"]), v["props"]["path"], v["props"]["injection_field"]))
     query = ("MATCH (v:Vulnerability {id: $id, project_id: $pid}) MATCH (e:Endpoint {project_id: $pid, path: $path})-[:HAS_PARAMETER]->"
-             "(p:Parameter {name: $field}) WITH v, e, p LIMIT 1 CREATE (n:Vulnerability) SET n = v {.*, id: $id + '-planted'} "
-             "SET n.path = $path, n.injection_field = $field, n.matched_at = e.baseurl + $path, n.url = e.baseurl + $path "
+             "(p:Parameter {name: $field}) WITH v, e, p LIMIT 1 CREATE (n:Vulnerability) SET n = v {.*, id: $new} "
+             "SET n.path = $path, n.injection_field = $field, n.matched_at = e.baseurl + $path, n.url = e.baseurl + $path, n.evidence_snippet = null "
              "MERGE (e)-[:HAS_VULNERABILITY]->(n) MERGE (n)-[:AFFECTS_PARAMETER]->(p) RETURN count(n) AS n")
-    params = {"id": lead["id"], "pid": project_id, "path": safe["path"], "field": _text(safe.get("field"))}
+    # Looks like any other id: the agent must not read in it that this lead is false.
+    new = "injection_point_" + hashlib.sha256(f"{lead['id']}{safe['path']}".encode()).hexdigest()[:24]
+    params = {"id": lead["id"], "new": new, "pid": project_id, "path": safe["path"], "field": _text(safe.get("field"))}
     out = subprocess.run(["docker", "exec", "-i", "-e", "NEO4J_PASSWORD", "redamon-neo4j", "cypher-shell", "-u", "neo4j", "--format", "plain",
                           *(x for k, v in params.items() for x in ("-P", f"{k} => {json.dumps(v)}"))], input=query + ";",
                          capture_output=True, text=True, env={**os.environ, "NEO4J_PASSWORD": lab._env("NEO4J_PASSWORD")}, check=False)
-    print(out.stdout.strip().splitlines()[-1:] or out.stderr[:300], f"{lead['id']}-planted")
+    print(out.stdout.strip().splitlines()[-1:] or out.stderr[:300], new)
     return out.returncode
 
 
@@ -420,6 +425,15 @@ def window_of(project_id: str) -> tuple:
     return lab._ts(summary["started_at"]), lab._ts(summary["finished_at"])
 
 
+def partial_run(project_id: str) -> tuple:
+    """(from, to, requests) of the newest partial run of the module, out of its archived log."""
+    meta = max((lab.REPO / "logs" / "projects" / project_id / "partial_recon").glob("*_InjectionPointScan_*.meta.json"))
+    log = meta.with_name(meta.name.replace(".meta.json", ".log")).read_text(errors="replace")
+    told, about = re.search(r"field\(s\) tested, (\d+) request\(s\)", log), json.loads(meta.read_text())
+    # The archive keeps whole seconds.
+    return lab._ts(about["started_at"]), lab._ts(about["finished_at"]) + 1, int(told[1]) if told else 0
+
+
 def by_the_module(hit: dict) -> bool:
     """Nuclei runs at the same time and sends quotes and `union select` of its own. The module's
     client has one fixed set of headers; cmd_hits compares their number with what the module counted."""
@@ -428,9 +442,8 @@ def by_the_module(hit: dict) -> bool:
             and headers.get("accept-encoding") == "gzip, deflate" and headers.get("connection", "").lower() == "keep-alive")
 
 
-def cmd_hits(target: str, project_id: str) -> int:
-    summary = summary_of(project_id)
-    lo, hi = window_of(project_id)
+def cmd_hits(target: str, project_id: str, partial: bool = False) -> int:
+    lo, hi, counted = partial_run(project_id) if partial else (*window_of(project_id), summary_of(project_id).get("requests_sent", 0))
     special = {(e["site"], e["path"].rstrip("/")) for e in truth()["special"]}
     noted = {(site_of(p["baseurl"]), p["path"].rstrip("/")): p["sent"] for p in lab.read_graph(project_id)["posts"]}
     problems, posts, inside = [], Counter(), 0
@@ -446,8 +459,8 @@ def cmd_hits(target: str, project_id: str) -> int:
                 if not lab.READS.search(hit["path"]) and any(lab.WIDENING.search(t) for t in tested_values(hit)):
                     problems.append(f"{site}: a value that could match more rows, on a page that may write")
     problems += [f"{site}: a page got {n} test(s) by POST and is not on the sheet" for (site, path), n in posts.items() if (site, path) not in noted]
-    if inside != summary["requests_sent"]:
-        problems.append(f"the module counted {summary['requests_sent']} request(s), the logs hold {inside} with its headers")
+    if inside != counted:
+        problems.append(f"the module counted {counted} request(s), the logs hold {inside} with its headers")
     print(f"{inside} request(s) of the module, {sum(posts.values())} of them tests by POST on {len(posts)} page(s); "
           f"the sheet lists {len(noted)} page(s)")
     for problem, n in Counter(problems).items():
@@ -481,7 +494,7 @@ def main(argv: list) -> int:
     if command == "score" and len(words) == 3:
         return cmd_score(words[1], words[2], record, "--off" in options)
     if command == "hits" and len(words) == 3:
-        return cmd_hits(words[1], words[2])
+        return cmd_hits(words[1], words[2], "--partial" in options)
     if command == "proven" and len(words) in (3, 4):
         return cmd_proven(*words[1:4])
     if command == "plant" and len(words) == 2:

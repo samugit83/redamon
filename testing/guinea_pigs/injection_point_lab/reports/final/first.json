@@ -183,5 +183,50 @@
   "pass": true,
   "note": "0 lead(s), 0 test value(s) on /login, its fields: {('skipped', 'login'): 5}",
   "project": "cmy959jg000d8m3016ikvrks0"
+ },
+ "FT33": {
+  "pass": false,
+  "note": "2 of 4 proven (FT1, FT3); FT2 and FT4 were missed by the scan",
+  "project": "cmy958usu00bvm301ddu58ae6"
+ },
+ "FT34": {
+  "pass": false,
+  "note": "3 of 6 proven (FT7, FT9, FT10); FT8 given up at the login, FT11 never looked at, FT12 missed by the scan",
+  "project": "cmy958zzl00c4m301mfjc7zu2"
+ },
+ "FT35": {
+  "pass": false,
+  "note": "1 of 5 proven (FT14); FT16 never looked at, FT13, FT15 and FT17 missed by the scan",
+  "project": "cmy95946g00cdm301m9jk870r"
+ },
+ "FT36": {
+  "pass": true,
+  "note": "4 of 4 proven",
+  "project": "cmy9598jv00cmm3014344c0pi"
+ },
+ "FT37": {
+  "pass": true,
+  "note": "the false lead was tested, not confirmed, and reported as not proven",
+  "project": "cmy958usu00bvm301ddu58ae6"
+ },
+ "FT43 shop": {
+  "pass": true,
+  "note": "336 requests of the module in the hit log, as many as it counted",
+  "project": "cmy958usu00bvm301ddu58ae6"
+ },
+ "FT43 intranet": {
+  "pass": true,
+  "note": "485 requests of the module in the hit log, as many as it counted",
+  "project": "cmy958zzl00c4m301mfjc7zu2"
+ },
+ "FT43 api": {
+  "pass": true,
+  "note": "224 requests of the module in the hit log, as many as it counted",
+  "project": "cmy95946g00cdm301m9jk870r"
+ },
+ "FT43 legacy": {
+  "pass": true,
+  "note": "442 requests of the module in the hit log, as many as it counted",
+  "project": "cmy9598jv00cmm3014344c0pi"
  }
 }
