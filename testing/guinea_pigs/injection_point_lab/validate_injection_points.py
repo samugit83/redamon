@@ -658,6 +658,12 @@ def check_fields(found: dict, scenario: dict, project_id: str) -> list:
     return problems
 
 
+def _errors(data: dict) -> list:
+    """(module, its error) for every module that noted one."""
+    return [(name, str(part["summary"]["error"])[:200]) for name, part in data.items() if isinstance(part, dict)
+            and isinstance(part.get("summary"), dict) and part["summary"].get("error")]
+
+
 def verify(name: str, project_id: str, alongside: bool = False) -> int:
     scenario = {**scenario_of(name), "alongside": alongside}
     NAMES.update(scenario.get("names") or {})
@@ -707,7 +713,12 @@ def verify(name: str, project_id: str, alongside: bool = False) -> int:
     window = (_ts(summary["started_at"]), _ts(summary["finished_at"])) if summary.get("started_at") else None
     if scenario.get("module", True) and not window:
         failures.append("no window in the summary")
-    if scenario.get("tests") and window:
+    if scenario.get("crowd"):
+        report.append(f"- every scanner on, so requests cannot be told apart; modules run: {data['metadata']['modules_executed']}, "
+                      f"errors of any of them: {dict(_errors(data)) or 'none'}, breakers: {data['metadata'].get('circuit_breakers')}")
+        if summary.get("error"):
+            failures.append(f"the module ended with {summary['error']}")
+    elif scenario.get("tests") and window:
         failures += check_hits(log, window, scenario, report)
         failures += check_posts(found, log, window, scenario, report) + check_counters(scenario, report)
         failures += check_redirects_and_soap(found, log, window, scenario, report)

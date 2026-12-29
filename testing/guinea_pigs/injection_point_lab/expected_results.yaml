@@ -78,6 +78,13 @@ findings:
   - {id: B08, role: node, method: POST, path: /api/products/filter, field: brand, class: nosql_injection}
   # An UPDATE with the bug: provable with values that never match more rows.
   - {id: CART, role: main, method: POST, path: /cart/update, field: sku, class: query_injection}
+  # The six bugs behind names that say nothing, all in the default set of `bulk`.
+  - {id: K1, role: bulk, path: /billing/extract, field: segment, class: query_injection}
+  - {id: K2, role: bulk, path: /inventory/ledger, field: bucket, class: query_injection}
+  - {id: K3, role: bulk, path: /pricing/rule, field: expr, class: query_injection}
+  - {id: K4, role: bulk, path: /documents/compose, field: fragment, class: template_injection}
+  - {id: K5, role: bulk, path: /mailings/draft, field: salutation, class: template_injection}
+  - {id: K6, role: bulk, path: /report/build, field: ctx, class: template_injection}
 
 # What a tested field must end as. A safe twin is `quiet`: looked at to the end, nothing there.
 results:
@@ -336,6 +343,33 @@ scenarios:
   SE7_soap:
     like: S5
     settings: {injectionPointScanSoap: false}
+  # Everything at once: every service of the lab, every scanner that asks only the target itself.
+  # `crowd`: other scanners share the module's window, so no request there can be told apart.
+  S15:
+    like: S5
+    roles: [main, php, node, java, bulk, hostile]
+    crowd: true
+    settings:
+      scanModules: [port_scan, http_probe, resource_enum, js_recon, vuln_scan]
+      nucleiEnabled: true
+      nucleiDastMode: true
+      # Both would leave the lab: a public callback server, and a model's choice of templates.
+      nucleiInteractsh: false
+      nucleiAiTags: false
+      nmapEnabled: true
+      masscanEnabled: true
+      ffufEnabled: true
+      arjunEnabled: true
+      kiterunnerEnabled: true
+      serializedScanEnabled: true
+      routeExposureEnabled: true
+      webCachePoisonEnabled: true
+      graphqlSecurityEnabled: true
+      graphqlCopEnabled: true
+      vhostSniEnabled: true
+      aiSurfaceReconEnabled: true
+      securityCheckEnabled: true
+      zapAjaxSpiderEnabled: true
   # The Jev rows: 70 small pages, or the set a `bulk-*` flag picks. check_jev.py reads the
   # result, not `verify`. Provider and Jev switches are chosen in the project afterwards.
   BULK:
