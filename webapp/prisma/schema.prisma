@@ -1104,6 +1104,11 @@ model Project {
   routeExposureJevWallCheck        Boolean  @default(false) @map("route_exposure_jev_wall_check")
   routeExposureJevAssess           Boolean  @default(false) @map("route_exposure_jev_assess")
 
+  // ========== INJECTION POINT SCAN ==========
+  // GROUP 6 Phase A: labels the input fields recon found and writes SSRF leads for
+  // the agent. The main switch alone sends nothing.
+  injectionPointScanEnabled        Boolean  @default(false) @map("injection_point_scan_enabled")
+
   // ========== RESOURCE ENUM AI CLASSIFIER ==========
   // Cross-cutting AI classifier — runs after Katana/Hakrawler/GAU/FFuf/jsluice/
   // ParamSpider/Kiterunner/Arjun have produced endpoints. Tags every Endpoint

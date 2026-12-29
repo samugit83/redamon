@@ -78,6 +78,8 @@ def _builder_queries(builder):
     (graph_builders._build_serialized_data_from_graph, ["collect(DISTINCT {name: p.name, sample_values"]),
     # the route exposure scan: every route it reads it requests with GET.
     (graph_builders._build_route_exposure_data_from_graph, ["openapi_security AS openapi_security"]),
+    # the injection point scan: a declared-only write is never requested.
+    (graph_builders._build_injection_point_data_from_graph, ["e.body_format AS body_format"]),
 ])
 def test_graph_builders_leave_declared_only_non_get_endpoints_out(builder, markers):
     queries = _builder_queries(builder)

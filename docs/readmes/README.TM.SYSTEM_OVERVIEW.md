@@ -474,7 +474,7 @@ sandbox, and answer Agent in the Loop steps. It cannot reach the agent chat, par
 project deletion, or stored API or provider keys, and it writes no Cypher.
 
 Settings pass through the registry (`recon_settings/registry.yaml`), which classes
-all 782 `Project` columns: 703 settable, 26 create-only and 53 never. An unknown or
+all 782 `Project` columns: 704 settable, 26 create-only and 53 never. An unknown or
 refused key fails the whole call, by name. Create-only columns are set by
 `create_project` and refused afterwards: `targetDomain`, `targetIps`,
 `subdomainList`, `ipMode`, `targetGuardrailEnabled`, ownership verification, and

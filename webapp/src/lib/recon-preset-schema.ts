@@ -510,6 +510,7 @@ export const reconPresetSchema = z.object({
   routeExposureJevRank: bool,
   routeExposureJevWallCheck: bool,
   routeExposureJevAssess: bool,
+  injectionPointScanEnabled: bool,
 
   // -- CVE Lookup --
   cveLookupEnabled: bool,
@@ -1118,6 +1119,9 @@ OpenAPI source URLs and the project Authenticated Session profile are project-sp
 - routeExposureJevWallCheck: boolean - Ask Jev whether an HTML lead the deterministic page check kept is really a login wall, error page or placeholder; the page class is saved on the lead and a wall at confidence >= 70 is confirmed last. Never drops a lead. Same gating and token rule. Default false.
 - routeExposureJevAssess: boolean - Ask Jev which kind of route each lead is and how sensitive its answer is, from the evidence alone (never the route class or a value); both are saved on the lead and the agent confirms the most sensitive first, public content last. Never drops a lead or rewrites its route class. Same gating and token rule. Default false.
 - routeExposureCacheRider: boolean - On a personalised, sensitive logged-in route, check whether the answer is cacheable to an anonymous visitor; never plants or fetches from cache. Default true.
+
+### Injection Point Scan
+- injectionPointScanEnabled: boolean - Label the input fields recon found (links, forms, OpenAPI, JS) by probable use and write an info-severity SSRF lead for the agent on each field whose address the server may fetch. Sends no request. Needs resourceEnum. Default false.
 
 ## CVE Lookup
 - cveLookupEnabled: boolean

@@ -62,7 +62,7 @@ import {
   UrlscanSection, SubdomainDiscoverySection, OriginDiscoverySection, ToolMatrixSection,
   GvmScanSection, CypherFixSettingsSection, LoggingSection, RoeSection, OsintEnrichmentSection,
   JsReconSection, SerializedScanSection, GraphqlScanSection, TakeoverSection, VhostSniSection,
-  WebCachePoisonSection, RouteExposureSection,
+  WebCachePoisonSection, RouteExposureSection, InjectionPointScanSection,
 } from './formSections'
 import { LiveFormData } from './sliceMemo'
 import { TAB_LABEL_V2, useTradecraftV2 } from './sections/TradecraftResourcesAccordion'
@@ -1889,6 +1889,7 @@ export function ProjectForm({
             <GraphqlScanSection data={formData} updateField={updateField} projectId={projectId} mode={mode} onRun={runPartial('GraphqlScan')} />
             <WebCachePoisonSection data={formData} updateField={updateField} onRun={runPartial('WebCachePoison')} />
             <RouteExposureSection data={formData} updateField={updateField} onRun={runPartial('RouteExposure')} onOpenAuth={openTargetTab} onOpenAgentSkills={openAttackTab} />
+            <InjectionPointScanSection data={formData} updateField={updateField} onRun={runPartial('InjectionPointScan')} onOpenAgentSkills={openAttackTab} />
           </>
         )}
 

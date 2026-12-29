@@ -157,6 +157,7 @@ PARTIAL_TOOL_SWITCHES = {
     "JsRecon": ("JS_RECON_ENABLED",),
     "SerializedScan": ("SERIALIZED_SCAN_ENABLED",),
     "RouteExposure": ("ROUTE_EXPOSURE_ENABLED",),
+    "InjectionPointScan": ("INJECTION_POINT_SCAN_ENABLED",),
     "SupplyChainRecon": ("SUPPLY_CHAIN_RECON_ENABLED", "JS_RECON_ENABLED"),
     "GraphqlScan": ("GRAPHQL_SECURITY_ENABLED",),
     "Nuclei": ("NUCLEI_ENABLED",),
@@ -587,6 +588,9 @@ def _dispatch(tool_id: str, config: dict):
     elif tool_id == "RouteExposure":
         from recon.partial_recon_modules.route_exposure_scanning import run_route_exposure_partial
         return run_route_exposure_partial(config)
+    elif tool_id == "InjectionPointScan":
+        from recon.partial_recon_modules.injection_point_scanning import run_injection_point_scan_partial
+        return run_injection_point_scan_partial(config)
     elif tool_id == "SupplyChainRecon":
         return run_supply_chain(config)
     elif tool_id == "GraphqlScan":

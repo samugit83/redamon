@@ -42,6 +42,16 @@ def quarantined(alias: str = "e") -> str:
     return QUARANTINED.format(a=alias)
 
 
+#: A Parameter the Injection Point Scan created for a field a form hides. No crawler
+#: reported it as input, so a tool that sends or classifies parameters leaves it alone.
+FORM_HIDDEN = "coalesce({a}.form_hidden, false)"
+
+
+def form_hidden(alias: str = "p") -> str:
+    """Cypher, true for a hidden form field."""
+    return FORM_HIDDEN.format(a=alias)
+
+
 #: Cypher, true for an Endpoint only web archives reported (urlscan, GAU,
 #: ParamSpider read history, not the live site).
 ARCHIVE_ONLY = (
@@ -1485,6 +1495,7 @@ def _build_vuln_scan_data_from_graph(domains, user_id: str, project_id: str,
                       -[:HAS_ENDPOINT]->(e:Endpoint)
                       -[:HAS_PARAMETER]->(p:Parameter)
                 WHERE p.position = 'query' AND p.name IS NOT NULL AND e.path IS NOT NULL
+                  AND NOT """ + form_hidden("p") + """
                   AND NOT """ + declared_only_unsafe("e") + """ AND NOT """ + quarantined("e") + """
                 WITH b, e, p ORDER BY p.name
                 RETURN b.url AS baseurl, e.path AS path, """ + ARCHIVE_ONLY + """ AS archive_only,
@@ -1610,6 +1621,7 @@ def _build_graphql_data_from_graph(domains, user_id: str, project_id: str,
                       -[:HAS_ENDPOINT]->(e:Endpoint)
                 WHERE e.path IS NOT NULL AND NOT """ + declared_only_unsafe("e") + """ AND NOT """ + quarantined("e") + """
                 OPTIONAL MATCH (e)-[:HAS_PARAMETER]->(p:Parameter)
+                WHERE NOT """ + form_hidden("p") + """
                 RETURN b.url AS base_url, e.path AS path,
                        coalesce(e.method, 'GET') AS method,
                        [n IN collect(DISTINCT p.name) WHERE n IS NOT NULL] AS parameters
@@ -1994,3 +2006,149 @@ def _build_route_exposure_data_from_graph(domains, user_id: str, project_id: str
                 recon_data["urlscan"] = {"findings": urlscan_files}
 
     return recon_data
+
+
+def _build_injection_point_data_from_graph(domains, user_id: str, project_id: str,
+                                           settings: dict = None, domain_groups: list = None) -> dict:
+    """Build recon_data for the Injection Point Scan from the existing graph.
+
+    recon/injection_points/collect.py reads the enumerated endpoints with their
+    parameters and body format (resource_enum.by_base_url), the forms
+    (resource_enum.forms), JS recon's addresses (js_recon.endpoints) and the
+    technologies (http_probe.by_url). The graph holds no form value, and no input
+    type of a hidden field: a form's name with no visible Parameter counts as
+    hidden. Scope and filters are those of the route exposure builder.
+    """
+    from graph_db import Neo4jClient
+
+    from recon.partial_recon_modules.helpers import _should_include_root_domain
+
+    if settings is None:
+        from recon.project_settings import get_settings
+        settings = get_settings()
+    roots = _as_roots(domains)
+    include_root_domain = _should_include_root_domain(settings)
+    recon_data = ip_mode_recon({
+        "domain": roots[0] if roots else "",
+        "domains": roots,
+        "subdomains": [],
+        "http_probe": {"by_url": {}},
+        "resource_enum": {"by_base_url": {}, "forms": []},
+        "js_recon": {"endpoints": []},
+        "metadata": {
+            "include_root_domain": include_root_domain,
+            # ip_mode_recon fills it in IP mode, with the expanded targets,
+            # never the raw CIDRs (B-23).
+            "expanded_ips": [],
+            "roe": {
+                "ROE_ENABLED": settings.get("ROE_ENABLED", False),
+                "ROE_EXCLUDED_HOSTS": settings.get("ROE_EXCLUDED_HOSTS", []) or [],
+            },
+        },
+    }, settings)
+    if not roots:
+        return recon_data
+
+    by_url = recon_data["http_probe"]["by_url"]
+    with Neo4jClient() as graph_client:
+        if not graph_client.verify_connection():
+            print("[!][Partial Recon] Neo4j not reachable, cannot fetch graph inputs")
+            return recon_data
+
+        with graph_client.driver.session() as session:
+            keep = graph_url_scope(session, user_id, project_id, roots, domain_groups,
+                                   include_root_domain=include_root_domain)
+            for record in session.run(
+                "MATCH (b:BaseURL {user_id: $uid, project_id: $pid}) RETURN b.url AS url, b.host AS host",
+                uid=user_id, pid=project_id,
+            ):
+                url = record["url"]
+                if url and keep(url_host(url, record["host"] or "")):
+                    by_url[url] = {"url": url, "host": record["host"] or url_host(url), "technologies": []}
+            for url, techs in _graph_url_technologies(session, user_id, project_id,
+                                                      urls=list(by_url) or None).items():
+                if url in by_url:
+                    by_url[url]["technologies"] = techs
+
+            # By path, not by HAS_PARAMETER: the body fields of a GET form have no edge.
+            fields: dict = {}
+            for record in session.run(
+                """
+                MATCH (p:Parameter {user_id: $uid, project_id: $pid})
+                WHERE p.position IN ['query', 'body'] AND p.name IS NOT NULL
+                RETURN p.baseurl AS base, p.endpoint_path AS path, p.position AS position, p.name AS name,
+                       p.type AS type, p.category AS category, p.sample_values AS sample_values,
+                       p.input_type AS input_type, p.required AS required,
+                       """ + form_hidden("p") + """ AS form_hidden,
+                       'declared_url' IN coalesce(p.injection_hint_reasons, []) AS declared_url
+                ORDER BY name, position
+                """,
+                uid=user_id, pid=project_id,
+            ):
+                row = {k: record[k] for k in ("name", "type", "category", "input_type", "required",
+                                              "form_hidden", "declared_url") if record[k] is not None}
+                row["sample_values"] = [s for s in record["sample_values"] or [] if isinstance(s, str)]
+                fields.setdefault((record["base"], record["path"]), {}).setdefault(record["position"], []).append(row)
+
+            for record in session.run(
+                """
+                MATCH (b:BaseURL {user_id: $uid, project_id: $pid})-[:HAS_ENDPOINT]->(e:Endpoint)
+                WHERE e.path IS NOT NULL AND NOT """ + declared_only_unsafe("e") + """ AND NOT """ + quarantined("e") + """
+                RETURN b.url AS base, b.host AS host, e.path AS path,
+                       coalesce(e.method, 'GET') AS method,
+                       coalesce(e.sources, CASE WHEN e.source IS NULL THEN [] ELSE [e.source] END) AS sources,
+                       """ + declared_only("e") + """ AS declared_only, e.body_format AS body_format,
+                       e.form_enctype AS form_enctype, e.form_input_names AS form_input_names,
+                       e.form_found_at_pages AS form_pages, e.full_url AS full_url,
+                       e.ai_interface_type AS ai_interface_type, e.is_ai_rag_ingest AS is_ai_rag_ingest
+                ORDER BY base, path, method
+                """,
+                uid=user_id, pid=project_id,
+            ):
+                if record["base"] and keep(url_host(record["base"], record["host"] or "")):
+                    _add_injection_endpoint(recon_data, record, fields)
+    return recon_data
+
+
+def _add_injection_endpoint(recon_data: dict, record, fields: dict) -> None:
+    from recon.injection_points.collect import archive_only
+
+    base, path = record["base"], record["path"]
+    method = str(record["method"] or "GET").upper()
+    known = fields.get((base, path), {})
+    endpoints = recon_data["resource_enum"]["by_base_url"].setdefault(base, {"endpoints": {}})["endpoints"]
+    entry = endpoints.setdefault(path, {
+        "methods": [], "parameters": {"query": known.get("query", []), "body": []}, "sources": [],
+        "declared_only": True})
+    if method not in entry["methods"]:
+        entry["methods"].append(method)
+    entry["sources"] = list(dict.fromkeys(entry["sources"] + [s for s in record["sources"] or [] if s]))
+    # One node per method here, one entry per page in a full run.
+    entry["declared_only"] = entry["declared_only"] and record["declared_only"] is True
+    for name in ("ai_interface_type", "is_ai_rag_ingest"):
+        if record[name]:
+            entry[name] = record[name]
+    if method != "GET":
+        # A GET form's body fields belong to the form below, not to this method.
+        entry["parameters"]["body"] = known.get("body", [])
+        for name in ("body_format", "form_enctype"):
+            if record[name]:
+                entry[name] = record[name]
+    for position in ("query", "body"):
+        for param in known.get(position, []):
+            if entry["declared_only"] and param.get("type") == "url":
+                param["declared_url"] = True
+
+    names = [n for n in record["form_input_names"] or [] if n]
+    if names:
+        shown = {p["name"]: p for p in known.get("query", []) + known.get("body", []) if not p.get("form_hidden")}
+        url = base.rstrip("/") + path
+        recon_data["resource_enum"]["forms"].append({
+            "action": url, "method": method, "enctype": record["form_enctype"] or "",
+            "found_at": next(iter(sorted(record["form_pages"] or [])), url),
+            "inputs": [{"name": n, "type": (shown[n].get("input_type") or "text") if n in shown else "hidden"}
+                       for n in sorted(names)]})
+    # An archive's address must not make its page count as seen live.
+    if "?" in str(record["full_url"] or "") and not archive_only({"sources": record["sources"]}):
+        recon_data["js_recon"]["endpoints"].append({
+            "type": "rest", "method": method, "resolved_url": record["full_url"], "parameters": []})

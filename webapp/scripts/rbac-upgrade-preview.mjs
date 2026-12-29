@@ -694,6 +694,7 @@ export const DOWNGRADE_COLUMNS = [
     ['ip_hostname_max_scanned', '100', 'how many hostnames an IP-mode project scans at most'],
     ['ip_hostname_passive_max_names', '500', 'how many names the passive expansion keeps at most'],
   ].map(([column, unset, lost]) => ({ table: 'projects', column, step: null, feature: 'IP hostname modes', unset, lost })),
+  { table: 'projects', column: 'injection_point_scan_enabled', step: null, feature: 'Injection Point Scan', unset: 'false', lost: "each project's switch for the Injection Point Scan (off again after a re-upgrade)" },
   { table: 'projects', column: 'naabu_run_timeout', step: null, feature: 'Naabu run timeout (recon audit R-9)', unset: '1800', lost: "each project's Naabu run timeout" },
   ...[
     ['recon', 'full recon'],

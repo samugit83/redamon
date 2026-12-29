@@ -80,6 +80,12 @@ SER_HEADERS = [
 SER_FORM_NAMES = ["__VIEWSTATE", "data"]
 
 
+def _field_row(base, path, position, name, **over):
+    return {"base": base, "path": path, "position": position, "name": name, "type": "string", "category": "other",
+            "sample_values": [], "input_type": None, "required": None, "form_hidden": False,
+            "declared_url": False, **over}
+
+
 class _Result(list):
     def single(self):
         return self[0] if self else None
@@ -129,6 +135,25 @@ class _Session:
                              # endpoint with no Parameter; the builder must skip it
                              "params": [{"name": "data", "sample_values": ["rO0ABXNy"]},
                                         {"name": None, "sample_values": []}]})
+        # The injection point builder: the hosts, fields by path, then the endpoints.
+        elif cypher.endswith("RETURN b.url AS url, b.host AS host"):
+            rows.extend({"url": url, "host": host} for url, host in BASEURLS)
+        elif "p.position IN ['query', 'body']" in cypher:
+            for url, _ in BASEURLS:
+                rows += [_field_row(url, "/fetch", "query", "image_url", type="url",
+                                    sample_values=["https://cdn.test/a.png"]),
+                         _field_row(url, "/account", "body", "email", input_type="email"),
+                         _field_row(url, "/account", "body", "return_url", form_hidden=True)]
+        elif "e.body_format AS body_format" in cypher:
+            for url, host in BASEURLS:
+                endpoint = {"base": url, "host": host, "declared_only": False, "body_format": None,
+                            "form_enctype": None, "form_input_names": None, "form_pages": None,
+                            "full_url": None, "ai_interface_type": None, "is_ai_rag_ingest": None}
+                rows += [{**endpoint, "path": "/fetch", "method": "GET", "sources": ["gau"],
+                          "full_url": f"{url}/fetch?image_url=https://cdn.test/a.png"},
+                         {**endpoint, "path": "/account", "method": "POST", "sources": ["katana"],
+                          "form_enctype": "application/x-www-form-urlencoded",
+                          "form_input_names": ["email", "return_url", "csrf"], "form_pages": [f"{url}/profile"]}]
         elif "openapi_security AS openapi_security" in cypher:
             for url, host in BASEURLS:
                 rows.append({"base": url, "host": host, "path": "/api/v2/orders/1", "method": "GET",
@@ -503,6 +528,49 @@ class TestRouteExposureBuilder:
 
     def test_no_roots_reads_nothing(self, graph):
         data = gb._build_route_exposure_data_from_graph([], "u1", "p1", settings={})
+        assert data["http_probe"]["by_url"] == {} and graph == []
+
+
+class TestInjectionPointBuilder:
+    """_build_injection_point_data_from_graph: the partial Injection Point Scan."""
+
+    def build(self, groups=GROUPS, settings=None):
+        return gb._build_injection_point_data_from_graph(ROOTS, "u1", "p1", settings=settings or {},
+                                                         domain_groups=groups)
+
+    def test_a_stale_host_and_an_excluded_apex_are_dropped(self, graph):
+        data = self.build()
+        for section in (data["http_probe"]["by_url"], data["resource_enum"]["by_base_url"]):
+            assert not any("old.test" in u for u in section)
+            assert "https://beta.test" not in section
+        assert not any("old.test" in f["action"] for f in data["resource_enum"]["forms"])
+        assert "https://alpha.test" in data["http_probe"]["by_url"]
+
+    def test_the_rebuilt_corpus_is_what_the_collector_reads(self, graph):
+        from recon.injection_points import collect
+        data = self.build()
+        assert data["http_probe"]["by_url"]["https://www.alpha.test"]["technologies"] == ["Spring Boot", "Java:17"]
+        targets = {(t.path, t.method): t for t in collect.collect(data).targets
+                   if t.baseurl == "https://www.alpha.test"}
+        account = targets[("/account", "POST")]
+        assert account.body_format == "form" and not account.archive_only
+        # A name with no Parameter node, or one this scan wrote as hidden, is hidden.
+        assert {f.name: f.hidden for f in account.open_fields()} == {
+            "email": False, "return_url": True, "csrf": True}
+
+    def test_an_archives_full_address_does_not_make_its_page_live(self, graph):
+        from recon.injection_points import collect
+        fetch = next(t for t in collect.collect(self.build()).targets
+                     if t.path == "/fetch" and t.baseurl == "https://www.alpha.test")
+        assert fetch.archive_only
+        assert [f.value for f in fetch.open_fields()] == ["https://cdn.test/a.png"]
+
+    def test_ip_mode_targets(self, graph):
+        data = self.build(settings={"IP_MODE": True, "TARGET_IPS": ["10.0.0.1"]})
+        assert data["metadata"]["expanded_ips"] == ["10.0.0.1"] and data["subdomains"] == []
+
+    def test_no_roots_reads_nothing(self, graph):
+        data = gb._build_injection_point_data_from_graph([], "u1", "p1", settings={})
         assert data["http_probe"]["by_url"] == {} and graph == []
 
 

@@ -443,6 +443,9 @@ DEFAULT_AGENT_SETTINGS: dict[str, Any] = {
     # access_control, path_traversal and rce route-exposure parts load only
     # while the project runs it. The agent never writes it.
     'ROUTE_EXPOSURE_ENABLED': False,
+    # Recon's injection point scan (read, never written, by the agent): the ssrf,
+    # sql_injection and rce lead parts load only while the project runs it.
+    'INJECTION_POINT_SCAN_ENABLED': False,
 
     # Insecure Deserialization Testing
     'DESERIALIZATION_OOB_CALLBACK_ENABLED': True,       # Allow the non-destructive interactsh OOB oracle (URLDNS / pickle-DNS) that confirms a sink deserializes attacker bytes with zero impact
@@ -636,6 +639,7 @@ AGENT_SETTING_COLUMNS: dict[str, str] = {
     'PATH_TRAVERSAL_VALIDATE_SECRETS_ENABLED': 'pathTraversalValidateSecretsEnabled',
     # Recon's route exposure scan (read, never written, by the agent)
     'ROUTE_EXPOSURE_ENABLED': 'routeExposureEnabled',
+    'INJECTION_POINT_SCAN_ENABLED': 'injectionPointScanEnabled',
     # Insecure deserialization
     'DESERIALIZATION_OOB_CALLBACK_ENABLED': 'deserializationOobCallbackEnabled',
     'DESERIALIZATION_OOB_PROVIDER': 'deserializationOobProvider',

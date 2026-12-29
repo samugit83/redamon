@@ -1,0 +1,384 @@
+"""Input fields, out of the in-memory recon corpus. Sends nothing.
+
+A Target is one page and method; its fields are every name a request to it
+carries, including the hidden ones of a form, which only
+``resource_enum.forms`` knows.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from urllib.parse import parse_qsl, unquote, urlsplit
+
+from recon.helpers.resource_enum.classification import classify_parameter, infer_parameter_type
+from recon.helpers.resource_enum.openapi_helpers import encode_value
+from recon.route_exposure.harvest import _resolve, base_of
+
+MAX_NAME = 128
+MAX_VALUE = 256
+QUERY, BODY = "query", "body"
+WRITE_METHODS = ("POST", "PUT", "PATCH", "DELETE")
+#: The sources that read history, not the live site. Pinned to ARCHIVE_ONLY in
+#: partial_recon_modules/graph_builders.py.
+ARCHIVES = frozenset({"urlscan", "gau", "paramspider"})
+
+OBSERVED, DECLARED, BY_TYPE = "observed", "declared", "type"
+_VALUE_RANK = {OBSERVED: 2, DECLARED: 1, BY_TYPE: 0}
+
+_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+#: Sent with a form when it is there, never a field to test.
+_BUTTONS = frozenset({"submit", "image"})
+_NOT_A_FIELD = frozenset({"button", "reset"}) | _BUTTONS
+_ID_SEGMENT = re.compile(
+    r"\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{16,}", re.IGNORECASE)
+
+
+@dataclass
+class Field:
+    name: str
+    position: str
+    value: str = ""
+    value_from: str = BY_TYPE
+    type: str = "string"
+    category: str = "other"
+    required: bool = False
+    hidden: bool = False
+    input_type: str = ""
+    #: The specification says this field holds a web address.
+    declared_url: bool = False
+    hints: list = field(default_factory=list)
+    hint_reasons: list = field(default_factory=list)
+
+
+@dataclass
+class Target:
+    baseurl: str
+    path: str
+    method: str
+    #: "json", "form", "multipart" or "" when nothing says it.
+    body_format: str = ""
+    #: Insertion order is the order the page itself uses.
+    fields: dict = field(default_factory=dict)
+    #: Names another page of the same shape already covers: sent, never tested.
+    covered: set = field(default_factory=set)
+    buttons: list = field(default_factory=list)
+    declared_only: bool = False
+    archive_only: bool = False
+    is_form: bool = False
+    form_found_at: str = ""
+    ai_interface_type: str = ""
+    ai_rag: bool = False
+    ai_chat: bool = False
+
+    @property
+    def url(self) -> str:
+        return self.baseurl.rstrip("/") + self.path
+
+    @property
+    def key(self) -> tuple:
+        return (self.baseurl, self.path, self.method)
+
+    def open_fields(self) -> list:
+        return [f for k, f in self.fields.items() if k not in self.covered]
+
+
+@dataclass
+class Collected:
+    targets: list = field(default_factory=list)
+    technologies: dict = field(default_factory=dict)
+    dropped_names: int = 0
+
+
+def archive_only(endpoint: dict) -> bool:
+    """True when only web archives reported the page (the graph's ARCHIVE_ONLY)."""
+    sources = endpoint.get("sources")
+    if sources is None:
+        sources = [endpoint["source"]] if endpoint.get("source") else []
+    names = {str(s).lower() for s in sources}
+    return bool(names) and names <= ARCHIVES
+
+
+def valid_name(name) -> bool:
+    return isinstance(name, str) and 0 < len(name) <= MAX_NAME and not _unsendable(name)
+
+
+def _unsendable(text: str) -> bool:
+    """A control character, or half a surrogate pair: no request can carry it."""
+    return bool(_CONTROL.search(text)) or any("\ud800" <= c <= "\udfff" for c in text)
+
+
+def route_shape(path: str) -> str:
+    """`/item/42/edit` -> `/item/{}/edit`: pages that differ only in an id."""
+    return "/".join("{}" if _ID_SEGMENT.fullmatch(s) else s for s in path.split("/"))
+
+
+def _clean_value(value) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if not isinstance(value, (str, int, float)):
+        return ""
+    text = str(value)
+    return "" if len(text) > MAX_VALUE or _unsendable(text) else text
+
+
+class _Collector:
+    def __init__(self):
+        self.targets: dict = {}
+        self.live: set = set()
+        self.dropped = 0
+
+    def target(self, base: str, path: str, method: str, *, live: bool) -> Target:
+        key = (base, path, method)
+        if key not in self.targets:
+            self.targets[key] = Target(base, path, method)
+        if live:
+            self.live.add((base, path))
+        return self.targets[key]
+
+    def add(self, target: Target, new: Field) -> None:
+        if not valid_name(new.name):
+            self.dropped += 1
+            return
+        have = target.fields.get((new.name, new.position))
+        if have is None:
+            target.fields[(new.name, new.position)] = new
+            return
+        if new.value and _VALUE_RANK[new.value_from] > _VALUE_RANK[have.value_from]:
+            have.value, have.value_from = new.value, new.value_from
+        if have.type == "string":
+            have.type = new.type
+        if have.category == "other":
+            have.category = new.category
+        have.input_type = have.input_type or new.input_type
+        have.declared_url = have.declared_url or new.declared_url
+        have.required = have.required or new.required
+        # A field one form shows is a visible field, whatever another form does.
+        have.hidden = have.hidden and new.hidden
+
+
+def _named(name, position: str, value="", *, value_from: str = OBSERVED, **extra) -> Field:
+    text = _clean_value(value)
+    return Field(name=name, position=position, value=text, value_from=value_from if text else BY_TYPE,
+                 type=infer_parameter_type(name, [text] if text else []) if isinstance(name, str) else "string",
+                 category=classify_parameter(name) if isinstance(name, str) else "other", **extra)
+
+
+def _from_parameter(param: dict, position: str, declared_only: bool) -> Field:
+    """One entry of an endpoint's ``parameters`` list, or of the graph's."""
+    declared = _clean_value(param.get("declared_value"))
+    # A specification's own sample is the declared value once more, encoded.
+    samples = [s for s in param.get("sample_values") or [] if isinstance(s, str) and s
+               and not (declared and s == encode_value(declared))]
+    if samples and not declared_only:
+        value, value_from = _clean_value(samples[0]), OBSERVED
+    elif declared:
+        value, value_from = declared, DECLARED
+    elif samples:
+        value, value_from = _clean_value(unquote(samples[0])), DECLARED
+    else:
+        value, value_from = "", BY_TYPE
+    if not value:
+        value_from = BY_TYPE
+    name = param.get("name")
+    return Field(
+        name=name, position=position, value=value, value_from=value_from,
+        type=str(param.get("type") or "string"),
+        category=str(param.get("category") or (classify_parameter(name) if isinstance(name, str) else "other")),
+        required=param.get("required") is True, hidden=param.get("form_hidden") is True,
+        input_type=str(param.get("input_type") or ""), declared_url=param.get("declared_url") is True)
+
+
+def _format_of(endpoint: dict, method: str) -> str:
+    meta = (endpoint.get("openapi") or {}).get(method) if isinstance(endpoint.get("openapi"), dict) else None
+    formats = (meta or {}).get("body_formats") or []
+    for known in ("json", "form", "multipart"):
+        if known in formats:
+            return known
+    if endpoint.get("body_format") in ("json", "form", "multipart"):
+        return endpoint["body_format"]
+    return _form_format(endpoint["form_enctype"]) if endpoint.get("form_enctype") else ""
+
+
+def _form_format(enctype) -> str:
+    kind = str(enctype or "").split(";")[0].strip().lower()
+    if kind == "multipart/form-data":
+        return "multipart"
+    # A browser reads an unknown enctype as the default one; text/plain is
+    # neither, and no server parses it as fields.
+    return "" if kind == "text/plain" else "form"
+
+
+def _read_endpoints(out: _Collector, combined: dict, get_forms: dict) -> None:
+    surfaces = (combined.get("ai_surface_recon") or {}).get("by_url") or {}
+    by_base = (combined.get("resource_enum") or {}).get("by_base_url") or {}
+    for base, data in by_base.items():
+        if not isinstance(data, dict) or not base_of(str(base)):
+            continue
+        base = str(base).rstrip("/")
+        chat = (surfaces.get(base) or {}).get("chat") if isinstance(surfaces.get(base), dict) else None
+        for path, endpoint in (data.get("endpoints") or {}).items():
+            if not isinstance(endpoint, dict) or not isinstance(path, str) or endpoint.get("quarantined"):
+                continue
+            _read_endpoint(out, base, path or "/", endpoint, get_forms,
+                           chat_path=(chat or {}).get("path") if isinstance(chat, dict) else None)
+
+
+def _read_endpoint(out: _Collector, base: str, path: str, endpoint: dict, get_forms: dict, chat_path) -> None:
+    methods = endpoint.get("methods") or endpoint.get("method") or ["GET"]
+    methods = [str(m).upper() for m in ([methods] if isinstance(methods, str) else methods)]
+    params = endpoint.get("parameters") or {}
+    declared_only = endpoint.get("declared_only") is True
+    live = not archive_only(endpoint)
+
+    def note(target: Target) -> Target:
+        target.declared_only = declared_only
+        target.ai_interface_type = str(endpoint.get("ai_interface_type") or "")
+        target.ai_rag = endpoint.get("is_ai_rag_ingest") is True
+        target.ai_chat = bool(chat_path) and chat_path == path
+        return target
+
+    query = [p for p in params.get("query") or [] if isinstance(p, dict)]
+    body = [p for p in params.get("body") or [] if isinstance(p, dict)]
+    writes = [m for m in WRITE_METHODS if m in methods]
+    if query:
+        method = "GET" if "GET" in methods or not writes else writes[0]
+        target = note(out.target(base, path, method, live=live))
+        for param in query:
+            out.add(target, _from_parameter(param, QUERY, declared_only))
+    # resource_enum files a GET form's fields under `body`; a browser sends
+    # them in the URL.
+    in_url = get_forms.get((base, path), set())
+    own = [p for p in body if writes and not (p.get("input_type") and p.get("name") in in_url)]
+    if own:
+        # One write method per page: the Parameter node has no method either.
+        target = note(out.target(base, path, writes[0], live=live))
+        target.body_format = _format_of(endpoint, writes[0])
+        for param in own:
+            out.add(target, _from_parameter(param, BODY, declared_only))
+    if body and not writes:
+        target = note(out.target(base, path, "GET", live=live))
+        target.is_form = True
+        for param in body:
+            out.add(target, _from_parameter(param, QUERY, declared_only))
+    for method in ("GET", *writes):
+        if (base, path, method) in out.targets:
+            note(out.targets[(base, path, method)])
+
+
+def _forms(combined: dict) -> list:
+    """[(form, base, path, method)] of every form with a usable address."""
+    out = []
+    for form in (combined.get("resource_enum") or {}).get("forms") or []:
+        if not isinstance(form, dict):
+            continue
+        action = str(form.get("action") or "")
+        base = base_of(action)
+        if not base:
+            continue
+        method = "POST" if str(form.get("method") or "GET").upper() == "POST" else "GET"
+        out.append((form, base, urlsplit(action).path or "/", method))
+    return out
+
+
+def _read_forms(out: _Collector, forms: list) -> None:
+    for form, base, path, method in forms:
+        target = out.target(base, path, method, live=True)
+        target.is_form = True
+        target.form_found_at = target.form_found_at or str(form.get("found_at") or "")
+        if method == "POST":
+            # An upload form decides for the page: its server expects parts.
+            mine = _form_format(form.get("enctype"))
+            if not target.body_format or mine == "multipart":
+                target.body_format = mine
+            for name, value in parse_qsl(urlsplit(str(form.get("action"))).query, keep_blank_values=True):
+                out.add(target, _named(name, QUERY, value))
+        position = BODY if method == "POST" else QUERY
+        for entry in form.get("inputs") or []:
+            if not isinstance(entry, dict):
+                continue
+            kind = str(entry.get("type") or "text").lower()
+            if kind in _BUTTONS and not target.buttons and valid_name(entry.get("name")):
+                target.buttons.append((entry["name"], _clean_value(entry.get("value"))))
+            if kind in _NOT_A_FIELD:
+                continue
+            value = entry.get("value") or entry.get("default_value")
+            out.add(target, _named(entry.get("name"), position, value, input_type=kind,
+                                   required=entry.get("required") is True, hidden=kind == "hidden"))
+
+
+def _read_js(out: _Collector, combined: dict) -> None:
+    endpoints = (combined.get("js_recon") or {}).get("endpoints") or []
+    for endpoint in endpoints if isinstance(endpoints, list) else []:
+        # A template literal's address is only its literal beginning.
+        if not isinstance(endpoint, dict) or endpoint.get("parameterized") \
+                or endpoint.get("type") not in ("rest", None):
+            continue
+        url = str(endpoint.get("resolved_url") or _resolve(endpoint) or "")
+        base = base_of(url)
+        if not base:
+            continue
+        parts = urlsplit(url)
+        values = dict(reversed(parse_qsl(parts.query, keep_blank_values=True)))
+        names = list(values) + [n for n in endpoint.get("parameters") or [] if n not in values]
+        if not names:
+            continue
+        method = str(endpoint.get("method") or "GET").upper()
+        target = out.target(base, parts.path or "/", method if method in WRITE_METHODS else "GET", live=True)
+        for name in names:
+            out.add(target, _named(name, QUERY, values.get(name, "")))
+
+
+def _read_http_probe(out: _Collector, combined: dict) -> dict:
+    technologies: dict = {}
+    for url, entry in ((combined.get("http_probe") or {}).get("by_url") or {}).items():
+        if not isinstance(entry, dict):
+            continue
+        final = str(entry.get("url") or url)
+        base = base_of(final)
+        if not base:
+            continue
+        names = [t for t in entry.get("technologies") or [] if isinstance(t, str)]
+        technologies.setdefault(base, set()).update(names)
+        parts = urlsplit(final)
+        for name, value in parse_qsl(parts.query, keep_blank_values=True):
+            out.add(out.target(base, parts.path or "/", "GET", live=True), _named(name, QUERY, value))
+    return technologies
+
+
+def _cover_same_shape(targets: list) -> None:
+    """Each (base, shape, method, field) is open on one page only: the first
+    live one by path, so the choice is the same in every run."""
+    seen: set = set()
+    for target in sorted(targets, key=lambda t: (t.archive_only, t.baseurl, t.path, t.method)):
+        shape = (target.baseurl, route_shape(target.path), target.method)
+        for key in target.fields:
+            if (*shape, *key) in seen:
+                target.covered.add(key)
+            seen.add((*shape, *key))
+
+
+def collect(combined: dict) -> Collected:
+    """Every input field recon found. Requests nothing, changes nothing."""
+    out = _Collector()
+    forms = _forms(combined)
+    get_forms: dict = {}
+    posted: set = set()
+    for form, base, path, method in forms:
+        names = {i.get("name") for i in form.get("inputs") or [] if isinstance(i, dict)}
+        if method == "GET":
+            get_forms.setdefault((base, path), set()).update(names)
+        else:
+            posted |= {(base, path, n) for n in names}
+    for (base, path), names in get_forms.items():
+        names -= {n for n in names if (base, path, n) in posted}
+    technologies = _read_http_probe(out, combined)
+    _read_endpoints(out, combined, get_forms)
+    _read_forms(out, forms)
+    _read_js(out, combined)
+    targets = [t for t in out.targets.values() if t.fields]
+    for target in targets:
+        target.archive_only = (target.baseurl, target.path) not in out.live
+    _cover_same_shape(targets)
+    targets.sort(key=lambda t: t.key)
+    return Collected(targets, technologies, out.dropped)

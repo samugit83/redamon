@@ -105,6 +105,11 @@ export const TOOL_DESCRIPTIONS: Record<string, string> = {
     'your authentication profile covers the host, logged in. GET and HEAD only; state-changing paths are never ' +
     'requested. You can also provide custom URLs below. Results are merged as Vulnerability nodes ' +
     '(source=route_exposure): leads the agent confirms, and findings a signature proves.',
+  InjectionPointScan:
+    'Labels the input fields in the graph (Endpoints and their Parameters) by probable use and points out the ' +
+    'ones whose address the server may open. Sends no request. You can also provide custom URLs below: their ' +
+    'query strings add fields and values. Results are merged as labels on the Parameters and as ' +
+    'info-severity Vulnerability leads (source=injection_point_scan) the agent confirms.',
   SubdomainDiscovery:
     'Discovers subdomains using 5 tools in parallel (crt.sh, HackerTarget, Subfinder, Amass, Knockpy), ' +
     'filters wildcards with Puredns, then resolves full DNS records (A, AAAA, MX, NS, TXT, SOA, CNAME) for each. ' +
@@ -708,8 +713,9 @@ function OpenPartialReconModal({
   const isWebCachePoison = toolId === 'WebCachePoison'
   const isSerializedScan = toolId === 'SerializedScan'
   const isRouteExposure = toolId === 'RouteExposure'
+  const isInjectionPointScan = toolId === 'InjectionPointScan'
   const isOriginDiscovery = toolId === 'OriginDiscovery'
-  const hasUserInputs = isPortScanner || isNmap || isTlsx || isHttpx || isResourceEnum || isArjun || isGau || isParamSpider || isSecurityChecks || isShodan || isOsintEnrichment || isGraphql || isSubdomainTakeover || isVhostSni || isWebCachePoison || isSerializedScan || isRouteExposure || isOriginDiscovery
+  const hasUserInputs = isPortScanner || isNmap || isTlsx || isHttpx || isResourceEnum || isArjun || isGau || isParamSpider || isSecurityChecks || isShodan || isOsintEnrichment || isGraphql || isSubdomainTakeover || isVhostSni || isWebCachePoison || isSerializedScan || isRouteExposure || isInjectionPointScan || isOriginDiscovery
   const hasIpInput = isPortScanner || isNmap || isTlsx || isHttpx || isSecurityChecks || isShodan || isOsintEnrichment || isVhostSni
   const toolTakesSubdomains = toolId === 'Naabu' || isHttpx || isGau || isParamSpider || isSecurityChecks || isSubdomainTakeover || isVhostSni || isOriginDiscovery
   // IP mode: the saved Hostnames on target IPs mode; unknown (still loading, or
@@ -728,7 +734,7 @@ function OpenPartialReconModal({
   // GraphqlScan / WebCachePoison SECTION_INPUT_MAP = [BaseURL, Endpoint]. Per
   // PROMPT.ADD_PARTIAL_RECON.md, BaseURL-accepting tools get a URL textarea;
   // Endpoint is graph-only (never manually entered).
-  const hasUrlInput = isResourceEnum || isArjun || isSecurityChecks || isGraphql || isWebCachePoison || isSerializedScan || isRouteExposure
+  const hasUrlInput = isResourceEnum || isArjun || isSecurityChecks || isGraphql || isWebCachePoison || isSerializedScan || isRouteExposure || isInjectionPointScan
 
   // Subdomain validation. IP mode: the saved policy's pattern half and the hard
   // guardrail (typedHostnameRefusal); the addresses are re-checked at run time.
@@ -889,6 +895,7 @@ function OpenPartialReconModal({
     || (isGraphql && !loadingInputs && (graphInputs?.existing_baseurls_count ?? 0) === 0 && (graphInputs?.existing_endpoints_count ?? 0) === 0)
     || (isWebCachePoison && !loadingInputs && (graphInputs?.existing_baseurls_count ?? 0) === 0 && (graphInputs?.existing_endpoints_count ?? 0) === 0)
     || (isSerializedScan && !loadingInputs && (graphInputs?.existing_baseurls_count ?? 0) === 0 && (graphInputs?.existing_endpoints_count ?? 0) === 0)
+    || (isInjectionPointScan && !loadingInputs && (graphInputs?.existing_baseurls_count ?? 0) === 0 && (graphInputs?.existing_endpoints_count ?? 0) === 0)
     || (isRouteExposure && !loadingInputs && (graphInputs?.existing_baseurls_count ?? 0) === 0 && (graphInputs?.existing_endpoints_count ?? 0) === 0)
     || (toolId === 'ZapAjaxSpider' && !loadingInputs && (graphInputs?.existing_baseurls_count ?? 0) === 0 && (graphInputs?.existing_endpoints_count ?? 0) === 0)
     || (isResourceEnum && !isNuclei && toolId !== 'JsRecon' && toolId !== 'ZapAjaxSpider' && !loadingInputs && (graphInputs?.existing_baseurls_count ?? 0) === 0)
@@ -908,6 +915,7 @@ function OpenPartialReconModal({
   const webCachePoisonNoUrls = isWebCachePoison && !includeGraphTargets && !customUrls.trim()
   const serializedScanNoUrls = isSerializedScan && !includeGraphTargets && !customUrls.trim()
   const routeExposureNoUrls = isRouteExposure && !includeGraphTargets && !customUrls.trim()
+  const injectionPointNoUrls = isInjectionPointScan && !includeGraphTargets && !customUrls.trim()
   const zapAjaxSpiderNoUrls = toolId === 'ZapAjaxSpider' && !loadingInputs && !customUrls.trim() && (!includeGraphTargets || ((graphInputs?.existing_baseurls_count ?? 0) === 0 && (graphInputs?.existing_endpoints_count ?? 0) === 0))
   const arjunNoUrls = isArjun && !includeGraphTargets && !customUrls.trim()
   const securityChecksNoUrls = isSecurityChecks && !includeGraphTargets && !customUrls.trim() && !customSubdomains.trim() && !customIps.trim()
@@ -918,7 +926,7 @@ function OpenPartialReconModal({
   const originDiscoveryNoFronted = isOriginDiscovery && !loadingInputs && !customSubdomains.trim() && (!includeGraphTargets || (graphInputs?.fronted_count ?? 0) === 0)
   // One condition for `disabled` and the look of the button, so a refused run
   // never renders as clickable.
-  const runDisabled = !runDomains.length || isStarting || hasValidationErrors || noTargetsToScan || nmapNoPorts || httpxNoPorts || resourceEnumNoUrls || zapAjaxSpiderNoUrls || arjunNoUrls || webCachePoisonNoUrls || serializedScanNoUrls || routeExposureNoUrls || securityChecksNoUrls || shodanNoIps || osintNoIps || ipAttributionNoIps || originDiscoveryNoFronted || oldModelGraph || !!ipModeRefused
+  const runDisabled = !runDomains.length || isStarting || hasValidationErrors || noTargetsToScan || nmapNoPorts || httpxNoPorts || resourceEnumNoUrls || zapAjaxSpiderNoUrls || arjunNoUrls || webCachePoisonNoUrls || serializedScanNoUrls || routeExposureNoUrls || injectionPointNoUrls || securityChecksNoUrls || shodanNoIps || osintNoIps || ipAttributionNoIps || originDiscoveryNoFronted || oldModelGraph || !!ipModeRefused
 
   const inputCounts: string | null = (isNmap || isTlsx)
     ? `(${graphInputs?.existing_ips_count ?? 0} IPs, ${graphInputs?.existing_ports_count ?? 0} ports, ${graphInputs?.existing_subdomains_count ?? 0} subdomains)`
@@ -936,7 +944,7 @@ function OpenPartialReconModal({
     ? `(${graphInputs?.existing_baseurls_count ?? 0} BaseURLs, ${graphInputs?.existing_endpoints_count ?? 0} Endpoints)`
     : isSerializedScan
     ? `(${graphInputs?.existing_baseurls_count ?? 0} BaseURLs, ${graphInputs?.existing_endpoints_count ?? 0} Endpoints)`
-    : isRouteExposure
+    : isRouteExposure || isInjectionPointScan
     ? `(${graphInputs?.existing_baseurls_count ?? 0} BaseURLs, ${graphInputs?.existing_endpoints_count ?? 0} Endpoints)`
     : isResourceEnum
     ? `(${graphInputs?.existing_baseurls_count ?? 0} BaseURLs)`
@@ -1147,7 +1155,7 @@ function OpenPartialReconModal({
               ? 'No BaseURLs found in graph. Run HTTP Probing (Httpx) first to discover live URLs, or provide custom URLs below.'
               : isArjun
               ? 'No BaseURLs or Endpoints found in graph. Run Resource Enumeration (Katana/Hakrawler) first, or provide custom URLs below.'
-              : isRouteExposure
+              : isRouteExposure || isInjectionPointScan
               ? 'No BaseURLs or Endpoints found in graph. Run HTTP Probing (Httpx) and Resource Enumeration first, or provide custom URLs below.'
               : isSecurityChecks
               ? 'No IPs, subdomains, or BaseURLs found in graph. Run Subdomain Discovery and HTTP Probing first to populate the graph.'
@@ -1240,6 +1248,14 @@ function OpenPartialReconModal({
             backgroundColor: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.2)',
           }}>
             Route Exposure needs routes to request. Provide custom URLs below or enable graph targets (existing BaseURLs + Endpoints from crawling).
+          </div>
+        )}
+        {injectionPointNoUrls && !noTargetsToScan && (
+          <div style={{
+            fontSize: '11px', color: '#f87171', lineHeight: '1.5', padding: '8px 12px', borderRadius: '6px',
+            backgroundColor: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.2)',
+          }}>
+            The Injection Point Scan needs input fields to read. Provide custom URLs below or enable graph targets (existing Endpoints and Parameters from crawling).
           </div>
         )}
         {securityChecksNoUrls && !noTargetsToScan && (
@@ -1453,6 +1469,8 @@ function OpenPartialReconModal({
                 ? 'GraphQL endpoint URLs (e.g. /graphql, /api/graphql). Bypasses auto-discovery and tests these directly via introspection + graphql-cop checks.'
                 : isWebCachePoison
                 ? 'Full URLs (http/https) to test for cache poisoning. Only cacheable URLs are probed; tests use benign canaries in isolated cache buckets.'
+                : isInjectionPointScan
+                ? 'Full URLs (http/https) with their query string, e.g. https://shop.example/view?image=https://.... Each field of the query is read with its value.'
                 : isRouteExposure
                 ? 'Full URLs (http/https). Each is requested with GET, without credentials and logged in, together with the routes generated next to it.'
                 : 'Full URLs (http/https). Will be crawled to discover endpoints and parameters.'}</div>

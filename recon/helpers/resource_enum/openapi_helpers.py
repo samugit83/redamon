@@ -23,6 +23,10 @@ NIL_UUID = '00000000-0000-0000-0000-000000000000'
 MAX_SECURITY_NAMES = 16
 MAX_TAGS = 10
 MAX_PARAMETER_NAME = 128
+MAX_DECLARED_VALUE = 256
+#: The words of `openapi[METHOD]["body_formats"]`.
+_BODY_FORMATS = {'application/json': 'json', 'application/x-www-form-urlencoded': 'form',
+                 'multipart/form-data': 'multipart'}
 
 
 def _schema(param):
@@ -119,13 +123,53 @@ def _kind(schema):
     return 'string'
 
 
+def _raw_declared(value) -> str:
+    """The specification's own value as it stands, "" when it is not one short line.
+
+    For a reader that encodes it itself: `encode_value` turns every address into `1`.
+    """
+    if isinstance(value, bool):
+        return 'true' if value else 'false'
+    if not isinstance(value, (str, int, float)):
+        return ''
+    text = str(value)
+    return '' if len(text) > MAX_DECLARED_VALUE or CONTROL.search(text) else text
+
+
+def _declared_extras(schema_or_param) -> dict:
+    """What only the injection point scan reads: `declared_value`, `declared_url`."""
+    extras = {}
+    raw = _raw_declared(_declared_value(schema_or_param))
+    if raw:
+        extras['declared_value'] = raw
+    if _kind(_schema(schema_or_param) or schema_or_param) == 'url':
+        extras['declared_url'] = True
+    return extras
+
+
 def _parameter(name, schema_or_param, required, *, sample=True):
     entry = {'name': name, 'type': _kind(_schema(schema_or_param) or schema_or_param),
              'category': classify_parameter(name), 'required': bool(required)}
     if sample:
         value = _declared_value(schema_or_param)
         entry['sample_values'] = [] if value is None else [encode_value(value)]
+    if schema_or_param.get('in') != 'path':
+        entry.update(_declared_extras(schema_or_param))
     return entry
+
+
+def _body_formats(operation) -> list:
+    """The formats an operation declares for its body, Swagger 2 included."""
+    body = operation.get('requestBody')
+    content = body.get('content') if isinstance(body, dict) else None
+    found = [_BODY_FORMATS[t] for t in BODY_CONTENT_TYPES if isinstance(content, dict) and t in content]
+    places = {p.get('in') for p in operation.get('parameters') or [] if isinstance(p, dict)}
+    consumes = [str(c).split(';')[0].strip().lower() for c in operation.get('consumes') or []]
+    if 'formData' in places:
+        found.append('multipart' if 'multipart/form-data' in consumes else 'form')
+    if 'body' in places and (not consumes or 'application/json' in consumes):
+        found.append('json')
+    return list(dict.fromkeys(found))
 
 
 def _body_parameters(operation, stats):
@@ -271,13 +315,20 @@ def merge_openapi_into_by_base_url(payload: Dict, by_base_url: Dict) -> Tuple[Di
                 else:
                     stats['openapi_parameters_dropped'] += 1
         for position, params in incoming.items():
-            have = {p.get('name') for p in entry['parameters'][position]}
+            have = {p.get('name'): p for p in entry['parameters'][position]}
             for param in params:
                 if param['name'] not in have:
                     entry['parameters'][position].append(param)
-                    have.add(param['name'])
+                    have[param['name']] = param
+                    continue
+                for key in ('declared_value', 'declared_url'):
+                    if key in param:
+                        have[param['name']].setdefault(key, param[key])
 
         meta = _operation_metadata(spec, operation.get('source_url'))
+        formats = _body_formats(spec)
+        if formats:
+            meta['body_formats'] = formats
         per_method = entry.setdefault('openapi', {})
         per_method[method] = _merge_meta(per_method.get(method, {}), meta)
 

@@ -1,0 +1,269 @@
+"""Injection Point Scan graph updates.
+
+One session, in order:
+
+(a) labels and test results on ``Parameter``, under an Endpoint recon already has.
+    A hidden form field has no node yet: it is created with ``form_hidden``, which
+    keeps it out of the partial runs that would send it.
+(b) ``Endpoint.body_format``: MATCH, never MERGE.
+(c) one :Vulnerability per finding, source="injection_point_scan".
+(d) the links of every finding of this source that has none. A full scan deletes the
+    nodes a finding hung from; a finding kept because its host was not reached again
+    is not written again either, and would stay alone.
+
+The id is identity only: page, field and family. The class, the engine, the proof and
+the confidence change between runs, and an id that moved with them would lose its
+triage state.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from urllib.parse import urlparse
+
+from graph_db.endpoint_paths import normalize_endpoint_path
+
+SOURCE = "injection_point_scan"
+_BATCH = 1000
+
+_FINDING_PROPS = (
+    "name", "description", "severity", "needs_agent_confirmation", "confidence", "injection_class",
+    "injection_engine", "injection_proof", "injection_payload", "injection_field", "injection_position",
+    "injection_where", "injection_subtype", "evidence_snippet", "baseurl", "http_method",
+)
+#: A Parameter can stand for a GET and a POST form of one page: the strongest is kept.
+_RESULT_ORDER = ("skipped", "quiet", "blocked", "reacted")
+#: Skips that say nothing about the field: they never replace a real answer.
+_NOT_ASKED = ("budget", "stopped", "unreachable", "format_unknown", "ai_endpoint", "out_of_scope")
+
+
+def _vuln_id(user_id: str, project_id: str, finding: dict) -> str:
+    parts = (user_id, project_id, finding["baseurl"], normalize_endpoint_path(finding.get("path") or "/"),
+             _method(finding), finding["injection_position"], finding["injection_field"],
+             finding.get("injection_where") or "value", finding["family"])
+    return "injection_point_" + hashlib.sha1("\x1f".join(parts).encode("utf-8")).hexdigest()[:24]
+
+
+def _method(entry: dict) -> str:
+    return str(entry.get("http_method") or entry.get("method") or "GET").upper()
+
+
+def _chunks(rows: list):
+    for start in range(0, len(rows), _BATCH):
+        yield rows[start:start + _BATCH]
+
+
+def _one_row_per_node(rows: list, positions: dict) -> list:
+    """Rows of one Parameter become one row: every hint, the strongest result, and
+    hidden only when every form hides it."""
+    merged: dict = {}
+    for i, row in enumerate(rows):
+        row = {**row, "node_position": positions[i], "methods": [row["method"]]}
+        key = (row["baseurl"], row["path"], row["name"], row["node_position"])
+        have = merged.get(key)
+        if have is None:
+            merged[key] = row
+            continue
+        for name in ("hints", "hint_reasons", "methods"):
+            have[name] = list(dict.fromkeys(have[name] + row[name]))
+        have["hidden"] = have["hidden"] and row["hidden"]
+        if row.get("result") and (not have.get("result") or _RESULT_ORDER.index(row["result"])
+                                  > _RESULT_ORDER.index(have["result"])):
+            have.update(result=row["result"], reason=row["reason"], tested_at=row["tested_at"])
+    return list(merged.values())
+
+
+class InjectionPointMixin:
+    def update_graph_from_injection_point_scan(self, recon_data: dict, user_id: str, project_id: str) -> dict:
+        """Persist the scan: Parameter labels and results, Endpoint formats, Vulnerabilities."""
+        stats = {"parameters_labelled": 0, "vulnerabilities_created": 0, "findings_linked": 0, "errors": []}
+        data = recon_data.get("injection_point_scan") or {}
+        if not data:
+            return stats
+        with self.driver.session() as session:
+            steps = (
+                ("fields", lambda: self._write_injection_fields(session, data, stats, user_id, project_id)),
+                ("endpoints", lambda: self._write_injection_endpoints(session, data, user_id, project_id)),
+                ("findings", lambda: self._write_injection_findings(session, data, stats, user_id, project_id)),
+                ("links", lambda: self._link_injection_findings(session, stats, user_id, project_id)),
+            )
+            for name, step in steps:
+                try:
+                    step()
+                except Exception as e:  # noqa: BLE001 - one part never costs the others
+                    stats["errors"].append(f"injection point {name} failed: {e}")
+        if stats["vulnerabilities_created"] or stats["parameters_labelled"]:
+            print(f"[+][graph-db] Created/updated {stats['vulnerabilities_created']} injection point "
+                  f"finding(s), labelled {stats['parameters_labelled']} field(s)")
+        if stats["errors"]:
+            print(f"[!][graph-db] injection_point_scan: {len(stats['errors'])} error(s) during graph update")
+        return stats
+
+    def _write_injection_fields(self, session, data: dict, stats: dict, user_id: str, project_id: str) -> None:
+        rows = []
+        for entry in data.get("fields") or []:
+            if not (isinstance(entry, dict) and entry.get("baseurl") and entry.get("name")
+                    and entry.get("position") in ("query", "body")):
+                continue
+            rows.append({
+                "baseurl": entry["baseurl"], "path": normalize_endpoint_path(entry.get("path") or "/"),
+                "method": _method(entry), "position": entry["position"], "name": entry["name"],
+                "type": entry.get("type") or "string", "category": entry.get("category") or "other",
+                "hidden": entry.get("hidden") is True, "hints": list(entry.get("hints") or []),
+                "hint_reasons": list(entry.get("hint_reasons") or []), "result": entry.get("result") or "",
+                "reason": entry.get("reason") or "", "tested_at": entry.get("tested_at") or "",
+            })
+        for chunk in _chunks(rows):
+            for i, row in enumerate(chunk):
+                row["i"] = i
+            # resource_enum files the fields of a GET form under `body`: that node is
+            # used, never a second one beside it.
+            found = session.run(
+                """
+                UNWIND $rows AS r
+                MATCH (e:Endpoint {path: r.path, method: r.method, baseurl: r.baseurl,
+                                   user_id: $user_id, project_id: $project_id})
+                OPTIONAL MATCH (q:Parameter {name: r.name, position: r.position, endpoint_path: r.path,
+                                             baseurl: r.baseurl, user_id: $user_id, project_id: $project_id})
+                OPTIONAL MATCH (b:Parameter {name: r.name, position: 'body', endpoint_path: r.path,
+                                             baseurl: r.baseurl, user_id: $user_id, project_id: $project_id})
+                RETURN r.i AS i, CASE WHEN q IS NULL AND b IS NOT NULL AND r.method = 'GET'
+                                      THEN 'body' ELSE r.position END AS position
+                """,
+                rows=chunk, user_id=user_id, project_id=project_id,
+            )
+            positions = {record["i"]: record["position"] for record in found}
+            nodes = _one_row_per_node([r for r in chunk if r["i"] in positions],
+                                      [positions[r["i"]] for r in chunk if r["i"] in positions])
+            if not nodes:
+                continue
+            session.run(
+                """
+                UNWIND $rows AS r
+                MERGE (p:Parameter {name: r.name, position: r.node_position, endpoint_path: r.path,
+                                    baseurl: r.baseurl, user_id: $user_id, project_id: $project_id})
+                  ON CREATE SET p.source = $source, p.type = r.type, p.category = r.category,
+                                p.form_hidden = CASE WHEN r.hidden THEN true ELSE null END
+                SET p.injection_hints = CASE WHEN size(r.hints) > 0 THEN r.hints ELSE null END,
+                    p.injection_hint_reasons = CASE WHEN size(r.hint_reasons) > 0 THEN r.hint_reasons ELSE null END,
+                    p.form_hidden = CASE WHEN r.hidden THEN p.form_hidden ELSE null END,
+                    p.updated_at = datetime()
+                WITH r, p
+                UNWIND r.methods AS method
+                MATCH (e:Endpoint {path: r.path, method: method, baseurl: r.baseurl,
+                                   user_id: $user_id, project_id: $project_id})
+                MERGE (e)-[:HAS_PARAMETER]->(p)
+                """,
+                rows=nodes, source=SOURCE, user_id=user_id, project_id=project_id,
+            )
+            stats["parameters_labelled"] += len(nodes)
+            results = [r for r in nodes if r["result"]]
+            if results:
+                session.run(
+                    """
+                    UNWIND $rows AS r
+                    MATCH (p:Parameter {name: r.name, position: r.node_position, endpoint_path: r.path,
+                                        baseurl: r.baseurl, user_id: $user_id, project_id: $project_id})
+                    WHERE NOT (r.result = 'skipped' AND r.reason IN $not_asked
+                               AND coalesce(p.injection_result, '') IN ['quiet', 'reacted', 'blocked'])
+                    SET p.injection_result = r.result, p.injection_tested_at = r.tested_at,
+                        p.injection_reason = CASE WHEN r.reason = '' THEN null ELSE r.reason END
+                    """,
+                    rows=results, not_asked=list(_NOT_ASKED), user_id=user_id, project_id=project_id,
+                )
+
+    def _write_injection_endpoints(self, session, data: dict, user_id: str, project_id: str) -> None:
+        rows = [{"baseurl": e["baseurl"], "path": normalize_endpoint_path(e.get("path") or "/"),
+                 "method": _method(e), "body_format": e["body_format"]}
+                for e in data.get("endpoints") or []
+                if isinstance(e, dict) and e.get("baseurl") and e.get("body_format") in ("json", "form")]
+        for chunk in _chunks(rows):
+            session.run(
+                """
+                UNWIND $rows AS r
+                MATCH (e:Endpoint {path: r.path, method: r.method, baseurl: r.baseurl,
+                                   user_id: $user_id, project_id: $project_id})
+                SET e.body_format = r.body_format
+                """,
+                rows=chunk, user_id=user_id, project_id=project_id,
+            )
+
+    def _write_injection_findings(self, session, data: dict, stats: dict, user_id: str, project_id: str) -> None:
+        for finding in data.get("findings") or []:
+            try:
+                path = normalize_endpoint_path(finding.get("path") or "/")
+                baseurl = finding["baseurl"]
+                props = {k: finding[k] for k in _FINDING_PROPS if finding.get(k) is not None}
+                props.update({
+                    "type": finding["injection_class"], "category": finding["injection_class"],
+                    "path": path, "http_method": _method(finding),
+                    "matched_at": baseurl.rstrip("/") + path,
+                    "host": urlparse(baseurl).hostname or "",
+                    "is_dast_finding": False,
+                })
+                session.run(
+                    """
+                    MERGE (v:Vulnerability {id: $vuln_id, user_id: $user_id, project_id: $project_id})
+                      ON CREATE SET v.source = $source, v.created_at = datetime()
+                    SET v += $props, v.updated_at = datetime()
+                    """,
+                    vuln_id=_vuln_id(user_id, project_id, finding), props=props, source=SOURCE,
+                    user_id=user_id, project_id=project_id,
+                )
+                stats["vulnerabilities_created"] += 1
+            except Exception as e:  # noqa: BLE001 - one bad finding never fails the batch
+                stats["errors"].append(f"injection point finding failed: {e}")
+
+    def _link_injection_findings(self, session, stats: dict, user_id: str, project_id: str) -> None:
+        """Never touches ``updated_at``: the prune would read a finding as seen again."""
+        record = session.run(
+            """
+            MATCH (v:Vulnerability {source: $source, user_id: $user_id, project_id: $project_id})
+            WHERE NOT (:Endpoint)-[:HAS_VULNERABILITY]->(v) AND NOT (:BaseURL)-[:HAS_VULNERABILITY]->(v)
+            OPTIONAL MATCH (e:Endpoint {path: v.path, method: v.http_method, baseurl: v.baseurl,
+                                        user_id: $user_id, project_id: $project_id})
+            OPTIONAL MATCH (bu:BaseURL {url: v.baseurl, user_id: $user_id, project_id: $project_id})
+            FOREACH (_ IN CASE WHEN e IS NULL THEN [] ELSE [1] END | MERGE (e)-[:HAS_VULNERABILITY]->(v))
+            FOREACH (_ IN CASE WHEN e IS NULL AND bu IS NOT NULL THEN [1] ELSE [] END
+                     | MERGE (bu)-[:HAS_VULNERABILITY]->(v))
+            RETURN count(CASE WHEN e IS NOT NULL OR bu IS NOT NULL THEN 1 END) AS linked
+            """,
+            source=SOURCE, user_id=user_id, project_id=project_id,
+        ).single()
+        stats["findings_linked"] = int((record["linked"] if record else 0) or 0)
+        session.run(
+            """
+            MATCH (v:Vulnerability {source: $source, user_id: $user_id, project_id: $project_id})
+            WHERE NOT (v)-[:AFFECTS_PARAMETER]->(:Parameter)
+            OPTIONAL MATCH (own:Parameter {name: v.injection_field, position: v.injection_position,
+                                           endpoint_path: v.path, baseurl: v.baseurl,
+                                           user_id: $user_id, project_id: $project_id})
+            OPTIONAL MATCH (form:Parameter {name: v.injection_field, position: 'body',
+                                            endpoint_path: v.path, baseurl: v.baseurl,
+                                            user_id: $user_id, project_id: $project_id})
+            WHERE v.http_method = 'GET'
+            WITH v, coalesce(own, form) AS p
+            WHERE p IS NOT NULL
+            MERGE (v)-[:AFFECTS_PARAMETER]->(p)
+            """,
+            source=SOURCE, user_id=user_id, project_id=project_id,
+        )
+
+    def link_injection_point_user_input(self, user_input_id: str, findings: list,
+                                        user_id: str, project_id: str) -> int:
+        """UserInput -[:PRODUCED]-> each finding, or the partial run deletes the node
+        that records the URLs an operator typed. Returns the number of findings."""
+        ids = sorted({_vuln_id(user_id, project_id, f) for f in findings})
+        if not ids:
+            return 0
+        with self.driver.session() as session:
+            session.run(
+                """
+                MATCH (ui:UserInput {id: $ui_id, user_id: $user_id, project_id: $project_id})
+                UNWIND $ids AS vid
+                MATCH (v:Vulnerability {id: vid, user_id: $user_id, project_id: $project_id})
+                MERGE (ui)-[:PRODUCED]->(v)
+                """,
+                ui_id=user_input_id, ids=ids, user_id=user_id, project_id=project_id,
+            )
+        return len(ids)

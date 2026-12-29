@@ -1,0 +1,116 @@
+"""The ``combined_result["injection_point_scan"]`` payload: flat values and
+string lists only, and nothing random or read from a hidden field.
+
+``family`` names a finding and makes its id; the class and the engine may
+become known only in a later scan and never do.
+"""
+
+from __future__ import annotations
+
+from recon.injection_points import classify
+from recon.injection_points.collect import Field, Target
+
+SOURCE = "injection_point_scan"
+MAX_FIELDS = 5000
+MAX_FINDINGS = 1000
+
+SSRF = "ssrf"
+NAME_ONLY = "name_only"
+CONFIDENCE_NAME_ONLY = 0.3
+CONFIDENCE_ARCHIVED = 0.2
+ARCHIVED_NOTE = "Seen only in web archives; the page may no longer exist."
+
+#: The findings recon proves by itself; everything else is a lead.
+PROVEN = {"open_redirect": "low", "verbose_error": "low"}
+
+#: One fixed label per family: the Scan Timeline recognises a finding by its name.
+FAMILY_LABELS = {
+    "query": "Possible query injection (SQL, XPath or similar)",
+    "nosql": "Possible NoSQL injection",
+    "ldap": "Possible LDAP injection",
+    "template": "Possible template injection",
+    SSRF: "Possible SSRF",
+    "redirect": "Open redirect",
+    "error": "Error page with internal details",
+}
+
+_REASON_TEXT = {
+    classify.NAME: "its name",
+    classify.VALUE_IS_URL: "its value, a web address",
+    classify.DECLARED_URL: "the API specification, which declares a web address",
+    classify.ROUTE: "the page it belongs to",
+}
+
+
+def finding_name(family: str, field_name: str, method: str, where: str = "value") -> str:
+    place = "in a field name," if where == "name" else "in field"
+    return f'{FAMILY_LABELS[family]} {place} "{field_name}" ({method})'
+
+
+def build_finding(target: Target, field: Field, *, family: str, injection_class: str, proof: str,
+                  confidence: float, description: str, where: str = "value", engine: str = "",
+                  payload: str = "", evidence: str = "", subtype: str = "") -> dict:
+    return {
+        "source": SOURCE,
+        "family": family,
+        "name": finding_name(family, field.name, target.method, where),
+        "description": description,
+        "injection_class": injection_class,
+        "severity": PROVEN.get(injection_class, "info"),
+        "needs_agent_confirmation": injection_class not in PROVEN,
+        "confidence": round(float(confidence), 2),
+        "injection_engine": engine,
+        "injection_proof": proof,
+        "injection_payload": payload,
+        "injection_field": field.name,
+        "injection_position": field.position,
+        "injection_where": where,
+        "injection_subtype": subtype,
+        "evidence_snippet": evidence,
+        "baseurl": target.baseurl,
+        "path": target.path,
+        "http_method": target.method,
+    }
+
+
+def ssrf_lead(target: Target, field: Field) -> dict:
+    because = [_REASON_TEXT[r] for r in field.hint_reasons]
+    because = ", ".join(because[:-1]) + " and " + because[-1]
+    text = (f"The server may fetch the address given in this field: {because} say so. "
+            "Nothing was sent to test it.")
+    if target.archive_only:
+        text += " " + ARCHIVED_NOTE
+    return build_finding(
+        target, field, family=SSRF, injection_class="ssrf", proof=NAME_ONLY,
+        confidence=CONFIDENCE_ARCHIVED if target.archive_only else CONFIDENCE_NAME_ONLY,
+        description=text, subtype=classify.subtype(field, target))
+
+
+def field_entry(target: Target, field: Field, result: str = "", reason: str = "", tested_at: str = "") -> dict:
+    """What the graph learns about one field. ``result`` is left out when no
+    test was switched on, so an earlier one is kept."""
+    entry = {
+        "baseurl": target.baseurl, "path": target.path, "method": target.method,
+        "position": field.position, "name": field.name, "type": field.type, "category": field.category,
+        "hidden": field.hidden, "hints": list(field.hints), "hint_reasons": list(field.hint_reasons),
+    }
+    if result:
+        entry.update(result=result, reason=reason, tested_at=tested_at)
+    return entry
+
+
+def build_result(*, findings: list = (), fields: list = (), endpoints: list = (), posts: list = (),
+                 summary: dict | None = None, error: str = "") -> dict:
+    findings, fields = list(findings), list(fields)
+    base = {
+        "targets": 0, "fields": len(fields), "tested": 0, "quiet": 0, "reacted": 0, "blocked": 0,
+        "skipped": {}, "requests_sent": 0, "posts_sent": 0, "messages_loaded": True,
+        "names_dropped": 0, "format_unknown": 0, "started_at": "", "finished_at": "",
+    }
+    base.update(summary or {})
+    leads = sum(1 for f in findings if f["needs_agent_confirmation"])
+    base.update(leads=leads, findings=len(findings) - leads,
+                fields_cut=max(0, len(fields) - MAX_FIELDS), findings_cut=max(0, len(findings) - MAX_FINDINGS),
+                error=error)
+    return {"summary": base, "findings": findings[:MAX_FINDINGS], "fields": fields[:MAX_FIELDS],
+            "endpoints": list(endpoints), "posts": list(posts)}

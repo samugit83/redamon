@@ -922,6 +922,9 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     'ROUTE_EXPOSURE_JEV_RANK': False,
     'ROUTE_EXPOSURE_JEV_WALL_CHECK': False,
     'ROUTE_EXPOSURE_JEV_ASSESS': False,
+
+    # Injection Point Scan (GROUP 6 Phase A; labels and SSRF leads, sends nothing)
+    'INJECTION_POINT_SCAN_ENABLED': False,
 }
 
 
@@ -2416,6 +2419,9 @@ def fetch_project_settings(project_id: str, webapp_url: str) -> dict[str, Any]:
     settings['ROUTE_EXPOSURE_JEV_RANK'] = project.get('routeExposureJevRank', DEFAULT_SETTINGS['ROUTE_EXPOSURE_JEV_RANK'])
     settings['ROUTE_EXPOSURE_JEV_WALL_CHECK'] = project.get('routeExposureJevWallCheck', DEFAULT_SETTINGS['ROUTE_EXPOSURE_JEV_WALL_CHECK'])
     settings['ROUTE_EXPOSURE_JEV_ASSESS'] = project.get('routeExposureJevAssess', DEFAULT_SETTINGS['ROUTE_EXPOSURE_JEV_ASSESS'])
+
+    # Injection Point Scan
+    settings['INJECTION_POINT_SCAN_ENABLED'] = project.get('injectionPointScanEnabled', DEFAULT_SETTINGS['INJECTION_POINT_SCAN_ENABLED'])
 
     # RoE: cap every rate the engagement ceiling applies to.
     apply_roe_rate_cap(settings)

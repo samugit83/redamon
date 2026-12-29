@@ -229,6 +229,16 @@ tools:
     phase: standalone
     traffic: active
     form_section: "BruteForceSection"
+  injection_point_scan:
+    title: "Injection Point Scan"
+    phase: vuln_scan
+    traffic: passive
+    enabled_key: "INJECTION_POINT_SCAN_ENABLED"
+    module: "recon.injection_points.scanner"
+    isolated_fn: "run_injection_point_scan_isolated"
+    graph_writer: "update_graph_from_injection_point_scan"
+    partial_recon_module: "injection_point_scanning"
+    form_section: "InjectionPointScanSection"
   ip_attribution:
     title: "IP attribution"
     phase: http_probe
@@ -4603,6 +4613,26 @@ fields:
     group: identity
     meaning: >-
       The project's primary key. Row identity, not configuration.
+  injectionPointScanEnabled:
+    tool: injection_point_scan
+    runtime_key: "INJECTION_POINT_SCAN_ENABLED"
+    unit: none
+    phase: vuln_scan
+    traffic: passive
+    roe_capped: false
+    mcp: settable
+    group: attack
+    meaning: >-
+      Whether the Injection Point Scan runs. This switch alone sends no request: it
+      reads the input fields recon already found (links, forms with their hidden
+      fields, OpenAPI operations, JS bundles), labels what each one is probably used
+      for (injection_hints on the Parameter), and writes a Vulnerability under
+      source injection_point_scan for every field whose address the server may
+      fetch (SSRF). Such a lead needs two different reasons, stays severity info
+      with needs_agent_confirmation true, and is in no report until the agent's
+      ssrf skill proves it. It runs in GROUP 6 Phase A whenever http_probe found
+      live URLs, whatever scanModules says, and needs the fields resource_enum (and
+      js_recon, when on) found. Stealth mode keeps it on, because it is passive.
   ipAttributionEnabled:
     tool: ip_attribution
     runtime_key: "IP_ATTRIBUTION_ENABLED"

@@ -334,6 +334,7 @@ _WRITER_SOURCES = {
     'update_graph_from_cache_scan': 'cache_scan',
     'update_graph_from_origin_discovery': 'origin_discovery',
     'update_graph_from_route_exposure': 'route_exposure',
+    'update_graph_from_injection_point_scan': 'injection_point_scan',
     'update_graph_from_urlscan_findings': 'urlscan',
     'update_graph_from_urlscan_takeover': 'urlscan',
     'update_graph_from_shodan': 'shodan',
@@ -1087,6 +1088,7 @@ _LIVE_URL_PHASE_A = {
     "cache_scan": "WEB_CACHE_POISON_ENABLED",
     "origin_discovery": "ORIGIN_DISCOVERY_ENABLED",
     "route_exposure": "ROUTE_EXPOSURE_ENABLED",
+    "injection_point_scan": "INJECTION_POINT_SCAN_ENABLED",
 }
 
 
@@ -2094,6 +2096,9 @@ def run_ip_recon(target_ips: list, settings: dict) -> dict:
         if settings.get('ROUTE_EXPOSURE_ENABLED', False):
             from recon.route_exposure import run_route_exposure_isolated
             ip_phase_a['route_exposure'] = run_route_exposure_isolated
+        if settings.get('INJECTION_POINT_SCAN_ENABLED', False):
+            from recon.injection_points.scanner import run_injection_point_scan_isolated
+            ip_phase_a['injection_point_scan'] = run_injection_point_scan_isolated
     elif settings.get('SUBDOMAIN_TAKEOVER_ENABLED', False):
         # Takeover reads the names and their CNAMEs, not live URLs: a host set
         # with no web server is still checked (R-22).
@@ -2865,6 +2870,9 @@ def run_domain_recon(target: str, bruteforce: bool = False,
         if _settings.get('ROUTE_EXPOSURE_ENABLED', False):
             from recon.route_exposure import run_route_exposure_isolated
             phase_a_tools['route_exposure'] = run_route_exposure_isolated
+        if _settings.get('INJECTION_POINT_SCAN_ENABLED', False):
+            from recon.injection_points.scanner import run_injection_point_scan_isolated
+            phase_a_tools['injection_point_scan'] = run_injection_point_scan_isolated
     elif _settings.get('SUBDOMAIN_TAKEOVER_ENABLED', False):
         # Takeover reads the names and their CNAMEs, not live URLs: a group of
         # dangling names, the case it exists for, is still checked (R-22).
@@ -3298,6 +3306,7 @@ _PHASE_FINDING_SOURCES = {
     "origin_discovery": ("origin_discovery",),
     "serialized_scan": ("serialized_scan",),
     "route_exposure": ("route_exposure",),
+    "injection_point_scan": ("injection_point_scan",),
     "urlscan": ("urlscan_leak", "urlscan"),
     **PASSIVE_CVE_SOURCES,
 }

@@ -123,9 +123,10 @@ class TestSpeed:
 
     @staticmethod
     def timed(lst, body):
-        started = time.perf_counter()
+        # CPU time: beside the rest of the gate the wall clock measures the other tests.
+        started = time.thread_time()
         lst.find(body)
-        return time.perf_counter() - started
+        return time.thread_time() - started
 
     def test_a_page_seen_before_is_not_read_again(self, monkeypatch):
         lst, reads = MessageList(), []

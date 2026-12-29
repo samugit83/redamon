@@ -5609,6 +5609,23 @@
    "unit": "none",
    "validator": "free_text"
   },
+  "injectionPointScanEnabled": {
+   "default": false,
+   "form_section": "InjectionPointScanSection",
+   "group": "attack",
+   "has_default": true,
+   "mcp": "settable",
+   "meaning": "Whether the Injection Point Scan runs. This switch alone sends no request: it reads the input fields recon already found (links, forms with their hidden fields, OpenAPI operations, JS bundles), labels what each one is probably used for (injection_hints on the Parameter), and writes a Vulnerability under source injection_point_scan for every field whose address the server may fetch (SSRF). Such a lead needs two different reasons, stays severity info with needs_agent_confirmation true, and is in no report until the agent's ssrf skill proves it. It runs in GROUP 6 Phase A whenever http_probe found live URLs, whatever scanModules says, and needs the fields resource_enum (and js_recon, when on) found. Stealth mode keeps it on, because it is passive.",
+   "optional": false,
+   "phase": "vuln_scan",
+   "prisma_type": "Boolean",
+   "roe_capped": false,
+   "runtime_key": "INJECTION_POINT_SCAN_ENABLED",
+   "tool": "injection_point_scan",
+   "traffic": "passive",
+   "type": "boolean",
+   "unit": "none"
+  },
   "ipAttributionEnabled": {
    "default": true,
    "form_section": "IpAttributionSection",
@@ -17129,6 +17146,20 @@
    "phase": "standalone",
    "title": "Hydra",
    "traffic": "active"
+  },
+  "injection_point_scan": {
+   "enabled_key": "INJECTION_POINT_SCAN_ENABLED",
+   "form_section": "InjectionPointScanSection",
+   "graph_writer": "update_graph_from_injection_point_scan",
+   "isolated_fn": "run_injection_point_scan_isolated",
+   "module": "recon.injection_points.scanner",
+   "partial_recon_module": "injection_point_scanning",
+   "phase": "vuln_scan",
+   "produces": [
+    "Vulnerability"
+   ],
+   "title": "Injection Point Scan",
+   "traffic": "passive"
   },
   "ip_attribution": {
    "enabled_key": "IP_ATTRIBUTION_ENABLED",

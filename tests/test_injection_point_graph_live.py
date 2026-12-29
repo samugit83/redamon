@@ -1,0 +1,182 @@
+"""LIVE-Neo4j: the injection point writer, its links and the prune, in a throwaway tenant.
+
+Self-skips unless the neo4j driver imports AND a database answers. To run it:
+
+  docker run --rm --network redamon-network -v "$PWD:/repo" -w /repo \\
+    -e PYTHONPATH=/repo:/repo/agentic -e NEO4J_URI=bolt://neo4j:7687 \\
+    -e NEO4J_USER -e NEO4J_PASSWORD \\
+    redamon-agent python -m pytest tests/test_injection_point_graph_live.py -v
+"""
+import os
+import sys
+import time
+import uuid
+from datetime import datetime, timezone
+
+import pytest
+
+_REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _REPO not in sys.path:
+    sys.path.insert(0, _REPO)
+
+neo4j = pytest.importorskip("neo4j")
+_PASSWORD = os.getenv("NEO4J_PASSWORD")
+
+
+def _alive():
+    if not _PASSWORD:
+        return False
+    try:
+        with neo4j.GraphDatabase.driver(os.getenv("NEO4J_URI", "bolt://localhost:7687"),
+                                        auth=(os.getenv("NEO4J_USER", "neo4j"), _PASSWORD)) as driver:
+            driver.verify_connectivity()
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+pytestmark = pytest.mark.skipif(not _alive(), reason="no Neo4j reachable")
+BASE = "http://10.0.0.5"
+
+
+def finding(field="url", **over):
+    return {"source": "injection_point_scan", "family": "ssrf", "name": f'Possible SSRF in field "{field}" (GET)',
+            "description": "d", "injection_class": "ssrf", "severity": "info", "needs_agent_confirmation": True,
+            "confidence": 0.3, "injection_engine": "", "injection_proof": "name_only", "injection_payload": "",
+            "injection_field": field, "injection_position": "query", "injection_where": "value",
+            "injection_subtype": "url", "evidence_snippet": "", "baseurl": BASE, "path": "/fetch",
+            "http_method": "GET", **over}
+
+
+def field(name, method="GET", position="query", path="/fetch", **over):
+    return {"baseurl": BASE, "path": path, "method": method, "position": position, "name": name, "type": "string",
+            "category": "other", "hidden": False, "hints": [], "hint_reasons": [], **over}
+
+
+class Graph:
+    def __init__(self):
+        from graph_db.mixins.base_mixin import BaseMixin
+        from graph_db.mixins.recon.injection_point_mixin import InjectionPointMixin
+        run = uuid.uuid4().hex[:8]
+        self.uid, self.pid = f"ip-{run}", f"IP_{run}"
+        self.driver = neo4j.GraphDatabase.driver(os.getenv("NEO4J_URI", "bolt://localhost:7687"),
+                                                 auth=(os.getenv("NEO4J_USER", "neo4j"), _PASSWORD))
+        client = type("Client", (InjectionPointMixin, BaseMixin), {"__init__": lambda s, d: setattr(s, "driver", d)})
+        self.client = client(self.driver)
+        self.assets()
+
+    def assets(self):
+        self.q("MERGE (b:BaseURL {url: $b, user_id: $u, project_id: $p}) "
+               "MERGE (g:Endpoint {path: '/fetch', method: 'GET', baseurl: $b, user_id: $u, project_id: $p}) "
+               "MERGE (o:Endpoint {path: '/fetch', method: 'POST', baseurl: $b, user_id: $u, project_id: $p}) "
+               "MERGE (b)-[:HAS_ENDPOINT]->(g) MERGE (b)-[:HAS_ENDPOINT]->(o)")
+
+    def q(self, query, **params):
+        with self.driver.session() as s:
+            return [r.data() for r in s.run(query, b=BASE, u=self.uid, p=self.pid, **params)]
+
+    def write(self, **data):
+        stats = self.client.update_graph_from_injection_point_scan({"injection_point_scan": data}, self.uid, self.pid)
+        assert stats["errors"] == []
+        return stats
+
+    def parameters(self):
+        return self.q("MATCH (p:Parameter) WHERE p.user_id=$u AND p.project_id=$p "
+                      "RETURN p.name AS name, p.position AS position, p.form_hidden AS hidden, "
+                      "p.injection_result AS result, p.injection_reason AS reason, p.injection_hints AS hints, "
+                      "p.source AS source, "
+                      "[(e:Endpoint)-[:HAS_PARAMETER]->(p) | e.method] AS methods ORDER BY name, position")
+
+
+@pytest.fixture
+def graph():
+    g = Graph()
+    yield g
+    g.q("MATCH (n) WHERE n.user_id = $u AND n.project_id = $p DETACH DELETE n")
+    g.driver.close()
+
+
+def test_a_finding_is_one_node_with_one_parent_and_its_parameter(graph):
+    data = dict(findings=[finding()], fields=[field("url", hints=["url_fetch"], hint_reasons=["name"])],
+                endpoints=[{"baseurl": BASE, "path": "/fetch", "method": "POST", "body_format": "json"}])
+    graph.write(**data)
+    graph.write(**data)
+    rows = graph.q("MATCH (v:Vulnerability) WHERE v.user_id=$u AND v.project_id=$p "
+                   "RETURN v.source AS source, [(e)-[:HAS_VULNERABILITY]->(v) | labels(e)[0]] AS parents, "
+                   "[(v)-[:AFFECTS_PARAMETER]->(p) | p.name] AS fields")
+    assert rows == [{"source": "injection_point_scan", "parents": ["Endpoint"], "fields": ["url"]}]
+    assert graph.q("MATCH (e:Endpoint {method: 'POST'}) WHERE e.user_id=$u AND e.project_id=$p "
+                   "RETURN e.body_format AS f") == [{"f": "json"}]
+
+
+def test_a_finding_without_an_endpoint_hangs_on_its_base_url(graph):
+    graph.write(findings=[finding(path="/typed")])
+    assert graph.q("MATCH (b)-[:HAS_VULNERABILITY]->(v) WHERE v.user_id=$u RETURN labels(b)[0] AS l") == [{"l": "BaseURL"}]
+    assert not graph.q("MATCH (e:Endpoint {path: '/typed'}) WHERE e.user_id=$u RETURN e")
+
+
+def test_hidden_fields_get_a_node_and_a_visible_one_loses_the_mark(graph):
+    graph.write(fields=[field("token", hidden=True, method="POST", position="body")])
+    assert graph.parameters() == [{"name": "token", "position": "body", "hidden": True, "result": None, "reason": None,
+                                   "hints": None, "source": "injection_point_scan", "methods": ["POST"]}]
+    graph.write(fields=[field("token", hidden=False, method="POST", position="body")])
+    assert graph.parameters()[0]["hidden"] is None
+
+
+def test_a_get_form_uses_the_body_node_the_crawler_wrote(graph):
+    graph.q("CREATE (:Parameter {name: 'q', position: 'body', endpoint_path: '/fetch', baseurl: $b, "
+            "source: 'resource_enum', user_id: $u, project_id: $p})")
+    graph.write(findings=[finding("q")], fields=[
+        field("q", hints=["query"], result="quiet", reason="", tested_at="t"),
+        field("q", method="POST", position="body", hints=["template"], result="reacted", reason="", tested_at="t")])
+    [node] = graph.parameters()
+    assert (node["position"], node["source"], node["result"]) == ("body", "resource_enum", "reacted")
+    assert sorted(node["hints"]) == ["query", "template"] and sorted(node["methods"]) == ["GET", "POST"]
+    assert graph.q("MATCH (v)-[:AFFECTS_PARAMETER]->(p) WHERE v.user_id=$u RETURN p.position AS l") == [{"l": "body"}]
+
+
+def test_results_survive_labels_and_skips_that_did_not_ask(graph):
+    graph.write(fields=[field("q", result="reacted", reason="unexplained_break", tested_at="t1")])
+    graph.write(fields=[field("q", hints=["query"])])
+    graph.write(fields=[field("q", result="skipped", reason="budget", tested_at="t2")])
+    [node] = graph.parameters()
+    assert (node["result"], node["reason"]) == ("reacted", "unexplained_break")
+    graph.write(fields=[field("q", result="skipped", reason="gone", tested_at="t3")])
+    assert graph.parameters()[0]["result"] == "skipped"
+    graph.write(fields=[field("q", result="quiet", reason="", tested_at="t4")])
+    assert (graph.parameters()[0]["result"], graph.parameters()[0]["reason"]) == ("quiet", None)
+
+
+def test_a_kept_finding_is_linked_again_and_not_read_as_seen(graph):
+    graph.write(findings=[finding()], fields=[field("url")])
+    # A full scan deletes the assets and keeps the finding.
+    graph.q("MATCH (n) WHERE n.user_id=$u AND (n:Endpoint OR n:Parameter OR n:BaseURL) DETACH DELETE n")
+    before = graph.q("MATCH (v:Vulnerability) WHERE v.user_id=$u RETURN toString(v.updated_at) AS t")
+    graph.assets()
+    time.sleep(1.1)
+    since = datetime.now(timezone.utc).isoformat()
+    graph.write(fields=[field("url")])
+    assert graph.q("MATCH (:Endpoint)-[:HAS_VULNERABILITY]->(v)-[:AFFECTS_PARAMETER]->(p) WHERE v.user_id=$u "
+                   "RETURN p.name AS n") == [{"n": "url"}]
+    assert graph.q("MATCH (v:Vulnerability) WHERE v.user_id=$u RETURN toString(v.updated_at) AS t") == before
+    pruned = graph.client.prune_unseen_findings(graph.uid, graph.pid, ["injection_point_scan"], since)
+    assert pruned["pruned"] == 1
+
+
+def test_another_tenant_is_never_touched(graph):
+    other = Graph()
+    try:
+        other.write(findings=[finding()], fields=[field("url", result="reacted", tested_at="t")])
+        graph.write(findings=[finding()], fields=[field("url", result="quiet", tested_at="t")])
+        assert other.parameters()[0]["result"] == "reacted"
+        assert len(other.q("MATCH (v:Vulnerability) WHERE v.user_id=$u RETURN v.id AS id")) == 1
+    finally:
+        other.q("MATCH (n) WHERE n.user_id = $u AND n.project_id = $p DETACH DELETE n")
+        other.driver.close()
+
+
+def test_typed_urls_are_kept_with_what_they_found(graph):
+    graph.write(findings=[finding()])
+    graph.q("CREATE (:UserInput {id: 'ui-1', user_id: $u, project_id: $p})")
+    assert graph.client.link_injection_point_user_input("ui-1", [finding()], graph.uid, graph.pid) == 1
+    assert graph.q("MATCH (:UserInput)-[:PRODUCED]->(v) WHERE v.user_id=$u RETURN count(v) AS n") == [{"n": 1}]

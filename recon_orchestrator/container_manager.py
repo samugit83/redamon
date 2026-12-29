@@ -604,6 +604,10 @@ _LIVE_RECON_STATUSES = frozenset({ReconStatus.RUNNING, ReconStatus.STARTING,
                                   ReconStatus.PAUSED, ReconStatus.STOPPING})
 _LIVE_PARTIAL_STATUSES = frozenset({PartialReconStatus.RUNNING, PartialReconStatus.STARTING,
                                     PartialReconStatus.STOPPING})
+# Partial tools a project runs one at a time, by the name the user knows. Each run
+# has its own rate limiter and sends its own form posts, so a second one would
+# double both on the target.
+_ONE_RUN_PER_PROJECT = {"InjectionPointScan": "The Injection Point Scan"}
 
 RECON_STOP_GRACE_S = _stop_grace_s()
 # While a stopped run drains, its tool containers are removed again at this
@@ -2758,6 +2762,14 @@ class ContainerManager:
             if s.status in _LIVE_PARTIAL_STATUSES
         )
 
+    def _refuse_second_run(self, project_id: str, tool_id: str) -> None:
+        """One live run per project of a tool in _ONE_RUN_PER_PROJECT."""
+        if tool_id in _ONE_RUN_PER_PROJECT and any(
+                s.tool_id == tool_id and s.status in _LIVE_PARTIAL_STATUSES
+                for s in self.partial_recon_states.get(project_id, {}).values()):
+            raise ValueError(f"{_ONE_RUN_PER_PROJECT[tool_id]} is already running for project {project_id}. "
+                             "Wait for it to finish, or stop it first.")
+
     def _refresh_partial_recon_state(self, state: PartialReconState) -> None:
         """Refresh a partial recon state by checking its Docker container"""
         if not state.container_id:
@@ -2865,6 +2877,13 @@ class ContainerManager:
         if self._count_active_partial_recons(project_id) >= MAX_PARALLEL_PARTIAL_RECONS:
             raise ValueError(f"Maximum {MAX_PARALLEL_PARTIAL_RECONS} concurrent partial recons reached for project {project_id}")
 
+        if tool_id in _ONE_RUN_PER_PROJECT:
+            # A run that ended since the last status poll must not refuse this one.
+            for run in list(self.partial_recon_states.get(project_id, {}).values()):
+                if run.tool_id == tool_id and run.status in _LIVE_PARTIAL_STATUSES:
+                    await self.get_partial_recon_status(project_id, run.run_id)
+        self._refuse_second_run(project_id, tool_id)
+
         # Mutual exclusion with full recon
         recon_state = await self.get_status(project_id)
         if recon_state.status in (ReconStatus.RUNNING, ReconStatus.PAUSED, ReconStatus.STOPPING):
@@ -2885,6 +2904,14 @@ class ContainerManager:
         # best-effort (see ensure_osv_db_fresh).
         if tool_id == "SupplyChainRecon":
             self._warm_feeds_in_background()
+
+        # Again, with no await before the state is stored: two starts at the same
+        # instant both passed the check above.
+        try:
+            self._refuse_second_run(project_id, tool_id)
+        except ValueError:
+            self.ledger.release_nowait(self._scan_key(partial_kind, project_id, run_id))
+            raise
 
         state = PartialReconState(
             project_id=project_id,

@@ -179,6 +179,9 @@ const NOTES = [
     'leads for the agent (needs_agent_confirmation true, severity info, hidden from reports until ' +
     'confirmed) and findings a signature proves (real severity). It runs whenever active scanning ' +
     'runs, with no scanModules phase of its own, and sends GET and HEAD only.',
+  'injectionPointScanEnabled labels the input fields recon found (injection_hints on the Parameter) and ' +
+    'writes info-severity SSRF leads for the agent (Vulnerability source injection_point_scan, ' +
+    'needs_agent_confirmation true, hidden from reports until confirmed). It sends no request.',
   'urlscanEnabled reads public urlscan.io history only; RedAmon never submits a urlscan scan. ' +
     'Its findings (Vulnerability source urlscan_leak: leaked one-time links, sensitive files, ' +
     'open redirects, problem and takeover pages; Secret source urlscan) are "seen on urlscan", ' +

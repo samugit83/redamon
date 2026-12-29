@@ -193,6 +193,7 @@ class TestCombinatorClass(unittest.TestCase):
         required = {"DomainMixin", "PortMixin", "HttpMixin", "VulnMixin",
                     "ResourceMixin", "JsReconMixin", "UserInputMixin",
                     "TakeoverMixin", "SerializedScanMixin", "RouteExposureMixin",
+                    "InjectionPointMixin",
                     "VhostSniMixin", "TlsxMixin", "AiSurfaceReconMixin",
                     "TriageMixin", "IpAttributionMixin", "IpHostnamesMixin"}
         self.assertEqual(bases, required,

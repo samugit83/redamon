@@ -37,6 +37,7 @@ export const SECTION_INPUT_MAP: Record<string, string[]> = {
   VhostSni:           ['Subdomain', 'IP', 'Port', 'BaseURL', 'Certificate', 'DNSRecord', 'ExternalDomain'],
   WebCachePoison:     ['BaseURL', 'Endpoint'],
   RouteExposure:      ['BaseURL', 'Endpoint', 'Technology'],
+  InjectionPointScan: ['BaseURL', 'Endpoint', 'Parameter', 'Technology'],
 }
 
 export const SECTION_NODE_MAP: Record<string, string[]> = {
@@ -78,6 +79,7 @@ export const SECTION_NODE_MAP: Record<string, string[]> = {
   VhostSni:           ['Vulnerability', 'BaseURL', 'Subdomain'],
   WebCachePoison:     ['Vulnerability'],
   RouteExposure:      ['Vulnerability', 'Endpoint'],
+  InjectionPointScan: ['Vulnerability'],
 }
 
 export const SECTION_ENRICH_MAP: Record<string, string[]> = {
@@ -100,4 +102,5 @@ export const SECTION_ENRICH_MAP: Record<string, string[]> = {
   VhostSni:           ['Subdomain', 'IP'],
   WebCachePoison:     ['Endpoint', 'BaseURL'],
   RouteExposure:      ['Endpoint'],
+  InjectionPointScan: ['Parameter', 'Endpoint'],
 }
