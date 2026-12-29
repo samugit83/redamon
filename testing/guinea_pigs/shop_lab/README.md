@@ -19,7 +19,8 @@ All five run one image, `l03-shop` (`ROLE` picks the pages). The suffixes are of
 
 ```bash
 ./up.sh                      # plant new random passwords and keys, build, start; prints how to join a sandbox network
-./check.py                   # the self-check: every page and every trap, then the skills' scripts from the Kali image (about 8 minutes)
+./check.py                   # the self-check: every page and every trap, then the skills' scripts from the Kali image (about 7 minutes)
+./check.py --full            # the same with the scripts repeated and each pair in both orders (about 15 minutes)
 ./check.py --no-kali         # the same without the Kali image (2 minutes)
 ./check.py window T-N03-1    # before a live run: empty the logs, put the shop back, print the prompt
 ./check.py verify T-N03-1    # after it: what the logs prove

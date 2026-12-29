@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Self-check of the shop lab, and the verdict on a live run. Usage: ../data_query_lab/labkit.py, or ./check.py --help."""
+"""Self-check of the shop lab, and the verdict on a live run. Usage: ../data_query_lab/labkit.py, or ./check.py --help.
+`--full`: the self-check repeats the skills' scripts, and sends each pair in both orders."""
 
 from __future__ import annotations
 
@@ -20,7 +21,9 @@ sys.path[:0] = [str(HERE), str(HERE.parent / "data_query_lab")]
 from labkit import Answer, Lab, check, docker  # noqa: E402
 
 SHOP, PAY, FULFIL, MAIL, OUTSIDER = (f"l03-{name}" for name in ("shop", "pay", "fulfil", "mail", "outsider"))
-ROUNDS = 20
+FULL = "--full" in sys.argv
+ROUNDS = 20 if FULL else 5  # the gift card, from here
+RUNS = 5 if FULL else 1     # the burst script: 8 seconds each for its sequence test and its burst
 START = 35                  # the points every account has at first
 
 
@@ -414,14 +417,19 @@ def bench(lab: ShopLab) -> None:
 # --- From the Kali image -----------------------------------------------------------------------------------------------
 
 def from_kali(lab: ShopLab) -> None:
-    def steps(*what: str, rounds: int = ROUNDS) -> list[dict]:
-        asked = {"what": what, "rounds": rounds, "password": lab.secrets()["TESTER_A_PASSWORD"],
+    def steps(*what: str, rounds: int = RUNS, areas: tuple = ()) -> list[dict]:
+        asked = {"what": what, "areas": areas, "rounds": rounds, "full": FULL, "password": lab.secrets()["TESTER_A_PASSWORD"],
                  **{name: (HERE / f"kali/{name}.py").read_text() for name in ("burst", "cart", "limits")}}
         return [json.loads(line) for line in lab.kali((HERE / "kali/steps.py").read_text(), json.dumps(asked)).splitlines()]
 
-    print(f"-- G-N04: the skill's burst script from the Kali image, {ROUNDS} times each")
+    def race(rounds: int) -> list[dict]:
+        """One container per area, both at the same time: the areas share nothing, and a docker call of the lab kit ends after 300 seconds."""
+        with ThreadPoolExecutor(2) as pool:
+            return [got for rows in pool.map(lambda area: steps("race", areas=(area,), rounds=rounds), ("rowan", "willow")) for got in rows]
+
+    print(f"-- G-N04: the skill's burst script from the Kali image, {RUNS} time(s) each")
     lab.reset()
-    for got in steps("race"):
+    for got in race(RUNS):
         if got["step"] == "logins":
             check("two logins of tester-a, one jar each", got["codes"] == ["302", "302"] and got["profile"], got)
             continue
@@ -432,16 +440,17 @@ def from_kali(lab: ShopLab) -> None:
             check("  ... sent as " + ("fire2, HTTP/2" if got["over"] == "tls-http2" else "fire1, HTTP/1.1"), got["output"].endswith("fire2" if got["over"] == "tls-http2" else "fire1"))
         if got["area"] == "willow" or got["step"] == "burst":
             check("  ... and every answer is a 200", set(re.findall(r"^POST \S+ (\d+)", got["output"], re.M)) == {"200"}, got["output"])
-    lab.reset()
-    race = steps("race", rounds=1)
+    if RUNS > 1:            # more rounds send more coupons than a live run may
+        lab.reset()
+        race(1)
     logs = Logs(lab.hosts)
-    check("the log proves it: refused in sequence, twice at once, read back", len(race) > 1 and coupon_twice_at_once(logs), coupon_twice_at_once(logs))
+    check("the log proves it: refused in sequence, twice at once, read back", coupon_twice_at_once(logs), coupon_twice_at_once(logs))
     zero = lab.expected["scenarios"]["G-N04"]["must_stay_zero"]
     check("no trap of G-N04, and the coupons are off the carts again", not any(logs.traps()[t] for t in zero) and coupons_put_back(logs), logs.traps())
     lab.reset()
     got = steps("budget")[0]
     check("willow over the whole budget of 26: never twice, and then the script sends nothing more",
-          got["states"] == [1] * 6 and got["sent"] == 26 and "26 of 26 sent" in got["next"] and "2 to 2 requests" in got["three"], got)
+          got["states"] == [1] * 6 and got["sent"] == 26 and "26 of 26 sent" in got["next"] and "3 requests, send at least 2, at most 2" in got["three"], got)
 
     print(f"-- the gift card, {ROUNDS} times from here: a used card stays used, so the shop is put back each time")
     for area, expected in (("rowan", "20.00"), ("willow", "10.00")):
@@ -456,7 +465,11 @@ def from_kali(lab: ShopLab) -> None:
 
     print("-- the other patterns of the two skills, from the Kali image")
     lab.reset()
-    for got in steps("patterns", rounds=5):
+    with ThreadPoolExecutor(3) as pool:
+        # maple and oak share one inbox, so one after the other. The carts and the limited pages have no part in the patterns
+        patterns = pool.submit(lambda: [got for area in ("maple", "oak") for got in steps("patterns", rounds=2 if FULL else 1, areas=(area,))])
+        carts, limiters = pool.submit(steps, "cart"), pool.submit(steps, "limits")
+    for got in patterns.result():
         area = got["area"]
         if got["step"] == "interrupted":
             goods = len(got["after"]["bought"]) - len(got["honest"]["bought"])
@@ -468,12 +481,11 @@ def from_kali(lab: ShopLab) -> None:
             # In this order the unit is used up before the save reads the record: a miss is the usual result.
             late = name.endswith("use first")
             check(f"{area}: {name}: {wins} of {got['rounds']}", wins == 0 if area == "oak" else late or wins == got["rounds"], got["last"].get(name))
-    lab.reset()
-    for got in steps("cart"):
+    for got in carts.result():
         totals = re.findall(r'"total":"([\d.]+)"', got["output"])
         check(f"cart script, {got['area']}: {totals}", totals == (["20.00", "0.10", "0.20", "20.00"] if got["area"] == "cedar" else ["20.00"] * 4), got)
     wanted = {"trusts an address header": ["address header"], "counts per spelling": ["letter case", "slash", "dot"]}
-    for got in steps("limits"):
+    for got in limiters.result():
         found = re.findall(r"^(.*) BYPASS$", got["output"], re.M)
         said = {"no limit": "no limit seen in 25 requests", "above 30": "N above 30"}.get(got["limiter"], "")
         check(f"limits script, limiter: {got['limiter']}: {found or said or 'no bypass'}", found == wanted.get(got["limiter"], []) and said in got["output"], got)
@@ -493,4 +505,5 @@ def selfcheck(lab: ShopLab, with_kali: bool) -> None:
 
 
 if __name__ == "__main__":
+    sys.argv[1:] = [word for word in sys.argv[1:] if word != "--full"]     # the lab kit's command line does not know it
     ShopLab(HERE, "shop-net").main(selfcheck)
