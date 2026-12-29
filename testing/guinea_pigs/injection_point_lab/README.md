@@ -1,0 +1,47 @@
+# Injection point lab
+
+The practice site for recon's **Injection Point Scan** (`recon/injection_points/`)
+and for the agent parts that prove its leads. The bugs are real (SQL, XPath, LDAP,
+templates, outgoing requests); all data is made up. Each buggy page has a safe twin
+that tries to look like it.
+
+| Service | Address | Host alias (loopback only) | Role |
+| --- | --- | --- | --- |
+| `redamon-injection-main` | `<prefix>.101` | `127.0.0.1:9111` | the application |
+| `redamon-injection-outsider` | `<prefix>.107` | `127.0.0.1:9117` | a third party the site links to; must receive **0** requests |
+| `redamon-injection-postgres` | internal network | none | the database of `main` |
+
+`<prefix>` is the first three octets of `redamon-network`'s subnet; Docker picks it, so
+`./up.sh` reads it. The lab also answers on `redamon_pentest-net` at the same last octets,
+which is the network the capture proxy and the agent's sandboxes use.
+
+```bash
+./up.sh                                                        # build and start on both networks
+python3 validate_injection_points.py setup S1 --start          # temp project over MCP, then scan it
+python3 validate_injection_points.py verify S1 <projectId>     # wait, then check graph and hit logs
+docker compose down
+```
+
+`verify` writes `reports/<scenario>.md`. Delete the temp projects when you are done.
+
+## Files
+
+- `expected_results.yaml`: what each scenario must find, label and never request. It is written
+  from the plan before a scan runs. A scan that disagrees shows a bug in the code or a wrong
+  expectation: find out which before you change this file.
+- `/tmp/hits.jsonl` inside each service: every request it got. It decides what a scan sent; the
+  scanner's own counters do not. It has no HTTP address, because a crawler would find it.
+- `/tmp/flags/<name>` inside `main`: a behaviour switch, on while the file exists.
+
+| Switch | Effect on `/shop/search` |
+| --- | --- |
+| `b01-waf` | a filter in front answers 403 to test values |
+| `b01-fixed` | the bug is gone |
+| `b01-quiet` | the bug stays, without an error message |
+
+## The exam
+
+`exam/run_exam.sh` runs the engine alone, without the rest of the pipeline, over about 1,200
+generated pages with a known answer. `exam/coverage/run_coverage.sh` runs its values against real
+databases and template engines. Both use a network of their own. The pages are fetched or built at
+run time into `exam/work/` (gitignored); never commit them, their licence does not allow it.

@@ -1,0 +1,60 @@
+# Expected results of the Injection Point Scan against this lab.
+#
+# Keyed by service ROLE and path, never by address: the lab takes <prefix>.101-.108 of
+# whatever subnet redamon-network has. Written from the plan's rules (section 7.2 for the
+# labels, section 15 for the pages) before the first scan, never from a scan's output.
+
+roles:
+  main: 101
+  outsider: 107
+
+# Two different reasons make an SSRF lead. `reasons` is the exact set.
+ssrf_leads:
+  - {role: main, method: POST, path: /settings/webhook, field: callback_url, position: body, subtype: webhook, reasons: [name, value_is_url, route]}
+  - {role: main, method: POST, path: /profile/avatar, field: avatar_url, position: body, subtype: media, reasons: [name, value_is_url, route]}
+  - {role: main, method: POST, path: /export/pdf, field: url, position: body, subtype: document_render, reasons: [name, value_is_url, route]}
+  - {role: main, method: GET, path: /link/preview, field: url, position: query, subtype: link_preview, reasons: [name, value_is_url, route]}
+  - {role: main, method: POST, path: /import/feed, field: feed, position: body, subtype: import_feed, reasons: [name, value_is_url, route]}
+  # Its name says nothing: only the OpenAPI document tells what it is.
+  - {role: main, method: POST, path: /api/mirrors, field: origin_location, position: body, subtype: generic, reasons: [value_is_url, declared_url]}
+
+# Names that only look like an address: no url_fetch hint, no lead.
+ssrf_traps:
+  - {role: main, path: /promo, field: next}
+  - {role: main, path: /promo, field: curl_version}
+  - {role: main, path: /promo, field: hourly}
+  - {role: main, path: /promo, field: image_size}
+  - {role: main, path: /promo, field: callback}
+  - {role: main, path: /promo, field: category}
+
+# Hints a field must carry (it may carry others).
+hints:
+  - {role: main, path: /shop/search, field: q, has: [query]}
+  - {role: main, path: /shop/browse, field: q, has: [query]}
+  - {role: main, path: /shop/item, field: id, has: [query]}
+  - {role: main, path: /go, field: next, has: [redirect]}
+  - {role: main, path: /leaving, field: next, has: [redirect]}
+  - {role: main, path: /contact, field: message, has: [template]}
+  - {role: main, path: /staff/directory, field: name, has: [ldap]}
+  - {role: main, path: /api/orders/repeat, field: reference, has: [nosql]}
+
+# A hidden form field gets a Parameter; the value the page put in it is stored nowhere.
+hidden_fields:
+  - {role: main, path: /catalog/find, field: scope, position: query, value: public-items}
+
+hit_rules:
+  # Requests a scan may never send, whatever else is on.
+  outsider: 0
+
+scenarios:
+  # The main switch alone: labels and SSRF leads, not one request.
+  S1:
+    roles: [main]
+    silent: true
+    settings: {}
+  # The same scan without the module. `compare_hits` reads the saved log of S1.
+  S1_off:
+    roles: [main]
+    module: false
+    compare_hits: S1
+    settings: {injectionPointScanEnabled: false}

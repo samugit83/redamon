@@ -619,8 +619,9 @@ LINKS = [
     "/leaving?next=/shop", "/calc?n=4", "/calc/half?n=4", "/ws/OrderService", "/ws/help",
     "/members/orders?kind=shoes", "/members/invoices?kind=shoes", "/settings/notifications",
     "/link/preview?url=http%3A%2F%2Fsite.example%2Fnews", "/stream?prompt=hello",
-    "/promo?next=/home", "/promo?curl_version=8", "/promo?hourly=1", "/promo?image_size=2",
-    "/promo?callback=jsonp123", "/promo?category=url", "/account", "/contact", "/cart",
+    # One link: a crawler may keep a single address per page, and every field must reach the scan.
+    "/promo?next=/home&curl_version=8&hourly=1&image_size=2&callback=jsonp123&category=url",
+    "/account", "/contact", "/cart",
 ]
 
 APP_JS = """// Lab client bundle

@@ -1,4 +1,5 @@
 __pycache__/
 reports/screenshots/
 reports/agent/
+reports/*.hits.json
 exam/work/
