@@ -10,6 +10,9 @@ import { projectKeys } from '@/lib/queryKeys'
 import styles from '../ProjectForm.module.css'
 import { NodeInfoTooltip } from '../NodeInfoTooltip'
 import { RegistryFields } from '../RegistryFields'
+import { AiToggleLabel } from '../AiToggleLabel'
+import { JevEngineControl } from '../JevEngineControl'
+import { useHasJevProvider } from '@/hooks/useHasJevProvider'
 
 type FormData = Omit<Project, 'id' | 'userId' | 'createdAt' | 'updatedAt' | 'user'>
 type UpdateField = <K extends keyof FormData>(field: K, value: FormData[K]) => void
@@ -76,6 +79,21 @@ const SOAP: Switch = {
   write: (updateField, on) => updateField('injectionPointScanSoap', on),
   text: 'Asks pages that look like a SOAP service for their description (?wsdl) and stores the operations on the Endpoint. Needs Test URL fields.',
 }
+
+/** Jev-only hooks: an order or a note, never a finding. The same switches are cards in the
+ *  AI in Pipeline panel of the Target tab. */
+const JEV_ROWS: readonly { key: keyof FormData & `injectionPointScanJev${string}`; label: string; tooltip: string
+                           needsTest: boolean; write: Switch['write'] }[] = [
+  { key: 'injectionPointScanJevRank', label: 'Rank fields with Jev', needsTest: true,
+    write: (updateField, on) => updateField('injectionPointScanJevRank', on),
+    tooltip: 'When a site has more fields than the limits allow, Jev picks which of the unlabelled ones are tested first. Fields our rules recognise always go first. Sends field names and page paths to your Jev provider.' },
+  { key: 'injectionPointScanJevErrors', label: 'Read unclear errors with Jev', needsTest: true,
+    write: (updateField, on) => updateField('injectionPointScanJevErrors', on),
+    tooltip: 'When a test breaks a page and no known message explains it, Jev says what the error looks like. It is a note for the agent, not a finding. Sends up to 1,500 characters of the error page, with e-mails, numbers and tokens masked.' },
+  { key: 'injectionPointScanJevSsrf', label: 'Rank SSRF leads with Jev', needsTest: false,
+    write: (updateField, on) => updateField('injectionPointScanJevSsrf', on),
+    tooltip: 'Jev scores how likely the server itself opens the address in a field, and the agent checks the highest first. No lead is dropped. Sends field names and page paths.' },
+]
 
 const SKILL_NAMES: Record<string, string> = {
   ssrf: 'SSRF', sql_injection: 'SQL Injection', rce: 'RCE', template_injection: 'Template Injection',
@@ -181,6 +199,7 @@ export function InjectionPointScanSection({
   data, updateField, projectId, mode = 'edit', onRun, onOpenAuth, onOpenAgentSkills, changeRefusal,
 }: InjectionPointScanSectionProps) {
   const [isOpen, setIsOpen] = useState(true)
+  const jevStatus = useHasJevProvider()
   const enabled = !!data.injectionPointScanEnabled
   const tests = enabled && (!!data.injectionPointScanProbeUrlFields || !!data.injectionPointScanProbeBodyFields)
   // Off stays possible for everyone who can write: only turning it on needs Manage.
@@ -299,6 +318,30 @@ export function InjectionPointScanSection({
                     <TabLink onOpen={onOpenAuth}>Target &amp; Modules &gt; Authenticated Session</TabLink>.
                   </p>
                 )}
+              </div>
+
+              <div className={styles.fieldGroup}>
+                <label className={styles.fieldLabel}>Jev decisions</label>
+                {JEV_ROWS.map(row => (
+                  <div key={row.key}>
+                    <div className={styles.toggleRow} style={{ alignItems: 'center', gap: 'var(--space-2)' }}>
+                      <AiToggleLabel
+                        label={row.label}
+                        tooltip={`${row.tooltip} Same switch as in the Target tab AI panel.`
+                          + (data.aiInPipeline ? '' : ' Enable "AI in Pipeline" in the Target tab to use this.')}
+                      />
+                      <JevEngineControl
+                        variant="jevOnly"
+                        value={!!data[row.key]}
+                        enabled={data.aiInPipeline}
+                        jevStatus={jevStatus}
+                        disabledHint='Enable "AI in Pipeline" in the Target tab to turn this on.'
+                        onSelect={(on) => row.write(updateField, on)}
+                      />
+                    </div>
+                    {row.needsTest && !tests && <p className={styles.fieldHint}>Needs a test switch.</p>}
+                  </div>
+                ))}
               </div>
 
               <RegistryFields

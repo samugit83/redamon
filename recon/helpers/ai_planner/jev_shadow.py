@@ -74,6 +74,13 @@ def jev_post(route: str, payload: dict, tag: str, timeout: float) -> Optional[An
         return None
 
 
+def jev_paused() -> bool:
+    """Whether the breaker is open. It said so once: a hook with many batches stops here
+    instead of printing one "paused" line for each."""
+    from recon.helpers import circuit_breaker as cb
+    return cb.is_open("agent_jev")
+
+
 def jev_model(data: Any) -> str:
     """The model an answer names, or "unknown". Only a pinned-version shape is kept."""
     model = data.get("model") if isinstance(data, dict) else None

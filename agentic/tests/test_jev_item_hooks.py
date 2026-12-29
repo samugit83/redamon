@@ -1,5 +1,5 @@
 """`jev_hooks` per-item hooks: FFuf base paths, page type, tool health, crawl-seed order,
-serialized blobs, route privacy and route exposure leads.
+serialized blobs, route privacy, route exposure leads, and the injection point helpers.
 
 These hooks have no /llm/* twin, and their items (directory names, pages, hosts)
 are target data. This locks in:
@@ -611,3 +611,85 @@ def test_each_lead_is_asked_in_its_own_request_and_one_failure_fails_all():
     with patch("jev_client.system_one", AsyncMock(side_effect=JevError("jev_unavailable"))):
         with pytest.raises(JevError):
             _run(jev_hooks.route_exposure_assess(KEY, [LEAD]))
+
+
+# ---------------------------------------------------------------------------
+# injection point scan: field order, unclear errors, SSRF leads
+# ---------------------------------------------------------------------------
+
+FIELD = {"name": "customer", "path": "/orders", "method": "GET", "position": "query", "type": "string",
+         "category": "id_params", "required": True, "hidden": False, "from_form": True, "declared_only": False}
+
+
+def test_injection_fields_are_state_named_by_index():
+    calls, fake = _recorder(per_name={"field_1": 0.9})
+    with patch("jev_client.system_one", fake):
+        out = _run(jev_hooks.injection_field_rank(KEY, [dict(FIELD, name=HOSTILE, path="/" + HOSTILE), FIELD]))
+    assert out == {"scores": [0.1, 0.9], "model": jev_hooks.JEV_MODEL}
+    assert HOSTILE not in _instructions(calls)
+    item = calls[0]["state"]["items"]["field_0"]
+    assert item["name"].startswith("<<<UNTRUSTED_TARGET_FIELD id=")
+    assert item["path"].startswith("<<<UNTRUSTED_TARGET_PATH id=")
+    assert (item["category"], item["required"], item["from_form"], item["position"]) == ("id_params", True, True, "query")
+    assert set(item) == set(FIELD)
+
+
+def test_injection_field_scores_align_and_are_bounded():
+    fields = [dict(FIELD, name=f"f{i}") for i in range(jev_hooks.INJECTION_FIELDS_MAX + 10)]
+    calls, fake = _recorder(per_name={"field_399": 0.7})
+    with patch("jev_client.system_one", fake):
+        out = _run(jev_hooks.injection_field_rank(KEY, fields))
+    assert len(out["scores"]) == jev_hooks.INJECTION_FIELDS_MAX and out["scores"][-1] == 0.7
+    assert len(calls) > 1 and all(len(c["questions"]) <= jev_hooks.JEV_MAX_QUESTIONS_PER_CALL for c in calls)
+
+
+def _error_fake(kind, conf, calls):
+    async def fake(key, model, state, questions):
+        calls.append({"state": state, "questions": questions})
+        return {"model": model, "answers": {"kind": {"type": "choice", "choice": kind, "confidence": conf}}}
+    return fake
+
+
+def test_an_error_text_is_asked_alone_with_a_closed_choice():
+    calls = []
+    errors = [{"text": HOSTILE, "status": 500, "normal_status": 200, "content_class": "html", "trigger": "quote"},
+              {"text": "z" * 9000, "status": 400, "normal_status": 200, "content_class": "json", "trigger": "template"}]
+    with patch("jev_client.system_one", _error_fake("validation", 0.66, calls)):
+        out = _run(jev_hooks.injection_error_read(KEY, errors))
+    assert out["labels"] == [{"kind": "validation", "confidence": 66}] * 2
+    assert len(calls) == 2 and all(set(c["state"]) == {"error"} for c in calls)
+    question = calls[0]["questions"]["kind"]
+    assert set(question["criteria"]) == set(jev_hooks.INJECTION_ERROR_KINDS)
+    assert all(kind in question["instructions"] for kind in jev_hooks.INJECTION_ERROR_KINDS)
+    assert HOSTILE not in _instructions(calls)
+    assert calls[0]["state"]["error"]["text"].startswith("<<<UNTRUSTED_TARGET_PAGE_TEXT id=")
+    assert calls[1]["state"]["error"]["text"].count("z") == jev_hooks.INJECTION_ERROR_CHARS
+
+
+def test_an_ssrf_lead_is_asked_alone_and_names_are_wrapped():
+    calls, fake = _recorder(value=0.4)
+    lead = {k: v for k, v in FIELD.items() if k not in ("category", "required", "declared_only")}
+    lead.update(name=HOSTILE, reasons=["name", "route"], siblings=[HOSTILE, "size"])
+    with patch("jev_client.system_one", fake):
+        out = _run(jev_hooks.injection_ssrf_rank(KEY, [lead] * 3))
+    assert out["scores"] == [0.4] * 3 and len(calls) == 3
+    state = calls[0]["state"]["field"]
+    assert state["siblings"].startswith("<<<UNTRUSTED_TARGET_FIELDS id=") and state["reasons"] == ["name", "route"]
+    assert HOSTILE not in _instructions(calls)
+
+
+@pytest.mark.parametrize("hook,items", [("injection_error_read", [{"text": "x"}] * 3),
+                                        ("injection_ssrf_rank", [FIELD] * 3)])
+def test_a_failed_injection_request_fails_the_whole_call(hook, items):
+    with patch("jev_client.system_one", AsyncMock(side_effect=JevError("jev_timeout"))) as fake:
+        with pytest.raises(JevError):
+            _run(getattr(jev_hooks, hook)(KEY, items))
+    assert fake.await_count == 1
+
+
+def test_the_injection_hooks_ask_nothing_without_items():
+    with patch("jev_client.system_one", AsyncMock()) as fake:
+        assert _run(jev_hooks.injection_field_rank(KEY, []))["scores"] == []
+        assert _run(jev_hooks.injection_error_read(KEY, []))["labels"] == []
+        assert _run(jev_hooks.injection_ssrf_rank(KEY, []))["scores"] == []
+    fake.assert_not_awaited()

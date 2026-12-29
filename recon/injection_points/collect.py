@@ -54,6 +54,8 @@ class Field:
     held_url: bool = False
     hints: list = field(default_factory=list)
     hint_reasons: list = field(default_factory=list)
+    #: Jev's reading of a field without a hint, 0 to 1. It orders the budget, nothing else.
+    jev_rank: float | None = None
 
 
 @dataclass

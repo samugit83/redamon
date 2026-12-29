@@ -33,6 +33,8 @@ export interface InjectionPointRow {
   place: string | null
   subtype: string | null
   payload: string | null
+  /** SSRF leads only: Jev's 0-100 for "the server opens the address itself", null when not asked. */
+  jevFetch: number | null
   method: string | null
   severity: string | null
   confidence: number | null
@@ -84,6 +86,7 @@ const COLUMNS: Record<SheetKey, RedZoneFilterColumn[]> = {
     { key: 'payload', header: 'Test value' },
     { key: 'evidenceSnippet', header: 'Evidence' },
     { key: 'nuclei', header: 'Also found by Nuclei' },
+    { key: 'jevFetch', header: 'Server fetch (Jev)' },
     UPDATED_AT_COLUMN,
   ],
   formTests: [
@@ -241,6 +244,7 @@ export const InjectionPointTable = memo(function InjectionPointTable({ projectId
               <th>Confidence</th>
               <th>Evidence</th>
               <th>Also found by Nuclei</th>
+              <th title="SSRF leads: how likely Jev thinks the server opens the address itself, 0 to 100. Empty when Jev was not asked.">Server fetch (Jev)</th>
               <UpdatedAtTh dir={sortDir} onToggle={toggleSort} />
               <th />
             </tr>
@@ -261,6 +265,7 @@ export const InjectionPointTable = memo(function InjectionPointTable({ projectId
                 <td><NumCell value={r.confidence} /></td>
                 <td><Truncated text={r.evidenceSnippet} max={160} /></td>
                 <td><Truncated text={r.nuclei || '-'} max={160} /></td>
+                <td><NumCell value={r.jevFetch} /></td>
                 <td><UpdatedAtCell value={r.updatedAt} /></td>
                 <td><MuteNodeButton name={r.url || r.path || 'injection point lead'} graphId={r.nodeId} label="Vulnerability" /></td>
               </tr>

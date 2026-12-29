@@ -504,6 +504,7 @@ kinds:
         prop: injection_subtype
         label: SSRF sub-type
         values: [webhook, document_render, media, link_preview, import_feed, generic]
+      injection_jev_fetch: { type: number, prop: injection_jev_fetch, label: Jev server fetch (0-100) }
       needs_agent_confirmation: { type: bool, prop: needs_agent_confirmation, label: Awaiting agent confirmation }
       confidence:     { type: number, prop: confidence, label: Confidence (0-1) }
       injection_field: { type: text, prop: injection_field, label: Field }

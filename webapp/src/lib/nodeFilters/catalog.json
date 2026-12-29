@@ -1939,6 +1939,11 @@
             "generic"
           ]
         },
+        "injection_jev_fetch": {
+          "type": "number",
+          "prop": "injection_jev_fetch",
+          "label": "Jev server fetch (0-100)"
+        },
         "needs_agent_confirmation": {
           "type": "bool",
           "prop": "needs_agent_confirmation",

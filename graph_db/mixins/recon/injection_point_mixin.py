@@ -36,6 +36,10 @@ _FINDING_PROPS = (
     "injection_engine", "injection_proof", "injection_payload", "injection_field", "injection_position",
     "injection_where", "injection_subtype", "evidence_snippet", "baseurl", "http_method",
 )
+#: Jev's reading of this run. Removed before it is set: a scan that did not ask must not
+#: leave last month's opinion on a finding.
+_JEV_PROPS = ("injection_jev_fetch", "injection_jev_source")
+_JEV_SOURCE = "jev_classifier"
 #: A Parameter can stand for a GET and a POST form of one page: the strongest is kept.
 _RESULT_ORDER = ("skipped", "quiet", "blocked", "reacted")
 #: Skips that say nothing about the field: they never replace a real answer.
@@ -74,7 +78,7 @@ def _one_row_per_node(rows: list, positions: dict) -> list:
         have["hidden"] = have["hidden"] and row["hidden"]
         if row.get("result") and (not have.get("result") or _RESULT_ORDER.index(row["result"])
                                   > _RESULT_ORDER.index(have["result"])):
-            have.update(result=row["result"], reason=row["reason"], tested_at=row["tested_at"])
+            have.update({k: row.get(k) for k in ("result", "reason", "tested_at", "jev_error", "jev_confidence")})
     return list(merged.values())
 
 
@@ -140,6 +144,7 @@ class InjectionPointMixin:
                 "hidden": entry.get("hidden") is True, "hints": list(entry.get("hints") or []),
                 "hint_reasons": list(entry.get("hint_reasons") or []), "result": entry.get("result") or "",
                 "reason": entry.get("reason") or "", "tested_at": entry.get("tested_at") or "",
+                "jev_error": entry.get("jev_error"), "jev_confidence": entry.get("jev_error_confidence"),
             })
         for chunk in _whole_nodes(rows):
             for i, row in enumerate(chunk):
@@ -195,9 +200,13 @@ class InjectionPointMixin:
                     WHERE NOT (r.result = 'skipped' AND r.reason IN $not_asked
                                AND coalesce(p.injection_result, '') IN ['quiet', 'reacted', 'blocked'])
                     SET p.injection_result = r.result, p.injection_tested_at = r.tested_at,
-                        p.injection_reason = CASE WHEN r.reason = '' THEN null ELSE r.reason END
+                        p.injection_reason = CASE WHEN r.reason = '' THEN null ELSE r.reason END,
+                        p.injection_jev_error = r.jev_error,
+                        p.injection_jev_error_confidence = r.jev_confidence,
+                        p.injection_jev_source = CASE WHEN r.jev_error IS NULL THEN null ELSE $jev_source END
                     """,
-                    rows=results, not_asked=list(_NOT_ASKED), user_id=user_id, project_id=project_id,
+                    rows=results, not_asked=list(_NOT_ASKED), jev_source=_JEV_SOURCE,
+                    user_id=user_id, project_id=project_id,
                 )
 
     def _write_injection_endpoints(self, session, data: dict, user_id: str, project_id: str) -> None:
@@ -279,9 +288,11 @@ class InjectionPointMixin:
                     """
                     MERGE (v:Vulnerability {id: $vuln_id, user_id: $user_id, project_id: $project_id})
                       ON CREATE SET v.source = $source, v.created_at = datetime()
-                    SET v += $props, v.updated_at = datetime()
+                    REMOVE v.injection_jev_fetch, v.injection_jev_source
+                    SET v += $props, v += $jev_props, v.updated_at = datetime()
                     """,
                     vuln_id=_vuln_id(user_id, project_id, finding), props=props, source=SOURCE,
+                    jev_props={k: finding[k] for k in _JEV_PROPS if finding.get(k) is not None},
                     user_id=user_id, project_id=project_id,
                 )
                 stats["vulnerabilities_created"] += 1

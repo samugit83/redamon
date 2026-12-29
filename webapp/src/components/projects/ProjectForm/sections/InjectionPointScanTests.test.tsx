@@ -5,8 +5,9 @@
  * Run: npx vitest run src/components/projects/ProjectForm/sections/InjectionPointScanTests.test.tsx
  */
 import { describe, test, expect, vi, afterEach, beforeEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { JevSelectionProvider } from '@/hooks/useHasJevProvider'
 import { InjectionPointScanSection, timeEstimate } from './InjectionPointScanSection'
 
 vi.mock('../NodeInfoTooltip', () => ({ NodeInfoTooltip: () => null }))
@@ -92,7 +93,8 @@ describe('the switches', () => {
     }
     expect(sw('Test URL fields').disabled).toBe(false)
     expect(sw('Test form and JSON fields').disabled).toBe(false)
-    expect(screen.getByText('Needs a test switch.')).toBeTruthy()
+    // One line for what to look for, one for each of the two Jev rows that read a test's answer.
+    expect(screen.getAllByText('Needs a test switch.')).toHaveLength(3)
   })
 
   test('form tests alone are tests too, and say what they can do to the target', () => {
@@ -206,5 +208,53 @@ describe('the time estimate', () => {
 
   test('a Domain batch pays it for each group', () => {
     expect(of({ domainBatchMode: true })).toContain('33 minutes for each domain group.')
+  })
+})
+
+describe('the Jev decisions', () => {
+  const FIELDS = ['injectionPointScanJevRank', 'injectionPointScanJevErrors', 'injectionPointScanJevSsrf']
+
+  function renderWithProvider(over: Record<string, unknown>) {
+    fetchMock.mockImplementation(async (url: string) => ({
+      ok: true, status: 200,
+      json: async () => String(url).includes('llm-providers')
+        ? [{ id: 'j', name: 'Synthetic Jev', providerType: 'jev', apiKey: '••••c0de', modelIdentifier: 'jev-1.13.0' }]
+        : { authProfile: { hasValue: true, reconEnabled: true } },
+    }))
+    const updateField = vi.fn()
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <JevSelectionProvider ownerUserId="u1" selectedProviderId="j">
+          <InjectionPointScanSection data={{ ...TESTING, ...over } as never} updateField={updateField as never} projectId="p1" />
+        </JevSelectionProvider>
+      </QueryClientProvider>)
+    return { updateField, jev: () => screen.getAllByRole('group', { name: 'Jev hook' })
+      .map(group => within(group).getByRole('button', { name: 'Jev' })) }
+  }
+
+  test('each control writes its own field', async () => {
+    const { updateField, jev } = renderWithProvider({ aiInPipeline: true })
+    expect(jev()).toHaveLength(3)
+    for (const [i, field] of FIELDS.entries()) {
+      await waitFor(() => expect(jev()[i]).toBeEnabled())
+      fireEvent.click(jev()[i])
+      expect(updateField).toHaveBeenLastCalledWith(field, true)
+    }
+  })
+
+  test('they are off limits without AI in Pipeline, and say so', async () => {
+    const { jev } = renderWithProvider({ aiInPipeline: false })
+    for (const button of jev()) {
+      expect(button).toBeDisabled()
+      expect(button).toHaveAttribute('title', 'Enable "AI in Pipeline" in the Target tab to turn this on.')
+    }
+  })
+
+  test('without a test switch the first two say that they need one, like the tests above them', () => {
+    renderWithProvider({ aiInPipeline: true, injectionPointScanProbeUrlFields: false })
+    expect(screen.getAllByText('Needs a test switch.')).toHaveLength(3)
+    cleanup()
+    renderWithProvider({ aiInPipeline: true })
+    expect(screen.queryByText('Needs a test switch.')).toBeNull()
   })
 })

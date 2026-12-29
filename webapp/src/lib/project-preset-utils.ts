@@ -96,6 +96,7 @@ export const KEPT_WHEN_ABSENT: ReadonlySet<string> = new Set([
   'ffufAiUseJev', 'nucleiTagsAiUseJev', 'wafAiUseJev', 'takeoverAiUseJev',
   'ffufJevBasePaths', 'httpxJevPageType', 'resourceEnumJevToolHealth', 'hakrawlerJevSeedOrder',
   'serializedScanJevRank', 'routeExposureJevRank', 'routeExposureJevWallCheck', 'routeExposureJevAssess',
+  'injectionPointScanJevRank', 'injectionPointScanJevErrors', 'injectionPointScanJevSsrf',
 ])
 
 export type Lookup = { found: true; value: unknown } | { found: false }

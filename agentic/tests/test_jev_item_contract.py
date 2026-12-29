@@ -173,3 +173,50 @@ def test_a_route_candidate_carries_evidence_only():
         "path", "method", "anon_status", "authed_status", "content_class", "size_bucket", "bodies_match",
         "key_paths", "max_array_len", "det_signals", "auth_expected_by", "generated_by"}
     assert api.RouteCandidateItem.model_config.get("extra") == "forbid"
+
+
+def test_the_injection_field_bounds_and_closed_sets_match():
+    import api
+    item = api.InjectionFieldItem
+    assert _recon_constant("injection_field_rank", "MAX_FIELDS_PER_SCAN") == jev_hooks.INJECTION_FIELDS_MAX \
+        == _max_length(api.InjectionFieldRankRequest, "fields")
+    assert _recon_constant("injection_field_rank", "MAX_PATH_CHARS") <= _max_length(item, "path")
+    assert _max_length(item, "name") == jev_hooks.INJECTION_NAME_CHARS
+    for recon_name, field in (("METHODS", "method"), ("POSITIONS", "position"), ("FIELD_TYPES", "type"),
+                              ("CATEGORIES", "category")):
+        assert set(_recon_constant("injection_field_rank", recon_name)) == _literal(item, field), recon_name
+
+
+def test_the_injection_error_kinds_are_the_same_closed_set():
+    assert _recon_constant("injection_error_read", "ERROR_KINDS") == jev_hooks.INJECTION_ERROR_KINDS
+
+
+def test_the_injection_error_bounds_and_closed_sets_match():
+    import api
+    item = api.InjectionErrorItem
+    assert _recon_constant("injection_error_read", "BATCH_SIZE") <= _max_length(api.InjectionErrorReadRequest, "errors")
+    assert _recon_constant("injection_error_read", "MAX_TEXT_CHARS") == jev_hooks.INJECTION_ERROR_CHARS \
+        == _max_length(item, "text")
+    assert set(_recon_constant("injection_error_read", "CONTENT_CLASSES")) == _literal(item, "content_class")
+    assert set(_recon_constant("injection_error_read", "TRIGGERS")) == _literal(item, "trigger")
+
+
+def test_the_injection_ssrf_bounds_and_closed_sets_match():
+    import api
+    item = api.InjectionSsrfItem
+    assert _recon_constant("injection_ssrf_rank", "BATCH_SIZE") <= _max_length(api.InjectionSsrfRankRequest, "leads")
+    assert _recon_constant("injection_ssrf_rank", "MAX_SIBLINGS") <= _max_length(item, "siblings")
+    assert _recon_constant("injection_ssrf_rank", "MAX_SIBLING_CHARS") <= 60
+    assert set(_recon_constant("injection_ssrf_rank", "REASONS")) == _literal(item, "reasons")
+
+
+def test_the_injection_items_carry_evidence_only():
+    """No value, no header and none of recon's own conclusions: Jev would read the verdict
+    back, or see what the request carried."""
+    import api
+    common = {"name", "path", "method", "position", "type", "hidden", "from_form"}
+    assert set(api.InjectionFieldItem.model_fields) == common | {"category", "required", "declared_only"}
+    assert set(api.InjectionSsrfItem.model_fields) == common | {"reasons", "siblings"}
+    assert set(api.InjectionErrorItem.model_fields) == {"text", "status", "normal_status", "content_class", "trigger"}
+    for model in (api.InjectionFieldItem, api.InjectionSsrfItem, api.InjectionErrorItem):
+        assert model.model_config.get("extra") == "forbid"

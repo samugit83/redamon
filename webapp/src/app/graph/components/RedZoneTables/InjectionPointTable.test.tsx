@@ -15,7 +15,7 @@ vi.mock('../MuteNode', async (importOriginal) => ({
   MuteNodeButton: () => <button>mute</button>,
 }))
 
-const base = { url: null, engine: '', place: 'value', subtype: '', payload: '', severity: 'info', nuclei: '', updatedAt: null }
+const base = { url: null, engine: '', place: 'value', subtype: '', payload: '', severity: 'info', nuclei: '', jevFetch: null, updatedAt: null }
 const ROWS = [
   { ...base, nodeId: '1', host: '10.0.0.5', path: '/shop/search', injectionClass: 'nosql_injection', engine: 'mongodb',
     proof: 'operator', field: 'brand', position: 'body', method: 'POST', confidence: 0.7, status: 'pending',
@@ -24,6 +24,8 @@ const ROWS = [
     field: 'next', position: 'query', method: 'GET', confidence: 0.9, severity: 'low', status: 'finding', evidenceSnippet: '' },
   { ...base, nodeId: '3', host: '10.0.0.5', path: '/filter', injectionClass: 'query_injection', proof: 'pair', place: 'name',
     field: 'sort', position: 'query', method: 'GET', confidence: 0.6, status: 'confirmed', evidenceSnippet: '' },
+  { ...base, nodeId: '4', host: '10.0.0.5', path: '/hook', injectionClass: 'ssrf', proof: 'name_only', jevFetch: 82,
+    field: 'callback_url', position: 'body', method: 'POST', confidence: 0.3, status: 'confirmed', evidenceSnippet: '' },
 ]
 
 const POSTED = [
@@ -51,9 +53,19 @@ describe('InjectionPointTable', () => {
     await waitFor(() => expect(screen.getByText('/shop/search')).toBeTruthy())
     for (const text of ['Pending', 'Finding', 'Confirmed', 'NoSQL injection', 'mongodb', 'brand (body)', 'sort (name, query)',
       'nosqli-error', 'an operator and its opposite got opposite answers']) {
-      expect(screen.getByText(text), text).toBeTruthy()
+      expect(screen.getAllByText(text).length, text).toBeGreaterThan(0)
     }
-    expect(screen.getByText(/1 pending lead\(s\) · 1 confirmed · 3 total/)).toBeTruthy()
+    expect(screen.getByText(/1 pending lead\(s\) · 2 confirmed · 4 total/)).toBeTruthy()
+  })
+
+  test("Jev's number stands on the SSRF lead it was asked about, and nowhere else", async () => {
+    render(wrap(<InjectionPointTable projectId="p1" />))
+    await waitFor(() => expect(screen.getByText('/hook')).toBeTruthy())
+    const headers = screen.getAllByRole('columnheader').map(th => th.textContent)
+    const column = headers.indexOf('Server fetch (Jev)')
+    const cells = screen.getAllByRole('row').slice(1).map(row => row.querySelectorAll('td')[column].textContent)
+    expect(cells.filter(text => text === '82')).toHaveLength(1)
+    expect(new Set(cells).size).toBe(2)
   })
 
   test('the snippet is masked again and rendered as text, never as HTML', async () => {

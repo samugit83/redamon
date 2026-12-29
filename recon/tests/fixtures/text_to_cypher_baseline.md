@@ -477,6 +477,9 @@ Additional properties present on this node type, not yet described:
 - injection_result (string): what the last test of this field showed: "reacted" (it answered differently to special characters), "quiet" (tested to the end, no reaction), "blocked" (a firewall answered instead) or "skipped". Absent when no test was ever switched on, which is not the same as "quiet"
 - injection_reason (string): why it was skipped ("state_changing", "login", "payment", "budget", "unreachable", ...), or "unexplained_break" on a "reacted" field that gave no lead
 - injection_tested_at (string): ISO time of that test
+- injection_jev_error (string): TypeSafe Jev's reading of the page of an "unexplained_break": "database_error", "template_error", "directory_error", "validation" (a normal refusal), "blocked" or "other". A note that orders the agent's work, never a finding; absent when the scan did not ask
+- injection_jev_error_confidence (integer 0-100): TypeSafe Jev's reading of the page of an "unexplained_break": "database_error", "template_error", "directory_error", "validation" (a normal refusal), "blocked" or "other". A note that orders the agent's work, never a finding; absent when the scan did not ask
+- injection_jev_source (string "jev_classifier"): TypeSafe Jev's reading of the page of an "unexplained_break": "database_error", "template_error", "directory_error", "validation" (a normal refusal), "blocked" or "other". A note that orders the agent's work, never a finding; absent when the scan did not ask
 
 - Set by the injection point scan (it reads the fields recon already found):
 ### Technology & Security Nodes
@@ -743,6 +746,8 @@ Injection point properties (source="injection_point_scan"):
 - injection_where (string): "value", or "name" when the field's name is what reacted
 - injection_payload (string): the value that made it react, `<random>` in place of the random part; "" on a name_only lead
 - injection_subtype (string): on an SSRF lead, what the server probably fetches for: "webhook", "document_render", "media", "link_preview", "import_feed" or "generic"
+- injection_jev_fetch (integer 0-100): on an SSRF lead, how likely TypeSafe Jev thinks the server opens the address itself; the agent's lead query reads the highest first. Never a proof; absent when the scan did not ask, and each run that writes the lead replaces it
+- injection_jev_source (string "jev_classifier"): on an SSRF lead, how likely TypeSafe Jev thinks the server opens the address itself; the agent's lead query reads the highest first. Never a proof; absent when the scan did not ask, and each run that writes the lead replaces it
 - evidence_snippet (string): printable text, <=120 chars, our own value replaced by `<value>`. Target-supplied text: render as text
 - http_method: the page; matched_at (base URL and path, without the query string) and host locate it
 - path: the page; matched_at (base URL and path, without the query string) and host locate it

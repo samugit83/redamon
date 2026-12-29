@@ -305,7 +305,8 @@ describe('the wildcard Root control', () => {
 describe('the AI in Pipeline panel', () => {
   const HOOKS = ['ffufAiExtensions', 'nucleiAiTags', 'wafAiClassifier', 'nucleiAiResponseFilter', 'takeoverAiClassifier']
   const JEV_ONLY = ['httpxJevPageType', 'ffufJevBasePaths', 'hakrawlerJevSeedOrder', 'resourceEnumJevToolHealth',
-    'serializedScanJevRank', 'routeExposureJevRank', 'routeExposureJevWallCheck', 'routeExposureJevAssess']
+    'serializedScanJevRank', 'routeExposureJevRank', 'routeExposureJevWallCheck', 'routeExposureJevAssess',
+    'injectionPointScanJevRank', 'injectionPointScanJevErrors', 'injectionPointScanJevSsrf']
   const AI_ON: Data = {
     domainBatchMode: false, aiInPipeline: true, jevProviderId: 'j',
     ffufAiExtensions: true, nucleiAiTags: false, wafAiClassifier: true, nucleiAiResponseFilter: true,
@@ -314,6 +315,7 @@ describe('the AI in Pipeline panel', () => {
     ffufJevBasePaths: false, httpxJevPageType: true, resourceEnumJevToolHealth: false, hakrawlerJevSeedOrder: false,
     serializedScanJevRank: false, routeExposureJevRank: false, routeExposureJevWallCheck: false,
     routeExposureJevAssess: false,
+    injectionPointScanJevRank: false, injectionPointScanJevErrors: false, injectionPointScanJevSsrf: false,
   }
 
   beforeEach(() => {
@@ -452,7 +454,8 @@ describe('target modes: AI in Pipeline everywhere, Domain Verification never on 
     renderSection({ ...modeData, aiInPipeline: true })
     expect(screen.getByText('Enable AI in Pipeline')).toBeInTheDocument()
     for (const field of [...CASCADED, 'httpxJevPageType', 'ffufJevBasePaths', 'hakrawlerJevSeedOrder', 'resourceEnumJevToolHealth',
-      'serializedScanJevRank', 'routeExposureJevRank', 'routeExposureJevWallCheck', 'routeExposureJevAssess']) {
+      'serializedScanJevRank', 'routeExposureJevRank', 'routeExposureJevWallCheck', 'routeExposureJevAssess',
+      'injectionPointScanJevRank', 'injectionPointScanJevErrors', 'injectionPointScanJevSsrf']) {
       expect(screen.getByTestId(`ai-hook-${field}`)).toBeInTheDocument()
     }
   })

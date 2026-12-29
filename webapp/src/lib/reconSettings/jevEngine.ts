@@ -19,6 +19,9 @@ export const JEV_ENGINE_FIELDS = [
   'routeExposureJevRank',
   'routeExposureJevWallCheck',
   'routeExposureJevAssess',
+  'injectionPointScanJevRank',
+  'injectionPointScanJevErrors',
+  'injectionPointScanJevSsrf',
 ] as const
 
 export type JevEngineField = typeof JEV_ENGINE_FIELDS[number]
@@ -47,6 +50,9 @@ export const JEV_HOOK_LABEL: Record<JevEngineField, string> = {
   routeExposureJevRank: 'route exposure ranking',
   routeExposureJevWallCheck: 'route exposure wall check',
   routeExposureJevAssess: 'route exposure lead assessment',
+  injectionPointScanJevRank: 'injection field ranking',
+  injectionPointScanJevErrors: 'reading of unclear errors',
+  injectionPointScanJevSsrf: 'SSRF lead ranking',
 }
 
 export const JEV_VERIFY_FAILED = "Couldn't verify the project's Jev provider, try again."

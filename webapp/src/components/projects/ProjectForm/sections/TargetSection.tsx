@@ -1097,6 +1097,7 @@ export function TargetSection({ data, updateField, mode = 'create', savedScope, 
                     field: 'ffufJevBasePaths' | 'httpxJevPageType' | 'resourceEnumJevToolHealth' | 'hakrawlerJevSeedOrder'
                       | 'serializedScanJevRank' | 'routeExposureJevRank' | 'routeExposureJevWallCheck'
                       | 'routeExposureJevAssess'
+                      | 'injectionPointScanJevRank' | 'injectionPointScanJevErrors' | 'injectionPointScanJevSsrf'
                     label: string
                     summary: string
                     description: string
@@ -1148,6 +1149,24 @@ export function TargetSection({ data, updateField, mode = 'create', savedScope, 
                       label: 'Route Exposure: Assess Leads with Jev',
                       summary: 'Orders the leads the agent confirms by how sensitive Jev reads each one.',
                       description: 'Jev is asked, per lead, which kind of route it is and how sensitive what it returns is, from the evidence alone: statuses, content class, masked key names and closed hints. It is never told the route class or a value. Both answers are saved on the lead in the graph (route_jev_kind, route_jev_sensitivity), and the agent confirms the most sensitive leads first; a lead Jev reads as public content at confidence 70 or more goes last. No lead is ever dropped and the route class is never rewritten. Needs Route Exposure on. At most 200 leads per scan, within a 60-second budget. Same switch as in the Route Exposure module.',
+                    },
+                    {
+                      field: 'injectionPointScanJevRank',
+                      label: 'Injection Points: Rank Fields with Jev',
+                      summary: 'Picks which unlabelled fields are tested first when a limit cuts.',
+                      description: 'When a site has more fields than the limits allow, Jev picks which of the unlabelled ones are tested first. Fields our rules recognise always go first. Sends field names and page paths to your Jev provider. Needs the Injection Point Scan on, with a test switch. At most 400 fields per scan. Same switch as in the Injection Point Scan module.',
+                    },
+                    {
+                      field: 'injectionPointScanJevErrors',
+                      label: 'Injection Points: Read Unclear Errors with Jev',
+                      summary: 'Says what an error page looks like when no known message explains it.',
+                      description: 'When a test breaks a page and no known message explains it, Jev says what the error looks like. It is a note for the agent, not a finding. Sends up to 1,500 characters of the error page, with e-mails, numbers and tokens masked. Needs the Injection Point Scan on, with a test switch. At most 100 distinct texts per scan, within a 60-second budget. Same switch as in the Injection Point Scan module.',
+                    },
+                    {
+                      field: 'injectionPointScanJevSsrf',
+                      label: 'Injection Points: Rank SSRF Leads with Jev',
+                      summary: 'Orders the SSRF leads by how likely the server opens the address itself.',
+                      description: 'Jev scores how likely the server itself opens the address in a field, and the agent checks the highest first. No lead is dropped. Sends field names and page paths. Needs the Injection Point Scan on; no test switch. At most 200 distinct leads per scan, within a 60-second budget. Same switch as in the Injection Point Scan module.',
                     },
                   ]
                   return (

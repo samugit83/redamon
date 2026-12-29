@@ -104,6 +104,7 @@ describe('preflight_scope_check: the effective engine of each AI hook', () => {
       'ffuf_extensions', 'nuclei_tags', 'waf_classification', 'takeover_disambiguation',
       'ffuf_base_paths', 'page_type', 'tool_health', 'crawl_seed_order', 'serialized_assess',
       'route_privacy_rank', 'route_exposure_wall', 'route_exposure_assess',
+      'injection_field_rank', 'injection_error_read', 'injection_ssrf_rank',
     ])
     expect(byHook(r).ffuf_extensions).toEqual(
       { hook: 'ffuf_extensions', kind: 'engine', engine: 'llm', effective: 'llm' })
@@ -114,7 +115,8 @@ describe('preflight_scope_check: the effective engine of each AI hook', () => {
     h.findProject.mockResolvedValue(projectRow({ aiInPipeline: true }))
     const r = await preflightScopeCheck(ctx(), 'p1')
     for (const hook of ['ffuf_base_paths', 'page_type', 'tool_health', 'crawl_seed_order',
-      'serialized_assess', 'route_privacy_rank', 'route_exposure_wall', 'route_exposure_assess']) {
+      'serialized_assess', 'route_privacy_rank', 'route_exposure_wall', 'route_exposure_assess',
+      'injection_field_rank', 'injection_error_read', 'injection_ssrf_rank']) {
       expect(byHook(r)[hook]).toEqual({ hook, kind: 'enable', engine: 'off', effective: 'off' })
     }
   })
@@ -141,6 +143,25 @@ describe('preflight_scope_check: the effective engine of each AI hook', () => {
     expect(byHook(await preflightScopeCheck(ctx(), 'p1')).serialized_assess)
       .toEqual({ hook: 'serialized_assess', kind: 'enable', engine: 'jev',
                  effective: 'off (serializedScanEnabled is false)' })
+  })
+
+  test('two of the injection point hooks need a test switch as well as their scan', async () => {
+    h.jevProvider.mockResolvedValue({ id: 'jev-1' })
+    const effective = async (over: Record<string, unknown>) => {
+      h.findProject.mockResolvedValue(projectRow({
+        aiInPipeline: true, injectionPointScanJevRank: true, injectionPointScanJevErrors: true,
+        injectionPointScanJevSsrf: true, injectionPointScanEnabled: true,
+        injectionPointScanProbeUrlFields: false, injectionPointScanProbeBodyFields: false, ...SELECTED, ...over }))
+      const r = byHook(await preflightScopeCheck(ctx(), 'p1'))
+      return [r.injection_field_rank, r.injection_error_read, r.injection_ssrf_rank].map(x => x.effective)
+    }
+    const NO_TEST = 'off (injectionPointScanProbeUrlFields and injectionPointScanProbeBodyFields are false)'
+    const NO_SCAN = 'off (injectionPointScanEnabled is false)'
+    expect(await effective({})).toEqual([NO_TEST, NO_TEST, 'jev'])
+    expect(await effective({ injectionPointScanProbeUrlFields: true })).toEqual(['jev', 'jev', 'jev'])
+    expect(await effective({ injectionPointScanProbeBodyFields: true })).toEqual(['jev', 'jev', 'jev'])
+    expect(await effective({ injectionPointScanEnabled: false, injectionPointScanProbeUrlFields: true }))
+      .toEqual([NO_SCAN, NO_SCAN, NO_SCAN])
   })
 
   test('a Jev-only hook switched on runs on Jev with a selection, or its fallback without one', async () => {

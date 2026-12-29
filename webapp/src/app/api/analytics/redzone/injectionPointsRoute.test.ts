@@ -60,12 +60,14 @@ describe('injectionPoints lens route', () => {
         confidence: 0.7, nuclei: ['sqli-error-based', 'sqli-time'] },
       { nodeId: '2', host: '10.0.0.5', path: '/go', injectionClass: 'open_redirect', status: 'finding',
         confidence: { low: 1 }, nuclei: [] },
-      { nodeId: '3', host: '10.0.0.5', path: '/hook', injectionClass: 'ssrf', status: 'confirmed', confidence: 0.3, nuclei: null },
+      { nodeId: '3', host: '10.0.0.5', path: '/hook', injectionClass: 'ssrf', status: 'confirmed', confidence: 0.3, nuclei: null,
+        jevFetch: { low: 82 } },
     ]
     const body = await (await route.GET(makeRequest('p1'))).json()
     expect(body.meta).toEqual({ totalRows: 3, pending: 1, formTests: 0 })
     expect(body.sheets.leads.map((r: { nuclei: string }) => r.nuclei)).toEqual(['sqli-error-based, sqli-time', '', ''])
     expect(body.sheets.leads[1].confidence).toBe(1)
+    expect(body.sheets.leads.map((r: { jevFetch: number | null }) => r.jevFetch)).toEqual([null, null, 82])
   })
 
   test('lists the pages that received a POST, a muted one too', async () => {

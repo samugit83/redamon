@@ -1120,6 +1120,11 @@ model Project {
   injectionPointScanNosql          Boolean  @default(true) @map("injection_point_scan_nosql")
   injectionPointScanRedirect       Boolean  @default(true) @map("injection_point_scan_redirect")
   injectionPointScanSoap           Boolean  @default(true) @map("injection_point_scan_soap")
+  // Jev-only hooks: each runs only with aiInPipeline, which does not reset it. They
+  // order and annotate; none creates, drops or re-rates a finding.
+  injectionPointScanJevRank        Boolean  @default(false) @map("injection_point_scan_jev_rank")
+  injectionPointScanJevErrors      Boolean  @default(false) @map("injection_point_scan_jev_errors")
+  injectionPointScanJevSsrf        Boolean  @default(false) @map("injection_point_scan_jev_ssrf")
   injectionPointScanMaxRps         Float    @default(5) @map("injection_point_scan_max_rps")
   injectionPointScanWorkers        Int      @default(4) @map("injection_point_scan_workers")
   injectionPointScanTimeout        Int      @default(10) @map("injection_point_scan_timeout")

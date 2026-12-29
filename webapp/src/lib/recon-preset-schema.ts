@@ -521,6 +521,9 @@ export const reconPresetSchema = z.object({
   injectionPointScanNosql: bool,
   injectionPointScanRedirect: bool,
   injectionPointScanSoap: bool,
+  injectionPointScanJevRank: bool,
+  injectionPointScanJevErrors: bool,
+  injectionPointScanJevSsrf: bool,
   injectionPointScanMaxRps: float,
   injectionPointScanWorkers: int,
   injectionPointScanTimeout: int,
@@ -1148,6 +1151,9 @@ OpenAPI source URLs and the project Authenticated Session profile are project-sp
 - injectionPointScanNosql: boolean - Look for NoSQL (MongoDB) injection. Default true.
 - injectionPointScanRedirect: boolean - Look for open redirects, with a host name that does not exist. Default true.
 - injectionPointScanSoap: boolean - Ask pages that look like a SOAP service for ?wsdl and store its operations. Needs injectionPointScanProbeUrlFields. Default true.
+- injectionPointScanJevRank: boolean - When a host has more fields than the limits allow, TypeSafe AI Jev picks which of the fields no rule recognises are tested first. Only when aiInPipeline=true, injectionPointScanEnabled=true and a test switch is on; needs a Jev provider selected for the project (jevProviderId). Creates and drops no finding. Default false.
+- injectionPointScanJevErrors: boolean - When a test breaks a page and no known message explains it, Jev says what the error looks like, as a note for the agent, not a finding. Same gating and provider rule. Default false.
+- injectionPointScanJevSsrf: boolean - Jev scores how likely the server itself opens the address of each SSRF lead, and the agent checks the highest first. Needs no test switch; otherwise the same gating and provider rule. Default false.
 - injectionPointScanMaxRps: number - Requests per second across all hosts (1-50), capped to the RoE ceiling. Default 5.
 - injectionPointScanWorkers: integer - Pages tested at once (1-16). Default 4.
 - injectionPointScanTimeout: integer - Seconds to wait for one answer (2-60). Default 10.

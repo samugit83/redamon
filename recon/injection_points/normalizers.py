@@ -16,6 +16,7 @@ SOURCE = "injection_point_scan"
 MAX_FIELDS = 5000
 MAX_FINDINGS = 1000
 MAX_EVIDENCE = 120
+JEV_SOURCE = "jev_classifier"
 
 SSRF = "ssrf"
 NAME_ONLY = "name_only"
@@ -76,17 +77,20 @@ def build_finding(target: Target, field: Field, *, family: str, injection_class:
     }
 
 
-def ssrf_lead(target: Target, field: Field) -> dict:
+def ssrf_lead(target: Target, field: Field, jev_fetch: int | None = None) -> dict:
     because = [_REASON_TEXT[r] for r in field.hint_reasons]
     because = ", ".join(because[:-1]) + " and " + because[-1]
     text = (f"The server may fetch the address given in this field: {because} say so. "
             "Nothing was sent to test it.")
     if target.archive_only:
         text += " " + ARCHIVED_NOTE
-    return build_finding(
+    lead = build_finding(
         target, field, family=SSRF, injection_class="ssrf", proof=NAME_ONLY,
         confidence=CONFIDENCE_ARCHIVED if target.archive_only else CONFIDENCE_NAME_ONLY,
         description=text, subtype=classify.subtype(field, target))
+    if jev_fetch is not None:
+        lead.update(injection_jev_fetch=jev_fetch, injection_jev_source=JEV_SOURCE)
+    return lead
 
 
 #: What was sent, what happened, what stays unknown; one text per proof, so that the same
@@ -121,9 +125,11 @@ def tested_finding(target: Target, field: Field, lead, where: str) -> dict:
         description=_PROOF_TEXT[lead.proof].format(trigger=trigger, single=single, paired=paired))
 
 
-def field_entry(target: Target, field: Field, result: str = "", reason: str = "", tested_at: str = "") -> dict:
+def field_entry(target: Target, field: Field, result: str = "", reason: str = "", tested_at: str = "",
+                note: tuple | None = None) -> dict:
     """What the graph learns about one field. ``result`` is left out when no
-    test was switched on, so an earlier one is kept."""
+    test was switched on, so an earlier one is kept. ``note`` is Jev's reading of an
+    unexplained break, (kind, confidence): it goes with the result, never alone."""
     entry = {
         "baseurl": target.baseurl, "path": target.path, "method": target.method,
         "position": field.position, "name": field.name, "type": field.type, "category": field.category,
@@ -131,6 +137,8 @@ def field_entry(target: Target, field: Field, result: str = "", reason: str = ""
     }
     if result:
         entry.update(result=result, reason=reason, tested_at=tested_at)
+        if note:
+            entry.update(jev_error=note[0], jev_error_confidence=note[1])
     return entry
 
 

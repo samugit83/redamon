@@ -19,6 +19,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field as dataclass_field
 
+from recon.helpers.ai_planner.injection_ssrf_rank import order_leads
 from recon.helpers.isolated_result import TopLevelKeys
 from recon.injection_points import classify, client, collect, normalizers, safety, soap
 from recon.injection_points.client import now as _now
@@ -30,6 +31,7 @@ from recon.route_exposure import signatures
 from recon.route_exposure.scanner import _clamp, _host, _roe_excluded, _window_open, build_guard
 
 SOURCE = normalizers.SOURCE
+JEV_HOOKS = ("injection_field_rank", "injection_error_read", "injection_ssrf_rank")
 
 
 def _note_degraded(reason: str, hosts=()) -> None:
@@ -128,18 +130,20 @@ def rank(target: Target, field: Field) -> tuple:
     """The place of a field in the budget. Ties go by path and name, so two runs
     over the same site test the same fields."""
     if classify.is_tracking(field.name):
-        tier = 5
+        tier = 6
     elif target.archive_only:
-        tier = 4
+        tier = 5
     elif field.hints:
         tier = 0
-    elif field.value_from == collect.OBSERVED:
+    elif field.jev_rank is not None:
         tier = 1
-    elif field.category in ("search_params", "id_params"):
+    elif field.value_from == collect.OBSERVED:
         tier = 2
-    else:
+    elif field.category in ("search_params", "id_params"):
         tier = 3
-    return tier, target.path, field.name, field.position
+    else:
+        tier = 4
+    return tier, -field.jev_rank if tier == 1 else 0, target.path, field.name, field.position
 
 
 @dataclass
@@ -149,10 +153,11 @@ class Work:
     fields: list
 
 
-def plan(targets: list, cfg: Config, guard) -> tuple:
+def plan(targets: list, cfg: Config, guard, reorder=lambda by_host: None) -> tuple:
     """([Work], {(target key, field key): reason}): what is tested, best first with
     the hosts taking turns, and why the rest is not. A field whose switch is off is
-    in neither, and neither is one nothing is asked of: an earlier result of it stays."""
+    in neither, and neither is one nothing is asked of: an earlier result of it stays.
+    ``reorder({host: [(target, field)]})`` sees what may be tested before the limits cut."""
     skipped: dict = {}
     by_host: dict = {}
     for target in targets:
@@ -165,18 +170,74 @@ def plan(targets: list, cfg: Config, guard) -> tuple:
             if reason:
                 skipped[_key(target, field)] = reason
             else:
-                by_host.setdefault(_host(target.baseurl), []).append((rank(target, field), target, field))
+                by_host.setdefault(_host(target.baseurl), []).append((target, field))
+    reorder(by_host)
     queues = []
     for host in sorted(by_host):
-        ranked = sorted(by_host[host], key=lambda entry: entry[0])
-        for _, target, field in ranked[cfg.per_host:]:
+        ranked = sorted(by_host[host], key=lambda pair: rank(*pair))
+        for target, field in ranked[cfg.per_host:]:
             skipped[_key(target, field)] = "budget"
         pages: dict = {}
-        for _, target, field in ranked[:cfg.per_host]:
+        for target, field in ranked[:cfg.per_host]:
             pages.setdefault(target.key, Work(target, [])).fields.append(field)
         queues.append(list(pages.values()))
     turns = [work for turn in itertools.zip_longest(*queues) for work in turn if work is not None]
     return turns, skipped
+
+
+# --- Jev: an order and a note, never a verdict ------------------------------
+
+def _jev_rank(by_host: dict, cfg: Config, settings: dict, combined_result: dict) -> None:
+    """Which of the fields without a hint fill the places the limits leave."""
+    try:
+        from recon.helpers.ai_planner import injection_field_rank as helper
+        if not helper.jev_field_rank_enabled(settings):
+            return
+        hosts = []
+        for host in sorted(by_host):
+            plain = [(t, f) for t, f in by_host[host]
+                     if not (f.hints or t.archive_only or classify.is_tracking(f.name))]
+            hinted = sum(1 for t, f in by_host[host] if rank(t, f)[0] == 0)
+            hosts.append((hinted, sorted(plain, key=lambda pair: rank(*pair))))
+        cost = helper.REQUESTS_PER_FIELD if cfg.names else helper.REQUESTS_PER_FIELD_NO_NAMES
+        helper.run_for_fields(hosts, cfg.per_host, cfg.total // cost, settings, combined_result)
+    except Exception as e:  # noqa: BLE001 - a hook never breaks the scan
+        print(f"[!][InjectionPoints] Jev ranking skipped ({type(e).__name__})")
+
+
+def _jev_ssrf(targets: list, settings: dict, combined_result: dict) -> dict:
+    """{_key: 0-100}: how likely the server opens the address in each SSRF lead."""
+    try:
+        from recon.helpers.ai_planner import injection_ssrf_rank as helper
+        if not helper.jev_ssrf_rank_enabled(settings):
+            return {}
+        leads = [(t, f) for t in targets for f in t.open_fields() if classify.is_ssrf_lead(f)]
+        scores = helper.run_for_leads(leads, settings, combined_result)
+        return {_key(*lead): score for lead, score in zip(leads, scores) if score is not None}
+    except Exception as e:  # noqa: BLE001
+        print(f"[!][InjectionPoints] Jev order of the SSRF leads skipped ({type(e).__name__})")
+        return {}
+
+
+def _jev_errors(tests, settings: dict, combined_result: dict) -> dict:
+    """{_key: (kind, confidence)}: what the page of each unexplained break looks like."""
+    try:
+        from recon.helpers.ai_planner import injection_error_read as helper
+        if tests is None or not helper.jev_error_read_enabled(settings):
+            return {}
+        broken = [(key, t) for key, t in tests.results.items() if t.reason == "unexplained_break"]
+        notes = helper.run_for_breaks(
+            [([b for v in t.verdicts for b in v.breaks], _sent_values(t.target)) for _, t in broken],
+            settings, combined_result)
+        return {key: note for (key, _), note in zip(broken, notes) if note is not None}
+    except Exception as e:  # noqa: BLE001
+        print(f"[!][InjectionPoints] Jev reading of the errors skipped ({type(e).__name__})")
+        return {}
+
+
+def _sent_values(target: Target) -> set:
+    """Every value a request to this page carried: an error page may repeat any of them."""
+    return {v for f in target.fields.values() for v in (f.value, client.start_value(f)) if v}
 
 
 # --- the tests --------------------------------------------------------------
@@ -306,7 +367,8 @@ def _test(combined_result: dict, settings: dict, cfg: Config, targets: list, pag
 
     scope = cb.scope((), label="InjectionPoints", unit="host(s)", name_hosts=False)
     guard = build_guard(combined_result, settings)
-    works, skipped = plan(targets, cfg, guard)
+    works, skipped = plan(targets, cfg, guard,
+                          lambda by_host: _jev_rank(by_host, cfg, settings, combined_result))
     chosen = sum(len(w.fields) for w in works)
     cut = sum(1 for reason in skipped.values() if reason == "budget")
     print(f"[*][InjectionPoints] {sum(len(t.open_fields()) for t in targets)} field(s) on "
@@ -394,7 +456,9 @@ def _run(combined_result: dict, settings: dict, started: str, posts: client.Post
     for target in targets:
         classify.classify(target)
     pages = [p for p in found.pages if allowed(p.url)]
+    fetch = _jev_ssrf(targets, settings, combined_result)
     tests = _tests_or_none(combined_result, settings, targets, pages, found.technologies, posts)
+    notes = _jev_errors(tests, settings, combined_result)
 
     if "resource_enum" in ((combined_result.get("metadata") or {}).get("phase_errors") or {}):
         # Fewer fields were found, not fewer exist.
@@ -403,16 +467,19 @@ def _run(combined_result: dict, settings: dict, started: str, posts: client.Post
     skips: Counter = Counter()
     for target in targets:
         for field in target.open_fields():
-            result, reason, at = _result_of(tests, _key(target, field))
-            fields.append(normalizers.field_entry(target, field, result, reason, at))
+            key = _key(target, field)
+            result, reason, at = _result_of(tests, key)
+            fields.append(normalizers.field_entry(target, field, result, reason, at, notes.get(key)))
             counts[result] += 1
             skips[reason] += result == "skipped"
             if classify.is_ssrf_lead(field):
-                findings.append(normalizers.ssrf_lead(target, field))
-            done = tests.results.get(_key(target, field)) if tests else None
+                findings.append(normalizers.ssrf_lead(target, field, fetch.get(key)))
+            done = tests.results.get(key) if tests else None
             for verdict in done.verdicts if done else ():
                 findings += [normalizers.tested_finding(target, field, lead, verdict.slot.where)
                              for lead in verdict.leads]
+    if fetch:
+        order_leads(findings)
     result = normalizers.build_result(
         findings=findings, fields=fields, posts=posts.rows(), services=tests.services if tests else [],
         endpoints=[{"baseurl": t.baseurl, "path": t.path, "method": t.method, "body_format": t.body_format}
@@ -481,7 +548,12 @@ def run_injection_point_scan(combined_result: dict, settings: dict) -> dict:
 
 
 def run_injection_point_scan_isolated(combined_result: dict, settings: dict) -> TopLevelKeys:
-    """Thread-safe: deep-copies first and returns only this tool's payload."""
+    """Thread-safe: deep-copies first and returns only this tool's payload and its own Jev
+    decision records (merged per hook by _merge_isolated_result)."""
     snapshot = copy.deepcopy(combined_result)
     run_injection_point_scan(snapshot, settings)
-    return TopLevelKeys(injection_point_scan=snapshot.get(SOURCE, {}))
+    out = TopLevelKeys(injection_point_scan=snapshot.get(SOURCE, {}))
+    shadow = {hook: rec for hook, rec in (snapshot.get("jev_shadow") or {}).items() if hook in JEV_HOOKS}
+    if shadow:
+        out["jev_shadow"] = shadow
+    return out

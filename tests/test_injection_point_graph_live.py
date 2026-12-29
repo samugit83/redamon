@@ -158,6 +158,36 @@ def test_results_survive_labels_and_skips_that_did_not_ask(graph):
     assert (graph.parameters()[0]["result"], graph.parameters()[0]["reason"]) == ("quiet", None)
 
 
+def test_the_note_on_a_broken_field_lives_as_long_as_the_test_result_it_reads(graph):
+    def note():
+        return graph.q("MATCH (p:Parameter {name: 'q'}) WHERE p.user_id=$u AND p.project_id=$p "
+                       "RETURN p.injection_result AS result, p.injection_jev_error AS kind, "
+                       "p.injection_jev_error_confidence AS confidence, p.injection_jev_source AS source")
+    noted = {"result": "reacted", "kind": "database_error", "confidence": 88, "source": "jev_classifier"}
+    graph.write(fields=[field("q", result="reacted", tested_at="t1", jev_error="database_error",
+                              jev_error_confidence=88)])
+    assert note() == [noted]
+    # A labels-only run asked nobody, and a skipped field was not read again: both leave the note.
+    graph.write(partial=True, fields=[field("q", hints=["query"])])
+    graph.write(partial=True, fields=[field("q", result="skipped", reason="budget", tested_at="t2")])
+    assert note() == [noted]
+    # A new test result without a note replaces the pair: the old note was about another answer.
+    graph.write(partial=True, fields=[field("q", result="reacted", tested_at="t3")])
+    assert note() == [{"result": "reacted", "kind": None, "confidence": None, "source": None}]
+
+
+def test_jevs_number_leaves_a_lead_the_next_scan_did_not_ask_about(graph):
+    def number():
+        return graph.q("MATCH (v:Vulnerability) WHERE v.user_id=$u AND v.project_id=$p "
+                       "RETURN v.injection_jev_fetch AS fetch, v.injection_jev_source AS source, "
+                       "v.confidence AS confidence")
+    graph.write(findings=[finding(injection_jev_fetch=0, injection_jev_source="jev_classifier")])
+    [first] = number()
+    assert first["fetch"] == 0 and first["source"] == "jev_classifier"
+    graph.write(findings=[finding()])
+    assert number() == [{"fetch": None, "source": None, "confidence": first["confidence"]}]
+
+
 def test_the_record_of_posts_grows_with_a_partial_run_and_starts_again_with_a_full_one(graph):
     def post(sent, first, last):
         return [{"baseurl": BASE, "path": "/fetch", "posts_sent": sent, "first_at": first, "last_at": last}]

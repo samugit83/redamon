@@ -57,6 +57,9 @@ JEV_BODIES = {
     "/jev/serialized-classify": {"blobs": [{"snippet": "rO0ABX"}]},
     "/jev/route-privacy-rank": {"routes": [{"path": "/a"}]},
     "/jev/route-exposure-assess": {"candidates": [{"path": "/a"}]},
+    "/jev/injection-field-rank": {"fields": [{"name": "q", "path": "/a"}]},
+    "/jev/injection-error-read": {"errors": [{"text": "x"}]},
+    "/jev/injection-ssrf-rank": {"leads": [{"name": "url", "path": "/a"}]},
 }
 SCAN_ROUTES = {**LLM_BODIES, **JEV_BODIES}
 

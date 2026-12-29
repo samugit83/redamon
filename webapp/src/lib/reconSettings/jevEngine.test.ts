@@ -47,7 +47,7 @@ describe('jevSwitchedOn', () => {
 
   test('only the per-hook Jev fields count', () => {
     expect(jevSwitchedOn(null, { nucleiAiResponseFilter: true, ffufAiExtensions: true })).toEqual([])
-    expect(JEV_ENGINE_FIELDS).toHaveLength(12)
+    expect(JEV_ENGINE_FIELDS).toHaveLength(15)
   })
 
   test('a Jev-only hook turned on is a switch-on, like an engine switch', () => {
@@ -55,8 +55,10 @@ describe('jevSwitchedOn', () => {
       ffufJevBasePaths: true, httpxJevPageType: true, resourceEnumJevToolHealth: true,
       hakrawlerJevSeedOrder: true, serializedScanJevRank: true, routeExposureJevRank: true,
       routeExposureJevWallCheck: true, routeExposureJevAssess: true,
+      injectionPointScanJevRank: true, injectionPointScanJevErrors: true, injectionPointScanJevSsrf: true,
     })).toEqual(['ffufJevBasePaths', 'httpxJevPageType', 'resourceEnumJevToolHealth', 'hakrawlerJevSeedOrder',
-      'serializedScanJevRank', 'routeExposureJevRank', 'routeExposureJevWallCheck', 'routeExposureJevAssess'])
+      'serializedScanJevRank', 'routeExposureJevRank', 'routeExposureJevWallCheck', 'routeExposureJevAssess',
+      'injectionPointScanJevRank', 'injectionPointScanJevErrors', 'injectionPointScanJevSsrf'])
   })
 
   test('every Jev field has a label for the refusal message', () => {
