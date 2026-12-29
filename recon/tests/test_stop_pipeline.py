@@ -187,8 +187,118 @@ class TestTheStopperDrain:
         assert "did not land before the deadline" in capsys.readouterr().out
         release.set()
 
+    def _fan_out(self, recon_main, monkeypatch, tmp_path, tools):
+        """Run the active scanners; after the stop the pipeline's own thread parks at its
+        first save, as in a real run."""
+        graph = _Graph()
+        graph.wrote = []
+        graph.update_graph_from_injection_point_scan = lambda *a: graph.wrote.append("injection_point_scan")
+        graph.update_graph_from_vuln_scan = lambda *a: graph.wrote.append("vuln_scan")
+        monkeypatch.setattr("graph_db.Neo4jClient", graph)
+        monkeypatch.setattr(recon_main, "UPDATE_GRAPH_DB", True)
+        monkeypatch.setattr(recon_main, "_landing", None)
+        recon_main._graph_reset()
+        # The real park never returns, which would keep this test process alive.
+        parked = threading.Event()
+        monkeypatch.setattr(shutdown, "park", lambda: shutdown._STOP.is_set() and parked.wait(20))
+        thread = threading.Thread(target=recon_main._run_phase_a_fan_out, args=(
+            tools, {"metadata": {"modules_executed": []}}, {}, tmp_path / "recon.json"))
+        thread.start()
+
+        def finish():
+            parked.set()
+            thread.join(5)
+            assert not thread.is_alive()
+        return finish, graph.wrote
+
+    def test_the_finished_injection_tests_are_written_after_a_stop(self, recon_main, monkeypatch, tmp_path):
+        working = threading.Event()
+
+        def injection(snapshot, settings):
+            working.set()
+            shutdown._STOP.wait(5)
+            time.sleep(0.3)
+            return {"injection_point_scan": {"summary": {"tested": 1}}}
+
+        def other(snapshot, settings):
+            shutdown._STOP.wait(5)
+            return {"vuln_scan": {}}
+
+        finish, wrote = self._fan_out(recon_main, monkeypatch, tmp_path,
+                                  {"injection_point_scan": injection, "vuln_scan": other})
+        assert working.wait(5)
+        shutdown._STOP.set()
+        recon_main._drain_graph_writes(time.monotonic() + 5)
+        assert wrote == ["injection_point_scan"]
+        finish()
+        assert len(recon_main._graph_futures) == 1  # the other scanner's write is still dropped
+
+    def test_a_failed_injection_scan_does_not_hold_the_stop(self, recon_main, monkeypatch, tmp_path):
+        working = threading.Event()
+
+        def injection(snapshot, settings):
+            working.set()
+            shutdown._STOP.wait(5)
+            raise RuntimeError("boom")
+
+        finish, _ = self._fan_out(recon_main, monkeypatch, tmp_path, {"injection_point_scan": injection})
+        assert working.wait(5)
+        started = time.monotonic()
+        shutdown._STOP.set()
+        recon_main._drain_graph_writes(started + 30)
+        assert time.monotonic() - started < 5
+        finish()
+
+    def test_an_injection_scan_that_does_not_end_is_left_at_the_deadline(self, recon_main, monkeypatch, tmp_path):
+        working, release = threading.Event(), threading.Event()
+
+        def injection(snapshot, settings):
+            working.set()
+            release.wait(10)
+            return {"injection_point_scan": {}}
+
+        finish, _ = self._fan_out(recon_main, monkeypatch, tmp_path, {"injection_point_scan": injection})
+        assert working.wait(5)
+        shutdown._STOP.set()
+        started = time.monotonic()
+        recon_main._drain_graph_writes(started + 0.3)
+        assert time.monotonic() - started < 2
+        release.set()
+        finish()
+
+    def test_an_injection_scan_that_had_not_started_is_not_waited_for(self, recon_main, monkeypatch):
+        monkeypatch.setattr(recon_main, "UPDATE_GRAPH_DB", True)
+        monkeypatch.setattr(recon_main, "_landing", None)
+        recon_main._graph_reset()
+        shutdown._STOP.set()
+        recon_main._landing_scanner(lambda *a: {})({}, {})
+        assert recon_main._landing is None
+        recon_main._graph_update_bg("update_graph_from_injection_point_scan", {"x": 1}, "u1", "p1")
+        assert recon_main._graph_futures == []
+
 
 class TestPartialRecon:
+    def test_the_stopper_waits_for_a_partial_injection_scan_to_be_written(self, monkeypatch):
+        import recon.partial_recon_modules.injection_point_scanning as partial
+        working, wrote = threading.Event(), threading.Event()
+
+        def run(config):
+            working.set()
+            shutdown._STOP.wait(5)
+            time.sleep(0.3)
+            wrote.set()
+
+        monkeypatch.setattr(partial, "_run_partial", run)
+        monkeypatch.setattr(shutdown, "_drains", [])
+        thread = threading.Thread(target=partial.run_injection_point_scan_partial, args=({},))
+        thread.start()
+        assert working.wait(5)
+        shutdown._STOP.set()
+        [drain] = shutdown._drains
+        drain(time.monotonic() + 5)
+        assert wrote.is_set()
+        thread.join(5)
+
     def test_run_per_root_starts_no_root_after_the_flag(self):
         from recon.partial_recon_modules import helpers
         seen = []

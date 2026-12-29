@@ -8,6 +8,8 @@ route_exposure_scanning.py; a partial run never prunes.
 """
 import os
 import sys
+import threading
+import time
 import uuid
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -15,13 +17,27 @@ from urllib.parse import urlsplit
 PROJECT_ROOT = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
+from recon.helpers import shutdown
 from recon.partial_recon_modules.graph_builders import _build_injection_point_data_from_graph
 from recon.partial_recon_modules.helpers import _scope_partial_urls, partial_settings, root_orgs, scope_roots
 from recon.partial_recon_modules.route_exposure_scanning import _empty_recon_data, _graph_subdomains
 
 
 def run_injection_point_scan_partial(config: dict) -> None:
-    """Run a partial Injection Point Scan and merge its results into the graph."""
+    """Run a partial Injection Point Scan and merge its results into the graph.
+
+    After a stop the tests end by themselves between two requests. The stopper waits for
+    that and for the write, or it would end the process with the finished tests unsaved.
+    """
+    ended = threading.Event()
+    shutdown.register_drain(lambda deadline: ended.wait(max(0.0, deadline - time.monotonic())))
+    try:
+        _run_partial(config)
+    finally:
+        ended.set()
+
+
+def _run_partial(config: dict) -> None:
     from graph_db import Neo4jClient
     from recon.injection_points.scanner import run_injection_point_scan
 

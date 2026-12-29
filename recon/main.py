@@ -390,13 +390,39 @@ def _note_write_errors(update_method_name: str, stats) -> str:
     return failure
 
 
+#: The one scanner whose work ends by itself after a stop, between two requests: what its
+#: tests finished is still written. The tools of the others are killed by the stop.
+_LANDS_AFTER_STOP = "injection_point_scan"
+_landing = None  # a threading.Event while it runs, set once its write is queued
+
+
+def _landing_scanner(fn):
+    """`fn`, queuing its own graph write. Its worker does it because a stop parks the
+    pipeline's thread at the first save (save_recon_file), often before this one ends."""
+    def run(snapshot, settings):
+        global _landing
+        if _shutdown.stop_requested():
+            return fn(snapshot, settings)
+        _landing = threading.Event()
+        try:
+            result = fn(snapshot, settings)
+            merged = dict(snapshot)
+            _merge_isolated_result(merged, _LANDS_AFTER_STOP, result)
+            _graph_update_bg(f"update_graph_from_{_LANDS_AFTER_STOP}", merged, USER_ID, PROJECT_ID)
+            return result
+        finally:
+            _landing.set()
+    return run
+
+
 def _graph_update_bg(update_method_name: str, combined_result: dict,
                      user_id: str, project_id: str):
     """Submit a graph DB update to the background thread.
 
     Takes a deep-copy snapshot of combined_result so the main thread can
-    keep mutating it safely. Once a stop is requested nothing new is queued:
-    the stopper is landing what is already queued within its deadline.
+    keep mutating it safely. Once a stop is requested nothing new is queued,
+    except the write the stopper waits for (_LANDS_AFTER_STOP): the stopper is
+    landing what is already queued within its deadline.
     A graph error never fails the scan; a write of findings that fails, or
     never lands, keeps their sources out of this run's prune (R-20).
     """
@@ -406,7 +432,9 @@ def _graph_update_bg(update_method_name: str, combined_result: dict,
         # The group's writer is already drained: this write would be dropped.
         _note_writer_failed(update_method_name, "not queued, the graph writer was closed")
         return
-    if _shutdown.stop_requested():
+    awaited = (update_method_name == f"update_graph_from_{_LANDS_AFTER_STOP}"
+               and _landing is not None and not _landing.is_set())
+    if _shutdown.stop_requested() and not awaited:
         print(f"[!][graph-db] Stop requested: {update_method_name} not queued")
         return
     snapshot = copy.deepcopy(combined_result)
@@ -471,6 +499,8 @@ def _drain_graph_writes(deadline: float) -> None:
     (time.monotonic). What is still running then is cut by the exit."""
     import time
     from concurrent.futures import wait
+    if _landing is not None:
+        _landing.wait(max(0.0, deadline - time.monotonic()))
     pending = [f for f in list(_graph_futures) if not f.done()]
     if not pending:
         return
@@ -1503,6 +1533,7 @@ def _run_phase_a_fan_out(tools: dict, combined_result: dict, settings: dict,
 
     Each answer is merged as soon as it lands, before its graph update is
     queued, because the update snapshots combined_result at queue time.
+    _LANDS_AFTER_STOP queues its own (_landing_scanner).
     """
     if not tools:
         return
@@ -1514,7 +1545,7 @@ def _run_phase_a_fan_out(tools: dict, combined_result: dict, settings: dict,
     print("-" * 40)
     with ThreadPoolExecutor(max_workers=1 if sequential else len(tools)) as pool:
         snapshot = _fan_out_snapshot(combined_result)
-        futures = {pool.submit(fn, snapshot, settings): key
+        futures = {pool.submit(_landing_scanner(fn) if key == _LANDS_AFTER_STOP else fn, snapshot, settings): key
                    for key, fn in tools.items()}
         for fut in as_completed(futures):
             key = futures[fut]
@@ -1522,7 +1553,8 @@ def _run_phase_a_fan_out(tools: dict, combined_result: dict, settings: dict,
                 _merge_isolated_result(combined_result, key, fut.result())
                 combined_result["metadata"]["modules_executed"].append(key)
                 save_recon_file(combined_result, output_file)
-                _graph_update_bg(f"update_graph_from_{key}", combined_result, USER_ID, PROJECT_ID)
+                if key != _LANDS_AFTER_STOP:
+                    _graph_update_bg(f"update_graph_from_{key}", combined_result, USER_ID, PROJECT_ID)
             except Exception as e:
                 print(f"[!][Pipeline] {key} failed: {e}")
                 combined_result["metadata"].setdefault("phase_errors", {})[key] = str(e)
