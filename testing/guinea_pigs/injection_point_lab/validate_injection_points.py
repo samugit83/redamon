@@ -6,7 +6,7 @@
     python3 validate_injection_points.py verify S1 <projectId>  # wait, then compare with expected_results.yaml
                                                                 # --alongside: another lab scan ran on the other sites
     python3 validate_injection_points.py stop-during S2 <projectId>  # press stop while the tests run
-    python3 validate_injection_points.py reset-hits
+    python3 validate_injection_points.py reset-hits [S2]
     python3 validate_injection_points.py flag b01-fixed on|off   # a behaviour switch of the main service
     python3 validate_injection_points.py join-sandbox | leave-sandbox   # for the agent scenarios
 
@@ -343,6 +343,10 @@ def check_findings(found: dict, scenario: dict) -> list:
             problems.append(f"two leads for {key}")
         got[key] = v
     want = expected_findings(scenario)
+    if scenario.get("group_budget"):        # it stops early: what it finds must be planted, no more
+        want = {k: row for k, row in expected_findings({**scenario, "tests": True}).items() if k in got}
+    if scenario.get("kept"):
+        got = {k: v for k, v in got.items() if k in want}       # the rest belongs to the earlier scan: check_kept
     problems += [f"{want[key]['id']} not found: {key}" for key in sorted(set(want) - set(got))]
     problems += [f"false alarm {key}: {got[key]['props']['injection_class']}, "
                  f"{got[key]['props']['injection_proof']}" for key in sorted(set(got) - set(want))]
@@ -403,6 +407,12 @@ def check_again(now: dict, before: dict) -> list:
     return problems
 
 
+def check_kept(now: dict, before: dict) -> list:
+    """A scan that could not test keeps every lead an earlier one wrote."""
+    ids = {r[0] for r in now["findings"]}
+    return [f"the lead of an earlier scan is gone: {r}" for r in before["findings"] if r[0] not in ids]
+
+
 def sent_values(hit: dict) -> list:
     """Names and values of one request, decoded."""
     pairs = parse_qsl(hit["query"], keep_blank_values=True)
@@ -430,6 +440,10 @@ def check_hits(log: dict, window: tuple, scenario: dict, report: list) -> list:
     problems, rules = [], EXPECTED["hit_rules"]
     lo, hi = window
     inside = [(role, h) for role in ROLES for h in log[role] if lo <= h["t"] <= hi]
+    if scenario.get("alongside"):
+        others = Counter(role for role, _ in inside if role not in scenario["roles"])
+        report.append(f"- another lab scan ran at the same time; its requests, on other sites, are left out: {dict(others)}")
+        inside = [(role, h) for role, h in inside if role in scenario["roles"]]
     never = {(r["role"], r["path"]) for r in rules["never_by_module"]}
     login = scenario.get("login") and scenario["settings"].get("injectionPointScanUseLogin", True)
     signed = 0
@@ -446,16 +460,15 @@ def check_hits(log: dict, window: tuple, scenario: dict, report: list) -> list:
             problems.append(f"the login went out, but it is off: {where}")
     if login and not signed:
         problems.append("the login is on, but no request carried it")
-    if scenario.get("alongside"):
-        others = Counter(role for role, _ in inside if role not in scenario["roles"])
-        report.append(f"- another lab scan ran at the same time; its requests, left out of the rate: {dict(others)}")
-        inside = [(role, h) for role, h in inside if role in scenario["roles"]]
     rate = busiest_second([h["t"] for _, h in inside])
     limit = scenario["settings"].get("injectionPointScanMaxRps", 5)
     if scenario["settings"].get("roeGlobalMaxRps"):
         limit = min(limit, scenario["settings"]["roeGlobalMaxRps"])
-        everything = busiest_second([h["t"] for role in ROLES for h in log[role]])
+        asked = scenario["roles"] if scenario.get("alongside") else ROLES
+        everything = busiest_second([h["t"] for role in asked for h in log[role]])
         report.append(f"- busiest second of the whole scan, all scanners: {everything} request(s), ceiling {limit}")
+        if everything > limit:
+            problems.append(f"another scanner breaks the ceiling: {everything} requests in one second, the limit is {limit}")
     if rate > limit:
         problems.append(f"{rate} requests in one second, the limit is {limit}")
     report.append(f"- requests inside the module's window ({hi - lo:.1f} s): {len(inside)} "
@@ -465,20 +478,31 @@ def check_hits(log: dict, window: tuple, scenario: dict, report: list) -> list:
     return list(dict.fromkeys(problems))[:40]
 
 
-def check_group_budget(found: dict, log: dict, scenario: dict, report: list) -> list:
-    """Each group of a batch is a run of its own: fields and requests are counted per group."""
-    limit, problems = scenario["group_budget"], []
+def check_group_budget(found: dict, log: dict, scenario: dict, project_id: str, report: list) -> list:
+    """Each group of a batch is a run of its own, with its own summary and its own two budgets;
+    one clock paces all of them."""
+    limit, problems, sent = scenario["group_budget"], [], []
     for role in scenario["roles"]:
-        mine = [f for f in found["fields"] if role_of(f["baseurl"]) == role]
-        tested = [f for f in mine if f["result"] in ("quiet", "reacted", "blocked")]
-        waiting = [f for f in mine if f["reason"] == "budget"]
-        marked = [h["t"] for h in log[role] if any(re.search("['\"(<{]", text) for text in sent_values(h))]
-        report.append(f"- {role}: {len(tested)} field(s) tested, {len(waiting)} over the budget, "
-                      f"{len(marked)} request(s) with a test value")
-        if not tested or not waiting or not marked:
-            problems.append(f"{role}: its group did not use a budget of its own")
-        if len(tested) > limit["fields"] or len(marked) > limit["requests"]:
-            problems.append(f"{role}: over the group's budget")
+        data = json.loads((REPO / "recon" / "output" / f"recon_{project_id}__{NAMES[role]}.json").read_text())
+        summary = data[SOURCE]["summary"]
+        lo, hi = _ts(summary["started_at"]), _ts(summary["finished_at"])
+        mine = [h["t"] for h in log[role] if lo <= h["t"] <= hi]
+        sent += mine
+        over = summary["skipped"].get("budget", 0)
+        report.append(f"- {role}: {summary['tested']} field(s) tested, {over} over the budget, "
+                      f"{summary['requests_sent']} request(s) of its own, {len(mine)} arrived, {hi - lo:.1f} s")
+        if len(mine) != summary["requests_sent"]:
+            problems.append(f"{role}: {summary['requests_sent']} request(s) counted, {len(mine)} arrived")
+        if limit.get("fields") and summary["tested"] != limit["fields"]:
+            problems.append(f"{role}: {summary['tested']} field(s) tested, its budget is {limit['fields']}")
+        if limit.get("requests") and summary["requests_sent"] != limit["requests"]:
+            problems.append(f"{role}: {summary['requests_sent']} request(s) sent, its total is {limit['requests']}")
+        if not over:
+            problems.append(f"{role}: nothing was left over, so the budget was never reached")
+    rate, most = busiest_second(sent), scenario["settings"]["injectionPointScanMaxRps"]
+    report.append(f"- both groups together: at most {rate} in one second (limit {most})")
+    if rate > most:
+        problems.append(f"{rate} requests in one second over both groups, the limit is {most}")
     return problems
 
 
@@ -561,6 +585,10 @@ def verify(name: str, project_id: str, alongside: bool = False) -> int:
                       f"{sum(1 for f in found['fields'] if f['hints'])} with a hint")
         failures += check_leads(found, scenario) + check_fields(found, scenario, project_id)
         failures += check_findings(found, scenario) + check_results(found, scenario)
+    elif scenario.get("kept"):
+        report.append(f"- graph: {len(found['leads'])} finding(s), {len(found['fields'])} field(s); the module did not run")
+        if ran:
+            failures.append("the module ran, and this scenario gives it nothing to do")
     else:
         if ran or found["leads"]:
             failures.append(f"the module is off: ran={ran}, {len(found['leads'])} finding(s)")
@@ -575,21 +603,25 @@ def verify(name: str, project_id: str, alongside: bool = False) -> int:
         if summary.get("error"):
             failures.append(f"the module ended with {summary['error']}")
     if scenario.get("group_budget"):
-        failures += check_group_budget(found, log, scenario, report)
+        failures += check_group_budget(found, log, scenario, project_id, report)
     for role in scenario.get("unheard") or []:
         if log[role]:
             failures.append(f"{role} is excluded, but received {len(log[role])} request(s)")
     if scenario.get("silent"):
         if window:
             lo, hi = window
-            inside = [h for role in ROLES for h in log[role] if lo <= h["t"] <= hi]
-            report.append(f"- requests inside the module's window ({hi - lo:.2f} s): {len(inside)}")
+            asked = scenario["roles"] if alongside else ROLES
+            inside = [h for role in asked for h in log[role] if lo <= h["t"] <= hi]
+            report.append(f"- requests inside the module's window ({hi - lo:.2f} s): {len(inside)}"
+                          + (", on this scenario's sites only: another lab scan ran" if alongside else ""))
             failures += [f"sent while the module ran: {h['method']} {h['path']}" for h in inside[:10]]
         tested = [f for f in found["fields"] if f["result"]]
         failures += [f"{f['path']} {f['name']} has a test result with every test off" for f in tested[:5]]
     now = identity(found)
     if scenario.get("again"):
         failures += check_again(now, json.loads((REPORTS / f"{scenario['again']}.ids.json").read_text()))
+    if scenario.get("kept"):
+        failures += check_kept(now, json.loads((REPORTS / f"{scenario['kept']}.ids.json").read_text()))
     other = scenario.get("compare_hits")
     if other:
         before = json.loads((REPORTS / f"{other}.hits.json").read_text())
@@ -626,8 +658,8 @@ def main(argv: list) -> int:
         return verify(argv[1], argv[2], alongside=len(argv) == 4)
     if len(argv) == 3 and argv[0] == "stop-during":
         return stop_during(argv[1], argv[2])
-    if argv == ["reset-hits"]:
-        reset_hits()
+    if argv[:1] == ["reset-hits"] and len(argv) < 3:
+        reset_hits(scenario_of(argv[1])["roles"] if len(argv) == 2 else None)
         return 0
     if len(argv) == 3 and argv[0] == "flag" and argv[2] in ("on", "off"):
         set_flag(argv[1], argv[2] == "on")

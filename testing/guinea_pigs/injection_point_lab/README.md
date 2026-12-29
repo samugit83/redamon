@@ -25,7 +25,7 @@ docker compose down
 ```
 
 `verify` writes `reports/<scenario>.md`. Add `--alongside` when a scan of another project ran at the same time on the
-other sites: only the scenario's own sites then count for the rate, and the report says so. Delete the temp projects when you are done.
+other sites: only the scenario's own sites are then checked, and the report says so. Delete the temp projects when you are done.
 
 The agent's sandbox reaches neither: each person's sandbox has a network of its own, and no scan
 may target an address on it. For an agent scenario open one chat, so that the sandbox exists, then:

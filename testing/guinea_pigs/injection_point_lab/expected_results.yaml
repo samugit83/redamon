@@ -129,21 +129,32 @@ scenarios:
     like: S2
     again: S2
   # The same project with the switch `b01-fixed` on: the unproven lead of B01 goes.
+  # From here on faster, to save time: the number of requests per second changes no result.
   S14:
     like: S2
+    settings: {injectionPointScanMaxRps: 25, injectionPointScanWorkers: 8}
     without: [B01]
     results:
       - {id: B01, role: main, path: /shop/search, field: q, result: quiet}
   # The same project with the switch `b01-waf` on: not checked is not clean, the lead stays.
   G12:
     like: S2
+    settings: {injectionPointScanMaxRps: 25, injectionPointScanWorkers: 8}
     results:
       - {id: B01, role: main, path: /shop/search, field: q, result: blocked}
+  # Third scan of S2's project. Its time window closes between the start and this module:
+  # start in the last 20 seconds of the window's last minute. Labels are written, nothing is sent.
+  H8:
+    roles: [main, node]
+    silent: true
+    kept: S13
+    settings: {injectionPointScanProbeUrlFields: true}
   # The bearer token is saved in the Authentication tab first.
   S7:
     like: S2
     roles: [main]
     login: true
+    settings: {injectionPointScanMaxRps: 25, injectionPointScanWorkers: 8}
   S7_off:
     like: S7
     settings: {injectionPointScanUseLogin: false}
@@ -157,28 +168,71 @@ scenarios:
     roles: [main]
     targets: [main, twin]
     unheard: [twin]
-    settings: {roeExcludedHosts: ["{twin}"]}
+    settings: {roeExcludedHosts: ["{twin}"], injectionPointScanMaxRps: 25, injectionPointScanWorkers: 8}
   H9:
     like: S2
     roles: [node]
-    settings: {roeGlobalMaxRps: 2, injectionPointScanMaxRps: 20}
+    # Few ports: the port scanner keeps to the ceiling too, and 1,000 ports take it half an hour.
+    settings: {roeGlobalMaxRps: 2, injectionPointScanMaxRps: 20, naabuCustomPorts: "80,443,8080"}
+  # Hakrawler has no rate option and sends its first pages all at once. Without it, does
+  # everything else keep to the ceiling?
+  H9_rest:
+    like: H9
+    settings: {hakrawlerEnabled: false}
   # Two domains in one batch: each group has its own field budget and its own request total,
-  # and both share one clock.
+  # and both share one clock. The first run reaches the fields, the second the requests.
   S10:
     roles: [main, twin]
     names: {main: shop-one.test, twin: shop-two.test}
-    group_budget: {fields: 20, requests: 300}
-    settings:
-      injectionPointScanProbeUrlFields: true
-      injectionPointScanMaxFieldsPerHost: 20
-      injectionPointScanMaxRequestsTotal: 300
-      injectionPointScanMaxRps: 10
+    group_budget: {fields: 10}
+    settings: {injectionPointScanProbeUrlFields: true, injectionPointScanMaxFieldsPerHost: 10, injectionPointScanMaxRps: 20}
+  S10_total:
+    like: S10
+    group_budget: {requests: 300}
+    settings: {injectionPointScanMaxFieldsPerHost: 200, injectionPointScanMaxRequestsTotal: 300, injectionPointScanMaxRps: 10}
   # Without domain_discovery the pipeline takes its short path, which has no GROUP 6 Phase A:
   # the module does not run, and what an earlier scan found stays. Second scan of S10_one.
   S10_one:
     like: S2
     roles: [main]
     names: {main: shop-one.test}
+  S11:
+    roles: [main]
+    names: {main: shop-one.test}
+    no_modules: [domain_discovery]
+    module: false
+    kept: S10_one
+    settings: {injectionPointScanProbeUrlFields: true}
+  # The second scan of one project, with the site stopped (`docker stop redamon-injection-twin`).
+  S12_first:
+    like: S1
+    roles: [twin]
+  S12:
+    roles: [twin]
+    module: false
+    kept: S12_first
+    settings: {}
+  # A tested graph for the partial runs (rows P2 to P14 and G5): the twin, so that a full scan
+  # of the main service can run at the same time.
+  PART:
+    like: S2
+    roles: [twin]
+    settings: {injectionPointScanMaxRps: 25, injectionPointScanWorkers: 8}
+  # The same bug found by Nuclei's DAST mode as well (rows TR7 and UI9). Nuclei runs after this
+  # module, so only what this module found is checked here; the rest is read on the board.
+  TR7:
+    like: S2
+    roles: [main]
+    settings:
+      injectionPointScanMaxRps: 25
+      injectionPointScanWorkers: 8
+      scanModules: [port_scan, http_probe, resource_enum, js_recon, vuln_scan]
+      nucleiEnabled: true
+      nucleiDastMode: true
+      nucleiTags: [sqli]
+      nucleiInteractsh: false
+      nucleiAiTags: false
+      securityCheckEnabled: false
   # Stealth switches the tests off by itself: labels and SSRF leads only.
   H10:
     roles: [main]
