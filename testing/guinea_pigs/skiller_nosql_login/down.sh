@@ -7,5 +7,6 @@ for container in skiller-nosql-front skiller-nosql-outsider; do
     if [[ "$net" == redamon-sbx-* ]]; then docker network disconnect "$net" "$container"; fi
   done
 done
-docker compose --profile live down
+# -v: the mongo image declares anonymous volumes, 300 MB left behind per start without it.
+docker compose --profile live down -v
 rm -rf generated
