@@ -193,6 +193,102 @@ class TestTheFieldName:
         assert not [v for v in site.sent if isinstance(v, dict) or "7=7" in str(v) or "example" in str(v)]
 
 
+def script(value, typeof=True, number=False):
+    """What MongoDB's `$where` does with the value pasted into ``this.name == '...'``."""
+    if not isinstance(value, str):
+        return rows([])
+    text, q = (value, "") if number else (f"'{value}'", "'")
+    start = r"(\d+)" if number else r"'([^'\\]*)'"
+    found = re.fullmatch(start + rf"(?:\s*(&&|\|\|)\s*(typeof )?{q}(\w+){q}==(['\"]?)(\w+)\5)?", text)
+    if not found or (found[3] and not typeof) or (number and value[-1:].isalpha() and not found[3]):
+        return page("The request could not be completed.", 500)
+    base = ROWS.get(found[1], [])
+    if not found[2]:
+        return rows(base)
+    true = found[6] == ("number" if number else "string") if found[3] else found[4] == found[6]
+    if found[2] == "&&":
+        return rows(base if true else [])
+    return rows([r for v in ROWS.values() for r in v] if true else base)
+
+
+def search(value, on_error=lambda: rows([])):
+    """``where name like '%...%'`` with the value pasted in; an error looks like no match."""
+    if not isinstance(value, str):
+        return rows([])
+    names = [r for found in ROWS.values() for r in found]
+    start, *rest = value.replace("''", "\0").split("'", 1)
+    found = [r for r in names if start.replace("\0", "'") in r]
+    if not rest:
+        return rows(found)
+    condition = re.fullmatch(r" (and|or) '(\w+)'( like |=)'(\w+)%'", rest[0] + "%'")
+    if not condition:
+        return on_error()
+    join, left, equals, right = condition.groups()
+    true = equals == " like " and left.startswith(right)
+    return rows((found if true else []) if join == "and" else names if true else found)
+
+
+class TestSearchBox:
+    def test_the_original_value_finds_something(self):
+        lead = Site(search).lead()
+        assert (lead.injection_class, lead.proof, lead.payload) == (
+            "query_injection", "boolean", "' and '<number>' like '<number>")
+
+    def test_a_value_that_finds_nothing_and_errors_that_are_hidden(self):
+        lead = Site(search, value="test").lead()
+        assert (lead.injection_class, lead.payload) == ("query_injection", "<random>' or '<number>' like '<number>")
+
+    def test_the_question_that_widens_is_not_asked_where_it_could_change_rows(self):
+        site = Site(search, value="test", widen=False)
+        assert outcome([site.test()]) == ("quiet", "") and not any(" or " in str(v) for v in site.sent)
+
+    def test_a_search_for_the_words_themselves_is_no_lead(self):
+        """Finds every text that holds one of the numbers it is given."""
+        texts = [f"lot {n}" for n in range(10, 100)]
+        site = Site(lambda v: rows([t for t in texts if set(re.findall(r"\d+", str(v))) & set(t.split())]), value="test")
+        assert site.test().leads == []
+
+    def test_one_request_more_for_a_field_nothing_changes_and_none_for_its_name(self):
+        site = Site(lambda v: page("always the same"))
+        site.test()
+        assert sum(" like " in str(v) for v in site.sent) == 1
+        site.test("name")
+        assert sum(" like " in str(v) for v in site.sent) == 1
+
+
+class TestScript:
+    def test_a_condition_in_javascript_is_a_nosql_lead(self):
+        site = Site(script)
+        lead = site.lead()
+        assert (lead.family, lead.injection_class, lead.proof, lead.engine, lead.confidence) == (
+            "nosql", "nosql_injection", "boolean", "javascript", 0.7)
+        assert lead.payload == "' && '<number>'=='<number>"
+        assert site.verdict.breaks == [] and not any(isinstance(v, dict) for v in site.sent)
+
+    def test_a_number_without_quotes(self):
+        lead = Site(lambda v: script(v, number=True), value="5", numeric=True).lead()
+        assert (lead.injection_class, lead.engine, lead.payload) == ("nosql_injection", "javascript", " && <number>==<number>")
+
+    def test_a_value_that_finds_nothing_needs_the_question_that_widens(self):
+        assert Site(script, value="nobody").lead().payload == "<random>' || '<number>'=='<number>"
+        careful = Site(script, value="nobody", widen=False)
+        assert careful.test().leads == [] and not any("||" in str(v) for v in careful.sent)
+        assert outcome([careful.verdict]) == ("reacted", "unexplained_break")
+
+    def test_another_language_with_the_same_signs_is_not_called_nosql(self):
+        lead = Site(lambda v: script(v, typeof=False)).lead()
+        assert (lead.family, lead.injection_class, lead.engine) == ("query", "query_injection", "")
+
+    def test_a_page_that_only_breaks_on_a_quote_stays_a_note(self):
+        site = Site(lambda v: page("", 500) if "'" in str(v) else rows(ROWS.get(v, [])))
+        assert site.test().leads == [] and outcome([site.verdict]) == ("reacted", "unexplained_break")
+
+    def test_nothing_of_it_is_sent_to_a_page_no_quote_breaks_or_with_the_group_off(self):
+        for site in (Site(text_only), Site(GENERIC), Site(script, groups=[g for g in probes.GROUPS if g != "nosql"])):
+            site.test()
+            assert not any("&&" in str(v) or "||" in str(v) for v in site.sent)
+
+
 def matching(value, literal=lambda text: text):
     """Every row whose name fits a pattern with `*`; ``literal`` reads the parts between."""
     pattern = ".*".join(re.escape(literal(part)) for part in value.split("*"))
@@ -364,6 +460,8 @@ class TestRedirect:
     def test_a_redirect_that_repeats_the_value_is_reason_enough(self):
         """Whatever the field is called: the page sends the browser where it says."""
         assert Site(self.go, value="/home").lead().family == "redirect"
+        # The crawl types a field `page` as a number; what it holds is an address.
+        assert Site(self.go, value="/home", numeric=True).lead().family == "redirect"
         kept = Site(lambda v: self.go("/home" if "//" in str(v) else v), value="/home")
         assert kept.test().leads == [] and any("example" in str(v) for v in kept.sent)
 
@@ -411,10 +509,10 @@ class TestErrorPage:
 
 
 class TestEarlyEnds:
-    def test_a_field_nothing_reads_costs_three_requests(self):
+    def test_a_field_nothing_reads_costs_four_requests(self):
         site = Site(lambda v: page("same"))
         verdict = site.test()
-        assert outcome([verdict]) == ("quiet", "") and verdict.requests == 3
+        assert outcome([verdict]) == ("quiet", "") and verdict.requests == 4
         site = Site(lambda v: page("same"), widen=False)
         assert site.test().requests == 2
 

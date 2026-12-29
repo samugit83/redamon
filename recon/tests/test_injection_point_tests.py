@@ -53,9 +53,10 @@ def test_a_real_bug_is_found_and_its_twin_is_clean():
     with FakeSite({"/search": search, "/safe": safe}) as site:
         payload = scan(site, {"/search": {"q": "shoes"}, "/safe": {"term": "", "q": "shoes"}})
     [finding] = payload["findings"]
-    # Inside LIKE '%...%' the closing % makes every added condition false: only the pair shows it.
+    # Inside LIKE '%...%' a comparison with = is always false, the closing % sees to it.
     assert (finding["path"], finding["injection_field"], finding["injection_class"], finding["injection_proof"],
-            finding["injection_payload"]) == ("/search", "q", "query_injection", "pair", "<random>'")
+            finding["injection_payload"]) == ("/search", "q", "query_injection", "boolean",
+                                                 "' and '<number>' like '<number>")
     assert finding["needs_agent_confirmation"] is True and finding["severity"] == "info"
     assert results(payload) == {("/search", "q"): ("reacted", ""), ("/safe", "q"): ("quiet", ""),
                                 ("/safe", "term"): ("quiet", "")}
@@ -582,7 +583,7 @@ def test_without_the_message_list_the_other_proofs_still_work(monkeypatch, tmp_p
     with FakeSite({"/search": search}) as site:
         payload = scan(site, {"/search": {"q": "shoes"}})
     assert payload["summary"]["messages_loaded"] is False
-    assert [f["injection_proof"] for f in payload["findings"]] == ["pair"]
+    assert [f["injection_proof"] for f in payload["findings"]] == ["boolean"]
     assert SOURCE in cb.coverage_report().degraded_sources
 
 

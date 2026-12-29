@@ -310,11 +310,16 @@ class FieldTester:
         # Compared with our value put back to the original: a page that only repeats
         # the value is the normal page.
         ignores_text = self._as_normal(harmless)
-        operator = None
+        operator, widened = None, False
         if ignores_text and self._as_normal(crude):
+            # A search whose value matches nothing, and that hides its errors, looks the
+            # same: only a value that matches more shows the difference.
             if self._can(NOSQL, WIDENING) and slot.where == "value":
                 operator = self._ask(probes.operator("$ne", rng))
-            if operator is None or self._as_normal(operator):
+            if self._can(QUERY, WIDENING) and slot.where == "value":
+                widened = not self._as_normal(
+                    self._ask(probes.questions(v, rng, probes.QUOTES[0], OR, probes.PATTERN)[0]))
+            if not widened and (operator is None or self._as_normal(operator)):
                 self._redirect(slot)
                 return
         if slot.where == "value" and self._validated(slot, harmless, crude):
@@ -323,15 +328,15 @@ class FieldTester:
         if QUERY in self._allow.groups:
             reactions = self._quotes(v)
             if not self._has(QUERY, "error_message"):
-                if reactions or not ignores_text:
+                if reactions or widened or not ignores_text:
                     self._booleans(v)
-                if not self._has(QUERY):
+                if not self._has(QUERY) and not self._script(v, [mark for mark, *_ in reactions]):
                     self._explain_quotes(v, reactions)
         if LDAP in self._allow.groups:
             self._ldap(v)
         if TEMPLATE in self._allow.groups:
             self._templates(v)
-        if slot.where == "value" and self._can(NOSQL, WIDENING):
+        if slot.where == "value" and self._can(NOSQL, WIDENING) and not self._has(NOSQL):
             self._operators(operator)
         self._redirect(slot)
 
@@ -403,20 +408,46 @@ class FieldTester:
                 self._break("quote", broken)
 
     def _booleans(self, v: str) -> None:
-        for mark in probes.QUOTES + ("",):
+        asked = [(mark, probes.WORDS) for mark in probes.QUOTES + ("",)]
+        if self._verdict.slot.where == "value":
+            asked.append((probes.QUOTES[0], probes.PATTERN))     # nobody searches for a field's name
+        for mark, words in asked:
             for form in (AND, OR):
                 if form == OR and not self._widen():
                     continue
-                shot = self._opposite_answers(v, mark, form)
+                shot = self._opposite_answers(v, mark, form, words)
                 if shot is not None:
                     self._lead(QUERY, "query_injection", "boolean", *shot)
                     return
 
-    def _opposite_answers(self, v: str, mark: str, form: str) -> Optional[tuple]:
+    def _script(self, v: str, marks: list) -> bool:
+        """A quote broke the page and no question of a query language explains it: the same
+        questions as a condition in JavaScript, which is how MongoDB's `$where` reads them.
+        Without a quote only where plain text breaks the page: it would be a name there."""
+        if NOSQL not in self._allow.groups:
+            return False
+        if self._harmless.reply.status != self.baseline.status:
+            marks = marks + [""]
+        for mark in marks:
+            for form in (AND, OR):
+                if form == OR and not self._widen():
+                    continue
+                shot = self._opposite_answers(v, mark, form, probes.SCRIPT)
+                if shot is None:
+                    continue
+                named = self._ask(probes.only_script(v, self._rng, mark, form))
+                if named.usable and same(named.page, shot[0].page):
+                    self._lead(NOSQL, "nosql_injection", "boolean", *shot, engine="javascript")
+                else:
+                    self._lead(QUERY, "query_injection", "boolean", *shot)
+                return True
+        return False
+
+    def _opposite_answers(self, v: str, mark: str, form: str, words: tuple = probes.WORDS) -> Optional[tuple]:
         """The true question always gets one page, the false one always another."""
         first = None
         for asked in range(ROUNDS + 2):
-            true, false = probes.questions(v, self._rng, mark, form)
+            true, false = probes.questions(v, self._rng, mark, form, words)
             yes = self._ask(true)
             if first is None and not self._could_be_true(form, yes):
                 return None
@@ -429,7 +460,7 @@ class FieldTester:
                 self._relearn_slot()
                 return None
             if asked == ROUNDS - 1:
-                if form == OR and not self._answers_a_question(v, mark, *first):
+                if form == OR and not self._answers_a_question(v, mark, *first, words):
                     return None
                 self._settle()
         return first
@@ -442,11 +473,11 @@ class FieldTester:
             return yes.usable and same(self._put_back(yes), self.baseline.page)
         return yes.usable and yes.reply.status == self.baseline.status and not self._like_harmless(yes)
 
-    def _answers_a_question(self, v: str, mark: str, yes: _Shot, no: _Shot) -> bool:
+    def _answers_a_question(self, v: str, mark: str, yes: _Shot, no: _Shot, words: tuple) -> bool:
         """A filter for `41=41` writes a page of its own: it does so for a look-alike too."""
         if not self._like_harmless(no):
             return False
-        control = self._ask(probes.lookalike(v, self._rng, mark))
+        control = self._ask(probes.lookalike(v, self._rng, mark, words))
         return control.usable and not same(control.page, yes.page)
 
     def _holds(self, signal: _Shot, build: Callable, opposite: Optional[Callable] = None) -> bool:
@@ -550,7 +581,7 @@ class FieldTester:
                 "template", error, broken, self._ask(error()), only=TEMPLATE):
             return
         # A quote stands in the error value: what a quote alone did explains this too.
-        if self._has(QUERY) or any(b.trigger == "quote" for b in self._verdict.breaks):
+        if self._has(QUERY) or self._has(NOSQL) or any(b.trigger == "quote" for b in self._verdict.breaks):
             return
         again = self._ask(changed.probe)
         if again.usable and again.reply.status == changed.reply.status and self._shown(again) == self._shown(changed):
@@ -605,8 +636,10 @@ class FieldTester:
     def _goes_where_the_field_says(self, slot: Slot) -> bool:
         """The page's own redirect repeats the value of this field, whatever its name is."""
         normal = self.baseline.replies[0]
-        return (slot.where == "value" and not slot.numeric and len(slot.value) > 1 and 300 <= normal.status < 400
-                and slot.value in unquote(normal.location))
+        # A number in the address of the next page names a record. What the field holds decides:
+        # crawlers type a field `page` as a number whatever stands in it.
+        return (slot.where == "value" and not _NUMERIC.fullmatch(slot.value) and len(slot.value) > 1
+                and 300 <= normal.status < 400 and slot.value in unquote(normal.location))
 
     # -- asking -----------------------------------------------------------------
 
@@ -786,6 +819,7 @@ class FieldTester:
 
 
 _MARKS = re.compile(r"[*~§]|\\2a")
+_NUMERIC = re.compile(r"[\d.,+-]+")
 
 
 def _number(value: int) -> re.Pattern:

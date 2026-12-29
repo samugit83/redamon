@@ -111,6 +111,7 @@ _PROOF_TEXT = {
     "redirected": "The page sends visitors to any address given in this field.",
     "error_page": "A broken value makes the server show its framework's own error page, with internal details.",
 }
+_IN_SCRIPT = " Both were written in JavaScript, as a MongoDB $where condition reads them."
 _TRIGGERS = {"ldap": ("a parenthesis", "parenthesis", "an escaped one"),
              "template": ("template signs", "template sign", "an escaped one")}
 
@@ -122,7 +123,8 @@ def tested_finding(target: Target, field: Field, lead, where: str) -> dict:
         target, field, family=lead.family, injection_class=lead.injection_class, proof=lead.proof,
         confidence=lead.confidence, where=where, engine=lead.engine, payload=lead.payload,
         evidence=safe_snippet(mask_text(lead.evidence), MAX_EVIDENCE),
-        description=_PROOF_TEXT[lead.proof].format(trigger=trigger, single=single, paired=paired))
+        description=_PROOF_TEXT[lead.proof].format(trigger=trigger, single=single, paired=paired)
+        + (_IN_SCRIPT if lead.engine == "javascript" else ""))
 
 
 def field_entry(target: Target, field: Field, result: str = "", reason: str = "", tested_at: str = "",

@@ -24,6 +24,10 @@ TEMPLATE = "template"
 NOSQL = "nosql"
 REDIRECT = "redirect"
 AND, OR = "and", "or"
+#: (and, or, equals) in a query language, and in a condition written in JavaScript.
+WORDS, SCRIPT = ("and", "or", "="), ("&&", "||", "==")
+#: A search box puts `%` around the value: `'41'='41%'` is false, `'41' like '41%'` is true.
+PATTERN = ("and", "or", " like ")
 GROUPS = (QUERY, LDAP, TEMPLATE, NOSQL, REDIRECT)
 
 # Published by TInjA (Hackmanit, Apache-2.0); import_injection_point_lists.py checks them.
@@ -79,26 +83,41 @@ def quote(value: str, rng, mark: str, times: int = 1) -> Probe:
     return Probe(value + rnd(rng) + mark * times, QUERY, added="<random>" + mark * times)
 
 
-def questions(value: str, rng, mark: str, form: str) -> tuple:
+def questions(value: str, rng, mark: str, form: str, words: tuple = WORDS) -> tuple:
     """(true, false) of one form. AND narrows the original value; OR widens a value
-    that matches nothing."""
+    that matches nothing. ``words``: how the language that reads it writes both."""
     x, y = rng.sample(range(11, 99), 2)
     start = value if form == AND else value + rnd(rng)
     shown = "" if form == AND else "<random>"
     tier = NARROW if form == AND else WIDENING
+    join, equals = words[0 if form == AND else 1], words[2]
 
     def one(right: int, word: str) -> Probe:
-        return Probe(f"{start}{mark} {form} {mark}{x}{mark}={mark}{right}", QUERY, tier,
-                     f"{shown}{mark} {form} {mark}<{word}>{mark}={mark}<{word if right == x else 'other'}>")
+        return Probe(f"{start}{mark} {join} {mark}{x}{mark}{equals}{mark}{right}", _asked_in(words), tier,
+                     f"{shown}{mark} {join} {mark}<{word}>{mark}{equals}{mark}<{word if right == x else 'other'}>")
     return one(x, "number"), one(y, "number")
 
 
-def lookalike(value: str, rng, mark: str) -> Probe:
+def _asked_in(words: tuple) -> str:
+    return NOSQL if words == SCRIPT else QUERY
+
+
+def lookalike(value: str, rng, mark: str, words: tuple = WORDS) -> Probe:
     """Reads like the true question of the OR form and is false: a filter that looks for
     `41=41` answers both alike, a database does not."""
     x = rng.randint(11, 98)
-    return Probe(f"{value}{rnd(rng)}{mark} or {mark}{x}{mark}={mark}{x}{rnd(rng, 2)}", QUERY, WIDENING,
-                 f"<random>{mark} or {mark}<number>{mark}={mark}<number><random>")
+    _, either, equals = words
+    return Probe(f"{value}{rnd(rng)}{mark} {either} {mark}{x}{mark}{equals}{mark}{x}{rnd(rng, 2)}", _asked_in(words), WIDENING,
+                 f"<random>{mark} {either} {mark}<number>{mark}{equals}{mark}<number><random>")
+
+
+def only_script(value: str, rng, mark: str, form: str) -> Probe:
+    """Always true in JavaScript, an error in the other languages that write `&&` and `==`."""
+    x = rng.randint(11, 98)
+    start, join = (value, SCRIPT[0]) if form == AND else (value + rnd(rng), SCRIPT[1])
+    kind = f"{mark}string" if mark else '"number"'
+    return Probe(f"{start}{mark} {join} typeof {mark}{x}{mark}=={kind}", NOSQL, NARROW if form == AND else WIDENING,
+                 f"{'' if form == AND else '<random>'}{mark} {join} typeof {mark}<number>{mark}=={kind}")
 
 
 def parenthesis(value: str, rng, escaped: bool = False) -> Probe:
@@ -177,11 +196,18 @@ def every(value: str, rng) -> Iterator[Probe]:
     for mark in QUOTES:
         yield quote(value, rng, mark)
         yield quote(value, rng, mark, 2)
+    for words in (WORDS, SCRIPT):
+        for mark in QUOTES + ("",):
+            for form in (AND, OR):
+                yield from questions(value, rng, mark, form, words)
+        for mark in QUOTES + ("",):
+            yield lookalike(value, rng, mark, words)
+    for form in (AND, OR):
+        yield from questions(value, rng, QUOTES[0], form, PATTERN)
+    yield lookalike(value, rng, QUOTES[0], PATTERN)
     for mark in QUOTES + ("",):
         for form in (AND, OR):
-            yield from questions(value, rng, mark, form)
-    for mark in QUOTES + ("",):
-        yield lookalike(value, rng, mark)
+            yield only_script(value, rng, mark, form)
     yield parenthesis(value, rng)
     yield parenthesis(value, rng, escaped=True)
     yield bracket(value, rng)
