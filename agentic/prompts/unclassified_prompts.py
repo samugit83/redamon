@@ -40,6 +40,7 @@ enabled skill that HOUSES it and switch to that ID instead:
 | Reflected/stored/DOM cross-site scripting, JavaScript/HTML injection into a victim browser | `xss` |
 | Server-side request forgery, webhook/URL-fetch abuse, cloud-metadata pivots, open redirect used to reach internal hosts | `ssrf` |
 | XML external entity (XXE), XML injection, attacker-supplied DOCTYPE / ENTITY / DTD, XInclude, an XML parser processing untrusted XML (SOAP, `.wsdl`, XML upload such as SVG / DOCX) | `xxe` |
+| OAuth / OIDC / SAML sign-in flaws: `redirect_uri` checks, leaked codes, tokens accepted from another client, scope or consent, XML signature wrapping, missing `state` (`access_control` when that skill is not listed) | `federated_identity` |
 | Broken access control / authorization bypass, privilege escalation, IDOR / BOLA (object-level authz), mass-assignment or client-trusted role / privilege / entitlement fields, forced browsing to privileged functions, business-logic / multi-step auth flaws, JWT / cookie / session-token authorization tampering | `access_control` |
 | HTTP request smuggling / desync, CL.TE / TE.CL / TE.TE, CL.0 / 0.CL, obfuscated `Transfer-Encoding` / `Content-Length` disagreement between a FRONT proxy / load balancer / CDN / cache and a distinct back-end, request-queue poisoning, connection-reuse desync | `http_request_smuggling` |
 | A flaw in the cryptography of a token, cookie, signature or ciphertext the server decrypts or verifies: padding oracle, CBC bit-flipping, ECB block shuffling, keystream / nonce reuse, JWT signature forgery (alg none, algorithm confusion, weak HMAC secret, JWK / JKU / kid injection), hash length extension, weak RSA, predictable PRNG tokens | `crypto_attack` |
@@ -53,7 +54,9 @@ languages, server-side JavaScript) is housed in `template_injection`; if that
 skill is not enabled, in `rce`** -- switch to it to load the engine-fingerprint
 and template-injection workflow. A deserialization sink, serializer format or
 gadget chain has its own `deserialization` skill; if it is not enabled, `rce`
-houses it. Trusting an unverified token claim is `access_control`; breaking the
+houses it. Trusting an unverified token claim is `access_control`, except `aud` / `iss` /
+`azp` / `nonce` in a sign-in through an identity provider, which is `federated_identity`
+when that skill is listed; breaking the
 token's cryptography is `crypto_attack`. Only fall back to a
 `<term>-unclassified` skill if the class genuinely matches none of the enabled
 skills above.

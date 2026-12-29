@@ -462,6 +462,9 @@ DEFAULT_AGENT_SETTINGS: dict[str, Any] = {
     'TEMPLATE_INJECTION_OOB_CALLBACK_ENABLED': True,    # Blind fields: the target looks up a name on a third-party server, which some clients ban
     'TEMPLATE_INJECTION_OOB_PROVIDER': 'oast.fun',      # interactsh-client server for that lookup. Override when oast.fun is blocked
 
+    # OAuth / OIDC / SAML sign-ins
+    'FEDERATED_IDENTITY_ACCOUNT_CHANGES_ENABLED': False,  # Registers, links or unlinks test accounts on the target, and leaves accounts behind: only the engagement can allow that. ROE_FORBIDDEN_CATEGORIES 'exploitation' still removes the step
+
     # Attack Skill Configuration
     # Every built-in skill starts OFF in a new project: a person turns on the ones the
     # engagement covers. A missing key also reads as OFF, in the UI and in
@@ -480,6 +483,7 @@ DEFAULT_AGENT_SETTINGS: dict[str, Any] = {
             'deserialization': False,
             'path_traversal': False,
             'access_control': False,
+            'federated_identity': False,
             # Before enabling: execute_code / kali_shell raw sockets bypass check_egress,
             # the capture proxy AND the non-disableable is_hard_blocked tool guardrail
             # (it is enforced only against declared in-scope domains, never the host a
@@ -661,6 +665,7 @@ AGENT_SETTING_COLUMNS: dict[str, str] = {
     'TEMPLATE_INJECTION_STORED_PROBES_ENABLED': 'templateInjectionStoredProbesEnabled',
     'TEMPLATE_INJECTION_OOB_CALLBACK_ENABLED': 'templateInjectionOobCallbackEnabled',
     'TEMPLATE_INJECTION_OOB_PROVIDER': 'templateInjectionOobProvider',
+    'FEDERATED_IDENTITY_ACCOUNT_CHANGES_ENABLED': 'federatedIdentityAccountChangesEnabled',
     'ATTACK_SKILL_CONFIG': 'attackSkillConfig',
     'ROE_RAW_TEXT': 'roeRawText',
     'ROE_CLIENT_NAME': 'roeClientName',

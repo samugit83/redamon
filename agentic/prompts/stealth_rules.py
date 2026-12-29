@@ -140,6 +140,12 @@ stop and inform the user honestly — do NOT proceed with noisy techniques.
 - FORBIDDEN: request loops in execute_code, redamon.batch, redamon.fuzz, a second replay of one request, two GraphQL aliases in one request, arjun, clairvoyance, sqlmap, and reading a value character by character
 - Report that the value can be read; do not read it
 
+### federated_identity -- RESTRICTED
+- Read captured sign-ins, the discovery document and the SAML metadata first. At most one normal sign-in, in one browser run.
+- Then ONE changed request: a single redirect_uri read from the Location header, or one token of another client that you already hold, with its broken-signature control. At most 2 requests per second, with a realistic User-Agent.
+- FORBIDDEN: a sweep of redirect_uri values, PKCE variants, rebuilt SAML messages, a sign-in as a second account, creating or linking accounts, redamon.batch, redamon.fuzz, any callback server.
+- Report the rest as not tested in stealth mode.
+
 ### kali_shell — RESTRICTED
 - Single-target, purpose-specific commands only
 - Allowed: passive lookups (whois, dig, host), downloading specific PoCs, running single-target scripts

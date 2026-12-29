@@ -119,6 +119,19 @@ from .deserialization_prompts import (
     DESERIALIZATION_PAYLOAD_REFERENCE,
     build_deserialization_parts,
 )
+from .federated_identity_prompts import (
+    FEDERATED_TOOLS,
+    FEDERATED_BROWSER_FLOW,
+    FEDERATED_REDIRECT_MATRIX,
+    FEDERATED_BROWSER_CHECKS,
+    FEDERATED_SAML_WRAPPING,
+    FEDERATED_TAKEOVER_PROOF,
+    FEDERATED_ACCOUNT_CHANGES,
+    FEDERATED_PROOF,
+    ACCESS_CONTROL_FEDERATED_POINTER,
+    CRYPTO_ATTACK_FEDERATED_POINTER,
+    build_federated_identity_parts,
+)
 from .template_injection_prompts import (
     TEMPLATE_INJECTION_TOOLS,
     TEMPLATE_INJECTION_RECON_LEADS,
@@ -592,12 +605,20 @@ def _build_builtin_skill_workflow_parts(
         if "orm_nosql_injection" in enabled_builtins:
             parts.append(_seam.resolve_skill_part(
                 "access_control", "orm_nosql_pointer", ACCESS_CONTROL_ORM_NOSQL_POINTER))
+        if "federated_identity" in enabled_builtins:
+            parts.append(_seam.resolve_skill_part(
+                "access_control", "federated_pointer", ACCESS_CONTROL_FEDERATED_POINTER))
         if get_setting('ROUTE_EXPOSURE_ENABLED', False):
             parts.append(_seam.resolve_skill_part(
                 "access_control", "route_exposure_leads", ACCESS_CONTROL_ROUTE_EXPOSURE_LEADS))
             parts.append(_seam.resolve_skill_part(
                 "access_control", "route_exposure_browser_leads",
                 ACCESS_CONTROL_ROUTE_EXPOSURE_BROWSER_LEADS))
+        return parts
+    elif (attack_path_type == "federated_identity"
+            and "federated_identity" in enabled_builtins
+            and "execute_curl" in allowed_tools):
+        parts.extend(build_federated_identity_parts(get_setting, allowed_tools, enabled_builtins))
         return parts
     elif (attack_path_type == "http_request_smuggling"
             and "http_request_smuggling" in enabled_builtins
@@ -637,6 +658,9 @@ def _build_builtin_skill_workflow_parts(
             and "crypto_attack" in enabled_builtins
             and "execute_code" in allowed_tools):
         parts.append(_seam.resolve_skill_part("crypto_attack", "tools", CRYPTO_ATTACK_TOOLS))
+        if "federated_identity" in enabled_builtins and "execute_curl" in allowed_tools:
+            parts.append(_seam.resolve_skill_part(
+                "crypto_attack", "federated_pointer", CRYPTO_ATTACK_FEDERATED_POINTER))
         return parts
     return parts
 
@@ -984,6 +1008,18 @@ __all__ = [
     "build_orm_nosql_parts",
     "ORM_NOSQL_SAFE_STATE",
     "ORM_NOSQL_SAFE_VALUES",
+    # OAuth / OIDC / SAML sign-ins
+    "FEDERATED_TOOLS",
+    "FEDERATED_BROWSER_FLOW",
+    "FEDERATED_REDIRECT_MATRIX",
+    "FEDERATED_BROWSER_CHECKS",
+    "FEDERATED_SAML_WRAPPING",
+    "FEDERATED_TAKEOVER_PROOF",
+    "FEDERATED_ACCOUNT_CHANGES",
+    "FEDERATED_PROOF",
+    "ACCESS_CONTROL_FEDERATED_POINTER",
+    "CRYPTO_ATTACK_FEDERATED_POINTER",
+    "build_federated_identity_parts",
     # Path Traversal / LFI / RFI
     "PATH_TRAVERSAL_TOOLS",
     "PATH_TRAVERSAL_PHP_WRAPPERS",

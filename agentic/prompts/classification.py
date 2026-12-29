@@ -136,6 +136,8 @@ _UNCLASSIFIED_DISTINCTIONS = {
         "- **Key distinction from path_traversal:** if the request is specifically about path traversal, directory traversal, LFI, RFI, file inclusion, PHP wrappers (`php://filter`, `data://`, `expect://`), log poisoning, or Zip Slip / archive-extraction file writes, use the `path_traversal` skill instead",
     'xxe':
         "- **Key distinction from xxe:** if the request is specifically about XXE, XML external entities, an attacker-supplied DOCTYPE / ENTITY / DTD, XInclude, or an XML parser processing untrusted XML (SOAP, `.wsdl`, XML upload such as SVG / DOCX), use the `xxe` skill instead",
+    'federated_identity':
+        "- **Key distinction from federated_identity:** if the request is specifically about OAuth, OIDC, SAML or SSO, use the `federated_identity` skill instead",
 }
 
 #: What has a skill of its own and belongs to rce while that skill is off.
@@ -172,6 +174,13 @@ _ACCESS_CONTROL_SECTION = """### access_control — Broken Access Control / Auth
 - Keywords: access control, broken access control, authorization bypass, authentication bypass, auth bypass, login bypass, login form bypass, bypass the login, type juggling, loose comparison, input type confusion, magic hash, IDOR, BOLA, insecure direct object reference, privilege escalation, forced browsing, function-level authorization, method tampering, verb tampering, HTTP method bypass, 401 bypass, 403 bypass, X-Original-URL, X-Forwarded-For bypass, trust header, hidden field, isAdmin, role tampering, mass assignment, JWT claim tampering, JWT bypass, business logic, CORS misconfiguration, GraphQL authorization, unauthenticated endpoint, route exposure, excessive data exposure, PII exposure, old API version
 """
 
+_FEDERATED_IDENTITY_SECTION = """### federated_identity - OAuth / OIDC / SAML Sign-in
+- Attack the protocol between an app and its identity provider: where the code, token or assertion goes, and whether the app checks whom it is for
+- Includes: weak redirect_uri checks, leaked codes, tokens of another client, consent, a moved signed assertion, missing state
+- Key distinction: an identity provider takes part, and its signature stays VALID
+- Keywords: OAuth, OIDC, OpenID Connect, redirect_uri, authorization code, PKCE, id_token, token substitution, implicit flow, scope escalation, consent bypass, SAML, SAMLResponse, XML signature wrapping, XSW, IdP, SSO, single sign-on, account squatting
+"""
+
 _XXE_SECTION = """### xxe - XML External Entity (XXE) Injection
 - Coerce a server-side XML parser that resolves external entities into reading local files, forging server-side requests (SSRF), or leaking data in-band, via error messages, or out-of-band
 - Includes: classic in-band file read (`file://`), base64 source read via a PHP stream filter, error-based exfiltration through an external OR a local system DTD (parameter entities), blind out-of-band (OOB) exfiltration via a hosted DTD + callback, SSRF / cloud-metadata via entity URLs, XInclude when the DOCTYPE is stripped, content-type switching (JSON / form to XML), and XXE inside uploads (SVG, DOCX / XLSX / OOXML, SAML)
@@ -205,6 +214,7 @@ _BUILTIN_SKILL_MAP = {
     'http_request_smuggling': (_HTTP_SMUGGLING_SECTION, 'k', 'http_request_smuggling'),
     'xxe': (_XXE_SECTION, 'l', 'xxe'),
     'crypto_attack': (_CRYPTO_ATTACK_SECTION, 'm', 'crypto_attack'),
+    'federated_identity': (_FEDERATED_IDENTITY_SECTION, 'q', 'federated_identity'),
     'orm_nosql_injection': (_ORM_NOSQL_SECTION, 'p', 'orm_nosql_injection'),
 }
 
@@ -294,7 +304,11 @@ _CLASSIFICATION_INSTRUCTIONS = {
       - PROXY-CHAIN CHECK: if the resource you cannot reach is an INTERNAL-ONLY virtual host, hostname, or backend whose name/authority the app itself discloses but a FRONT proxy rewrites or refuses, and recon shows a MULTI-TIER HTTP path (a reverse proxy / load balancer / cache in front of a distinct app server, betrayed by `Via` / `X-Upstream-Proxy` / differing `Server` or `X-*` headers), then the gate is enforced at the PROXY, not the app: this is a routing/desync problem — prefer `http_request_smuggling`. A login or admin panel in front of it is often a DECOY; do not sink the run into credential brute-forcing when the real wall is a proxy that rewrites the routing `Host`.
       - Would the bypass come from changing the REQUEST SHAPE — a different HTTP method/verb, a path/resource form, a trusted header, a client-supplied role/flag/id, a token claim, or the type/presence of a submitted credential field — rather than injecting a payload?
       - Does it mention access control, authorization/authentication bypass, IDOR/BOLA, privilege escalation, forced browsing, method/verb tampering, hidden fields, mass assignment, JWT tampering, CORS, or business-logic abuse?
-      - Boundary: if the goal is specifically SQLi / XSS / SSRF / RCE / file read / credential guessing, use THAT skill instead — access_control is for defeating the access DECISION itself. Owned by another skill when it is listed, else here: a NAMED database operator (`password[$ne]`) or a filter on a hidden field is orm_nosql_injection.""",
+      - Boundary: if the goal is specifically SQLi / XSS / SSRF / RCE / file read / credential guessing, use THAT skill instead — access_control is for defeating the access DECISION itself. Owned by another skill when it is listed, else here: a NAMED database operator (`password[$ne]`) or a filter on a hidden field is orm_nosql_injection; a sign-in through an identity provider (OAuth, OIDC, SAML) is federated_identity.""",
+    'federated_identity': """   - **federated_identity**:
+      - Does it name OAuth, OIDC, SAML, SSO, "Sign in with <provider>", an authorization code or an id_token?
+      - Can a squatter lock the real owner out of the provider sign-in?
+      - Boundary, when that skill is listed (else here): a broken signature or key is crypto_attack; SAML entities or DTD are xxe; accounts MERGED by e-mail, reset and MFA are account_takeover; a URL the server fetches is ssrf; a login with no provider is access_control.""",
     'http_request_smuggling': """   - **http_request_smuggling**:
       - Does recon reveal a MULTI-TIER HTTP path - a reverse proxy, load balancer, CDN, or cache in FRONT of a distinct back-end app server (differing `Server`/`Via`/`X-Cache`/`X-*` proxy headers, hop-by-hop header differences, or a front tier that answers before the app)?
       - Is there a resource the FRONT tier blocks (401/403/redirect) that the back-end would serve if the request reached it directly - a front-enforced access control worth bypassing from behind?
@@ -306,13 +320,13 @@ _CLASSIFICATION_INSTRUCTIONS = {
       - Does the request mention XXE, XML external entity, XML injection, a DOCTYPE / ENTITY / DTD, or XInclude?
       - Does the target parse attacker-supplied XML — a SOAP / XML-RPC endpoint, a `.wsdl`, an XML request body, or an upload that accepts SVG / DOCX / XLSX / SAML?
       - Is the goal to read local files, reach internal services, or exfiltrate data THROUGH the XML parser (in-band reflection, error-based, or out-of-band via an external/local DTD)?
-      - Boundary: if the file read is via a PATH parameter use path_traversal; if a URL/host PARAMETER is fetched use ssrf; if code executes on the server use rce. xxe is specifically the abuse of XML entity / DTD processing.""",
+      - Boundary: if the file read is via a PATH parameter use path_traversal; if a URL/host PARAMETER is fetched use ssrf; if code executes on the server use rce. xxe is specifically the abuse of XML entity / DTD processing. A moved or duplicated signed SAML assertion is federated_identity when that skill is listed, else access_control.""",
     'crypto_attack': """   - **crypto_attack**:
       - Is there an attacker-controllable ciphertext, cookie, token, signature, or MAC that the server DECRYPTS or VERIFIES, where the goal is to decrypt or FORGE it by breaking the crypto (not by guessing a password and not by trusting an unchecked claim)?
       - Does the endpoint answer DIFFERENTLY for a malformed / bad-padding / bad-signature token than for a well-formed-but-wrong one (a padding or signature oracle)?
       - Does the material look like a block cipher (length a multiple of 8 / 16), ECB (repeating 16-byte blocks), a JWT (three dot-separated parts), a keyed hash / MAC trailer, an RSA n / e / c triple, or a predictable / sequential generated token?
       - Does it mention padding oracle, CBC / ECB, bit-flipping, keystream / nonce reuse, JWT alg:none / algorithm confusion / weak secret, hash length extension, RSA factoring, or predictable PRNG / token?
-      - Boundary: if the win is trusting an unverified claim or a request-shape auth bypass use access_control; a deserialization gadget that runs code is deserialization when that skill is enabled, else rce; guessing a real password is brute_force_credential_guess.""",
+      - Boundary: if the win is trusting an unverified claim or a request-shape auth bypass use access_control; a deserialization gadget that runs code is deserialization when that skill is enabled, else rce; guessing a real password is brute_force_credential_guess. A validly signed token accepted by the wrong app is federated_identity when that skill is listed, else access_control.""",
     'orm_nosql_injection': """   - **orm_nosql_injection**:
       - Does it name an ORM leak, NoSQL, MongoDB, Prisma, a Django lookup, or an operator (`$ne`, `$regex`), also in a login (`password[$ne]`)?
       - Is the goal to filter or sort by a field the response does not show?
@@ -336,7 +350,7 @@ def build_skill_menu(enabled_builtins: set[str], enabled_user_skills: list[dict]
     """Full per-skill selection text (step-1 sections + criteria) for every turn."""
     order = ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit',
              'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'access_control',
-             'http_request_smuggling', 'xxe', 'crypto_attack']
+             'federated_identity', 'http_request_smuggling', 'xxe', 'crypto_attack']
     parts = [
         "## ATTACK SKILL SELECTION — re-evaluate EVERY turn\n"
         "Below is the full catalog of enabled attack classes, with the SAME description and "
@@ -424,7 +438,7 @@ def build_classification_prompt(objective: str) -> str:
     parts.append("## Attack Skill Types (ONLY for exploitation phase)\n")
 
     # Built-in skills (only enabled ones)
-    for skill_id in ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'access_control', 'http_request_smuggling', 'xxe', 'crypto_attack']:
+    for skill_id in ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'access_control', 'federated_identity', 'http_request_smuggling', 'xxe', 'crypto_attack']:
         if skill_id in enabled_builtins:
             parts.append(_skill_section(skill_id))
 
@@ -457,7 +471,7 @@ def build_classification_prompt(objective: str) -> str:
                  + ". Pick the one whose criteria fit most closely:\n")
 
     # Built-in skill classification criteria
-    builtin_skill_ids = ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'access_control', 'http_request_smuggling', 'xxe', 'crypto_attack']
+    builtin_skill_ids = ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'access_control', 'federated_identity', 'http_request_smuggling', 'xxe', 'crypto_attack']
     for skill_id in builtin_skill_ids:
         if skill_id in enabled_builtins:
             parts.append(_CLASSIFICATION_INSTRUCTIONS[skill_id])

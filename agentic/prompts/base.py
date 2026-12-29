@@ -737,6 +737,15 @@ def build_attack_path_behavior(attack_path_type):
             "execute_curl/execute_httpx normalize the request and cannot reproduce a desync.** Detect "
             "the desync with safe timing/differential probes before weaponizing."
         )
+    elif attack_path_type == "federated_identity":
+        return (
+            "In informational phase: read captured sign-ins, the discovery document or SAML metadata, and "
+            "complete the normal sign-in once with the operator's test account. Then request the "
+            "transition: every CHANGED request waits for exploitation.\n"
+            "In exploitation: one changed request at a time, at most one per second, always with its "
+            "control. Read the Location header, never follow it to a foreign host. Record the proof in "
+            "the same response that reads it, sign out, then action='complete'."
+        )
     elif attack_path_type == "xxe":
         return (
             "In informational phase: enumerate the XML attack surface. Probe endpoints that accept or "

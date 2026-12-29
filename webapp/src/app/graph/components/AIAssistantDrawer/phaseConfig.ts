@@ -136,6 +136,12 @@ export const KNOWN_ATTACK_PATH_CONFIG: Record<string, { label: string; shortLabe
     color: 'var(--accent-indigo, #6366f1)',
     bgColor: 'rgba(99, 102, 241, 0.15)',
   },
+  federated_identity: {
+    label: 'OAuth / OIDC / SAML',
+    shortLabel: 'SSO',
+    color: 'var(--accent-fuchsia, #d946ef)',
+    bgColor: 'rgba(217, 70, 239, 0.15)',
+  },
   http_request_smuggling: {
     label: 'HTTP Request Smuggling / Desync',
     shortLabel: 'DESYNC',

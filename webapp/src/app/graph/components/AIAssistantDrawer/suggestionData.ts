@@ -367,6 +367,22 @@ export const EXPLOITATION_GROUPS: SESubGroup[] = [
     ],
   },
   {
+    id: 'federated_identity',
+    title: 'OAuth / OIDC / SAML',
+    items: [
+      {
+        suggestions: [
+          { label: 'Map the sign-in flow', prompt: 'Find every sign-in that goes through an identity provider. Read captured traffic and the discovery document or SAML metadata, complete the normal sign-in with the test account I give you, and tell me which checks apply. Change nothing yet.' },
+          { label: 'Check redirect_uri validation', prompt: 'Test which redirect_uri values the authorization server accepts for this client. Use a host under .invalid, read the Location header, and never follow it.' },
+          { label: 'Look for a leaked authorization code', prompt: 'Check whether the authorization code can leave the callback page, through an open redirect on the app or through the Referer header, and whether it is still usable when it does.' },
+          { label: 'Accepts a token of another app?', prompt: 'Check whether the login endpoint accepts an id_token or access token that the same identity provider issued to a different client. Ask me for the client and the test account you need.' },
+          { label: 'SAML signature wrapping', prompt: 'Test the SAML login for signature wrapping with a harmless marker in the display name, and show the control that was refused.' },
+          { label: 'Is the sign-in bound to the browser?', prompt: 'Check whether the OAuth callback works in a browser that never started the sign-in, which would allow login CSRF.' },
+        ],
+      },
+    ],
+  },
+  {
     id: 'http_request_smuggling',
     title: 'HTTP Request Smuggling / Desync',
     items: [

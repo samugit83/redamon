@@ -134,6 +134,11 @@ tools:
     phase: standalone
     traffic: none
     form_section: "RoeSection"
+  federated_identity:
+    title: "Federated identity"
+    phase: standalone
+    traffic: active
+    form_section: "FederatedIdentitySection"
   ffuf:
     title: "ffuf"
     phase: resource_enum
@@ -2605,6 +2610,24 @@ fields:
       granted or drop a ceiling a human put there. Every project created before
       this field existed reads as 'internal', so an old project with no ceiling is
       flagged rather than blocked.
+  federatedIdentityAccountChangesEnabled:
+    tool: federated_identity
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    share: gate
+    roe_parse: tighten_only
+    roe_safe_value: false
+    group: attack
+    meaning: >-
+      Lets the agent register accounts on the target with addresses you own, and
+      link or unlink a sign-in provider on your test accounts. Needed for the
+      account squatting test and for the linking-flow check. It leaves accounts
+      behind that you must delete. When off, those tests are skipped and reported
+      as not tested.
   ffufAiExtensions:
     tool: ffuf
     runtime_key: "FFUF_AI_EXTENSIONS"

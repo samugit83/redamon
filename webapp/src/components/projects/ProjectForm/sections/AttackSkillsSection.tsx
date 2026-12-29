@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import Link from 'next/link'
 import { SETTINGS_SKILLS_HREF } from '@/lib/settingsLinks'
-import { ChevronDown, Bug, KeyRound, Mail, Swords, Loader2, Settings, Zap, Database, Code2, Globe, Terminal, FolderTree, Download, ShieldAlert, FileCode2, Binary, Split, Search, GitBranch, ShieldOff, AlertTriangle, Upload, Files, Braces } from 'lucide-react'
+import { ChevronDown, Bug, KeyRound, Mail, Swords, Loader2, Settings, Zap, Database, Code2, Globe, Terminal, FolderTree, Download, ShieldAlert, FileCode2, Binary, Split, Search, GitBranch, ShieldOff, AlertTriangle, Upload, Files, Braces, Users } from 'lucide-react'
 import type { Project } from '@prisma/client'
 import { useProject } from '@/providers/ProjectProvider'
 import { Toggle } from '@/components/ui/Toggle/Toggle'
@@ -18,6 +18,7 @@ import { RceSection } from './RceSection'
 import { PathTraversalSection } from './PathTraversalSection'
 import { DeserializationSection } from './DeserializationSection'
 import { TemplateInjectionSection } from './TemplateInjectionSection'
+import { FederatedIdentitySection } from './FederatedIdentitySection'
 import { PluginSkillRow } from '@/components/plugins/skills/PluginSkillRow'
 import { usePluginSkillOverrides } from '@/components/plugins/skills/usePluginSkillOverrides'
 import { SkillVersionsModal } from '@/components/plugins/review/SkillVersionsModal'
@@ -141,6 +142,12 @@ const BUILT_IN_SKILLS: BuiltInSkillDef[] = [
     icon: <ShieldAlert size={16} />,
   },
   {
+    id: 'federated_identity',
+    name: 'OAuth / OIDC / SAML',
+    description: 'Tests sign-in through an identity provider: weak redirect_uri checks, codes leaked by redirects or Referer, tokens accepted from another app, scope and consent, SAML signature wrapping, missing state and account squatting. Works with test accounts you provide; creating accounts is off by default.',
+    icon: <Users size={16} />,
+  },
+  {
     id: 'http_request_smuggling',
     name: 'HTTP Request Smuggling / Desync',
     description: 'Desync a front proxy / load balancer / CDN / cache from the back-end app via CL.TE / TE.CL / TE.TE, obfuscated Transfer-Encoding, and CL.0 framing disagreements to bypass front-enforced access controls, poison another user\'s request, or reach internal-only hosts. Raw-socket byte-exact probing.',
@@ -202,6 +209,7 @@ const DEFAULT_CONFIG: AttackSkillConfig = {
     phishing_social_engineering: false,
     denial_of_service: false,
     orm_nosql_injection: false,
+    federated_identity: false,
   },
   user: {},
 }
@@ -519,6 +527,9 @@ export function AttackSkillsSection({ data, updateField, projectId, onOpenRoe, i
                     )}
                     {enabled && skill.id === 'template_injection' && (
                       <TemplateInjectionSection data={data} updateField={updateField} />
+                    )}
+                    {enabled && skill.id === 'federated_identity' && (
+                      <FederatedIdentitySection data={data} updateField={updateField} />
                     )}
 
                     {savedProjectId && (

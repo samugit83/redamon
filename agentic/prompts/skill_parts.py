@@ -226,10 +226,30 @@ _SPECS = (
     ("access_control", "safe_state", "safe_handling_prompts.ACCESS_CONTROL_SAFE_STATE", PLAIN, (), _ALWAYS),
     ("access_control", "orm_nosql_pointer",
      "orm_nosql_injection_prompts.ACCESS_CONTROL_ORM_NOSQL_POINTER", PLAIN, (), "orm_nosql_injection enabled"),
+    ("access_control", "federated_pointer",
+     "federated_identity_prompts.ACCESS_CONTROL_FEDERATED_POINTER", PLAIN, (), "federated_identity enabled"),
     ("access_control", "route_exposure_leads", "access_control_prompts.ACCESS_CONTROL_ROUTE_EXPOSURE_LEADS",
      PLAIN, (), "ROUTE_EXPOSURE_ENABLED"),
     ("access_control", "route_exposure_browser_leads",
      "access_control_prompts.ACCESS_CONTROL_ROUTE_EXPOSURE_BROWSER_LEADS", PLAIN, (), "ROUTE_EXPOSURE_ENABLED"),
+
+    ("federated_identity", "tools", "federated_identity_prompts.FEDERATED_TOOLS", TEMPLATE,
+     ("fed_account_changes", "fed_browser", "fed_merge_handover", "fed_send_mode", "fed_takeover_proof"),
+     _ALWAYS),
+    ("federated_identity", "browser_flow", "federated_identity_prompts.FEDERATED_BROWSER_FLOW", PLAIN, (),
+     "execute_playwright allowed"),
+    ("federated_identity", "redirect_matrix", "federated_identity_prompts.FEDERATED_REDIRECT_MATRIX",
+     PLAIN, (), "STEALTH_MODE off and the engagement allows exploitation"),
+    ("federated_identity", "browser_checks", "federated_identity_prompts.FEDERATED_BROWSER_CHECKS",
+     PLAIN, (), "execute_playwright allowed, STEALTH_MODE off and the engagement allows exploitation"),
+    ("federated_identity", "saml_wrapping", "federated_identity_prompts.FEDERATED_SAML_WRAPPING",
+     PLAIN, (), "execute_playwright allowed, STEALTH_MODE off and the engagement allows exploitation"),
+    ("federated_identity", "takeover_proof", "federated_identity_prompts.FEDERATED_TAKEOVER_PROOF",
+     PLAIN, (), "execute_playwright allowed, STEALTH_MODE off and the engagement allows exploitation"),
+    ("federated_identity", "account_changes", "federated_identity_prompts.FEDERATED_ACCOUNT_CHANGES",
+     PLAIN, (), "FEDERATED_IDENTITY_ACCOUNT_CHANGES_ENABLED, execute_playwright allowed, STEALTH_MODE off "
+     "and the engagement allows exploitation"),
+    ("federated_identity", "proof", "federated_identity_prompts.FEDERATED_PROOF", PLAIN, (), _ALWAYS),
 
     ("http_request_smuggling", "tools", "http_smuggling_prompts.HTTP_SMUGGLING_TOOLS", PLAIN, (), _ALWAYS),
     ("http_request_smuggling", "zero_cl_step", "http_smuggling_prompts.HTTP_SMUGGLING_ZERO_CL_STEP",
@@ -246,6 +266,8 @@ _SPECS = (
     ("xxe", "tools", "xxe_prompts.XXE_TOOLS", PLAIN, (), _ALWAYS),
 
     ("crypto_attack", "tools", "crypto_attack_prompts.CRYPTO_ATTACK_TOOLS", PLAIN, (), _ALWAYS),
+    ("crypto_attack", "federated_pointer", "federated_identity_prompts.CRYPTO_ATTACK_FEDERATED_POINTER",
+     PLAIN, (), "federated_identity enabled and execute_curl allowed"),
 )
 
 _registry: dict | None = None

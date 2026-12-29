@@ -375,6 +375,8 @@ def test_the_controls_a_document_must_never_relax_are_tighten_only():
         "templateInjectionOobCallbackEnabled": False,
         # Sends POST to every form: it can create records and send e-mails.
         "injectionPointScanProbeBodyFields": False,
+        # Registers or links accounts on the target and leaves them behind.
+        "federatedIdentityAccountChangesEnabled": False,
     }
     actual = {
         k: f.get("roe_safe_value") for k, f in fields().items() if f.get("roe_parse") == "tighten_only"

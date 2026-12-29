@@ -96,8 +96,17 @@ EXPECTED = [
     ("access_control", "safe_values", "plain"),
     ("access_control", "safe_state", "plain"),
     ("access_control", "orm_nosql_pointer", "plain"),
+    ("access_control", "federated_pointer", "plain"),
     ("access_control", "route_exposure_leads", "plain"),
     ("access_control", "route_exposure_browser_leads", "plain"),
+    ("federated_identity", "tools", "template"),
+    ("federated_identity", "browser_flow", "plain"),
+    ("federated_identity", "redirect_matrix", "plain"),
+    ("federated_identity", "browser_checks", "plain"),
+    ("federated_identity", "saml_wrapping", "plain"),
+    ("federated_identity", "takeover_proof", "plain"),
+    ("federated_identity", "account_changes", "plain"),
+    ("federated_identity", "proof", "plain"),
     ("http_request_smuggling", "tools", "plain"),
     ("http_request_smuggling", "zero_cl_step", "plain"),
     ("http_request_smuggling", "expect_step", "plain"),
@@ -106,6 +115,7 @@ EXPECTED = [
     ("http_request_smuggling", "client_side_step", "plain"),
     ("xxe", "tools", "plain"),
     ("crypto_attack", "tools", "plain"),
+    ("crypto_attack", "federated_pointer", "plain"),
 ]
 
 EXPECTED_PLACEHOLDERS = {
@@ -115,6 +125,8 @@ EXPECTED_PLACEHOLDERS = {
     "denial_of_service/vector_selection": {"dos_connections", "dos_max_duration"},
     "sql_injection/tools": {"sqli_level", "sqli_risk", "sqli_tamper_scripts"},
     "orm_nosql_injection/tools": {"orm_nosql_data_handling", "orm_nosql_extraction", "orm_nosql_send_mode"},
+    "federated_identity/tools": {"fed_account_changes", "fed_browser", "fed_merge_handover",
+                                 "fed_send_mode", "fed_takeover_proof"},
     "xss/tools": {"xss_blind_callback_enabled", "xss_csp_bypass_enabled", "xss_dalfox_enabled"},
     "ssrf/tools": {"ssrf_cloud_metadata_enabled", "ssrf_cloud_providers", "ssrf_cloud_section",
                    "ssrf_custom_targets_section", "ssrf_dns_rebinding_enabled",
@@ -149,7 +161,7 @@ def _resolve(constant: str):
 def test_parts_and_order_are_the_published_list():
     got = [(p.skill_id, p.part_id, p.kind) for p in skill_parts.all_parts()]
     assert got == EXPECTED
-    assert len(got) == 88
+    assert len(got) == 98
 
 
 def test_text_is_the_module_constant_itself():

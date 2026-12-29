@@ -1622,7 +1622,7 @@
    "unit": "seconds"
   },
   "attackSkillConfig": {
-   "default": "{\"builtIn\":{\"cve_exploit\":false,\"brute_force_credential_guess\":false,\"phishing_social_engineering\":false,\"denial_of_service\":false,\"sql_injection\":false,\"xss\":false,\"ssrf\":false,\"rce\":false,\"deserialization\":false,\"template_injection\":false,\"path_traversal\":false,\"access_control\":false,\"http_request_smuggling\":false,\"xxe\":false,\"crypto_attack\":false,\"orm_nosql_injection\":false},\"user\":{}}",
+   "default": "{\"builtIn\":{\"cve_exploit\":false,\"brute_force_credential_guess\":false,\"phishing_social_engineering\":false,\"denial_of_service\":false,\"sql_injection\":false,\"xss\":false,\"ssrf\":false,\"rce\":false,\"deserialization\":false,\"template_injection\":false,\"path_traversal\":false,\"access_control\":false,\"http_request_smuggling\":false,\"xxe\":false,\"crypto_attack\":false,\"orm_nosql_injection\":false,\"federated_identity\":false},\"user\":{}}",
    "form_section": "AttackSkillsSection",
    "group": "agent",
    "has_default": true,
@@ -2624,6 +2624,26 @@
     "internal",
     "third_party"
    ]
+  },
+  "federatedIdentityAccountChangesEnabled": {
+   "default": false,
+   "form_section": "FederatedIdentitySection",
+   "group": "attack",
+   "has_default": true,
+   "mcp": "settable",
+   "meaning": "Lets the agent register accounts on the target with addresses you own, and link or unlink a sign-in provider on your test accounts. Needed for the account squatting test and for the linking-flow check. It leaves accounts behind that you must delete. When off, those tests are skipped and reported as not tested.",
+   "optional": false,
+   "phase": "standalone",
+   "prisma_type": "Boolean",
+   "roe_capped": false,
+   "roe_parse": "tighten_only",
+   "roe_safe_value": false,
+   "runtime_key": null,
+   "share": "gate",
+   "tool": "federated_identity",
+   "traffic": "active",
+   "type": "boolean",
+   "unit": "none"
   },
   "ffufAiExtensions": {
    "default": false,
@@ -17433,6 +17453,12 @@
    "phase": "standalone",
    "title": "Engagement",
    "traffic": "none"
+  },
+  "federated_identity": {
+   "form_section": "FederatedIdentitySection",
+   "phase": "standalone",
+   "title": "Federated identity",
+   "traffic": "active"
   },
   "ffuf": {
    "enabled_key": "FFUF_ENABLED",
