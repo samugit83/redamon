@@ -343,7 +343,7 @@ flowchart LR
         RE[Resource Enum<br/>Katana ∥ Hakrawler ∥ GAU ∥ ParamSpider<br/>crawlers one at a time under an RoE ceiling<br/>then Kiterunner → jsluice → FFuf → ZAP Ajax Spider → Arjun → OpenAPI]
     end
 
-    subgraph G6["GROUP 6 Phase A — parallel (up to 7-way fan-out, enabled tools only; one at a time under an RoE ceiling)"]
+    subgraph G6["GROUP 6 Phase A — parallel (up to 8-way fan-out, enabled tools only; one at a time under an RoE ceiling)"]
         VS[Vuln Scan — Nuclei]
         GQL[GraphQL Security<br/>Introspection + graphql-cop]
         TKO[Subdomain Takeover<br/>Subjack + Nuclei + BadDNS]
@@ -351,6 +351,7 @@ flowchart LR
         WCP[Web Cache Poisoning<br/>WCVS + native confirmer]
         ORIG[Origin Discovery]
         REXP[Route Exposure]
+        IPS[Injection Point Scan]
     end
 
     subgraph G6B["GROUP 6 Phase B — sequential"]
@@ -504,11 +505,11 @@ flowchart TB
         FwSink --> Out4b
     end
 
-    subgraph Phase5["GROUP 6 Phase A — Fan-Out: Nuclei ∥ GraphQL ∥ Takeover ∥ VHost/SNI ∥ Cache ∥ Origin ∥ Route Exposure (parallel)"]
+    subgraph Phase5["GROUP 6 Phase A — Fan-Out: Nuclei ∥ GraphQL ∥ Takeover ∥ VHost/SNI ∥ Cache ∥ Origin ∥ Route Exposure ∥ Injection Points (parallel)"]
         direction TB
         Out4b --> FanOut6
 
-        subgraph FanOut6["ThreadPoolExecutor — up to 7 parallel tasks, one worker under an RoE ceiling (one shared deep-copy snapshot; _isolated wrappers copy again)"]
+        subgraph FanOut6["ThreadPoolExecutor — up to 8 parallel tasks, one worker under an RoE ceiling (one shared deep-copy snapshot; _isolated wrappers copy again)"]
             direction LR
             Nuclei[Nuclei Scanner]
             GraphQL[GraphQL Security Scanner]
@@ -517,6 +518,7 @@ flowchart TB
             CachePoison[Web Cache Poisoning]
             OriginDisc[Origin Discovery]
             RouteExp[Route Exposure]
+            InjectionPts[Injection Point Scan]
         end
 
         subgraph NucleiFeatures["Nuclei Scan Types"]
@@ -664,7 +666,7 @@ The recon pipeline uses a **fan-out / fan-in** pattern with Python's `concurrent
 | **GROUP 5** | Resource Enum (Katana + Hakrawler + GAU + ParamSpider, then Kiterunner, jsluice, FFuf, ZAP Ajax Spider, Arjun and OpenAPI) | The four crawlers in one pool (one at a time under an RoE ceiling), then the other tools one after another (`run_resource_enum`) | Needs live URLs from GROUP 4 |
 | **GROUP 5b** | JS Recon Scanner (250+ regex patterns, key validation, source maps, dependency confusion, endpoint extraction, DOM sinks; optionally TruffleHog in a hardened sidecar, its keys merged one per key) | 5 analyzers parallel per file (TruffleHog in its own worker, on its own running-time budget) | Needs JS files from GROUP 5; runs if `JS_RECON_ENABLED` |
 | **GROUP 5.5** | Supply-Chain Recon (black-box package harvest + offline OSV verdict, retire.js over served JS, optional GuardDog; then incident enrichment, malicious-host correlation and typosquat detection) | Sequential; dispatches the DIRTY analyzer | Needs JS files from GROUP 5b; runs if `SUPPLY_CHAIN_RECON_ENABLED` |
-| **GROUP 6 Phase A** | Vuln Scan (Nuclei) ∥ GraphQL Security Testing ∥ Subdomain Takeover ∥ VHost & SNI Enumeration ∥ Web Cache Poisoning ∥ Origin Discovery ∥ Route Exposure | Up to 7 parallel tasks (ThreadPoolExecutor, `_isolated` wrappers), each only when enabled; under an RoE rate ceiling one at a time, in the same order (`_run_phase_a_fan_out`) | Needs endpoints from GROUP 5/5b |
+| **GROUP 6 Phase A** | Vuln Scan (Nuclei) ∥ GraphQL Security Testing ∥ Subdomain Takeover ∥ VHost & SNI Enumeration ∥ Web Cache Poisoning ∥ Origin Discovery ∥ Route Exposure ∥ Injection Point Scan | Up to 8 parallel tasks (ThreadPoolExecutor, `_isolated` wrappers), each only when enabled; under an RoE rate ceiling one at a time, in the same order (`_run_phase_a_fan_out`) | Needs endpoints from GROUP 5/5b |
 | **GROUP 6 Phase B** | MITRE Enrichment (CWE + CAPEC) | Sequential | Needs CVEs from Phase A (Nuclei) |
 
 ### IP attribution
@@ -2041,6 +2043,36 @@ failure is noted degraded so the prune keeps last run's findings. Logs are count
 
 ---
 
+### Module 5f: `injection_point_scan`
+
+Reads every input field recon collected, labels what it is probably used for, and writes
+`Vulnerability {source:'injection_point_scan'}` nodes. Runs in GROUP 6 Phase A. Toggle:
+`INJECTION_POINT_SCAN_ENABLED` (default `false`), which alone sends nothing;
+`..._PROBE_URL_FIELDS` adds GET tests, `..._PROBE_BODY_FIELDS` adds POST tests. Code:
+`recon/injection_points/`.
+
+| Stage | What it does |
+| --- | --- |
+| Collect (`collect.py`) | One `Target` per (base URL, path, method) from resource_enum's endpoints and forms (hidden fields and defaults included, their values never stored), OpenAPI operations with their body formats, http_probe and JS Recon's calls. An address only a web archive or only a specification knows is marked |
+| Label (`classify.py`) | `injection_hints` per field. An SSRF lead needs two different reasons out of name, observed URL value, declared URI and route |
+| Safety (`safety.py`) | `skip_reason` decides once per target, before any request: state-changing paths, action fields and buttons, one-time links, login, payment, upload, anti-forgery and AI pages, methods other than GET and POST, declared-only routes with a write method, unknown body formats, and in a partial run a form no full scan has read (`form_unread`). Values that could match more rows than the normal one go only to GET, or to a page that reads |
+| Test (`core/`) | The engine: a baseline, then pairs of values that differ in one thing (one quote against two, true against false, an operator against its opposite, arithmetic a template would work out), repeated before anything counts. It knows no graph, no settings and no Jev. `core/messages.json` holds the known error messages (sources in `THIRD-PARTY-LICENSES.md`) |
+| Send (`client.py`) | One process-wide clock (`..._MAX_RPS`, under the RoE ceiling), sessions without a cookie jar, no redirect followed, answers capped, the host breaker, a 429 that holds every worker back, the stop flag, capture routing. Every POST is counted per page |
+| SOAP (`soap.py`) | One GET for `?wsdl` per candidate page, at most 20 per host; the operation names go on the Endpoint |
+| Jev (act) | With `AI_IN_PIPELINE` and each flag: `injection_field_rank` before the budget cut, `injection_error_read` after the tests, `injection_ssrf_rank` after the labels (`recon/helpers/ai_planner/injection_*.py`). They set an order or a note, never a result |
+
+Output: `combined_result["injection_point_scan"]` and, through
+`update_graph_from_injection_point_scan`, the findings, `Parameter.injection_*`,
+`Endpoint.body_format`, `form_changes_state`, `soap_operations` and `injection_posts_*`.
+Leads carry `needs_agent_confirmation` at severity info; `open_redirect` and
+`verbose_error` are finished findings of severity low. A full run takes an unproven lead
+back when its field is quiet now, and keeps it when the field could not be checked; a
+partial run takes nothing back. Partial entry:
+`recon/partial_recon_modules/injection_point_scanning.py`. Lab:
+`testing/guinea_pigs/injection_point_lab/`.
+
+---
+
 ### Module 6: `github`
 
 ```mermaid
@@ -2346,6 +2378,7 @@ recon/
 ├── cache_scan/               # Web cache poisoning probe
 ├── serialized_scan/          # Serialized-object probe
 ├── route_exposure/           # Route exposure scan (anonymous vs logged-in routes, exposed files)
+├── injection_points/         # Injection point scan (labels and tests of input fields)
 ├── data/                     # Static data (IANA services, popular npm names)
 ├── wordlists/                # vhost wordlist
 ├── tests/                    # pytest suite (runs in the redamon-recon image)
