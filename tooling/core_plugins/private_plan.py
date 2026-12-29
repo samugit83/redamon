@@ -1,35 +1,42 @@
 #!/usr/bin/env python3
 """What the private section of the gate runs for one Core plugin (redamon.sh, _test_run_private).
 
-    python3 tooling/core_plugins/private_plan.py <plugin folder> <build record to write>
+    python3 tooling/core_plugins/private_plan.py <plugin folder> <build record to write> [<its edition>]
 
-Prints a line `<key> <folder>` for each entry of its manifest's `tests`, the folder of `webapp` as it
-is in the webapp part. The record names the plugin with the hash of its files, as the installer
+Prints a line `<key> <folder>` for each entry of its manifest's `tests`, that of `webapp` with the
+folder of the webapp part after it. A test file that no entry holds is refused. The record names the plugin with the hash of its files, as the installer
 writes it, so that the services' own loader takes it. Standard library only: it runs on the host.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import sys
+from itertools import chain
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
+from core_hooks._runtime.edition import EDITION_FILE  # noqa: E402
 from core_hooks._runtime.record import PLUGIN_ID, tree_sha256  # noqa: E402
 
 KEYS = ("agent", "recon", "orchestrator", "graph_db", "webapp")
 _PATH = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_./-]*")
-_TESTS = {"webapp": ("*.test.ts", "*.test.tsx")}
+_PYTHON, _WEBAPP = ("test_*.py",), ("*.test.ts", "*.test.tsx")
 
 
 class PlanError(ValueError):
     pass
 
 
-def plan(folder: Path, record: Path) -> list[tuple[str, str]]:
+def _tests(folder: Path, names: tuple[str, ...]) -> list[Path]:
+    return sorted(p for p in chain.from_iterable(folder.rglob(name) for name in names) if "node_modules" not in p.parts)
+
+
+def plan(folder: Path, record: Path, edition: Path | None = None) -> list[tuple[str, ...]]:
     try:
         manifest = json.loads((folder / "core-plugin.json").read_text(encoding="utf-8"))
         plugin_id, version, tests = manifest["id"], manifest["version"], manifest.get("tests", {})
@@ -47,27 +54,32 @@ def plan(folder: Path, record: Path) -> list[tuple[str, str]]:
         if not _PATH.fullmatch(path) or ".." in path or not inside.is_relative_to(whole.resolve()):
             raise PlanError(f"tests.{key}: {path} is not a folder of the {name}")
         # A folder without a test would make a section that proves nothing.
-        if not any(next(inside.rglob(name), None) for name in _TESTS.get(key, ("test_*.py",))):
+        if not _tests(inside, _WEBAPP if key == "webapp" else _PYTHON):
             raise PlanError(f"tests.{key}: {path} holds no test")
     if not entries:
         raise PlanError("core-plugin.json names no tests")
-    record.write_text(json.dumps({"recordVersion": 1, "edition": None, "plugins": [{
+    for names, held in ((_PYTHON, [p for k, p in entries if k != "webapp"]), (_WEBAPP, [p for k, p in entries if k == "webapp"])):
+        for file in _tests(folder, names):
+            if not any(file.is_relative_to(folder / path) for path in held):
+                raise PlanError(f"{file.relative_to(folder)} is in no folder that core-plugin.json names under tests, so it never runs")
+    sealed = {"sha256": hashlib.sha256((edition / EDITION_FILE).read_bytes()).hexdigest()} if edition else None
+    record.write_text(json.dumps({"recordVersion": 1, "edition": sealed, "plugins": [{
         "id": plugin_id, "version": version, "archiveSha256": "0" * 64, "signer": "dev:private-section",
         "treeSha256": tree_sha256(folder), "source": None}]}), encoding="utf-8")
-    return [(key, Path(path).relative_to(manifest["webapp"]).as_posix() if key == "webapp" else path) for key, path in entries]
+    return [(key, path.rstrip("/"), *([manifest["webapp"]] if key == "webapp" else [])) for key, path in entries]
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 2:
+    if len(argv) not in (2, 3):
         print(__doc__, file=sys.stderr)
         return 2
     try:
-        entries = plan(Path(argv[0]), Path(argv[1]))
+        entries = plan(*map(Path, argv))
     except (PlanError, OSError, ValueError) as e:
         print(e, file=sys.stderr)
         return 1
-    for key, path in entries:
-        print(key, path)
+    for entry in entries:
+        print(*entry)
     return 0
 
 

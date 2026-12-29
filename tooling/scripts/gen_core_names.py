@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -29,6 +30,8 @@ def _knowledge_labels() -> set[str]:
 
 
 def render() -> str:
+    # RedAmon's own labels only, also where a plugin is installed and the image reads its schema.
+    os.environ["REDAMON_CORE_PLUGINS_DIR"] = "/nonexistent"
     from graph_db.schema import LEGACY_LABEL_RENAMES
     from graph_db.schema_catalog import DOCUMENTED
     from graph_db.schema_keys import KEY_CONSTRAINTS

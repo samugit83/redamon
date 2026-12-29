@@ -316,9 +316,10 @@ def record_effects(world, call, stop_at=None):
 
 def prepared(tmp_path, name):
     world = World(tmp_path / name)
-    world.install("1.0.0", {"old.txt": b"", **OVERLAY["files"]}, compose="compose.yml", images=["images/scanner"])
-    return world, world.stage("1.1.0", {"new.txt": b"", **OVERLAY["files"]}, serial=2, compose="compose.yml",
-                              images=["images/scanner"])
+    world.new_generators("RedAmon and ")
+    parts = {"compose": "compose.yml", "images": ["images/scanner"], "generatorInputs": {"node_filters": "f.yaml"}}
+    world.install("1.0.0", {"old.txt": b"", "f.yaml": b"old", **OVERLAY["files"]}, **parts)
+    return world, world.stage("1.1.0", {"new.txt": b"", "f.yaml": b"new", **OVERLAY["files"]}, serial=2, **parts)
 
 
 def state_of(world):
@@ -334,7 +335,8 @@ def test_a_swap_cut_at_any_point_is_finished_after_the_restart(tmp_path):
     world, world.last = prepared(tmp_path, "whole")
     effects = record_effects(world, lambda: install.run(world.up, world.last))
     expected = state_of(world)
-    assert len(effects) > 15 and expected["result"] == "done"
+    assert len(effects) > 17 and expected["result"] == "done"
+    assert expected["files"][".edition/made.txt"][1] == b"RedAmon and new"
     for stop_at in range(len(effects)):
         world, world.last = prepared(tmp_path, f"cut-{stop_at}")
         with pytest.raises(PowerCut):

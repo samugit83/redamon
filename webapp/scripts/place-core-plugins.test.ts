@@ -5,6 +5,7 @@
  * @vitest-environment node
  */
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -34,13 +35,28 @@ function put(file: string, text: string) {
   writeFileSync(file, text)
 }
 
+const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
+
 /** Records every plugin folder there is, as the updater would. */
-function record() {
-  const plugins = readdirSync(root).filter((n) => n !== 'installed.json').map((id) => ({
+function record(edition: { sha256: string } | null = null) {
+  const plugins = readdirSync(root).filter((n) => n !== 'installed.json' && n !== '.edition').map((id) => ({
     id, version: JSON.parse(readFileSync(join(root, id, 'core-plugin.json'), 'utf8')).version, archiveSha256: 'a'.repeat(64),
     signer: 'core', treeSha256: treeSha256(join(root, id)), source: null,
   }))
-  writeFileSync(join(root, 'installed.json'), JSON.stringify({ recordVersion: 1, edition: null, plugins }))
+  writeFileSync(join(root, 'installed.json'), JSON.stringify({ recordVersion: 1, edition, plugins }))
+}
+
+const SETTINGS = 'webapp/src/lib/reconSettings/registry.json'
+
+/** An edition of the webapp's settings and of a file of another service. */
+function withEdition() {
+  put(join(webapp, SETTINGS.slice('webapp/'.length)), 'public')
+  const made: Record<string, string> = { [SETTINGS]: 'with the plugin', 'recon_settings/registry.json': 'with the plugin' }
+  for (const [path, text] of Object.entries(made)) put(join(root, '.edition', path), text)
+  const of = (text: (path: string) => string) => Object.fromEntries(Object.keys(made).map((p) => [p, sha256(text(p))]))
+  const sealed = JSON.stringify({ editionVersion: 1, files: of((p) => made[p]), replaces: of(() => 'public') })
+  put(join(root, '.edition/EDITION.json'), sealed)
+  record({ sha256: sha256(sealed) })
 }
 
 function tree(folder: string): string[] {
@@ -72,6 +88,15 @@ describe('what is placed', () => {
     expect(placed).toContain(`export const GET = pluginRoute('${ID}', 'read', route.GET)`)
   })
 
+  test('the generated files the plugins add to, over the public ones', () => {
+    withEdition()
+    const before = tree(webapp)
+    expect(run()).toEqual([ID])
+    expect(readFileSync(join(webapp, 'src/lib/reconSettings/registry.json'), 'utf8')).toBe('with the plugin')
+    // Only the webapp's: the other services read theirs where the installer put it.
+    expect(tree(webapp).filter((f) => !before.includes(f) && !f.includes('core-'))).toEqual([])
+  })
+
   test('nothing of a folder the record does not name', () => {
     put(join(root, 'stray/core-plugin.json'), '{}')
     run()
@@ -100,6 +125,16 @@ describe('what fails the build, with nothing placed', () => {
     refused(/example-core-plugin: its files are not the ones that were installed/)
     symlinkSync('/etc/hostname', join(plugin, 'docs/link.md'))
     refused(/is a link or a special file/)
+  })
+
+  test.each([
+    ['core-plugins/.edition/EDITION.json', /the edition is not the one the build record names/],
+    [`core-plugins/.edition/${SETTINGS}`, /registry\.json of the edition is not the one that was built/],
+    [SETTINGS, /registry\.json has changed since .* build with \.\/redamon\.sh install/],
+  ])('an edition that is not of these files: %s', (path, why) => {
+    withEdition()
+    put(join(base, path), 'something else')
+    refused(why)
   })
 
   test.each([

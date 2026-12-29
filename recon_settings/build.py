@@ -6,6 +6,9 @@ Run it after editing the YAML:
     python3 recon_settings/build.py           # write both artifacts
     python3 recon_settings/build.py --check   # fail if either is stale
 
+With `--edition <folder> --plugin <folder>` it writes the registry an installed Core
+plugin adds its own entries to, there (tooling/scripts/plugin_inputs.py).
+
 `--check` is what the drift tests run, so a hand edit to a generated file, or a
 YAML edit that was never built, fails the gate rather than reaching a scan.
 
@@ -24,6 +27,7 @@ installed there would turn the fail-closed rule into a fail-at-runtime one.
 """
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import os
@@ -51,6 +55,11 @@ SECTION_ALIASES = {
 }
 
 sys.path.insert(0, str(REPO_ROOT / "tooling" / "scripts"))
+
+from plugin_inputs import Edition, InputError, add_flags, edition_of, merge  # noqa: E402
+
+#: The sections of registry.yaml a plugin's own file may add to.
+PLUGIN_SECTIONS = ("fields", "runtime_only", "tools")
 
 
 class RegistryError(Exception):
@@ -208,18 +217,39 @@ def check_share_classes(fields: dict) -> None:
         )
 
 
-def build(document: dict | None = None) -> dict:
+def plugin_documents(edition: Edition | None) -> list[tuple[str, dict]]:
+    return [(p.id, p.read_yaml("recon_settings", PLUGIN_SECTIONS)) for p in edition.plugins] if edition else []
+
+
+def check_owners(columns: dict, plugins: list[tuple[str, dict]], fields: dict) -> None:
+    """A column marked `/// owner: core-plugin <id>` is described by that plugin's file and by no
+    other, and a plugin describes no other column."""
+    brought = {name: plugin_id for plugin_id, doc in plugins for name in doc.get("fields", {})}
+    wrong = sorted(name for name in fields if name in columns and columns[name].owner != brought.get(name))
+    if wrong:
+        raise RegistryError(
+            "a Prisma column and its registry entry must have the same owner: "
+            + ", ".join(f"{n} (column: {columns[n].owner or 'RedAmon'}, entry: {brought.get(n, 'RedAmon')})" for n in wrong[:10]))
+
+
+def build(document: dict | None = None, plugins: list[tuple[str, dict]] | None = None) -> dict:
     """Validate the YAML and join Prisma's type and default onto every field."""
     from prisma_project_columns import project_columns
 
     doc = document if document is not None else load_yaml()
+    plugins = plugins or []
+    if plugins:
+        doc = {**doc, **merge({s: doc[s] for s in PLUGIN_SECTIONS}, plugins)}
     validate(doc)
     check_share_classes(doc["fields"])
 
     columns = project_columns()
     fields = doc["fields"]
 
-    missing = sorted(set(columns) - set(fields))
+    check_owners(columns, plugins, fields)
+    # The column of a plugin that is not part of this build has no entry here.
+    absent = {name for name, column in columns.items() if column.owner and column.owner not in dict(plugins)}
+    missing = sorted(set(columns) - set(fields) - absent)
     ghosts = sorted(set(fields) - set(columns))
     if missing:
         raise RegistryError(
@@ -322,26 +352,30 @@ def serialise(registry: dict) -> str:
 
 
 def main(argv: list[str]) -> int:
-    check = "--check" in argv
+    parser = argparse.ArgumentParser(prog="recon_settings/build.py", description="Build the recon settings registry.")
+    parser.add_argument("--check", action="store_true", help="fail when an artifact is stale, and write nothing")
+    add_flags(parser)
+    args = parser.parse_args(argv)
+    edition = edition_of(parser, args)
     try:
-        text = serialise(build())
-    except RegistryError as exc:
+        text = serialise(build(plugins=plugin_documents(edition)))
+    except (RegistryError, InputError) as exc:
         print(f"registry build FAILED: {exc}", file=sys.stderr)
         return 2
-
-    targets = {JSON_PATH: text, WEBAPP_JSON_PATH: text, DIGEST_TS_PATH: _digest_module(text)}
 
     # The prompt is generated from the registry AS JUST BUILT, not from whatever
     # registry.json happens to be on disk, so one run cannot leave the two
     # artifacts describing different field sets.
-    if check:
+    targets = {JSON_PATH: text, WEBAPP_JSON_PATH: text, DIGEST_TS_PATH: _digest_module(text),
+               ROE_PROMPT_PATH: _prompt_from(text)}
+    shown = {edition.path(p) if edition else p: str(p.relative_to(REPO_ROOT)) for p in targets}
+    targets = {edition.path(p) if edition else p: body for p, body in targets.items()}
+
+    if args.check:
         stale = [p for p, body in targets.items()
                  if not p.exists() or p.read_text(encoding="utf-8") != body]
-        prompt_text = _prompt_from(text, write=False)
-        if not ROE_PROMPT_PATH.exists() or ROE_PROMPT_PATH.read_text(encoding="utf-8") != prompt_text:
-            stale.append(ROE_PROMPT_PATH)
         if stale:
-            names = ", ".join(str(p.relative_to(REPO_ROOT)) for p in stale)
+            names = ", ".join(shown[p] for p in stale)
             print(
                 f"registry artifact is STALE: {names}\n"
                 f"Run: python3 recon_settings/build.py",
@@ -354,11 +388,10 @@ def main(argv: list[str]) -> int:
     for path, body in targets.items():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(body, encoding="utf-8", newline="\n")
-    ROE_PROMPT_PATH.write_text(_prompt_from(text, write=True), encoding="utf-8", newline="\n")
 
     registry = json.loads(text)
     print(
-        f"wrote {len(targets) + 1} artifact(s): "
+        f"wrote {len(targets)} artifact(s): "
         f"{len(registry['fields'])} fields, {len(registry['tools'])} tools, "
         f"{len(registry['runtime_only'])} runtime-only keys"
     )
@@ -384,26 +417,17 @@ def _digest_module(registry_text: str) -> str:
     )
 
 
-def _prompt_from(registry_text: str, *, write: bool) -> str:
+def _prompt_from(registry_text: str) -> str:
     """Render the prompt against the registry text this run produced.
 
-    The loader caches, and it reads the file, so a build that wrote a new
-    registry and then rendered would otherwise render from the PREVIOUS bytes on
-    the first run after a change. Writing the registry first and dropping the
-    cache is what keeps the digest in the prompt equal to the digest of the file
-    beside it. `--check` must not write anything, so it renders from a temporary
-    copy through the loader's override instead.
+    The loader reads a file and caches it, so the text goes to a temporary one
+    that the loader's override names: the digest in the prompt is then that of
+    the registry written beside it, and `--check` writes nothing.
     """
     if str(REPO_ROOT) not in sys.path:
         sys.path.insert(0, str(REPO_ROOT))
-    from recon_settings.loader import reload_registry  # noqa: PLC0415
+    from recon_settings.loader import load_registry, reload_registry  # noqa: PLC0415
     from recon_settings.roe_prompt import render_module  # noqa: PLC0415
-
-    if write:
-        JSON_PATH.parent.mkdir(parents=True, exist_ok=True)
-        JSON_PATH.write_text(registry_text, encoding="utf-8", newline="\n")
-        reload_registry()
-        return render_module()
 
     previous = os.environ.get("RECON_SETTINGS_REGISTRY")
     with tempfile.TemporaryDirectory() as tmp:
@@ -418,7 +442,7 @@ def _prompt_from(registry_text: str, *, write: bool) -> str:
                 os.environ.pop("RECON_SETTINGS_REGISTRY", None)
             else:
                 os.environ["RECON_SETTINGS_REGISTRY"] = previous
-            reload_registry()
+            load_registry.cache_clear()
 
 
 if __name__ == "__main__":

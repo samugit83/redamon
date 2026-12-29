@@ -1,0 +1,15 @@
+# What this plugin adds to graph_db/node_filters/catalog.yaml: rules for its own findings.
+kinds:
+  vuln.example_core_plugin:
+    group: vulnerability
+    label: Example Core plugin
+    graph_label: Vulnerability
+    select: [{ prop: source, in: [example_core_plugin] }]
+    sources: [example_core_plugin]
+    behaviour: finding
+    phase: 1
+    common: vulnerability
+    fields:
+      description: { type: text, prop: description, label: Description }
+    examples:
+      - { name: Notes that say nothing was found, all: [{ field: description, op: contains, value: nothing }] }

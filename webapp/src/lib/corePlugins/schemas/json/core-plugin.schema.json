@@ -147,11 +147,6 @@
           "maxLength": 200,
           "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*(\\/[A-Za-z0-9_][A-Za-z0-9_.-]*)*(?!\\n)$"
         },
-        "permissions": {
-          "type": "string",
-          "maxLength": 200,
-          "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*(\\/[A-Za-z0-9_][A-Za-z0-9_.-]*)*(?!\\n)$"
-        },
         "schema_catalog": {
           "type": "string",
           "maxLength": 200,

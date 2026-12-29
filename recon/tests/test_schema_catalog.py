@@ -183,7 +183,7 @@ def test_the_seeder_check_fails_on_a_hand_edited_catalog(tmp_path):
     import shutil
 
     for rel in ("tooling/scripts/seed_schema_catalog.py",
-                "tooling/scripts/parse_label_block.py",
+                "tooling/scripts/parse_label_block.py", "tooling/scripts/plugin_inputs.py",
                 "graph_db/schema_sections.md", "graph_db/schema_catalog.py"):
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(PROJECT_ROOT / rel, tmp_path / rel)

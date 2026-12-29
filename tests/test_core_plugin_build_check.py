@@ -1,5 +1,6 @@
 """core_hooks/_runtime/build_check.py: what a build of the agent and recon images takes and refuses."""
 import hashlib
+import json
 import shutil
 import sys
 import types
@@ -123,3 +124,44 @@ def test_with_no_plugin_nothing_is_imported(source, monkeypatch):
 
 def test_the_graph_part_loads_with_the_real_module(service):
     assert build_check.main(["load", "graph_db.core_plugin_mixins"]) == 0
+
+
+@pytest.fixture
+def edition(source):
+    """A plugin whose edition takes the place of settings.json."""
+    code = source.parent / "code"
+    code.mkdir()
+    (code / "settings.json").write_text("public")
+    (source / ".edition").mkdir()
+    (source / ".edition/settings.json").write_text("with the plugin")
+    digest = {name: hashlib.sha256(text).hexdigest() for name, text in (("files", b"with the plugin"), ("replaces", b"public"))}
+    sealed = json.dumps({"editionVersion": 1, **{name: {"settings.json": d} for name, d in digest.items()}})
+    (source / ".edition/EDITION.json").write_text(sealed)
+    write_record(source, add_plugin(source, "demo", {}))
+    record = json.loads((source / "installed.json").read_text())
+    record["edition"] = {"sha256": hashlib.sha256(sealed.encode()).hexdigest()}
+    (source / "installed.json").write_text(json.dumps(record))
+    return source
+
+
+def test_the_edition_is_staged_and_nothing_else_in_its_folder(edition):
+    (edition / ".edition/stray.json").write_text("")
+    assert stage(edition) == 0
+    assert staged(edition) == {"demo/core-plugin.json", "installed.json", ".edition/EDITION.json", ".edition/settings.json"}
+
+
+@pytest.mark.parametrize("file, why", [("settings.json", "settings.json of the installed plugins' edition"), ("EDITION.json", "is not the one the build record names")])
+def test_an_edition_that_was_changed_stops_the_build(edition, capsys, file, why):
+    (edition / ".edition" / file).write_text("{}")
+    assert stage(edition) == 1 and why in capsys.readouterr().err
+
+
+def test_an_image_whose_own_files_are_newer_stops_the_build(edition, monkeypatch, capsys):
+    monkeypatch.setenv("REDAMON_CORE_PLUGINS_DIR", str(edition))
+    monkeypatch.chdir(edition.parent / "code")
+    assert build_check.load([]) == ["demo"]
+    (edition.parent / "code/settings.json").write_text("newer")
+    assert build_check.main(["load", "never.imported"]) == 1 and "settings.json has changed" in capsys.readouterr().err
+    # A file this image does not hold is another image's.
+    (edition.parent / "code/settings.json").unlink()
+    assert build_check.load([]) == ["demo"]

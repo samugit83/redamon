@@ -299,6 +299,29 @@ converge ""
 eq "a plugin with no services any more keeps none" "$(grep -c 'docker rm -f -v' "$CALLS")" "2"
 rmdir "$ROOT/core-plugins/.compose"
 
+section "install: the generated files the plugins add to, before the images"
+edition() {   # <what the updater's command returns>
+    mkdir -p "$ROOT/core-plugins/.compose"; : > "$CALLS"; record
+    OUT="$( ( source "$ROOT/redamon.sh"
+      _core_updater_build() { echo "build updater" >> "$CALLS"; }
+      _core_updater_ready() { :; }
+      _core_updater_run() { echo "updater ${*:2}" >> "$CALLS"; echo '{"changed": 1}' > "$SCRIPT_DIR/core-plugins/installed.json"; return "$WANTED"; }
+      WANTED="$1"; _export_core_record; before="$REDAMON_CORE_RECORD"; _core_updater_edition
+      echo "rc $?"; [[ "$REDAMON_CORE_RECORD" == "$before" ]] || echo "a new hash" ) 2>&1 )"
+}
+edition 0
+eq "the new updater builds them" "$(tr '\n' ',' < "$CALLS")" "build updater,updater edition,"
+has "and the images get the hash of the record it wrote" "a new hash" "$OUT"
+edition 1
+has "a failure does not stop RedAmon's own install" "rc 0" "$OUT"
+has "and says the way on" "./redamon.sh core-plugin remove" "$OUT"
+rm "$ROOT/core-plugins/installed.json"; : > "$CALLS"
+( source "$ROOT/redamon.sh"; _core_updater_edition ) >/dev/null 2>&1
+eq "without a plugin nothing is asked" "$(cat "$CALLS")" ""
+body="$(sed -n '/^cmd_install()/,/^}/p' "$REPO_ROOT/redamon.sh")"
+eq "it comes before the images are built" "$(grep -n '_core_updater_edition$\|compose_build --profile tools' <<<"$body" | sed 's/.*: *//' | cut -c1-21 | tr '\n' ',')" "_core_updater_edition,compose_build --profi,"
+record; rm -r "$ROOT/core-plugins/.compose"
+
 section "dev-link"
 if command -v rsync >/dev/null 2>&1; then
     P="$WORK/my plugin"; mkdir -p "$P/webapp" "$ROOT/webapp/src"

@@ -21,9 +21,18 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
+try:
+    from core_hooks._runtime.edition import EditionError, edition_file
+except ModuleNotFoundError as e:
+    # A scanner image without core_hooks has no Core plugin, and reads the registry of the checkout.
+    if (e.name or "").split(".")[0] != "core_hooks":
+        raise
+    edition_file = None
+
 # The registry ships beside the code in every image that needs it. Search order:
-# an explicit override, the repo layout (host, tests), then the container layout
-# where `recon_settings/` is mounted next to `recon/`.
+# an explicit override, the edition of the installed Core plugins, the repo layout
+# (host, tests), then the container layout where `recon_settings/` is mounted next
+# to `recon/`.
 _CANDIDATES = (
     Path(__file__).resolve().parent / "registry.json",
     Path("/app/recon_settings/registry.json"),
@@ -44,6 +53,13 @@ def registry_path() -> Path:
                 f"RECON_SETTINGS_REGISTRY points at {override}, which is not a readable file."
             )
         return path
+    if edition_file is not None:
+        try:
+            path = edition_file("recon_settings/registry.json")
+        except EditionError as exc:
+            raise RegistryUnavailable(f"The recon settings registry of this install is not usable: {exc}.") from exc
+        if path is not None:
+            return path
     for candidate in _CANDIDATES:
         if candidate.is_file():
             return candidate

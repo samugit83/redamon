@@ -3245,6 +3245,20 @@ _core_updater_prepare() {
     return 1
 }
 
+# Before RedAmon's images are built outside an update: the generated files to which the installed
+# plugins add must be made from the files these images get. An image refuses others.
+_core_updater_edition() {
+    [[ -n "$(_core_plugin_ids)" ]] || return 0
+    _core_updater_build || true
+    if _core_updater_ready && _core_updater_run core-updater edition; then
+        unset REDAMON_CORE_RECORD
+        _export_core_record
+        return 0
+    fi
+    warn "The installed Core plugins' settings and schema could not be generated again (see above)."
+    warn "  If an image does not build because of them: ./redamon.sh core-plugin remove <plugin id>"
+}
+
 _core_updater_off() {
     [[ "$(_env_knob REDAMON_CORE_UPDATER | tr '[:upper:]' '[:lower:]')" == "off" ]]
 }
@@ -4857,6 +4871,7 @@ cmd_install() {
     # (redamon-capture-proxy:latest) must still EXIST or the first Settings toggle
     # fails with an image-not-found pull error. Building it here — alongside tools —
     # guarantees a fresh install can start capture without any extra step.
+    _core_updater_edition
     info "Building all images (this may take a while on first run)..."
     compose_build --profile tools --profile capture build
     _plugins_build_runner || exit 1
@@ -7234,6 +7249,9 @@ cmd_test() {
             _test_run_private unit "$require_private" "$private_only"; return $? ;;
         *) error "Unknown test tier: $tier (use unit|integration|live|all|coverage|private)"; return 2 ;;
     esac
+    if [[ "$tier" =~ ^(integration|live)$ && $require_private -eq 1 ]]; then
+        error "The $tier tier has no private plugins' section, so it cannot require one: use unit, all or coverage"; return 2
+    fi
     local failed=0 spec
     # redamon.wiki is a submodule: an empty checkout fails every wiki-dependent
     # test (Python and vitest) unless REDAMON_TEST_ALLOW_MISSING names `wiki`.
@@ -7361,7 +7379,7 @@ _test_run_webapp() {
 # have: each plugin's tests, in the images of the sections above and with the plugin where the
 # installer puts it; the rules every plugin keeps (tooling/core_plugins/); that repository's own
 # tools; and the check that nothing of it is in this one. The last line always begins with
-# `private plugins:`, and only its PASSED says that they were tested. A checkout that is not there
+# `private plugins:`, and only its PASSED says that they were tested, and what. A checkout that is not there
 # passes, unless --require-private or REDAMON_TEST_REQUIRE_PRIVATE=1 asks for it.
 _PRIVATE_IN_IMAGE=/opt/redamon/core-plugins
 
@@ -7383,20 +7401,26 @@ _test_private_python() {
     return 1
 }
 
-_test_private_webapp() {   # <plugin folder> <file or folder in its webapp part>
-    local folder="$1" id copy had=1 rc=0
+_test_private_webapp() {   # <plugin folder> <file or folder in its webapp part> <its edition, or "">
+    local folder="$1" id copy ours="" rc=0
     id="$(basename "$folder")"
     copy="$SCRIPT_DIR/webapp/src/core-plugins/$id"
     if [[ ! -x "$SCRIPT_DIR/webapp/node_modules/.bin/vitest" ]]; then
         error "webapp/node_modules is absent, so vitest cannot run. Fix: cd webapp && npm ci"
         return 1
     fi
-    # One that dev-link keeps for the plugin's developer stays.
-    [[ -e "$copy" ]] || had=0
-    { _core_plugin_dev_link "$folder" --once >/dev/null \
-        && ( cd "$SCRIPT_DIR/webapp" && npx vitest run --no-file-parallelism --config vitest.private.config.ts \
-             "src/core-plugins/$id/${2#.}" ); } </dev/null || rc=1
-    [[ $had -eq 1 ]] || rm -rf "${copy:?}"
+    # One that dev-link keeps for the plugin's developer stays. Any other goes, after a Ctrl-C too:
+    # the public tests read webapp/src, and the next run would take it for a developer's.
+    [[ -e "$copy" ]] || ours="$copy"
+    (
+        # Here as well as below: whether the shell around it goes on after this depends on the Bash.
+        trap '[[ -z "$ours" ]] || rm -rf "$ours"; exit 130' INT TERM
+        _core_plugin_dev_link "$folder" --once >/dev/null && cd "$SCRIPT_DIR/webapp" \
+            && REDAMON_EDITION_DIR="$3" npx vitest run --no-file-parallelism --config vitest.private.config.ts \
+                "src/core-plugins/$id/$2"
+    ) </dev/null || rc=$?
+    [[ -z "$ours" ]] || rm -rf "$ours"
+    [[ $rc -ne 130 ]] || exit 130
     return $rc
 }
 
@@ -7406,9 +7430,17 @@ _test_private_checks() {   # <a check of tooling/core_plugins/, without .py> [<a
         "redamon-agent:${REDAMON_TEST_IMAGE_TAG:-latest}" "tooling/core_plugins/$1.py" ${2:+"$2"} </dev/null
 }
 
+# RedAmon's generated files with one plugin's entries, as the installer makes them. A name that is in
+# both fails here, so an entry of a private plugin that reached a public file is found too.
+_test_private_edition() {   # <plugin id> <empty folder to write to>
+    docker run --rm --user "$(id -u):$(id -g)" -v "$SCRIPT_DIR:/repo:ro" -v "$2:/out" -w /repo --entrypoint python \
+        "redamon-agent:${REDAMON_TEST_IMAGE_TAG:-latest}" tooling/scripts/build_edition.py --edition /out \
+        --plugin "redamon-private-plugins/$1" </dev/null
+}
+
 _test_run_private() {   # <tier> <1: it must be there> [<file or folder in redamon-private-plugins/>]
     local tier="$1" must="$2" only="${3:-}" root="$SCRIPT_DIR/redamon-private-plugins"
-    local folder id key path section work ids="" count=0 ran=0 failed="" result=""
+    local folder id key path part section work edition mounts parts ids="" count=0 ran=0 failed="" result=""
     only="${only#redamon-private-plugins/}"; only="${only%/}"
     if [[ ! -d "$root" ]]; then
         [[ "$must" -eq 1 ]] || { success "private plugins: SKIPPED (not present, public edition)"; return 0; }
@@ -7422,31 +7454,42 @@ _test_run_private() {   # <tier> <1: it must be there> [<file or folder in redam
         folder="${folder%/}"; id="$(basename "$folder")"
         [[ -f "$folder/core-plugin.json" ]] || continue
         [[ -z "$only" || "$only/" == "$id"/* ]] || continue
-        count=$((count + 1)); ids="$ids${ids:+, }$id"
-        if ! python3 "$SCRIPT_DIR/tooling/core_plugins/private_plan.py" "$folder" "$work/$id.json" > "$work/$id.plan"; then
+        count=$((count + 1)); parts=""
+        edition="" mounts=()
+        if grep -q '"generatorInputs"' "$folder/core-plugin.json"; then
+            edition="$work/$id.edition" mounts=(-v "$work/$id.edition:$_PRIVATE_IN_IMAGE/.edition:ro")
+            mkdir "$edition"
+            _test_private_edition "$id" "$edition" || { failed="$failed${failed:+, }$id generated files"; continue; }
+            [[ -f "$edition/EDITION.json" ]] || { edition="" mounts=(); }
+        fi
+        if ! python3 "$SCRIPT_DIR/tooling/core_plugins/private_plan.py" "$folder" "$work/$id.json" ${edition:+"$edition"} \
+            > "$work/$id.plan"; then
             failed="$failed${failed:+, }$id"
             continue
         fi
-        while read -r key path <&3; do
+        while read -r key path part <&3; do
             case "$key" in
                 orchestrator) section=recon_orchestrator ;;
                 graph_db) section=root-agent ;;
                 *) section="$key" ;;
             esac
-            if [[ -n "$only" && "$only" != "$id" ]]; then
-                # One file or folder of the plugin, in the section whose tests it is among.
-                [[ "$only/" == "$id/$path"/* ]] || continue
+            if [[ "$only/" == "$id/$path"/* ]]; then
+                # One file or folder of it, in the section whose tests it is among.
                 path="${only#"$id"/}"
+            elif [[ -n "$only" && "$id/$path/" != "$only"/* ]]; then
+                continue
             fi
-            ran=$((ran + 1))
+            ran=$((ran + 1)); parts="$parts${parts:+, }$key"
             if [[ "$key" == webapp ]]; then
-                _test_private_webapp "$folder" "$path"
+                path="${path#"$part"}"
+                _test_private_webapp "$folder" "${path#/}" "$edition"
             else
                 _test_private_python "$section" "" "$tier" "$_PRIVATE_IN_IMAGE/$id/$path" \
                     -v "$folder:$_PRIVATE_IN_IMAGE/$id:ro" -v "$work/$id.json:$_PRIVATE_IN_IMAGE/installed.json:ro" \
-                    -e "REDAMON_CORE_PLUGINS_DIR=$_PRIVATE_IN_IMAGE"
+                    -e "REDAMON_CORE_PLUGINS_DIR=$_PRIVATE_IN_IMAGE" ${mounts[@]+"${mounts[@]}"}
             fi || failed="$failed${failed:+, }$id $key"
         done 3< "$work/$id.plan"
+        ids="$ids${ids:+; }$id ($parts)"
         [[ -z "$only" ]] || continue
         for key in contract_check docs_lint; do
             _test_private_checks "$key" "redamon-private-plugins/$id" || failed="$failed${failed:+, }$id $key"
@@ -7455,15 +7498,17 @@ _test_run_private() {   # <tier> <1: it must be there> [<file or folder in redam
             || failed="$failed${failed:+, }$id webapp contract"
     done
     rm -rf "$work"
+    path="${only:-tests/tools}"
+    if [[ "$path/" == tests/tools/* && -e "$root/$path" ]]; then
+        ran=$((ran + 1)); ids="$ids${ids:+; }tools"
+        _test_private_python core_updater /repo/redamon-private-plugins "$tier" "$path" || failed="$failed${failed:+, }tools"
+    fi
     if [[ -n "$only" ]]; then
         [[ $ran -gt 0 || -n "$failed" ]] || failed="$only is among no plugin's tests"
         result="$only"
     else
-        if [[ -d "$root/tests/tools" ]]; then
-            _test_private_python core_updater /repo/redamon-private-plugins "$tier" tests/tools || failed="$failed${failed:+, }tools"
-        fi
         _test_private_checks leak_check || failed="$failed${failed:+, }leak check"
-        result="$count plugin(s)${ids:+: $ids}; tools; leak check"
+        result="$ids${ids:+; }leak check"
         if [[ $count -eq 0 && "$must" -eq 1 ]]; then
             failed="$failed${failed:+, }no plugin in redamon-private-plugins/, and one was asked for"
         fi
@@ -7471,8 +7516,8 @@ _test_run_private() {   # <tier> <1: it must be there> [<file or folder in redam
     if [[ -n "$failed" ]]; then
         error "private plugins: FAILED ($failed)"
         return 1
-    elif [[ $count -eq 0 ]]; then
-        success "private plugins: none found in redamon-private-plugins/ (its tools and the leak check passed)"
+    elif [[ $count -eq 0 && -z "$only" ]]; then
+        success "private plugins: none found in redamon-private-plugins/ (passed: $result)"
     else
         success "private plugins: PASSED ($result)"
     fi

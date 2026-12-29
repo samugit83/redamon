@@ -10,7 +10,8 @@
  * reads the whole row, a scan container the row less what scanReadView leaves out.
  */
 import { NextResponse } from 'next/server'
-import { shareSecretFields } from '@/lib/reconSettings/registry'
+import { PROJECT_SCALAR_COLUMNS } from '@/lib/projectColumns'
+import { field, shareSecretFields } from '@/lib/reconSettings/registry'
 import type { PermissionId } from './permissions'
 
 /** The level of the access a read was granted; null when none was decided, which reads as not owner. */
@@ -18,7 +19,15 @@ export interface ReadViewAccess {
   level: string
 }
 
-export const SHARE_SECRET_FIELDS: readonly string[] = Object.freeze(shareSecretFields().map(f => f.key))
+/**
+ * Columns the registry does not describe: those of a Core plugin that is not installed, whose
+ * values stay in the row when it was removed with its data kept. Nothing here says whether one is a
+ * secret, so each is withheld as one.
+ */
+const UNDESCRIBED: readonly string[] = [...PROJECT_SCALAR_COLUMNS].filter(key => !field(key))
+
+export const SHARE_SECRET_FIELDS: readonly string[] = Object.freeze(
+  [...shareSecretFields().map(f => f.key), ...UNDESCRIBED])
 
 const isOwner = (access: ReadViewAccess | null | undefined): boolean => access?.level === 'owner'
 
@@ -42,7 +51,7 @@ export function projectReadView<T extends object>(row: T, access: ReadViewAccess
  * (GHSA-8whg-rvcr-r88r); the header lists and every other recon setting it scans with stay.
  */
 export const SCAN_UNREAD_SECRET_FIELDS: readonly string[] = Object.freeze(
-  shareSecretFields().filter(f => f.runtime_key === null).map(f => f.key))
+  [...shareSecretFields().filter(f => f.runtime_key === null).map(f => f.key), ...UNDESCRIBED])
 
 /** The row as a scan container reads it: without SCAN_UNREAD_SECRET_FIELDS. */
 export function scanReadView<T extends object>(row: T): Partial<T> {

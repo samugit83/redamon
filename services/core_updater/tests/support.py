@@ -207,6 +207,8 @@ class World:
         for path in ("webapp/prisma/schema.prisma", "webapp/src/lib/corePlugins/coreNames.json"):
             (self.repo / path).parent.mkdir(parents=True, exist_ok=True)
             (self.repo / path).write_bytes((REPO / path).read_bytes())
+        # The generators find the checkout from their own place, so they read the real one.
+        (self.repo / "tooling").symlink_to(REPO / "tooling")
         self.up = install.Updater(
             repo=self.repo, staging=self.staging, state=State(state), status=Status(status),
             ring=Keyring((Key(self.core.id, self.core.public),), frozenset(), (), ("redamon-dist",)),
@@ -238,6 +240,20 @@ class World:
         os.utime(folder / "request.json", (self._operations, self._operations))
         return operation
 
+    def new_generators(self, text: str) -> None:
+        """A RedAmon whose generators are quick, and write `text` and the plugins' inputs."""
+        script = self.repo / "tooling/scripts/build_edition.py"
+        if (self.repo / "tooling").is_symlink():
+            (self.repo / "tooling").unlink()
+        script.parent.mkdir(parents=True, exist_ok=True)
+        script.write_text(_QUICK_GENERATORS.replace("TEXT", repr(text)))
+
+    @property
+    def edition(self) -> str | None:
+        """The hash the record names."""
+        named = json.loads((self.plugins / "installed.json").read_text())["edition"]
+        return named and named["sha256"]
+
     def install(self, *args: object, **kw: object) -> str:
         operation = self.stage(*args, **kw)
         assert install.run(self.up, operation), self.result(operation)
@@ -266,6 +282,20 @@ class World:
             "networks": dict(self.docker.networks), "volumes": dict(self.docker.volumes),
         }
 
+
+_QUICK_GENERATORS = '''
+import hashlib, json, sys
+from pathlib import Path
+
+folder, plugins = Path(sys.argv[2]), [Path(p) for p in sys.argv[4::2]]
+made = [(p / path).read_text() for p in plugins
+        for path in json.loads((p / "core-plugin.json").read_text()).get("generatorInputs", {}).values()]
+if made:
+    folder.mkdir()
+    (folder / "made.txt").write_text(TEXT + "".join(made))
+    sha256 = hashlib.sha256((folder / "made.txt").read_bytes()).hexdigest()
+    (folder / "EDITION.json").write_text(json.dumps({"editionVersion": 1, "files": {"made.txt": sha256}, "replaces": {}}))
+'''
 
 OVERLAY = {
     "compose": "compose.yml", "images": ["images/scanner"],

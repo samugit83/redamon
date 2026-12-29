@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest'
 import { LOG_GROUPS } from '@/lib/logs/types'
 import coreNames from './coreNames.json'
 import { ownsProblem } from './owns'
+import { ownColumns, pluginColumns } from './__testing__/pluginColumns'
 import { readMarkers } from './schemaMarkers'
 
 const vectors = JSON.parse(readFileSync(path.resolve(process.cwd(), '../tests/fixtures/core_owns_vectors.json'), 'utf8'))
@@ -19,6 +20,18 @@ const SCHEMA = readFileSync(path.resolve(process.cwd(), 'prisma/schema.prisma'),
 describe('the shared cases', () => {
   it.each(vectors.cases as { name: string; manifest: object; others: object; problem: string | null }[])('$name', (c) => {
     expect(ownsProblem('widget', c.manifest, vectors.schema.join('\n'), { ...c.others }, vectors.core)).toBe(c.problem)
+  })
+})
+
+describe("the columns RedAmon's registry has to describe", () => {
+  it("are those no plugin's marker is on", () => {
+    const schema = [
+      'model Project {', '  id String @id', '  /// owner: core-plugin widget', '  widgetToken String @default("")',
+      '  widgetDepth Int @default(1) /// owner: core-plugin widget', '  /// how deep', '  depth Int @default(1)', '}',
+      '/// owner: core-plugin widget', 'model WidgetRow {', '  id String @id', '  label String', '}',
+    ].join('\n')
+    expect([...pluginColumns(schema)]).toEqual(['widgetToken', 'widgetDepth'])
+    expect(ownColumns(['id', 'widgetToken', 'widgetDepth', 'depth', 'label'], schema)).toEqual(['id', 'depth', 'label'])
   })
 })
 

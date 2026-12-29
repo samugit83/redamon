@@ -74,11 +74,11 @@ export const coreManifestSchema = z.strictObject({
   ).optional(),
   /** Files unpacked as 0755. Every other file is 0644, whatever the archive says. */
   executables: uniqueList(relativePath, 100).optional(),
+  /** What it adds to RedAmon's generated files (tooling/scripts/plugin_inputs.py). */
   generatorInputs: z
     .strictObject({
       recon_settings: relativePath.optional(),
       node_filters: relativePath.optional(),
-      permissions: relativePath.optional(),
       schema_catalog: relativePath.optional(),
     })
     .optional(),

@@ -1,0 +1,17 @@
+# What this plugin adds to recon_settings/registry.yaml, in the same form. A setting of a project
+# is a column of RedAmon's own schema.prisma, marked `/// owner: core-plugin <id>`, and is described
+# here under `fields`; this plugin has none.
+tools:
+  example_core_plugin:
+    title: "Example Core plugin"
+    phase: standalone
+    traffic: none
+
+runtime_only:
+  EXAMPLE_CORE_PLUGIN_ENABLED:
+    source: internal
+    tool: example_core_plugin
+    unit: none
+    roe_capped: false
+    meaning: >-
+      Whether the example plugin's stage writes its note. Always on: it is not a setting.

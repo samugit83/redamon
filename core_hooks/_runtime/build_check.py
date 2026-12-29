@@ -1,7 +1,8 @@
 """Run while the agent and recon images are built, so that an image never holds a plugin it can't run.
 
     stage <core-plugins folder> <target> [--record <sha256>]   copy what the record names, checked
-    load <module>...                                           load it, as the service will
+    load <module>...                                           load it, as the service will; run in the
+                                                               folder that holds RedAmon's own code
 
 `stage` runs in a stage of its own: what it leaves out was never in the image that ships.
 """
@@ -13,6 +14,7 @@ import os
 import sys
 from pathlib import Path
 
+from .edition import EDITION_FILE, EDITION_FOLDER, EditionError, checked_files, stale_files
 from .loader import plugins_root
 from .record import RECORD_NAME, RecordError, TreeError, read_record, read_tree
 
@@ -39,6 +41,13 @@ def stage(source: Path, target: Path, expected: str = "") -> list[str]:
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_bytes(data)
             file.chmod(0o755 if os.access(source / plugin.id / path, os.X_OK) else 0o644)
+    edition = checked_files(source, record)
+    if record.edition_sha256 is not None:
+        edition[EDITION_FILE] = (source / EDITION_FOLDER / EDITION_FILE).read_bytes()
+    for path, data in edition.items():
+        file = target / EDITION_FOLDER / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(data)
     if record.sha256 is not None:
         (target / RECORD_NAME).write_bytes((source / RECORD_NAME).read_bytes())
     return [p.id for p in record.plugins]
@@ -46,7 +55,12 @@ def stage(source: Path, target: Path, expected: str = "") -> list[str]:
 
 def load(modules: list[str]) -> list[str]:
     """Each module's `result()` loads its service's part of every plugin."""
-    recorded = {p.id for p in read_record(plugins_root()).plugins}
+    record = read_record(plugins_root())
+    recorded = {p.id for p in record.plugins}
+    stale = stale_files(plugins_root(), record, Path.cwd())
+    if stale:
+        raise CheckError(f"{stale[0]} has changed since the installed plugins' files were generated from it: "
+                         "build with ./redamon.sh install, which generates them again")
     # With no plugin there is nothing to load, and a service's modules are slow to import.
     for name in modules if recorded else []:
         result = importlib.import_module(name).result()
@@ -70,7 +84,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         done = stage(args.source, args.target, args.record) if args.command == "stage" else load(args.modules)
-    except (CheckError, RecordError) as e:
+    except (CheckError, EditionError, RecordError) as e:
         print(f"core-plugins: {e}", file=sys.stderr)
         return 1
     print(f"core-plugins: {', '.join(done) or 'none'}")

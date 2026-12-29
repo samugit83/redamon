@@ -31,8 +31,7 @@
   "generatorInputs": {
     "recon_settings": "registry.private.yaml",
     "node_filters": "catalogs/node_filters.yaml",
-    "permissions": "catalogs/permissions.json",
-    "schema_catalog": "catalogs/schema_catalog.yaml"
+    "schema_catalog": "catalogs/schema_sections.md"
   },
   "alwaysAvailable": [
     "example_cleanup"

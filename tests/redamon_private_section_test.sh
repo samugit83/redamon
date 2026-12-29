@@ -30,7 +30,12 @@ TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 CALLS="$TMP/calls"
 FAILS_ON=""   # a run whose arguments hold this text fails
 _stub() { printf '%s\n' "$*" >> "$CALLS"; [[ -z "$FAILS_ON" || "$*" != *"$FAILS_ON"* ]]; }
-docker() { [[ "$1" == image ]] && return "${NO_IMAGE:-0}"; _stub docker "$@"; }
+docker() {
+    [[ "$1" == image ]] && return "${NO_IMAGE:-0}"
+    # The edition's builder, as far as this section sees it.
+    [[ "$*" != *build_edition.py* ]] || printf '{}\n' > "$(sed -E 's/.* -v ([^ ]*):\/out .*/\1/' <<< "$*")/EDITION.json"
+    _stub docker "$@"
+}
 npx() { _stub npx "$@"; }
 node() { _stub node "$@"; }
 
@@ -84,7 +89,7 @@ section "a plugin: each part's tests in the image that runs the part"
 plugin alpha "$ALL"
 run _test_run_private unit 1
 assert_eq "it passes" "$rc" 0
-assert_contains "and names it" "$last" "private plugins: PASSED (1 plugin(s): alpha; tools; leak check)"
+assert_eq "and names what ran" "$last" "[OK] private plugins: PASSED (alpha (agent, recon, orchestrator, graph_db, webapp); tools; leak check)"
 for pair in "agent redamon-agent /repo/agentic tests/agent" "recon redamon-recon /repo/recon tests/recon" \
             "orchestrator redamon-recon-orchestrator /repo/recon_orchestrator tests/orchestrator" "graph_db redamon-agent /repo tests/graph"; do
     read -r key image workdir folder <<< "$pair"
@@ -110,6 +115,37 @@ mkdir -p "$SCRIPT_DIR/webapp/src/core-plugins/alpha"; touch "$SCRIPT_DIR/webapp/
 run _test_run_private unit 1
 assert_eq "a copy that its developer keeps stays" "$([[ -d "$SCRIPT_DIR/webapp/src/core-plugins/alpha" ]] && echo kept)" "kept"
 rm -rf "$SCRIPT_DIR/webapp/src/core-plugins/alpha"
+
+npx() { sh -c 'kill -INT $PPID'; }   # what a Ctrl-C does to the shell that waits for it
+run _test_run_private unit 1
+assert_eq "a Ctrl-C there ends it" "$rc $(grep -c 'contract_check' "$CALLS")" "130 0"
+assert_eq "and leaves no copy" "$(ls "$SCRIPT_DIR/webapp/src/core-plugins")" ""
+npx() { _stub npx "$@"; }
+
+rmdir "$PRIVATE/tests/tools"
+run _test_run_private unit 1
+assert_eq "tools without a test are not named" "$last" "[OK] private plugins: PASSED (alpha (agent, recon, orchestrator, graph_db, webapp); leak check)"
+mkdir "$PRIVATE/tests/tools"
+assert_lacks "a plugin without generator inputs has no edition" "$calls" "build_edition.py"
+
+# =============================================================================
+section "a plugin that adds to a generated file is tested with its edition"
+# =============================================================================
+plugin alpha "$ALL"
+sed -i.bak 's/"webapp": "webapp", /&"generatorInputs": {"node_filters": "a.yaml"}, /' "$PRIVATE/alpha/core-plugin.json"
+run _test_run_private unit 1
+assert_eq "it passes" "$rc" 0
+assert_contains "it is built from that plugin" "$calls" "tooling/scripts/build_edition.py --edition /out --plugin redamon-private-plugins/alpha"
+assert_contains "and is where the installer puts it" "$(grep 'alpha/tests/agent ' "$CALLS")" "/alpha.edition:/opt/redamon/core-plugins/.edition:ro "
+npx() { printf 'vitest reads %s\n' "$(ls "$REDAMON_EDITION_DIR")" >> "$CALLS"; }
+run _test_run_private unit 1
+assert_contains "and the webapp's tests read it" "$calls" "vitest reads EDITION.json"
+npx() { _stub npx "$@"; }
+FAILS_ON=build_edition.py
+run _test_run_private unit 1
+assert_eq "one that cannot be built is a failure" "$last" "[ERROR] private plugins: FAILED (alpha generated files)"
+FAILS_ON=""
+plugin alpha "$ALL"
 
 # =============================================================================
 section "anything that fails is named in the last line"
@@ -139,6 +175,8 @@ refused "a part that is not there" '{"triage": "tests/agent"}' "tests.triage: no
 refused "a folder without a test" '{"agent": "webapp"}' "tests.agent: webapp holds no test"
 refused "a folder outside the plugin" '{"agent": "../alpha/tests/agent"}' "is not a folder of the plugin"
 refused "webapp tests outside the webapp part" '{"webapp": "tests/agent"}' "is not a folder of the webapp part"
+refused "a Python test that no entry holds" "${ALL/\"recon\": \"tests\/recon\", /}" "tests/recon/test_r.py is in no folder"
+refused "a webapp test that no entry holds" "${ALL/, \"webapp\": \"webapp\"/}" "webapp/tab.test.ts is in no folder"
 
 # =============================================================================
 section "one file or folder of a plugin"
@@ -149,6 +187,13 @@ assert_contains "and names what ran" "$last" "private plugins: PASSED (alpha/tes
 assert_eq "that alone ran" "$(grep -c . "$CALLS") $(grep -c 'redamon-recon:latest .*alpha/tests/recon/test_r.py ' "$CALLS")" "1 1"
 run cmd_test private alpha
 assert_eq "a whole plugin: its five parts" "$rc $(grep -c 'pytest_isolated\|vitest' "$CALLS")" "0 5"
+run cmd_test private alpha/webapp/tab.test.ts
+assert_eq "a test of the webapp part" "$rc $(grep -c 'vitest.*src/core-plugins/alpha/tab.test.ts$' "$CALLS") $(grep -c . "$CALLS")" "0 1 1"
+run cmd_test private alpha/tests
+assert_eq "a folder of several parts' tests" "$rc $(grep -c 'pytest_isolated' "$CALLS") $(grep -c 'vitest' "$CALLS")" "0 4 0"
+touch "$PRIVATE/tests/tools/test_t.py"
+run cmd_test private tests/tools/test_t.py
+assert_eq "a test of that repository's tools" "$rc $(grep -c 'redamon-core-updater:latest .*tests/tools/test_t.py ' "$CALLS") $(grep -c . "$CALLS")" "0 1 1"
 run cmd_test private alpha/docs
 assert_eq "what no test is in fails" "$rc" 1
 assert_contains "  and says so" "$last" "is among no plugin's tests"
@@ -182,8 +227,13 @@ for pair in "unit 0|" "unit 0|unit" "unit 1|unit --require-private" "unit 1|--re
 done
 REDAMON_TEST_REQUIRE_PRIVATE=1 run cmd_test unit
 assert_eq "REDAMON_TEST_REQUIRE_PRIVATE=1" "$last" "private: unit 1"
-run cmd_test live
-assert_lacks "the live tier has no private section" "$out" "private:"
+for tier in live integration; do
+    run cmd_test "$tier"
+    assert_eq "the $tier tier has no private section" "$rc $(grep -c 'private:' <<< "$out")" "0 0"
+    run cmd_test "$tier" --require-private
+    assert_eq "  and does not pass over a request for one" "$rc" 2
+    assert_contains "  but says so" "$last" "has no private plugins' section"
+done
 for bad in "--nope" "unit --nope" "unit extra" "private a b" "nope"; do
     # shellcheck disable=SC2086
     run cmd_test $bad

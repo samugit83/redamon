@@ -35,8 +35,9 @@ import {
 } from './mcpReadableFields'
 import { reconSettingsSelect } from './reconSettings/filter'
 import { loadRegistry } from './reconSettings/registry'
+import { ownColumns } from './corePlugins/__testing__/pluginColumns'
 
-const columns = Object.keys(Prisma.ProjectScalarFieldEnum)
+const columns = ownColumns(Object.keys(Prisma.ProjectScalarFieldEnum))
 const registry = loadRegistry()
 
 describe('the readable set is a real, current subset of the model', () => {

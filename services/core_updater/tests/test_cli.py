@@ -187,6 +187,11 @@ def an_install_waits_for_nothing(monkeypatch):
     monkeypatch.setattr(install, "time", SimpleNamespace(monotonic=time.monotonic, sleep=lambda _: None))
 
 
+def the_service_sleeps_by(monkeypatch, sleep):
+    """The service alone: waiting for a process sleeps through the same module."""
+    monkeypatch.setattr(cli, "time", SimpleNamespace(monotonic=time.monotonic, time=time.time, sleep=sleep))
+
+
 def rounds(monkeypatch, n):
     left = [n]
 
@@ -194,7 +199,7 @@ def rounds(monkeypatch, n):
         left[0] -= 1
         if not left[0]:
             raise Stop
-    monkeypatch.setattr(cli.time, "sleep", sleep)
+    the_service_sleeps_by(monkeypatch, sleep)
 
 
 def test_the_service_carries_out_each_operation_once(world, monkeypatch):
@@ -232,7 +237,7 @@ def test_the_service_waits_for_a_command_that_is_at_work(world, monkeypatch):
             held.__exit__(None, None, None)
         elif count[0] == 2:
             raise Stop
-    monkeypatch.setattr(cli.time, "sleep", sleep)
+    the_service_sleeps_by(monkeypatch, sleep)
     with pytest.raises(Stop):
         cli.main(["serve"])
     assert world.result(operation)["state"] == "done"

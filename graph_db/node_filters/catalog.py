@@ -268,11 +268,25 @@ def _declared_props():
     return lambda label: set(label_properties(label))
 
 
+def _installed_catalog() -> Path:
+    """The edition's catalog when an installed Core plugin adds kinds of its own."""
+    try:
+        from core_hooks._runtime.edition import EditionError, edition_file
+    except ModuleNotFoundError as e:
+        if (e.name or "").split(".")[0] != "core_hooks":
+            raise
+        return CATALOG_JSON
+    try:
+        return edition_file("graph_db/node_filters/catalog.json") or CATALOG_JSON
+    except EditionError as e:
+        raise CatalogError(str(e)) from e
+
+
 @lru_cache(maxsize=4)
 def load_catalog(path: str | None = None) -> Catalog:
     """The runtime catalog, checked. Raises CatalogError; a caller filters nothing then."""
     from .normalize import NORMALIZERS
-    target = Path(path) if path else CATALOG_JSON
+    target = Path(path) if path else _installed_catalog()
     try:
         data = json.loads(target.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:

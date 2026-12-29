@@ -7,6 +7,8 @@
     place [--preview]                      put what is staged into core-plugins/ and build no image of
                                            RedAmon's: its own update does that next. With
                                            --preview a removal waits for the update itself
+    edition                                build the generated files the installed plugins add to again,
+                                           when RedAmon's own have changed
     check-range <redamon> <core hooks>     exit code 4 when an installed plugin does not work with them
     images                                 build the installed plugins' own images that are gone
     busy                                   exit code 3 while an operation runs
@@ -28,6 +30,7 @@ from pathlib import Path
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
+from core_hooks._runtime.edition import EditionError, checked_files
 from core_hooks._runtime.loader import MANIFEST
 from core_hooks._runtime.record import PLUGIN_ID, RecordError, TreeError, read_record, tree_sha256
 from core_hooks._runtime.semver import satisfies
@@ -133,6 +136,17 @@ def place(preview: bool) -> int:
             if not install.run(up, operation, place=True):
                 return 1
             print(f"placed {operation}")
+    # RedAmon's own files are the new version's by now, also when nothing was staged.
+    if install.refresh_edition(up):
+        print("placed the edition")
+    return 0
+
+
+def edition() -> int:
+    up, _ = _updater()
+    install.recover(up)
+    if install.refresh_edition(up):
+        print("built the installed plugins' generated files again")
     return 0
 
 
@@ -186,7 +200,8 @@ def status() -> int:
 def verify() -> int:
     root = Path(os.environ["REDAMON_REPO"]) / "core-plugins"
     wrong = 0
-    for plugin in read_record(root).plugins:
+    record = read_record(root)
+    for plugin in record.plugins:
         try:
             same = tree_sha256(root / plugin.id) == plugin.tree_sha256
             why = "" if same else "its files are not the ones that were installed"
@@ -194,6 +209,11 @@ def verify() -> int:
             why = str(e)
         wrong += bool(why)
         print(f"{plugin.id} {plugin.version}: {why or 'ok'}")
+    try:
+        checked_files(root, record)
+    except EditionError as e:
+        wrong += 1
+        print(f"their generated files: {e}")
     return 1 if wrong else 0
 
 
@@ -218,6 +238,7 @@ def main(argv: list[str] | None = None) -> int:
     ranges = commands.add_parser("check-range")
     ranges.add_argument("redamon")
     ranges.add_argument("core_hooks")
+    commands.add_parser("edition")
     commands.add_parser("images")
     commands.add_parser("busy")
     commands.add_parser("status")
@@ -236,6 +257,8 @@ def main(argv: list[str] | None = None) -> int:
             return place(args.preview)
         if args.command == "check-range":
             return check_range(args.redamon, args.core_hooks)
+        if args.command == "edition":
+            return edition()
         if args.command == "images":
             return images()
         if args.command == "busy":

@@ -251,6 +251,8 @@ did() { grep '^build\|^updater' "$CALLS" | sed 's/ | CF=.*//' | tr '\n' ','; }
 rebuild $'[core-updater] unpacking\nplaced 00\n'
 eq "the new updater first, then the plugin, then every image it is part of" "$(did)" \
    "build updater,updater place,updater check-range 2.0.0 1.4.0,build --profile tools build recon,build build agent webapp,"
+rebuild $'placed the edition\n'
+has "new generated files alone are reason enough to build them" "build agent webapp" "$(did)"
 recreated() { grep -c 'docker compose up .*--force-recreate recon-orchestrator' "$CALLS"; }
 AGAIN='_update_preview() { return 0; }; _service_running() { return 0; }; for fn in verify_core_running ensure_admin plugins_converge _core_updater_converge _plugins_prepare ensure_core_images reconcile_gvm_admin_password _urlscan_backfill_once _old_page_cache_volume_remove_once _reconcile_capture_if_running ensure_capture_proxy_running _confirm_root _retire_shared_kali; do eval "$fn() { :; }"; done; _shared_kali_present() { return 1; }'
 ALSO="$AGAIN" rebuild $'placed 00\n'
@@ -275,7 +277,7 @@ rebuild "" 1
 eq "one that could not be placed stops it before the images" "$([[ $RC -ne 0 ]] && echo stopped):$(grep -c 'build build' "$CALLS")" "stopped:0"
 has "with the way on" "./redamon.sh core-plugin remove" "$OUT"
 plugins
-rebuild $'placed 00\n'
+rebuild $'placed the edition\n'
 eq "without a plugin the updater is not asked" "$(grep -c 'updater place' "$CALLS")" "0"
 
 echo

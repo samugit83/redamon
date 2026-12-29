@@ -10,12 +10,15 @@ import hashlib
 import json
 import os
 import shutil
+import subprocess
+import sys
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
+from core_hooks._runtime.edition import EDITION_FILE, EDITION_FOLDER, EditionError, checked_files
 from core_hooks._runtime.loader import MANIFEST
 from core_hooks._runtime.record import (RECORD_NAME, BuildRecord, RecordedPlugin, RecordError, read_record, read_tree,
                                         tree_sha256)
@@ -39,7 +42,10 @@ SERVICES = ("recon-orchestrator", "agent", "webapp")
 RECORD_LABEL = "org.redamon.core-record"
 COMPOSE_FOLDER = ".compose"
 _WORK_PREFIX = ".work-"
+#: Not under that prefix: what a cut refresh leaves is no operation that failed.
+_EDITION_WORK = ".edition-work"
 _START_SECONDS = 300
+_EDITION_SECONDS = 300
 # States a container does not leave by itself.
 _ENDED = {"missing", "created", "exited", "dead"}
 
@@ -249,11 +255,25 @@ def _unpack(package: Package, folder: Path) -> None:
         os.chmod(target, 0o755 if path in executables else 0o644)
 
 
-def _render_record(plugins: list[RecordedPlugin]) -> str:
-    return json.dumps({"recordVersion": 1, "edition": None, "plugins": [
+def _render_record(plugins: list[RecordedPlugin], edition: str | None) -> str:
+    return json.dumps({"recordVersion": 1, "edition": {"sha256": edition} if edition else None, "plugins": [
         {"id": p.id, "version": p.version, "archiveSha256": p.archive_sha256, "signer": p.signer,
          "treeSha256": p.tree_sha256, "source": p.source} for p in sorted(plugins, key=lambda p: p.id)
     ]}, indent=2) + "\n"
+
+
+def _build_edition(up: Updater, plugins: list[RecordedPlugin], after: Path) -> str | None:
+    """RedAmon's generated files with these plugins' entries, into `after`. Returns the hash the record
+    names, or None when none of them adds to one. The checkout's own generators, on its own files."""
+    folder = after / EDITION_FOLDER
+    command = [sys.executable, str(up.repo / "tooling/scripts/build_edition.py"), "--edition", str(folder)]
+    for plugin in sorted(plugins, key=lambda p: p.id):
+        command += ["--plugin", str(after / plugin.id)]
+    done = subprocess.run(command, capture_output=True, text=True, timeout=_EDITION_SECONDS)
+    if done.returncode:
+        raise Refused(f"RedAmon's settings and schema could not be built with it: {done.stderr.strip()[-600:]}. Nothing was changed")
+    sealed = folder / EDITION_FILE
+    return hashlib.sha256(sealed.read_bytes()).hexdigest() if sealed.is_file() else None
 
 
 def _copy_others(up: Updater, plugin_id: str, after: Path) -> list[RecordedPlugin]:
@@ -272,7 +292,7 @@ def _build_without(up: Updater, operation: str, request: Request, work: Path, pr
     after = work / "next"
     after.mkdir(parents=True)
     others = _copy_others(up, request.id, after)
-    record = _render_record(others) if others else ""
+    record = _render_record(others, _build_edition(up, others, after)) if others else ""
     if others:
         (after / RECORD_NAME).write_text(record, encoding="utf-8")
     elif (up.plugins / "README.md").is_file():
@@ -308,9 +328,10 @@ def _build(up: Updater, operation: str, package: Package, work: Path, progress: 
     _unpack(package, after / plugin_id)
     others = _copy_others(up, plugin_id, after)
     signer = package.catalog.signer
-    record = _render_record([*others, RecordedPlugin(
+    plugins = [*others, RecordedPlugin(
         plugin_id, package.version, package.archive_sha256, signer, tree_sha256(after / plugin_id),
-        package.catalog.source if signer == "core" else None)])
+        package.catalog.source if signer == "core" else None)]
+    record = _render_record(plugins, _build_edition(up, plugins, after))
     (after / RECORD_NAME).write_text(record, encoding="utf-8")
 
     files = up.docker.compose_files()
@@ -432,6 +453,8 @@ def finish(up: Updater, swap: Swap, progress: Progress) -> None:
         if current.exists():
             os.rename(current, previous)
         os.rename(fresh, current)
+    _switch_edition(up, work / "next" / EDITION_FOLDER, work / "previous-edition",
+                    bool(swap.record) and json.loads(swap.record)["edition"] is not None)
     composed = up.plugins / COMPOSE_FOLDER / f"{swap.plugin_id}.json"
     if not swap.overlay:
         composed.unlink(missing_ok=True)
@@ -474,6 +497,45 @@ def finish(up: Updater, swap: Swap, progress: Progress) -> None:
                       f"See: docker logs redamon-core-updater, and docker compose logs {failed[0]}")
     if kept:
         raise Refused(f"{swap.now}, but {_still_used(kept)}")
+
+
+def _switch_edition(up: Updater, fresh: Path, previous: Path, wanted: bool) -> None:
+    current = up.plugins / EDITION_FOLDER
+    if os.path.lexists(current) and (fresh.exists() or not wanted):
+        os.rename(current, previous)
+    if fresh.exists():
+        os.rename(fresh, current)
+
+
+def refresh_edition(up: Updater) -> bool:
+    """Builds the edition again when RedAmon's own files are no longer the ones it was made from. The
+    images must be built after it. True when it changed."""
+    with up.state.lock():
+        record = _record(up)
+        if not record.plugins:
+            return False
+        work = up.plugins / _EDITION_WORK
+        shutil.rmtree(work, ignore_errors=True)
+        after = work / "next"
+        try:
+            after.mkdir(parents=True)
+            plugins = _copy_others(up, "", after)
+            edition = _build_edition(up, plugins, after)
+            if edition == record.edition_sha256 and _whole(up, record):
+                return False
+            _switch_edition(up, after / EDITION_FOLDER, work / "previous-edition", edition is not None)
+            write_atomic(up.plugins / RECORD_NAME, _render_record(plugins, edition).encode("utf-8"))
+            return True
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+
+
+def _whole(up: Updater, record: BuildRecord) -> bool:
+    try:
+        checked_files(up.plugins, record)
+        return True
+    except EditionError:
+        return False
 
 
 def plugin_overlays(up: Updater) -> dict[str, Path]:

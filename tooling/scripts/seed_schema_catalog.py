@@ -26,6 +26,10 @@ Run:
 `--check` regenerates the catalog in memory and exits 1 when it differs from
 the committed `graph_db/schema_catalog.py`, without writing anything. The gate
 runs it (`recon/tests/test_schema_catalog.py`).
+
+With `--edition <folder> --plugin <folder>` it writes, there, the catalog with the sections of an
+installed Core plugin after RedAmon's own (tooling/scripts/plugin_inputs.py). They are written in the
+same grammar, start with a `## ` heading and describe the plugin's own labels only.
 """
 from __future__ import annotations
 
@@ -41,6 +45,7 @@ from parse_label_block import (  # noqa: E402
     parse_label_block,
     parse_relationship_block,
 )
+from plugin_inputs import Edition, InputError, add_flags, edition_of  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent.parent
 #: The schema sections were CUT OUT of TEXT_TO_CYPHER_SYSTEM; this file is
@@ -55,6 +60,27 @@ START_TOKEN = 'TEXT_TO_CYPHER_SYSTEM = """'
 
 def extract_prompt() -> str:
     return SEED.read_text(encoding="utf-8")
+
+
+def with_plugins(doc: str, edition: Edition) -> str:
+    """The document with each plugin's sections at its end."""
+    if not doc.endswith("\n"):
+        doc += "\n"
+    owner = {label: "RedAmon" for s in segment(doc) for label in covered_labels(s["body"])}
+    for plugin in edition.plugins:
+        added = plugin.read("schema_catalog")
+        if added is None:
+            continue
+        path = plugin.inputs["schema_catalog"]
+        if not added.startswith("## ") or not added.endswith("\n"):
+            raise InputError(f"{plugin.id}: {path} must start with a '## ' heading and end with a newline")
+        labels = {label for s in segment(added) for label in covered_labels(s["body"])}
+        taken = sorted(labels & set(owner))
+        if taken:
+            raise InputError(f"{plugin.id}: {path} describes {taken[0]}, which is described already, by {owner[taken[0]]}")
+        owner.update(dict.fromkeys(labels, plugin.id))
+        doc += "\n" + added
+    return doc
 
 
 def segment(doc: str) -> list[dict]:
@@ -231,12 +257,21 @@ def emit(segs: list[dict]) -> str:
     return "\n".join(parts)
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true", help="verify only, do not write")
-    args = ap.parse_args()
+    add_flags(ap)
+    args = ap.parse_args(argv)
+    edition = edition_of(ap, args)
 
     doc = extract_prompt()
+    if edition:
+        try:
+            doc = with_plugins(doc, edition)
+        except InputError as e:
+            print(f"FAIL: {e}", file=sys.stderr)
+            return 1
+    out = edition.path(OUT) if edition else OUT
     segs = segment(doc)
 
     rebuilt = "".join(s["body"] for s in segs)
@@ -258,6 +293,9 @@ def main() -> int:
         for ln in bad:
             print(f"        {ln.strip()[:100]}", file=sys.stderr)
         return 1
+    if '"""' in doc:
+        print('FAIL: the source contains """, which would end the Python string it is written into', file=sys.stderr)
+        return 1
 
     sha = hashlib.sha1(doc.encode()).hexdigest()
     n_labels = sum(1 for s in segs if s["kind"] == "LABEL")
@@ -267,7 +305,7 @@ def main() -> int:
 
     generated = emit(segs)
     if args.check:
-        committed = OUT.read_text(encoding="utf-8") if OUT.exists() else ""
+        committed = out.read_text(encoding="utf-8") if out.exists() else ""
         if committed != generated:
             print(f"FAIL: {OUT.relative_to(REPO)} is not what {SEED.relative_to(REPO)} "
                   "generates. Re-run without --check and commit both:", file=sys.stderr)
@@ -280,7 +318,8 @@ def main() -> int:
         print(f"catalog    : up to date ({OUT.relative_to(REPO)})")
         return 0
 
-    OUT.write_text(generated, encoding="utf-8")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(generated, encoding="utf-8")
     print(f"wrote      : {OUT.relative_to(REPO)}")
     return 0
 

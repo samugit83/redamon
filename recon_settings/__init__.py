@@ -9,6 +9,15 @@ re-implemented in the others is the drift this package exists to remove.
 Nothing here needs a third-party dependency: reading the built registry uses the
 standard library only, and only `build.py` wants PyYAML.
 """
+try:
+    from core_hooks._runtime.edition import use_edition
+except ModuleNotFoundError as e:
+    # A scanner image without core_hooks has no Core plugin.
+    if (e.name or "").split(".")[0] != "core_hooks":
+        raise
+else:
+    use_edition({"recon_settings.roe_parse_prompt": "recon_settings/roe_parse_prompt.py"})
+
 from .loader import (  # noqa: F401
     RegistryUnavailable,
     bounds_for,

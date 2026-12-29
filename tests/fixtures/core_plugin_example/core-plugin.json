@@ -13,6 +13,11 @@
   },
   "webapp": "webapp",
   "images": ["images/example-job"],
+  "generatorInputs": {
+    "recon_settings": "registry.private.yaml",
+    "node_filters": "catalogs/node_filters.yaml",
+    "schema_catalog": "catalogs/schema_sections.md"
+  },
   "alwaysAvailable": ["stop_job"],
   "removalRefusedWhile": [],
   "owns": {

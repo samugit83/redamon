@@ -28,6 +28,9 @@ _FIELD_RE = re.compile(
     r"(?P<attrs>\s+@.*)?$"
 )
 
+# Above or beside a column: whose it is, as webapp/src/lib/corePlugins/schemaMarkers.ts reads it.
+_OWNER_RE = re.compile(r"///\s*owner:\s*core-plugin\s+([a-z0-9-]+)\s*$")
+
 _SCALARS = {"String", "Boolean", "Int", "Float", "DateTime", "Json", "BigInt", "Decimal", "Bytes"}
 
 
@@ -39,6 +42,8 @@ class Column:
     optional: bool
     default_raw: str | None
     doc: str = ""
+    #: The Core plugin whose column it is, or None for RedAmon's own.
+    owner: str | None = None
 
     @property
     def kind(self) -> str:
@@ -177,11 +182,17 @@ def parse_model(model_name: str, schema_path: Path | None = None) -> Model:
 
     model = Model(name=model_name)
     pending_doc: list[str] = []
+    pending_owner = None
     for line in body.splitlines():
         stripped = line.strip()
+        marker = _OWNER_RE.search(line)
         if stripped.startswith("///"):
             pending_doc.append(stripped[3:].strip())
+            pending_owner = marker[1] if marker else pending_owner
             continue
+        if marker:
+            line = line[: marker.start()].rstrip()
+        owner, pending_owner = marker[1] if marker else pending_owner, None
         if not stripped or stripped.startswith("//") or stripped.startswith("@@"):
             pending_doc = []
             continue
@@ -197,6 +208,7 @@ def parse_model(model_name: str, schema_path: Path | None = None) -> Model:
             optional=bool(m.group("optional")),
             default_raw=_split_default(attrs),
             doc=" ".join(pending_doc).strip(),
+            owner=owner,
         )
         pending_doc = []
     return model

@@ -14,10 +14,11 @@ import { describe, test, expect } from 'vitest'
 
 import { loadRegistry, fieldKeys, fieldsWhere } from './registry'
 import { prismaColumns, prismaDefaults, prismaTypes } from './registryPrisma'
+import { ownColumns } from '@/lib/corePlugins/__testing__/pluginColumns'
 
 const registry = loadRegistry()
 const fields = registry.fields
-const columns = prismaColumns()
+const columns = ownColumns(prismaColumns())
 const defaults = prismaDefaults()
 const types = prismaTypes()
 

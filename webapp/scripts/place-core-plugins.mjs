@@ -7,7 +7,9 @@
  *   its webapp part     src/core-plugins/<id>/
  *   its API routes      src/app/(core-<id>)/api/, from <webapp part>/app/api/
  *   its docs            <docs>/<id>/
- * and the two generated files that import them. With no record it places nothing.
+ * and the two generated files that import them, and the generated files the plugins add to, over the
+ * public ones: the webapp's part of the edition (core_hooks/_runtime/edition.py). With no record it
+ * places nothing.
  *
  * A placed route is a file written here around the plugin's own, so that the core asks for the
  * plugin's access before the plugin's code runs. The action it asks for is `read` for GET and
@@ -27,6 +29,7 @@ import { generate } from './gen-core-plugin-index.mjs'
 import { calledGuards, classify, exportedMethods, readMiddlewarePaths, readPermissions } from './gen-route-manifest.mjs'
 
 const RECORD = 'installed.json'
+const EDITION = '.edition'
 // The rule of core_hooks/_runtime/record.py: the hash is over the names too.
 const FILE_NAME = /^[!-[\]-~]+$/
 // Next and Node read these by name, from places a plugin's part is not in: they would do nothing.
@@ -127,6 +130,25 @@ function routesOf(id, folder, taken, webapp) {
   })
 }
 
+const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')
+
+/** The edition's files that are the webapp's: [{ file, content }], the path in the webapp. */
+function editionFiles(root, edition, webapp) {
+  if (edition === null) return []
+  const raw = readFileSync(join(root, EDITION, 'EDITION.json'))
+  if (sha256(raw) !== edition.sha256) throw new Error('the edition is not the one the build record names')
+  const { files: made, replaces } = JSON.parse(raw.toString('utf8'))
+  return Object.keys(made).filter((path) => path.startsWith('webapp/')).map((path) => {
+    const content = readFileSync(join(root, EDITION, path))
+    if (sha256(content) !== made[path]) throw new Error(`${path} of the edition is not the one that was built`)
+    const file = path.slice('webapp/'.length)
+    if (sha256(readFileSync(join(webapp, file))) !== replaces[path]) {
+      throw new Error(`${path} has changed since the installed plugins' files were generated from it: build with ./redamon.sh install, which generates them again`)
+    }
+    return { file, content }
+  })
+}
+
 function write(file, content) {
   mkdirSync(dirname(file), { recursive: true })
   writeFileSync(file, content)
@@ -139,10 +161,12 @@ export function place(root, webapp, docs) {
   const taken = coreRoutes(webapp)
   // Everything is checked before anything is written: the generator reads each manifest too.
   const generated = generate(record, root)
-  const plugins = JSON.parse(readFileSync(record, 'utf8')).plugins.map(({ id, treeSha256: recorded }) => {
+  const { edition, plugins: recorded } = JSON.parse(readFileSync(record, 'utf8'))
+  const overlaid = editionFiles(root, edition, webapp)
+  const plugins = recorded.map(({ id, treeSha256: expected }) => {
     const folder = join(root, id)
     try {
-      if (treeSha256(folder) !== recorded) throw new Error('its files are not the ones that were installed')
+      if (treeSha256(folder) !== expected) throw new Error('its files are not the ones that were installed')
       const manifest = JSON.parse(readFileSync(join(folder, 'core-plugin.json'), 'utf8'))
       const part = manifest.webapp && join(folder, manifest.webapp)
       const stray = part && files(part).find((f) => !f.includes('/') && NOT_A_PLUGINS.test(f))
@@ -157,6 +181,7 @@ export function place(root, webapp, docs) {
     for (const { file, content } of plugin.routes) write(join(webapp, 'src', 'app', `(core-${plugin.id})`, file), content)
     if (plugin.docs) cpSync(join(plugin.folder, plugin.docs), join(docs, plugin.id), { recursive: true })
   }
+  for (const { file, content } of overlaid) write(join(webapp, file), content)
   for (const [name, content] of Object.entries(generated)) write(join(webapp, 'src', 'lib', 'corePlugins', name), content)
   return plugins.map((p) => p.id)
 }
