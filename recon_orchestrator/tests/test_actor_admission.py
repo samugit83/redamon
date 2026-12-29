@@ -352,7 +352,7 @@ def test_active_scans_name_each_runs_actor(monkeypatch):
         running_states={"p1": ReconState(project_id="p1", status=ReconStatus.RUNNING, actor_user_id="collab-1")},
         gvm_states={"p2": GvmState(project_id="p2", status=GvmStatus.RUNNING)},
         github_hunt_states={}, supply_chain_states={}, trufflehog_states={},
-        partial_recon_states={}, ai_attack_states={},
+        partial_recon_states={}, ai_attack_states={}, plugin_jobs=None,
     )
     monkeypatch.setattr(api, "container_manager", fake)
     scans = {s["project_id"]: s for s in asyncio.run(api.system_active_scans())["scans"]}
