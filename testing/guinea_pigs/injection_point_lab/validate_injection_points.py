@@ -166,9 +166,10 @@ def sandbox_network(action: str) -> None:
                             or "{}").get(networks[0]) or {}).get("IPAddress")
         if action == "connect" and there and ip(role):
             docker("exec", "-u", "root", sandboxes[0], "ip", "route", "replace", ip(role), "via", there)
-            code = docker("exec", sandboxes[0], "curl", "-s", "-o", "/dev/null", "-m", "5", "-w", "%{http_code}",
-                          f"http://{ip(role)}/")
-            print(f"{role}: {ip(role)} from the sandbox answers {code}")
+            # A connection only: a request would count as a hit of the scan under test.
+            seen = docker("exec", sandboxes[0], "curl", "-s", "-o", "/dev/null", "-m", "5", "--connect-only",
+                          "-w", "%{remote_ip}", f"http://{ip(role)}/")
+            print(f"{role}: {ip(role)} from the sandbox {'answers' if seen else 'does not answer'}")
 
 
 def shapes(log: list) -> Counter:
