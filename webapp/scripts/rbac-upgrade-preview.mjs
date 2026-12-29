@@ -704,6 +704,8 @@ export const DOWNGRADE_COLUMNS = [
     ['ldap', 'true', 'whether the tests look for LDAP injection'],
     ['template', 'true', 'whether the tests look for template injection'],
     ['nosql', 'true', 'whether the tests look for NoSQL injection'],
+    ['redirect', 'true', 'whether the tests look for open redirects'],
+    ['soap', 'true', 'whether the scan asks SOAP services for their description'],
     ['max_rps', '5', 'how many requests per second the tests send'],
     ['workers', '4', 'how many pages the tests take at once'],
     ['timeout', '10', 'how long the tests wait for one answer'],

@@ -4788,6 +4788,35 @@ fields:
     meaning: >-
       Whether the tests look for SQL and XPath injection. Both react to the same values, so
       one switch covers both. On by default. Needs a test switch.
+  injectionPointScanRedirect:
+    tool: injection_point_scan
+    runtime_key: "INJECTION_POINT_SCAN_REDIRECT"
+    unit: none
+    phase: vuln_scan
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    group: attack
+    meaning: >-
+      Whether the tests look for open redirects: a field that sends the visitor to any address
+      it is given. Only a field that looks like a redirect or holds an address is asked, with a
+      made-up host name that does not exist, and the redirect is never followed. What it
+      finds is a finding of low severity and needs no agent. On by default. Needs a test
+      switch.
+  injectionPointScanSoap:
+    tool: injection_point_scan
+    runtime_key: "INJECTION_POINT_SCAN_SOAP"
+    unit: none
+    phase: vuln_scan
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    group: attack
+    meaning: >-
+      Whether the scan asks pages that look like a SOAP service for their description, one GET
+      for ?wsdl each and at most 20 per host, and stores the names of the operations on the
+      Endpoint. It calls no operation and writes no finding. On by default. Needs
+      injectionPointScanProbeUrlFields.
   injectionPointScanTemplate:
     tool: injection_point_scan
     runtime_key: "INJECTION_POINT_SCAN_TEMPLATE"

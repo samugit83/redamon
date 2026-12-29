@@ -1118,6 +1118,8 @@ model Project {
   injectionPointScanLdap           Boolean  @default(true) @map("injection_point_scan_ldap")
   injectionPointScanTemplate       Boolean  @default(true) @map("injection_point_scan_template")
   injectionPointScanNosql          Boolean  @default(true) @map("injection_point_scan_nosql")
+  injectionPointScanRedirect       Boolean  @default(true) @map("injection_point_scan_redirect")
+  injectionPointScanSoap           Boolean  @default(true) @map("injection_point_scan_soap")
   injectionPointScanMaxRps         Float    @default(5) @map("injection_point_scan_max_rps")
   injectionPointScanWorkers        Int      @default(4) @map("injection_point_scan_workers")
   injectionPointScanTimeout        Int      @default(10) @map("injection_point_scan_timeout")

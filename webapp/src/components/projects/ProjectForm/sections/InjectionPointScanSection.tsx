@@ -65,6 +65,18 @@ const CLASSES: readonly (Switch & { owners: readonly string[] })[] = [
     text: 'The field turns into a search operator, mainly in MongoDB.' },
 ]
 
+/** Recon proves these by itself, so no skill owns them. */
+const REDIRECT: Switch = {
+  key: 'injectionPointScanRedirect', label: 'Open redirect',
+  write: (updateField, on) => updateField('injectionPointScanRedirect', on),
+  text: 'The page sends visitors to any address given in the field. The test uses a host name that does not exist and never follows the redirect.',
+}
+const SOAP: Switch = {
+  key: 'injectionPointScanSoap', label: 'SOAP services',
+  write: (updateField, on) => updateField('injectionPointScanSoap', on),
+  text: 'Asks pages that look like a SOAP service for their description (?wsdl) and stores the operations on the Endpoint. Needs Test URL fields.',
+}
+
 const SKILL_NAMES: Record<string, string> = {
   ssrf: 'SSRF', sql_injection: 'SQL Injection', rce: 'RCE', template_injection: 'Template Injection',
 }
@@ -255,9 +267,10 @@ export function InjectionPointScanSection({
 
               <div className={styles.fieldGroup}>
                 <label className={styles.fieldLabel}>What to look for</label>
-                {CLASSES.map(row => (
+                {[...CLASSES, REDIRECT].map(row => (
                   <SwitchRow key={row.key} row={row} data={data} updateField={updateField} fallback disabled={!tests} />
                 ))}
+                <SwitchRow row={SOAP} data={data} updateField={updateField} fallback disabled={!data.injectionPointScanProbeUrlFields} />
                 {!tests && <p className={styles.fieldHint}>Needs a test switch.</p>}
               </div>
 

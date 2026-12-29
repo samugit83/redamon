@@ -136,6 +136,25 @@ class GatedProber(prober.Prober):
         self._thread.gate()
 
 
+def fetch(probe: GatedProber, budget: Budget, url: str, *, login: bool,
+          open_now: Callable[[], bool]) -> Optional[prober.Answer]:
+    """One GET that belongs to no field's tests; None when no answer came or it may not leave."""
+    def gate() -> None:
+        if prober._stop_requested() or not open_now():
+            raise SlotEnded("stopped")
+        if not budget.take():
+            raise SlotEnded("budget")
+
+    if budget.spent:
+        return None
+    probe.gate(gate)
+    try:
+        answer = probe.send("GET", url, auth=(probe.auth_headers(url) or None) if login else None)
+    except SlotEnded:
+        return None
+    return answer if answer is not None and answer.ok and not answer.error else None
+
+
 class PageClient:
     """``send(slot, value)`` for one Target. Used by one thread."""
 

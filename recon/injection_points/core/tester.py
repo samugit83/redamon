@@ -145,6 +145,11 @@ class _Shot:
         return self.reply.status != 0 and not _refused(self.reply)
 
 
+def may_redirect(slot: Slot) -> bool:
+    """The only fields asked for a redirect: named like one, or holding an address."""
+    return slot.where == "value" and (slot.redirect or bool(re.match(r"(?i)(?:https?:)?//", slot.value)))
+
+
 def _refused(reply: Reply) -> bool:
     return reply.blocked or reply.status in BLOCKED
 
@@ -560,9 +565,9 @@ class FieldTester:
                 self._lead(NOSQL, "nosql_injection", "operator", first, unequal)
 
     def _redirect(self, slot: Slot) -> None:
-        if REDIRECT not in self._allow.groups or slot.where != "value":
+        if REDIRECT not in self._allow.groups:
             return
-        if not (slot.redirect or re.match(r"(?i)(?:https?:)?//", slot.value)):
+        if not may_redirect(slot):
             return
         for form in range(2):
             first = None
@@ -745,6 +750,9 @@ class FieldTester:
         if self._error_page is None or not shot.usable or self._has(ERROR):
             return
         framework = self._error_page(shot.reply)
+        if self._verdict.slot.where == "name" and framework and (
+                shot.probe.added == "<random>" or self._error_page(self._harmless.reply)):
+            return              # any other name gives it too: it is the page of the missing field
         if framework and not any(self._error_page(r) for r in self.baseline.replies):
             self._verdict.leads.append(Lead(
                 ERROR, "verbose_error", "error_page", shot.probe.added, framework, CONFIDENCE["error_page"]))

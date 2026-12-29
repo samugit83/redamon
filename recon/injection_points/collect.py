@@ -91,6 +91,8 @@ class Target:
 @dataclass
 class Collected:
     targets: list = field(default_factory=list)
+    #: Every page once, with its URL fields and also when it has none.
+    pages: list = field(default_factory=list)
     technologies: dict = field(default_factory=dict)
     dropped_names: int = 0
 
@@ -130,16 +132,18 @@ def _clean_value(value) -> str:
 class _Collector:
     def __init__(self):
         self.targets: dict = {}
+        self.pages: set = set()
         self.live: set = set()
         self.dropped = 0
 
-    def target(self, base: str, path: str, method: str, *, live: bool) -> Target:
-        key = (base, path, method)
-        if key not in self.targets:
-            self.targets[key] = Target(base, path, method)
+    def page(self, base: str, path: str, *, live: bool) -> None:
+        self.pages.add((base, path))
         if live:
             self.live.add((base, path))
-        return self.targets[key]
+
+    def target(self, base: str, path: str, method: str, *, live: bool) -> Target:
+        self.page(base, path, live=live)
+        return self.targets.setdefault((base, path, method), Target(base, path, method))
 
     def add(self, target: Target, new: Field) -> None:
         if not valid_name(new.name):
@@ -266,6 +270,7 @@ def _read_endpoint(out: _Collector, base: str, path: str, endpoint: dict, get_fo
     params = endpoint.get("parameters") or {}
     declared_only = endpoint.get("declared_only") is True
     live = not archive_only(endpoint)
+    out.page(base, path, live=live)
 
     def note(target: Target) -> Target:
         target.declared_only = declared_only
@@ -352,6 +357,7 @@ def _read_js(out: _Collector, combined: dict) -> None:
         if not base:
             continue
         parts = urlsplit(url)
+        out.page(base, parts.path or "/", live=True)
         values = dict(reversed(parse_qsl(parts.query, keep_blank_values=True)))
         names = list(values) + [n for n in endpoint.get("parameters") or [] if n not in values]
         if not names:
@@ -423,11 +429,19 @@ def collect(combined: dict) -> Collected:
     _read_js(out, combined)
     leaked = _quarantined(combined)
     targets = [t for t in out.targets.values() if t.fields and host_path_key(t.url) not in leaked]
+    pages = [_page(out, *page) for page in sorted(out.pages)]
+    pages = [p for p in pages if host_path_key(p.url) not in leaked]
     marks = _ai_marks(combined)
-    for target in targets:
+    for target in targets + pages:
         for name, value in marks.get((target.baseurl, target.path), {}).items():
             setattr(target, name, value)
         target.archive_only = (target.baseurl, target.path) not in out.live
     _cover_same_shape(targets)
     targets.sort(key=lambda t: t.key)
-    return Collected(targets, technologies, out.dropped)
+    return Collected(targets, pages, technologies, out.dropped)
+
+
+def _page(out: _Collector, base: str, path: str) -> Target:
+    """A page as a plain GET of its address."""
+    seen = out.targets.get((base, path, "GET"))
+    return Target(base, path, "GET", fields=dict(seen.fields) if seen else {})

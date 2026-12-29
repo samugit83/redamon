@@ -167,6 +167,13 @@ def _debug_page(text: str) -> Optional[dict]:
     return None
 
 
+def error_page(text: str) -> str:
+    """The framework whose own error or debug page this is ("django", "werkzeug"), "" when it
+    is none. For a caller that broke the page itself: the path says nothing there."""
+    hit = _debug_console("", text) or _debug_page(text)
+    return hit["signature"].split("_")[0] if hit else ""
+
+
 def is_api_spec(text: str) -> Optional[dict]:
     """The parsed OpenAPI/Swagger document, or None."""
     stripped = text.lstrip()

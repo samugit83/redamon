@@ -124,6 +124,7 @@ def settings(**over) -> dict:
     base = {"INJECTION_POINT_SCAN_ENABLED": True, "INJECTION_POINT_SCAN_PROBE_URL_FIELDS": True,
             "INJECTION_POINT_SCAN_QUERY": True, "INJECTION_POINT_SCAN_LDAP": True,
             "INJECTION_POINT_SCAN_TEMPLATE": True, "INJECTION_POINT_SCAN_NOSQL": True,
+            "INJECTION_POINT_SCAN_REDIRECT": True, "INJECTION_POINT_SCAN_SOAP": True,
             "INJECTION_POINT_SCAN_MAX_RPS": 50, "INJECTION_POINT_SCAN_TIMEOUT": 5,
             "IP_MODE": True, "TARGET_IPS": ["127.0.0.1"]}
     return {**base, **{k if k.startswith(("ROE_", "IP_", "TARGET_")) else f"INJECTION_POINT_SCAN_{k}": v

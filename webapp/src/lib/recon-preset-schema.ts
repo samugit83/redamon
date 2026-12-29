@@ -519,6 +519,8 @@ export const reconPresetSchema = z.object({
   injectionPointScanLdap: bool,
   injectionPointScanTemplate: bool,
   injectionPointScanNosql: bool,
+  injectionPointScanRedirect: bool,
+  injectionPointScanSoap: bool,
   injectionPointScanMaxRps: float,
   injectionPointScanWorkers: int,
   injectionPointScanTimeout: int,
@@ -1144,6 +1146,8 @@ OpenAPI source URLs and the project Authenticated Session profile are project-sp
 - injectionPointScanLdap: boolean - Look for LDAP injection. Default true.
 - injectionPointScanTemplate: boolean - Look for template injection, with arithmetic only. Default true.
 - injectionPointScanNosql: boolean - Look for NoSQL (MongoDB) injection. Default true.
+- injectionPointScanRedirect: boolean - Look for open redirects, with a host name that does not exist. Default true.
+- injectionPointScanSoap: boolean - Ask pages that look like a SOAP service for ?wsdl and store its operations. Needs injectionPointScanProbeUrlFields. Default true.
 - injectionPointScanMaxRps: number - Requests per second across all hosts (1-50), capped to the RoE ceiling. Default 5.
 - injectionPointScanWorkers: integer - Pages tested at once (1-16). Default 4.
 - injectionPointScanTimeout: integer - Seconds to wait for one answer (2-60). Default 10.

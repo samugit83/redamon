@@ -57,6 +57,8 @@ describe('the switches', () => {
     ['LDAP injection', 'injectionPointScanLdap', true],
     ['Template injection', 'injectionPointScanTemplate', true],
     ['NoSQL injection', 'injectionPointScanNosql', true],
+    ['Open redirect', 'injectionPointScanRedirect', true],
+    ['SOAP services', 'injectionPointScanSoap', true],
     ['Test field names too', 'injectionPointScanProbeNames', true],
     ['Test while logged in', 'injectionPointScanUseLogin', true],
   ])('%s writes %s', (label, key, shown) => {
@@ -85,7 +87,7 @@ describe('the switches', () => {
   test('what to look for waits for a test switch', () => {
     renderSection({ injectionPointScanProbeUrlFields: false })
     for (const name of ['SQL and XPath injection', 'LDAP injection', 'Template injection', 'NoSQL injection',
-                        'Test field names too', 'Test while logged in']) {
+                        'Open redirect', 'SOAP services', 'Test field names too', 'Test while logged in']) {
       expect(sw(name).disabled, name).toBe(true)
     }
     expect(sw('Test URL fields').disabled).toBe(false)
@@ -96,6 +98,9 @@ describe('the switches', () => {
   test('form tests alone are tests too, and say what they can do to the target', () => {
     renderSection({ injectionPointScanProbeUrlFields: false, injectionPointScanProbeBodyFields: true })
     expect(sw('SQL and XPath injection').disabled).toBe(false)
+    expect(sw('Open redirect').disabled).toBe(false)
+    // A description is asked for with GET.
+    expect(sw('SOAP services').disabled).toBe(true)
     expect(screen.getByText('Active')).toBeTruthy()
     expect(screen.getByText(/^Sends POST requests\. This can create records or trigger emails on the target\./)).toBeTruthy()
   })

@@ -346,6 +346,15 @@ class TestErrorPage:
             ("verbose_error", "error_page", "werkzeug")]
         assert Site(lambda v: page("Werkzeug Debugger", 500), error_page=framework).test().leads == []
 
+    def test_the_page_of_a_missing_field_is_not_the_name_s_doing(self):
+        def framework(reply):
+            return "django" if "DEBUG = True" in reply.body else ""
+        missing = Site(lambda v: page("ok"), by_name=lambda n: page("KeyError DEBUG = True", 500), error_page=framework)
+        assert missing.test("name").leads == []
+        broken = Site(lambda v: page("ok"), error_page=framework,
+                      by_name=lambda n: page("DEBUG = True", 500) if "'" in n else page("ok"))
+        assert [l.injection_class for l in broken.test("name").leads if l.family == "error"] == ["verbose_error"]
+
 
 class TestEarlyEnds:
     def test_a_field_nothing_reads_costs_three_requests(self):

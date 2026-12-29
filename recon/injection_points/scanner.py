@@ -17,15 +17,16 @@ import threading
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field as dataclass_field
 
 from recon.helpers.isolated_result import TopLevelKeys
-from recon.injection_points import classify, client, collect, normalizers, safety
+from recon.injection_points import classify, client, collect, normalizers, safety, soap
 from recon.injection_points.client import now as _now
 from recon.injection_points.collect import Field, Target
 from recon.injection_points.core.messages import MessageList
 from recon.injection_points.core.probes import LDAP, NOSQL, QUERY, REDIRECT, TEMPLATE
-from recon.injection_points.core.tester import Allow, FieldTester, Limits, Slot, outcome
+from recon.injection_points.core.tester import Allow, FieldTester, Limits, Slot, may_redirect, outcome
+from recon.route_exposure import signatures
 from recon.route_exposure.scanner import _clamp, _host, _roe_excluded, _window_open, build_guard
 
 SOURCE = normalizers.SOURCE
@@ -77,6 +78,7 @@ class Config:
     body: bool
     names: bool
     login: bool
+    soap: bool
     groups: frozenset
     rps: float
     workers: int
@@ -87,7 +89,7 @@ class Config:
 
     @property
     def tests(self) -> bool:
-        return (self.url or self.body) and bool(self.groups)
+        return (self.url or self.body) and bool(self.groups) or self.soap
 
 
 def config(settings: dict) -> Config:
@@ -108,6 +110,8 @@ def config(settings: dict) -> Config:
         body=on("INJECTION_POINT_SCAN_PROBE_BODY_FIELDS"),
         names=on("INJECTION_POINT_SCAN_PROBE_NAMES", True),
         login=on("INJECTION_POINT_SCAN_USE_LOGIN", True),
+        # A description is asked for with GET, so the switch for URL tests covers it.
+        soap=on("INJECTION_POINT_SCAN_PROBE_URL_FIELDS") and on("INJECTION_POINT_SCAN_SOAP"),
         groups=frozenset(g for key, g in _GROUPS.items() if on(key)),
         rps=rps,
         workers=int(number("INJECTION_POINT_SCAN_WORKERS")),
@@ -148,7 +152,7 @@ class Work:
 def plan(targets: list, cfg: Config, guard) -> tuple:
     """([Work], {(target key, field key): reason}): what is tested, best first with
     the hosts taking turns, and why the rest is not. A field whose switch is off is
-    in neither: an earlier result of it stays."""
+    in neither, and neither is one nothing is asked of: an earlier result of it stays."""
     skipped: dict = {}
     by_host: dict = {}
     for target in targets:
@@ -156,6 +160,8 @@ def plan(targets: list, cfg: Config, guard) -> tuple:
             continue
         reason = safety.skip_reason(target, guard)
         for field in target.open_fields():
+            if not _slots(field, cfg):
+                continue
             if reason:
                 skipped[_key(target, field)] = reason
             else:
@@ -209,6 +215,8 @@ def _slots(field: Field, cfg: Config) -> list:
     value = client.start_value(field)
     slots = [Slot(field.name, value, numeric=field.type in ("integer", "number") or value.isdigit(),
                   redirect=classify.REDIRECT in field.hints, position=field.position)]
+    if cfg.groups <= {REDIRECT}:
+        return [s for s in slots if cfg.groups and may_redirect(s)]
     if cfg.names:
         slots.append(Slot(field.name, field.name, where="name", position=field.position))
     return slots
@@ -225,7 +233,7 @@ def _test_page(work: Work, cfg: Config, probe, budget, posts, hosts: _Hosts, mes
                              open_now=open_now)
     tester = FieldTester(page.send, messages, rng=random.Random(), technologies=technologies,
                          allow=Allow(cfg.groups, safety.tiers(target.method, target.path)),
-                         limits=Limits(cfg.per_field),
+                         limits=Limits(cfg.per_field), error_page=lambda r: signatures.error_page(r.body),
                          hidden=[f.value for f in target.fields.values() if f.hidden])
     baseline = tester.learn(archived=target.archive_only)
     if baseline.replies and baseline.ended != "gone":
@@ -254,6 +262,7 @@ class Tests:
     """What the test phase did, for the payload."""
     results: dict                   # _key -> Tested
     skipped: dict                   # _key -> reason
+    services: list = dataclass_field(default_factory=list)      # pages that described a SOAP service
     chosen: int = 0
     sent: int = 0
     messages_loaded: bool = True
@@ -278,7 +287,20 @@ class _Progress:
                   f"{self._budget.sent} request(s)")
 
 
-def _test(combined_result: dict, settings: dict, cfg: Config, targets: list, technologies: dict,
+def _services(pages: list, cfg: Config, ask) -> list:
+    """The pages that answer with the description of a SOAP service, and what it offers."""
+    def one(page: Target):
+        answer = ask(soap.description_url(page))
+        found = soap.operations(answer.content) if answer else None
+        return {"baseurl": page.baseurl, "path": page.path, "operations": found} if found else None
+
+    if not pages:
+        return []
+    with ThreadPoolExecutor(max_workers=min(cfg.workers, len(pages)), thread_name_prefix="injection") as pool:
+        return [service for service in pool.map(one, pages) if service]
+
+
+def _test(combined_result: dict, settings: dict, cfg: Config, targets: list, pages: list, technologies: dict,
           posts: client.Posts) -> Tests:
     from recon.helpers import circuit_breaker as cb
 
@@ -298,6 +320,11 @@ def _test(combined_result: dict, settings: dict, cfg: Config, targets: list, tec
     probe = client.GatedProber(
         settings, guard=guard, timeout=cfg.timeout, rps=cfg.rps, breaker_scope=scope,
         roe_excluded=_roe_excluded(settings), pacer=client.pacer(cfg.rps), tool=SOURCE)
+    # Before the fields: at most a few requests per host, which a spent budget would never leave.
+    services = _services(soap.candidates(pages, guard) if cfg.soap else [], cfg, lambda url: client.fetch(
+        probe, budget, url, login=cfg.login, open_now=lambda: _window_open(settings)))
+    if services:
+        print(f"[+][InjectionPoints] {len(services)} SOAP service(s) list their operations")
     hosts, progress = _Hosts(), _Progress(chosen, budget)
     failed: list = []
 
@@ -327,7 +354,7 @@ def _test(combined_result: dict, settings: dict, cfg: Config, targets: list, tec
                   if t.result == "blocked" or t.reason in _NOT_CHECKED}
     if unchecked:
         _note_degraded("some fields were not tested", hosts=sorted(unchecked))
-    return Tests(results, skipped, chosen, budget.sent, messages.loaded)
+    return Tests(results, skipped, services, chosen, budget.sent, messages.loaded)
 
 
 def in_scope(combined_result: dict, settings: dict):
@@ -341,7 +368,8 @@ def in_scope(combined_result: dict, settings: dict):
     return lambda url: _in_probe_scope(url, scope)
 
 
-def _tests_or_none(combined_result: dict, settings: dict, targets: list, technologies: dict, posts: client.Posts):
+def _tests_or_none(combined_result: dict, settings: dict, targets: list, pages: list, technologies: dict,
+                   posts: client.Posts):
     """The test phase, when a switch asks for it and the engagement allows it now. Its
     failure costs the results, never the labels."""
     cfg = config(settings)
@@ -352,7 +380,7 @@ def _tests_or_none(combined_result: dict, settings: dict, targets: list, technol
         print("[!][InjectionPoints] outside the RoE time window: fields labelled, nothing tested")
         return None
     try:
-        return _test(combined_result, settings, cfg, targets, technologies, posts)
+        return _test(combined_result, settings, cfg, targets, pages, technologies, posts)
     except Exception as e:  # noqa: BLE001
         _note_degraded("the tests of the injection point scan failed")
         print(f"[!][InjectionPoints] Error ({type(e).__name__}) - fields labelled, no test result this run")
@@ -365,7 +393,8 @@ def _run(combined_result: dict, settings: dict, started: str, posts: client.Post
     targets = [t for t in found.targets if allowed(t.url)]
     for target in targets:
         classify.classify(target)
-    tests = _tests_or_none(combined_result, settings, targets, found.technologies, posts)
+    pages = [p for p in found.pages if allowed(p.url)]
+    tests = _tests_or_none(combined_result, settings, targets, pages, found.technologies, posts)
 
     if "resource_enum" in ((combined_result.get("metadata") or {}).get("phase_errors") or {}):
         # Fewer fields were found, not fewer exist.
@@ -385,7 +414,7 @@ def _run(combined_result: dict, settings: dict, started: str, posts: client.Post
                 findings += [normalizers.tested_finding(target, field, lead, verdict.slot.where)
                              for lead in verdict.leads]
     result = normalizers.build_result(
-        findings=findings, fields=fields, posts=posts.rows(),
+        findings=findings, fields=fields, posts=posts.rows(), services=tests.services if tests else [],
         endpoints=[{"baseurl": t.baseurl, "path": t.path, "method": t.method, "body_format": t.body_format}
                    for t in targets if t.body_format in ("json", "form")],
         summary={"targets": len(targets), "names_dropped": found.dropped_names,

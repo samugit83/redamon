@@ -935,6 +935,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     'INJECTION_POINT_SCAN_LDAP': True,
     'INJECTION_POINT_SCAN_TEMPLATE': True,
     'INJECTION_POINT_SCAN_NOSQL': True,
+    'INJECTION_POINT_SCAN_REDIRECT': True,
+    'INJECTION_POINT_SCAN_SOAP': True,
     'INJECTION_POINT_SCAN_MAX_RPS': 5,
     'INJECTION_POINT_SCAN_WORKERS': 4,
     'INJECTION_POINT_SCAN_TIMEOUT': 10,
@@ -2446,6 +2448,8 @@ def fetch_project_settings(project_id: str, webapp_url: str) -> dict[str, Any]:
     settings['INJECTION_POINT_SCAN_LDAP'] = project.get('injectionPointScanLdap', DEFAULT_SETTINGS['INJECTION_POINT_SCAN_LDAP'])
     settings['INJECTION_POINT_SCAN_TEMPLATE'] = project.get('injectionPointScanTemplate', DEFAULT_SETTINGS['INJECTION_POINT_SCAN_TEMPLATE'])
     settings['INJECTION_POINT_SCAN_NOSQL'] = project.get('injectionPointScanNosql', DEFAULT_SETTINGS['INJECTION_POINT_SCAN_NOSQL'])
+    settings['INJECTION_POINT_SCAN_REDIRECT'] = project.get('injectionPointScanRedirect', DEFAULT_SETTINGS['INJECTION_POINT_SCAN_REDIRECT'])
+    settings['INJECTION_POINT_SCAN_SOAP'] = project.get('injectionPointScanSoap', DEFAULT_SETTINGS['INJECTION_POINT_SCAN_SOAP'])
     settings['INJECTION_POINT_SCAN_MAX_RPS'] = project.get('injectionPointScanMaxRps', DEFAULT_SETTINGS['INJECTION_POINT_SCAN_MAX_RPS'])
     settings['INJECTION_POINT_SCAN_WORKERS'] = project.get('injectionPointScanWorkers', DEFAULT_SETTINGS['INJECTION_POINT_SCAN_WORKERS'])
     settings['INJECTION_POINT_SCAN_TIMEOUT'] = project.get('injectionPointScanTimeout', DEFAULT_SETTINGS['INJECTION_POINT_SCAN_TIMEOUT'])

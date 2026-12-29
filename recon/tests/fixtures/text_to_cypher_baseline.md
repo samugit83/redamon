@@ -415,6 +415,7 @@ urlscan properties (from the newest public urlscan visit of this base URL; a vis
 - ai_interface_type (string): what kind of AI interface the path names: "llm-chat", "llm-completion", "llm-embedding", "llm-tool-call", "llm-graphql", "sse-stream" or "mcp"; "non-llm" when the path names none
 - is_ai_rag_ingest (boolean): true when the path is one that feeds documents to a RAG store; absent otherwise
 - body_format (string): what a POST body of this endpoint must be, "json" or "form", as the OpenAPI document or the HTML form declares it (set by the injection point scan)
+- soap_operations (list of string): the operations of the SOAP service at this endpoint, as its own WSDL lists them, at most 100 (set by the injection point scan; absent when the page described no service)
 - injection_posts_sent (integer): how many POST requests the scan sent to this endpoint; they may have created records or sent emails on the target
 - injection_posts_first_at (string): ISO time of the first one
 - injection_posts_last_at (string): ISO time of the last one

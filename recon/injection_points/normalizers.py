@@ -134,12 +134,12 @@ def field_entry(target: Target, field: Field, result: str = "", reason: str = ""
     return entry
 
 
-def build_result(*, findings: list = (), fields: list = (), endpoints: list = (), posts: list = (),
+def build_result(*, findings: list = (), fields: list = (), endpoints: list = (), posts: list = (), services: list = (),
                  summary: dict | None = None, error: str = "") -> dict:
     findings, fields, posts = list(findings), list(fields), list(posts)
     base = {
         "targets": 0, "fields": len(fields), "tested": 0, "quiet": 0, "reacted": 0, "blocked": 0,
-        "skipped": {}, "requests_sent": 0, "posts_sent": 0, "messages_loaded": True,
+        "skipped": {}, "requests_sent": 0, "posts_sent": 0, "soap_services": len(services), "messages_loaded": True,
         "names_dropped": 0, "format_unknown": 0, "started_at": "", "finished_at": "",
     }
     base.update(summary or {})
@@ -148,4 +148,4 @@ def build_result(*, findings: list = (), fields: list = (), endpoints: list = ()
                 fields_cut=max(0, len(fields) - MAX_FIELDS), findings_cut=max(0, len(findings) - MAX_FINDINGS),
                 error=error)
     return {"summary": base, "findings": findings[:MAX_FINDINGS], "fields": fields[:MAX_FIELDS],
-            "endpoints": list(endpoints), "posts": posts}
+            "endpoints": list(endpoints), "posts": posts, "services": list(services)}

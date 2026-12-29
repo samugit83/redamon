@@ -110,6 +110,16 @@ def test_a_finding_is_one_node_with_one_parent_and_its_parameter(graph):
                    "RETURN e.body_format AS f") == [{"f": "json"}]
 
 
+def test_operations_go_on_every_method_of_the_page_and_make_no_node(graph):
+    graph.write(services=[{"baseurl": BASE, "path": "/fetch", "operations": ["GetOrder", "ListOrders"]},
+                          {"baseurl": BASE, "path": "/not-there", "operations": ["X"]}])
+    rows = graph.q("MATCH (e:Endpoint) WHERE e.user_id=$u AND e.project_id=$p "
+                   "RETURN e.path AS path, e.soap_operations AS ops ORDER BY path")
+    assert {tuple(r["ops"] or ()) for r in rows if r["path"] == "/fetch"} == {("GetOrder", "ListOrders")}
+    assert not [r for r in rows if r["path"] == "/not-there"]
+    assert not [r for r in rows if r["ops"] and r["path"] != "/fetch"]
+
+
 def test_a_finding_without_an_endpoint_hangs_on_its_base_url(graph):
     graph.write(findings=[finding(path="/typed")])
     assert graph.q("MATCH (b)-[:HAS_VULNERABILITY]->(v) WHERE v.user_id=$u RETURN labels(b)[0] AS l") == [{"l": "BaseURL"}]

@@ -325,6 +325,47 @@ def test_the_login_is_used_only_when_asked(on):
     assert {h.headers.get("authorization") for h in site.hits} == ({"Bearer lab-token"} if on else {None})
 
 
+def go(hit):
+    return 302, {"Location": hit.fields.get("next", "/")}, ""
+
+
+def werkzeug(hit):
+    try:
+        return page(f"<p>{int(hit.fields['n']) * 2}</p>")
+    except (KeyError, ValueError):
+        return 500, {"Content-Type": "text/html"}, "<title>ValueError // Werkzeug Debugger</title><script>EVALEX = false</script>"
+
+
+def test_a_redirect_and_an_error_page_are_findings_and_not_leads():
+    pages = {"/go": {"next": "/shop"}, "/calc": {"n": "4"}, "/half": {"n": "4"}}
+    with FakeSite({"/go": go, "/calc": werkzeug, "/half": lambda hit: page("oops", 500) if hit.fields.get("n") != "4"
+                   else page("2"), "/shop": PLAIN}) as site:
+        payload = scan(site, pages)
+        assert not site.to("/shop")             # never followed
+    found = {f["path"]: f for f in payload["findings"]}
+    assert set(found) == {"/go", "/calc"} and len(payload["findings"]) == 2
+    assert {(f["severity"], f["needs_agent_confirmation"], f["confidence"]) for f in found.values()} == {("low", False, 0.9)}
+    assert (found["/go"]["injection_class"], found["/go"]["injection_payload"]) == (
+        "open_redirect", "https://<random>.example/")
+    assert (found["/calc"]["injection_class"], found["/calc"]["injection_engine"], found["/calc"]["injection_where"]) == (
+        "verbose_error", "werkzeug", "value")
+    assert (payload["summary"]["findings"], payload["summary"]["leads"]) == (2, 0)
+
+
+def test_redirect_off_sends_no_marker_host():
+    with FakeSite({"/go": go}) as site:
+        payload = scan(site, {"/go": {"next": "/shop"}}, REDIRECT=False)
+        assert payload["findings"] == [] and not [h for h in site.hits if ".example" in str(h.query)]
+
+
+def test_redirect_alone_asks_only_fields_that_can_redirect():
+    alone = {"QUERY": False, "LDAP": False, "TEMPLATE": False, "NOSQL": False}
+    with FakeSite({"/go": go, "/search": search}) as site:
+        payload = scan(site, {"/go": {"next": "/shop"}, "/search": {"q": "shoes"}}, **alone)
+        assert not site.to("/search") and len(payload["findings"]) == 1
+    assert results(payload) == {("/go", "next"): ("reacted", ""), ("/search", "q"): (None, None)}
+
+
 def test_a_group_that_is_off_sends_none_of_its_values():
     marks = {"QUERY": "'", "LDAP": "\\", "TEMPLATE": "{{", "NOSQL": "$ne"}
     for off, mark in marks.items():

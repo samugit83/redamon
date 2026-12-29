@@ -79,10 +79,11 @@ def test_every_statement_carries_the_tenant():
     client = Client()
     client.write(findings=[finding()], posts=[post()],
                  endpoints=[{"baseurl": BASE, "path": "/a", "method": "POST", "body_format": "json"}],
+                 services=[{"baseurl": BASE, "path": "/ws/a/", "operations": ["GetOrder"]}],
                  fields=[{"baseurl": BASE, "path": "/a", "method": "GET", "position": "query", "name": "q",
                           "hints": [], "hint_reasons": [], "result": "quiet", "reason": "", "tested_at": "t"}])
     client.link_injection_point_user_input("ui", [finding()], "u1", "p1")
-    assert len(client.calls) == 10
+    assert len(client.calls) == 11
     for query, params in client.calls:
         assert (params["user_id"], params["project_id"]) == ("u1", "p1")
         for node in re.findall(r"\((?:\w+):(\w+) \{([^}]*)\}", query):

@@ -5,7 +5,8 @@ One session, in order:
 (a) labels and test results on ``Parameter``, under an Endpoint recon already has.
     A hidden form field has no node yet: it is created with ``form_hidden``, which
     keeps it out of the partial runs that would send it.
-(b) ``Endpoint.body_format``, and how many POSTs the page received: MATCH, never MERGE.
+(b) ``Endpoint.body_format``, the operations of a SOAP service, and how many POSTs the page
+    received: MATCH, never MERGE.
 (c) one :Vulnerability per finding, source="injection_point_scan".
 (d) the unproven leads of the fields this scan tested to the end and found quiet are
     removed. The prune works per host, and one blocked page keeps its whole host.
@@ -107,6 +108,7 @@ class InjectionPointMixin:
             steps = (
                 ("fields", lambda: self._write_injection_fields(session, data, stats, user_id, project_id)),
                 ("endpoints", lambda: self._write_injection_endpoints(session, data, user_id, project_id)),
+                ("services", lambda: self._write_soap_operations(session, data, user_id, project_id)),
                 ("posts", lambda: self._write_injection_posts(session, data, stats, user_id, project_id, partial)),
                 ("findings", lambda: self._write_injection_findings(session, data, stats, user_id, project_id)),
                 ("quiet leads", lambda: partial or self._drop_quiet_leads(session, data, stats, user_id, project_id)),
@@ -209,6 +211,22 @@ class InjectionPointMixin:
                 MATCH (e:Endpoint {path: r.path, method: r.method, baseurl: r.baseurl,
                                    user_id: $user_id, project_id: $project_id})
                 SET e.body_format = r.body_format
+                """,
+                rows=chunk, user_id=user_id, project_id=project_id,
+            )
+
+    def _write_soap_operations(self, session, data: dict, user_id: str, project_id: str) -> None:
+        """On the page's Endpoint of any method: a service is described with GET and called with POST."""
+        rows = [{"baseurl": s["baseurl"], "path": normalize_endpoint_path(s.get("path") or "/"),
+                 "operations": list(s["operations"])}
+                for s in data.get("services") or []
+                if isinstance(s, dict) and s.get("baseurl") and s.get("operations")]
+        for chunk in _chunks(rows):
+            session.run(
+                """
+                UNWIND $rows AS r
+                MATCH (e:Endpoint {path: r.path, baseurl: r.baseurl, user_id: $user_id, project_id: $project_id})
+                SET e.soap_operations = r.operations
                 """,
                 rows=chunk, user_id=user_id, project_id=project_id,
             )
