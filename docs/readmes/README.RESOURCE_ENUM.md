@@ -728,8 +728,8 @@ sit under the project scope).
   no ambient credentials are used.
 - **Rate.** Every request takes a slot of the process-wide request clock on the
   engagement ceiling (`ROE_GLOBAL_MAX_RPS`, `recon/helpers/request_pacer.py`),
-  which the security checks, the cache scan, the GraphQL scan, Route Exposure
-  and the takeover AI probe share, as do every Domain-batch group and partial
+  which the security checks, the cache scan, the GraphQL scan, Route Exposure,
+  the Injection Point Scan and the takeover AI probe share, as do every Domain-batch group and partial
   root; redirects and references count. The wait for a slot extends the
   document's `OPENAPI_TIMEOUT` deadline instead of counting against it: a long
   queue for the ceiling is not a slow server.

@@ -32,7 +32,7 @@
 **RedAmon** is a self-hosted, AI-driven **offensive security / red-team automation platform**. An operator defines an engagement (target scope + Rules of Engagement), launches automated **reconnaissance**, **vulnerability scanning**, **secret hunting** and **supply-chain scanning**, then drives an **LLM agent** (single agent or multi-agent "fireteam") that reasons over the findings and executes offensive tooling (nmap, nuclei, metasploit, hydra, playwright, ffuf, etc.) inside a sandboxed Kali container. Results are stored in a multi-tenant graph and surfaced through a Next.js web UI. It also records the HTTP traffic its tools generate (a mitmproxy capture proxy), keeps per-account **Tradecraft** libraries of external knowledge sites, ranks findings on a **Priority Board**, and answers read-only questions over docs and project data (**AI Navigator**). External agents connect through the inbound MCP server and can answer the agent's own model calls (**Agent in the Loop**). Accounts are multi-user: one Root, admins narrowed by admin profiles, members holding permission sets, and projects shared with collaborators at set access levels.
 
 **Primary data types handled:**
-- Engagement configuration and **Rules of Engagement** (target domains/IPs, scope exclusions, client name, contact and emergency contact, time windows, allowed phases, the RoE document's bytes, raw text and parse) — `Project` model, ~1,140 lines (782 columns); superseded RoE documents in `roe_document_revisions`, newest 10 per project.
+- Engagement configuration and **Rules of Engagement** (target domains/IPs, scope exclusions, client name, contact and emergency contact, time windows, allowed phases, the RoE document's bytes, raw text and parse) — `Project` model, ~1,220 lines (837 columns); superseded RoE documents in `roe_document_revisions`, newest 10 per project.
 - **Reconnaissance findings** (subdomains, IPs, ports, services, technologies, endpoints, certificates, DNS) in Neo4j.
 - **Discovered secrets / leaked credentials** (Secret Multiscanner/TruffleHog, GitHub Secret Hunt, JS Recon/jsluice, urlscan and URL-archive secrets in URLs, route-exposure answers, credentials the agent records in `ChainFinding`) stored as graph nodes and JSON artifacts. Full values sit in display-only properties (`secret_value`, `paired_secret`, `secret_values`, `raw_context`, `unmasked_*`) that a graph query naming them is refused; `ChainFinding.username`/`password` are not display-only.
 - **Vulnerability data** (Nuclei, GVM/OpenVAS, CVE/CAPEC/MITRE enrichment, supply-chain advisories).
@@ -474,7 +474,7 @@ sandbox, and answer Agent in the Loop steps. It cannot reach the agent chat, par
 project deletion, or stored API or provider keys, and it writes no Cypher.
 
 Settings pass through the registry (`recon_settings/registry.yaml`), which classes
-all 782 `Project` columns: 704 settable, 26 create-only and 53 never. An unknown or
+all 837 `Project` columns: 727 settable, 26 create-only and 84 never. An unknown or
 refused key fails the whole call, by name. Create-only columns are set by
 `create_project` and refused afterwards: `targetDomain`, `targetIps`,
 `subdomainList`, `ipMode`, `targetGuardrailEnabled`, ownership verification, and

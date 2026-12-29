@@ -2055,7 +2055,7 @@ Reads every input field recon collected, labels what it is probably used for, an
 | --- | --- |
 | Collect (`collect.py`) | One `Target` per (base URL, path, method) from resource_enum's endpoints and forms (hidden fields and defaults included, their values never stored), OpenAPI operations with their body formats, http_probe and JS Recon's calls. An address only a web archive or only a specification knows is marked |
 | Label (`classify.py`) | `injection_hints` per field. An SSRF lead needs two different reasons out of name, observed URL value, declared URI and route |
-| Safety (`safety.py`) | `skip_reason` decides once per target, before any request: state-changing paths, action fields and buttons, one-time links, login, payment, upload, anti-forgery and AI pages, methods other than GET and POST, declared-only routes with a write method, unknown body formats, and in a partial run a form no full scan has read (`form_unread`). Values that could match more rows than the normal one go only to GET, or to a page that reads |
+| Safety (`safety.py`) | `skip_reason` decides once per target, before any request: state-changing paths, action fields and buttons, one-time links, login, payment, upload, anti-forgery and AI pages, methods other than GET and POST, declared-only routes with a write method, unknown body formats. In a partial run after a crawl with this module off, the button and the hidden values of a form are read from its page first, since the graph never holds them; a form its page no longer shows whole stays `form_unread`. Values that could match more rows than the normal one go only to GET, or to a page that reads |
 | Test (`core/`) | The engine: a baseline, then pairs of values that differ in one thing (one quote against two, true against false, an operator against its opposite, arithmetic a template would work out), repeated before anything counts. It knows no graph, no settings and no Jev. `core/messages.json` holds the known error messages (sources in `THIRD-PARTY-LICENSES.md`) |
 | Send (`client.py`) | One process-wide clock (`..._MAX_RPS`, under the RoE ceiling), sessions without a cookie jar, no redirect followed, answers capped, the host breaker, a 429 that holds every worker back, the stop flag, capture routing. Every POST is counted per page |
 | SOAP (`soap.py`) | One GET for `?wsdl` per candidate page, at most 20 per host; the operation names go on the Endpoint |
@@ -2067,9 +2067,24 @@ Output: `combined_result["injection_point_scan"]` and, through
 Leads carry `needs_agent_confirmation` at severity info; `open_redirect` and
 `verbose_error` are finished findings of severity low. A full run takes an unproven lead
 back when its field is quiet now, and keeps it when the field could not be checked; a
-partial run takes nothing back. Partial entry:
+partial run takes nothing back. Hidden form fields become `Parameter` nodes
+(`form_hidden: true`), so the parameter totals of Insights, the report and the MCP
+analytics rise when the module is on. Partial entry:
 `recon/partial_recon_modules/injection_point_scanning.py`. Lab:
 `testing/guinea_pigs/injection_point_lab/`.
+
+**Known gaps.** Not looked for, or not reachable:
+
+- bugs that show only as a delay or a callback, and a value stored now and run on another page;
+- cookies and headers, nested JSON, GraphQL, multipart bodies;
+- forms with an anti-forgery token, body fields whose format is unknown, fields the crawlers did not
+  find, and anything behind a login without an authentication profile. A form only the agent finds is
+  the agent's to test, with its own tools;
+- an archived page that needs a real id: a 404 to the scan's own request counts as gone.
+
+Not recognised: a page that changes data on a GET under a harmless name, and a chat page under a name
+such as `/support/ask`. A flaw Nuclei's DAST mode reports too is two findings until a person presses
+**Same as…** on the Priority Board. Two projects with the same target can test it at the same time.
 
 ---
 

@@ -63,7 +63,7 @@ const CLASSES: readonly (Switch & { owners: readonly string[] })[] = [
   { key: 'injectionPointScanTemplate', label: 'Template injection', owners: ['template_injection', 'rce'],
     write: (updateField, on) => updateField('injectionPointScanTemplate', on),
     text: 'The site puts the field inside a page template and runs it. The tests only do arithmetic.' },
-  { key: 'injectionPointScanNosql', label: 'NoSQL injection', owners: ['sql_injection'],
+  { key: 'injectionPointScanNosql', label: 'NoSQL injection', owners: ['sql_injection', 'orm_nosql_injection'],
     write: (updateField, on) => updateField('injectionPointScanNosql', on),
     text: 'The field turns into a search operator, mainly in MongoDB.' },
 ]
@@ -89,7 +89,7 @@ const JEV_ROWS: readonly { key: keyof FormData & `injectionPointScanJev${string}
     tooltip: 'When a site has more fields than the limits allow, Jev picks which of the unlabelled ones are tested first. Fields our rules recognise always go first. Sends field names and page paths to your Jev provider.' },
   { key: 'injectionPointScanJevErrors', label: 'Read unclear errors with Jev', needsTest: true,
     write: (updateField, on) => updateField('injectionPointScanJevErrors', on),
-    tooltip: 'When a test breaks a page and no known message explains it, Jev says what the error looks like. It is a note for the agent, not a finding. Sends up to 1,500 characters of the error page, with e-mails, numbers and tokens masked.' },
+    tooltip: 'When a test breaks a page and no known message explains it, Jev says what the error looks like. It is a note for the agent, not a finding. Sends up to 1,500 characters of the error page, with e-mails, long numbers and tokens masked.' },
   { key: 'injectionPointScanJevSsrf', label: 'Rank SSRF leads with Jev', needsTest: false,
     write: (updateField, on) => updateField('injectionPointScanJevSsrf', on),
     tooltip: 'Jev scores how likely the server itself opens the address in a field, and the agent checks the highest first. No lead is dropped. Sends field names and page paths.' },
@@ -273,13 +273,13 @@ export function InjectionPointScanSection({
                 <SwitchRow
                   row={{ key: 'injectionPointScanProbeUrlFields', label: 'Test URL fields',
                          write: (update, on) => update('injectionPointScanProbeUrlFields', on),
-                         text: 'Sends test values with GET, in links and in forms that use GET. Safe for most sites, but visible in their logs.' }}
+                         text: 'Sends test values with GET, in links and in forms that use GET. Safe for most sites, but visible in their logs. A page that changes data on a GET, under a name that does not say so, cannot be recognised.' }}
                   data={data} updateField={updateField} fallback={false}
                 />
                 <SwitchRow
                   row={{ key: 'injectionPointScanProbeBodyFields', label: 'Test form and JSON fields', caution: true,
                          write: (update, on) => update('injectionPointScanProbeBodyFields', on),
-                         text: 'Sends POST requests. This can create records or trigger emails on the target. Known AI chat pages are skipped. The endpoints are listed in Red Zone > Injection Points > Form tests.' }}
+                         text: 'Sends POST requests. This can create records or trigger emails on the target. Known AI chat pages are skipped; one under a name nobody can recognise is tested. The endpoints are listed in Red Zone > Injection Points > Form tests.' }}
                   data={data} updateField={updateField} fallback={false} refused={bodyFieldsRefused}
                 />
               </div>

@@ -1160,7 +1160,7 @@ export function TargetSection({ data, updateField, mode = 'create', savedScope, 
                       field: 'injectionPointScanJevErrors',
                       label: 'Injection Points: Read Unclear Errors with Jev',
                       summary: 'Says what an error page looks like when no known message explains it.',
-                      description: 'When a test breaks a page and no known message explains it, Jev says what the error looks like. It is a note for the agent, not a finding. Sends up to 1,500 characters of the error page, with e-mails, numbers and tokens masked. Needs the Injection Point Scan on, with a test switch. At most 100 distinct texts per scan, within a 60-second budget. Same switch as in the Injection Point Scan module.',
+                      description: 'When a test breaks a page and no known message explains it, Jev says what the error looks like. It is a note for the agent, not a finding. Sends up to 1,500 characters of the error page, with e-mails, long numbers and tokens masked. Needs the Injection Point Scan on, with a test switch. At most 100 distinct texts per scan, within a 60-second budget. Same switch as in the Injection Point Scan module.',
                     },
                     {
                       field: 'injectionPointScanJevSsrf',
