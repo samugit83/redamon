@@ -397,7 +397,8 @@ def check_results(found: dict, scenario: dict) -> list:
     want = [r for r in EXPECTED["results"] + (scenario.get("results") or []) if r["role"] in scenario["roles"]
             and (body_tests(scenario) or r.get("method", "GET") == "GET")]
     want += [{**r, "id": "never sent", "result": "skipped"} for r in EXPECTED["hit_rules"]["never_by_module"]
-             if r["role"] in scenario["roles"] and r.get("reason")]
+             if r["role"] in scenario["roles"] and r.get("reason")
+             and (body_tests(scenario) or r.get("method", "GET") == "GET")]
     for row in want:
         fields = [f for f in found["fields"] if f["path"] == row["path"] and role_of(f["baseurl"]) == row["role"]
                   and f["method"] == row.get("method", "GET") and row.get("field") in (None, f["name"])]
