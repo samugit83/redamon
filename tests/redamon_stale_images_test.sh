@@ -78,6 +78,8 @@ for fn in _warn_root_owned_runtime_files _migrate_reorg_layout \
 done
 preflight_ram_gate()  { record "RAM_GATE"; return "${STUB_RAM_RC:-0}"; }
 preflight_disk_gate() { record "DISK_GATE"; return "${STUB_DISK_RC:-0}"; }
+# `up` warns on a nearly full disk, and this suite reads its warnings.
+_disk_free_gb() { echo 9999; }
 # Both are called bare: a non-zero return ends the update under `set -e`, as the real
 # `exit 1` and the real `touch` on an unwritable .env do.
 _assert_checkout_writable() { record "WRITABLE_CHECK"; return "${STUB_WRITABLE_RC:-0}"; }

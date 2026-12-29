@@ -129,7 +129,7 @@
     "rule": "Data goes only when Root asks for it and types the plugin's id, and only what the plugin's list names and the schema marks as the plugin's.",
     "tests": [
       "webapp/src/lib/corePlugins/dataDeletion.test.ts::deletes what the plugin owns in every project, and nothing else",
-      "webapp/src/lib/corePlugins/removal.test.ts::records it, deletes, asks the updater for the rest, and forgets the keys",
+      "webapp/src/lib/corePlugins/removal.test.ts::records it, deletes, asks the updater for the rest, and forgets the keys and what people were shown",
       "webapp/src/app/api/core-plugins/routes.test.ts::remove deletes data only when it is asked in so many words, with the typed id",
       "webapp/src/components/corePlugins/manage/manage.test.tsx::deleting it names everything that goes, and takes the typed id besides the password",
       "services/core_updater/tests/test_owns.py::test_the_real_schema_gives_no_plugin_a_table_of_the_core",
