@@ -148,12 +148,15 @@ class _Session:
             for url, host in BASEURLS:
                 endpoint = {"base": url, "host": host, "declared_only": False, "body_format": None,
                             "form_enctype": None, "form_input_names": None, "form_pages": None,
-                            "full_url": None, "ai_interface_type": None, "is_ai_rag_ingest": None}
+                            "full_url": None, "changes_state": None, "ai_interface_type": None, "is_ai_rag_ingest": None}
                 rows += [{**endpoint, "path": "/fetch", "method": "GET", "sources": ["gau"],
                           "full_url": f"{url}/fetch?image_url=https://cdn.test/a.png"},
                          {**endpoint, "path": "/account", "method": "POST", "sources": ["katana"],
                           "form_enctype": "application/x-www-form-urlencoded",
-                          "form_input_names": ["email", "return_url", "csrf"], "form_pages": [f"{url}/profile"]}]
+                          "form_input_names": ["email", "return_url", "csrf"], "form_pages": [f"{url}/profile"]},
+                         *({**endpoint, "path": path, "method": "POST", "sources": ["katana"], "changes_state": read,
+                            "form_input_names": ["q"], "form_pages": [f"{url}/"]}
+                           for path, read in (("/find", False), ("/orders/close", True)))]
         elif "openapi_security AS openapi_security" in cypher:
             for url, host in BASEURLS:
                 rows.append({"base": url, "host": host, "path": "/api/v2/orders/1", "method": "GET",
@@ -557,6 +560,10 @@ class TestInjectionPointBuilder:
         # A name with no Parameter node, or one this scan wrote as hidden, is hidden.
         assert {f.name: f.hidden for f in account.open_fields()} == {
             "email": False, "return_url": True, "csrf": True}
+        # What a full scan read in the buttons, and that nobody has read them yet.
+        read = {path: (targets[(path, "POST")].changes_state, targets[(path, "POST")].unread)
+                for path in ("/account", "/find", "/orders/close")}
+        assert read == {"/account": (False, True), "/find": (False, False), "/orders/close": (True, False)}
         # The graph keeps that a value was an address, not the value.
         assert {f.name for f in account.open_fields() if f.held_url} == {"return_url"}
 

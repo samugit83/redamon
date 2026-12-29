@@ -28,7 +28,8 @@ def field_of(path, name, value):
 @pytest.mark.parametrize("path,name,value", [r[:3] for r in pages.LOOKS + pages.BUGS])
 def test_a_plain_field_has_no_hint_and_may_be_tested(path, name, value):
     target, field = field_of(path, name, value)
-    assert field.hints == [] and scanner.rank(target, field)[0] == 1
+    # Where the built-in order puts any field seen with a value; hinted ones and those Jev ranked go before.
+    assert field.hints == [] and scanner.rank(target, field)[0] == 2
     assert safety.skip_reason(target, lambda url: True) == ""
 
 
