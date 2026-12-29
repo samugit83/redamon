@@ -76,6 +76,25 @@ def test_an_item_shows_names_and_shapes_only():
     assert "a-secret-value" not in str(body) and "anna" not in str(body)
 
 
+@pytest.mark.parametrize("path,shown", [
+    ("/shop/list;jsessionid=9F8E7D6C5B4A39281706F5E4D3C2B1A0", "/shop/list"),
+    ("/item/42;v=1/edit", "/item/{}/edit"),
+    ("/reset/AbCdEfGhIjKlMnOpQrStUvWx", "/reset/{}"),
+    ("/reset/kJhG-tRfDsWqPoIu_YtReWqAsD", "/reset/{}"),
+    ("/invite/a8Kd93kfLs02jf", "/invite/{}"),
+    ("/verify/qwmnzxcvlkjhasdfpoiuytre", "/verify/{}"),
+    ("/user/anna%40site.example", "/user/{}"),
+])
+def test_a_key_or_a_session_in_the_path_stays_here(path, shown):
+    assert fr.shown_path(path) == shown
+
+
+@pytest.mark.parametrize("path", ["/getCustomerOrderHistoryReport", "/internationalization", "/api/v2/oauth2/callback",
+                                  "/Reports/CustomerInvoiceTemplates.aspx", "/report-2024/list"])
+def test_a_long_word_is_no_key(path):
+    assert fr.shown_path(path) == path
+
+
 def test_readable_path_words_stay():
     assert fr.shown_path("/internal/customer-invoice-templates-preview") == "/internal/customer-invoice-templates-preview"
     assert fr.shown_path("") == "/"

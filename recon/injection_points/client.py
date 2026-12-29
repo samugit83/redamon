@@ -7,6 +7,8 @@ second try after a 429 included, so no limit is ever passed on the wire.
 
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import threading
 from collections import Counter
@@ -71,6 +73,23 @@ def pacer(rps: float) -> SteadyPacer:
         if _PACER is None or _PACER.rps != rps:
             _PACER = SteadyPacer(rps)
         return _PACER
+
+
+def login_values(url: str, settings: dict) -> set:
+    """Every piece of the login a request to this address carries: whole, without its scheme,
+    decoded, and each cookie alone. A page that prints its request may show any of them."""
+    pieces: set = set()
+    for value in prober._auth_headers_for(url, settings).values():
+        pieces |= {value, *(p.partition("=")[2].strip() for p in value.split(";"))}
+        scheme, _, token = value.partition(" ")
+        pieces.add(token.strip())
+        if scheme.lower() == "basic":
+            try:
+                plain = base64.b64decode(token, validate=True).decode()
+            except (binascii.Error, UnicodeDecodeError):
+                continue
+            pieces |= {plain, *plain.split(":", 1)}
+    return {p for p in pieces if len(p) > 2}
 
 
 def start_value(field: Field) -> str:

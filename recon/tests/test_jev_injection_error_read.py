@@ -62,6 +62,56 @@ def test_what_belongs_to_a_person_or_to_the_request_stays_here():
                      "Cookie: <hidden> \"authorization: <hidden> please try again later")
 
 
+@pytest.mark.parametrize("lines", [
+    "HTTP_COOKIE = sid=ab12cd34",                                   # CGI, WSGI
+    "HTTP_AUTHORIZATION = Basic YWxpY2U6czNj",
+    "[HTTP_COOKIE] => sid=ab12cd34",                                # PHP's print_r
+    "['PHP_AUTH_PW'] => ab12cd34",
+    "'REDIRECT_HTTP_AUTHORIZATION': 'Bearer ab12cd34', 'x': 'y'",
+    "Cookie\nsid=ab12cd34",                                         # a table: one cell per line
+    "HTTP_COOKIE\n'sid=ab12cd34'",
+    "Authorization:\nBearer ab12cd34",
+    "Cookie\tsid=ab12cd34",
+    "session_id=ab12cd34 user=7", "JSESSIONID: ab12cd34", "db_password = ab12cd34", "X-Api-Key: ab12cd34",
+])
+def test_a_secret_a_debug_page_names_is_cut_at_its_name(lines):
+    shown = er.shown_text(f"The lookup failed.\n{lines}\nNo row came back.", set())
+    assert "ab12cd34" not in shown and "YWxpY2U6czNj" not in shown
+    assert shown.startswith("The lookup failed.") and shown.endswith("No row came back.")
+
+
+@pytest.mark.parametrize("sentence", [
+    "The password must have eight characters or more.", "Your session has ended, the database did not answer.",
+    "The cookie jar table is missing in the database.", "Unknown token near the end of the query.",
+    "This secret query could not be parsed.",
+])
+def test_a_sentence_about_such_a_thing_stays_whole(sentence):
+    assert er.shown_text(sentence, set()) == sentence
+
+
+@pytest.mark.parametrize("number", ["4111 1111 1111 1111", "4111-1111-1111-1111", "123-45-6789", "+39 333 123 4567",
+                                    "(555) 010-9999"])
+def test_a_number_written_in_groups_is_masked(number):
+    shown = er.shown_text(f"No customer for {number} in the table", set())
+    assert "<n>" in shown and not any(c.isdigit() for c in shown)
+
+
+def test_our_own_login_goes_by_value_whatever_the_page_calls_it():
+    from recon.injection_points import client
+    url = "http://site.example/list"
+    settings = {"IP_MODE": True, "TARGET_IPS": ["site.example"]}
+    for kind, value, pieces in (
+            ("bearer", "k7-token", {"k7-token", "Bearer k7-token"}),
+            ("basic", "alice:s3cret", {"alice", "s3cret", "alice:s3cret", "YWxpY2U6czNjcmV0"}),
+            ("cookie", "sid=ab12cd; theme=dark", {"ab12cd", "dark", "sid=ab12cd; theme=dark"})):
+        profile = {"authType": kind, "authValue": value}
+        known = client.login_values(url, {**settings, "AUTH_PROFILE": profile})
+        assert pieces <= known, kind
+        shown = er.shown_text("Seen by the server: " + " / ".join(sorted(pieces)), known)
+        assert not any(p in shown for p in pieces), kind
+    assert client.login_values(url, settings) == set()
+
+
 def test_a_long_text_is_cut_after_the_masks():
     shown = er.shown_text("word " * 400 + "anna@site.example", set())
     assert len(shown) == er.MAX_TEXT_CHARS

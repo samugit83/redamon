@@ -227,7 +227,7 @@ def _jev_errors(tests, settings: dict, combined_result: dict) -> dict:
             return {}
         broken = [(key, t) for key, t in tests.results.items() if t.reason == "unexplained_break"]
         notes = helper.run_for_breaks(
-            [([b for v in t.verdicts for b in v.breaks], _sent_values(t.target)) for _, t in broken],
+            [([b for v in t.verdicts for b in v.breaks], _sent_values(t.target, settings)) for _, t in broken],
             settings, combined_result)
         return {key: note for (key, _), note in zip(broken, notes) if note is not None}
     except Exception as e:  # noqa: BLE001
@@ -235,9 +235,10 @@ def _jev_errors(tests, settings: dict, combined_result: dict) -> dict:
         return {}
 
 
-def _sent_values(target: Target) -> set:
-    """Every value a request to this page carried: an error page may repeat any of them."""
-    return {v for f in target.fields.values() for v in (f.value, client.start_value(f)) if v}
+def _sent_values(target: Target, settings: dict) -> set:
+    """Every value a request to this page carried, the login too: an error page may repeat any of them."""
+    return ({v for f in target.fields.values() for v in (f.value, client.start_value(f)) if v}
+            | client.login_values(target.url, settings))
 
 
 # --- the tests --------------------------------------------------------------

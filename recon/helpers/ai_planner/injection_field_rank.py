@@ -26,6 +26,7 @@ import itertools
 import os
 import re
 from typing import List, Optional
+from urllib.parse import unquote
 
 from recon.helpers.ai_planner.jev_shadow import ACT, ShadowRecorder, jev_model, jev_post
 from recon.injection_points.collect import MAX_NAME, OBSERVED, route_shape
@@ -55,12 +56,28 @@ POSITIONS = ("query", "body")
 _EMAIL = re.compile(r"[^\s/@]+@[^\s/@]+\.[A-Za-z]{2,}")
 #: A one-time link or a key in a path: long, and letters mixed with digits.
 _TOKEN_SEGMENT = re.compile(r"(?=[^/]*\d)(?=[^/]*[A-Za-z])[A-Za-z0-9_\-+=.~%]{20,}")
+_SHORT_KEY = re.compile(r"[A-Za-z]*\d+[A-Za-z]+\d[A-Za-z0-9]*")
+
+
+def _is_key(segment: str) -> bool:
+    text = unquote(segment)
+    if _TOKEN_SEGMENT.fullmatch(segment) or _EMAIL.search(text):
+        return True
+    if 12 <= len(text) < 20 and _SHORT_KEY.fullmatch(text):
+        return True
+    # Letters only: random ones change case all the time, `getCustomerOrderHistory` once per word.
+    letters = re.sub(r"[_\-+=.~]", "", text)
+    if len(letters) < 20 or not letters.isalpha():
+        return False
+    one_case = letters == text and (text.islower() or text.isupper())
+    return len(re.findall(r"[a-z][A-Z]", letters)) * 5 > len(letters) or (one_case and len(text) >= 24)
 
 
 def shown_path(path: str) -> str:
     """The path's shape, without the ids, e-mails and one-time keys that stand in it."""
-    segments = route_shape(str(path or "/")).split("/")
-    shown = ["{}" if _TOKEN_SEGMENT.fullmatch(s) or _EMAIL.search(s) else s for s in segments]
+    # `/list;jsessionid=9F8E`: a Java server writes the visitor's session into its links.
+    segments = route_shape("/".join(s.split(";")[0] for s in str(path or "/").split("/"))).split("/")
+    shown = ["{}" if _is_key(s) else s for s in segments]
     return "/".join(shown)[:MAX_PATH_CHARS] or "/"
 
 

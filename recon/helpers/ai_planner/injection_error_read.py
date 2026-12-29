@@ -12,7 +12,8 @@ order after the leads. It stays a note: a `database_error` at 100 creates no fin
 and changes no result.
 
 What crosses: up to MAX_TEXT_CHARS of the lines the page added, with every value of
-the request replaced, headers and logins cut, e-mails, numbers and tokens masked. The
+the request and the scan's own login replaced, headers and secrets that a debug page
+lists cut at their name, e-mails, numbers and tokens masked. The
 text never reaches the payload, the graph, the decision records or a log. Long texts
 blur when they share one state (jev-1.13.0), so the agent asks one request per text;
 recon sends BATCH_SIZE per call.
@@ -32,7 +33,7 @@ from recon.route_exposure.signals import mask_text
 ROLLOUT = ACT
 
 HOOK = "injection_error_read"
-_TAG = "InjectionError-Jev"
+_TAG = "InjectionErrors-Jev"
 
 MAX_TEXTS_PER_SCAN = 100
 BATCH_SIZE = 4
@@ -49,17 +50,30 @@ TRIGGERS = ("quote", "parenthesis", "template")
 #: The answers that say an interpreter failed: one of them wins over the others.
 INTERPRETER_ERRORS = ERROR_KINDS[:3]
 
-#: A debug page prints the request it got, our own login among it. The rest of the line goes.
-_HEADER_ECHO = re.compile(
-    r"(?i)\b((?:proxy-)?authorization|(?:set-)?cookie|x-api-key|x-auth-token|x-csrf-token)\b[\"']?\s*[:=].*")
+#: A debug page prints the request it got, our own login among it: `Cookie: x`, `HTTP_COOKIE = x`,
+#: `[PHP_AUTH_PW] => x`, or the name in one cell of a table and the value in the next.
+_HEADER = r"(?:[a-z0-9]{1,20}[_-]){0,3}(?:authorization|cookies?|api[_-]?key|(?:auth|csrf|xsrf)[_-]?token)"
+_SECRET = (_HEADER + r"|(?:[a-z0-9]{1,20}[_-]){0,3}(?:auth[_-](?:user|pw|digest)|session[_-]?id|sessid|j?phpsessid|jsessionid"
+           r"|(?:access|refresh|session|bearer)[_-]?token|password|passwd|pwd|secret)")
+_NAMED = re.compile(rf"(?i)(?<![a-z0-9])({_SECRET})[\"'\])]*\s*(?:=>|[:=]).*")
+_HEADER_FIRST = re.compile(rf"(?i)^\W*({_HEADER})\s+\S.*")
+_NAME_ALONE = re.compile(rf"(?i)^\W*(?:{_SECRET})\W*$")
+#: Cards, phone and social security numbers, written in groups. `mask_text` knows only unbroken ones.
+_GROUPED_DIGITS = re.compile(r"\d(?:[ .()/-]{0,2}\d){5,}")
 _LETTERS = re.compile(r"[^\W\d_]")
 
 
 def shown_text(text: str, values) -> str:
     """The page's words without anything that belongs to a person or to the request."""
     text = without(text or "", [v for v in values if v], "<value>")
-    text = "\n".join(_HEADER_ECHO.sub(r"\1: <hidden>", line) for line in text.split("\n"))
-    return " ".join(mask_text(text).split())[:MAX_TEXT_CHARS]
+    lines, name_before = [], False
+    for line in text.split("\n"):
+        alone = bool(_NAME_ALONE.match(line))
+        if name_before and not alone:
+            line = "<hidden>"
+        lines.append(_HEADER_FIRST.sub(r"\1: <hidden>", _NAMED.sub(r"\1: <hidden>", line)))
+        name_before = alone
+    return " ".join(_GROUPED_DIGITS.sub("<n>", mask_text("\n".join(lines))).split())[:MAX_TEXT_CHARS]
 
 
 def nothing_to_read(text: str, status: int) -> bool:
