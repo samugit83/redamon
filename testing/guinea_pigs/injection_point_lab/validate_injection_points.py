@@ -185,8 +185,9 @@ def wait(mcp, project_id: str, timeout_s: int = 3600) -> str:
         if state in FINISHED:
             return state
         # A restarted orchestrator forgets its run and reports idle with the last run.
-        if state == "idle" and (status.get("lastRun") or {}).get("completed"):
-            return str(status["lastRun"].get("status") or "completed")
+        last = status.get("lastRun") or {}
+        if state == "idle" and (last.get("completed") or last.get("status") == "canceled"):
+            return str(last.get("status") or "completed")
         time.sleep(10)
     raise SystemExit("the scan did not finish in time")
 
@@ -516,7 +517,7 @@ def stop_during(name: str, project_id: str) -> int:
     while len(tests()) < 40:
         time.sleep(1)
     pressed = time.time()
-    print(json.dumps(call(mcp, "stop_recon", {"projectId": project_id}))[:300])
+    print(json.dumps(call(mcp, "stop_recon", {"projectId": project_id}))[:300], flush=True)
     state = wait(mcp, project_id)
     time.sleep(3)
     last = max(h["t"] for role in scenario["roles"] for h in hits(role))
@@ -581,6 +582,13 @@ def verify(name: str, project_id: str, alongside: bool = False) -> int:
     ran = (SOURCE in ((data.get("metadata") or {}).get("modules_executed") or [])
            and str(summary.get("started_at") or "9")[:19] >= began[:19])
 
+    unseen = set(scenario.get("unseen") or [])
+    if unseen:
+        failures += [f"{path} is in the graph, so its fields must be judged too"
+                     for path in sorted(unseen & {f["path"] for f in found["fields"]})]
+        for table in ("ssrf_leads", "ssrf_traps", "hints"):
+            EXPECTED[table] = [row for row in EXPECTED[table] if row["path"] not in unseen]
+
     if scenario.get("module", True):
         if not ran:
             failures.append(f"{SOURCE} is not in modules_executed")
@@ -615,7 +623,11 @@ def verify(name: str, project_id: str, alongside: bool = False) -> int:
         if window:
             lo, hi = window
             asked = scenario["roles"] if alongside else ROLES
-            inside = [h for role in asked for h in log[role] if lo <= h["t"] <= hi]
+            every = [h for role in asked for h in log[role] if lo <= h["t"] <= hi]
+            # Stealth mode turns the GraphQL scanner on, which runs beside this module.
+            inside = [h for h in every if "__typename" not in h["body"] and "__schema" not in h["body"]]
+            if len(every) > len(inside):
+                report.append(f"- of the GraphQL scanner, in the same moment: {len(every) - len(inside)}")
             report.append(f"- requests inside the module's window ({hi - lo:.2f} s): {len(inside)}"
                           + (", on this scenario's sites only: another lab scan ran" if alongside else ""))
             failures += [f"sent while the module ran: {h['method']} {h['path']}" for h in inside[:10]]

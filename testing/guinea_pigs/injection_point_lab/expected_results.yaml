@@ -237,4 +237,6 @@ scenarios:
   H10:
     roles: [main]
     silent: true
+    # Known from the API document or from a deeper crawl, and stealth mode does neither.
+    unseen: [/api/mirrors, /api/orders/repeat, /go]
     settings: {stealthMode: true, injectionPointScanProbeUrlFields: true}
