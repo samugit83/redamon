@@ -5639,7 +5639,7 @@
    "roe_capped": false,
    "runtime_key": "INJECTION_POINT_SCAN_JEV_ERRORS",
    "tool": "injection_point_scan",
-   "traffic": "active",
+   "traffic": "passive",
    "type": "boolean",
    "unit": "none"
   },
@@ -5656,7 +5656,7 @@
    "roe_capped": false,
    "runtime_key": "INJECTION_POINT_SCAN_JEV_RANK",
    "tool": "injection_point_scan",
-   "traffic": "active",
+   "traffic": "passive",
    "type": "boolean",
    "unit": "none"
   },
@@ -5673,7 +5673,7 @@
    "roe_capped": false,
    "runtime_key": "INJECTION_POINT_SCAN_JEV_SSRF",
    "tool": "injection_point_scan",
-   "traffic": "active",
+   "traffic": "passive",
    "type": "boolean",
    "unit": "none"
   },

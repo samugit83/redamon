@@ -4822,7 +4822,7 @@ fields:
     runtime_key: "INJECTION_POINT_SCAN_JEV_RANK"
     unit: none
     phase: vuln_scan
-    traffic: active
+    traffic: passive
     roe_capped: false
     mcp: settable
     group: llm
@@ -4843,7 +4843,7 @@ fields:
     runtime_key: "INJECTION_POINT_SCAN_JEV_ERRORS"
     unit: none
     phase: vuln_scan
-    traffic: active
+    traffic: passive
     roe_capped: false
     mcp: settable
     group: llm
@@ -4865,7 +4865,7 @@ fields:
     runtime_key: "INJECTION_POINT_SCAN_JEV_SSRF"
     unit: none
     phase: vuln_scan
-    traffic: active
+    traffic: passive
     roe_capped: false
     mcp: settable
     group: llm
