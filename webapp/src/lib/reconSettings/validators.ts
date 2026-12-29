@@ -24,7 +24,8 @@
  *                         in `recon/project_settings.py`. This layer rejects the
  *                         same values early as a courtesy, not as the control.
  */
-import { valuesOf, type RegistryField } from './registry'
+import type { RegistryField } from './registry'
+import { CORE_PLUGIN_REGISTRY } from '@/lib/corePlugins/runtime'
 import { attackSkillConfigShapeError } from '@/lib/userSkills'
 import { roeExclusionProblem } from '@/lib/roeScope'
 
@@ -294,6 +295,12 @@ function checkScalar(validator: string, value: unknown, ctx: ValidationContext):
     default:
       return `has an unknown validator '${validator}' (a registry bug, not a caller one)`
   }
+}
+
+/** A closed list's values. The tools a person can forbid include the installed Core plugins'. */
+export function valuesOf(key: string, spec: RegistryField): string[] | undefined {
+  if (key !== 'roeForbiddenTools' || !spec.values) return spec.values
+  return [...spec.values, ...CORE_PLUGIN_REGISTRY.agentTools.map(t => t.name)]
 }
 
 /**

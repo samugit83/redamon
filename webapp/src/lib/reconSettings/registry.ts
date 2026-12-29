@@ -15,7 +15,6 @@
  * own view of them is registryPrisma.ts, kept apart because the project form
  * imports this module in the browser.
  */
-import { CORE_PLUGIN_REGISTRY } from '@/lib/corePlugins/runtime'
 import registryJson from './registry.json'
 
 export type McpDisposition = 'settable' | 'create_only' | 'never'
@@ -168,12 +167,6 @@ export function field(key: string): RegistryField | undefined {
   return Object.prototype.hasOwnProperty.call(REGISTRY.fields, key)
     ? REGISTRY.fields[key]
     : undefined
-}
-
-/** A closed list's values. The tools a person can forbid include the installed Core plugins'. */
-export function valuesOf(key: string, spec: RegistryField): string[] | undefined {
-  if (key !== 'roeForbiddenTools' || !spec.values) return spec.values
-  return [...spec.values, ...CORE_PLUGIN_REGISTRY.agentTools.map(t => t.name)]
 }
 
 export function fieldKeys(): string[] {

@@ -26,9 +26,8 @@ import {
   rescopableFields,
   settableFields,
   type RegistryField,
-  valuesOf,
 } from '@/lib/reconSettings/registry'
-import { SCAN_MODULE_VALUES, SEVERITY_VALUES } from '@/lib/reconSettings/validators'
+import { SCAN_MODULE_VALUES, SEVERITY_VALUES, valuesOf } from '@/lib/reconSettings/validators'
 import { requireScope } from '@/lib/mcpAuth'
 import { McpToolError } from '@/lib/mcp/errors'
 import { enforceRate, type McpContext } from '@/lib/mcp/tools'
