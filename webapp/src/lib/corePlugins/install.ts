@@ -1,16 +1,20 @@
 import type { AuditActor } from '@/lib/auditActor'
 import { CORE_HOOKS_VERSION } from '@/lib/coreHooks/version'
 import { pluginIdOfRepository } from '@/lib/plugins/access/accessKey'
-import { otherKeysFor } from '@/lib/plugins/access/keyStore'
+import { recordAccessHelp } from '@/lib/plugins/access/accessCheck'
+import type { StoredKey } from '@/lib/plugins/access/keyStore'
+import { readWithStoredKey } from '@/lib/plugins/access/storedKeys'
+import { distArchiveName, distMarkKey, keepNewest } from '@/lib/plugins/catalog'
 import { now } from '@/lib/plugins/clock'
-import { DistRepoError, downloadAsset, listReleases, readDistCatalog, tokenNeeded, type DistCredential } from '@/lib/plugins/distRepo'
+import { accessProblem } from '@/lib/plugins/distCatalog'
+import { downloadReleaseFile, readDistCatalog } from '@/lib/plugins/distRepo'
 import type { FetchDeps } from '@/lib/plugins/fetchRemote'
 import prisma from '@/lib/prisma'
 import { workRefusal, type WorkRefusal } from './activeWork'
 import { coreRelease, verifyCoreCatalog, verifyCorePackage, type RunningVersions, type VerifiedCoreCatalog } from './coreCatalog'
 import { coreSchema } from './dataDeletion'
-import { beginOperation, cancelOperation, giveUpOperation, handOver } from './operation'
-import { stagePackage, writeRequest } from './operationFiles'
+import { beginOperation, cancelOperation, giveUpOperation, handOver, makeRoomForUpdate } from './operation'
+import { stagePackage, writeRequest, type StagedPackage } from './operationFiles'
 import { ownsProblem } from './owns'
 import { ownsOfOthers } from './ownsOfOthers'
 import { spendRootProof, type RootProof } from './rootProof'
@@ -43,7 +47,7 @@ export interface DistPlugin extends VerifiedCoreCatalog {
   bytes: Buffer
   sigBytes: Buffer
   /** The stored key that opened the repository; null when it needs none. */
-  key: { id: string; endDate: Date } | null
+  key: StoredKey | null
 }
 
 export interface StagedInstall {
@@ -55,44 +59,24 @@ export interface StagedInstall {
 
 const running = (): RunningVersions => ({ redamon: process.env.NEXT_PUBLIC_REDAMON_VERSION || '0.0.0', coreHooks: CORE_HOOKS_VERSION })
 
-const credentialOf = (key: DistPlugin['key']): DistCredential => key && { accessKeyId: key.id }
-
-/** The stored keys that name the repository, the plugin's own first, or none for a public one. */
-async function keysFor(repository: string, pluginId: string): Promise<DistPlugin['key'][]> {
-  const own = (await prisma.corePluginInstall.findUnique({ where: { pluginId } }))?.accessKeyId ?? null
-  const keys = await otherKeysFor(repository, '')
-  if (keys.length === 0) return [null]
-  return keys.sort((a, b) => Number(b.id === own) - Number(a.id === own))
-}
-
 /** The plugin's signed catalog, read with a stored key that opens the repository and checked. */
 export async function readDistPlugin(repository: string, deps: FetchDeps = {}): Promise<DistPlugin> {
   const pluginId = pluginIdOfRepository(repository)
-  let refused: unknown
-  for (const key of await keysFor(repository, pluginId)) {
-    try {
-      const { bytes, sigBytes } = await readDistCatalog(repository, credentialOf(key), deps)
-      const verified = verifyCoreCatalog(bytes, sigBytes)
-      // A signature covers bytes, not places: another plugin's true catalog must not be served here.
-      if (verified.catalog.source !== repository || verified.catalog.pluginId !== pluginId) {
-        throw new CoreInstallRefused('wrong_repository', `The catalog in ${repository} belongs to ${verified.catalog.source}.`)
-      }
-      return { ...verified, repository, pluginId, bytes, sigBytes, key }
-    } catch (e) {
-      if (!(e instanceof DistRepoError && e.code === 'access_ended')) throw e
-      refused = e
-    }
+  const { value: read, key } = await readWithStoredKey(repository, (credential) => readDistCatalog(repository, credential, deps))
+  const first = verifyCoreCatalog(read.bytes, read.sigBytes)
+  // A signature covers bytes, not places: another plugin's true catalog must not be served here.
+  if (first.catalog.source !== repository || first.catalog.pluginId !== pluginId) {
+    throw new CoreInstallRefused('wrong_repository', `The catalog in ${repository} belongs to ${first.catalog.source}.`)
   }
-  throw refused
+  const newer = await keepNewest(distMarkKey(first.keyId, repository), { keyId: first.keyId, serial: first.catalog.serial, ...read })
+  const verified = newer ? verifyCoreCatalog(newer.bytes, newer.sigBytes) : first
+  await recordAccessHelp(repository, verified.catalog.plugins[0].accessHelp ?? null)
+  return { ...verified, repository, pluginId, ...(newer ?? read), key }
 }
 
-/** The download decides whether a plugin is private; a catalog that says otherwise is wrong about it. */
 async function checkAccess({ repository, catalog }: DistPlugin, deps: FetchDeps): Promise<void> {
-  const closed = await tokenNeeded(repository, deps)
-  if (closed === (catalog.plugins[0].access === 'private')) return
-  throw new CoreInstallRefused('access_mismatch', closed
-    ? `The catalog calls this plugin public, but ${repository} needs an access key.`
-    : `The catalog calls this plugin private, but ${repository} is open to everyone.`)
+  const problem = await accessProblem(repository, catalog.plugins[0].access, deps)
+  if (problem) throw new CoreInstallRefused('access_mismatch', problem)
 }
 
 async function refuseWhileWorkRuns(): Promise<void> {
@@ -101,10 +85,10 @@ async function refuseWhileWorkRuns(): Promise<void> {
 }
 
 async function download({ repository, pluginId, key }: DistPlugin, version: string, size: number, deps: FetchDeps): Promise<Buffer> {
-  const name = `${pluginId}-${version}.tar.gz`
-  const asset = (await listReleases(repository, credentialOf(key), deps)).flatMap((r) => r.assets).find((a) => a.name === name)
-  if (!asset) throw new CoreInstallRefused('no_archive', `${repository} has no release file ${name}.`)
-  return downloadAsset(repository, asset.id, credentialOf(key), { maxBytes: size }, deps)
+  const name = distArchiveName(pluginId, version)
+  const archive = await downloadReleaseFile(repository, name, key && { accessKeyId: key.id }, { maxBytes: size }, deps)
+  if (archive === null) throw new CoreInstallRefused('no_archive', `${repository} has no release file ${name}.`)
+  return archive
 }
 
 /** Which operation this is, once nothing stands in its way. */
@@ -120,17 +104,18 @@ async function operationFor({ repository, pluginId }: DistPlugin): Promise<'inst
   return 'update'
 }
 
-export async function stageCoreInstall(
-  { proof, repository, version }: { proof: RootProof; repository: string; version: string }, deps: FetchDeps = {},
-): Promise<StagedInstall> {
-  const actor: AuditActor = spendRootProof(proof)
-  const plugin = await readDistPlugin(repository, deps)
-  const release = coreRelease(plugin.catalog, version, running())
-  await checkAccess(plugin, deps)
-  const operation = await operationFor(plugin)
-  await refuseWhileWorkRuns()
+interface Start {
+  actor: AuditActor
+  /** The RedAmon it is for: the one that runs, or the one an update brings. */
+  runs: RunningVersions
+  beside?: readonly string[]
+}
 
-  const { pluginId, key } = plugin
+/** Begins the operation. Whoever calls it hands a package over or undoes it. */
+async function begin(plugin: DistPlugin, version: string, { actor, runs, beside }: Start): Promise<StagedInstall> {
+  const release = coreRelease(plugin.catalog, version, runs)
+  const operation = await operationFor(plugin)
+  const { repository, pluginId, key } = plugin
   const { access, accessHelp } = plugin.catalog.plugins[0]
   const operationId = await beginOperation({
     pluginId,
@@ -142,21 +127,86 @@ export async function stageCoreInstall(
       // GitHub accepted the key a moment ago.
       accessEndedAt: null, lockedAt: null, lastCheckAt: now(), lastCheckResult: 'ok',
     },
+    beside,
   })
+  return { pluginId, version, operation, operationId }
+}
+
+/** The package, downloaded and checked. */
+async function fetchPackage(plugin: DistPlugin, version: string, runs: RunningVersions, deps: FetchDeps): Promise<StagedPackage> {
+  const { pluginId, catalog, bytes, sigBytes } = plugin
+  const archive = await download(plugin, version, coreRelease(catalog, version, runs).size, deps)
+  const { manifest } = verifyCorePackage(catalog, version, archive, runs)
+  const problem = ownsProblem(pluginId, manifest, await coreSchema(), await ownsOfOthers(pluginId))
+  if (problem) throw new CoreInstallRefused('not_its_own', `${problem}.`)
+  return { catalog: bytes, signature: sigBytes, archive }
+}
+
+/** Runs `work`; when it fails, everything that `staged` holds by then is undone. */
+async function orUndo(staged: readonly StagedInstall[], work: () => Promise<void>): Promise<void> {
   try {
-    // Asked again: what began before the line above is seen here, and nothing begins after it.
-    await refuseWhileWorkRuns()
-    const archive = await download(plugin, version, release.size, deps)
-    const { manifest } = verifyCorePackage(plugin.catalog, version, archive, running())
-    const problem = ownsProblem(pluginId, manifest, await coreSchema(), await ownsOfOthers(pluginId))
-    if (problem) throw new CoreInstallRefused('not_its_own', `${problem}.`)
-    await stagePackage(operationId, { catalog: plugin.bytes, signature: plugin.sigBytes, archive })
-    await handOver({ pluginId, operationId, actor, ask: () => writeRequest(operationId, { op: operation, id: pluginId, version }) })
+    await work()
   } catch (e) {
-    await cancelOperation(pluginId, operationId, 'the package could not be handed to the updater')
+    for (const { pluginId, operationId } of staged) {
+      await cancelOperation(pluginId, operationId, 'the package could not be handed to the updater')
+    }
     throw e
   }
-  return { pluginId, version, operation, operationId }
+}
+
+const ask = ({ pluginId, version, operation, operationId }: StagedInstall, actor: AuditActor, forRelease: { redamon?: string } = {}) =>
+  handOver({ pluginId, operationId, actor, ask: () => writeRequest(operationId, { op: operation, id: pluginId, version, ...forRelease }) })
+
+export async function stageCoreInstall(
+  { proof, repository, version }: { proof: RootProof; repository: string; version: string }, deps: FetchDeps = {},
+): Promise<StagedInstall> {
+  const actor = spendRootProof(proof)
+  const plugin = await readDistPlugin(repository, deps)
+  const runs = running()
+  coreRelease(plugin.catalog, version, runs)
+  await checkAccess(plugin, deps)
+  await refuseWhileWorkRuns()
+  const staged = await begin(plugin, version, { actor, runs })
+  await orUndo([staged], async () => {
+    // Asked again: what began before the operation is seen now, and nothing begins after it.
+    await refuseWhileWorkRuns()
+    await stagePackage(staged.operationId, await fetchPackage(plugin, version, runs, deps))
+    await ask(staged, actor)
+  })
+  return staged
+}
+
+export interface WantedVersion {
+  plugin: DistPlugin
+  version: string
+}
+
+/**
+ * Stages the versions that RedAmon's own update needs, for all of these plugins or for none. The update
+ * stops the work that runs and carries them out itself, so running work is no reason to refuse. Each
+ * request names the RedAmon it is for: should the update stop before that one is here, the updater
+ * refuses it. The proof is spent now, because the catalogs that say what is wanted take a while to read.
+ */
+export function updateStager(proof: RootProof): (wanted: readonly WantedVersion[], runs: RunningVersions, deps?: FetchDeps) => Promise<void> {
+  const actor = spendRootProof(proof)
+  return async (wanted, runs, deps = {}) => {
+    const packages: StagedPackage[] = []
+    for (const { plugin, version } of wanted) {
+      await checkAccess(plugin, deps)
+      packages.push(await fetchPackage(plugin, version, runs, deps))
+    }
+    // Only now: what waits for one of these plugins is dropped for a package that is here.
+    const beside = await makeRoomForUpdate(new Set(wanted.map((w) => w.plugin.pluginId)))
+    const staged: StagedInstall[] = []
+    await orUndo(staged, async () => {
+      for (const [i, { plugin, version }] of wanted.entries()) {
+        const one = await begin(plugin, version, { actor, runs, beside: [...beside, ...staged.map((s) => s.operationId)] })
+        staged.push(one)
+        await stagePackage(one.operationId, packages[i])
+      }
+      for (const one of staged) await ask(one, actor, { redamon: runs.redamon })
+    })
+  }
 }
 
 /** Ends an operation that is stuck or was never begun, so that work can start again. False while the updater is at work. */

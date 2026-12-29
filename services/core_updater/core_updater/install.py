@@ -120,6 +120,9 @@ def run(up: Updater, operation: str, *, package: Path | None = None, request: Re
             elif request is None:
                 request = parse_request(read_request(up.staging, operation))
             progress.about(op=request.op, id=request.id, **({"version": request.version} if request.version else {}))
+            if request.redamon not in (None, up.versions().redamon):
+                raise Refused(f"it was staged for the update to RedAmon {request.redamon}, which stopped before that "
+                              "version was here. Run ./redamon.sh update again")
             with progress.beating():
                 if request.op == "remove":
                     _remove(up, operation, request, progress, place)

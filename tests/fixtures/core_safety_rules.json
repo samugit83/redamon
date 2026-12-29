@@ -5,7 +5,9 @@
       "services/core_updater/tests/test_install.py::test_a_catalog_no_core_key_signed",
       "services/core_updater/tests/test_install.py::test_a_development_key_opens_nothing_the_webapp_staged",
       "services/core_updater/tests/test_cli.py::test_the_service_never_takes_a_development_key",
-      "webapp/src/lib/corePlugins/install.test.ts::for a key that does not sign Core plugins, a missing version and a missing file"
+      "webapp/src/lib/corePlugins/install.test.ts::for a key that does not sign Core plugins, a missing version and a missing file",
+      "webapp/src/lib/plugins/catalogDist.test.ts::the private-catalog key listing a Core plugin: the whole catalog is refused",
+      "webapp/src/lib/plugins/fourTypes.test.ts::a Sandboxed plugin's repository installs nothing as a Core plugin"
     ]
   },
   "S2": {
@@ -31,14 +33,18 @@
       "webapp/src/lib/corePlugins/install.test.ts::is refused while acting as someone, before the password is asked for",
       "webapp/src/lib/corePlugins/install.test.ts::is refused to anyone but Root",
       "webapp/src/lib/corePlugins/install.test.ts::when the audit row cannot be written: the updater is not asked",
-      "webapp/src/lib/corePlugins/removal.test.ts::is reached from nowhere else"
+      "webapp/src/lib/corePlugins/removal.test.ts::is reached from nowhere else",
+      "webapp/src/app/api/plugins/access-keys/route.test.ts::told by who signed its catalog",
+      "webapp/src/lib/corePlugins/updateCheck.test.ts::answers only the master internal key"
     ]
   },
   "S5": {
     "rule": "A plugin keeps its type and its source for life.",
     "tests": [
       "webapp/src/lib/corePlugins/install.test.ts::for a name a Sandboxed plugin has",
-      "services/core_updater/tests/test_state.py::test_another_repository_is_refused_even_with_the_flag"
+      "services/core_updater/tests/test_state.py::test_another_repository_is_refused_even_with_the_flag",
+      "webapp/src/lib/plugins/lifecycle.dist.test.ts::from another source is refused before any catalog is read",
+      "webapp/src/lib/plugins/fourTypes.test.ts::a Core plugin's repository installs nothing as a Sandboxed plugin"
     ]
   },
   "S6": {
@@ -46,14 +52,16 @@
     "tests": [
       "tests/test_core_safety_floor.py::test_the_floor_holds_whatever_a_manifest_declares",
       "tests/test_core_safety_floor.py::test_starting_work_is_never_on_the_floor",
-      "webapp/src/lib/corePlugins/removal.test.ts::is refused while work runs, also when that began after the first look"
+      "webapp/src/lib/corePlugins/removal.test.ts::is refused while work runs, also when that began after the first look",
+      "webapp/src/lib/plugins/gateway.accessLock.test.ts::of an action that began before the lock finishes"
     ]
   },
   "S7": {
     "rule": "Locking and a plain removal delete no data.",
     "tests": [
       "services/core_updater/tests/test_remove.py::test_a_plain_removal_keeps_only_the_volumes",
-      "webapp/src/lib/corePlugins/removal.test.ts::asks the updater, deletes nothing, and keeps the key"
+      "webapp/src/lib/corePlugins/removal.test.ts::asks the updater, deletes nothing, and keeps the key",
+      "webapp/src/lib/plugins/gateway.accessLock.test.ts::its data, the versions a person approved, its worker"
     ]
   },
   "S8": {
@@ -69,7 +77,9 @@
       "webapp/src/lib/plugins/access/accessCheck.test.ts::is in no line that was printed and in no column, whatever GitHub answered",
       "webapp/src/lib/plugins/access/pasteKey.test.ts::is encrypted, with its end date and an audit row that does not hold it",
       "tests/test_log_redaction_copies.py",
-      "tests/test_vault_key_only_in_webapp.py"
+      "tests/test_vault_key_only_in_webapp.py",
+      "webapp/src/app/api/plugins/access-keys/route.test.ts::answers what it opens and until when, and nothing of the key",
+      "webapp/src/lib/corePlugins/updateCheck.test.ts::says nothing of the key, in no answer and no log line"
     ]
   },
   "S10": {
@@ -133,7 +143,10 @@
     "rule": "A catalog is valid only for its own repository and its own plugin.",
     "tests": [
       "services/core_updater/tests/test_state.py::test_a_serial_counts_for_its_plugin_key_and_source",
-      "services/core_updater/tests/test_install.py::test_a_source_outside_redamons_own_account"
+      "services/core_updater/tests/test_install.py::test_a_source_outside_redamons_own_account",
+      "webapp/src/lib/plugins/catalogDist.test.ts::naming %s",
+      "webapp/src/lib/plugins/catalogDist.test.ts::copied whole into another plugin's repository",
+      "webapp/src/lib/plugins/lifecycle.dist.test.ts::never takes another plugin's word: a repository revokes only its own plugin"
     ]
   },
   "S19": {

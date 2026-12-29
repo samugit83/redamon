@@ -2,7 +2,7 @@
  * Forget the latest time GitHub was seen at for the access of private plugins, so that this machine's
  * clock decides again until the next check. For a machine whose clock was corrected backwards.
  *   docker compose exec -T webapp node scripts/core-plugin-reset-clock.mjs [<plugin id>]
- * Without an id, every private plugin.
+ * Without an id, every private plugin. Core and Sandboxed ones alike.
  *
  * It reads no access key and gives no access: the end date on record stays, and the next check
  * records GitHub's time again. Each plugin gets an audit row (source 'system', no actor: the host
@@ -16,15 +16,19 @@ import { PrismaClient } from '@prisma/client'
 /** The plugins whose stored time was cleared, or null when no private plugin has that id. */
 export async function resetClock(prisma, pluginId = null) {
   return prisma.$transaction(async (tx) => {
-    const rows = await tx.corePluginInstall.findMany({
-      where: { access: 'private', ...(pluginId === null ? {} : { pluginId }) },
-      select: { pluginId: true, latestSeenAt: true },
-      orderBy: { pluginId: 'asc' },
-    })
+    const rows = []
+    for (const table of [tx.corePluginInstall, tx.pluginInstall]) {
+      const found = await table.findMany({
+        where: { access: 'private', ...(pluginId === null ? {} : { pluginId }) },
+        select: { pluginId: true, latestSeenAt: true },
+        orderBy: { pluginId: 'asc' },
+      })
+      rows.push(...found.map((row) => ({ ...row, table })))
+    }
     if (pluginId !== null && rows.length === 0) return null
     const stored = rows.filter((r) => r.latestSeenAt !== null)
     for (const row of stored) {
-      await tx.corePluginInstall.update({ where: { pluginId: row.pluginId }, data: { latestSeenAt: null } })
+      await row.table.update({ where: { pluginId: row.pluginId }, data: { latestSeenAt: null } })
       console.info(`[audit] core_plugin.reset_clock actor=- target=plugin:${row.pluginId} source=system`)
       await tx.auditLog.create({
         data: {

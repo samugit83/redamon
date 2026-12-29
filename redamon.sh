@@ -2054,11 +2054,12 @@ _update_fetch() {
     git -C "$SCRIPT_DIR" fetch origin master >/dev/null 2>&1 && git -C "$SCRIPT_DIR" rev-parse FETCH_HEAD
 }
 
-# Asks the webapp, which alone can read the access keys, to stage a version of each installed Core
-# plugin that works with the new RedAmon. One line a plugin: `<id> covered <version>`, or `<id>` and
-# access_ended, unreachable or none.
+# Asks the webapp, which alone can read the access keys, for a version of each of these Core plugins that
+# works with the new RedAmon. Arguments: its version, its core_hooks' version, the plugins. One line a
+# plugin: `<id> covered <version>`, or `<id>` and why not. When all are covered, all are staged; otherwise
+# none is.
 _core_update_covering() {
-    docker compose exec -T webapp node scripts/core-plugin-update-check.mjs "$1" "$2" </dev/null 2>/dev/null
+    docker compose exec -T webapp node scripts/core-plugin-update-check.mjs "$@" </dev/null 2>/dev/null
 }
 
 # The version in a core_hooks/version.py given on stdin.
@@ -2069,7 +2070,7 @@ _core_hooks_version() { sed -n 's/^CORE_HOOKS_VERSION = "\([0-9.]*\)"$/\1/p'; }
 # there is nothing to merge, because an update that stopped may still have a plugin to replace.
 # Arguments: the commit, then the ids of the plugins that are to be removed first.
 _update_core_plugins_follow() {
-    local commit="$1" redamon hooks outside answers id version answer staged why rc=0 stays=()
+    local commit="$1" redamon hooks outside answers id version answer staged why rc=0 stays=() ask=()
     shift
     redamon="$(git -C "$SCRIPT_DIR" show "$commit:VERSION" 2>/dev/null | tr -d '[:space:]')" || redamon=""
     hooks="$(git -C "$SCRIPT_DIR" show "$commit:core_hooks/version.py" 2>/dev/null | _core_hooks_version)" || hooks=""
@@ -2084,7 +2085,12 @@ _update_core_plugins_follow() {
         return 1
     fi
     [[ $rc -eq 4 ]] || return 0
-    answers="$(_core_update_covering "$redamon" "$hooks")" || answers=""
+    # Not those that go first: one without a version of its own would hold back the others'.
+    while read -r id version; do
+        [[ -z "$id" || " $* " == *" $id "* ]] || ask+=("$id")
+    done <<<"$outside"
+    [[ ${#ask[@]} -gt 0 ]] || return 0
+    answers="$(_core_update_covering "$redamon" "$hooks" "${ask[@]}")" || answers=""
     while read -r id version; do
         [[ -n "$id" && " $* " != *" $id "* ]] || continue
         read -r answer staged <<<"$(awk -v id="$id" '$1 == id { print $2, $3; exit }' <<<"$answers")" || true
@@ -2097,6 +2103,8 @@ _update_core_plugins_follow() {
             access_ended) why="its access key no longer opens its repository. Paste a new one on the Plugins page, then update again" ;;
             unreachable) why="GitHub did not answer when RedAmon looked for a version that does. Try again later" ;;
             none) why="no version of it that does is out yet" ;;
+            refused) why="the one that does was refused. The reason: docker compose logs webapp | grep core-plugins" ;;
+            busy) why="another operation on a Core plugin is under way. Wait until it ends, then update again" ;;
             *) why="RedAmon could not look for a version that does. It must be running (./redamon.sh up) to do that" ;;
         esac
         stays+=("$id")
@@ -2135,12 +2143,12 @@ _update_core_plugins_first() {
         error "  Nothing was changed. This says why: git -C \"$SCRIPT_DIR\" fetch"
         return 1
     fi
-    _update_core_plugins_follow "$commit" "$@" || return 1
     UPDATE_CHECKED_COMMIT="$commit"
-    # A plugin is not removed for an update that then stops at a local change: this says why it does.
-    if [[ $# -gt 0 ]] && ! _update_can_merge "$commit" && ! _update_can_reset "$commit"; then
+    # No plugin is replaced or removed for an update that then stops at a local change: this says why it does.
+    if ! _update_can_merge "$commit" && ! _update_can_reset "$commit"; then
         _update_pull
     fi
+    _update_core_plugins_follow "$commit" "$@" || return 1
     local gone=()
     for id in "$@"; do
         if _core_plugin_ids | grep -qxF -- "$id"; then
@@ -7385,9 +7393,9 @@ _test_run_webapp() {
     fi
 }
 
-# The Core plugins of redamon-private-plugins/, a repository of its own that most checkouts do not
-# have: each plugin's tests, in the images of the sections above and with the plugin where the
-# installer puts it; the rules every plugin keeps (tooling/core_plugins/); that repository's own
+# The plugins of redamon-private-plugins/, a repository of its own that most checkouts do not
+# have: each plugin's tests, in the images of the sections above and with a Core plugin where the
+# installer puts it; the rules every Core plugin keeps (tooling/core_plugins/); that repository's own
 # tools; and the check that nothing of it is in this one. The last line always begins with
 # `private plugins:`, and only its PASSED says that they were tested, and what. A checkout that is not there
 # passes, unless --require-private or REDAMON_TEST_REQUIRE_PRIVATE=1 asks for it.
@@ -7462,11 +7470,11 @@ _test_run_private() {   # <tier> <1: it must be there> [<file or folder in redam
     work="$(mktemp -d)"
     for folder in "$root"/*/; do
         folder="${folder%/}"; id="$(basename "$folder")"
-        [[ -f "$folder/core-plugin.json" ]] || continue
+        [[ -f "$folder/core-plugin.json" || -f "$folder/plugin.json" ]] || continue
         [[ -z "$only" || "$only/" == "$id"/* ]] || continue
         count=$((count + 1)); parts=""
         edition="" mounts=()
-        if grep -q '"generatorInputs"' "$folder/core-plugin.json"; then
+        if grep -qs '"generatorInputs"' "$folder/core-plugin.json"; then
             edition="$work/$id.edition" mounts=(-v "$work/$id.edition:$_PRIVATE_IN_IMAGE/.edition:ro")
             mkdir "$edition"
             _test_private_edition "$id" "$edition" || { failed="$failed${failed:+, }$id generated files"; continue; }
@@ -7493,6 +7501,10 @@ _test_run_private() {   # <tier> <1: it must be there> [<file or folder in redam
             if [[ "$key" == webapp ]]; then
                 path="${path#"$part"}"
                 _test_private_webapp "$folder" "${path#/}" "$edition"
+            elif [[ "$key" == plugin_runner ]]; then
+                # A Sandboxed plugin, against the platform of this checkout.
+                _test_private_python "$section" "" "$tier" "/repo/redamon-private-plugins/$id/$path" \
+                    -e REDAMON_PLATFORM_SDK=/repo/services/plugin_runner/sdk
             else
                 _test_private_python "$section" "" "$tier" "$_PRIVATE_IN_IMAGE/$id/$path" \
                     -v "$folder:$_PRIVATE_IN_IMAGE/$id:ro" -v "$work/$id.json:$_PRIVATE_IN_IMAGE/installed.json:ro" \
@@ -7500,7 +7512,7 @@ _test_run_private() {   # <tier> <1: it must be there> [<file or folder in redam
             fi || failed="$failed${failed:+, }$id $key"
         done 3< "$work/$id.plan"
         ids="$ids${ids:+; }$id ($parts)"
-        [[ -z "$only" ]] || continue
+        [[ -z "$only" && -f "$folder/core-plugin.json" ]] || continue
         for key in contract_check docs_lint; do
             _test_private_checks "$key" "redamon-private-plugins/$id" || failed="$failed${failed:+, }$id $key"
         done

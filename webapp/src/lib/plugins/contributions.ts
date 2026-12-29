@@ -1,6 +1,6 @@
 import type { PluginInstall } from '@prisma/client'
 import prisma from '@/lib/prisma'
-import { contributionsUpdating, showsContributions } from './registry'
+import { contributionsUpdating, lockedSince, showsContributions } from './registry'
 import type { CoreScreen } from './extensionPoints'
 
 /**
@@ -111,15 +111,15 @@ function skillRowsOf(contributes: Record<string, unknown>): ProjectSkillsRowCont
   return out
 }
 
-type Row = Parameters<typeof showsContributions>[0] & Pick<PluginInstall, 'pluginId' | 'manifest'>
+type Row = Parameters<typeof showsContributions>[0] & Parameters<typeof lockedSince>[0] & Pick<PluginInstall, 'pluginId' | 'manifest'>
 
 /**
- * One plugin's contributions, or null when it shows none: not `showsContributions`, no
+ * One plugin's contributions, or null when it shows none: not `showsContributions`, locked, no
  * manifest, or no UI point at all (a plugin with only skill.text would otherwise render an
  * empty gear-menu group).
  */
 export function rowContributions(row: Row): PluginContributions | null {
-  if (!showsContributions(row)) return null
+  if (!showsContributions(row) || lockedSince(row)) return null
   const manifest = row.manifest
   if (!isObj(manifest)) return null
   const contributes = isObj(manifest.contributes) ? manifest.contributes : {}

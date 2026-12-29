@@ -202,6 +202,7 @@ export function PluginsPageClient() {
               version,
               acceptedPermissions: e.available!.permissions.map((p) => p.id),
               ...(restoreOverrides !== undefined ? { restoreOverrides } : {}),
+              source: e.source,
             }
             const out = await run(`/api/plugins/${e.id}/${dialog.kind}`, body)
             if (out) close()

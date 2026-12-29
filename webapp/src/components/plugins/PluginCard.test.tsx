@@ -16,6 +16,8 @@ function entry(over: Partial<PluginEntry> = {}): PluginEntry {
     description: 'Echoes what it is given.',
     inCatalog: true,
     state: 'ready',
+    runtime: 'sandboxed',
+    access: 'public',
     installed: null,
     available: null,
     update: null,

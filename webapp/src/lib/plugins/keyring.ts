@@ -88,7 +88,7 @@ export function reservedKey(
   const raw = rawKey(key.publicKey)
   const is = (keys: readonly TrustedKey[]) =>
     keys.some((k) => k.keyId === key.keyId || (raw !== null && rawKey(k.publicKey)?.equals(raw)))
-  if (is(official)) return 'is an official key or has its id'
+  if (is(official) || is(OFFICIAL_KEYS)) return 'is an official key or has its id'
   if (is(PRIVATE_CATALOG_KEYS)) return 'is the private-catalog key or has its id'
   if (is(CORE_KEYS)) return 'is a Core key or has its id'
   // A fixture key's id is derived from its bytes, so its id is all this needs to know it by.

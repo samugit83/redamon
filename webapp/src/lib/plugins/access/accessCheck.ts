@@ -1,11 +1,11 @@
-import type { CorePluginInstall } from '@prisma/client'
 import prisma from '@/lib/prisma'
 import { safeErrorCode } from '@/lib/routeErrors'
 import { now } from '../clock'
 import { checkDistAccess, type DistAccess } from '../distRepo'
 import type { FetchDeps } from '../fetchRemote'
 import { accessState } from './accessState'
-import { otherKeysFor, recordCheck } from './keyStore'
+import { changeAccess, privateInstalls, type AccessChange, type AccessInstall } from './installs'
+import { keysFor, recordCheck, recordRefusal } from './keyStore'
 
 /**
  * Asking GitHub, once a day and once after each start of the webapp, whether each private plugin's
@@ -32,18 +32,16 @@ export interface AccessTickReport {
   deferred: string[]
 }
 
-type Change = Partial<Pick<CorePluginInstall, 'lastCheckAt' | 'lastCheckResult' | 'latestSeenAt' | 'accessEndedAt' | 'endDate' | 'accessKeyId'>>
-
 const processStart = () => new Date(Date.now() - process.uptime() * 1000)
 
-function isDue({ lastCheckAt, lastCheckResult }: CorePluginInstall, at: Date, startedAt: Date): boolean {
+function isDue({ lastCheckAt, lastCheckResult }: AccessInstall, at: Date, startedAt: Date): boolean {
   // A time to come was written while this machine's clock was wrong.
   if (lastCheckAt === null || lastCheckAt < startedAt || lastCheckAt > at) return true
   return at.getTime() - lastCheckAt.getTime() >= (lastCheckResult === 'ok' ? CHECK_EVERY_MS : RETRY_MS)
 }
 
 /** Only what the answer taught: a column it says nothing about may have changed since it was read. */
-function learned({ latestSeenAt, accessEndedAt }: CorePluginInstall, answer: DistAccess, at: Date): Change {
+function learned({ latestSeenAt, accessEndedAt }: AccessInstall, answer: DistAccess, at: Date): AccessChange {
   const check = { lastCheckAt: at, lastCheckResult: answer.result }
   if (answer.result === 'unknown') return check
   if (answer.result === 'ended') {
@@ -61,10 +59,19 @@ function learned({ latestSeenAt, accessEndedAt }: CorePluginInstall, answer: Dis
 }
 
 /** Writes what was learned and `lockedAt` by the state it leads to, unless a new key took its place. */
-async function settle(install: CorePluginInstall, change: Change, at: Date): Promise<void> {
+async function settle(install: AccessInstall, change: AccessChange, at: Date): Promise<void> {
   const locked = accessState({ ...install, ...change }, at).state === 'locked'
   if (Object.keys(change).length === 0 && locked === (install.lockedAt !== null)) return
   await recordCheck(install, { ...change, lockedAt: locked ? (install.lockedAt ?? at) : null })
+}
+
+/** Asks GitHub, and keeps the answer on the key as well. `since`: when it was first refused, if that is known. */
+async function ask(repository: string, accessKeyId: string, since: Date | null, deps: FetchDeps): Promise<DistAccess> {
+  const answer = await checkDistAccess(repository, { accessKeyId }, deps)
+  if (answer.result !== 'unknown') {
+    await recordRefusal(accessKeyId, repository, answer.result === 'ok' ? null : (since ?? answer.date ?? now()))
+  }
+  return answer
 }
 
 /**
@@ -72,8 +79,9 @@ async function settle(install: CorePluginInstall, change: Change, at: Date): Pro
  * several plugins, and its replacement may have been pasted for another one of them.
  */
 async function replacement(repository: string, accessKeyId: string, deps: FetchDeps): Promise<{ answer: DistAccess; accessKeyId: string } | null> {
-  for (const { id, endDate } of await otherKeysFor(repository, accessKeyId)) {
-    const answer = await checkDistAccess(repository, { accessKeyId: id }, deps)
+  for (const { id, endDate, refusedAt } of await keysFor(repository)) {
+    if (id === accessKeyId) continue
+    const answer = await ask(repository, id, refusedAt, deps)
     if (answer.result === 'ok') return { answer: { ...answer, endDate: answer.endDate ?? endDate }, accessKeyId: id }
   }
   return null
@@ -81,7 +89,7 @@ async function replacement(repository: string, accessKeyId: string, deps: FetchD
 
 export async function accessTick({ startedAt = processStart(), timeLeft = () => true, ...fetchDeps }: AccessTickDeps = {}): Promise<AccessTickReport> {
   const report: AccessTickReport = { checked: [], deferred: [] }
-  const installs = await prisma.corePluginInstall.findMany({ where: { access: 'private', removedAt: null } })
+  const installs = await privateInstalls(prisma)
   // The longest unchecked first, so the one that waits for the next tick is never the same one.
   installs.sort((a, b) => (a.lastCheckAt?.getTime() ?? 0) - (b.lastCheckAt?.getTime() ?? 0))
   for (const install of installs) {
@@ -97,8 +105,8 @@ export async function accessTick({ startedAt = processStart(), timeLeft = () => 
       report.deferred.push(pluginId)
       continue
     }
-    let answer = await checkDistAccess(source, { accessKeyId }, fetchDeps)
-    let moved: Change = {}
+    let answer = await ask(source, accessKeyId, install.accessEndedAt, fetchDeps)
+    let moved: AccessChange = {}
     const other = answer.result === 'ended' ? await replacement(source, accessKeyId, fetchDeps) : null
     if (other) {
       answer = other.answer
@@ -114,11 +122,11 @@ export async function accessTick({ startedAt = processStart(), timeLeft = () => 
   return report
 }
 
-/** Keeps the "how to renew" text of a private plugin's catalog, for when the key no longer opens it. */
-export async function recordAccessHelp(pluginId: string, accessHelp: string | null): Promise<void> {
+/** Keeps the "how to renew" text of a repository's catalog, for when the key no longer opens it. */
+export async function recordAccessHelp(repository: string, accessHelp: string | null): Promise<void> {
   try {
-    await prisma.corePluginInstall.updateMany({ where: { pluginId }, data: { accessHelp } })
+    for (const kind of ['core', 'sandboxed'] as const) await changeAccess(prisma, kind, { source: repository }, { accessHelp })
   } catch (e) {
-    console.warn(`[plugins] the renewal text of ${pluginId} could not be kept: ${safeErrorCode(e)}`)
+    console.warn(`[plugins] the renewal text of ${repository} could not be kept: ${safeErrorCode(e)}`)
   }
 }

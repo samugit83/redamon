@@ -102,12 +102,12 @@ function racing(change: Record<string, unknown>): LifecycleDeps {
   let done = false
   return {
     ...w.deps,
-    loadCatalog: async () => {
+    loadCatalog: async (source) => {
       if (!done) {
         done = true
         db.tables.pluginInstall.set('echo', { ...row(), ...change })
       }
-      return w.deps.loadCatalog!()
+      return w.deps.loadCatalog!(source)
     },
   }
 }

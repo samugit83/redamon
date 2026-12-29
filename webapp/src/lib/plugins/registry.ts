@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto'
 import { Prisma, type PluginInstall } from '@prisma/client'
 import prisma from '@/lib/prisma'
+import { accessState, lockedSince as accessLockedSince, type AccessView } from './access/accessState'
 import { now } from './clock'
 import { isValidPluginId } from './ids'
 
@@ -266,6 +267,23 @@ type RowFacts = Pick<PluginInstall, 'status' | 'enabled' | 'revokedReason' | 'gr
 
 export function servesActions(row: RowFacts): boolean {
   return !isRevoked(row) && row.enabled && row.status === 'ready'
+}
+
+/**
+ * Since when the access to the plugin is locked, or null while it isn't. A lock ends new work only:
+ * no action is offered or begins, and a call for one that began before may finish. The data stays,
+ * and so do the overrides a person approved.
+ */
+export function lockedSince(row: Parameters<typeof accessLockedSince>[0]): Date | null {
+  return accessLockedSince(row, now())
+}
+
+export const PLUGIN_ACCESS_LOCKED_MESSAGE = 'Access to this plugin has ended. Your administrator can restore it.'
+
+/** How far the access to an installed plugin reaches, for core code outside the Gateway; null when it isn't installed. */
+export async function pluginAccess(pluginId: string, db: Db = prisma): Promise<AccessView | null> {
+  const row = await findInstall(pluginId, db)
+  return row && row.status !== 'available' ? accessState(row, now()) : null
 }
 
 /**

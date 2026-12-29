@@ -22,6 +22,10 @@ beforeEach(() => {
     { pluginId: 'never', access: 'private', source: 'redamon-dist/redamon-dist-never' },
     { pluginId: 'open', access: 'public', latestSeenAt: SEEN },
   ])
+  db.seed('pluginInstall', [
+    { pluginId: 'boxed', status: 'ready', access: 'private', source: 'redamon-dist/redamon-dist-boxed', latestSeenAt: SEEN, endDate: SEEN, accessKeyId: 'k' },
+    { pluginId: 'official', status: 'ready', latestSeenAt: null },
+  ])
 })
 afterEach(() => vi.restoreAllMocks())
 
@@ -39,13 +43,19 @@ describe('resetting the clock', () => {
   })
 
   it('of every private plugin writes a row for each one that had a time stored', async () => {
-    expect(await resetClock(db)).toEqual(['one', 'two'])
-    expect(db.rows('auditLog').map((r) => r.targetId)).toEqual(['one', 'two'])
+    expect(await resetClock(db)).toEqual(['one', 'two', 'boxed'])
+    expect(db.rows('auditLog').map((r) => r.targetId)).toEqual(['one', 'two', 'boxed'])
     expect(await resetClock(db)).toEqual([])
-    expect(db.rows('auditLog')).toHaveLength(2)
+    expect(db.rows('auditLog')).toHaveLength(3)
   })
 
-  it.each(['unknown', 'open'])('of %s, which is no private plugin, changes nothing', async (id) => {
+  it('of a Sandboxed plugin touches its row only', async () => {
+    expect(await resetClock(db, 'boxed')).toEqual(['boxed'])
+    expect(db.rows('pluginInstall')[0]).toMatchObject({ latestSeenAt: null, endDate: SEEN, accessKeyId: 'k' })
+    expect(seen()).toMatchObject({ one: SEEN, two: SEEN })
+  })
+
+  it.each(['unknown', 'open', 'official'])('of %s, which is no private plugin, changes nothing', async (id) => {
     expect(await resetClock(db, id)).toBeNull()
     expect(db.rows('auditLog')).toEqual([])
   })

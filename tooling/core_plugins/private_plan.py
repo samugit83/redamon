@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""What the private section of the gate runs for one Core plugin (redamon.sh, _test_run_private).
+"""What the private section of the gate runs for one plugin (redamon.sh, _test_run_private).
 
     python3 tooling/core_plugins/private_plan.py <plugin folder> <build record to write> [<its edition>]
 
 Prints a line `<key> <folder>` for each entry of its manifest's `tests`, that of `webapp` with the
-folder of the webapp part after it. A test file that no entry holds is refused. The record names the plugin with the hash of its files, as the installer
-writes it, so that the services' own loader takes it. Standard library only: it runs on the host.
+folder of the webapp part after it. A test file that no entry holds is refused. The record names the
+plugin with the hash of its files, as the installer writes it, so that the services' own loader takes it.
+
+A Sandboxed plugin, whose manifest is plugin.json, has its tests in `tests/` and runs in the plugin
+runner: one line, and no record. Standard library only: it runs on the host.
 """
 from __future__ import annotations
 
@@ -36,7 +39,23 @@ def _tests(folder: Path, names: tuple[str, ...]) -> list[Path]:
     return sorted(p for p in chain.from_iterable(folder.rglob(name) for name in names) if "node_modules" not in p.parts)
 
 
+def _sandboxed(folder: Path) -> list[tuple[str, ...]]:
+    if (folder / "core-plugin.json").exists():
+        raise PlanError("it has a core-plugin.json and a plugin.json: a plugin is of one type")
+    try:
+        plugin_id = json.loads((folder / "plugin.json").read_text(encoding="utf-8"))["id"]
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        raise PlanError(f"plugin.json cannot be read: {type(e).__name__}") from None
+    if plugin_id != folder.name:
+        raise PlanError(f"plugin.json is not that of {folder.name}")
+    if not _tests(folder / "tests", _PYTHON):
+        raise PlanError("tests holds no test")
+    return [("plugin_runner", "tests")]
+
+
 def plan(folder: Path, record: Path, edition: Path | None = None) -> list[tuple[str, ...]]:
+    if (folder / "plugin.json").exists():
+        return _sandboxed(folder)
     try:
         manifest = json.loads((folder / "core-plugin.json").read_text(encoding="utf-8"))
         plugin_id, version, tests = manifest["id"], manifest["version"], manifest.get("tests", {})

@@ -39,7 +39,7 @@ function entry(state: PluginEntry['state'], over: Partial<PluginEntry> = {}): Pl
         revokedReason: state === 'revoked' ? 'Sends transcripts out.' : null, operationKind: null, lastError: state === 'failed' ? 'worker_failed: the worker is failed' : null,
       }
   return {
-    id: 'echo', displayName: 'Echo', description: 'The test fixture.', inCatalog: true, state, installed,
+    id: 'echo', displayName: 'Echo', description: 'The test fixture.', inCatalog: true, state, runtime: 'sandboxed', access: 'public', installed,
     available: { version: '1.1.0', dataVersion: 1, platform: '>=1.0.0 <2.0.0', permissions: PERMS },
     update: null, installBlocked: null, ...over,
   }

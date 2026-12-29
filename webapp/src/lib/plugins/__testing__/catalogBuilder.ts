@@ -21,6 +21,9 @@ export interface ReleaseInput extends Partial<CatalogRelease> {
   version: string
   displayName?: string
   description?: string
+  runtime?: string
+  access?: string
+  accessHelp?: string
 }
 
 export interface RevokedEntry {
@@ -39,6 +42,9 @@ export interface BuildCatalogInput {
   catalogVersion?: number
   /** Signs with this key id instead of key.keyId (an "unknown key" case). */
   claimKeyId?: string
+  /** Where a distribution repository's catalog says it belongs; the official catalog has neither. */
+  source?: string
+  pluginId?: string
 }
 
 export interface BuiltCatalog {
@@ -53,7 +59,7 @@ export function sha256Hex(bytes: Uint8Array): string {
 }
 
 export function buildCatalog(input: BuildCatalogInput): BuiltCatalog {
-  const plugins: Array<{ id: string; displayName: string; description: string; releases: CatalogRelease[] }> = []
+  const plugins: Array<{ id: string; displayName: string; description: string; runtime?: string; access?: string; accessHelp?: string; releases: CatalogRelease[] }> = []
   for (const r of input.releases) {
     let p = plugins.find(x => x.id === r.pluginId)
     if (!p) {
@@ -61,6 +67,9 @@ export function buildCatalog(input: BuildCatalogInput): BuiltCatalog {
         id: r.pluginId,
         displayName: r.displayName ?? r.pluginId,
         description: r.description ?? `Test plugin ${r.pluginId}`,
+        ...(r.runtime !== undefined ? { runtime: r.runtime } : {}),
+        ...(r.access !== undefined ? { access: r.access } : {}),
+        ...(r.accessHelp !== undefined ? { accessHelp: r.accessHelp } : {}),
         releases: [],
       }
       plugins.push(p)
@@ -78,6 +87,8 @@ export function buildCatalog(input: BuildCatalogInput): BuiltCatalog {
     catalogVersion: input.catalogVersion ?? 1,
     serial: input.serial,
     ...(input.legacyExpires !== undefined ? { expires: input.legacyExpires } : {}),
+    ...(input.source !== undefined ? { source: input.source } : {}),
+    ...(input.pluginId !== undefined ? { pluginId: input.pluginId } : {}),
     plugins,
     revoked: input.revoked ?? [],
   }

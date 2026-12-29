@@ -737,6 +737,18 @@ export const DOWNGRADE_COLUMNS = [
     ['priority', "'normal'", "each tradecraft resource's search priority"],
     ['preset_key', "''", 'the preset each tradecraft resource was added from'],
   ].map(([column, unset, lost]) => ({ table: 'user_tradecraft_resources', column, step: null, feature: 'Tradecraft 2.0', unset, lost })),
+  ...[
+    ['source', "'official'", 'which repository each plugin came from: read again after a re-upgrade, when a private one stays locked until its access key is pasted'],
+    ['access', "'public'", 'which plugins need an access key: the older release never asks for one and never locks a plugin'],
+    ['access_key_id', 'NULL', 'which access key each private plugin uses'],
+    ['end_date', 'NULL', "the end date of each private plugin's access"],
+    ['last_check_at', 'NULL', "when each private plugin's access was last checked"],
+    ['last_check_result', 'NULL', 'what the last access check of each private plugin said'],
+    ['latest_seen_at', 'NULL', 'the latest time each private plugin was seen at, which notices a clock set back'],
+    ['access_ended_at', 'NULL', 'when GitHub first refused the access key of each private plugin'],
+    ['locked_at', 'NULL', 'when each private plugin was locked'],
+    ['access_help', 'NULL', "each private plugin's own words on how its access is renewed"],
+  ].map(([column, unset, lost]) => ({ table: 'plugin_installs', column, step: null, feature: 'Private plugins', unset, lost })),
 ]
 
 /**

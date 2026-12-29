@@ -11,6 +11,7 @@ GOOD = {"op": "install", "id": "example", "version": "1.2.3"}
 def test_a_request():
     assert parse_request(json.dumps(GOOD).encode()) == Request("install", "example", "1.2.3")
     assert parse_request(json.dumps({**GOOD, "op": "update"}).encode()).op == "update"
+    assert parse_request(json.dumps({**GOOD, "redamon": "9.0.0"}).encode()) == Request("install", "example", "1.2.3", redamon="9.0.0")
 
 
 @pytest.mark.parametrize("raw", [
@@ -28,6 +29,7 @@ def test_what_is_no_request(raw):
     {"op": "remove"}, {"op": "exec"}, {"op": ["install"]}, {"op": None}, {"path": "/etc"}, {"version": None},
     {"id": "../x"}, {"id": "Example"}, {"id": "example\n"}, {"id": "-x"}, {"id": 7}, {"id": "core"},
     {"version": "1.2"}, {"version": "latest"}, {"version": "1.2.3\n"}, {"version": 1}, {"version": "1.2.3; rm"},
+    {"redamon": "9"}, {"redamon": None}, {"redamon": 9},
 ], ids=str)
 def test_a_request_with_anything_else_in_it(change):
     with pytest.raises(Refused):
@@ -42,7 +44,7 @@ def test_a_removal():
 
 @pytest.mark.parametrize("change", [
     {"deleteData": "false"}, {"deleteData": 1}, {"deleteData": None}, {"version": "1.0.0"}, {"id": "../x"},
-    {"volumes": ["postgres_data"]},
+    {"volumes": ["postgres_data"]}, {"redamon": "9.0.0"},
 ], ids=str)
 def test_a_removal_with_anything_else_in_it(change):
     with pytest.raises(Refused):

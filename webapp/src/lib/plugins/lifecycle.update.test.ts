@@ -200,9 +200,9 @@ describe('while it runs', () => {
     let release!: () => void
     const gate = new Promise<void>((r) => (release = r))
     const realFetch = w.deps.fetchArchive!
-    w.deps.fetchArchive = async (url) => {
+    w.deps.fetchArchive = async (url, source) => {
       await gate
-      return realFetch(url)
+      return realFetch(url, source)
     }
     const running = update('echo', { version: '1.1.1', acceptedPermissions: FULL }, ADMIN, w.deps).catch((e) => e)
     await new Promise((r) => setTimeout(r, 30))

@@ -112,7 +112,7 @@ describe('the override routes (approve, reject, reset, versions)', () => {
 })
 
 describe('the runner banner', () => {
-  const status = (runner: Record<string, unknown>) => json(200, { platformVersion: '1.1.0', runner })
+  const status = (runner: Record<string, unknown>) => json(200, { platformVersion: '1.2.0', runner })
 
   test.each<[Record<string, unknown>, string]>([
     [{ reachable: false, error: 'runner_unavailable', reason: 'timeout', proxyCode: 'upstream_timeout' }, 'The plugin runner did not answer in time (upstream_timeout).'],

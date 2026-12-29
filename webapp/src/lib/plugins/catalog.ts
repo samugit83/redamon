@@ -2,9 +2,10 @@ import { verify } from 'crypto'
 import prisma from '@/lib/prisma'
 import { safeErrorCode } from '@/lib/routeErrors'
 import { compareVersions, parseVersion, satisfies } from '@/lib/semver'
+import { distRepositoryRefusal, pluginIdOfRepository } from './access/accessKey'
 import { now } from './clock'
 import { FetchRemoteError, fetchRemote, type FetchResult } from './fetchRemote'
-import { OFFICIAL_KEYS, findTrustedKey, type TrustedKey } from './keyring'
+import { OFFICIAL_KEYS, PRIVATE_CATALOG_KEYS, findTrustedKey, type TrustedKey } from './keyring'
 import { isPluginPermission } from './permissions'
 import { parseCatalog, type CatalogRelease, type PluginCatalog } from './schemas/catalog'
 
@@ -20,7 +21,11 @@ import { parseCatalog, type CatalogRelease, type PluginCatalog } from './schemas
  *   from the keyring (or past its `notAfter`) still applies to it.
  * - One mark for all the official keys, so a catalog signed by a rotated-out key cannot be
  *   replayed under the newer key's serial; one mark per extra key, so a custom or
- *   development catalog (whose serial may be a Unix time) never holds the official one back.
+ *   development catalog (whose serial may be a Unix time) never holds the official one back;
+ *   one per key and repository for the catalog of a distribution repository (distCatalog.ts),
+ *   so one plugin's serial never holds back another's.
+ * - A signature covers bytes, not a place: a catalog that names its repository is one of that
+ *   repository, signed with a key of its own, and is never taken for the official one.
  * - A catalog never expires (the owner's decision of 2026-10-11): an `expires` field left
  *   by older CI is ignored. A replay of an old catalog is caught by the serial only, so an
  *   installation that never saw a newer one can be shown an older genuine catalog.
@@ -38,7 +43,15 @@ export const CATALOG_CACHE_MS = 60_000
 export const CATALOG_REVALIDATE_MS = 30_000
 const SIGNATURE_FILE_MAX_BYTES = 4096
 
-export type CatalogErrorCode = 'catalog_unreachable' | 'signature_invalid' | 'unknown_key' | 'schema_invalid'
+export type CatalogErrorCode =
+  | 'catalog_unreachable'
+  | 'signature_invalid'
+  | 'unknown_key'
+  | 'schema_invalid'
+  /** A genuine catalog, of another place than the one it was read from. */
+  | 'catalog_misplaced'
+  /** Of a distribution repository: it is a Core plugin's. */
+  | 'core_catalog'
 export type CatalogWarning = 'extra_key' | 'replayed'
 
 export class CatalogError extends Error {
@@ -60,6 +73,8 @@ export interface LoadedCatalog {
   official: boolean
   serial: number
   warnings: CatalogWarning[]
+  /** The repository a distribution catalog names as its own; absent for the official one and for a file like it. */
+  repository?: string
 }
 
 export type CatalogSource = { source: 'official' } | { source: 'upload'; bytes: Buffer; sigBytes: Buffer }
@@ -70,6 +85,7 @@ type Db = Pick<typeof prisma, 'pluginPlatformState' | '$transaction'>
 export interface CatalogDeps {
   fetch?: CatalogFetch
   officialKeys?: readonly TrustedKey[]
+  privateKeys?: readonly TrustedKey[]
   db?: Db
   /** Skip the in-memory cache (tests, and a reload the admin asked for). */
   noCache?: boolean
@@ -83,7 +99,7 @@ export interface CatalogDeps {
   staleOk?: boolean
 }
 
-interface StoredCatalog {
+export interface StoredCatalog {
   serial: number
   keyId: string
   bytes: string
@@ -110,7 +126,7 @@ export function clearCatalogCache(): void {
   generation++
 }
 
-interface Verified {
+export interface Verified {
   catalog: PluginCatalog
   keyId: string
   official: boolean
@@ -148,8 +164,8 @@ export function verifySignature(bytes: Buffer, sigBytes: Buffer, officialKeys: r
 }
 
 /** Signature, then schema; the serial is the caller's business. */
-function verifyCatalog(bytes: Buffer, sigBytes: Buffer, officialKeys: readonly TrustedKey[]): Verified {
-  const signer = verifySignature(bytes, sigBytes, officialKeys)
+export function verifyCatalog(bytes: Buffer, sigBytes: Buffer, keys: readonly TrustedKey[]): Verified {
+  const signer = verifySignature(bytes, sigBytes, keys)
   let json: unknown
   try {
     json = JSON.parse(bytes.toString('utf8'))
@@ -163,7 +179,7 @@ function verifyCatalog(bytes: Buffer, sigBytes: Buffer, officialKeys: readonly T
   return { catalog: parsed.value, ...signer }
 }
 
-function result(v: Verified, replayed: boolean): LoadedCatalog {
+export function result(v: Verified, replayed: boolean): LoadedCatalog {
   const warnings: CatalogWarning[] = []
   if (!v.official) warnings.push('extra_key')
   if (replayed) warnings.push('replayed')
@@ -172,45 +188,48 @@ function result(v: Verified, replayed: boolean): LoadedCatalog {
 
 const markKey = (v: Verified) => (v.official ? CATALOG_STATE_KEY : `${CATALOG_STATE_KEY}:extra:${v.keyId}`)
 
-function readStored(value: unknown, v: Verified, officialKeys: readonly TrustedKey[]): StoredCatalog | null {
+/** The mark of a distribution repository's catalog. */
+export const distMarkKey = (keyId: string, repository: string) => `${CATALOG_STATE_KEY}:dist:${keyId}:${repository}`
+
+function readStored(value: unknown): StoredCatalog | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   const s = value as Record<string, unknown>
   if (!Number.isSafeInteger(s.serial) || typeof s.bytes !== 'string' || typeof s.sig !== 'string') return null
-  // The official mark counts only while the key that set it is official: earlier code kept
-  // every key's mark under this name, and a key taken out of the keyring (rotated keys stay
-  // listed with notAfter) must not hold the catalog back.
-  if (v.official && !officialKeys.some((k) => k.keyId === s.keyId)) return null
   return s as unknown as StoredCatalog
 }
 
+export interface CatalogBytes {
+  bytes: Buffer
+  sigBytes: Buffer
+}
+
 /**
- * Keeps the highest serial of the catalog's mark. Under an advisory lock, so two loads at
- * once compare against the same stored value and the serial is never lowered.
+ * Keeps the highest serial of a mark, with the bytes that carry it. The stored catalog when the one at
+ * hand is older than it, else null. Under an advisory lock, so two loads at once compare against the
+ * same stored value and the serial is never lowered. The caller verifies what it gets back.
  */
-async function settleSerial(
-  v: Verified,
-  bytes: Buffer,
-  sigBytes: Buffer,
-  officialKeys: readonly TrustedKey[],
-  db: Db,
-): Promise<LoadedCatalog> {
-  const key = markKey(v)
+export async function keepNewest(
+  key: string,
+  { keyId, serial, bytes, sigBytes }: CatalogBytes & { keyId: string; serial: number },
+  db: Db = prisma,
+  counts: (stored: StoredCatalog) => boolean = () => true,
+): Promise<CatalogBytes | null> {
   return db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'plugins:' + key}))`
     const row = await tx.pluginPlatformState.findUnique({ where: { key } })
-    const stored = readStored(row?.value, v, officialKeys)
-    if (stored && v.catalog.serial < stored.serial) {
+    const read = readStored(row?.value)
+    const stored = read && counts(read) ? read : null
+    if (stored && serial < stored.serial) {
       console.warn(
-        `[plugins] catalog replay: fetched serial ${v.catalog.serial} is older than the accepted ` +
+        `[plugins] catalog replay: fetched serial ${serial} is older than the accepted ` +
           `${stored.serial} (${key}); using the stored catalog`,
       )
-      const again = verifyCatalog(Buffer.from(stored.bytes, 'base64'), Buffer.from(stored.sig, 'base64'), officialKeys)
-      return result(again, true)
+      return { bytes: Buffer.from(stored.bytes, 'base64'), sigBytes: Buffer.from(stored.sig, 'base64') }
     }
-    if (!stored || v.catalog.serial > stored.serial) {
+    if (!stored || serial > stored.serial) {
       const value: StoredCatalog = {
-        serial: v.catalog.serial,
-        keyId: v.keyId,
+        serial,
+        keyId,
         bytes: bytes.toString('base64'),
         sig: sigBytes.toString('base64'),
         acceptedAt: now().toISOString(),
@@ -221,8 +240,68 @@ async function settleSerial(
         update: { value: value as never },
       })
     }
-    return result(v, false)
+    return null
   })
+}
+
+/** What a catalog that isn't one of a distribution repository answers, once its mark is settled. */
+async function settleSerial(
+  v: Verified,
+  bytes: Buffer,
+  sigBytes: Buffer,
+  officialKeys: readonly TrustedKey[],
+  db: Db,
+): Promise<LoadedCatalog> {
+  if (v.catalog.source !== undefined) {
+    throw new CatalogError('catalog_misplaced', `This is the catalog of ${v.catalog.source}, not the plugin catalog.`)
+  }
+  // The official mark counts only while the key that set it is official: earlier code kept
+  // every key's mark under this name, and a key taken out of the keyring (rotated keys stay
+  // listed with notAfter) must not hold the catalog back.
+  const counts = (s: StoredCatalog) => !v.official || officialKeys.some((k) => k.keyId === s.keyId)
+  const newer = await keepNewest(markKey(v), { keyId: v.keyId, serial: v.catalog.serial, bytes, sigBytes }, db, counts)
+  return newer ? result(verifyCatalog(newer.bytes, newer.sigBytes, officialKeys), true) : result(v, false)
+}
+
+/**
+ * A distribution repository's catalog, whose own fields say where it belongs: refused unless that is
+ * `repository`, and every file it lists is one of that repository's releases.
+ */
+export async function settleDistCatalog(v: Verified, at: CatalogBytes, repository: string, keys: readonly TrustedKey[], db: Db = prisma): Promise<LoadedCatalog> {
+  checkPlace(v.catalog, repository)
+  const newer = await keepNewest(distMarkKey(v.keyId, repository), { keyId: v.keyId, serial: v.catalog.serial, ...at }, db)
+  return { ...(newer ? result(verifyCatalog(newer.bytes, newer.sigBytes, keys), true) : result(v, false)), repository }
+}
+
+function checkPlace({ source, pluginId, plugins }: PluginCatalog, repository: string): void {
+  const misplaced = (why: string) => new CatalogError('catalog_misplaced', `The catalog in ${repository} ${why}.`)
+  if (source !== repository) throw misplaced(source ? `belongs to ${source}` : 'does not say where it belongs')
+  if (pluginId === undefined || pluginId !== pluginIdOfRepository(repository)) throw misplaced(`is that of the plugin ${pluginId ?? '(none)'}`)
+  if (plugins.length !== 1 || plugins[0].id !== pluginId) throw misplaced(`lists other plugins than ${pluginId}`)
+  for (const release of plugins[0].releases) {
+    if (!release.url.startsWith(`https://github.com/${repository}/releases/download/`)
+      || release.url.slice(release.url.lastIndexOf('/') + 1) !== distArchiveName(pluginId, release.version)) {
+      throw misplaced(`lists a file of version ${release.version} that is not in its releases`)
+    }
+  }
+}
+
+/** The file of a release that holds the plugin. */
+export const distArchiveName = (pluginId: string, version: string) => `${pluginId}-${version}.tar.gz`
+
+/**
+ * An uploaded catalog. One that names a repository is that repository's, and one signed with the
+ * private-catalog key has to name it: which one it is decides what an install from it needs.
+ */
+async function loadUploaded({ bytes, sigBytes }: CatalogBytes, officialKeys: readonly TrustedKey[], privateKeys: readonly TrustedKey[], db: Db): Promise<LoadedCatalog> {
+  const v = verifyCatalog(bytes, sigBytes, [...officialKeys, ...privateKeys])
+  const signedBy = (keys: readonly TrustedKey[]) => keys.some((k) => k.keyId === v.keyId)
+  const { source } = v.catalog
+  if (source === undefined && !signedBy(privateKeys)) return settleSerial(v, bytes, sigBytes, officialKeys, db)
+  if (source === undefined || signedBy(officialKeys) || distRepositoryRefusal(source)) {
+    throw new CatalogError('catalog_misplaced', `The catalog is not signed as one of ${source ?? 'a repository, and names none'}.`)
+  }
+  return settleDistCatalog(v, { bytes, sigBytes }, source, privateKeys, db)
 }
 
 async function download(fetcher: CatalogFetch, url: string, file: string): Promise<Buffer> {
@@ -283,8 +362,7 @@ export async function loadCatalog(source: CatalogSource, deps: CatalogDeps = {})
   const officialKeys = deps.officialKeys ?? OFFICIAL_KEYS
   const db = deps.db ?? prisma
   if (source.source === 'upload') {
-    const v = verifyCatalog(source.bytes, source.sigBytes, officialKeys)
-    return settleSerial(v, source.bytes, source.sigBytes, officialKeys, db)
+    return loadUploaded(source, officialKeys, deps.privateKeys ?? PRIVATE_CATALOG_KEYS, db)
   }
 
   const url = catalogUrl()

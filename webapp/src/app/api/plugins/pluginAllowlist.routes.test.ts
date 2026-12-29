@@ -43,7 +43,7 @@ vi.mock('@/lib/plugins/pageModel', async (orig) => {
     ...((await orig()) as Record<string, unknown>),
     viewerIsAdmin: async () => h.manages,
     buildPluginsPage: async (manages: boolean) => ({
-      platformVersion: '1.1.0', managesPlugins: manages, catalog: { state: 'ok' }, plugins: [entry('beta'), entry('echo')],
+      platformVersion: '1.2.0', managesPlugins: manages, catalog: { state: 'ok' }, plugins: [entry('beta'), entry('echo')],
     }),
     buildPluginDetail: async (id: string) => ({ plugin: entry(id) }),
   }

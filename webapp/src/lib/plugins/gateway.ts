@@ -13,7 +13,7 @@ import { PluginDataError, type PluginOwner } from './dataStore'
 import { completeJob, jobIsActive, type JobError } from './jobs'
 import { PluginOverrideError } from './overrides'
 import { pluginProjectLevels, type PluginPermission } from './permissions'
-import { hasPermission, servesActions, showsContributions } from './registry'
+import { hasPermission, lockedSince, servesActions, showsContributions } from './registry'
 import { gatewayCallsPerToken } from './settings'
 import { SkillPartsRegistryError } from './skillPartsRegistry'
 import { isStorableJson } from './storableText'
@@ -300,6 +300,11 @@ async function checkPlugin(claims: CallTokenClaims): Promise<PluginInstall> {
   }
   if (plugin.activeVersion !== claims.ver) {
     throw new GatewayError(403, 'plugin_unavailable', `Plugin ${claims.pid} ${claims.ver} is no longer the active version.`)
+  }
+  // A token issued before the lock is one of an action that was running then, which may finish.
+  const locked = lockedSince(plugin)
+  if (locked && claims.iat * 1000 >= locked.getTime()) {
+    throw new GatewayError(403, 'plugin_unavailable', `Access to plugin ${claims.pid} has ended.`)
   }
   return plugin
 }

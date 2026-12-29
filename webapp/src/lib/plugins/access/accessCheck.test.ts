@@ -208,6 +208,26 @@ describe('a key that GitHub refuses', () => {
     expect(db.rows('pluginAccessKey')).toHaveLength(1)
   })
 
+  it('keeps that itself, for the repository it was refused for, until it opens it again', async () => {
+    const refused = () => db.rows('pluginAccessKey')[0].refused
+    w.github.tokens[token].repositories = []
+    const first = new Date(START.getTime() + DAY)
+    goTo(first)
+    await tick()
+    goTo(new Date(START.getTime() + 3 * DAY))
+    await tick()
+    expect(refused()).toEqual({ [repositoryOf(PLUGIN)]: first.toISOString() })
+    w.github.outage = 'offline'
+    goTo(new Date(START.getTime() + 4 * DAY))
+    await tick()
+    expect(refused()).toEqual({ [repositoryOf(PLUGIN)]: first.toISOString() })
+    w.github.outage = null
+    w.github.tokens[token].repositories = [repositoryOf(PLUGIN)]
+    goTo(new Date(START.getTime() + 5 * DAY))
+    await tick()
+    expect(refused()).toEqual({})
+  })
+
   it('and accepts again is active at once', async () => {
     w.github.tokens[token].repositories = []
     goTo(new Date(START.getTime() + DAY))
@@ -288,6 +308,8 @@ describe('one key that opens two plugins, withdrawn and reissued', () => {
     delete w.github.tokens[issued.token]
     await tick()
     expect(row(OTHER)).toMatchObject({ accessKeyId: old, lastCheckResult: 'ended', accessEndedAt: clock })
+    // Neither passes for one that opens it, should this plugin's row go.
+    for (const key of db.rows('pluginAccessKey')) expect(key.refused).toMatchObject({ [repositoryOf(OTHER)]: clock.toISOString() })
   })
 })
 
@@ -312,11 +334,54 @@ describe('without GitHub, the end date on record decides', () => {
   })
 })
 
+describe('a Sandboxed plugin', () => {
+  const boxed = () => db.rows('pluginInstall')[0]
+  const install = (extra: Row = {}) => db.seed('pluginInstall', [{
+    pluginId: OTHER, status: 'ready', source: repositoryOf(OTHER), access: 'private', accessKeyId: null, endDate: null, accessEndedAt: null, lockedAt: null, ...extra,
+  }])
+
+  it('is checked, ends and locks by the same rule, beside a Core one', async () => {
+    install()
+    const issued = w.issue('b', '2027-03-25 18:00:00 UTC', OTHER)
+    await storeAccessKey({ pluginId: OTHER, accessKey: issued.key, actor: ADMIN }, w.github.deps)
+    expect(boxed()).toMatchObject({ lastCheckResult: 'ok', endDate: END })
+
+    goTo(new Date(START.getTime() + CHECK_EVERY_MS))
+    expect((await tick()).checked.map((c) => c.pluginId).sort()).toEqual([PLUGIN, OTHER].sort())
+    delete w.github.tokens[issued.token]
+    goTo(new Date(clock.getTime() + CHECK_EVERY_MS))
+    await tick()
+    expect(boxed()).toMatchObject({ lastCheckResult: 'ended', accessEndedAt: clock, lockedAt: null })
+    goTo(new Date(clock.getTime() + 14 * DAY))
+    await tick()
+    expect(boxed()).toMatchObject({ lockedAt: clock })
+    expect(row()).toMatchObject({ lastCheckResult: 'ok', lockedAt: null })
+  })
+
+  it('is not checked while it is public, or uninstalled with its data kept', async () => {
+    install({ access: 'public' })
+    db.seed('pluginInstall', [{ pluginId: 'gone', status: 'available', source: repositoryOf('gone'), access: 'private', accessKeyId: null, endDate: null }])
+    goTo(new Date(START.getTime() + CHECK_EVERY_MS))
+    expect((await tick()).checked).toEqual([{ pluginId: PLUGIN, result: 'ok' }])
+  })
+
+  it('keeps a key it shares with a Core plugin that moved to another one', async () => {
+    const shared = w.issue('shared', '2027-03-25 18:00:00 UTC', PLUGIN, OTHER)
+    install()
+    const { accessKeyId, pluginIds } = await storeAccessKey({ pluginId: PLUGIN, accessKey: shared.key, actor: ADMIN }, w.github.deps)
+    expect(pluginIds.sort()).toEqual([PLUGIN, OTHER].sort())
+    await storeAccessKey({ pluginId: PLUGIN, accessKey: w.issue('own', '2027-09-25 18:00:00 UTC', PLUGIN).key, actor: ADMIN }, w.github.deps)
+    expect(row().accessKeyId).not.toBe(accessKeyId)
+    expect(boxed()).toMatchObject({ accessKeyId })
+    expect(db.rows('pluginAccessKey').map((k) => k.id)).toContain(accessKeyId)
+  })
+})
+
 describe('the renewal text', () => {
   it('is kept for when the catalog can no longer be read', async () => {
-    await recordAccessHelp(PLUGIN, 'Write to mailto:keys@example.com')
+    await recordAccessHelp(repositoryOf(PLUGIN), 'Write to mailto:keys@example.com')
     expect(row().accessHelp).toBe('Write to mailto:keys@example.com')
-    await recordAccessHelp(PLUGIN, null)
+    await recordAccessHelp(repositoryOf(PLUGIN), null)
     expect(row().accessHelp).toBeNull()
   })
 })

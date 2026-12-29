@@ -62,7 +62,8 @@ for an LLM call path, `llm-provider-integration`; for tests, `redamon-testing`.
 - **ALWAYS serve a Gateway call through `withGateway`** ([gateway.ts](../../webapp/src/lib/plugins/gateway.ts)).
   It re-authorizes every call: the call token, `action_ended`/`job_ended` (a token must not outlive
   its action or job; found by the phase 04 review), the plugin still serving (enabled, ready, not
-  revoked), the permission an admin granted, and the tenancy (`checkTenancy`): `projectAccess` for
+  revoked, and not locked: a private plugin whose access ended is refused, 403 `plugin_unavailable`
+  for a token issued after the lock), the permission an admin granted, and the tenancy (`checkTenancy`): `projectAccess` for
   the token's `sub` (as acted under `act`) meets every level `pluginProjectLevels` gives the
   plugin's permissions (`W`, `W+A` for `llm:invoke`, `O` with none), the project's owner is still
   the token's `ten`, and a session's conversation is reached only through `conversationReachable`.
@@ -114,6 +115,10 @@ for an LLM call path, `llm-provider-integration`; for tests, `redamon-testing`.
   ([coreKeyring.ts](../../webapp/src/lib/corePlugins/coreKeyring.ts), generated from
   `versions/core_keys.json`) or `REDAMON_CORE_DEV_KEYS`. `PLUGINS_EXTRA_TRUSTED_KEYS` gives
   Sandboxed trust only, and a keyring stays empty rather than hold a placeholder key.
+- **A plugin's versions come only from the source it was installed from** (`PluginInstall.source`:
+  the official catalog or its own `redamon-dist-<id>` repository), and `PRIVATE_CATALOG_KEYS`
+  ([keyring.ts](../../webapp/src/lib/plugins/keyring.ts)) signs only a dist repository's catalog. A key
+  accepted for both, or an update taken from another source, lets one catalog replace another's plugin.
 - **A new extension point, SDK call or UI primitive is a platform version bump** held equal in five
   files by `platformVersion.parity.test.ts` (the runner's contract cases included). Follow the checklist in
   [README.DEV.md §6.6](../../docs/readmes/README.DEV.md#66-adding-a-plugin-extension-point).

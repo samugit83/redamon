@@ -7,11 +7,13 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { compareVersions, isValidVersion, parseVersion, satisfies } from '@/lib/semver'
 import { auditPlugin } from './audit'
+import { forgetKeysOf, switchKey } from './access/keyStore'
 import { CatalogError, findCatalogPlugin, isRevoked, loadCatalog, type LoadedCatalog } from './catalog'
 import { now } from './clock'
 import { likePrefix } from './dataStore'
 import { lastExportAt } from './exportData'
-import { FetchRemoteError, fetchRemote } from './fetchRemote'
+import { DistRepoError } from './distRepo'
+import { FetchRemoteError } from './fetchRemote'
 import { isValidPluginId } from './ids'
 import { checkAndStage } from './installChecks'
 import {
@@ -26,6 +28,7 @@ import { MigrationFailure, migrationSteps, runMigrations, type MigrationStats } 
 import { USER_SKILL_POINT, markStaleIn, type StaleReason } from './overrides'
 import { isPluginPermission } from './permissions'
 import { PLUGIN_PLATFORM_VERSION } from './platformVersion'
+import { OFFICIAL_SOURCE, fetchSourceArchive, loadSourceCatalog, namedSource, originOf, uploadedOrigin, type Origin } from './pluginSource'
 import {
   PluginConflictError,
   beginOperation,
@@ -70,15 +73,18 @@ export { EXPORT_FRESH_MS, LifecycleError, installView, type InstallView } from '
  *   reconciliation retries).
  */
 export interface LifecycleDeps {
-  loadCatalog?: () => Promise<LoadedCatalog>
-  fetchArchive?: (url: string) => Promise<Buffer>
+  /** `source`: where the plugin comes from (pluginSource.ts). */
+  loadCatalog?: (source: string) => Promise<LoadedCatalog>
+  fetchArchive?: (url: string, source: string) => Promise<Buffer>
+  originOf?: (loaded: LoadedCatalog, before: PluginInstall | null) => Promise<Origin>
   registrySkill?: (skillId: string) => Promise<RegistrySkill | null>
   platformVersion?: string
 }
 
 const defaults: Required<LifecycleDeps> = {
-  loadCatalog: () => loadCatalog({ source: 'official' }),
-  fetchArchive: async (url) => (await fetchRemote(url, { kind: 'archive' })).bytes,
+  loadCatalog: loadSourceCatalog,
+  fetchArchive: fetchSourceArchive,
+  originOf: (loaded) => originOf(loaded),
   registrySkill,
   platformVersion: PLUGIN_PLATFORM_VERSION,
 }
@@ -105,8 +111,12 @@ const snapshot = (r: PluginInstall | null) =>
         dataVersion: r.dataVersion,
         grantedPermissions: r.grantedPermissions,
         lastError: r.lastError,
+        source: r.source,
+        access: r.access,
       }
     : null
+
+const sourceName = (source: string) => (source === OFFICIAL_SOURCE ? 'the official catalog' : source)
 
 /** The versions an operation is planned with: its start is a compare-and-set on them. */
 const plannedWith = (r: PluginInstall) => ({ activeVersion: r.activeVersion, previousVersion: r.previousVersion, dataVersion: r.dataVersion })
@@ -310,6 +320,8 @@ export interface InstallInput {
   version: string
   acceptedPermissions: string[]
   restoreOverrides?: boolean
+  /** `official` when it is left out. */
+  source?: string
 }
 
 function checkInstallInput(input: InstallInput) {
@@ -325,14 +337,37 @@ function checkInstallInput(input: InstallInput) {
   }
 }
 
-async function catalogOrFail(d: Required<LifecycleDeps>): Promise<LoadedCatalog> {
+/** The catalog of `source`, and what an install from it records: read before anything is written. */
+async function catalogOrFail(d: Required<LifecycleDeps>, source: string, before: PluginInstall | null): Promise<{ loaded: LoadedCatalog; origin: Origin }> {
   try {
-    return await d.loadCatalog()
+    const loaded = await d.loadCatalog(source)
+    return { loaded, origin: await d.originOf(loaded, before) }
   } catch (e) {
     if (e instanceof CatalogError) {
       throw new LifecycleError(503, 'catalog_unavailable', `The plugin catalog cannot be used: ${e.message}`, [e.code])
     }
+    if (e instanceof DistRepoError) {
+      if (e.code === 'access_ended') throw new LifecycleError(409, 'access_ended', e.message)
+      if (e.code === 'needs_key') throw new LifecycleError(422, 'access_key_required', e.message)
+      throw new LifecycleError(503, 'catalog_unavailable', `The plugin catalog cannot be used: ${e.message}`, [e.reason ?? e.code])
+    }
     throw e
+  }
+}
+
+const whyNotDownloaded = (e: unknown) =>
+  e instanceof FetchRemoteError || e instanceof DistRepoError ? `${e.code}: ${e.message}` : safeErrorCode(e)
+
+/**
+ * One name, one plugin, and its type is for life: both types share the audit log, the access keys and
+ * the page, and a Core plugin's data would be taken for this one's.
+ */
+async function requireFreeId(pluginId: string): Promise<void> {
+  if (CORE_PLUGINS.some((p) => p.id === pluginId)) {
+    throw new LifecycleError(409, 'id_taken', `A Core plugin named ${pluginId} is installed. Remove it first.`)
+  }
+  if (await prisma.corePluginInstall.count({ where: { pluginId } })) {
+    throw new LifecycleError(409, 'id_taken', `${pluginId} was installed here as a Core plugin, and a plugin's type never changes.`)
   }
 }
 
@@ -428,8 +463,10 @@ export async function install(
   const d = withDefaults(deps)
   checkPluginId(pluginId)
   checkInstallInput(input)
+  const source = namedSource(pluginId, input.source) ?? OFFICIAL_SOURCE
 
-  const loaded = await catalogOrFail(d)
+  const existing = await findInstall(pluginId)
+  const { loaded, origin } = await catalogOrFail(d, source, existing)
   const entry = findCatalogPlugin(loaded.catalog, pluginId)
   if (!entry) throw new LifecycleError(404, 'not_in_catalog', `The catalog lists no plugin ${pluginId}.`)
   const release = entry.releases.find((r) => r.version === input.version)
@@ -450,12 +487,8 @@ export async function install(
     throw new LifecycleError(400, 'permissions_mismatch', 'The accepted permissions must be exactly the ones this release asks for.')
   }
 
-  // One name, one plugin: both kinds share the audit log, the access keys and the page.
-  if (CORE_PLUGINS.some((p) => p.id === pluginId)) {
-    throw new LifecycleError(409, 'id_taken', `A Core plugin named ${pluginId} is installed. Remove it first.`)
-  }
+  await requireFreeId(pluginId)
 
-  const existing = await findInstall(pluginId)
   let activeSets = 0
   let keptData = false
   if (existing) {
@@ -521,10 +554,9 @@ export async function install(
 
   let bytes: Buffer
   try {
-    bytes = await d.fetchArchive(release.url)
+    bytes = await d.fetchArchive(release.url, source)
   } catch (e) {
-    const why = e instanceof FetchRemoteError ? `${e.code}: ${e.message}` : safeErrorCode(e)
-    throw await refuse('download_failed', `The archive could not be downloaded (${why}).`, 502)
+    throw await refuse('download_failed', `The archive could not be downloaded (${whyNotDownloaded(e)}).`, 502)
   }
   let checked: Awaited<ReturnType<typeof checkAndStage>>
   try {
@@ -542,7 +574,8 @@ export async function install(
     await commitVersion(op.operationId, pluginId, release.version)
     committedFolder = true
     const plan = await planOverrides(pluginId, input.restoreOverrides, d)
-    const commitRow = commitIn(op, 'installing', {
+    const commitRow = (access: Origin) => commitIn(op, 'installing', {
+      ...access,
       enabled: true,
       activeVersion: release.version,
       previousVersion: null,
@@ -559,7 +592,7 @@ export async function install(
     })
     let applied: Awaited<ReturnType<typeof applyOverrides>> = { cleared: [], stale: [] }
     const commit = async (tx: Prisma.TransactionClient) => {
-      await commitRow(tx)
+      await switchKey(tx, { pluginId, accessKeyId: existing?.accessKeyId ?? null }, origin, (access) => commitRow(access)(tx))
       applied = await applyOverrides(tx, plan, actorId)
     }
     let migration: MigrationStats | null = null
@@ -668,6 +701,8 @@ export async function disable(pluginId: string, actorId: string): Promise<{ plug
 export interface UpdateInput {
   version: string
   acceptedPermissions: string[]
+  /** Refused when it isn't where the installed version came from; that one when it is left out. */
+  source?: string
 }
 
 /**
@@ -690,8 +725,12 @@ export async function update(
     throw busyOrNotInstalled(before, pluginId)
   }
   const active = before.activeVersion as string
+  if ((namedSource(pluginId, input.source) ?? before.source) !== before.source) {
+    throw new LifecycleError(409, 'other_source',
+      `${pluginId} was installed from ${sourceName(before.source)}, and is updated only from there. To change that, uninstall it with "keep data" and install it again.`)
+  }
 
-  const loaded = await catalogOrFail(d)
+  const { loaded, origin } = await catalogOrFail(d, before.source, before)
   const entry = findCatalogPlugin(loaded.catalog, pluginId)
   if (!entry) throw new LifecycleError(404, 'not_in_catalog', `The catalog lists no plugin ${pluginId}.`)
   const release = entry.releases.find((r) => r.version === input.version)
@@ -761,10 +800,9 @@ export async function update(
 
   let bytes: Buffer
   try {
-    bytes = await d.fetchArchive(release.url)
+    bytes = await d.fetchArchive(release.url, before.source)
   } catch (e) {
-    const why = e instanceof FetchRemoteError ? `${e.code}: ${e.message}` : safeErrorCode(e)
-    throw await fail('download_failed', `The archive could not be downloaded (${why}).`, 502)
+    throw await fail('download_failed', `The archive could not be downloaded (${whyNotDownloaded(e)}).`, 502)
   }
   let checked: Awaited<ReturnType<typeof checkAndStage>>
   try {
@@ -780,7 +818,8 @@ export async function update(
     if (await versionExists(pluginId, release.version)) await removeVersion(pluginId, release.version)
     await commitVersion(op.operationId, pluginId, release.version)
     committedFolder = true
-    const commit = commitIn(op, 'updating', {
+    const commitRow = (access: Origin) => commitIn(op, 'updating', {
+      ...access,
       activeVersion: release.version,
       previousVersion: active,
       pendingVersion: null,
@@ -793,6 +832,7 @@ export async function update(
       // A revocation is of the version that was active; the catalog vouched for this one.
       revokedReason: null,
     })
+    const commit = (tx: Prisma.TransactionClient) => switchKey(tx, before, origin, (access) => commitRow(access)(tx))
     let migration: MigrationStats | null = null
     if (kept && release.dataVersion !== before.dataVersion) {
       try {
@@ -915,7 +955,7 @@ export async function rollback(
   const prev = before.previousVersion as string
   const prevManifest = (await manifestOnDisk(pluginId, prev))!
   try {
-    const loaded = await d.loadCatalog()
+    const loaded = await d.loadCatalog(before.source)
     const revoked = isRevoked(loaded.catalog, pluginId, prev)
     if (revoked !== null) throw new LifecycleError(409, 'release_revoked', `Version ${prev} was revoked: ${revoked}`)
   } catch (e) {
@@ -1039,6 +1079,7 @@ export async function stripFeatureModelKey(db: Pick<Prisma.TransactionClient, '$
 }
 
 async function deleteRows(tx: Prisma.TransactionClient, pluginId: string) {
+  await forgetKeysOf(tx, 'sandboxed', pluginId)
   const data = await tx.pluginData.deleteMany({ where: { pluginId } })
   const overrides = await tx.pluginOverride.deleteMany({ where: { pluginId } })
   await stripFeatureModelKey(tx, pluginId)
@@ -1178,7 +1219,7 @@ export interface OfflineInput {
  * An archive uploaded with a catalog and signature that cover it (§9.7), through exactly
  * the checks of a download: the uploaded catalog is verified (keyring, signature, serial) and
  * must pin this archive's sha256; then the normal install, or the update of an installed
- * plugin, runs with that catalog and these bytes.
+ * plugin, runs with that catalog and these bytes. A private plugin's files need a stored key too.
  */
 export async function offlineInstall(input: OfflineInput, actorId: string, deps?: LifecycleDeps): Promise<{ plugin: InstallView }> {
   let loaded: LoadedCatalog
@@ -1197,14 +1238,16 @@ export async function offlineInstall(input: OfflineInput, actorId: string, deps?
   if (!hit) {
     throw new LifecycleError(422, 'sha256_mismatch', `The catalog in use pins no release with this archive's SHA-256 (${sha}).`)
   }
-  const d: LifecycleDeps = { ...deps, loadCatalog: async () => loaded, fetchArchive: async () => input.archive }
+  const d: LifecycleDeps = { ...deps, loadCatalog: async () => loaded, fetchArchive: async () => input.archive, originOf: uploadedOrigin }
+  const { version } = hit.release
+  const source = loaded.repository ?? OFFICIAL_SOURCE
   const row = await findInstall(hit.pluginId)
   if (row && isInstalled(row.status)) {
-    return update(hit.pluginId, { version: hit.release.version, acceptedPermissions: input.acceptedPermissions }, actorId, d)
+    return update(hit.pluginId, { version, acceptedPermissions: input.acceptedPermissions, source }, actorId, d)
   }
   return install(
     hit.pluginId,
-    { version: hit.release.version, acceptedPermissions: input.acceptedPermissions, restoreOverrides: input.restoreOverrides },
+    { version, acceptedPermissions: input.acceptedPermissions, restoreOverrides: input.restoreOverrides, source },
     actorId,
     d,
   )

@@ -28,7 +28,8 @@ export interface StagedPackage {
 }
 
 export type UpdaterRequest =
-  | { op: 'install' | 'update'; id: string; version: string }
+  /** `redamon`: only for the update of RedAmon to that version. */
+  | { op: 'install' | 'update'; id: string; version: string; redamon?: string }
   | { op: 'remove'; id: string; deleteData: boolean }
 
 function folderOf(operationId: string): string {

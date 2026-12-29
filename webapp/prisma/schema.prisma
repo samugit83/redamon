@@ -3487,11 +3487,26 @@ model PluginInstall {
   // Written only by reconciliation when the signed catalog revokes the installed
   // version. It stops serving without touching `enabled`, which stays the admin's.
   revokedReason       String?   @map("revoked_reason") @db.Text
+  // `official` (the official catalog, or a file signed with a key of it or of the admin's), or the
+  // distribution repository the plugin came from. Its updates come only from there.
+  source              String    @default("official")
+  // The access of a plugin from a distribution repository: the columns of CorePluginInstall.
+  access              String    @default("public")
+  accessKeyId         String?   @map("access_key_id")
+  endDate             DateTime? @map("end_date")
+  lastCheckAt         DateTime? @map("last_check_at")
+  lastCheckResult     String?   @map("last_check_result")
+  latestSeenAt        DateTime? @map("latest_seen_at")
+  accessEndedAt       DateTime? @map("access_ended_at")
+  lockedAt            DateTime? @map("locked_at")
+  accessHelp          String?   @map("access_help") @db.Text
   createdAt           DateTime  @default(now()) @map("created_at")
   updatedAt           DateTime  @updatedAt @map("updated_at")
   data                PluginData[]
   overrides           PluginOverride[]
+  accessKey           PluginAccessKey? @relation(fields: [accessKeyId], references: [id], onDelete: Restrict)
 
+  @@index([accessKeyId])
   @@map("plugin_installs")
 }
 
@@ -3612,10 +3627,14 @@ model PluginAccessKey {
   // The distribution repositories the key names. Bound by the encryption: a changed list can't be opened.
   sources           String[]
   endDate           DateTime  @map("end_date")
+  // {repository: since when GitHub refuses the key for it}. Kept here too, because the key can outlive
+  // the row of the plugin it was refused for, and would then pass for one that opens it.
+  refused           Json      @default("{}")
   createdAt         DateTime  @default(now()) @map("created_at")
   // No foreign key, as for PluginInstall.installedBy: deleting the admin keeps the key.
   createdByUserId   String?   @map("created_by_user_id")
   coreInstalls      CorePluginInstall[]
+  sandboxedInstalls PluginInstall[]
 
   @@index([pastedForPluginId])
   @@map("plugin_access_keys")

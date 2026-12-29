@@ -65,6 +65,17 @@ export function accessState(record: AccessRecord, now: Date): AccessView {
   return { state, endsAt, locksAt, refusedEarly, uncheckedSince }
 }
 
+/**
+ * Since when no new work starts, or null while it does. What began before that moment may finish.
+ * A lock whose moment nothing on record tells counts from always.
+ */
+export function lockedSince(record: AccessRecord & { lockedAt: Date | null }, now: Date): Date | null {
+  const { state, locksAt } = accessState(record, now)
+  if (state !== 'locked') return null
+  const known = [locksAt, record.lockedAt].filter((d): d is Date => d !== null && d <= now)
+  return known.reduce((a, b) => (a < b ? a : b), known[0] ?? new Date(0))
+}
+
 /** Whether new work may start. What already runs is never asked. */
 export function allowsNewWork(state: AccessState): boolean {
   return state !== 'locked'

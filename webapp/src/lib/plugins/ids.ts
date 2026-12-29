@@ -22,6 +22,7 @@ export const RESERVED_PLUGIN_IDS: ReadonlySet<string> = new Set([
   'llm-features',
   'jobs',
   'offline-install',
+  'access-keys',
   'contributions',
   'overrides',
   // Static segments under /plugins/

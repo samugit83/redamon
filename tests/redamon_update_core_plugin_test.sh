@@ -132,8 +132,9 @@ fresh; plugins example second
 OUTSIDE="example 1.0.0" COVERING="example covered 1.3.0" update
 head_is "one that has a version that does: merged" "$NEW"
 has "and it says which" "example 1.3.0, which works with v2.0.0, is installed with this update" "$OUT"
-has "the webapp was asked about the new version" "webapp 2.0.0 1.4.0" "$(cat "$CALLS")"
+has "the webapp was asked about the new version, and for that plugin alone" "webapp 2.0.0 1.4.0 example." "$(sed 's/$/./' "$CALLS")"
 for answer in "example access_ended|Paste a new one on the Plugins page" "example unreachable|GitHub did not answer" "example none|no version of it" \
+              "example refused|docker compose logs webapp" "example busy|another operation on a Core plugin" \
               "|RedAmon could not look" "second covered 1.0.0|RedAmon could not look" "example what|RedAmon could not look" "example covered|RedAmon could not look"; do
     fresh; plugins example second
     OUTSIDE="example 1.0.0" COVERING="${answer%%|*}" update
@@ -145,6 +146,19 @@ fresh; plugins example second
 OUTSIDE=$'example 1.0.0\nsecond 1.0.0' COVERING=$'example covered 1.3.0\nsecond none' update
 refused "one of two that has none"
 has "only that one is in the way" "update --without-core-plugin second" "$OUT"
+
+section "an update that would stop at the merge"
+fresh; plugins example
+echo 9.9.9 > "$ROOT/VERSION"
+OUTSIDE="example 1.0.0" COVERING="example covered 1.3.0" update
+eq "a local change in the way: no version is staged for an update that does not come" \
+   "$([[ $RC -ne 0 ]] && echo refused):$(grep -c '^webapp' "$CALLS"):$(git -C "$ROOT" rev-parse HEAD)" "refused:0:$BEFORE"
+has "and it says which" "VERSION" "$OUT"
+fresh; plugins example
+echo mine > "$ROOT/mine.txt"; g "$ROOT" add mine.txt; g "$ROOT" commit -qm mine; MINE="$(git -C "$ROOT" rev-parse HEAD)"
+OUTSIDE="example 1.0.0" COVERING="example covered 1.3.0" update
+eq "nor beside a commit of one's own" \
+   "$([[ $RC -ne 0 ]] && echo refused):$(grep -c '^webapp' "$CALLS"):$(git -C "$ROOT" rev-parse HEAD)" "refused:0:$MINE"
 
 section "when it cannot be known"
 fresh; plugins example
@@ -177,6 +191,7 @@ fresh; plugins example second
 OUTSIDE=$'example 1.0.0\nsecond 1.0.0' COVERING="second none" update --without-core-plugin example
 refused "another plugin in the way"
 has "the way on names both" "update --without-core-plugin example --without-core-plugin second" "$OUT"
+has "the webapp is not asked for the one that goes, which would hold back the other" "webapp 2.0.0 1.4.0 second." "$(sed 's/$/./' "$CALLS")"
 hasnt "nothing was removed for nothing" "updater remove" "$(cat "$CALLS")"
 OUTSIDE=$'example 1.0.0\nsecond 1.0.0' update --without-core-plugin example --without-core-plugin second
 eq "both, in one removal" "$(grep -c 'updater remove' "$CALLS"):$(grep -c 'updater remove example second' "$CALLS"):$(git -C "$ROOT" rev-parse HEAD)" "1:1:$NEW"

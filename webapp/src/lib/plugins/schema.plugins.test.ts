@@ -33,10 +33,13 @@ describe('the four plugin platform models', () => {
     expect(model(name)).toContain(`@@map("${table}")`)
   })
 
-  test('every relation of a plugin model cascades', () => {
-    const relations = Object.keys(PLUGIN_MODELS).flatMap((name) =>
+  test('every relation of a plugin model cascades, but the one to an access key', () => {
+    const all = Object.keys(PLUGIN_MODELS).flatMap((name) =>
       model(name).split('\n').filter((l) => l.includes('@relation(')),
     )
+    // A key in use cannot be deleted from under its plugin.
+    expect(all.filter((l) => l.includes('PluginAccessKey')).map((l) => l.match(/onDelete: \w+/)?.[0])).toEqual(['onDelete: Restrict'])
+    const relations = all.filter((l) => !l.includes('PluginAccessKey'))
     // PluginData and PluginOverride: plugin, user, project each.
     expect(relations).toHaveLength(6)
     for (const line of relations) expect(line).toContain('onDelete: Cascade')

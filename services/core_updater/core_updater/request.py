@@ -17,6 +17,7 @@ from .errors import Refused
 # own record, so a wrong word here changes nothing.
 _FIELDS = {"install": {"op", "id", "version"}, "update": {"op", "id", "version"},
            "remove": {"op", "id", "deleteData"}}
+_OPTIONAL = {"install": {"redamon"}, "update": {"redamon"}, "remove": set()}
 
 
 @dataclass(frozen=True)
@@ -26,6 +27,8 @@ class Request:
     version: str | None = None
     #: With `remove`: whether the plugin's volumes go too. Its rows and nodes are the webapp's to delete.
     delete_data: bool = False
+    #: Staged by the update of RedAmon to this version, for the images that the update builds.
+    redamon: str | None = None
 
 
 def _no_duplicates(pairs: list[tuple[str, object]]) -> dict:
@@ -46,7 +49,7 @@ def parse_request(raw: bytes) -> Request:
     fields = _FIELDS.get(op) if isinstance(op, str) else None
     if fields is None:
         raise Refused("the request asks for no operation this updater has")
-    if set(data) != fields:
+    if set(data) - _OPTIONAL[op] != fields:
         raise Refused(f"a request to {op} holds exactly {', '.join(sorted(fields))}")
     if not isinstance(data["id"], str) or not PLUGIN_ID.fullmatch(data["id"]) or data["id"] in RESERVED_IDS:
         raise Refused("the request names no valid plugin id")
@@ -56,6 +59,8 @@ def parse_request(raw: bytes) -> Request:
         return Request(op, data["id"], delete_data=data["deleteData"])
     try:
         parse_version(data["version"])
+        if "redamon" in data:
+            parse_version(data["redamon"])
     except ValueError:
         raise Refused("the request names no valid version") from None
-    return Request(op, data["id"], data["version"])
+    return Request(op, data["id"], data["version"], redamon=data.get("redamon"))

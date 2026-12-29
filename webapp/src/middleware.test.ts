@@ -286,6 +286,7 @@ describe('plugin token-auth prefixes (RV-33)', () => {
     '/api/internal/plugins/reconcile',
     '/api/internal/core-plugins/delete-data',
     '/api/internal/core-plugins/settle',
+    '/api/internal/core-plugins/update-check',
   ])('%s still needs a session', async (path) => {
     const res = await middleware(makeRequest(path))
     expect(res.status).toBe(401)

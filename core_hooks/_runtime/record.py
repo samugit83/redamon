@@ -30,7 +30,7 @@ _SOURCE = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/redamon-dist-[a-z][a-z0-9-]
 # RESERVED_PLUGIN_IDS of webapp/src/lib/plugins/ids.ts, held equal by tests/test_core_hooks_record.py.
 RESERVED_IDS = frozenset({
     "staging", "platform", "core", "redamon", "plugins", "admin", "api", "system", "internal", "status",
-    "llm-features", "jobs", "offline-install", "contributions", "overrides", "external-link",
+    "llm-features", "jobs", "offline-install", "access-keys", "contributions", "overrides", "external-link",
 })
 
 

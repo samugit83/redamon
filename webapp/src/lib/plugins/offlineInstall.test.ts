@@ -16,16 +16,22 @@ const h = vi.hoisted(() => ({
   session: { userId: 'user-admin', role: 'admin' } as { userId: string; role: string } | null,
 }))
 vi.mock('@/lib/prisma', () => ({ default: new Proxy({}, { get: (_t, k) => h.db[k as string] }) }))
-vi.mock('@/lib/audit', () => ({ writeAudit: vi.fn(async (e: Record<string, unknown>) => void h.audit.push(e)) }))
+vi.mock('@/lib/audit', async (orig) => ({ ...(await orig<object>()), writeAudit: vi.fn(async (e: Record<string, unknown>) => void h.audit.push(e)) }))
 vi.mock('@/lib/session', async (orig) => ({ ...((await orig()) as Record<string, unknown>), getSession: async () => h.session }))
 
 import { createFakePrisma, type FakePrisma } from './__testing__/fakePrisma'
+import { OTHER, repositoryOf } from './__testing__/accessWorld'
 import { buildCatalog } from './__testing__/catalogBuilder'
+import { ECHO_REPOSITORY, END, startDistWorld, type DistWorld, type PublishEcho } from './__testing__/distWorld'
 import { makeKeyPair } from './__testing__/ed25519'
 import { echoArchive, type EchoArchive } from './__testing__/echoArchive'
 import { ADMIN, NOW, startLifecycleWorld, type LifecycleWorld } from './__testing__/lifecycleHarness'
+import { accessTick } from './access/accessCheck'
+import { storeAccessKey } from './access/pasteKey'
 import { clearCatalogCache } from './catalog'
 import { setNowForTests } from './clock'
+import { exportPluginData } from './exportData'
+import { uninstall } from './lifecycle'
 import { POST as offlineInstall } from '@/app/api/plugins/offline-install/route'
 
 let db: FakePrisma
@@ -132,6 +138,118 @@ describe('offline install', () => {
     const res = await offlineInstall(await request(form(trio(newer, { serial: 6 }))))
     expect(res.status).toBe(200)
     expect(row()).toMatchObject({ activeVersion: '1.0.1', previousVersion: '1.0.0' })
+  })
+})
+
+describe('the files of a private plugin', () => {
+  let dist: DistWorld
+  const DAY = 86_400_000
+  beforeEach(async () => { dist = await startDistWorld(NOW) })
+  afterEach(() => dist.close())
+
+  const upload = async (options: PublishEcho = {}) => {
+    const { archives, bytes, sigBytes } = dist.catalog(options)
+    const res = await offlineInstall(await request(form({ archive: archives[archives.length - 1].bytes, catalog: bytes, signature: sigBytes })))
+    return { status: res.status, body: await res.json() }
+  }
+  const paste = async (name = 'a') => {
+    dist.publish()
+    return storeAccessKey({ accessKey: dist.issue(name, END, 'echo').key, actor: { actorId: ADMIN, onBehalfOfUserId: null, actorEmail: null } as never }, dist.github.deps)
+  }
+
+  test('without a stored key for their repository: 422 access_key_required, nothing installed', async () => {
+    expect(await upload()).toMatchObject({ status: 422, body: { code: 'access_key_required' } })
+    expect(row()).toBeUndefined()
+  })
+
+  test('with one: installed from that repository, its access on record, and GitHub is not asked', async () => {
+    const { accessKeyId, endDate } = await paste()
+    dist.github.requests.length = 0
+    dist.github.outage = 'offline'
+    expect(await upload()).toMatchObject({ status: 200, body: { plugin: { status: 'ready' } } })
+    expect(row()).toMatchObject({ source: ECHO_REPOSITORY, access: 'private', accessKeyId, endDate, lockedAt: null })
+    expect(dist.github.requests).toEqual([])
+  })
+
+  test('that call themselves public need the key all the same: a file proves nothing about its repository', async () => {
+    expect(await upload({ access: 'public' })).toMatchObject({ status: 422, body: { code: 'access_key_required' } })
+    await paste()
+    expect(await upload({ access: 'public' })).toMatchObject({ status: 200 })
+    expect(row()).toMatchObject({ access: 'private' })
+  })
+
+  test('with a key whose grace is over: refused, and installing again undoes no lock', async () => {
+    const { endDate } = await paste()
+    await upload()
+    const clock = new Date(endDate.getTime() + 15 * DAY)
+    setNowForTests(() => clock)
+    expect(await upload({ serial: 2, versions: [{ manifest: { version: '1.1.0' } }] })).toMatchObject({
+      status: 422, body: { code: 'access_key_required', error: expect.stringContaining('has ended') },
+    })
+    expect(row()).toMatchObject({ activeVersion: '1.0.0' })
+  })
+
+  test('keep what GitHub said about the key: one it refused is not good again because of a new file', async () => {
+    await paste()
+    await upload()
+    const refused = new Date(NOW.getTime() + DAY)
+    await db.pluginInstall.update({ where: { pluginId: 'echo' }, data: { accessEndedAt: refused, lastCheckResult: 'ended' } })
+    setNowForTests(() => new Date(refused.getTime() + DAY))
+    expect(await upload({ serial: 2, versions: [{ manifest: { version: '1.1.0' } }] })).toMatchObject({ status: 200 })
+    expect(row()).toMatchObject({ activeVersion: '1.1.0', accessEndedAt: refused, lastCheckResult: 'ended' })
+  })
+
+  test('nor because the plugin was deleted with its data, while another plugin keeps the key', async () => {
+    dist.publish()
+    const other = repositoryOf(OTHER)
+    db.seed('corePluginInstall', [{ pluginId: OTHER, source: other, access: 'private', accessKeyId: null, endDate: null, accessEndedAt: null, removedAt: null, lastCheckAt: NOW, lastCheckResult: 'ok' }])
+    const { key } = dist.issue('shared', END, 'echo', OTHER)
+    const { accessKeyId } = await storeAccessKey({ accessKey: key, actor: { actorId: ADMIN, onBehalfOfUserId: null, actorEmail: null } as never }, dist.github.deps)
+    await upload()
+    const refused = new Date(NOW.getTime() + DAY)
+    setNowForTests(() => refused)
+    dist.github.now = refused
+    dist.github.tokens = {}
+    await accessTick({ startedAt: NOW, ...dist.github.deps })
+    expect(row()).toMatchObject({ accessEndedAt: refused })
+
+    db.seed('pluginPlatformState', [{ key: 'export:echo', value: { at: refused.toISOString() } }])
+    await exportPluginData('echo', ADMIN)
+    await uninstall('echo', { mode: 'purge', confirm: 'echo' }, ADMIN)
+    expect(db.rows('pluginAccessKey')).toMatchObject([{ id: accessKeyId }])
+    expect(await upload()).toMatchObject({ status: 200 })
+    expect(row()).toMatchObject({ accessKeyId, accessEndedAt: refused })
+
+    await uninstall('echo', { mode: 'keep', confirm: 'echo' }, ADMIN)
+    setNowForTests(() => new Date(refused.getTime() + 14 * DAY))
+    expect(await upload()).toMatchObject({ status: 422, body: { code: 'access_key_required' } })
+  })
+
+  test('with a catalog signed by a key the admin trusts: the stored key is needed as well', async () => {
+    expect(await upload({ key: dev })).toMatchObject({ status: 422, body: { code: 'access_key_required' } })
+    await paste()
+    expect(await upload({ key: dev })).toMatchObject({ status: 200 })
+  })
+
+  test.each<[string, PublishEcho]>([
+    ['no repository', { source: undefined, pluginId: undefined }],
+    ['a repository of another owner', { source: 'someone/redamon-dist-echo' }],
+    ['a repository of another plugin', { source: 'redamon-dist/redamon-dist-other' }],
+  ])('with a catalog that names %s are refused', async (_what, options) => {
+    await paste()
+    expect(await upload(options)).toMatchObject({ status: 422, body: { code: 'catalog_invalid', details: ['catalog_misplaced'] } })
+  })
+
+  test('of a Core plugin are refused', async () => {
+    await paste()
+    expect(await upload({ key: dist.coreSigner })).toMatchObject({ status: 422, body: { code: 'catalog_invalid', details: ['unknown_key'] } })
+    expect(await upload({ runtime: 'core' })).toMatchObject({ status: 422, body: { code: 'catalog_invalid', details: ['schema_invalid'] } })
+  })
+
+  test('are no update of the plugin installed from the plugin catalog', async () => {
+    await offlineInstall(await request(form(trio())))
+    await paste()
+    expect(await upload({ versions: [{ manifest: { version: '1.1.0' } }] })).toMatchObject({ status: 409, body: { code: 'other_source' } })
   })
 })
 

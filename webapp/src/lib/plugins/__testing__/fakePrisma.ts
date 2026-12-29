@@ -84,7 +84,18 @@ const TABLES: Record<TableName, TableSpec> = {
       leaseExpiresAt: null,
       lastError: null,
       revokedReason: null,
+      source: 'official',
+      access: 'public',
+      accessKeyId: null,
+      endDate: null,
+      lastCheckAt: null,
+      lastCheckResult: null,
+      latestSeenAt: null,
+      accessEndedAt: null,
+      lockedAt: null,
+      accessHelp: null,
     }),
+    relations: { accessKey: { table: 'pluginAccessKey', from: 'accessKeyId', to: 'id' } },
   },
   pluginData: {
     pk: 'id',
@@ -111,7 +122,7 @@ const TABLES: Record<TableName, TableSpec> = {
     relations: { plugin: { table: 'pluginInstall', from: 'pluginId', to: 'pluginId' } },
   },
   pluginPlatformState: { pk: 'key', uniques: {}, defaults: () => ({}) },
-  pluginAccessKey: { pk: 'id', uniques: {}, defaults: () => ({ createdByUserId: null }) },
+  pluginAccessKey: { pk: 'id', uniques: {}, defaults: () => ({ createdByUserId: null, refused: {} }) },
   corePluginInstall: {
     pk: 'pluginId',
     uniques: {},
@@ -342,7 +353,8 @@ type UndoEntry = { table: TableName; pk: unknown; before: Row | null }
 
 interface Context {
   undo: UndoEntry[] | null
-  locks: (() => void)[] | null
+  /** The advisory locks this transaction holds, by key: taking one again is no wait, as in Postgres. */
+  locks: Map<string, () => void> | null
 }
 
 type Args = {
@@ -565,7 +577,8 @@ export function createFakePrisma(): FakePrisma {
       rawCalls.push({ sql, values })
       if (/pg_advisory_xact_lock\(hashtext\(\?\)\)/.test(sql)) {
         // Outside a transaction the lock would end with its own statement.
-        if (ctx.locks) ctx.locks.push(await mutex.acquire(String(values[0])))
+        const key = String(values[0])
+        if (ctx.locks && !ctx.locks.has(key)) ctx.locks.set(key, await mutex.acquire(key))
         return 1
       }
       // The purge's removal of one plugin's model choice from every user (TD-10).
@@ -621,7 +634,7 @@ export function createFakePrisma(): FakePrisma {
     c.$transaction = async (arg: unknown) => {
       if (Array.isArray(arg)) return Promise.all(arg)
       transactions++
-      const tx: Context = { undo: [], locks: [] }
+      const tx: Context = { undo: [], locks: new Map() }
       try {
         return await (arg as (t: FakePrisma) => Promise<unknown>)(client(tx))
       } catch (e) {
@@ -631,7 +644,7 @@ export function createFakePrisma(): FakePrisma {
         }
         throw e
       } finally {
-        for (const release of tx.locks!) release()
+        for (const release of tx.locks!.values()) release()
       }
     }
     c.rawCalls = rawCalls

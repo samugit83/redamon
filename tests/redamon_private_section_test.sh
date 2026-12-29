@@ -136,6 +136,31 @@ mkdir "$PRIVATE/tests/tools"
 assert_lacks "a plugin without generator inputs has no edition" "$calls" "build_edition.py"
 
 # =============================================================================
+section "a Sandboxed plugin: its tests in the plugin runner's image, and no rule of a Core one"
+# =============================================================================
+boxed() { mkdir -p "$PRIVATE/$1/tests"; printf '{"id": "%s"}\n' "$1" > "$PRIVATE/$1/plugin.json"; touch "$PRIVATE/$1/tests/test_x.py"; }
+boxed omega
+run _test_run_private unit 1
+assert_eq "it passes beside a Core one" "$rc $last" "0 [OK] private plugins: PASSED (alpha (agent, recon, orchestrator, graph_db, webapp); omega (plugin_runner); tools; leak check)"
+line="$(grep -- 'omega' "$CALLS")"
+assert_eq "one run" "$(grep -c . <<< "$line")" 1
+assert_contains "in the runner's image" "$line" " redamon-plugin-runner:latest "
+assert_contains "from its folder" "$line" " /repo/redamon-private-plugins/omega/tests "
+assert_contains "with this checkout's platform" "$line" "-e REDAMON_PLATFORM_SDK=/repo/services/plugin_runner/sdk "
+assert_contains "a run without a test fails" "$line" "--fail-on-empty"
+run cmd_test private omega/tests/test_x.py
+assert_eq "one file of it" "$rc $(grep -c '/omega/tests/test_x.py ' "$CALLS") $(grep -c . "$CALLS")" "0 1 1"
+rm "$PRIVATE/omega/tests/test_x.py"
+run _test_run_private unit 0
+assert_eq "without a test it fails" "$rc $last" "1 [ERROR] private plugins: FAILED (omega)"
+assert_contains "  and says why" "$out" "tests holds no test"
+touch "$PRIVATE/omega/tests/test_x.py" "$PRIVATE/omega/core-plugin.json"
+run _test_run_private unit 0
+assert_eq "of both types it fails" "$rc $last" "1 [ERROR] private plugins: FAILED (omega)"
+assert_contains "  and says why" "$out" "a plugin is of one type"
+rm -rf "$PRIVATE/omega"
+
+# =============================================================================
 section "a plugin that adds to a generated file is tested with its edition"
 # =============================================================================
 plugin alpha "$ALL"

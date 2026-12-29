@@ -55,11 +55,24 @@ function requireVault(): void {
   }
 }
 
+export interface PastedKey {
+  /** The plugin it was pasted for; the first one it names when nobody said. */
+  pluginId?: string
+  accessKey: unknown
+  actor: AuditActor
+}
+
+/**
+ * `admit` may refuse a key that works, by throwing, before anything is stored: it is given what the
+ * key opens, and is the one caller outside this file that ever holds the token.
+ */
 export async function storeAccessKey(
-  { pluginId, accessKey, actor }: { pluginId: string; accessKey: unknown; actor: AuditActor },
+  { pluginId: pastedFor, accessKey, actor }: PastedKey,
   deps: FetchDeps = {},
+  admit: (repositories: readonly string[], credential: { token: string }) => Promise<void> = async () => {},
 ): Promise<StoredAccessKey> {
   const { repositories, token } = parse(accessKey)
+  const pluginId = pastedFor ?? pluginIdOfRepository(repositories[0])
   if (!repositories.some((r) => pluginIdOfRepository(r) === pluginId)) {
     throw new AccessKeyRefused('other_plugin', `This access key doesn't open ${pluginId}: it is for ${repositories.map(pluginIdOfRepository).join(', ')}.`)
   }
@@ -83,6 +96,7 @@ export async function storeAccessKey(
     if (answer.date && (seenAt === null || answer.date > seenAt)) seenAt = answer.date
   }
   const endDate = ends.reduce((a, b) => (a < b ? a : b))
+  await admit(repositories, { token })
 
   const stored = await auditedTransaction(prisma, async (tx) => {
     const done = await insertAccessKey(tx, {

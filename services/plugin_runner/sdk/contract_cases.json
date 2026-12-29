@@ -1,6 +1,6 @@
 {
   "contract": "redamon-plugin-gateway",
-  "platformVersion": "1.1.0",
+  "platformVersion": "1.2.0",
   "gatewayPrefix": "/api/plugin-gateway/v1/",
   "about": [
     "The wire contract between the plugin SDK and the Gateway, shared by three suites:",
@@ -12,7 +12,8 @@
     "PluginError(code, error). `request: null` means the SDK refuses before sending anything.",
     "`context` overrides the default context: user `user-1`, no project, session or job.",
     "Amended by TD-28 (2026-10-09): data.query returns {items, next} and takes where, order and cursor; data.count.",
-    "Amended for platform 1.1.0 (2026-10-12): the user_skill.text point (override.get/propose/withdraw of a user's own skill that the session used; fake.setup.userSkills)."
+    "Amended for platform 1.1.0 (2026-10-12): the user_skill.text point (override.get/propose/withdraw of a user's own skill that the session used; fake.setup.userSkills).",
+    "Platform 1.2.0 (2026-12-29) changes no call: plugins from a repository of their own, whose access can end. A call of a plugin whose access ended is refused with 403 plugin_unavailable, as one that was switched off."
   ],
   "cases": [
     {

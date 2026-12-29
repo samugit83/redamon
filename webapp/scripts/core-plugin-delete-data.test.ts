@@ -57,6 +57,15 @@ it('sends the id as it was typed, and says what was deleted', async () => {
   expect(asked[0]).toMatchObject({ method: 'POST', body: JSON.stringify({ pluginId: 'example', typedId: 'exmple' }) })
 })
 
+it('looks for the versions an update needs, one line a plugin', async () => {
+  answer = { status: 200, body: { plugins: [{ pluginId: 'example', answer: 'covered', version: '1.3.0' }, { pluginId: 'second', answer: 'none' }] } }
+  expect(await run(['9.0.0', '1.1.0', 'example', 'second'], undefined, 'update-check')).toEqual({ code: 0, out: 'example covered 1.3.0\nsecond none\n', err: '' })
+  expect(asked).toEqual([{ method: 'POST', url: '/api/internal/core-plugins/update-check', key: KEY, body: JSON.stringify({ redamon: '9.0.0', coreHooks: '1.1.0', plugins: ['example', 'second'] }) }])
+  answer = { status: 500, body: '' }
+  expect(await run(['9.0.0', '1.1.0', 'example'], undefined, 'update-check')).toMatchObject({ code: 1, out: '' })
+  expect(await run(['9.0.0', '1.1.0', 'example'], 1, 'update-check')).toMatchObject({ code: 1, out: '' })
+})
+
 it('passes on why it was refused', async () => {
   answer = { status: 409, body: { error: 'Type example to confirm. Nothing was deleted.', code: 'wrong_id' } }
   expect(await run(['example', 'x'])).toMatchObject({ code: 1, out: '', err: 'ERROR: Type example to confirm. Nothing was deleted.\n' })

@@ -190,5 +190,5 @@
     "plugins"
   ],
   "title": "RedAmon plugin catalog (catalog.json)",
-  "description": "Generated from webapp/src/lib/plugins/schemas/catalog.ts for platform 1.1.0. Do not edit by hand."
+  "description": "Generated from webapp/src/lib/plugins/schemas/catalog.ts for platform 1.2.0. Do not edit by hand."
 }

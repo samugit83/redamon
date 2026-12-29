@@ -48,7 +48,7 @@ const lease = () => db.rows('pluginPlatformState').find((r) => r.key === RECONCI
 test('two reconciles at once: one runs, the other answers busy', async () => {
   let release!: () => void
   const gate = new Promise<void>((r) => (release = r))
-  const slow = { ...w.deps, loadCatalog: async () => (await gate, w.deps.loadCatalog!()) }
+  const slow = { ...w.deps, loadCatalog: async (source: string) => (await gate, w.deps.loadCatalog!(source)) }
   const first = reconcile(slow)
   await new Promise((r) => setTimeout(r, 20))
   const second = await reconcile(w.deps)
@@ -84,7 +84,7 @@ test('an install still downloading keeps its row and lease through a reconcile',
   let release!: () => void
   const gate = new Promise<void>((r) => (release = r))
   const realFetch = w.deps.fetchArchive!
-  const slowDeps = { ...w.deps, fetchArchive: async (u: string) => { const b = await realFetch(u); await gate; return b } }
+  const slowDeps = { ...w.deps, fetchArchive: async (u: string, source: string) => { const b = await realFetch(u, source); await gate; return b } }
   const installing = install('echo', { version: '1.0.0', acceptedPermissions: PERMS }, ADMIN, slowDeps)
   await new Promise((r) => setTimeout(r, 20))
   const op = String(db.rows('pluginInstall')[0].operationId)
@@ -128,13 +128,13 @@ test('a run longer than one lease keeps it: renewed before each operation', asyn
   const slow = {
     ...w.deps,
     // The catalog takes longer than a whole lease; then step 3 heals with a download.
-    loadCatalog: async () => {
+    loadCatalog: async (source: string) => {
       clock = new Date(clock.getTime() + RECONCILE_LEASE_MS + 60_000)
-      return w.deps.loadCatalog!()
+      return w.deps.loadCatalog!(source)
     },
-    fetchArchive: async (u: string) => {
+    fetchArchive: async (u: string, source: string) => {
       until = (lease()?.value as { until: string } | undefined)?.until ?? null
-      return w.deps.fetchArchive!(u)
+      return w.deps.fetchArchive!(u, source)
     },
   }
   await reconcile(slow)

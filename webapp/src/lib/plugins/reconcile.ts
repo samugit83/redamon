@@ -10,7 +10,9 @@ import { accessTick, type AccessTickReport } from './access/accessCheck'
 import { auditPlugin } from './audit'
 import { CatalogError, isRevoked, loadCatalog, type LoadedCatalog } from './catalog'
 import { now } from './clock'
-import { FetchRemoteError, fetchRemote } from './fetchRemote'
+import { recentDistCatalog } from './distCatalog'
+import { DistRepoError, tokenNeeded } from './distRepo'
+import { FetchRemoteError } from './fetchRemote'
 import { checkAndStage } from './installChecks'
 import { JOBS_COLLECTION, failJob, type Job } from './jobs'
 import { commitIn, hasKeptData, manifestOnDisk, purgeRows, withoutPrevious } from './lifecycle'
@@ -18,6 +20,7 @@ import { INSTALLED_STATUSES } from './lifecycleCommon'
 import { markStale, type StaleReason } from './overrides'
 import { pairsWithUserSkillProvenance, revokeUserSkillProvenance } from './userSkillRevocation'
 import { PLUGIN_PLATFORM_VERSION } from './platformVersion'
+import { OFFICIAL_SOURCE, fetchSourceArchive, repositoryOfRelease } from './pluginSource'
 import {
   PluginConflictError,
   endOperation,
@@ -60,7 +63,8 @@ import {
  *   or the staging of a live lease; an unreferenced folder younger than 15 minutes stays
  *   (a racing install may not have written its row yet; X4).
  * - Revocation writes `revokedReason`, never `enabled` (RV-17), and only from a catalog
- *   that verified. Stale overrides are found against the agent's part registry and never
+ *   that verified: that of the place the plugin came from, whose word covers no other plugin.
+ *   A distribution repository's is read once an hour, because each read is two calls to GitHub. Stale overrides are found against the agent's part registry and never
  *   guessed when the agent cannot be asked (TD-16).
  * - The rows of the Core plugins follow what this webapp was built with, and an operation that
  *   ended is closed (corePlugins/operation.ts).
@@ -73,14 +77,16 @@ export const RECONCILE_LEASE_KEY = 'reconcile.lease'
 export const RECONCILE_LEASE_MS = 300_000
 export const RECONCILE_BUDGET_MS = 20_000
 export const FOLDER_GRACE_MS = 15 * 60_000
+export const DIST_CATALOG_MAX_AGE_MS = 3_600_000
 const EXPIRED_BATCH = 1000
 const EXPIRED_BATCHES_MAX = 50
 const OVERDUE_JOBS_MAX = 500
 const LEASE_CLEARED = { operationId: null, operationKind: null, operationArgs: Prisma.DbNull, leaseExpiresAt: null }
 
 export interface ReconcileDeps {
-  loadCatalog?: () => Promise<LoadedCatalog>
-  fetchArchive?: (url: string) => Promise<Buffer>
+  /** `source`: where a plugin comes from (pluginSource.ts). */
+  loadCatalog?: (source: string) => Promise<LoadedCatalog>
+  fetchArchive?: (url: string, source: string) => Promise<Buffer>
   registrySkill?: (skillId: string) => Promise<RegistrySkill | null>
   accessTick?: (deps: { timeLeft: () => boolean }) => Promise<AccessTickReport>
   platformVersion?: string
@@ -97,6 +103,8 @@ export interface ReconcileReport {
   /** What revoked plugin versions left at user_skill.text: proposals withdrawn, skills quarantined. */
   userSkillRevocations: { withdrawn: string[]; quarantined: string[] }
   catalog: string
+  /** How reading each distribution repository's catalog went. */
+  distCatalogs: Record<string, string>
   registry: string
   staleSets: string[]
   foldersRemoved: string[]
@@ -111,9 +119,16 @@ export interface ReconcileReport {
 
 type Deps = Required<Omit<ReconcileDeps, 'budgetMs'>> & { budgetMs: number }
 
+async function recentCatalog(source: string): Promise<LoadedCatalog> {
+  if (source === OFFICIAL_SOURCE) return loadCatalog({ source: 'official' })
+  const recent = await recentDistCatalog(source, DIST_CATALOG_MAX_AGE_MS)
+  if (recent instanceof Error) throw recent
+  return recent
+}
+
 const defaults = (): Deps => ({
-  loadCatalog: () => loadCatalog({ source: 'official' }),
-  fetchArchive: async (url) => (await fetchRemote(url, { kind: 'archive' })).bytes,
+  loadCatalog: recentCatalog,
+  fetchArchive: fetchSourceArchive,
   registrySkill,
   accessTick,
   platformVersion: PLUGIN_PLATFORM_VERSION,
@@ -298,6 +313,21 @@ function pinnedRelease(row: PluginInstall): CatalogRelease | null {
   return e as unknown as CatalogRelease
 }
 
+/**
+ * A RedAmon older than private plugins drops the columns that say where a plugin came from. Once it has
+ * run here such a plugin counts as the official catalog's, which nobody needs a key for. The release it
+ * was installed from still tells. Its key is gone with those columns, so it is locked until one is pasted.
+ */
+async function restoreSources(): Promise<void> {
+  for (const { pluginId, status, catalogEntry } of await prisma.pluginInstall.findMany({ where: { source: OFFICIAL_SOURCE } })) {
+    const source = isInstalled(status) ? repositoryOfRelease(pluginId, catalogEntry) : null
+    if (source === null) continue
+    const access = (await tokenNeeded(source).catch(() => true)) ? 'private' : 'public'
+    await prisma.pluginInstall.updateMany({ where: { pluginId, source: OFFICIAL_SOURCE, operationId: null }, data: { source, access } })
+    console.warn(`[plugins] ${pluginId} came from ${source}, not from the official catalog: recorded again as ${access}`)
+  }
+}
+
 /** Re-downloads the pinned archive of a lost version folder, checked like an install. */
 async function heal(row: PluginInstall, d: Deps): Promise<{ ok: true } | { ok: false; lastError: string }> {
   const release = pinnedRelease(row)
@@ -307,9 +337,9 @@ async function heal(row: PluginInstall, d: Deps): Promise<{ ok: true } | { ok: f
   try {
     let bytes: Buffer
     try {
-      bytes = await d.fetchArchive(release.url)
+      bytes = await d.fetchArchive(release.url, row.source)
     } catch (e) {
-      lastError = `heal_failed: download_failed: ${e instanceof FetchRemoteError ? `${e.code}: ${e.message}` : safeErrorCode(e)}`.slice(0, 2000)
+      lastError = `heal_failed: download_failed: ${e instanceof FetchRemoteError || e instanceof DistRepoError ? `${e.code}: ${e.message}` : safeErrorCode(e)}`.slice(0, 2000)
       return { ok: false, lastError }
     }
     const checked = await checkAndStage(op.operationId, { pluginId: row.pluginId, archiveBytes: bytes, release, platformVersion: d.platformVersion })
@@ -447,7 +477,7 @@ export async function reconcile(deps: ReconcileDeps = {}): Promise<ReconcileRepo
   const timeLeft = () => Date.now() - started < d.budgetMs
   const report: ReconcileReport = {
     recovered: [], healed: [], deferred: [], statusChanges: [], revoked: [], unrevoked: [],
-    userSkillRevocations: { withdrawn: [], quarantined: [] }, catalog: 'not_loaded',
+    userSkillRevocations: { withdrawn: [], quarantined: [] }, catalog: 'not_loaded', distCatalogs: {},
     registry: 'not_checked', staleSets: [], foldersRemoved: [], stagingRemoved: [], expiredRows: 0, overdueJobs: 0,
     runnerReloaded: false, access: { checked: [], deferred: [] }, budgetExhausted: false, errors: [],
   }
@@ -478,13 +508,23 @@ export async function reconcile(deps: ReconcileDeps = {}): Promise<ReconcileRepo
       }
     }
 
-    // 2. The catalog, for revocations; installed plugins keep running without one.
-    let loaded: LoadedCatalog | null = null
-    try {
-      loaded = await d.loadCatalog()
-      report.catalog = 'loaded'
-    } catch (e) {
-      report.catalog = `unavailable: ${e instanceof CatalogError ? e.code : 'error'}`
+    await restoreSources().catch((e) => note('restoring where plugins came from', e))
+
+    // 2. The catalogs, for revocations; installed plugins keep running without one.
+    const catalogs = new Map<string, LoadedCatalog>()
+    const read = async (source: string): Promise<string> => {
+      try {
+        catalogs.set(source, await d.loadCatalog(source))
+        return 'loaded'
+      } catch (e) {
+        return `unavailable: ${e instanceof CatalogError || e instanceof DistRepoError ? e.code : 'error'}`
+      }
+    }
+    report.catalog = await read(OFFICIAL_SOURCE)
+    const distSources = await prisma.pluginInstall.findMany({ where: { source: { not: OFFICIAL_SOURCE } }, select: { source: true } })
+    for (const source of new Set(distSources.map((r) => r.source))) {
+      if (timeLeft()) await renewLease(holder)
+      report.distCatalogs[source] = timeLeft() ? await read(source) : 'deferred'
     }
 
     // 3. Installed plugins: revocation, the version folder, the platform range, Retry.
@@ -494,6 +534,7 @@ export async function reconcile(deps: ReconcileDeps = {}): Promise<ReconcileRepo
       await renewLease(holder)
       try {
         let revokedReason = row.revokedReason
+        const loaded = catalogs.get(row.source)
         if (loaded) {
           const reason = isRevoked(loaded.catalog, row.pluginId, row.activeVersion)
           if (reason !== row.revokedReason && !(reason === null && row.revokedReason === null)) {
@@ -550,13 +591,15 @@ export async function reconcile(deps: ReconcileDeps = {}): Promise<ReconcileRepo
       }
     }
 
-    // 3b. Every version the catalog revokes, installed or not: its waiting user-skill
+    // 3b. Every version a catalog revokes, installed or not: its waiting user-skill
     // proposals are withdrawn and the skills saved from its proposals quarantined. A plugin
     // that was uninstalled keeps no row here, which is why this does not walk the installs.
-    if (loaded) {
+    const revokedVersions = [...catalogs.values()].flatMap(({ catalog }) =>
+      catalog.revoked.filter((r) => catalog.pluginId === undefined || r.id === catalog.pluginId))
+    if (catalogs.size) {
       let pairs: { id: string; version: string }[] = []
       try {
-        pairs = await pairsWithUserSkillProvenance(loaded.catalog.revoked)
+        pairs = await pairsWithUserSkillProvenance(revokedVersions)
       } catch (e) {
         note('reading what revoked versions proposed', e)
       }

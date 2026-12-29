@@ -68,14 +68,14 @@ describe('the install checks (plan Phase 2.12)', () => {
     return runInstallChecks({ pluginId: 'skiller', archiveBytes: a.bytes, release: a.release, platformVersion, maxBytes: 5_000_000 })
   }
 
-  test('this platform is 1.1.0, and the 1.0.0 Skiller still installs on it', () => {
-    expect(PLUGIN_PLATFORM_VERSION).toBe('1.1.0')
+  test('the 1.0.0 Skiller installs on this platform', () => {
     const out = checks(clone(skiller100))
     expect(out.ok ? [] : [out.code, out.message, out.details]).toEqual([])
   })
 
-  test('the 1.1.0 Skiller installs on 1.1.0 and is refused by a 1.0.0 platform for its range', () => {
+  test('the 1.1.0 Skiller installs on this platform and on 1.1.0, and is refused by a 1.0.0 one for its range', () => {
     expect(checks(skiller110()).ok).toBe(true)
+    expect(checks(skiller110(), '1.1.0').ok).toBe(true)
     const old = checks(skiller110(), '1.0.0')
     expect(old.ok ? null : old.code).toBe('platform_incompatible')
   })
@@ -138,7 +138,7 @@ describe('accepted', () => {
 
 describe('contributions: pick passes through for action items only', () => {
   const row = (manifest: Doc) => ({
-    pluginId: 'skiller', enabled: true, status: 'ready', revokedReason: null, grantedPermissions: [], manifest,
+    pluginId: 'skiller', enabled: true, status: 'ready', revokedReason: null, grantedPermissions: [], access: 'public', manifest,
   })
 
   test('an action item keeps its pick; the core-screen item has none', () => {

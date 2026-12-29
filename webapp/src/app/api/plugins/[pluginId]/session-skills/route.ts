@@ -8,7 +8,7 @@ import { pluginLevels } from '@/lib/plugins/gateway'
 import { isValidPluginId } from '@/lib/plugins/ids'
 import { pluginRoute } from '@/lib/plugins/lifecycleRoutes'
 import * as ov from '@/lib/plugins/overrides'
-import { findInstall, servesActions } from '@/lib/plugins/registry'
+import { PLUGIN_ACCESS_LOCKED_MESSAGE, findInstall, lockedSince, servesActions } from '@/lib/plugins/registry'
 import { pickableSessionSkills } from '@/lib/plugins/sessionPick'
 import { suggestedSkill } from '@/lib/plugins/sessionSkills'
 import { requirePermission } from '@/lib/authz/guards'
@@ -50,6 +50,7 @@ export const GET = pluginRoute('session skills', 'The skills of this session cou
     return refuse(409, 'plugin_updating', 'This plugin is being updated; try again in a moment.')
   }
   if (!servesActions(plugin)) return refuse(409, 'plugin_unavailable', 'This plugin is disabled or not ready.')
+  if (lockedSince(plugin)) return refuse(403, 'plugin_access_locked', PLUGIN_ACCESS_LOCKED_MESSAGE)
 
   const qs = request.nextUrl.searchParams
   const sessionId = qs.get('sessionId')

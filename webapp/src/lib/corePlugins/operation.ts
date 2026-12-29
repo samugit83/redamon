@@ -51,6 +51,8 @@ export interface BeginOperation {
   args: Omit<OperationArgs, 'handedOver' | 'deleting'>
   /** Where it comes from, and what reading its catalog said about the access to it. */
   origin: Pick<Prisma.CorePluginInstallUncheckedCreateInput, 'source' | 'access'> & Prisma.CorePluginInstallUncheckedUpdateInput
+  /** Operations that may be under way at the same time: RedAmon's own update carries out several at once. */
+  beside?: readonly string[]
 }
 
 export class CoreOperationBusy extends Error {
@@ -76,13 +78,17 @@ async function isStuck(row: CorePluginInstall): Promise<boolean> {
 /** Whether an updater that fell silent had already put the new version in place. */
 const hasSwitched = async (row: CorePluginInstall) => (await readOperationStatus(row.operationId!))?.switched
 
-/** The operation under way, or null. Ends the one whose result has arrived. */
-export async function liveOperation(): Promise<CorePluginInstall | null> {
+/** The operations under way. Ends those whose result has arrived. */
+export async function liveOperations(): Promise<CorePluginInstall[]> {
+  const live = []
   for (const row of await prisma.corePluginInstall.findMany({ where: underWay })) {
-    if (!(await settle(row))) return row
+    if (!(await settle(row))) live.push(row)
   }
-  return null
+  return live
 }
+
+/** The operation under way, or null. There is one, but for what RedAmon's own update has staged. */
+export const liveOperation = async (): Promise<CorePluginInstall | null> => (await liveOperations())[0] ?? null
 
 /**
  * Whether new work has to wait for it: not for one that is only waiting for a person. That is a placed
@@ -150,7 +156,7 @@ async function succeed(row: CorePluginInstall): Promise<void> {
     const { count } = await tx.corePluginInstall.updateMany({
       where: mine(row), data: { ...facts, ...(dataDeleted ? { dataDeletedAt: now() } : {}), ...CLEARED },
     })
-    if (count > 0 && dataDeleted) await forgetKeysOf(tx, row.pluginId)
+    if (count > 0 && dataDeleted) await forgetKeysOf(tx, 'core', row.pluginId)
   })
   await removeStaged(row.operationId!)
 }
@@ -197,9 +203,9 @@ async function fail(row: CorePluginInstall, reason: string, { code, actor, switc
  * Marks the start: from here on no scan and no agent run begins. Whoever calls it either hands the
  * package over or calls cancelOperation. A stuck operation is replaced, which is how it is retried.
  */
-export async function beginOperation({ pluginId, operation, args, origin }: BeginOperation): Promise<string> {
-  const live = await liveOperation()
-  if (live) {
+export async function beginOperation({ pluginId, operation, args, origin, beside = [] }: BeginOperation): Promise<string> {
+  for (const live of await liveOperations()) {
+    if (beside.includes(live.operationId!)) continue
     if (!(await isStuck(live))) throw new CoreOperationBusy()
     await fail(live, STUCK, { switched: await hasSwitched(live) })
   }
@@ -208,7 +214,7 @@ export async function beginOperation({ pluginId, operation, args, origin }: Begi
   try {
     await prisma.$transaction(async (tx) => {
       await lock(tx)
-      if ((await tx.corePluginInstall.count({ where: underWay })) > 0) throw new CoreOperationBusy()
+      if ((await tx.corePluginInstall.count({ where: { ...underWay, operationId: { notIn: [...beside] } } })) > 0) throw new CoreOperationBusy()
       const started = { operation, operationId, operationStartedAt: now(), operationArgs: json({ ...args, handedOver: false }) }
       await tx.corePluginInstall.upsert({
         where: { pluginId },
@@ -223,6 +229,22 @@ export async function beginOperation({ pluginId, operation, args, origin }: Begi
     throw e
   }
   return operationId
+}
+
+/**
+ * Before RedAmon's own update stages a version for each of `pluginIds`. It keeps the updater from
+ * working meanwhile, and carries out everything that is staged. So what waits for one of them is
+ * replaced, and what waits for another plugin stays: returns the operations that then stand beside.
+ */
+export async function makeRoomForUpdate(pluginIds: ReadonlySet<string>): Promise<string[]> {
+  const beside = []
+  for (const row of await liveOperations()) {
+    const { state, placed } = await operationView(row)
+    if (state !== 'waiting' && state !== 'stuck' && !placed) throw new CoreOperationBusy()
+    if (pluginIds.has(row.pluginId)) await fail(row, "replaced by the version that RedAmon's update needs", { switched: await hasSwitched(row) })
+    else beside.push(row.operationId!)
+  }
+  return beside
 }
 
 interface OwnOperation {
@@ -290,8 +312,8 @@ export async function cancelOperation(pluginId: string, operationId: string, rea
 
 /** Gives up an operation the updater never began, or has said nothing about for too long. False when it is at work. */
 export async function giveUpOperation(pluginId: string, actor: AuditActor): Promise<boolean> {
-  const row = await liveOperation()
-  if (row?.pluginId !== pluginId) return true
+  const row = (await liveOperations()).find((r) => r.pluginId === pluginId)
+  if (!row) return true
   const state = (await operationView(row)).state
   if (state !== 'waiting' && state !== 'stuck') return false
   await fail(row, 'given up', { actor, switched: await hasSwitched(row) })
@@ -307,6 +329,8 @@ export interface CoreOperationView {
   state: 'preparing' | 'waiting' | 'running' | 'stuck'
   /** What the updater is doing, in its words. */
   step: string | null
+  /** Put in place by RedAmon's own update, which has yet to build the webapp with it. */
+  placed: boolean
 }
 
 export async function operationView(row: CorePluginInstall): Promise<CoreOperationView> {
@@ -314,7 +338,7 @@ export async function operationView(row: CorePluginInstall): Promise<CoreOperati
   const state = preparing.has(row.operationId!) ? 'preparing' : (await isStuck(row)) ? 'stuck' : status ? 'running' : 'waiting'
   return {
     pluginId: row.pluginId, operation: row.operation!, version: argsOf(row)?.version ?? null,
-    startedAt: row.operationStartedAt!, state, step: status?.step ?? null,
+    startedAt: row.operationStartedAt!, state, step: status?.step ?? null, placed: status?.placed === true,
   }
 }
 
@@ -396,7 +420,7 @@ async function sweepStaged(keepMs: number): Promise<void> {
 
 /** A step of reconcile(), so that a restart, the command line and an operation nobody asked about are all recorded. */
 export async function settleCoreOperations(): Promise<void> {
-  await liveOperation()
+  await liveOperations()
   for (const built of CORE_RECORD?.plugins ?? []) await recordBuilt(built)
   const inPlace = await prisma.corePluginInstall.findMany({ where: { version: { not: null }, removedAt: null, operation: null } })
   for (const row of inPlace.filter((r) => !builtIn(r.pluginId))) await recordRemoved(row)

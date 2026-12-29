@@ -1,20 +1,25 @@
 import type { PluginInstall } from '@prisma/client'
 import prisma from '@/lib/prisma'
 import { accountHolds } from '@/lib/authz/adminPermission'
+import { pluginIdOfRepository } from './access/accessKey'
+import { repositoriesWithKeys } from './access/keyStore'
 import { compareVersions, parseVersion } from '@/lib/semver'
 import { CatalogError, chooseRelease, isRevoked, loadCatalog, type LoadedCatalog } from './catalog'
 import { likePrefix } from './dataStore'
+import { recentDistCatalog } from './distCatalog'
 import { keptAnythingAmong, rollbackCheck, type RollbackCheck } from './lifecycle'
 import { PERMISSION_TEXT, isPluginPermission } from './permissions'
 import { PLUGIN_PLATFORM_VERSION } from './platformVersion'
 import { pluginIconPath } from './pluginIcon'
+import { OFFICIAL_SOURCE } from './pluginSource'
 import { overridesQualify } from './registry'
 import type { CatalogRelease, PluginCatalog } from './schemas/catalog'
 import { dataLimits } from './settings'
 import { listVersions } from './staging'
 
 /**
- * The model of the Plugins page (README.PLUGINS.md §7.1): one entry per catalog plugin,
+ * The model of the Plugins page (README.PLUGINS.md §7.1): one entry per plugin of the official
+ * catalog and, for whoever manages plugins, of each repository a stored access key opens,
  * merged with the installed rows (an installed plugin the catalog no longer lists is still
  * shown and manageable), and the catalog's state in words that say what to do. Only the model
  * of whoever manages plugins (platform:plugins, `viewerIsAdmin`) carries errors and the
@@ -78,6 +83,11 @@ export interface PluginEntry {
   /** null while the catalog cannot be read: whether it still lists the plugin is unknown. */
   inCatalog: boolean | null
   state: CardState
+  /** The two badges: which kind of plugin it is, and whether it needs an access key. */
+  runtime: 'sandboxed'
+  access: 'public' | 'private'
+  /** Admins only: `official`, or the distribution repository it is installed and updated from. */
+  source?: string
   installed: InstalledView | null
   /** The newest release this platform can run, for Install. */
   available: { version: string; dataVersion: number; platform: string; permissions: PermissionView[] } | null
@@ -95,8 +105,13 @@ export interface PluginsPage {
   /** The viewer holds platform:plugins: the management details and actions are theirs. */
   managesPlugins: boolean
   catalog: CatalogView
+  /** Admins only: the repositories of private plugins whose catalog cannot be used now, and why. */
+  privateCatalogs?: { repository: string; pluginId: string; code: string; message: string }[]
   plugins: PluginEntry[]
 }
+
+/** Each read is two calls to GitHub, which counts them for all the keys of one publisher together. */
+const DIST_CATALOG_MAX_AGE_MS = 300_000
 
 const CATALOG_MESSAGES: Record<string, (e: CatalogError) => string> = {
   catalog_unreachable: (e) =>
@@ -178,7 +193,7 @@ function installedView(row: PluginInstall, manages: boolean): InstalledView {
 
 function entryOf(
   id: string,
-  meta: Pick<PluginCatalog['plugins'][number], 'displayName' | 'description' | 'icon' | 'docsUrl'> | null,
+  meta: Pick<PluginCatalog['plugins'][number], 'displayName' | 'description' | 'icon' | 'docsUrl' | 'access'> | null,
   releases: CatalogRelease[] | null,
   row: PluginInstall | null,
   loaded: LoadedCatalog | null,
@@ -213,6 +228,8 @@ function entryOf(
     description: meta?.description ?? manifest?.description ?? '',
     inCatalog: loaded ? !!releases : null,
     state,
+    runtime: 'sandboxed',
+    access: ((installedState ? row?.access : meta?.access) ?? 'public') === 'private' ? 'private' : 'public',
     installed: row && installedState ? installedView(row, manages) : null,
     available: best
       ? { version: best.version, dataVersion: best.dataVersion, platform: best.platform, permissions: permissionViews(best.permissions) }
@@ -223,6 +240,7 @@ function entryOf(
   if (meta?.icon) entry.icon = pluginIconPath(id, meta.icon.sha256)
   if (meta?.docsUrl) entry.docsUrl = meta.docsUrl
   if (manages && row && !installedState) entry.lastAttemptError = row.lastError
+  if (manages) entry.source = (installedState ? row?.source : loaded?.repository) ?? OFFICIAL_SOURCE
   return entry
 }
 
@@ -246,22 +264,52 @@ export async function buildPluginsPage(manages: boolean): Promise<PluginsPage> {
     ? await keptAnythingAmong(rows.filter((r) => cardState(r) === 'not_installed').map((r) => r.pluginId))
     : new Set<string>()
   const byId = new Map(rows.map((r) => [r.pluginId, r]))
+  const sourceOf = (row: PluginInstall | undefined) => (row && cardState(row) !== 'not_installed' ? row.source : null)
   const plugins: PluginEntry[] = []
-  for (const p of loaded?.catalog.plugins ?? []) {
-    plugins.push(entryOf(p.id, p, p.releases, byId.get(p.id) ?? null, loaded, manages))
-    byId.delete(p.id)
+  const listed = new Set<string>()
+  // An installed plugin is updated only from where it came, so no other catalog speaks for it.
+  const list = (from: LoadedCatalog) => {
+    for (const p of from.catalog.plugins) {
+      const row = byId.get(p.id)
+      if (listed.has(p.id) || (sourceOf(row) ?? from.repository ?? OFFICIAL_SOURCE) !== (from.repository ?? OFFICIAL_SOURCE)) continue
+      plugins.push(entryOf(p.id, p, p.releases, row ?? null, from, manages))
+      listed.add(p.id)
+    }
   }
+  if (loaded) list(loaded)
+  const { catalogs, unusable } = manages ? await privateCatalogs() : { catalogs: [], unusable: [] }
+  catalogs.forEach(list)
   // Installed (or kept after "uninstall, keep data") but not in the catalog in use. A row that
   // keeps nothing (an attempt that failed, a plugin delisted) has nothing to show or manage.
-  for (const row of byId.values()) {
-    if (row.status === 'available' && !kept.has(row.pluginId)) continue
-    plugins.push(entryOf(row.pluginId, null, null, row, loaded, manages))
+  for (const row of rows) {
+    if (listed.has(row.pluginId) || (row.status === 'available' && !kept.has(row.pluginId))) continue
+    const from = (sourceOf(row) ?? OFFICIAL_SOURCE) === OFFICIAL_SOURCE ? loaded : null
+    plugins.push(entryOf(row.pluginId, null, null, row, from, manages))
   }
   for (const e of plugins) {
     if (e.state === 'not_installed' && kept.has(e.id)) e.keptData = true
   }
   plugins.sort((a, b) => a.displayName.localeCompare(b.displayName))
-  return { platformVersion: PLUGIN_PLATFORM_VERSION, managesPlugins: manages, catalog: catalogView(loaded, error, manages), plugins }
+  return {
+    platformVersion: PLUGIN_PLATFORM_VERSION, managesPlugins: manages, catalog: catalogView(loaded, error, manages),
+    ...(manages ? { privateCatalogs: unusable } : {}), plugins,
+  }
+}
+
+/** The catalogs of the repositories a stored key opens. A Core plugin's are not of this page model. */
+async function privateCatalogs(): Promise<{ catalogs: LoadedCatalog[]; unusable: NonNullable<PluginsPage['privateCatalogs']> }> {
+  const catalogs: LoadedCatalog[] = []
+  const unusable: NonNullable<PluginsPage['privateCatalogs']> = []
+  const repositories = await repositoriesWithKeys()
+  const read = await Promise.all(repositories.map((r) => recentDistCatalog(r, DIST_CATALOG_MAX_AGE_MS)))
+  read.forEach((answer, i) => {
+    const repository = repositories[i]
+    if (!(answer instanceof Error)) catalogs.push(answer)
+    else if (answer.code !== 'core_catalog') {
+      unusable.push({ repository, pluginId: pluginIdOfRepository(repository), code: answer.code, message: capped(answer.message, CATALOG_DETAIL_MAX) })
+    }
+  })
+  return { catalogs, unusable }
 }
 
 export interface PluginDetail {

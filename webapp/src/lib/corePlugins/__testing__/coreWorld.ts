@@ -27,6 +27,8 @@ export interface PublishOptions {
   accessHelp?: string
   /** Added to the package's core-plugin.json. */
   manifest?: object
+  /** The versions that work with another RedAmon or plugin interface than the ones of today. */
+  ranges?: Record<string, { redamon?: string; coreHooks?: string }>
 }
 
 export interface CoreWorld extends AccessWorld {
@@ -65,15 +67,15 @@ export async function startCoreWorld(now: Date): Promise<CoreWorld> {
     key: { keyId: pair.keyId, publicKey: pair.publicKeyRawB64, trust: 'core' },
     keyId: pair.keyId,
     staging,
-    publish: (id, { access: declared = 'private', closed = declared === 'private', versions = ['1.0.0'], revoked = [], catalogOf = id, source = repositoryOf(catalogOf), tamper = (a: Buffer) => a, accessHelp, manifest } = {}) => {
-      const archives = versions.map((version) => ({ version, bytes: archiveOf(catalogOf, version, manifest) }))
+    publish: (id, { access: declared = 'private', closed = declared === 'private', versions = ['1.0.0'], revoked = [], catalogOf = id, source = repositoryOf(catalogOf), tamper = (a: Buffer) => a, accessHelp, manifest, ranges = {} } = {}) => {
+      const archives = versions.map((version) => ({ version, bytes: archiveOf(catalogOf, version, { ...manifest, ...ranges[version] }) }))
       const catalog = Buffer.from(JSON.stringify({
         catalogVersion: 1, serial: 1, source, pluginId: catalogOf,
         plugins: [{
           id: catalogOf, displayName: 'Example', description: 'An example.', runtime: 'core', access: declared,
           ...(accessHelp ? { accessHelp } : {}),
           releases: archives.map(({ version, bytes }) => ({
-            version, coreHooks: '>=1.0.0 <2.0.0', redamon: '>=8.0.0 <9.0.0', sha256: sha256(bytes), size: bytes.length,
+            version, coreHooks: '>=1.0.0 <2.0.0', redamon: '>=8.0.0 <9.0.0', ...ranges[version], sha256: sha256(bytes), size: bytes.length,
           })),
         }],
         revoked: revoked.map((version) => ({ id: catalogOf, version, reason: 'broken' })),

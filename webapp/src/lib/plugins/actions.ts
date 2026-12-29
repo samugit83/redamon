@@ -16,7 +16,7 @@ import { conversationReachable, pluginLevels, retireCallToken, usablePermissions
 import { failJob, markRunning, startJob, type JobContext, type JobPick } from './jobs'
 import { internalErrorResponse } from './lifecycleRoutes'
 import * as ov from './overrides'
-import { findInstall, servesActions } from './registry'
+import { PLUGIN_ACCESS_LOCKED_MESSAGE, findInstall, lockedSince, servesActions } from './registry'
 import { RunnerError, RunnerUnavailableError, cancelJob, runAction } from './runnerClient'
 import { InvalidPickError, resolvePick } from './sessionPick'
 import { crossOriginResponse, sameOrigin } from './sameOrigin'
@@ -270,6 +270,7 @@ async function act(request: NextRequest, pluginId: string, actionId: string, tra
   if (!servesActions(plugin) || !plugin.activeVersion) {
     return refuse(409, 'plugin_unavailable', 'This plugin is disabled or not ready.')
   }
+  if (lockedSince(plugin)) return refuse(403, 'plugin_access_locked', PLUGIN_ACCESS_LOCKED_MESSAGE)
   const action = declaredAction(plugin, actionId)
   if (!action) return refuse(404, 'unknown_action', `Plugin ${pluginId} declares no action ${actionId}.`)
 

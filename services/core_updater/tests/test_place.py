@@ -46,6 +46,23 @@ def test_its_containers_run_on_until_the_update_restarts_them(world):
     assert world.docker.plugin_containers == running
 
 
+def test_what_an_update_that_stopped_had_staged_is_not_installed_later(world):
+    """No version of it is for the RedAmon that is still here, also when it would work with it."""
+    ask = {"op": "update", "id": ID, "version": "1.1.0", "redamon": "9.0.0"}
+    before, images = world.snapshot(), redamon_images(world)
+    operation = world.stage("1.1.0", serial=2, request=ask, **with_service())
+    assert not install.run(world.up, operation)
+    assert "the update to RedAmon 9.0.0, which stopped" in world.result(operation)["reason"]
+    assert world.snapshot() == before and redamon_images(world) == images
+    nothing_left(world)
+
+
+def test_and_is_put_in_place_once_that_version_is_here(world):
+    ask = {"op": "update", "id": ID, "version": "1.1.0", "redamon": world.versions.redamon}
+    assert install.run(world.up, world.stage("1.1.0", serial=2, request=ask, **with_service()), place=True)
+    assert [p["version"] for p in world.record()] == ["1.1.0"]
+
+
 def test_a_removal_after_it_leaves_the_report_that_the_webapp_waits_for(world):
     operation = world.stage("1.1.0", serial=2, **with_service())
     assert install.run(world.up, operation, place=True)

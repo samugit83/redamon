@@ -231,6 +231,14 @@ export async function downloadAsset(
   return bytes
 }
 
+/** The bytes of a file by its name, whichever release holds it; null when none does. */
+export async function downloadReleaseFile(
+  repository: string, name: string, credential: DistCredential, limits: { maxBytes?: number } = {}, deps: FetchDeps = {},
+): Promise<Buffer | null> {
+  const asset = (await listReleases(repository, credential, deps)).flatMap((r) => r.assets).find((a) => a.name === name)
+  return asset ? downloadAsset(repository, asset.id, credential, limits, deps) : null
+}
+
 /**
  * Whether the repository is closed to a call without a token, for the comparison with the catalog's
  * `access`. Asked when a person pastes a key, installs or updates, never by the daily check.

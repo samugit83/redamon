@@ -25,7 +25,7 @@ const STATES: [PluginEntry['state'], string][] = [
 
 function entries(): PluginEntry[] {
   return STATES.map(([state], i) => ({
-    id: `p${i}x`, displayName: `Plugin ${i}`, description: 'x', inCatalog: true, state,
+    id: `p${i}x`, displayName: `Plugin ${i}`, description: 'x', inCatalog: true, state, runtime: 'sandboxed', access: 'public',
     installed: state === 'not_installed' ? null : {
       version: '1.0.0', previousVersion: null, status: 'ready', enabled: state !== 'disabled', dataVersion: 1,
       grantedPermissions: [], installedAt: null, revokedReason: state === 'revoked' ? 'Sends transcripts out.' : null, operationKind: null,

@@ -9,7 +9,7 @@
           "pattern": "^[a-z][a-z0-9-]{1,39}(?!\\n)$"
         },
         {
-          "pattern": "^(?!(?:staging|platform|core|redamon|plugins|admin|api|system|internal|status|llm-features|jobs|offline-install|contributions|overrides|external-link)(?!\\n)$)"
+          "pattern": "^(?!(?:staging|platform|core|redamon|plugins|admin|api|system|internal|status|llm-features|jobs|offline-install|access-keys|contributions|overrides|external-link)(?!\\n)$)"
         }
       ]
     },
@@ -248,5 +248,5 @@
   ],
   "additionalProperties": false,
   "title": "RedAmon plugin manifest (plugin.json)",
-  "description": "Generated from webapp/src/lib/plugins/schemas/manifest.ts for platform 1.1.0. Do not edit by hand."
+  "description": "Generated from webapp/src/lib/plugins/schemas/manifest.ts for platform 1.2.0. Do not edit by hand."
 }
