@@ -9,7 +9,8 @@ One session, in order:
     received: MATCH, never MERGE.
 (c) one :Vulnerability per finding, source="injection_point_scan".
 (d) the unproven leads of the fields this scan tested to the end and found quiet are
-    removed. The prune works per host, and one blocked page keeps its whole host.
+    removed, and what recon had proven there by itself. The prune works per host, and one
+    blocked page keeps its whole host.
 (e) the links of every finding of this source that has none. A full scan deletes the
     nodes a finding hung from; a finding kept because its host was not reached again
     is not written again either, and would stay alone.
@@ -307,7 +308,8 @@ class InjectionPointMixin:
                 MATCH (n:Vulnerability {{source: $source, baseurl: r.baseurl, path: r.path, http_method: r.method,
                                         injection_field: r.name, injection_position: r.position,
                                         user_id: $user_id, project_id: $project_id}})
-                WHERE n.needs_agent_confirmation = true AND n.injection_class <> 'ssrf' AND NOT n.id IN $written
+                WHERE (n.needs_agent_confirmation = true OR n.injection_class IN ['open_redirect', 'verbose_error'])
+                  AND n.injection_class <> 'ssrf' AND NOT n.id IN $written
                 // The lock before `keep` is read, for the reason given in prune_unseen_findings.
                 SET n._prune_lock = true
                 REMOVE n._prune_lock

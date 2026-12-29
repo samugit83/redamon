@@ -250,7 +250,14 @@ def test_a_field_found_quiet_loses_its_unproven_lead_even_on_a_host_that_is_kept
     graph.q("MATCH (v:Vulnerability {injection_field: 'muted'}) WHERE v.user_id=$u SET v:Muted, v.muted_by = 'ann'")
     graph.q("MATCH (v:Vulnerability {injection_field: 'ruled'}) WHERE v.user_id=$u SET v:Muted, v.muted_by = 'rule:x'")
 
-    quiet = [field(n, result="quiet", tested_at="t") for n in ("fixed", "proven", "muted", "ruled", "still")]
+    # What recon proves by itself goes the same way: a repaired redirect must leave the report.
+    recon_s_own = dict(needs_agent_confirmation=False, severity="low")
+    graph.write(findings=[finding("next", family="redirect", injection_class="open_redirect", **recon_s_own),
+                          finding("n", family="error", injection_class="verbose_error", **recon_s_own),
+                          finding("goto", family="redirect", injection_class="open_redirect", **recon_s_own)],
+                fields=[field("next"), field("n"), field("goto")])
+
+    quiet = [field(n, result="quiet", tested_at="t") for n in ("fixed", "proven", "muted", "ruled", "still", "next", "n")]
     data = dict(findings=[lead("still")], fields=quiet + [
         field("blocked", result="blocked", tested_at="t"), field("elsewhere", path="/other", result="quiet", tested_at="t")])
 
@@ -262,7 +269,8 @@ def test_a_field_found_quiet_loses_its_unproven_lead_even_on_a_host_that_is_kept
     before = left()
     graph.client.update_graph_from_injection_point_scan({"injection_point_scan": data}, graph.uid, graph.pid, partial=True)
     assert left() == before
-    assert graph.write(**data)["leads_removed"] == 2
+    assert graph.write(**data)["leads_removed"] == 4
     query = "query_injection"
     assert left() == {("proven", query): True, ("muted", query): True, ("blocked", query): False,
-                      ("still", query): False, ("elsewhere", query): False, ("fixed", "ssrf"): False}
+                      ("still", query): False, ("elsewhere", query): False, ("fixed", "ssrf"): False,
+                      ("goto", "open_redirect"): False}
