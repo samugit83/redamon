@@ -372,6 +372,14 @@ scenarios:
       aiSurfaceReconEnabled: true
       securityCheckEnabled: true
       zapAjaxSpiderEnabled: true
+      # Every scanner runs, none for hours: with its shipped tags Nuclei alone needs several, and it
+      # goes before this module.
+      nucleiTags: [sqli]
+      nucleiMaxRuntime: 1800
+      zapAjaxSpiderMaxDuration: 2
+      ffufMaxTime: 120
+      kiterunnerScanTimeout: 180
+      arjunScanTimeout: 180
   # The Jev rows: 70 small pages, or the set a `bulk-*` flag picks. check_jev.py reads the
   # result, not `verify`. Provider and Jev switches are chosen in the project afterwards.
   BULK:
