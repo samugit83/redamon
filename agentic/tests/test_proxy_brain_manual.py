@@ -6,6 +6,7 @@ does not exist, or the SDK grows a function the manual never mentions, the agent
 is misled. These tests lock the manual to the real SDK surface and check the
 on-demand section retrieval (incl. path-traversal rejection).
 """
+import ast
 import os
 import re
 import sys
@@ -82,6 +83,31 @@ def test_section_retrieval_and_index_consistency():
         assert name in secs, f"index lists '{name}' but no such section"
         body = redamon.manual(name)
         assert len(body) > 50 and "no section" not in body
+
+
+def _registry_description() -> str:
+    from prompts.tool_registry import TOOL_REGISTRY
+    return TOOL_REGISTRY["proxy_brain"]["description"]
+
+
+def _server_docstring() -> str:
+    # Through ast: the MCP server's own imports are not in the agent image.
+    with open(os.path.join(_MCP_SERVERS, "network_recon_server.py"), encoding="utf-8") as fh:
+        tree = ast.parse(fh.read())
+    fn = next(n for n in ast.walk(tree)
+              if isinstance(n, ast.FunctionDef) and n.name == "proxy_brain")
+    return ast.get_docstring(fn) or ""
+
+
+def test_both_tool_descriptions_name_every_section():
+    # The model picks a section from these lists, so one left out is a recipe it never reads.
+    manual = sorted(s for s in redamon._manual_sections() if s)
+    for where, text in (("tool_registry", _registry_description()),
+                        ("MCP docstring", _server_docstring())):
+        listed = re.search(r"\bsections:\s([^.]+)\.", text, re.IGNORECASE)
+        assert listed, f"{where}: no section list found"
+        names = sorted(re.findall(r"[a-z]+", listed.group(1)))
+        assert names == manual, f"{where}: {set(names) ^ set(manual) or 'a name is listed twice'}"
 
 
 def test_bad_section_is_rejected_no_path_traversal():
