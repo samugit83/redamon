@@ -97,7 +97,7 @@ def run_injection_relink(user_id: str, project_id: str, *, client_factory=None, 
         with (client_factory or _default_client)() as client:
             linked = client.relink_injection_findings(user_id, project_id)
     except Exception as e:  # noqa: BLE001 - housekeeping must not fail the scan
-        log(f"[!][InjectionPoints] kept findings not linked again: {type(e).__name__}: {str(e)[:300]}")
+        log(f"[!][InjectionPoints] kept findings not linked again ({type(e).__name__})")
         return 0
     if linked:
         log(f"[*][InjectionPoints] {linked} kept finding(s) linked to this run's pages")

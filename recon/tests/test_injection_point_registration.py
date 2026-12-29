@@ -7,6 +7,7 @@ lookup); a typo in any of them fails silently, so each is pinned here.
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -15,7 +16,7 @@ import pytest
 import recon.main as rm
 from recon import partial_recon
 from recon.helpers.finding_sources import RECON_FINDING_SOURCES
-from recon.injection_points import normalizers
+from recon.injection_points import normalizers, scanner
 
 KEY = "injection_point_scan"
 MAIN_SRC = Path(rm.__file__).read_text(encoding="utf-8")
@@ -62,6 +63,13 @@ def test_stealth_keeps_the_labels_and_turns_both_tests_off():
     on = {f"INJECTION_POINT_SCAN_{k}": True for k in ("ENABLED", "PROBE_URL_FIELDS", "PROBE_BODY_FIELDS")}
     quiet = apply_stealth_overrides({**DEFAULT_SETTINGS, **on, "STEALTH_MODE": True})
     assert [quiet[k] for k in on] == [True, False, False]
+
+
+def test_the_numbers_have_the_bounds_and_defaults_of_the_settings_registry():
+    registry = json.loads((Path(rm.__file__).parents[1] / "recon_settings" / "registry.json").read_text())["fields"]
+    listed = {f["runtime_key"]: (f["bounds"]["min"], f["bounds"]["max"], f["default"])
+              for f in registry.values() if f["tool"] == KEY and "bounds" in f}
+    assert scanner.BOUNDS == listed
 
 
 def test_partial_recon_knows_the_tool():

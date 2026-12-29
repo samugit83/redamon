@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from urllib.parse import parse_qsl, unquote, urlsplit
 
 from recon.helpers.resource_enum.classification import classify_parameter, infer_parameter_type, is_url_value
+from recon.helpers.resource_enum.form_helpers import parse_forms_from_html
 from recon.helpers.resource_enum.openapi_helpers import encode_value
 from recon.helpers.url_leaks import host_path_key
 from recon.route_exposure.harvest import _resolve, base_of
@@ -75,7 +76,7 @@ class Target:
     is_form: bool = False
     form_found_at: str = ""
     #: A partial run has the form from the graph, which holds no button text and no hidden
-    #: value: `changes_state` is what a full scan read in them, `unread` that none did.
+    #: value: `changes_state` is what an earlier run read in them, `unread` that none did.
     changes_state: bool = False
     unread: bool = False
     ai_interface_type: str = ""
@@ -355,6 +356,31 @@ def _read_forms(out: _Collector, forms: list) -> None:
             value = entry.get("value") or entry.get("default_value")
             out.add(target, _named(entry.get("name"), position, value, input_type=kind,
                                    required=entry.get("required") is True, hidden=kind == "hidden"))
+
+
+def read_form(target: Target, html: str, page: str) -> bool:
+    """Complete a form known from the graph with what its page shows. False, and nothing is
+    changed, when a hidden field is not there: its value may be the one that says "delete"."""
+    shown = _Collector()
+    forms = _forms({"resource_enum": {"forms": parse_forms_from_html(html, page)}})
+    _read_forms(shown, [form for form in forms if form[1:] == target.key])
+    now = shown.targets.get(target.key)
+    if now is None or any(f.hidden and key not in now.fields for key, f in target.fields.items()):
+        return False
+    for key, new in now.fields.items():
+        have = target.fields.get(key)
+        if have is None:
+            # The page changed since the crawl: sent with the form, not a field of this run.
+            target.fields[key] = new
+            target.covered.add(key)
+            continue
+        _learn(have, new)
+        have.input_type = new.input_type or have.input_type
+    target.buttons = now.buttons
+    if not target.body_format or now.body_format == "multipart":
+        target.body_format = now.body_format
+    target.unread = False
+    return True
 
 
 def _read_js(out: _Collector, combined: dict) -> None:

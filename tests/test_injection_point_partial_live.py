@@ -156,7 +156,7 @@ def test_a_partial_run_posts_to_no_form_the_full_scan_would_refuse(tenant):
     client, uid, pid = tenant
     data = with_buttons()
     client.update_graph_from_resource_enum(data, uid, pid)
-    # The module was off in the full scan: nobody read the buttons, and a run on the graph cannot.
+    # The module was off in the full scan: nobody read the buttons, and a run that sends nothing cannot.
     for _ in range(2):
         back = read_back(uid, pid)
         assert [reasons(back)[(p, "POST")] for p in ("/items", "/notes")] == ["form_unread"] * 2

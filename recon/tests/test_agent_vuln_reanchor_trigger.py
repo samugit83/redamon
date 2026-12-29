@@ -150,7 +150,7 @@ class TestRunInjectionRelink:
         client.relink_injection_findings = mock.Mock(side_effect=OSError('no route'))
         assert nfs.run_injection_relink('u1', 'p1', client_factory=client, log=lines.append) == 0
         assert lines == ["[*][InjectionPoints] 17 kept finding(s) linked to this run's pages",
-                         '[!][InjectionPoints] kept findings not linked again: OSError: no route']
+                         '[!][InjectionPoints] kept findings not linked again (OSError)']
 
 
 class TestSharedClient:

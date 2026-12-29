@@ -7,15 +7,15 @@ No setting lifts a rule of this file. A page or field refused here is stored as
 from __future__ import annotations
 
 import re
-from urllib.parse import urlencode
+from urllib.parse import parse_qsl, urlencode, urlsplit
 
 from recon.helpers.ai_signal_catalog import is_ai_prompt_param, is_ai_rag_path, match_ai_path
 from recon.helpers.resource_enum.classification import _name_words
 from recon.helpers.url_leaks import inspect_url
-from recon.injection_points.collect import OBSERVED, QUERY, Target
+from recon.injection_points.collect import OBSERVED, QUERY, Field, Target
 from recon.injection_points.core.probes import NARROW, WIDENING
 from recon.route_exposure import seeds
-from recon.route_exposure.harvest import as_served, unsafe_reason
+from recon.route_exposure.harvest import as_served, base_of, unsafe_reason
 
 #: A route that ends in one of these only reads: a value that matches more rows
 #: shows more rows. In any other POST it could change them all.
@@ -137,3 +137,14 @@ def skip_reason(target: Target, guard) -> str:
     if target.method == "POST" and target.body_format not in ("form", "json"):
         return "format_unknown"
     return "" if guard(target.url) else "out_of_scope"
+
+
+def may_open(url: str, guard) -> bool:
+    """May this address be asked for as it is: the same rules as for a page under test."""
+    base = base_of(url)
+    if not base:
+        return False
+    parts = urlsplit(url)
+    fields = {(name, QUERY): Field(name, QUERY, value, OBSERVED)
+              for name, value in parse_qsl(parts.query, keep_blank_values=True)}
+    return not skip_reason(Target(base, parts.path or "/", "GET", fields=fields), guard)

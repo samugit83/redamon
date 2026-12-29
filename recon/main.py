@@ -3432,7 +3432,7 @@ def _relink_injection_findings(client=None):
         from recon.helpers.node_filter_sweep import run_injection_relink
         run_injection_relink(USER_ID, PROJECT_ID, client_factory=client)
     except Exception as e:  # noqa: BLE001 - housekeeping must not change the job's outcome
-        print(f"[!][InjectionPoints] kept findings not linked again: {e}")
+        print(f"[!][InjectionPoints] kept findings not linked again ({type(e).__name__})")
 
 
 def _reanchor_agent_vulnerabilities(client=None):

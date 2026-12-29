@@ -146,6 +146,11 @@ def rank(target: Target, field: Field) -> tuple:
     return tier, -field.jev_rank if tier == 1 else 0, target.path, field.name, field.position
 
 
+def _asked(target: Target, cfg: Config) -> bool:
+    """Is the switch for this page's method on?"""
+    return cfg.url if target.method == "GET" else cfg.body
+
+
 @dataclass
 class Work:
     """One page and the fields of it this run tests."""
@@ -161,7 +166,7 @@ def plan(targets: list, cfg: Config, guard, reorder=lambda by_host: None) -> tup
     skipped: dict = {}
     by_host: dict = {}
     for target in targets:
-        if not (cfg.url if target.method == "GET" else cfg.body):
+        if not _asked(target, cfg):
             continue
         reason = safety.skip_reason(target, guard)
         for field in target.open_fields():
@@ -349,6 +354,28 @@ class _Progress:
                   f"{self._budget.sent} request(s)")
 
 
+def _read_forms(targets: list, cfg: Config, guard, ask) -> None:
+    """A partial run after a crawl with this module off: no run has seen the buttons and the
+    hidden values of these forms, and the graph never holds them. Their pages show both."""
+    waiting = [t for t in targets if t.unread and _asked(t, cfg) and safety.skip_reason(t, guard) == "form_unread"
+               and any(_slots(f, cfg) for f in t.open_fields())]
+    if not waiting:
+        return
+    pages: dict = {}
+    for target in waiting:
+        if safety.may_open(target.form_found_at, guard):
+            pages.setdefault(target.form_found_at, []).append(target)
+    if pages:
+        with ThreadPoolExecutor(max_workers=min(cfg.workers, len(pages)), thread_name_prefix="injection") as pool:
+            for (page, forms), answer in zip(pages.items(), pool.map(ask, pages)):
+                for target in forms if answer else ():
+                    if collect.read_form(target, answer.text, page):
+                        classify.classify(target)
+    unread = sum(1 for t in waiting if t.unread)
+    print(f"[*][InjectionPoints] {len(waiting)} form(s) no run has read: {len(waiting) - unread} read on "
+          f"{len(pages)} page(s), {unread} not found there and left alone")
+
+
 def _services(pages: list, cfg: Config, ask) -> list:
     """The pages that answer with the description of a SOAP service, and what it offers."""
     def one(page: Target):
@@ -368,6 +395,15 @@ def _test(combined_result: dict, settings: dict, cfg: Config, targets: list, pag
 
     scope = cb.scope((), label="InjectionPoints", unit="host(s)", name_hosts=False)
     guard = build_guard(combined_result, settings)
+    budget = client.Budget(cfg.total)
+    probe = client.GatedProber(
+        settings, guard=guard, timeout=cfg.timeout, rps=cfg.rps, breaker_scope=scope,
+        roe_excluded=_roe_excluded(settings), pacer=client.pacer(cfg.rps), tool=SOURCE)
+
+    def ask(url: str):
+        return client.fetch(probe, budget, url, login=cfg.login, open_now=lambda: _window_open(settings))
+
+    _read_forms(targets, cfg, guard, ask)
     works, skipped = plan(targets, cfg, guard,
                           lambda by_host: _jev_rank(by_host, cfg, settings, combined_result))
     chosen = sum(len(w.fields) for w in works)
@@ -379,13 +415,8 @@ def _test(combined_result: dict, settings: dict, cfg: Config, targets: list, pag
     if not messages.loaded:
         _note_degraded("the list of known messages could not be read")
         print("[!][InjectionPoints] the list of known messages could not be read: fewer proofs this run")
-    budget = client.Budget(cfg.total)
-    probe = client.GatedProber(
-        settings, guard=guard, timeout=cfg.timeout, rps=cfg.rps, breaker_scope=scope,
-        roe_excluded=_roe_excluded(settings), pacer=client.pacer(cfg.rps), tool=SOURCE)
     # Before the fields: at most a few requests per host, which a spent budget would never leave.
-    services = _services(soap.candidates(pages, guard) if cfg.soap else [], cfg, lambda url: client.fetch(
-        probe, budget, url, login=cfg.login, open_now=lambda: _window_open(settings)))
+    services = _services(soap.candidates(pages, guard) if cfg.soap else [], cfg, ask)
     if services:
         print(f"[+][InjectionPoints] {len(services)} SOAP service(s) list their operations")
     hosts, progress = _Hosts(), _Progress(chosen, budget)

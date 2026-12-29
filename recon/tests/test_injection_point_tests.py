@@ -82,6 +82,89 @@ def test_a_get_form_is_tested_in_the_url_and_keeps_its_hidden_value():
     assert on_q and all(f["scope"] == "all-items" for f in on_q)
 
 
+# --- a form known from the graph alone -------------------------------------------
+
+def stored_form(site, path, names, method="POST", found_at="/", hidden=(), known=None) -> dict:
+    """What a partial run reads from the graph: names, and no button and no hidden value."""
+    return {"action": site.url + path, "method": method, "found_at": site.url + found_at,
+            "enctype": "application/x-www-form-urlencoded", "changes_state": known, "unread": known is None,
+            "inputs": [{"name": n, "type": "hidden" if n in hidden else "text"} for n in names]}
+
+
+def html_form(path, button, *inputs, method="post") -> str:
+    fields = "".join(f'<input type="{kind}" name="{name}" value="{value}">' for name, kind, value in inputs)
+    return f'<form action="{path}" method="{method}">{fields}<input type="submit" name="go" value="{button}"></form>'
+
+
+def test_a_form_no_run_has_read_is_read_on_its_page_then_tested():
+    home = page(html_form("/notes", "Save", ("text", "text", ""), ("board", "hidden", "b-7"))
+                + html_form("/items", "Delete", ("id", "text", "")))
+    with FakeSite({"/": home, "/notes": PLAIN, "/items": PLAIN}) as site:
+        forms = [stored_form(site, "/notes", ["board", "text"], hidden=["board"]), stored_form(site, "/items", ["id"])]
+        payload = scan(site, {}, forms, PROBE_BODY_FIELDS=True)
+        assert [h.method for h in site.to("/")] == ["GET"] and not site.to("/items")
+        sent = site.to("/notes")
+    assert sent and {h.method for h in sent} == {"POST"} and all(h.fields["go"] == "Save" for h in sent)
+    assert any(h.fields.get("board") == "b-7" for h in sent)
+    said = results(payload)
+    assert said[("/items", "id")] == ("skipped", "state_changing") and said[("/notes", "text")][0] == "quiet"
+    # What the page said is stored: the next partial run has nothing to read again.
+    assert {e["path"]: e["changes_state"] for e in payload["endpoints"]} == {"/items": True, "/notes": False}
+    assert "b-7" not in str(payload) and payload["summary"]["requests_sent"] == len(site.hits)
+
+
+@pytest.mark.parametrize("home", [
+    page("gone", 404), page("<p>no form here</p>"),
+    # The hidden field that may say "delete" is no longer on the page.
+    page(html_form("/notes", "Save", ("text", "text", "")))])
+def test_a_form_its_page_no_longer_shows_whole_is_left_alone(home, capsys):
+    with FakeSite({"/": home, "/notes": PLAIN}) as site:
+        payload = scan(site, {}, [stored_form(site, "/notes", ["text", "what"], hidden=["what"])], PROBE_BODY_FIELDS=True)
+        assert not site.to("/notes")
+    assert set(results(payload).values()) == {("skipped", "form_unread")}
+    assert payload["endpoints"] == [{**payload["endpoints"][0], "body_format": "form"}]
+    assert "changes_state" not in payload["endpoints"][0]
+    assert "1 form(s) no run has read: 0 read on 1 page(s), 1 not found there" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("found_at", ["/account/delete", "/admin?action=delete&id=5", "/login", "//elsewhere.example/"])
+def test_the_page_of_a_form_obeys_the_same_rules_as_a_page_under_test(found_at):
+    with FakeSite({"/notes": PLAIN}) as site:
+        form = stored_form(site, "/notes", ["text"])
+        form["found_at"] = "http:" + found_at if found_at.startswith("//") else site.url + found_at
+        payload = scan(site, {}, [form], PROBE_BODY_FIELDS=True)
+        assert site.hits == []
+    assert results(payload) == {("/notes", "text"): ("skipped", "form_unread")}
+
+
+def test_no_page_is_read_again_without_need():
+    """The switch for form tests is off, or a scan has read the form, or its path decides already."""
+    with FakeSite({"/": page(html_form("/notes", "Save", ("text", "text", ""))), "/notes": PLAIN}) as site:
+        scan(site, {}, [stored_form(site, "/notes", ["text"])])
+        assert site.hits == []
+        scan(site, {}, [stored_form(site, "/notes", ["text"], known=False), stored_form(site, "/cart/delete", ["id"])],
+             PROBE_BODY_FIELDS=True)
+        assert not site.to("/") and site.to("/notes")
+
+
+def test_a_hidden_action_of_a_get_form_is_read_before_it_is_sent():
+    def asked(value):
+        home = page(html_form("/list", "Go", ("q", "text", ""), ("action", "hidden", value), method="get"))
+        with FakeSite({"/": home, "/list": PLAIN}) as site:
+            scan(site, {}, [stored_form(site, "/list", ["action", "q"], "GET", hidden=["action"])])
+            return {h.fields.get("action") for h in site.to("/list")}
+    assert asked("delete") == set()
+    assert "show" in asked("show")
+
+
+def test_a_password_the_page_gained_since_the_crawl_stops_the_form():
+    home = page(html_form("/notes", "Save", ("text", "text", ""), ("again", "password", "")))
+    with FakeSite({"/": home, "/notes": PLAIN}) as site:
+        payload = scan(site, {}, [stored_form(site, "/notes", ["text"])], PROBE_BODY_FIELDS=True)
+        assert not site.to("/notes")
+    assert results(payload) == {("/notes", "text"): ("skipped", "login")}
+
+
 # --- what is never requested -----------------------------------------------------
 
 TRAPS = {"/account/delete": "state_changing", "/logout": "state_changing", "/newsletter/unsubscribe": "state_changing",
