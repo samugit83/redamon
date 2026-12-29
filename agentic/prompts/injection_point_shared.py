@@ -107,15 +107,16 @@ RECORD_CONTRACT = """
   `related_finding_ids: ["<the exact id>"]`, `confidence` 80 or more, a `title` naming the
   page and the field, and `evidence` (what you sent, what came back). A proof written only in
   `actionable_findings`, `thought` or `reasoning` records NOTHING.
+- The id goes in with the FIRST record of a proof. Without it the proof becomes a second finding
+  beside the lead, and recording it again with the id does not take that one away.
 - ONE lead per entry. Add an id from that lead's `nuclei_ids` only when the same proof covers
   it: the same field AND the same kind of bug.
 - Never put ids on `exploit_success`, `access_gained` or `credential_found`: they would be
   lost. Record the confirmation first, then the impact as its own entry with no ids.
 - Before `action="complete"`, verify each one:
   `MATCH (cf:ChainFinding)-[:CONFIRMS]->(v:Vulnerability {id:'<ID>'}) RETURN cf.finding_type`.
-  No row means the entry never reached `chain_findings` or its id was wrong (both write
-  nothing, silently): put it in your NEXT response with the exact id, before any
-  `switch_skill` or `transition_phase`.
+  No row means the entry never reached `chain_findings`, or its id was missing or wrong: put it
+  in your NEXT response with the exact id, before any `switch_skill` or `transition_phase`.
 - A lead is confirmed only from a skill that owns its class. From any other skill its id
   writes nothing: leave it alone and name it in your final answer.
 - A lead you cannot prove gets NO entry: list it in your final answer as not proven, with what
