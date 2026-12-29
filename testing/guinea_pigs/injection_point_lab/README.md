@@ -12,8 +12,7 @@ that tries to look like it.
 | `redamon-injection-postgres` | internal network | none | the database of `main` |
 
 `<prefix>` is the first three octets of `redamon-network`'s subnet; Docker picks it, so
-`./up.sh` reads it. The lab also answers on `redamon_pentest-net` at the same last octets,
-which is the network the capture proxy and the agent's sandboxes use.
+`./up.sh` reads it. The lab also answers on `redamon_pentest-net` at the same last octets.
 
 ```bash
 ./up.sh                                                        # build and start on both networks
@@ -23,6 +22,18 @@ docker compose down
 ```
 
 `verify` writes `reports/<scenario>.md`. Delete the temp projects when you are done.
+
+The agent's sandbox reaches neither: each person's sandbox has a network of its own, and no scan
+may target an address on it. For an agent scenario open one chat, so that the sandbox exists, then:
+
+```bash
+export LAB_NETWORK=redamon_pentest-net
+python3 validate_injection_points.py join-sandbox              # the lab joins it, plus a route to the addresses above
+python3 validate_injection_points.py setup S1 --start
+python3 validate_injection_points.py leave-sandbox             # when you are done
+```
+
+`./up.sh` recreates a changed service, which takes it off the sandbox's network again.
 
 ## Files
 

@@ -5,6 +5,7 @@
     python3 validate_injection_points.py start <projectId>
     python3 validate_injection_points.py verify S1 <projectId>  # wait, then compare with expected_results.yaml
     python3 validate_injection_points.py reset-hits
+    python3 validate_injection_points.py join-sandbox | leave-sandbox   # for the agent scenarios
 
 The hit log of each service (/tmp/hits.jsonl) is the truth about what was sent;
 the scanner's own counters are only printed. What a scan wrote is read from the
@@ -24,6 +25,7 @@ import sys
 import time
 from collections import Counter
 from datetime import datetime
+from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -46,23 +48,18 @@ def _env(name: str, default: str = "") -> str:
     return default
 
 
-def _prefix() -> str:
-    network = os.environ.get("LAB_NETWORK", "redamon-network")
-    out = subprocess.run(["docker", "network", "inspect", network, "--format",
-                          "{{(index .IPAM.Config 0).Subnet}}"], capture_output=True, text=True, check=True)
-    return ".".join(out.stdout.strip().split(".")[:3])
-
-
-PREFIX = _prefix()
-
-
+@lru_cache
 def ip(role: str) -> str:
-    return f"{PREFIX}.{ROLES[role]}"
+    """The service's address on LAB_NETWORK, "" when it is not on it."""
+    network = os.environ.get("LAB_NETWORK", "redamon-network")
+    out = subprocess.run(["docker", "inspect", CONTAINER.format(role), "--format", "{{json .NetworkSettings.Networks}}"],
+                         capture_output=True, text=True, check=False)
+    return (json.loads(out.stdout or "{}").get(network) or {}).get("IPAddress", "")
 
 
 def role_of(url: str) -> str:
     host = urlsplit(url).hostname or ""
-    return next((role for role in ROLES if ip(role) == host), "?")
+    return next((role for role in ROLES if host and ip(role) == host), "?")
 
 
 # --- the product, over MCP -------------------------------------------------
@@ -100,6 +97,9 @@ def base_settings() -> dict:
 
 def cmd_setup(name: str, start: bool) -> str:
     scenario = EXPECTED["scenarios"][name]
+    missing = [role for role in scenario["roles"] if not ip(role)]
+    if missing:
+        raise SystemExit(f"not running, or not on LAB_NETWORK: {missing}")
     mcp = _mcp()
     body = call(mcp, "create_project", {
         "name": f"injection-points-e2e {name} (temp)", "engagementKind": "internal",
@@ -146,6 +146,29 @@ def reset_hits() -> None:
     for role in ROLES:
         subprocess.run(["docker", "exec", CONTAINER.format(role), "sh", "-c", ": > /tmp/hits.jsonl"],
                        check=False, capture_output=True)
+
+
+def sandbox_network(action: str) -> None:
+    """Put the lab on (`connect`) or take it off (`disconnect`) the agent sandbox's network.
+
+    Every person's sandbox has a network of its own, and a scan never targets an address on it.
+    So the sandbox gets a route: the leads keep the address the scan saw, LAB_NETWORK's."""
+    def docker(*args: str) -> str:
+        return subprocess.run(["docker", *args], capture_output=True, text=True, check=False).stdout.strip()
+
+    networks = docker("network", "ls", "--filter", "name=redamon-sbx-", "--format", "{{.Name}}").split()
+    sandboxes = docker("ps", "--filter", "name=redamon-kali-", "--format", "{{.Names}}").split()
+    if len(networks) != 1 or len(sandboxes) != 1:
+        raise SystemExit(f"expected one sandbox, found {sandboxes}: open one agent chat first")
+    for role in ROLES:
+        docker("network", action, networks[0], CONTAINER.format(role))
+        there = (json.loads(docker("inspect", CONTAINER.format(role), "--format", "{{json .NetworkSettings.Networks}}")
+                            or "{}").get(networks[0]) or {}).get("IPAddress")
+        if action == "connect" and there and ip(role):
+            docker("exec", "-u", "root", sandboxes[0], "ip", "route", "replace", ip(role), "via", there)
+            code = docker("exec", sandboxes[0], "curl", "-s", "-o", "/dev/null", "-m", "5", "-w", "%{http_code}",
+                          f"http://{ip(role)}/")
+            print(f"{role}: {ip(role)} from the sandbox answers {code}")
 
 
 def shapes(log: list) -> Counter:
@@ -333,6 +356,9 @@ def main(argv: list) -> int:
         return verify(argv[1], argv[2])
     if argv == ["reset-hits"]:
         reset_hits()
+        return 0
+    if argv in (["join-sandbox"], ["leave-sandbox"]):
+        sandbox_network("connect" if argv == ["join-sandbox"] else "disconnect")
         return 0
     print(__doc__)
     return 2

@@ -131,6 +131,9 @@ class OnlyAnOwnerConfirmsALead(unittest.TestCase):
                 self.assertEqual(self._confirmable(lead["id"], skill, module=False), 0)
                 self._record(lead["id"], skill, module=False)
             self.assertEqual(self._confirms(lead["id"]), [], injection_class)
+            # The lead did not change while the module was off: its owner can prove it again.
+            self._record(lead["id"], owners[0], module=True)
+            self.assertEqual(len(self._confirms(lead["id"])), 1, injection_class)
 
     def test_a_class_nobody_owns_is_never_confirmed_as_a_lead(self):
         for injection_class in ("open_redirect", "made_up", None):
