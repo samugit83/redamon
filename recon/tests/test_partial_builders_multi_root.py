@@ -83,7 +83,7 @@ SER_FORM_NAMES = ["__VIEWSTATE", "data"]
 def _field_row(base, path, position, name, **over):
     return {"base": base, "path": path, "position": position, "name": name, "type": "string", "category": "other",
             "sample_values": [], "input_type": None, "required": None, "form_hidden": False,
-            "declared_url": False, **over}
+            "declared_url": False, "held_url": False, **over}
 
 
 class _Result(list):
@@ -143,7 +143,7 @@ class _Session:
                 rows += [_field_row(url, "/fetch", "query", "image_url", type="url",
                                     sample_values=["https://cdn.test/a.png"]),
                          _field_row(url, "/account", "body", "email", input_type="email"),
-                         _field_row(url, "/account", "body", "return_url", form_hidden=True)]
+                         _field_row(url, "/account", "body", "return_url", form_hidden=True, held_url=True)]
         elif "e.body_format AS body_format" in cypher:
             for url, host in BASEURLS:
                 endpoint = {"base": url, "host": host, "declared_only": False, "body_format": None,
@@ -557,6 +557,8 @@ class TestInjectionPointBuilder:
         # A name with no Parameter node, or one this scan wrote as hidden, is hidden.
         assert {f.name: f.hidden for f in account.open_fields()} == {
             "email": False, "return_url": True, "csrf": True}
+        # The graph keeps that a value was an address, not the value.
+        assert {f.name for f in account.open_fields() if f.held_url} == {"return_url"}
 
     def test_an_archives_full_address_does_not_make_its_page_live(self, graph):
         from recon.injection_points import collect
