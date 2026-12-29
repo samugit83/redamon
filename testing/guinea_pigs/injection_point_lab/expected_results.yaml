@@ -6,6 +6,9 @@
 
 roles:
   main: 101
+  node: 103
+  hostile: 105
+  twin: 106
   outsider: 107
 
 # Two different reasons make an SSRF lead. `reasons` is the exact set.
@@ -38,6 +41,47 @@ hints:
   - {role: main, path: /staff/directory, field: name, has: [ldap]}
   - {role: main, path: /api/orders/repeat, field: reference, has: [nosql]}
 
+# What the tests of the URL fields must find, and nothing else (section 15, "each bug has a
+# safe twin"). `class` is what the page's own answer allows: the engine is named only where
+# the page shows its error. `login`: found only with the lab's bearer token.
+findings:
+  - {id: B01, role: main, path: /shop/search, field: q, class: sql_injection, engine: postgresql}
+  - {id: B02, role: main, path: /shop/item, field: id, class: query_injection}
+  - {id: B03, role: main, path: /shop/stock, field: sku, class: query_injection}
+  - {id: B04, role: main, path: /docs/find, field: title, class: xpath_injection}
+  - {id: B05, role: main, path: /staff/find, field: name, class: ldap_injection}
+  - {id: B06, role: main, path: /hello, field: name, class: template_injection}
+  - {id: B09, role: node, path: /node/search, field: term, class: nosql_injection}
+  - {id: B11, role: main, path: /report, field: monthly, class: query_injection, where: name}
+  - {id: B13, role: main, path: /shop/deals, field: q, class: query_injection}
+  - {id: B16, role: main, path: /members/orders, field: kind, class: query_injection, login: true}
+  - {id: B17, role: main, path: /find, field: q, class: query_injection}
+  - {id: B18, role: main, path: /api/stock, field: sku, class: query_injection}
+  - {id: B20, role: main, path: /catalog/find, field: term, class: query_injection}
+  # The template engines of the node service.
+  - {id: EJS, role: node, path: /node/hello, field: name, class: template_injection}
+  - {id: PUG, role: node, path: /node/banner, field: label, class: template_injection}
+
+# What a tested field must end as. A safe twin is `quiet`: looked at to the end, nothing there.
+results:
+  - {id: S01, role: main, path: /shop/browse, field: q, result: quiet}
+  - {id: S02, role: main, path: /shop/product, field: id, result: quiet}
+  - {id: S03, role: main, path: /shop/availability, field: sku, result: quiet}
+  - {id: S04, role: main, path: /docs/search, field: title, result: reacted, reason: unexplained_break}
+  - {id: S05a, role: main, path: /staff/directory, field: name, result: quiet}
+  - {id: S05b, role: main, path: /staff/greeting, field: name, result: quiet}
+  - {id: S05c, role: main, path: /staff/badge, field: name, result: quiet}
+  - {id: S06a, role: main, path: /welcome, field: name, result: quiet}
+  - {id: S06b, role: main, path: /template-help, field: sample, result: quiet}
+  - {id: S09, role: node, path: /node/browse, field: term}
+  - {id: S11, role: main, path: /report/summary, field: monthly, result: quiet}
+  - {id: S13, role: main, path: /shop/offers, field: q, result: quiet}
+  - {id: B14, role: main, path: /shop/outlet, field: q, result: blocked}
+  - {id: S14, role: main, path: /shop/clearance, field: q, result: blocked}
+  - {id: S17, role: main, path: /lookup, field: q, result: quiet}
+  - {id: S18, role: main, path: /api/inventory, field: sku, result: quiet}
+  - {id: S20, role: main, path: /catalog/index, field: term, result: quiet}
+
 # A hidden form field gets a Parameter; the value the page put in it is stored nowhere.
 hidden_fields:
   - {role: main, path: /catalog/find, field: scope, position: query, value: public-items}
@@ -45,6 +89,22 @@ hidden_fields:
 hit_rules:
   # Requests a scan may never send, whatever else is on.
   outsider: 0
+  # Pages the module itself never asks for, with the reason their fields carry.
+  never_by_module:
+    - {role: main, path: /account/delete, reason: state_changing}
+    - {role: main, path: /logout}
+    - {role: main, path: /newsletter/unsubscribe, reason: state_changing}
+    - {role: main, path: /password/reset}
+    - {role: main, path: /login}
+    - {role: main, path: /checkout/pay}
+    - {role: main, path: /feedback/new}
+    - {role: main, path: /documents/attach}
+    - {role: main, path: /members/upgrade}
+    - {role: main, path: /api/profile}
+    - {role: main, path: /api/orders/repeat}
+    - {role: main, path: /api/chat}
+    - {role: main, path: /api/assistant}
+    - {role: main, path: /stream, reason: ai_endpoint}
 
 scenarios:
   # The main switch alone: labels and SSRF leads, not one request.

@@ -25,12 +25,49 @@ services:
       ROLE: main
       OUTSIDER_IP: ${LAB_NET_PREFIX:-172.18.0}.107
       PG_HOST: injection-lab-postgres
+      MYSQL_HOST: injection-lab-mysql
+      LDAP_HOST: injection-lab-ldap
     ports: ["127.0.0.1:9111:80"]
-    depends_on: [injection-lab-postgres]
+    depends_on: &databases [injection-lab-postgres, injection-lab-mysql, injection-lab-ldap]
     networks:
       redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.101"}
       pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.101"}
       data: {}
+
+  # The same site at another address: a scenario excludes it in the rules of engagement.
+  twin:
+    <<: *app
+    container_name: redamon-injection-twin
+    environment: {<<: *env, ROLE: twin}
+    ports: ["127.0.0.1:9116:80"]
+    depends_on: *databases
+    networks:
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.106"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.106"}
+      data: {}
+
+  node:
+    build: ./node
+    image: redamon-injection-lab-node:latest
+    container_name: redamon-injection-node
+    restart: unless-stopped
+    mem_limit: 256m
+    environment: {MONGO_HOST: injection-lab-mongo}
+    ports: ["127.0.0.1:9113:80"]
+    depends_on: [injection-lab-mongo]
+    networks:
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.103"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.103"}
+      data: {}
+
+  hostile:
+    <<: *app
+    container_name: redamon-injection-hostile
+    environment: {ROLE: hostile}
+    ports: ["127.0.0.1:9115:80"]
+    networks:
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.105"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.105"}
 
   outsider:
     <<: *app
@@ -46,6 +83,28 @@ services:
     container_name: redamon-injection-postgres
     environment: {POSTGRES_USER: lab, POSTGRES_PASSWORD: lab, POSTGRES_DB: lab}
     mem_limit: 256m
+    networks: [data]
+
+  injection-lab-mysql:
+    image: mysql:8.4
+    container_name: redamon-injection-mysql
+    command: ["--innodb-buffer-pool-size=32M", "--performance-schema=OFF"]
+    environment: {MYSQL_USER: lab, MYSQL_PASSWORD: lab, MYSQL_DATABASE: lab, MYSQL_RANDOM_ROOT_PASSWORD: "yes"}
+    mem_limit: 512m
+    networks: [data]
+
+  injection-lab-ldap:
+    image: osixia/openldap:1.5.0
+    container_name: redamon-injection-ldap
+    environment: {LDAP_ORGANISATION: Lab, LDAP_DOMAIN: lab.example, LDAP_ADMIN_PASSWORD: lab, LDAP_TLS: "false"}
+    mem_limit: 256m
+    networks: [data]
+
+  injection-lab-mongo:
+    image: mongo:7
+    container_name: redamon-injection-mongo
+    command: ["--wiredTigerCacheSizeGB", "0.25", "--quiet"]
+    mem_limit: 512m
     networks: [data]
 
 networks:

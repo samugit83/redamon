@@ -1,4 +1,4 @@
-"""Injection point lab, the `main` application (ROLE=main|twin|outsider).
+"""Injection point lab, the `main` application (ROLE=main|twin|outsider|hostile).
 
 Every buggy page (B..) has a safe twin (S..) that does the same job correctly.
 Behaviour switches are files in /tmp/flags, see README.md. The bugs are real:
@@ -682,6 +682,9 @@ def outsider_app(environ, start_response):
 
 
 if __name__ == "__main__":
+    if ROLE == "hostile":
+        import hostile
+        hostile.serve()
     from waitress import serve
     if ROLE != "outsider":
         data.seed()

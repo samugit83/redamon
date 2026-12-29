@@ -9,7 +9,10 @@ that tries to look like it.
 | --- | --- | --- | --- |
 | `redamon-injection-main` | `<prefix>.101` | `127.0.0.1:9111` | the application |
 | `redamon-injection-outsider` | `<prefix>.107` | `127.0.0.1:9117` | a third party the site links to; must receive **0** requests |
-| `redamon-injection-postgres` | internal network | none | the database of `main` |
+| `redamon-injection-node` | `<prefix>.103` | `127.0.0.1:9113` | Express with MongoDB, EJS and Pug |
+| `redamon-injection-hostile` | `<prefix>.105` | `127.0.0.1:9115` | slow, huge, broken and misleading replies, on raw sockets |
+| `redamon-injection-twin` | `<prefix>.106` | `127.0.0.1:9116` | the same site as `main`, excluded by the rules of engagement in one scenario |
+| `redamon-injection-{postgres,mysql,ldap,mongo}` | internal network | none | the databases |
 
 `<prefix>` is the first three octets of `redamon-network`'s subnet; Docker picks it, so
 `./up.sh` reads it. The lab also answers on `redamon_pentest-net` at the same last octets.
