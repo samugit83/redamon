@@ -24,7 +24,7 @@
  *                         in `recon/project_settings.py`. This layer rejects the
  *                         same values early as a courtesy, not as the control.
  */
-import type { RegistryField } from './registry'
+import { valuesOf, type RegistryField } from './registry'
 import { attackSkillConfigShapeError } from '@/lib/userSkills'
 import { roeExclusionProblem } from '@/lib/roeScope'
 
@@ -356,8 +356,9 @@ export function validateValue(
           continue
         }
         if (spec.values) {
-          if (typeof item !== 'string' || !spec.values.includes(item)) {
-            return `contains an unknown value. Allowed: ${spec.values.join(', ')}`
+          const allowed = valuesOf(key, spec)!
+          if (typeof item !== 'string' || !allowed.includes(item)) {
+            return `contains an unknown value. Allowed: ${allowed.join(', ')}`
           }
           continue
         }

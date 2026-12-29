@@ -27,6 +27,7 @@ import { archiveProjectAuthorizations } from '@/lib/engagementArchive'
 import { getGraphSession } from '@/app/api/graph/neo4j'
 import { batchGroupFiles } from '@/lib/reconOutputFiles'
 import { clearProjectGraph } from '@/lib/graphRestore'
+import { CORE_RECORD } from '@/lib/corePlugins/server.generated'
 import { orchestratorFetch } from '@/lib/orchestrator'
 import { deleteProjectLogs } from '@/lib/logs/orchestratorLogs'
 import { purgeProjectWorkspace } from '@/lib/workspacePurge'
@@ -114,6 +115,17 @@ async function stopPartialRecons(projectId: string): Promise<boolean> {
     return true
   } catch (e) {
     console.warn('Could not stop partial recons before project delete:', e)
+    return false
+  }
+}
+
+/** Stop every Core plugin's job of a project, whatever its kind. */
+async function stopPluginJobs(projectId: string): Promise<boolean> {
+  try {
+    const res = await orchestratorFetch(`${RECON_ORCHESTRATOR_URL}/core-plugin-jobs/${projectId}/stop-all`, { method: 'POST' })
+    return res.ok && (await res.json())?.still_running === 0
+  } catch (e) {
+    console.warn('Could not stop Core plugin jobs before project delete:', e)
     return false
   }
 }
@@ -327,6 +339,7 @@ export async function teardownProject(
     // its project row already gone. stop-all loops the nested state dict.
     orchestratorFetch(`${RECON_ORCHESTRATOR_URL}/trufflehog/${id}/stop-all`, { method: 'POST' }),
     stopPartialRecons(id),
+    ...(CORE_RECORD === null ? [] : [stopPluginJobs(id)]),
   ])
   record('stop_scans', stops.every(s => s.status === 'fulfilled' && s.value !== false))
   // A failure does not block the delete: a kept retry, or the instance's next ensure, stops it.

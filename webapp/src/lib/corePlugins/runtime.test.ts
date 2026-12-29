@@ -10,7 +10,7 @@ vi.mock('@/lib/prisma', () => ({ default: {} }))
 
 import type { ServerHooks } from '@/lib/coreHooks/server'
 import type { WebappHooks } from '@/lib/coreHooks/webapp'
-import { CORE_PLUGIN_REGISTRY, registerCorePlugins } from './runtime'
+import { CORE_PLUGIN_REGISTRY, pluginJobLabel, registerCorePlugins } from './runtime'
 import { CORE_PLUGIN_SERVER_REGISTRY, registerServerPlugins } from './serverRuntime'
 
 const load = async () => ({ default: () => null })
@@ -27,8 +27,13 @@ beforeEach(() => { errors = vi.spyOn(console, 'error').mockImplementation(() => 
 afterEach(() => { errors.mockRestore() })
 
 test('the public edition has no plugin', () => {
-  expect(CORE_PLUGIN_REGISTRY).toEqual({ plugins: [], slotEntries: [], logGroups: [], attackSkills: [], refused: [] })
+  expect(CORE_PLUGIN_REGISTRY).toEqual({ plugins: [], slotEntries: [], logGroups: [], attackSkills: [], agentTools: [], refused: [] })
   expect(CORE_PLUGIN_SERVER_REGISTRY).toEqual({ mcpTools: [], reportSections: [], refused: [] })
+})
+
+test('a plugin job reads as its plugin and kind, a kind of the core as nothing', () => {
+  expect(pluginJobLabel('core-plugin:some-plugin:host_scan')).toBe('some-plugin: host scan')
+  expect(['full_recon', 'core-plugin:x', ''].map(pluginJobLabel)).toEqual([null, null, null])
 })
 
 describe('a refused plugin adds nothing, and the others load', () => {

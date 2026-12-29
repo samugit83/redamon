@@ -39,7 +39,8 @@ export interface SlotEntry {
   label: string
   /** Fetched when the screen is first opened, so a plugin adds nothing to a page's first load. */
   load: () => Promise<{ default: ComponentType<SlotProps> }>
-  /** The page of the plugin's own docs about this screen: AI Navigator reads it first when asked from here. */
+  /** The page of the plugin's own docs about this screen: AI Navigator reads it first when asked
+   *  from here. Not for a card of Insights. */
   docsPage?: string
 }
 
@@ -58,10 +59,24 @@ export interface PluginAttackSkill {
   shortLabel: string
 }
 
+/**
+ * The row of a tool that the plugin's agent part adds under the same `name`: a person sets its
+ * phases there and can forbid it. `phases` and `dangerous` repeat what the agent part says.
+ */
+export interface PluginAgentTool {
+  name: string
+  phases: readonly AgentPhase[]
+  dangerous: boolean
+}
+
+export const AGENT_PHASES = ['informational', 'exploitation', 'post_exploitation'] as const
+export type AgentPhase = (typeof AGENT_PHASES)[number]
+
 const LABEL_MAX = 40
 const PAGE = /^[A-Za-z0-9][A-Za-z0-9-]{0,120}$/
 const GROUP = /^[a-z][a-z0-9_]{1,39}$/
 const SKILL = /^[a-z][a-z0-9_]{2,63}$/
+const TOOL = SKILL
 
 function text(what: string, value: string, max: number): void {
   if (typeof value !== 'string' || !value.trim() || value.length > max) {
@@ -75,6 +90,7 @@ export class WebappHooks {
   readonly #slotEntries: SlotEntry[] = []
   readonly #logGroups: PluginLogGroup[] = []
   readonly #attackSkills: PluginAttackSkill[] = []
+  readonly #agentTools: PluginAgentTool[] = []
 
   constructor(pluginId: string) {
     this.pluginId = pluginId
@@ -92,6 +108,10 @@ export class WebappHooks {
     return [...this.#attackSkills]
   }
 
+  get agentTools(): readonly PluginAgentTool[] {
+    return [...this.#agentTools]
+  }
+
   addSlotEntry(entry: SlotEntry): void {
     if (!SLOTS.includes(entry.slot)) throw new Error(`${entry.slot} is not a slot`)
     checkQualifiedId(this.pluginId, entry.id)
@@ -99,6 +119,8 @@ export class WebappHooks {
     text(`${entry.id}: label`, entry.label, LABEL_MAX)
     if (typeof entry.load !== 'function') throw new Error(`${entry.id}: load must be a function`)
     if (entry.docsPage !== undefined && !PAGE.test(entry.docsPage)) throw new Error(`${entry.id}: ${entry.docsPage} is not a page name`)
+    // Insights shows every card at once, so no one of them is the open screen.
+    if (entry.docsPage !== undefined && entry.slot === 'insights.sections') throw new Error(`${entry.id}: a card of Insights has no docsPage`)
     this.#slotEntries.push({ ...entry })
   }
 
@@ -116,5 +138,15 @@ export class WebappHooks {
     text(`${skill.id}: description`, skill.description, 200)
     text(`${skill.id}: shortLabel`, skill.shortLabel, 8)
     this.#attackSkills.push({ ...skill })
+  }
+
+  addAgentTool(tool: PluginAgentTool): void {
+    if (!TOOL.test(tool.name)) throw new Error(`${tool.name} is not a tool name`)
+    if (this.#agentTools.some((t) => t.name === tool.name)) throw new Error(`${tool.name} is added twice`)
+    if (tool.phases.length === 0 || !tool.phases.every((p) => AGENT_PHASES.includes(p))) {
+      throw new Error(`${tool.name}: phases must be some of ${AGENT_PHASES.join(', ')}`)
+    }
+    if (typeof tool.dangerous !== 'boolean') throw new Error(`${tool.name}: dangerous must be true or false`)
+    this.#agentTools.push({ ...tool, phases: [...tool.phases] })
   }
 }

@@ -286,6 +286,24 @@ def test_a_shutdown_stops_the_jobs(manager, docker):
     assert docker.there[0].verbs[0] == ("stop", 5) and docker.there[0].status == "removed"
 
 
+def test_a_running_job_is_listed_with_the_scans(client):
+    assert client.get("/system/active-scans").json() == {"scans": []}
+    started = client.post(START, json=_body()).json()
+    [scan] = client.get("/system/active-scans").json()["scans"]
+    assert (scan["kind"], scan["project_id"], scan["run_id"], scan["status"], scan["actor_user_id"]) == (
+        KIND, "p1", started["run_id"], "running", "helper")
+
+
+def test_a_project_delete_stops_its_jobs_and_no_other_projects(client, manager, docker, monkeypatch):
+    client.post(START, json=_body())
+    client.post(START.replace("p1", "p2"), json=_body(job_credential=job_credential("p2", "u1")))
+    assert client.post("/core-plugin-jobs/p1/stop-all", key="wrong").status_code == 401
+    assert client.post("/core-plugin-jobs/p1/stop-all").json() == {"still_running": 0}
+    assert [s["project_id"] for s in client.get("/system/active-scans").json()["scans"]] == ["p2"]
+    monkeypatch.setattr(Container, "stop", lambda self, timeout: (_ for _ in ()).throw(RuntimeError("no answer")))
+    assert client.post("/core-plugin-jobs/p2/stop-all").json() == {"still_running": 1}
+
+
 # After a restart
 
 def _left_running(**labels):

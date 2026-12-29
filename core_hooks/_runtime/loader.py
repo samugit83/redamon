@@ -20,13 +20,14 @@ from types import ModuleType
 from typing import Any
 
 from ..version import CORE_HOOKS_VERSION
-from .record import RecordedPlugin, RecordError, TreeError, read_record, tree_sha256
+from .record import RecordedPlugin, RecordError, TreeError, read_record, read_tree
 from .semver import RangeSyntaxError, satisfies
 
 logger = logging.getLogger(__name__)
 
 SERVICES = ("agent", "recon", "orchestrator", "graph_db")
 DEFAULT_ROOT = "/opt/redamon/core-plugins"
+MANIFEST = "core-plugin.json"
 
 
 def plugins_root() -> Path:
@@ -61,12 +62,15 @@ class LoadResult:
     def hooks(self) -> tuple[Any, ...]:
         return tuple(p.hooks for p in self.plugins if p.hooks is not None)
 
-    def status(self) -> dict:
-        """What a service reports to the webapp: ids, hashes and reasons, never a path."""
+    def status(self, *parts: LoadResult) -> dict:
+        """What a service reports to the webapp: ids, hashes and reasons, never a path. `parts`
+        are the other services it loads in its own process, as the agent does the graph client:
+        a plugin one of them refused is not loaded."""
+        refused = {r.id: r.reason for result in (*parts, self) for r in result.refused}
         return {
             "recordSha256": self.record_sha256,
-            "plugins": {p.id: p.archive_sha256 for p in self.plugins},
-            "refused": [{"id": r.id, "reason": r.reason} for r in self.refused],
+            "plugins": {p.id: p.archive_sha256 for p in self.plugins if p.id not in refused},
+            "refused": [{"id": i, "reason": reason} for i, reason in refused.items()],
             "recordError": self.record_error,
         }
 
@@ -75,47 +79,66 @@ class Refusal(Exception):
     """Why a plugin is left out. Raised by a service's hooks too, for a name already taken."""
 
 
-class _SourceOnlyLoader(importlib.machinery.SourceFileLoader):
-    """Imports a plugin's checked source and nothing else.
+class _CheckedLoader(importlib.machinery.SourceFileLoader):
+    """Imports the source that was read for the tree hash, and nothing else.
 
-    The default loader writes `__pycache__` beside the source, which would change the tree the
-    record describes, and would run a `.pyc` found there without anyone having checked it.
+    The default loader reads the file again, which may have changed since; it writes
+    `__pycache__` beside the source, which would change the tree the record describes; and it
+    would run a `.pyc` found there without anyone having checked it.
     """
 
+    def __init__(self, fullname: str, path: str, source: bytes) -> None:
+        super().__init__(fullname, path)
+        self._source = source
+
+    def get_data(self, path: str) -> bytes:
+        return self._source if path == self.path else super().get_data(path)
+
     def get_code(self, fullname: str):
-        path = self.get_filename(fullname)
-        return compile(self.get_data(path), path, "exec", dont_inherit=True)
+        return compile(self._source, self.path, "exec", dont_inherit=True)
+
+
+@dataclass(frozen=True)
+class _Package:
+    folder: Path
+    # The package's path inside the plugin, and every checked .py file of the plugin.
+    path: str
+    sources: dict[str, bytes]
 
 
 class _PluginFinder:
-    """Resolves `core_plugin_<id>.<service>...` to source files under that plugin's own folder."""
+    """Resolves `core_plugin_<id>.<service>...` to that plugin's checked source."""
 
     def __init__(self) -> None:
-        self._packages: dict[str, Path] = {}
+        self._packages: dict[str, _Package] = {}
 
-    def add(self, package: str, folder: Path) -> None:
-        self._packages[package] = folder
+    def add(self, name: str, package: _Package) -> None:
+        self._packages[name] = package
 
-    def forget(self, package: str) -> None:
-        self._packages.pop(package, None)
+    def forget(self, name: str) -> None:
+        self._packages.pop(name, None)
 
     def find_spec(self, fullname: str, path=None, target=None):
-        package = next((p for p in self._packages if fullname == p or fullname.startswith(p + ".")), None)
-        if package is None:
+        name = next((p for p in self._packages if fullname == p or fullname.startswith(p + ".")), None)
+        if name is None:
             return None
-        base = self._packages[package].joinpath(*fullname[len(package) + 1:].split(".")) if fullname != package \
-            else self._packages[package]
-        for file, search in ((base / "__init__.py", [str(base)]), (base.with_name(base.name + ".py"), None)):
-            if file.is_file():
-                return importlib.util.spec_from_file_location(
-                    fullname, file, loader=_SourceOnlyLoader(fullname, str(file)), submodule_search_locations=search)
+        package = self._packages[name]
+        base = package.path + fullname[len(name):].replace(".", "/")
+        for file, is_package in ((f"{base}/__init__.py", True), (f"{base}.py", False)):
+            if file in package.sources:
+                full = str(package.folder / file)
+                spec = importlib.util.spec_from_file_location(
+                    fullname, full, loader=_CheckedLoader(fullname, full, package.sources[file]))
+                # No folder to search: Python's own finder would import an unchecked file from it.
+                spec.submodule_search_locations = [] if is_package else None
+                return spec
         return None
 
 
 _finder = _PluginFinder()
 
 
-def _import_package(plugin_id: str, service: str, folder: Path) -> ModuleType:
+def _import_package(plugin_id: str, service: str, source: _Package) -> ModuleType:
     if _finder not in sys.meta_path:
         sys.meta_path.insert(0, _finder)
     parent = "core_plugin_" + plugin_id.replace("-", "_")
@@ -124,7 +147,7 @@ def _import_package(plugin_id: str, service: str, folder: Path) -> ModuleType:
         module = ModuleType(parent)
         module.__path__ = []
         sys.modules[parent] = module
-    _finder.add(package, folder)
+    _finder.add(package, source)
     try:
         return importlib.import_module(package)
     except BaseException:
@@ -134,11 +157,11 @@ def _import_package(plugin_id: str, service: str, folder: Path) -> ModuleType:
         raise
 
 
-def _manifest(plugin: RecordedPlugin, folder: Path) -> dict:
+def _manifest(plugin: RecordedPlugin, content: bytes | None) -> dict:
     # The tree hash already covers this file, so its shape is what the updater validated.
     try:
-        manifest = json.loads((folder / "core-plugin.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        manifest = json.loads((content or b"").decode("utf-8"))
+    except (ValueError, RecursionError):
         raise Refusal("manifest_unreadable") from None
     if not isinstance(manifest, dict) or (manifest.get("id"), manifest.get("version")) != (plugin.id, plugin.version):
         raise Refusal("manifest_mismatch")
@@ -153,30 +176,24 @@ def _manifest(plugin: RecordedPlugin, folder: Path) -> dict:
 def _load_one(plugin: RecordedPlugin, root: Path, service: str, make_hooks: Callable[[str], Any]) -> LoadedPlugin:
     folder = root / plugin.id
     try:
-        if tree_sha256(folder) != plugin.tree_sha256:
+        tree, files = read_tree(folder, lambda path: path == MANIFEST or path.endswith(".py"))
+        if tree != plugin.tree_sha256:
             raise Refusal("tree_hash_mismatch")
     except TreeError as e:
         raise Refusal(f"tree:{e}") from None
     except OSError:
         raise Refusal("folder_unreadable") from None
-    manifest = _manifest(plugin, folder)
+    manifest = _manifest(plugin, files.get(MANIFEST))
     declared = manifest.get("services")
     part = declared.get(service) if isinstance(declared, dict) else None
     hooks = None
     if part is not None:
-        package = folder / str(part)
-        if not package.resolve().is_relative_to(folder.resolve()) or not (package / "__init__.py").is_file():
+        if f"{part}/__init__.py" not in files:
             raise Refusal("package_missing")
-        try:
-            module = _import_package(plugin.id, service, package)
-            # Each plugin fills its own object, so one that fails halfway registered nothing.
-            hooks = make_hooks(plugin.id)
-            module.register(hooks)
-        except Refusal:
-            raise
-        except Exception as e:
-            logger.exception("Core plugin %s failed to load in %s", plugin.id, service)
-            raise Refusal(f"import_error:{type(e).__name__}") from None
+        module = _import_package(plugin.id, service, _Package(folder, str(part), files))
+        # Each plugin fills its own object, so one that fails halfway registered nothing.
+        hooks = make_hooks(plugin.id)
+        module.register(hooks)
     return LoadedPlugin(plugin.id, plugin.version, plugin.archive_sha256, folder, manifest, hooks)
 
 
@@ -202,9 +219,13 @@ def load(service: str, make_hooks: Callable[[str], Any], accept: Callable[[Any],
             one = _load_one(plugin, root, service, make_hooks)
             if one.hooks is not None and accept is not None:
                 accept(one.hooks)
-        except Refusal as e:
-            logger.error("Core plugin %s %s is not loaded in %s: %s", plugin.id, plugin.version, service, e)
-            refused.append(RefusedPlugin(plugin.id, str(e)))
+        except KeyboardInterrupt:
+            raise
+        except BaseException as e:  # noqa: BLE001 - its code runs here, and may even call sys.exit()
+            reason = str(e) if isinstance(e, Refusal) else f"import_error:{type(e).__name__}"
+            logger.error("Core plugin %s %s is not loaded in %s: %s", plugin.id, plugin.version, service, reason,
+                         exc_info=None if isinstance(e, Refusal) else e)
+            refused.append(RefusedPlugin(plugin.id, reason))
             continue
         loaded.append(one)
         logger.info("Core plugin %s %s loaded in %s", plugin.id, plugin.version, service)

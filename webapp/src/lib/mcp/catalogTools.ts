@@ -26,6 +26,7 @@ import {
   rescopableFields,
   settableFields,
   type RegistryField,
+  valuesOf,
 } from '@/lib/reconSettings/registry'
 import { SCAN_MODULE_VALUES, SEVERITY_VALUES } from '@/lib/reconSettings/validators'
 import { requireScope } from '@/lib/mcpAuth'
@@ -72,7 +73,7 @@ function toDoc(key: string, spec: RegistryField): SettingDoc {
     key,
     kind: spec.type,
     ...(spec.bounds ? { min: spec.bounds.min, max: spec.bounds.max } : {}),
-    ...(spec.values ? { values: spec.values } : {}),
+    ...(spec.values ? { values: valuesOf(key, spec) } : {}),
     ...(spec.validator ? { validator: spec.validator } : {}),
     unit: spec.unit,
     phase: spec.phase,

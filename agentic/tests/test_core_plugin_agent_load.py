@@ -92,6 +92,8 @@ def test_the_core_names_cover_every_tool_and_skill_the_agent_has():
     import project_settings
     from prompts.tool_registry import TOOL_REGISTRY
     from state import KNOWN_ATTACK_PATHS
+    from tools import SYSTEM_MCP_TOOL_NAMES
+    assert SYSTEM_MCP_TOOL_NAMES <= project_settings.core_tool_names()
     named = {n for n in TOOL_REGISTRY if not n.startswith(("fs_", "job_", "demo_"))}
     assert named <= project_settings.core_tool_names()
     assert project_settings._CORE_SKILLS == KNOWN_ATTACK_PATHS

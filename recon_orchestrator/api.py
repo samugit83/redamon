@@ -1142,6 +1142,8 @@ async def system_active_scans():
     for runs in cm.ai_attack_states.values():
         for run_id, state in runs.items():
             add("ai_attack", state, run_id=run_id, tool_id=getattr(state, "tool", ""))
+    for state in cm.plugin_jobs.live_states() if cm.plugin_jobs is not None else ():
+        add(core_plugin_jobs.run_kind(state.plugin_id, state.kind), state, run_id=state.run_id or "")
 
     return {"scans": out}
 
@@ -2611,6 +2613,16 @@ async def get_core_plugin_job(plugin_id: str, kind: str, project_id: str):
 @app.post("/core-plugins/{plugin_id}/jobs/{kind}/{project_id}/stop", response_model=CorePluginJobState)
 async def stop_core_plugin_job(plugin_id: str, kind: str, project_id: str):
     return await _plugin_jobs(plugin_id, kind).stop(plugin_id, kind, project_id)
+
+
+@app.post("/core-plugin-jobs/{project_id}/stop-all")
+async def stop_all_core_plugin_jobs(project_id: str):
+    """Stop every Core plugin's job of a project: the project delete calls it. Outside
+    /core-plugins/, where the first segment is a plugin."""
+    if not container_manager:
+        raise HTTPException(status_code=503, detail="Service not initialized")
+    jobs = container_manager.plugin_jobs
+    return {"still_running": await jobs.stop_project(project_id) if jobs is not None else 0}
 
 
 @app.api_route("/core-plugins/{plugin_id}/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])

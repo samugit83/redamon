@@ -47,6 +47,7 @@ class _FakeManager:
         self.supply_chain_states = {}
         self.partial_recon_states = {}
         self.ai_attack_states = {}
+        self.plugin_jobs = None
 
 
 class TestActiveScans(unittest.TestCase):

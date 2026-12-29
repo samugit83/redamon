@@ -41,6 +41,27 @@ describe('the surface of coreHooks', () => {
     } })
   })
 
+  it('sees generics, overloads, an optional method and a signature without a name', () => {
+    expect(surfaceOf(`
+      export interface Box<T> { [key: string]: unknown; (x: T): void; open?(): T }
+      export type Pair<T> = [T, T]
+      export function pick<T>(from: T): T
+      export function pick(from: string, at: number): string
+      export function pick(from: unknown): unknown { return from }
+    `)).toEqual({ demo: {
+      Box: 'interface<T>', 'Box.[key: string]: unknown;': 'signature', 'Box.(x: T): void;': 'signature', 'Box.open': '? () => T',
+      Pair: 'type<T> = [T, T]',
+      pick: '<T>() => T', 'pick(from)': 'T #0',
+      'pick~2': '() => string', 'pick~2(from)': 'string #0', 'pick~2(at)': 'number #1',
+    } })
+  })
+
+  it('lists the values of a core type it names, and refuses one it does not know', () => {
+    const { demo } = surfaceOf('import type { ProjectLevel } from "@/lib/authz/permissions"\nexport interface A { level: ProjectLevel }')
+    expect(demo).toMatchObject({ ProjectLevel: 'list', 'ProjectLevel.R*': 'item', 'ProjectLevel.O': 'item', 'A.level': 'ProjectLevel' })
+    expect(() => surfaceOf('import type { Session } from "@/lib/session"\nexport interface A { who: Session }')).toThrow(/Session.*NAMED_LISTS/)
+  })
+
   it('refuses an export whose type is not written down', () => {
     expect(() => surfaceOf('import { x } from "./x"\nexport const made = x()')).toThrow('demo.ts')
   })

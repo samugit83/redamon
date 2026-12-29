@@ -24,6 +24,7 @@ import { orchestratorFetch } from '@/lib/orchestrator'
 import { checkAgentSessions, describeAgentSessionState } from '@/lib/agentSessions'
 import { findLiveTriageRun } from '@/lib/triageRun'
 import { describeNodeFilterWriter } from '@/lib/nodeFilterRun'
+import { CORE_RECORD } from '@/lib/corePlugins/server.generated'
 
 const RECON_ORCHESTRATOR_URL = process.env.RECON_ORCHESTRATOR_URL || 'http://localhost:8010'
 
@@ -148,7 +149,22 @@ export async function describeSecondaryScanWriters(projectId: string): Promise<s
     return 'the AI attack-surface scan status could not be verified'
   }
 
-  return null
+  return CORE_RECORD === null ? null : describePluginJobs(projectId)
+}
+
+/** A Core plugin names its own job kinds, so they are read from the list of everything running. */
+async function describePluginJobs(projectId: string): Promise<string | null> {
+  try {
+    const res = await orchestratorFetch(`${RECON_ORCHESTRATOR_URL}/system/active-scans`, { method: 'GET' })
+    if (!res.ok) return 'the Core plugin jobs could not be verified'
+    const scans: unknown = (await res.json())?.scans
+    if (!Array.isArray(scans)) return 'the Core plugin jobs could not be verified'
+    return scans.some(s => s?.project_id === projectId && String(s?.kind).startsWith('core-plugin:'))
+      ? 'a Core plugin job is running' : null
+  } catch (err) {
+    console.error('[graphWriters] Core plugin jobs check failed (treating as busy):', err)
+    return 'the Core plugin jobs could not be verified'
+  }
 }
 
 /**

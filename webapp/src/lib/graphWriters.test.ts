@@ -7,7 +7,7 @@
  *
  * @vitest-environment node
  */
-import { describe, test, expect, beforeEach, vi } from 'vitest'
+import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest'
 
 const prismaMock = vi.hoisted(() => ({
   triageRun: { findMany: vi.fn(), updateMany: vi.fn() },
@@ -15,8 +15,10 @@ const prismaMock = vi.hoisted(() => ({
 }))
 const fetchMock = vi.hoisted(() => vi.fn())
 const agentState = vi.hoisted(() => vi.fn())
+const core = vi.hoisted(() => ({ CORE_RECORD: null as object | null, CORE_PLUGIN_SERVER_ENTRIES: [] }))
 
 vi.mock('@/lib/prisma', () => ({ default: prismaMock }))
+vi.mock('@/lib/corePlugins/server.generated', () => core)
 vi.mock('@/lib/orchestrator', () => ({ orchestratorFetch: (...a: unknown[]) => fetchMock(...a) }))
 vi.mock('@/lib/agentSessions', async importOriginal => ({
   ...(await importOriginal<typeof import('./agentSessions')>()),
@@ -223,6 +225,31 @@ describe('describeSecondaryScanWriters', () => {
   test('FAIL CLOSED: a thrown fetch reads as busy', async () => {
     fetchMock.mockRejectedValue(new Error('ECONNREFUSED'))
     expect(await describeSecondaryScanWriters('p1')).toMatch(/could not be verified/)
+  })
+
+  describe('a Core plugin job', () => {
+    const listing = (answer: unknown) => fetchMock.mockImplementation(async (url: string) =>
+      url.endsWith('/system/active-scans') ? answer : url.includes('/all') ? okJson({ runs: [] }) : okJson({ status: 'idle' }))
+
+    beforeEach(() => { core.CORE_RECORD = { sha256: 'a', plugins: [] } })
+    afterEach(() => { core.CORE_RECORD = null })
+
+    test('of this project blocks, another project\'s does not', async () => {
+      listing(okJson({ scans: [{ kind: 'core-plugin:demo:demo_job', project_id: 'p1', status: 'running' }] }))
+      expect(await describeSecondaryScanWriters('p1')).toBe('a Core plugin job is running')
+      expect(await describeSecondaryScanWriters('p2')).toBeNull()
+    })
+
+    test.each([['an error answer', { ok: false }], ['an unknown shape', okJson({})]])('%s reads as busy', async (_, answer) => {
+      listing(answer)
+      expect(await describeSecondaryScanWriters('p1')).toBe('the Core plugin jobs could not be verified')
+    })
+
+    test('with no plugin installed nothing is asked', async () => {
+      core.CORE_RECORD = null
+      await describeSecondaryScanWriters('p1')
+      expect(fetchMock.mock.calls.map(c => String(c[0])).filter(u => u.includes('active-scans'))).toEqual([])
+    })
   })
 })
 

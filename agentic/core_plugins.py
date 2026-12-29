@@ -35,6 +35,11 @@ def result() -> LoadResult:
     return _result or LoadResult()
 
 
+def status() -> dict:
+    from graph_db.core_plugins import result as graph_result
+    return result().status(graph_result())
+
+
 def _hooks() -> tuple[AgentHooks, ...]:
     return result().hooks
 

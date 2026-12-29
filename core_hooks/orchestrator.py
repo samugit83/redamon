@@ -35,7 +35,7 @@ class JobKind:
     """A kind of job, one container per project at a time.
 
     `image` is a folder under the plugin's `images/`. `memory_bytes` is what a normal run needs
-    at its peak: the job waits until that much is free. `graph_access` gives it the graph
+    at its peak: a start is refused while less than that is free. `graph_access` gives it the graph
     database's address and password. `environment(request)` adds its own variables; it cannot
     replace one the core sets.
     """

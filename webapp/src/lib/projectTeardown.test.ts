@@ -46,6 +46,8 @@ vi.mock('@/lib/prisma', () => ({
     }),
   },
 }))
+const core = vi.hoisted(() => ({ CORE_RECORD: null as object | null, CORE_PLUGIN_SERVER_ENTRIES: [] }))
+vi.mock('@/lib/corePlugins/server.generated', () => core)
 vi.mock('@/lib/orchestrator', () => ({ orchestratorFetch: (...a: unknown[]) => h.orchestrator(...a) }))
 vi.mock('@/lib/agentFetch', async () => ({
   ...(await vi.importActual<typeof import('@/lib/agentFetch')>('@/lib/agentFetch')),
@@ -145,6 +147,25 @@ describe('the steps of the project delete, in its order', () => {
     const logs = h.orchestrator.mock.calls.filter(c => String(c[0]).endsWith('/logs/projects/p1'))
     expect(logs).toHaveLength(1)
     expect(logs[0][1]).toMatchObject({ method: 'DELETE' })
+  })
+
+  test('Core plugin jobs are stopped only where a plugin is installed, and one still running is reported', async () => {
+    const asked = () => h.orchestrator.mock.calls.map(c => String(c[0])).filter(u => u.endsWith('/core-plugin-jobs/p1/stop-all'))
+    const stopped = (r: { steps: { step: string; outcome: string }[] }) => r.steps.find(s => s.step === 'stop_scans')?.outcome
+    expect(stopped(await teardownProject(PROJECT, ACTOR))).toBe('ok')
+    expect(asked()).toEqual([])
+    core.CORE_RECORD = { sha256: 'a', plugins: [] }
+    try {
+      const orchestrator = h.orchestrator.getMockImplementation()!
+      for (const [still_running, outcome] of [[0, 'ok'], [1, 'failed']] as const) {
+        h.orchestrator.mockImplementation(async (url: string, init?: { method?: string }) =>
+          url.endsWith('/core-plugin-jobs/p1/stop-all') ? { ok: true, json: async () => ({ still_running }) } : orchestrator(url, init))
+        expect(stopped(await teardownProject(PROJECT, ACTOR))).toBe(outcome)
+      }
+      expect(asked()).toHaveLength(2)
+    } finally {
+      core.CORE_RECORD = null
+    }
   })
 
   test('captured bodies are listed before the delete and collected after it', async () => {

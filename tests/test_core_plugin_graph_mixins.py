@@ -1,6 +1,7 @@
 """A Core plugin's graph methods join Neo4jClient, after the core's and never over them."""
 import sys
 from pathlib import Path
+from unittest import mock
 
 import pytest
 
@@ -60,6 +61,7 @@ def test_the_examples_read_is_scoped_to_the_project(client):
     ("def prune_unseen_findings(self): pass", "collision:prune_unseen_findings"),
     ("def __init__(self): pass", "collision:__init__"),
     ("def __enter__(self): pass", "collision:__enter__"),
+    ("driver = property(lambda self: None)", "collision:driver"),
 ])
 def test_a_method_the_client_has_is_never_replaced(client, body, reason):
     built, refused = client(add_service(client.root, "demo", "graph_db", mixin(body)))
@@ -100,3 +102,12 @@ def test_an_image_without_the_contract_has_the_cores_client(client, monkeypatch)
     monkeypatch.setitem(sys.modules, "core_hooks", None)
     from graph_db.neo4j_client import Neo4jClient
     assert Neo4jClient.__mro__[1].__name__ == "BaseMixin"
+
+
+def test_every_attribute_the_client_sets_is_reserved(client, monkeypatch):
+    built, _ = client()
+    from graph_db import core_plugins
+    from graph_db.mixins import base_mixin
+    monkeypatch.setattr(base_mixin, "GraphDatabase", mock.MagicMock())
+    monkeypatch.setattr(base_mixin, "init_schema", lambda session: None)
+    assert set(vars(built("bolt://x", "u", "p"))) == core_plugins._CLIENT_ATTRIBUTES

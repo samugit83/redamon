@@ -18,6 +18,7 @@ import { Loader2, Activity } from 'lucide-react'
 import { useAlertModal } from '@/components/ui'
 import { usePaged, Pager } from './pagination'
 import { readApiError, toApiError, type ApiError } from '@/lib/apiError'
+import { pluginJobLabel } from '@/lib/corePlugins/runtime'
 import { useRefusal } from '@/hooks/useRefusal'
 import styles from './ScanScheduleTable.module.css'
 
@@ -60,7 +61,7 @@ const KIND_LABEL: Record<string, string> = {
 const POLL_MS = 8000
 
 /** Shared with the Run history table so one scan kind reads the same in both. */
-export function kindLabel(k: string) { return KIND_LABEL[k] ?? k }
+export function kindLabel(k: string) { return KIND_LABEL[k] ?? pluginJobLabel(k) ?? k }
 
 function fmt(iso: string | null): string {
   if (!iso) return '-'

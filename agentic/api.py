@@ -158,7 +158,7 @@ async def lifespan(app: FastAPI):
         logger.info(f"RoE parse prompt matches the loaded registry ({_boot_digest[:12]})")
 
     if core_plugins.result().plugins or core_plugins.result().refused:
-        logger.info("Core plugins: %s", json.dumps(core_plugins.result().status()))
+        logger.info("Core plugins: %s", json.dumps(core_plugins.status()))
 
     logger.info("RedAmon Agent API ready (WebSocket)")
 
@@ -6268,7 +6268,7 @@ def _kali_job_of_another(job_id: str, user_id: Optional[str], state: Optional[di
 async def core_hooks_status():
     """Which Core plugins this image loaded, by archive hash, and why another was refused. The
     webapp compares it with its own record before it offers a plugin's features."""
-    return core_plugins.result().status()
+    return core_plugins.status()
 
 
 # Master key only. require_internal_auth_only also accepts SCANNER_API_KEY, which

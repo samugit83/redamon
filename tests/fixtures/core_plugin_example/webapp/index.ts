@@ -14,4 +14,9 @@ export default function register(hooks: WebappHooks): void {
     label: 'Example section',
     load: () => import('./ExampleSection'),
   })
+  hooks.addAgentTool({
+    name: 'example_echo',
+    phases: ['informational', 'exploitation', 'post_exploitation'],
+    dangerous: false,
+  })
 }

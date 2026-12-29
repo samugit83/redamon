@@ -25,7 +25,7 @@ vi.mock('@/lib/corePlugins/server.generated', () => ({
 import { renderPluginReportSections } from './pluginSections'
 
 const project = { projectId: 'p1', userId: 'alice' }
-afterEach(() => { vi.restoreAllMocks() })
+afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers() })
 
 test('a section with nothing to say is left out', async () => {
   h.render.mockResolvedValue('<p>found</p>')
@@ -33,10 +33,17 @@ test('a section with nothing to say is left out', async () => {
   expect(h.render).toHaveBeenCalledWith(project)
 })
 
-test('a section that fails stays, and says its results are missing', async () => {
+test.each([
+  ['that throws', () => Promise.reject(new Error('SECRET-MARKER'))],
+  ['that gives no text', async () => undefined],
+  ['that never answers', () => new Promise(() => {})],
+])('a section %s stays, and says its results are missing', async (_case, render) => {
+  vi.useFakeTimers()
   vi.spyOn(console, 'error').mockImplementation(() => {})
-  h.render.mockRejectedValue(new Error('SECRET-MARKER'))
-  const [section] = await renderPluginReportSections(project)
+  h.render.mockImplementation(render)
+  const rendered = renderPluginReportSections(project)
+  await vi.advanceTimersByTimeAsync(30_000)
+  const [section] = await rendered
   expect(section.html).toContain('missing from this report')
   expect(section.html).not.toContain('SECRET-MARKER')
 })

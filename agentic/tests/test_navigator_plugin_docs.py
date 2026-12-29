@@ -58,7 +58,7 @@ def run_tool(index, name, **args):
 
 # The index
 
-def test_without_a_plugin_nothing_changes(wiki, index):
+def test_the_public_index_and_contents_name_no_plugin(wiki, index):
     public = wi.build_index(wiki)
     assert all(p.plugin is None and ":" not in p.name for p in public.pages.values())
     assert "plugin" not in toc_text(public).lower()

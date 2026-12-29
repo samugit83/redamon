@@ -9,7 +9,7 @@ import { describe, expect, test, vi } from 'vitest'
 vi.mock('@/lib/prisma', () => ({ default: {} }))
 
 import { ServerHooks, type McpTool, type ReportSection } from './server'
-import { WebappHooks, type PluginAttackSkill, type SlotEntry } from './webapp'
+import { WebappHooks, type PluginAgentTool, type PluginAttackSkill, type SlotEntry } from './webapp'
 
 const load = async () => ({ default: () => null })
 const slot: SlotEntry = { slot: 'graph.tabs', id: 'demo:map', label: 'Map', load, docsPage: 'Map' }
@@ -50,6 +50,7 @@ describe('WebappHooks', () => {
       [{ load: undefined }, /load/],
       [{ docsPage: '../Home' }, /page name/],
       [{ docsPage: 'demo:Map' }, /page name/],
+      [{ slot: 'insights.sections' }, /no docsPage/],
     ])
     hooks.addSlotEntry(slot)
     expect(() => hooks.addSlotEntry(slot)).toThrow(/twice/)
@@ -69,6 +70,20 @@ describe('WebappHooks', () => {
   })
 })
 
+test('refuses the row of a tool the agent could not have', () => {
+  const hooks = new WebappHooks('demo')
+  const row: PluginAgentTool = { name: 'demo_scan', phases: ['exploitation'], dangerous: true }
+  refuse((t: PluginAgentTool) => hooks.addAgentTool(t), row, [
+    [{ name: 'Demo' }, /tool name/],
+    [{ phases: [] }, /phases/],
+    [{ phases: ['later'] }, /phases/],
+    [{ dangerous: undefined }, /dangerous/],
+  ])
+  hooks.addAgentTool(row)
+  expect(hooks.agentTools).toEqual([row])
+  expect(() => hooks.addAgentTool(row)).toThrow(/twice/)
+})
+
 describe('ServerHooks', () => {
   test('refuses an MCP tool that says too little, or that would skip a check of the core', () => {
     const hooks = new ServerHooks('demo')
@@ -80,6 +95,9 @@ describe('ServerHooks', () => {
       [{ scopes: ['recon:everything'] }, /scopes/],
       [{ level: 'any' }, /project level/],
       [{ effect: 'none' }, /effect/],
+      [{ effect: 'write' }, /level W/],
+      [{ effect: 'destructive', level: 'R*', scopes: ['recon:scan'] }, /level W/],
+      [{ effect: 'write', level: 'W' }, /scope that writes/],
       [{ input: { projectId: {} } }, /projectId/],
       [{ run: 'x' }, /run/],
     ])

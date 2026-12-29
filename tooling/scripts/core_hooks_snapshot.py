@@ -47,7 +47,8 @@ def _default(value) -> str:
 
 def _signature(entry: str, function) -> dict[str, str]:
     signature = inspect.signature(function)
-    out = {entry: f"() -> {signature.return_annotation}"}
+    waits = "async " if inspect.iscoroutinefunction(function) else ""
+    out = {entry: f"{waits}() -> {signature.return_annotation}"}
     params = [p for p in signature.parameters.values() if p.name != "self"]
     for i, p in enumerate(params):
         place = f"#{i}" if p.kind is p.POSITIONAL_OR_KEYWORD else p.kind.description
@@ -58,11 +59,15 @@ def _signature(entry: str, function) -> dict[str, str]:
 
 
 def _dataclass_fields(entry: str, cls: type) -> dict[str, str]:
-    out = {}
+    out, position = {}, 0
     for f in dataclasses.fields(cls):
         default = f.default if f.default is not dataclasses.MISSING else f.default_factory
-        out[f"{entry}.{f.name}"] = (str(f.type) if default is dataclasses.MISSING
-                                    else f"? {f.type} = {_default(default)}")
+        text = str(f.type) if default is dataclasses.MISSING else f"? {f.type} = {_default(default)}"
+        # A plugin may give a field by its position; one it only reads has none.
+        if entry not in GIVEN_BY_THE_CORE:
+            text += " keyword-only" if f.kw_only else f" #{position}"
+            position += not f.kw_only
+        out[f"{entry}.{f.name}"] = text
     return out
 
 

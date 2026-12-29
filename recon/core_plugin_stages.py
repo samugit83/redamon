@@ -5,6 +5,7 @@ Every reader here answers nothing when no plugin is installed, so the pipeline i
 from __future__ import annotations
 
 import copy
+import json
 from collections.abc import Callable, Mapping
 from types import MappingProxyType
 
@@ -53,10 +54,20 @@ def writes_graph(name: str) -> bool:
 def _isolated(stage: ReconStage) -> Callable[[dict, Mapping], dict]:
     def run(snapshot: dict, settings: Mapping) -> dict:
         # The other tools of the fan-out share this snapshot.
-        found = stage.run(copy.deepcopy(snapshot), MappingProxyType(dict(settings)))
+        try:
+            found = stage.run(copy.deepcopy(snapshot), MappingProxyType(dict(settings)))
+        except SystemExit:
+            raise RuntimeError("the stage tried to end the scan") from None
         if not isinstance(found, dict):
             raise TypeError(f"the stage returned {type(found).__name__}, not a dict")
-        return found
+        # One value JSON can't hold would make every later save of the scan fail.
+        return json.loads(json.dumps(found))
+    return run
+
+
+def _failed(error: BaseException) -> Callable[[dict, Mapping], dict]:
+    def run(snapshot: dict, settings: Mapping) -> dict:
+        raise RuntimeError(f"the stage could not decide whether to run: {type(error).__name__}: {error}")
     return run
 
 
@@ -69,8 +80,12 @@ def tools_for(place: str, settings: Mapping) -> dict[str, Callable[[dict, Mappin
         if place == "active_scan" and settings.get("STEALTH_MODE") and not stage.stealth_safe:
             print(f"[-][Pipeline] {stage.name}: not run in stealth mode")
             continue
-        if stage.enabled(MappingProxyType(dict(settings))):
-            tools[stage.name] = _isolated(stage)
+        try:
+            if stage.enabled(MappingProxyType(dict(settings))):
+                tools[stage.name] = _isolated(stage)
+        except (Exception, SystemExit) as e:  # noqa: BLE001
+            # Its failure in the fan-out is recorded, and keeps the findings of its last run.
+            tools[stage.name] = _failed(e)
     return tools
 
 

@@ -10,6 +10,7 @@ import json
 import os
 import re
 import stat
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -147,12 +148,22 @@ def _files(folder: Path, prefix: str = "") -> list[tuple[str, Path]]:
 
 def tree_sha256(folder: Path) -> str:
     """SHA-256 of `<path>\\t<sha256 of the file>\\n` per regular file, sorted by path as bytes."""
+    return read_tree(folder, lambda path: False)[0]
+
+
+def read_tree(folder: Path, keep: Callable[[str], bool]) -> tuple[str, dict[str, bytes]]:
+    """The tree's hash, and the content of the files whose path `keep` accepts, from one read:
+    a file read again later may no longer be the one that was hashed."""
     if not stat.S_ISDIR(os.lstat(folder).st_mode):
         raise TreeError("is not a real folder")
-    whole = hashlib.sha256()
+    whole, kept = hashlib.sha256(), {}
     for path, file in sorted(_files(folder), key=lambda f: f[0].encode("utf-8")):
         fd = os.open(file, os.O_RDONLY | os.O_NOFOLLOW)
         with os.fdopen(fd, "rb") as f:
-            digest = hashlib.file_digest(f, "sha256").hexdigest()
+            if keep(path):
+                kept[path] = f.read()
+                digest = hashlib.sha256(kept[path]).hexdigest()
+            else:
+                digest = hashlib.file_digest(f, "sha256").hexdigest()
         whole.update(f"{path}\t{digest}\n".encode("utf-8"))
-    return whole.hexdigest()
+    return whole.hexdigest(), kept

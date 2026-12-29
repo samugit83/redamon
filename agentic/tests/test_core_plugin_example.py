@@ -10,7 +10,7 @@ import pytest
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "tests"))
 
-from core_plugin_example_tree import EXAMPLE_ID, add_example, write_record  # noqa: E402
+from core_plugin_example_tree import EXAMPLE_ID, add_example, add_service, write_record  # noqa: E402
 
 MASTER = "master-key-for-core-hooks-status-test"
 SCANNER = "scanner-key-for-core-hooks-status-test"
@@ -19,7 +19,15 @@ SCANNER = "scanner-key-for-core-hooks-status-test"
 @pytest.fixture(scope="module", autouse=True)
 def example(tmp_path_factory):
     root = tmp_path_factory.mktemp("core-plugins")
-    write_record(root, add_example(root))
+    # Its graph part would replace a method of the client, so only that part refuses it.
+    broken = add_service(root, "broken-graph", "graph_db", """
+class Mixin:
+    def close(self): pass
+
+def register(hooks):
+    hooks.add_mixin(Mixin)
+""")
+    write_record(root, add_example(root), broken)
     with pytest.MonkeyPatch.context() as patch:
         patch.setenv("REDAMON_CORE_PLUGINS_DIR", str(root))
         patch.setenv("INTERNAL_API_KEY", MASTER)
@@ -49,5 +57,6 @@ def test_the_status_is_for_the_master_key_only(key, code):
     assert answer.status_code in ((code,) if code == 200 else (401, 403))
     if code == 200:
         status = answer.json()
-        assert status["plugins"] == {EXAMPLE_ID: "a" * 64} and status["refused"] == []
+        assert status["plugins"] == {EXAMPLE_ID: "a" * 64}
+        assert status["refused"] == [{"id": "broken-graph", "reason": "collision:close"}]
         assert os.environ["REDAMON_CORE_PLUGINS_DIR"] not in answer.text

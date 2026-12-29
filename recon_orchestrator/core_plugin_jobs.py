@@ -142,14 +142,14 @@ class PluginJobs:
 
     # What the manager's sweeps read
 
-    def _live_states(self) -> list[CorePluginJobState]:
+    def live_states(self) -> list[CorePluginJobState]:
         return [s for s in self._states.values() if s.status in _LIVE]
 
     def active_keys(self) -> set[str]:
-        return {self._key(s) for s in self._live_states()}
+        return {self._key(s) for s in self.live_states()}
 
     def active_projects(self) -> set[str]:
-        return {s.project_id for s in self._live_states()}
+        return {s.project_id for s in self.live_states()}
 
     def _key(self, state: CorePluginJobState) -> str:
         return self._cm._scan_key(run_kind(state.plugin_id, state.kind), state.project_id)
@@ -161,8 +161,15 @@ class PluginJobs:
             except Exception:  # noqa: BLE001 - one job must not stop the sweep
                 logger.warning("[core-plugins] could not refresh %s of %s", kind, plugin_id)
 
-    async def stop_all(self, timeout: int) -> None:
-        for state in self._live_states():
+    async def stop_project(self, project_id: str) -> int:
+        """Stop every job of a project that is being deleted. Returns how many still run."""
+        await self.stop_all(timeout=10, project_id=project_id)
+        return sum(1 for s in self.live_states() if s.project_id == project_id)
+
+    async def stop_all(self, timeout: int, project_id: Optional[str] = None) -> None:
+        for state in self.live_states():
+            if project_id is not None and state.project_id != project_id:
+                continue
             try:
                 await self.stop(state.plugin_id, state.kind, state.project_id, timeout=timeout)
             except Exception as e:  # noqa: BLE001

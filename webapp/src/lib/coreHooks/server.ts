@@ -9,6 +9,7 @@
 import type { z } from 'zod'
 import { PROJECT_LEVELS, type ProjectLevel } from '@/lib/authz/permissions'
 import { checkQualifiedId } from '@/lib/corePlugins/qualifiedId'
+import { MCP_SCOPE_COPY } from '@/lib/mcp/scopeCopy'
 import { isKnownScope, type McpScope } from '@/lib/mcpAuth'
 import type { QualifiedId } from './webapp'
 
@@ -34,7 +35,10 @@ export interface McpTool {
   description: string
   scopes: readonly McpScope[]
   level: ProjectLevel
-  /** `destructive` when it overwrites or stops something: an MCP client then asks its person first. */
+  /**
+   * `destructive` when it overwrites or stops something: an MCP client then asks its person first.
+   * Anything but `read` needs a scope that writes and a level of `W` or above.
+   */
   effect: 'read' | 'write' | 'destructive'
   /** The other arguments. */
   input?: z.ZodRawShape
@@ -45,7 +49,8 @@ export interface McpTool {
 export interface ReportSection {
   id: QualifiedId
   title: string
-  /** The section's HTML, with every value from a target escaped, or null to leave the section out. */
+  /** The section's HTML, with every value from a target escaped, or null to leave the section out.
+   *  After 30 seconds the report goes on without it, and says so. */
   render: (project: PluginProject) => Promise<string | null>
 }
 
@@ -82,6 +87,10 @@ export class ServerHooks {
     if (tool.scopes.length === 0 || !tool.scopes.every(isKnownScope)) throw new Error(`${tool.name}: scopes must name MCP scopes`)
     if (!PROJECT_LEVELS.includes(tool.level)) throw new Error(`${tool.name}: ${tool.level} is not a project level`)
     if (!EFFECTS.includes(tool.effect)) throw new Error(`${tool.name}: effect must be one of ${EFFECTS.join(', ')}`)
+    if (tool.effect !== 'read') {
+      if (tool.level === 'R' || tool.level === 'R*') throw new Error(`${tool.name}: a tool that changes something needs level W or above`)
+      if (tool.scopes.every((s) => MCP_SCOPE_COPY[s].access === 'read')) throw new Error(`${tool.name}: a tool that changes something needs a scope that writes`)
+    }
     if (tool.input && 'projectId' in tool.input) throw new Error(`${tool.name}: the core adds projectId`)
     if (typeof tool.run !== 'function') throw new Error(`${tool.name}: run must be a function`)
     this.#mcpTools.push({ ...tool })

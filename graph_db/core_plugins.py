@@ -5,7 +5,7 @@ A scanner image that carries no `core_hooks` has no Core plugin, and its client 
 from __future__ import annotations
 
 try:
-    from core_hooks._runtime.loader import Refusal, load_service
+    from core_hooks._runtime.loader import LoadResult, Refusal, load_service
     from core_hooks.graph import GraphHooks
 except ModuleNotFoundError as e:
     if (e.name or "").split(".")[0] != "core_hooks":
@@ -15,6 +15,8 @@ except ModuleNotFoundError as e:
 # What Python puts in every class body.
 _CLASS_ATTRIBUTES = frozenset({"__module__", "__doc__", "__dict__", "__weakref__", "__qualname__",
                                "__annotations__", "__static_attributes__", "__firstlineno__"})
+# What BaseMixin.__init__ sets on the client: a property of that name would make it fail.
+_CLIENT_ATTRIBUTES = frozenset({"uri", "user", "password", "driver"})
 
 
 def _names(mixin: type) -> set[str]:
@@ -32,7 +34,8 @@ def plugin_mixins(*core: type) -> tuple[type, ...]:
         joined = list(accepted)
         for mixin in hooks.mixins:
             taken = sorted(n for n in _names(mixin)
-                           if (n.startswith("__") and n.endswith("__")) or any(hasattr(c, n) for c in (*core, *joined)))
+                           if (n.startswith("__") and n.endswith("__")) or n in _CLIENT_ATTRIBUTES
+                           or any(hasattr(c, n) for c in (*core, *joined)))
             if taken:
                 raise Refusal(f"collision:{taken[0]}")
             joined.append(mixin)
@@ -44,3 +47,9 @@ def plugin_mixins(*core: type) -> tuple[type, ...]:
 
     load_service("graph_db", GraphHooks, accept)
     return tuple(accepted)
+
+
+def result() -> LoadResult:
+    """What loading them gave, for a service that reports it."""
+    from graph_db import neo4j_client  # noqa: F401 - building the client class loads them
+    return load_service("graph_db", GraphHooks)

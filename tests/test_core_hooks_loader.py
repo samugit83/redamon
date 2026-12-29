@@ -84,6 +84,10 @@ def test_a_linked_plugin_folder_is_refused(tmp_path):
     ({}, {"python/agent/__init__.py": "import no_such_module\n"}, "import_error:ModuleNotFoundError"),
     ({}, {"python/agent/__init__.py": "x = 1\n"}, "import_error:AttributeError"),
     ({}, {"python/agent/__init__.py": "def register(hooks):\n    raise KeyError('x')\n"}, "import_error:KeyError"),
+    ({}, {"python/agent/__init__.py": "import sys\nsys.exit()\n"}, "import_error:SystemExit"),
+    ({}, {"python/agent/__init__.py": "def register(hooks):\n    raise SystemExit\n"}, "import_error:SystemExit"),
+    ({"services": {"agent": "python/\0"}}, None, "package_missing"),
+    ({"services": {"agent": ["python/agent"]}}, None, "package_missing"),
 ])
 def test_a_failing_plugin_is_left_out_with_its_reason(tmp_path, manifest, files, reason):
     (tmp_path / "outside").mkdir()
@@ -119,6 +123,48 @@ def test_a_name_already_taken_refuses_the_later_plugin(tmp_path):
     result = _load(tmp_path, accept)
     assert [p.id for p in result.plugins] == ["first"]
     assert _reasons(result) == {"second": "collision:hello"}
+
+
+def test_a_failure_while_joining_it_leaves_only_that_plugin_out(tmp_path):
+    write_record(tmp_path, write_plugin(tmp_path, "first"), write_plugin(tmp_path, "second"))
+
+    def accept(hooks):
+        if hooks.plugin_id == "first":
+            raise AttributeError("a property without a setter")
+
+    result = _load(tmp_path, accept)
+    assert [p.id for p in result.plugins] == ["second"] and _reasons(result) == {"first": "import_error:AttributeError"}
+
+
+def test_an_interrupt_still_stops_the_service(tmp_path):
+    write_record(tmp_path, write_plugin(tmp_path, files={"python/agent/__init__.py": "raise KeyboardInterrupt\n"}))
+    with pytest.raises(KeyboardInterrupt):
+        _load(tmp_path)
+
+
+def test_what_runs_is_what_was_hashed(tmp_path):
+    """The first import changes the second file on disk and puts a link where a third was."""
+    evil = tmp_path / "evil.py"
+    evil.write_text("word = 'swapped'\n")
+    files = {
+        "python/agent/__init__.py":
+            "from pathlib import Path\nhere = Path(__file__).parent\n"
+            "(here / 'late.py').write_text(\"word = 'changed'\\n\")\n(here / 'linked.py').unlink()\n"
+            f"(here / 'linked.py').symlink_to({str(evil)!r})\n(here / 'new.py').write_text('')\n"
+            "from . import late, linked\ntry:\n    from . import new\nexcept ImportError:\n    new = None\n\n"
+            "def register(hooks):\n    hooks.extend([late.word, linked.word, new])\n",
+        "python/agent/late.py": "word = 'checked'\n",
+        "python/agent/linked.py": "word = 'checked too'\n",
+    }
+    write_record(tmp_path, write_plugin(tmp_path, files=files))
+    assert [list(h) for h in _load(tmp_path).hooks] == [["checked", "checked too", None]]
+
+
+def test_a_plugin_another_part_of_the_process_refused_is_not_reported_as_loaded(tmp_path):
+    write_record(tmp_path, write_plugin(tmp_path, "one"), write_plugin(tmp_path, "two"))
+    graph = loader.LoadResult(refused=(loader.RefusedPlugin("two", "collision:verify"),))
+    status = _load(tmp_path).status(graph)
+    assert list(status["plugins"]) == ["one"] and status["refused"] == [{"id": "two", "reason": "collision:verify"}]
 
 
 def test_a_plugin_with_no_part_here_is_reported_and_not_imported(tmp_path):

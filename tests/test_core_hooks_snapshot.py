@@ -5,7 +5,7 @@ The TypeScript half is checked where node is: webapp/src/lib/coreHooks/snapshot.
 import copy
 import json
 import types
-from dataclasses import dataclass, make_dataclass
+from dataclasses import dataclass, field, make_dataclass
 
 import pytest
 
@@ -62,6 +62,8 @@ def _drop(half, module, entry):
     (_set("typescript", "server", "McpTool.effect", "'read'"), "major"),
     (_drop("python", "agent", "AttackSkill.criteria"), "major"),
     (_drop("python", "recon", "PLACES.osint"), "major"),
+    (_set("typescript", "server", "ProjectLevel.X", "item"), "minor"),
+    (_drop("typescript", "server", "McpScope.recon:read"), "major"),
     (_drop("typescript", "webapp", "SLOTS.graph.tabs"), "major"),
 ])
 def test_what_a_change_needs(edit, level):
@@ -163,7 +165,20 @@ def _module(**names):
 def test_a_field_with_a_default_is_optional_and_one_without_is_not():
     made = make_dataclass("Made", [("a", "int"), ("b", "str", "x")])
     assert snap.describe_module(_module(Made=made)) == {
-        "Made": "dataclass", "Made.a": "int", "Made.b": "? str = 'x'"}
+        "Made": "dataclass", "Made.a": "int #0", "Made.b": "? str = 'x' #1"}
+
+
+def test_where_a_field_stands_counts_unless_the_core_builds_it():
+    made = make_dataclass("Made", [("a", "int"), ("b", "str", field(kw_only=True)), ("c", "str")])
+    given = make_dataclass("ToolContext", [("user_id", "str")])
+    assert snap.describe_module(_module(Made=made, ToolContext=given)) == {
+        "Made": "dataclass", "Made.a": "int #0", "Made.b": "str keyword-only", "Made.c": "str #1",
+        "ToolContext": "dataclass", "ToolContext.user_id": "str"}
+
+
+def test_a_function_that_must_be_awaited_says_so():
+    async def ask(name: "str") -> "bool": ...
+    assert snap.describe_module(_module(ask=ask))["ask"] == "async () -> bool"
 
 
 def test_a_public_name_missing_from_all_is_refused():

@@ -9,6 +9,7 @@ import { Modal } from '@/components/ui/Modal/Modal'
 import { WikiInfoButton } from '@/components/ui/WikiInfoButton'
 import { failureText } from '@/components/settings/failureText'
 import { readApiError } from '@/lib/apiError'
+import { CORE_PLUGIN_REGISTRY } from '@/lib/corePlugins/runtime'
 import { useOwnerCatalogSource } from '@/hooks/useOwnerCatalog'
 import { invalidateUserSettings, readUserSettings } from '@/hooks/useUserSettings'
 import { serversOf, useMcpServers } from '@/hooks/useMcpServers'
@@ -305,15 +306,16 @@ export function ToolMatrixSection({ data, updateField }: ToolMatrixSectionProps)
               { id: 'msf_restart', label: 'msf_restart' },
               { id: 'tradecraft_lookup', label: 'tradecraft_lookup' },
               { id: 'code_analyst', label: 'code_analyst' },
-            ].map(tool => {
+              ...CORE_PLUGIN_REGISTRY.agentTools.map(t => ({ id: t.name, label: t.name, defaultPhases: t.phases })),
+            ].map((tool: { id: string; label: string; defaultPhases?: readonly string[] }) => {
               const phaseMap = (typeof data.agentToolPhaseMap === 'string'
                 ? JSON.parse(data.agentToolPhaseMap)
                 : data.agentToolPhaseMap ?? {}) as Record<string, string[]>
-              const toolPhases = phaseMap[tool.id] || []
+              const toolPhases = phaseMap[tool.id] || tool.defaultPhases || []
 
               const togglePhase = (phase: string) => {
                 const newMap = { ...phaseMap }
-                const current = newMap[tool.id] || []
+                const current = toolPhases
                 if (current.includes(phase)) {
                   newMap[tool.id] = current.filter((p: string) => p !== phase)
                 } else {

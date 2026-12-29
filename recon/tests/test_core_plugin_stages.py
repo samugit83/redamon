@@ -44,6 +44,15 @@ def broken(recon_data, settings):
 def wrong(recon_data, settings):
     return ["not", "a", "dict"]
 
+def exits(recon_data, settings):
+    raise SystemExit(0)
+
+def not_json(recon_data, settings):
+    return {"names": {"a", "b"}}
+
+def undecided(settings):
+    return settings["NO_SUCH_SETTING"]
+
 def off(settings):
     return bool(settings.get("DEMO_ON"))
 
@@ -58,6 +67,9 @@ def register(hooks):
     hooks.add_stage(ReconStage(name="demo_broken", place="osint", run=broken, writes_graph=True,
                                finding_sources=("demo_broken_finding",)))
     hooks.add_stage(ReconStage(name="demo_wrong", place="osint", run=wrong))
+    hooks.add_stage(ReconStage(name="demo_exits", place="osint", run=exits))
+    hooks.add_stage(ReconStage(name="demo_not_json", place="osint", run=not_json))
+    hooks.add_stage(ReconStage(name="demo_undecided", place="osint", run=scan, enabled=undecided))
     hooks.add_stage(ReconStage(name="demo_off", place="osint", run=scan, enabled=off))
     hooks.add_partial_tool(PartialTool(tool_id="DemoCheck", run=alone))
     hooks.add_partial_tool(PartialTool(tool_id="DemoIpCheck", run=alone, ip_mode=True, stealth_safe=True))
@@ -135,12 +147,17 @@ def test_the_stages_run_in_the_scan(rm, monkeypatch, capsys, mode):
 
 
 @pytest.mark.parametrize("mode", ["ip", "domain"])
-def test_a_failed_stage_is_recorded_and_the_scan_goes_on(rm, monkeypatch, mode):
+def test_a_failed_stage_is_recorded_and_the_scan_goes_on(rm, monkeypatch, tmp_path, mode):
     result, _, noted = _run(rm, monkeypatch, mode)
-    assert result["metadata"]["phase_errors"] == {
-        "demo_broken": "no answer", "demo_wrong": "the stage returned list, not a dict"}
-    assert sorted(noted) == ["demo_broken", "demo_wrong"]
-    assert "demo_scan" in result
+    said = result["metadata"]["phase_errors"]
+    assert (said["demo_broken"], said["demo_wrong"], said["demo_exits"]) == (
+        "no answer", "the stage returned list, not a dict", "the stage tried to end the scan")
+    assert "not JSON serializable" in said["demo_not_json"]
+    assert "could not decide" in said["demo_undecided"] and "NO_SUCH_SETTING" in said["demo_undecided"]
+    assert set(noted) == set(said) == {"demo_broken", "demo_wrong", "demo_exits", "demo_not_json", "demo_undecided"}
+    assert "demo_scan" in result and not {"demo_not_json", "demo_undecided"} & set(result)
+    saved = [json.loads(f.read_text()) for f in tmp_path.rglob("*.json")]
+    assert any("demo_scan" in s for s in saved), "the scan's file is still written after them"
 
 
 def test_a_stage_decides_from_the_settings_whether_it_runs(rm, monkeypatch):

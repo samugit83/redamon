@@ -4,6 +4,7 @@
  * newer build than the one rendering it.
  */
 import type { ErrorKind, KeyResult, Meter, MeterUnit, MeterWindow, NotCheckedReason } from '@/lib/apiUsage/types'
+import { pluginJobLabel } from '@/lib/corePlugins/runtime'
 
 export const ERROR_TEXT: Record<ErrorKind, { title: string; action: string }> = {
   invalid_key: { title: 'Key rejected', action: 'Re-enter the key or remove it' },
@@ -51,7 +52,7 @@ const SCAN_KIND_TEXT: Record<string, string> = {
 }
 
 export function scanKindText(kind: string): string {
-  return SCAN_KIND_TEXT[kind] ?? kind
+  return SCAN_KIND_TEXT[kind] ?? pluginJobLabel(kind) ?? kind
 }
 
 const INT = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 })

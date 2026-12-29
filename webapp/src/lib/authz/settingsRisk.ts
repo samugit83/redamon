@@ -26,6 +26,7 @@
  * Pure: the caller hands the row before the write and the values it will write; the decision per
  * level is `meetsLevel`, so the toggles mean the same here as on every route.
  */
+import { CORE_PLUGIN_REGISTRY } from '@/lib/corePlugins/runtime'
 import { field, fieldsWhere, type NamedField, type RegistryField, type ShareClass } from '@/lib/reconSettings/registry'
 import { sameValue } from '@/lib/reconSettings/roeParse'
 import { validateValue } from '@/lib/reconSettings/validators'
@@ -287,10 +288,14 @@ function phaseMapLoosening(before: unknown, after: unknown): string | null {
   const was = asMap(before)
   const now = asMap(after)
   const opened: string[] = []
-  for (const tool of DANGEROUS_AGENT_TOOLS) {
-    // A tool the map does not name runs in no phase: any phase is earlier than none.
-    const earliest = Math.min(...admittedPhases(was[tool]))
-    const earlier = admittedPhases(now[tool]).filter(i => i < earliest)
+  // A core tool the map does not name runs in no phase, and any phase is earlier than none; a
+  // Core plugin's runs in its own defaults (is_tool_allowed_in_phase, agentic/project_settings.py).
+  const plugins = CORE_PLUGIN_REGISTRY.agentTools.filter(t => t.dangerous)
+  const phasesIn = (map: Record<string, unknown>, tool: string) =>
+    admittedPhases(tool in map ? map[tool] : plugins.find(t => t.name === tool)?.phases)
+  for (const tool of [...DANGEROUS_AGENT_TOOLS, ...plugins.map(t => t.name)]) {
+    const earliest = Math.min(...phasesIn(was, tool))
+    const earlier = phasesIn(now, tool).filter(i => i < earliest)
     if (earlier.length) opened.push(`${tool} in ${AGENT_PHASES[earlier[0]]}`)
   }
   return opened.length ? `opens ${opened.join(', ')}, ahead of the approvals its old phases sat behind` : null

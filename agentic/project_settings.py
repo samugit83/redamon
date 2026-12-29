@@ -1627,9 +1627,15 @@ def get_dos_settings_dict() -> dict:
 _CORE_SKILLS = frozenset(DEFAULT_AGENT_SETTINGS['ATTACK_SKILL_CONFIG']['builtIn'])
 
 
+# A system MCP tool in none of the lists below. SYSTEM_MCP_TOOL_NAMES is in tools.py, which
+# imports this module.
+_OTHER_SYSTEM_TOOLS = frozenset({'execute_masscan'})
+
+
 def core_tool_names() -> frozenset[str]:
     """Every tool name the core uses, so none can be taken by a plugin."""
     return (frozenset(DEFAULT_AGENT_SETTINGS['TOOL_PHASE_MAP']) | DANGEROUS_TOOLS | GRAPH_COMPANION_TOOLS
+            | _OTHER_SYSTEM_TOOLS
             | TRADECRAFT_COMPANION_TOOLS | WORDLIST_COMPANION_TOOLS | _CODE_TOOL_NAMES)
 
 
