@@ -58,7 +58,7 @@ NEVER_SENT = re.compile(
     r"|sleep|delay|benchmark|waitfor|timeout|__|import|eval\(|system|popen|getruntime|constructor|require\(", re.I)
 #: Values that could match more rows than the original one, and the pages whose POST only reads
 #: (section 5.2 of the plan): anywhere else such a value could change every row.
-WIDENING = re.compile(r"\bor\b[^=]*=|\$ne|^\*$", re.I)
+WIDENING = re.compile(r"\bor\b.*(?:=|\blike\b)|\|\||\$ne|^\*$", re.I)
 READS = re.compile(r"/(?![^/]*(?:add|update|save|create|edit|delete|remove|set|move|import))[^/]*"
                    r"\b(search|filter|find|query|lookup|list|autocomplete|suggest|browse)(\.\w{2,5})?/?$", re.I)
 #: The made-up host of the redirect test: ten letters. The lab's own pages name site.example.

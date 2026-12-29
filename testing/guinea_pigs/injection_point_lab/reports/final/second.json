@@ -1,0 +1,187 @@
+{
+ "FT30": {
+  "pass": true,
+  "note": "[('ssrf', '/preview', 'url')]",
+  "project": "cmy98qvln03ckm301ylm8rsla"
+ },
+ "FT31": {
+  "pass": true,
+  "note": "0 lead(s), 0 test value(s) on /login, its fields: {('skipped', 'login'): 5}",
+  "project": "cmy98qxhn03com301rf3hg69u"
+ },
+ "FT7": {
+  "pass": true,
+  "note": "query_injection",
+  "project": "cmy99mxtg03tjm3015yaiebpt"
+ },
+ "FT8": {
+  "pass": true,
+  "note": "query_injection",
+  "project": "cmy99mxtg03tjm3015yaiebpt"
+ },
+ "FT9": {
+  "pass": true,
+  "note": "ldap_injection",
+  "project": "cmy99mxtg03tjm3015yaiebpt"
+ },
+ "FT10": {
+  "pass": true,
+  "note": "ldap_injection",
+  "project": "cmy99mxtg03tjm3015yaiebpt"
+ },
+ "FT11": {
+  "pass": true,
+  "note": "template_injection",
+  "project": "cmy99mxtg03tjm3015yaiebpt"
+ },
+ "FT12": {
+  "pass": true,
+  "note": "ssrf",
+  "project": "cmy99mxtg03tjm3015yaiebpt"
+ },
+ "FT26": {
+  "pass": true,
+  "note": "0 alarm(s) [], 6 place(s): {'quiet': 6}",
+  "project": "cmy99mxtg03tjm3015yaiebpt"
+ },
+ "nothing else on intranet": {
+  "pass": true,
+  "note": "0 lead(s) on a field nobody listed: {}",
+  "project": "cmy99mxtg03tjm3015yaiebpt"
+ },
+ "FT29": {
+  "pass": true,
+  "note": "0 alarm(s) [], 37 place(s): {'quiet': 34, 'reacted': 3}",
+  "project": "cmy98qz4a03csm3015knmmc87"
+ },
+ "nothing else on clean": {
+  "pass": true,
+  "note": "0 lead(s) on a field nobody listed: {}",
+  "project": "cmy98qz4a03csm3015knmmc87"
+ },
+ "FT13": {
+  "pass": true,
+  "note": "nosql_injection",
+  "project": "cmy99n59n03u6m301no7jw86e"
+ },
+ "FT14": {
+  "pass": true,
+  "note": "nosql_injection",
+  "project": "cmy99n59n03u6m301no7jw86e"
+ },
+ "FT15": {
+  "pass": false,
+  "note": "nothing on this field; [('reacted', 'unexplained_break')]",
+  "project": "cmy99n59n03u6m301no7jw86e"
+ },
+ "FT16": {
+  "pass": true,
+  "note": "template_injection",
+  "project": "cmy99n59n03u6m301no7jw86e"
+ },
+ "FT17": {
+  "pass": true,
+  "note": "ssrf",
+  "project": "cmy99n59n03u6m301no7jw86e"
+ },
+ "FT18": {
+  "pass": false,
+  "note": "nothing on this field; [('reacted', 'unexplained_break')]",
+  "project": "cmy99n59n03u6m301no7jw86e"
+ },
+ "FT27": {
+  "pass": true,
+  "note": "0 alarm(s) [], 6 place(s): {'quiet': 6}",
+  "project": "cmy99n59n03u6m301no7jw86e"
+ },
+ "nothing else on api": {
+  "pass": true,
+  "note": "0 lead(s) on a field nobody listed: {}",
+  "project": "cmy99n59n03u6m301no7jw86e"
+ },
+ "FT32": {
+  "pass": true,
+  "note": "0 lead(s), 0 test value(s) on /login, its fields: {('skipped', 'login'): 2}",
+  "project": "cmy9ahrjx04j2m3013frula9s"
+ },
+ "FT19": {
+  "pass": true,
+  "note": "sql_injection",
+  "project": "cmy99nax703unm301qt4hc98h"
+ },
+ "FT20": {
+  "pass": true,
+  "note": "xpath_injection",
+  "project": "cmy99nax703unm301qt4hc98h"
+ },
+ "FT21": {
+  "pass": true,
+  "note": "query_injection",
+  "project": "cmy99nax703unm301qt4hc98h"
+ },
+ "FT22": {
+  "pass": true,
+  "note": "template_injection",
+  "project": "cmy99nax703unm301qt4hc98h"
+ },
+ "FT23": {
+  "pass": true,
+  "note": "2 operation(s) in the graph, the service has 2",
+  "project": "cmy99nax703unm301qt4hc98h"
+ },
+ "FT24": {
+  "pass": true,
+  "note": "verbose_error",
+  "project": "cmy99nax703unm301qt4hc98h"
+ },
+ "FT28": {
+  "pass": true,
+  "note": "0 alarm(s) [], 6 place(s): {'quiet': 6}",
+  "project": "cmy99nax703unm301qt4hc98h"
+ },
+ "nothing else on legacy": {
+  "pass": true,
+  "note": "0 lead(s) on a field nobody listed: {}",
+  "project": "cmy99nax703unm301qt4hc98h"
+ },
+ "FT1": {
+  "pass": true,
+  "note": "sql_injection",
+  "project": "cmy9a3gfk0475m3015618ip6r"
+ },
+ "FT2": {
+  "pass": false,
+  "note": "nothing on this field; [('quiet', '')]",
+  "project": "cmy9a3gfk0475m3015618ip6r"
+ },
+ "FT3": {
+  "pass": true,
+  "note": "template_injection",
+  "project": "cmy9a3gfk0475m3015618ip6r"
+ },
+ "FT4": {
+  "pass": true,
+  "note": "ssrf",
+  "project": "cmy9a3gfk0475m3015618ip6r"
+ },
+ "FT5": {
+  "pass": true,
+  "note": "open_redirect",
+  "project": "cmy9a3gfk0475m3015618ip6r"
+ },
+ "FT6": {
+  "pass": true,
+  "note": "verbose_error",
+  "project": "cmy9a3gfk0475m3015618ip6r"
+ },
+ "FT25": {
+  "pass": true,
+  "note": "0 alarm(s) [], 6 place(s): {'quiet': 6}",
+  "project": "cmy9a3gfk0475m3015618ip6r"
+ },
+ "nothing else on shop": {
+  "pass": true,
+  "note": "0 lead(s) on a field nobody listed: {}",
+  "project": "cmy9a3gfk0475m3015618ip6r"
+ }
+}
