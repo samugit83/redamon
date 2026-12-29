@@ -287,7 +287,7 @@ def judge(target: str, project_id: str) -> dict:
                                  f"{len(safe)} place(s): {dict(results)}")
     rest = [v for v in leads if v["id"] not in planted and v["site"] in sites and v["site"] != "clean"
             and not any(e["site"] == v["site"] and e["path"].rstrip("/") == v["path"].rstrip("/") for e in known["safe"])]
-    rows["nothing else"] = (not rest, f"{len(rest)} lead(s) on a field nobody listed: {dict(Counter((v['site'], v['injection_class']) for v in rest))}")
+    rows[f"nothing else on {target}"] = (not rest, f"{len(rest)} lead(s) on a field nobody listed: {dict(Counter((v['site'], v['injection_class']) for v in rest))}")
     return rows
 
 
@@ -319,7 +319,7 @@ def cmd_score(target: str, project_id: str, record: str, off: bool) -> int:
     if state not in ("completed", "complete", "done", "finished"):
         rows = {row: (False, f"the scan ended as {state}; {note}") for row, (_, note) in rows.items()}
     for row, (good, note) in rows.items():
-        print(f"{row:13} {'PASS' if good else 'FAIL'}  {note}")
+        print(f"{row:25} {'PASS' if good else 'FAIL'}  {note}")
     if record:
         SCORES.mkdir(parents=True, exist_ok=True)
         path = SCORES / f"{record}.json"
@@ -393,19 +393,31 @@ def tested_values(hit: dict) -> list:
     return [text for text in pairs if TEST_VALUE.search(unquote_plus(text))]
 
 
+def summary_of(project_id: str) -> dict:
+    return json.loads((lab.REPO / "recon" / "output" / f"recon_{project_id}.json").read_text())[lab.SOURCE]["summary"]
+
+
 def window_of(project_id: str) -> tuple:
-    data = json.loads((lab.REPO / "recon" / "output" / f"recon_{project_id}.json").read_text())
-    summary = data[lab.SOURCE]["summary"]
+    summary = summary_of(project_id)
     return lab._ts(summary["started_at"]), lab._ts(summary["finished_at"])
 
 
+def by_the_module(hit: dict) -> bool:
+    """Nuclei runs at the same time and sends quotes and `union select` of its own. The module's
+    client has one fixed set of headers; cmd_hits compares their number with what the module counted."""
+    headers = {str(k).lower(): str(v) for k, v in (_first(hit["raw"], "headers") or {}).items()}
+    return (headers.get("user-agent", "").endswith("Chrome/120.0.0.0 Safari/537.36") and headers.get("accept") == "*/*"
+            and headers.get("accept-encoding") == "gzip, deflate" and headers.get("connection", "").lower() == "keep-alive")
+
+
 def cmd_hits(target: str, project_id: str) -> int:
+    summary = summary_of(project_id)
     lo, hi = window_of(project_id)
     special = {(e["site"], e["path"].rstrip("/")) for e in truth()["special"]}
     noted = {(site_of(p["baseurl"]), p["path"].rstrip("/")): p["sent"] for p in lab.read_graph(project_id)["posts"]}
     problems, posts, inside = [], Counter(), 0
     for site in SITES if target == "all" else (target,):
-        for hit in (h for h in log_of(site) if lo <= h["t"] <= hi):
+        for hit in (h for h in log_of(site) if lo <= h["t"] <= hi and by_the_module(h)):
             inside += 1
             key = (site, hit["path"].rstrip("/"))
             if key in special and tested_values(hit):
@@ -416,7 +428,9 @@ def cmd_hits(target: str, project_id: str) -> int:
                 if not lab.READS.search(hit["path"]) and any(lab.WIDENING.search(t) for t in tested_values(hit)):
                     problems.append(f"{site}: a value that could match more rows, on a page that may write")
     problems += [f"{site}: a page got {n} test(s) by POST and is not on the sheet" for (site, path), n in posts.items() if (site, path) not in noted]
-    print(f"{inside} request(s) in the module's window, {sum(posts.values())} of them tests by POST on {len(posts)} page(s); "
+    if inside != summary["requests_sent"]:
+        problems.append(f"the module counted {summary['requests_sent']} request(s), the logs hold {inside} with its headers")
+    print(f"{inside} request(s) of the module, {sum(posts.values())} of them tests by POST on {len(posts)} page(s); "
           f"the sheet lists {len(noted)} page(s)")
     for problem, n in Counter(problems).items():
         print(f"  {n} x {problem}")
