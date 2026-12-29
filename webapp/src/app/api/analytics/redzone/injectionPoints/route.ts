@@ -12,11 +12,13 @@ function toNum(val: unknown): number | null {
   return typeof val === 'number' ? val : null
 }
 
-// Red-zone lens: the injection point scan's leads and the findings it proves.
-// Vulnerability {source:'injection_point_scan'} nodes
-// (graph_db/mixins/recon/injection_point_mixin.py). A pending lead IS listed:
-// the deliverables (report, Insights) hide it until the agent proves it, so this
+// Red-zone lens over the injection point scan (graph_db/mixins/recon/injection_point_mixin.py).
+//
+// `leads`: its Vulnerability nodes, the findings it proves included. A pending lead IS
+// listed: the deliverables (report, Insights) hide it until the agent proves it, so this
 // is where a person sees it.
+// `formTests`: every page that received a POST from the scan, for the target's owner to
+// clean up. A muted Endpoint stays in it: the requests were sent all the same.
 export async function GET(request: NextRequest) {
   const projectId = request.nextUrl.searchParams.get('projectId')
   const auth = await requirePermission(request, 'graph:read', { projectId })
@@ -59,7 +61,21 @@ export async function GET(request: NextRequest) {
       { pid: projectId }
     )
 
-    const rows = result.records.map(r => ({
+    const posted = await session.run(
+      `MATCH (e:Endpoint {project_id: $pid})
+       WHERE e.injection_posts_sent IS NOT NULL
+       RETURN toString(id(e))                AS nodeId,
+              coalesce(e.baseurl, '')        AS baseUrl,
+              e.path                         AS path,
+              e.injection_posts_sent         AS postsSent,
+              e.injection_posts_first_at     AS firstAt,
+              e.injection_posts_last_at      AS updatedAt
+       ORDER BY baseUrl, path
+       LIMIT ${rowCap()}`,
+      { pid: projectId }
+    )
+
+    const leads = result.records.map(r => ({
       nodeId: (r.get('nodeId') as string | null) ?? null,
       host: r.get('host') as string,
       path: r.get('path') as string,
@@ -82,8 +98,20 @@ export async function GET(request: NextRequest) {
       updatedAt: r.get('updatedAt') ?? null,
     }))
 
-    const pending = rows.filter(r => r.status === 'pending').length
-    return NextResponse.json({ rows, meta: { totalRows: rows.length, pending } })
+    const formTests = posted.records.map(r => ({
+      nodeId: (r.get('nodeId') as string | null) ?? null,
+      baseUrl: r.get('baseUrl') as string,
+      path: r.get('path') as string | null,
+      postsSent: toNum(r.get('postsSent')),
+      firstAt: r.get('firstAt') as string | null,
+      updatedAt: r.get('updatedAt') ?? null,
+    }))
+
+    const pending = leads.filter(r => r.status === 'pending').length
+    return NextResponse.json({
+      sheets: { leads, formTests },
+      meta: { totalRows: leads.length, pending, formTests: formTests.length },
+    })
   } catch (error) {
     return internalError(error, 'Query failed', { log: 'Red-zone injectionPoints error' })
   } finally {

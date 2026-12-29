@@ -32,12 +32,19 @@ async function run(cypher: string, params: Record<string, unknown> = {}) {
   try { return await session.run(cypher, { pid: PID, uid: UID, base: BASE, ...params }) } finally { await session.close() }
 }
 
-async function rows(tab: 'injectionPoints' | 'paramMatrix') {
+type Row = Record<string, unknown>
+
+async function answer(tab: 'injectionPoints' | 'paramMatrix') {
   const { GET } = tab === 'injectionPoints' ? await import('./injectionPoints/route') : await import('./paramMatrix/route')
   const url = new URL(`http://localhost:3000/api/analytics/redzone/${tab}?projectId=${PID}`)
   const res = await GET({ nextUrl: url } as never)
   expect(res.status).toBe(200)
-  return (await res.json()).rows as Record<string, unknown>[]
+  return await res.json() as { rows: Row[]; sheets: { leads: Row[]; formTests: Row[] } }
+}
+
+async function rows(tab: 'injectionPoints' | 'paramMatrix') {
+  const body = await answer(tab)
+  return tab === 'injectionPoints' ? body.sheets.leads : body.rows
 }
 
 describe.skipIf(!reachable)('injection point leads in the Red Zone', () => {
@@ -73,6 +80,17 @@ describe.skipIf(!reachable)('injection point leads in the Red Zone', () => {
       CREATE (n)-[:AFFECTS_PARAMETER]->(p)`)
     expect(await rows('injectionPoints')).toMatchObject([{ field: 'q', nuclei: 'sqli-error-based' }])
     expect((await rows('paramMatrix')).map(r => [r.vulnId, r.matcherName])).toEqual([['nuc-1', 'word']])
+  })
+
+  test('a page that received form tests is listed, muted or not; a page that received none is not', async () => {
+    expect((await answer('injectionPoints')).sheets.formTests).toEqual([])
+    await run(`
+      CREATE (:Endpoint {path: '/orders', method: 'POST', baseurl: $base, user_id: $uid, project_id: $pid, muted: true,
+        injection_posts_sent: 12, injection_posts_first_at: '2026-01-02T10:00:00Z', injection_posts_last_at: '2026-01-02T10:00:09Z'})
+      CREATE (:Endpoint {path: '/quiet', method: 'POST', baseurl: $base, user_id: $uid, project_id: $pid})`)
+    expect((await answer('injectionPoints')).sheets.formTests).toMatchObject([
+      { baseUrl: BASE, path: '/orders', postsSent: 12, firstAt: '2026-01-02T10:00:00Z', updatedAt: '2026-01-02T10:00:09Z' },
+    ])
   })
 
   test('once the agent proved it, the matrix shows it with proof, method and position', async () => {

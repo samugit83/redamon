@@ -4721,6 +4721,29 @@ fields:
     meaning: >-
       Whether the tests look for NoSQL injection, mainly MongoDB: a value that turns into a
       search operator. On by default. Needs a test switch.
+  injectionPointScanProbeBodyFields:
+    tool: injection_point_scan
+    runtime_key: "INJECTION_POINT_SCAN_PROBE_BODY_FIELDS"
+    unit: none
+    phase: vuln_scan
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    share: gate
+    roe_parse: tighten_only
+    roe_safe_value: false
+    stealth: { set: false }
+    group: attack
+    meaning: >-
+      Whether the Injection Point Scan also tests form and JSON fields, with POST. This can
+      create records, send emails or start other actions on the target. Login, payment,
+      upload, multipart, anti-forgery-token, state-changing and recognised AI chat pages are
+      never tested; a chat page under an unknown name can be. A value that could match more
+      rows goes only to pages that only read (search, filter, find). Every page that
+      received a POST is listed in the Red Zone's Injection Points tab, sheet Form tests,
+      for the target's owner. A Rules of Engagement document can only turn it off, and on a
+      shared project turning it on needs Manage. Stealth mode forces it off. Off by default.
+      Needs injectionPointScanEnabled.
   injectionPointScanProbeNames:
     tool: injection_point_scan
     runtime_key: "INJECTION_POINT_SCAN_PROBE_NAMES"

@@ -18,10 +18,10 @@ import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from datetime import datetime, timezone
 
 from recon.helpers.isolated_result import TopLevelKeys
 from recon.injection_points import classify, client, collect, normalizers, safety
+from recon.injection_points.client import now as _now
 from recon.injection_points.collect import Field, Target
 from recon.injection_points.core.messages import MessageList
 from recon.injection_points.core.probes import LDAP, NOSQL, QUERY, REDIRECT, TEMPLATE
@@ -29,10 +29,6 @@ from recon.injection_points.core.tester import Allow, FieldTester, Limits, Slot,
 from recon.route_exposure.scanner import _clamp, _host, _roe_excluded, _window_open, build_guard
 
 SOURCE = normalizers.SOURCE
-
-
-def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
 
 
 def _note_degraded(reason: str, hosts=()) -> None:
@@ -218,13 +214,14 @@ def _slots(field: Field, cfg: Config) -> list:
     return slots
 
 
-def _test_page(work: Work, cfg: Config, probe, budget, hosts: _Hosts, messages, technologies, open_now) -> list:
+def _test_page(work: Work, cfg: Config, probe, budget, posts, hosts: _Hosts, messages, technologies,
+               open_now) -> list:
     """Every chosen field of one page, in one thread: its replies stay comparable."""
     target, host = work.target, _host(work.target.baseurl)
     out = []
     if hosts.closed(host):
         return [Tested(target, f, "blocked", "", [], _now()) for f in work.fields]
-    page = client.PageClient(target, probe, budget, per_field=cfg.per_field, login=cfg.login,
+    page = client.PageClient(target, probe, budget, posts, per_field=cfg.per_field, login=cfg.login,
                              open_now=open_now)
     tester = FieldTester(page.send, messages, rng=random.Random(), technologies=technologies,
                          allow=Allow(cfg.groups, safety.tiers(target.method, target.path)),
@@ -281,7 +278,8 @@ class _Progress:
                   f"{self._budget.sent} request(s)")
 
 
-def _test(combined_result: dict, settings: dict, cfg: Config, targets: list, technologies: dict) -> Tests:
+def _test(combined_result: dict, settings: dict, cfg: Config, targets: list, technologies: dict,
+          posts: client.Posts) -> Tests:
     from recon.helpers import circuit_breaker as cb
 
     scope = cb.scope((), label="InjectionPoints", unit="host(s)", name_hosts=False)
@@ -305,7 +303,7 @@ def _test(combined_result: dict, settings: dict, cfg: Config, targets: list, tec
 
     def one(work: Work) -> list:
         try:
-            tested = _test_page(work, cfg, probe, budget, hosts, messages,
+            tested = _test_page(work, cfg, probe, budget, posts, hosts, messages,
                                 sorted(technologies.get(work.target.baseurl) or ()),
                                 lambda: _window_open(settings))
         except Exception as e:  # noqa: BLE001 - one page never costs the others
@@ -343,7 +341,7 @@ def in_scope(combined_result: dict, settings: dict):
     return lambda url: _in_probe_scope(url, scope)
 
 
-def _tests_or_none(combined_result: dict, settings: dict, targets: list, technologies: dict):
+def _tests_or_none(combined_result: dict, settings: dict, targets: list, technologies: dict, posts: client.Posts):
     """The test phase, when a switch asks for it and the engagement allows it now. Its
     failure costs the results, never the labels."""
     cfg = config(settings)
@@ -354,20 +352,20 @@ def _tests_or_none(combined_result: dict, settings: dict, targets: list, technol
         print("[!][InjectionPoints] outside the RoE time window: fields labelled, nothing tested")
         return None
     try:
-        return _test(combined_result, settings, cfg, targets, technologies)
+        return _test(combined_result, settings, cfg, targets, technologies, posts)
     except Exception as e:  # noqa: BLE001
         _note_degraded("the tests of the injection point scan failed")
         print(f"[!][InjectionPoints] Error ({type(e).__name__}) - fields labelled, no test result this run")
         return None
 
 
-def _run(combined_result: dict, settings: dict, started: str) -> dict:
+def _run(combined_result: dict, settings: dict, started: str, posts: client.Posts) -> dict:
     found = collect.collect(combined_result)
     allowed = in_scope(combined_result, settings)
     targets = [t for t in found.targets if allowed(t.url)]
     for target in targets:
         classify.classify(target)
-    tests = _tests_or_none(combined_result, settings, targets, found.technologies)
+    tests = _tests_or_none(combined_result, settings, targets, found.technologies, posts)
 
     if "resource_enum" in ((combined_result.get("metadata") or {}).get("phase_errors") or {}):
         # Fewer fields were found, not fewer exist.
@@ -387,7 +385,7 @@ def _run(combined_result: dict, settings: dict, started: str) -> dict:
                 findings += [normalizers.tested_finding(target, field, lead, verdict.slot.where)
                              for lead in verdict.leads]
     result = normalizers.build_result(
-        findings=findings, fields=fields,
+        findings=findings, fields=fields, posts=posts.rows(),
         endpoints=[{"baseurl": t.baseurl, "path": t.path, "method": t.method, "body_format": t.body_format}
                    for t in targets if t.body_format in ("json", "form")],
         summary={"targets": len(targets), "names_dropped": found.dropped_names,
@@ -420,6 +418,9 @@ def _print_summary(s: dict, tests, fields: int, hosts: int) -> None:
     else:
         print(f"[*][InjectionPoints] {s['tested']} of {tests.chosen} field(s) tested, "
               f"{s['requests_sent']} request(s)")
+        if s["posts_sent"]:
+            print(f"[*][InjectionPoints] {s['posts_sent']} of them were POST: the pages are listed in "
+                  "Red Zone > Injection Points > Form tests")
         if s["blocked"]:
             print(f"[!][InjectionPoints] {s['blocked']} field(s) blocked by the site: not checked, not clean")
     if s["leads"] or s["findings"]:
@@ -437,16 +438,16 @@ def run_injection_point_scan(combined_result: dict, settings: dict) -> dict:
     if not settings.get("INJECTION_POINT_SCAN_ENABLED", False):
         print("[-][InjectionPoints] disabled")
         return combined_result
-    started = _now()
+    started, posts = _now(), client.Posts()
     try:
-        combined_result[SOURCE] = _run(combined_result, settings, started)
+        combined_result[SOURCE] = _run(combined_result, settings, started, posts)
     except Exception as e:  # noqa: BLE001
         # Type only: a message can quote a URL. Degraded, or the prune would
         # delete last run's findings as gone.
         _note_degraded("the injection point scan failed")
         print(f"[!][InjectionPoints] Error ({type(e).__name__}) - no results this run")
         combined_result[SOURCE] = normalizers.build_result(
-            summary={"started_at": started, "finished_at": _now()}, error=type(e).__name__)
+            summary={"started_at": started, "finished_at": _now()}, posts=posts.rows(), error=type(e).__name__)
     return combined_result
 
 

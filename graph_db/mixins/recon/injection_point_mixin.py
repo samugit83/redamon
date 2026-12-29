@@ -5,7 +5,7 @@ One session, in order:
 (a) labels and test results on ``Parameter``, under an Endpoint recon already has.
     A hidden form field has no node yet: it is created with ``form_hidden``, which
     keeps it out of the partial runs that would send it.
-(b) ``Endpoint.body_format``: MATCH, never MERGE.
+(b) ``Endpoint.body_format``, and how many POSTs the page received: MATCH, never MERGE.
 (c) one :Vulnerability per finding, source="injection_point_scan".
 (d) the unproven leads of the fields this scan tested to the end and found quiet are
     removed. The prune works per host, and one blocked page keeps its whole host.
@@ -107,6 +107,7 @@ class InjectionPointMixin:
             steps = (
                 ("fields", lambda: self._write_injection_fields(session, data, stats, user_id, project_id)),
                 ("endpoints", lambda: self._write_injection_endpoints(session, data, user_id, project_id)),
+                ("posts", lambda: self._write_injection_posts(session, data, stats, user_id, project_id, partial)),
                 ("findings", lambda: self._write_injection_findings(session, data, stats, user_id, project_id)),
                 ("quiet leads", lambda: partial or self._drop_quiet_leads(session, data, stats, user_id, project_id)),
                 ("links", lambda: self._link_injection_findings(session, stats, user_id, project_id)),
@@ -211,6 +212,36 @@ class InjectionPointMixin:
                 """,
                 rows=chunk, user_id=user_id, project_id=project_id,
             )
+
+    def _write_injection_posts(self, session, data: dict, stats: dict, user_id: str, project_id: str,
+                               partial: bool) -> None:
+        """What the target's owner may have to clean up. A partial run adds to the count
+        of the runs before it."""
+        pages: dict = {}
+        for post in data.get("posts") or []:
+            key = (post["baseurl"], normalize_endpoint_path(post.get("path") or "/"))
+            have = pages.setdefault(key, {"baseurl": key[0], "path": key[1], "sent": 0,
+                                          "first_at": post["first_at"], "last_at": post["last_at"]})
+            have["sent"] += int(post["posts_sent"])
+            have["first_at"] = min(have["first_at"], post["first_at"])
+            have["last_at"] = max(have["last_at"], post["last_at"])
+        for chunk in _chunks(list(pages.values())):
+            record = session.run(
+                """
+                UNWIND $rows AS r
+                MATCH (e:Endpoint {path: r.path, method: 'POST', baseurl: r.baseurl,
+                                   user_id: $user_id, project_id: $project_id})
+                WITH r, e, $partial AND e.injection_posts_sent IS NOT NULL AS add
+                SET e.injection_posts_sent = r.sent + CASE WHEN add THEN e.injection_posts_sent ELSE 0 END,
+                    e.injection_posts_first_at = CASE WHEN add THEN e.injection_posts_first_at ELSE r.first_at END,
+                    e.injection_posts_last_at = r.last_at
+                RETURN count(e) AS written
+                """,
+                rows=chunk, partial=partial, user_id=user_id, project_id=project_id,
+            ).single()
+            missing = len(chunk) - int((record["written"] if record else 0) or 0)
+            if missing > 0:
+                stats["errors"].append(f"{missing} page(s) that received a POST are not in the graph")
 
     def _write_injection_findings(self, session, data: dict, stats: dict, user_id: str, project_id: str) -> None:
         for finding in data.get("findings") or []:

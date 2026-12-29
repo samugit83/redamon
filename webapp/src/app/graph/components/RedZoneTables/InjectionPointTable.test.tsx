@@ -1,11 +1,11 @@
 /**
  * InjectionPointTable: status, class and proof in words, the Nuclei twin, the
- * snippet masked and rendered as text, the empty state.
+ * snippet masked and rendered as text, the list of posted pages, the empty states.
  *
  * Run: npx vitest run src/app/graph/components/RedZoneTables/InjectionPointTable.test.tsx
  */
 import { describe, test, expect, vi, afterEach, beforeEach } from 'vitest'
-import { render, screen, cleanup, waitFor } from '@testing-library/react'
+import { render, screen, cleanup, waitFor, fireEvent } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { InjectionPointTable } from './InjectionPointTable'
@@ -26,6 +26,13 @@ const ROWS = [
     field: 'sort', position: 'query', method: 'GET', confidence: 0.6, status: 'confirmed', evidenceSnippet: '' },
 ]
 
+const POSTED = [
+  { nodeId: '7', baseUrl: 'http://10.0.0.5:9111', path: '/contact', postsSent: 40,
+    firstAt: '2026-01-02T03:04:05.000+00:00', updatedAt: '2026-01-02T03:05:00.000+00:00' },
+  { nodeId: '8', baseUrl: 'http://10.0.0.5:9111', path: '/shop/filter', postsSent: 12,
+    firstAt: '2026-01-02T03:06:00.000+00:00', updatedAt: '2026-01-02T03:07:00.000+00:00' },
+]
+
 function wrap(children: ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>
@@ -33,7 +40,7 @@ function wrap(children: ReactNode) {
 
 let body: unknown
 beforeEach(() => {
-  body = { rows: ROWS, meta: { totalRows: 3, pending: 1 } }
+  body = { sheets: { leads: ROWS, formTests: POSTED }, meta: {} }
   vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => body })))
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
@@ -59,8 +66,25 @@ describe('InjectionPointTable', () => {
   })
 
   test('the empty state names where to turn the module on', async () => {
-    body = { rows: [], meta: { totalRows: 0, pending: 0 } }
+    body = { sheets: { leads: [], formTests: [] }, meta: {} }
     render(wrap(<InjectionPointTable projectId="p1" />))
     await waitFor(() => expect(screen.getByText(/Enable Injection Point Scan/)).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: /Form tests/ }))
+    expect(screen.getByText(/No page received a POST/)).toBeTruthy()
+  })
+
+  test('the pages that received a POST, with what the owner has to know', async () => {
+    render(wrap(<InjectionPointTable projectId="p1" />))
+    await waitFor(() => expect(screen.getByText('/shop/search')).toBeTruthy())
+    expect(screen.queryByText(/may have created records/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /Form tests \(2\)/ }))
+    expect(screen.getByText(/may have created records or sent emails. Give this list to the target's owner/)).toBeTruthy()
+    for (const text of ['/contact', '40', '2026-01-02 03:04:05', '2026-01-02 03:05:00', '/shop/filter']) {
+      expect(screen.getByText(text), text).toBeTruthy()
+    }
+    expect(screen.getByText(/52 POST request\(s\) on 2 page\(s\)/)).toBeTruthy()
+    expect(screen.queryByText('Pending')).toBeNull()
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'contact' } })
+    expect(screen.queryByText('/shop/filter')).toBeNull()
   })
 })

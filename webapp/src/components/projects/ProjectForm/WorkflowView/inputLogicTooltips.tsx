@@ -726,8 +726,8 @@ const InjectionPointScan = (
     <ul style={listStyle}>
       <li>Every field gets its probable use on its <strong>Parameter</strong> node (<span style={codeStyle}>injection_hints</span>). A hidden form field has no node yet: one is created with <span style={codeStyle}>form_hidden: true</span>, which keeps it out of the partial runs of other tools.</li>
       <li>A field whose address the server may open (two different reasons: its name, its value, its declaration or its page) becomes an <strong>info-severity Vulnerability</strong> lead with <span style={codeStyle}>source: &quot;injection_point_scan&quot;</span> and <span style={codeStyle}>needs_agent_confirmation: true</span>, linked from its <strong>Endpoint</strong> via <span style={codeStyle}>HAS_VULNERABILITY</span> and to its field via <span style={codeStyle}>AFFECTS_PARAMETER</span>. Reports and Insights hide it until the agent confirms it.</li>
-      <li>With Test URL fields on, each field also gets what its test ended with (<span style={codeStyle}>injection_result</span>: reacted, quiet, blocked or skipped, and <span style={codeStyle}>injection_reason</span>). A field where a harmless and a breaking value give different pages, again and again, becomes a lead of the same kind for SQL, XPath, LDAP, template or NoSQL injection.</li>
-      <li>The <strong>Endpoint</strong> learns how its body is sent (<span style={codeStyle}>body_format</span>).</li>
+      <li>With a test switch on, each field it covers also gets what its test ended with (<span style={codeStyle}>injection_result</span>: reacted, quiet, blocked or skipped, and <span style={codeStyle}>injection_reason</span>). A field where a harmless and a breaking value give different pages, again and again, becomes a lead of the same kind for SQL, XPath, LDAP, template or NoSQL injection.</li>
+      <li>The <strong>Endpoint</strong> learns how its body is sent (<span style={codeStyle}>body_format</span>), and with Test form and JSON fields on, how many POST requests it received (<span style={codeStyle}>injection_posts_sent</span>).</li>
     </ul>
   </div>
 )

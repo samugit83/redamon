@@ -38,7 +38,7 @@ interface PartialReconModalProps {
   /** OpenAPI: the project's configured documents, listed with their last status. */
   openapiSources?: unknown
   /** Injection Point Scan: the project's test switches. A partial run follows them and never turns one on. */
-  injectionPointTests?: { urlFields: boolean }
+  injectionPointTests?: { urlFields: boolean; bodyFields: boolean }
   /** IP mode only: the project's addresses, the only hosts a typed URL may name. */
   ipTargets?: string[] | null
 }
@@ -918,6 +918,10 @@ function OpenPartialReconModal({
   const webCachePoisonNoUrls = isWebCachePoison && !includeGraphTargets && !customUrls.trim()
   const serializedScanNoUrls = isSerializedScan && !includeGraphTargets && !customUrls.trim()
   const routeExposureNoUrls = isRouteExposure && !includeGraphTargets && !customUrls.trim()
+  const injectionPointTestsOn = [
+    injectionPointTests?.urlFields && 'URL fields, with GET',
+    injectionPointTests?.bodyFields && 'form and JSON fields, with POST, which can create records on the target',
+  ].filter(Boolean)
   const injectionPointNoUrls = isInjectionPointScan && !includeGraphTargets && !customUrls.trim()
   const zapAjaxSpiderNoUrls = toolId === 'ZapAjaxSpider' && !loadingInputs && !customUrls.trim() && (!includeGraphTargets || ((graphInputs?.existing_baseurls_count ?? 0) === 0 && (graphInputs?.existing_endpoints_count ?? 0) === 0))
   const arjunNoUrls = isArjun && !includeGraphTargets && !customUrls.trim()
@@ -1086,9 +1090,9 @@ function OpenPartialReconModal({
 
         {isInjectionPointScan && (
           <div style={noteStyle} data-testid="injection-point-tests">
-            {injectionPointTests?.urlFields
-              ? 'Tests on in this project: URL fields, with GET. This run sends them.'
-              : 'No test is on in this project, so this run only labels and sends no request. Turn on Test URL fields in the Injection Point Scan settings to test them.'}
+            {injectionPointTestsOn.length > 0
+              ? `Tests on in this project: ${injectionPointTestsOn.join('; ')}. This run sends them.`
+              : 'No test is on in this project, so this run only labels and sends no request. Turn on a test in the Injection Point Scan settings to test them.'}
           </div>
         )}
 

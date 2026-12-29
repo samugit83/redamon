@@ -1889,7 +1889,7 @@ export function ProjectForm({
             <GraphqlScanSection data={formData} updateField={updateField} projectId={projectId} mode={mode} onRun={runPartial('GraphqlScan')} />
             <WebCachePoisonSection data={formData} updateField={updateField} onRun={runPartial('WebCachePoison')} />
             <RouteExposureSection data={formData} updateField={updateField} onRun={runPartial('RouteExposure')} onOpenAuth={openTargetTab} onOpenAgentSkills={openAttackTab} />
-            <InjectionPointScanSection data={formData} updateField={updateField} projectId={projectId} mode={mode} onRun={runPartial('InjectionPointScan')} onOpenAuth={openTargetTab} onOpenAgentSkills={openAttackTab} />
+            <InjectionPointScanSection data={formData} updateField={updateField} projectId={projectId} mode={mode} onRun={runPartial('InjectionPointScan')} onOpenAuth={openTargetTab} onOpenAgentSkills={openAttackTab} changeRefusal={changeRefusal} />
           </>
         )}
 
@@ -1997,7 +1997,7 @@ export function ProjectForm({
         isStarting={isPartialReconStarting}
         userId={userId ?? undefined}
         openapiSources={formData.openapiSources}
-        injectionPointTests={{ urlFields: !!formData.injectionPointScanProbeUrlFields }}
+        injectionPointTests={{ urlFields: !!formData.injectionPointScanProbeUrlFields, bodyFields: !!formData.injectionPointScanProbeBodyFields }}
         ipTargets={formData.ipMode ? formData.targetIps : null}
       />}
 

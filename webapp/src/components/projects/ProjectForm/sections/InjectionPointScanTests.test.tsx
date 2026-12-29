@@ -52,6 +52,7 @@ const sw = (name: string) => screen.getByRole('switch', { name }) as HTMLButtonE
 describe('the switches', () => {
   test.each([
     ['Test URL fields', 'injectionPointScanProbeUrlFields', true],
+    ['Test form and JSON fields', 'injectionPointScanProbeBodyFields', false],
     ['SQL and XPath injection', 'injectionPointScanQuery', true],
     ['LDAP injection', 'injectionPointScanLdap', true],
     ['Template injection', 'injectionPointScanTemplate', true],
@@ -65,6 +66,22 @@ describe('the switches', () => {
     expect(updateField).toHaveBeenCalledWith(key, !shown)
   })
 
+  test('without Manage, form tests can be turned off and not on, and the reason is shown', () => {
+    // The form's own check: only a loosened gate is refused.
+    const changeRefusal = vi.fn((changes: Record<string, unknown>) =>
+      changes.injectionPointScanProbeBodyFields === true ? { text: 'needs Manage' } : null)
+    renderSection({ injectionPointScanProbeBodyFields: false }, { changeRefusal })
+    expect(sw('Test form and JSON fields').disabled).toBe(true)
+    expect(sw('Test URL fields').disabled).toBe(false)
+    expect(screen.getByText('needs Manage')).toBeTruthy()
+    cleanup()
+    const { updateField } = renderSection({ injectionPointScanProbeBodyFields: true }, { changeRefusal })
+    expect(sw('Test form and JSON fields').disabled).toBe(false)
+    expect(screen.queryByText('needs Manage')).toBeNull()
+    fireEvent.click(sw('Test form and JSON fields'))
+    expect(updateField).toHaveBeenCalledWith('injectionPointScanProbeBodyFields', false)
+  })
+
   test('what to look for waits for a test switch', () => {
     renderSection({ injectionPointScanProbeUrlFields: false })
     for (const name of ['SQL and XPath injection', 'LDAP injection', 'Template injection', 'NoSQL injection',
@@ -72,7 +89,15 @@ describe('the switches', () => {
       expect(sw(name).disabled, name).toBe(true)
     }
     expect(sw('Test URL fields').disabled).toBe(false)
-    expect(screen.getByText('Needs Test URL fields.')).toBeTruthy()
+    expect(sw('Test form and JSON fields').disabled).toBe(false)
+    expect(screen.getByText('Needs a test switch.')).toBeTruthy()
+  })
+
+  test('form tests alone are tests too, and say what they can do to the target', () => {
+    renderSection({ injectionPointScanProbeUrlFields: false, injectionPointScanProbeBodyFields: true })
+    expect(sw('SQL and XPath injection').disabled).toBe(false)
+    expect(screen.getByText('Active')).toBeTruthy()
+    expect(screen.getByText(/^Sends POST requests\. This can create records or trigger emails on the target\./)).toBeTruthy()
   })
 
   test('the badge says whether anything is sent', () => {

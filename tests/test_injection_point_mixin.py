@@ -26,7 +26,7 @@ def finding(**over):
 
 class Client(mod.InjectionPointMixin):
     def __init__(self, fail=None):
-        self.calls, self.fail = [], fail
+        self.calls, self.fail, self.written = [], fail, 1
         self.driver = MagicMock()
         self.driver.session.return_value.__enter__.return_value.run = self._run
 
@@ -36,7 +36,7 @@ class Client(mod.InjectionPointMixin):
         self.calls.append((query, params))
         if "RETURN r.i AS i" in query:
             return [{"i": r["i"], "position": r["position"]} for r in params["rows"]]
-        return MagicMock(single=lambda: {"linked": 0, "removed": 0})
+        return MagicMock(single=lambda: {"linked": 0, "removed": 0, "written": self.written})
 
     def write(self, **data):
         return self.update_graph_from_injection_point_scan({"injection_point_scan": data}, "u1", "p1")
@@ -57,13 +57,32 @@ def test_the_id_holds_what_the_field_is_and_nothing_a_run_can_change():
         mod._vuln_id("u", "p", finding(path="/ab", injection_field=""))
 
 
+def post(path="/a", sent=3, first="2026-01-02T03:04:05.000+00:00", last="2026-01-02T03:05:00.000+00:00"):
+    return {"baseurl": BASE, "path": path, "posts_sent": sent, "first_at": first, "last_at": last}
+
+
+def test_posts_to_two_spellings_of_one_page_are_one_row():
+    client = Client()
+    client.write(posts=[post("/a"), post("/a/", 4, "2026-01-02T03:00:00.000+00:00", "2026-01-02T03:01:00.000+00:00")])
+    [(_, params)] = [c for c in client.calls if "injection_posts_sent" in c[0]]
+    assert params["rows"] == [{"baseurl": BASE, "path": "/a", "sent": 7, "first_at": "2026-01-02T03:00:00.000+00:00",
+                               "last_at": "2026-01-02T03:05:00.000+00:00"}]
+
+
+def test_a_posted_page_the_graph_does_not_hold_is_an_error_and_not_lost_in_silence():
+    client = Client()
+    client.written = 0
+    assert client.write(posts=[post()])["errors"] == ["1 page(s) that received a POST are not in the graph"]
+
+
 def test_every_statement_carries_the_tenant():
     client = Client()
-    client.write(findings=[finding()], endpoints=[{"baseurl": BASE, "path": "/a", "method": "POST", "body_format": "json"}],
+    client.write(findings=[finding()], posts=[post()],
+                 endpoints=[{"baseurl": BASE, "path": "/a", "method": "POST", "body_format": "json"}],
                  fields=[{"baseurl": BASE, "path": "/a", "method": "GET", "position": "query", "name": "q",
                           "hints": [], "hint_reasons": [], "result": "quiet", "reason": "", "tested_at": "t"}])
     client.link_injection_point_user_input("ui", [finding()], "u1", "p1")
-    assert len(client.calls) == 9
+    assert len(client.calls) == 10
     for query, params in client.calls:
         assert (params["user_id"], params["project_id"]) == ("u1", "p1")
         for node in re.findall(r"\((?:\w+):(\w+) \{([^}]*)\}", query):

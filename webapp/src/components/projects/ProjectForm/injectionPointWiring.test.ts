@@ -48,7 +48,7 @@ describe('Injection Point Scan wiring', () => {
       .toContain("case 'InjectionPointScan': return <InjectionPointScanSection {...extendedProps} />")
     const form = read(__dirname, 'ProjectForm.tsx')
     expect(form).toContain("onRun={runPartial('InjectionPointScan')} onOpenAuth={openTargetTab} onOpenAgentSkills={openAttackTab}")
-    expect(form).toContain('injectionPointTests={{ urlFields: !!formData.injectionPointScanProbeUrlFields }}')
+    expect(form).toContain('injectionPointTests={{ urlFields: !!formData.injectionPointScanProbeUrlFields, bodyFields: !!formData.injectionPointScanProbeBodyFields }}')
   })
 
   test('the partial modal disables Run with graph targets off and no URL', () => {

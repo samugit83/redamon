@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import threading
 from collections import Counter
+from datetime import datetime, timezone
 from typing import Callable, Optional
 from urllib.parse import quote, urlencode
 
@@ -19,6 +20,9 @@ from recon.injection_points.core.tester import Slot, SlotEnded
 from recon.route_exposure import prober
 
 TOOL = "injection_point_scan"
+
+#: The record of posted pages is never cut: a page that would not fit gets no POST.
+MAX_POSTED = 5000
 
 #: Where nothing was seen and nothing is declared. Reserved names only.
 _BY_TYPE = {"integer": "1", "number": "1", "boolean": "true", "email": "user@site.example",
@@ -63,6 +67,35 @@ class Budget:
             return self.sent >= self.total
 
 
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+
+
+class Posts:
+    """Every page that received a POST from this run, for the target's owner to clean
+    up. Shared by the workers, and kept when the run stops or fails half way."""
+
+    def __init__(self):
+        self._pages: dict = {}
+        self._lock = threading.Lock()
+
+    def room_for(self, page: tuple) -> bool:
+        with self._lock:
+            return page in self._pages or len(self._pages) < MAX_POSTED
+
+    def note(self, page: tuple) -> None:
+        """One POST leaves now."""
+        with self._lock:
+            entry = self._pages.setdefault(page, {"posts_sent": 0, "first_at": now()})
+            entry["posts_sent"] += 1
+            entry["last_at"] = now()
+
+    def rows(self) -> list:
+        with self._lock:
+            return [{"baseurl": baseurl, "path": path, **entry}
+                    for (baseurl, path), entry in sorted(self._pages.items())]
+
+
 class GatedProber(prober.Prober):
     """Asks ``gate`` (set per thread) when a request is about to leave. After the wait for
     its turn: a stop, a closed time window or a spent budget meanwhile keeps it back."""
@@ -82,11 +115,12 @@ class GatedProber(prober.Prober):
 class PageClient:
     """``send(slot, value)`` for one Target. Used by one thread."""
 
-    def __init__(self, target: Target, probe: GatedProber, budget: Budget, *, per_field: int, login: bool,
+    def __init__(self, target: Target, probe: GatedProber, budget: Budget, posts: Posts, *, per_field: int, login: bool,
                  open_now: Callable[[], bool] = lambda: True):
         self._target = target
         self._probe = probe
         self._budget = budget
+        self._posts = posts
         self._per_field = per_field
         self._open_now = open_now       # is the engagement's time window still open?
         self._auth = probe.auth_headers(target.url) if login else {}
@@ -162,16 +196,21 @@ class PageClient:
 
     def send(self, slot: Optional[Slot], value) -> Reply:
         field = (slot.field, slot.position) if slot else None
+        page = (self._target.baseurl, self._target.path)
+        post = self._target.method == "POST"
 
         def gate() -> None:
             if prober._stop_requested() or not self._open_now():
                 raise SlotEnded("stopped")
-            if not self._charge(field):
+            if post and not self._posts.room_for(page) or not self._charge(field):
                 raise SlotEnded("budget")
+            if post:
+                self._posts.note(page)
 
         # Asked before the wait as well: a host's one trial request after a pause must
         # not be given to a field that may not send any more.
-        if self._budget.spent or (field and self._spent[field] >= self._per_field):
+        if self._budget.spent or (field and self._spent[field] >= self._per_field) \
+                or (post and not self._posts.room_for(page)):
             raise SlotEnded("budget")
         url, body, content_type = self.build(slot, value)
         self._probe.gate(gate)

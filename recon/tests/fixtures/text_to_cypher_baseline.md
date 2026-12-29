@@ -413,6 +413,9 @@ urlscan properties (from the newest public urlscan visit of this base URL; a vis
 - anon_status_at (datetime): when anon_status was measured
 - generated_by (string): on an Endpoint the route exposure scan created, the generator that found it ("seed", "version", "sibling", "catalog", "cross_host"); such an Endpoint carries source "route_exposure" and was answering 2xx with content
 - body_format (string): what a POST body of this endpoint must be, "json" or "form", as the OpenAPI document or the HTML form declares it (set by the injection point scan)
+- injection_posts_sent (integer): how many POST requests the scan sent to this endpoint; they may have created records or sent emails on the target
+- injection_posts_first_at (string): ISO time of the first one
+- injection_posts_last_at (string): ISO time of the last one
 - path_template (string): the literal as written, e.g. "/api/users/${id}"; `path` is then its literal prefix ("/api/users/"). Absent for a plain literal
 
 Additional properties present on this node type, not yet described:
@@ -446,6 +449,7 @@ Additional properties present on this node type, not yet described:
 - Page type (set by http_probe when the project's Jev page-type hook is on):
 - Endpoint probe (set by js_recon on endpoints it extracted from JavaScript, when JS_RECON_VALIDATE_ENDPOINTS is on):
 - Anonymous status (set by the route exposure scan):
+- Test POSTs received (set by the injection point scan when its form tests are on; absent on a page it never posted to):
 - Path template (set by js_recon when the JS built the URL from a template literal):
 - _js_recon_created
 - ai_attack_synthetic

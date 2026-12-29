@@ -24,6 +24,8 @@ interface InjectionPointScanSectionProps {
   onOpenAuth?: () => void
   /** Opens AI Agent > Agent Skills, where the skills that prove the leads are turned on. */
   onOpenAgentSkills?: () => void
+  /** Why the person's access to this shared project does not allow a change, or null. */
+  changeRefusal?: (changes: Record<string, unknown>) => { text: string } | null
 }
 
 /** The steps that report input fields. Ffuf and Kiterunner find paths, not fields. */
@@ -40,6 +42,8 @@ interface Switch {
   key: keyof FormData & `injectionPointScan${string}`
   label: string
   text: string
+  /** `text` is a warning: what the switch does can leave traces on the target. */
+  caution?: boolean
   /** Names its column literally: the registry's parity test reads the form that way. */
   write: (updateField: UpdateField, on: boolean) => void
 }
@@ -111,19 +115,24 @@ function TabLink({ onOpen, children }: { onOpen?: () => void; children: React.Re
   )
 }
 
-function SwitchRow({ row, data, updateField, fallback, disabled }: {
+function SwitchRow({ row, data, updateField, fallback, disabled, refused }: {
   row: Switch; data: FormData; updateField: UpdateField; fallback: boolean; disabled?: boolean
+  /** Shown under the text, and the switch is off limits. */
+  refused?: string | null
 }) {
   return (
     <div className={styles.toggleRow}>
       <div>
         <div className={styles.toggleLabel}>{row.label}</div>
-        <div className={styles.toggleDescription}>{row.text}</div>
+        {row.caution
+          ? <p className={`${styles.fieldHint} ${styles.fieldHintCaution}`}>{row.text}</p>
+          : <div className={styles.toggleDescription}>{row.text}</div>}
+        {refused && <p className={styles.fieldHint}>{refused}</p>}
       </div>
       <Toggle
         checked={!!(data[row.key] ?? fallback)}
         onChange={(checked) => row.write(updateField, checked ?? fallback)}
-        disabled={disabled}
+        disabled={disabled || !!refused}
         aria-label={row.label}
       />
     </div>
@@ -153,15 +162,18 @@ function useReconLogin(projectId: string | undefined, ask: boolean): boolean | n
 
 /**
  * Injection Point Scan: a GROUP 6 Phase A step over the input fields recon found. The main
- * switch labels them and writes SSRF leads for the agent, and sends nothing. The test
- * switch adds requests that look for injection.
+ * switch labels them and writes SSRF leads for the agent, and sends nothing. Each of the two
+ * test switches adds requests that look for injection.
  */
 export function InjectionPointScanSection({
-  data, updateField, projectId, mode = 'edit', onRun, onOpenAuth, onOpenAgentSkills,
+  data, updateField, projectId, mode = 'edit', onRun, onOpenAuth, onOpenAgentSkills, changeRefusal,
 }: InjectionPointScanSectionProps) {
   const [isOpen, setIsOpen] = useState(true)
   const enabled = !!data.injectionPointScanEnabled
-  const tests = enabled && !!data.injectionPointScanProbeUrlFields
+  const tests = enabled && (!!data.injectionPointScanProbeUrlFields || !!data.injectionPointScanProbeBodyFields)
+  // Off stays possible for everyone who can write: only turning it on needs Manage.
+  const bodyFieldsRefused = data.injectionPointScanProbeBodyFields
+    ? null : changeRefusal?.({ injectionPointScanProbeBodyFields: true })?.text
   const withLogin = data.injectionPointScanUseLogin ?? true
   const isNew = mode === 'create' || !projectId
   const login = useReconLogin(projectId, tests && withLogin && !isNew)
@@ -233,6 +245,12 @@ export function InjectionPointScanSection({
                          text: 'Sends test values with GET, in links and in forms that use GET. Safe for most sites, but visible in their logs.' }}
                   data={data} updateField={updateField} fallback={false}
                 />
+                <SwitchRow
+                  row={{ key: 'injectionPointScanProbeBodyFields', label: 'Test form and JSON fields', caution: true,
+                         write: (update, on) => update('injectionPointScanProbeBodyFields', on),
+                         text: 'Sends POST requests. This can create records or trigger emails on the target. Known AI chat pages are skipped. The endpoints are listed in Red Zone > Injection Points > Form tests.' }}
+                  data={data} updateField={updateField} fallback={false} refused={bodyFieldsRefused}
+                />
               </div>
 
               <div className={styles.fieldGroup}>
@@ -240,7 +258,7 @@ export function InjectionPointScanSection({
                 {CLASSES.map(row => (
                   <SwitchRow key={row.key} row={row} data={data} updateField={updateField} fallback disabled={!tests} />
                 ))}
-                {!tests && <p className={styles.fieldHint}>Needs Test URL fields.</p>}
+                {!tests && <p className={styles.fieldHint}>Needs a test switch.</p>}
               </div>
 
               <div className={styles.fieldGroup}>

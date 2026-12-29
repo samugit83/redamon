@@ -92,7 +92,6 @@ const CASES: Case[] = [
   { name: 'Net Initial Access', Component: NetInitAccessTable, endpoint: 'netInitAccess', scope: 'redzone:netInitAccess', header: 'IP', key: 'ipAddress' },
   { name: 'Param Matrix', Component: ParamMatrixTable, endpoint: 'paramMatrix', scope: 'redzone:paramMatrix', header: 'Parameter', key: 'paramName' },
   { name: 'Route Exposure', Component: RouteExposureTable, endpoint: 'routeExposure', scope: 'redzone:routeExposure', header: 'Path', key: 'path' },
-  { name: 'Injection Points', Component: InjectionPointTable, endpoint: 'injectionPoints', scope: 'redzone:injectionPoints', header: 'Field', key: 'field' },
   { name: 'Secrets', Component: SecretsTable, endpoint: 'secrets', scope: 'redzone:secrets', header: 'Origin', key: 'origin' },
   { name: 'Shared Infra', Component: SharedInfraTable, endpoint: 'sharedInfra', scope: 'redzone:sharedInfra', header: 'Type', key: 'clusterType' },
   { name: 'Takeover', Component: TakeoverTable, endpoint: 'takeover', scope: 'redzone:takeover', header: 'Hostname', key: 'hostname',
@@ -105,6 +104,7 @@ const CASES: Case[] = [
 
 /** The sheeted tables: same contract, but the scope carries the sheet. */
 const SHEET_CASES: Case[] = [
+  { name: 'Injection Points', Component: InjectionPointTable, endpoint: 'injectionPoints', scope: 'redzone:injectionPoints:leads', header: 'Field', key: 'field', sheet: 'leads' },
   { name: 'AI Surface', Component: AiSurfaceTable, endpoint: 'aiSurface', scope: 'redzone:aiSurface:llmEndpoints', header: 'Base URL', key: 'baseUrl', sheet: 'llmEndpoints' },
   { name: 'AI Risk', Component: AiRiskTable, endpoint: 'aiRisk', scope: 'redzone:aiRisk:findings', header: 'Finding', key: 'name', sheet: 'findings' },
   { name: 'Supply Chain SCA', Component: SupplyChainScaTable, endpoint: 'supplyChainSca', scope: 'redzone:supplyChainSca:verdicts', header: 'Package', key: 'name', sheet: 'verdicts',

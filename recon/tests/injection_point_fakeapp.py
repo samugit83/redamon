@@ -57,6 +57,16 @@ def search(hit: Hit) -> tuple:
         return page("Something went wrong", 500)
 
 
+def filtered(hit: Hit) -> tuple:
+    """A JSON API that hands its body to a document store: an object is an operator."""
+    brand = hit.fields.get("brand")
+    ops = brand if isinstance(brand, dict) else {"$eq": brand}
+    if set(ops) - {"$eq", "$ne"}:
+        return 400, {"Content-Type": "application/json"}, '{"error": "bad filter"}'
+    found = [n for n in SHOES if all((n.split()[0] == v) == (op == "$eq") for op, v in ops.items())]
+    return 200, {"Content-Type": "application/json"}, json.dumps({"items": found, "count": len(found)})
+
+
 def safe(hit: Hit) -> tuple:
     return listing(rows("select name from items where name like ?", (f"%{hit.fields.get('q', '')}%",)))
 
@@ -121,13 +131,16 @@ def settings(**over) -> dict:
 
 
 def corpus(site_url: str, pages: dict, forms: list = (), sources=("katana",)) -> dict:
-    """``pages``: path -> {name: value seen} of a GET page, or (method, {...})."""
+    """``pages``: path -> {name: value seen} of a GET page, or (method, {...}), or
+    (method, {...}, body format)."""
     endpoints = {}
     for path, spec in pages.items():
-        method, params = spec if isinstance(spec, tuple) else ("GET", spec)
+        method, params, *fmt = spec if isinstance(spec, tuple) else ("GET", spec)
         endpoints[path] = {"methods": [method], "sources": list(sources), "parameters": {
             "query" if method == "GET" else "body": [
                 {"name": n, "type": "string", "sample_values": [v] if v else []} for n, v in params.items()]}}
+        if fmt:
+            endpoints[path]["body_format"] = fmt[0]
     return {"domain": "", "subdomains": [], "metadata": {"ip_mode": True, "expanded_ips": ["127.0.0.1"]},
             "http_probe": {"by_url": {site_url: {"url": site_url + "/", "status_code": 200}}},
             "resource_enum": {"by_base_url": {site_url: {"endpoints": endpoints}}, "forms": list(forms)}}

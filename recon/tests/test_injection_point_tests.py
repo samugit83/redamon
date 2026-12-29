@@ -14,7 +14,7 @@ from recon.injection_points import client, collect, scanner
 from recon.injection_points.core import compare, messages, tester
 from recon.injection_points.scanner import run_injection_point_scan
 from recon.route_exposure import prober
-from recon.tests.injection_point_fakeapp import FakeSite, corpus, page, safe, search, settings
+from recon.tests.injection_point_fakeapp import FakeSite, corpus, filtered, page, safe, search, settings
 from recon.tests.test_injection_point_probes import FORBIDDEN
 
 SOURCE = "injection_point_scan"
@@ -146,6 +146,56 @@ def test_post_waits_for_its_own_switch_and_an_earlier_result_stays():
         payload = scan(site, {"/contact": ("POST", {"message": "hi"}), "/search": {"q": "shoes"}})
     assert {h.method for h in site.hits} == {"GET"}
     assert results(payload)[("/contact", "message")] == (None, None)
+
+
+def posted(site) -> dict:
+    """path -> POSTs, from the site's own log."""
+    out: dict = {}
+    for hit in site.hits:
+        if hit.method == "POST":
+            out[hit.path] = out.get(hit.path, 0) + 1
+    return out
+
+
+def test_form_and_json_fields_are_tested_with_their_own_switch():
+    form = {"method": "POST", "enctype": "application/x-www-form-urlencoded"}
+    with FakeSite({"/find": search, "/contact": PLAIN, "/api/filter": filtered, "/search": search}) as site:
+        forms = [{**form, "action": site.url + "/find", "found_at": site.url,
+                  "inputs": [{"name": "q", "type": "text"}, {"name": "go", "type": "submit", "value": "Find"}]},
+                 {**form, "action": site.url + "/contact", "found_at": site.url,
+                  "inputs": [{"name": "message", "type": "textarea"}, {"name": "send", "type": "submit", "value": "Send"}]}]
+        payload = scan(site, {"/api/filter": ("POST", {"brand": "red"}, "json"), "/search": {"q": "shoes"}}, forms,
+                       PROBE_URL_FIELDS=False, PROBE_BODY_FIELDS=True)
+        sent = posted(site)
+    assert {h.method for h in site.hits} == {"POST"}, "a GET page waits for its own switch"
+    assert {(f["path"], f["injection_field"], f["injection_class"], f["injection_position"], f["http_method"])
+            for f in payload["findings"]} == {("/find", "q", "query_injection", "body", "POST"),
+                                              ("/api/filter", "brand", "nosql_injection", "body", "POST")}
+    assert results(payload)[("/contact", "message")] == ("quiet", "")
+    assert {p["path"]: p["posts_sent"] for p in payload["posts"]} == sent
+    assert payload["summary"]["posts_sent"] == sum(sent.values()) == payload["summary"]["requests_sent"]
+    assert all(h.fields["go"] == "Find" for h in site.to("/find"))
+
+
+def test_a_post_that_could_change_every_row_never_carries_a_wider_value():
+    with FakeSite({"/cart/update": search, "/shop/filter": search}) as site:
+        scan(site, {path: ("POST", {"q": "shoes"}, "form") for path in ("/cart/update", "/shop/filter")},
+             PROBE_BODY_FIELDS=True)
+        said = {path: " ".join(f"{k}={v}" for h in site.to(path) for k, v in h.fields.items())
+                for path in ("/cart/update", "/shop/filter")}
+    assert " OR " not in said["/cart/update"] and "$ne" not in said["/cart/update"] and said["/cart/update"]
+    assert "$ne" in said["/shop/filter"]
+
+
+def test_the_record_of_posts_survives_a_failure_after_them(monkeypatch):
+    def broken(*args, **kwargs):
+        raise RuntimeError
+    pages = {"/contact": ("POST", {"message": "hi"}, "form")}
+    with FakeSite({"/contact": PLAIN}) as site:
+        monkeypatch.setattr(scanner.normalizers, "field_entry", broken)
+        payload = scan(site, pages, PROBE_BODY_FIELDS=True)
+        assert payload["summary"]["error"] == "RuntimeError"
+        assert {p["path"]: p["posts_sent"] for p in payload["posts"]} == posted(site) != {}
 
 
 def test_no_switch_no_request():

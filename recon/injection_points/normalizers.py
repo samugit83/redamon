@@ -136,7 +136,7 @@ def field_entry(target: Target, field: Field, result: str = "", reason: str = ""
 
 def build_result(*, findings: list = (), fields: list = (), endpoints: list = (), posts: list = (),
                  summary: dict | None = None, error: str = "") -> dict:
-    findings, fields = list(findings), list(fields)
+    findings, fields, posts = list(findings), list(fields), list(posts)
     base = {
         "targets": 0, "fields": len(fields), "tested": 0, "quiet": 0, "reacted": 0, "blocked": 0,
         "skipped": {}, "requests_sent": 0, "posts_sent": 0, "messages_loaded": True,
@@ -144,8 +144,8 @@ def build_result(*, findings: list = (), fields: list = (), endpoints: list = ()
     }
     base.update(summary or {})
     leads = sum(1 for f in findings if f["needs_agent_confirmation"])
-    base.update(leads=leads, findings=len(findings) - leads,
+    base.update(leads=leads, findings=len(findings) - leads, posts_sent=sum(p["posts_sent"] for p in posts),
                 fields_cut=max(0, len(fields) - MAX_FIELDS), findings_cut=max(0, len(findings) - MAX_FINDINGS),
                 error=error)
     return {"summary": base, "findings": findings[:MAX_FINDINGS], "fields": fields[:MAX_FIELDS],
-            "endpoints": list(endpoints), "posts": list(posts)}
+            "endpoints": list(endpoints), "posts": posts}

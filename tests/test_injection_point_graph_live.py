@@ -75,8 +75,9 @@ class Graph:
         with self.driver.session() as s:
             return [r.data() for r in s.run(query, b=BASE, u=self.uid, p=self.pid, **params)]
 
-    def write(self, **data):
-        stats = self.client.update_graph_from_injection_point_scan({"injection_point_scan": data}, self.uid, self.pid)
+    def write(self, partial=False, **data):
+        stats = self.client.update_graph_from_injection_point_scan(
+            {"injection_point_scan": data}, self.uid, self.pid, partial=partial)
         assert stats["errors"] == []
         return stats
 
@@ -145,6 +146,23 @@ def test_results_survive_labels_and_skips_that_did_not_ask(graph):
     assert graph.parameters()[0]["result"] == "skipped"
     graph.write(fields=[field("q", result="quiet", reason="", tested_at="t4")])
     assert (graph.parameters()[0]["result"], graph.parameters()[0]["reason"]) == ("quiet", None)
+
+
+def test_the_record_of_posts_grows_with_a_partial_run_and_starts_again_with_a_full_one(graph):
+    def post(sent, first, last):
+        return [{"baseurl": BASE, "path": "/fetch", "posts_sent": sent, "first_at": first, "last_at": last}]
+
+    def record():
+        return graph.q("MATCH (e:Endpoint) WHERE e.user_id=$u AND e.project_id=$p AND e.injection_posts_sent IS NOT NULL "
+                       "RETURN e.method AS method, e.injection_posts_sent AS sent, e.injection_posts_first_at AS first, "
+                       "e.injection_posts_last_at AS last")
+    graph.write(posts=post(40, "t1", "t2"))
+    assert record() == [{"method": "POST", "sent": 40, "first": "t1", "last": "t2"}]
+    graph.write(partial=True, posts=post(2, "t3", "t4"))
+    graph.write(partial=True, fields=[field("q")])
+    assert record() == [{"method": "POST", "sent": 42, "first": "t1", "last": "t4"}]
+    graph.write(posts=post(7, "t5", "t6"))
+    assert record() == [{"method": "POST", "sent": 7, "first": "t5", "last": "t6"}]
 
 
 def test_a_kept_finding_is_linked_again_and_not_read_as_seen(graph):

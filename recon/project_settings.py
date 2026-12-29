@@ -924,9 +924,11 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     'ROUTE_EXPOSURE_JEV_ASSESS': False,
 
     # Injection Point Scan (GROUP 6 Phase A): the main switch labels fields and writes
-    # SSRF leads and sends nothing; PROBE_URL_FIELDS adds the tests, with GET only.
+    # SSRF leads and sends nothing; PROBE_URL_FIELDS adds tests with GET, PROBE_BODY_FIELDS
+    # with POST, which can create records on the target.
     'INJECTION_POINT_SCAN_ENABLED': False,
     'INJECTION_POINT_SCAN_PROBE_URL_FIELDS': False,
+    'INJECTION_POINT_SCAN_PROBE_BODY_FIELDS': False,
     'INJECTION_POINT_SCAN_PROBE_NAMES': True,
     'INJECTION_POINT_SCAN_USE_LOGIN': True,
     'INJECTION_POINT_SCAN_QUERY': True,
@@ -2437,6 +2439,7 @@ def fetch_project_settings(project_id: str, webapp_url: str) -> dict[str, Any]:
     # Injection Point Scan
     settings['INJECTION_POINT_SCAN_ENABLED'] = project.get('injectionPointScanEnabled', DEFAULT_SETTINGS['INJECTION_POINT_SCAN_ENABLED'])
     settings['INJECTION_POINT_SCAN_PROBE_URL_FIELDS'] = project.get('injectionPointScanProbeUrlFields', DEFAULT_SETTINGS['INJECTION_POINT_SCAN_PROBE_URL_FIELDS'])
+    settings['INJECTION_POINT_SCAN_PROBE_BODY_FIELDS'] = project.get('injectionPointScanProbeBodyFields', DEFAULT_SETTINGS['INJECTION_POINT_SCAN_PROBE_BODY_FIELDS'])
     settings['INJECTION_POINT_SCAN_PROBE_NAMES'] = project.get('injectionPointScanProbeNames', DEFAULT_SETTINGS['INJECTION_POINT_SCAN_PROBE_NAMES'])
     settings['INJECTION_POINT_SCAN_USE_LOGIN'] = project.get('injectionPointScanUseLogin', DEFAULT_SETTINGS['INJECTION_POINT_SCAN_USE_LOGIN'])
     settings['INJECTION_POINT_SCAN_QUERY'] = project.get('injectionPointScanQuery', DEFAULT_SETTINGS['INJECTION_POINT_SCAN_QUERY'])

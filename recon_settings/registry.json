@@ -5744,6 +5744,29 @@
    "type": "boolean",
    "unit": "none"
   },
+  "injectionPointScanProbeBodyFields": {
+   "default": false,
+   "form_section": "InjectionPointScanSection",
+   "group": "attack",
+   "has_default": true,
+   "mcp": "settable",
+   "meaning": "Whether the Injection Point Scan also tests form and JSON fields, with POST. This can create records, send emails or start other actions on the target. Login, payment, upload, multipart, anti-forgery-token, state-changing and recognised AI chat pages are never tested; a chat page under an unknown name can be. A value that could match more rows goes only to pages that only read (search, filter, find). Every page that received a POST is listed in the Red Zone's Injection Points tab, sheet Form tests, for the target's owner. A Rules of Engagement document can only turn it off, and on a shared project turning it on needs Manage. Stealth mode forces it off. Off by default. Needs injectionPointScanEnabled.",
+   "optional": false,
+   "phase": "vuln_scan",
+   "prisma_type": "Boolean",
+   "roe_capped": false,
+   "roe_parse": "tighten_only",
+   "roe_safe_value": false,
+   "runtime_key": "INJECTION_POINT_SCAN_PROBE_BODY_FIELDS",
+   "share": "gate",
+   "stealth": {
+    "set": false
+   },
+   "tool": "injection_point_scan",
+   "traffic": "active",
+   "type": "boolean",
+   "unit": "none"
+  },
   "injectionPointScanProbeNames": {
    "default": true,
    "form_section": "InjectionPointScanSection",

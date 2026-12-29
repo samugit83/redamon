@@ -512,6 +512,7 @@ export const reconPresetSchema = z.object({
   routeExposureJevAssess: bool,
   injectionPointScanEnabled: bool,
   injectionPointScanProbeUrlFields: bool,
+  injectionPointScanProbeBodyFields: bool,
   injectionPointScanProbeNames: bool,
   injectionPointScanUseLogin: bool,
   injectionPointScanQuery: bool,
@@ -1136,6 +1137,7 @@ OpenAPI source URLs and the project Authenticated Session profile are project-sp
 ### Injection Point Scan
 - injectionPointScanEnabled: boolean - Label the input fields recon found (links, forms, OpenAPI, JS) by probable use and write an info-severity SSRF lead for the agent on each field whose address the server may fetch. This switch alone sends no request. Needs resourceEnum. Default false.
 - injectionPointScanProbeUrlFields: boolean - Also test those fields with GET (links and GET forms) for SQL, XPath, LDAP, template and NoSQL injection. Visible in the target's logs; forced off by stealth. Default false.
+- injectionPointScanProbeBodyFields: boolean - Also test form and JSON fields, with POST. This can create records or send emails on the target: leave it off unless the user asks for it in words. Forced off by stealth. Default false.
 - injectionPointScanProbeNames: boolean - Test the field's name as well as its value. Default true.
 - injectionPointScanUseLogin: boolean - Send the tests logged in where the authentication profile covers the host. Default true.
 - injectionPointScanQuery: boolean - Look for SQL and XPath injection. Default true.

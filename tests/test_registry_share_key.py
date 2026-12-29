@@ -52,7 +52,8 @@ SHARE_SECRET = WITHHELD_FROM_MCP_READS | CUSTOM_HEADER_LISTS
 TIGHTEN_ONLY_SWITCHES = {
     "agentActivatePostExplPhase", "agentChiselTunnelEnabled", "agentGuardrailEnabled",
     "agentKaliInstallEnabled", "agentNgrokTunnelEnabled", "agentRequireApprovalForExploitation",
-    "agentRequireApprovalForPostExploitation", "agentRequireToolConfirmation", "jsReconValidateKeys",
+    "agentRequireApprovalForPostExploitation", "agentRequireToolConfirmation",
+    "injectionPointScanProbeBodyFields", "jsReconValidateKeys",
     "templateInjectionExecEnabled", "templateInjectionOobCallbackEnabled",
     "templateInjectionStoredProbesEnabled",
 }

@@ -57,10 +57,18 @@ def test_the_wrapper_and_the_writer_exist():
     assert callable(getattr(Neo4jClient, f"update_graph_from_{KEY}", None))
 
 
+def test_stealth_keeps_the_labels_and_turns_both_tests_off():
+    from recon.project_settings import DEFAULT_SETTINGS, apply_stealth_overrides
+    on = {f"INJECTION_POINT_SCAN_{k}": True for k in ("ENABLED", "PROBE_URL_FIELDS", "PROBE_BODY_FIELDS")}
+    quiet = apply_stealth_overrides({**DEFAULT_SETTINGS, **on, "STEALTH_MODE": True})
+    assert [quiet[k] for k in on] == [True, False, False]
+
+
 def test_partial_recon_knows_the_tool():
     from recon.partial_recon_modules.injection_point_scanning import run_injection_point_scan_partial
     assert callable(run_injection_point_scan_partial)
     assert partial_recon.PARTIAL_TOOL_SWITCHES["InjectionPointScan"] == (
-        "INJECTION_POINT_SCAN_ENABLED", "INJECTION_POINT_SCAN_PROBE_URL_FIELDS")
+        "INJECTION_POINT_SCAN_ENABLED", "INJECTION_POINT_SCAN_PROBE_URL_FIELDS",
+        "INJECTION_POINT_SCAN_PROBE_BODY_FIELDS")
     assert re.search(r'tool_id == "InjectionPointScan":\s*\n\s*from recon\.partial_recon_modules\.'
                      r'injection_point_scanning import run_injection_point_scan_partial', PARTIAL_SRC)

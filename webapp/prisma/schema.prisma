@@ -1110,6 +1110,8 @@ model Project {
   injectionPointScanEnabled        Boolean  @default(false) @map("injection_point_scan_enabled")
   // The tests on URL fields: GET only, off until a person turns them on.
   injectionPointScanProbeUrlFields Boolean  @default(false) @map("injection_point_scan_probe_url_fields")
+  // The tests on form and JSON fields: POST, which can create records on the target.
+  injectionPointScanProbeBodyFields Boolean  @default(false) @map("injection_point_scan_probe_body_fields")
   injectionPointScanProbeNames     Boolean  @default(true) @map("injection_point_scan_probe_names")
   injectionPointScanUseLogin       Boolean  @default(true) @map("injection_point_scan_use_login")
   injectionPointScanQuery          Boolean  @default(true) @map("injection_point_scan_query")

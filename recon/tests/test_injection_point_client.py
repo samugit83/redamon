@@ -48,9 +48,9 @@ def prober_answer(status):
     return Raw()
 
 
-def page_client(one, wire=None, *, total=100, per_field=50, **over):
+def page_client(one, wire=None, *, total=100, per_field=50, posts=None, **over):
     probe = client.GatedProber({}, guard=lambda url: True, timeout=5, rps=0, transport=wire or Wire())
-    return client.PageClient(one, probe, client.Budget(total), per_field=per_field, login=False, **over)
+    return client.PageClient(one, probe, client.Budget(total), posts or client.Posts(), per_field=per_field, login=False, **over)
 
 
 def query_of(url):
@@ -138,6 +138,33 @@ def test_the_limit_of_one_field_does_not_touch_the_next_one():
         page.send(a, "1x")
     page.send(b, "2'")
     assert len(wire.sent) == 4
+
+
+# --- the record of what was posted ---------------------------------------------------
+
+def test_every_post_on_the_wire_is_recorded_the_second_try_too_and_a_get_is_not():
+    posts, wire = client.Posts(), Wire(200, 429, 200)
+    form = page_client(target(field("note", "hi", BODY), path="/contact", method="POST", fmt="form"), wire, posts=posts)
+    form.send(None, None)
+    form.send(Slot("note", "hi", position=BODY), "hi'")
+    page_client(target(field("q", "a")), wire, posts=posts).send(None, None)
+    [row] = posts.rows()
+    assert (row["baseurl"], row["path"], row["posts_sent"]) == (HOST, "/contact", 3)
+    assert row["first_at"] <= row["last_at"]
+    # No value and no field name: the owner of the target gets this list.
+    assert set(row) == {"baseurl", "path", "posts_sent", "first_at", "last_at"}
+
+
+def test_a_page_that_has_no_place_in_the_record_gets_no_post(monkeypatch):
+    monkeypatch.setattr(client, "MAX_POSTED", 1)
+    posts, wire = client.Posts(), Wire()
+    def one(path):
+        return page_client(target(field("note", "hi", BODY), path=path, method="POST", fmt="json"), wire, posts=posts)
+    one("/a").send(None, None)
+    with pytest.raises(SlotEnded) as ended:
+        one("/b").send(None, None)
+    one("/a").send(None, None)
+    assert (str(ended.value), [urlsplit(url).path for _, url, *_ in wire.sent]) == ("budget", ["/a", "/a"])
 
 
 def test_a_stop_during_the_wait_keeps_the_request_back(monkeypatch):
