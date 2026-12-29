@@ -30,7 +30,9 @@ export const OFFICIAL_KEYS: readonly TrustedKey[] = [
  * OFFICIAL_KEYS: official keys share one replay mark, so another catalog's serial would hide
  * the official one's.
  */
-export const PRIVATE_CATALOG_KEYS: readonly TrustedKey[] = []
+export const PRIVATE_CATALOG_KEYS: readonly TrustedKey[] = [
+  { keyId: 'ed581eea42127faa', publicKey: 'xL7cA25iDvpIAUSGUH9TA1dyIVvNMVjoatgID9ioLhg=', trust: 'sandboxed' },
+]
 
 export const KEY_ID_RE = /^[A-Za-z0-9._-]{1,64}$/
 const ENTRY_FIELDS = new Set(['keyId', 'publicKey', 'notAfter'])

@@ -88,7 +88,7 @@ def render_webapp(keys: dict) -> str:
     return (
         f"// Generated from {SOURCE} by tooling/scripts/gen_core_keyrings.py. Do not edit by hand.\n"
         "import type { TrustedKey } from '@/lib/plugins/keyring'\n\n"
-        "/** The keys that sign a Core plugin's catalog. Empty: every Core plugin is refused. */\n"
+        "/** The keys that sign a Core plugin's catalog. While it is empty, every Core plugin is refused. */\n"
         f"export const CORE_KEYS: readonly TrustedKey[] = {core}\n\n"
         "/** Test keys whose private halves are public: refused by every production key source. */\n"
         f"export const FIXTURE_KEY_IDS: readonly string[] = [\n{fixtures}]\n\n"

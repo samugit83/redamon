@@ -58,11 +58,25 @@ describe('OFFICIAL_KEYS', () => {
 
 describe('the other shipped keyrings', () => {
   // Pinned whole, so a key enters one of them only with an edit here that a reviewer sees.
-  test('the private-catalog keyring is empty', () => {
-    expect(PRIVATE_CATALOG_KEYS).toEqual([])
+  test('the private-catalog keyring lists its one key', () => {
+    expect(PRIVATE_CATALOG_KEYS).toEqual([
+      { keyId: 'ed581eea42127faa', publicKey: 'xL7cA25iDvpIAUSGUH9TA1dyIVvNMVjoatgID9ioLhg=', trust: 'sandboxed' },
+    ])
   })
 
-  test('the Core keyring is empty', () => {
-    expect(CORE_KEYS).toEqual([])
+  test('the Core keyring lists its one key', () => {
+    expect(CORE_KEYS).toEqual([
+      { keyId: '32382f843589e3f5', publicKey: 'bXVjJ+4yUMCaCsjumwPagVuxO411kbE0snOtS1Yn6r0=', trust: 'core' },
+    ])
   })
+
+  test.each([...PRIVATE_CATALOG_KEYS, ...CORE_KEYS].map((k) => [k.keyId, k] as const))(
+    '%s is the id of its own 32-byte key, and signs no official catalog',
+    (_id, k) => {
+      const raw = Buffer.from(k.publicKey, 'base64')
+      expect(raw).toHaveLength(32)
+      expect(createHash('sha256').update(raw).digest('hex').slice(0, 16)).toBe(k.keyId)
+      expect(findTrustedKey(k.keyId)).toBeNull()
+    },
+  )
 })

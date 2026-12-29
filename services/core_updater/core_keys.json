@@ -1,5 +1,10 @@
 {
-  "core": [],
+  "core": [
+    {
+      "keyId": "32382f843589e3f5",
+      "publicKey": "bXVjJ+4yUMCaCsjumwPagVuxO411kbE0snOtS1Yn6r0="
+    }
+  ],
   "fixtureKeyIds": [
     "d3e9477bfc0c8a8f",
     "c39a501dfa3ff378"

@@ -1,7 +1,7 @@
 /**
  * An extra trusted key may not carry the id of a Core or a private-catalog key: it would stand
- * in for that key wherever a key is looked up by id. Both keyrings ship empty, so they are
- * filled here.
+ * in for that key wherever a key is looked up by id. The Core keyring is mocked, so this holds
+ * for any key it ever ships.
  *
  * @vitest-environment node
  */
