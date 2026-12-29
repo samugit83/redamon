@@ -234,6 +234,17 @@ describe('computeReconDelta', () => {
     expect(computeReconDelta(posts1, posts2).totals).toMatchObject({ changed: 0, stable: 1 })
   })
 
+  test('a lead that gains an engine and a class is one changed finding, not a new one', () => {
+    // The scan names a lead by its family, so the name does not move with the class.
+    const lead = { id: 'injection_point_1', source: 'injection_point_scan', name: 'Possible query injection (SQL, XPath or similar) in field "q" (GET)',
+                   matched_at: 'https://x.tld/find', injection_class: 'query_injection' }
+    const before = graph([node('1', 'Vulnerability', lead)])
+    const after = graph([node('2', 'Vulnerability', { ...lead, injection_class: 'sql_injection', injection_engine: 'mysql' })])
+    const delta = computeReconDelta(before, after)
+    expect(delta.totals).toMatchObject({ added: 0, removed: 0, changed: 1 })
+    expect(delta.changedNodes[0].changes.map(c => c.field).sort()).toEqual(['injection_class', 'injection_engine'])
+  })
+
   test('the same field, page or header on another page or host is another asset', () => {
     // These nodes carry `baseurl`, not `url`: without it fields of one name collapse into one,
     // which hides a change and invents another.

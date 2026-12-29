@@ -163,6 +163,18 @@ def test_a_kept_finding_is_linked_again_and_not_read_as_seen(graph):
     assert pruned["pruned"] == 1
 
 
+def test_a_lead_whose_class_gets_known_stays_the_same_finding(graph):
+    lead = finding("q", family="injection", injection_class="query_injection", injection_proof="error_message")
+    graph.write(findings=[lead], fields=[field("q")])
+    graph.q("MATCH (v:Vulnerability) WHERE v.user_id=$u SET v.triage_state = 'false_positive', v.triage_source = 'human'")
+    read = ("MATCH (v:Vulnerability) WHERE v.user_id=$u RETURN v.id AS id, v.injection_class AS cls, "
+            "v.injection_engine AS engine, v.triage_state AS state, v.triage_source AS source")
+    before = graph.q(read)
+    graph.write(findings=[{**lead, "injection_class": "sql_injection", "injection_engine": "postgresql"}], fields=[field("q")])
+    assert graph.q(read) == [{**before[0], "cls": "sql_injection", "engine": "postgresql"}]
+    assert before[0]["state"] == "false_positive"
+
+
 def test_another_tenant_is_never_touched(graph):
     other = Graph()
     try:
