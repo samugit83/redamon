@@ -204,6 +204,19 @@ from .crypto_attack_prompts import CRYPTO_ATTACK_TOOLS
 from .unclassified_prompts import UNCLASSIFIED_EXPLOIT_TOOLS
 
 # Re-export from Broken Access Control / Authorization Bypass prompts
+from .business_logic_prompts import (
+    BUSINESS_LOGIC_TOOLS,
+    BUSINESS_LOGIC_METHOD,
+    BUSINESS_LOGIC_PATTERNS,
+    BUSINESS_LOGIC_PAID_FEATURES,
+    BUSINESS_LOGIC_CART_SCRIPT,
+    BUSINESS_LOGIC_LIMITS,
+    BUSINESS_LOGIC_CAPTCHA,
+    BUSINESS_LOGIC_COMPLETE,
+    BUSINESS_LOGIC_RECORD,
+    ACCESS_CONTROL_BUSINESS_LOGIC_POINTER,
+    build_business_logic_parts,
+)
 from .access_control_prompts import (
     ACCESS_CONTROL_TOOLS, ACCESS_CONTROL_ROUTE_EXPOSURE_LEADS, ACCESS_CONTROL_ROUTE_EXPOSURE_BROWSER_LEADS,
 )
@@ -613,6 +626,11 @@ def _build_builtin_skill_workflow_parts(
                 parts.append(_seam.resolve_skill_part(
                     "cve_exploit", "no_module_fallback_stateless", NO_MODULE_FALLBACK_STATELESS))
         return parts
+    elif (attack_path_type == "business_logic"
+            and "business_logic" in enabled_builtins
+            and "execute_curl" in allowed_tools):
+        parts.extend(build_business_logic_parts(get_setting, allowed_tools))
+        return parts
     elif (attack_path_type == "access_control"
             and "access_control" in enabled_builtins
             and "execute_curl" in allowed_tools):
@@ -631,6 +649,9 @@ def _build_builtin_skill_workflow_parts(
         if "account_takeover" in enabled_builtins:
             parts.append(_seam.resolve_skill_part(
                 "access_control", "account_takeover_pointer", ACCESS_CONTROL_ACCOUNT_TAKEOVER_POINTER))
+        if "business_logic" in enabled_builtins:
+            parts.append(_seam.resolve_skill_part(
+                "access_control", "business_logic_pointer", ACCESS_CONTROL_BUSINESS_LOGIC_POINTER))
         if get_setting('ROUTE_EXPOSURE_ENABLED', False):
             parts.append(_seam.resolve_skill_part(
                 "access_control", "route_exposure_leads", ACCESS_CONTROL_ROUTE_EXPOSURE_LEADS))
@@ -1066,6 +1087,18 @@ __all__ = [
     "CRYPTO_ATTACK_ACCOUNT_TAKEOVER_POINTER",
     "BRUTE_FORCE_ACCOUNT_TAKEOVER_POINTER",
     "build_account_takeover_parts",
+    # Business logic and payment abuse
+    "BUSINESS_LOGIC_TOOLS",
+    "BUSINESS_LOGIC_METHOD",
+    "BUSINESS_LOGIC_PATTERNS",
+    "BUSINESS_LOGIC_PAID_FEATURES",
+    "BUSINESS_LOGIC_CART_SCRIPT",
+    "BUSINESS_LOGIC_LIMITS",
+    "BUSINESS_LOGIC_CAPTCHA",
+    "BUSINESS_LOGIC_COMPLETE",
+    "BUSINESS_LOGIC_RECORD",
+    "ACCESS_CONTROL_BUSINESS_LOGIC_POINTER",
+    "build_business_logic_parts",
     # Path Traversal / LFI / RFI
     "PATH_TRAVERSAL_TOOLS",
     "PATH_TRAVERSAL_PHP_WRAPPERS",

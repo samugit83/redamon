@@ -1622,7 +1622,7 @@
    "unit": "seconds"
   },
   "attackSkillConfig": {
-   "default": "{\"builtIn\":{\"cve_exploit\":false,\"brute_force_credential_guess\":false,\"phishing_social_engineering\":false,\"denial_of_service\":false,\"sql_injection\":false,\"xss\":false,\"ssrf\":false,\"rce\":false,\"deserialization\":false,\"template_injection\":false,\"path_traversal\":false,\"access_control\":false,\"http_request_smuggling\":false,\"xxe\":false,\"crypto_attack\":false,\"orm_nosql_injection\":false,\"federated_identity\":false,\"account_takeover\":false},\"user\":{}}",
+   "default": "{\"builtIn\":{\"cve_exploit\":false,\"brute_force_credential_guess\":false,\"phishing_social_engineering\":false,\"denial_of_service\":false,\"sql_injection\":false,\"xss\":false,\"ssrf\":false,\"rce\":false,\"deserialization\":false,\"template_injection\":false,\"path_traversal\":false,\"access_control\":false,\"http_request_smuggling\":false,\"xxe\":false,\"crypto_attack\":false,\"orm_nosql_injection\":false,\"federated_identity\":false,\"account_takeover\":false,\"business_logic\":false},\"user\":{}}",
    "form_section": "AttackSkillsSection",
    "group": "agent",
    "has_default": true,
@@ -1808,6 +1808,26 @@
    "traffic": "active",
    "type": "int",
    "unit": "seconds"
+  },
+  "businessLogicStateChangeEnabled": {
+   "default": false,
+   "form_section": "BusinessLogicSection",
+   "group": "attack",
+   "has_default": true,
+   "mcp": "settable",
+   "meaning": "Whether the Business Logic skill may finish a checkout, payment, refund or reward on the operator's own test order to prove impact. Off by default: the agent then stops at the last number before the order and reports the rest as suspected. Not used in stealth mode or when the engagement forbids exploitation.",
+   "optional": false,
+   "phase": "standalone",
+   "prisma_type": "Boolean",
+   "roe_capped": false,
+   "roe_parse": "tighten_only",
+   "roe_safe_value": false,
+   "runtime_key": null,
+   "share": "gate",
+   "tool": "business_logic",
+   "traffic": "active",
+   "type": "boolean",
+   "unit": "none"
   },
   "captureProxyEnabled": {
    "default": false,
@@ -17362,6 +17382,12 @@
    "partial_recon_module": "port_scanning",
    "phase": "port_scan",
    "title": "Banner grab",
+   "traffic": "active"
+  },
+  "business_logic": {
+   "form_section": "BusinessLogicSection",
+   "phase": "standalone",
+   "title": "Business Logic",
    "traffic": "active"
   },
   "capture_proxy": {

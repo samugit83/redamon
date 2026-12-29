@@ -140,6 +140,8 @@ _UNCLASSIFIED_DISTINCTIONS = {
         "- **Key distinction from federated_identity:** if the request is specifically about OAuth, OIDC, SAML or SSO, use the `federated_identity` skill instead",
     'account_takeover':
         "- **Key distinction from account_takeover:** if the request is specifically about a password reset, a second factor, recovery codes or linked accounts, use the `account_takeover` skill instead",
+    'business_logic':
+        "- **Key distinction from business_logic:** if the request is specifically about paying less, skipping a payment step, coupons, refunds, paid features, or a rate limit or captcha outside a login, use the `business_logic` skill instead",
 }
 
 #: What has a skill of its own and belongs to rce while that skill is off.
@@ -168,12 +170,18 @@ def _unclassified_section(offered: set[str]) -> str:
     return _UNCLASSIFIED_INTRO + "".join(lines) + _UNCLASSIFIED_FORMAT
 
 
+_BUSINESS_LOGIC_SECTION = """### business_logic - Business Logic and Payment Abuse
+- A customer breaks a business rule with normal requests: pays less, skips a payment step, uses a benefit twice, gets past a limit
+- Key distinction: the user's OWN cart, order or plan ends wrong, and the requests work one after the other
+- Keywords: business logic, payment bypass, price tampering, discount abuse, coupon stacking, refund abuse, cashback loop, negative quantity, currency confusion, checkout flow, order confirmation, trial abuse, downgrade abuse, paid feature, entitlement, feature flag, referral abuse, purchase limit, captcha bypass, rate limit bypass
+"""
+
 _ACCESS_CONTROL_SECTION = """### access_control — Broken Access Control / Authorization Bypass
 - Defeating an authentication or authorization decision that has NO injection, inclusion, or template surface: reaching a resource, function, role, or object the request is not supposed to be allowed
 - Includes: authentication-logic bypass at a login / credential form (defeating the credential CHECK itself by the shape or TYPE of the submitted values — input-type confusion, loose / type-juggling comparisons, and client-trusted or default auth-state logic — rather than by discovering a valid password), forced browsing / function-level access to hidden or admin endpoints, vertical + horizontal privilege escalation, IDOR / BOLA (object-level authorization via numeric/UUID/filename/token references), HTTP verb / method tampering and method-override headers, 401/403 bypass via path normalization (trailing slash, `%2e`, `%2f`, double-encoding, `..;/`) and trust headers (X-Original-URL, X-Rewrite-URL, X-Forwarded-For, X-Custom-IP-Authorization), parameter / hidden-field / cookie role tampering, mass assignment, JWT CLAIM tampering (trusting an unverified or forged claim when the signature is not properly checked - the CRYPTOGRAPHIC break of a JWT is crypto_attack), CORS and GraphQL/API authorization flaws, multi-step business-logic bypass, and recon's route-exposure leads: unauthenticated internal/admin/debug/old-version/export/upload routes, excessive data and PII in responses, CORS, logged-in content served from cache, client-side-only gating
 - Key distinction: the goal is to defeat an ACCESS DECISION by changing the request shape (method, path form, trusted header, client-supplied role/id, token claim, or the type/presence of a submitted credential field) — NOT to inject code/SQL/templates (rce / sql_injection), run JS in a browser (xss), read files outside the web root (path_traversal), forge server-side requests (ssrf), or GUESS a valid secret (brute_force_credential_guess — that is only for when a real credential must be discovered, not for a login defeated by malformed/mistyped inputs or a comparison flaw)
 - A plain login form, or an explicit "bypass the login / get in as admin" objective, belongs HERE first when the credential may not need to be guessed — test the authentication-logic bypass before assuming a password must be brute-forced
-- Keywords: access control, broken access control, authorization bypass, authentication bypass, auth bypass, login bypass, login form bypass, bypass the login, type juggling, loose comparison, input type confusion, magic hash, IDOR, BOLA, insecure direct object reference, privilege escalation, forced browsing, function-level authorization, method tampering, verb tampering, HTTP method bypass, 401 bypass, 403 bypass, X-Original-URL, X-Forwarded-For bypass, trust header, hidden field, isAdmin, role tampering, mass assignment, JWT claim tampering, JWT bypass, business logic, CORS misconfiguration, GraphQL authorization, unauthenticated endpoint, route exposure, excessive data exposure, PII exposure, old API version
+- Keywords: access control, broken access control, authorization bypass, authentication bypass, auth bypass, login bypass, login form bypass, bypass the login, type juggling, loose comparison, input type confusion, magic hash, IDOR, BOLA, insecure direct object reference, privilege escalation, forced browsing, function-level authorization, method tampering, verb tampering, HTTP method bypass, 401 bypass, 403 bypass, X-Original-URL, X-Forwarded-For bypass, trust header, hidden field, isAdmin, role tampering, mass assignment, JWT claim tampering, JWT bypass, CORS misconfiguration, GraphQL authorization, unauthenticated endpoint, route exposure, excessive data exposure, PII exposure, old API version
 """
 
 _FEDERATED_IDENTITY_SECTION = """### federated_identity - OAuth / OIDC / SAML Sign-in
@@ -226,6 +234,7 @@ _BUILTIN_SKILL_MAP = {
     'federated_identity': (_FEDERATED_IDENTITY_SECTION, 'q', 'federated_identity'),
     'orm_nosql_injection': (_ORM_NOSQL_SECTION, 'p', 'orm_nosql_injection'),
     'account_takeover': (_ACCOUNT_TAKEOVER_SECTION, 'r', 'account_takeover'),
+    'business_logic': (_BUSINESS_LOGIC_SECTION, 's', 'business_logic'),
 }
 
 #: One more line on the section of a skill that owns recon's injection leads. Shown only
@@ -313,8 +322,8 @@ _CLASSIFICATION_INSTRUCTIONS = {
       - Is this a plain login form or a "bypass the login / log in as admin" objective? Classify it HERE first: the flaw is often in HOW the app compares or trusts the submitted values (input-type confusion, loose or type-juggling comparison, client-trusted or default auth-state logic), defeated by the SHAPE or TYPE of the request rather than by a guessed password. Test that authentication-logic bypass before assuming credentials must be brute-forced.
       - PROXY-CHAIN CHECK: if the resource you cannot reach is an INTERNAL-ONLY virtual host, hostname, or backend whose name/authority the app itself discloses but a FRONT proxy rewrites or refuses, and recon shows a MULTI-TIER HTTP path (a reverse proxy / load balancer / cache in front of a distinct app server, betrayed by `Via` / `X-Upstream-Proxy` / differing `Server` or `X-*` headers), then the gate is enforced at the PROXY, not the app: this is a routing/desync problem — prefer `http_request_smuggling`. A login or admin panel in front of it is often a DECOY; do not sink the run into credential brute-forcing when the real wall is a proxy that rewrites the routing `Host`.
       - Would the bypass come from changing the REQUEST SHAPE — a different HTTP method/verb, a path/resource form, a trusted header, a client-supplied role/flag/id, a token claim, or the type/presence of a submitted credential field — rather than injecting a payload?
-      - Does it mention access control, authorization/authentication bypass, IDOR/BOLA, privilege escalation, forced browsing, method/verb tampering, hidden fields, mass assignment, JWT tampering, CORS, or business-logic abuse?
-      - Boundary: if the goal is specifically SQLi / XSS / SSRF / RCE / file read / credential guessing, use THAT skill instead — access_control is for defeating the access DECISION itself. Owned by another skill when it is listed, else here: a NAMED database operator (`password[$ne]`) or a filter on a hidden field is orm_nosql_injection; a sign-in through an identity provider (OAuth, OIDC, SAML) is federated_identity; a skipped second factor, a reset link, recovery codes or linked accounts are account_takeover.""",
+      - Does it mention access control, authorization/authentication bypass, IDOR/BOLA, privilege escalation, forced browsing, method/verb tampering, hidden fields, mass assignment, JWT tampering, CORS, or a skipped step in a multi-step flow?
+      - Boundary: if the goal is specifically SQLi / XSS / SSRF / RCE / file read / credential guessing, use THAT skill instead — access_control is for defeating the access DECISION itself. Owned by another skill when it is listed, else here: a NAMED database operator (`password[$ne]`) or a filter on a hidden field is orm_nosql_injection; a sign-in through an identity provider (OAuth, OIDC, SAML) is federated_identity; a skipped second factor, a reset link, recovery codes or linked accounts are account_takeover; an own price, quantity, coupon or plan, or a skipped payment or order step, is business_logic.""",
     'federated_identity': """   - **federated_identity**:
       - Does it name OAuth, OIDC, SAML, SSO, "Sign in with <provider>", an authorization code or an id_token?
       - Can a squatter lock the real owner out of the provider sign-in?
@@ -344,6 +353,10 @@ _CLASSIFICATION_INSTRUCTIONS = {
     'account_takeover': """   - **account_takeover**:
       - Does it name a reset, a second factor or one-time code, recovery codes, linked accounts, a password prompt, or who sets the session cookie?
       - Boundary, when that skill is listed (else here): guessing passwords is brute_force_credential_guess; a login beaten by input type is access_control; a token to decrypt or forge is crypto_attack; the OAuth / SAML protocol, or an owner LOCKED OUT, is federated_identity. One code twice AT ONCE is a race condition, never here.""",
+    'business_logic': """   - **business_logic**:
+      - Does it ask to pay less or get more on the user's own account, or to skip or forge a payment?
+      - Does it ask if a limit, captcha or paid feature is enforced?
+      - Boundary, when that skill is listed (else here): another person's order is access_control; a limit on a password login is brute_force_credential_guess, on a one-time code account_takeover; a cracked key is crypto_attack; a named CVE is cve_exploit. Requests that must OVERLAP are a race condition, never here.""",
 }
 
 
@@ -362,7 +375,7 @@ _CLASSIFICATION_INSTRUCTIONS = {
 def build_skill_menu(enabled_builtins: set[str], enabled_user_skills: list[dict]) -> str:
     """Full per-skill selection text (step-1 sections + criteria) for every turn."""
     order = ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit',
-             'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'access_control',
+             'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'business_logic', 'access_control',
              'federated_identity', 'account_takeover', 'http_request_smuggling', 'xxe', 'crypto_attack']
     parts = [
         "## ATTACK SKILL SELECTION — re-evaluate EVERY turn\n"
@@ -451,7 +464,7 @@ def build_classification_prompt(objective: str) -> str:
     parts.append("## Attack Skill Types (ONLY for exploitation phase)\n")
 
     # Built-in skills (only enabled ones)
-    for skill_id in ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'access_control', 'federated_identity', 'account_takeover', 'http_request_smuggling', 'xxe', 'crypto_attack']:
+    for skill_id in ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'business_logic', 'access_control', 'federated_identity', 'account_takeover', 'http_request_smuggling', 'xxe', 'crypto_attack']:
         if skill_id in enabled_builtins:
             parts.append(_skill_section(skill_id))
 
@@ -484,7 +497,7 @@ def build_classification_prompt(objective: str) -> str:
                  + ". Pick the one whose criteria fit most closely:\n")
 
     # Built-in skill classification criteria
-    builtin_skill_ids = ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'access_control', 'federated_identity', 'account_takeover', 'http_request_smuggling', 'xxe', 'crypto_attack']
+    builtin_skill_ids = ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'business_logic', 'access_control', 'federated_identity', 'account_takeover', 'http_request_smuggling', 'xxe', 'crypto_attack']
     for skill_id in builtin_skill_ids:
         if skill_id in enabled_builtins:
             parts.append(_CLASSIFICATION_INSTRUCTIONS[skill_id])

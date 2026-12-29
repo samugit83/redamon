@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import Link from 'next/link'
 import { SETTINGS_SKILLS_HREF } from '@/lib/settingsLinks'
-import { ChevronDown, Bug, KeyRound, Mail, Swords, Loader2, Settings, Zap, Database, Code2, Globe, Terminal, FolderTree, Download, ShieldAlert, FileCode2, Binary, Split, Search, GitBranch, ShieldOff, AlertTriangle, Upload, Files, Braces, Users, UserX } from 'lucide-react'
+import { ChevronDown, Bug, KeyRound, Mail, Swords, Loader2, Settings, Zap, Database, Code2, Globe, Terminal, FolderTree, Download, ShieldAlert, FileCode2, Binary, Split, Search, GitBranch, ShieldOff, AlertTriangle, Upload, Files, Braces, Users, UserX, ShoppingCart } from 'lucide-react'
 import type { Project } from '@prisma/client'
 import { useProject } from '@/providers/ProjectProvider'
 import { Toggle } from '@/components/ui/Toggle/Toggle'
@@ -19,6 +19,7 @@ import { PathTraversalSection } from './PathTraversalSection'
 import { DeserializationSection } from './DeserializationSection'
 import { TemplateInjectionSection } from './TemplateInjectionSection'
 import { FederatedIdentitySection } from './FederatedIdentitySection'
+import { BusinessLogicSection } from './BusinessLogicSection'
 import { PluginSkillRow } from '@/components/plugins/skills/PluginSkillRow'
 import { usePluginSkillOverrides } from '@/components/plugins/skills/usePluginSkillOverrides'
 import { SkillVersionsModal } from '@/components/plugins/review/SkillVersionsModal'
@@ -136,6 +137,12 @@ const BUILT_IN_SKILLS: BuiltInSkillDef[] = [
     icon: <FolderTree size={16} />,
   },
   {
+    id: 'business_logic',
+    name: 'Business Logic',
+    description: 'Price, quantity, currency and coupon tampering, skipped payment steps, refund and referral loops, paid features checked only in the browser, rate-limit and captcha bypass. Proven on the last number before the order, then put back',
+    icon: <ShoppingCart size={16} />,
+  },
+  {
     id: 'access_control',
     name: 'Broken Access Control',
     description: 'Authorization bypass: forced browsing, IDOR / BOLA, vertical/horizontal privilege escalation, HTTP verb tampering, 401/403 path-normalization and trust-header bypass, hidden-field / role tampering, JWT attacks, and CORS/GraphQL authz flaws',
@@ -217,6 +224,7 @@ const DEFAULT_CONFIG: AttackSkillConfig = {
     orm_nosql_injection: false,
     federated_identity: false,
     account_takeover: false,
+    business_logic: false,
   },
   user: {},
 }
@@ -537,6 +545,9 @@ export function AttackSkillsSection({ data, updateField, projectId, onOpenRoe, i
                     )}
                     {enabled && skill.id === 'federated_identity' && (
                       <FederatedIdentitySection data={data} updateField={updateField} />
+                    )}
+                    {enabled && skill.id === 'business_logic' && (
+                      <BusinessLogicSection data={data} updateField={updateField} />
                     )}
 
                     {savedProjectId && (

@@ -737,6 +737,19 @@ def build_attack_path_behavior(attack_path_type):
             "execute_curl/execute_httpx normalize the request and cannot reproduce a desync.** Detect "
             "the desync with safe timing/differential probes before weaponizing."
         )
+    elif attack_path_type == "business_logic":
+        return (
+            "In informational phase: read the captured checkout, coupon, refund and plan requests, "
+            "query_graph for their endpoints, write the business rule as an equation, and ask the "
+            "operator once for test accounts and codes. In exploitation phase: note one honest baseline, "
+            "change ONE value, read the server's LAST number before the order with a separate request, "
+            "repeat with a second value, then put the honest value back and read again. The answer to "
+            "your change proves nothing. Never place, pay, confirm, cancel or refund an order, and never "
+            "send a payment notification, unless the settings block of your workflow says Complete orders "
+            "is ON. Record each bug ONCE, IN THE SAME RESPONSE that reads the number after you put it "
+            "back, by filling output_analysis.chain_findings (a field, not a tool) with "
+            "finding_type='vulnerability_confirmed'."
+        )
     elif attack_path_type == "federated_identity":
         return (
             "In informational phase: read captured sign-ins, the discovery document or SAML metadata, and "

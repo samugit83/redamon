@@ -130,6 +130,12 @@ export const KNOWN_ATTACK_PATH_CONFIG: Record<string, { label: string; shortLabe
     color: 'var(--accent-teal, #14b8a6)',
     bgColor: 'rgba(20, 184, 166, 0.15)',
   },
+  business_logic: {
+    label: 'Business Logic',
+    shortLabel: 'LOGIC',
+    color: 'var(--accent-copper, #c2703d)',
+    bgColor: 'rgba(194, 112, 61, 0.15)',
+  },
   access_control: {
     label: 'Broken Access Control',
     shortLabel: 'AUTHZ',

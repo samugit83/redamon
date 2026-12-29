@@ -30,7 +30,7 @@ afterEach(() => {
 })
 
 describe('built-in skills', () => {
-  test('lists the 18 built-in skills', async () => {
+  test('lists the 19 built-in skills', async () => {
     draw()
     // Each built-in skill renders its name; count the "Active" badges on the skill cards.
     expect(await screen.findByText('SQL Injection')).toBeInTheDocument()
@@ -39,7 +39,7 @@ describe('built-in skills', () => {
     expect(screen.getByText('Availability Testing')).toBeInTheDocument()
     expect(screen.getByText('Template Injection')).toBeInTheDocument()
     // All off, so no sub-settings add a switch: one per skill.
-    expect(screen.getAllByRole('switch')).toHaveLength(18)
+    expect(screen.getAllByRole('switch')).toHaveLength(19)
   })
 
   test('Template Injection: turned on by its own id, and its settings show only while it is on', async () => {
@@ -53,15 +53,18 @@ describe('built-in skills', () => {
     expect(await screen.findByRole('switch', { name: 'Sandbox escape to command execution' })).toBeInTheDocument()
   })
 
-  test('OAuth / OIDC / SAML: turned on by its own id, and its setting shows only while it is on', async () => {
+  test.each([
+    ['OAuth / OIDC / SAML', 'federated_identity', 'Create or link test accounts'],
+    ['Business Logic', 'business_logic', 'Complete value-changing actions'],
+  ])('%s: turned on by its own id, and its setting shows only while it is on', async (name, id, setting) => {
     const { updateField } = draw()
-    fireEvent.click(await screen.findByRole('switch', { name: 'OAuth / OIDC / SAML' }))
-    expect(updateField).toHaveBeenCalledWith('attackSkillConfig', { builtIn: { federated_identity: true }, user: {} })
-    expect(screen.queryByRole('switch', { name: 'Create or link test accounts' })).toBeNull()
+    fireEvent.click(await screen.findByRole('switch', { name }))
+    expect(updateField).toHaveBeenCalledWith('attackSkillConfig', { builtIn: { [id]: true }, user: {} })
+    expect(screen.queryByRole('switch', { name: setting })).toBeNull()
     cleanup()
 
-    draw({ attackSkillConfig: { builtIn: { federated_identity: true }, user: {} } })
-    expect(await screen.findByRole('switch', { name: 'Create or link test accounts' })).toBeInTheDocument()
+    draw({ attackSkillConfig: { builtIn: { [id]: true }, user: {} } })
+    expect(await screen.findByRole('switch', { name: setting })).toBeInTheDocument()
   })
 
   test.each([
@@ -75,7 +78,7 @@ describe('built-in skills', () => {
 
     draw({ attackSkillConfig: { builtIn: { [id]: true }, user: {} } })
     expect(await screen.findByRole('switch', { name })).toHaveAttribute('aria-checked', 'true')
-    expect(screen.getAllByRole('switch')).toHaveLength(18)
+    expect(screen.getAllByRole('switch')).toHaveLength(19)
   })
 
   test('toggling a built-in skill writes attackSkillConfig', async () => {

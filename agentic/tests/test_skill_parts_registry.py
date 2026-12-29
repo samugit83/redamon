@@ -93,12 +93,22 @@ EXPECTED = [
     ("cve_exploit", "payload_guidance_stateless", "plain"),
     ("cve_exploit", "no_module_fallback_statefull", "plain"),
     ("cve_exploit", "no_module_fallback_stateless", "plain"),
+    ("business_logic", "tools", "template"),
+    ("business_logic", "method", "plain"),
+    ("business_logic", "patterns", "plain"),
+    ("business_logic", "paid_features", "plain"),
+    ("business_logic", "cart_script", "plain"),
+    ("business_logic", "limits", "plain"),
+    ("business_logic", "captcha", "plain"),
+    ("business_logic", "complete", "plain"),
+    ("business_logic", "record", "plain"),
     ("access_control", "tools", "plain"),
     ("access_control", "safe_values", "plain"),
     ("access_control", "safe_state", "plain"),
     ("access_control", "orm_nosql_pointer", "plain"),
     ("access_control", "federated_pointer", "plain"),
     ("access_control", "account_takeover_pointer", "plain"),
+    ("access_control", "business_logic_pointer", "plain"),
     ("access_control", "route_exposure_leads", "plain"),
     ("access_control", "route_exposure_browser_leads", "plain"),
     ("federated_identity", "tools", "template"),
@@ -142,6 +152,7 @@ EXPECTED_PLACEHOLDERS = {
                                  "fed_send_mode", "fed_takeover_proof"},
     "account_takeover/tools": {"ato_browser", "ato_code_limit", "ato_flow_tests", "ato_second_account",
                                "ato_send_mode", "ato_squat_handover"},
+    "business_logic/tools": {"bl_captcha", "bl_complete", "bl_limits", "bl_login", "bl_pace"},
     "xss/tools": {"xss_blind_callback_enabled", "xss_csp_bypass_enabled", "xss_dalfox_enabled"},
     "ssrf/tools": {"ssrf_cloud_metadata_enabled", "ssrf_cloud_providers", "ssrf_cloud_section",
                    "ssrf_custom_targets_section", "ssrf_dns_rebinding_enabled",
@@ -176,7 +187,7 @@ def _resolve(constant: str):
 def test_parts_and_order_are_the_published_list():
     got = [(p.skill_id, p.part_id, p.kind) for p in skill_parts.all_parts()]
     assert got == EXPECTED
-    assert len(got) == 111
+    assert len(got) == 121
 
 
 def test_text_is_the_module_constant_itself():

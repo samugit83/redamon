@@ -465,6 +465,9 @@ DEFAULT_AGENT_SETTINGS: dict[str, Any] = {
     # OAuth / OIDC / SAML sign-ins
     'FEDERATED_IDENTITY_ACCOUNT_CHANGES_ENABLED': False,  # Registers, links or unlinks test accounts on the target, and leaves accounts behind: only the engagement can allow that. ROE_FORBIDDEN_CATEGORIES 'exploitation' still removes the step
 
+    # Business logic and payment abuse
+    'BUSINESS_LOGIC_STATE_CHANGE_ENABLED': False,       # Places, pays and refunds the operator's own test order on the target: only the engagement can allow that. An engagement that allows no exploitation, or STEALTH_MODE, still removes the step
+
     # Attack Skill Configuration
     # Every built-in skill starts OFF in a new project: a person turns on the ones the
     # engagement covers. A missing key also reads as OFF, in the UI and in
@@ -493,6 +496,7 @@ DEFAULT_AGENT_SETTINGS: dict[str, Any] = {
             'xxe': False,
             'crypto_attack': False,
             'orm_nosql_injection': False,
+            'business_logic': False,
         },
         'user': {},
     },
@@ -667,6 +671,8 @@ AGENT_SETTING_COLUMNS: dict[str, str] = {
     'TEMPLATE_INJECTION_OOB_CALLBACK_ENABLED': 'templateInjectionOobCallbackEnabled',
     'TEMPLATE_INJECTION_OOB_PROVIDER': 'templateInjectionOobProvider',
     'FEDERATED_IDENTITY_ACCOUNT_CHANGES_ENABLED': 'federatedIdentityAccountChangesEnabled',
+    # Business logic and payment abuse
+    'BUSINESS_LOGIC_STATE_CHANGE_ENABLED': 'businessLogicStateChangeEnabled',
     'ATTACK_SKILL_CONFIG': 'attackSkillConfig',
     'ROE_RAW_TEXT': 'roeRawText',
     'ROE_CLIENT_NAME': 'roeClientName',

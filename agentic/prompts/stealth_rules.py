@@ -152,6 +152,12 @@ stop and inform the user honestly — do NOT proceed with noisy techniques.
 - FORBIDDEN: any code the app did not issue, an empty code field and any deliberately wrong password, also as a control; reset requests and token samples; reuse or backup-code tests; the pre-account check; a sign-in as a second account; redamon.batch, redamon.fuzz, execute_hydra.
 - Report the rest as not tested in stealth mode.
 
+### business_logic -- RESTRICTED
+- Baseline from captured traffic when it exists. Per check: one change, one read, put back, one read, as single execute_curl calls with a realistic User-Agent, at most 2 requests per second
+- A second value or a repeat needs action="ask_user" first; without a yes the check stays "suspected". At most 2 coupon calls
+- FORBIDDEN: placing, paying, confirming, cancelling or refunding an order, a payment notification, rate-limit and captcha checks, redamon.batch, redamon.fuzz, any request loop in execute_code, a browser walk through the shop
+- Report the rest as not tested in stealth mode
+
 ### kali_shell — RESTRICTED
 - Single-target, purpose-specific commands only
 - Allowed: passive lookups (whois, dig, host), downloading specific PoCs, running single-target scripts

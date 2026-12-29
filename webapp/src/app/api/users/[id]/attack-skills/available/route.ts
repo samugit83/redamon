@@ -55,6 +55,11 @@ const BUILT_IN_SKILLS = [
     description: 'Arbitrary file read via path traversal, Local File Inclusion, Remote File Inclusion, PHP wrapper chains (php://filter, data://, expect://), log poisoning, and Zip Slip archive-extraction tests',
   },
   {
+    id: 'business_logic',
+    name: 'Business Logic',
+    description: 'Price, quantity, currency and coupon tampering, skipped payment steps, refund and referral loops, paid features checked only in the browser, rate-limit and captcha bypass. Proven on the last number before the order, then put back',
+  },
+  {
     id: 'access_control',
     name: 'Broken Access Control',
     description: 'Authorization bypass: forced browsing, IDOR / BOLA, vertical/horizontal privilege escalation, HTTP verb tampering, 401/403 path-normalization and trust-header bypass, hidden-field / role tampering, JWT attacks, and CORS/GraphQL authz flaws',

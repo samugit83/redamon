@@ -45,6 +45,7 @@ SKILLS = (
     "xxe",
     "crypto_attack",
     "orm_nosql_injection",
+    "business_logic",
 )
 
 ALL_TOOLS = (
@@ -54,6 +55,7 @@ ALL_TOOLS = (
     "execute_code",
     "metasploit_console",
     "execute_playwright",
+    "execute_jsluice",
 )
 
 # The tool each branch of build_builtin_skill_workflow gates on; phishing and DoS have none.
@@ -74,6 +76,7 @@ REQUIRED_TOOL = {
     "xxe": "execute_curl",
     "crypto_attack": "execute_code",
     "orm_nosql_injection": "execute_curl",
+    "business_logic": "execute_curl",
 }
 
 ALL_ON = {
@@ -106,6 +109,7 @@ ALL_ON = {
     "TEMPLATE_INJECTION_EXEC_ENABLED": True,
     "TEMPLATE_INJECTION_STORED_PROBES_ENABLED": True,
     "TEMPLATE_INJECTION_OOB_CALLBACK_ENABLED": True,
+    "BUSINESS_LOGIC_STATE_CHANGE_ENABLED": True,
     "FEDERATED_IDENTITY_ACCOUNT_CHANGES_ENABLED": True,
     "RCE_OOB_CALLBACK_ENABLED": True,
     "RCE_DESERIALIZATION_ENABLED": True,
@@ -148,6 +152,7 @@ ALL_OFF = {
     "TEMPLATE_INJECTION_EXEC_ENABLED": False,
     "TEMPLATE_INJECTION_STORED_PROBES_ENABLED": False,
     "TEMPLATE_INJECTION_OOB_CALLBACK_ENABLED": False,
+    "BUSINESS_LOGIC_STATE_CHANGE_ENABLED": False,
     "FEDERATED_IDENTITY_ACCOUNT_CHANGES_ENABLED": False,
     "RCE_OOB_CALLBACK_ENABLED": False,
     "RCE_DESERIALIZATION_ENABLED": False,

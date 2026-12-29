@@ -349,6 +349,22 @@ export const EXPLOITATION_GROUPS: SESubGroup[] = [
     ],
   },
   {
+    id: 'business_logic',
+    title: 'Business Logic',
+    items: [
+      {
+        suggestions: [
+          { label: 'Does the shop trust my price?', prompt: 'Check whether the shop trusts a price, discount or shipping cost sent by the browser. Stop before the order and put the cart back.' },
+          { label: 'Negative and odd quantities', prompt: 'With my test account, check negative, zero and fractional quantities in the cart and tell me what the checkout total says.' },
+          { label: 'Coupons used twice', prompt: 'Check whether my test coupon can be applied twice or combined with the other one. Ask me for the codes.' },
+          { label: 'Paid features for free', prompt: 'Read the app\'s JavaScript, find the features locked behind the paid plan, and check whether the server really refuses them to my free account.' },
+          { label: 'Can payment be skipped?', prompt: 'Find out whether an order can become paid without a payment. Tell me what you can prove without placing an order.' },
+          { label: 'Rate limit bypass', prompt: 'Check whether the limit on the search API can be bypassed with a header or another spelling of the path.' },
+        ],
+      },
+    ],
+  },
+  {
     id: 'access_control',
     title: 'Broken Access Control',
     items: [

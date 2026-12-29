@@ -162,7 +162,8 @@ def recon_budget_block_reason(tool_name: str, phase: str, iteration: int) -> str
         f"expression sink (rce if it is not enabled), rce for a command "
         f"sink, federated_identity for an OAuth or SAML sign-in (access_control if it is not listed), "
         f"account_takeover for a reset or second-factor flow (access_control if it is not listed), "
-        f"brute_force_credential_guess for a login), then (2) emit "
+        f"business_logic for a checkout or coupon field "
+        f"(access_control if it is not listed), brute_force_credential_guess for a login), then (2) emit "
         f"action='transition_phase' to exploitation and exploit what you can "
         f"already see. Blocked tool: {tool_name}."
     )

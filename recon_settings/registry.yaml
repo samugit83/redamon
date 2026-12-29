@@ -60,6 +60,11 @@ tools:
     module: "recon.main_recon_modules.port_scan"
     partial_recon_module: "port_scanning"
     form_section: "NaabuSection"
+  business_logic:
+    title: "Business Logic"
+    phase: standalone
+    traffic: active
+    form_section: "BusinessLogicSection"
   capture_proxy:
     title: "Capture proxy"
     phase: standalone
@@ -2024,6 +2029,24 @@ fields:
       spoken first (it waits a fixed 3 seconds for that greeting), NOT a cap on
       the whole run. A port that does not answer in time gets no banner.
     form_section: "HttpxSection"
+  businessLogicStateChangeEnabled:
+    tool: business_logic
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    share: gate
+    roe_parse: tighten_only
+    roe_safe_value: false
+    group: attack
+    meaning: >-
+      Whether the Business Logic skill may finish a checkout, payment, refund or
+      reward on the operator's own test order to prove impact. Off by default: the
+      agent then stops at the last number before the order and reports the rest as
+      suspected. Not used in stealth mode or when the engagement forbids
+      exploitation.
   captureProxyEnabled:
     tool: capture_proxy
     runtime_key: "CAPTURE_PROXY_ENABLED"
