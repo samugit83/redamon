@@ -23,7 +23,7 @@ function draw(over: Partial<FormData> = {}) {
 const cveSwitch = async () => screen.findByRole('switch', { name: 'CVE (MSF)' })
 
 const BUILT_IN_NAMES = [
-  'CVE (MSF)', 'SQL Injection', 'ORM / NoSQL Injection', 'Cross-Site Scripting', 'Server-Side Request Forgery',
+  'CVE (MSF)', 'CI/CD and Supply Chain', 'SQL Injection', 'ORM / NoSQL Injection', 'Cross-Site Scripting', 'Server-Side Request Forgery',
   'Remote Code Execution', 'Insecure Deserialization', 'Template Injection', 'Path Traversal / LFI / RFI',
   'Race Conditions', 'Business Logic', 'Broken Access Control', 'OAuth / OIDC / SAML', 'Account Takeover', 'HTTP Request Smuggling / Desync', 'XML External Entity',
   'Cryptographic Attacks', 'Credential Testing', 'Social Engineering Simulation', 'Availability Testing',

@@ -49,6 +49,17 @@ from .cve_exploit_prompts import (
     NO_MODULE_FALLBACK_STATELESS,
 )
 
+# Re-export from CI/CD and supply chain prompts
+from .supply_chain_cicd_prompts import (
+    SUPPLY_CHAIN_TOOLS,
+    SUPPLY_CHAIN_REPOSITORY,
+    SUPPLY_CHAIN_PROOF,
+    SUPPLY_CHAIN_WORKFLOW_READER,
+    SUPPLY_CHAIN_LIVE_CHECK,
+    SUPPLY_CHAIN_REFERENCE,
+    build_supply_chain_cicd_parts,
+)
+
 # Re-export from Hydra brute force prompts
 from .brute_force_credential_guess_prompts import (
     HYDRA_BRUTE_FORCE_TOOLS,
@@ -637,6 +648,11 @@ def _build_builtin_skill_workflow_parts(
                 parts.append(_seam.resolve_skill_part(
                     "cve_exploit", "no_module_fallback_stateless", NO_MODULE_FALLBACK_STATELESS))
         return parts
+    elif (attack_path_type == "supply_chain_cicd"
+            and "supply_chain_cicd" in enabled_builtins
+            and "kali_shell" in allowed_tools):
+        parts.extend(build_supply_chain_cicd_parts(get_setting, allowed_tools))
+        return parts
     elif (attack_path_type == "race_condition"
             and "race_condition" in enabled_builtins
             and "execute_code" in allowed_tools):
@@ -1006,6 +1022,14 @@ __all__ = [
     "CVE_PAYLOAD_GUIDANCE_STATELESS",
     "NO_MODULE_FALLBACK_STATEFULL",
     "NO_MODULE_FALLBACK_STATELESS",
+    # CI/CD and supply chain
+    "SUPPLY_CHAIN_TOOLS",
+    "SUPPLY_CHAIN_REPOSITORY",
+    "SUPPLY_CHAIN_PROOF",
+    "SUPPLY_CHAIN_WORKFLOW_READER",
+    "SUPPLY_CHAIN_LIVE_CHECK",
+    "SUPPLY_CHAIN_REFERENCE",
+    "build_supply_chain_cicd_parts",
     # Hydra brute force
     "HYDRA_BRUTE_FORCE_TOOLS",
     "HYDRA_WORDLIST_GUIDANCE",

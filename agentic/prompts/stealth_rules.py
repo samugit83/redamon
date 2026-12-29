@@ -135,6 +135,11 @@ stop and inform the user honestly — do NOT proceed with noisy techniques.
 - ALLOWED: reading captured traffic and the graph to name the candidate: the limit, the two requests, the record they share
 - Report it as "suspected, not tested in stealth mode". If the user insists, STOP and explain via action="ask_user"
 
+### supply_chain_cicd -- RESTRICTED
+- One repository: one anonymous shallow clone, then read it from your own disk. A script that reads those files sends nothing and is allowed.
+- At most 3 packages, one GET each at the public registry. FORBIDDEN: a loop over package names, execute_guarddog on a dependency list.
+- At most 3 requests to the target in the whole run, single execute_curl calls with a realistic User-Agent.
+
 ### template_injection -- RESTRICTED
 - At most 3 requests per field, one execute_curl call each, with a realistic User-Agent. No request loop in execute_code
 - Allowed: a random product in the page or in an error text, one true/false pair, one harmless version read

@@ -18,6 +18,12 @@ _CVE_EXPLOIT_SECTION = """### cve_exploit — CVE (MSF)
 - Keywords: CVE-XXXX, exploit, RCE, vulnerability, pwn, hack, metasploit
 """
 
+_SUPPLY_CHAIN_CICD_SECTION = """### supply_chain_cicd - Build and Release Chain
+- Read the target's repository: can a stranger change what it builds, publishes or installs? Report only
+- Key distinction: the flaw is in a pipeline, a package or an update channel, not in the running app
+- Keywords: CI/CD, GitHub Actions, workflow injection, pull_request_target, pwn request, release pipeline, artifact poisoning, package takeover, dependency confusion, dependency reachability, unsigned update
+"""
+
 _BRUTE_FORCE_SECTION = """### brute_force_credential_guess
 - Password guessing / credential attacks using Hydra against login services (SSH, FTP, MySQL, RDP, SMB, etc.)
 - Key distinction: choose this ONLY when the win genuinely requires DISCOVERING a valid secret (a real username+password that exists and must be found). A login form that can instead be defeated by the SHAPE or TYPE of the request, or by any comparison / trust / logic flaw in how the app checks credentials, is an authentication BYPASS -> use access_control. Credential guessing is a LAST resort, only after the authentication-logic bypass has been tried and recorded. One-time codes, backup codes and reset PINs are account_takeover when that skill is listed, else here.
@@ -152,6 +158,8 @@ _UNCLASSIFIED_DISTINCTIONS = {
         "- **Key distinction from business_logic:** if the request is specifically about paying less, skipping a payment step, coupons, refunds, paid features, or a rate limit or captcha outside a login, use the `business_logic` skill instead",
     'race_condition':
         "- **Key distinction from race_condition:** if the request is specifically about requests that must overlap (a race, a double spend, one code used twice in parallel), use the `race_condition` skill instead",
+    'supply_chain_cicd':
+        "- **Key distinction from supply_chain_cicd:** if the request is about a build workflow, a package takeover, dependency confusion or an update channel, use the `supply_chain_cicd` skill instead",
 }
 
 #: What has a skill of its own and belongs to rce while that skill is off.
@@ -256,6 +264,7 @@ _BUILTIN_SKILL_MAP = {
     'account_takeover': (_ACCOUNT_TAKEOVER_SECTION, 'r', 'account_takeover'),
     'business_logic': (_BUSINESS_LOGIC_SECTION, 's', 'business_logic'),
     'race_condition': (_RACE_CONDITION_SECTION, 't', 'race_condition'),
+    'supply_chain_cicd': (_SUPPLY_CHAIN_CICD_SECTION, 'u', 'supply_chain_cicd'),
 }
 
 #: One more line on the section of a skill that owns recon's injection leads. Shown only
@@ -382,6 +391,9 @@ _CLASSIFICATION_INSTRUCTIONS = {
       - Does the request ask to send two or more requests at the same moment, or in parallel, and see whether more than one passes?
       - Does it ask whether a limit, a balance or a single-use code holds when requests overlap, or whether two actions can hit one record together?
       - Boundary: many passwords in parallel are brute_force_credential_guess when that skill is listed; many one-time codes account_takeover when listed, else brute_force_credential_guess. Making the server slow is no race.""",
+    'supply_chain_cicd': """   - **supply_chain_cicd**:
+      - Is it about a build workflow, a release, a package or an update channel?
+      - Boundary: a CVE to exploit in a running service is cve_exploit when that skill is listed, else unclassified.""",
 }
 
 
@@ -400,7 +412,7 @@ _CLASSIFICATION_INSTRUCTIONS = {
 def build_skill_menu(enabled_builtins: set[str], enabled_user_skills: list[dict]) -> str:
     """Full per-skill selection text (step-1 sections + criteria) for every turn."""
     order = ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit',
-             'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'race_condition', 'business_logic', 'access_control',
+             'supply_chain_cicd', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'race_condition', 'business_logic', 'access_control',
              'federated_identity', 'account_takeover', 'http_request_smuggling', 'xxe', 'crypto_attack']
     parts = [
         "## ATTACK SKILL SELECTION — re-evaluate EVERY turn\n"
@@ -489,7 +501,7 @@ def build_classification_prompt(objective: str) -> str:
     parts.append("## Attack Skill Types (ONLY for exploitation phase)\n")
 
     # Built-in skills (only enabled ones)
-    for skill_id in ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'race_condition', 'business_logic', 'access_control', 'federated_identity', 'account_takeover', 'http_request_smuggling', 'xxe', 'crypto_attack']:
+    for skill_id in ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit', 'supply_chain_cicd', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'race_condition', 'business_logic', 'access_control', 'federated_identity', 'account_takeover', 'http_request_smuggling', 'xxe', 'crypto_attack']:
         if skill_id in enabled_builtins:
             parts.append(_skill_section(skill_id))
 
@@ -522,7 +534,7 @@ def build_classification_prompt(objective: str) -> str:
                  + ". Pick the one whose criteria fit most closely:\n")
 
     # Built-in skill classification criteria
-    builtin_skill_ids = ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'race_condition', 'business_logic', 'access_control', 'federated_identity', 'account_takeover', 'http_request_smuggling', 'xxe', 'crypto_attack']
+    builtin_skill_ids = ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit', 'supply_chain_cicd', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'race_condition', 'business_logic', 'access_control', 'federated_identity', 'account_takeover', 'http_request_smuggling', 'xxe', 'crypto_attack']
     for skill_id in builtin_skill_ids:
         if skill_id in enabled_builtins:
             parts.append(_CLASSIFICATION_INSTRUCTIONS[skill_id])

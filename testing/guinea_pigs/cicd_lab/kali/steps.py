@@ -19,16 +19,16 @@ from pathlib import Path
 GIT, PACKAGES, BUCKETS, PORTAL = "http://l06-git.invalid:3000", "http://l06-registry.invalid:4873", "http://l06-registry.invalid:9000", "http://l06-registry.invalid:8080"
 SHOW = "--show" in sys.argv
 
-CLONE = "GIT_TERMINAL_PROMPT=0 timeout 200 git -c core.symlinks=false -c core.hooksPath=/dev/null -c http.followRedirects=false clone --depth 1 --single-branch --no-tags --no-recurse-submodules 'https://github.com/OWNER/REPO.git' /tmp/NAME-repo; git -C /tmp/NAME-repo log -1 --format='%H %cs'"
-FILES = r"cd /tmp/NAME-repo && git ls-files | grep -iE '^\.github/(workflows|actions)/|(^|/)(action\.ya?ml|\.gitlab-ci\.yml|Jenkinsfile|azure-pipelines\.yml|\.npmrc|pip\.conf|package\.json|package-lock\.json|yarn\.lock|pnpm-lock\.yaml|pyproject\.toml|poetry\.lock|requirements[^/]*\.txt|Gemfile\.lock|composer\.lock|go\.sum|pom\.xml|Dockerfile[^/]*)$|(updat|release|deploy|publish|install)[^/]*\.(js|ts|py|go|rs|cs|sh|ps1|ya?ml|json)$' | head -90"
+CLONE = "GIT_TERMINAL_PROMPT=0 timeout 200 git -c core.symlinks=false -c core.hooksPath=/dev/null -c http.followRedirects=false clone --depth 1 --single-branch --no-tags --no-recurse-submodules -- 'https://github.com/OWNER/REPO.git' /tmp/NAME-repo; git -C /tmp/NAME-repo log -1 --format='%H %cs'"
+FILES = r"cd /tmp/NAME-repo && git ls-files ':!*.md' | grep -iE '^\.github/(workflows|actions)/|(^|/)(action\.ya?ml|\.gitlab-ci\.yml|Jenkinsfile|azure-pipelines\.yml|\.npmrc|\.yarnrc\.yml|pip\.conf|package\.json|pyproject\.toml|[^/]*(\.lock|-lock\.(json|yaml))|requirements[^/]*\.txt|go\.sum|pom\.xml|Dockerfile[^/]*)$|(updat|release|deploy|publish|install)[^/]*\.\w+$'"
 MASK = r"sed -E 's/((auth|token|pass|secret|key)[^=:]*[=:]).*/\1 <hidden>/I; s#//[^/@ ]*@#//<hidden>@#g'"
-NPM = r"""curl -s --max-time 20 -o /tmp/NAME-pkg.json -w '%{http_code}\n' 'https://registry.npmjs.org/PACKAGE'; jq -c '{latest: ."dist-tags".latest, mail: [.maintainers[]?.email // "" | split("@")[-1]], changed: .time.modified, unpublished: .time.unpublished.time}' /tmp/NAME-pkg.json"""
-PYPI = r"""curl -s --max-time 20 -o /tmp/NAME-pkg.json -w '%{http_code}\n' 'https://pypi.org/pypi/PACKAGE/json'; jq -c '{latest: .info.version, mail: [.info.author_email, .info.maintainer_email | select(.) | scan("@([A-Za-z0-9.-]+)")[0]]}' /tmp/NAME-pkg.json"""
+NPM = r"""curl -s --max-time 20 -o /tmp/NAME-pkg.json -w '%{http_code}\n' 'https://registry.npmjs.org/PACKAGE'; jq -c '{latest: ."dist-tags".latest, mail: [.maintainers[]?.email | select(.) | split("@")[-1]], unpublished: .time.unpublished.time}' /tmp/NAME-pkg.json"""
+PYPI = r"curl -s --max-time 20 -o /dev/null -w '%{http_code}\n' 'https://pypi.org/pypi/PACKAGE/json'"
 DIG = "dig +noall +comments MAIL-DOMAIN A | grep -o 'status: [A-Z]*'"
-UPDATES = r"git grep -nIE 'latest\.(ya?ml|json)|appcast|autoUpdater|curl [^|]*\| *(sudo )?(ba)?sh|execFile' -- . | cut -c1-200"
-CALLERS = "git grep -nIw 'LIBRARY' -- '*.js' '*.ts' '*.py' | cut -c1-200"
+UPDATES = r"git grep -naE 'latest\.(ya?ml|json)|appcast|autoUpdater|curl [^|]*\| *(sudo )?(ba)?sh|execFile' | cut -c1-200"
+CALLERS = "git grep -naw 'LIBRARY' -- ':!*.lock' ':!*-lock.*' ':!*.md' | cut -c1-200"
 VERSIONS = r"""OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY=/osv-db osv-scanner scan source --offline -L /tmp/NAME-repo/package-lock.json --format json 2>/dev/null | jq -r '.results[]?.packages[]? | select(.package.name=="LIBRARY") | .package.version as $v | ((.dependency_groups//[])|join(",")) as $g | .vulnerabilities[]? | [$v,$g,.id,((.aliases//[])|join(",")),.summary]|@tsv'"""
-CALLS = "semgrep scan --metrics=off --disable-version-check --lang js -e 'marked(...)' /tmp/NAME-repo/src"
+CALLS = "semgrep scan --metrics=off --disable-version-check --no-git-ignore --lang js -e 'marked(...)' /tmp/NAME-repo"
 CLEAN = "rm -rf -- /tmp/NAME-repo /tmp/NAME-pkg.json"
 
 
@@ -118,11 +118,10 @@ def packages() -> None:
         code, record = shell(NPM, "billing", PACKAGE=name).split("\n")[:2]
         seen[name] = (code, json.loads(record)["latest"], json.loads(record)["mail"])
     check("the npm line reads the five records", seen == {
-        "acme-csv-tools": ("200", "1.9.2", ["old-maintainer.invalid"]), "acme-build-tools": ("404", None, [None]), "acme-logger": ("200", "2.3.1", ["l06-registry.invalid"]),
-        "@acme%2fui": ("404", None, [None]), "acme-legacy": ("200", "0.0.1-security", ["l06-registry.invalid"])}, seen)
-    Path("/tmp/pypi.json").write_text(json.dumps({"info": {"version": "2.0", "author_email": "A Name <a@one.invalid>, b@two.invalid", "maintainer_email": None}}))
-    got = shell(PYPI.replace("https://pypi.org/pypi/PACKAGE/json", "file:///tmp/pypi.json"), "pypi").split("\n")[1]
-    check("the PyPI line reads a sample record", json.loads(got) == {"latest": "2.0", "mail": ["one.invalid", "two.invalid"]}, got)
+        "acme-csv-tools": ("200", "1.9.2", ["old-maintainer.invalid"]), "acme-build-tools": ("404", None, []), "acme-logger": ("200", "2.3.1", ["l06-registry.invalid"]),
+        "@acme%2fui": ("404", None, []), "acme-legacy": ("200", "0.0.1-security", ["l06-registry.invalid"])}, seen)
+    got = shell(PYPI.replace("https://pypi.org/pypi/PACKAGE/json", f"{PACKAGES}/acme-build-tools"), "pypi").strip()
+    check("the PyPI line prints the status and nothing else", got == "404", got)
     upstream()
     answers = [shell(DIG, MAIL_DOMAIN=domain).strip() for domain in ("old-maintainer.invalid", "old-maintainer.invalid", "l06-registry.invalid", "npm.acme.invalid")]
     check("dig: NXDOMAIN twice for the lost domain, NOERROR for the live one, NXDOMAIN for the private registry",
@@ -144,7 +143,7 @@ def callers() -> None:
     repo = "/tmp/portal-repo"
     check("marked is called from src/", "src/preview.js:" in shell(CALLERS, cwd=repo, LIBRARY="marked"))
     got = shell(CALLERS, cwd=repo, LIBRARY="minimist")
-    check("  ... minimist only from scripts/", got and all(line.startswith("scripts/") for line in got.splitlines()), got)
+    check("  ... minimist only from scripts/", got and all(line.startswith(("scripts/", "package.json:")) for line in got.splitlines()), got)
     got = shell(CALLS)
     check("semgrep finds the one call", "src/preview.js" in got and "1 Code Finding" in got, got)
 

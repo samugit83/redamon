@@ -90,6 +90,12 @@ const BUILT_IN_SKILLS: BuiltInSkillDef[] = [
     icon: <Bug size={16} />,
   },
   {
+    id: 'supply_chain_cicd',
+    name: 'CI/CD and Supply Chain',
+    description: 'Reads a repository of the target and reports whether an outsider can change what it builds, publishes or installs: workflows that run a stranger\'s text or code, open release buckets, packages that can be taken over, unsigned updates, vulnerable libraries that are really used. Report only: it never pushes, publishes or registers anything. It contacts GitHub, npm and PyPI, read only.',
+    icon: <GitBranch size={16} />,
+  },
+  {
     id: 'sql_injection',
     name: 'SQL Injection',
     description: 'SQL injection testing with SQLMap, WAF bypass, blind injection, and OOB DNS exfiltration',
@@ -214,6 +220,7 @@ type AttackSkillConfig = {
 const DEFAULT_CONFIG: AttackSkillConfig = {
   builtIn: {
     cve_exploit: false,
+    supply_chain_cicd: false,
     sql_injection: false,
     xss: false,
     ssrf: false,

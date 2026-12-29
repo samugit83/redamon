@@ -29,7 +29,7 @@ from tradecraft.vocab import load_vocab
 logger = get_logger(__name__)
 
 MAX_TOPICS = int(constant("coverageMapMaxTopics"))
-# The map's size depends on the topics only (Q5: 300-400 tokens): two kinds and two
+# The map's size depends on the topics only (Q5: 300-440 tokens): two kinds and two
 # technologies a topic, and the resources by name only while the full summaries follow.
 KINDS_PER_TOPIC = 2
 TECHS_PER_TOPIC = 2

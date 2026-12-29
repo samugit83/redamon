@@ -195,6 +195,22 @@ export const EXPLOITATION_GROUPS: SESubGroup[] = [
     ],
   },
   {
+    id: 'supply_chain_cicd',
+    title: 'CI/CD and Supply Chain',
+    items: [
+      {
+        suggestions: [
+          { label: 'Workflows a stranger can start', prompt: 'Read the workflows of https://github.com/OWNER/REPO and tell me whether somebody outside the project can run their text or code in them. Report only.' },
+          { label: 'Who can change a release', prompt: 'Follow the release of https://github.com/OWNER/REPO from the build to the download and check who can write to each place. Read only, upload nothing.' },
+          { label: 'Packages that can be taken over', prompt: 'Check the packages https://github.com/OWNER/REPO installs: free names and maintainers whose mail domain is gone. Register and publish nothing.' },
+          { label: 'Confirm recon\'s package leads', prompt: 'Take the dependency confusion findings in the graph and check each one against the manifests and the registry settings of https://github.com/OWNER/REPO.' },
+          { label: 'Libraries really reached', prompt: 'Which vulnerable libraries in the lockfile of https://github.com/OWNER/REPO are used by the running app? Prove one with a harmless request and downgrade the rest.' },
+          { label: 'Update channel', prompt: 'Check how the desktop client of https://github.com/OWNER/REPO updates itself: where the file comes from, and whether a signature is checked before it is installed.' },
+        ],
+      },
+    ],
+  },
+  {
     id: 'brute_force',
     title: 'Credential Testing',
     items: [

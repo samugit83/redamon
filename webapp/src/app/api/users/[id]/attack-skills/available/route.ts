@@ -15,6 +15,11 @@ const BUILT_IN_SKILLS = [
     description: 'Exploit known CVEs using Metasploit Framework modules against target services',
   },
   {
+    id: 'supply_chain_cicd',
+    name: 'CI/CD and Supply Chain',
+    description: 'Reads a repository of the target and reports whether an outsider can change what it builds, publishes or installs: workflows that run a stranger\'s text or code, open release buckets, packages that can be taken over, unsigned updates, vulnerable libraries that are really used. Report only: it never pushes, publishes or registers anything. It contacts GitHub, npm and PyPI, read only.',
+  },
+  {
     id: 'sql_injection',
     name: 'SQL Injection',
     description: 'SQL injection testing with SQLMap, WAF bypass, blind injection, and OOB DNS exfiltration',

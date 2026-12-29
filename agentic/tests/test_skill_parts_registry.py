@@ -93,6 +93,12 @@ EXPECTED = [
     ("cve_exploit", "payload_guidance_stateless", "plain"),
     ("cve_exploit", "no_module_fallback_statefull", "plain"),
     ("cve_exploit", "no_module_fallback_stateless", "plain"),
+    ("supply_chain_cicd", "tools", "template"),
+    ("supply_chain_cicd", "repository", "plain"),
+    ("supply_chain_cicd", "proof", "plain"),
+    ("supply_chain_cicd", "workflow_reader", "plain"),
+    ("supply_chain_cicd", "live_check", "plain"),
+    ("supply_chain_cicd", "reference", "plain"),
     ("race_condition", "tools", "template"),
     ("race_condition", "method", "plain"),
     ("race_condition", "patterns", "plain"),
@@ -162,6 +168,7 @@ EXPECTED_PLACEHOLDERS = {
                                "ato_send_mode", "ato_squat_handover"},
     "business_logic/tools": {"bl_captcha", "bl_complete", "bl_limits", "bl_login", "bl_pace"},
     "race_condition/tools": {"rc_burst", "rc_login", "rc_loose", "rc_value"},
+    "supply_chain_cicd/tools": {"supply_chain_live", "supply_chain_outside", "supply_chain_send"},
     "xss/tools": {"xss_blind_callback_enabled", "xss_csp_bypass_enabled", "xss_dalfox_enabled"},
     "ssrf/tools": {"ssrf_cloud_metadata_enabled", "ssrf_cloud_providers", "ssrf_cloud_section",
                    "ssrf_custom_targets_section", "ssrf_dns_rebinding_enabled",
@@ -196,7 +203,7 @@ def _resolve(constant: str):
 def test_parts_and_order_are_the_published_list():
     got = [(p.skill_id, p.part_id, p.kind) for p in skill_parts.all_parts()]
     assert got == EXPECTED
-    assert len(got) == 129
+    assert len(got) == 135
 
 
 def test_text_is_the_module_constant_itself():

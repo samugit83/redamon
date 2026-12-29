@@ -711,6 +711,15 @@ def build_attack_path_behavior(attack_path_type):
             "to exploitation.** Do not keep web-searching for CVEs once the live target has "
             "already handed you a vector — exploit what you can see."
         )
+    elif attack_path_type == "supply_chain_cicd":
+        return (
+            "In informational phase: this skill does its work here, by reading. Take the repository from the "
+            "graph or the user, with its address, clone it once, read it, and record each proof in the same "
+            "response that reads its last fact. No crawl and no port scan: an empty graph is no reason for "
+            "one. Nothing is pushed, published, registered or started. Only the section CHECK THE RUNNING "
+            "APP, when your prompt has it, waits for exploitation: request the transition when you have a "
+            "route, an input and the call."
+        )
     elif attack_path_type == "denial_of_service":
         return (
             "In informational phase: Gather target service info (version, OS), research known DoS "

@@ -49,6 +49,7 @@ enabled skill that HOUSES it and switch to that ID instead:
 | A flaw in the cryptography of a token, cookie, signature or ciphertext the server decrypts or verifies: padding oracle, CBC bit-flipping, ECB block shuffling, keystream / nonce reuse, JWT signature forgery (alg none, algorithm confusion, weak HMAC secret, JWK / JKU / kid injection), hash length extension, weak RSA, predictable PRNG tokens | `crypto_attack` |
 | Credential guessing / brute force / default credentials against a login | `brute_force_credential_guess` |
 | A specific CVE or Metasploit-module target | `cve_exploit` |
+| CI/CD workflow injection, a poisoned release or artifact, package takeover, dependency confusion, an unsigned update channel (when that skill is not listed, stay on `supply_chain-unclassified`) | `supply_chain_cicd` |
 | A payload, document, link or one-liner a target USER must open, run or install (msfvenom payload, document payload, web delivery, phishing email) | `phishing_social_engineering` |
 | Disrupting availability rather than gaining access: flooding, slowloris, resource exhaustion, crash exploits | `denial_of_service` |
 

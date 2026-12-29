@@ -64,6 +64,12 @@ export const KNOWN_ATTACK_PATH_CONFIG: Record<string, { label: string; shortLabe
     color: 'var(--status-warning)',
     bgColor: 'rgba(245, 158, 11, 0.15)',
   },
+  supply_chain_cicd: {
+    label: 'CI/CD and Supply Chain',
+    shortLabel: 'CICD',
+    color: 'var(--accent-steel, #7393b3)',
+    bgColor: 'rgba(115, 147, 179, 0.15)',
+  },
   brute_force_credential_guess: {
     label: 'Credential Testing',
     shortLabel: 'CRED',

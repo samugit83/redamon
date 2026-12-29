@@ -223,6 +223,17 @@ _SPECS = (
     ("cve_exploit", "no_module_fallback_stateless", "cve_exploit_prompts.NO_MODULE_FALLBACK_STATELESS",
      PLAIN, (), "stateless mode and a Metasploit search returned no module"),
 
+    ("supply_chain_cicd", "tools", "supply_chain_cicd_prompts.SUPPLY_CHAIN_TOOLS", TEMPLATE,
+     ("supply_chain_live", "supply_chain_outside", "supply_chain_send"), _ALWAYS),
+    ("supply_chain_cicd", "repository", "supply_chain_cicd_prompts.SUPPLY_CHAIN_REPOSITORY", PLAIN, (), _ALWAYS),
+    ("supply_chain_cicd", "proof", "supply_chain_cicd_prompts.SUPPLY_CHAIN_PROOF", PLAIN, (), _ALWAYS),
+    ("supply_chain_cicd", "workflow_reader", "supply_chain_cicd_prompts.SUPPLY_CHAIN_WORKFLOW_READER", PLAIN, (),
+     "execute_code allowed"),
+    ("supply_chain_cicd", "live_check", "supply_chain_cicd_prompts.SUPPLY_CHAIN_LIVE_CHECK", PLAIN, (),
+     "execute_curl allowed, exploitation not in ROE_FORBIDDEN_CATEGORIES and ROE_MAX_SEVERITY_PHASE not informational"),
+    ("supply_chain_cicd", "reference", "supply_chain_cicd_prompts.SUPPLY_CHAIN_REFERENCE", PLAIN, (),
+     "STEALTH_MODE off"),
+
     # race_condition renders no part at all in stealth mode
     ("race_condition", "tools", "race_condition_prompts.RACE_CONDITION_TOOLS", TEMPLATE,
      ("rc_burst", "rc_login", "rc_loose", "rc_value"), "STEALTH_MODE off"),

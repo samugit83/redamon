@@ -41,7 +41,7 @@ def test_no_new_skill_letter_or_list_entry():
     assert "route_exposure" not in KNOWN_ATTACK_PATHS
     assert "route_exposure" not in classification._BUILTIN_SKILL_MAP
     letters = [letter for _, letter, _ in classification._BUILTIN_SKILL_MAP.values()]
-    assert len(letters) == len(set(letters)) == 20
+    assert len(letters) == len(set(letters)) == 21
     assert set(classification._BUILTIN_SKILL_MAP) <= KNOWN_ATTACK_PATHS
     assert set(classification._BUILTIN_SKILL_MAP) == set(classification._CLASSIFICATION_INSTRUCTIONS)
 
