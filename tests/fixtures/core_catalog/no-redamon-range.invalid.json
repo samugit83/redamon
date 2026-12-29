@@ -1,0 +1,25 @@
+{
+  "catalogVersion": 1,
+  "serial": 3,
+  "source": "redamon-dist/redamon-dist-example-core-plugin",
+  "pluginId": "example-core-plugin",
+  "plugins": [
+    {
+      "id": "example-core-plugin",
+      "displayName": "Example Core plugin",
+      "description": "Test fixture.",
+      "runtime": "core",
+      "access": "private",
+      "accessHelp": "Write to mailto:owner@example.com for a new key.",
+      "releases": [
+        {
+          "version": "1.0.0",
+          "coreHooks": ">=1.0.0 <2.0.0",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "size": 1200
+        }
+      ]
+    }
+  ],
+  "revoked": []
+}

@@ -18,7 +18,14 @@ const rel = (version: string, platform = '>=1.0.0 <2.0.0', permissions: string[]
   permissions,
 })
 
-const entry = (releases: CatalogRelease[]) => ({ id: 'echo', displayName: 'Echo', description: 'x', releases })
+const entry = (releases: CatalogRelease[]): PluginCatalog['plugins'][number] => ({
+  id: 'echo',
+  displayName: 'Echo',
+  description: 'x',
+  runtime: 'sandboxed',
+  access: 'public',
+  releases,
+})
 
 describe('chooseRelease', () => {
   test('the newest compatible release wins over a newer incompatible one', () => {

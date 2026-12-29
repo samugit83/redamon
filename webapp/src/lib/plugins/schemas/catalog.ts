@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { RANGE_PATTERN, VERSION_PATTERN } from '@/lib/semver'
 import { PLUGIN_ID_RE } from '../ids'
 import { parseWith } from './common'
+import { accessHelp, distSource, pluginAccess } from './listing'
 
 /**
  * `catalog.json` of the plugin repository (README.PLUGINS.md §6.2), signed by its CI.
@@ -14,6 +15,10 @@ import { parseWith } from './common'
  * for an incompatible change. Release permissions are plain names for the same
  * reason; a release asking for one this platform does not know targets a newer
  * platform and is refused at install.
+ *
+ * This is the catalog of a Sandboxed key. A Core key's catalog has another shape
+ * (corePlugins/schemas/coreCatalog.ts), and each key may list only its own type, so one Core
+ * entry here refuses the whole catalog.
  */
 const sha256 = z.string().regex(/^[0-9a-f]{64}$/, 'must be 64 lower-case hex characters')
 const version = z.string().regex(new RegExp(VERSION_PATTERN), 'must be a version x.y.z')
@@ -54,6 +59,10 @@ const plugin = z
     description: z.string().min(1).max(500),
     icon: icon.optional(),
     docsUrl: httpsUrl.max(500).optional(),
+    runtime: z.literal('sandboxed', { error: 'this catalog may list only sandboxed plugins' }).default('sandboxed'),
+    // For display: whether the download needed an access key is what decides.
+    access: pluginAccess.default('public'),
+    accessHelp: accessHelp.optional(),
     releases: z.array(release).min(1).max(200),
   })
   .refine((p) => new Set(p.releases.map((r) => r.version)).size === p.releases.length, {
@@ -65,6 +74,10 @@ export const catalogSchema = z
   .object({
     catalogVersion: z.literal(1),
     serial: z.number().int().min(1),
+    // Where the catalog belongs, checked against where it was fetched from: a signature covers
+    // the bytes, not the place. The official catalog has neither.
+    source: distSource.optional(),
+    pluginId: pluginId.optional(),
     plugins: z.array(plugin).max(500),
     revoked: z
       .array(z.object({ id: pluginId, version, reason: z.string().min(1).max(500) }))

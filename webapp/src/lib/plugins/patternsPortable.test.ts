@@ -10,7 +10,7 @@
  */
 import { describe, test, expect } from 'vitest'
 import { spawnSync } from 'child_process'
-import { exportPluginSchemas, portablePattern } from './schemas/export'
+import { exportCoreSchemas, exportPluginSchemas, portablePattern } from './schemas/export'
 import { RANGE_PATTERN, VERSION_PATTERN } from '@/lib/semver'
 import cases from './__fixtures__/semver-cases.json'
 
@@ -25,7 +25,7 @@ function patternsOf(node: unknown, out: string[] = []): string[] {
   return out
 }
 
-const schemas = exportPluginSchemas()
+const schemas = { ...exportPluginSchemas(), ...exportCoreSchemas() }
 const patterns = [...new Set([...Object.values(schemas).flatMap((s) => patternsOf(s)), VERSION_PATTERN, RANGE_PATTERN])]
 
 const fixtureStrings = (cases as Record<string, unknown>[]).flatMap((c) =>
@@ -36,6 +36,8 @@ const SAMPLES = [
   ...fixtureStrings.map((s) => `${s}\n`),
   'skiller', 'skiller\n', 'plugins', 'plugins\n', 'external-link', 'echo-2',
   'a'.repeat(64), `${'a'.repeat(64)}\n`, 'engine/main.py:run', 'engine/main.py:run\n',
+  'redamon-dist/redamon-dist-echo', 'redamon-dist/redamon-dist-echo\n', 'dev:key-1', 'dev:key-1\n', 'python/agent',
+  'python/agent\n', '../agent', 'a/./b', 'Getting-Started', 'Getting-Started\n', 'recon/output/{project}/x',
   'ui/home.json', 'ui/home.json\n', 'list_items', 'list_items\n', 'session:read', 'name_1',
   '2026-12-31T00:00:00Z', '2026-12-31T00:00:00Z\n', '٢٠٢٦-12-31T00:00:00Z', 'https://example.org/a', 'ftp://example.org',
 ]

@@ -108,6 +108,12 @@ for an LLM call path, `llm-provider-integration`; for tests, `redamon-testing`.
   [clock.ts](../../webapp/src/lib/plugins/clock.ts) is the only clock, so tests pin it;
   [noProductionImports.test.ts](../../webapp/src/lib/plugins/__testing__/noProductionImports.test.ts)
   fails when a production module imports `webapp/src/lib/plugins/__testing__/`.
+- **NEVER widen the sandbox for a Core plugin.** A Core plugin is a second path beside it, built
+  into the images and trusted like the core. The signing key decides the type, never a field:
+  Core trust comes only from the Core keyring
+  ([coreKeyring.ts](../../webapp/src/lib/corePlugins/coreKeyring.ts), generated from
+  `versions/core_keys.json`) or `REDAMON_CORE_DEV_KEYS`. `PLUGINS_EXTRA_TRUSTED_KEYS` gives
+  Sandboxed trust only, and a keyring stays empty rather than hold a placeholder key.
 - **A new extension point, SDK call or UI primitive is a platform version bump** held equal in five
   files by `platformVersion.parity.test.ts` (the runner's contract cases included). Follow the checklist in
   [README.DEV.md §6.6](../../docs/readmes/README.DEV.md#66-adding-a-plugin-extension-point).

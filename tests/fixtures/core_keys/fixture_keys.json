@@ -1,0 +1,17 @@
+{
+  "comment": "Public test keys. Every production key source refuses their ids (versions/core_keys.json fixtureKeyIds).",
+  "keys": [
+    {
+      "use": "core",
+      "keyId": "d3e9477bfc0c8a8f",
+      "seed": "DS3hZz7c288Qe0qoSttFw6hUdqaXtAjx1GcNdPH6CNM=",
+      "publicKey": "lM7DJtEXLEw/JSwUKrsDPcezr9NTkg9u05OpAYG1Ffk="
+    },
+    {
+      "use": "private-catalog",
+      "keyId": "c39a501dfa3ff378",
+      "seed": "xv+g3d78Kj5NL+vDv6WBuMpYLdWofxuRZuE3uCsGeUk=",
+      "publicKey": "/IL8E+f9RxRwg+du7n/KYDzMprvdaHqNMZ8ZVs4XkCQ="
+    }
+  ]
+}

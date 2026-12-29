@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "recordVersion": {
+      "type": "number",
+      "const": 1
+    },
+    "edition": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}(?!\\n)$"
+            }
+          },
+          "required": [
+            "sha256"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "plugins": {
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "allOf": [
+              {
+                "pattern": "^[a-z][a-z0-9-]{1,39}(?!\\n)$"
+              },
+              {
+                "pattern": "^(?!(?:staging|platform|core|redamon|plugins|admin|api|system|internal|status|llm-features|jobs|offline-install|contributions|overrides|external-link)(?!\\n)$)"
+              }
+            ]
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})(?!\\n)$"
+          },
+          "archiveSha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}(?!\\n)$"
+          },
+          "signer": {
+            "type": "string",
+            "pattern": "^(core|dev:[A-Za-z0-9._-]{1,64})(?!\\n)$"
+          },
+          "treeSha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}(?!\\n)$"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/redamon-dist-[a-z][a-z0-9-]{1,39}(?!\\n)$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "archiveSha256",
+          "signer",
+          "treeSha256",
+          "source"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "recordVersion",
+    "edition",
+    "plugins"
+  ],
+  "additionalProperties": false,
+  "title": "RedAmon Core plugin build record (core-plugins/installed.json)",
+  "description": "Generated from webapp/src/lib/corePlugins/schemas/buildRecord.ts for Core contract 1.0.0. Do not edit by hand."
+}

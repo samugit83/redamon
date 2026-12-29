@@ -2,7 +2,8 @@
 # .dockerignore — excludes from `docker build` context
 # =============================================================================
 # ---------- VCS ----------
-.git/
+# At any depth: a plugin checkout below the root is a repository of its own.
+**/.git
 .gitignore
 .gitattributes
 
@@ -72,6 +73,13 @@ agentic/mcp-data/
 .env
 .env.*
 !.env.example
+
+# ---------- Plugin checkouts ----------
+# Other repositories kept at the root. core-plugins/ is not here on purpose: the agent and
+# recon images copy the installed Core plugins from it.
+redamon-plugins/
+redamon-private-plugins/
+webapp/src/core-plugins/
 
 # ---------- Shadows of baked packages ----------
 # agentic/Dockerfile bakes services/knowledge_base/ at /app/knowledge_base/ and

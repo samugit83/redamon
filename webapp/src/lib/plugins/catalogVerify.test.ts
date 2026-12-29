@@ -33,7 +33,7 @@ let clock: Date
 let official: TestKeyPair
 let dev: TestKeyPair
 
-const asTrusted = (kp: TestKeyPair): TrustedKey => ({ keyId: kp.keyId, publicKey: kp.publicKeyRawB64 })
+const asTrusted = (kp: TestKeyPair): TrustedKey => ({ keyId: kp.keyId, publicKey: kp.publicKeyRawB64, trust: 'sandboxed' })
 
 beforeEach(() => {
   db = createFakePrisma()
@@ -42,7 +42,7 @@ beforeEach(() => {
   setNowForTests(() => clock)
   official = makeKeyPair('redamon-2026')
   dev = makeKeyPair('dev-1')
-  process.env.PLUGINS_EXTRA_TRUSTED_KEYS = JSON.stringify([asTrusted(dev)])
+  process.env.PLUGINS_EXTRA_TRUSTED_KEYS = JSON.stringify([{ keyId: dev.keyId, publicKey: dev.publicKeyRawB64 }])
   clearCatalogCache()
 })
 

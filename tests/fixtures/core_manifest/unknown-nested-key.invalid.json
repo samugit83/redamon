@@ -1,0 +1,10 @@
+{
+  "id": "tiny",
+  "version": "0.1.0",
+  "displayName": "Tiny",
+  "coreHooks": ">=1.0.0 <2.0.0",
+  "redamon": ">=8.2.0 <9.0.0",
+  "services": {
+    "webapp": "x"
+  }
+}

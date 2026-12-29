@@ -1186,6 +1186,7 @@ services:
       PLUGINS_CATALOG_URL: ${PLUGINS_CATALOG_URL:-https://raw.githubusercontent.com/samugit83/redamon-plugins/master/catalog.json}
       PLUGINS_DOWNLOAD_HOSTS: ${PLUGINS_DOWNLOAD_HOSTS:-github.com,objects.githubusercontent.com,release-assets.githubusercontent.com,raw.githubusercontent.com}
       PLUGINS_EXTRA_TRUSTED_KEYS: ${PLUGINS_EXTRA_TRUSTED_KEYS:-}
+      REDAMON_CORE_DEV_KEYS: ${REDAMON_CORE_DEV_KEYS:-}
       # The public origin the plugin routes' same-origin check accepts. Empty locally;
       # behind the single-host nginx, deploy.sh seeds it (nginx drops the port from Host).
       PLUGINS_ALLOWED_ORIGIN: ${PLUGINS_ALLOWED_ORIGIN:-}

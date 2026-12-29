@@ -1,0 +1,167 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "catalogVersion": {
+      "type": "number",
+      "const": 1
+    },
+    "serial": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "source": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/redamon-dist-[a-z][a-z0-9-]{1,39}(?!\\n)$"
+    },
+    "pluginId": {
+      "type": "string",
+      "allOf": [
+        {
+          "pattern": "^[a-z][a-z0-9-]{1,39}(?!\\n)$"
+        },
+        {
+          "pattern": "^(?!(?:staging|platform|core|redamon|plugins|admin|api|system|internal|status|llm-features|jobs|offline-install|contributions|overrides|external-link)(?!\\n)$)"
+        }
+      ]
+    },
+    "plugins": {
+      "minItems": 1,
+      "maxItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "allOf": [
+              {
+                "pattern": "^[a-z][a-z0-9-]{1,39}(?!\\n)$"
+              },
+              {
+                "pattern": "^(?!(?:staging|platform|core|redamon|plugins|admin|api|system|internal|status|llm-features|jobs|offline-install|contributions|overrides|external-link)(?!\\n)$)"
+              }
+            ]
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "runtime": {
+            "type": "string",
+            "const": "core"
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "public",
+              "private"
+            ]
+          },
+          "accessHelp": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "releases": {
+            "minItems": 1,
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "version": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})(?!\\n)$"
+                },
+                "coreHooks": {
+                  "type": "string",
+                  "pattern": "^ *(>=|<=|>|<|=)(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})( +(>=|<=|>|<|=)(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})){0,3} *(?!\\n)$"
+                },
+                "redamon": {
+                  "type": "string",
+                  "pattern": "^ *(>=|<=|>|<|=)(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})( +(>=|<=|>|<|=)(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})){0,3} *(?!\\n)$"
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}(?!\\n)$"
+                },
+                "size": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "version",
+                "coreHooks",
+                "redamon",
+                "sha256",
+                "size"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "displayName",
+          "description",
+          "runtime",
+          "access",
+          "releases"
+        ]
+      }
+    },
+    "revoked": {
+      "default": [],
+      "maxItems": 1000,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "allOf": [
+              {
+                "pattern": "^[a-z][a-z0-9-]{1,39}(?!\\n)$"
+              },
+              {
+                "pattern": "^(?!(?:staging|platform|core|redamon|plugins|admin|api|system|internal|status|llm-features|jobs|offline-install|contributions|overrides|external-link)(?!\\n)$)"
+              }
+            ]
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})(?!\\n)$"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "reason"
+        ]
+      }
+    }
+  },
+  "required": [
+    "catalogVersion",
+    "serial",
+    "source",
+    "pluginId",
+    "plugins"
+  ],
+  "title": "RedAmon Core plugin catalog (catalog.json)",
+  "description": "Generated from webapp/src/lib/corePlugins/schemas/coreCatalog.ts for Core contract 1.0.0. Do not edit by hand."
+}

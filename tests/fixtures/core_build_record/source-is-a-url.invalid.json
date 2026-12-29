@@ -1,0 +1,14 @@
+{
+  "recordVersion": 1,
+  "edition": null,
+  "plugins": [
+    {
+      "id": "example-core-plugin",
+      "version": "1.0.0",
+      "archiveSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "signer": "core",
+      "treeSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "source": "https://example.org/x"
+    }
+  ]
+}

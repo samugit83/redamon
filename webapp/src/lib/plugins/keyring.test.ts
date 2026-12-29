@@ -7,11 +7,14 @@
  */
 import { createHash } from 'crypto'
 import { describe, test, expect, afterEach } from 'vitest'
-import { OFFICIAL_KEYS, findTrustedKey } from './keyring'
+import { CORE_KEYS } from '@/lib/corePlugins/coreKeyring'
+import { OFFICIAL_KEYS, PRIVATE_CATALOG_KEYS, findTrustedKey } from './keyring'
 
 // The release environment's key of samugit83/redamon-plugins (README.PLUGINS.md §6.2, §6.4),
 // pinned whole: a changed byte is a different key.
-const PRODUCTION_KEYS = [{ keyId: 'ee4a2df9065d36b1', publicKey: 'RfUjPbeO+6ftsMNGkM5CnM46XIwQs+yRcPy4m5msyFg=' }]
+const PRODUCTION_KEYS = [
+  { keyId: 'ee4a2df9065d36b1', publicKey: 'RfUjPbeO+6ftsMNGkM5CnM46XIwQs+yRcPy4m5msyFg=', trust: 'sandboxed' },
+]
 // The Skiller development key (~/.config/redamon-plugins/dev): trusted by a local RedAmon only
 // through PLUGINS_EXTRA_TRUSTED_KEYS, never shipped.
 const DEV_KEY_ID = 'b04ccc133d998579'
@@ -50,5 +53,16 @@ describe('OFFICIAL_KEYS', () => {
     expect(found?.key.asymmetricKeyType).toBe('ed25519')
     const x = (found!.key.export({ format: 'jwk' }) as { x: string }).x
     expect(Buffer.from(x, 'base64url').toString('base64')).toBe(k.publicKey)
+  })
+})
+
+describe('the other shipped keyrings', () => {
+  // Pinned whole, so a key enters one of them only with an edit here that a reviewer sees.
+  test('the private-catalog keyring is empty', () => {
+    expect(PRIVATE_CATALOG_KEYS).toEqual([])
+  })
+
+  test('the Core keyring is empty', () => {
+    expect(CORE_KEYS).toEqual([])
   })
 })

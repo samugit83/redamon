@@ -1,0 +1,16 @@
+{
+  "recordVersion": 1,
+  "edition": {
+    "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  },
+  "plugins": [
+    {
+      "id": "example-core-plugin",
+      "version": "1.0.0",
+      "archiveSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "signer": "dev:dev-1",
+      "treeSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "source": null
+    }
+  ]
+}

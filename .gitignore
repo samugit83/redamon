@@ -253,6 +253,14 @@ docs/readmes/agent_prompts/
 /DevergoLabs/
 # redamon-plugins (the plugin monorepo: its own git repository, kept at repo root, untracked)
 /redamon-plugins/
+# redamon-private-plugins (the maintainer's checkout of the private plugins' source: its own git repository)
+/redamon-private-plugins/
+# An installed Core plugin, unpacked and recorded by the core-updater. Its README is tracked, so
+# the folder always exists for the images that copy it.
+/core-plugins/*
+!/core-plugins/README.md
+# A maintainer's copy of a Core plugin's webapp part, for type checks and tests on the host
+/webapp/src/core-plugins/
 
 # RedAmon local config (created by redamon.sh)
 .gvm-enabled

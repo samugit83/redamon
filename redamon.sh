@@ -2502,6 +2502,8 @@ PLUGINS_READY=false         # true once _plugins_prepare has passed in this run
 PLUGINS_FAIL_REASON=""
 PLUGINS_COMPOSE_ARGS=""     # -f overlay, for call sites with explicit -f (up dev)
 PLUGINS_IMAGE_REBUILT=false
+# The Core plugin contract, held equal to core_hooks/version.py by version.parity.test.ts.
+CORE_HOOKS_VERSION="1.0.0"
 
 # The value compose gives a variable: the shell's when set, else the LAST assignment in
 # .env, read with compose's .env syntax (an `export ` prefix, single or double quotes, an

@@ -1,0 +1,73 @@
+{
+  "id": "example-core-plugin",
+  "version": "1.0.0",
+  "displayName": "Example Core plugin",
+  "coreHooks": ">=1.0.0 <2.0.0",
+  "redamon": ">=8.2.0 <9.0.0",
+  "features": [
+    "example_feature"
+  ],
+  "services": {
+    "agent": "python/agent",
+    "recon": "python/recon",
+    "orchestrator": "python/orchestrator",
+    "graph_db": "python/graph_db"
+  },
+  "webapp": "webapp",
+  "images": [
+    "images/example-worker"
+  ],
+  "compose": "compose.yml",
+  "capabilities": [
+    {
+      "service": "example-core-plugin-worker",
+      "capability": "NET_RAW",
+      "reason": "It sends raw ICMP probes."
+    }
+  ],
+  "executables": [
+    "images/example-worker/run.sh"
+  ],
+  "generatorInputs": {
+    "recon_settings": "registry.private.yaml",
+    "node_filters": "catalogs/node_filters.yaml",
+    "permissions": "catalogs/permissions.json",
+    "schema_catalog": "catalogs/schema_catalog.yaml"
+  },
+  "alwaysAvailable": [
+    "example_cleanup"
+  ],
+  "removalRefusedWhile": [],
+  "owns": {
+    "models": [
+      "ExampleRun"
+    ],
+    "columnResets": [
+      {
+        "model": "InstanceSettings",
+        "column": "exampleEnabled"
+      }
+    ],
+    "paths": [
+      "recon/output/{project}/example/"
+    ],
+    "graphLabels": [
+      "ExampleNode"
+    ],
+    "volumes": [
+      "example-core-plugin-cache"
+    ],
+    "logGroups": [
+      "example_job"
+    ]
+  },
+  "docs": {
+    "path": "docs",
+    "home": "Home",
+    "gettingStarted": "Getting-Started"
+  },
+  "tests": {
+    "agent": "python/agent/tests",
+    "webapp": "webapp"
+  }
+}

@@ -41,7 +41,16 @@ export function catalogOf(archives: EchoArchive[], revoked: LifecycleWorld['cata
       catalogVersion: 1,
       serial: 1,
       plugins: archives.length
-        ? [{ id: 'echo', displayName: 'Echo', description: 'Test fixture', releases: archives.map((a) => a.release) }]
+        ? [
+            {
+              id: 'echo',
+              displayName: 'Echo',
+              description: 'Test fixture',
+              runtime: 'sandboxed',
+              access: 'public',
+              releases: archives.map((a) => a.release),
+            },
+          ]
         : [],
       revoked,
     },

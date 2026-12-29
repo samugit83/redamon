@@ -33,6 +33,9 @@ Thumbs.db
 coverage
 .nyc_output
 
+# A Core plugin reaches the build from core-plugins/, never from the maintainer's copy
+src/core-plugins
+
 # Misc
 *.log
 *.md
