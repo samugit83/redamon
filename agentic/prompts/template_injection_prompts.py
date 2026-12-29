@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import re
 
-from .injection_point_shared import READING_THE_LEADS, RECORD_CONTRACT, lead_query
+from .injection_point_shared import READING_THE_LEADS, RECORD_CONTRACT, breaks_section, lead_query
 from .route_exposure_shared import escape
 
 # =============================================================================
@@ -538,10 +538,9 @@ to Part A. Otherwise pull them:
   around a multiplication (`#set` included). It never tries a product inside an exception,
   true/false pairs, an expression without delimiters (SpEL, OGNL, JavaScript), an engine
   without arithmetic, or a stored render. A `quiet` field can still hide one of those.
-- Fields that broke and gave no lead are good candidates for the true/false oracle:
-  `MATCH (p:Parameter) WHERE p.injection_reason = 'unexplained_break' RETURN p.baseurl, p.endpoint_path, p.name, p.position LIMIT 30`
 - The proof standard is the level list of the oracles. `weakness: "ssti"`, for JavaScript too.
-""" + RECORD_CONTRACT
+""" + RECORD_CONTRACT + breaks_section(["template_error"]) + r"""The true/false oracle is the question to try.
+"""
 
 _PROVIDER_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9.-]{0,252}")
 _DEFAULT_PROVIDER = "oast.fun"

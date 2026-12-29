@@ -151,7 +151,8 @@ def test_a_quarantined_page_is_never_a_lead():
 
 
 @pytest.mark.parametrize("skill, kinds", [
-    ("sql_injection", "['database_error', 'directory_error']"), ("rce", "['template_error', 'directory_error']")])
+    ("sql_injection", "['database_error', 'directory_error']"), ("rce", "['template_error', 'directory_error']"),
+    ("template_injection", "['template_error']")])
 def test_unexplained_breaks_come_last_and_are_no_leads(skill, kinds):
     part = _render(skill, ON)[-1]
     head, _, breaks = part.partition("### When the leads are done, and only then: unexplained breaks")
