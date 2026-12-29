@@ -47,7 +47,7 @@ QUIET = {
     "JS_RECON_ENABLED": False, "SUPPLY_CHAIN_RECON_ENABLED": False, "MITRE_ENABLED": False,
     "CERT_HYGIENE_ENABLED": False, "SUBDOMAIN_TAKEOVER_ENABLED": False,
     "VHOST_SNI_ENABLED": False, "WEB_CACHE_POISON_ENABLED": False,
-    "ROUTE_EXPOSURE_ENABLED": False, "ROE_ENABLED": False,
+    "ROUTE_EXPOSURE_ENABLED": False, "INJECTION_POINT_SCAN_ENABLED": False, "ROE_ENABLED": False,
 }
 FAN_OUTS = {
     "SHODAN_ENABLED": True, "SHODAN_HOST_LOOKUP": True,
@@ -247,6 +247,7 @@ FAN_OUT_WRAPPERS = {
     "run_cache_scan_isolated": "recon.cache_scan.scanner",
     "run_origin_discovery_enrichment_isolated": "recon.main_recon_modules.origin_discovery",
     "run_route_exposure_isolated": "recon.route_exposure.scanner",
+    "run_injection_point_scan_isolated": "recon.injection_points.scanner",
 }
 
 
