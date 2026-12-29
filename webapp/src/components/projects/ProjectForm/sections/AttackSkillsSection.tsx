@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import Link from 'next/link'
 import { SETTINGS_SKILLS_HREF } from '@/lib/settingsLinks'
-import { ChevronDown, Bug, KeyRound, Mail, Swords, Loader2, Settings, Zap, Database, Code2, Globe, Terminal, FolderTree, Download, ShieldAlert, FileCode2, Binary, Split, Search, GitBranch, ShieldOff, AlertTriangle, Upload, Files } from 'lucide-react'
+import { ChevronDown, Bug, KeyRound, Mail, Swords, Loader2, Settings, Zap, Database, Code2, Globe, Terminal, FolderTree, Download, ShieldAlert, FileCode2, Binary, Split, Search, GitBranch, ShieldOff, AlertTriangle, Upload, Files, Puzzle } from 'lucide-react'
 import type { Project } from '@prisma/client'
 import { useProject } from '@/providers/ProjectProvider'
 import { Toggle } from '@/components/ui/Toggle/Toggle'
@@ -18,6 +18,7 @@ import { RceSection } from './RceSection'
 import { PathTraversalSection } from './PathTraversalSection'
 import { DeserializationSection } from './DeserializationSection'
 import { PluginSkillRow } from '@/components/plugins/skills/PluginSkillRow'
+import { CORE_PLUGIN_REGISTRY } from '@/lib/corePlugins/runtime'
 import { usePluginSkillOverrides } from '@/components/plugins/skills/usePluginSkillOverrides'
 import { SkillVersionsModal } from '@/components/plugins/review/SkillVersionsModal'
 import { OverrideReviewModal } from '@/components/plugins/review/OverrideReviewModal'
@@ -163,6 +164,14 @@ const BUILT_IN_SKILLS: BuiltInSkillDef[] = [
     description: 'Assess service resilience using flooding, resource exhaustion, and crash vectors',
     icon: <Zap size={16} />,
   },
+]
+
+// A Core plugin's skills: the agent has them too, and they start off like the core's.
+const SKILL_ROWS: readonly BuiltInSkillDef[] = [
+  ...BUILT_IN_SKILLS,
+  ...CORE_PLUGIN_REGISTRY.attackSkills
+    .filter(s => !BUILT_IN_SKILLS.some(b => b.id === s.id))
+    .map(({ id, name, description }) => ({ id, name, description, icon: <Puzzle size={16} /> })),
 ]
 
 type AttackSkillConfig = {
@@ -456,7 +465,7 @@ export function AttackSkillsSection({ data, updateField, projectId, onOpenRoe, i
             </p>
 
             <div className={styles.skillList}>
-              {BUILT_IN_SKILLS.map(skill => {
+              {SKILL_ROWS.map(skill => {
                 const enabled = isBuiltInEnabled(skill.id)
                 return (
                   <div key={skill.id} className={`${styles.skillPanel} ${enabled ? '' : styles.skillPanelOff}`}>

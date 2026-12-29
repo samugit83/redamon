@@ -7,22 +7,18 @@
  * Server-side only (node:crypto).
  */
 import { createHash } from 'node:crypto'
-import { LOG_GROUPS, MAX_CONTENT_BYTES, MAX_LOG_IDS, MAX_TAIL_LINES, type LogGroup } from './types'
+import { isLogGroup } from './groups'
+import { MAX_CONTENT_BYTES, MAX_LOG_IDS, MAX_TAIL_LINES, type LogGroup } from './types'
 
 const STEM = /^[A-Za-z0-9_-]{1,160}$/
 const SAFE_KEY = /^[A-Za-z0-9_-]{1,120}$/
 const HASHED = 'h--'
-const GROUPS: ReadonlySet<string> = new Set(LOG_GROUPS)
 
 export interface LogId {
   group: LogGroup
   stem: string
   /** `<group>/<stem>`. */
   id: string
-}
-
-export function isLogGroup(value: unknown): value is LogGroup {
-  return typeof value === 'string' && GROUPS.has(value)
 }
 
 export function isLogStem(value: unknown): value is string {
@@ -34,7 +30,7 @@ export function logId(group: unknown, stem: unknown): LogId | null {
   return isLogGroup(group) && isLogStem(stem) ? { group, stem, id: `${group}/${stem}` } : null
 }
 
-/** `<group>/<stem>` parsed, or null: exactly one `/`, one of the ten groups, a stem of its pattern. */
+/** `<group>/<stem>` parsed, or null: exactly one `/`, a group of this instance, a stem of its pattern. */
 export function parseLogId(raw: unknown): LogId | null {
   if (typeof raw !== 'string') return null
   const parts = raw.split('/')

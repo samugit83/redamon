@@ -4,7 +4,7 @@ import { useRef, useState, useEffect, useCallback, useMemo } from 'react'
 import { Link2 } from 'lucide-react'
 import { NODE_COLORS } from '../../config'
 import { GraphData } from '../../types'
-import type { ViewMode, TableViewMode } from '../ViewTabs'
+import { isPluginView, type ViewMode, type TableViewMode } from '../ViewTabs'
 import styles from './PageBottomBar.module.css'
 
 interface PageBottomBarProps {
@@ -97,7 +97,7 @@ export function PageBottomBar({
 
   const visibleSessionCount = sessionChainIds.length - (hiddenSessions?.size ?? 0)
 
-  const hideBar = activeView === 'sessions' || activeView === 'terminal' || activeView === 'roe' || activeView === 'logs' || (activeView === 'table' && tableViewMode !== 'all')
+  const hideBar = isPluginView(activeView) || activeView === 'sessions' || activeView === 'terminal' || activeView === 'roe' || activeView === 'logs' || (activeView === 'table' && tableViewMode !== 'all')
 
   if (hideBar) return null
 

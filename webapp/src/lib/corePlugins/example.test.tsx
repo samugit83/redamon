@@ -1,0 +1,50 @@
+/**
+ * The example Core plugin's webapp part, through the real registries and the real screens. Its
+ * code is imported from tests/fixtures/core_plugin_example: when it cannot load, this file fails.
+ */
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+
+vi.mock('@/lib/corePlugins/index.generated', async () => ({
+  CORE_PLUGINS: [{ id: 'example-core-plugin', version: '1.0.0', displayName: 'Example Core plugin' }],
+  CORE_PLUGIN_ENTRIES: [{ id: 'example-core-plugin', register: (await import('@core-plugin-example/index')).default }],
+}))
+vi.mock('@/hooks/useCan', () => ({ useCan: () => true, useRbacFlags: () => null }))
+
+import { CoreSlotScreen } from '@/components/coreSlots/CoreSlot'
+import { ViewTabs } from '@/app/graph/components/ViewTabs'
+import { activeSlot } from './activeSlot'
+import { CORE_PLUGIN_REGISTRY, slotDocsPage, slotEntries } from './runtime'
+
+const TAB = 'example-core-plugin:example-tab'
+const SECTION = 'example-core-plugin:example-section'
+
+afterEach(() => cleanup())
+
+describe('the example Core plugin in the webapp', () => {
+  test('registers its tab and its settings section', () => {
+    expect(CORE_PLUGIN_REGISTRY.refused).toEqual([])
+    expect(slotEntries('graph.tabs').map((e) => e.id)).toEqual([TAB])
+    expect(slotEntries('project.settings.sections').map((e) => e.id)).toEqual([SECTION])
+    expect(slotDocsPage(TAB)).toBe('example-core-plugin:Example-Feature')
+    expect(slotDocsPage(SECTION)).toBeNull()
+  })
+
+  test('its tab comes after the core’s and opens its screen', () => {
+    const onViewChange = vi.fn()
+    render(<ViewTabs activeView={TAB} onViewChange={onViewChange} />)
+    const tabs = screen.getAllByRole('tab')
+    expect(tabs.at(-1)).toHaveTextContent('Example tab')
+    expect(tabs.at(-1)).toHaveAttribute('aria-selected', 'true')
+    fireEvent.click(tabs.at(-1)!)
+    expect(onViewChange).toHaveBeenCalledWith(TAB)
+  })
+
+  test('its screen gets the project, and is the active one only while it shows', async () => {
+    const { unmount } = render(<CoreSlotScreen id={TAB} projectId="p1" />)
+    expect(await screen.findByText(/for project p1/)).toBeInTheDocument()
+    expect(activeSlot()).toBe(TAB)
+    unmount()
+    expect(activeSlot()).toBeNull()
+  })
+})

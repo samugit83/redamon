@@ -126,7 +126,7 @@ const REFUSAL_REASONS: ReadonlySet<string> = new Set(LOG_REFUSAL_REASONS)
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0
 const isObject = (v: unknown): v is Json => !!v && typeof v === 'object' && !Array.isArray(v)
 
-// An entry the contract would not name (a bad id, a group outside the ten) can be neither read nor
+// An entry the contract would not name (a bad id, a group this instance does not have) can be neither read nor
 // deleted, so it is left out rather than failing the whole list.
 function listedEntry(raw: unknown): OrchestratorLogEntry | null {
   if (!isObject(raw)) return null
@@ -141,7 +141,7 @@ function listedEntry(raw: unknown): OrchestratorLogEntry | null {
   }
 }
 
-/** GET /logs/projects/{pid}: every entry of the project, all ten groups, and its usage. */
+/** GET /logs/projects/{pid}: every entry of the project, all groups, and its usage. */
 export async function listProjectLogs(projectId: string): Promise<OrchestratorLogList> {
   const res = await orchestratorFetch(projectUrl(projectId), request('GET'))
   const body = await answer(res)

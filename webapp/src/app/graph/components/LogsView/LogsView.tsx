@@ -10,15 +10,16 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { RefreshCw, ScrollText, Settings } from 'lucide-react'
 import { CopyButton, useAlertModal, useToast, WikiInfoButton } from '@/components/ui'
 import { readApiError, toApiError } from '@/lib/apiError'
+import { ALL_LOG_GROUPS, logGroupLabel } from '@/lib/logs/groups'
 import {
-  LOG_GROUPS, LOG_STATUSES, type LogEntry, type LogGroup, type LogRefusal, type LogRefusalReason, type LogStatus,
+  LOG_STATUSES, type LogEntry, type LogGroup, type LogRefusal, type LogRefusalReason, type LogStatus,
   type LogsDeleteResult,
 } from '@/lib/logs/types'
 import { LogsSettingsPanel } from './LogsSettingsPanel'
 import { LogsTable } from './LogsTable'
 import { LogViewer } from './LogViewer'
 import {
-  GROUP_LABELS, STATUS_LABELS, TIME_WINDOWS, entryUrl, formatBytes, logsUrl, projectDiskPath, runLabel, withinWindow,
+  STATUS_LABELS, TIME_WINDOWS, entryUrl, formatBytes, logsUrl, projectDiskPath, runLabel, withinWindow,
   type TimeWindow,
 } from './logsDisplay'
 import { useProjectLogs } from './useProjectLogs'
@@ -122,7 +123,7 @@ export function LogsView({ projectId, initialLog = null }: LogsViewProps) {
       if (status === 'unknown' ? e.status !== null : status !== 'all' && e.status !== status) return false
       if (!withinWindow(e, timeWindow, fetchedAt)) return false
       if (!query) return true
-      return [e.id, GROUP_LABELS[e.group], runLabel(e), e.title, e.runId, e.kind, e.by]
+      return [e.id, logGroupLabel(e.group), runLabel(e), e.title, e.runId, e.kind, e.by]
         .some((v) => typeof v === 'string' && v.toLowerCase().includes(query))
     })
   }, [entries, group, status, timeWindow, search, fetchedAt])
@@ -197,10 +198,10 @@ export function LogsView({ projectId, initialLog = null }: LogsViewProps) {
             className={`chip chipClickable ${group === 'all' ? 'chipSelected' : ''}`} onClick={() => setGroup('all')}>
             All <span className={styles.chipCount}>{entries.length}</span>
           </button>
-          {LOG_GROUPS.map((g) => (
+          {ALL_LOG_GROUPS.map((g) => (
             <button key={g} type="button" aria-pressed={group === g}
               className={`chip chipClickable ${group === g ? 'chipSelected' : ''}`} onClick={() => setGroup(g)}>
-              {GROUP_LABELS[g]} <span className={styles.chipCount}>{groupCounts.get(g) ?? 0}</span>
+              {logGroupLabel(g)} <span className={styles.chipCount}>{groupCounts.get(g) ?? 0}</span>
             </button>
           ))}
         </div>

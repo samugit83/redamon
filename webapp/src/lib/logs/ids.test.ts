@@ -8,7 +8,8 @@
  */
 import { createHash } from 'node:crypto'
 import { describe, test, expect } from 'vitest'
-import { isHashedKey, isLogGroup, isLogStem, logId, parseLogId, routeKey } from './ids'
+import { isLogGroup } from './groups'
+import { isHashedKey, isLogStem, logId, parseLogId, routeKey } from './ids'
 import { LOG_GROUPS, SCAN_LOG_GROUPS } from './types'
 
 const hashed = (raw: string) => 'h--' + createHash('sha256').update(raw, 'utf8').digest('hex').slice(0, 40)

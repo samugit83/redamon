@@ -12,6 +12,9 @@ import { validateDomainBatch } from '@/lib/domainBatch'
 import { type ScopeFields, ipHostnamePolicyProblem, scopeGuardrailNames } from '@/lib/scopeGroups'
 import { ipModeRoot, resolveProjectRoots } from '@/lib/partialReconScope'
 import { tabForAnchor } from '@/lib/projectSettingsLinks'
+import type { QualifiedId } from '@/lib/coreHooks/webapp'
+import { slotEntries } from '@/lib/corePlugins/runtime'
+import { CoreSlotScreen } from '@/components/coreSlots/CoreSlot'
 import { graphScanHref, type ScanModal } from '@/lib/scanModalLink'
 import { useProject } from '@/providers/ProjectProvider'
 import { ProjectAccessContext } from '@/providers/projectAccessContext'
@@ -226,7 +229,8 @@ const TAB_GROUPS = [
   },
 ] as const
 
-type TabId = typeof TAB_GROUPS[number]['tabs'][number]['id']
+/** A Core plugin's section has its qualified id for a tab. */
+type TabId = typeof TAB_GROUPS[number]['tabs'][number]['id'] | QualifiedId
 
 /** A preset picked in the built-in list, or one of the user's saved presets. */
 type PresetSource =
@@ -265,7 +269,8 @@ const ANCHOR_WAIT_MS = 8_000
 
 const RECON_TAB_IDS = new Set<string>(['preset', 'target','discovery', 'port', 'http', 'resource', 'jsrecon', 'vuln', 'cve', 'security'])
 // All valid tab ids, for validating a `?tab=` deep-link.
-const ALL_TAB_IDS = new Set<string>(TAB_GROUPS.flatMap(g => g.tabs.map(t => t.id)))
+const PLUGIN_SECTIONS = slotEntries('project.settings.sections')
+const ALL_TAB_IDS = new Set<string>([...TAB_GROUPS.flatMap(g => g.tabs.map(t => t.id)), ...PLUGIN_SECTIONS.map(s => s.id)])
 
 /** The target requirement per mode, shared by Save and Save-and-stay so the two
  *  can never disagree about what a valid target is. Returns a message or null. */
@@ -1765,6 +1770,21 @@ export function ProjectForm({
                 )}
               </div>
             ))}
+            {/* A plugin keeps its own settings of a project, so the project must exist first. */}
+            {mode === 'edit' && projectId && PLUGIN_SECTIONS.length > 0 && (
+              <div className={styles.tabGroup}>
+                <span className={styles.tabGroupLabel}>Plugins</span>
+                <div className={styles.tabGroupTabs}>
+                  {PLUGIN_SECTIONS.map(section => (
+                    <button key={section.id} type="button"
+                      className={`tab ${activeTab === section.id ? 'tabActive' : ''} ${styles.compactTab}`}
+                      onClick={() => setActiveTab(section.id)}>
+                      {section.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             {loadedPresetName && (
               <div
                 className={styles.presetApplied}
@@ -1945,6 +1965,10 @@ export function ProjectForm({
 
         {activeTab === 'logging' && (
           <LoggingSection data={formData} updateField={updateField} readOnly={readOnly} />
+        )}
+
+        {mode === 'edit' && projectId && PLUGIN_SECTIONS.some(section => section.id === activeTab) && (
+          <CoreSlotScreen id={activeTab} projectId={projectId} />
         )}
             </ReadOnlyFieldset>
           </div>

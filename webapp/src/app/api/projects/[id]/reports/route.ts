@@ -6,6 +6,7 @@ import { reportHoldsStepContent } from '@/lib/report/stepContent'
 import {
   AGENT_STATUS_LABELS, agentFindingStatus, isAgentFinding, summarizeAgentVulnerabilities,
 } from '@/lib/report/agentFindings'
+import { renderPluginReportSections } from '@/lib/report/pluginSections'
 import { generateReportHtml, type LLMNarratives } from '@/lib/report/reportTemplate'
 import { mkdir, writeFile } from 'fs/promises'
 import { requirePermission } from '@/lib/authz/guards'
@@ -109,7 +110,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     }
 
     // 3. Generate HTML
-    const html = generateReportHtml(reportData, narratives)
+    const html = generateReportHtml(reportData, narratives, await renderPluginReportSections({ projectId: id, userId: ownerId }))
 
     // 4. Write to disk, off the event loop (REP-2)
     await mkdir(reportOutputDir(), { recursive: true })

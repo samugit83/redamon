@@ -12,9 +12,10 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { Archive, Download, Loader2, X } from 'lucide-react'
 import { CopyButton } from '@/components/ui'
 import { ApiError, errorMessage, readApiError } from '@/lib/apiError'
-import { LOG_NEXT_OFFSET_HEADER, MAX_TAIL_LINES, SCAN_LOG_GROUPS, type LogEntry } from '@/lib/logs/types'
+import { isScanLogGroup, logGroupLabel } from '@/lib/logs/groups'
+import { LOG_NEXT_OFFSET_HEADER, MAX_TAIL_LINES, type LogEntry } from '@/lib/logs/types'
 import { PagedLogLines, lineLevel, type LogLineData, type LogLineLevel } from './LogLines'
-import { DETAIL_LABELS, GROUP_LABELS, STATUS_LABELS, entryDiskPath, entryUrl, isEntryLive, runLabel } from './logsDisplay'
+import { DETAIL_LABELS, STATUS_LABELS, entryDiskPath, entryUrl, isEntryLive, runLabel } from './logsDisplay'
 import styles from './LogViewer.module.css'
 
 export const TAIL_POLL_MS = 3_000
@@ -96,7 +97,7 @@ interface LogViewerProps {
 export function LogViewer({ projectId, entry, onClose, onDownload, maxLines = VIEWER_MAX_LINES }: LogViewerProps) {
   const headingId = useId()
   const url = entryUrl(projectId, entry)
-  const scan = SCAN_LOG_GROUPS.includes(entry.group)
+  const scan = isScanLogGroup(entry.group)
   const live = isEntryLive(entry)
 
   const [load, setLoad] = useState<Load>({ status: 'loading' })
@@ -287,7 +288,7 @@ export function LogViewer({ projectId, entry, onClose, onDownload, maxLines = VI
 
 
   const diskPath = entryDiskPath(projectId, entry)
-  const title = `${GROUP_LABELS[entry.group]} · ${runLabel(entry)}`
+  const title = `${logGroupLabel(entry.group)} · ${runLabel(entry)}`
   const state = live ? 'Following' : entry.status ? STATUS_LABELS[entry.status] : null
 
   return (

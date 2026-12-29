@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireUserAccess } from '@/lib/session'
 import prisma from '@/lib/prisma'
+import { CORE_PLUGIN_REGISTRY } from '@/lib/corePlugins/runtime'
 import { internalError } from '@/lib/routeErrors'
 import { requireSelfPermission } from '@/lib/authz/selfService'
 
@@ -97,7 +98,12 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     })
 
     return NextResponse.json({
-      builtIn: BUILT_IN_SKILLS,
+      builtIn: [
+        ...BUILT_IN_SKILLS,
+        ...CORE_PLUGIN_REGISTRY.attackSkills
+          .filter((s) => !BUILT_IN_SKILLS.some((b) => b.id === s.id))
+          .map(({ id: skillId, name, description }) => ({ id: skillId, name, description })),
+      ],
       user: userSkills,
     })
   } catch (error) {

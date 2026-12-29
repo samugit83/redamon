@@ -8,9 +8,10 @@
 import { useMemo, useState } from 'react'
 import { Download, Eye, Loader2, Trash2 } from 'lucide-react'
 import { useRefusal } from '@/hooks/useRefusal'
+import { logGroupLabel } from '@/lib/logs/groups'
 import { MAX_LOG_IDS, type LogEntry, type LogStatus } from '@/lib/logs/types'
 import {
-  GROUP_LABELS, STATUS_LABELS, compareNewestFirst, entryDuration, formatBytes, formatStarted, runLabel,
+  STATUS_LABELS, compareNewestFirst, entryDuration, formatBytes, formatStarted, runLabel,
 } from './logsDisplay'
 import styles from './LogsTable.module.css'
 
@@ -139,13 +140,13 @@ export function LogsTable({
                   <td className={styles.checkCol}>
                     <input
                       type="checkbox"
-                      aria-label={`Select ${GROUP_LABELS[entry.group]} ${label}`}
+                      aria-label={`Select ${logGroupLabel(entry.group)} ${label}`}
                       checked={selected.has(entry.id)}
                       onChange={() => toggle(entry.id)}
                     />
                   </td>
                   <td className={styles.muted}>{formatStarted(entry.startedAt)}</td>
-                  <td>{GROUP_LABELS[entry.group]}</td>
+                  <td>{logGroupLabel(entry.group)}</td>
                   <td className={styles.runCell} title={entry.stem}>{label}</td>
                   <td>{entry.by ?? <span className={styles.muted}>—</span>}</td>
                   <td>
@@ -164,7 +165,7 @@ export function LogsTable({
                       <button
                         type="button"
                         className={styles.iconBtn}
-                        aria-label={`View ${GROUP_LABELS[entry.group]} ${label}`}
+                        aria-label={`View ${logGroupLabel(entry.group)} ${label}`}
                         aria-pressed={entry.id === viewingId}
                         title="View"
                         onClick={() => onView(entry)}
@@ -174,7 +175,7 @@ export function LogsTable({
                       <button
                         type="button"
                         className={styles.iconBtn}
-                        aria-label={`Download ${GROUP_LABELS[entry.group]} ${label}`}
+                        aria-label={`Download ${logGroupLabel(entry.group)} ${label}`}
                         title="Download the log file"
                         onClick={() => onDownload(entry)}
                       >
@@ -183,7 +184,7 @@ export function LogsTable({
                       <button
                         type="button"
                         className={`${styles.iconBtn} ${styles.dangerBtn}`}
-                        aria-label={`Delete ${GROUP_LABELS[entry.group]} ${label}`}
+                        aria-label={`Delete ${logGroupLabel(entry.group)} ${label}`}
                         title={deleteTitle}
                         disabled={!!deleteRefusal || entry.inUse || busy !== null}
                         onClick={() => onDelete([entry])}

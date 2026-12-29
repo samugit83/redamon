@@ -22,7 +22,7 @@ import {
   GithubHuntLogs, GvmLogs, PartialReconLogs, ReconLogs, SupplyChainLogs, TrufflehogLogs,
   type RegisterClear, type ScanLogKind,
 } from './components/ScanLogDrawers/ScanLogDrawers'
-import { parseTableViewMode, type ViewMode, type TableViewMode } from './components/ViewTabs'
+import { isPluginView, parseTableViewMode, type ViewMode, type TableViewMode } from './components/ViewTabs'
 import { LiveViewTabs } from './components/LiveViewTabs/LiveViewTabs'
 import type { JsReconData } from './components/JsReconTable'
 import { exportJsRecon, type JsReconExportFormat } from './jsReconExport'
@@ -40,6 +40,8 @@ import {
 } from './lazyViews'
 import { GitHubStarBanner as GitHubStarBannerView } from './components/GitHubStarBanner'
 import { ProjectWriters } from '@/components/projects/ProjectWriters'
+import { CoreSlotScreen } from '@/components/coreSlots/CoreSlot'
+import { slotEntry } from '@/lib/corePlugins/runtime'
 import { useGraphData, useDimensions, useNodeSelection, useTableData, useGraphViews } from './hooks'
 import { useScanVersions } from './hooks/useScanVersions'
 import { useGraphRefresh } from './hooks/useGraphRefresh'
@@ -1618,6 +1620,16 @@ export default function GraphPage() {
 
   // Bound to a name rather than wrapped inline so the provider does not
   // re-indent the whole page.
+  const activeVersionOnly = (
+    <div className={styles.pastVersionPanel}>
+      <ActiveVersionOnlyNotice
+        activeVersionLabel={activeVersion?.label ?? 'the active version'}
+        viewedVersionLabel={viewedVersion?.label ?? 'a saved snapshot'}
+        onOpenManager={openVersionManager}
+      />
+    </div>
+  )
+
   const page = (
     <div className={styles.page}>
       <LiveGraphToolbar
@@ -1896,13 +1908,7 @@ export default function GraphPage() {
                 onGraphChanged={refetchGraphAndTables}
               />
             ) : isViewingPastVersion && tableViewMode !== 'nodeDetails' && tableViewMode !== 'all' ? (
-              <div className={styles.pastVersionPanel}>
-                <ActiveVersionOnlyNotice
-                  activeVersionLabel={activeVersion?.label ?? 'the active version'}
-                  viewedVersionLabel={viewedVersion?.label ?? 'a saved snapshot'}
-                  onOpenManager={openVersionManager}
-                />
-              </div>
+              activeVersionOnly
             ) : tableViewMode === 'triage' ? (
               // Verdicts and mute state are LIVE, never version-scoped, so this
               // sits BELOW the past-version guard: viewing an old snapshot shows
@@ -1984,6 +1990,10 @@ export default function GraphPage() {
             />
           ) : activeView === 'logs' && projectId ? (
             <LogsView projectId={projectId} initialLog={logDeepLink} />
+          ) : isPluginView(activeView) && projectId ? (
+            isViewingPastVersion && slotEntry(activeView)?.slot === 'redZone.sections'
+              ? activeVersionOnly
+              : <CoreSlotScreen id={activeView} projectId={projectId} />
           ) : null}
         </div>
 

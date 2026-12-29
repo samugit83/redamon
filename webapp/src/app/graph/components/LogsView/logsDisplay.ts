@@ -3,20 +3,8 @@
  * (LOGS_MANAGEMENT §7.3). Every field formatted here is display data: it comes from a meta file
  * anyone with access to the host can edit (§4.1.3), so nothing here decides anything.
  */
-import { LOG_GROUPS, type LogDetail, type LogEntry, type LogGroup, type LogStatus } from '@/lib/logs/types'
-
-export const GROUP_LABELS: Readonly<Record<LogGroup, string>> = {
-  recon: 'Recon',
-  partial_recon: 'Partial recon',
-  gvm: 'GVM',
-  github_hunt: 'GitHub hunt',
-  trufflehog: 'TruffleHog',
-  supply_chain: 'Supply chain',
-  ai_attack: 'AI attack',
-  agent: 'Agent',
-  triage: 'Triage',
-  codefix: 'CodeFix',
-}
+import { isLogGroup } from '@/lib/logs/groups'
+import type { LogDetail, LogEntry, LogStatus } from '@/lib/logs/types'
 
 export const STATUS_LABELS: Readonly<Record<LogStatus, string>> = {
   running: 'Live',
@@ -37,13 +25,12 @@ export const DETAIL_LABELS: Readonly<Record<LogDetail, string | null>> = {
 
 // lib/logs/ids.ts holds the same rule, but it imports node:crypto, which a browser bundle cannot.
 const STEM = /^[A-Za-z0-9_-]{1,160}$/
-const GROUPS: ReadonlySet<string> = new Set(LOG_GROUPS)
 
 /** A deep link's `log=<group>/<stem>`, or null when it is not one (the tab then just opens). */
 export function parseLogParam(raw: string | null | undefined): string | null {
   if (!raw) return null
   const parts = raw.split('/')
-  return parts.length === 2 && GROUPS.has(parts[0]) && STEM.test(parts[1]) ? raw : null
+  return parts.length === 2 && isLogGroup(parts[0]) && STEM.test(parts[1]) ? raw : null
 }
 
 /** Still being written: the list polls while one is, and the viewer follows it. */

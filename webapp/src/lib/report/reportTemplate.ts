@@ -7,6 +7,7 @@
  * Network Topology, Recommendations, Appendix.
  */
 
+import type { PluginReportSection } from './pluginSections'
 import type { ReportData, VulnFinding, CveChain, ExploitRecord, JsReconCoverage } from './reportData'
 import { type ScopeGroup, groupLabel, ipHostnameModeOf, resolveScopeGroups, scopeSummary } from '@/lib/scopeGroups'
 import { IP_HOSTNAME_SECTION_LABEL, ipHostnameModeLabel } from '@/lib/ipHostnameModeLabels'
@@ -484,7 +485,9 @@ function reportScopeGroups(p: ReportData['project']): ScopeGroup[] {
 
 // ── Main Generator ──────────────────────────────────────────────────────────
 
-export function generateReportHtml(data: ReportData, narratives: LLMNarratives | null): string {
+export function generateReportHtml(
+  data: ReportData, narratives: LLMNarratives | null, pluginSections: readonly PluginReportSection[] = [],
+): string {
   const { project, metrics } = data
   const n = narratives || {} as Partial<LLMNarratives>
   const projectName = project.name || 'Security Assessment'
@@ -511,7 +514,7 @@ ${CSS_STYLES}
 <body>
 
 ${renderCover(projectName, targetDomain, generatedAt, clientName, engagementType, metrics.riskScore, metrics.riskLabel)}
-${renderTOC(data)}
+${renderTOC(data, pluginSections)}
 ${renderExecutiveSummary(data, n.executiveSummary)}
 ${renderScope(data, n.scopeNarrative)}
 ${renderCoverageLimitations(data)}
@@ -533,7 +536,7 @@ ${renderAiSurface(data)}
 ${renderOtx(data)}
 ${renderAttackChains(data)}
 ${renderFireteams(data)}
-${renderRecommendations(data, n.recommendationsNarrative)}
+${pluginSections.map(renderPluginSection).join('')}${renderRecommendations(data, n.recommendationsNarrative)}
 ${renderAppendix(data)}
 
 <div class="footer">
@@ -592,7 +595,7 @@ function renderCover(name: string, domain: string, date: string, client: string,
 </div>`
 }
 
-function renderTOC(data: ReportData): string {
+function renderTOC(data: ReportData, pluginSections: readonly PluginReportSection[]): string {
   const dynamicSections: { id: string; label: string }[] = [
     { id: 'executive-summary', label: 'Executive Summary' },
     { id: 'scope', label: 'Scope & Methodology' },
@@ -641,6 +644,7 @@ function renderTOC(data: ReportData): string {
     dynamicSections.push({ id: 'attack-chains', label: 'Attack Chains' })
   }
   dynamicSections.push(
+    ...pluginSections.map(s => ({ id: s.id, label: s.title })),
     { id: 'recommendations', label: 'Recommendations' },
     { id: 'appendix', label: 'Appendix' },
   )
@@ -654,6 +658,17 @@ function renderTOC(data: ReportData): string {
     ${sections.map(s => `<li><a href="#${s.id}">${esc(s.title)}</a></li>`).join('\n    ')}
   </ul>
 </div>`
+}
+
+// `html` is the plugin's own markup: it escapes what it takes from a target.
+function renderPluginSection(section: PluginReportSection): string {
+  return `
+<div class="page-break"></div>
+<div class="section" id="${esc(section.id)}">
+  <h2 class="section-title">${esc(section.title)}</h2>
+  ${section.html}
+</div>
+`
 }
 
 const DISPOSITION_BORDER = { reportable: '#16a34a', candidate: '#2563eb', info: '#6b7280' } as const

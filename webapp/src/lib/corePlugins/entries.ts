@@ -1,0 +1,31 @@
+import type { ServerHooks } from '@/lib/coreHooks/server'
+import type { WebappHooks } from '@/lib/coreHooks/webapp'
+
+/** What the browser may know of an installed Core plugin. */
+export interface InstalledPlugin {
+  id: string
+  version: string
+  displayName: string
+}
+
+/** The build record this webapp was built from (core-plugins/installed.json). Server only. */
+export interface CoreRecord {
+  sha256: string
+  plugins: readonly {
+    id: string
+    archiveSha256: string
+    /** The dist repository it came from; null for a build made on this machine. */
+    source: string | null
+    features: readonly string[]
+  }[]
+}
+
+export interface WebappEntry {
+  id: string
+  register: (hooks: WebappHooks) => void
+}
+
+export interface ServerEntry {
+  id: string
+  register: (hooks: ServerHooks) => void
+}

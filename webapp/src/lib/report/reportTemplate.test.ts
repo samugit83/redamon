@@ -1392,3 +1392,18 @@ describe('the RedAmon agent\'s own findings (agent vulnerabilities)', () => {
     expect(html).not.toContain('id="agent-verified"')
   })
 })
+
+describe('the sections of Core plugins', () => {
+  test('with none the report is the same, byte for byte', () => {
+    const data = makeReportData()
+    expect(generateReportHtml(data, null, [])).toBe(generateReportHtml(data, null))
+  })
+
+  test('are in the contents and before the recommendations, with the title escaped', () => {
+    const html = generateReportHtml(makeReportData(), null, [{ id: 'demo:first', title: 'Demo <first>', html: '<p>found</p>' }])
+    expect(html).toMatch(/<a href="#demo:first">\d+\. Demo &lt;first&gt;<\/a>/)
+    expect(html).toContain('<h2 class="section-title">Demo &lt;first&gt;</h2>')
+    expect(html.indexOf('id="demo:first"')).toBeLessThan(html.indexOf('id="recommendations"'))
+    expect(html.indexOf('<p>found</p>')).toBeGreaterThan(html.indexOf('id="demo:first"'))
+  })
+})

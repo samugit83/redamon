@@ -5,7 +5,11 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(__dirname, 'src'),
+      // The example Core plugin's webapp part, outside this folder like every plugin's.
+      '@core-plugin-example': path.resolve(__dirname, '../tests/fixtures/core_plugin_example/webapp'),
     },
+    // For a file outside this folder, whose own path leads to no node_modules.
+    dedupe: ['react', 'react-dom'],
   },
   test: {
     environment: 'jsdom',

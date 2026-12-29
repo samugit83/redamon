@@ -2,15 +2,22 @@
 
 import { memo, useState, useRef, useEffect, useCallback } from 'react'
 import Link from 'next/link'
-import { CalendarClock, GitCompare, Waypoints, Table2, Terminal, Shield, Search, Download, Loader2, SquareTerminal, Filter, Plus, Trash2, X, ChevronDown, Code, Target, Zap, Flag, Key, Server, Boxes, LockKeyhole, Bug, Network, Mail, ShieldAlert, Package, PackageSearch, History, Layers, Bot, Radiation, Swords, Droplets, DoorOpen, ListOrdered, EyeOff, SlidersHorizontal, ScrollText } from 'lucide-react'
+import { CalendarClock, GitCompare, Waypoints, Table2, Terminal, Shield, Search, Download, Loader2, SquareTerminal, Filter, Plus, Trash2, X, ChevronDown, Code, Target, Zap, Flag, Key, Server, Boxes, LockKeyhole, Bug, Network, Mail, ShieldAlert, Package, PackageSearch, History, Layers, Bot, Radiation, Swords, Droplets, DoorOpen, ListOrdered, EyeOff, Puzzle, SlidersHorizontal, ScrollText } from 'lucide-react'
 import { Toggle } from '@/components/ui'
 import { useCan, useRbacFlags } from '@/hooks/useCan'
 import { useProjectAccess } from '@/hooks/useRefusal'
+import type { QualifiedId } from '@/lib/coreHooks/webapp'
+import { slotEntries } from '@/lib/corePlugins/runtime'
 import { myAccessMeets } from '@/lib/readOnlyProject'
 import { AUTO_2D_THRESHOLD } from '../../config/graph'
 import styles from './ViewTabs.module.css'
 
-export type ViewMode = 'graph' | 'graphViews' | 'table' | 'sessions' | 'terminal' | 'roe' | 'logs'
+/** The last is a Core plugin's screen, whether its tab or its entry in the table menu opened it. */
+export type ViewMode = 'graph' | 'graphViews' | 'table' | 'sessions' | 'terminal' | 'roe' | 'logs' | QualifiedId
+
+export function isPluginView(view: ViewMode): view is QualifiedId {
+  return view.includes(':')
+}
 
 export type TableViewMode =
   | 'nodeDetails'
@@ -280,8 +287,9 @@ export const ViewTabs = memo(function ViewTabs({
   const tableMenuRef = useRef<HTMLDivElement>(null)
 
   const selectedFilter = dataFilters?.find(f => f.id === selectedFilterId)
+  const pluginTable = slotEntries('redZone.sections').find(e => e.id === activeView)
   // The dropdown tab is active for every table mode that has no tab of its own.
-  const dropdownActive = activeView === 'table' && !OWN_TAB_MODES.includes(tableViewMode)
+  const dropdownActive = pluginTable !== undefined || (activeView === 'table' && !OWN_TAB_MODES.includes(tableViewMode))
   const hasFilters = dataFilters && dataFilters.length > 0
 
   // Close dropdown on outside click
@@ -472,7 +480,8 @@ export const ViewTabs = memo(function ViewTabs({
             {(() => {
               const mode = dropdownMode(tableViewMode)
               const Icon =
-                mode === 'nodeDetails' ? Layers
+                pluginTable ? Puzzle
+                : mode === 'nodeDetails' ? Layers
                 : mode === 'jsRecon' ? Code
                 : mode === 'aiSurface' ? Bot
                 : mode === 'aiRisk' ? Radiation
@@ -496,7 +505,7 @@ export const ViewTabs = memo(function ViewTabs({
                 : Table2
               return <Icon size={14} />
             })()}
-            <span>{TABLE_MODE_LABELS[dropdownMode(tableViewMode)]}</span>
+            <span>{pluginTable?.label ?? TABLE_MODE_LABELS[dropdownMode(tableViewMode)]}</span>
             <UnseenBadge count={unseenTotal} />
             <ChevronDown
               size={18}
@@ -660,6 +669,15 @@ export const ViewTabs = memo(function ViewTabs({
                 <Droplets size={12} /> Web Cache Poisoning
                 <UnseenBadge count={unseenCounts?.webCachePoison} />
               </button>
+              {slotEntries('redZone.sections').map(entry => (
+                <button
+                  key={entry.id}
+                  className={`${styles.tableDropdownItem} ${activeView === entry.id ? styles.tableDropdownItemActive : ''}`}
+                  onClick={() => { setTableMenuOpen(false); onViewChange(entry.id) }}
+                >
+                  <Puzzle size={12} /> {entry.label}
+                </button>
+              ))}
             </div>
           )}
         </div>
@@ -711,6 +729,18 @@ export const ViewTabs = memo(function ViewTabs({
             <span>Logs</span>
           </button>
         )}
+        {slotEntries('graph.tabs').map(entry => (
+          <button
+            key={entry.id}
+            role="tab"
+            aria-selected={activeView === entry.id}
+            className={`${styles.tab} ${activeView === entry.id ? styles.tabActive : ''}`}
+            onClick={() => onViewChange(entry.id)}
+          >
+            <Puzzle size={14} />
+            <span>{entry.label}</span>
+          </button>
+        ))}
       </div>
 
       <div className={styles.rightSection}>

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Shield, Target, Zap } from 'lucide-react'
 import { LOOP_MODEL_LABEL, isLoopModel } from '@/lib/agentInTheLoop'
+import { CORE_PLUGIN_REGISTRY } from '@/lib/corePlugins/runtime'
 
 /** Recursively extract plain text from React children (for copy-to-clipboard). */
 export function extractTextFromChildren(children: ReactNode): string {
@@ -148,6 +149,15 @@ export const KNOWN_ATTACK_PATH_CONFIG: Record<string, { label: string; shortLabe
 export function getAttackPathConfig(type: string): { label: string; shortLabel: string; color: string; bgColor: string } {
   if (KNOWN_ATTACK_PATH_CONFIG[type]) {
     return KNOWN_ATTACK_PATH_CONFIG[type]
+  }
+  const pluginSkill = CORE_PLUGIN_REGISTRY.attackSkills.find((s) => s.id === type)
+  if (pluginSkill) {
+    return {
+      label: pluginSkill.name,
+      shortLabel: pluginSkill.shortLabel,
+      color: 'var(--accent-primary, #3b82f6)',
+      bgColor: 'rgba(59, 130, 246, 0.15)',
+    }
   }
   if (type.startsWith('user_skill:')) {
     return {

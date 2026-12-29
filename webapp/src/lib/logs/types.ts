@@ -12,14 +12,16 @@
  * access to the host can edit (§4.1.3): a screen shows it, nothing decides on it.
  */
 
-/** The ten log groups, in the order the tab lists them (CONTRACTS §1). */
+/** The core's ten log groups, in the order the tab lists them (CONTRACTS §1). */
 export const LOG_GROUPS = [
   'recon', 'partial_recon', 'gvm', 'github_hunt', 'trufflehog', 'supply_chain', 'ai_attack', 'agent', 'triage', 'codefix',
 ] as const
-export type LogGroup = (typeof LOG_GROUPS)[number]
+export type CoreLogGroup = (typeof LOG_GROUPS)[number]
+/** One of the ten, or a Core plugin's (groups.ts knows which exist). */
+export type LogGroup = CoreLogGroup | (string & {})
 
-/** The groups the orchestrator's archive writes, one container run per entry. */
-export const SCAN_LOG_GROUPS: readonly LogGroup[] = LOG_GROUPS.slice(0, 7)
+/** Those of the ten the orchestrator's archive writes, one container run per entry. */
+export const SCAN_LOG_GROUPS: readonly CoreLogGroup[] = LOG_GROUPS.slice(0, 7)
 
 export const LOG_STATUSES = ['running', 'completed', 'failed', 'stopped', 'interrupted', 'unavailable'] as const
 export type LogStatus = (typeof LOG_STATUSES)[number]

@@ -47,12 +47,15 @@ const entityIdSchema = z.string().min(1).max(64).regex(
 
 import { writeAudit } from '@/lib/audit'
 import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js'
-import { McpAccessDenied, McpLevelDenied, McpScopeError, touchTokenUsage, type McpScope } from '@/lib/mcpAuth'
+import {
+  McpAccessDenied, McpLevelDenied, McpScopeError, assertMcpProjectAccess, requireScope, touchTokenUsage, type McpScope,
+} from '@/lib/mcpAuth'
 import { McpToolError, safeMessage, toolError, toolJson } from '@/lib/mcp/errors'
 import { agentInTheLoopEnabled } from '@/lib/agentInTheLoop'
 import { LOOP_ANSWER_MAX_CHARS, loopGetStep, loopSubmitStep, loopWaitStep } from '@/lib/mcp/loopTools'
 import { LOOP_CONTRACT_VERSION } from '@/lib/mcp/loopSkill'
 import {
+  enforceRate,
   getProjectActivity,
   getReconSettings,
   getReconStatus,
@@ -129,6 +132,8 @@ import {
   readCommandOutput,
 } from '@/lib/mcp/kaliTools'
 import { UNTRUSTED_DATA_NOTE } from '@/lib/mcp/toolText'
+import type { McpTool } from '@/lib/coreHooks/server'
+import { CORE_PLUGIN_SERVER_REGISTRY } from '@/lib/corePlugins/serverRuntime'
 
 export const MCP_SERVER_NAME = 'redamon'
 
@@ -226,6 +231,8 @@ interface HandlerOpts {
   /** The target a success is filed under, when the result names it (a step's project). */
   auditTarget?: (result: unknown) =>
     { targetType: string; targetId: string; detail: Record<string, unknown> } | null
+  /** Copy no argument into the audit row: a plugin's may be free text, and nothing here can tell. */
+  auditNoArgs?: boolean
 }
 
 function handler<A>(
@@ -251,7 +258,7 @@ function handler<A>(
           tokenId: ctx.token.tokenId,
           tokenPrefix: ctx.token.tokenPrefix,
           outcome: 'ok',
-          ...auditDetail(args, result),
+          ...auditDetail(opts.auditNoArgs ? {} : args, result),
           ...target?.detail,
         },
         source: 'mcp',
@@ -362,25 +369,26 @@ export function buildMcpServer(ctx: McpContext, instructions?: string): McpServe
   const disabled = disabledToolNames()
   const sandboxOff = !kaliExecEnabled()
   const loopOff = !agentInTheLoopEnabled()
-  if (disabled.size > 0 || sandboxOff || loopOff) {
-    // The SDK's signature is generic per tool, so the pass-through is typed
-    // loosely here and cast back once. Every registration below keeps its own
-    // full type-checking, which is what matters.
-    const register = server.registerTool.bind(server) as (...a: unknown[]) => unknown
-    // The handle is never used: registrations below ignore the return.
-    const withdrawn = { remove() {}, enable() {}, disable() {}, update() {} }
-    server.registerTool = ((name: string, ...rest: unknown[]) => {
-      if (disabled.has(name)) {
-        console.warn(`[mcp] tool '${name}' is withdrawn by MCP_DISABLED_TOOLS`)
-        return withdrawn
-      }
-      // Not logged: a sandbox switched off is a standing deployment choice, not
-      // an emergency, and the server is rebuilt for every request.
-      if (sandboxOff && SANDBOX_TOOL_NAMES.has(name)) return withdrawn
-      if (loopOff && LOOP_TOOL_NAMES.has(name)) return withdrawn
-      return register(name, ...rest)
-    }) as typeof server.registerTool
-  }
+  // Withdrawn ones included: a plugin never takes the name of a tool that is switched off.
+  const names = new Set<string>()
+  // The SDK's signature is generic per tool, so the pass-through is typed
+  // loosely here and cast back once. Every registration below keeps its own
+  // full type-checking, which is what matters.
+  const register = server.registerTool.bind(server) as (...a: unknown[]) => unknown
+  // The handle is never used: registrations below ignore the return.
+  const withdrawn = { remove() {}, enable() {}, disable() {}, update() {} }
+  server.registerTool = ((name: string, ...rest: unknown[]) => {
+    names.add(name)
+    if (disabled.has(name)) {
+      console.warn(`[mcp] tool '${name}' is withdrawn by MCP_DISABLED_TOOLS`)
+      return withdrawn
+    }
+    // Not logged: a sandbox switched off is a standing deployment choice, not
+    // an emergency, and the server is rebuilt for every request.
+    if (sandboxOff && SANDBOX_TOOL_NAMES.has(name)) return withdrawn
+    if (loopOff && LOOP_TOOL_NAMES.has(name)) return withdrawn
+    return register(name, ...rest)
+  }) as typeof server.registerTool
 
   server.registerTool(
     'list_projects',
@@ -2282,5 +2290,42 @@ export function buildMcpServer(ctx: McpContext, instructions?: string): McpServe
     )
   )
 
+  for (const tool of CORE_PLUGIN_SERVER_REGISTRY.mcpTools) {
+    if (names.has(tool.name)) console.error(`[core-plugins] the MCP tool ${tool.name} is left out: RedAmon has one of that name`)
+    else registerPluginTool(server, ctx, tool)
+  }
+
   return server
+}
+
+/**
+ * A Core plugin's tool. Everything that decides whether the call may run is asked here, before any
+ * of the plugin's code: the scopes, the project at the tool's level, then the rate limit.
+ */
+function registerPluginTool(server: McpServer, ctx: McpContext, tool: McpTool): void {
+  server.registerTool(
+    tool.name,
+    {
+      title: tool.title,
+      description: tool.description,
+      annotations: {
+        readOnlyHint: tool.effect === 'read',
+        destructiveHint: tool.effect === 'destructive',
+      },
+      _meta: scopesMeta({ required: [...tool.scopes] }),
+      inputSchema: { ...tool.input, projectId: projectIdSchema },
+    },
+    handler<{ projectId: string }>(
+      ctx,
+      tool.name,
+      async ({ projectId, ...args }) => {
+        for (const scope of tool.scopes) requireScope(ctx.token, scope)
+        const project = await assertMcpProjectAccess(ctx.token, projectId, tool.level)
+        enforceRate(ctx, tool.effect === 'read' ? 'read' : 'write')
+        return tool.run(args, { projectId: project.id, userId: project.userId, actorId: ctx.token.userId })
+      },
+      a => a.projectId,
+      { auditNoArgs: true },
+    ),
+  )
 }

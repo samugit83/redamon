@@ -14,7 +14,9 @@ import { ApiError, errorMessage } from '@/lib/apiError'
 import { useProject } from '@/providers/ProjectProvider'
 import { useProjects, type ProjectListItem } from '@/hooks/useProjects'
 import { projectTargetLabel } from '@/lib/projectSummary'
+import { slotEntries } from '@/lib/corePlugins/runtime'
 import type { Disposition } from '@/lib/triage/disposition'
+import { CoreSlotPart } from '@/components/coreSlots/CoreSlot'
 import { useInsightsUrl } from './hooks/useInsightsUrl'
 import {
   useCves, usePipelineStatus, useRefreshInsights, useSummary, useSurface, useTriageFindings,
@@ -182,6 +184,9 @@ function ProjectInsights({ projectId, project, projects, state, set, base }: {
             {s && state.view === 'surface' && (
               <SurfaceTab projectId={projectId} s={s} surface={surface.data} state={surface.isLoading ? 'loading' : surface.isError ? 'error' : 'ok'} c={c} />
             )}
+            {state.view === 'overview' && slotEntries('insights.sections').map(entry => (
+              <Card key={entry.id} title={entry.label}><CoreSlotPart entry={entry} projectId={projectId} /></Card>
+            ))}
           </div>
         </div>
       </main>
