@@ -303,8 +303,18 @@ def read_graph(project_id: str) -> dict:
 def nodes_holding(value: str, project_id: str) -> list:
     return graph(
         "MATCH (n {project_id: $pid}) WHERE any(k IN keys(n) WHERE apoc.convert.toJson(n[k]) CONTAINS "
-        f"'{value}') RETURN apoc.convert.toJson({{label: labels(n)[0], keys: [k IN keys(n) WHERE "
-        f"apoc.convert.toJson(n[k]) CONTAINS '{value}']}}) AS row LIMIT 5", project_id)
+        f"'{value}') RETURN apoc.convert.toJson({{label: labels(n)[0], source: n.source, path: n.endpoint_path, "
+        f"keys: [k IN keys(n) WHERE apoc.convert.toJson(n[k]) CONTAINS '{value}']}}) AS row LIMIT 5", project_id)
+
+
+def submitted_by_a_crawler(hit: dict, row: dict, crawled: list) -> bool:
+    """A browser crawler that presses the button of a GET form reports the address it
+    landed on, hidden field and all, as any other link of the site. That value is the
+    crawler's own, so it says nothing about what this module stores."""
+    seen = {urlsplit(url).path for url in crawled
+            if row["value"] in dict(parse_qsl(urlsplit(url).query)).get(row["field"], "")}
+    return (hit["label"], hit["source"], hit["keys"]) == ("Parameter", "resource_enum", ["sample_values"]) \
+        and hit["path"] in seen
 
 
 # --- the checks ------------------------------------------------------------
@@ -627,7 +637,7 @@ def stop_during(name: str, project_id: str) -> int:
     return 0 if last - pressed <= timeout and not problems else 1
 
 
-def check_fields(found: dict, scenario: dict, project_id: str) -> list:
+def check_fields(found: dict, scenario: dict, project_id: str, crawled: list, report: list) -> list:
     problems = []
 
     def named(row):
@@ -652,8 +662,11 @@ def check_fields(found: dict, scenario: dict, project_id: str) -> list:
         fields = [f for f in named(row) if f["position"] == row["position"]]
         if len(fields) != 1 or fields[0]["hidden"] is not True:
             problems.append(f"hidden field {row['path']} {row['field']}: {fields}")
-        problems += [f"the value of hidden field {row['field']} is stored on {hit}"
-                     for hit in nodes_holding(row["value"], project_id)]
+        for hit in nodes_holding(row["value"], project_id):
+            if submitted_by_a_crawler(hit, row, crawled):
+                report.append(f"- a crawler submitted the form of {hit['path']}, so {row['field']} is in a crawled address")
+            else:
+                problems.append(f"the value of hidden field {row['field']} is stored on {hit}")
     keys = Counter((f["baseurl"], f["path"], f["name"], f["position"], f["method"]) for f in found["fields"])
     problems += [f"two Parameter nodes for {key}" for key, n in keys.items() if n > 1]
     return problems
@@ -699,7 +712,8 @@ def verify(name: str, project_id: str, alongside: bool = False) -> int:
         report.append(f"- summary: {json.dumps(summary)}")
         report.append(f"- graph: {len(found['leads'])} finding(s), {len(found['fields'])} field(s), "
                       f"{sum(1 for f in found['fields'] if f['hints'])} with a hint")
-        failures += check_leads(found, scenario) + check_fields(found, scenario, project_id)
+        failures += check_leads(found, scenario) + check_fields(
+            found, scenario, project_id, data["resource_enum"].get("discovered_urls") or [], report)
         failures += check_findings(found, scenario) + check_results(found, scenario)
     elif scenario.get("kept"):
         report.append(f"- graph: {len(found['leads'])} finding(s), {len(found['fields'])} field(s)")
