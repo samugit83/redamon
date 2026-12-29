@@ -408,23 +408,23 @@ avoid adding keys: the companions inherit their parent's phase gate
 
 ### 4.2 Built-in attack skills and community skills
 
-**Source of truth:** `KNOWN_ATTACK_PATHS` in `agentic/state.py` (14 skills).
+**Source of truth:** `KNOWN_ATTACK_PATHS` in `agentic/state.py` (15 skills).
 The ten layers are listed in `skills/builtin-agent-skill/SKILL.md`. Every layer
-names all 14, and the Prisma default's values equal Python's
+names all 15, and the Prisma default's values equal Python's
 (`agentic/tests/test_prisma_default_parity.py`).
 
 | Layer | Where | Guard |
 |---|---|---|
-| Classifier | `_BUILTIN_SKILL_MAP` (`classification.py:137`) and `_CLASSIFICATION_INSTRUCTIONS` (`:155`), 14 each | PART (see below) |
+| Classifier | `_BUILTIN_SKILL_MAP` (`classification.py:137`) and `_CLASSIFICATION_INSTRUCTIONS` (`:155`), 15 each | PART (see below) |
 | Settings default | `ATTACK_SKILL_CONFIG.builtIn` `agentic/project_settings.py:420` | PART |
 | Prisma default (**frozen copy**) | `attackSkillConfig @default(...)` `schema.prisma:1666` | TEST for the values (`test_prisma_default_parity.py`); existing rows need a backfill, same as 4.1 (`get_enabled_builtin_skills` reads only stored keys) |
-| Form default | `DEFAULT_CONFIG` `AttackSkillsSection.tsx:172-190` | PART (`AttackSkillsSection.default.test.tsx` renders two toggles and asserts 5 Prisma values as literals; all 14 agree today) |
+| Form default | `DEFAULT_CONFIG` `AttackSkillsSection.tsx:172-190` | PART (`AttackSkillsSection.default.test.tsx` renders two toggles and asserts 5 Prisma values as literals; all 15 agree today) |
 | UI toggle + badge | `AttackSkillsSection.tsx`, `AIAssistantDrawer/phaseConfig.ts` | PART |
 | Drawer tooltip | `BUILT_IN_SKILLS` in `webapp/src/app/api/users/[id]/attack-skills/available/route.ts` | PART |
-| Example prompts | `AIAssistantDrawer/suggestionData.ts` (7 skills have their own group id) | PART |
+| Example prompts | `AIAssistantDrawer/suggestionData.ts` (8 skills have their own group id) | PART |
 | Unclassified routing table | `agentic/prompts/unclassified_prompts.py:32-47` | TEST (`agentic/tests/test_unclassified_routing_table.py`); the classifier text in `classification.py` is prose |
-| Plugin-overridable parts | `agentic/prompts/skill_parts.py` `_SPECS` (58 parts over the 14 skills); the webapp fetches them at runtime from `GET /plugins/skill-parts` (`skillPartsRegistry.ts`, not a copy) | TEST (`test_skill_parts_registry.py:143-145`, `skillDisplayName.test.ts`) |
-| Tradecraft skill topics | `webapp/src/lib/tradecraft/vocab.json` (copied to `agentic/tradecraft/vocab.json` by `gen-tradecraft-spec.mjs`) | TEST (`vocab.test.ts` reads `KNOWN_ATTACK_PATHS`, count-locked at 14) |
+| Plugin-overridable parts | `agentic/prompts/skill_parts.py` `_SPECS` (71 parts over the 15 skills); the webapp fetches them at runtime from `GET /plugins/skill-parts` (`skillPartsRegistry.ts`, not a copy) | TEST (`test_skill_parts_registry.py:143-145`, `skillDisplayName.test.ts`) |
+| Tradecraft skill topics | `webapp/src/lib/tradecraft/vocab.json` (copied to `agentic/tradecraft/vocab.json` by `gen-tradecraft-spec.mjs`) | TEST (`vocab.test.ts` reads `KNOWN_ATTACK_PATHS`, count-locked at 15) |
 | Golden prompt hashes | `agentic/tests/fixtures/skill_workflow_golden.json` | GEN-like: fails until re-recorded with `record_skill_golden.py` |
 | Wiki | `redamon.wiki/Agent-Skills.md` and per-skill pages | links and anchors: TEST (`tests/test_docs_not_stale.py` P21) |
 
@@ -547,7 +547,7 @@ listed by hand in `webapp/src/lib/recon-presets/index.ts` (import + array).
 | `fullDescription` / `shortDescription` prose | "required section headers" + "no em dashes" only | Description and parameters disagree; counts such as "all 10 OSINT providers" (`osint-investigator.ts:8`, correct today) age |
 | Docs | `redamon.wiki/Recon-Presets.md` (reference table lists all 26), counts across the wiki | digit counts: TEST (`tests/test_docs_not_stale.py` P21); the word counts at `Recon-Presets.md:79-96` ("Six", "Eleven", "Seven", "eighteen" presets, true today) and the IP-preset prose at `:40` (vs `IP_PRESETS_RELYING_ON_HOSTNAMES`, `recon-presets/targeting.ts:19`, ids checked by `presetTools.test.ts`) are NONE |
 
-**Measured: tools most presets never decide.** 74 `traffic: active` `*Enabled`
+**Measured: tools most presets never decide.** 77 `traffic: active` `*Enabled`
 fields exist. "Unnamed" is how many of the 26 presets never name the field; on
 apply they get the default.
 
@@ -568,7 +568,7 @@ apply they get the default.
 | `graphqlCopEnabled`, `vhostSniEnabled` | false | 2 each (vhost: recorded as intended by `vhost-sni.test.ts`) |
 | `securityCheckEnabled` (true), `zapAjaxSpiderEnabled` (false) | | 1 (ai-surface-recon) |
 | arjun, ffuf, graphqlSecurity, hakrawler, ipAttribution (true), jsRecon, jsReconTrufflehog (true), jsluice, katana, kiterunner, masscan, naabu, nmap, nuclei | | 0 |
-| 27 agent and attack toggles (`hydraEnabled`, `fireteamEnabled`, `agentGuardrailEnabled`, the ssrf, rce, path-traversal and deserialization families, `captureProxyEnabled`, tunnel, Kali install, LATS) | 16 default true | 26: every recon preset apply resets them |
+| 30 agent and attack toggles (`hydraEnabled`, `fireteamEnabled`, `agentGuardrailEnabled`, the ssrf, rce, path-traversal, deserialization and template-injection families, `captureProxyEnabled`, tunnel, Kali install, LATS) | 17 default true | 26: every recon preset apply resets them |
 
 Passive, all default false: `supplyChainReconEnabled` and
 `supplyChainReconDeepAnalysisEnabled` 18 unnamed, `serializedScanEnabled` 20,

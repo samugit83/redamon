@@ -24,7 +24,7 @@ export function TemplateInjectionSection({ data, updateField }: TemplateInjectio
           Choose which sub-workflows the agent prompt carries. A block whose switch is off is left
           out of the prompt, and the agent is told not to use it.
         </p>
-        <WikiInfoButton target="https://github.com/samugit83/redamon/wiki/Agent-Skills" title="Open Agent Skills wiki page" />
+        <WikiInfoButton target="https://github.com/samugit83/redamon/wiki/Agent-Skills#template-injection" title="Open Agent Skills wiki page" />
       </div>
 
       <h3 className={styles.subSectionTitle}>Confirmation channels</h3>

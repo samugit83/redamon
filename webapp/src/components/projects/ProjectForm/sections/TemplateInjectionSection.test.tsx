@@ -5,9 +5,12 @@
  *
  * Run: npx vitest run src/components/projects/ProjectForm/sections/TemplateInjectionSection.test.tsx
  */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, test, expect, vi, afterEach } from 'vitest'
 import { render, screen, cleanup, fireEvent, within } from '@testing-library/react'
 import { field } from '@/lib/reconSettings/registry'
+import { wikiCheckoutPresent } from '@/lib/wikiCheckout.testUtils'
 import { TemplateInjectionSection } from './TemplateInjectionSection'
 
 afterEach(cleanup)
@@ -67,5 +70,15 @@ describe('TemplateInjectionSection', () => {
     expect(switches.map(s => s.getAttribute('aria-label'))).toEqual(SWITCHES.map(([label]) => label))
     const warning = screen.getByText(/Runs a command on the target\. Turn it on only when the rules of engagement allow it\./)
     expect(within(warning.parentElement!).getByText('Sandbox escape to command execution')).toBeTruthy()
+  })
+
+  test('the help link opens the section of the wiki page about this skill', ({ skip }) => {
+    renderSection()
+    expect(screen.getByRole('link', { name: 'Open Agent Skills wiki page' }).getAttribute('href'))
+      .toBe('https://github.com/samugit83/redamon/wiki/Agent-Skills#template-injection')
+
+    const wiki = resolve(process.cwd(), '../redamon.wiki')
+    if (!wikiCheckoutPresent(wiki)) skip()
+    expect(readFileSync(resolve(wiki, 'Agent-Skills.md'), 'utf8')).toMatch(/^### Template Injection$/m)
   })
 })

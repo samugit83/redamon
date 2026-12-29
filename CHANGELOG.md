@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Template Injection, a new built-in agent skill.** It finds fields where the server runs what a user types as a template (SSTI: Jinja2, Twig, FreeMarker, Velocity and others), as an expression (SpEL, OGNL) or as JavaScript. It proves the problem with a multiplication of two random numbers instead of a command, names the engine, and stops at one harmless fact such as a version. It starts from the template injection findings nuclei left in the graph and links each proof to its finding. Four settings control it: callbacks to an out-of-band server for blind fields (on), the server to use (`oast.fun`), saving a test value on the target (off), and running one harmless command as proof (off). The skill starts off in every project, new or existing: turn it on in the project's **Agent Skills & Tradecraft** tab. Applying a built-in recon preset turns it off again, as it does every built-in skill. While it is off, these requests go to the RCE skill, when that one is on, as before. The community skill `ssti.md` can be on at the same time, but it runs commands on the target and does not follow the four settings. Never run from start to finish so far: saving a test value, a callback through the public server, and a target behind a real login. See [Agent Skills](https://github.com/samugit83/redamon/wiki/Agent-Skills#template-injection).
+
+### Fixed
+
+- **The agent no longer picks a built-in skill that is off.** For some messages, such as "run sqlmap on the orders endpoint" with SQL Injection off, the step that chooses a skill still answered with the skill that was off. The chat then had neither that skill's workflow nor the guidance for a request without a skill. Such a request is now handled as an unclassified attack, as the documentation says. The same holds for a skill the Rules of Engagement exclude.
+
 ## [8.1.1] - 2026-12-29
 
 Update with `./redamon.sh update`: three of the fixes below are security fixes, two of them critical, and they need the Docker broker, the orchestrator, the agent and the webapp of this release.
