@@ -166,22 +166,29 @@ FAILED_SEARCH_TRACE = [{
 
 PHASES = ("informational", "exploitation")
 
+#: A project that runs rce without template_injection: its template parts render only there.
+RCE_ALONE = frozenset(SKILLS) - {"template_injection"}
+
 
 def scenarios():
-    """(name, skill, settings, allowed_tools, is_statefull, execution_trace) for every render."""
+    """(name, skill, settings, allowed_tools, is_statefull, execution_trace, enabled skills) for
+    every render."""
     out = []
     for skill in SKILLS:
-        out.append(("defaults", skill, {}, ALL_TOOLS, False, []))
-        out.append(("all_on", skill, ALL_ON, ALL_TOOLS, False, []))
-        out.append(("all_off", skill, ALL_OFF, ALL_TOOLS, False, []))
-        out.append(("roe_restricted", skill, ROE_RESTRICTED, ALL_TOOLS, False, []))
+        out.append(("defaults", skill, {}, ALL_TOOLS, False, [], SKILLS))
+        out.append(("all_on", skill, ALL_ON, ALL_TOOLS, False, [], SKILLS))
+        out.append(("all_off", skill, ALL_OFF, ALL_TOOLS, False, [], SKILLS))
+        out.append(("roe_restricted", skill, ROE_RESTRICTED, ALL_TOOLS, False, [], SKILLS))
         missing = REQUIRED_TOOL.get(skill)
         allowed = tuple(t for t in ALL_TOOLS if t != missing) if missing else ()
-        out.append(("tool_missing", skill, {}, allowed, False, []))
+        out.append(("tool_missing", skill, {}, allowed, False, [], SKILLS))
+    for name, settings in (("defaults", {}), ("all_on", ALL_ON), ("all_off", ALL_OFF)):
+        out.append((f"alone_{name}", "rce", settings, ALL_TOOLS, False, [], RCE_ALONE))
     for statefull in (True, False):
         mode = "statefull" if statefull else "stateless"
         for traced, trace in (("no_search", []), ("failed_search", FAILED_SEARCH_TRACE)):
-            out.append((f"cve_{mode}_{traced}", "cve_exploit", {}, ALL_TOOLS, statefull, trace))
+            out.append((f"cve_{mode}_{traced}", "cve_exploit", {}, ALL_TOOLS, statefull, trace,
+                        SKILLS))
     return out
 
 
@@ -190,10 +197,10 @@ def _sha(text: str) -> str:
 
 
 @contextlib.contextmanager
-def stubbed(settings: dict, allowed_tools):
+def stubbed(settings: dict, allowed_tools, enabled=SKILLS):
     """Stub everything the builder and get_phase_tools read, as test_ssrf_skill.py does."""
     with patch("prompts.get_setting", side_effect=lambda k, d=None: settings.get(k, d)), \
-         patch("project_settings.get_enabled_builtin_skills", return_value=set(SKILLS)), \
+         patch("project_settings.get_enabled_builtin_skills", return_value=set(enabled)), \
          patch("prompts.get_hydra_flags_from_settings", return_value="-t 16 -f -e nsr -V"), \
          patch("prompts.get_dos_settings_dict", return_value={
              "dos_max_duration": 60, "dos_max_attempts": 3, "dos_connections": 1000}), \
@@ -206,15 +213,15 @@ def stubbed(settings: dict, allowed_tools):
         yield
 
 
-def render_workflow(skill, settings, allowed_tools, is_statefull, trace) -> list:
+def render_workflow(skill, settings, allowed_tools, is_statefull, trace, enabled=SKILLS) -> list:
     import prompts
-    with stubbed(settings, allowed_tools):
+    with stubbed(settings, allowed_tools, enabled):
         return prompts.build_builtin_skill_workflow(skill, list(allowed_tools), is_statefull, trace)
 
 
-def render_phase_tools(phase, skill, settings, allowed_tools, is_statefull, trace) -> str:
+def render_phase_tools(phase, skill, settings, allowed_tools, is_statefull, trace, enabled=SKILLS) -> str:
     import prompts
-    with stubbed(settings, allowed_tools):
+    with stubbed(settings, allowed_tools, enabled):
         return prompts.get_phase_tools(
             phase,
             activate_post_expl=True,
@@ -227,11 +234,11 @@ def render_phase_tools(phase, skill, settings, allowed_tools, is_statefull, trac
 def render_all() -> dict:
     """Every scenario's render as {key: text-or-parts}, keyed the way the fixture is."""
     workflow, phase_tools = {}, {}
-    for name, skill, settings, allowed, statefull, trace in scenarios():
-        workflow[f"{name}/{skill}"] = render_workflow(skill, settings, allowed, statefull, trace)
+    for name, skill, settings, allowed, statefull, trace, enabled in scenarios():
+        workflow[f"{name}/{skill}"] = render_workflow(skill, settings, allowed, statefull, trace, enabled)
         for phase in PHASES:
             phase_tools[f"{name}/{phase}/{skill}"] = render_phase_tools(
-                phase, skill, settings, allowed, statefull, trace)
+                phase, skill, settings, allowed, statefull, trace, enabled)
     return {"workflow": workflow, "phase_tools": phase_tools}
 
 

@@ -535,6 +535,9 @@ def test_registry_matches_call_sites():
         for statefull in (True, False):
             renders.append(render("cve_exploit", statefull=statefull,
                                   trace=recorder.FAILED_SEARCH_TRACE))
+        # rce keeps its template parts only while template_injection is off.
+        renders.append(recorder.render_workflow("rce", recorder.ALL_ON, ALL_TOOLS, False, [],
+                                                recorder.RCE_ALONE))
 
     seen = {(s, p) for s, p, _, _ in calls}
     assert seen == {(p.skill_id, p.part_id) for p in skill_parts.all_parts()}

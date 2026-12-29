@@ -67,7 +67,8 @@ def _render(skill, settings, overrides=None):
 # parts, recorded from the tree before them. An approved override names one of
 # these as its baseSha256; a different hash turns every such override stale.
 # A deliberate edit of a part's factory text changes its hash here (path_traversal/tools: its
-# ffuf examples name wordlist-catalog paths); an override approved against the old text is then
+# ffuf examples name wordlist-catalog paths; rce/tools, rce/oob_workflow and rce/payload_reference:
+# their template and expression text is in the ssti_el parts); an override approved against the old text is then
 # stale and stops applying until it is approved again.
 FACTORY_SHA256 = {
     "access_control/tools": "ae1601af67b9721efea54c5710dc87695f630df2c4fb9876b4eae972cba3c852",
@@ -76,10 +77,10 @@ FACTORY_SHA256 = {
     "path_traversal/oob_workflow": "8b3540fdb1530e5e3defd4169775e67a9ae6a93e517d4c921a6f76af0d1a7728",
     "path_traversal/archive_extraction": "9390cd855453652867ead3e482631115b06d422789ff5768e7f070ec8170b95b",
     "path_traversal/payload_reference": "296e86b8e262e36700d5341432e4c1b2127515bbebeb96e607d0c1f3d03bb75e",
-    "rce/tools": "274eef910d4834714c5f251a1631fc2fe0246f6e8b1914139030c269c76ef0d4",
-    "rce/oob_workflow": "d25921a83abec9cb36423d2d2a73bd6df8e8f73b68f419b1295248f3a81c104d",
+    "rce/tools": "20cef6a03b6965040e6bb3a431c54586d83ff11c19ba0c62ca2a67999ca7bdf4",
+    "rce/oob_workflow": "3327771e2a0de08dcf0c14a72007c3f30f016e41aa85e532c6b87dbab7deba2d",
     "rce/deserialization_workflow": "38576f9059ea113b21681f339077ea9a12403a711b9706a387a52df0cb962c84",
-    "rce/payload_reference": "3e28d8119f4e0497bb7872acdcca699d7e875909910ab495b1caee782e8c523a",
+    "rce/payload_reference": "07d9935023d02fa5832a886b6dfd3e0d6f1288066f80f7bf1c0002c0405bdb61",
 }
 
 
@@ -96,6 +97,7 @@ def test_only_these_parts_are_new():
         "path_traversal/exposed_files", "path_traversal/git_reconstruct",
         "path_traversal/validate_secrets", "rce/route_exposure_consoles", "rce/heapdump_analysis",
         "rce/injection_point_leads",
+        "rce/ssti_el", "rce/ssti_el_pointer", "rce/ssti_el_oob", "rce/ssti_el_reference",
         "access_control/safe_values", "access_control/safe_state",
         "path_traversal/safe_values", "path_traversal/safe_state"}
 

@@ -103,6 +103,10 @@ from .rce_prompts import (
     RCE_OOB_WORKFLOW,
     RCE_DESERIALIZATION_WORKFLOW,
     RCE_PAYLOAD_REFERENCE,
+    RCE_SSTI_EL,
+    RCE_SSTI_EL_POINTER,
+    RCE_SSTI_EL_OOB,
+    RCE_SSTI_EL_REFERENCE,
     RCE_ROUTE_EXPOSURE_CONSOLES,
     RCE_HEAPDUMP_ANALYSIS,
     RCE_INJECTION_POINT_LEADS,
@@ -493,13 +497,26 @@ def _build_builtin_skill_workflow_parts(
             'rce_aggressive_payloads': rce_aggressive,
             'rce_aggressive_block': rce_aggressive_block,
         }
+        # template_injection owns templates and expression languages; a project that runs rce
+        # without it keeps the whole class here. That skill renders nothing where execute_curl is
+        # not allowed (its own branch above): then the class stays here as well.
+        rce_owns_templates = ("template_injection" not in enabled_builtins
+                              or "execute_curl" not in allowed_tools)
         parts.append(_seam.resolve_skill_part("rce", "tools", RCE_TOOLS, rce_settings))
+        if rce_owns_templates:
+            parts.append(_seam.resolve_skill_part("rce", "ssti_el", RCE_SSTI_EL))
+        else:
+            parts.append(_seam.resolve_skill_part("rce", "ssti_el_pointer", RCE_SSTI_EL_POINTER))
         if rce_oob_enabled:
             parts.append(_seam.resolve_skill_part("rce", "oob_workflow", RCE_OOB_WORKFLOW))
+            if rce_owns_templates:
+                parts.append(_seam.resolve_skill_part("rce", "ssti_el_oob", RCE_SSTI_EL_OOB))
         if rce_deser_enabled:
             parts.append(_seam.resolve_skill_part(
                 "rce", "deserialization_workflow", RCE_DESERIALIZATION_WORKFLOW))
         parts.append(_seam.resolve_skill_part("rce", "payload_reference", RCE_PAYLOAD_REFERENCE))
+        if rce_owns_templates:
+            parts.append(_seam.resolve_skill_part("rce", "ssti_el_reference", RCE_SSTI_EL_REFERENCE))
         if get_setting('ROUTE_EXPOSURE_ENABLED', False):
             hd_ok = (get_setting('RCE_HEAPDUMP_ANALYSIS_ENABLED', False)
                      and get_setting('ROE_ALLOW_DATA_EXFILTRATION', False)
@@ -893,6 +910,10 @@ __all__ = [
     "RCE_OOB_WORKFLOW",
     "RCE_DESERIALIZATION_WORKFLOW",
     "RCE_PAYLOAD_REFERENCE",
+    "RCE_SSTI_EL",
+    "RCE_SSTI_EL_POINTER",
+    "RCE_SSTI_EL_OOB",
+    "RCE_SSTI_EL_REFERENCE",
     "RCE_ROUTE_EXPOSURE_CONSOLES",
     "RCE_HEAPDUMP_ANALYSIS",
     "RCE_INJECTION_POINT_LEADS",
