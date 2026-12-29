@@ -36,7 +36,7 @@ def lead_query(classes) -> str:
         "       v.injection_subtype AS subtype, v.evidence_snippet AS snippet,\n"
         "       v.confidence AS confidence, p.injection_result AS result,\n"
         "       p.injection_reason AS reason, p.injection_hint_reasons AS hint_reasons,\n"
-        "       v.injection_jev_fetch AS jev, nuclei_ids, nuclei_names\n"
+        "       p.sample_values[0] AS seen, v.injection_jev_fetch AS jev, nuclei_ids, nuclei_names\n"
         "ORDER BY coalesce(v.injection_jev_fetch, -1) DESC, v.confidence DESC, v.id\n"
         "SKIP 0 LIMIT 50\n"
         "```\n"
@@ -48,7 +48,7 @@ def lead_query(classes) -> str:
         "lead's fields again, re-run THIS query with `AND v.id IN ['<id>', ...]` in its first "
         "WHERE.\n"
         "`jev` (0-100) is TypeSafe Jev's reading of how likely the server fetches the address, "
-        "null when the scan did not ask. It sets the order only: it never proves or rejects a lead."
+        "null when the scan did not ask. It only sets the order: it proves nothing."
     )
 
 
@@ -88,11 +88,11 @@ READING_THE_LEADS = """
 ### Reading a lead
 
 - A lead: a field that MAY reach something dangerous. It is no bug until you prove it.
-- `result` is what recon's basic tests showed. `reacted`: the field answers differently to
-  special characters. `blocked`: a firewall answered, so nobody knows. `skipped` (see `reason`)
-  or null: nothing was sent. `quiet`: no reaction to a lone `'` or `"`, to `x' or '41'='41` and
-  its false twin, or to arithmetic in template marks: do not repeat them, not even as a first
-  look or in a script. Send what recon did not: `x') or 41=41-- `, a time question.
+- `result` is what recon's basic tests showed. `reacted`: it answers differently to special
+  characters. `blocked`: a firewall answered, so nobody knows. `skipped` (see `reason`) or null:
+  nothing was sent. `quiet`: no reaction to `v'`, `v"`, `v' and '41'='41`, its `or` form and
+  template marks, where `v` was `seen`, a VALID value of the site. So do not repeat them,
+  nor list them in a script: begin at `v') or 41=41-- ` or a time question.
 - `payload` is the value that made the field react, `<random>` in place of a random part.
   Start from it, not from a generic list. `reacts_in` = `name` means the field's NAME is what
   reacted: put the payload there.
