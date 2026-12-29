@@ -1,0 +1,59 @@
+# Injection point lab: the pages the Injection Point Scan and the agent's lead parts are tested on.
+#
+#   ./up.sh                                            # build and start on both networks
+#   docker exec redamon-injection-main cat /tmp/hits.jsonl   # what a scan sent
+#   docker exec redamon-injection-main touch /tmp/flags/b01-waf   # a behaviour switch, see README.md
+#
+# Scan containers run --net=host and cannot resolve container names, so a project is pinned in IP
+# mode at <prefix>.101-.108 of redamon-network; ./up.sh reads the prefix, since Docker picks the
+# subnet. The same last octets answer on redamon_pentest-net, which the capture proxy and the
+# agent's sandboxes use. The databases sit on an internal network with no published port. Host
+# aliases are loopback-only: the bugs are real. The database services carry the lab's own prefix:
+# a bare `postgres` resolves to RedAmon's database on redamon-network.
+
+x-app: &app
+  build: ./main
+  image: redamon-injection-lab-main:latest
+  restart: unless-stopped
+  mem_limit: 384m
+
+services:
+  main:
+    <<: *app
+    container_name: redamon-injection-main
+    environment: &env
+      ROLE: main
+      OUTSIDER_IP: ${LAB_NET_PREFIX:-172.18.0}.107
+      PG_HOST: injection-lab-postgres
+    ports: ["127.0.0.1:9111:80"]
+    depends_on: [injection-lab-postgres]
+    networks:
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.101"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.101"}
+      data: {}
+
+  outsider:
+    <<: *app
+    container_name: redamon-injection-outsider
+    environment: {ROLE: outsider}
+    ports: ["127.0.0.1:9117:80"]
+    networks:
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.107"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.107"}
+
+  injection-lab-postgres:
+    image: postgres:16-alpine
+    container_name: redamon-injection-postgres
+    environment: {POSTGRES_USER: lab, POSTGRES_PASSWORD: lab, POSTGRES_DB: lab}
+    mem_limit: 256m
+    networks: [data]
+
+networks:
+  data:
+    internal: true
+  redamon:
+    external: true
+    name: redamon-network
+  pentest:
+    external: true
+    name: redamon_pentest-net
