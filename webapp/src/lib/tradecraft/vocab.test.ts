@@ -20,9 +20,9 @@ function knownAttackPaths(): string[] {
 }
 
 describe('vocab', () => {
-  test('the 17 skill topics equal KNOWN_ATTACK_PATHS', () => {
+  test('the 18 skill topics equal KNOWN_ATTACK_PATHS', () => {
     expect(skillTopicIds().sort()).toEqual(knownAttackPaths())
-    expect(skillTopicIds()).toHaveLength(17)
+    expect(skillTopicIds()).toHaveLength(18)
   })
 
   test('topics: unique ids, the OQ-7 areas, keywords for every topic and only for topics', () => {

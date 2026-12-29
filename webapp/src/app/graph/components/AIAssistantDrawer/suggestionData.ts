@@ -383,6 +383,22 @@ export const EXPLOITATION_GROUPS: SESubGroup[] = [
     ],
   },
   {
+    id: 'account_takeover',
+    title: 'Account Takeover',
+    items: [
+      {
+        suggestions: [
+          { label: 'Map the ways in', prompt: 'List every way to sign in to this app or recover an account: web, API, mobile, provider sign-in, magic link, reset, recovery codes. Complete the normal sign-in with the test account I give you and tell me which checks apply. Change nothing yet.' },
+          { label: 'Can the second factor be skipped?', prompt: 'With my test account, check whether any page or API answers after the password but before the code. Compare it with no session and with a full session.' },
+          { label: 'Are reset links predictable?', prompt: 'Request up to five password resets for my test account, ask me for the links, and check whether you can predict the next token before I read the mail.' },
+          { label: 'Can the reset link be poisoned?', prompt: 'Check whether a request header can change the host of the reset link mailed to my test account. Use a host under .invalid and never open the link.' },
+          { label: 'Accounts merged by e-mail?', prompt: 'Check what happens when I sign in through the identity provider with the same e-mail address as my password account. Ask me for the identities you need.' },
+          { label: 'Is there a limit on wrong codes?', prompt: 'Check whether this app limits wrong one-time codes on my test account. If the Rules of Engagement do not allow account lockout, tell me what you could not test.' },
+        ],
+      },
+    ],
+  },
+  {
     id: 'http_request_smuggling',
     title: 'HTTP Request Smuggling / Desync',
     items: [

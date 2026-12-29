@@ -161,6 +161,7 @@ def recon_budget_block_reason(tool_name: str, phase: str, iteration: int) -> str
         f"listed), xss for reflected input, ssrf for a URL fetcher, template_injection for a template or "
         f"expression sink (rce if it is not enabled), rce for a command "
         f"sink, federated_identity for an OAuth or SAML sign-in (access_control if it is not listed), "
+        f"account_takeover for a reset or second-factor flow (access_control if it is not listed), "
         f"brute_force_credential_guess for a login), then (2) emit "
         f"action='transition_phase' to exploitation and exploit what you can "
         f"already see. Blocked tool: {tool_name}."

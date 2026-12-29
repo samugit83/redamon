@@ -65,6 +65,11 @@ const BUILT_IN_SKILLS = [
     description: 'Tests sign-in through an identity provider: weak redirect_uri checks, codes leaked by redirects or Referer, tokens accepted from another app, scope and consent, SAML signature wrapping, missing state and account squatting. Works with test accounts you provide; creating accounts is off by default.',
   },
   {
+    id: 'account_takeover',
+    name: 'Account Takeover',
+    description: 'Tests the sign-in and recovery flows of an app on test accounts you provide: predictable or poisoned reset links, a second factor that can be skipped, reusable codes, accounts merged by e-mail, session fixation and missing password prompts. Sends wrong one-time codes only when the Rules of Engagement allow account lockout.',
+  },
+  {
     id: 'http_request_smuggling',
     name: 'HTTP Request Smuggling / Desync',
     description: 'Desync a front proxy / load balancer / CDN / cache from the back-end app via CL.TE / TE.CL / TE.TE, obfuscated Transfer-Encoding, and CL.0 framing disagreements to bypass front-enforced access controls, poison another user\'s request, or reach internal-only hosts',

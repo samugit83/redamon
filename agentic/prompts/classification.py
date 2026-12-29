@@ -20,7 +20,7 @@ _CVE_EXPLOIT_SECTION = """### cve_exploit — CVE (MSF)
 
 _BRUTE_FORCE_SECTION = """### brute_force_credential_guess
 - Password guessing / credential attacks using Hydra against login services (SSH, FTP, MySQL, RDP, SMB, etc.)
-- Key distinction: choose this ONLY when the win genuinely requires DISCOVERING a valid secret (a real username+password that exists and must be found). A login form that can instead be defeated by the SHAPE or TYPE of the request, or by any comparison / trust / logic flaw in how the app checks credentials, is an authentication BYPASS -> use access_control. Credential guessing is a LAST resort, only after the authentication-logic bypass has been tried and recorded.
+- Key distinction: choose this ONLY when the win genuinely requires DISCOVERING a valid secret (a real username+password that exists and must be found). A login form that can instead be defeated by the SHAPE or TYPE of the request, or by any comparison / trust / logic flaw in how the app checks credentials, is an authentication BYPASS -> use access_control. Credential guessing is a LAST resort, only after the authentication-logic bypass has been tried and recorded. One-time codes, backup codes and reset PINs are account_takeover when that skill is listed, else here.
 - Keywords: brute force, crack password, dictionary attack, wordlist, password spray, guess password, credential attack
 """
 
@@ -138,6 +138,8 @@ _UNCLASSIFIED_DISTINCTIONS = {
         "- **Key distinction from xxe:** if the request is specifically about XXE, XML external entities, an attacker-supplied DOCTYPE / ENTITY / DTD, XInclude, or an XML parser processing untrusted XML (SOAP, `.wsdl`, XML upload such as SVG / DOCX), use the `xxe` skill instead",
     'federated_identity':
         "- **Key distinction from federated_identity:** if the request is specifically about OAuth, OIDC, SAML or SSO, use the `federated_identity` skill instead",
+    'account_takeover':
+        "- **Key distinction from account_takeover:** if the request is specifically about a password reset, a second factor, recovery codes or linked accounts, use the `account_takeover` skill instead",
 }
 
 #: What has a skill of its own and belongs to rce while that skill is off.
@@ -181,6 +183,13 @@ _FEDERATED_IDENTITY_SECTION = """### federated_identity - OAuth / OIDC / SAML Si
 - Keywords: OAuth, OIDC, OpenID Connect, redirect_uri, authorization code, PKCE, id_token, token substitution, implicit flow, scope escalation, consent bypass, SAML, SAMLResponse, XML signature wrapping, XSW, IdP, SSO, single sign-on, account squatting
 """
 
+_ACCOUNT_TAKEOVER_SECTION = """### account_takeover - Account Takeover (Sign-in and Recovery)
+- Attack the app's own reset, second-factor, recovery and linking flows: a step is missing, skipped, repeated or predicted
+- Includes: guessable or poisoned reset links, no limit on wrong codes, accounts merged by e-mail
+- Key distinction: the FLOW fails; no password is guessed, no token is decrypted or forged
+- Keywords: account takeover, ATO, password reset, reset token, 2FA bypass, MFA bypass, second factor, OTP, one-time code, backup codes, recovery codes, account merge, account linking, pre-account takeover, cookie tossing, session fixation, password confirmation
+"""
+
 _XXE_SECTION = """### xxe - XML External Entity (XXE) Injection
 - Coerce a server-side XML parser that resolves external entities into reading local files, forging server-side requests (SSRF), or leaking data in-band, via error messages, or out-of-band
 - Includes: classic in-band file read (`file://`), base64 source read via a PHP stream filter, error-based exfiltration through an external OR a local system DTD (parameter entities), blind out-of-band (OOB) exfiltration via a hosted DTD + callback, SSRF / cloud-metadata via entity URLs, XInclude when the DOCTYPE is stripped, content-type switching (JSON / form to XML), and XXE inside uploads (SVG, DOCX / XLSX / OOXML, SAML)
@@ -216,6 +225,7 @@ _BUILTIN_SKILL_MAP = {
     'crypto_attack': (_CRYPTO_ATTACK_SECTION, 'm', 'crypto_attack'),
     'federated_identity': (_FEDERATED_IDENTITY_SECTION, 'q', 'federated_identity'),
     'orm_nosql_injection': (_ORM_NOSQL_SECTION, 'p', 'orm_nosql_injection'),
+    'account_takeover': (_ACCOUNT_TAKEOVER_SECTION, 'r', 'account_takeover'),
 }
 
 #: One more line on the section of a skill that owns recon's injection leads. Shown only
@@ -304,7 +314,7 @@ _CLASSIFICATION_INSTRUCTIONS = {
       - PROXY-CHAIN CHECK: if the resource you cannot reach is an INTERNAL-ONLY virtual host, hostname, or backend whose name/authority the app itself discloses but a FRONT proxy rewrites or refuses, and recon shows a MULTI-TIER HTTP path (a reverse proxy / load balancer / cache in front of a distinct app server, betrayed by `Via` / `X-Upstream-Proxy` / differing `Server` or `X-*` headers), then the gate is enforced at the PROXY, not the app: this is a routing/desync problem — prefer `http_request_smuggling`. A login or admin panel in front of it is often a DECOY; do not sink the run into credential brute-forcing when the real wall is a proxy that rewrites the routing `Host`.
       - Would the bypass come from changing the REQUEST SHAPE — a different HTTP method/verb, a path/resource form, a trusted header, a client-supplied role/flag/id, a token claim, or the type/presence of a submitted credential field — rather than injecting a payload?
       - Does it mention access control, authorization/authentication bypass, IDOR/BOLA, privilege escalation, forced browsing, method/verb tampering, hidden fields, mass assignment, JWT tampering, CORS, or business-logic abuse?
-      - Boundary: if the goal is specifically SQLi / XSS / SSRF / RCE / file read / credential guessing, use THAT skill instead — access_control is for defeating the access DECISION itself. Owned by another skill when it is listed, else here: a NAMED database operator (`password[$ne]`) or a filter on a hidden field is orm_nosql_injection; a sign-in through an identity provider (OAuth, OIDC, SAML) is federated_identity.""",
+      - Boundary: if the goal is specifically SQLi / XSS / SSRF / RCE / file read / credential guessing, use THAT skill instead — access_control is for defeating the access DECISION itself. Owned by another skill when it is listed, else here: a NAMED database operator (`password[$ne]`) or a filter on a hidden field is orm_nosql_injection; a sign-in through an identity provider (OAuth, OIDC, SAML) is federated_identity; a skipped second factor, a reset link, recovery codes or linked accounts are account_takeover.""",
     'federated_identity': """   - **federated_identity**:
       - Does it name OAuth, OIDC, SAML, SSO, "Sign in with <provider>", an authorization code or an id_token?
       - Can a squatter lock the real owner out of the provider sign-in?
@@ -326,11 +336,14 @@ _CLASSIFICATION_INSTRUCTIONS = {
       - Does the endpoint answer DIFFERENTLY for a malformed / bad-padding / bad-signature token than for a well-formed-but-wrong one (a padding or signature oracle)?
       - Does the material look like a block cipher (length a multiple of 8 / 16), ECB (repeating 16-byte blocks), a JWT (three dot-separated parts), a keyed hash / MAC trailer, an RSA n / e / c triple, or a predictable / sequential generated token?
       - Does it mention padding oracle, CBC / ECB, bit-flipping, keystream / nonce reuse, JWT alg:none / algorithm confusion / weak secret, hash length extension, RSA factoring, or predictable PRNG / token?
-      - Boundary: if the win is trusting an unverified claim or a request-shape auth bypass use access_control; a deserialization gadget that runs code is deserialization when that skill is enabled, else rce; guessing a real password is brute_force_credential_guess. A validly signed token accepted by the wrong app is federated_identity when that skill is listed, else access_control.""",
+      - Boundary: if the win is trusting an unverified claim or a request-shape auth bypass use access_control; a deserialization gadget that runs code is deserialization when that skill is enabled, else rce; guessing a real password is brute_force_credential_guess. A validly signed token accepted by the wrong app is federated_identity when that skill is listed, else access_control. A reset, one-time or recovery value that the app generates and only compares is account_takeover when that skill is listed, else here, whatever the decisive trigger says.""",
     'orm_nosql_injection': """   - **orm_nosql_injection**:
       - Does it name an ORM leak, NoSQL, MongoDB, Prisma, a Django lookup, or an operator (`$ne`, `$regex`), also in a login (`password[$ne]`)?
       - Is the goal to filter or sort by a field the response does not show?
       - Boundary, when that skill is listed (else unclassified): SQL syntax or sqlmap is sql_injection; "bypass the login" with no operator named, or a GraphQL field the caller can select, is access_control.""",
+    'account_takeover': """   - **account_takeover**:
+      - Does it name a reset, a second factor or one-time code, recovery codes, linked accounts, a password prompt, or who sets the session cookie?
+      - Boundary, when that skill is listed (else here): guessing passwords is brute_force_credential_guess; a login beaten by input type is access_control; a token to decrypt or forge is crypto_attack; the OAuth / SAML protocol, or an owner LOCKED OUT, is federated_identity. One code twice AT ONCE is a race condition, never here.""",
 }
 
 
@@ -350,7 +363,7 @@ def build_skill_menu(enabled_builtins: set[str], enabled_user_skills: list[dict]
     """Full per-skill selection text (step-1 sections + criteria) for every turn."""
     order = ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit',
              'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'access_control',
-             'federated_identity', 'http_request_smuggling', 'xxe', 'crypto_attack']
+             'federated_identity', 'account_takeover', 'http_request_smuggling', 'xxe', 'crypto_attack']
     parts = [
         "## ATTACK SKILL SELECTION — re-evaluate EVERY turn\n"
         "Below is the full catalog of enabled attack classes, with the SAME description and "
@@ -438,7 +451,7 @@ def build_classification_prompt(objective: str) -> str:
     parts.append("## Attack Skill Types (ONLY for exploitation phase)\n")
 
     # Built-in skills (only enabled ones)
-    for skill_id in ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'access_control', 'federated_identity', 'http_request_smuggling', 'xxe', 'crypto_attack']:
+    for skill_id in ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'access_control', 'federated_identity', 'account_takeover', 'http_request_smuggling', 'xxe', 'crypto_attack']:
         if skill_id in enabled_builtins:
             parts.append(_skill_section(skill_id))
 
@@ -471,7 +484,7 @@ def build_classification_prompt(objective: str) -> str:
                  + ". Pick the one whose criteria fit most closely:\n")
 
     # Built-in skill classification criteria
-    builtin_skill_ids = ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'access_control', 'federated_identity', 'http_request_smuggling', 'xxe', 'crypto_attack']
+    builtin_skill_ids = ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'access_control', 'federated_identity', 'account_takeover', 'http_request_smuggling', 'xxe', 'crypto_attack']
     for skill_id in builtin_skill_ids:
         if skill_id in enabled_builtins:
             parts.append(_CLASSIFICATION_INSTRUCTIONS[skill_id])

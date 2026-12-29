@@ -30,7 +30,7 @@ afterEach(() => {
 })
 
 describe('built-in skills', () => {
-  test('lists the 17 built-in skills', async () => {
+  test('lists the 18 built-in skills', async () => {
     draw()
     // Each built-in skill renders its name; count the "Active" badges on the skill cards.
     expect(await screen.findByText('SQL Injection')).toBeInTheDocument()
@@ -39,7 +39,7 @@ describe('built-in skills', () => {
     expect(screen.getByText('Availability Testing')).toBeInTheDocument()
     expect(screen.getByText('Template Injection')).toBeInTheDocument()
     // All off, so no sub-settings add a switch: one per skill.
-    expect(screen.getAllByRole('switch')).toHaveLength(17)
+    expect(screen.getAllByRole('switch')).toHaveLength(18)
   })
 
   test('Template Injection: turned on by its own id, and its settings show only while it is on', async () => {
@@ -64,15 +64,18 @@ describe('built-in skills', () => {
     expect(await screen.findByRole('switch', { name: 'Create or link test accounts' })).toBeInTheDocument()
   })
 
-  test('ORM / NoSQL Injection: turned on by its own id, and it brings no setting of its own', async () => {
+  test.each([
+    ['ORM / NoSQL Injection', 'orm_nosql_injection'],
+    ['Account Takeover', 'account_takeover'],
+  ])('%s: turned on by its own id, and it brings no setting of its own', async (name, id) => {
     const { updateField } = draw()
-    fireEvent.click(await screen.findByRole('switch', { name: 'ORM / NoSQL Injection' }))
-    expect(updateField).toHaveBeenCalledWith('attackSkillConfig', { builtIn: { orm_nosql_injection: true }, user: {} })
+    fireEvent.click(await screen.findByRole('switch', { name }))
+    expect(updateField).toHaveBeenCalledWith('attackSkillConfig', { builtIn: { [id]: true }, user: {} })
     cleanup()
 
-    draw({ attackSkillConfig: { builtIn: { orm_nosql_injection: true }, user: {} } })
-    expect(await screen.findByRole('switch', { name: 'ORM / NoSQL Injection' })).toHaveAttribute('aria-checked', 'true')
-    expect(screen.getAllByRole('switch')).toHaveLength(17)
+    draw({ attackSkillConfig: { builtIn: { [id]: true }, user: {} } })
+    expect(await screen.findByRole('switch', { name })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getAllByRole('switch')).toHaveLength(18)
   })
 
   test('toggling a built-in skill writes attackSkillConfig', async () => {

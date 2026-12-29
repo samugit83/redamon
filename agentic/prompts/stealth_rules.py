@@ -146,6 +146,12 @@ stop and inform the user honestly — do NOT proceed with noisy techniques.
 - FORBIDDEN: a sweep of redirect_uri values, PKCE variants, rebuilt SAML messages, a sign-in as a second account, creating or linking accounts, redamon.batch, redamon.fuzz, any callback server.
 - Report the rest as not tested in stealth mode.
 
+### account_takeover -- RESTRICTED
+- Read captured sign-ins and the forms first. At most one normal sign-in per test account, with single execute_curl calls, a realistic User-Agent, at most 2 requests per second, no loop in execute_code.
+- Allowed after it: the private page and its API with the half session, the page once without cookies, the attributes of the session cookie; or one provider sign-in for the linking check. More than 3 requests after the sign-in: STOP and use action="ask_user".
+- FORBIDDEN: any code the app did not issue, an empty code field and any deliberately wrong password, also as a control; reset requests and token samples; reuse or backup-code tests; the pre-account check; a sign-in as a second account; redamon.batch, redamon.fuzz, execute_hydra.
+- Report the rest as not tested in stealth mode.
+
 ### kali_shell — RESTRICTED
 - Single-target, purpose-specific commands only
 - Allowed: passive lookups (whois, dig, host), downloading specific PoCs, running single-target scripts

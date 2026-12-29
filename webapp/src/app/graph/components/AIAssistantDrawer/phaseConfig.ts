@@ -142,6 +142,12 @@ export const KNOWN_ATTACK_PATH_CONFIG: Record<string, { label: string; shortLabe
     color: 'var(--accent-fuchsia, #d946ef)',
     bgColor: 'rgba(217, 70, 239, 0.15)',
   },
+  account_takeover: {
+    label: 'Account Takeover',
+    shortLabel: 'ATO',
+    color: 'var(--accent-yellow, #eab308)',
+    bgColor: 'rgba(234, 179, 8, 0.15)',
+  },
   http_request_smuggling: {
     label: 'HTTP Request Smuggling / Desync',
     shortLabel: 'DESYNC',

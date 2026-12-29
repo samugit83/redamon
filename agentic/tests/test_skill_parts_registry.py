@@ -20,6 +20,7 @@ from prompts import skill_parts
 EXPECTED = [
     ("brute_force_credential_guess", "tools", "template"),
     ("brute_force_credential_guess", "wordlist_guidance", "plain"),
+    ("brute_force_credential_guess", "account_takeover_pointer", "plain"),
     ("phishing_social_engineering", "tools", "plain"),
     ("phishing_social_engineering", "payload_format", "plain"),
     ("denial_of_service", "tools", "template"),
@@ -97,6 +98,7 @@ EXPECTED = [
     ("access_control", "safe_state", "plain"),
     ("access_control", "orm_nosql_pointer", "plain"),
     ("access_control", "federated_pointer", "plain"),
+    ("access_control", "account_takeover_pointer", "plain"),
     ("access_control", "route_exposure_leads", "plain"),
     ("access_control", "route_exposure_browser_leads", "plain"),
     ("federated_identity", "tools", "template"),
@@ -107,6 +109,16 @@ EXPECTED = [
     ("federated_identity", "takeover_proof", "plain"),
     ("federated_identity", "account_changes", "plain"),
     ("federated_identity", "proof", "plain"),
+    ("account_takeover", "tools", "template"),
+    ("account_takeover", "find_flow", "plain"),
+    ("account_takeover", "helper", "plain"),
+    ("account_takeover", "flow_checks", "plain"),
+    ("account_takeover", "reset_flow", "plain"),
+    ("account_takeover", "codes", "plain"),
+    ("account_takeover", "code_limit", "plain"),
+    ("account_takeover", "pre_account", "plain"),
+    ("account_takeover", "second_account", "plain"),
+    ("account_takeover", "record", "plain"),
     ("http_request_smuggling", "tools", "plain"),
     ("http_request_smuggling", "zero_cl_step", "plain"),
     ("http_request_smuggling", "expect_step", "plain"),
@@ -116,6 +128,7 @@ EXPECTED = [
     ("xxe", "tools", "plain"),
     ("crypto_attack", "tools", "plain"),
     ("crypto_attack", "federated_pointer", "plain"),
+    ("crypto_attack", "account_takeover_pointer", "plain"),
 ]
 
 EXPECTED_PLACEHOLDERS = {
@@ -127,6 +140,8 @@ EXPECTED_PLACEHOLDERS = {
     "orm_nosql_injection/tools": {"orm_nosql_data_handling", "orm_nosql_extraction", "orm_nosql_send_mode"},
     "federated_identity/tools": {"fed_account_changes", "fed_browser", "fed_merge_handover",
                                  "fed_send_mode", "fed_takeover_proof"},
+    "account_takeover/tools": {"ato_browser", "ato_code_limit", "ato_flow_tests", "ato_second_account",
+                               "ato_send_mode", "ato_squat_handover"},
     "xss/tools": {"xss_blind_callback_enabled", "xss_csp_bypass_enabled", "xss_dalfox_enabled"},
     "ssrf/tools": {"ssrf_cloud_metadata_enabled", "ssrf_cloud_providers", "ssrf_cloud_section",
                    "ssrf_custom_targets_section", "ssrf_dns_rebinding_enabled",
@@ -161,7 +176,7 @@ def _resolve(constant: str):
 def test_parts_and_order_are_the_published_list():
     got = [(p.skill_id, p.part_id, p.kind) for p in skill_parts.all_parts()]
     assert got == EXPECTED
-    assert len(got) == 98
+    assert len(got) == 111
 
 
 def test_text_is_the_module_constant_itself():

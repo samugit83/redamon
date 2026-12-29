@@ -1,16 +1,20 @@
 {
  "phase_tools": {
   "all_off/exploitation/access_control": {
-   "chars": 34211,
-   "sha256": "e3ffc91582cdd5792692242f47663cfa0e7226b7a1cca8f32f16ea485f112d89"
+   "chars": 34670,
+   "sha256": "c6cff832633141428ec939b378f35575c6158d44543e089b974b9b945732cba8"
+  },
+  "all_off/exploitation/account_takeover": {
+   "chars": 28751,
+   "sha256": "dd0bd8ea6ec7d9bf55b29634da1468e8429b5d84303b38ed23665dff31e30f2e"
   },
   "all_off/exploitation/brute_force_credential_guess": {
-   "chars": 17564,
-   "sha256": "936e5a640128ecde0d2706c3580d690da55165776b7e8c83c0ca12f9fbb1c20d"
+   "chars": 17815,
+   "sha256": "12ca0120682f8fedf6fcb50c6f12c929db71509c8ba117b274546986648a77dd"
   },
   "all_off/exploitation/crypto_attack": {
-   "chars": 13894,
-   "sha256": "aeb72e9174ee079e856e50e1c6cd7102d603082613bac8bf4be639f57112ff76"
+   "chars": 14259,
+   "sha256": "b66940322d8516778a58cf66c61e870f248783201b656a5852fe35c076104b15"
   },
   "all_off/exploitation/cve_exploit": {
    "chars": 4258,
@@ -25,8 +29,8 @@
    "sha256": "80680fa4b8ec3435d748610213794e40230c3db26d6d9c025a28280851c532b5"
   },
   "all_off/exploitation/federated_identity": {
-   "chars": 33957,
-   "sha256": "ded415698f33570b85474c401bf4f14a37f02416d5b04eea00dbb85ce741cef8"
+   "chars": 33925,
+   "sha256": "e617ac91d0999228e21bee893d9159fabc68ef715bad52cc747451d269cf085f"
   },
   "all_off/exploitation/http_request_smuggling": {
    "chars": 18084,
@@ -69,16 +73,20 @@
    "sha256": "046376b73f2cb159310fe8d77584cade43e76ca428fbf0d8650ed6428c5f84a3"
   },
   "all_off/informational/access_control": {
-   "chars": 34211,
-   "sha256": "e3ffc91582cdd5792692242f47663cfa0e7226b7a1cca8f32f16ea485f112d89"
+   "chars": 34670,
+   "sha256": "c6cff832633141428ec939b378f35575c6158d44543e089b974b9b945732cba8"
+  },
+  "all_off/informational/account_takeover": {
+   "chars": 28751,
+   "sha256": "dd0bd8ea6ec7d9bf55b29634da1468e8429b5d84303b38ed23665dff31e30f2e"
   },
   "all_off/informational/brute_force_credential_guess": {
-   "chars": 17564,
-   "sha256": "936e5a640128ecde0d2706c3580d690da55165776b7e8c83c0ca12f9fbb1c20d"
+   "chars": 17815,
+   "sha256": "12ca0120682f8fedf6fcb50c6f12c929db71509c8ba117b274546986648a77dd"
   },
   "all_off/informational/crypto_attack": {
-   "chars": 13894,
-   "sha256": "aeb72e9174ee079e856e50e1c6cd7102d603082613bac8bf4be639f57112ff76"
+   "chars": 14259,
+   "sha256": "b66940322d8516778a58cf66c61e870f248783201b656a5852fe35c076104b15"
   },
   "all_off/informational/cve_exploit": {
    "chars": 4179,
@@ -93,8 +101,8 @@
    "sha256": "80680fa4b8ec3435d748610213794e40230c3db26d6d9c025a28280851c532b5"
   },
   "all_off/informational/federated_identity": {
-   "chars": 33957,
-   "sha256": "ded415698f33570b85474c401bf4f14a37f02416d5b04eea00dbb85ce741cef8"
+   "chars": 33925,
+   "sha256": "e617ac91d0999228e21bee893d9159fabc68ef715bad52cc747451d269cf085f"
   },
   "all_off/informational/http_request_smuggling": {
    "chars": 18084,
@@ -137,16 +145,20 @@
    "sha256": "046376b73f2cb159310fe8d77584cade43e76ca428fbf0d8650ed6428c5f84a3"
   },
   "all_on/exploitation/access_control": {
-   "chars": 55147,
-   "sha256": "913d361888f8c91e2897af87034ef16225cbd03f326fa7369c38b509ab02de44"
+   "chars": 55606,
+   "sha256": "8f49fe2166c69d79ae2380df3949e5ee0bbf84cd73956da70e1e631f3d87d5a3"
+  },
+  "all_on/exploitation/account_takeover": {
+   "chars": 33270,
+   "sha256": "937e21bba5b895811c81686c728f0edf583a59d832c8d84fdf1ccbc1489da2f3"
   },
   "all_on/exploitation/brute_force_credential_guess": {
-   "chars": 17564,
-   "sha256": "91138171bdc5f897e28ad34a42a4b17ee8c43f582d0b7de493e26db3ed177242"
+   "chars": 17815,
+   "sha256": "a3ae7eb96703ceeaab0a39c267dde67c3920d765aaba0caa8b4968c875783198"
   },
   "all_on/exploitation/crypto_attack": {
-   "chars": 13894,
-   "sha256": "aeb72e9174ee079e856e50e1c6cd7102d603082613bac8bf4be639f57112ff76"
+   "chars": 14259,
+   "sha256": "b66940322d8516778a58cf66c61e870f248783201b656a5852fe35c076104b15"
   },
   "all_on/exploitation/cve_exploit": {
    "chars": 4258,
@@ -161,8 +173,8 @@
    "sha256": "7b7c2a387ccdeb0d54c400a7d577baa90e8e4aec5c5631b780d6fc9e21d239f8"
   },
   "all_on/exploitation/federated_identity": {
-   "chars": 36724,
-   "sha256": "e5410926acaf6cf21b3db89050da0181a561c4e1917d00d765a76a1645a4cf05"
+   "chars": 36692,
+   "sha256": "72fe98c3bce7bc818f2b24e3ec28dd5f2706111806a4df6af87b19c5a25aef54"
   },
   "all_on/exploitation/http_request_smuggling": {
    "chars": 21961,
@@ -205,16 +217,20 @@
    "sha256": "046376b73f2cb159310fe8d77584cade43e76ca428fbf0d8650ed6428c5f84a3"
   },
   "all_on/informational/access_control": {
-   "chars": 55147,
-   "sha256": "913d361888f8c91e2897af87034ef16225cbd03f326fa7369c38b509ab02de44"
+   "chars": 55606,
+   "sha256": "8f49fe2166c69d79ae2380df3949e5ee0bbf84cd73956da70e1e631f3d87d5a3"
+  },
+  "all_on/informational/account_takeover": {
+   "chars": 33270,
+   "sha256": "937e21bba5b895811c81686c728f0edf583a59d832c8d84fdf1ccbc1489da2f3"
   },
   "all_on/informational/brute_force_credential_guess": {
-   "chars": 17564,
-   "sha256": "91138171bdc5f897e28ad34a42a4b17ee8c43f582d0b7de493e26db3ed177242"
+   "chars": 17815,
+   "sha256": "a3ae7eb96703ceeaab0a39c267dde67c3920d765aaba0caa8b4968c875783198"
   },
   "all_on/informational/crypto_attack": {
-   "chars": 13894,
-   "sha256": "aeb72e9174ee079e856e50e1c6cd7102d603082613bac8bf4be639f57112ff76"
+   "chars": 14259,
+   "sha256": "b66940322d8516778a58cf66c61e870f248783201b656a5852fe35c076104b15"
   },
   "all_on/informational/cve_exploit": {
    "chars": 4179,
@@ -229,8 +245,8 @@
    "sha256": "7b7c2a387ccdeb0d54c400a7d577baa90e8e4aec5c5631b780d6fc9e21d239f8"
   },
   "all_on/informational/federated_identity": {
-   "chars": 36724,
-   "sha256": "e5410926acaf6cf21b3db89050da0181a561c4e1917d00d765a76a1645a4cf05"
+   "chars": 36692,
+   "sha256": "72fe98c3bce7bc818f2b24e3ec28dd5f2706111806a4df6af87b19c5a25aef54"
   },
   "all_on/informational/http_request_smuggling": {
    "chars": 21961,
@@ -329,16 +345,20 @@
    "sha256": "f93fcb49f83d1389757851013bfcc1a3c1b31dd61da9fe69acc60df3eb826cb1"
   },
   "defaults/exploitation/access_control": {
-   "chars": 34211,
-   "sha256": "e3ffc91582cdd5792692242f47663cfa0e7226b7a1cca8f32f16ea485f112d89"
+   "chars": 34670,
+   "sha256": "c6cff832633141428ec939b378f35575c6158d44543e089b974b9b945732cba8"
+  },
+  "defaults/exploitation/account_takeover": {
+   "chars": 28751,
+   "sha256": "dd0bd8ea6ec7d9bf55b29634da1468e8429b5d84303b38ed23665dff31e30f2e"
   },
   "defaults/exploitation/brute_force_credential_guess": {
-   "chars": 17564,
-   "sha256": "936e5a640128ecde0d2706c3580d690da55165776b7e8c83c0ca12f9fbb1c20d"
+   "chars": 17815,
+   "sha256": "12ca0120682f8fedf6fcb50c6f12c929db71509c8ba117b274546986648a77dd"
   },
   "defaults/exploitation/crypto_attack": {
-   "chars": 13894,
-   "sha256": "aeb72e9174ee079e856e50e1c6cd7102d603082613bac8bf4be639f57112ff76"
+   "chars": 14259,
+   "sha256": "b66940322d8516778a58cf66c61e870f248783201b656a5852fe35c076104b15"
   },
   "defaults/exploitation/cve_exploit": {
    "chars": 4258,
@@ -353,8 +373,8 @@
    "sha256": "88030efa833babd7decadbbe0594aba0b662b638501cdbad4c98437ae84ddcc0"
   },
   "defaults/exploitation/federated_identity": {
-   "chars": 33957,
-   "sha256": "ded415698f33570b85474c401bf4f14a37f02416d5b04eea00dbb85ce741cef8"
+   "chars": 33925,
+   "sha256": "e617ac91d0999228e21bee893d9159fabc68ef715bad52cc747451d269cf085f"
   },
   "defaults/exploitation/http_request_smuggling": {
    "chars": 18084,
@@ -397,16 +417,20 @@
    "sha256": "046376b73f2cb159310fe8d77584cade43e76ca428fbf0d8650ed6428c5f84a3"
   },
   "defaults/informational/access_control": {
-   "chars": 34211,
-   "sha256": "e3ffc91582cdd5792692242f47663cfa0e7226b7a1cca8f32f16ea485f112d89"
+   "chars": 34670,
+   "sha256": "c6cff832633141428ec939b378f35575c6158d44543e089b974b9b945732cba8"
+  },
+  "defaults/informational/account_takeover": {
+   "chars": 28751,
+   "sha256": "dd0bd8ea6ec7d9bf55b29634da1468e8429b5d84303b38ed23665dff31e30f2e"
   },
   "defaults/informational/brute_force_credential_guess": {
-   "chars": 17564,
-   "sha256": "936e5a640128ecde0d2706c3580d690da55165776b7e8c83c0ca12f9fbb1c20d"
+   "chars": 17815,
+   "sha256": "12ca0120682f8fedf6fcb50c6f12c929db71509c8ba117b274546986648a77dd"
   },
   "defaults/informational/crypto_attack": {
-   "chars": 13894,
-   "sha256": "aeb72e9174ee079e856e50e1c6cd7102d603082613bac8bf4be639f57112ff76"
+   "chars": 14259,
+   "sha256": "b66940322d8516778a58cf66c61e870f248783201b656a5852fe35c076104b15"
   },
   "defaults/informational/cve_exploit": {
    "chars": 4179,
@@ -421,8 +445,8 @@
    "sha256": "88030efa833babd7decadbbe0594aba0b662b638501cdbad4c98437ae84ddcc0"
   },
   "defaults/informational/federated_identity": {
-   "chars": 33957,
-   "sha256": "ded415698f33570b85474c401bf4f14a37f02416d5b04eea00dbb85ce741cef8"
+   "chars": 33925,
+   "sha256": "e617ac91d0999228e21bee893d9159fabc68ef715bad52cc747451d269cf085f"
   },
   "defaults/informational/http_request_smuggling": {
    "chars": 18084,
@@ -465,16 +489,20 @@
    "sha256": "046376b73f2cb159310fe8d77584cade43e76ca428fbf0d8650ed6428c5f84a3"
   },
   "roe_restricted/exploitation/access_control": {
-   "chars": 34211,
-   "sha256": "e3ffc91582cdd5792692242f47663cfa0e7226b7a1cca8f32f16ea485f112d89"
+   "chars": 34670,
+   "sha256": "c6cff832633141428ec939b378f35575c6158d44543e089b974b9b945732cba8"
+  },
+  "roe_restricted/exploitation/account_takeover": {
+   "chars": 28751,
+   "sha256": "dd0bd8ea6ec7d9bf55b29634da1468e8429b5d84303b38ed23665dff31e30f2e"
   },
   "roe_restricted/exploitation/brute_force_credential_guess": {
    "chars": 47,
    "sha256": "c5c97aea59c74e7365f29179df53f7eb60d40a3bd30f82f5ca113228d22a0398"
   },
   "roe_restricted/exploitation/crypto_attack": {
-   "chars": 13894,
-   "sha256": "aeb72e9174ee079e856e50e1c6cd7102d603082613bac8bf4be639f57112ff76"
+   "chars": 14259,
+   "sha256": "b66940322d8516778a58cf66c61e870f248783201b656a5852fe35c076104b15"
   },
   "roe_restricted/exploitation/cve_exploit": {
    "chars": 4258,
@@ -489,8 +517,8 @@
    "sha256": "88030efa833babd7decadbbe0594aba0b662b638501cdbad4c98437ae84ddcc0"
   },
   "roe_restricted/exploitation/federated_identity": {
-   "chars": 33957,
-   "sha256": "ded415698f33570b85474c401bf4f14a37f02416d5b04eea00dbb85ce741cef8"
+   "chars": 33925,
+   "sha256": "e617ac91d0999228e21bee893d9159fabc68ef715bad52cc747451d269cf085f"
   },
   "roe_restricted/exploitation/http_request_smuggling": {
    "chars": 18084,
@@ -533,16 +561,20 @@
    "sha256": "046376b73f2cb159310fe8d77584cade43e76ca428fbf0d8650ed6428c5f84a3"
   },
   "roe_restricted/informational/access_control": {
-   "chars": 34211,
-   "sha256": "e3ffc91582cdd5792692242f47663cfa0e7226b7a1cca8f32f16ea485f112d89"
+   "chars": 34670,
+   "sha256": "c6cff832633141428ec939b378f35575c6158d44543e089b974b9b945732cba8"
+  },
+  "roe_restricted/informational/account_takeover": {
+   "chars": 28751,
+   "sha256": "dd0bd8ea6ec7d9bf55b29634da1468e8429b5d84303b38ed23665dff31e30f2e"
   },
   "roe_restricted/informational/brute_force_credential_guess": {
    "chars": 47,
    "sha256": "c5c97aea59c74e7365f29179df53f7eb60d40a3bd30f82f5ca113228d22a0398"
   },
   "roe_restricted/informational/crypto_attack": {
-   "chars": 13894,
-   "sha256": "aeb72e9174ee079e856e50e1c6cd7102d603082613bac8bf4be639f57112ff76"
+   "chars": 14259,
+   "sha256": "b66940322d8516778a58cf66c61e870f248783201b656a5852fe35c076104b15"
   },
   "roe_restricted/informational/cve_exploit": {
    "chars": 4179,
@@ -557,8 +589,8 @@
    "sha256": "88030efa833babd7decadbbe0594aba0b662b638501cdbad4c98437ae84ddcc0"
   },
   "roe_restricted/informational/federated_identity": {
-   "chars": 33957,
-   "sha256": "ded415698f33570b85474c401bf4f14a37f02416d5b04eea00dbb85ce741cef8"
+   "chars": 33925,
+   "sha256": "e617ac91d0999228e21bee893d9159fabc68ef715bad52cc747451d269cf085f"
   },
   "roe_restricted/informational/http_request_smuggling": {
    "chars": 18084,
@@ -601,6 +633,10 @@
    "sha256": "046376b73f2cb159310fe8d77584cade43e76ca428fbf0d8650ed6428c5f84a3"
   },
   "tool_missing/exploitation/access_control": {
+   "chars": 47,
+   "sha256": "c5c97aea59c74e7365f29179df53f7eb60d40a3bd30f82f5ca113228d22a0398"
+  },
+  "tool_missing/exploitation/account_takeover": {
    "chars": 47,
    "sha256": "c5c97aea59c74e7365f29179df53f7eb60d40a3bd30f82f5ca113228d22a0398"
   },
@@ -672,6 +708,10 @@
    "chars": 47,
    "sha256": "c5c97aea59c74e7365f29179df53f7eb60d40a3bd30f82f5ca113228d22a0398"
   },
+  "tool_missing/informational/account_takeover": {
+   "chars": 47,
+   "sha256": "c5c97aea59c74e7365f29179df53f7eb60d40a3bd30f82f5ca113228d22a0398"
+  },
   "tool_missing/informational/brute_force_credential_guess": {
    "chars": 47,
    "sha256": "c5c97aea59c74e7365f29179df53f7eb60d40a3bd30f82f5ca113228d22a0398"
@@ -739,31 +779,49 @@
  },
  "workflow": {
   "all_off/access_control": {
-   "chars": 34163,
+   "chars": 34622,
    "parts": [
     "ae1601af67b9721efea54c5710dc87695f630df2c4fb9876b4eae972cba3c852",
     "b78254a88187d33c324e2ddcae89d340c080addc79798a26965ce1c006d4126f",
     "51f3fbea441016189ecdb508973844b17e2998d44c4ec581e27a37207ac5952d",
     "0bff545d6a320b647b539b6a17859716a42d3d9b12de8b4a7fe94a056447a66c",
-    "00f05e94cc3cb12ee353914bf7a6aca97fa03ef9857cfac0cd36be36f46f3545"
+    "00f05e94cc3cb12ee353914bf7a6aca97fa03ef9857cfac0cd36be36f46f3545",
+    "68f323d5e4078e8f2cdee88626fa3aa53b51f58d481b72e148b9f4587213fdae"
    ],
-   "sha256": "b28db1ce53fc5206940ba42f52f82d1747b3fdbb11be248663b4a1af561ecfad"
+   "sha256": "14c35ef2af86c8329efbdf3fb2ad99d9d6dd74bf6fe01eeaaa3faa10844229c0"
+  },
+  "all_off/account_takeover": {
+   "chars": 28703,
+   "parts": [
+    "8a089fce91f3ee80ef498e844056c1305d1041e08af6a4b190afe70f02420515",
+    "e37c4a4d53ce4762cb382bd4c305ffbf3e372720c8ef197925e360f00f7c922a",
+    "1c2343bfb5468fc8a3acea9079b27562b939fdb1c10ab0a27cf567fc8a13ddca",
+    "98b237d9d55429a538d1171bd57060a74b86029996f1a0effd632f6c5bfb2a06",
+    "ac14a5db3cea093a057d1aa8582091de7ed0fe9a3ab31f7452acf0ddbf61c5e2",
+    "1bd3fb96da4b33a86b8cb70b0b00e4d30ae7492883065d473386ed3e7113cc2c",
+    "95d2edfbf4502e94660754c58ca6f9d4a548db301fd1699d1ada039075a8d313",
+    "e110eed27115139fec11304caec41bbdfddf46c728b976782098347f63079885",
+    "a828b064b5beae573dd864ff5b9822a6643ea6838f3728181060712c14878ad4"
+   ],
+   "sha256": "adae84e5eef978d8daa1b6442fae30235400810e72bfeefb66f3a3236dd298c1"
   },
   "all_off/brute_force_credential_guess": {
-   "chars": 17516,
+   "chars": 17767,
    "parts": [
     "b24fd0a388a3a27f3965c0a9ed88f6ab027fdb01a14bff8789d312276eb33300",
-    "a05d879794745f19d5c546f75c2b31055c0c48c32e708a4f544fe147180ec820"
+    "a05d879794745f19d5c546f75c2b31055c0c48c32e708a4f544fe147180ec820",
+    "7391edae0de027490136a08053f472b262c8e2b522aad3d7f23aca760e417b1b"
    ],
-   "sha256": "ed59cc88c76d1517ac4fef1aa835f416cc36f8e159c6fa29963371aeccfbd154"
+   "sha256": "e8159c46fb63efe1c8f5b9efa2bf67d883dd42af3b3d55366572fc772dae7fda"
   },
   "all_off/crypto_attack": {
-   "chars": 13846,
+   "chars": 14211,
    "parts": [
     "e5771f19bcfa88d19417eb88036d76bf4aad71201ced2566407e50ba1560db8e",
-    "39a160f7c9a95f3cd2129098cebfa73b0aee9d9c9ff3400fa8308fa0c8a5deb9"
+    "39a160f7c9a95f3cd2129098cebfa73b0aee9d9c9ff3400fa8308fa0c8a5deb9",
+    "91f005d47c4428049649821e39d337d2ace2a584703bf42cfdf6c33e90e19711"
    ],
-   "sha256": "0436a4cb9215da70fb2bbd04abbe2f36c0c22ff52a5fb196caf223b61b01e9d8"
+   "sha256": "b049254b0cce1e431b5c42ddd62d3ab67a538238e9b21dcbf795c74ad94e2673"
   },
   "all_off/cve_exploit": {
    "chars": 4131,
@@ -791,9 +849,9 @@
    "sha256": "1b237a9cb287a12e29d8c9a356b53988789a7698f825cc6252ce427af1d81140"
   },
   "all_off/federated_identity": {
-   "chars": 33909,
+   "chars": 33877,
    "parts": [
-    "67e92f6e87174a3b21326ca02cfdcf453e96fb50fab3e573288a7fc287bb9195",
+    "e00446d855da53a9815c463f304a5f663685f0845e1b71974ed0720e6c7ea980",
     "e76cc294037b2a9d96ba6e1ab013fbec38c9d12d326deec7d047c1032e0c14d0",
     "71a8991c1187707d593ea2d3d2cd90fb47f2bb60ea40251ab196c8486f3fb0d3",
     "adc398a91bb69d158e7e8803b71884658740a4fde978a42d65a5e6efc7ddb6b6",
@@ -801,7 +859,7 @@
     "aa56c26fdd68f6f13c22872e6f8d2bd85fa4d7304b1e717ff4f98ac38c4b0c0a",
     "f6a863f95bf362b9fca0114751f4ca5dd29af90ad5487e117c1c180f4eb93be2"
    ],
-   "sha256": "107c3c0c48da753efcbe6fc8e2157ead0082e71f9eb8d913532ca0b089c7cede"
+   "sha256": "fa6cd07b5b693d3651e2a8bfd9ce7feff7bf42dcfc09b56149fb089ee025eae3"
   },
   "all_off/http_request_smuggling": {
    "chars": 18036,
@@ -898,33 +956,52 @@
    "sha256": "0a59dbd6c92faddb5695a6156f0882a44771311c9dea12c35e8cc3b0b9fb5e99"
   },
   "all_on/access_control": {
-   "chars": 55099,
+   "chars": 55558,
    "parts": [
     "ae1601af67b9721efea54c5710dc87695f630df2c4fb9876b4eae972cba3c852",
     "b78254a88187d33c324e2ddcae89d340c080addc79798a26965ce1c006d4126f",
     "51f3fbea441016189ecdb508973844b17e2998d44c4ec581e27a37207ac5952d",
     "0bff545d6a320b647b539b6a17859716a42d3d9b12de8b4a7fe94a056447a66c",
     "00f05e94cc3cb12ee353914bf7a6aca97fa03ef9857cfac0cd36be36f46f3545",
+    "68f323d5e4078e8f2cdee88626fa3aa53b51f58d481b72e148b9f4587213fdae",
     "c5a2d63a9fc27b8118516d6755cd7d5e7210fb33869293fbbd46acf57851b787",
     "de5f85cbbba780a92b80549da38a04c004fb7a260f9f6eae5bd73b6e5af31973"
    ],
-   "sha256": "8ef8c01ee3cb161b89eee56c1115368db38a875aa7d2a6a6e7aa0d11d972ab25"
+   "sha256": "77763f94707fdbe28c6bd60d8e62b4364f0cd59d7a58de8e1481e5381af0495f"
+  },
+  "all_on/account_takeover": {
+   "chars": 33222,
+   "parts": [
+    "cfdef51c0c8804a7cf7281145062cb0d4773f36439afc5bb719b2aac5060dcc4",
+    "e37c4a4d53ce4762cb382bd4c305ffbf3e372720c8ef197925e360f00f7c922a",
+    "1c2343bfb5468fc8a3acea9079b27562b939fdb1c10ab0a27cf567fc8a13ddca",
+    "98b237d9d55429a538d1171bd57060a74b86029996f1a0effd632f6c5bfb2a06",
+    "ac14a5db3cea093a057d1aa8582091de7ed0fe9a3ab31f7452acf0ddbf61c5e2",
+    "1bd3fb96da4b33a86b8cb70b0b00e4d30ae7492883065d473386ed3e7113cc2c",
+    "cd2cf31d9890861b0e82fb0edef0d3fe08935763adec05856f7df7880a70e58b",
+    "95d2edfbf4502e94660754c58ca6f9d4a548db301fd1699d1ada039075a8d313",
+    "e110eed27115139fec11304caec41bbdfddf46c728b976782098347f63079885",
+    "a828b064b5beae573dd864ff5b9822a6643ea6838f3728181060712c14878ad4"
+   ],
+   "sha256": "2b013d77b9c7fe031eb3eb07930b6c077aa8b1d86773823060416ec6ea2172b9"
   },
   "all_on/brute_force_credential_guess": {
-   "chars": 17516,
+   "chars": 17767,
    "parts": [
     "ac7142f6a7d7cff69fb92c4e136bfcadfeacf4595ed1dd66c3f4da3bff7c129e",
-    "a05d879794745f19d5c546f75c2b31055c0c48c32e708a4f544fe147180ec820"
+    "a05d879794745f19d5c546f75c2b31055c0c48c32e708a4f544fe147180ec820",
+    "7391edae0de027490136a08053f472b262c8e2b522aad3d7f23aca760e417b1b"
    ],
-   "sha256": "2fbdc0816f136d08c2383d6a7d129606a31f6116c6d640264039db39541e4959"
+   "sha256": "e099e5c639d2757b0d32b54b1f0a61ca1a48ec633890d5fb84c780e8a3e82ffa"
   },
   "all_on/crypto_attack": {
-   "chars": 13846,
+   "chars": 14211,
    "parts": [
     "e5771f19bcfa88d19417eb88036d76bf4aad71201ced2566407e50ba1560db8e",
-    "39a160f7c9a95f3cd2129098cebfa73b0aee9d9c9ff3400fa8308fa0c8a5deb9"
+    "39a160f7c9a95f3cd2129098cebfa73b0aee9d9c9ff3400fa8308fa0c8a5deb9",
+    "91f005d47c4428049649821e39d337d2ace2a584703bf42cfdf6c33e90e19711"
    ],
-   "sha256": "0436a4cb9215da70fb2bbd04abbe2f36c0c22ff52a5fb196caf223b61b01e9d8"
+   "sha256": "b049254b0cce1e431b5c42ddd62d3ab67a538238e9b21dcbf795c74ad94e2673"
   },
   "all_on/cve_exploit": {
    "chars": 4131,
@@ -958,9 +1035,9 @@
    "sha256": "d6e21ac8843dc52f49f9096068aa56a54b835e13c1fd0b6c1facd0710f1184cc"
   },
   "all_on/federated_identity": {
-   "chars": 36676,
+   "chars": 36644,
    "parts": [
-    "44386e16abd1022c5cb5b1da5062f8696b6448552108ebb7fead73ca04108ab3",
+    "5224eacf4475fc92a57c0905baf6e28f327fc0b4874cad523bfa01c3d8c8b46c",
     "e76cc294037b2a9d96ba6e1ab013fbec38c9d12d326deec7d047c1032e0c14d0",
     "71a8991c1187707d593ea2d3d2cd90fb47f2bb60ea40251ab196c8486f3fb0d3",
     "adc398a91bb69d158e7e8803b71884658740a4fde978a42d65a5e6efc7ddb6b6",
@@ -969,7 +1046,7 @@
     "0689b10bbcfbb712ed987b548253ad657d651c806533419888a50422e1cb48d2",
     "f6a863f95bf362b9fca0114751f4ca5dd29af90ad5487e117c1c180f4eb93be2"
    ],
-   "sha256": "9fc9aada427dba9a90e4f1e5f934c499b69d6e6ab501a8ecbc5acce3e7ad64d2"
+   "sha256": "85e05bc3e525afd55975f1fbb8268604677e2e4ea41c41ce9e4a1daae50f26e8"
   },
   "all_on/http_request_smuggling": {
    "chars": 21913,
@@ -1168,31 +1245,49 @@
    "sha256": "4f0f7f40602b714bf056f46518e180a3129adfe3cdc26775a4d392f1f1fb0059"
   },
   "defaults/access_control": {
-   "chars": 34163,
+   "chars": 34622,
    "parts": [
     "ae1601af67b9721efea54c5710dc87695f630df2c4fb9876b4eae972cba3c852",
     "b78254a88187d33c324e2ddcae89d340c080addc79798a26965ce1c006d4126f",
     "51f3fbea441016189ecdb508973844b17e2998d44c4ec581e27a37207ac5952d",
     "0bff545d6a320b647b539b6a17859716a42d3d9b12de8b4a7fe94a056447a66c",
-    "00f05e94cc3cb12ee353914bf7a6aca97fa03ef9857cfac0cd36be36f46f3545"
+    "00f05e94cc3cb12ee353914bf7a6aca97fa03ef9857cfac0cd36be36f46f3545",
+    "68f323d5e4078e8f2cdee88626fa3aa53b51f58d481b72e148b9f4587213fdae"
    ],
-   "sha256": "b28db1ce53fc5206940ba42f52f82d1747b3fdbb11be248663b4a1af561ecfad"
+   "sha256": "14c35ef2af86c8329efbdf3fb2ad99d9d6dd74bf6fe01eeaaa3faa10844229c0"
+  },
+  "defaults/account_takeover": {
+   "chars": 28703,
+   "parts": [
+    "8a089fce91f3ee80ef498e844056c1305d1041e08af6a4b190afe70f02420515",
+    "e37c4a4d53ce4762cb382bd4c305ffbf3e372720c8ef197925e360f00f7c922a",
+    "1c2343bfb5468fc8a3acea9079b27562b939fdb1c10ab0a27cf567fc8a13ddca",
+    "98b237d9d55429a538d1171bd57060a74b86029996f1a0effd632f6c5bfb2a06",
+    "ac14a5db3cea093a057d1aa8582091de7ed0fe9a3ab31f7452acf0ddbf61c5e2",
+    "1bd3fb96da4b33a86b8cb70b0b00e4d30ae7492883065d473386ed3e7113cc2c",
+    "95d2edfbf4502e94660754c58ca6f9d4a548db301fd1699d1ada039075a8d313",
+    "e110eed27115139fec11304caec41bbdfddf46c728b976782098347f63079885",
+    "a828b064b5beae573dd864ff5b9822a6643ea6838f3728181060712c14878ad4"
+   ],
+   "sha256": "adae84e5eef978d8daa1b6442fae30235400810e72bfeefb66f3a3236dd298c1"
   },
   "defaults/brute_force_credential_guess": {
-   "chars": 17516,
+   "chars": 17767,
    "parts": [
     "b24fd0a388a3a27f3965c0a9ed88f6ab027fdb01a14bff8789d312276eb33300",
-    "a05d879794745f19d5c546f75c2b31055c0c48c32e708a4f544fe147180ec820"
+    "a05d879794745f19d5c546f75c2b31055c0c48c32e708a4f544fe147180ec820",
+    "7391edae0de027490136a08053f472b262c8e2b522aad3d7f23aca760e417b1b"
    ],
-   "sha256": "ed59cc88c76d1517ac4fef1aa835f416cc36f8e159c6fa29963371aeccfbd154"
+   "sha256": "e8159c46fb63efe1c8f5b9efa2bf67d883dd42af3b3d55366572fc772dae7fda"
   },
   "defaults/crypto_attack": {
-   "chars": 13846,
+   "chars": 14211,
    "parts": [
     "e5771f19bcfa88d19417eb88036d76bf4aad71201ced2566407e50ba1560db8e",
-    "39a160f7c9a95f3cd2129098cebfa73b0aee9d9c9ff3400fa8308fa0c8a5deb9"
+    "39a160f7c9a95f3cd2129098cebfa73b0aee9d9c9ff3400fa8308fa0c8a5deb9",
+    "91f005d47c4428049649821e39d337d2ace2a584703bf42cfdf6c33e90e19711"
    ],
-   "sha256": "0436a4cb9215da70fb2bbd04abbe2f36c0c22ff52a5fb196caf223b61b01e9d8"
+   "sha256": "b049254b0cce1e431b5c42ddd62d3ab67a538238e9b21dcbf795c74ad94e2673"
   },
   "defaults/cve_exploit": {
    "chars": 4131,
@@ -1224,9 +1319,9 @@
    "sha256": "38b14b5fa96763da6b030087d0b9bacc157f8de2ed98b2fb02cf454ce9411356"
   },
   "defaults/federated_identity": {
-   "chars": 33909,
+   "chars": 33877,
    "parts": [
-    "67e92f6e87174a3b21326ca02cfdcf453e96fb50fab3e573288a7fc287bb9195",
+    "e00446d855da53a9815c463f304a5f663685f0845e1b71974ed0720e6c7ea980",
     "e76cc294037b2a9d96ba6e1ab013fbec38c9d12d326deec7d047c1032e0c14d0",
     "71a8991c1187707d593ea2d3d2cd90fb47f2bb60ea40251ab196c8486f3fb0d3",
     "adc398a91bb69d158e7e8803b71884658740a4fde978a42d65a5e6efc7ddb6b6",
@@ -1234,7 +1329,7 @@
     "aa56c26fdd68f6f13c22872e6f8d2bd85fa4d7304b1e717ff4f98ac38c4b0c0a",
     "f6a863f95bf362b9fca0114751f4ca5dd29af90ad5487e117c1c180f4eb93be2"
    ],
-   "sha256": "107c3c0c48da753efcbe6fc8e2157ead0082e71f9eb8d913532ca0b089c7cede"
+   "sha256": "fa6cd07b5b693d3651e2a8bfd9ce7feff7bf42dcfc09b56149fb089ee025eae3"
   },
   "defaults/http_request_smuggling": {
    "chars": 18036,
@@ -1341,15 +1436,31 @@
    "sha256": "0a59dbd6c92faddb5695a6156f0882a44771311c9dea12c35e8cc3b0b9fb5e99"
   },
   "roe_restricted/access_control": {
-   "chars": 34163,
+   "chars": 34622,
    "parts": [
     "ae1601af67b9721efea54c5710dc87695f630df2c4fb9876b4eae972cba3c852",
     "b78254a88187d33c324e2ddcae89d340c080addc79798a26965ce1c006d4126f",
     "51f3fbea441016189ecdb508973844b17e2998d44c4ec581e27a37207ac5952d",
     "0bff545d6a320b647b539b6a17859716a42d3d9b12de8b4a7fe94a056447a66c",
-    "00f05e94cc3cb12ee353914bf7a6aca97fa03ef9857cfac0cd36be36f46f3545"
+    "00f05e94cc3cb12ee353914bf7a6aca97fa03ef9857cfac0cd36be36f46f3545",
+    "68f323d5e4078e8f2cdee88626fa3aa53b51f58d481b72e148b9f4587213fdae"
    ],
-   "sha256": "b28db1ce53fc5206940ba42f52f82d1747b3fdbb11be248663b4a1af561ecfad"
+   "sha256": "14c35ef2af86c8329efbdf3fb2ad99d9d6dd74bf6fe01eeaaa3faa10844229c0"
+  },
+  "roe_restricted/account_takeover": {
+   "chars": 28703,
+   "parts": [
+    "8a089fce91f3ee80ef498e844056c1305d1041e08af6a4b190afe70f02420515",
+    "e37c4a4d53ce4762cb382bd4c305ffbf3e372720c8ef197925e360f00f7c922a",
+    "1c2343bfb5468fc8a3acea9079b27562b939fdb1c10ab0a27cf567fc8a13ddca",
+    "98b237d9d55429a538d1171bd57060a74b86029996f1a0effd632f6c5bfb2a06",
+    "ac14a5db3cea093a057d1aa8582091de7ed0fe9a3ab31f7452acf0ddbf61c5e2",
+    "1bd3fb96da4b33a86b8cb70b0b00e4d30ae7492883065d473386ed3e7113cc2c",
+    "95d2edfbf4502e94660754c58ca6f9d4a548db301fd1699d1ada039075a8d313",
+    "e110eed27115139fec11304caec41bbdfddf46c728b976782098347f63079885",
+    "a828b064b5beae573dd864ff5b9822a6643ea6838f3728181060712c14878ad4"
+   ],
+   "sha256": "adae84e5eef978d8daa1b6442fae30235400810e72bfeefb66f3a3236dd298c1"
   },
   "roe_restricted/brute_force_credential_guess": {
    "chars": 0,
@@ -1357,12 +1468,13 @@
    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
   "roe_restricted/crypto_attack": {
-   "chars": 13846,
+   "chars": 14211,
    "parts": [
     "e5771f19bcfa88d19417eb88036d76bf4aad71201ced2566407e50ba1560db8e",
-    "39a160f7c9a95f3cd2129098cebfa73b0aee9d9c9ff3400fa8308fa0c8a5deb9"
+    "39a160f7c9a95f3cd2129098cebfa73b0aee9d9c9ff3400fa8308fa0c8a5deb9",
+    "91f005d47c4428049649821e39d337d2ace2a584703bf42cfdf6c33e90e19711"
    ],
-   "sha256": "0436a4cb9215da70fb2bbd04abbe2f36c0c22ff52a5fb196caf223b61b01e9d8"
+   "sha256": "b049254b0cce1e431b5c42ddd62d3ab67a538238e9b21dcbf795c74ad94e2673"
   },
   "roe_restricted/cve_exploit": {
    "chars": 4131,
@@ -1390,9 +1502,9 @@
    "sha256": "38b14b5fa96763da6b030087d0b9bacc157f8de2ed98b2fb02cf454ce9411356"
   },
   "roe_restricted/federated_identity": {
-   "chars": 33909,
+   "chars": 33877,
    "parts": [
-    "67e92f6e87174a3b21326ca02cfdcf453e96fb50fab3e573288a7fc287bb9195",
+    "e00446d855da53a9815c463f304a5f663685f0845e1b71974ed0720e6c7ea980",
     "e76cc294037b2a9d96ba6e1ab013fbec38c9d12d326deec7d047c1032e0c14d0",
     "71a8991c1187707d593ea2d3d2cd90fb47f2bb60ea40251ab196c8486f3fb0d3",
     "adc398a91bb69d158e7e8803b71884658740a4fde978a42d65a5e6efc7ddb6b6",
@@ -1400,7 +1512,7 @@
     "aa56c26fdd68f6f13c22872e6f8d2bd85fa4d7304b1e717ff4f98ac38c4b0c0a",
     "f6a863f95bf362b9fca0114751f4ca5dd29af90ad5487e117c1c180f4eb93be2"
    ],
-   "sha256": "107c3c0c48da753efcbe6fc8e2157ead0082e71f9eb8d913532ca0b089c7cede"
+   "sha256": "fa6cd07b5b693d3651e2a8bfd9ce7feff7bf42dcfc09b56149fb089ee025eae3"
   },
   "roe_restricted/http_request_smuggling": {
    "chars": 18036,
@@ -1504,6 +1616,11 @@
    "sha256": "0a59dbd6c92faddb5695a6156f0882a44771311c9dea12c35e8cc3b0b9fb5e99"
   },
   "tool_missing/access_control": {
+   "chars": 0,
+   "parts": [],
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "tool_missing/account_takeover": {
    "chars": 0,
    "parts": [],
    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"

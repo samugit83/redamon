@@ -746,6 +746,16 @@ def build_attack_path_behavior(attack_path_type):
             "control. Read the Location header, never follow it to a foreign host. Record the proof in "
             "the same response that reads it, sign out, then action='complete'."
         )
+    elif attack_path_type == "account_takeover":
+        return (
+            "In informational phase: list every way into the account, read captured sign-ins and forms, and "
+            "complete the normal sign-in once with the operator's test account. Ask once for the accounts the "
+            "checks need. Then request the transition: every CHANGED request waits for exploitation.\n"
+            "In exploitation: one change at a time, always with its control, only on the operator's test "
+            "accounts. Send a code the app did not issue only while the skill settings allow it. Record the "
+            "proof in the same response that reads it, put changes back, delete the credential files, then "
+            "action='complete'."
+        )
     elif attack_path_type == "xxe":
         return (
             "In informational phase: enumerate the XML attack surface. Probe endpoints that accept or "

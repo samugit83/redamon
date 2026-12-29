@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import Link from 'next/link'
 import { SETTINGS_SKILLS_HREF } from '@/lib/settingsLinks'
-import { ChevronDown, Bug, KeyRound, Mail, Swords, Loader2, Settings, Zap, Database, Code2, Globe, Terminal, FolderTree, Download, ShieldAlert, FileCode2, Binary, Split, Search, GitBranch, ShieldOff, AlertTriangle, Upload, Files, Braces, Users } from 'lucide-react'
+import { ChevronDown, Bug, KeyRound, Mail, Swords, Loader2, Settings, Zap, Database, Code2, Globe, Terminal, FolderTree, Download, ShieldAlert, FileCode2, Binary, Split, Search, GitBranch, ShieldOff, AlertTriangle, Upload, Files, Braces, Users, UserX } from 'lucide-react'
 import type { Project } from '@prisma/client'
 import { useProject } from '@/providers/ProjectProvider'
 import { Toggle } from '@/components/ui/Toggle/Toggle'
@@ -148,6 +148,12 @@ const BUILT_IN_SKILLS: BuiltInSkillDef[] = [
     icon: <Users size={16} />,
   },
   {
+    id: 'account_takeover',
+    name: 'Account Takeover',
+    description: 'Tests the sign-in and recovery flows of an app on test accounts you provide: predictable or poisoned reset links, a second factor that can be skipped, reusable codes, accounts merged by e-mail, session fixation and missing password prompts. Sends wrong one-time codes only when the Rules of Engagement allow account lockout.',
+    icon: <UserX size={16} />,
+  },
+  {
     id: 'http_request_smuggling',
     name: 'HTTP Request Smuggling / Desync',
     description: 'Desync a front proxy / load balancer / CDN / cache from the back-end app via CL.TE / TE.CL / TE.TE, obfuscated Transfer-Encoding, and CL.0 framing disagreements to bypass front-enforced access controls, poison another user\'s request, or reach internal-only hosts. Raw-socket byte-exact probing.',
@@ -210,6 +216,7 @@ const DEFAULT_CONFIG: AttackSkillConfig = {
     denial_of_service: false,
     orm_nosql_injection: false,
     federated_identity: false,
+    account_takeover: false,
   },
   user: {},
 }
