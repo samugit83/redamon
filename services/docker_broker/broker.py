@@ -49,6 +49,7 @@ Stdlib only (asyncio + json) so it runs in a tiny image with no dependencies.
 """
 import asyncio
 import collections
+import hashlib
 import ipaddress
 import json
 import os
@@ -163,6 +164,12 @@ REPO_TOOL_SUBDIRS = (
 )
 
 
+# The folder a mount of a repository subdirectory may not leave, when that is not
+# the subdirectory itself: recon containers write under recon/, so one could make
+# recon/wordlists itself a link, and only its parent is a folder they cannot swap.
+_REPO_MOUNT_BASES = {"recon/wordlists": "recon"}
+
+
 def _sane_prefixes(prefixes) -> list:
     """Absolute prefixes only, and never one that is the host root: "/" (or a
     spelling of it) would make every host path pass the prefix match."""
@@ -189,6 +196,19 @@ REPO_ROOT = os.environ.get("DOCKER_BROKER_REPO_ROOT", "").strip()
 ALLOWED_BIND_PREFIXES = _sane_prefixes(
     _DEFAULT_BIND_PREFIXES + repo_bind_prefixes(REPO_ROOT)
     + _csv_env("DOCKER_BROKER_ALLOWED_BIND_PREFIXES"))
+
+
+def _mount_bases() -> list:
+    """(allowed prefix, the folder a mount below it may not leave), in the order
+    _bind_source_allowed reads the prefixes."""
+    repo = {os.path.join(os.path.normpath(REPO_ROOT), sub): os.path.join(os.path.normpath(REPO_ROOT), base)
+            for sub, base in _REPO_MOUNT_BASES.items()} if REPO_ROOT else {}
+    return [(p, repo.get(p, p)) for p in ALLOWED_BIND_PREFIXES]
+
+
+# The volumes the broker makes to mount a host folder through (contain_host_mounts).
+# Never in ALLOWED_VOLUMES: a client does not name one.
+BIND_VOLUME_PREFIX = "redamon-bind-"
 
 # Named volumes a tool may mount, read-only unless also in ALLOWED_RW_VOLUMES,
 # in both the Binds and the Mounts form. nuclei-templates is the one writable
@@ -611,6 +631,8 @@ def validate_create(body: dict) -> tuple[bool, str]:
         src = parts[0]
         if not _bind_source_allowed(src):
             return False, f"bind mount not allowed: {b!r}"
+        if not 2 <= len(parts) <= 3 or not parts[1]:
+            return False, f"bind mount is not source:target[:options]: {b!r}"
         # T1/T2: enforce mount MODE, not just the source path. A host path may
         # be bound rw only if it is under an ALLOWED_RW_PREFIXES prefix; every
         # other allowed host path (the repository subdirectories) must be :ro.
@@ -664,6 +686,103 @@ def validate_create(body: dict) -> tuple[bool, str]:
             return False, f"sandbox label denied: {str(name)!r}"
 
     return True, "ok"
+
+
+# --------------------------------------------------------------------------
+# Host folders reach a tool container through a volume, never as a bind.
+#
+# The checks above read a source as text, but the daemon follows every link in a
+# bind source, on the host, when the container STARTS. The callers can write in
+# these folders, so a link planted there, even one put in place after the create
+# was checked, made an allowed path a mount of any host folder. No check made
+# here can close that. Mounted as a Subpath of a volume whose device is the
+# allowed folder, the daemon itself resolves the path at the start and refuses
+# one that leaves the volume (Engine 26 on; RedAmon needs 28).
+# --------------------------------------------------------------------------
+def _volume_mount(source: str, target, readonly: bool) -> tuple:
+    """(the folder to mount through, the Mounts entry with that folder as its
+    Source, replaced by the volume's name once it exists)."""
+    norm = os.path.normpath(source)
+    base = next(base for prefix, base in _mount_bases() if _below(norm, prefix) is not None)
+    options = {"NoCopy": True}          # else an empty folder is filled from the image
+    rest = _below(norm, base)
+    if rest:
+        options["Subpath"] = rest
+    return base, {"Type": "volume", "Source": base, "Target": target, "ReadOnly": readonly,
+                  "VolumeOptions": options}
+
+
+def contain_host_mounts(cfg: dict) -> dict:
+    """Turn every host-folder mount of a VALIDATED create, in both forms, into a
+    volume mount that cannot leave its allowed folder. Mutates cfg; returns
+    {folder: [the Mounts entries through it]} for name_bind_volumes."""
+    hc = cfg.get("HostConfig") or {}
+    through: dict = {}
+
+    def contained(source, target, readonly):
+        base, mount = _volume_mount(source, target, readonly)
+        through.setdefault(base, []).append(mount)
+        return mount
+
+    binds, mounts = [], []
+    for spec in hc.get("Binds") or []:
+        parts = spec.split(":")
+        if parts[0].startswith("/"):
+            mounts.append(contained(parts[0], parts[1], _bind_is_readonly(parts[2] if len(parts) > 2 else "")))
+        else:
+            binds.append(spec)
+    for m in hc.get("Mounts") or []:
+        mounts.append(contained(m["Source"], m.get("Target"), bool(m.get("ReadOnly")))
+                      if m.get("Type") == "bind" else m)
+    if through:
+        hc["Binds"], hc["Mounts"] = binds, mounts
+    return through
+
+
+def bind_volume_name(device: str) -> str:
+    return BIND_VOLUME_PREFIX + hashlib.sha256(device.encode()).hexdigest()[:16]
+
+
+# Where compose mounts, read-only, the repository folders tools mount, so that the
+# daemon's record of the broker's own mounts gives their host paths (_daemon_path).
+REPO_MOUNTS_AT = "/repo"
+_daemon_paths: dict = {}
+
+
+async def _daemon_path(folder: str) -> str:
+    """`folder` as the daemon spells it, from its record of the broker's own
+    mount of it: Docker Desktop keeps a shared host folder under another path
+    inside its VM, and a volume's device is read there as it is."""
+    if folder not in _daemon_paths and os.environ.get("HOSTNAME"):
+        root = os.path.normpath(REPO_ROOT) if REPO_ROOT else None
+        rest = _below(folder, root) if root else None
+        mounted_at = f"{REPO_MOUNTS_AT}/{rest}" if rest else folder
+        info = await _upstream_inspect(os.environ["HOSTNAME"])
+        for m in (info or {}).get("Mounts") or []:
+            if m.get("Type") == "bind" and m.get("Destination") == mounted_at \
+                    and str(m.get("Source") or "").startswith("/"):
+                _daemon_paths[folder] = m["Source"]
+    return _daemon_paths.get(folder, folder)
+
+
+async def name_bind_volumes(through: dict):
+    """Make the volume of each folder (contain_host_mounts) and name it in its
+    mounts; the reason to refuse the create, or None. Asked for on every create,
+    never remembered: the daemon answers with the existing volume, and one a
+    prune removed must not come back as an empty volume of the same name."""
+    for folder, mounts in through.items():
+        device = await _daemon_path(folder)
+        spec = {"type": "none", "o": "bind", "device": device}
+        name = bind_volume_name(device)
+        status, doc = await _upstream_json("POST", "/volumes/create", INSPECT_TIMEOUT,
+                                           {"Name": name, "Driver": "local", "DriverOpts": spec})
+        if status not in (200, 201) or not isinstance(doc, dict):
+            return f"the volume for host folder {folder!r} could not be made (the daemon answered {status})"
+        if doc.get("Driver") != "local" or doc.get("Options") != spec:
+            return f"volume {name!r} exists but is not host folder {folder!r}: remove it with docker volume rm"
+        for mount in mounts:
+            mount["Source"] = name
+    return None
 
 
 # --------------------------------------------------------------------------
@@ -882,12 +1001,20 @@ INSPECT_TIMEOUT = 30
 
 
 async def _upstream_get_json(target: str, timeout: float):
-    """(status, parsed JSON body) of one upstream GET, or (0, None) when the
-    daemon could not be reached, or did not answer whole within `timeout`."""
+    return await _upstream_json("GET", target, timeout)
+
+
+async def _upstream_json(method: str, target: str, timeout: float, body=None):
+    """(status, parsed JSON body) of one upstream call of the broker's own, or
+    (0, None) when the daemon could not be reached, or did not answer whole
+    within `timeout`."""
     r = w = None
+    data = b"" if body is None else json.dumps(body).encode("utf-8")
+    sent = f"Content-Type: application/json\r\nContent-Length: {len(data)}\r\n" if data else ""
     try:
         r, w = await asyncio.open_unix_connection(UPSTREAM_SOCK)
-        w.write(f"GET {target} HTTP/1.1\r\nHost: docker\r\nConnection: close\r\n\r\n".encode("latin1"))
+        w.write(f"{method} {target} HTTP/1.1\r\nHost: docker\r\n{sent}Connection: close\r\n\r\n".encode("latin1")
+                + data)
         await w.drain()
         raw = await asyncio.wait_for(r.read(), timeout)  # Connection: close -> read to EOF
     except Exception:
@@ -2108,6 +2235,10 @@ async def handle_client(client_reader, client_writer):
             if not ok:
                 await _refuse(reason, f" (image={cfg.get('Image')!r})" if isinstance(cfg, dict) else "",
                               pool=_validator_pool(reason))
+                return
+            refused = await name_bind_volumes(contain_host_mounts(cfg))
+            if refused:
+                await _refuse(refused, pool="noise")
                 return
             # Phase 7: sibling-container count cap, admitted one at a time and
             # held until the daemon has answered (_admit_container).

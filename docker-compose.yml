@@ -444,6 +444,12 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock          # real socket (forward target)
       - redamon_broker_socket:/var/run/broker              # named volume; lives in the Linux VM so the unix socket is shareable on macOS + Linux
       - /tmp/redamon:/tmp/redamon                           # shared scratch dir (recon output, temp files)
+      # The repository folders tools mount. The broker reads none of them: it asks
+      # Docker for the host path of each, to mount it into a tool through a volume
+      # (broker.py _daemon_path, REPO_MOUNTS_AT).
+      - ./recon:/repo/recon:ro
+      - ./mcp/nuclei-templates:/repo/mcp/nuclei-templates:ro
+      - ./scanners/supply_chain_common:/repo/scanners/supply_chain_common:ro
     environment:
       DOCKER_BROKER_UPSTREAM: /var/run/docker.sock
       DOCKER_BROKER_LISTEN: /var/run/broker/docker.sock
@@ -550,6 +556,9 @@ services:
       - ./logs:/redamon-logs:rw
       - ./mcp/nuclei-templates:/app/nuclei-templates:ro
       - /tmp/redamon:/tmp/redamon:rw
+      # The TruffleHog scans' run folders, bound into each scan by the orchestrator.
+      # Apart from /tmp/redamon, which every recon container can write to.
+      - /tmp/redamon-trufflehog:/tmp/redamon-trufflehog:rw
       # Shared with the agent: the orchestrator resolves this volume's host path
       # (via mount auto-detection) to bind per-job worktrees into the CodeFix build
       # sandbox it spawns (T6/E10).

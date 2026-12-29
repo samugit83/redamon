@@ -336,7 +336,7 @@ class TestStartPartialRecon:
         mock_container.id = "container-123"
         mock_docker_client.containers.run.return_value = mock_container
 
-        with patch('container_manager.Path') as mock_path:
+        with patch('container_manager.Path') as mock_path, patch('container_manager.write_new_json'):
             mock_path.return_value = MagicMock()
             state = await manager.start_partial_recon(
                 project_id="proj-1",
@@ -359,7 +359,7 @@ class TestStartPartialRecon:
         mock_container.id = "c1"
         mock_docker_client.containers.run.return_value = mock_container
 
-        with patch('container_manager.Path') as mock_path:
+        with patch('container_manager.Path') as mock_path, patch('container_manager.write_new_json'):
             mock_path.return_value = MagicMock()
             state = await manager.start_partial_recon(
                 project_id="proj-1", tool_id="Naabu",
@@ -400,7 +400,7 @@ class TestStartPartialRecon:
         mock_container.id = "c-new"
         mock_docker_client.containers.run.return_value = mock_container
 
-        with patch('container_manager.Path') as mock_path:
+        with patch('container_manager.Path') as mock_path, patch('container_manager.write_new_json'):
             mock_path.return_value = MagicMock()
             state = await manager.start_partial_recon(
                 project_id="proj-1", tool_id="Httpx",
@@ -438,7 +438,7 @@ class TestStartPartialRecon:
         mock_container.id = "c-new"
         mock_docker_client.containers.run.return_value = mock_container
 
-        with patch('container_manager.Path') as mock_path:
+        with patch('container_manager.Path') as mock_path, patch('container_manager.write_new_json'):
             mock_path.return_value = MagicMock()
             state = await manager.start_partial_recon(
                 project_id="proj-1", tool_id="Naabu",

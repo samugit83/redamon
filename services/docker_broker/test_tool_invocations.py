@@ -434,6 +434,7 @@ class Recorder:
     def __init__(self, sites):
         self.site_funcs = {(p, f) for p, f, _ in sites}
         self.calls = []
+        self.missing_sources = []   # scratch bind sources absent when their tool ran
         self.lock = threading.Lock()
         self.rc = {}            # (sub, first arg) or (sub,) -> exit code of the faked run
         self.timeout_runs = False
@@ -452,8 +453,11 @@ class Recorder:
         argv = [str(a) for a in argv]
         if argv and argv[0] == "docker":
             path, func = self._site()
+            binds = parse_run(argv[2:])["binds"] if argv[1:2] == ["run"] else []
+            absent = [b for b in binds if b.startswith("/tmp/redamon") and not os.path.exists(b.split(":")[0])]
             with self.lock:
                 self.calls.append((path, func, argv))
+                self.missing_sources += [(path, func, b) for b in absent]
         return argv
 
     def run(self, argv, *a, **kw):
@@ -654,6 +658,7 @@ def drive_trufflehog(rec):
     with _flags(rec, rc={("network", "inspect"): 1}, slow=True):
         th.run(files, verify=True, concurrency=2, validation_timeout=5, budget_s=0)
     with _flags(rec, slow=True):
+        os.makedirs("/tmp/redamon/x", exist_ok=True)   # run() makes its own; this call skips it
         th.run_sidecar(th.build_argv("/tmp/redamon/x", verify=False, concurrency=1, validation_timeout=5,
                                      name="redamon-jsth-x"), name="redamon-jsth-x", budget_s=1e9,
                        sleep=lambda s: None)
@@ -687,6 +692,9 @@ def sites():
     return static_call_sites()
 
 
+MISSING_SOURCES = []
+
+
 @pytest.fixture(scope="module")
 def captured(sites):
     errors = {}
@@ -698,6 +706,7 @@ def captured(sites):
                     drive(rec)
                 except Exception as exc:  # noqa: BLE001 - reported by test_drivers_run_clean
                     errors[drive.__name__] = f"{type(exc).__name__}: {exc}"
+    MISSING_SOURCES[:] = rec.missing_sources
     return rec.calls, errors
 
 
@@ -757,6 +766,13 @@ def test_every_tool_invocation_passes_the_broker(captured, shipped_broker):
     calls, _ = captured
     refusals, _ = _replay([argv for _, _, argv in calls], shipped_broker)
     assert not refusals, "the broker refuses a real tool invocation:\n" + "\n".join(refusals)
+
+
+def test_every_scratch_source_exists_before_its_tool_runs(captured):
+    """The broker mounts a scratch folder as a volume's Subpath, and the daemon
+    refuses a missing Subpath where it would have made a missing bind source."""
+    assert any(b.startswith("/tmp/redamon") for b, _ in _bind_sources(_all_argvs(captured)))
+    assert not MISSING_SOURCES, MISSING_SOURCES
 
 
 def test_recon_entrypoint_docker_calls_pass_the_broker(shipped_broker):

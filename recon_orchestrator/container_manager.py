@@ -15,6 +15,7 @@ from contextlib import aclosing
 import os
 import re
 import shutil
+import stat
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -212,6 +213,48 @@ def join_host_path(host_path: str, *names: str) -> str:
     return p
 
 
+# What a recon container writes under recon/: results, the resolver and MITRE
+# caches, the downloaded wordlists. Each is in git, so the folder exists on every
+# host: a mount point cannot be made inside a read-only mount.
+RECON_WRITABLE_DIRS = ("output", "data", "wordlists", "main_recon_modules/data")
+
+
+def recon_source_mounts(recon_path: str) -> dict:
+    """The recon source for a recon container: read-only, its data folders aside.
+    Writable, a compromised scan could rewrite the code every later scan of every
+    project runs."""
+    mounts = {f"{recon_path}": {"bind": "/app/recon", "mode": "ro"}}
+    for sub in RECON_WRITABLE_DIRS:
+        mounts[join_host_path(recon_path, *sub.split("/"))] = {"bind": f"/app/recon/{sub}", "mode": "rw"}
+    return mounts
+
+
+def write_new_json(path: Path, data) -> None:
+    """Write a file that must not exist yet, in a folder scan containers can write:
+    one planted there first, a link among them, fails instead of being written to."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+    with os.fdopen(fd, "w") as f:
+        json.dump(data, f)
+
+
+def open_result(path: Path):
+    """A file a scan container wrote, opened for reading (binary). Refused (OSError)
+    unless it is a plain file: a link the container left would be followed here,
+    with the orchestrator's own files and environment in reach."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    if not stat.S_ISREG(os.fstat(fd).st_mode):
+        os.close(fd)
+        raise OSError(f"{path.name} is not a regular file")
+    return os.fdopen(fd, "rb")
+
+
+def _remove_run_dir(path: Path) -> None:
+    if path.is_symlink():
+        path.unlink()
+    elif path.exists():
+        shutil.rmtree(path)
+
+
 def container_exit_reason(exit_code, oom_killed=False) -> str:
     """The ``state.error`` of a scan container that exited non-zero.
 
@@ -286,6 +329,12 @@ def run_labels(project_id: str, run_id: str, kind: str) -> dict:
 # PARTIAL_RECON_RUN_ID this orchestrator handed the run, made path-safe. A
 # name without the suffix reads as a run id of its own, which no live run has.
 JS_TRUFFLEHOG_STAGE_ROOT = "/tmp/redamon"
+
+# The TruffleHog scans' run folders. Not under /tmp/redamon: every recon container
+# writes there, and the daemon follows a link in a bind source, so one planted in
+# place of a run folder would bind any host folder into the scan.
+TRUFFLEHOG_RUN_ROOT = Path("/tmp/redamon-trufflehog")
+
 JS_TRUFFLEHOG_STAGE_RE = re.compile(r"^js_recon_th_(.+?)(?:_[0-9a-f]{8})?$")
 
 
@@ -1504,8 +1553,7 @@ class ContainerManager:
                     # privileged/arbitrary container; the broker rejects those.
                     BROKER_SOCKET_VOLUME: {"bind": "/var/run/broker", "mode": "rw"},
                     # Mount source code for development (no rebuild needed)
-                    # Note: rw needed because output/data are subdirectories
-                    f"{recon_path}": {"bind": "/app/recon", "mode": "rw"},
+                    **recon_source_mounts(recon_path),
                     **log_plan.volumes,
                     # The settings registry (a scan cannot start without one)
                     # and the graph_db module.
@@ -2866,8 +2914,7 @@ class ContainerManager:
             config_dir = Path("/tmp/redamon")
             config_dir.mkdir(parents=True, exist_ok=True)
             config_path = config_dir / f"partial_{project_id}_{run_id}.json"
-            with open(config_path, "w") as f:
-                json.dump(config, f)
+            write_new_json(config_path, config)
 
             capture_env = await self._run_blocking(self._capture_recon_env)
             log_plan = self._log_plan("partial_recon", project_id, run_id, tool=tool_id)
@@ -2940,7 +2987,7 @@ class ContainerManager:
                     # unchanged, but a compromised worker cannot mount / or run a
                     # privileged/arbitrary container; the broker rejects those.
                     BROKER_SOCKET_VOLUME: {"bind": "/var/run/broker", "mode": "rw"},
-                    f"{recon_path}": {"bind": "/app/recon", "mode": "rw"},
+                    **recon_source_mounts(recon_path),
                     **log_plan.volumes,
                     **self._recon_settings_mount(),
                     **self._graph_db_mount(sibling_host_path(recon_path, "graph_db"), baked_into_image=True),
@@ -3270,8 +3317,7 @@ class ContainerManager:
             run_config.setdefault("project_id", project_id)
             run_config.setdefault("user_id", user_id)
             run_config.setdefault("run_id", run_id)
-            with open(config_path, "w") as f:
-                json.dump(run_config, f)
+            write_new_json(config_path, run_config)
 
             log_plan = self._log_plan("ai_attack", project_id, run_id, tool=tool)
             container = self.client.containers.run(
@@ -4385,7 +4431,7 @@ class ContainerManager:
         """
         safe_id = re.sub(r'[^a-zA-Z0-9_.-]', '_', project_id)
         safe_source = re.sub(r'[^a-zA-Z0-9_.-]', '_', source or "unknown")
-        return Path(f"/tmp/redamon/trufflehog_{safe_id}_{safe_source}")
+        return TRUFFLEHOG_RUN_ROOT / f"trufflehog_{safe_id}_{safe_source}"
 
     @staticmethod
     def _trufflehog_output_name(project_id: str, source: str) -> str:
@@ -4446,13 +4492,16 @@ class ContainerManager:
         try:
             run_dir = self._trufflehog_run_dir(project_id, source)
             out = run_dir / "out.json"
+            if out.is_symlink():
+                return "The scan's result file is a link, so it was not read"
             if not out.exists():
                 # The wrapper writes a result on every path it can reach,
                 # including the ones that record a failure. No file at all means
                 # it died before it could - reporting that as a clean scan is the
                 # exact silent lie this function exists to stop.
                 return "The scan exited without writing a result file"
-            data = json.loads(out.read_text())
+            with open_result(out) as fh:
+                data = json.load(fh)
         except Exception:
             # Unreadable or half-written: cannot tell a failure from a clean run,
             # and inventing one would flip a good scan to ERROR.
@@ -4471,15 +4520,23 @@ class ContainerManager:
         directory — which is precisely why it is not mounted into it.
 
         Returns None when the run wrote nothing (a container that died before its
-        first write); the caller then has nothing to ingest.
+        first write), or left something that is no plain file; the caller then
+        has nothing to ingest.
         """
         src = self._trufflehog_run_dir(project_id, source) / "out.json"
-        if not src.exists():
+        try:
+            result = open_result(src)
+        except FileNotFoundError:
+            return None
+        except OSError as e:
+            logger.warning(f"[trufflehog] {source} result refused: {e}")
             return None
         dest = self._trufflehog_output_path(project_id, source)
         try:
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(src, dest)
+            with result:
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                with open(dest, "wb") as published:
+                    shutil.copyfileobj(result, published)
             os.chmod(dest, 0o644)
             return dest
         except OSError as e:
@@ -5675,21 +5732,13 @@ exit $RC
             # them. Clearing up front meant a spawn that failed (missing image,
             # daemon error) destroyed the last good results and left nothing.
             run_dir = self._trufflehog_run_dir(project_id, source)
-            run_dir.mkdir(parents=True, exist_ok=True)
-
-            # Remove the PREVIOUS run's artifact before this one starts. The
-            # container overwrites it within a second of starting, but a run that
-            # never gets that far (image missing, OOM-kill at startup) would
-            # otherwise leave the old file in place — and the terminal-state
-            # ingest below would publish it as if this run had produced it,
-            # attributing one target's findings to a scan of another.
-            stale = run_dir / "out.json"
-            try:
-                stale.unlink()
-            except FileNotFoundError:
-                pass
-            except OSError as e:
-                logger.warning(f"[trufflehog] could not clear the previous {source} artifact: {e}")
+            # A new folder for every run. The PREVIOUS run's artifact must not
+            # outlive it: a run that never writes its own (image missing, OOM-kill
+            # at startup) would have it published as this run's, attributing one
+            # target's findings to a scan of another. And its container could
+            # write here, so a link it left as job.json would be written through.
+            _remove_run_dir(run_dir)
+            run_dir.mkdir(parents=True)
             job = {
                 "project_id": project_id,
                 "user_id": user_id,

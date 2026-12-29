@@ -103,6 +103,8 @@ class Daemon:
             if (cfg.get("HostConfig") or {}).get("AutoRemove") is True:
                 self.auto_remove.add(cid)
             return 201, {"Id": cid, "Warnings": []}
+        if method == "POST" and path == "/volumes/create":
+            return volume_created(body)
         if method == "POST" and re.search(r"/attach$", path):
             return 101, None
         network = re.match(r"^/(?:v[\d.]+/)?networks/([^/]+)$", path)
@@ -119,6 +121,12 @@ class Daemon:
         A call on a container counts whether it named it or its full id, which
         the broker forwards."""
         return any(r["method"] == method and r["path"] in _by_name_or_id(self, path) for r in self.received)
+
+
+def volume_created(body):
+    """The daemon's answer to a local volume's create: the volume with its options."""
+    spec = json.loads(body)
+    return 201, {"Name": spec["Name"], "Driver": spec.get("Driver", "local"), "Options": spec.get("DriverOpts")}
 
 
 def _by_name_or_id(daemon, path):
@@ -333,6 +341,8 @@ class ToolDaemon:
                 await writer.drain()
                 await asyncio.sleep(self.create_close_delay)
             return
+        if method == "POST" and p == "/volumes/create":
+            return self._send(writer, *volume_created(body))
         net = re.match(r"^/networks/([^/]+)$", p)
         if method == "GET" and net:
             if net.group(1) not in self.networks:

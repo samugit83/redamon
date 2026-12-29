@@ -5824,7 +5824,12 @@ cmd_purge() {
     docker network rm "${_proj}_pentest-net" >/dev/null 2>&1 || true
     # Per-run TruffleHog scratch dirs (job file + findings before publication).
     # One per project+source, so bounded — but `purge` claims to leave nothing.
-    rm -rf /tmp/redamon/trufflehog_* >/dev/null 2>&1 || true
+    # (/tmp/redamon/trufflehog_* is where releases before 8.1.1 kept them.)
+    rm -rf /tmp/redamon-trufflehog/trufflehog_* /tmp/redamon/trufflehog_* >/dev/null 2>&1 || true
+    # The volumes the Docker broker mounts host folders through. Removing one
+    # removes the volume only, never the folder it stands for.
+    docker volume ls -q --filter 'name=^redamon-bind-' 2>/dev/null \
+        | xargs -r docker volume rm >/dev/null 2>&1 || true
     # JS Recon's TruffleHog stage dirs: copies of a target's JavaScript, which a
     # run removes itself unless its container was killed or crashed.
     rm -rf /tmp/redamon/js_recon_th_* >/dev/null 2>&1 || true
