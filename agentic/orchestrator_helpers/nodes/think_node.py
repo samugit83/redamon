@@ -34,6 +34,7 @@ from orchestrator_helpers.json_utils import json_dumps_safe, normalize_content
 from orchestrator_helpers.parsing import try_parse_llm_decision
 from orchestrator_helpers.config import get_identifiers, get_tenant_id, is_session_config_complete
 from orchestrator_helpers.finding_guard import unrecorded_confirmations, unrecorded_note
+from orchestrator_helpers.run_notes import RUN_NOTE
 from code_intel import locations as _code_locations
 from orchestrator_helpers.llm_retry import retry_llm_call
 from orchestrator_helpers.llm_retry import llm_error_reason
@@ -1387,7 +1388,8 @@ async def think_node(state: AgentState, config, *, llm, guidance_queues, neo4j_c
     # LLM's own past output, which is semantically wrong).
     if _fireteam_gate_note:
         updates["messages"] = [HumanMessage(
-            content=f"[system] deploy_fireteam rejected: {_fireteam_gate_note}. Choose use_tool, plan_tools, transition_phase, or complete instead."
+            content=f"[system] deploy_fireteam rejected: {_fireteam_gate_note}. Choose use_tool, plan_tools, transition_phase, or complete instead.",
+            additional_kwargs=RUN_NOTE,
         )]
 
     # Persist deep think result in state (only when newly triggered)
@@ -2173,7 +2175,8 @@ async def think_node(state: AgentState, config, *, llm, guidance_queues, neo4j_c
                     content=f"[system] You are ALREADY in the {phase} phase — that transition was a "
                             f"no-op and did NOT end anything. Do NOT request transition_phase to "
                             f"{phase} again. Proceed with the next concrete step of your workflow "
-                            f"(probe/build/submit your payload)."
+                            f"(probe/build/submit your payload).",
+                    additional_kwargs=RUN_NOTE,
                 )]
             return updates
 
@@ -2195,7 +2198,8 @@ async def think_node(state: AgentState, config, *, llm, guidance_queues, neo4j_c
                 )
                 updates["messages"] = [HumanMessage(
                     content=f"[system] You just transitioned to {to_phase} and are already there. "
-                            f"Do NOT request that transition again. Proceed with your workflow's next step."
+                            f"Do NOT request that transition again. Proceed with your workflow's next step.",
+                    additional_kwargs=RUN_NOTE,
                 )]
             return updates
 
@@ -2236,7 +2240,7 @@ async def think_node(state: AgentState, config, *, llm, guidance_queues, neo4j_c
             updates["_decision"]["tool_name"] = None
             updates["execution_trace"] = _refused_transition_trace(
                 state, updates, iteration, phase, to_phase, _text)
-            updates["messages"] = [HumanMessage(content=f"[system] {_text}")]
+            updates["messages"] = [HumanMessage(content=f"[system] {_text}", additional_kwargs=RUN_NOTE)]
             if _refused_transitions(state.get("execution_trace"), to_phase) >= 2:
                 updates["task_complete"] = True
                 updates["completion_reason"] = _text
@@ -2315,7 +2319,8 @@ async def think_node(state: AgentState, config, *, llm, guidance_queues, neo4j_c
             updates["messages"] = [HumanMessage(
                 content=f"[system] switch_skill rejected: '{new_skill}' is not an enabled attack "
                         f"skill. Enabled skills: {sorted(enabled_builtins)}. Keep working with your "
-                        f"current skill, or emit switch_skill again with an enabled to_skill."
+                        f"current skill, or emit switch_skill again with an enabled to_skill.",
+                additional_kwargs=RUN_NOTE,
             )]
         elif outcome == "noop":
             logger.info(

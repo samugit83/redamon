@@ -15,6 +15,7 @@ from state import (
 )
 import orchestrator_helpers.chain_graph_writer as chain_graph
 from orchestrator_helpers.config import get_identifiers, get_tenant_id
+from orchestrator_helpers.run_notes import RUN_NOTE
 from prompts import PHASE_TRANSITION_MESSAGE, USER_QUESTION_MESSAGE
 
 logger = logging.getLogger(__name__)
@@ -134,7 +135,7 @@ async def process_approval_node(state: AgentState, config, *, neo4j_creds) -> di
         return {
             **clear_approval_state,
             "messages": [
-                HumanMessage(content=f"User modification: {modification}"),
+                HumanMessage(content=f"User modification: {modification}", additional_kwargs=RUN_NOTE),
                 AIMessage(content="Understood. Adjusting approach based on your feedback."),
             ],
         }
@@ -216,7 +217,7 @@ async def process_answer_node(state: AgentState, config) -> dict:
         "user_question_answer": None,
         "qa_history": qa_history,
         "messages": [
-            HumanMessage(content=f"User answer: {answer}"),
+            HumanMessage(content=f"User answer: {answer}", additional_kwargs=RUN_NOTE),
             AIMessage(content="Thank you for the clarification. Continuing with the task..."),
         ],
     }
