@@ -1,10 +1,16 @@
 /**
  * The AI Navigator event contract (plan Appendix B): every agent event rebuilt from its known fields,
- * anything else dropped, citations only to the two allowlisted sites.
+ * anything else dropped, citations only to the two allowlisted sites and an installed plugin's docs.
  *
  * @vitest-environment node
  */
-import { describe, test, expect } from 'vitest'
+import { describe, test, expect, vi } from 'vitest'
+
+vi.mock('@/lib/corePlugins/index.generated', () => ({
+  CORE_PLUGINS: [{ id: 'example-core-plugin', version: '1.0.0', displayName: 'Example Core plugin' }],
+  CORE_PLUGIN_ENTRIES: [],
+}))
+
 import { citationUrlAllowed, stripUnknownMarkers, validateAgentEvent } from './events'
 
 const cite = (over: Record<string, unknown> = {}) => ({
@@ -51,6 +57,13 @@ describe('citation URLs', () => {
     ['http://www.redamon.org/docs', false],
     ['https://github.com/someone/redamon/wiki', false],
     ['https://www.redamon.org/docs/x?q=1', false],
+    ['/plugin-docs/example-core-plugin/Home', true],
+    ['/plugin-docs/example-core-plugin/Example-Feature#what-it-shows', true],
+    ['/plugin-docs/not-installed/Home', false],
+    ['/plugin-docs/example-core-plugin', false],
+    ['/plugin-docs/example-core-plugin/../settings', false],
+    ['//plugin-docs/example-core-plugin/Home', false],
+    ['https://evil.example/plugin-docs/example-core-plugin/Home', false],
   ])('%s → %s', (url, ok) => {
     expect(citationUrlAllowed(url)).toBe(ok)
   })

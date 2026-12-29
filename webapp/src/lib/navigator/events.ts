@@ -4,15 +4,22 @@
  * every agent event is rebuilt here from its known fields with their caps, and anything unknown is
  * dropped. Agent text never reaches the browser outside a validated field.
  */
+import { CORE_PLUGINS } from '@/lib/corePlugins/index.generated'
 import { NAVIGATOR_ROUTES, type NavigatorRoute } from './constants'
 
+const PLUGIN_DOCS_URL = /^\/plugin-docs\/[a-z][a-z0-9-]{1,39}\/[A-Za-z0-9][A-Za-z0-9-]{0,120}(#[a-z0-9\-_]+)?$/
+
+/** The agent's own copy is `url_allowed` in agentic/navigator/citations.py (events.parity.test.ts). */
 export const CITATION_URL_PATTERNS: readonly RegExp[] = [
   /^https:\/\/www\.redamon\.org\/docs(\/[a-z0-9-]+)?(#[a-z0-9\-_]+)?$/,
   /^https:\/\/github\.com\/samugit83\/redamon\/wiki(\/[A-Za-z0-9-]+)?(#[a-z0-9\-_]+)?$/,
+  PLUGIN_DOCS_URL,
 ]
 
 export function citationUrlAllowed(url: unknown): url is string {
-  return typeof url === 'string' && CITATION_URL_PATTERNS.some((re) => re.test(url))
+  if (typeof url !== 'string' || !CITATION_URL_PATTERNS.some((re) => re.test(url))) return false
+  // The docs of a plugin that isn't installed have no page to open.
+  return !PLUGIN_DOCS_URL.test(url) || CORE_PLUGINS.some((p) => p.id === url.split('/')[2])
 }
 
 export interface Citation {

@@ -1,8 +1,11 @@
 /**
  * The page the person asked from, as a hint for the docs route. Only a pathname of a known app
- * screen is kept, without its query string; anything else is dropped. Never trusted for access.
+ * screen is kept, without its query string; anything else is dropped. While a Core plugin's own
+ * screen is open there (`slot`), the hint is that screen's page of the plugin's docs. Never trusted
+ * for access.
  */
 import { PAGE_WIKI } from '@/components/ui/WikiInfoButton/wiki-links'
+import { slotDocsPage } from '@/lib/corePlugins/runtime'
 
 const SCREENS: ReadonlyArray<[RegExp, string | null]> = [
   [/^\/graph$/, PAGE_WIKI.graph.page],
@@ -28,7 +31,7 @@ export interface PageContext {
 
 export function pageContextOf(raw: unknown): PageContext | null {
   if (!raw || typeof raw !== 'object') return null
-  const path = (raw as { path?: unknown }).path
+  const { path, slot } = raw as { path?: unknown; slot?: unknown }
   if (typeof path !== 'string' || path.length > 120) return null
   const clean = path.split(/[?#]/)[0]
   // A project id in the path is the person's own data; the agent needs only the screen.
@@ -36,7 +39,7 @@ export function pageContextOf(raw: unknown): PageContext | null {
     if (re.test(clean)) {
       const shown = clean.replace(/^\/projects\/[A-Za-z0-9_-]+\/settings$/, '/projects/<id>/settings')
         .replace(/^\/plugins\/[A-Za-z0-9_-]+$/, '/plugins/<id>')
-      return { path: shown, wiki_hint: hint }
+      return { path: shown, wiki_hint: (typeof slot === 'string' && slotDocsPage(slot)) || hint }
     }
   }
   return null

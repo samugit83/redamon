@@ -72,7 +72,8 @@ def _question(req: ChatRequest, decision: RouteDecision) -> str:
 def _system_for(route: str, index: WikiIndex, req: ChatRequest, answer: bool, language: str,
                 refused: dict[str, str], handoff: bool) -> str:
     if route == "docs":
-        base = prompts.DOCS.format(wiki_hint=req.wiki_hint or "none", toc=toc_text(index))
+        hint = index.resolve_page(req.wiki_hint)
+        base = prompts.DOCS.format(wiki_hint=hint.name if hint else "none", toc=toc_text(index))
     elif route == "graph":
         base = prompts.GRAPH.format(cypher_rules=cypher_rules(), labels=label_lines())
     elif route == "records":

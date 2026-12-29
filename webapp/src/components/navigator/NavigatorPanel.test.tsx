@@ -7,6 +7,7 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, cleanup, fireEvent, waitFor, act } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { showSlot } from '@/lib/corePlugins/activeSlot'
 
 const h = vi.hoisted(() => ({
   confirm: true,
@@ -165,6 +166,20 @@ describe('sending', () => {
     await typeAndSend('what is on this page?')
     await waitFor(() => expect(posts('/messages')).toHaveLength(1))
     expect(JSON.parse(posts('/messages')[0].body!)).toMatchObject({ pageContext: { path: '/insights' } })
+  })
+
+  test('a send from an installed plugin’s screen names that screen, and only while it shows', async () => {
+    mount('pA')
+    await screen.findByText('answer in tA')
+    const hide = showSlot('example-core-plugin:example-tab')
+    await typeAndSend('what is on this tab?')
+    await waitFor(() => expect(posts('/messages')).toHaveLength(1))
+    expect(JSON.parse(posts('/messages')[0].body!).pageContext).toEqual({ path: '/graph', slot: 'example-core-plugin:example-tab' })
+    hide()
+    await waitFor(() => expect(screen.queryByRole('button', { name: /stop/i })).toBeNull())
+    await typeAndSend('and here?')
+    await waitFor(() => expect(posts('/messages')).toHaveLength(2))
+    expect(JSON.parse(posts('/messages')[1].body!).pageContext).toEqual({ path: '/graph' })
   })
 
   test('refused before anything was saved (project_busy): Retry sends the same text again', async () => {

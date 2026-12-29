@@ -10,6 +10,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useFeatureModelGate } from '@/components/shared/FeatureModelGate'
+import { activeSlot } from '@/lib/corePlugins/activeSlot'
 import { stripUnknownMarkers } from '@/lib/navigator/events'
 
 export interface CitationView {
@@ -215,6 +216,7 @@ export function useNavigatorChat(projectId: string | null, opts: {
     const sentThread = threadRef.current
     // Read at send time, so a navigation does not make a new `send` (and re-render the chat).
     const pagePath = optsRef.current.pagePath
+    const slot = activeSlot()
 
     const patchAnswer = (fn: (a: ChatMessage) => ChatMessage) =>
       setMessages((list) => list.map((m) => (m.id === tempAnswer.id ? fn(m) : m)))
@@ -224,7 +226,7 @@ export function useNavigatorChat(projectId: string | null, opts: {
       res = await fetchWithFeatureModel('navigator', () => fetch(`${api(projectId)}/messages`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ threadId: sentThread, text: trimmed, pageContext: pagePath ? { path: pagePath } : undefined }),
+        body: JSON.stringify({ threadId: sentThread, text: trimmed, pageContext: pagePath ? { path: pagePath, ...(slot ? { slot } : {}) } : undefined }),
         signal: controller.signal,
       }))
     } catch {

@@ -90,6 +90,7 @@ snippet is not a source and is never cited; read the section, then cite it.
 - Every fact you state must come from a section you read; cite it with the [S#] id that \
 wiki_read returned in its "cite" field, and only those ids.
 - The page the user is on ({wiki_hint}) is a hint about context, not the answer.
+- Pages of installed plugins are named <plugin-id>:<Page>: quote such a name exactly when you read one.
 - If the documentation does not cover it, say so.
 
 The documentation's table of contents:

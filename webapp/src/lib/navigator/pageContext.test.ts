@@ -5,7 +5,13 @@
  *
  * @vitest-environment node
  */
-import { describe, test, expect } from 'vitest'
+import { describe, test, expect, vi } from 'vitest'
+
+vi.mock('@/lib/corePlugins/index.generated', async () => ({
+  CORE_PLUGINS: [{ id: 'example-core-plugin', version: '1.0.0', displayName: 'Example Core plugin' }],
+  CORE_PLUGIN_ENTRIES: [{ id: 'example-core-plugin', register: (await import('@core-plugin-example/index')).default }],
+}))
+
 import { PAGE_WIKI } from '@/components/ui/WikiInfoButton/wiki-links'
 import { pageContextOf } from './pageContext'
 
@@ -26,6 +32,24 @@ describe('pageContextOf', () => {
     expect(pageContextOf({ path: '/projects/cmabc123secret/settings' }))
       .toEqual({ path: '/projects/<id>/settings', wiki_hint: PAGE_WIKI.projectSettings.page })
     expect(pageContextOf({ path: '/plugins/acme-skiller' })).toEqual({ path: '/plugins/<id>', wiki_hint: PAGE_WIKI.plugins.page })
+  })
+
+  test('an open plugin screen gives its own page of the plugin’s docs', () => {
+    expect(pageContextOf({ path: '/graph', slot: 'example-core-plugin:example-tab' }))
+      .toEqual({ path: '/graph', wiki_hint: 'example-core-plugin:Example-Feature' })
+  })
+
+  test.each([
+    ['a plugin screen without a page', 'example-core-plugin:example-section'],
+    ['an unknown one', 'other-plugin:tab'],
+    ['a page name', 'example-core-plugin:Home'],
+    ['no string', { id: 'example-core-plugin:example-tab' }],
+  ])('%s leaves the screen’s own hint', (_name, slot) => {
+    expect(pageContextOf({ path: '/graph', slot })).toEqual({ path: '/graph', wiki_hint: PAGE_WIKI.graph.page })
+  })
+
+  test('a plugin screen does not make an unknown path known', () => {
+    expect(pageContextOf({ path: '/api/x', slot: 'example-core-plugin:example-tab' })).toBeNull()
   })
 
   test.each([

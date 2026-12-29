@@ -45,7 +45,8 @@ class HistoryTurn(BaseModel):
 class PageContext(BaseModel):
     model_config = ConfigDict(extra="ignore")
     path: Optional[str] = Field(None, max_length=200)
-    wiki_hint: Optional[str] = Field(None, max_length=120)
+    # The longest name of a plugin's page: its id (40), a colon and the page (121).
+    wiki_hint: Optional[str] = Field(None, max_length=162)
 
 
 class ChatBody(BaseModel):

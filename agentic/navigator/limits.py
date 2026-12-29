@@ -19,6 +19,9 @@ WIKI_SEARCH_MAX_K = 8
 WIKI_QUERY_MAX_CHARS = 200
 WIKI_SNIPPET_CHARS = 240
 WIKI_SUMMARY_CHARS = 160
+#: Each installed Core plugin's docs; the public wiki has no cap.
+PLUGIN_DOCS_MAX_PAGES = 200
+PLUGIN_DOCS_MAX_BYTES = 4 * 1024 * 1024
 
 ROUTES = ("docs", "graph", "records", "workspace", "direct")
 DATA_ROUTES = ("graph", "records", "workspace")

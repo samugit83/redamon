@@ -6,7 +6,8 @@ the same section twice reuses its id. Links are built from the index, never from
 - `url`: the page's `public_url` (read from its canonical banner, which the docs site adds to the
   pages it publishes) plus `#<anchor>`; a page without the banner is not published yet, so it is
   cited on the GitHub wiki only, never as a redamon.org 404;
-- `mirror_url`: the GitHub wiki page, the source every copy is pulled from.
+- `mirror_url`: the GitHub wiki page, the source every copy is pulled from;
+- a page of an installed plugin's docs is only in RedAmon, so both are its address there.
 
 The synthesizer writes only `[S#]` markers; `finalize` drops every marker this run did not
 allocate and lists the ids actually used, in order of first use.
@@ -21,6 +22,7 @@ from navigator.limits import MAX_CITATIONS
 
 PUBLIC_RE = re.compile(r"^https://www\.redamon\.org/docs(/[a-z0-9-]+)?(#[a-z0-9\-_]+)?$")
 MIRROR_RE = re.compile(r"^https://github\.com/samugit83/redamon/wiki(/[A-Za-z0-9-]+)?(#[a-z0-9\-_]+)?$")
+PLUGIN_RE = re.compile(r"^/plugin-docs/[a-z][a-z0-9-]{1,39}/[A-Za-z0-9][A-Za-z0-9-]{0,120}(#[a-z0-9\-_]+)?$")
 GITHUB_WIKI = "https://github.com/samugit83/redamon/wiki"
 PUBLIC_HOME = "https://www.redamon.org/docs"
 
@@ -28,7 +30,7 @@ MARKER_RE = re.compile(r"\[(S\d{1,3})\]")
 
 
 def url_allowed(url: str) -> bool:
-    return bool(PUBLIC_RE.match(url) or MIRROR_RE.match(url))
+    return bool(PUBLIC_RE.match(url) or MIRROR_RE.match(url) or PLUGIN_RE.match(url))
 
 
 def _with_anchor(base: str, anchor: Optional[str], pattern: re.Pattern) -> Optional[str]:
@@ -40,6 +42,10 @@ def _with_anchor(base: str, anchor: Optional[str], pattern: re.Pattern) -> Optio
 
 def build_links(page: str, anchor: Optional[str], public_url: Optional[str]) -> tuple[Optional[str], Optional[str]]:
     """(url, mirror_url) for a section; an anchor outside the allowlist falls back to the page."""
+    plugin_id, colon, plugin_page = page.partition(":")
+    if colon:
+        url = _with_anchor(f"/plugin-docs/{plugin_id}/{plugin_page}", anchor, PLUGIN_RE)
+        return url, url
     mirror_base = GITHUB_WIKI if page == "Home" else f"{GITHUB_WIKI}/{page}"
     mirror = _with_anchor(mirror_base, anchor, MIRROR_RE)
     public = None

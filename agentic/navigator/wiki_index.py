@@ -5,6 +5,10 @@ wiki checkout (`/app/wiki`, a read-only mount of `redamon.wiki`), and rebuilt wh
 modification time changes, checked at most every WIKI_RECHECK_S seconds. A rebuild swaps the
 index in one assignment.
 
+The docs of each installed Core plugin are read by the same rules, from the folders the agent's
+loader verified. A plugin's page is named `<plugin id>:<Page>`; a public page's name has no colon,
+so neither can take the other's place.
+
 Every lookup is by page name and anchor against the index: the model never supplies a path, so
 there is no traversal surface. Sub-directories (hacklab/, xbench_sessions/, xbow-patches/,
 docs/, images/) are never read, `_Footer.md` is skipped and `_Sidebar.md` is used only as the
@@ -23,11 +27,13 @@ import re
 import threading
 import time
 import unicodedata
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Optional
 
-from navigator.limits import (WIKI_DIR, WIKI_RECHECK_S, WIKI_SNIPPET_CHARS,
-                              WIKI_SUMMARY_CHARS)
+import core_plugins
+from navigator.limits import (PLUGIN_DOCS_MAX_BYTES, PLUGIN_DOCS_MAX_PAGES, WIKI_DIR,
+                              WIKI_RECHECK_S, WIKI_SNIPPET_CHARS, WIKI_SUMMARY_CHARS)
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +48,8 @@ _HEADING_RE = re.compile(r"^(#{1,4})\s+(.+?)\s*#*\s*$")
 _FENCE_RE = re.compile(r"^\s*(```|~~~)")
 _WIKI_LINK_RE = re.compile(r"\]\(([A-Za-z0-9][A-Za-z0-9-]*)(#[^)\s]*)?\)")
 _PAGE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,120}$")
+_PLUGIN_ID_RE = re.compile(r"^[a-z][a-z0-9-]{1,39}$")
+_SIDEBAR_LINK_RE = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
 
 _STOP_WORDS = frozenset(
@@ -113,6 +121,18 @@ class Section:
         return " › ".join(self.path)
 
 
+@dataclass(frozen=True)
+class PluginDocs:
+    """The docs folder of an installed Core plugin."""
+    id: str
+    name: str
+    version: str
+    root: str
+
+    def page_name(self, page: str) -> str:
+        return f"{self.id}:{page}"
+
+
 @dataclass
 class Page:
     name: str
@@ -120,6 +140,8 @@ class Page:
     summary: str
     public_url: Optional[str]
     sections: list[Section]
+    #: The Core plugin whose docs hold the page; None for a page of the public wiki.
+    plugin: Optional[PluginDocs] = None
 
 
 @dataclass
@@ -135,9 +157,11 @@ class WikiIndex:
     K1 = 1.4
     B = 0.75
 
-    def __init__(self, pages: dict[str, Page], sidebar: str, built_at: float, mtime: float):
+    def __init__(self, pages: dict[str, Page], sidebar: str, built_at: float, mtime: float,
+                 plugin_sidebars: tuple[tuple[PluginDocs, str], ...] = ()):
         self.pages = pages
         self.sidebar = sidebar
+        self.plugin_sidebars = plugin_sidebars
         self.built_at = built_at
         self.mtime = mtime
         self._lower = {name.lower(): name for name in pages}
@@ -166,13 +190,17 @@ class WikiIndex:
         return len(self._postings)
 
     def resolve_page(self, name: str) -> Optional[Page]:
-        """A page by its name, case-insensitively; spaces read as dashes. Nothing path-like resolves."""
+        """A page by its name, case-insensitively; spaces read as dashes. Nothing path-like resolves.
+        A name without a plugin's id is a public page's, never a plugin's."""
         if not isinstance(name, str):
             return None
         candidate = name.strip().replace(" ", "-")
         if candidate.endswith(".md"):
             candidate = candidate[:-3]
-        if not _PAGE_NAME_RE.match(candidate):
+        plugin_id, colon, page = candidate.partition(":")
+        if colon and not _PLUGIN_ID_RE.match(plugin_id):
+            return None
+        if not _PAGE_NAME_RE.match(page if colon else candidate):
             return None
         real = self._lower.get(candidate.lower())
         return self.pages.get(real) if real else None
@@ -320,14 +348,31 @@ def parse_page(name: str, raw: str) -> Page:
     return Page(name=name, title=title, summary=_summary(summary_src), public_url=public_url, sections=sections)
 
 
-def _sidebar_text(raw: str) -> str:
+def _of_plugin(page: Page, plugin: PluginDocs) -> Page:
+    """The page under its qualified name. A link in it means the same plugin's page, so the text the
+    model reads names that page in full."""
+    page.name, page.plugin, page.public_url = plugin.page_name(page.name), plugin, None
+    for sec in page.sections:
+        sec.page = page.name
+        sec.links = [plugin.page_name(link) for link in sec.links]
+        sec.full_text = _WIKI_LINK_RE.sub(lambda m: f"]({plugin.page_name(m.group(1))}{m.group(2) or ''})", sec.full_text)
+    return page
+
+
+def _sidebar_text(raw: str, plugin: Optional[PluginDocs] = None) -> str:
     """The sidebar as plain lines, `Text (Page[#anchor])`, without the markdown noise."""
+    def link(m: re.Match) -> str:
+        target = m.group(2)
+        if plugin and _PAGE_NAME_RE.match(target.split("#")[0]):
+            target = plugin.page_name(target)
+        return f"{m.group(1)} ({target})"
+
     out = []
     for ln in raw.splitlines():
         s = ln.rstrip()
         if not s.strip() or s.strip() == "---":
             continue
-        s = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", r"\1 (\2)", s)
+        s = _SIDEBAR_LINK_RE.sub(link, s)
         s = s.replace("**", "")
         out.append(s)
     return "\n".join(out)
@@ -361,8 +406,8 @@ def _newest_mtime(root: str, files: list[str]) -> float:
     return newest
 
 
-def build_index(root: str) -> WikiIndex:
-    files = _md_files(root)
+def _read_folder(root: str, files: list[str], plugin: Optional[PluginDocs] = None) -> tuple[dict[str, Page], str]:
+    """A folder's pages by name, and its sidebar."""
     pages: dict[str, Page] = {}
     sidebar = ""
     for fname in files:
@@ -374,20 +419,62 @@ def build_index(root: str) -> WikiIndex:
         if name == "_Footer":
             continue
         if name == "_Sidebar":
-            sidebar = _sidebar_text(raw)
+            sidebar = _sidebar_text(raw, plugin)
             continue
         if not _PAGE_NAME_RE.match(name):
             continue
-        pages[name] = parse_page(name, raw)
-    return WikiIndex(pages, sidebar, time.time(), _newest_mtime(root, files))
+        page = parse_page(name, raw)
+        if plugin:
+            page = _of_plugin(page, plugin)
+        pages[page.name] = page
+    return pages, sidebar
+
+
+def _within_budget(plugin: PluginDocs, files: list[str]) -> list[str]:
+    """The sidebar and the first pages by name that fit, so one plugin's docs never fill the index."""
+    files = sorted((f for f in files if f == "_Sidebar.md" or _PAGE_NAME_RE.match(f[:-3])),
+                   key=lambda f: (f != "_Sidebar.md", f))
+    kept: list[str] = []
+    size = 0
+    for fname in files:
+        try:
+            size += os.stat(os.path.join(plugin.root, fname)).st_size
+        except OSError:
+            continue
+        if size > PLUGIN_DOCS_MAX_BYTES:
+            break
+        kept.append(fname)
+    kept = kept[:PLUGIN_DOCS_MAX_PAGES + ("_Sidebar.md" in kept)]
+    if len(kept) < len(files):
+        logger.warning("[navigator] the docs of %s are over the budget: %d of %d files are read",
+                       plugin.id, len(kept), len(files))
+    return kept
+
+
+def build_index(root: str, plugins: Sequence[PluginDocs] = ()) -> WikiIndex:
+    files = _md_files(root)
+    pages, sidebar = _read_folder(root, files)
+    mtime = _newest_mtime(root, files)
+    sidebars = []
+    for plugin in plugins:
+        files = _md_files(plugin.root)
+        plugin_pages, plugin_sidebar = _read_folder(plugin.root, _within_budget(plugin, files), plugin)
+        if plugin_pages:
+            pages.update(plugin_pages)
+            sidebars.append((plugin, plugin_sidebar))
+            mtime = max(mtime, _newest_mtime(plugin.root, files))
+    return WikiIndex(pages, sidebar, time.time(), mtime, tuple(sidebars))
 
 
 class WikiIndexHolder:
-    """The index in force for one wiki directory: built lazily, refreshed on change."""
+    """The index in force for the wiki directory and the plugins' docs: built lazily, refreshed on
+    change."""
 
-    def __init__(self, root: str = WIKI_DIR):
+    def __init__(self, root: str = WIKI_DIR, plugins: Sequence[PluginDocs] = ()):
         self.root = root
+        self.plugins = tuple(plugins)
         self._index: Optional[WikiIndex] = None
+        self._signature: tuple = ()
         self._checked = 0.0
         self._lock = threading.Lock()
         self._warned = False
@@ -402,11 +489,12 @@ class WikiIndexHolder:
             if idx is not None and now - self._checked < WIKI_RECHECK_S:
                 return idx
             self._checked = now
-            files = _md_files(self.root)
-            mtime = _newest_mtime(self.root, files)
-            if idx is None or mtime != idx.mtime or len(files) != len(idx.pages) + _special_count(files):
-                idx = build_index(self.root)
+            # Read before the files are, so a page changed in between is read again at the next check.
+            signature = tuple(_folder_signature(r) for r in (self.root, *(p.root for p in self.plugins)))
+            if idx is None or signature != self._signature:
+                idx = build_index(self.root, self.plugins)
                 self._index = idx
+                self._signature = signature
                 if not idx.present and not self._warned:
                     self._warned = True
                     logger.warning("[navigator] wiki not installed at %s", self.root)
@@ -417,8 +505,9 @@ class WikiIndexHolder:
         self._checked = 0.0
 
 
-def _special_count(files: list[str]) -> int:
-    return sum(1 for f in files if f in ("_Footer.md", "_Sidebar.md") or not _PAGE_NAME_RE.match(f[:-3]))
+def _folder_signature(root: str) -> tuple[int, float]:
+    files = _md_files(root)
+    return len(files), _newest_mtime(root, files)
 
 
 _HOLDER: Optional[WikiIndexHolder] = None
@@ -429,5 +518,5 @@ def wiki_index() -> WikiIndex:
     global _HOLDER
     with _HOLDER_LOCK:
         if _HOLDER is None:
-            _HOLDER = WikiIndexHolder(WIKI_DIR)
+            _HOLDER = WikiIndexHolder(WIKI_DIR, [PluginDocs(*d) for d in core_plugins.docs_folders()])
     return _HOLDER.get()

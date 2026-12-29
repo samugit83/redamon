@@ -16,8 +16,12 @@ ROUTE = "docs"
 
 
 def toc_text(index: WikiIndex) -> str:
-    """The sidebar, then one line per page: name, title and its first-paragraph summary."""
-    lines = ["Sidebar:", index.sidebar.strip(), "", "Pages (name: title - summary):"]
+    """The sidebar, each installed plugin's own, then one line per page: name, title and its
+    first-paragraph summary."""
+    lines = ["Sidebar:", index.sidebar.strip(), ""]
+    for plugin, sidebar in index.plugin_sidebars:
+        lines += [f"Installed plugin: {plugin.name} (v{plugin.version})", sidebar.strip(), ""]
+    lines.append("Pages (name: title - summary):")
     for name in sorted(index.pages):
         page = index.pages[name]
         lines.append(f"- {name}: {page.title}" + (f" - {page.summary}" if page.summary else ""))
@@ -31,6 +35,11 @@ def _page_or_error(index: WikiIndex, name):
         return None, refused("unknown_page", "No such page." + (f" Close names: {', '.join(close)}" if close else ""),
                              "Looked for a docs page that does not exist")
     return page, None
+
+
+def _plugin_name(index: WikiIndex, page: str) -> dict:
+    plugin = index.pages[page].plugin
+    return {"plugin": plugin.name} if plugin else {}
 
 
 def make_wiki_tools(index: WikiIndex, citations: CitationRegistry) -> list[NavTool]:
@@ -47,7 +56,7 @@ def make_wiki_tools(index: WikiIndex, citations: CitationRegistry) -> list[NavTo
         k = max(1, min(WIKI_SEARCH_MAX_K, k))
         if not query:
             return refused("invalid_args", "query is required", "Searched the docs")
-        hits = [{"page": s.page, "heading_path": s.heading_path, "anchor": s.anchor,
+        hits = [{"page": s.page, **_plugin_name(index, s.page), "heading_path": s.heading_path, "anchor": s.anchor,
                  "snippet": snippet(s.text, query), "score": round(sc, 2)} for s, sc in index.search(query, k)]
         return ToolOutcome(as_json(hits), True, f"Searched the docs for “{query[:80]}”")
 
@@ -79,14 +88,19 @@ def make_wiki_tools(index: WikiIndex, citations: CitationRegistry) -> list[NavTo
         cit = citations.allocate(page.name, sec.anchor, page.title, sec.heading, page.public_url)
         out = {"cite": cit.id if cit else None, "page": page.name, "heading_path": sec.heading_path,
                "anchor": sec.anchor, "text": text, "next_offset": nxt}
+        if page.plugin:
+            out["source"] = f"plugin:{page.plugin.id}"
         where = page.title if sec.heading == page.title else f"{page.title} → {sec.heading}"
         return ToolOutcome(as_json(out), True, f"Read '{where}'")
 
-    page_arg = {"type": "string", "description": "The page name exactly as the table of contents lists it, e.g. Scan-Timeline."}
+    page_arg = {"type": "string", "description": "The page name exactly as the table of contents lists it, e.g. Scan-Timeline. "
+                "A page of an installed plugin is <plugin-id>:<Page>, quoted exactly."}
     return [
-        NavTool("wiki_toc", "The RedAmon documentation's table of contents: the sidebar and every page with a one-line summary.",
+        NavTool("wiki_toc", "The RedAmon documentation's table of contents: the sidebar and every page with a one-line summary. "
+                "Pages of installed plugins are named <plugin-id>:<Page>.",
                 {"type": "object", "properties": {}, "additionalProperties": False}, ROUTE, wiki_toc),
-        NavTool("wiki_search", "Full-text search over every section of the RedAmon documentation. Returns page, heading path, anchor and a snippet.",
+        NavTool("wiki_search", "Full-text search over every section of the RedAmon documentation. Returns page, heading path, anchor and a snippet. "
+                "A page of an installed plugin is named <plugin-id>:<Page>.",
                 {"type": "object", "properties": {
                     "query": {"type": "string", "description": "Keywords, at most 200 characters."},
                     "k": {"type": "integer", "minimum": 1, "maximum": WIKI_SEARCH_MAX_K, "description": "How many hits (default 5)."}},

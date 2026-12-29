@@ -47,6 +47,12 @@ def _skills() -> list[AttackSkill]:
     return [skill for hooks in _hooks() for skill in hooks.skills]
 
 
+def docs_folders() -> list[tuple[str, str, str, str]]:
+    """(id, display name, version, folder) of each plugin that brings docs, for AI Navigator."""
+    return [(p.id, p.manifest["displayName"], p.version, str(p.path / p.manifest["docs"]["path"]))
+            for p in result().plugins if p.manifest.get("docs")]
+
+
 # Tools
 
 def dangerous_tools() -> frozenset[str]:
