@@ -11,7 +11,7 @@ describe('settings that become scanner arguments', () => {
     ['nmapTimingTemplate', `--script=${UPLOAD}`], ['nmapTimingTemplate', `T3 --script=${UPLOAD}`],
     ['nmapTimingTemplate', 'T9'], ['nmapTimingTemplate', ''], ['nmapTimingTemplate', ['T3']],
     ['masscanTopPorts', `--conf=${UPLOAD}`], ['masscanTopPorts', `100\n--conf=${UPLOAD}`],
-    ['masscanTopPorts', '65536'], ['masscanTopPorts', '0'], ['masscanTopPorts', ''],
+    ['masscanTopPorts', '65536'], ['masscanTopPorts', '0'], ['masscanTopPorts', '\n'],
     ['naabuTopPorts', '-config'],
   ])('%s refuses %j, in the MCP tools and in the form, create and import', (key, value) => {
     expect(validateValue(key, field(key)!, value)).not.toBeNull()
@@ -21,7 +21,8 @@ describe('settings that become scanner arguments', () => {
   test.each([
     ['nmapTimingTemplate', 'T0'], ['nmapTimingTemplate', 'T4'], ['masscanTopPorts', '1000'],
     ['masscanTopPorts', 'full'], ['naabuTopPorts', 'full'], ['naabuTopPorts', '100'],
-  ])('%s keeps %s', (key, value) => {
+    ['naabuTopPorts', ''],   // the presets that set their own port list
+  ])('%s keeps %j', (key, value) => {
     expect(validateValue(key, field(key)!, value)).toBeNull()
     expect(numericBoundsRefusal({ [key]: value })).toBeNull()
   })
