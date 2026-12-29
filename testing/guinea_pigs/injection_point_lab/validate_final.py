@@ -179,13 +179,17 @@ def cmd_setup(target: str, options: set) -> int:
     missing = [t for t in targets if not container_of(t)]
     if missing:
         raise SystemExit(f"not on LAB_NETWORK: {missing}")
-    # Defaults, but for what would leave this machine: a look-up of a lab address at an outside service,
-    # and Nuclei's public callback host.
+    # Defaults, but for what would leave this machine: a look-up of a lab address or of a version at an
+    # outside service, and Nuclei's public callback host.
     settings = {**{k: v for k, v in lab.NO_LOOKUPS.items() if k != "subdomainDiscoveryEnabled"},
                 "shodanEnabled": False, "cveLookupEnabled": False, "nucleiInteractsh": False, "nucleiAiTags": False,
-                "triageReviewBudget": 0, "injectionPointScanEnabled": "--off" not in options,
+                "nmapScriptScan": False, "triageReviewBudget": 0, "injectionPointScanEnabled": "--off" not in options,
                 "injectionPointScanProbeUrlFields": "--labels" not in options,
                 "injectionPointScanProbeBodyFields": "--labels" not in options}
+    if target == "all":
+        # Every other scanner on; this module keeps its defaults.
+        settings = {**{k: v for k, v in lab.EXPECTED["scenarios"]["S15"]["settings"].items()
+                       if not k.startswith("injectionPointScan")}, **settings}
     mcp = lab._mcp()
     body = lab.call(mcp, "create_project", {
         "name": f"injection-points-e2e final {target} {''.join(sorted(options - {'--start'}))} (temp)", "engagementKind": "internal",

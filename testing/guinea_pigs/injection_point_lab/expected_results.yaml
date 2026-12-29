@@ -357,6 +357,8 @@ scenarios:
       nucleiInteractsh: false
       nucleiAiTags: false
       nmapEnabled: true
+      # Its `vuln` scripts ask vulners.com about every version found.
+      nmapScriptScan: false
       masscanEnabled: true
       ffufEnabled: true
       arjunEnabled: true
