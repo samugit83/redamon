@@ -179,6 +179,10 @@ reasoned from the code and not reproduced.
 | `graph_db/node_filters/catalog.yaml` | `python3 graph_db/node_filters/build.py` | `graph_db/node_filters/catalog.json`, `webapp/src/lib/nodeFilters/catalog.json`, and the 31 `fixtures/*.json` mirrored into `webapp/src/lib/nodeFilters/fixtures/` | GEN: `build.py --check` via `tests/test_node_filters_engine.py:63-66`; also fails on a setting the registry lacks or a form tab `ProjectForm.tsx` lacks |
 | `graph_db/schema_sections.md` | `python3 tooling/scripts/seed_schema_catalog.py` | `graph_db/schema_catalog.py` | GEN: `--check` regenerates and compares with the committed `graph_db/schema_catalog.py`; `recon/tests/test_schema_catalog.py` runs it and checks the segments against `schema_sections.md` |
 | live `tools/list` of the inbound MCP server | `cd webapp && npm run docs:mcp` | `redamon.wiki/MCP-API-Reference.md` | `apiReference.test.ts` byte-compare; an empty wiki checkout fails it unless `REDAMON_TEST_ALLOW_MISSING` names `wiki` |
+| `versions/core_keys.json` | `python3 tooling/scripts/gen_core_keyrings.py` | `webapp/src/lib/corePlugins/coreKeyring.ts`, `services/core_updater/core_keys.json` | GEN: `tests/test_core_keyrings.py` (`--check`) |
+| the contract of Core plugins (`core_hooks/`, `webapp/src/lib/coreHooks/`) | `python3 tooling/scripts/core_hooks_snapshot.py` | `core_hooks/contract.snapshot.json` | GEN: `tests/test_core_hooks_snapshot.py`; a changed name or type needs a new `CORE_HOOKS_VERSION` |
+| the installed Core plugins | `node webapp/scripts/gen-core-plugin-index.mjs` | `index.generated.ts`, `server.generated.ts` in `webapp/src/lib/corePlugins/` (empty in the repository) | `indexGenerator.test.ts`; the image build writes the real ones |
+| the three Python generators above, with installed Core plugins | `python3 tooling/scripts/build_edition.py` | `core-plugins/.edition/` (git ignores it), sealed by `EDITION.json` | `tests/test_generator_inventory.py` lists every generated file and whether an edition holds it |
 | zod plugin schemas | `cd webapp && npm run plugins:schemas` | `webapp/src/lib/plugins/schemas/json/{manifest,screen,catalog}.schema.json` | `schemasExport.test.ts` |
 | every `webapp/src/app/api/**/route.ts`, the middleware's `PUBLIC_PATHS` / `TOKEN_AUTH_PREFIXES`, the permission registry | `cd webapp && node scripts/gen-route-manifest.mjs` | the `ROUTE_MANIFEST` initializer in `webapp/src/lib/authz/routeManifest.ts` (its notes are hand-kept) and `routeManifest.json` | GEN: `routeManifest.test.ts` ("the generator would change nothing", and the JSON equals the render; coverage both ways) |
 | the route manifest JSON, `permissionCatalog.json`, `e2e-rbac-seed.mjs` | `cd webapp && node scripts/gen-rbac-matrix-rows.mjs` | `tests/fixtures/rbac_matrix/p{3,4,5}_generated.tsv` | GEN: `routePermissions.test.ts` runs `--check`; the rows themselves run only in `tests/rbac_matrix_live.sh`, which the gate does not glob (`*_live.sh`) |
@@ -683,7 +687,7 @@ the live surface.
 
 | Fact | Copies | Guard |
 |---|---|---|
-| Platform version `1.1.0` | 5 pinned copies (section 3.2) + a literal in `services/plugin_runner/tests/test_sdk_contract.py:39` | TEST |
+| Platform version `1.2.0` | 5 pinned copies (section 3.2) + a literal in `services/plugin_runner/tests/test_sdk_contract.py:39` | TEST |
 | JSON schemas | `webapp/src/lib/plugins/schemas/json/*.schema.json` | GEN (`npm run plugins:schemas`) |
 | SDK local validator rules | `services/plugin_runner/sdk/redamon_plugin_sdk/testing.py:36-79` copies permissions, `MAX_PENDING_CHANGE_SETS=5`, `USER_SKILL_MAX_CHARS=512000`, group regex, 8 reserved headings, reserved markers, 10 credential shapes and data-store limits from `webapp/src/lib/plugins/{permissions,overrides,redact,dataStore,settings}.ts`, `userSkills.ts:19`, `agentic/prompts/skill_parts.py:253,263` | PART (`contract_cases.json` exercises a few); every constant equals its source today. The Gateway's value limit is env-tunable (`PLUGIN_DATA_MAX_VALUE_BYTES`), the SDK's is fixed |
 | Plugin and action id regexes | `webapp/src/lib/plugins/ids.ts:8`, `schemas/common.ts:4`, `services/plugin_runner/supervisor/runlist.py:15,17`, `llmFeatures.ts:31` | NONE on the Python side |
@@ -692,6 +696,17 @@ the live surface.
 | Plugin download hosts (4 GitHub hosts) | `DEFAULT_DOWNLOAD_HOSTS` (`webapp/src/lib/plugins/fetchRemote.ts:26-30`), compose's default (`docker-compose.yml:1234`, the one the stack runs with), `README.PLUGINS.md`, `README.TM.SYSTEM_OVERVIEW.md` | NONE. GitHub moving release assets to a new host refuses every plugin download |
 | Extension points and actions | `extensionPoints.ts`, `contributions.ts`, the SDK, `README.PLUGINS.md`, `README.PLUGIN_SDK.md`, `README.DEV.md` §6.6 | PART |
 | The plugins themselves | `redamon-plugins/` (separate repo) | its own signed catalog |
+
+**Core plugins.** Rules that two languages or two images carry, each pair held by one vector file in
+`tests/fixtures/`:
+
+| Fact | Copies | Guard |
+|---|---|---|
+| Package checks and size limits | `webapp/src/lib/corePlugins/`, `services/core_updater/` | TEST (`core_verify_vectors`, `core_manifest`, `core_catalog`, `core_owns_vectors.json`) |
+| Hash of a plugin's files | `core_hooks/_runtime/record.py`, `webapp/scripts/place-core-plugins.mjs` | TEST (`core_build_record`) |
+| Actions a locked plugin keeps | `core_hooks/safety_floor.py`, `webapp/src/lib/corePlugins/safetyFloor.ts` | TEST (`tests/test_core_safety_floor.py`) |
+| Anchors of a docs page | `webapp/src/lib/corePlugins/docs/parse.ts`, `agentic/navigator/wiki_index.py` | TEST (`core_plugin_docs/page_vectors.json`) |
+| Shape of an access key | `webapp/src/lib/plugins/access/accessKey.ts`, and four redaction lists | TEST (`agentic/tests/fixtures/access_key_redaction_vectors.json`, read by the agent's and the webapp's tests) |
 
 ### 4.10 Cross-image mirrors: Python, TypeScript and other images
 

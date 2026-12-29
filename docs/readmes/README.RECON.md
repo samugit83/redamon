@@ -666,6 +666,7 @@ The recon pipeline uses a **fan-out / fan-in** pattern with Python's `concurrent
 | **GROUP 5.5** | Supply-Chain Recon (black-box package harvest + offline OSV verdict, retire.js over served JS, optional GuardDog; then incident enrichment, malicious-host correlation and typosquat detection) | Sequential; dispatches the DIRTY analyzer | Needs JS files from GROUP 5b; runs if `SUPPLY_CHAIN_RECON_ENABLED` |
 | **GROUP 6 Phase A** | Vuln Scan (Nuclei) ∥ GraphQL Security Testing ∥ Subdomain Takeover ∥ VHost & SNI Enumeration ∥ Web Cache Poisoning ∥ Origin Discovery ∥ Route Exposure | Up to 7 parallel tasks (ThreadPoolExecutor, `_isolated` wrappers), each only when enabled; under an RoE rate ceiling one at a time, in the same order (`_run_phase_a_fan_out`) | Needs endpoints from GROUP 5/5b |
 | **GROUP 6 Phase B** | MITRE Enrichment (CWE + CAPEC) | Sequential | Needs CVEs from Phase A (Nuclei) |
+| *Core plugins* | The stages of installed Core plugins, `osint` or `active_scan` (`recon/core_plugin_stages.py`). None without one | `osint` in a pool of their own right after GROUP 3b, `active_scan` in the pool of GROUP 6 Phase A | A stage whose plugin is locked is left out, and what it found before stays |
 
 ### IP attribution
 
@@ -1343,6 +1344,8 @@ the webapp's recording default use the same rule (`agentic/scope_groups.py`,
 Partial Recon lets you run any single tool from the pipeline independently, without triggering a full scan. From the Workflow View or section headers, click the play button on any tool to open a modal that shows existing graph data (subdomains, IPs, ports, BaseURLs, endpoints), accepts custom targets, and launches the tool in isolation. Results are merged into the existing Neo4j graph via `MERGE` -- no duplicates. All 23 pipeline tools are supported (including `graphql_scan` -- custom URLs are validated against project scope and injected via `GRAPHQL_ENDPOINTS` -- and `vhost_sni` -- custom subdomains and IPs are validated and injected before probing). The tool runs with the project's saved settings (timeouts, wordlists, API keys). Custom inputs are validated in real time (scope checks, IP/CIDR format, port ranges). See `recon/partial_recon.py` for the implementation.
 
 A partial run applies the Mute Rules that are active on new scans to what it wrote, in a `finally` and with its own start time, exactly as a full run does ([How a Run Ends](#-how-a-run-ends-prune-and-mute-rules)). It prunes nothing. The webapp refuses to start one while an "apply to current graph" is running.
+
+An installed Core plugin can add tools of its own here. A partial run of one whose access has ended is refused with the reason.
 
 Who may start one: the start and stop routes ask `recon:partial` on the project, the graph-input lists `recon:read`, and a full scan's start `recon:scan` (plus `recon:overwrite` for an overwrite run); with `RBAC_PERMISSIONS_ENABLED` off every project owner holds all of them, as before. A *Read-only analyst* reads the results and is refused a start (403 naming `recon:partial`).
 

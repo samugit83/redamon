@@ -303,6 +303,11 @@ If your plugin needs something the platform cannot do yet (a new extension point
 screen primitive), that part is a pull request to **this** repository, as a generic platform
 capability any plugin could use, never code for one plugin. Open an issue here first.
 
+**Core plugins are not open to contributions.** A Core plugin runs with full access to the server,
+so only RedAmon's maintainer signs one. A change to RedAmon itself is a pull request here, like any
+other; a new hook for Core plugins follows
+[PROMPT.ADD_CORE_HOOK.md](docs/readmes/coding_agent_prompts/PROMPT.ADD_CORE_HOOK.md).
+
 ---
 
 ## Architecture & Development Workflow
@@ -323,6 +328,7 @@ RedAmon runs as a Docker Compose stack. Here's what each service does and how ch
 | neo4j | Neo4j | `graph_db/` | Knowledge graph for all findings |
 | gvm-* | OpenVAS / GVM | `scanners/gvm_scan/` | Vulnerability scanner (optional profile) |
 | plugin-runner, plugin-gateway | Python | `services/plugin_runner/` | Run installed third-party plugins, one isolated worker per plugin version; the gateway proxy is their only way to the webapp |
+| core-updater | Python | `services/core_updater/` | Builds a Core plugin into RedAmon's images; no network, holds the Docker socket ([README.CORE_PLUGINS.md](docs/readmes/README.CORE_PLUGINS.md)) |
 
 **Hot-reload rules:**
 

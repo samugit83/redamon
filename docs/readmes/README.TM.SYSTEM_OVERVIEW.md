@@ -45,6 +45,7 @@
 - **Tradecraft libraries** (`user_tradecraft_resources`, `tradecraft_*`): per-account page stores of external knowledge sites whose untrusted text enters the agent's context.
 - **AI Navigator conversations** (`navigator_threads`, `navigator_messages`): private to the author, not exported.
 - **Supply-chain inputs**: uploaded SBOMs and lockfiles, the offline OSV database, the supplychainattack.org incident catalog.
+- **Core plugins**: code built into the images from a package signed with RedAmon's Core key ([STRIDE.CORE_PLUGINS.md](STRIDE.CORE_PLUGINS.md)); access keys of private plugins
 - **Plugin code and plugin data**: third-party plugin archives installed from a signed catalog, each plugin's own rows (`PluginData`), skill-text overrides a plugin proposes (`PluginOverride`) that become part of the agent's instructions once a person approves them, and versions of a person's own skills (`user_skill.text`) that, once approved, are saved as new user skills.
 
 ### Technology Stack
@@ -234,6 +235,7 @@ graph TD
 | Device sessions (`user_sessions`: IP, user agent, revocation) | Session state | MEDIUM | Personal data; tampering un-revokes a revoked browser session |
 | Tradecraft page store (`tradecraft_entries`, `tradecraft_sections`, `tradecraft_tree_nodes`, `tradecraft_page_ids`, `tradecraft_curations`) | Third-party content | MEDIUM | Untrusted page text the agent reads into its context; written by the agent over `DATABASE_URL`, every statement keyed by owner and resource; integrity (prompt injection) matters more than confidentiality |
 | API usage reports (`api_usage_reports`, one row per user) | Account metadata | MEDIUM | Plan names, usage numbers, last-4 key hints, token expiry dates; never a key, email or raw provider body |
+| Access keys of private plugins (`plugin_access_keys`) and their encryption key (`secrets/vault/redamon_vault.key`) | Credentials | MEDIUM | Read access to the publisher's release repositories until the token ends or is revoked. Encrypted at rest; only the webapp mounts the encryption key |
 | Plugin data (`PluginData`) and pending proposals (`PluginOverride`, status `proposed`) | Plugin state | MEDIUM | Written only through the Gateway, inside the plugin's namespace and quotas; can hold text derived from session transcripts, which carry target data |
 | Plugin worker logs (`redamon-plugin-runner` container logs) | Logs | MEDIUM | May carry target text a plugin printed; rotated at 10 MB × 3 |
 
@@ -254,6 +256,8 @@ graph TD
 | Bridge networks (`redamon-network`, `redamon-orchestrator-net`, `redamon_pentest-net`, `redamon_default`) and runtime bridges (`redamon-codefix-net`, `redamon-supply-chain-net`, `redamon-trufflehog-net`, one `redamon-sbx-<key>` per person and view) | Network segmentation | Trust-zone separation; the runtime bridges are plain NAT bridges with no RedAmon service attached (internet egress, no RedAmon peer), except a sandbox network, which the agent and the capture proxy join as non-forwarding guests |
 | Plugins volume (`plugins`) | Plugin code | Installed plugin versions. Read-write only for the webapp's Plugin Manager (`/data/plugins`), read-only for the runner, so a plugin cannot change its own code or another plugin's |
 | Plugin runner container | Third-party code runtime | `read_only`, `cap_drop: [ALL]` plus `SETUID`/`SETGID`/`KILL` only (to start workers under their own UIDs and stop them), `init`, no setuid binaries; memory, process, file and file-size limits per worker (undumpable, `nice 10`); memory, pids and CPU limits for the container |
+| Core plugin updater (`redamon-core-updater`) and its three volumes | Privileged builder | Holds the Docker socket, so whoever controls it controls the host. `network_mode: none`, `cap_drop: [ALL]`, `read_only`, runs as the checkout's owner, sees the checkout read-only except `core-plugins/`; the webapp writes only `core-staging` and reads only `core-status` |
+| Installed Core plugins (`core-plugins/`, and the images built with them) | First-party code from outside this repository | Runs inside the agent, recon, orchestrator, graph client and webapp. Loaded only when the build record names it with the hash of its files |
 | Plugin networks (`redamon-plugins-net`, `redamon-plugins-edge`) | Network segmentation | `internal`, `gateway_mode_ipv4: isolated`, fixed subnets `10.213.80.0/24` and `10.213.81.0/24`; created on every install, update and up, before any core service is (re)created |
 
 ### 4. Other Assets
@@ -462,8 +466,8 @@ fresh and a step-up password; act-as and the internal key are refused. A token
 minted by an admin would outlive the admin's session, need no further
 authentication, and be indistinguishable from the user's own calls in the audit log.
 
-**The blast radius is bounded by scope, not by prompt.** The surface is 51 tools:
-28 read-only and 23 that change state, each behind its own scope (18 scopes). A
+**The blast radius is bounded by scope, not by prompt.** The surface is 52 tools:
+29 read-only and 23 that change state, each behind its own scope (18 scopes). A
 new token is minted with `recon:read` and `kali:exec`; every other write scope is
 opt-in. A token can start, stop and queue scans, tune settings, write and apply
 presets, record verdicts, reviews and mutes (triage properties on finding nodes,
@@ -741,6 +745,16 @@ which `deploy.sh` seeds from the public origin because nginx drops the port from
 single-host deploy's host bootstrap brings Docker up to Engine 28.0.0 in `init`,
 `harden` and `update`, and its secrets gate refuses a weak `PLUGIN_RUNNER_KEY`
 or `PLUGIN_CALL_TOKEN_SECRET` like the other secrets.
+
+### Core plugins are a different kind
+
+A Core plugin is built into RedAmon's images and runs with everything they have, so none of the
+containment above applies to it. What stands in its place is the origin of its code: a separate
+Core signing key that only RedAmon's maintainer holds, checked by the webapp and again by an
+updater without a network; the confirmed Root with the password; and services that load only the
+files the build record names. Its threat model is a document of its own,
+[STRIDE.CORE_PLUGINS.md](STRIDE.CORE_PLUGINS.md). It also covers the access keys of private
+plugins.
 
 ### Residual risks
 

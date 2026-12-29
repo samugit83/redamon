@@ -12,9 +12,11 @@ When performing these actions, ALWAYS invoke the corresponding skill FIRST:
 | ------ | ----- |
 | Adding a Tradecraft setting, table or column | `tradecraft-library` |
 | Adding a built-in attack skill to the agent | `builtin-agent-skill` |
+| Adding a hook for Core plugins, or editing core_hooks/ or webapp/src/lib/coreHooks/ | `core-plugins` |
 | Adding a non-chat provider type, or a path that picks any provider row | `llm-provider-integration` |
 | Adding a path a project collaborator can reach, or a ticket, token or job that carries a tenant and an actor | `rbac-authz` |
 | Adding a tool AI Navigator can call | `navigator` |
+| Adding a way to start work (a route, a tool, a scan step, a job) that a Core plugin can reach | `core-plugins` |
 | Adding an agent model call site, a retry loop, or a path that builds an LLM from a model id | `agent-in-the-loop` |
 | Adding or integrating an LLM provider | `llm-provider-integration` |
 | Adding, removing or changing a tool on the inbound MCP server | `mcp-server-tools` |
@@ -25,7 +27,9 @@ When performing these actions, ALWAYS invoke the corresponding skill FIRST:
 | Editing AI Navigator (agentic/navigator, lib/navigator, the navigator routes or components) | `navigator` |
 | Editing Tradecraft (agentic/tradecraft, lib/tradecraft, the tradecraft routes or components) | `tradecraft-library` |
 | Editing a Prisma @default, a Python settings default, or the /defaults endpoint | `project-settings-cascade` |
+| Editing a generator whose output an installed Core plugin adds to (recon settings, node filters, graph schema) | `core-plugins` |
 | Editing agent skill classification, phase injection, or the attack-skill UI | `builtin-agent-skill` |
+| Editing how a Core plugin is installed, updated, locked or removed, or the core updater | `core-plugins` |
 | Editing model-id routing or provider credential handling | `llm-provider-integration` |
 | Editing the Agent in the Loop broker, adapter, routes or loop MCP tools | `agent-in-the-loop` |
 | Editing the Logs tab, its routes, lib/logs or a logging setting | `logs-management` |
@@ -101,6 +105,12 @@ server_actions/   Next.js server actions          prisma/schema.prisma  data mod
 The plugin platform (always on; plugins themselves are installed on demand) is
 `src/lib/plugins/`, its routes `src/app/api/{plugins,plugin-gateway,plugin-runner,internal/plugins}/`,
 its UI `src/components/plugins/` and `src/app/plugins/`; the `plugin-platform` skill holds its rules.
+
+Core plugins are `src/lib/corePlugins/` (install, update, removal, docs), `src/lib/coreHooks/` (the
+only files a plugin may import), `src/lib/plugins/access/` and `src/lib/vault/` (the access keys of
+private plugins), their routes `src/app/api/{core-plugins,plugin-docs}/`, and their UI
+`src/components/{corePlugins,coreSlots}/` and `src/app/plugin-docs/`; the `core-plugins` skill holds
+their rules. `webapp/src/core-plugins/<id>/` is a developer's copy of a plugin, ignored by git and by every build.
 
 The per-person Kali sandboxes are `src/lib/sandbox/`: `gateway.ts` decides who may have one
 and with which projects (only from `src/lib/authz/` helpers; a sandbox belongs to the person

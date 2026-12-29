@@ -365,6 +365,15 @@ server `.env` from the same derived origin as `MCP_ALLOWED_ORIGIN` (nginx forwar
   `release-assets.githubusercontent.com` (the release archives); `PLUGINS_DOWNLOAD_HOSTS` is the
   allowlist checked on every redirect hop. Without egress, an admin can still install a plugin
   from files on the Plugins page.
+- **Private and Core plugins need `api.github.com` as well.** RedAmon also asks it once a day
+  whether an access key still works; no answer changes nothing.
+- **Back up `secrets/vault/redamon_vault.key` with the database.** It encrypts the stored access
+  keys, and without it none can be read. The host bootstrap installs `acl`, with which
+  `redamon.sh` lets the webapp's user, and nobody else, read it.
+- **Core plugins are built on the server** by the `core-updater` container, which holds the Docker
+  socket and has no network. A build needs the memory and disk of an update. To keep that
+  container off a shared server, set `REDAMON_CORE_UPDATER=off` in the server `.env`; then
+  `./redamon.sh core-plugin apply` over SSH carries out what Root chose on the page.
 
 ## Security posture
 

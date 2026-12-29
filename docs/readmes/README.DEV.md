@@ -185,8 +185,13 @@ Webapp ──runner key──→ plugin-gateway :7072 ──→ plugin-runner :7
    └── /api/plugin-gateway/v1/* ←── plugin-gateway :7071 ←──────── call token ──────┘
 ```
 
-The agent never calls plugin code: a plugin change a person approved reaches it as data in its
-settings fetch.
+The agent never calls this plugin code: a plugin change a person approved reaches it as data in
+its settings fetch.
+
+A **Core plugin** is the other kind: it is built into the images above and runs inside the agent,
+the recon pipeline, the orchestrator, the graph client and the webapp. One more service installs it,
+`core-updater`, which holds the Docker socket and has no network. RedAmon without a Core plugin
+builds and runs as if there were none ([README.CORE_PLUGINS.md](README.CORE_PLUGINS.md)).
 
 ### Networks
 
@@ -242,6 +247,7 @@ Every service in `docker-compose.yml`; host ports are the defaults of their `${.
 | `recon`, `vuln-scanner`, `github-secret-hunter`, `trufflehog-scanner`, `wcvs`, `codefix-sandbox`, `supply-chain-analyzer`, `supply-chain`, `baddns-scanner`, `ai-attack-surface` | (profile: tools) | — | Tool images: built, never started by compose; a container is spawned per scan |
 | `plugin-runner` | redamon-plugin-runner | internal (7080) | Runs plugin code, one worker process per plugin version (profile: plugins; started only by `redamon.sh`) |
 | `plugin-gateway` | redamon-plugin-gateway | internal (7071, 7072) | The only door between `plugins-net` and the webapp (same image as `plugin-runner`, profile: plugins) |
+| `core-updater` | redamon-core-updater | none, no network | Checks a Core plugin's package, builds the images with it and swaps them (in `docker-compose.core-updater.yml`, profile: core-updater; started only by `redamon.sh`, left out with `REDAMON_CORE_UPDATER=off`) |
 
 > For full Mermaid diagrams, container architecture, and data flow pipelines, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
@@ -386,6 +392,8 @@ redamon/
 │   │   │   │   ├── trufflehog/    #       TruffleHog secret scanner control
 │   │   │   │   ├── roe/            #       Rules of Engagement management
 │   │   │   │   ├── plugins/        #       Plugin platform: Plugins page model, lifecycle, actions, jobs, overrides
+│   │   │   │   ├── core-plugins/   #       Core plugins: Root's operations, the state for everyone
+│   │   │   │   ├── plugin-docs/    #       The pages and images of an installed Core plugin's docs
 │   │   │   │   ├── plugin-gateway/ #       The Gateway plugin code calls (call token only)
 │   │   │   │   ├── plugin-runner/  #       The plugin runner's run list (runner key only)
 │   │   │   │   ├── internal/plugins/ #     Plugin reconciliation (master internal key)
@@ -412,7 +420,9 @@ redamon/
 │   │   │   ├── recon-types.ts      #     Recon pipeline TypeScript types
 │   │   │   ├── llmProviderPresets.ts #   LLM provider configuration presets
 │   │   │   ├── validation.ts       #     Input validation utilities
-│   │   │   ├── plugins/            #     Plugin platform library (see §4.4)
+│   │   │   ├── plugins/            #     Plugin platform library (see §4.4); access/ holds access keys and states
+│   │   │   ├── corePlugins/        #     Core plugins: catalogs, staging, removal, what is installed
+│   │   │   ├── coreHooks/          #     The Core plugin contract for the webapp
 │   │   │   └── report/             #     Report generation utilities
 │   │   └── hooks/                  #   React hooks
 │   │       ├── useAgentWebSocket.ts #    Agent chat WebSocket connection
@@ -452,6 +462,8 @@ redamon/
 │   ├── nuclei-templates/           #   Nuclei template collection
 │   └── docker-compose.yml          #   MCP-specific compose overrides
 │
+├── core_hooks/                     # The Core plugin contract for Python, its loader and its snapshot (README.CORE_PLUGINS.md)
+├── core-plugins/                   # The installed Core plugins and the build record; written by the updater, ignored by .gitignore
 ├── graph_db/                       # Neo4j graph layer: client, mixins, schema (schema_keys.py, schema_sections.md)
 ├── recon_settings/                 # The recon settings registry (registry.yaml) and its generator (build.py)
 ├── scanners/                       # One folder per scan tool, each its own image
@@ -473,6 +485,7 @@ redamon/
 │   ├── platform_version.py         #   Must equal PLUGIN_PLATFORM_VERSION in the webapp
 │   ├── tests/                      #   The plugin_runner test section (image redamon-plugin-runner)
 │   └── tests_live/probe.py         #   Isolation probe run by tests/plugins_isolation_live.sh
+├── services/core_updater/          # Installs, updates and removes Core plugins: verify, build, swap (image redamon-core-updater)
 ├── testing/guinea_pigs/            # Intentionally vulnerable test applications (README.GPIGS.md lists them)
 ├── testing/e2e/                    # Playwright end-to-end tests
 ├── tests/                          # Repo-root Python tests and the shell suites (tests/*_test.sh)
@@ -483,6 +496,7 @@ redamon/
 ├── .github/                        # Issue and pull request templates (there is no CI)
 ├── docker-compose.yml              # Full stack orchestration — all containers, networks, volumes
 ├── docker-compose.plugins.yml      # Plugin overlay (webapp on plugins-edge + plugins volume); loaded only by redamon.sh
+├── docker-compose.core-updater.yml # Core plugins overlay (the updater and the two folders it shares with the webapp); loaded only by redamon.sh
 ├── redamon-plugins/                # NOT part of this repository: optional local clone of the plugin repository, ignored by .gitignore
 ├── CONTRIBUTING.md                 # Contribution guidelines and contributor ranks
 ├── CHANGELOG.md                    # Release history
@@ -497,6 +511,12 @@ developer may clone it at the root of this checkout, where `.gitignore` keeps it
 git commands, commits and pushes are its own. RedAmon never reads that folder at runtime: it
 installs plugins from the published catalog or from uploaded files. How to write a plugin is in
 [README.PLUGIN_SDK.md](README.PLUGIN_SDK.md).
+
+**`redamon-private-plugins/` is another one**: the maintainer's repository of the plugins that have a
+release repository of their own. It is private, and everything here works without it. When it is
+checked out at the root, the unit gate runs its plugins' tests in one more section
+([README.TESTING.md](README.TESTING.md)). Nothing from it may be committed here:
+`tooling/core_plugins/leak_check.py` looks for it.
 
 ---
 
@@ -824,6 +844,10 @@ This is the most important table for day-to-day development. It tells you exactl
 | `docker-compose.yml` | `docker compose up -d` | Compose detects config changes and recreates affected containers |
 | `services/plugin_runner/**` (supervisor, worker, SDK, proxy) | `docker compose --profile plugins build plugin-runner`, then `./redamon.sh up` | Baked into one image, `redamon-plugin-runner`, that both plugin services run; `up` recreates them from the new image |
 | `docker-compose.plugins.yml` | `./redamon.sh up` | Only `redamon.sh` loads the overlay |
+| `core_hooks/**` | Agent and recon images, and `docker compose restart recon-orchestrator`; the updater's too for `_runtime/` | Baked into the two images and mounted into the orchestrator. A change of what a plugin can use is a change of the contract: write its snapshot again ([PROMPT.ADD_CORE_HOOK.md](coding_agent_prompts/PROMPT.ADD_CORE_HOOK.md)) |
+| `webapp/src/lib/corePlugins/**`, `webapp/src/lib/coreHooks/**` | As any `webapp/src` file; the updater's image too for `corePlugins/schemas/` | The updater checks packages against the exported JSON schemas |
+| `services/core_updater/**`, `docker-compose.core-updater.yml` | `COMPOSE_FILE=docker-compose.yml:docker-compose.core-updater.yml docker compose --profile core-updater build core-updater`, then `./redamon.sh up` | Baked into the updater's image; `redamon.sh` loads the overlay and starts the service |
+| A Core plugin's own code | `./redamon.sh core-plugin dev-install <package folder>` | It is a part of the images: nothing is mounted. For the editor and type checks, `core-plugin dev-link <plugin folder>` |
 | A plugin variable in `.env` | `./redamon.sh up` | A plain restart keeps the old environment; `up` runs the plugin preflight again and recreates the services whose environment changed |
 | The plugin platform version | Bump every copy (see [§6.6](#66-adding-a-plugin-extension-point)), rebuild webapp and runner | A runner whose version differs from the webapp's reports itself out of date and starts no worker |
 | `webapp/prisma/schema.prisma` | `docker compose exec webapp npx prisma db push` | Push schema changes to PostgreSQL |
@@ -1062,6 +1086,9 @@ Whoever cuts a release, at least once per minor release:
 5. For data fetching hooks, use TanStack React Query (see `useProjects.ts` for examples).
 
 ### 6.6 Adding a Plugin Extension Point
+
+> This is about Sandboxed plugins. A new place where a **Core** plugin can add something is a hook:
+> [PROMPT.ADD_CORE_HOOK.md](coding_agent_prompts/PROMPT.ADD_CORE_HOOK.md).
 
 An extension point (a UI slot such as `chat.session.actions`, or a behaviour point such as
 `skill.text`) is part of the plugin platform's public contract. Adding one is a **minor**
@@ -1386,6 +1413,8 @@ All deep-dive documentation lives in the `docs/readmes/` folder alongside this f
 |----------|----------------|
 | [README.PLUGINS.md](README.PLUGINS.md) | The plugin platform end to end: architecture, install, update, uninstall |
 | [README.PLUGIN_SDK.md](README.PLUGIN_SDK.md) | The plugin author's reference: everything a plugin can declare, call and show |
+| [README.CORE_PLUGINS.md](README.CORE_PLUGINS.md) | Core plugins, which are built into RedAmon: the contract, the updater, the command line, removal; the access keys and states of every private plugin |
+| [STRIDE.CORE_PLUGINS.md](STRIDE.CORE_PLUGINS.md) | Their threat model |
 
 ### Guides for coding agents
 

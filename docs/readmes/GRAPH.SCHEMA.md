@@ -71,6 +71,10 @@ python3 tooling/scripts/seed_schema_catalog.py
 `schema_keys.py`, so a new label's uniqueness key is declared once and the
 database follows.
 
+A label that belongs to a Core plugin is described in the plugin, never here. Its
+installation makes a copy of the catalog with that label added
+([README.CORE_PLUGINS.md](README.CORE_PLUGINS.md), section 6).
+
 ### Constraints and indexes
 
 The DDL is generated too, and `init_schema` applies all of it on every

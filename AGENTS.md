@@ -14,9 +14,11 @@ When performing these actions, ALWAYS invoke the corresponding skill FIRST:
 | Action | Skill |
 | ------ | ----- |
 | Adding a Tradecraft setting, table or column | `tradecraft-library` |
+| Adding a hook for Core plugins, or editing core_hooks/ or webapp/src/lib/coreHooks/ | `core-plugins` |
 | Adding a node label, relationship, or property to the graph schema | `graph-db-writes` |
 | Adding a path a project collaborator can reach, or a ticket, token or job that carries a tenant and an actor | `rbac-authz` |
 | Adding a tool AI Navigator can call | `navigator` |
+| Adding a way to start work (a route, a tool, a scan step, a job) that a Core plugin can reach | `core-plugins` |
 | Adding an agent model call site, a retry loop, or a path that builds an LLM from a model id | `agent-in-the-loop` |
 | Adding or editing a test file in any section | `redamon-testing` |
 | Adding, cleaning or refreshing a wordlist (mcp/kali-sandbox/wordlists, tooling/scripts/wordlists) | `wordlist-catalog` |
@@ -26,6 +28,8 @@ When performing these actions, ALWAYS invoke the corresponding skill FIRST:
 | Checking or ratcheting a coverage floor | `redamon-testing` |
 | Editing AI Navigator (agentic/navigator, lib/navigator, the navigator routes or components) | `navigator` |
 | Editing Tradecraft (agentic/tradecraft, lib/tradecraft, the tradecraft routes or components) | `tradecraft-library` |
+| Editing a generator whose output an installed Core plugin adds to (recon settings, node filters, graph schema) | `core-plugins` |
+| Editing how a Core plugin is installed, updated, locked or removed, or the core updater | `core-plugins` |
 | Editing the Agent in the Loop broker, adapter, routes or loop MCP tools | `agent-in-the-loop` |
 | Editing the Logs tab, its routes, lib/logs or a logging setting | `logs-management` |
 | Editing the Priority Board, the triage graph mixin, or the MCP triage tools | `priority-board-triage` |
@@ -116,8 +120,11 @@ scanners/             the 11 scan tools, each its own container image
   capture_proxy/        mitmproxy HTTP capture
   ai_attack_surface_scan/  LLM/AI attack-surface scanning
   gvm_scan/  github_secret_hunt/  trufflehog_scan/  baddns_scan/  wcvs/  codefix_sandbox/
+core_hooks/           Python - the contract of Core plugins (its TypeScript half: webapp/src/lib/coreHooks/)
+core-plugins/         the installed Core plugins: written by the updater only, git ignores them
 services/             supporting services (docker_broker, knowledge_base, postgres_db,
-                      plugin_runner: the plugin runner + plugin-gateway proxy image)
+                      plugin_runner: the plugin runner + plugin-gateway proxy image,
+                      core_updater: builds a Core plugin into the images)
 testing/              e2e/ (Playwright) + guinea_pigs/ (vulnerable targets)
 tooling/              scripts/ (e.g. pytest_isolated.py), hooks/, deploy/
 docs/                 readmes/ (prose docs) + assets/ (media)
@@ -129,6 +136,9 @@ carry the `scanners/` prefix.
 `redamon-plugins/`, if present at the root, is a separate git repository (the plugins
 and their signed catalog, public as `samugit83/redamon-plugins`), ignored by
 `.gitignore`: never commit it here, and never put plugin logic in this repository.
+
+`redamon-private-plugins/`, if present, is a separate private repository, ignored the same way.
+Nothing from it goes into this one, a commit message or the wiki: no name, id, code or text.
 
 Prose docs live in `docs/readmes/` (architecture, `README.<SUBSYSTEM>.md`, and
 `docs/readmes/coding_agent_prompts/` "how to add X" guides) and `redamon.wiki/`
@@ -206,7 +216,8 @@ Maintained by hand (not touched by `sync.sh`). One row per skill.
 | `add-partial-recon` | Partial-recon support: graph-sourced inputs, MERGE dedup, the input-node modal, mirror the right ref impl | [SKILL.md](skills/add-partial-recon/SKILL.md) |
 | `mcp-server-tools` | Inbound MCP server tools: regenerate the wiki API reference, spec-accurate destructiveHint, runnable example calls | [SKILL.md](skills/mcp-server-tools/SKILL.md) |
 | `priority-board-triage` | Priority Board layers: nobody writes a score (combine_layers only), one layer per writer, never updated_at, legacy-tolerant readers | [SKILL.md](skills/priority-board-triage/SKILL.md) |
-| `plugin-platform` | Plugin platform: no plugin logic in the base, plugin services only via plugins_converge, overlay-only webapp wiring, every Gateway call re-authorized, plugins only propose | [SKILL.md](skills/plugin-platform/SKILL.md) |
+| `plugin-platform` | Plugin platform (Sandboxed plugins): no plugin logic in the base, plugin services only via plugins_converge, overlay-only webapp wiring, every Gateway call re-authorized, plugins only propose | [SKILL.md](skills/plugin-platform/SKILL.md) |
+| `core-plugins` | Core plugins and private plugins' access: the signing key decides Core, a hook adds and never replaces a check, every door that starts work asks for the access first and reading, exporting and deleting never stop, the updater trusts nothing the webapp says, no plugin named in this repository | [SKILL.md](skills/core-plugins/SKILL.md) |
 | `agent-in-the-loop` | Agent in the Loop (an external MCP client answers the agent's model calls): only inside its own run scope, never retried, refused on every session-less builder, a driver token holds read scopes only, a person picks the brain and answers every approval | [SKILL.md](skills/agent-in-the-loop/SKILL.md) |
 | `navigator` | AI Navigator, the read-only docs and project-data chat: every project read is a webapp callback re-authorized fresh, the person's own model only, no write tool, each tool declares its permissions, exact MCP scopes and level, nothing a chat calls takes a process-wide resource | [SKILL.md](skills/navigator/SKILL.md) |
 | `tradecraft-library` | Tradecraft, each account's library of knowledge sites: every page-store statement keyed by owner and resource, reads never write, page text always untrusted, a login only to its own host and its owner's runs, one catalog policy, model calls labelled and never retried, settings only in the generated spec | [SKILL.md](skills/tradecraft-library/SKILL.md) |

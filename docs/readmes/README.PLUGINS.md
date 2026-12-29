@@ -11,11 +11,16 @@ two audiences:
 - **Plugin authors** working in the separate **`redamon-plugins`** repo, who need to know
   the contract a plugin must satisfy.
 
+RedAmon has four types of plugin (§3.1). This document is about the **Sandboxed** ones, which run
+isolated. **Core** plugins are built into RedAmon's images and are documented in
+[README.CORE_PLUGINS.md](README.CORE_PLUGINS.md), as are the access keys that open every private
+plugin, a Sandboxed one included.
+
 What a specific plugin does (for example the first one, **`skiller`**) is documented in
 that plugin's own folder in `redamon-plugins`, never here. This file describes the host;
 the plugins are its guests.
 
-> **Status: built, plugin platform 1.0.0, part of every RedAmon install** (it needs Docker
+> **Status: built, plugin platform 1.2.0, part of every RedAmon install** (it needs Docker
 > Engine 28.0.0 or newer, §5.4). The plugin tables and stores, the Plugin Manager and the
 > Plugins page, the catalog signature check, the Gateway, the UI host
 > ([`webapp/src/lib/plugins/`](../../webapp/src/lib/plugins/)) and the Runner
@@ -114,9 +119,10 @@ The rest of this document zooms into each box.
 
 ---
 
-## 3. Design principles (the invariants)
+## 3. Design principles (the Sandboxed invariants)
 
-Everything below exists to preserve six rules. A change that breaks one of them is wrong.
+Everything below exists to preserve six rules for Sandboxed plugins. A change that breaks one of
+them is wrong. A Core plugin is a second path beside this one (§3.1): it never loosens a rule here.
 
 1. **The base product always works without any plugin.** Plugins are purely additive.
    Disable or uninstall every plugin and RedAmon behaves exactly as it does today. The core
@@ -137,6 +143,25 @@ Everything below exists to preserve six rules. A change that breaks one of them 
    it, in core UI the plugin does not control (§7.6).
 6. **The platform API is a public contract.** Once plugins depend on an SDK call, an
    extension point or a UI primitive, it is versioned and cannot change silently (§11).
+
+### 3.1 The four types of plugin
+
+| | Runs | Added by | Comes from | Signed with |
+|---|---|---|---|---|
+| **Sandboxed, public** | isolated, in the Runner | whoever holds `platform:plugins` | the catalog of `redamon-plugins`, or a release repository of its own | the official key, or the private-catalog key |
+| **Sandboxed, private** | isolated, in the Runner | the same person, with an access key | a release repository that the key opens | the private-catalog key |
+| **Core, public** | as a part of RedAmon | Root, with the password | a release repository of its own | the Core key |
+| **Core, private** | as a part of RedAmon | Root, with the password and an access key | a release repository that the key opens | the Core key |
+
+- **The key decides Sandboxed or Core.** No field of a catalog or a manifest does: a catalog
+  signed with a Sandboxed key that lists a Core plugin is refused as a whole.
+- **Whether GitHub serves the repository without a token decides public or private.** The catalog
+  says it too, and an installation is refused when the two disagree.
+- A plugin keeps its type for life.
+- The Plugins page shows all four, each card with its type.
+
+Everything from here on is about the Sandboxed types. The two differences of a **private** one are
+where it comes from (§6.2) and that its access can end (§9.7).
 
 ---
 
@@ -420,6 +445,15 @@ whose range includes it.
   it), or uninstalls it. The plugin repository publishes a revocation with its hand-run
   `revoke.yml` (`tools/catalog.py revoke`), approved like a release, and lifts it with
   `unrevoke`.
+- **A release repository of its own.** A Sandboxed plugin can also be published outside
+  `redamon-plugins`, in a repository `redamon-dist/redamon-dist-<id>` that holds `catalog.json`,
+  `catalog.json.sig` and the archives as release assets. That catalog has the format above and three
+  more fields: `source`, the repository, and `pluginId`, both of which must match where it was read,
+  and, for a private plugin, `access: "private"` with `accessHelp`, the publisher's words on how to
+  renew. It is signed with the private-catalog key, may list only its own plugin, and has a serial
+  mark of its own per key and repository. RedAmon reads it over GitHub's API, with the stored access
+  key when the plugin is private ([distCatalog.ts](../../webapp/src/lib/plugins/distCatalog.ts),
+  [distRepo.ts](../../webapp/src/lib/plugins/distRepo.ts)).
 - **Release choice.** The platform installs the newest release whose `platform` range
   includes the running platform version, not simply the newest release.
 - **Download hosts.** Archive URLs must be `https` on an allowlisted host (GitHub release
@@ -1804,6 +1838,14 @@ folder no row references and deletes it (§9.7). The only trace a refused instal
 Install is **rebuild-free**: it copies files onto a volume, writes rows and starts a process.
 Nothing is compiled and no schema changes.
 
+**From a release repository.** The person pastes an access key first
+(`POST /api/plugins/access-keys`); RedAmon checks it with GitHub, stores it and offers the plugin it
+opens. The steps and checks above are the same, with the repository's catalog and its archive. The
+row records where the plugin came from (`source`, `access`, `accessKeyId`, `endDate`), and from then
+on its catalog and its archives come only from there
+([pluginSource.ts](../../webapp/src/lib/plugins/pluginSource.ts)). A key that opens a Core plugin is
+refused here with `core_key_root_only`: Root adds that one.
+
 ### 9.4 Enable and disable
 
 Disabling sets `enabled = false`. The Manager tells the Loader to stop the plugin's workers,
@@ -2011,7 +2053,14 @@ flowchart TB
 - **A lost volume** heals from the catalog, because the checksum pins the exact archive. If the
   release is gone or the host is offline, the plugin becomes `failed` with the reason.
 - **Offline installs.** An admin can upload an archive by hand, together with a catalog and
-  signature that cover it. It goes through exactly the same checks as a download.
+  signature that cover it. It goes through exactly the same checks as a download. For a plugin from
+  a release repository, a stored access key that opens the repository and has not ended is needed
+  too: files can be copied.
+- **Access to a private plugin.** Once a day, and when the webapp starts, RedAmon asks GitHub
+  whether the key still opens the repository. Fourteen days after it stopped, the plugin is locked:
+  the Gateway refuses its calls and its actions are no longer offered, while its stored data and
+  the approved versions of agent skills stay in use. A new key pasted on its card opens it again at
+  once. The states are in [README.CORE_PLUGINS.md §8](README.CORE_PLUGINS.md#8-access-states).
 - **The Runner's view.** When the Runner starts, its Loader asks the Manager for the run list
   (§7.2), so a Runner restart never needs database access.
 
@@ -2201,7 +2250,7 @@ The rules:
 
 ### 11.2 Where the platform version lives
 
-The platform version is `PLUGIN_PLATFORM_VERSION` (1.1.0) in
+The platform version is `PLUGIN_PLATFORM_VERSION` (1.2.0) in
 [platformVersion.ts](../../webapp/src/lib/plugins/platformVersion.ts), with copies in the
 Runner (`platform_version.py`), the SDK and its contract cases that
 `platformVersion.parity.test.ts` holds equal. The Runner image reports the platform version it
@@ -2209,6 +2258,10 @@ was built with. If the two differ, for example after a partial rebuild, the Runn
 itself out of date and runs no worker until they match. All range checks use one semver
 evaluator, in the webapp ([semver.ts](../../webapp/src/lib/semver.ts)); `redamon-plugins` has a
 second one for its CI (`tools/semver.py`), held equal by shared cases.
+
+**1.2.0** (minor) added release repositories and access that can end. It changes no SDK call and
+nothing a plugin has to do: a call of a plugin whose access has ended is refused with 403
+`plugin_unavailable`, as one of a plugin that was switched off.
 
 **1.1.0** (minor) added the `user_skill.text` behaviour point and its permission
 `override:user_skill.text`, the optional `pick: "session.skill"` of a chat action, the `adopted`
@@ -2220,7 +2273,9 @@ the new set, so an instance stays on the old version until an admin accepts it.
 **Downgrading RedAmon below 1.1.0** drops the lineage, provenance and quarantine columns of
 `user_attack_skills` through `db push --accept-data-loss`: skills, names and texts stay, but
 version badges, family numbering and quarantine marks are lost, and no export holds them.
-Check first that no skill is quarantined (the banner in Global Settings). An older image keeps
+Check first that no skill is quarantined (the banner in Global Settings). **Below 1.2.0** it drops
+the columns that say where a plugin came from, and the stored access keys: after an update back, a
+private plugin is locked until its key is pasted again. An older image keeps
 the newer status CHECK (`plugin_overrides_status_ck2`, lower numbers only are dropped), so
 `adopted` rows do not block its start.
 
@@ -2291,6 +2346,8 @@ This document fixes the architecture. The rest lives here:
   RedAmon; each plugin's own `README.md` for what it does.
 - [README.WEBAPP.md](README.WEBAPP.md) "Plugin platform API" for every route, and
   [README.DEV.md](README.DEV.md) §6.6 for adding an extension point.
+- [README.CORE_PLUGINS.md](README.CORE_PLUGINS.md): Core plugins, access keys and access states;
+  [STRIDE.CORE_PLUGINS.md](STRIDE.CORE_PLUGINS.md): their threat model.
 - The wiki's Plugins page for administrators and users.
 
 The design was written before the code. These are the places where the build differs, each
@@ -2328,7 +2385,11 @@ already reflected in the sections above:
   any specific plugin.
 - **Platform version / range**: the version of the platform API; a plugin declares the range
   of platform versions it supports.
-- **Plugin**: an optional feature that lives in `redamon-plugins` and is installed on demand.
+- **Plugin**: an optional feature that is installed on demand. In this document a Sandboxed one,
+  usually from `redamon-plugins`.
+- **Core plugin**: a plugin that is built into RedAmon's images and runs as RedAmon does (§3.1).
+- **Release repository**: a repository that holds one plugin's signed catalog and archives.
+- **Access key**: what opens the release repository of a private plugin.
 - **Catalog**: the signed `catalog.json` in `redamon-plugins`, listing plugins and their
   releases.
 - **Manifest**: a plugin's `plugin.json`, its full contract (identity, compatibility,

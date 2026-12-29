@@ -10,7 +10,11 @@ When performing these actions, ALWAYS invoke the corresponding skill FIRST:
 
 | Action | Skill |
 | ------ | ----- |
+| Adding a hook for Core plugins, or editing core_hooks/ or webapp/src/lib/coreHooks/ | `core-plugins` |
+| Adding a way to start work (a route, a tool, a scan step, a job) that a Core plugin can reach | `core-plugins` |
+| Editing a generator whose output an installed Core plugin adds to (recon settings, node filters, graph schema) | `core-plugins` |
 | Editing container_manager.py bind mounts or security options | `orchestrator-container-spawn` |
+| Editing how a Core plugin is installed, updated, locked or removed, or the core updater | `core-plugins` |
 | Editing the Logs tab, its routes, lib/logs or a logging setting | `logs-management` |
 | Editing the agent's log routing or levels, or a scan's detail writer (tool_log.py, detail_log.py) | `logs-management` |
 | Editing the log archive, the logs file service or the sweeper (recon_orchestrator/log_archive) | `logs-management` |
@@ -55,6 +59,7 @@ sandbox_manager.py     per-person Kali sandboxes: start, stop, adoption, leases,
 sandbox_templates.py   the nuclei templates volume and its daily refresher
 sandbox_contract.py    the sandbox contract (see the rule above)
 resource_governor.py   memory-envelope admission control        mem_calibrate.py  calibration
+core_plugin_jobs.py    jobs, log groups and routes of installed Core plugins (`core-plugins` skill)
 scan_scheduler.py      scheduled scans           admission_ledger.py  in-flight accounting
 hard_guardrail.py  auth.py  local_llm_manager.py
 tests/                 pytest (section recon_orchestrator, image redamon-recon-orchestrator)

@@ -34,6 +34,7 @@ metadata:
 The prohibition itself (no ownership or admin check outside `webapp/src/lib/authz/`) is a CRITICAL RULE in
 [webapp/AGENTS.md](../../webapp/AGENTS.md); this skill says which helper to call instead. Also
 follow `mcp-server-tools` for an MCP tool, `plugin-platform` for a Gateway call,
+`core-plugins` for a route under `/api/core-plugins/` (its guard runs a fixed order of its own),
 `graph-db-writes` for a graph write (its MERGE key is the tenant), `priority-board-triage` for a
 triage write, `redamon-testing` for the tests.
 
@@ -231,4 +232,4 @@ bash tests/rbac_matrix_live.sh  # live: needs the stack up
 - [README.SECURITY_POSTURE.md](../../docs/readmes/README.SECURITY_POSTURE.md) §7 (authorization and multi-tenancy), §9 (tickets), §16 (audit)
 - [README.DEV.md](../../docs/readmes/README.DEV.md) §8, "RBAC feature switches" - each switch, its requirement and roll-back
 - [Sharing-Projects.md](../../redamon.wiki/Sharing-Projects.md), [Identity-and-Access-Management.md](../../redamon.wiki/Identity-and-Access-Management.md) - the levels and toggles as users see them
-- Related skills: `mcp-server-tools`, `plugin-platform`, `graph-db-writes`, `priority-board-triage`, `redamon-testing`
+- Related skills: `mcp-server-tools`, `plugin-platform`, `core-plugins`, `graph-db-writes`, `priority-board-triage`, `redamon-testing`

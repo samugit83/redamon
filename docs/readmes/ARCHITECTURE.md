@@ -278,7 +278,7 @@ flowchart TB
 | RedAmon Terminal | `ws://redamon-kali-<key>-<instance>:8016` | the person's sandbox network + token (not published) | PTY shell in the person's own sandbox (xterm.js; the browser reaches it through the agent's `/ws/kali-terminal` proxy) |
 | Reverse-shell pool (optional) | `KALI_SANDBOX_PORT_POOL` (`[bind-ip:]first-last`) | `127.0.0.1` unless the variable names an address | one host port per sandbox, published at the same number inside (`MSF_REVERSE_PORT`) and used as that person's LPORT for direct reverse shells; held for that person for `KALI_SANDBOX_PORT_HOLD_HOURS` (24 by default) after the sandbox stops; unset, nothing is published and reverse shells go through the person's tunnel, which delivers to 4444 inside the sandbox |
 
-The plugin services (`plugin-runner`, `plugin-gateway`) publish no host port; see
+The plugin services (`plugin-runner`, `plugin-gateway`, `core-updater`) publish no host port; see
 [Plugin Platform](#plugin-platform).
 
 ## Recon Pipeline Detail
@@ -501,10 +501,14 @@ Rules and setup: [README.MCP.SERVER.md §9](README.MCP.SERVER.md#9-agent-in-the-
 
 ## Plugin Platform
 
-Plugins are optional features installed on demand from the signed
-[`redamon-plugins`](https://github.com/samugit83/redamon-plugins) catalog. The platform that
-hosts them is part of every RedAmon stack, and runs plugin code, which is third-party code,
-isolated. The two plugin services are in the `plugins` compose profile, and the webapp's plugin
+Plugins are optional features installed on demand. There are four types. The key that signed a
+plugin decides whether it is **Sandboxed** or **Core**; its release repository decides whether it is
+**Public** or **Private** (an access key opens it). This section is about the Sandboxed ones first,
+from the signed [`redamon-plugins`](https://github.com/samugit83/redamon-plugins) catalog or a
+release repository of their own; [Core plugins](#core-plugins) are below.
+
+The platform that hosts Sandboxed plugins is part of every RedAmon stack, and runs plugin code, which
+is third-party code, isolated. The two plugin services are in the `plugins` compose profile, and the webapp's plugin
 wiring lives in the overlay `docker-compose.plugins.yml`; `redamon.sh` loads the overlay and
 starts the profile on every `install`, `update` and `up`, which a plain `docker compose up -d`
 does not. The plugin networks need Docker Engine 28.0.0 or newer, so RedAmon does too, and a
@@ -573,3 +577,40 @@ Nothing in the platform publishes a host port.
   is unchanged (the SHA-256 recorded at approval) and the text passes validation; otherwise it
   renders the factory text. If the runner is down, approved changes keep
   applying and actions answer `503`.
+
+### Core plugins
+
+A Core plugin is not isolated. It is built into RedAmon's own images and adds to them through a
+closed set of hooks (`core_hooks/`, `webapp/src/lib/coreHooks/`), so only a catalog signed with
+RedAmon's Core key can install one, and only Root can choose it. An installation without a Core
+plugin builds the same images and answers the same routes as one that never had any.
+
+```mermaid
+flowchart LR
+    Dist[Release repository<br/>signed catalog + archives]
+    Webapp[Next.js Webapp<br/>checks and stages]
+    Staging[(core-staging)]
+    Status[(core-status)]
+    Updater[core-updater<br/>no network · Docker socket<br/>checks again with its own keys]
+    Record["core-plugins/<br/>files + build record"]
+    Images["agent · recon · webapp images<br/>recon orchestrator mount"]
+
+    Dist -->|access key, or public| Webapp
+    Webapp -->|package, then one request| Staging
+    Staging -->|read-only| Updater
+    Updater -->|builds, then swaps| Record
+    Record --> Images
+    Updater -->|progress, reports| Status
+    Status -->|read-only| Webapp
+```
+
+| Piece | What it is |
+|---|---|
+| `core-updater` | Builds a Core plugin into the images and swaps them. It holds the Docker socket, so it has no network, no capability, a read-only view of the checkout except `core-plugins/`, and takes one fixed request. `redamon.sh` starts it from `docker-compose.core-updater.yml`; `REDAMON_CORE_UPDATER=off` leaves it out and `./redamon.sh core-plugin apply` does its work. |
+| `core-staging`, `core-status`, `core-updater-state` | Three volumes: the package the webapp hands over, the updater's answers, the updater's own journal. Neither side can write the other's. |
+| `core-plugins/` | The installed files, the build record (`installed.json`) and the editions of RedAmon's generated files. Git ignores its content. |
+| `secrets/vault/` | The key that encrypts stored access keys. Only the webapp mounts it. |
+| Postgres tables | `core_plugin_installs`, `core_plugin_user_notices`, `plugin_access_keys`. |
+
+The design is in [README.CORE_PLUGINS.md](README.CORE_PLUGINS.md), the threat model in
+[STRIDE.CORE_PLUGINS.md](STRIDE.CORE_PLUGINS.md).

@@ -68,6 +68,11 @@ The user doc is the wiki page `AI-Navigator`; the developer notes are the AI Nav
   comment may sit before a subscript (`properties(s)/**/[k]`), and most keywords are valid variable
   names (`limit[k]`); each of these read values in the security review. A tool that returns a new
   secret-bearing field adds it to `SECRET_VALUE_KEYS`.
+- **An installed Core plugin's docs are pages too, named `<plugin id>:<Page>`.** They are read from the
+  image when the index is built (`docs_folders` in [core_plugins.py](../../agentic/core_plugins.py)), only
+  for a plugin the build record names. They are untrusted like the wiki, never replace a wiki page of
+  the same name, and a citation of one opens the docs viewer. Their anchors must equal the viewer's
+  ([page_vectors.json](../../tests/fixtures/core_plugin_docs/page_vectors.json)).
 - **Never log message text, deltas, tool results or Cypher**, in the webapp or the agent: ids,
   codes and timings only (`test_navigator_logging.py`, `stream.test.ts`). That includes the code
   a tool calls: a Neo4j error quotes the query and the value it failed on, so `/graph/exec` and

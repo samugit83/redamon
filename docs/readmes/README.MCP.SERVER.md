@@ -47,6 +47,7 @@ projects reach a token only when it opts in").
 | `list_scan_versions` | Saved graph versions, with `pinned` and `hasSnapshot`. | `recon:read` |
 | `compare_scan_versions` | What changed between two graph states. Counts and names only. | `recon:read` |
 | `describe_recon_settings` | The reference manual for `update_recon_settings`: meanings, types, bounds. | `recon:read` |
+| `list_plugins` | The plugins installed on this RedAmon: id, name, version, `core` or `sandboxed`, `public` or `private`. Nothing here installs, updates or removes one. An installed Core plugin can add tools of its own to the list; their scopes, project level and access are checked before the plugin's code runs. | `recon:read` |
 | `list_recon_presets` | The built-in presets and the account's own, optionally with their values. Saved presets it cannot read are reported `unavailable`, never as none. | `recon:read` |
 | `create_recon_preset` | Save a preset from explicit settings, a copy of another preset, or a capture of a project. Validated like a settings write; never carries scope, limits, credentials or uploads. | `preset:write` |
 | `update_recon_preset` | Rename, re-describe, merge or remove keys in one of the account's presets. Built-ins are immutable. | `preset:write` |

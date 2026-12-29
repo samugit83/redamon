@@ -191,6 +191,22 @@ skill** in the review window creates it. These are the refusals you may meet the
 | `409 name_taken` / `409 skill_limit` | Another of your skills has that name (case and spacing ignored) / you have 1,000 skills | Take the suggested name, or type another / delete a skill in Global Settings |
 | A skill is "Quarantined" in Global Settings and its toggle is disabled | The plugin catalog revoked the plugin version that proposed it, so it was turned off in every project | Read it (Download), then **Release** it to use it again, or delete it. Only its owner can release it |
 
+## A Core plugin, or a private plugin's access key
+
+| Symptom | Cause | Fix |
+|---------|-------|-----|
+| An installation is refused because work runs (`work_running`) | A scan, a chat or a job is under way. An installation replaces the containers that run it | Wait or stop what the message lists, then try again |
+| The installation failed | The page gives the reason for a day. When a build failed, nothing was changed | `docker logs redamon-core-updater` has the build's output. Fix the cause (often a full disk: `./redamon.sh prune`), then install again |
+| It is shown as stuck, or stays at the first step | Nobody carried it out: the updater does not run, or it is switched off (`REDAMON_CORE_UPDATER=off`) | `./redamon.sh status` names the cause. `./redamon.sh up` starts the updater; `./redamon.sh core-plugin apply` does its work once. Root can also give the operation up on the page |
+| "Access to … has ended", and nothing new starts | The plugin's access key ended or was revoked more than 14 days ago | Ask whoever gave you the key for a new one and paste it on the Plugins page. It works again at once. Reading, exporting, deleting and removing always work |
+| A private plugin is locked right after the server's clock was corrected | The clock is more than a day behind the time GitHub last gave | `./redamon.sh core-plugin reset-clock` |
+| An access key cannot be stored (`access_key_vault_unavailable`), or `redamon.sh` warns that it could not grant the webapp access to `secrets/vault/redamon_vault.key` | The webapp's user cannot read the key that encrypts access keys. `redamon.sh` grants it with `setfacl` | Install the `acl` package, then `./redamon.sh up` |
+| After a restored backup, every access key is unreadable | The database came back without `secrets/vault/redamon_vault.key` | Restore that file too, or paste the access keys again |
+| `update` stops because a Core plugin does not work with the new version | No version of it does yet | Wait for one, or `./redamon.sh update --without-core-plugin <id>`, which keeps its data |
+| A Core plugin's screens are missing with `./redamon.sh up dev` | In dev mode the webapp runs from the source tree, which holds no Core plugin | Use `./redamon.sh up`, or `./redamon.sh core-plugin dev-link` for the types and tests |
+
+More: [README.CORE_PLUGINS.md](README.CORE_PLUGINS.md).
+
 ## Host and Docker gotchas
 
 None of these errors out. Each one looks like a broken command or a broken feature.

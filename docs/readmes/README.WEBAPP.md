@@ -51,7 +51,11 @@ webapp/
 │   │   ├── recon-types.ts     # TypeScript types
 │   │   ├── websocket-types.ts # Agent WebSocket message types
 │   │   ├── hard-guardrail.ts  # Deterministic domain blocklist (gov/mil/edu/int)
-│   │   └── plugins/           # Plugin platform: catalog, archives, lifecycle, reconcile, Gateway
+│   │   ├── plugins/           # Plugin platform: catalog, archives, lifecycle, reconcile, Gateway
+│   │   │   └── access/        # A private plugin's access key and its access states
+│   │   ├── corePlugins/       # Core plugins: release repositories, staging, install, remove, docs
+│   │   ├── coreHooks/         # The hooks a Core plugin may use, and the only files it may import
+│   │   └── vault/             # Encryption of the stored access keys
 │   └── providers/             # React context providers
 ├── public/                    # Static assets
 ├── Dockerfile                 # Production multi-stage build
@@ -719,7 +723,17 @@ only.
 
 **For the recon orchestrator** (`POST /api/internal/plugins/reconcile`): the master internal key.
 Crash recovery, heals, revocations and clean-up; one at a time (`202 {skipped: "busy"}` while
-another runs).
+another runs). It also asks GitHub, once a day for each private plugin, whether its access key still
+opens it.
+
+**Private and Core plugins.** `POST /api/plugins/access-keys` `{key}` (`platform:plugins`) stores the
+access key of private Sandboxed plugins and says what it opens. A Core plugin has routes of its own
+under `/api/core-plugins/`, for the confirmed Root, most of them with Root's password, and its docs
+are served to everyone signed in from `/api/plugin-docs/`. They are listed, with the order of their
+checks, in [README.CORE_PLUGINS.md §11](README.CORE_PLUGINS.md#11-the-routes). A Core plugin can add
+routes too: the image build places them (`scripts/place-core-plugins.mjs`), refuses one that meets a
+route of RedAmon or calls no permission check, and wraps each so that the plugin's access is asked
+before its code runs.
 
 ### Tradecraft API
 
@@ -787,6 +801,8 @@ URLs, and on a passwordless managed account the writes that would use or change 
 | `PLUGIN_DATA_MAX_VALUE_BYTES` | The largest single value a plugin may store | `1048576` |
 | `PLUGIN_DATA_MAX_ROWS_PER_OWNER` | Rows one plugin may keep for one user or project | `2000` |
 | `PLUGIN_SKILL_TEXT_MAX_GROWTH` | How much larger than its factory text a whole skill may grow in an approved version (also read by the agent, which applies the same bound) | `1.5` |
+| `REDAMON_CORE_DEV_KEYS` | Development keys whose Core plugins this server accepts from the command line, JSON `[{keyId, publicKey, notAfter}]`, 30 days at most (the Plugins page warns while one is there) | (unset) |
+| `REDAMON_VAULT_KEY` | Path of the key that encrypts stored access keys; `redamon.sh` makes it in `secrets/vault/` | `/run/secrets/redamon_vault/redamon_vault.key` |
 | `AGENT_IN_THE_LOOP_ENABLED` | Shows the `loop/mcp` brain in the chat model picker and registers the three `loop_*` MCP tools; must match the agent's value (both read the repo-root `.env`) | `true` |
 | `MCP_RATE_LOOP_PER_MIN` | The `loop` bucket of the MCP rate limiter, per token: the three `loop_*` tools | `120` |
 

@@ -57,8 +57,10 @@ alias for `unit`).
 | capture_proxy | `redamon-capture-proxy` | `scanners/capture_proxy/tests` |
 | docker_broker | `redamon-docker-broker` | `services/docker_broker/` |
 | plugin_runner | `redamon-plugin-runner` | `services/plugin_runner/tests` |
+| core_updater | `redamon-core-updater` | `services/core_updater/tests` |
 | shell | (host bash) | `tests/*_test.sh` |
 | webapp | (node) | `webapp/src/**/*.test.ts(x)` via vitest |
+| private plugins | the images of the sections above | the plugins of `redamon-private-plugins/`, only when that repository is checked out (see [Core plugins](#core-plugins)) |
 
 A section that cannot run (its image is not built, or the shell or webapp suite is
 missing its input) **fails** the `unit`, `all` and `coverage` gates: a suite that never
@@ -208,6 +210,39 @@ a development key) or, with `SKILLER_FROM_CATALOG=1`, from the official catalog.
 through `testing/e2e/scripts/stub-llm-server.mjs`, registered as an OpenAI-compatible provider for
 the run and removed at the end, and analyses `testing/e2e/fixtures/skiller-session.json`. Each
 spec skips itself when its files are missing.
+
+### Core plugins
+
+[README.CORE_PLUGINS.md](README.CORE_PLUGINS.md) explains what is tested here. Everything public runs
+in every gate, with the example plugin of `tests/fixtures/core_plugin_example/`:
+
+| Layer | Where | Section |
+|---|---|---|
+| The contract: hooks, snapshot, loader, build record, safety floor, access of every hook | `tests/test_core_*.py`; `webapp/src/lib/coreHooks/*.test.ts(x)` | root-agent; vitest |
+| RedAmon without a plugin stays the same | `tests/test_core_no_plugin.py`, `webapp/src/lib/corePlugins/noPlugin.test.ts` | root-agent; vitest |
+| The example inside each service | `agentic/tests/test_core_plugin_*.py`, `recon/tests/test_core_plugin_stages.py`, `recon_orchestrator/tests/test_core_plugin_jobs.py`, `webapp/src/lib/corePlugins/example*.test.ts(x)` | agent, recon, recon_orchestrator; vitest |
+| The updater | `services/core_updater/tests/` (build its image first: see README.DEV.md §5.3) | core_updater |
+| Two readers of one rule give the same answers: signatures, schemas, versions, `owns` | the vector files in `tests/fixtures/core_*`, read by both the webapp's and the updater's tests | both |
+| Generated files with a plugin's entries | `tests/test_generator_editions.py`, `tests/test_edition_consumers.py` | root-agent |
+| `./redamon.sh core-plugin`, install, update and removal, with a stubbed `docker` | `tests/redamon_core_plugin_cli_test.sh`, `redamon_core_updater_overlay_test.sh`, `redamon_update_core_plugin_test.sh` | shell |
+| Nothing of a private plugin is in this repository | `tooling/core_plugins/leak_check.py`; `tests/test_core_leak_check.py` tests the check itself | root-agent |
+
+What each safety rule of the design is held by is listed in `tests/fixtures/core_safety_rules.json`,
+and `tests/test_core_safety_index.py` fails when a named test is gone.
+
+**Private plugins.** `redamon-private-plugins/` is a repository of its own that most checkouts do not
+have. When it is there, the gate ends with one more section: each plugin's own tests, in the images of
+the sections above and with a Core plugin where the installer puts it; the rules every Core plugin
+keeps (imports, docs, manifest); that repository's tools; and the leak check with its word lists.
+
+```bash
+./redamon.sh test private                       # only that section
+./redamon.sh test private <file or folder>      # a part of it
+./redamon.sh test unit --require-private        # a missing checkout fails (or REDAMON_TEST_REQUIRE_PRIVATE=1)
+```
+
+Its last line begins with `private plugins:`. **Only `PASSED` there says that they were tested, and it
+names what**; without the checkout the line says so and the gate stays green.
 
 ### Agent in the Loop
 

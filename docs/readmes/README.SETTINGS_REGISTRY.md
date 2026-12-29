@@ -78,6 +78,13 @@ curated wins, and only what is missing is filled in. Everything it drafts is a
 starting point, because no extraction can tell whether a `meaning` is TRUE or
 whether a bound is right.
 
+**With a Core plugin installed.** `build.py --edition <folder> --plugin <folder>` writes, into that
+folder, the registry with an installed plugin's entries added, and leaves the committed artifacts
+alone. The updater runs it through `tooling/scripts/build_edition.py`, together with the node
+filters and the graph schema. A plugin only adds: a setting that RedAmon or another plugin has is
+refused ([README.CORE_PLUGINS.md](README.CORE_PLUGINS.md), section 6). A column that a plugin owns
+and no installed plugin describes is withheld from everyone but the project's owner.
+
 ## Three keys that exist because uniformity is a lie
 
 All but four of the 575 settings mappings in `recon/project_settings.py` are

@@ -78,6 +78,8 @@ image digest in `recon_settings/registry.yaml` rebuilds the settings registry).
   `images` check can see. `update` and `status` read the same files (`_stale_baked_services`),
   and a scan refuses to start on a recon image built from other code
   (`recon/helpers/image_freshness.py`);
+- **plugins**: an installed Core plugin's images float no version and carry the values of the
+  plugin's own `pins.json`, which has this file's format and stays in the plugin's folder;
 - **pulled**: the pinned service and tool images are present, and every running container of
   a pinned service runs its pinned digest.
 

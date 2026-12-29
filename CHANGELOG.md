@@ -5,6 +5,33 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.2.0] - 2026-12-29
+
+RedAmon now has four types of plugin. A plugin is **Sandboxed** or **Core**, by where its code runs, and **Public** or **Private**, by who can get it ([Plugins](https://github.com/samugit83/redamon/wiki/Plugins#the-four-types-of-plugin)). Skiller, a Sandboxed and Public plugin, installs, updates and runs as before. This release holds the platform only: with no new plugin installed, scans, chats and settings work as in 8.1.1.
+
+Update with `./redamon.sh update`. It adds one container, `redamon-core-updater`, and one folder to back up with the database, `secrets/vault/`.
+
+### Added
+
+- **Core plugins.** A Core plugin is built into RedAmon's own images and works like a part of it: it can add agent tools and skills, scan stages, single-tool runs, graph nodes, project settings, node filters, tabs, tables, Insights cards, report sections and MCP tools. It is trusted like RedAmon itself, which means root on the server, so only Root can install, update or remove one, with the password asked again, and only a catalog signed with the Core key is accepted. Installing rebuilds three images and restarts the services, usually within 20 minutes. It is refused while a scan, a chat or a job runs, and none can start until it is done. When a build fails, nothing changes.
+- **Private plugins and access keys.** A private plugin comes from a repository of its own and opens with an access key, pasted on the Plugins page. RedAmon checks the key with GitHub, stores it encrypted and sends it to `api.github.com` only. Access is checked once a day. When it ends, the plugin works for 14 more days and then starts nothing new: what it found stays, and reading, exporting, deleting and removing always work. GitHub not answering never counts as the end. A new key brings the plugin back with nothing to install again.
+- **Both kinds on one Plugins page.** Each card carries its badges. Everyone signed in sees an installed Core plugin and can read its docs; only Root sees its access and its buttons, and follows an installation through the restart to its end. Whoever manages a private plugin is told on its screens 30 days before its access ends, and on every page once it has ended.
+- **A plugin's own docs inside RedAmon.** The docs of an installed Core plugin open in a viewer of their own, from the header's book icon or the plugin's screens. AI Navigator reads them too, and cites them.
+- **`./redamon.sh core-plugin`** shows, checks, applies and removes Core plugins from the server, also when the webapp does not start. `./redamon.sh status` names each one and its access.
+- **`list_plugins` over MCP** tells an external agent which plugins are installed, and of which type.
+- **For plugin authors:** the contract of Core plugins and how to add a hook to it ([README.CORE_PLUGINS.md](docs/readmes/README.CORE_PLUGINS.md)), its threat model ([STRIDE.CORE_PLUGINS.md](docs/readmes/STRIDE.CORE_PLUGINS.md)), and a gate that tests a plugin with RedAmon's own suite (`./redamon.sh test private`).
+
+### Changed
+
+- **`./redamon.sh update` asks about installed Core plugins first.** Before it merges anything, it checks that each one has a version for the new release, and installs that version with it. When one has none, it stops and says what helps; `--without-core-plugin <id>` removes the plugin, keeps its data and goes on. With no Core plugin installed nothing is asked.
+- **The plugin platform is 1.2.0.** Plugins made for 1.0 and 1.1 keep working.
+- **Going back below 8.2.0** needs the Core plugins and the private Sandboxed ones removed first: an older RedAmon knows neither them nor their tables ([Plugins](https://github.com/samugit83/redamon/wiki/Plugins)).
+
+### Fixed
+
+- **Someone else's wrong passwords no longer lock you out of protected actions.** Actions that ask for the password again (deleting an account, changing Root, installing a plugin) counted wrong attempts by network address, and believed an address that the request itself had written. Anyone signed in could keep others out of those actions for 15 minutes at a time. The address now counts only when a trusted proxy reports it, as at sign-in; the limit for each account is as before.
+- **Stopping the agent while it waits for a sandbox job always stops it.** When the Stop arrived in the same instant as an answer from the Kali sandbox, it was lost, and the wait went on for ever.
+
 ## [8.1.1] - 2026-12-29
 
 Update with `./redamon.sh update`: three of the fixes below are security fixes, two of them critical, and they need the Docker broker, the orchestrator, the agent and the webapp of this release.

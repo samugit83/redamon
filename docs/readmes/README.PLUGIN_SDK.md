@@ -1,7 +1,7 @@
 # README.PLUGIN_SDK
 
 The reference for **plugin authors**: everything a RedAmon plugin can declare, call and
-show, as implemented in **plugin platform 1.0.0**. It is the public contract of the platform
+show, as implemented in **plugin platform 1.2.0**. It is the public contract of the platform
 (design principle 6 of [README.PLUGINS.md](README.PLUGINS.md)): a later platform version may
 add to it (a minor version) but changes nothing here without a major version.
 
@@ -11,6 +11,10 @@ separate repository [`samugit83/redamon-plugins`](https://github.com/samugit83/r
 (branch `master`), whose README covers releasing; its first plugin,
 [`skiller/`](https://github.com/samugit83/redamon-plugins/tree/master/skiller), is a complete
 worked example.
+
+This contract is for **Sandboxed** plugins, public or private. A private one is written the same
+way; only where it is published differs. A Core plugin, which runs as a part of RedAmon, has a
+contract of its own: [README.CORE_PLUGINS.md](README.CORE_PLUGINS.md).
 
 Every value below is checked against the code it names. Where this file and the code
 disagree, the code is right and this file is a bug.
@@ -229,7 +233,7 @@ order:
 | `body_too_large` | 413 | Body above its limit: 64 KB; 2 MB for `override.propose`; 8 MB for `data.put`, `llm.invoke` and `jobs/complete`. JSON nesting and container sizes are bounded too. |
 | `invalid_json` | 400 | Not a JSON object. |
 | `invalid_text` | 400 | U+0000 or an unpaired surrogate anywhere in the body (Postgres cannot store them). |
-| `plugin_unavailable` | 403 | The plugin is not enabled, not ready, revoked, or the token is for another version. |
+| `plugin_unavailable` | 403 | The plugin is not enabled, not ready, revoked, its access has ended (a private plugin), or the token is for another version. |
 | `permission_denied` | 403 | The call needs a permission the admin did not grant or the manifest does not declare. |
 | `not_found` | 404 | The token's project or session no longer exists, or is not the user's: on a shared project also a share revoked or below the levels the plugin needs (§4.2), or a project transferred since the action started. |
 | `plugin_not_allowed` | 403 | An admin limited the plugin to permission sets the token's user holds none of (only with `RBAC_GOVERNANCE_ENABLED` on). It applies from the next call, so an action already running can meet it. |

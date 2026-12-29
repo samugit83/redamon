@@ -60,6 +60,12 @@ python3 recon_settings/build.py --check   # fails if any is stale
 
 `--check` is what the drift tests run.
 
+A Core plugin can describe settings of its own. Its installation runs this build with
+`--edition <folder> --plugin <plugin folder>`, which writes a second registry into
+`core-plugins/.edition/` and changes nothing here. `loader.py` reads that one when it exists
+([README.CORE_PLUGINS.md](../docs/readmes/README.CORE_PLUGINS.md), section 6). A plugin's setting
+never goes into `registry.yaml`.
+
 ## Then rebuild the agent
 
 The registry reaches three services on three different schedules, and only one of

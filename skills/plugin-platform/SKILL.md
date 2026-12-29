@@ -1,7 +1,7 @@
 ---
 name: plugin-platform
 description: >
-  The plugin platform, always on: third-party plugin code runs isolated in the plugin
+  The platform of Sandboxed plugins, always on: third-party plugin code runs isolated in the plugin
   runner, reaches RedAmon only through the Gateway, and changes agent behaviour only
   through text a person approved in core UI. The base repository holds no plugin
   logic, and a host that cannot run the platform is refused, never half-started.
@@ -14,7 +14,7 @@ description: >
 license: MIT
 metadata:
   author: redamon
-  version: "1.1.0"
+  version: "1.2.0"
   scope: [root, webapp, agentic]
   auto_invoke:
     - "Editing the plugin platform: the plugins lib or routes, the plugin runner, or the Gateway"
@@ -28,7 +28,8 @@ metadata:
 - Touching how `redamon.sh` or compose start, remove or wire the plugin services.
 
 For a new built-in skill part also follow `builtin-agent-skill` (layer 10, the part registry);
-for an LLM call path, `llm-provider-integration`; for tests, `redamon-testing`.
+for an LLM call path, `llm-provider-integration`; for tests, `redamon-testing`. A Core plugin, an
+access key and the access states are `core-plugins`.
 
 ---
 
@@ -111,10 +112,11 @@ for an LLM call path, `llm-provider-integration`; for tests, `redamon-testing`.
   fails when a production module imports `webapp/src/lib/plugins/__testing__/`.
 - **NEVER widen the sandbox for a Core plugin.** A Core plugin is a second path beside it, built
   into the images and trusted like the core. The signing key decides the type, never a field:
-  Core trust comes only from the Core keyring
-  ([coreKeyring.ts](../../webapp/src/lib/corePlugins/coreKeyring.ts), generated from
-  `versions/core_keys.json`) or `REDAMON_CORE_DEV_KEYS`. `PLUGINS_EXTRA_TRUSTED_KEYS` gives
-  Sandboxed trust only, and a keyring stays empty rather than hold a placeholder key.
+  `PLUGINS_EXTRA_TRUSTED_KEYS` gives Sandboxed trust only.
+- **A private plugin whose access has ended starts nothing new, and what it made stays.** The Gateway
+  ([gateway.ts](../../webapp/src/lib/plugins/gateway.ts)) and the action start
+  ([actions.ts](../../webapp/src/lib/plugins/actions.ts)) refuse with `plugin_unavailable`; an action
+  that was running finishes. Reading, exporting, uninstalling and approved overrides never ask.
 - **A plugin's versions come only from the source it was installed from** (`PluginInstall.source`:
   the official catalog or its own `redamon-dist-<id>` repository), and `PRIVATE_CATALOG_KEYS`
   ([keyring.ts](../../webapp/src/lib/plugins/keyring.ts)) signs only a dist repository's catalog. A key

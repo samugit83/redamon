@@ -343,6 +343,26 @@ which outlive a restart) and each view's copy of its person's custom nuclei
 templates (`templates/<key>`), both gitignored; a sandbox mounts only its own
 view's copy, read-only, and never the holds.
 
+## Core Plugin Endpoints
+
+A Core plugin ([README.CORE_PLUGINS.md](README.CORE_PLUGINS.md)) can describe a job, and
+`recon_orchestrator/core_plugin_jobs.py` runs it: one container per project and kind, with the
+admission, limits, run labels, saved log and removal of the orchestrator's own scans. Without a
+Core plugin these routes answer 404 or an empty list.
+
+| Route | Does |
+|---|---|
+| `POST /core-plugins/{plugin}/jobs/{kind}/{project}/start` | Start the job, after the hard guardrail, the RoE time window, the job credential and memory admission. 403 with the reason when the plugin's access has ended |
+| `GET …/status`, `POST …/stop` | Its state; stop it. Both work whatever the plugin's access state |
+| `POST /core-plugin-jobs/{project}/stop-all` | Stop every plugin job of a project (project delete) |
+| `/core-plugins/{plugin}/<path>` | A route that the plugin added, for its own webapp part |
+| `GET /core-hooks/status` | Which plugins this service loaded, why a part was refused, and the build record of the recon image |
+| `DELETE /logs/projects/{pid}/plugin-groups/{group}` | A plugin's log group of a project, also after the plugin was removed. A group of RedAmon's own is refused |
+
+A job's run kind is `core-plugin:<plugin>:<kind>`, and an image of its own is named
+`redamon-core-<plugin>-<image>`. A plugin's code is loaded from the read-only mount
+`./core-plugins` when the service starts.
+
 ## Log Archive
 
 The orchestrator saves the output of every scan container (full recon, partial

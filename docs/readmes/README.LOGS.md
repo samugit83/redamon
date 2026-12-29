@@ -52,7 +52,10 @@ logs/
 ```
 
 **The ten groups** are fixed: `recon`, `partial_recon`, `gvm`, `github_hunt`, `trufflehog`,
-`supply_chain`, `ai_attack` (the seven scan groups), `agent`, `triage`, `codefix`.
+`supply_chain`, `ai_attack` (the seven scan groups), `agent`, `triage`, `codefix`. An installed Core
+plugin ([README.CORE_PLUGINS.md](README.CORE_PLUGINS.md)) can add scan groups of its own for its
+jobs. They are registered when the orchestrator starts, follow every rule below, and use the default
+logging settings.
 
 **Names.**
 
@@ -384,6 +387,7 @@ and delete runs in the threadpool, never on the event loop. Every route sits beh
 | `POST /logs/projects/{pid}/zip` `{ids}` (≤ 500) | One streamed zip, each member cut at the size its file had when the member started; an id that does not exist fails the whole request before any byte |
 | `DELETE /logs/projects/{pid}/entries` `{ids}` (≤ 500) | `{deleted, refused: [{id, reason}]}`, reasons `log_in_use` (a tracked scan), `not_found`, `invalid_id`, `io_error`; 200 for any valid body |
 | `DELETE /logs/projects/{pid}/agent/{session}` | `{success, removed}`. `{session}` is the raw `Conversation.sessionId`, mapped by `route_key`, never used as a path; an empty one is 400 |
+| `DELETE /logs/projects/{pid}/plugin-groups/{group}` | `{success, removed}`: a Core plugin's group, installed or not (its removal with its data). A group of RedAmon's own is refused |
 | `DELETE /logs/projects/{pid}` | Untracks the project's containers, removes `projects/<pid>/`; `{success, removed, bytes}` |
 | `GET /logs/usage` | `{total_bytes, quota_bytes, projects: {pid: bytes}}` |
 | `DELETE /project/{id}/files` (existing) | Also takes `{"ai_attack_run_ids": [...]}` and deletes each valid uuid's AI attack output folder |

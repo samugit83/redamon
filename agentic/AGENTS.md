@@ -13,10 +13,12 @@ When performing these actions, ALWAYS invoke the corresponding skill FIRST:
 | Adding a Community Agent Skill (importable .md attack workflow) | `add-community-skill` |
 | Adding a Tradecraft setting, table or column | `tradecraft-library` |
 | Adding a built-in attack skill to the agent | `builtin-agent-skill` |
+| Adding a hook for Core plugins, or editing core_hooks/ or webapp/src/lib/coreHooks/ | `core-plugins` |
 | Adding a non-chat provider type, or a path that picks any provider row | `llm-provider-integration` |
 | Adding a path a project collaborator can reach, or a ticket, token or job that carries a tenant and an actor | `rbac-authz` |
 | Adding a tool AI Navigator can call | `navigator` |
 | Adding a tool the agent can call | `agentic-tool-integration` |
+| Adding a way to start work (a route, a tool, a scan step, a job) that a Core plugin can reach | `core-plugins` |
 | Adding an agent model call site, a retry loop, or a path that builds an LLM from a model id | `agent-in-the-loop` |
 | Adding or editing an MCP server the agent uses | `agentic-tool-integration` |
 | Adding or integrating an LLM provider | `llm-provider-integration` |
@@ -27,7 +29,9 @@ When performing these actions, ALWAYS invoke the corresponding skill FIRST:
 | Editing AI Navigator (agentic/navigator, lib/navigator, the navigator routes or components) | `navigator` |
 | Editing Tradecraft (agentic/tradecraft, lib/tradecraft, the tradecraft routes or components) | `tradecraft-library` |
 | Editing a Prisma @default, a Python settings default, or the /defaults endpoint | `project-settings-cascade` |
+| Editing a generator whose output an installed Core plugin adds to (recon settings, node filters, graph schema) | `core-plugins` |
 | Editing agent skill classification, phase injection, or the attack-skill UI | `builtin-agent-skill` |
+| Editing how a Core plugin is installed, updated, locked or removed, or the core updater | `core-plugins` |
 | Editing model-id routing or provider credential handling | `llm-provider-integration` |
 | Editing the Agent in the Loop broker, adapter, routes or loop MCP tools | `agent-in-the-loop` |
 | Editing the Logs tab, its routes, lib/logs or a logging setting | `logs-management` |
@@ -111,6 +115,8 @@ agent_in_the_loop/                       Agent in the Loop: step broker, the loo
 tradecraft/                              Tradecraft: ingestion jobs (ingest/, jobs.py), the page store
                                          (store.py, raw SQL), the /tradecraft/v2 routes, the three tools,
                                          search, the librarian, hints (`tradecraft-library` skill)
+core_plugins.py                          what the installed Core plugins add to the agent (tools, skills,
+                                         prompt text); `core-plugins` skill
 graph_db/  knowledge_base/               COPY-baked copies of the repo-root layers
 mcp_registry.py  project_settings.py     tool registry + per-project settings
 sandbox_router.py  sandbox_runs.py       per-person Kali sandboxes: routing, leases, run stops;

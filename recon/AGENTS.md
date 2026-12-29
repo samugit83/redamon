@@ -10,13 +10,17 @@ When performing these actions, ALWAYS invoke the corresponding skill FIRST:
 
 | Action | Skill |
 | ------ | ----- |
+| Adding a hook for Core plugins, or editing core_hooks/ or webapp/src/lib/coreHooks/ | `core-plugins` |
 | Adding a new tool to the recon pipeline | `recon-tool-integration` |
+| Adding a way to start work (a route, a tool, a scan step, a job) that a Core plugin can reach | `core-plugins` |
 | Adding an LLM \| Jev engine switch to a recon AI hook | `recon-ai-enrichment` |
 | Adding or editing a recon/helpers/ai_planner hook or its /llm endpoint | `recon-ai-enrichment` |
 | Adding partial-recon support for a recon tool | `add-partial-recon` |
 | Changing or adding a project setting or default value | `project-settings-cascade` |
 | Editing SECTION_INPUT_MAP or the partial-recon modal wiring | `add-partial-recon` |
 | Editing a Prisma @default, a Python settings default, or the /defaults endpoint | `project-settings-cascade` |
+| Editing a generator whose output an installed Core plugin adds to (recon settings, node filters, graph schema) | `core-plugins` |
+| Editing how a Core plugin is installed, updated, locked or removed, or the core updater | `core-plugins` |
 | Editing recon execution groups, enrichment modules, or the recon image list | `recon-tool-integration` |
 | Editing the Logs tab, its routes, lib/logs or a logging setting | `logs-management` |
 | Editing the agent's log routing or levels, or a scan's detail writer (tool_log.py, detail_log.py) | `logs-management` |
@@ -49,6 +53,7 @@ main_recon_modules/        per-tool modules for the full pipeline
 partial_recon_modules/     per-tool modules for partial recon
 helpers/                   shared helpers (incl. helpers/ai_planner/ AI enrichment)
 graphql_scan/  cache_scan/ specialized probes
+core_plugin_stages.py      stages and partial tools of installed Core plugins (`core-plugins` skill)
 wordlists/  data/          static assets
 tests/                     pytest (redamon-recon image; sections `recon` + `root-recon`)
 ```
