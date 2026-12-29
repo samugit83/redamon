@@ -37,6 +37,9 @@ KEY_NAME = "redamon_vault.key"
 MOUNTED_DIR = "/run/secrets/redamon_vault"
 MOUNTED_AT = f"{MOUNTED_DIR}/{KEY_NAME}"
 THE_MOUNT = f"./{KEY_DIR}:{MOUNTED_DIR}:ro"
+#: The updater of Core plugins reads the checkout, with an empty folder over secrets/.
+THE_UPDATER = ("docker-compose.core-updater.yml", "core-updater")
+THE_COVER = "${CORE_UPDATER_MASK_SECRETS:-/run/no-secrets}:size=4k,mode=0000"
 THE_READER = "webapp/src/lib/vault/crypto.ts"
 # The code of every image but the webapp's: none of it may name the key, its file, its folder or its variable.
 OTHER_IMAGES = ("agentic", "recon", "recon_orchestrator", "graph_db", "mcp", "services", "scanners",
@@ -123,6 +126,9 @@ def compose_findings(docs: dict[str, dict]) -> list[str]:
                     continue
                 if name == "docker-compose.yml" and service == "webapp" and volume == THE_MOUNT:
                     continue
+                if (name, service) == THE_UPDATER and isinstance(volume, dict) and volume.get("read_only") is True \
+                        and THE_COVER in (spec.get("tmpfs") or []):
+                    continue
                 found.append(f"{name}: {service} binds {source!r}, which reaches the key folder")
             env = _environment(spec)
             for var, value in env.items():
@@ -173,6 +179,20 @@ def _source_files(root: Path):
 class VaultKeyOnlyInWebapp(unittest.TestCase):
     def test_the_key_folder_is_bound_into_the_webapp_alone(self) -> None:
         self.assertEqual(compose_findings(_compose_docs()), [])
+
+    def test_the_updater_passes_only_with_an_empty_folder_over_the_key(self) -> None:
+        file, name = THE_UPDATER
+        self.assertIn('[[ ! -d "$SCRIPT_DIR/secrets" ]] || export CORE_UPDATER_MASK_SECRETS="$SCRIPT_DIR/secrets"\n',
+                      (REPO / "redamon.sh").read_text())
+
+        def writable(service: dict) -> None:
+            next(v for v in service["volumes"] if isinstance(v, dict) and v["source"] == ".")["read_only"] = False
+
+        for what, edit in {"no cover": lambda s: s["tmpfs"].remove(THE_COVER), "writable": writable}.items():
+            with self.subTest(what):
+                docs = copy.deepcopy(_compose_docs())
+                edit(docs[file]["services"][name])
+                self.assertEqual(compose_findings(docs), [f"{file}: {name} binds '.', which reaches the key folder"])
 
     def test_each_compose_check_fails_on_a_broken_copy(self) -> None:
         docs = _compose_docs()
