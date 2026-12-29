@@ -75,6 +75,14 @@ services/knowledge_base/.redamon-venv/
 *.env
 .env.*
 !.env.example
+# Keys live under secrets/, never committed. Each folder a container binds keeps its .gitkeep,
+# so git creates it as the user who cloned: Docker, creating it as root, would leave
+# redamon.sh unable to write the key into it. secrets/vault/ holds the vault's master key
+# (redamon.sh ensure_vault_key), bound into the webapp alone.
+secrets/*
+!secrets/vault/
+secrets/vault/*
+!secrets/vault/.gitkeep
 
 # IDE / Editor settings
 .idea/

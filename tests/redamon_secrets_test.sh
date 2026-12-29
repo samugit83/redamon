@@ -2,6 +2,7 @@
 # =============================================================================
 # Test suite for the secret-generation logic in redamon.sh
 #   - ensure_auth_secrets  -> now also emits MCP_AUTH_TOKEN (STRIDE S10)
+#   - ensure_vault_key     -> the vault's master key: made once, never rewritten, the webapp's alone
 #   - ensure_db_secrets     -> fresh-install generation, live-DB rotation, and
 #                              (issue #155) a hard STOP with remediation when a
 #                              stale data volume can't be rotated off the default
@@ -49,6 +50,35 @@ assert_eq    "AGENT_WS_TICKET_SECRET not duplicated" "$(grep -c '^AGENT_WS_TICKE
 assert_eq    "TUNNEL_AUTH_TOKEN not duplicated" "$(grep -c '^TUNNEL_AUTH_TOKEN=' "$TMP/.env")" "1"
 assert_eq    "SCANNER_API_KEY not duplicated" "$(grep -c '^SCANNER_API_KEY=' "$TMP/.env")" "1"
 rm -rf "$TMP"
+
+echo "== ensure_vault_key: the vault's master key =="
+TMP=$(mktemp -d); SCRIPT_DIR="$TMP"; KEY="$TMP/secrets/vault/redamon_vault.key"
+# A host without the acl package still runs these cases; the grant is what the stub records.
+setfacl() { printf '%s\n' "$*" >> "$TMP/setfacl"; }
+run_capturing ensure_auth_secrets
+assert_true  "the key is made with the auth secrets (64 hex)" "grep -qE '^[0-9a-f]{64}\$' '$KEY'"
+assert_eq    "only its owner reads the file" "$(stat -c %a "$KEY")" "600"
+assert_eq    "only its owner opens the folders" "$(stat -c %a "$TMP/secrets" "$TMP/secrets/vault" | tr '\n' ' ')" "700 700 "
+assert_eq    "the webapp's user may read the file and search its folder, nothing more" \
+    "$(tr '\n' ';' < "$TMP/setfacl")" "-m u:1001:x $TMP/secrets/vault;-m u:1001:r $KEY;"
+assert_false "the key is not in .env, which the agent loads" "grep -qF \"\$(cat '$KEY')\" '$TMP/.env'"
+assert_false "the key is not printed" "grep -qF \"\$(cat '$KEY')\" <<< \"\$LOGCAP\""
+assert_eq    "nothing else is left in the folder" "$(ls -A "$TMP/secrets/vault")" "redamon_vault.key"
+BEFORE="$(cat "$KEY")"; ensure_vault_key >/dev/null 2>&1
+assert_eq    "a second run keeps the key" "$(cat "$KEY")" "$BEFORE"
+echo "not a key" > "$KEY"; run_capturing ensure_vault_key
+assert_eq    "a key that looks wrong is left as it is" "$(cat "$KEY")" "not a key"
+assert_true  "and named" "grep -q 'is not 64 hex characters' <<< \"\$LOGCAP\""
+rm -f "$KEY"; echo "$BEFORE" > "$TMP/elsewhere"; ln -s "$TMP/elsewhere" "$KEY"; run_capturing ensure_vault_key
+assert_true  "a link in its place is not followed" "[[ -L '$KEY' ]] && grep -q 'is not a regular file' <<< \"\$LOGCAP\""
+setfacl() { return 1; }
+rm -f "$KEY"; run_capturing ensure_vault_key
+assert_true  "without the grant the key exists and the command to run is named" \
+    "[[ -f '$KEY' ]] && grep -q 'setfacl -m u:1001:x' <<< \"\$LOGCAP\""
+rm -rf "$TMP"; TMP=$(mktemp -d); SCRIPT_DIR="$TMP"
+( set -euo pipefail; ensure_vault_key ) >/dev/null 2>&1; rc=$?
+assert_eq    "a failed grant does not stop an install" "$rc" "0"
+unset -f setfacl; rm -rf "$TMP"
 
 # test_ensure_auth_secrets_survives_set_e (issue #157)
 # The REAL script runs under `set -euo pipefail`; this harness relaxes it to

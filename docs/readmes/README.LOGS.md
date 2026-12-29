@@ -307,7 +307,7 @@ handler) and [recon_orchestrator/log_archive/redaction.py](../../recon_orchestra
 [tests/test_log_redaction_copies.py](../../tests/test_log_redaction_copies.py) fails when they
 differ or when the shared file imports anything outside the standard library.
 
-- **What it removes**: token shapes (GitHub, OpenAI `sk-`, Slack `xox*`, AWS `AKIA…`, Bearer and
+- **What it removes**: token shapes (GitHub, a private plugin's `rdmk1.` access key, OpenAI `sk-`, Slack `xox*`, AWS `AKIA…`, Bearer and
   Basic credentials), `authorization` / `api-key` / `token` key-value pairs, `user:pass@` in URLs,
   `Cookie` / `Set-Cookie` / `Authorization` / `Proxy-Authorization` header values (keeping the
   header's name), a quoted `-H 'Authorization: …'` argument, and GMP `<password>` and `<login>`.

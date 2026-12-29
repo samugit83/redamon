@@ -259,6 +259,8 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, Readonly<AuditLabel>>>
     'plugin.permissions_granted': 'Granted a plugin its permissions',
     'plugin.revoked': 'A plugin was revoked',
     'plugin.access_rules_changed': "Changed a plugin's access rules",
+    'plugin.access_key_stored': "Stored a private plugin's access key",
+    'core_plugin.reset_clock': "Reset the clock of a private plugin's access",
     'plugin.override.propose': 'A plugin proposed a change',
     'plugin.override.withdraw': 'A plugin change was withdrawn',
     'plugin.override.approve': 'Approved a plugin change',

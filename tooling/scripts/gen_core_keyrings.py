@@ -9,6 +9,12 @@ hand could disagree, and the weaker one would decide. An empty `core` list is a 
 every real Core plugin is then refused with "Core keyring not set". A placeholder key is not:
 whoever knows its private half would own every installation.
 
+The updater's file also names the keys RedAmon ships for Sandboxed plugins, read from
+webapp/src/lib/plugins/keyring.ts: neither side may take one of them as a development key.
+
+`distOwners` is written beside them: the GitHub accounts whose `redamon-dist-<id>` repositories a
+private plugin may come from. It is compiled in, so no key, catalog or setting can name another.
+
 Standard library only: the host's python3 runs it and the agent image's tests import it.
 """
 from __future__ import annotations
@@ -27,9 +33,12 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = Path("versions/core_keys.json")
 WEBAPP = Path("webapp/src/lib/corePlugins/coreKeyring.ts")
 UPDATER = Path("services/core_updater/core_keys.json")
+SANDBOXED = Path("webapp/src/lib/plugins/keyring.ts")
 
 _KEY_ID = re.compile(r"[0-9a-f]{16}")
+_OWNER = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}")
 _INSTANT = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
+_SANDBOXED_KEY = re.compile(r"\{ keyId: '([^']+)', publicKey: '([^']+)'")
 
 
 class KeySourceError(ValueError):
@@ -65,8 +74,8 @@ def _check_key(entry: object, fixture_ids: list[str]) -> dict:
 
 def load(root: Path = ROOT) -> dict:
     data = json.loads((root / SOURCE).read_text(encoding="utf-8"))
-    if not isinstance(data, dict) or set(data) != {"core", "fixtureKeyIds"}:
-        raise KeySourceError(f"{SOURCE} holds exactly core and fixtureKeyIds")
+    if not isinstance(data, dict) or set(data) != {"core", "fixtureKeyIds", "distOwners"}:
+        raise KeySourceError(f"{SOURCE} holds exactly core, fixtureKeyIds and distOwners")
     fixtures = data["fixtureKeyIds"]
     if not isinstance(fixtures, list) or not fixtures or not all(isinstance(f, str) and _KEY_ID.fullmatch(f) for f in fixtures):
         raise KeySourceError("fixtureKeyIds is a non-empty list of key ids")
@@ -75,7 +84,21 @@ def load(root: Path = ROOT) -> dict:
     core = [_check_key(e, fixtures) for e in data["core"]]
     if len({k["keyId"] for k in core}) != len(core):
         raise KeySourceError("a core key is listed twice")
-    return {"core": core, "fixtureKeyIds": fixtures}
+    owners = data["distOwners"]
+    if not isinstance(owners, list) or not owners or not all(isinstance(o, str) and _OWNER.fullmatch(o) for o in owners):
+        raise KeySourceError("distOwners is a non-empty list of GitHub account names")
+    if len({o.lower() for o in owners}) != len(owners):
+        raise KeySourceError("a dist owner is listed twice")
+    return {"core": core, "fixtureKeyIds": fixtures, "distOwners": owners}
+
+
+def sandboxed_keys(root: Path = ROOT) -> list[dict]:
+    text = (root / SANDBOXED).read_text(encoding="utf-8")
+    found = [{"keyId": i, "publicKey": p} for i, p in _SANDBOXED_KEY.findall(text)]
+    # A key written in another style must stop this, not be left out of the updater's list.
+    if not found or len(found) != text.count("keyId: '"):
+        raise KeySourceError(f"cannot read the keys of {SANDBOXED}")
+    return found
 
 
 def render_webapp(keys: dict) -> str:
@@ -85,6 +108,7 @@ def render_webapp(keys: dict) -> str:
     )
     core = f"[\n{rows}]" if rows else "[]"
     fixtures = "".join(f"  {json.dumps(f)},\n" for f in keys["fixtureKeyIds"])
+    owners = ", ".join(json.dumps(o) for o in keys["distOwners"])
     return (
         f"// Generated from {SOURCE} by tooling/scripts/gen_core_keyrings.py. Do not edit by hand.\n"
         "import type { TrustedKey } from '@/lib/plugins/keyring'\n\n"
@@ -92,12 +116,14 @@ def render_webapp(keys: dict) -> str:
         f"export const CORE_KEYS: readonly TrustedKey[] = {core}\n\n"
         "/** Test keys whose private halves are public: refused by every production key source. */\n"
         f"export const FIXTURE_KEY_IDS: readonly string[] = [\n{fixtures}]\n\n"
+        "/** The GitHub accounts whose `redamon-dist-<id>` repositories a private plugin may come from. */\n"
+        f"export const DIST_OWNERS: readonly string[] = [{owners}]\n\n"
         "export const CORE_KEYRING_NOT_SET = 'Core keyring not set'\n"
     )
 
 
-def render_updater(keys: dict) -> str:
-    return json.dumps(keys, indent=2) + "\n"
+def render_updater(keys: dict, other: list[dict]) -> str:
+    return json.dumps({**keys, "otherKeys": other}, indent=2) + "\n"
 
 
 def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
@@ -105,12 +131,12 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     parser.add_argument("--check", action="store_true", help="change nothing; exit 1 if a file is stale")
     args = parser.parse_args(argv)
     try:
-        keys = load(root)
+        keys, other = load(root), sandboxed_keys(root)
     except (OSError, ValueError) as e:
         print(f"gen_core_keyrings: {e}", file=sys.stderr)
         return 2
     stale = []
-    for path, text in ((WEBAPP, render_webapp(keys)), (UPDATER, render_updater(keys))):
+    for path, text in ((WEBAPP, render_webapp(keys)), (UPDATER, render_updater(keys, other))):
         target = root / path
         if target.is_file() and target.read_text(encoding="utf-8") == text:
             continue

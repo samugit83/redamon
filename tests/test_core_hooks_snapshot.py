@@ -25,7 +25,7 @@ def test_the_snapshot_is_current(part, now):
 
 
 def test_every_area_a_service_loads_is_in_it():
-    assert set(STORED["python"]) == {"agent", "features", "graph", "orchestrator", "recon"}
+    assert set(STORED["python"]) == {"agent", "features", "graph", "orchestrator", "recon", "safety_floor"}
     assert set(STORED["typescript"]) == {"features", "server", "webapp"}
 
 

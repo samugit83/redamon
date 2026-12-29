@@ -51,6 +51,13 @@ test('a record’s plugins are imported from where the image build copies them',
   expect(written('server.generated.ts')).toContain('"example_feature"')
 })
 
+test('the record keeps what the manifest adds to the actions that always work', () => {
+  const file = join(root, ID, 'core-plugin.json')
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), alwaysAvailable: ['clean_up'] }))
+  forExample()
+  expect(written('server.generated.ts')).toMatch(/"alwaysAvailable": \[\s*"clean_up"\s*\]/)
+})
+
 test('the browser’s file says nothing of where a plugin came from', () => {
   writeRecord({ source: `someone/redamon-dist-${ID}` })
   forExample()

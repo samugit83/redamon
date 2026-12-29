@@ -109,14 +109,23 @@ def _keep4(match_text: str) -> str:
 #: Secret shapes, each replaced by its first 4 characters and a length. The
 #: bundle is shown to the built-in model and to external agents over MCP, and
 #: neither needs a live credential to judge whether a finding is real.
+#: A pattern's one group, where it has one, is text before the secret, which stays.
 _SECRET_SHAPES = (
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)",
                re.DOTALL),
-    re.compile(r"\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*"),
+    # A JWT. A run of its characters is entered once, at its start, and only when a
+    # lookahead saw the first two parts: `\beyJ...` alone reads a long run again from
+    # every `eyJ` in it, which a hostile response turns into minutes.
+    re.compile(r"(?<![A-Za-z0-9_-])(?=[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{5,}\.)([A-Za-z0-9_-]*?)"
+               r"\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*"),
     re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
     re.compile(r"\bsk-[A-Za-z0-9_-]{20,}"),
     re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"),
-    re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})"),
+    # A private plugin's access key, before the GitHub token it ends with. No boundary
+    # before these two: `\n` in JSON text or `%20` in a URL ends in a word character.
+    re.compile(r"rdmk1\.[A-Za-z0-9_-]+\.github_pat_[A-Za-z0-9_]+"),
+    re.compile(r"github_pat_[A-Za-z0-9_]{20,}"),
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}"),
     re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}"),
     re.compile(r"\bxox[abposr]-[A-Za-z0-9-]{10,}"),
     re.compile(r"\bhf_[A-Za-z0-9]{30,}\b"),
@@ -144,6 +153,11 @@ _ASSIGNED_SECRET_RE = re.compile(
 )
 
 
+def _mask_shape(match: re.Match) -> str:
+    kept = match.group(1) if match.re.groups else ""
+    return kept + _keep4(match.group(0)[len(kept):])
+
+
 def _mask_header_value(value: str) -> str:
     if "[REDACTED" in value:
         return value
@@ -157,7 +171,7 @@ def redact_secret_shapes(text) -> str:
     if not out:
         return ""
     for pattern in _SECRET_SHAPES:
-        out = pattern.sub(lambda m: _keep4(m.group(0)), out)
+        out = pattern.sub(_mask_shape, out)
     out = _BEARER_RE.sub(lambda m: m.group(1) + _keep4(m.group(2)), out)
     out = _COOKIE_HEADER_RE.sub(
         lambda m: m.group(1) + _COOKIE_VALUE_RE.sub(

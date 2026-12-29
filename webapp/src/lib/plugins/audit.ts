@@ -27,6 +27,8 @@ export const PLUGIN_AUDIT_ACTIONS = [
   'plugin.override.stale',
   'plugin.override.adopt',
   'plugin.access_rules_changed',
+  'plugin.access_key_stored',
+  'core_plugin.reset_clock',
 ] as const
 export type PluginAuditAction = (typeof PLUGIN_AUDIT_ACTIONS)[number]
 

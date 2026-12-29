@@ -12,4 +12,7 @@ export const FIXTURE_KEY_IDS: readonly string[] = [
   "c39a501dfa3ff378",
 ]
 
+/** The GitHub accounts whose `redamon-dist-<id>` repositories a private plugin may come from. */
+export const DIST_OWNERS: readonly string[] = ["redamon-dist"]
+
 export const CORE_KEYRING_NOT_SET = 'Core keyring not set'

@@ -1077,11 +1077,13 @@ cmd_update() {
   ship_assets
   # Before the pull: redamon.sh refuses an Engine older than 28.0.0, and a server set up
   # before that requirement would otherwise stop halfway through the update. A no-op on
-  # a current Engine and Compose.
-  hr "Docker Engine + Compose (upgraded only when too old)"
+  # a current Engine and Compose. The packages too: init alone installed them, so a server set
+  # up before one was added to the list would never get it.
+  hr "Base packages + Docker Engine + Compose (installed only when missing or too old)"
   remote <<EOF
 ${PREAMBLE}
 source modules/host_bootstrap.sh
+bootstrap_base_packages
 bootstrap_docker
 EOF
   hr "Pull --ff-only + diff-driven rebuild via redamon.sh update"

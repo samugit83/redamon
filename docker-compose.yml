@@ -1231,6 +1231,9 @@ services:
       # Dedicated secret (NOT AUTH_SECRET) so agent-side exposure can't forge
       # login cookies. Empty → no ticket minted, and the agent refuses the socket.
       AGENT_WS_TICKET_SECRET: "${AGENT_WS_TICKET_SECRET:-}"
+      # The vault's master key, as a PATH into the read-only secrets/vault bind below, never the key
+      # itself (an environment value shows in `docker inspect`). Read by src/lib/vault/crypto.ts only.
+      REDAMON_VAULT_KEY: /run/secrets/redamon_vault/redamon_vault.key
       # Backend services (server-side API routes → internal docker network)
       RECON_ORCHESTRATOR_URL: http://recon-orchestrator:8010
       # Sent as X-Orchestrator-Key on every orchestrator call (server-side only).
@@ -1285,6 +1288,11 @@ services:
       # HTTP traffic capture (Phase 1): read offloaded bodies for the /traffic
       # detail view + ref-counted body GC on delete/retention. rw for the GC.
       - capture_bodies:/capture-bodies
+      # The vault's master key, the webapp's alone (tests/test_vault_key_only_in_webapp.py). A folder,
+      # not a compose file secret: git creates it (its .gitkeep), so the webapp is created and starts
+      # without the key, and only the vault answers vault_key_missing. Short syntax, so Docker never
+      # refuses a missing folder. redamon.sh's ensure_vault_key writes the key and grants uid 1001.
+      - ./secrets/vault:/run/secrets/redamon_vault:ro
     depends_on:
       postgres:
         condition: service_healthy

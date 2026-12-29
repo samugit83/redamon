@@ -1,5 +1,5 @@
 /**
- * An in-memory stand-in for the Prisma client, covering the four plugin tables and the
+ * An in-memory stand-in for the Prisma client, covering the plugin tables and the
  * core rows the plugin platform reads (`project`, `user`, `userSettings`,
  * `conversation`, `chatMessage`), with the semantics the plugin stores rely on:
  *
@@ -42,6 +42,8 @@ export type TableName =
   | 'pluginData'
   | 'pluginOverride'
   | 'pluginPlatformState'
+  | 'pluginAccessKey'
+  | 'corePluginInstall'
   | 'project'
   | 'user'
   | 'userSettings'
@@ -109,6 +111,24 @@ const TABLES: Record<TableName, TableSpec> = {
     relations: { plugin: { table: 'pluginInstall', from: 'pluginId', to: 'pluginId' } },
   },
   pluginPlatformState: { pk: 'key', uniques: {}, defaults: () => ({}) },
+  pluginAccessKey: { pk: 'id', uniques: {}, defaults: () => ({ createdByUserId: null }) },
+  corePluginInstall: {
+    pk: 'pluginId',
+    uniques: {},
+    defaults: () => ({
+      source: null,
+      removedAt: null,
+      accessKeyId: null,
+      endDate: null,
+      lastCheckAt: null,
+      lastCheckResult: null,
+      latestSeenAt: null,
+      accessEndedAt: null,
+      lockedAt: null,
+      accessHelp: null,
+    }),
+    relations: { accessKey: { table: 'pluginAccessKey', from: 'accessKeyId', to: 'id' } },
+  },
   project: { pk: 'id', uniques: {}, defaults: () => ({}) },
   user: { pk: 'id', uniques: { email: ['email'] }, defaults: () => ({ name: '', password: '', role: 'standard' }) },
   userSettings: { pk: 'id', uniques: { userId: ['userId'] }, defaults: () => ({ featureModels: {} }) },
@@ -151,7 +171,8 @@ const HAS_UPDATED_AT: TableName[] = [
   'pluginInstall', 'pluginData', 'pluginOverride', 'pluginPlatformState', 'conversation', 'userSettings', 'userAttackSkill',
 ]
 const HAS_CREATED_AT: TableName[] = [
-  'pluginInstall', 'pluginData', 'pluginOverride', 'conversation', 'chatMessage', 'userAttackSkill', 'userLlmProvider', 'auditLog',
+  'pluginInstall', 'pluginData', 'pluginOverride', 'pluginAccessKey', 'conversation', 'chatMessage', 'userAttackSkill', 'userLlmProvider',
+  'auditLog',
 ]
 
 /** The name key of userSkillNames.ts (NFC, JavaScript's whitespace set), for tests. */
@@ -391,9 +412,11 @@ export function createFakePrisma(): FakePrisma {
   function applyData(row: Row, data: Row) {
     for (const [k, v] of Object.entries(data)) {
       if (v === undefined) continue
-      if (v && typeof v === 'object' && !(v instanceof Date) && 'increment' in (v as Row)) {
+      // Bytes are a value, though a typed array has a `set` of its own.
+      const operation = v && typeof v === 'object' && !(v instanceof Date) && !ArrayBuffer.isView(v)
+      if (operation && 'increment' in (v as Row)) {
         row[k] = (row[k] as number) + ((v as Row).increment as number)
-      } else if (v && typeof v === 'object' && !(v instanceof Date) && 'set' in (v as Row)) {
+      } else if (operation && 'set' in (v as Row)) {
         row[k] = storable((v as Row).set)
       } else {
         row[k] = storable(v)

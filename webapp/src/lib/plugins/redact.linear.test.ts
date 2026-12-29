@@ -1,5 +1,5 @@
 /**
- * The two name-then-value patterns of redactSecretShapes run in linear time (phase 04
+ * The JWT pattern and the two name-then-value patterns of redactSecretShapes run in linear time (phase 04
  * review). Written the textbook way, as a keyword between two unbounded runs of name
  * characters, a long run that repeats the keyword makes them quadratic: tool output is
  * written by the scan target, so a hostile target could stall the webapp's one thread for
@@ -33,6 +33,7 @@ const TEXTBOOK = {
     'giu',
   ),
 }
+const TEXTBOOK_JWT = new RegExp(String.raw`(?<!${W})eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*`, 'gu')
 
 const matches = (re: RegExp, s: string) => [...s.matchAll(re)].map((m) => [m.index, m[0], m[1], m[2]])
 
@@ -49,6 +50,9 @@ describe('hostile input is masked in linear time', () => {
     ['one header-like line repeating a keyword', 'token-'.repeat(50_000)],
     ['a dashed keyword repeated', 'api-key'.repeat(40_000)],
     ['a run that ends on a digit', 'secret'.repeat(40_000) + '9=hunter2hunter2'],
+    ['one long run of token starts', '-eyJaaaaa'.repeat(30_000)],
+    ['the same with a second part and no third', '-eyJaaaaa'.repeat(15_000) + '.' + '-eyJaaaaa'.repeat(15_000)],
+    ['many short parts', 'eyJaaaaa.'.repeat(30_000)],
   ])('%s: under half a second', (_name, input) => {
     expect(time(() => redactSecretShapes(input))).toBeLessThan(500)
   })
@@ -58,6 +62,9 @@ describe('hostile input is masked in linear time', () => {
     expect(out.endsWith('api_key=RyDh[REDACTED 19 chars]')).toBe(true)
   })
 })
+
+// They compare results, not time, and a busy machine takes longer than the default.
+const FUZZ_TIMEOUT_MS = 60_000
 
 describe('the linear patterns match exactly what the textbook ones match', () => {
   const TOKENS = [
@@ -90,5 +97,18 @@ describe('the linear patterns match exactly what the textbook ones match', () =>
     // The generator must exercise the patterns, the dashed keywords included, not only their refusals.
     expect(matched).toBeGreaterThan(3_000)
     expect(dashedNames).toBeGreaterThan(50)
-  })
+  }, FUZZ_TIMEOUT_MS)
+
+  test('JWT on 100,000 generated inputs', () => {
+    const PARTS = ['eyJ', 'eyJhbGci', 'eyJhbGci', 'eyJhbGci.aaaaaa.', 'aaaaa', 'aaaaaa', 'aaa', '.', '.', '.', '-', '_', ' ', 'é', '\n']
+    let matched = 0
+    for (let i = 0; i < 100_000; i++) {
+      const s = Array.from({ length: 1 + rnd(16) }, () => PARTS[rnd(PARTS.length)]).join('')
+      const expected = [...s.matchAll(TEXTBOOK_JWT)].map((m) => [m.index, m[0]])
+      const found = [...s.matchAll(LINEAR_PATTERNS.JWT)].map((m) => [m.index + m[1].length, m[0].slice(m[1].length)])
+      expect(found, JSON.stringify(s)).toEqual(expected)
+      if (expected.length) matched++
+    }
+    expect(matched).toBeGreaterThan(3_000)
+  }, FUZZ_TIMEOUT_MS)
 })

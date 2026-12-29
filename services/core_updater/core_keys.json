@@ -8,5 +8,18 @@
   "fixtureKeyIds": [
     "d3e9477bfc0c8a8f",
     "c39a501dfa3ff378"
+  ],
+  "distOwners": [
+    "redamon-dist"
+  ],
+  "otherKeys": [
+    {
+      "keyId": "ee4a2df9065d36b1",
+      "publicKey": "RfUjPbeO+6ftsMNGkM5CnM46XIwQs+yRcPy4m5msyFg="
+    },
+    {
+      "keyId": "ed581eea42127faa",
+      "publicKey": "xL7cA25iDvpIAUSGUH9TA1dyIVvNMVjoatgID9ioLhg="
+    }
   ]
 }

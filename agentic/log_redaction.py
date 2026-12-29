@@ -14,7 +14,7 @@ import re
 
 # The log archive's meta records which version redacted a file, so bump this
 # whenever the patterns change.
-REDACTION_VERSION = 1
+REDACTION_VERSION = 2
 
 _REDACTED = "[REDACTED]"
 
@@ -76,6 +76,8 @@ _REDACT_PATTERNS = [
     # create_credential commands. XML text cannot hold a raw "<".
     re.compile(r"(?i)(?P<keep><(?:password|login)(?:\s[^<>]*)?>)[^<\r\n]+"),
     re.compile(r"gh[posru]_[A-Za-z0-9]{20,}"),                    # GitHub PAT / OAuth
+    # A private plugin's access key: whole, so the repositories it opens go with its token.
+    re.compile(r"rdmk1\.[A-Za-z0-9_-]+\.github_pat_[A-Za-z0-9_]+"),
     re.compile(r"github_pat_[A-Za-z0-9_]{20,}"),                  # fine-grained PAT
     re.compile(r"sk-[A-Za-z0-9_\-]{20,}"),                        # OpenAI-style keys
     re.compile(r"xox[baprs]-[A-Za-z0-9\-]{10,}"),                 # Slack tokens

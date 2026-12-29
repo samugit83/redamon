@@ -63,7 +63,7 @@ export interface LoadedCatalog {
 }
 
 export type CatalogSource = { source: 'official' } | { source: 'upload'; bytes: Buffer; sigBytes: Buffer }
-export type CatalogFetch = (url: string, opts: { kind: 'catalog' }) => Promise<FetchResult>
+export type CatalogFetch = (url: string, opts: { kind: 'catalog' }) => Promise<Pick<FetchResult, 'bytes'>>
 
 type Db = Pick<typeof prisma, 'pluginPlatformState' | '$transaction'>
 

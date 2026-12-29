@@ -16,7 +16,8 @@ bootstrap_base_packages() {
   # `expect` drives redamon.sh's interactive admin prompt non-interactively during init.
   # `make` is required by redamon.sh's KB bootstrap (make -C services/knowledge_base ...) when
   # ENABLE_KB=true; without it the initial ingestion fails and the agent starts empty.
-  install_if_missing git make openssl curl jq ca-certificates gnupg lsb-release expect
+  # `acl` gives setfacl, with which redamon.sh lets the webapp's user read the vault's key.
+  install_if_missing git make openssl curl jq ca-certificates gnupg lsb-release expect acl
   success "Base packages present"
 }
 

@@ -6,8 +6,8 @@ import { isPublicIp } from '@/lib/llm-url-guard'
 import { ICON_MAX_BYTES } from './schemas/catalog'
 
 /**
- * The plugin platform's only outbound fetch: the signed catalog, plugin archives and the icons
- * the catalog names (README.PLUGINS.md §6.2, §10). A catalog entry decides the archive and icon
+ * The plugin platform's only outbound fetch: the signed catalog, plugin archives, the icons the
+ * catalog names and the distribution repositories of private plugins (README.PLUGINS.md §6.2, §10). A catalog entry decides the archive and icon
  * URLs, so every rule here is what stops it from pointing the webapp at an internal address:
  *
  * - `https:` only, on the default port, with no credentials in the URL;
@@ -17,7 +17,10 @@ import { ICON_MAX_BYTES } from './schemas/catalog'
  *   the address connected to: there is no resolve-then-connect window for DNS rebinding.
  *   A literal IP never goes through `lookup`, so it is checked before connecting;
  * - one deadline over all hops, and a size cap counted while streaming (a declared
- *   length over the cap is refused before reading).
+ *   length over the cap is refused before reading);
+ * - a call to a distribution repository (`dist`) starts at GitHub's API and nowhere else, whatever
+ *   PLUGINS_DOWNLOAD_HOSTS says. Only that kind may carry a credential, and only its first hop
+ *   sends it: a redirect is followed without it.
  *
  * `assertSafeLlmBaseUrl` is not used: it allows loopback and private addresses on purpose,
  * for self-hosted models (RV-12).
@@ -29,6 +32,8 @@ export const DEFAULT_DOWNLOAD_HOSTS = [
   'release-assets.githubusercontent.com',
   'raw.githubusercontent.com',
 ]
+/** The one first host of a `dist` call, and the only host a credential is ever sent to. */
+export const DIST_API_HOST = 'api.github.com'
 export const MAX_REDIRECTS = 5
 const DEFAULT_ARCHIVE_MAX_BYTES = 20_971_520
 const HOST_RE = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/
@@ -38,6 +43,7 @@ export const FETCH_DEFAULTS = {
   catalog: { maxBytes: 1_048_576, timeoutMs: 15_000 },
   archive: () => ({ maxBytes: archiveMaxBytes(), timeoutMs: 60_000 }),
   icon: { maxBytes: ICON_MAX_BYTES, timeoutMs: 15_000 },
+  dist: { maxBytes: 1_048_576, timeoutMs: 15_000 },
 }
 
 export function archiveMaxBytes(): number {
@@ -65,6 +71,10 @@ export class FetchRemoteError extends Error {
     /** The URL of the hop that failed, without its query (signed asset URLs carry tokens). */
     readonly url: string,
     readonly status?: number,
+    /** How many redirects came before the hop that failed: 0 is the URL that was asked for. */
+    readonly hop: number = 0,
+    /** The answering server's clock, where it answered with a status. No other header is kept. */
+    readonly answeredAt: Date | null = null,
   ) {
     super(message)
     this.name = 'FetchRemoteError'
@@ -154,43 +164,50 @@ export interface FetchDeps {
 }
 
 export interface FetchOptions {
-  kind: 'catalog' | 'archive' | 'icon'
+  kind: 'catalog' | 'archive' | 'icon' | 'dist'
   maxBytes?: number
   timeoutMs?: number
+  /** The `Accept` header of every hop. */
+  accept?: string
+  /** Sent on the first hop only, and only by a `dist` call: this is where the credential goes. */
+  firstHopHeaders?: Readonly<Record<string, string>>
 }
 
 export interface FetchResult {
   bytes: Buffer
   finalUrl: string
+  /** Of the hop that answered. Nothing else of an answer's headers leaves this module. */
+  headers: { date: string | null; tokenExpiration: string | null }
 }
 
 function display(u: URL): string {
   return `${u.protocol}//${u.host}${u.pathname}`
 }
 
-function checkHop(raw: string, base: URL | null, hosts: string[]): URL {
+function checkHop(raw: string, base: URL | null, hosts: string[], hop: number): URL {
+  const refuse = (code: FetchRefusal, message: string, at: string) => new FetchRemoteError(code, message, at, undefined, hop)
   let u: URL
   try {
     u = base ? new URL(raw, base) : new URL(raw)
   } catch {
-    throw new FetchRemoteError('bad_url', 'The plugin download URL is not a valid URL.', base ? display(base) : '')
+    throw refuse('bad_url', 'The plugin download URL is not a valid URL.', base ? display(base) : '')
   }
   if (u.protocol !== 'https:') {
-    throw new FetchRemoteError('not_https', `Plugin downloads must use https (got ${u.protocol}).`, display(u))
+    throw refuse('not_https', `Plugin downloads must use https (got ${u.protocol}).`, display(u))
   }
   if (u.username || u.password || (u.port && u.port !== '443')) {
-    throw new FetchRemoteError('bad_url', 'A plugin download URL may not carry credentials or a port.', display(u))
+    throw refuse('bad_url', 'A plugin download URL may not carry credentials or a port.', display(u))
   }
   const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, '')
   if (!hosts.includes(host)) {
-    throw new FetchRemoteError(
+    throw refuse(
       'host_not_allowed',
       `${host} is not an allowed plugin download host (PLUGINS_DOWNLOAD_HOSTS).`,
       display(u),
     )
   }
   if (net.isIP(host) && !isAllowedAddress(host)) {
-    throw new FetchRemoteError('address_not_public', `${host} is not a public address.`, display(u))
+    throw refuse('address_not_public', `${host} is not a public address.`, display(u))
   }
   return u
 }
@@ -199,18 +216,37 @@ interface HopAnswer {
   status: number
   location: string | null
   bytes: Buffer
+  headers: FetchResult['headers']
+}
+
+const HTTP_DATE = /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT$/
+
+/** A `Date` header in the one form servers send; null for anything else. */
+export function parseHttpDate(value: string | null | undefined): Date | null {
+  if (!value || !HTTP_DATE.test(value)) return null
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
+const NO_HEADERS: FetchResult['headers'] = { date: null, tokenExpiration: null }
+
+function kept(res: IncomingMessage): FetchResult['headers'] {
+  const one = (v: string | string[] | undefined) => (typeof v === 'string' ? v : null)
+  return { date: one(res.headers.date), tokenExpiration: one(res.headers['github-authentication-token-expiration']) }
 }
 
 function oneHop(
   u: URL,
+  hop: number,
+  headers: Readonly<Record<string, string>>,
   transport: Transport,
   lookup: ReturnType<typeof safeLookup>,
   maxBytes: number,
   deadline: number,
 ): Promise<HopAnswer> {
   return new Promise((resolve, reject) => {
-    const fail = (code: FetchRefusal, message: string, status?: number) =>
-      reject(new FetchRemoteError(code, message, display(u), status))
+    const fail = (code: FetchRefusal, message: string, status?: number, answeredAt?: Date | null) =>
+      reject(new FetchRemoteError(code, message, display(u), status, hop, answeredAt))
     const left = deadline - Date.now()
     if (left <= 0) return fail('timeout', 'The plugin download did not finish in time.')
 
@@ -237,7 +273,7 @@ function oneHop(
           port: 443,
           path: `${u.pathname}${u.search}`,
           method: 'GET',
-          headers: { 'User-Agent': USER_AGENT, Accept: '*/*', 'Accept-Encoding': 'identity' },
+          headers: { ...headers, 'User-Agent': USER_AGENT, 'Accept-Encoding': 'identity' },
           // A fresh agent: a pooled socket could have been opened without this lookup.
           agent: false,
           lookup: lookup as RequestOptions['lookup'],
@@ -247,12 +283,12 @@ function oneHop(
           if (status >= 300 && status < 400) {
             const location = res.headers.location ?? null
             res.resume()
-            done(() => resolve({ status, location, bytes: Buffer.alloc(0) }))
+            done(() => resolve({ status, location, bytes: Buffer.alloc(0), headers: NO_HEADERS }))
             return
           }
           if (status < 200 || status >= 300) {
             res.resume()
-            done(() => fail('http_error', `The plugin download answered HTTP ${status}.`, status))
+            done(() => fail('http_error', `The plugin download answered HTTP ${status}.`, status, parseHttpDate(res.headers.date)))
             return
           }
           const declared = Number(res.headers['content-length'])
@@ -272,7 +308,7 @@ function oneHop(
             }
             chunks.push(c)
           })
-          res.on('end', () => done(() => resolve({ status, location: null, bytes: Buffer.concat(chunks) })))
+          res.on('end', () => done(() => resolve({ status, location: null, bytes: Buffer.concat(chunks), headers: kept(res) })))
           res.on('error', () => done(() => fail('network_error', 'The plugin download was interrupted.')))
         },
       )
@@ -298,19 +334,22 @@ export async function fetchRemote(url: string, opts: FetchOptions, deps: FetchDe
   const transport = deps.request ?? (https.request as Transport)
   const lookup = safeLookup(deps.resolve ?? systemResolver)
   const hosts = downloadHosts()
+  if (opts.firstHopHeaders && opts.kind !== 'dist') throw new TypeError('only a dist call may send its own headers')
+  const accept = { Accept: opts.accept ?? '*/*' }
 
-  let current = checkHop(url, null, hosts)
+  let current = checkHop(url, null, opts.kind === 'dist' ? [DIST_API_HOST] : hosts, 0)
   for (let redirects = 0; ; redirects++) {
-    const answer = await oneHop(current, transport, lookup, maxBytes, deadline)
+    const headers = redirects === 0 ? { ...opts.firstHopHeaders, ...accept } : accept
+    const answer = await oneHop(current, redirects, headers, transport, lookup, maxBytes, deadline)
     if (answer.location === null && answer.status >= 200 && answer.status < 300) {
-      return { bytes: answer.bytes, finalUrl: current.href }
+      return { bytes: answer.bytes, finalUrl: current.href, headers: answer.headers }
     }
     if (!answer.location) {
-      throw new FetchRemoteError('bad_redirect', `HTTP ${answer.status} without a Location.`, display(current), answer.status)
+      throw new FetchRemoteError('bad_redirect', `HTTP ${answer.status} without a Location.`, display(current), answer.status, redirects)
     }
     if (redirects >= MAX_REDIRECTS) {
-      throw new FetchRemoteError('too_many_redirects', `More than ${MAX_REDIRECTS} redirects.`, display(current))
+      throw new FetchRemoteError('too_many_redirects', `More than ${MAX_REDIRECTS} redirects.`, display(current), undefined, redirects)
     }
-    current = checkHop(answer.location, current, hosts)
+    current = checkHop(answer.location, current, hosts, redirects + 1)
   }
 }

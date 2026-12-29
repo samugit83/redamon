@@ -2460,6 +2460,72 @@ ensure_auth_secrets() {
             info "Generated ${key}"
         fi
     done
+    ensure_vault_key
+}
+
+# The vault's master key (session 64): 32 random bytes as hex in secrets/vault/redamon_vault.key.
+# docker-compose.yml binds secrets/vault/ read-only into the webapp alone. Git creates that folder
+# (its .gitkeep), so without the key the webapp still starts and only the vault refuses. Never in
+# .env, which the agent loads whole. Created once and never rewritten here, not even when it looks
+# wrong: every stored key is wrapped by it, so a new one leaves every stored access key unreadable
+# (no rotation, §4.8 item 10).
+# A bind keeps the host's owner and mode, so the webapp's user (nextjs, uid 1001 in
+# webapp/Dockerfile) gets search on the folder and read on the file through ACLs, never a wider
+# mode. secrets/ stays 0700: on rootful Docker the ACL names host uid 1001 too, and that mode alone
+# keeps a host account with that uid from the key. A chmod rewrites an ACL's mask, so the grant
+# always follows it.
+_VAULT_WEBAPP_UID=1001
+_vault_key_grant_webapp() {
+    command -v setfacl >/dev/null 2>&1 \
+        && setfacl -m "u:${_VAULT_WEBAPP_UID}:x" "$1" 2>/dev/null \
+        && setfacl -m "u:${_VAULT_WEBAPP_UID}:r" "$2" 2>/dev/null
+}
+# A folder an earlier `sudo ./redamon.sh` left as root's reads as "no key" to this user: name its
+# owner, so nobody deletes it to make room for a new key. A folder of this user's own is repaired.
+_vault_folder_mine() {
+    local d="$1" name="${1#"$SCRIPT_DIR"/}/" uid owner
+    [[ -e "$d" || -L "$d" ]] || return 0
+    if [[ ! -d "$d" ]]; then
+        warn "${name} is not a folder; it is left as it is. access keys cannot be stored or read until it is one."
+        return 1
+    fi
+    uid="$(stat -c %u -- "$d" 2>/dev/null || stat -f %u -- "$d" 2>/dev/null)" || uid=""
+    [[ -n "$uid" && "$uid" == "$(id -u)" ]] && return 0
+    owner="$(stat -c %U -- "$d" 2>/dev/null || stat -f %Su -- "$d" 2>/dev/null)" || owner=""
+    warn "${name} belongs to ${owner:-another user}, not $(id -un), so the vault's key in it is neither checked nor granted to the webapp. Run ./redamon.sh as ${owner:-its owner}; if an earlier sudo run left it root's, give it back: sudo chown -R \"\$(id -un):\$(id -gn)\" secrets. Never delete it: it holds the vault's key, and a new key cannot read the stored access keys."
+    return 1
+}
+ensure_vault_key() {
+    local top="$SCRIPT_DIR/secrets" dir="$SCRIPT_DIR/secrets/vault" key="$SCRIPT_DIR/secrets/vault/redamon_vault.key" tmp="" d
+    for d in "$top" "$dir"; do
+        _vault_folder_mine "$d" || return 0
+        if [[ ! -d "$d" ]] && ! (umask 077; mkdir "$d") 2>/dev/null; then
+            warn "Could not create ${d#"$SCRIPT_DIR"/}/: access keys cannot be stored or read until it holds the vault's key"
+            return 0
+        fi
+        chmod 700 "$d" 2>/dev/null || true
+    done
+    if [[ -L "$key" || ( -e "$key" && ! -f "$key" ) ]]; then
+        warn "secrets/vault/redamon_vault.key is not a regular file; it is left as it is. access keys cannot be stored or read until it is the key file itself."
+        return 0
+    fi
+    if [[ ! -e "$key" ]]; then
+        tmp="$(umask 077; mktemp "$dir/.redamon_vault.key.XXXXXX" 2>/dev/null)" || tmp=""
+        if [[ -z "$tmp" ]] || ! openssl rand -hex 32 > "$tmp" 2>/dev/null || ! mv -n -- "$tmp" "$key" 2>/dev/null; then
+            [[ -n "$tmp" ]] && rm -f -- "$tmp"
+            warn "Could not write secrets/vault/redamon_vault.key: access keys cannot be stored or read until it exists"
+            return 0
+        fi
+        # mv -n keeps a key another run wrote first; the temp file it left is removed.
+        [[ -e "$tmp" ]] && rm -f -- "$tmp"
+        info "Generated secrets/vault/redamon_vault.key, the vault's master key. Never commit it. Back it up whenever you back up Postgres, and keep that copy apart from the database dumps: the two together open every stored access key. Restoring a database onto a new install? Put the old key file back before the first start: a missing one is replaced by a new key, which cannot read the old access keys."
+    elif ! [[ "$(cat -- "$key" 2>/dev/null)" =~ ^[0-9a-fA-F]{64}[[:space:]]*$ ]]; then
+        warn "secrets/vault/redamon_vault.key is not 64 hex characters, so the webapp refuses it and cannot read the stored access keys. It is left as it is: restore it from your backup, and delete it only if no access key was ever stored (a new key cannot read the old ones)."
+    fi
+    chmod 600 "$key" 2>/dev/null || true
+    _vault_key_grant_webapp "$dir" "$key" \
+        || warn "Could not grant the webapp (uid ${_VAULT_WEBAPP_UID}) access to secrets/vault/redamon_vault.key; until it has it, access keys cannot be stored or read. Run: setfacl -m u:${_VAULT_WEBAPP_UID}:x secrets/vault && setfacl -m u:${_VAULT_WEBAPP_UID}:r secrets/vault/redamon_vault.key (setfacl is in the acl package)"
+    return 0
 }
 
 # Refuse to run the inbound MCP server while the agent's auth is fail-open.

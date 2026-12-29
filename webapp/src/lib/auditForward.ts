@@ -16,7 +16,8 @@
  *
  * The line is the row as stored, never the request around it. Audit rows hold no credential
  * (master §9.8); should one ever carry a key named like one, the printed copy says `[redacted]`
- * and an error line names the key. Printing never fails the write: an error is logged and the
+ * and an error line names the key. A key or token in a recognised format is masked inside its own
+ * value, so that the console's mask finds nothing left to change in the finished line. Printing never fails the write: an error is logged and the
  * write stands.
  *
  * The host scripts (webapp/scripts/*.mjs: the backfills, set-root, create-admin, reset-password)
@@ -25,6 +26,7 @@
  * Kept apart from lib/audit.ts so the many tests that replace that module keep these real.
  */
 import type { Prisma, PrismaClient } from '@prisma/client'
+import { redactKeyShapes } from '@/lib/plugins/redact'
 
 export type AuditTable = 'audit_log' | 'act_as_audit' | 'fireteam_settings_audit'
 export type AuditForwardMode = 'off' | 'stdout'
@@ -64,6 +66,7 @@ const CREDENTIAL_KEYS = new Set([
 
 function withoutCredentials(value: unknown, found: string[]): unknown {
   if (Array.isArray(value)) return value.map((v) => withoutCredentials(v, found))
+  if (typeof value === 'string') return redactKeyShapes(value)
   if (value === null || typeof value !== 'object' || value instanceof Date) return value
   return Object.fromEntries(Object.entries(value).map(([key, v]) => {
     if (!CREDENTIAL_KEYS.has(key.toLowerCase())) return [key, withoutCredentials(v, found)]

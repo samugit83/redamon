@@ -134,6 +134,22 @@
       "ReconStage.writes_graph": "? bool = False #4",
       "ReconStage.finding_sources": "? tuple[str, ...] = () #5",
       "ReconStage.stealth_safe": "? bool = False #6"
+    },
+    "safety_floor": {
+      "CORE_ALWAYS_AVAILABLE": "list",
+      "CORE_ALWAYS_AVAILABLE.delete": "item",
+      "CORE_ALWAYS_AVAILABLE.export": "item",
+      "CORE_ALWAYS_AVAILABLE.paste_key": "item",
+      "CORE_ALWAYS_AVAILABLE.read": "item",
+      "CORE_ALWAYS_AVAILABLE.remove": "item",
+      "CORE_ALWAYS_AVAILABLE.remove_and_delete_data": "item",
+      "CORE_REMOVAL_REFUSED_WHILE": "list",
+      "CORE_REMOVAL_REFUSED_WHILE.work_running": "item",
+      "always_available": "() -> bool",
+      "always_available(action)": "str #0",
+      "always_available(declared)": "? Iterable[str] = () #1",
+      "removal_refused_while": "() -> list[str]",
+      "removal_refused_while(declared)": "? Iterable[str] = () #0"
     }
   },
   "typescript": {

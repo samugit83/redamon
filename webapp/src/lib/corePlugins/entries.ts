@@ -17,6 +17,8 @@ export interface CoreRecord {
     /** The dist repository it came from; null for a build made on this machine. */
     source: string | null
     features: readonly string[]
+    /** The manifest's, added to the core's own list (safetyFloor.ts). */
+    alwaysAvailable: readonly string[]
   }[]
 }
 

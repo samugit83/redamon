@@ -22,7 +22,7 @@ export interface PluginIcon {
 
 export interface IconDeps {
   catalog?: () => Promise<LoadedCatalog>
-  fetch?: (url: string, opts: { kind: 'icon' }) => Promise<FetchResult>
+  fetch?: (url: string, opts: { kind: 'icon' }) => Promise<Pick<FetchResult, 'bytes'>>
 }
 
 const CACHE_MAX = 64

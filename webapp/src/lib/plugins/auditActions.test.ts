@@ -36,12 +36,14 @@ describe('the plugin audit action names (R-11)', () => {
       'plugin.override.stale',
       'plugin.override.adopt',
       'plugin.access_rules_changed',
+      'plugin.access_key_stored',
+      'core_plugin.reset_clock',
     ])
   })
 
-  test('are unique, dotted, lower case and start with plugin.', () => {
+  test('are unique, dotted, lower case and start with plugin. or core_plugin.', () => {
     expect(new Set(PLUGIN_AUDIT_ACTIONS).size).toBe(PLUGIN_AUDIT_ACTIONS.length)
-    for (const a of PLUGIN_AUDIT_ACTIONS) expect(a).toMatch(/^plugin(\.[a-z][a-z_]*)+$/)
+    for (const a of PLUGIN_AUDIT_ACTIONS) expect(a).toMatch(/^(core_)?plugin(\.[a-z][a-z_]*)+$/)
   })
 })
 

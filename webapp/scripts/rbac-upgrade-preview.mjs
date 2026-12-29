@@ -655,6 +655,9 @@ export const DOWNGRADE_TABLES = [
   { table: 'project_code_sources', step: null, feature: 'White-box mode', lost: "the source code attached to each project: where it comes from, what it leaves out and the snapshot new sessions pin" },
   { table: 'code_snapshots', step: null, feature: 'White-box mode', lost: "the records of each project's source snapshots, with their status and their brief's state" },
   { table: 'agent_session_modes', step: null, feature: 'White-box mode', lost: 'which chat sessions were switched to white-box and the snapshot each pinned: every session is black-box again' },
+  { table: 'plugin_access_keys', step: null, feature: 'Private plugins', lost: 'the access keys pasted for private plugins: each has to be pasted again after a re-upgrade' },
+  { table: 'core_plugin_installs', step: null, feature: 'Core plugins', lost: 'the record of each Core plugin installed here, with the state of its access' },
+  { table: 'core_plugin_user_notices', step: null, feature: 'Core plugins', lost: 'which plugin notices each account has seen or put off' },
 ]
 
 /**

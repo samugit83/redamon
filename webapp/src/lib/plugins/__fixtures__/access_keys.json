@@ -1,0 +1,223 @@
+{
+  "about": "Shared by webapp/src/lib/plugins/access/accessKey.test.ts and the tool that makes the keys. Every token is a made-up string.",
+  "valid": [
+    {
+      "name": "one repository",
+      "repositories": [
+        "redamon-dist/redamon-dist-echo"
+      ],
+      "token": "github_pat_FAKE_NOT_A_REAL_TOKEN_0001",
+      "key": "rdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ.github_pat_FAKE_NOT_A_REAL_TOKEN_0001"
+    },
+    {
+      "name": "two repositories",
+      "repositories": [
+        "redamon-dist/redamon-dist-example-two",
+        "redamon-dist/redamon-dist-echo"
+      ],
+      "token": "github_pat_FAKE_NOT_A_REAL_TOKEN_0001",
+      "key": "rdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZXhhbXBsZS10d28iLCJyZWRhbW9uLWRpc3QvcmVkYW1vbi1kaXN0LWVjaG8iXX0.github_pat_FAKE_NOT_A_REAL_TOKEN_0001"
+    },
+    {
+      "name": "eight repositories",
+      "repositories": [
+        "redamon-dist/redamon-dist-p0",
+        "redamon-dist/redamon-dist-p1",
+        "redamon-dist/redamon-dist-p2",
+        "redamon-dist/redamon-dist-p3",
+        "redamon-dist/redamon-dist-p4",
+        "redamon-dist/redamon-dist-p5",
+        "redamon-dist/redamon-dist-p6",
+        "redamon-dist/redamon-dist-p7"
+      ],
+      "token": "github_pat_FAKE_NOT_A_REAL_TOKEN_0001",
+      "key": "rdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtcDAiLCJyZWRhbW9uLWRpc3QvcmVkYW1vbi1kaXN0LXAxIiwicmVkYW1vbi1kaXN0L3JlZGFtb24tZGlzdC1wMiIsInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtcDMiLCJyZWRhbW9uLWRpc3QvcmVkYW1vbi1kaXN0LXA0IiwicmVkYW1vbi1kaXN0L3JlZGFtb24tZGlzdC1wNSIsInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtcDYiLCJyZWRhbW9uLWRpc3QvcmVkYW1vbi1kaXN0LXA3Il19.github_pat_FAKE_NOT_A_REAL_TOKEN_0001"
+    },
+    {
+      "name": "the shortest token",
+      "repositories": [
+        "redamon-dist/redamon-dist-echo"
+      ],
+      "token": "github_pat_FAKE_NOT_A_REAL_TOKE",
+      "key": "rdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ.github_pat_FAKE_NOT_A_REAL_TOKE"
+    },
+    {
+      "name": "the longest token",
+      "repositories": [
+        "redamon-dist/redamon-dist-echo"
+      ],
+      "token": "github_pat_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_RE",
+      "key": "rdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ.github_pat_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_RE"
+    },
+    {
+      "name": "the longest id",
+      "repositories": [
+        "redamon-dist/redamon-dist-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      "token": "github_pat_FAKE_NOT_A_REAL_TOKEN_0001",
+      "key": "rdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYSJdfQ.github_pat_FAKE_NOT_A_REAL_TOKEN_0001"
+    }
+  ],
+  "invalid": [
+    {
+      "name": "empty",
+      "key": "",
+      "part": "prefix"
+    },
+    {
+      "name": "a bare token",
+      "key": "github_pat_FAKE_NOT_A_REAL_TOKEN_0001",
+      "part": "prefix"
+    },
+    {
+      "name": "another version",
+      "key": "rdmk2.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ.github_pat_FAKE_NOT_A_REAL_TOKEN_0001",
+      "part": "prefix"
+    },
+    {
+      "name": "an upper-case prefix",
+      "key": "RDMK1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ.github_pat_FAKE_NOT_A_REAL_TOKEN_0001",
+      "part": "prefix"
+    },
+    {
+      "name": "a leading space",
+      "key": " rdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ.github_pat_FAKE_NOT_A_REAL_TOKEN_0001",
+      "part": "prefix"
+    },
+    {
+      "name": "no token part",
+      "key": "rdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ",
+      "part": "token"
+    },
+    {
+      "name": "an empty middle",
+      "key": "rdmk1..github_pat_FAKE_NOT_A_REAL_TOKEN_0001",
+      "part": "repositories"
+    },
+    {
+      "name": "padding in the middle",
+      "key": "rdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyIsInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtYWIiXX0=.github_pat_FAKE_NOT_A_REAL_TOKEN_0001",
+      "part": "repositories"
+    },
+    {
+      "name": "a middle that is not base64url",
+      "key": "rdmk1.!!!!.github_pat_FAKE_NOT_A_REAL_TOKEN_0001",
+      "part": "repositories"
+    },
+    {
+      "name": "a middle that is not JSON",
+      "key": "rdmk1.bm90IGpzb24.github_pat_FAKE_NOT_A_REAL_TOKEN_0001",
+      "part": "repositories"
+    },
+    {
+      "name": "a middle that is not an object",
+      "key": "rdmk1.bnVsbA.github_pat_FAKE_NOT_A_REAL_TOKEN_0001",
+      "part": "repositories"
+    },
+    {
+      "name": "a second key beside r",
+      "key": "rdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdLCJ4IjoxfQ.github_pat_FAKE_NOT_A_REAL_TOKEN_0001",
+      "part": "repositories"
+    },
+    {
+      "name": "r given twice",
+      "key": "rdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZXhhbXBsZS10d28iXSwiciI6WyJyZWRhbW9uLWRpc3QvcmVkYW1vbi1kaXN0LWVjaG8iXX0.github_pat_FAKE_NOT_A_REAL_TOKEN_0001",
+      "part": "repositories"
+    },
+    {
+      "name": "white space in the JSON",
+      "key": "rdmk1.eyJyIjogWyJyZWRhbW9uLWRpc3QvcmVkYW1vbi1kaXN0LWVjaG8iXX0.github_pat_FAKE_NOT_A_REAL_TOKEN_0001",
+      "part": "repositories"
+    },
+    {
+      "name": "r is a string",
+      "key": "rdmk1.eyJyIjoicmVkYW1vbi1kaXN0L3JlZGFtb24tZGlzdC1lY2hvIn0.github_pat_FAKE_NOT_A_REAL_TOKEN_0001",
+      "part": "repositories"
+    },
+    {
+      "name": "no repository",
+      "key": "rdmk1.eyJyIjpbXX0.github_pat_FAKE_NOT_A_REAL_TOKEN_0001",
+      "part": "repositories"
+    },
+    {
+      "name": "nine repositories",
+      "key": "rdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtcDAiLCJyZWRhbW9uLWRpc3QvcmVkYW1vbi1kaXN0LXAxIiwicmVkYW1vbi1kaXN0L3JlZGFtb24tZGlzdC1wMiIsInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtcDMiLCJyZWRhbW9uLWRpc3QvcmVkYW1vbi1kaXN0LXA0IiwicmVkYW1vbi1kaXN0L3JlZGFtb24tZGlzdC1wNSIsInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtcDYiLCJyZWRhbW9uLWRpc3QvcmVkYW1vbi1kaXN0LXA3IiwicmVkYW1vbi1kaXN0L3JlZGFtb24tZGlzdC1wOCJdfQ.github_pat_FAKE_NOT_A_REAL_TOKEN_0001",
+      "part": "repositories"
+    },
+    {
+      "name": "a repository named twice",
+      "key": "rdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyIsInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ.github_pat_FAKE_NOT_A_REAL_TOKEN_0001",
+      "part": "repositories"
+    },
+    {
+      "name": "a repository that is no dist repository",
+      "key": "rdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9lY2hvIl19.github_pat_FAKE_NOT_A_REAL_TOKEN_0001",
+      "part": "repositories"
+    },
+    {
+      "name": "a repository with a path",
+      "key": "rdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNoby8uLi8uLi9vdGhlciJdfQ.github_pat_FAKE_NOT_A_REAL_TOKEN_0001",
+      "part": "repositories"
+    },
+    {
+      "name": "a repository that is not text",
+      "key": "rdmk1.eyJyIjpbMV19.github_pat_FAKE_NOT_A_REAL_TOKEN_0001",
+      "part": "repositories"
+    },
+    {
+      "name": "an id with a capital letter",
+      "key": "rdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtRWNobyJdfQ.github_pat_FAKE_NOT_A_REAL_TOKEN_0001",
+      "part": "repositories"
+    },
+    {
+      "name": "another owner",
+      "key": "rdmk1.eyJyIjpbInNvbWVvbmUtZWxzZS9yZWRhbW9uLWRpc3QtZWNobyJdfQ.github_pat_FAKE_NOT_A_REAL_TOKEN_0001",
+      "part": "owner"
+    },
+    {
+      "name": "another owner beside the right one",
+      "key": "rdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyIsInNvbWVvbmUtZWxzZS9yZWRhbW9uLWRpc3QtZWNobyJdfQ.github_pat_FAKE_NOT_A_REAL_TOKEN_0001",
+      "part": "owner"
+    },
+    {
+      "name": "the owner in another case",
+      "key": "rdmk1.eyJyIjpbIlJlZGFtb24tRGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ.github_pat_FAKE_NOT_A_REAL_TOKEN_0001",
+      "part": "owner"
+    },
+    {
+      "name": "an empty token",
+      "key": "rdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ.",
+      "part": "token"
+    },
+    {
+      "name": "a classic token",
+      "key": "rdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ.ghp_FAKENOTAREALTOKENFAKENOTAREALTOKEN00",
+      "part": "token"
+    },
+    {
+      "name": "a token one character too short",
+      "key": "rdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ.github_pat_FAKE_NOT_A_REAL_TOK",
+      "part": "token"
+    },
+    {
+      "name": "a token one character too long",
+      "key": "rdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ.github_pat_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REx",
+      "part": "token"
+    },
+    {
+      "name": "a token with a dot",
+      "key": "rdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ.github_pat_FAKE_NOT_A_REAL_TOKEN_0001.x",
+      "part": "token"
+    },
+    {
+      "name": "a trailing newline",
+      "key": "rdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ.github_pat_FAKE_NOT_A_REAL_TOKEN_0001\n",
+      "part": "token"
+    },
+    {
+      "name": "over 2 KiB",
+      "key": "rdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ.github_pat_FAKE_NOT_A_REAL_TOKEN_0001xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "part": "length"
+    }
+  ]
+}

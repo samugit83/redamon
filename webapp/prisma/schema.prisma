@@ -87,6 +87,7 @@ model User {
   quotaUsage          QuotaUsage[]
   // AI Navigator conversations are private to their author and go with the account (never reassigned).
   navigatorThreads    NavigatorThread[]
+  corePluginNotices   CorePluginUserNotice[]
 
   @@map("users")
 }
@@ -3593,4 +3594,70 @@ model PluginAccessRule {
   @@id([pluginId, setId])
   @@index([setId])
   @@map("plugin_access_rules")
+}
+
+/// The access key of a private plugin, one row per pasted key, encrypted (src/lib/vault/instanceSecret.ts).
+/// A key that names several repositories opens each of their plugins, so several installs may use one
+/// row. Only src/lib/plugins/access/keyStore.ts writes or reads it, and no answer ever carries it.
+model PluginAccessKey {
+  // Set by the app, not the database: the encryption is bound to it.
+  id                String    @id
+  // The name of the vault master key that wrapped the data key.
+  keyId             String    @map("key_id")
+  formatVersion     Int       @map("format_version")
+  nonce             Bytes
+  ciphertext        Bytes
+  wrappedDataKey    Bytes     @map("wrapped_data_key")
+  pastedForPluginId String    @map("pasted_for_plugin_id")
+  // The distribution repositories the key names. Bound by the encryption: a changed list can't be opened.
+  sources           String[]
+  endDate           DateTime  @map("end_date")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  // No foreign key, as for PluginInstall.installedBy: deleting the admin keeps the key.
+  createdByUserId   String?   @map("created_by_user_id")
+  coreInstalls      CorePluginInstall[]
+
+  @@index([pastedForPluginId])
+  @@map("plugin_access_keys")
+}
+
+/// One row per Core plugin ever installed here, kept after a removal. What the images were built with
+/// is core-plugins/installed.json; this row is what the instance remembers about the plugin.
+model CorePluginInstall {
+  pluginId        String    @id @map("plugin_id")
+  // The distribution repository it came from; null for a build made on this machine, which needs no key.
+  source          String?
+  // public | private. No default: a private plugin written without it would never be checked.
+  access          String
+  removedAt       DateTime? @map("removed_at")
+  // The access of a private plugin. The state (active, ending, grace, locked) is computed from these
+  // by src/lib/plugins/access/accessState.ts and never stored.
+  accessKeyId     String?   @map("access_key_id")
+  endDate         DateTime? @map("end_date")
+  lastCheckAt     DateTime? @map("last_check_at")
+  // ok | ended | unknown
+  lastCheckResult String?   @map("last_check_result")
+  // GitHub's clock at the last answer that opened the repository; never this machine's.
+  latestSeenAt    DateTime? @map("latest_seen_at")
+  // When GitHub first refused the key; cleared by the next answer that opens the repository.
+  accessEndedAt   DateTime? @map("access_ended_at")
+  lockedAt        DateTime? @map("locked_at")
+  // The last "how to renew" text read from the plugin's signed catalog.
+  accessHelp      String?   @map("access_help") @db.Text
+  accessKey       PluginAccessKey? @relation(fields: [accessKeyId], references: [id], onDelete: Restrict)
+
+  @@index([accessKeyId])
+  @@map("core_plugin_installs")
+}
+
+/// What one account was already shown, or put off, about a private plugin.
+model CorePluginUserNotice {
+  userId             String    @map("user_id")
+  pluginId           String    @map("plugin_id")
+  bannerSnoozedUntil DateTime? @map("banner_snoozed_until")
+  lockedDialogSeenAt DateTime? @map("locked_dialog_seen_at")
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, pluginId])
+  @@map("core_plugin_user_notices")
 }

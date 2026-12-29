@@ -8,5 +8,8 @@
   "fixtureKeyIds": [
     "d3e9477bfc0c8a8f",
     "c39a501dfa3ff378"
+  ],
+  "distOwners": [
+    "redamon-dist"
   ]
 }

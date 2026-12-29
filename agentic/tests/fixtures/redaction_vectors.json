@@ -240,6 +240,36 @@
       "name": "U+0345 ends an assignment name",
       "input": "passwordͅ=hunter2hunter2",
       "expected": "passwordͅ=hunter2hunter2"
+    },
+    {
+      "name": "a private plugin's access key, whole",
+      "input": "paste rdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ.github_pat_FAKE_NOT_A_REAL_TOKEN_0001 here",
+      "expected": "paste rdmk[REDACTED 98 chars] here"
+    },
+    {
+      "name": "an access key against punctuation and a word before it",
+      "input": "key=(rdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ.github_pat_FAKE_NOT_A_REAL_TOKEN_0001), xrdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ.github_pat_FAKE_NOT_A_REAL_TOKEN_0001",
+      "expected": "key=(rdmk[REDACTED 98 chars]), xrdmk[REDACTED 98 chars]"
+    },
+    {
+      "name": "a fine-grained token right after a word character",
+      "input": "{\"log\": \"line\\\\ngithub_pat_FAKE_NOT_A_REAL_TOKEN_0001\"} ?k=%20github_pat_FAKE_NOT_A_REAL_TOKEN_0001",
+      "expected": "{\"log\": \"line\\\\ngith[REDACTED 37 chars]\"} ?k=%20gith[REDACTED 37 chars]"
+    },
+    {
+      "name": "a JWT after a dash in its run, and a run that is none",
+      "input": "session-eyJhbGciOiJub25lIn0.eyJyb2xlIjoiYWRtaW4ifQ.x -eyJaaaaa-eyJaaaaa. end",
+      "expected": "session-eyJh[REDACTED 44 chars] -eyJaaaaa-eyJaaaaa. end"
+    },
+    {
+      "name": "a fine-grained token of 20 characters and one of 19",
+      "input": "github_pat_FAKE_NOT_A_REAL_TOKE github_pat_FAKE_NOT_A_REAL_TOK",
+      "expected": "gith[REDACTED 31 chars] github_pat_FAKE_NOT_A_REAL_TOK"
+    },
+    {
+      "name": "an access key without its token is no secret",
+      "input": "rdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ. and rdmk1.",
+      "expected": "rdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ. and rdmk1."
     }
   ]
 }

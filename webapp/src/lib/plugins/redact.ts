@@ -43,13 +43,26 @@ const CI_LETTERS = 'A-Za-zİı'
 
 const re = (source: string, flags = '') => new RegExp(source, `gu${flags}`)
 
+// `\\beyJ` + three dotted parts, in linear time: written that way, every `eyJ` in a long run of its
+// characters reads the run to the end again. So a run is entered once, at its start, and only when a
+// lookahead saw the first two parts; group 1 is what the run holds before the token.
+const JWT_CHAR = '[A-Za-z0-9_-]'
+const JWT = re(
+  String.raw`(?<!${JWT_CHAR})(?=${JWT_CHAR}{8,}\.${JWT_CHAR}{5,}\.)(${JWT_CHAR}*?)` +
+    String.raw`${B_BEFORE_WORD}eyJ${JWT_CHAR}{5,}\.${JWT_CHAR}{5,}\.${JWT_CHAR}*`,
+)
+
+/** A pattern's one group, where it has one, is text before the secret, which stays. */
 const SECRET_SHAPES: RegExp[] = [
   re(String.raw`-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|(?=\n?$))`),
-  re(String.raw`${B_BEFORE_WORD}eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*`),
+  JWT,
   re(String.raw`${B_BEFORE_WORD}(?:AKIA|ASIA)[0-9A-Z]{16}${B}`),
   re(String.raw`${B_BEFORE_WORD}sk-[A-Za-z0-9_-]{20,}`),
   re(String.raw`${B_BEFORE_WORD}AIza[0-9A-Za-z_-]{35}${B}`),
-  re(String.raw`${B_BEFORE_WORD}(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})`),
+  // No boundary before these two: `\n` in JSON text or `%20` in a URL ends in a word character.
+  re(String.raw`rdmk1\.[A-Za-z0-9_-]+\.github_pat_[A-Za-z0-9_]+`),
+  re(String.raw`github_pat_[A-Za-z0-9_]{20,}`),
+  re(String.raw`${B_BEFORE_WORD}gh[pousr]_[A-Za-z0-9]{30,}`),
   re(String.raw`${B_BEFORE_WORD}glpat-[A-Za-z0-9_-]{20,}`),
   re(String.raw`${B_BEFORE_WORD}xox[abposr]-[A-Za-z0-9-]{10,}`),
   re(String.raw`${B_BEFORE_WORD}hf_[A-Za-z0-9]{30,}${B}`),
@@ -94,7 +107,7 @@ const ASSIGNED_SECRET = re(
 )
 
 /** Exported for redact.linear.test.ts only. */
-export const LINEAR_PATTERNS = { ASSIGNED_SECRET, CREDENTIAL_HEADER }
+export const LINEAR_PATTERNS = { ASSIGNED_SECRET, CREDENTIAL_HEADER, JWT }
 /** Exported for redact.casefold.test.ts only. */
 export const WORD_CLASSES = { W, HEADER_NAME }
 
@@ -154,9 +167,21 @@ export function redactSecretShapes(text: unknown): string {
   return withIotaStandIn(String(text), maskShapes)
 }
 
-function maskShapes(text: string): string {
+/**
+ * Only the keys and tokens of a recognised format masked. For the webapp's own lines, which may be
+ * JSON somebody parses: the name-and-value rules below would take `false}` for a password's value.
+ */
+export function redactKeyShapes(text: string): string {
   let out = text
-  for (const pattern of SECRET_SHAPES) out = out.replace(pattern, (m) => keep4(m))
+  for (const pattern of SECRET_SHAPES) {
+    // Without a group the second argument is the match's offset.
+    out = out.replace(pattern, (m: string, kept: unknown) => (typeof kept === 'string' ? kept + keep4(m.slice(kept.length)) : keep4(m)))
+  }
+  return out
+}
+
+function maskShapes(text: string): string {
+  let out = redactKeyShapes(text)
   out = out.replace(BEARER, (_m, scheme: string, value: string) => scheme + keep4(value))
   out = out.replace(COOKIE_HEADER, (_m, name: string, rest: string) =>
     name + rest.replace(COOKIE_VALUE, (_v, eq: string, value: string) => eq + (value.includes('[REDACTED') ? value : keep4(value))),

@@ -1,0 +1,165 @@
+{
+  "about": [
+    "What every place that masks text must mask of a private plugin's access key and its token:",
+    "agentic/log_redaction.py and its copy, cypherfix_triage/evidence.py, and webapp/src/lib/plugins/redact.ts.",
+    "`gone` must not survive, `kept` must. Every token is a made-up string."
+  ],
+  "vectors": [
+    {
+      "name": "alone",
+      "input": "rdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ.github_pat_FAKE_NOT_A_REAL_TOKEN_0001",
+      "gone": [
+        "eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ",
+        "github_pat_FAKE_NOT_A_REAL_TOKEN_0001"
+      ],
+      "kept": []
+    },
+    {
+      "name": "in a sentence",
+      "input": "the key rdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ.github_pat_FAKE_NOT_A_REAL_TOKEN_0001 was pasted",
+      "gone": [
+        "eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ",
+        "github_pat_FAKE_NOT_A_REAL_TOKEN_0001"
+      ],
+      "kept": [
+        "the key ",
+        "was pasted"
+      ]
+    },
+    {
+      "name": "in JSON",
+      "input": "{\"accessKey\": \"rdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ.github_pat_FAKE_NOT_A_REAL_TOKEN_0001\", \"plugin\": \"echo\"}",
+      "gone": [
+        "eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ",
+        "github_pat_FAKE_NOT_A_REAL_TOKEN_0001"
+      ],
+      "kept": [
+        "echo"
+      ]
+    },
+    {
+      "name": "in a URL's query",
+      "input": "https://example.com/x?k=rdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ.github_pat_FAKE_NOT_A_REAL_TOKEN_0001&n=1",
+      "gone": [
+        "eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ",
+        "github_pat_FAKE_NOT_A_REAL_TOKEN_0001"
+      ],
+      "kept": [
+        "example.com"
+      ]
+    },
+    {
+      "name": "in a Python repr",
+      "input": "ValueError: bad value 'rdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ.github_pat_FAKE_NOT_A_REAL_TOKEN_0001'",
+      "gone": [
+        "eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ",
+        "github_pat_FAKE_NOT_A_REAL_TOKEN_0001"
+      ],
+      "kept": [
+        "ValueError"
+      ]
+    },
+    {
+      "name": "twice on one line",
+      "input": "rdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ.github_pat_FAKE_NOT_A_REAL_TOKEN_0001 rdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ.github_pat_FAKE_NOT_A_REAL_TOKEN_0001",
+      "gone": [
+        "eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ",
+        "github_pat_FAKE_NOT_A_REAL_TOKEN_0001"
+      ],
+      "kept": []
+    },
+    {
+      "name": "over two lines",
+      "input": "first rdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ.github_pat_FAKE_NOT_A_REAL_TOKEN_0001\nsecond rdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ.github_pat_FAKE_NOT_A_REAL_TOKEN_0001\nthird",
+      "gone": [
+        "eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ",
+        "github_pat_FAKE_NOT_A_REAL_TOKEN_0001"
+      ],
+      "kept": [
+        "first",
+        "second",
+        "third"
+      ]
+    },
+    {
+      "name": "the token alone",
+      "input": "token was github_pat_FAKE_NOT_A_REAL_TOKEN_0001.",
+      "gone": [
+        "github_pat_FAKE_NOT_A_REAL_TOKEN_0001"
+      ],
+      "kept": [
+        "token was "
+      ]
+    },
+    {
+      "name": "the shortest token",
+      "input": "x github_pat_FAKE_NOT_A_REAL_TOKE y",
+      "gone": [
+        "FAKE_NOT_A_REAL_TOKE"
+      ],
+      "kept": [
+        "x ",
+        "y"
+      ]
+    },
+    {
+      "name": "a token in an Authorization header",
+      "input": "Authorization: Bearer github_pat_FAKE_NOT_A_REAL_TOKEN_0001",
+      "gone": [
+        "github_pat_FAKE_NOT_A_REAL_TOKEN_0001"
+      ],
+      "kept": []
+    },
+    {
+      "name": "a token in a git remote",
+      "input": "https://x-access-token:github_pat_FAKE_NOT_A_REAL_TOKEN_0001@github.com/redamon-dist/x",
+      "gone": [
+        "github_pat_FAKE_NOT_A_REAL_TOKEN_0001"
+      ],
+      "kept": [
+        "redamon-dist/x"
+      ]
+    },
+    {
+      "name": "the longest key",
+      "input": "rdmk1.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA.github_pat_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_ end",
+      "gone": [
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "FAKE_NOT_A_REAL_TOKEN_FAKE_NOT_A_REAL_TOKEN_"
+      ],
+      "kept": [
+        "end"
+      ]
+    },
+    {
+      "name": "after an escaped newline in JSON text",
+      "input": "{\"log\": \"pasted\\\\nrdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ.github_pat_FAKE_NOT_A_REAL_TOKEN_0001\\\\ttoken \\\\tgithub_pat_FAKE_NOT_A_REAL_TOKEN_0001\"}",
+      "gone": [
+        "eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ",
+        "github_pat_FAKE_NOT_A_REAL_TOKEN_0001"
+      ],
+      "kept": [
+        "pasted"
+      ]
+    },
+    {
+      "name": "percent-encoded in a URL",
+      "input": "https://example.com/x?k=%20rdmk1%2EeyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ%2Egithub_pat_FAKE_NOT_A_REAL_TOKEN_0001&n=1",
+      "gone": [
+        "github_pat_FAKE_NOT_A_REAL_TOKEN_0001"
+      ],
+      "kept": [
+        "example.com"
+      ]
+    },
+    {
+      "name": "right after a letter and an underscore",
+      "input": "xrdmk1.eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ.github_pat_FAKE_NOT_A_REAL_TOKEN_0001 _github_pat_FAKE_NOT_A_REAL_TOKEN_0001",
+      "gone": [
+        "eyJyIjpbInJlZGFtb24tZGlzdC9yZWRhbW9uLWRpc3QtZWNobyJdfQ",
+        "github_pat_FAKE_NOT_A_REAL_TOKEN_0001"
+      ],
+      "kept": []
+    }
+  ]
+}

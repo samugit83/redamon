@@ -129,6 +129,9 @@ ENV_EXAMPLE_BASE="$ENV_EXAMPLE_BASE KALI_SANDBOX_DNS REDAMON_RECON_RESOLVERS"
 # maintainer builds on this machine. Empty everywhere else.
 WEBAPP_BASE="$WEBAPP_BASE REDAMON_CORE_DEV_KEYS"
 ENV_EXAMPLE_BASE="$ENV_EXAMPLE_BASE REDAMON_CORE_DEV_KEYS"
+# The vault (8.2.0, in the owner's design): where the webapp reads its master key, a fixed path
+# into a read-only bind. Never in .env, so .env.example does not name it.
+WEBAPP_BASE="$WEBAPP_BASE REDAMON_VAULT_KEY"
 
 check() {  # <name> <base list> <current list>
     local added

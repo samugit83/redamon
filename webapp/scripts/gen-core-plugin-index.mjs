@@ -34,6 +34,7 @@ function readPlugin(entry, root) {
   const plugin = {
     id: entry.id, version: entry.version, displayName: manifest.displayName,
     archiveSha256: entry.archiveSha256, source: entry.source, features: manifest.features ?? [],
+    alwaysAvailable: manifest.alwaysAvailable ?? [],
     webapp: false, server: false,
   }
   if (manifest.webapp !== undefined) {
@@ -57,7 +58,7 @@ function render(plugins, sha256) {
   const installed = plugins.map(({ id, version, displayName }) => JSON.stringify({ id, version, displayName }))
   const record = sha256 === null ? 'null' : JSON.stringify({
     sha256,
-    plugins: plugins.map(({ id, archiveSha256, source, features }) => ({ id, archiveSha256, source, features })),
+    plugins: plugins.map(({ id, archiveSha256, source, features, alwaysAvailable }) => ({ id, archiveSha256, source, features, alwaysAvailable })),
   }, null, 2)
   return {
     [INDEX_FILE]: `${HEADER}${imports('webapp', 'index')}import type { InstalledPlugin, WebappEntry } from './entries'

@@ -5,6 +5,7 @@ import { Prisma, type PluginData, type PluginInstall } from '@prisma/client'
 import prisma from '@/lib/prisma'
 import { safeErrorCode } from '@/lib/routeErrors'
 import { isValidRange, isValidVersion, satisfies } from '@/lib/semver'
+import { accessTick, type AccessTickReport } from './access/accessCheck'
 import { auditPlugin } from './audit'
 import { CatalogError, isRevoked, loadCatalog, type LoadedCatalog } from './catalog'
 import { now } from './clock'
@@ -60,6 +61,8 @@ import {
  * - Revocation writes `revokedReason`, never `enabled` (RV-17), and only from a catalog
  *   that verified. Stale overrides are found against the agent's part registry and never
  *   guessed when the agent cannot be asked (TD-16).
+ * - Last, the access of private plugins is checked with GitHub when a check is due. It only
+ *   records the answer (access/accessCheck.ts).
  */
 export const RECONCILE_LEASE_KEY = 'reconcile.lease'
 // Longer than any one operation of a run (a purge's transaction may take 120 s), and renewed
@@ -76,6 +79,7 @@ export interface ReconcileDeps {
   loadCatalog?: () => Promise<LoadedCatalog>
   fetchArchive?: (url: string) => Promise<Buffer>
   registrySkill?: (skillId: string) => Promise<RegistrySkill | null>
+  accessTick?: (deps: { timeLeft: () => boolean }) => Promise<AccessTickReport>
   platformVersion?: string
   budgetMs?: number
 }
@@ -97,6 +101,7 @@ export interface ReconcileReport {
   expiredRows: number
   overdueJobs: number
   runnerReloaded: boolean
+  access: AccessTickReport
   budgetExhausted: boolean
   errors: string[]
 }
@@ -107,6 +112,7 @@ const defaults = (): Deps => ({
   loadCatalog: () => loadCatalog({ source: 'official' }),
   fetchArchive: async (url) => (await fetchRemote(url, { kind: 'archive' })).bytes,
   registrySkill,
+  accessTick,
   platformVersion: PLUGIN_PLATFORM_VERSION,
   budgetMs: RECONCILE_BUDGET_MS,
 })
@@ -440,7 +446,7 @@ export async function reconcile(deps: ReconcileDeps = {}): Promise<ReconcileRepo
     recovered: [], healed: [], deferred: [], statusChanges: [], revoked: [], unrevoked: [],
     userSkillRevocations: { withdrawn: [], quarantined: [] }, catalog: 'not_loaded',
     registry: 'not_checked', staleSets: [], foldersRemoved: [], stagingRemoved: [], expiredRows: 0, overdueJobs: 0,
-    runnerReloaded: false, budgetExhausted: false, errors: [],
+    runnerReloaded: false, access: { checked: [], deferred: [] }, budgetExhausted: false, errors: [],
   }
   let runListChanged = false
   const retry = new Set<string>()
@@ -613,6 +619,15 @@ export async function reconcile(deps: ReconcileDeps = {}): Promise<ReconcileRepo
         }
       }
     }
+
+    // 6. The access of private plugins.
+    await renewLease(holder)
+    try {
+      report.access = await d.accessTick({ timeLeft })
+    } catch (e) {
+      note('checking the access of private plugins', e)
+    }
+
     if (report.errors.length || report.recovered.length || report.healed.length || report.statusChanges.length) {
       console.log(
         `[plugins] reconcile: recovered=${report.recovered.length} healed=${report.healed.length} ` +
