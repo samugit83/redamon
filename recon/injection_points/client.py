@@ -28,17 +28,41 @@ MAX_POSTED = 5000
 _BY_TYPE = {"integer": "1", "number": "1", "boolean": "true", "email": "user@site.example",
             "datetime": "2026-01-01", "date": "2026-01-01", "url": "https://site.example/"}
 
-_PACER: Optional[prober._Pacer] = None
+
+class SteadyPacer(prober._Pacer):
+    """Counts from when a request really left, not from when it was due: after the machine
+    stalled, slots handed out ahead would all be due, and their workers would leave together."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._turn = threading.Lock()
+
+    def wait(self) -> None:
+        if not self.interval:
+            return
+        with self._turn:
+            while True:
+                with self._lock:
+                    now = self._clock()
+                    if now >= self._next:
+                        self._next = now + self.interval
+                        return
+                    delay = self._next - now
+                # Outside the lock, and asked again after it: a 429 meanwhile moves the slot.
+                self._sleep(delay)
+
+
+_PACER: Optional[SteadyPacer] = None
 _PACER_LOCK = threading.Lock()
 
 
-def pacer(rps: float) -> prober._Pacer:
+def pacer(rps: float) -> SteadyPacer:
     """One clock for the process: a Domain batch runs its groups one after the
     other, and the rate must not start again between them."""
     global _PACER
     with _PACER_LOCK:
         if _PACER is None or _PACER.interval != (1.0 / rps if rps > 0 else 0.0):
-            _PACER = prober._Pacer(rps)
+            _PACER = SteadyPacer(rps)
         return _PACER
 
 

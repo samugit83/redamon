@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import threading
+import time
 from urllib.parse import parse_qsl, urlsplit
 
 import pytest
@@ -189,6 +191,59 @@ def test_a_closed_window_stops_before_the_next_request():
     with pytest.raises(SlotEnded) as ended:
         page.send(None, None)
     assert (str(ended.value), len(wire.sent)) == ("stopped", 2)
+
+
+class StallingClock:
+    """Sleeps as long as asked, and now and then longer: a machine under load."""
+
+    def __init__(self, stalls):
+        self.now, self.stalls = 100.0, list(stalls)
+
+    def __call__(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds + (self.stalls.pop(0) if self.stalls else 0)
+
+
+def test_after_a_stall_the_requests_do_not_leave_together():
+    clock, left = StallingClock([0, 0, 0.5, 0, 0]), []
+    pace = client.SteadyPacer(10, clock=clock, sleep=clock.sleep)
+    for _ in range(8):
+        pace.wait()
+        left.append(clock.now)
+    assert min(b - a for a, b in zip(left, left[1:])) >= 0.1 - 1e-9
+
+
+def test_workers_that_wait_at_the_same_time_leave_one_interval_apart():
+    left, lock = [], threading.Lock()
+    # The first sleep is a stall: every other worker's turn is overdue by then.
+    stalls = [0.3]
+
+    def sleep(seconds):
+        time.sleep(seconds + (stalls.pop() if stalls else 0))
+    pace = client.SteadyPacer(50, sleep=sleep)
+
+    def work():
+        for _ in range(3):
+            pace.wait()
+            with lock:
+                left.append(time.monotonic())
+    threads = [threading.Thread(target=work) for _ in range(6)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    left.sort()
+    # Taken a moment after the turn, so a pair may look closer; a burst of three cannot.
+    assert len(left) == 18 and min(c - a for a, c in zip(left, left[2:])) >= 0.02
+
+
+def test_a_429_during_the_wait_moves_the_slot():
+    clock = StallingClock([])
+    pace = client.SteadyPacer(10, clock=clock, sleep=lambda s: (clock.sleep(s), pushed or (pushed.append(1), pace.back_off(5))))
+    pushed: list = []
+    pace.wait()
+    pace.wait()
+    assert clock.now >= 105
 
 
 def test_the_pace_is_one_for_the_process_and_follows_the_setting():

@@ -25,7 +25,7 @@ PLAIN = page("<p>hello</p>")
 def fresh(monkeypatch):
     cb.reset_registry()
     # The highest rate the bounds allow would still make these tests take minutes.
-    monkeypatch.setattr(prober._Pacer, "wait", lambda self: None)
+    monkeypatch.setattr(client.SteadyPacer, "wait", lambda self: None)
     yield
     cb.reset_registry()
 
