@@ -1,0 +1,556 @@
+{
+  "about": "Whether a Core plugin's feature may start new work: what each service reports and the answer. `null` for a service that can't be read. Read by webapp/src/lib/corePlugins/featureCheck.test.ts and tests/test_core_hooks_features.py.",
+  "cases": [
+    {
+      "name": "every service runs the recorded copy",
+      "feature": "example_feature",
+      "record": {
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": [
+          {
+            "id": "example-core-plugin",
+            "archiveSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "source": null,
+            "features": [
+              "example_feature"
+            ]
+          }
+        ]
+      },
+      "refusedHere": [],
+      "agent": {
+        "recordSha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": {
+          "example-core-plugin": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "refused": [],
+        "recordError": null
+      },
+      "orchestrator": {
+        "recordSha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": {
+          "example-core-plugin": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "refused": [],
+        "recordError": null,
+        "reconImageRecord": "1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "available": true
+    },
+    {
+      "name": "no plugin is installed",
+      "feature": "example_feature",
+      "record": null,
+      "refusedHere": [],
+      "agent": {
+        "recordSha256": null,
+        "plugins": {},
+        "refused": [],
+        "recordError": null
+      },
+      "orchestrator": {
+        "recordSha256": null,
+        "plugins": {},
+        "refused": [],
+        "recordError": null,
+        "reconImageRecord": null
+      },
+      "available": false
+    },
+    {
+      "name": "no installed plugin declares the feature",
+      "feature": "other_feature",
+      "record": {
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": [
+          {
+            "id": "example-core-plugin",
+            "archiveSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "source": null,
+            "features": [
+              "example_feature"
+            ]
+          }
+        ]
+      },
+      "refusedHere": [],
+      "agent": {
+        "recordSha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": {
+          "example-core-plugin": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "refused": [],
+        "recordError": null
+      },
+      "orchestrator": {
+        "recordSha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": {
+          "example-core-plugin": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "refused": [],
+        "recordError": null,
+        "reconImageRecord": "1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "available": false
+    },
+    {
+      "name": "the agent runs another build of the plugin",
+      "feature": "example_feature",
+      "record": {
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": [
+          {
+            "id": "example-core-plugin",
+            "archiveSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "source": null,
+            "features": [
+              "example_feature"
+            ]
+          }
+        ]
+      },
+      "refusedHere": [],
+      "agent": {
+        "recordSha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": {
+          "example-core-plugin": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "refused": [],
+        "recordError": null
+      },
+      "orchestrator": {
+        "recordSha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": {
+          "example-core-plugin": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "refused": [],
+        "recordError": null,
+        "reconImageRecord": "1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "available": false
+    },
+    {
+      "name": "the orchestrator runs another build of the plugin",
+      "feature": "example_feature",
+      "record": {
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": [
+          {
+            "id": "example-core-plugin",
+            "archiveSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "source": null,
+            "features": [
+              "example_feature"
+            ]
+          }
+        ]
+      },
+      "refusedHere": [],
+      "agent": {
+        "recordSha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": {
+          "example-core-plugin": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "refused": [],
+        "recordError": null
+      },
+      "orchestrator": {
+        "recordSha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": {
+          "example-core-plugin": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "refused": [],
+        "recordError": null,
+        "reconImageRecord": "1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "available": false
+    },
+    {
+      "name": "the agent refused the plugin",
+      "feature": "example_feature",
+      "record": {
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": [
+          {
+            "id": "example-core-plugin",
+            "archiveSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "source": null,
+            "features": [
+              "example_feature"
+            ]
+          }
+        ]
+      },
+      "refusedHere": [],
+      "agent": {
+        "recordSha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": {},
+        "refused": [
+          {
+            "id": "example-core-plugin",
+            "reason": "its files are not the installed ones"
+          }
+        ],
+        "recordError": null
+      },
+      "orchestrator": {
+        "recordSha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": {
+          "example-core-plugin": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "refused": [],
+        "recordError": null,
+        "reconImageRecord": "1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "available": false
+    },
+    {
+      "name": "the orchestrator was started before the plugin was installed",
+      "feature": "example_feature",
+      "record": {
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": [
+          {
+            "id": "example-core-plugin",
+            "archiveSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "source": null,
+            "features": [
+              "example_feature"
+            ]
+          }
+        ]
+      },
+      "refusedHere": [],
+      "agent": {
+        "recordSha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": {
+          "example-core-plugin": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "refused": [],
+        "recordError": null
+      },
+      "orchestrator": {
+        "recordSha256": null,
+        "plugins": {},
+        "refused": [],
+        "recordError": null,
+        "reconImageRecord": "1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "available": false
+    },
+    {
+      "name": "the agent has the same plugin under an older record",
+      "feature": "example_feature",
+      "record": {
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": [
+          {
+            "id": "example-core-plugin",
+            "archiveSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "source": null,
+            "features": [
+              "example_feature"
+            ]
+          }
+        ]
+      },
+      "refusedHere": [],
+      "agent": {
+        "recordSha256": "2222222222222222222222222222222222222222222222222222222222222222",
+        "plugins": {
+          "example-core-plugin": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "refused": [],
+        "recordError": null
+      },
+      "orchestrator": {
+        "recordSha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": {
+          "example-core-plugin": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "refused": [],
+        "recordError": null,
+        "reconImageRecord": "1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "available": false
+    },
+    {
+      "name": "the recon image was built from an older record",
+      "feature": "example_feature",
+      "record": {
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": [
+          {
+            "id": "example-core-plugin",
+            "archiveSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "source": null,
+            "features": [
+              "example_feature"
+            ]
+          }
+        ]
+      },
+      "refusedHere": [],
+      "agent": {
+        "recordSha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": {
+          "example-core-plugin": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "refused": [],
+        "recordError": null
+      },
+      "orchestrator": {
+        "recordSha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": {
+          "example-core-plugin": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "refused": [],
+        "recordError": null,
+        "reconImageRecord": "2222222222222222222222222222222222222222222222222222222222222222"
+      },
+      "available": false
+    },
+    {
+      "name": "the recon image was built without a record",
+      "feature": "example_feature",
+      "record": {
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": [
+          {
+            "id": "example-core-plugin",
+            "archiveSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "source": null,
+            "features": [
+              "example_feature"
+            ]
+          }
+        ]
+      },
+      "refusedHere": [],
+      "agent": {
+        "recordSha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": {
+          "example-core-plugin": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "refused": [],
+        "recordError": null
+      },
+      "orchestrator": {
+        "recordSha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": {
+          "example-core-plugin": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "refused": [],
+        "recordError": null,
+        "reconImageRecord": null
+      },
+      "available": false
+    },
+    {
+      "name": "the webapp refused the plugin's own part",
+      "feature": "example_feature",
+      "record": {
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": [
+          {
+            "id": "example-core-plugin",
+            "archiveSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "source": null,
+            "features": [
+              "example_feature"
+            ]
+          }
+        ]
+      },
+      "refusedHere": [
+        "example-core-plugin"
+      ],
+      "agent": {
+        "recordSha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": {
+          "example-core-plugin": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "refused": [],
+        "recordError": null
+      },
+      "orchestrator": {
+        "recordSha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": {
+          "example-core-plugin": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "refused": [],
+        "recordError": null,
+        "reconImageRecord": "1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "available": false
+    },
+    {
+      "name": "the agent can't be read",
+      "feature": "example_feature",
+      "record": {
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": [
+          {
+            "id": "example-core-plugin",
+            "archiveSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "source": null,
+            "features": [
+              "example_feature"
+            ]
+          }
+        ]
+      },
+      "refusedHere": [],
+      "agent": null,
+      "orchestrator": {
+        "recordSha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": {
+          "example-core-plugin": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "refused": [],
+        "recordError": null,
+        "reconImageRecord": "1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "available": false
+    },
+    {
+      "name": "the orchestrator can't be read",
+      "feature": "example_feature",
+      "record": {
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": [
+          {
+            "id": "example-core-plugin",
+            "archiveSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "source": null,
+            "features": [
+              "example_feature"
+            ]
+          }
+        ]
+      },
+      "refusedHere": [],
+      "agent": {
+        "recordSha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": {
+          "example-core-plugin": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "refused": [],
+        "recordError": null
+      },
+      "orchestrator": null,
+      "available": false
+    },
+    {
+      "name": "a service answers something else",
+      "feature": "example_feature",
+      "record": {
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": [
+          {
+            "id": "example-core-plugin",
+            "archiveSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "source": null,
+            "features": [
+              "example_feature"
+            ]
+          }
+        ]
+      },
+      "refusedHere": [],
+      "agent": [
+        "example-core-plugin"
+      ],
+      "orchestrator": {
+        "recordSha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": {
+          "example-core-plugin": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "refused": [],
+        "recordError": null,
+        "reconImageRecord": "1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "available": false
+    },
+    {
+      "name": "a private plugin has no access key here",
+      "feature": "example_feature",
+      "record": {
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": [
+          {
+            "id": "example-core-plugin",
+            "archiveSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "source": "example-owner/redamon-dist-example-core-plugin",
+            "features": [
+              "example_feature"
+            ]
+          }
+        ]
+      },
+      "refusedHere": [],
+      "agent": {
+        "recordSha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": {
+          "example-core-plugin": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "refused": [],
+        "recordError": null
+      },
+      "orchestrator": {
+        "recordSha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": {
+          "example-core-plugin": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "refused": [],
+        "recordError": null,
+        "reconImageRecord": "1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "available": false
+    },
+    {
+      "name": "another installed plugin declares the feature and is not in step",
+      "feature": "example_feature",
+      "record": {
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": [
+          {
+            "id": "second-core-plugin",
+            "archiveSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "source": null,
+            "features": [
+              "example_feature"
+            ]
+          },
+          {
+            "id": "example-core-plugin",
+            "archiveSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "source": null,
+            "features": [
+              "example_feature"
+            ]
+          }
+        ]
+      },
+      "refusedHere": [],
+      "agent": {
+        "recordSha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": {
+          "example-core-plugin": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "refused": [],
+        "recordError": null
+      },
+      "orchestrator": {
+        "recordSha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "plugins": {
+          "example-core-plugin": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "refused": [],
+        "recordError": null,
+        "reconImageRecord": "1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "available": true
+    }
+  ]
+}

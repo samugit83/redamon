@@ -10,6 +10,7 @@
  * is never replaced or removed.
  */
 import type { ComponentType } from 'react'
+import { checkQualifiedId } from '@/lib/corePlugins/qualifiedId'
 
 /** The places a plugin can add a screen to. */
 export const SLOTS = [
@@ -57,7 +58,6 @@ export interface PluginAttackSkill {
   shortLabel: string
 }
 
-const NAME = /^[a-z][a-z0-9-]{0,59}$/
 const LABEL_MAX = 40
 const PAGE = /^[A-Za-z0-9][A-Za-z0-9-]{0,120}$/
 const GROUP = /^[a-z][a-z0-9_]{1,39}$/
@@ -66,14 +66,6 @@ const SKILL = /^[a-z][a-z0-9_]{2,63}$/
 function text(what: string, value: string, max: number): void {
   if (typeof value !== 'string' || !value.trim() || value.length > max) {
     throw new Error(`${what} must be 1 to ${max} characters`)
-  }
-}
-
-/** Refuses an id that is not `<plugin id>:<name>` of this very plugin. */
-export function checkQualifiedId(pluginId: string, id: string): void {
-  const own = `${pluginId}:`
-  if (typeof id !== 'string' || !id.startsWith(own) || !NAME.test(id.slice(own.length))) {
-    throw new Error(`${id} is not ${own}<name>`)
   }
 }
 

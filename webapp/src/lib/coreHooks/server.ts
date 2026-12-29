@@ -8,8 +8,9 @@
  */
 import type { z } from 'zod'
 import { PROJECT_LEVELS, type ProjectLevel } from '@/lib/authz/permissions'
+import { checkQualifiedId } from '@/lib/corePlugins/qualifiedId'
 import { isKnownScope, type McpScope } from '@/lib/mcpAuth'
-import { checkQualifiedId, type QualifiedId } from './webapp'
+import type { QualifiedId } from './webapp'
 
 /** The project a call is about, already checked by the core. `userId` is its owner, whose data it is. */
 export interface PluginProject {

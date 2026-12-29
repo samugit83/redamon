@@ -10,7 +10,7 @@ import re
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 
-__all__ = ["JobRequest", "JobKind", "RouteRequest", "RouteAnswer", "Route", "OrchestratorHooks"]
+__all__ = ["METHODS", "JobRequest", "JobKind", "RouteRequest", "RouteAnswer", "Route", "OrchestratorHooks"]
 
 METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
 
