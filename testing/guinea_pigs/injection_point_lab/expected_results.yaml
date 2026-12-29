@@ -167,9 +167,9 @@ hit_rules:
     - {role: main, path: /feedback/new}
     - {role: main, path: /documents/attach}
     - {role: main, path: /members/upgrade}
-    - {role: main, path: /api/profile, reason: method}
-    - {role: main, path: /api/preferences, reason: method}
-    - {role: main, path: /api/favorites, reason: method}
+    - {role: main, path: /api/profile, method: PUT, reason: method}
+    - {role: main, path: /api/preferences, method: PATCH, reason: method}
+    - {role: main, path: /api/favorites, method: DELETE, reason: method}
     - {role: main, path: /api/orders/repeat}
     - {role: main, path: /api/chat}
     - {role: main, path: /api/assistant}
