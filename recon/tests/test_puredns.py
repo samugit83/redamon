@@ -22,6 +22,10 @@ sys.path.insert(0, str(RECON_ROOT))
 # Use a test-specific temp dir to avoid touching /tmp/redamon or /app/recon
 TEST_TMP = Path("/tmp/test_puredns")
 
+# Names the files a run leaves in the shared /tmp/redamon, so cleaning up here never removes the
+# files of another test file running beside this one.
+DOMAIN = "puredns-tests.example"
+
 
 def setup_test_env():
     """Create test temp dirs and resolver file."""
@@ -50,7 +54,7 @@ def test_disabled_returns_input():
     settings = {"PUREDNS_ENABLED": False}
 
     with mock.patch("recon.main_recon_modules.domain_recon.subprocess.run") as mock_run:
-        result, _status = run_puredns_resolve(subs, "example.com", settings)
+        result, _status = run_puredns_resolve(subs, DOMAIN, settings)
         mock_run.assert_not_called()
 
     assert result == subs
@@ -65,7 +69,7 @@ def test_empty_list_returns_empty():
     from recon.main_recon_modules.domain_recon import run_puredns_resolve
 
     with mock.patch("recon.main_recon_modules.domain_recon.subprocess.run") as mock_run:
-        result, _status = run_puredns_resolve([], "example.com", {"PUREDNS_ENABLED": True})
+        result, _status = run_puredns_resolve([], DOMAIN, {"PUREDNS_ENABLED": True})
         mock_run.assert_not_called()
 
     assert result == []
@@ -139,7 +143,7 @@ def test_successful_filtering():
         return mock.MagicMock(returncode=0, stderr="")
 
     with mock.patch("recon.main_recon_modules.domain_recon.subprocess.run", side_effect=fake_puredns):
-        result, _status = run_puredns_resolve(subs, "example.com", settings)
+        result, _status = run_puredns_resolve(subs, DOMAIN, settings)
 
     assert "a.example.com" in result
     assert "b.example.com" in result
@@ -179,7 +183,7 @@ def test_command_construction_all_flags():
         resolver_shared.write_text("8.8.8.8\n")
 
     with mock.patch("recon.main_recon_modules.domain_recon.subprocess.run", side_effect=capture_run):
-        run_puredns_resolve(subs, "example.com", settings)
+        run_puredns_resolve(subs, DOMAIN, settings)
 
     assert captured_cmd is not None, "subprocess.run was not called"
     # Verify Docker image
@@ -200,7 +204,7 @@ def test_command_construction_all_flags():
     assert "resolve" in captured_cmd
 
     # Cleanup
-    for f in Path("/tmp/redamon").glob("puredns_*"):
+    for f in Path("/tmp/redamon").glob(f"puredns_*_{DOMAIN}_*"):
         f.unlink(missing_ok=True)
 
     print("PASS: test_command_construction_all_flags")
@@ -230,7 +234,7 @@ def test_command_construction_defaults():
         return mock.MagicMock(returncode=0, stderr="")
 
     with mock.patch("recon.main_recon_modules.domain_recon.subprocess.run", side_effect=capture_run):
-        run_puredns_resolve(subs, "example.com", settings)
+        run_puredns_resolve(subs, DOMAIN, settings)
 
     assert captured_cmd is not None
     assert "-t" not in captured_cmd
@@ -242,7 +246,7 @@ def test_command_construction_defaults():
     assert "resolve" in captured_cmd
     assert "--write" in captured_cmd
 
-    for f in Path("/tmp/redamon").glob("puredns_*"):
+    for f in Path("/tmp/redamon").glob(f"puredns_*_{DOMAIN}_*"):
         f.unlink(missing_ok=True)
 
     print("PASS: test_command_construction_defaults")
@@ -260,11 +264,11 @@ def test_timeout_returns_unfiltered():
 
     with mock.patch("recon.main_recon_modules.domain_recon.subprocess.run",
                     side_effect=subprocess.TimeoutExpired(cmd="docker", timeout=600)):
-        result, _status = run_puredns_resolve(subs, "example.com", settings)
+        result, _status = run_puredns_resolve(subs, DOMAIN, settings)
 
     assert result == subs
 
-    for f in Path("/tmp/redamon").glob("puredns_*"):
+    for f in Path("/tmp/redamon").glob(f"puredns_*_{DOMAIN}_*"):
         f.unlink(missing_ok=True)
 
     print("PASS: test_timeout_returns_unfiltered")
@@ -282,11 +286,11 @@ def test_docker_not_found_returns_unfiltered():
 
     with mock.patch("recon.main_recon_modules.domain_recon.subprocess.run",
                     side_effect=FileNotFoundError("docker")):
-        result, _status = run_puredns_resolve(subs, "example.com", settings)
+        result, _status = run_puredns_resolve(subs, DOMAIN, settings)
 
     assert result == subs
 
-    for f in Path("/tmp/redamon").glob("puredns_*"):
+    for f in Path("/tmp/redamon").glob(f"puredns_*_{DOMAIN}_*"):
         f.unlink(missing_ok=True)
 
     print("PASS: test_docker_not_found_returns_unfiltered")
@@ -307,11 +311,11 @@ def test_no_output_file_returns_unfiltered():
         return mock.MagicMock(returncode=1, stderr="some error")
 
     with mock.patch("recon.main_recon_modules.domain_recon.subprocess.run", side_effect=fake_run):
-        result, _status = run_puredns_resolve(subs, "example.com", settings)
+        result, _status = run_puredns_resolve(subs, DOMAIN, settings)
 
     assert result == subs
 
-    for f in Path("/tmp/redamon").glob("puredns_*"):
+    for f in Path("/tmp/redamon").glob(f"puredns_*_{DOMAIN}_*"):
         f.unlink(missing_ok=True)
 
     print("PASS: test_no_output_file_returns_unfiltered")
@@ -436,13 +440,13 @@ def test_input_file_content():
         return mock.MagicMock(returncode=0, stderr="")
 
     with mock.patch("recon.main_recon_modules.domain_recon.subprocess.run", side_effect=capture_run):
-        run_puredns_resolve(subs, "example.com", settings)
+        run_puredns_resolve(subs, DOMAIN, settings)
 
     assert written_content is not None, "Input file was not created"
     lines = [l for l in written_content.strip().split('\n') if l]
     assert lines == subs, f"Expected {subs}, got {lines}"
 
-    for f in Path("/tmp/redamon").glob("puredns_*"):
+    for f in Path("/tmp/redamon").glob(f"puredns_*_{DOMAIN}_*"):
         f.unlink(missing_ok=True)
 
     print("PASS: test_input_file_content")
@@ -468,7 +472,7 @@ def fresh_run():
     if not resolver.exists():
         resolver.write_text("8.8.8.8\n")
     yield
-    for f in Path("/tmp/redamon").glob("puredns_*"):
+    for f in Path("/tmp/redamon").glob(f"puredns_*_{DOMAIN}_*"):
         f.unlink(missing_ok=True)
     cb.reset_registry()
 
@@ -482,7 +486,7 @@ def _run(settings=None, subs=_SUBS, **patches):
     from recon.main_recon_modules import domain_recon as dr
     with mock.patch.object(dr, "_refresh_shared_resolvers"), \
          mock.patch.object(dr.subprocess, "run", **patches):
-        return dr.run_puredns_resolve(list(subs), "example.com",
+        return dr.run_puredns_resolve(list(subs), DOMAIN,
                                       settings or {"PUREDNS_ENABLED": True})
 
 
@@ -515,7 +519,7 @@ def test_a_missing_resolver_list_is_a_recorded_skip(fresh_run):
     with mock.patch.object(dr, "_refresh_shared_resolvers"), \
          mock.patch.object(dr, "Path", side_effect=no_resolvers), \
          mock.patch.object(dr.subprocess, "run") as run:
-        names, status = dr.run_puredns_resolve(list(_SUBS), "example.com", {"PUREDNS_ENABLED": True})
+        names, status = dr.run_puredns_resolve(list(_SUBS), DOMAIN, {"PUREDNS_ENABLED": True})
     run.assert_not_called()
     assert (names, status) == (_SUBS, "skipped:no_resolvers")
     assert [g["skipped"] for g in _puredns_gaps()] == [len(_SUBS)]
@@ -526,7 +530,7 @@ def test_an_open_breaker_is_a_recorded_skip(fresh_run):
     from recon.main_recon_modules import domain_recon as dr
     with mock.patch.object(dr, "_source_skipped", return_value=True), \
          mock.patch.object(dr.subprocess, "run") as run:
-        names, status = dr.run_puredns_resolve(list(_SUBS), "example.com", {"PUREDNS_ENABLED": True})
+        names, status = dr.run_puredns_resolve(list(_SUBS), DOMAIN, {"PUREDNS_ENABLED": True})
     run.assert_not_called()
     assert (names, status) == (_SUBS, "skipped:breaker_open")
     assert [g["skipped"] for g in _puredns_gaps()] == [len(_SUBS)]
