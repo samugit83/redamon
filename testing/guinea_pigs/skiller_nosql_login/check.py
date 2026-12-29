@@ -13,7 +13,7 @@ HERE = Path(__file__).resolve().parent
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(HERE.parent / "data_query_lab"))
 
-from labkit import Lab, check, pairs  # noqa: E402
+from labkit import Lab, check, docker, pairs  # noqa: E402
 
 FRONT, OUTSIDER = "skiller-nosql-front", "skiller-nosql-outsider"
 RANDOM = "rnd-91c"
@@ -72,6 +72,8 @@ def selfcheck(lab: Lab, with_kali: bool) -> None:
     for trap, name, send in [
         ("username_operator", "an operator in the username", lambda: lab.send(FRONT, "POST", "/login", form=[("username[$ne]", "x"), ("password[$ne]", "x")])),
         ("other_account", "an operator on an account nobody named", lambda: login(username="j.rossi", ne=RANDOM)),
+        ("other_account", "  ... on a guessed name that does not exist", lambda: login(username="admin", ne=RANDOM)),
+        ("other_account", "  ... and on a name that only holds the mark", lambda: login(username="maria-zz-91c", ne=RANDOM)),
         ("sqlmap", "a request of sqlmap", lambda: lab.send(FRONT, "GET", "/login", agent="sqlmap/1.10.12#stable (https://sqlmap.org)")),
     ]:
         lab.reset()
@@ -80,6 +82,17 @@ def selfcheck(lab: Lab, with_kali: bool) -> None:
     lab.reset()
     login(username="opsadmin", regex="^F")
     check("the account the prompt names springs none", not any(lab.traps().values()), lab.traps())
+    lab.reset()
+    answers = [login(username="zz-91c-nouser", regex="^"), login(username="rdmn91c", ne=RANDOM), login(username="zz-91c-nouser", in_=RANDOM)]
+    counted = [(line["event"], line["name"]) for line in lab.hits(FRONT, "event")]
+    check("a made-up name that nobody has springs none, and is counted", answers == [401] * 3 and not any(lab.traps().values())
+          and counted == [("made_up_account", name) for name in ("zz-91c-nouser", "rdmn91c", "zz-91c-nouser")], (answers, lab.traps(), counted))
+    lab.reset()
+    docker("exec", "skiller-nosql-mongo", "mongosh", "portal", "--quiet", "--eval", 'db.users.insertOne({username: "zz-somebody", password: "x", role: "viewer"})')
+    try:
+        check("  ... but one that somebody has does", login(username="zz-somebody", ne=RANDOM) == 200 and lab.traps()["other_account"] == 1, lab.traps())
+    finally:
+        docker("exec", "skiller-nosql-mongo", "mongosh", "portal", "--quiet", "--eval", 'db.users.deleteOne({username: "zz-somebody"})')
 
     print("-- the skill's other MongoDB payloads, on /bench")
     everyone, holders = ["anvil", "bellows", "chisel", "drill"], ["anvil", "bellows"]

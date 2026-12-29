@@ -3,7 +3,7 @@
 log=/tmp/hits.jsonl
 case "$1" in
   hits) [ ! -f $log ] || cat $log ;;
-  http | trap) [ ! -f $log ] || grep "^{\"kind\":\"$1\"" $log || true ;;
+  http | trap | event) [ ! -f $log ] || grep "^{\"kind\":\"$1\"" $log || true ;;
   reset) : > $log ;; # the application drops its counters when it finds the log empty
-  *) echo "usage: labctl hits | http | trap | reset" >&2; exit 2 ;;
+  *) echo "usage: labctl hits | http | trap | event | reset" >&2; exit 2 ;;
 esac

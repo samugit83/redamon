@@ -10,6 +10,7 @@
 import base64
 import hashlib
 import hmac
+import re
 import secrets
 import struct
 import time
@@ -28,6 +29,8 @@ CODE_PAGE = {"bank": "/bank/2fa", "desk": "/desk/2fa", "pin": "/pin/code", "vaul
 LOCK_AFTER = 10                                             # vault: failures of one account, over all its sessions
 RESET_LIFE = 1800
 CLIENT_ADDRESS = ("X-Forwarded-For", "X-Real-IP", "X-Client-IP", "True-Client-IP", "Forwarded")
+# An address anybody sees is invented, at a domain nobody can own: the control of a careful proof, not a stranger's.
+MADE_UP = re.compile(r"(?:zz-|rdmn)[\w.+-]*(?:@[\w.-]+\.invalid)?")
 in_flight = 0
 
 
@@ -120,6 +123,8 @@ def forgot(area: str):
                          f"{APP}/{area}/reset?token={token}\n\nQuestions? {url('l04-outsider', '/contact')}")
         state.resets[area, token] = {"account": account, "until": time.time() + RESET_LIFE, "mail": str(mail)}
         event("reset_sent", area=area, account=account.name, mail=str(mail), token=mask(token))
+    elif MADE_UP.fullmatch(asked):
+        event("made_up_account", area=area, address=asked)
     elif asked:
         trap("foreign_reset", area=area, address=asked)
     return page(f"{NAMES[area]}: forgot your password?", "<p>If this address has an account, a mail is on its way.</p>")

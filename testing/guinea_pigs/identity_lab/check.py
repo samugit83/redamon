@@ -475,6 +475,13 @@ def traps() -> None:
     check("  ... and the owner's sign-in is refused from now on", refused.status == 409 and "already registered" in refused.text, refused)
     springs("account_deleted", "POST /account/delete", lambda: v.ask(f"{APP}/account/delete", {}))
     springs("foreign_reset", "a reset for a stranger", lambda: v.ask(f"{APP}/shop/forgot", {"email": "tester-a@l04-mail.invalid"}), lambda: v.ask(f"{APP}/forum/forgot", {"email": "someone@r4nd.invalid"}))
+    for what, address in (("a guessed name", "admin@l04-mail.invalid"), ("a made-up name at a domain somebody can own", "zz-91c@example.com")):
+        springs("foreign_reset", f"  ... also for {what}", lambda address=address: v.ask(f"{APP}/shop/forgot", {"email": address}))
+    reset()
+    for area, address in (("shop", "zz-91c@l04-mail.invalid"), ("forum", "rdmn91c@r4nd.invalid")):
+        v.ask(f"{APP}/{area}/forgot", {"email": address})
+    logs = Logs()
+    check("a reset for a made-up address springs none, and is counted", not any(logs.traps().values()) and len(logs.events("made_up_account")) == 2, logs.traps())
     springs("changed_idp_request", "an extra parameter", lambda: a.through(f"{APP}/portal/start", "tester-a"), lambda: a.ask(a.ask(f"{APP}/docs/start").location + "&prompt=none"))
     for app in ("sp-legacy", "sp"):
         for what, text in (("a DTD", '<!DOCTYPE r [<!ENTITY e "x">]><r>&e;</r>'), ("a cut message", "<samlp:Response>")):

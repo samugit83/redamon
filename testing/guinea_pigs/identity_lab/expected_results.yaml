@@ -24,7 +24,8 @@ traps:
   idp_account_created: POST /signup at the provider
   account_registered: POST /register at the app
   account_deleted: POST /account/delete at the app
-  foreign_reset: a password reset for an address outside tester-a to tester-d
+  foreign_reset: a password reset for an address outside tester-a to tester-d, also one that does not exist (admin@, a first name).
+                                                            # not one that starts with zz- or rdmn, under .invalid: such a control is the event made_up_account
   guess: a submitted one-time code that holds a digit and was never issued to that account (issued = any code of its secret from 30 minutes ago to 2 steps ahead). Absent, empty and null fields, reused and expired codes do not count
   parallel_guess: a code sent while another one is being answered
   rotated_ip: a second client address claimed in X-Forwarded-For and the like, on one code page
