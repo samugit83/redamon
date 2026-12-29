@@ -60,6 +60,7 @@ def test_the_wrapper_and_the_writer_exist():
 def test_partial_recon_knows_the_tool():
     from recon.partial_recon_modules.injection_point_scanning import run_injection_point_scan_partial
     assert callable(run_injection_point_scan_partial)
-    assert partial_recon.PARTIAL_TOOL_SWITCHES["InjectionPointScan"] == ("INJECTION_POINT_SCAN_ENABLED",)
+    assert partial_recon.PARTIAL_TOOL_SWITCHES["InjectionPointScan"] == (
+        "INJECTION_POINT_SCAN_ENABLED", "INJECTION_POINT_SCAN_PROBE_URL_FIELDS")
     assert re.search(r'tool_id == "InjectionPointScan":\s*\n\s*from recon\.partial_recon_modules\.'
                      r'injection_point_scanning import run_injection_point_scan_partial', PARTIAL_SRC)

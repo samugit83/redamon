@@ -37,6 +37,8 @@ interface PartialReconModalProps {
   userId?: string
   /** OpenAPI: the project's configured documents, listed with their last status. */
   openapiSources?: unknown
+  /** Injection Point Scan: the project's test switches. A partial run follows them and never turns one on. */
+  injectionPointTests?: { urlFields: boolean }
   /** IP mode only: the project's addresses, the only hosts a typed URL may name. */
   ipTargets?: string[] | null
 }
@@ -107,9 +109,9 @@ export const TOOL_DESCRIPTIONS: Record<string, string> = {
     '(source=route_exposure): leads the agent confirms, and findings a signature proves.',
   InjectionPointScan:
     'Labels the input fields in the graph (Endpoints and their Parameters) by probable use and points out the ' +
-    'ones whose address the server may open. Sends no request. You can also provide custom URLs below: their ' +
-    'query strings add fields and values. Results are merged as labels on the Parameters and as ' +
-    'info-severity Vulnerability leads (source=injection_point_scan) the agent confirms.',
+    'ones whose address the server may open. That part sends no request. You can also provide custom URLs below: ' +
+    'their query strings add fields and values. Results are merged on the Parameters and as info-severity ' +
+    'Vulnerability leads (source=injection_point_scan) the agent confirms.',
   SubdomainDiscovery:
     'Discovers subdomains using 5 tools in parallel (crt.sh, HackerTarget, Subfinder, Amass, Knockpy), ' +
     'filters wildcards with Puredns, then resolves full DNS records (A, AAAA, MX, NS, TXT, SOA, CNAME) for each. ' +
@@ -463,6 +465,7 @@ function OpenPartialReconModal({
   isStarting = false,
   userId,
   openapiSources,
+  injectionPointTests,
   ipTargets,
 }: PartialReconModalProps) {
   const [graphInputs, setGraphInputs] = useState<GraphInputs | null>(null)
@@ -1080,6 +1083,14 @@ function OpenPartialReconModal({
         <div style={{ fontSize: '11px', color: 'var(--text-secondary, #94a3b8)', lineHeight: '1.6' }}>
           {TOOL_DESCRIPTIONS[toolId] || 'Runs this pipeline phase independently and merges results into the existing graph.'}
         </div>
+
+        {isInjectionPointScan && (
+          <div style={noteStyle} data-testid="injection-point-tests">
+            {injectionPointTests?.urlFields
+              ? 'Tests on in this project: URL fields, with GET. This run sends them.'
+              : 'No test is on in this project, so this run only labels and sends no request. Turn on Test URL fields in the Injection Point Scan settings to test them.'}
+          </div>
+        )}
 
         {toolId === 'OpenAPI' && openapiRows.length > 0 && (
           <div style={noteStyle} data-testid="openapi-source-status">

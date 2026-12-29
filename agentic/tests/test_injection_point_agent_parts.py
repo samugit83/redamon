@@ -29,7 +29,9 @@ GOLDEN = json.loads((Path(__file__).resolve().parent / "fixtures" / "skill_workf
 SCHEMA = (REPO / "graph_db" / "schema_sections.md").read_text()
 ON = {"INJECTION_POINT_SCAN_ENABLED": True}
 #: The skills whose part has shipped, with the heading of the part.
-PARTS = {"ssrf": "## SSRF LEADS", "template_injection": "## TEMPLATE INJECTION LEADS"}
+PARTS = {"ssrf": "## SSRF LEADS", "sql_injection": "## INJECTION LEADS (recon found fields that reach a query)",
+         "rce": "## INJECTION LEADS (recon found fields that reach a template, a shell or a directory)",
+         "template_injection": "## TEMPLATE INJECTION LEADS"}
 
 
 def _render(skill, settings, tools=ALL_TOOLS):
@@ -102,9 +104,51 @@ def test_the_lead_query_is_ordered_bounded_and_paged_by_skip():
 def test_the_lead_query_reads_declared_properties():
     cypher = shared.lead_query(["ssrf"]).split("```")[1]
     declared = set(re.findall(r"^ *- ([a-z_]+)(?: \(|, )", SCHEMA, re.M)) | {"id", "matched_at", "http_method"}
-    #: Written by the Jev helper only; null until then, which the query expects.
-    declared.add("injection_jev_fetch")
-    assert {prop for _, prop in re.findall(r"\b([vpn])\.([a-z_]+)\b", cypher)} - declared == set()
+    #: Written by the Jev helpers only; null until then, which the queries expect.
+    declared |= {"injection_jev_fetch", "injection_jev_error", "injection_jev_error_confidence"}
+    for text in (cypher, shared.break_query(["database_error"]).split("```")[1]):
+        assert {prop for _, prop in re.findall(r"\b([vpn])\.([a-z_]+)\b", text)} - declared == set()
+
+
+def test_a_quarantined_page_is_never_a_lead():
+    assert "NOT (:Endpoint {quarantined: true})-[:HAS_VULNERABILITY]->(v)" in shared.lead_query(["ssrf"])
+
+
+@pytest.mark.parametrize("skill, kinds", [
+    ("sql_injection", "['database_error', 'directory_error']"), ("rce", "['template_error', 'directory_error']")])
+def test_unexplained_breaks_come_last_and_are_no_leads(skill, kinds):
+    part = _render(skill, ON)[-1]
+    head, _, breaks = part.partition("### When the leads are done, and only then: unexplained breaks")
+    assert "unexplained_break" not in head and "LIMIT 20" in breaks
+    assert f"p.injection_jev_error IN {kinds} THEN 0" in breaks
+    assert "p.injection_jev_error IN ['validation', 'blocked'] THEN 2" in breaks
+    text = " ".join(breaks.split())
+    assert "They are NOT leads" in text and "NO `related_finding_ids`" in text
+
+
+def test_the_ssrf_part_does_not_read_the_breaks():
+    assert "unexplained_break" not in _render("ssrf", ON)[-1]
+
+
+@pytest.mark.parametrize("skill, phrases", [
+    ("sql_injection", ("Three true/false rounds in a row", "NEW numbers in every round", "string-length(name(/*))",
+                       "At most 3 letters", "`$ne` and `$eq` with the same random value", "one `$regex`",
+                       "no question that matches every row", "an error page or a 500 after one quote",
+                       "They come BEFORE Step 0 and before any sqlmap run")),
+    ("rce", ("NEW arithmetic, twice", "not the expression", "Code execution is NOT needed",
+             "yours only while the `template_injection` skill is off", "open no shell and need no listener",
+             "echo $((7919*6841))", "At most 3 letters"))])
+def test_each_class_has_its_own_proof(skill, phrases):
+    text = " ".join(_render(skill, ON)[-1].split())
+    for phrase in phrases:
+        assert phrase in text, phrase
+
+
+def test_no_part_offers_a_delay_or_a_way_to_write():
+    for skill in PARTS:
+        part = _render(skill, ON)[-1]
+        for word in ("sleep", "waitfor", "benchmark(", "union", "drop ", "insert ", "delete from", "/etc/passwd"):
+            assert word not in part.lower(), (skill, word)
 
 
 @pytest.mark.parametrize("skill", SKILLS)

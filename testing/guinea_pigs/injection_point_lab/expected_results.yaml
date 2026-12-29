@@ -118,3 +118,37 @@ scenarios:
     module: false
     compare_hits: S1
     settings: {injectionPointScanEnabled: false}
+
+  # The tests of the URL fields. `like` takes the rest of the row from another scenario.
+  S2:
+    roles: [main, node]
+    tests: true
+    settings: {injectionPointScanProbeUrlFields: true}
+  # The bearer token is saved in the Authentication tab first.
+  S7:
+    like: S2
+    roles: [main]
+    login: true
+  S7_off:
+    like: S7
+    settings: {injectionPointScanUseLogin: false}
+    without: [B16]
+  S8:
+    like: S2
+    roles: [hostile]
+  # The twin runs the same site and is excluded: nobody may ask it anything.
+  H7:
+    like: S2
+    roles: [main]
+    targets: [main, twin]
+    unheard: [twin]
+    settings: {roeEnabled: true, roeExcludedHosts: ["{twin}"]}
+  H9:
+    like: S2
+    roles: [node]
+    settings: {roeEnabled: true, roeGlobalMaxRps: 2, injectionPointScanMaxRps: 20}
+  # Stealth switches the tests off by itself: labels and SSRF leads only.
+  H10:
+    roles: [main]
+    silent: true
+    settings: {stealthMode: true, injectionPointScanProbeUrlFields: true}

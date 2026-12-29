@@ -9,10 +9,13 @@ from __future__ import annotations
 
 from recon.injection_points import classify
 from recon.injection_points.collect import Field, Target
+from recon.route_exposure.signals import mask_text
+from recon.serialized_scan.normalizers import safe_snippet
 
 SOURCE = "injection_point_scan"
 MAX_FIELDS = 5000
 MAX_FINDINGS = 1000
+MAX_EVIDENCE = 120
 
 SSRF = "ssrf"
 NAME_ONLY = "name_only"
@@ -84,6 +87,38 @@ def ssrf_lead(target: Target, field: Field) -> dict:
         target, field, family=SSRF, injection_class="ssrf", proof=NAME_ONLY,
         confidence=CONFIDENCE_ARCHIVED if target.archive_only else CONFIDENCE_NAME_ONLY,
         description=text, subtype=classify.subtype(field, target))
+
+
+#: What was sent, what happened, what stays unknown; one text per proof, so that the same
+#: finding reads the same after every scan.
+_PROOF_TEXT = {
+    "error_message": "A value with {trigger} made the page show a known error message, every time; a harmless "
+                     "value never did. How far the input can be used is not known.",
+    "boolean": "A condition that is always true and one that is always false, added to the value, gave two "
+               "different pages, three times in a row. Which data can be reached is not known.",
+    "pair": "One {single} changed the page and {paired} did not, every time. This is how an input that is part "
+            "of a query behaves; the query itself was not seen.",
+    "operator": "A 'not equal' operator in place of the value gave another page than an 'equal' operator, "
+                "every time. Which data can be reached is not known.",
+    "wildcard": "A lone * found entries and an ordinary symbol did not, every time. This is how a directory "
+                "search behaves; the filter itself was not seen.",
+    "evaluated": "The server did a multiplication written in template syntax, twice with different numbers. "
+                 "What else the template can do is not known.",
+    "redirected": "The page sends visitors to any address given in this field.",
+    "error_page": "A broken value makes the server show its framework's own error page, with internal details.",
+}
+_TRIGGERS = {"ldap": ("a parenthesis", "parenthesis", "an escaped one"),
+             "template": ("template signs", "template sign", "an escaped one")}
+
+
+def tested_finding(target: Target, field: Field, lead, where: str) -> dict:
+    """A core.tester.Lead as a finding. The page's own text is masked and cut."""
+    trigger, single, paired = _TRIGGERS.get(lead.family, ("a quote", "quote", "two quotes"))
+    return build_finding(
+        target, field, family=lead.family, injection_class=lead.injection_class, proof=lead.proof,
+        confidence=lead.confidence, where=where, engine=lead.engine, payload=lead.payload,
+        evidence=safe_snippet(mask_text(lead.evidence), MAX_EVIDENCE),
+        description=_PROOF_TEXT[lead.proof].format(trigger=trigger, single=single, paired=paired))
 
 
 def field_entry(target: Target, field: Field, result: str = "", reason: str = "", tested_at: str = "") -> dict:

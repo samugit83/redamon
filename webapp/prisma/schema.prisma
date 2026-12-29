@@ -1108,6 +1108,20 @@ model Project {
   // GROUP 6 Phase A: labels the input fields recon found and writes SSRF leads for
   // the agent. The main switch alone sends nothing.
   injectionPointScanEnabled        Boolean  @default(false) @map("injection_point_scan_enabled")
+  // The tests on URL fields: GET only, off until a person turns them on.
+  injectionPointScanProbeUrlFields Boolean  @default(false) @map("injection_point_scan_probe_url_fields")
+  injectionPointScanProbeNames     Boolean  @default(true) @map("injection_point_scan_probe_names")
+  injectionPointScanUseLogin       Boolean  @default(true) @map("injection_point_scan_use_login")
+  injectionPointScanQuery          Boolean  @default(true) @map("injection_point_scan_query")
+  injectionPointScanLdap           Boolean  @default(true) @map("injection_point_scan_ldap")
+  injectionPointScanTemplate       Boolean  @default(true) @map("injection_point_scan_template")
+  injectionPointScanNosql          Boolean  @default(true) @map("injection_point_scan_nosql")
+  injectionPointScanMaxRps         Float    @default(5) @map("injection_point_scan_max_rps")
+  injectionPointScanWorkers        Int      @default(4) @map("injection_point_scan_workers")
+  injectionPointScanTimeout        Int      @default(10) @map("injection_point_scan_timeout")
+  injectionPointScanMaxFieldsPerHost Int      @default(200) @map("injection_point_scan_max_fields_per_host")
+  injectionPointScanMaxRequestsPerField Int      @default(120) @map("injection_point_scan_max_requests_per_field")
+  injectionPointScanMaxRequestsTotal Int      @default(10000) @map("injection_point_scan_max_requests_total")
 
   // ========== RESOURCE ENUM AI CLASSIFIER ==========
   // Cross-cutting AI classifier — runs after Katana/Hakrawler/GAU/FFuf/jsluice/

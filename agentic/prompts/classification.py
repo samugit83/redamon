@@ -203,6 +203,11 @@ _BUILTIN_SKILL_MAP = {
 _INJECTION_POINT_HINTS = {
     'ssrf': "- Recon's injection point scan ran on this project: pick this skill to prove its SSRF leads "
             "(injection_class 'ssrf': fields that may make the server fetch an address)\n",
+    'sql_injection': "- Recon's injection point scan ran on this project: pick this skill to prove its query leads "
+                     "(injection_class sql_injection, query_injection, xpath_injection, ldap_injection, "
+                     "nosql_injection), and for \"the injection leads\" without a class\n",
+    'rce': "- Recon's injection point scan ran on this project: pick this skill to prove its template_injection leads, "
+           "unless a skill for template injection is listed, and a query_injection lead on a page that runs a program\n",
     'template_injection': "- Recon's injection point scan ran on this project: pick this skill to prove its "
                           "template injection leads (injection_class 'template_injection': fields a template "
                           "engine may evaluate)\n",

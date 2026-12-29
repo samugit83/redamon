@@ -69,6 +69,8 @@ class Slot:
     where: str = "value"
     numeric: bool = False
     redirect: bool = False
+    #: Where the caller finds the field; one name can stand in the URL and in the body.
+    position: str = ""
 
 
 @dataclass(frozen=True)
@@ -357,7 +359,8 @@ class FieldTester:
             return 400 <= shot.reply.status < 500 and shot.reply.status not in MISSING and shot.usable
         if not (slot.numeric and refused(harmless) and same(crude.page, harmless.page)):
             return False
-        return same(self._ask(probes.still_valid(slot.value)).page, harmless.page)
+        # Only a database could have refused the letters for another reason.
+        return QUERY not in self._allow.groups or same(self._ask(probes.still_valid(slot.value)).page, harmless.page)
 
     def _quotes(self, v: str) -> list:
         """[(mark, first reaction, second, the doubled mark's page)] of the quotes that
@@ -619,10 +622,11 @@ class FieldTester:
 
     def _once(self, slot: Optional[Slot], value) -> Reply:
         if slot is not None:
-            spent = self._spent.get(slot.field, 0)
+            key = slot.field, slot.position
+            spent = self._spent.get(key, 0)
             if spent >= self._limits.per_field:
                 raise SlotEnded("budget")
-            self._spent[slot.field] = spent + 1
+            self._spent[key] = spent + 1
             self._verdict.requests += 1
         return self._send(slot, value)
 

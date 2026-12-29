@@ -1345,3 +1345,56 @@ still pending.
 3. Record the counts against the finding's id (`vulnerability_confirmed`); a
    credential is a separate `credential_found` with NO ids and no value.
 """
+
+
+# Recon's injection point leads (INJECTION_POINT_SCAN_ENABLED only). PLAIN: never .format()ted.
+from .injection_point_shared import (  # noqa: E402
+    READING_THE_LEADS as _READING_THE_LEADS,
+    RECORD_CONTRACT as _LEAD_RECORD_CONTRACT,
+    breaks_section as _breaks_section,
+    lead_query as _lead_query,
+)
+
+RCE_INJECTION_POINT_LEADS = """
+## INJECTION LEADS (recon found fields that reach a template, a shell or a directory)
+
+Recon's injection point scan sent a few harmless values to every known field and wrote a lead
+(`source='injection_point_scan'`, `needs_agent_confirmation=true`, severity info) for each one
+that reacted. Your job is to prove or reject those of the classes below.
+
+**R0. When this applies.** Run query_graph for
+`MATCH (v:Vulnerability {source:'injection_point_scan'}) WHERE v.injection_class IN ['template_injection','query_injection','ldap_injection'] RETURN count(v)`.
+If there are none, say "recon's injection point scan has not run or found no such lead" and
+continue with the workflow above. Never reuse a count from an earlier turn.
+
+**R1. Pull the leads. They come BEFORE Step 2.**
+""" + _lead_query(["template_injection", "query_injection", "ldap_injection"]) + _READING_THE_LEADS + """
+### R2. Which of them are yours
+
+- `template_injection`: yours only while the `template_injection` skill is off. When you can
+  switch to that skill, leave these leads to it.
+- `query_injection`: recon could not tell which engine reacts. Yours when the page looks like it
+  runs a program (ping, lookup, convert, export, archive). A page that lists or searches data
+  belongs to `sql_injection`: leave it to that skill while it is on.
+- `ldap_injection`: yours only while `sql_injection` is off.
+
+### R3. Proof standard
+
+Send the request the page itself sends: same method, same other fields, only this field changed.
+These proofs run no command of the operator's choosing, open no shell and need no listener.
+
+| `class` | Proof |
+| --- | --- |
+| `template_injection` | NEW arithmetic, twice: put a multiplication of two numbers you pick in the wrapper of `payload` (for example `{{7919*6841}}`) and find the product in the answer, not the expression. Then name the engine: one expression only it answers, or its own error text. Code execution is NOT needed and not part of this proof |
+| `query_injection` that is a shell | The product of two new numbers, computed by the shell: close the value as `payload` does and add `echo $((7919*6841))`. The product in the page is the proof |
+| `ldap_injection` | A search by first letters that narrows: `a*` matches, `ab*` matches, `aq*` does not. At most 3 letters |
+
+**Never a proof, however often it repeats:** an error page or a 500, a slow answer, a different
+length, the expression printed back unchanged. A product the browser computed is a script in the
+page, not a template on the server: read the raw answer with curl.
+
+### R4. Record, then verify
+""" + _LEAD_RECORD_CONTRACT + """
+Use `weakness: "ssti"` for a template, `"cmdi"` for a shell and `"other"` for LDAP. The proof ends
+the lead. Anything beyond it follows this skill's own workflow, phases and settings above.
+""" + _breaks_section(["template_error", "directory_error"])

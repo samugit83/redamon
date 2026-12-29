@@ -36,7 +36,7 @@ class Client(mod.InjectionPointMixin):
         self.calls.append((query, params))
         if "RETURN r.i AS i" in query:
             return [{"i": r["i"], "position": r["position"]} for r in params["rows"]]
-        return MagicMock(single=lambda: {"linked": 0})
+        return MagicMock(single=lambda: {"linked": 0, "removed": 0})
 
     def write(self, **data):
         return self.update_graph_from_injection_point_scan({"injection_point_scan": data}, "u1", "p1")
@@ -63,7 +63,7 @@ def test_every_statement_carries_the_tenant():
                  fields=[{"baseurl": BASE, "path": "/a", "method": "GET", "position": "query", "name": "q",
                           "hints": [], "hint_reasons": [], "result": "quiet", "reason": "", "tested_at": "t"}])
     client.link_injection_point_user_input("ui", [finding()], "u1", "p1")
-    assert len(client.calls) == 8
+    assert len(client.calls) == 9
     for query, params in client.calls:
         assert (params["user_id"], params["project_id"]) == ("u1", "p1")
         for node in re.findall(r"\((?:\w+):(\w+) \{([^}]*)\}", query):
@@ -94,6 +94,22 @@ def test_links_are_repaired_without_a_new_finding_and_not_without_a_payload():
     assert any("[:AFFECTS_PARAMETER]" in q for q, _ in client.calls)
     client = Client()
     assert client.update_graph_from_injection_point_scan({}, "u1", "p1")["errors"] == [] and client.calls == []
+
+
+def test_a_lead_goes_only_when_every_way_to_its_field_was_quiet():
+    row = {"baseurl": BASE, "path": "/shop", "method": "GET", "position": "query", "name": "q", "result": "quiet"}
+
+    def dropped(*fields, **kwargs):
+        client = Client()
+        client.update_graph_from_injection_point_scan({"injection_point_scan": {"fields": list(fields)}},
+                                                      "u1", "p1", **kwargs)
+        return [r["name"] for q, p in client.calls if "DETACH DELETE" in q for r in p["rows"]]
+
+    assert dropped(row) == ["q"]
+    assert dropped(row, {**row, "path": "/shop/"}) == ["q"]
+    assert dropped(row, {**row, "path": "/shop/", "result": "blocked"}) == []
+    assert dropped({**row, "result": "skipped"}) == [] == dropped({**row, "result": ""})
+    assert dropped(row, partial=True) == []
 
 
 @pytest.mark.parametrize("fail, kept", [

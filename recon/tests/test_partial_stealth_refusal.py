@@ -151,11 +151,10 @@ class TestEveryStealthOffToolIsRefused:
     # The tools the audit found forcing their switch back on (R-10), plus
     # OpenAPI, which refused inside its module already.
     AUDITED = {"Masscan", "Hakrawler", "ZapAjaxSpider", "Ffuf", "Kiterunner", "VhostSni",
-               "WebCachePoison", "RouteExposure", "OpenAPI"}
-    # Stealth sets these tools' switch to true or only lowers their rates. The injection
-    # point scan keeps its labels, which send nothing.
+               "WebCachePoison", "RouteExposure", "OpenAPI", "InjectionPointScan"}
+    # Stealth sets these tools' switch to true or only lowers their rates.
     THROTTLED = {"Katana", "Gau", "ParamSpider", "GraphqlScan", "Naabu", "Nmap", "Httpx",
-                 "Nuclei", "SecurityChecks", "SubdomainDiscovery", "InjectionPointScan"}
+                 "Nuclei", "SecurityChecks", "SubdomainDiscovery"}
 
     def _run(self, pr, monkeypatch, tool_id, stealth=True):
         dispatched = []

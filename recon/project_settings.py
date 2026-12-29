@@ -923,8 +923,22 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     'ROUTE_EXPOSURE_JEV_WALL_CHECK': False,
     'ROUTE_EXPOSURE_JEV_ASSESS': False,
 
-    # Injection Point Scan (GROUP 6 Phase A; labels and SSRF leads, sends nothing)
+    # Injection Point Scan (GROUP 6 Phase A): the main switch labels fields and writes
+    # SSRF leads and sends nothing; PROBE_URL_FIELDS adds the tests, with GET only.
     'INJECTION_POINT_SCAN_ENABLED': False,
+    'INJECTION_POINT_SCAN_PROBE_URL_FIELDS': False,
+    'INJECTION_POINT_SCAN_PROBE_NAMES': True,
+    'INJECTION_POINT_SCAN_USE_LOGIN': True,
+    'INJECTION_POINT_SCAN_QUERY': True,
+    'INJECTION_POINT_SCAN_LDAP': True,
+    'INJECTION_POINT_SCAN_TEMPLATE': True,
+    'INJECTION_POINT_SCAN_NOSQL': True,
+    'INJECTION_POINT_SCAN_MAX_RPS': 5,
+    'INJECTION_POINT_SCAN_WORKERS': 4,
+    'INJECTION_POINT_SCAN_TIMEOUT': 10,
+    'INJECTION_POINT_SCAN_MAX_FIELDS_PER_HOST': 200,
+    'INJECTION_POINT_SCAN_MAX_REQUESTS_PER_FIELD': 120,
+    'INJECTION_POINT_SCAN_MAX_REQUESTS_TOTAL': 10000,
 }
 
 
@@ -2422,6 +2436,19 @@ def fetch_project_settings(project_id: str, webapp_url: str) -> dict[str, Any]:
 
     # Injection Point Scan
     settings['INJECTION_POINT_SCAN_ENABLED'] = project.get('injectionPointScanEnabled', DEFAULT_SETTINGS['INJECTION_POINT_SCAN_ENABLED'])
+    settings['INJECTION_POINT_SCAN_PROBE_URL_FIELDS'] = project.get('injectionPointScanProbeUrlFields', DEFAULT_SETTINGS['INJECTION_POINT_SCAN_PROBE_URL_FIELDS'])
+    settings['INJECTION_POINT_SCAN_PROBE_NAMES'] = project.get('injectionPointScanProbeNames', DEFAULT_SETTINGS['INJECTION_POINT_SCAN_PROBE_NAMES'])
+    settings['INJECTION_POINT_SCAN_USE_LOGIN'] = project.get('injectionPointScanUseLogin', DEFAULT_SETTINGS['INJECTION_POINT_SCAN_USE_LOGIN'])
+    settings['INJECTION_POINT_SCAN_QUERY'] = project.get('injectionPointScanQuery', DEFAULT_SETTINGS['INJECTION_POINT_SCAN_QUERY'])
+    settings['INJECTION_POINT_SCAN_LDAP'] = project.get('injectionPointScanLdap', DEFAULT_SETTINGS['INJECTION_POINT_SCAN_LDAP'])
+    settings['INJECTION_POINT_SCAN_TEMPLATE'] = project.get('injectionPointScanTemplate', DEFAULT_SETTINGS['INJECTION_POINT_SCAN_TEMPLATE'])
+    settings['INJECTION_POINT_SCAN_NOSQL'] = project.get('injectionPointScanNosql', DEFAULT_SETTINGS['INJECTION_POINT_SCAN_NOSQL'])
+    settings['INJECTION_POINT_SCAN_MAX_RPS'] = project.get('injectionPointScanMaxRps', DEFAULT_SETTINGS['INJECTION_POINT_SCAN_MAX_RPS'])
+    settings['INJECTION_POINT_SCAN_WORKERS'] = project.get('injectionPointScanWorkers', DEFAULT_SETTINGS['INJECTION_POINT_SCAN_WORKERS'])
+    settings['INJECTION_POINT_SCAN_TIMEOUT'] = project.get('injectionPointScanTimeout', DEFAULT_SETTINGS['INJECTION_POINT_SCAN_TIMEOUT'])
+    settings['INJECTION_POINT_SCAN_MAX_FIELDS_PER_HOST'] = project.get('injectionPointScanMaxFieldsPerHost', DEFAULT_SETTINGS['INJECTION_POINT_SCAN_MAX_FIELDS_PER_HOST'])
+    settings['INJECTION_POINT_SCAN_MAX_REQUESTS_PER_FIELD'] = project.get('injectionPointScanMaxRequestsPerField', DEFAULT_SETTINGS['INJECTION_POINT_SCAN_MAX_REQUESTS_PER_FIELD'])
+    settings['INJECTION_POINT_SCAN_MAX_REQUESTS_TOTAL'] = project.get('injectionPointScanMaxRequestsTotal', DEFAULT_SETTINGS['INJECTION_POINT_SCAN_MAX_REQUESTS_TOTAL'])
 
     # RoE: cap every rate the engagement ceiling applies to.
     apply_roe_rate_cap(settings)

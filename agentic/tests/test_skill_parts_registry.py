@@ -28,6 +28,7 @@ EXPECTED = [
     ("sql_injection", "tools", "template"),
     ("sql_injection", "oob_workflow", "plain"),
     ("sql_injection", "payload_reference", "plain"),
+    ("sql_injection", "injection_point_leads", "plain"),
     ("xss", "tools", "template"),
     ("xss", "blind_workflow", "plain"),
     ("xss", "payload_reference", "plain"),
@@ -71,6 +72,7 @@ EXPECTED = [
     ("rce", "payload_reference", "plain"),
     ("rce", "route_exposure_consoles", "template"),
     ("rce", "heapdump_analysis", "plain"),
+    ("rce", "injection_point_leads", "plain"),
     ("cve_exploit", "tools", "plain"),
     ("cve_exploit", "payload_guidance_statefull", "plain"),
     ("cve_exploit", "payload_guidance_stateless", "plain"),
@@ -131,7 +133,7 @@ def _resolve(constant: str):
 def test_parts_and_order_are_the_published_list():
     got = [(p.skill_id, p.part_id, p.kind) for p in skill_parts.all_parts()]
     assert got == EXPECTED
-    assert len(got) == 71
+    assert len(got) == 73
 
 
 def test_text_is_the_module_constant_itself():

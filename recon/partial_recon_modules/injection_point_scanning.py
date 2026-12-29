@@ -81,7 +81,7 @@ def run_injection_point_scan_partial(config: dict) -> None:
 
     result = recon_data.get("injection_point_scan") or {}
     with Neo4jClient() as graph_client:
-        graph_client.update_graph_from_injection_point_scan(recon_data, user_id, project_id)
+        graph_client.update_graph_from_injection_point_scan(recon_data, user_id, project_id, partial=True)
         if user_urls and not url_attach_to:
             produced = [f for f in result.get("findings") or [] if (f["baseurl"], f["path"]) in typed]
             _record_user_urls(graph_client, user_urls, roots, user_id, project_id, produced)

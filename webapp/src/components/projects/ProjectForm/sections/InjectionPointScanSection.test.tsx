@@ -7,6 +7,7 @@
  */
 import { describe, test, expect, vi, afterEach } from 'vitest'
 import { render, screen, cleanup, fireEvent } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { InjectionPointScanSection } from './InjectionPointScanSection'
 
 vi.mock('../NodeInfoTooltip', () => ({ NodeInfoTooltip: () => null }))
@@ -28,7 +29,10 @@ const NO_SOURCE = /Nothing finds input fields for this scan\. Turn on a crawler\
 
 function renderSection(data: Record<string, unknown>, extra: Record<string, unknown> = {}) {
   const updateField = vi.fn()
-  render(<InjectionPointScanSection data={data as never} updateField={updateField as never} {...extra} />)
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <InjectionPointScanSection data={data as never} updateField={updateField as never} {...extra} />
+    </QueryClientProvider>)
   return { updateField }
 }
 

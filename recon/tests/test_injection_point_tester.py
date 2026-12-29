@@ -364,6 +364,37 @@ class TestEarlyEnds:
         assert outcome([verdict]) == ("quiet", "validated") and verdict.requests == 3
         assert "5 and 7=7" in site.sent
 
+    def test_the_question_for_a_number_field_belongs_to_the_query_switch(self):
+        site = Site(lambda v: rows(ROWS["5"]) if v == "5" else page("not a number", 400), value="5", numeric=True,
+                    groups=(probes.LDAP, probes.TEMPLATE, probes.NOSQL))
+        verdict = site.test()
+        assert outcome([verdict]) == ("quiet", "validated") and verdict.requests == 2
+        assert not [v for v in site.sent if "7=7" in str(v)]
+
+    @pytest.mark.parametrize("off", probes.GROUPS)
+    @pytest.mark.parametrize("numeric", [True, False])
+    def test_a_group_that_is_off_sends_none_of_its_values(self, off, numeric, monkeypatch):
+        """Whatever the page does: each builder says which group its value belongs to."""
+        built = []
+        real = probes.Probe.__init__
+
+        def record(self, *args, **kwargs):
+            real(self, *args, **kwargs)
+            built.append(self)
+        monkeypatch.setattr(probes.Probe, "__init__", record)
+        start = "5" if numeric else "shoes"
+        replies = [
+            lambda v: page("same"), lambda v: page("refused", 400) if v != start else page("ok"),
+            lambda v: page("", 500) if re.search(r"['\"({]", str(v)) else rows(["shoes"]),
+            lambda v: page(f"Hello {v}"), lambda v: rows([]) if isinstance(v, str) else rows(["a", "b"]),
+            lambda v: Reply(302, "", str(v)),
+        ]
+        for answer in replies:
+            site = Site(answer, value=start, numeric=numeric, redirect=True, groups=[g for g in probes.GROUPS if g != off])
+            site.test()
+            site.test("name")
+        assert built and not [p for p in built if p.group == off]
+
     def test_not_found_is_no_refusal(self):
         def answer(value):
             try:

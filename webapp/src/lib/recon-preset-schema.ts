@@ -511,6 +511,19 @@ export const reconPresetSchema = z.object({
   routeExposureJevWallCheck: bool,
   routeExposureJevAssess: bool,
   injectionPointScanEnabled: bool,
+  injectionPointScanProbeUrlFields: bool,
+  injectionPointScanProbeNames: bool,
+  injectionPointScanUseLogin: bool,
+  injectionPointScanQuery: bool,
+  injectionPointScanLdap: bool,
+  injectionPointScanTemplate: bool,
+  injectionPointScanNosql: bool,
+  injectionPointScanMaxRps: float,
+  injectionPointScanWorkers: int,
+  injectionPointScanTimeout: int,
+  injectionPointScanMaxFieldsPerHost: int,
+  injectionPointScanMaxRequestsPerField: int,
+  injectionPointScanMaxRequestsTotal: int,
 
   // -- CVE Lookup --
   cveLookupEnabled: bool,
@@ -1121,7 +1134,20 @@ OpenAPI source URLs and the project Authenticated Session profile are project-sp
 - routeExposureCacheRider: boolean - On a personalised, sensitive logged-in route, check whether the answer is cacheable to an anonymous visitor; never plants or fetches from cache. Default true.
 
 ### Injection Point Scan
-- injectionPointScanEnabled: boolean - Label the input fields recon found (links, forms, OpenAPI, JS) by probable use and write an info-severity SSRF lead for the agent on each field whose address the server may fetch. Sends no request. Needs resourceEnum. Default false.
+- injectionPointScanEnabled: boolean - Label the input fields recon found (links, forms, OpenAPI, JS) by probable use and write an info-severity SSRF lead for the agent on each field whose address the server may fetch. This switch alone sends no request. Needs resourceEnum. Default false.
+- injectionPointScanProbeUrlFields: boolean - Also test those fields with GET (links and GET forms) for SQL, XPath, LDAP, template and NoSQL injection. Visible in the target's logs; forced off by stealth. Default false.
+- injectionPointScanProbeNames: boolean - Test the field's name as well as its value. Default true.
+- injectionPointScanUseLogin: boolean - Send the tests logged in where the authentication profile covers the host. Default true.
+- injectionPointScanQuery: boolean - Look for SQL and XPath injection. Default true.
+- injectionPointScanLdap: boolean - Look for LDAP injection. Default true.
+- injectionPointScanTemplate: boolean - Look for template injection, with arithmetic only. Default true.
+- injectionPointScanNosql: boolean - Look for NoSQL (MongoDB) injection. Default true.
+- injectionPointScanMaxRps: number - Requests per second across all hosts (1-50), capped to the RoE ceiling. Default 5.
+- injectionPointScanWorkers: integer - Pages tested at once (1-16). Default 4.
+- injectionPointScanTimeout: integer - Seconds to wait for one answer (2-60). Default 10.
+- injectionPointScanMaxFieldsPerHost: integer - Fields tested on one host (10-5000), recognised ones first. Default 200.
+- injectionPointScanMaxRequestsPerField: integer - Requests one field may take, value and name together (20-400). Default 120.
+- injectionPointScanMaxRequestsTotal: integer - Requests of one run, per scope group of a Domain batch (100-100000). Default 10000.
 
 ## CVE Lookup
 - cveLookupEnabled: boolean

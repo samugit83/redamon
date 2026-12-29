@@ -73,6 +73,7 @@ from .sql_injection_prompts import (
     SQLI_TOOLS,
     SQLI_OOB_WORKFLOW,
     SQLI_PAYLOAD_REFERENCE,
+    SQLI_INJECTION_POINT_LEADS,
 )
 
 # Re-export from XSS prompts
@@ -104,6 +105,7 @@ from .rce_prompts import (
     RCE_PAYLOAD_REFERENCE,
     RCE_ROUTE_EXPOSURE_CONSOLES,
     RCE_HEAPDUMP_ANALYSIS,
+    RCE_INJECTION_POINT_LEADS,
 )
 
 # Re-export from Path Traversal / LFI / RFI prompts
@@ -337,6 +339,9 @@ def _build_builtin_skill_workflow_parts(
         parts.append(_seam.resolve_skill_part("sql_injection", "oob_workflow", SQLI_OOB_WORKFLOW))
         parts.append(_seam.resolve_skill_part(
             "sql_injection", "payload_reference", SQLI_PAYLOAD_REFERENCE))
+        if get_setting('INJECTION_POINT_SCAN_ENABLED', False):
+            parts.append(_seam.resolve_skill_part(
+                "sql_injection", "injection_point_leads", SQLI_INJECTION_POINT_LEADS))
         return parts
     elif (attack_path_type == "xss"
             and "xss" in enabled_builtins
@@ -505,6 +510,8 @@ def _build_builtin_skill_workflow_parts(
                 {"heapdump_analysis": "ENABLED" if hd_ok else "DISABLED"}))
             if hd_ok:
                 parts.append(_seam.resolve_skill_part("rce", "heapdump_analysis", RCE_HEAPDUMP_ANALYSIS))
+        if get_setting('INJECTION_POINT_SCAN_ENABLED', False):
+            parts.append(_seam.resolve_skill_part("rce", "injection_point_leads", RCE_INJECTION_POINT_LEADS))
         return parts
     elif ("cve_exploit" == attack_path_type
             and "cve_exploit" in enabled_builtins
@@ -865,6 +872,7 @@ __all__ = [
     "SQLI_TOOLS",
     "SQLI_OOB_WORKFLOW",
     "SQLI_PAYLOAD_REFERENCE",
+    "SQLI_INJECTION_POINT_LEADS",
     # XSS
     "XSS_TOOLS",
     "XSS_BLIND_WORKFLOW",
@@ -887,6 +895,7 @@ __all__ = [
     "RCE_PAYLOAD_REFERENCE",
     "RCE_ROUTE_EXPOSURE_CONSOLES",
     "RCE_HEAPDUMP_ANALYSIS",
+    "RCE_INJECTION_POINT_LEADS",
     # Insecure Deserialization
     "DESERIALIZATION_TOOLS",
     "DESERIALIZATION_OOB_WORKFLOW",

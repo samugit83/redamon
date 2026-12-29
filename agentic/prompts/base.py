@@ -841,6 +841,10 @@ def _route_exposure_nudge(attack_path_type) -> str:
 _INJECTION_POINT_NUDGES = {
     "ssrf": "Recon's SSRF leads are in the graph: work them first with the SSRF leads steps, record each "
             "proof in the same response, then verify the CONFIRMS edge.",
+    "sql_injection": "Recon's query injection leads are in the graph: work them first with the Injection "
+                     "leads steps, record each proof in the same response, then verify the CONFIRMS edge.",
+    "rce": "Recon's injection leads are in the graph: check them first with the Injection leads steps, record "
+           "each proof in the same response, then verify the CONFIRMS edge.",
     "template_injection": "Recon's template injection leads are in the graph: work them first with the "
                           "template injection leads steps, record each proof in the same response, then "
                           "verify the CONFIRMS edge.",

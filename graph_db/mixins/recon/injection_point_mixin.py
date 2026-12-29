@@ -7,7 +7,9 @@ One session, in order:
     keeps it out of the partial runs that would send it.
 (b) ``Endpoint.body_format``: MATCH, never MERGE.
 (c) one :Vulnerability per finding, source="injection_point_scan".
-(d) the links of every finding of this source that has none. A full scan deletes the
+(d) the unproven leads of the fields this scan tested to the end and found quiet are
+    removed. The prune works per host, and one blocked page keeps its whole host.
+(e) the links of every finding of this source that has none. A full scan deletes the
     nodes a finding hung from; a finding kept because its host was not reached again
     is not written again either, and would stay alone.
 
@@ -22,6 +24,7 @@ import hashlib
 from urllib.parse import urlparse
 
 from graph_db.endpoint_paths import normalize_endpoint_path
+from graph_db.node_filters.guards import GUARD_KEEP_CHECK
 
 SOURCE = "injection_point_scan"
 _BATCH = 1000
@@ -90,9 +93,13 @@ def _whole_nodes(rows: list):
 
 
 class InjectionPointMixin:
-    def update_graph_from_injection_point_scan(self, recon_data: dict, user_id: str, project_id: str) -> dict:
-        """Persist the scan: Parameter labels and results, Endpoint formats, Vulnerabilities."""
-        stats = {"parameters_labelled": 0, "vulnerabilities_created": 0, "findings_linked": 0, "errors": []}
+    def update_graph_from_injection_point_scan(self, recon_data: dict, user_id: str, project_id: str,
+                                               partial: bool = False) -> dict:
+        """Persist the scan: Parameter labels and results, Endpoint formats, Vulnerabilities.
+
+        A partial run removes nothing, like every other partial run."""
+        stats = {"parameters_labelled": 0, "vulnerabilities_created": 0, "findings_linked": 0,
+                 "leads_removed": 0, "errors": []}
         data = recon_data.get("injection_point_scan") or {}
         if not data:
             return stats
@@ -101,6 +108,7 @@ class InjectionPointMixin:
                 ("fields", lambda: self._write_injection_fields(session, data, stats, user_id, project_id)),
                 ("endpoints", lambda: self._write_injection_endpoints(session, data, user_id, project_id)),
                 ("findings", lambda: self._write_injection_findings(session, data, stats, user_id, project_id)),
+                ("quiet leads", lambda: partial or self._drop_quiet_leads(session, data, stats, user_id, project_id)),
                 ("links", lambda: self._link_injection_findings(session, stats, user_id, project_id)),
             )
             for name, step in steps:
@@ -229,6 +237,42 @@ class InjectionPointMixin:
                 stats["vulnerabilities_created"] += 1
             except Exception as e:  # noqa: BLE001 - one bad finding never fails the batch
                 stats["errors"].append(f"injection point finding failed: {e}")
+
+    def _drop_quiet_leads(self, session, data: dict, stats: dict, user_id: str, project_id: str) -> None:
+        """The keep rules are the prune's own (prune_unseen_findings)."""
+        results: dict = {}
+        for entry in data.get("fields") or []:
+            if isinstance(entry, dict) and entry.get("baseurl") and entry.get("name") and entry.get("result"):
+                key = (entry["baseurl"], normalize_endpoint_path(entry.get("path") or "/"), _method(entry),
+                       entry.get("position"), entry["name"])
+                results.setdefault(key, set()).add(entry["result"])
+        # A link and a form can lead to one field: both must be quiet.
+        rows = [{"baseurl": b, "path": p, "method": m, "position": pos, "name": n}
+                for (b, p, m, pos, n), seen in results.items() if seen == {"quiet"}]
+        written = [_vuln_id(user_id, project_id, f) for f in data.get("findings") or []
+                   if isinstance(f, dict) and f.get("baseurl") and f.get("injection_field") and f.get("family")]
+        for chunk in _chunks(rows):
+            record = session.run(
+                f"""
+                UNWIND $rows AS r
+                MATCH (n:Vulnerability {{source: $source, baseurl: r.baseurl, path: r.path, http_method: r.method,
+                                        injection_field: r.name, injection_position: r.position,
+                                        user_id: $user_id, project_id: $project_id}})
+                WHERE n.needs_agent_confirmation = true AND n.injection_class <> 'ssrf' AND NOT n.id IN $written
+                // The lock before `keep` is read, for the reason given in prune_unseen_findings.
+                SET n._prune_lock = true
+                REMOVE n._prune_lock
+                WITH n, ((n:Muted AND NOT coalesce(n.muted_by, '') STARTS WITH 'rule:')
+                         OR ({GUARD_KEEP_CHECK})) AS keep
+                FOREACH (_ IN CASE WHEN keep THEN [1] ELSE [] END |
+                  SET n.stale_since = coalesce(n.stale_since, datetime()))
+                WITH collect(CASE WHEN keep THEN NULL ELSE n END) AS doomed
+                FOREACH (d IN doomed | DETACH DELETE d)
+                RETURN size(doomed) AS removed
+                """,
+                rows=chunk, written=written, source=SOURCE, user_id=user_id, project_id=project_id,
+            ).single()
+            stats["leads_removed"] += int((record["removed"] if record else 0) or 0)
 
     def _link_injection_findings(self, session, stats: dict, user_id: str, project_id: str) -> None:
         """Never touches ``updated_at``: the prune would read a finding as seen again."""

@@ -78,6 +78,8 @@ _SPECS = (
     ("sql_injection", "oob_workflow", "sql_injection_prompts.SQLI_OOB_WORKFLOW", PLAIN, (), _ALWAYS),
     ("sql_injection", "payload_reference", "sql_injection_prompts.SQLI_PAYLOAD_REFERENCE", PLAIN, (),
      _ALWAYS),
+    ("sql_injection", "injection_point_leads", "sql_injection_prompts.SQLI_INJECTION_POINT_LEADS", PLAIN, (),
+     "INJECTION_POINT_SCAN_ENABLED"),
 
     ("xss", "tools", "xss_prompts.XSS_TOOLS", TEMPLATE,
      ("xss_blind_callback_enabled", "xss_csp_bypass_enabled", "xss_dalfox_enabled"), _ALWAYS),
@@ -176,6 +178,8 @@ _SPECS = (
     ("rce", "heapdump_analysis", "rce_prompts.RCE_HEAPDUMP_ANALYSIS", PLAIN, (),
      "ROUTE_EXPOSURE_ENABLED, RCE_HEAPDUMP_ANALYSIS_ENABLED, ROE_ALLOW_DATA_EXFILTRATION, "
      "ROE_SENSITIVE_DATA_HANDLING above no_access and execute_code allowed"),
+    ("rce", "injection_point_leads", "rce_prompts.RCE_INJECTION_POINT_LEADS", PLAIN, (),
+     "INJECTION_POINT_SCAN_ENABLED"),
 
     ("cve_exploit", "tools", "cve_exploit_prompts.CVE_EXPLOIT_TOOLS", PLAIN, (), _ALWAYS),
     ("cve_exploit", "payload_guidance_statefull", "cve_exploit_prompts.CVE_PAYLOAD_GUIDANCE_STATEFULL",

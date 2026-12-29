@@ -195,7 +195,7 @@ class Prober:
 
     def __init__(self, settings: dict, *, guard: Callable[[str], bool], timeout: float,
                  rps: float, breaker_scope=None, roe_excluded=(), pacer: Optional[_Pacer] = None,
-                 transport: Optional[Callable] = None):
+                 transport: Optional[Callable] = None, tool: str = "route_exposure"):
         self.settings = settings or {}
         self.guard = guard
         self.timeout = timeout
@@ -203,6 +203,8 @@ class Prober:
         self.scope = breaker_scope
         self.roe_excluded = tuple(roe_excluded or ())
         self._transport = transport
+        #: The name captured traffic is filed under.
+        self.tool = tool
         self._local = threading.local()
         self._lock = threading.Lock()
         self._auth_cache: dict = {}
@@ -256,7 +258,7 @@ class Prober:
             return {}, ""
         try:
             from helpers import proxy_routing
-            proxy_url, token = proxy_routing.get_capture_routing("route_exposure")
+            proxy_url, token = proxy_routing.get_capture_routing(self.tool)
         except Exception:  # noqa: BLE001 - capture is fail-open
             return {}, ""
         if proxy_url and token:
@@ -265,7 +267,8 @@ class Prober:
 
     def send(self, method: str, url: str, *, auth: Optional[dict] = None,
              headers: Optional[dict] = None, range_bytes: Optional[int] = None,
-             max_bytes: int = MAX_BODY_BYTES) -> Optional[Answer]:
+             max_bytes: int = MAX_BODY_BYTES, body: Optional[bytes] = None,
+             content_type: Optional[str] = None) -> Optional[Answer]:
         """One request, or None when it was never sent (stop, guard, host down)."""
         if _stop_requested():
             return None
@@ -281,6 +284,8 @@ class Prober:
             return None
         request_headers = {"User-Agent": DEFAULT_BROWSER_UA, "Accept": "*/*"}
         request_headers.update(headers or {})
+        if content_type:
+            request_headers["Content-Type"] = content_type
         if range_bytes:
             request_headers["Range"] = f"bytes=0-{int(range_bytes) - 1}"
         with_auth = bool(auth)
@@ -289,7 +294,7 @@ class Prober:
         proxies, token = self._routing(with_auth)
         if token:
             request_headers["X-Redamon-Ctx"] = token
-        answer = self._send_once(method, url, request_headers, proxies, max_bytes, with_auth)
+        answer = self._send_once(method, url, request_headers, proxies, max_bytes, with_auth, body)
         if answer.status_code == 429:
             # Slow every worker down, and every other in-process requester
             # under the RoE ceiling, then try this route once more.
@@ -297,25 +302,26 @@ class Prober:
             self.pacer.back_off(wait)
             request_pacer.pacer().back_off(wait)
             if not _stop_requested():
-                answer = self._send_once(method, url, request_headers, proxies, max_bytes, with_auth)
+                answer = self._send_once(method, url, request_headers, proxies, max_bytes, with_auth, body)
         answer.range_read = bool(range_bytes)
         return answer
 
-    def _send_once(self, method, url, headers, proxies, max_bytes, with_auth) -> Answer:
+    def _send_once(self, method, url, headers, proxies, max_bytes, with_auth, body=None) -> Answer:
         self._pace()
         with self._lock:
             self.sent += 1
             if with_auth:
                 self.sent_with_auth += 1
         answer = Answer(url=url, method=method, with_auth=with_auth)
+        extra = {} if body is None else {"data": body}
         try:
             if self._transport is not None:
                 response = self._transport(method, url, headers=headers, timeout=self.timeout,
-                                           proxies=proxies, allow_redirects=False)
+                                           proxies=proxies, allow_redirects=False, **extra)
             else:
                 response = self._session().request(
                     method, url, headers=headers, timeout=self.timeout, proxies=proxies,
-                    verify=False, allow_redirects=False, stream=True)
+                    verify=False, allow_redirects=False, stream=True, **extra)
         except Exception as exc:  # noqa: BLE001 - one failed request costs one route
             answer.error = type(exc).__name__
             self._host_failed(url, exc)

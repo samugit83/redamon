@@ -1,0 +1,183 @@
+"""One page's requests: the normal one, and the one with our value in one place.
+
+Built on the route exposure prober (guard, breaker, stop flag, pacers, capped
+read, capture routing). Every request that leaves is charged first, the prober's
+second try after a 429 included, so no limit is ever passed on the wire.
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+from collections import Counter
+from typing import Callable, Optional
+from urllib.parse import quote, urlencode
+
+from recon.injection_points.collect import BODY, QUERY, Field, Target
+from recon.injection_points.core.compare import Reply
+from recon.injection_points.core.tester import Slot, SlotEnded
+from recon.route_exposure import prober
+
+TOOL = "injection_point_scan"
+
+#: Where nothing was seen and nothing is declared. Reserved names only.
+_BY_TYPE = {"integer": "1", "number": "1", "boolean": "true", "email": "user@site.example",
+            "datetime": "2026-01-01", "date": "2026-01-01", "url": "https://site.example/"}
+
+_PACER: Optional[prober._Pacer] = None
+_PACER_LOCK = threading.Lock()
+
+
+def pacer(rps: float) -> prober._Pacer:
+    """One clock for the process: a Domain batch runs its groups one after the
+    other, and the rate must not start again between them."""
+    global _PACER
+    with _PACER_LOCK:
+        if _PACER is None or _PACER.interval != (1.0 / rps if rps > 0 else 0.0):
+            _PACER = prober._Pacer(rps)
+        return _PACER
+
+
+def start_value(field: Field) -> str:
+    return field.value or _BY_TYPE.get(field.type, "test")
+
+
+class Budget:
+    """The run's own request limit, shared by its workers."""
+
+    def __init__(self, total: int):
+        self.total = total
+        self.sent = 0
+        self._lock = threading.Lock()
+
+    def take(self) -> bool:
+        with self._lock:
+            if self.sent >= self.total:
+                return False
+            self.sent += 1
+            return True
+
+    @property
+    def spent(self) -> bool:
+        with self._lock:
+            return self.sent >= self.total
+
+
+class _Refused(Exception):
+    """A limit was reached between the decision to send and the request."""
+
+
+class ChargedProber(prober.Prober):
+    """Asks ``charge`` (set per thread) before each request on the wire."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._charges = threading.local()
+
+    def charging(self, charge) -> None:
+        self._charges.take = charge
+
+    def _send_once(self, method, url, *args, **kwargs):
+        if not self._charges.take():
+            raise _Refused
+        return super()._send_once(method, url, *args, **kwargs)
+
+
+class PageClient:
+    """``send(slot, value)`` for one Target. Used by one thread."""
+
+    def __init__(self, target: Target, probe: ChargedProber, budget: Budget, *, per_field: int, login: bool,
+                 open_now: Callable[[], bool] = lambda: True):
+        self._target = target
+        self._probe = probe
+        self._budget = budget
+        self._per_field = per_field
+        self._open_now = open_now       # is the engagement's time window still open?
+        self._auth = probe.auth_headers(target.url) if login else {}
+        self._spent: Counter = Counter()
+        self.requests = 0
+
+    # -- building ---------------------------------------------------------------
+
+    def _pairs(self, position: str, slot: Optional[Slot], value) -> list:
+        """[(name, value)] of one position, in the page's own order. A JSON body
+        keeps an operator as an object; a URL and a form spell it `name[$ne]`."""
+        out = []
+        for field in self._target.fields.values():
+            if field.position != position:
+                continue
+            if slot is None or (field.name, field.position) != (slot.field, slot.position):
+                out.append((field.name, self._typed(field)))
+            elif slot.where == "name":
+                out.append((value, self._typed(field)))
+            elif isinstance(value, dict) and not self._is_json(position):
+                out += [(f"{field.name}[{op}]", operand) for op, operand in value.items()]
+            else:
+                out.append((field.name, value))
+        return out
+
+    def _is_json(self, position: str) -> bool:
+        return position == BODY and self._target.body_format == "json"
+
+    def _typed(self, field: Field):
+        text = start_value(field)
+        if not self._is_json(field.position):
+            return text
+        try:
+            if field.type in ("integer", "number"):
+                return int(text) if text.lstrip("-").isdigit() else float(text)
+        except ValueError:
+            return text
+        if field.type == "boolean":
+            return text.lower() == "true"
+        if field.type == "array":
+            return [text] if field.value else []
+        if field.type == "object" and not field.value:
+            return {}
+        return text
+
+    def build(self, slot: Optional[Slot], value) -> tuple:
+        """(url, body, content type) of one request."""
+        target = self._target
+        url = target.baseurl.rstrip("/") + quote(target.path, safe="/%:@!$&'()*+,;=~-._")
+        query = self._pairs(QUERY, slot, value)
+        if target.method == "GET" and target.buttons:
+            query += target.buttons
+        if query:
+            url += "?" + urlencode(query)
+        if target.method == "GET":
+            return url, None, ""
+        fields = self._pairs(BODY, slot, value)
+        if target.body_format == "json":
+            return url, json.dumps(dict(fields)).encode(), "application/json"
+        return url, urlencode(fields + target.buttons).encode(), "application/x-www-form-urlencoded"
+
+    # -- sending ----------------------------------------------------------------
+
+    def _charge(self, field: Optional[tuple]) -> bool:
+        if field is not None and self._spent[field] >= self._per_field:
+            return False
+        if not self._budget.take():
+            return False
+        if field is not None:
+            self._spent[field] += 1
+        self.requests += 1
+        return True
+
+    def send(self, slot: Optional[Slot], value) -> Reply:
+        if not self._open_now():
+            raise SlotEnded("stopped")
+        url, body, content_type = self.build(slot, value)
+        self._probe.charging(lambda: self._charge((slot.field, slot.position) if slot else None))
+        try:
+            answer = self._probe.send(self._target.method, url, auth=self._auth or None,
+                                      body=body, content_type=content_type or None)
+        except _Refused:
+            raise SlotEnded("budget") from None
+        if answer is None:
+            raise SlotEnded("stopped" if prober._stop_requested() else "unreachable")
+        if answer.status_code is None or answer.error:
+            # Half a page would read as another page.
+            return Reply(0)
+        return Reply(answer.status_code, answer.text, answer.header("location"),
+                     answer.header("content-type"), truncated=answer.truncated)

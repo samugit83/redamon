@@ -180,3 +180,33 @@ def test_typed_urls_are_kept_with_what_they_found(graph):
     graph.q("CREATE (:UserInput {id: 'ui-1', user_id: $u, project_id: $p})")
     assert graph.client.link_injection_point_user_input("ui-1", [finding()], graph.uid, graph.pid) == 1
     assert graph.q("MATCH (:UserInput)-[:PRODUCED]->(v) WHERE v.user_id=$u RETURN count(v) AS n") == [{"n": 1}]
+
+
+def lead(name, **over):
+    return finding(name, family="query", injection_class="query_injection", injection_proof="pair",
+                   injection_subtype="", **over)
+
+
+def test_a_field_found_quiet_loses_its_unproven_lead_even_on_a_host_that_is_kept(graph):
+    names = ("fixed", "proven", "muted", "ruled", "blocked", "still", "elsewhere")
+    graph.write(findings=[lead(n) for n in names] + [finding("fixed")], fields=[field(n) for n in names])
+    graph.q("MATCH (v:Vulnerability {injection_field: 'proven'}) WHERE v.user_id=$u SET v.triage_status = 'confirmed'")
+    graph.q("MATCH (v:Vulnerability {injection_field: 'muted'}) WHERE v.user_id=$u SET v:Muted, v.muted_by = 'ann'")
+    graph.q("MATCH (v:Vulnerability {injection_field: 'ruled'}) WHERE v.user_id=$u SET v:Muted, v.muted_by = 'rule:x'")
+
+    quiet = [field(n, result="quiet", tested_at="t") for n in ("fixed", "proven", "muted", "ruled", "still")]
+    data = dict(findings=[lead("still")], fields=quiet + [
+        field("blocked", result="blocked", tested_at="t"), field("elsewhere", path="/other", result="quiet", tested_at="t")])
+
+    def left():
+        return {(r["f"], r["c"]): r["stale"] for r in graph.q(
+            "MATCH (v:Vulnerability) WHERE v.user_id=$u RETURN v.injection_field AS f, v.injection_class AS c, "
+            "v.stale_since IS NOT NULL AS stale")}
+
+    before = left()
+    graph.client.update_graph_from_injection_point_scan({"injection_point_scan": data}, graph.uid, graph.pid, partial=True)
+    assert left() == before
+    assert graph.write(**data)["leads_removed"] == 2
+    query = "query_injection"
+    assert left() == {("proven", query): True, ("muted", query): True, ("blocked", query): False,
+                      ("still", query): False, ("elsewhere", query): False, ("fixed", "ssrf"): False}

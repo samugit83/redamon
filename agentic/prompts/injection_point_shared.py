@@ -21,6 +21,8 @@ def lead_query(classes) -> str:
         "WHERE v.needs_agent_confirmation = true\n"
         f"  AND v.injection_class IN [{class_list}]\n"
         "  AND NOT (:ChainFinding)-[:CONFIRMS]->(v)\n"
+        # A leaked one-time link: never a target.
+        "  AND NOT (:Endpoint {quarantined: true})-[:HAS_VULNERABILITY]->(v)\n"
         "OPTIONAL MATCH (v)-[:AFFECTS_PARAMETER]->(p:Parameter)\n"
         "OPTIONAL MATCH (n:Vulnerability)-[:AFFECTS_PARAMETER]->(p)\n"
         "WHERE n.is_dast_finding = true\n"
@@ -43,6 +45,38 @@ def lead_query(classes) -> str:
         "WHERE.\n"
         "`jev` (0-100) is TypeSafe Jev's reading of how likely the server fetches the address, "
         "null when the scan did not ask. It sets the order only: it never proves or rejects a lead."
+    )
+
+
+def break_query(kinds) -> str:
+    """The fields that broke and that nothing explains, those Jev reads as `kinds` first."""
+    kind_list = ", ".join(f"'{k}'" for k in kinds)
+    return (
+        "```cypher\n"
+        "MATCH (p:Parameter)\n"
+        "WHERE p.injection_reason = 'unexplained_break'\n"
+        "RETURN p.baseurl AS baseurl, p.endpoint_path AS path, p.name AS field, p.position AS position,\n"
+        "       p.injection_jev_error AS jev_error, p.injection_jev_error_confidence AS jev_confidence\n"
+        "ORDER BY CASE WHEN coalesce(p.injection_jev_error_confidence, 0) < 70 THEN 1\n"
+        f"              WHEN p.injection_jev_error IN [{kind_list}] THEN 0\n"
+        "              WHEN p.injection_jev_error IN ['validation', 'blocked'] THEN 2 ELSE 1 END,\n"
+        "         path, field, baseurl\n"
+        "LIMIT 20\n"
+        "```\n"
+        "`jev_error` is TypeSafe Jev's reading of the error page, null when the scan did not ask. It "
+        "sets the order only."
+    )
+
+
+def breaks_section(kinds) -> str:
+    return (
+        "\n### When the leads are done, and only then: unexplained breaks\n\n"
+        "In these fields a special character broke the page and recon could not say why. They are NOT "
+        "leads: safe pages do this too.\n"
+        + break_query(kinds)
+        + "\nTry one question per field. A bug you prove here is a NEW finding: "
+        '`finding_type: "vulnerability_confirmed"` with NO `related_finding_ids`, since no lead exists '
+        "for it. A field that gives nothing after a few tries is dropped without an entry.\n"
     )
 
 

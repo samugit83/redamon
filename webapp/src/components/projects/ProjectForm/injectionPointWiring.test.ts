@@ -18,7 +18,7 @@ const read = (...parts: string[]) => readFileSync(join(...parts), 'utf8')
 describe('Injection Point Scan wiring', () => {
   test('sits in group 6 under its own name and Prisma field', () => {
     expect(WORKFLOW_TOOLS.find(t => t.id === 'InjectionPointScan')).toMatchObject({
-      label: 'Injection Point Scan', enabledField: 'injectionPointScanEnabled', group: 6 })
+      label: 'Injection Point Scan', enabledField: 'injectionPointScanEnabled', group: 6, badge: 'both' })
   })
 
   test('reads fields, writes findings and enriches the fields', () => {
@@ -45,8 +45,10 @@ describe('Injection Point Scan wiring', () => {
 
   test('the node modal and the form both mount the section', () => {
     expect(read(__dirname, 'WorkflowView/WorkflowNodeModal.tsx'))
-      .toContain("case 'InjectionPointScan': return <InjectionPointScanSection {...baseProps} />")
-    expect(read(__dirname, 'ProjectForm.tsx')).toContain("onRun={runPartial('InjectionPointScan')}")
+      .toContain("case 'InjectionPointScan': return <InjectionPointScanSection {...extendedProps} />")
+    const form = read(__dirname, 'ProjectForm.tsx')
+    expect(form).toContain("onRun={runPartial('InjectionPointScan')} onOpenAuth={openTargetTab} onOpenAgentSkills={openAttackTab}")
+    expect(form).toContain('injectionPointTests={{ urlFields: !!formData.injectionPointScanProbeUrlFields }}')
   })
 
   test('the partial modal disables Run with graph targets off and no URL', () => {
@@ -59,5 +61,11 @@ describe('Injection Point Scan wiring', () => {
     const on = RECON_PRESETS.filter(p => (p.parameters as Record<string, unknown>).injectionPointScanEnabled === true)
     expect(on.map(p => p.id).sort()).toEqual(['api-security', 'bug-bounty-deep', 'full-active-scan',
       'full-maximum-scan', 'parameter-injection', 'web-app-pentester'])
+  })
+
+  test('three of them also test URL fields, and none tests a form body', () => {
+    const named = (key: string) => RECON_PRESETS.filter(p => (p.parameters as Record<string, unknown>)[key] === true).map(p => p.id).sort()
+    expect(named('injectionPointScanProbeUrlFields')).toEqual(['full-active-scan', 'full-maximum-scan', 'parameter-injection'])
+    expect(named('injectionPointScanProbeBodyFields')).toEqual([])
   })
 })

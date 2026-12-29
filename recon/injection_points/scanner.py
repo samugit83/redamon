@@ -1,7 +1,8 @@
 """Injection Point Scan: which input fields may be injectable, and which the server may fetch.
 
-GROUP 6 Phase A. With the main switch alone it labels the fields recon found
-and writes SSRF leads for the agent, and sends nothing.
+GROUP 6 Phase A. With the main switch alone it labels the fields recon found and writes
+SSRF leads for the agent, and sends nothing. With a test switch on, the core engine asks
+each field a few harmless questions.
 
 Logs are counts only: the orchestrator reads the drawer's phase out of stdout,
 and a URL, a field name or an exception text could move it.
@@ -10,10 +11,22 @@ and a URL, a field name or an exception text could move it.
 from __future__ import annotations
 
 import copy
+import itertools
+import random
+import threading
+import time
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from recon.helpers.isolated_result import TopLevelKeys
-from recon.injection_points import classify, collect, normalizers
+from recon.injection_points import classify, client, collect, normalizers, safety
+from recon.injection_points.collect import Field, Target
+from recon.injection_points.core.messages import MessageList
+from recon.injection_points.core.probes import LDAP, NOSQL, QUERY, REDIRECT, TEMPLATE
+from recon.injection_points.core.tester import Allow, FieldTester, Limits, Slot, outcome
+from recon.route_exposure.scanner import _clamp, _host, _roe_excluded, _window_open, build_guard
 
 SOURCE = normalizers.SOURCE
 
@@ -22,12 +35,300 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
 
 
-def _note_degraded(reason: str) -> None:
+def _note_degraded(reason: str, hosts=()) -> None:
+    """What this run did not check: the prune keeps its earlier findings."""
     try:
         from recon.helpers import circuit_breaker
-        circuit_breaker.note_degraded(SOURCE, sources=(SOURCE,), reason=reason)
+        if hosts:
+            circuit_breaker.note_degraded(SOURCE, hosts=hosts, host_source=SOURCE,
+                                          source_only_hosts=True, reason=reason)
+        else:
+            circuit_breaker.note_degraded(SOURCE, sources=(SOURCE,), reason=reason)
     except Exception:  # noqa: BLE001
         pass
+
+
+def _key(target: Target, field: Field) -> tuple:
+    return (*target.key, field.name, field.position)
+
+
+# --- settings ---------------------------------------------------------------
+
+#: setting -> (low, high, default): the bounds of recon_settings/registry.yaml.
+BOUNDS = {
+    "INJECTION_POINT_SCAN_MAX_RPS": (1, 50, 5),
+    "INJECTION_POINT_SCAN_WORKERS": (1, 16, 4),
+    "INJECTION_POINT_SCAN_TIMEOUT": (2, 60, 10),
+    "INJECTION_POINT_SCAN_MAX_FIELDS_PER_HOST": (10, 5000, 200),
+    "INJECTION_POINT_SCAN_MAX_REQUESTS_PER_FIELD": (20, 400, 120),
+    "INJECTION_POINT_SCAN_MAX_REQUESTS_TOTAL": (100, 100000, 10000),
+}
+_GROUPS = {"INJECTION_POINT_SCAN_QUERY": QUERY, "INJECTION_POINT_SCAN_LDAP": LDAP,
+           "INJECTION_POINT_SCAN_TEMPLATE": TEMPLATE, "INJECTION_POINT_SCAN_NOSQL": NOSQL,
+           "INJECTION_POINT_SCAN_REDIRECT": REDIRECT}
+
+#: This many slots refused one after the other on a host, and it is left alone.
+MAX_BLOCKED_IN_A_ROW = 20
+PROGRESS_EVERY_S = 30
+#: Reasons that say a field was not looked at, not that nothing is there: the
+#: prune must keep what an earlier scan found on such a host.
+_NOT_CHECKED = frozenset({"budget", "stopped", "unreachable", "unstable", "rejected"})
+
+
+@dataclass(frozen=True)
+class Config:
+    url: bool
+    body: bool
+    names: bool
+    login: bool
+    groups: frozenset
+    rps: float
+    workers: int
+    timeout: float
+    per_host: int
+    per_field: int
+    total: int
+
+    @property
+    def tests(self) -> bool:
+        return (self.url or self.body) and bool(self.groups)
+
+
+def config(settings: dict) -> Config:
+    """The run's switches and numbers, each number inside its bounds."""
+    def on(key, default=False):
+        return bool(settings.get(key, default))
+
+    def number(key):
+        return _clamp(settings.get(key), *BOUNDS[key])
+
+    rps = number("INJECTION_POINT_SCAN_MAX_RPS")
+    ceiling = settings.get("ROE_GLOBAL_MAX_RPS") if settings.get("ROE_ENABLED") else 0
+    if isinstance(ceiling, (int, float)) and not isinstance(ceiling, bool) and ceiling > 0:
+        # The floor of 1 must never lift a slower engagement ceiling.
+        rps = min(rps, float(ceiling))
+    return Config(
+        url=on("INJECTION_POINT_SCAN_PROBE_URL_FIELDS"),
+        body=on("INJECTION_POINT_SCAN_PROBE_BODY_FIELDS"),
+        names=on("INJECTION_POINT_SCAN_PROBE_NAMES", True),
+        login=on("INJECTION_POINT_SCAN_USE_LOGIN", True),
+        groups=frozenset(g for key, g in _GROUPS.items() if on(key)),
+        rps=rps,
+        workers=int(number("INJECTION_POINT_SCAN_WORKERS")),
+        timeout=number("INJECTION_POINT_SCAN_TIMEOUT"),
+        per_host=int(number("INJECTION_POINT_SCAN_MAX_FIELDS_PER_HOST")),
+        per_field=int(number("INJECTION_POINT_SCAN_MAX_REQUESTS_PER_FIELD")),
+        total=int(number("INJECTION_POINT_SCAN_MAX_REQUESTS_TOTAL")),
+    )
+
+
+# --- what is tested, in which order -----------------------------------------
+
+def rank(target: Target, field: Field) -> tuple:
+    """The place of a field in the budget. Ties go by path and name, so two runs
+    over the same site test the same fields."""
+    if classify.is_tracking(field.name):
+        tier = 5
+    elif target.archive_only:
+        tier = 4
+    elif field.hints:
+        tier = 0
+    elif field.value_from == collect.OBSERVED:
+        tier = 1
+    elif field.category in ("search_params", "id_params"):
+        tier = 2
+    else:
+        tier = 3
+    return tier, target.path, field.name, field.position
+
+
+@dataclass
+class Work:
+    """One page and the fields of it this run tests."""
+    target: Target
+    fields: list
+
+
+def plan(targets: list, cfg: Config, guard) -> tuple:
+    """([Work], {(target key, field key): reason}): what is tested, best first with
+    the hosts taking turns, and why the rest is not. A field whose switch is off is
+    in neither: an earlier result of it stays."""
+    skipped: dict = {}
+    by_host: dict = {}
+    for target in targets:
+        if not (cfg.url if target.method == "GET" else cfg.body):
+            continue
+        reason = safety.skip_reason(target, guard)
+        for field in target.open_fields():
+            if reason:
+                skipped[_key(target, field)] = reason
+            else:
+                by_host.setdefault(_host(target.baseurl), []).append((rank(target, field), target, field))
+    queues = []
+    for host in sorted(by_host):
+        ranked = sorted(by_host[host], key=lambda entry: entry[0])
+        for _, target, field in ranked[cfg.per_host:]:
+            skipped[_key(target, field)] = "budget"
+        pages: dict = {}
+        for _, target, field in ranked[:cfg.per_host]:
+            pages.setdefault(target.key, Work(target, [])).fields.append(field)
+        queues.append(list(pages.values()))
+    turns = [work for turn in itertools.zip_longest(*queues) for work in turn if work is not None]
+    return turns, skipped
+
+
+# --- the tests --------------------------------------------------------------
+
+class _Hosts:
+    """Refusals in a row per host, shared by the workers. One page counts once when
+    it refuses its own normal request: ten protected pages are no firewall."""
+
+    def __init__(self):
+        self._row: Counter = Counter()
+        self._closed: set = set()
+        self._lock = threading.Lock()
+
+    def note(self, host: str, blocked: bool) -> None:
+        with self._lock:
+            self._row[host] = self._row[host] + 1 if blocked else 0
+            if self._row[host] >= MAX_BLOCKED_IN_A_ROW:
+                self._closed.add(host)
+
+    def closed(self, host: str) -> bool:
+        with self._lock:
+            return host in self._closed
+
+
+@dataclass
+class Tested:
+    target: Target
+    field: Field
+    result: str
+    reason: str
+    verdicts: list
+    at: str
+
+
+def _slots(field: Field, cfg: Config) -> list:
+    value = client.start_value(field)
+    slots = [Slot(field.name, value, numeric=field.type in ("integer", "number") or value.isdigit(),
+                  redirect=classify.REDIRECT in field.hints, position=field.position)]
+    if cfg.names:
+        slots.append(Slot(field.name, field.name, where="name", position=field.position))
+    return slots
+
+
+def _test_page(work: Work, cfg: Config, probe, budget, hosts: _Hosts, messages, technologies, open_now) -> list:
+    """Every chosen field of one page, in one thread: its replies stay comparable."""
+    target, host = work.target, _host(work.target.baseurl)
+    out = []
+    if hosts.closed(host):
+        return [Tested(target, f, "blocked", "", [], _now()) for f in work.fields]
+    page = client.PageClient(target, probe, budget, per_field=cfg.per_field, login=cfg.login,
+                             open_now=open_now)
+    tester = FieldTester(page.send, messages, rng=random.Random(), technologies=technologies,
+                         allow=Allow(cfg.groups, safety.tiers(target.method, target.path)),
+                         limits=Limits(cfg.per_field))
+    baseline = tester.learn(archived=target.archive_only)
+    if baseline.replies and baseline.ended != "gone":
+        # History said it, now the site does too.
+        target.archive_only = False
+    refused = baseline.ended == "blocked"
+    if refused:
+        hosts.note(host, True)
+    for field in work.fields:
+        if hosts.closed(host):
+            out.append(Tested(target, field, "blocked", "", [], _now()))
+            continue
+        verdicts = []
+        for slot in _slots(field, cfg):
+            verdict = tester.test(slot)
+            verdicts.append(verdict)
+            if not refused and not verdict.ended:
+                hosts.note(host, bool(verdict.blocked))
+        result, reason = outcome(verdicts)
+        out.append(Tested(target, field, result, reason, verdicts, _now()))
+    return out
+
+
+@dataclass
+class Tests:
+    """What the test phase did, for the payload."""
+    results: dict                   # _key -> Tested
+    skipped: dict                   # _key -> reason
+    chosen: int = 0
+    sent: int = 0
+    messages_loaded: bool = True
+
+
+class _Progress:
+    """One line now and then: a long run must not look dead, nor fill the drawer."""
+
+    def __init__(self, chosen: int, budget: client.Budget):
+        self._chosen, self._budget = chosen, budget
+        self._done = 0
+        self._next = time.monotonic() + PROGRESS_EVERY_S
+        self._lock = threading.Lock()
+
+    def add(self, fields: int) -> None:
+        with self._lock:
+            self._done += fields
+            if time.monotonic() < self._next or self._done >= self._chosen:
+                return
+            self._next = time.monotonic() + PROGRESS_EVERY_S
+            print(f"[*][InjectionPoints] {self._done} of {self._chosen} field(s) done, "
+                  f"{self._budget.sent} request(s)")
+
+
+def _test(combined_result: dict, settings: dict, cfg: Config, targets: list, technologies: dict) -> Tests:
+    from recon.helpers import circuit_breaker as cb
+
+    scope = cb.scope((), label="InjectionPoints", unit="host(s)")
+    guard = build_guard(combined_result, settings)
+    works, skipped = plan(targets, cfg, guard)
+    chosen = sum(len(w.fields) for w in works)
+    cut = sum(1 for reason in skipped.values() if reason == "budget")
+    print(f"[*][InjectionPoints] {sum(len(t.open_fields()) for t in targets)} field(s) on "
+          f"{len({_host(t.baseurl) for t in targets})} host(s): {chosen} to test, "
+          f"{len(skipped) - cut} skipped, {cut} over the budget")
+    messages = MessageList()
+    if not messages.loaded:
+        _note_degraded("the list of known messages could not be read")
+        print("[!][InjectionPoints] the list of known messages could not be read: fewer proofs this run")
+    budget = client.Budget(cfg.total)
+    probe = client.ChargedProber(
+        settings, guard=guard, timeout=cfg.timeout, rps=cfg.rps, breaker_scope=scope,
+        roe_excluded=_roe_excluded(settings), pacer=client.pacer(cfg.rps), tool=SOURCE)
+    hosts, progress = _Hosts(), _Progress(chosen, budget)
+    failed: list = []
+
+    def one(work: Work) -> list:
+        try:
+            tested = _test_page(work, cfg, probe, budget, hosts, messages,
+                                sorted(technologies.get(work.target.baseurl) or ()),
+                                lambda: _window_open(settings))
+        except Exception as e:  # noqa: BLE001 - one page never costs the others
+            failed.append(cb.host_key(work.target.baseurl))
+            print(f"[!][InjectionPoints] one page failed ({type(e).__name__}): its fields are not tested")
+            return []
+        progress.add(len(work.fields))
+        return tested
+
+    results: dict = {}
+    if works:
+        with ThreadPoolExecutor(max_workers=min(cfg.workers, len(works)),
+                                thread_name_prefix="injection") as pool:
+            for tested in pool.map(one, works):
+                results.update({_key(t.target, t.field): t for t in tested})
+    scope.finish(SOURCE, host_source=SOURCE, log=False)
+    by_key = {_key(t, f): t for t in targets for f in t.open_fields()}
+    unchecked = set(failed)
+    unchecked |= {cb.host_key(by_key[k].baseurl) for k, reason in skipped.items() if reason in _NOT_CHECKED}
+    unchecked |= {cb.host_key(t.target.baseurl) for t in results.values()
+                  if t.result == "blocked" or t.reason in _NOT_CHECKED}
+    if unchecked:
+        _note_degraded("some fields were not tested", hosts=sorted(unchecked))
+    return Tests(results, skipped, chosen, budget.sent, messages.loaded)
 
 
 def in_scope(combined_result: dict, settings: dict):
@@ -41,35 +342,89 @@ def in_scope(combined_result: dict, settings: dict):
     return lambda url: _in_probe_scope(url, scope)
 
 
+def _tests_or_none(combined_result: dict, settings: dict, targets: list, technologies: dict):
+    """The test phase, when a switch asks for it and the engagement allows it now. Its
+    failure costs the results, never the labels."""
+    cfg = config(settings)
+    if not cfg.tests:
+        return None
+    if not _window_open(settings):
+        _note_degraded("RoE time window")
+        print("[!][InjectionPoints] outside the RoE time window: fields labelled, nothing tested")
+        return None
+    try:
+        return _test(combined_result, settings, cfg, targets, technologies)
+    except Exception as e:  # noqa: BLE001
+        _note_degraded("the tests of the injection point scan failed")
+        print(f"[!][InjectionPoints] Error ({type(e).__name__}) - fields labelled, no test result this run")
+        return None
+
+
 def _run(combined_result: dict, settings: dict, started: str) -> dict:
     found = collect.collect(combined_result)
     allowed = in_scope(combined_result, settings)
     targets = [t for t in found.targets if allowed(t.url)]
     for target in targets:
         classify.classify(target)
-    fields = [(t, f) for t in targets for f in t.open_fields()]
-    leads = [normalizers.ssrf_lead(t, f) for t, f in fields if classify.is_ssrf_lead(f)]
+    tests = _tests_or_none(combined_result, settings, targets, found.technologies)
 
     if "resource_enum" in ((combined_result.get("metadata") or {}).get("phase_errors") or {}):
         # Fewer fields were found, not fewer exist.
         _note_degraded("the crawl failed")
+    fields, findings, counts = [], [], Counter()
+    skips: Counter = Counter()
+    for target in targets:
+        for field in target.open_fields():
+            result, reason, at = _result_of(tests, _key(target, field))
+            fields.append(normalizers.field_entry(target, field, result, reason, at))
+            counts[result] += 1
+            skips[reason] += result == "skipped"
+            if classify.is_ssrf_lead(field):
+                findings.append(normalizers.ssrf_lead(target, field))
+            done = tests.results.get(_key(target, field)) if tests else None
+            for verdict in done.verdicts if done else ():
+                findings += [normalizers.tested_finding(target, field, lead, verdict.slot.where)
+                             for lead in verdict.leads]
     result = normalizers.build_result(
-        findings=leads,
-        fields=[normalizers.field_entry(t, f) for t, f in fields],
+        findings=findings, fields=fields,
         endpoints=[{"baseurl": t.baseurl, "path": t.path, "method": t.method, "body_format": t.body_format}
                    for t in targets if t.body_format in ("json", "form")],
         summary={"targets": len(targets), "names_dropped": found.dropped_names,
+                 "tested": counts["quiet"] + counts["reacted"], "quiet": counts["quiet"],
+                 "reacted": counts["reacted"], "blocked": counts["blocked"],
+                 "skipped": {r: n for r, n in sorted(skips.items()) if n},
+                 "requests_sent": tests.sent if tests else 0,
+                 "messages_loaded": tests.messages_loaded if tests else True,
                  "format_unknown": sum(1 for t in targets if not t.body_format
                                        and any(f.position == collect.BODY for f in t.open_fields())),
                  "started_at": started, "finished_at": _now()})
-    hosts = len({t.baseurl for t in targets})
-    print(f"[*][InjectionPoints] {len(fields)} field(s) on {hosts} host(s) labelled, nothing sent")
-    s = result["summary"]
+    _print_summary(result["summary"], tests, len(fields), len({t.baseurl for t in targets}))
+    return result
+
+
+def _result_of(tests, key: tuple) -> tuple:
+    """(result, reason, tested at). Empty when no test asked for this field: an earlier
+    result stays."""
+    if tests is None:
+        return "", "", ""
+    done = tests.results.get(key)
+    if done is not None:
+        return done.result, done.reason, done.at
+    return ("skipped", tests.skipped[key], _now()) if key in tests.skipped else ("", "", "")
+
+
+def _print_summary(s: dict, tests, fields: int, hosts: int) -> None:
+    if tests is None:
+        print(f"[*][InjectionPoints] {fields} field(s) on {hosts} host(s) labelled, nothing sent")
+    else:
+        print(f"[*][InjectionPoints] {s['tested']} of {tests.chosen} field(s) tested, "
+              f"{s['requests_sent']} request(s)")
+        if s["blocked"]:
+            print(f"[!][InjectionPoints] {s['blocked']} field(s) blocked by the site: not checked, not clean")
     if s["leads"] or s["findings"]:
         print(f"[+][InjectionPoints] {s['leads']} lead(s) for the agent, {s['findings']} proven finding(s)")
     else:
         print("[-][InjectionPoints] no injection point found")
-    return result
 
 
 def run_injection_point_scan(combined_result: dict, settings: dict) -> dict:

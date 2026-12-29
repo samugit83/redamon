@@ -4638,6 +4638,188 @@ fields:
       ssrf skill proves it. It runs in GROUP 6 Phase A whenever http_probe found
       live URLs, whatever scanModules says, and needs the fields resource_enum (and
       js_recon, when on) found. Stealth mode keeps it on, because it is passive.
+  injectionPointScanLdap:
+    tool: injection_point_scan
+    runtime_key: "INJECTION_POINT_SCAN_LDAP"
+    unit: none
+    phase: vuln_scan
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    group: attack
+    meaning: >-
+      Whether the tests look for LDAP injection, in the searches a site runs in a directory
+      such as Active Directory. On by default. Needs a test switch.
+  injectionPointScanMaxFieldsPerHost:
+    tool: injection_point_scan
+    runtime_key: "INJECTION_POINT_SCAN_MAX_FIELDS_PER_HOST"
+    unit: count
+    phase: vuln_scan
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    bounds: { min: 10, max: 5000 }
+    group: attack
+    meaning: >-
+      The most fields tested on one host, per scope group of a Domain batch. Fields our rules
+      recognise go first; the rest are marked skipped (budget) and keep the leads an
+      earlier run found on them.
+  injectionPointScanMaxRequestsPerField:
+    tool: injection_point_scan
+    runtime_key: "INJECTION_POINT_SCAN_MAX_REQUESTS_PER_FIELD"
+    unit: count
+    phase: vuln_scan
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    bounds: { min: 20, max: 400 }
+    group: attack
+    meaning: >-
+      The most test requests one field may take, its value and its name together. The few
+      requests that learn the page's normal answer come on top, once per page. A field that
+      does not react stops long before the limit; a field that reacts needs about 60 to 100.
+  injectionPointScanMaxRequestsTotal:
+    tool: injection_point_scan
+    runtime_key: "INJECTION_POINT_SCAN_MAX_REQUESTS_TOTAL"
+    unit: count
+    phase: vuln_scan
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    bounds: { min: 100, max: 100000 }
+    group: attack
+    meaning: >-
+      The most requests of one run, per scope group of a Domain batch: a batch of three groups
+      can send three times this. When it is used up, the fields left are marked
+      skipped (budget) and keep the leads an earlier run found on them.
+  injectionPointScanMaxRps:
+    tool: injection_point_scan
+    runtime_key: "INJECTION_POINT_SCAN_MAX_RPS"
+    unit: rps
+    phase: vuln_scan
+    traffic: active
+    roe_capped: true
+    mcp: settable
+    bounds: { min: 1, max: 50 }
+    group: attack
+    meaning: >-
+      Requests per second the tests send across all hosts, shared by every worker. Under an
+      RoE rate ceiling every request also takes a slot on the ceiling's own clock, which
+      every in-process requester shares, and Phase A runs its scanners one at a time; with no
+      ceiling it runs at the same time as the other Phase A scanners (nuclei, cache
+      poisoning, GraphQL, route exposure), so the load on a target is the sum of their
+      rates.
+  injectionPointScanNosql:
+    tool: injection_point_scan
+    runtime_key: "INJECTION_POINT_SCAN_NOSQL"
+    unit: none
+    phase: vuln_scan
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    group: attack
+    meaning: >-
+      Whether the tests look for NoSQL injection, mainly MongoDB: a value that turns into a
+      search operator. On by default. Needs a test switch.
+  injectionPointScanProbeNames:
+    tool: injection_point_scan
+    runtime_key: "INJECTION_POINT_SCAN_PROBE_NAMES"
+    unit: none
+    phase: vuln_scan
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    group: attack
+    meaning: >-
+      Whether the tests also change the field's name, not only its value: some sites build
+      the query from the names they receive. Without it a run sends fewer requests and
+      misses the fields where only the name is unsafe. On by default. Needs a test switch.
+  injectionPointScanProbeUrlFields:
+    tool: injection_point_scan
+    runtime_key: "INJECTION_POINT_SCAN_PROBE_URL_FIELDS"
+    unit: none
+    phase: vuln_scan
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    stealth: { set: false }
+    group: attack
+    meaning: >-
+      Whether the Injection Point Scan also tests the fields it labelled, with GET only:
+      values in links, and forms that submit with GET. It compares the page a harmless value
+      gives with the page a breaking value gives, and writes a lead for SQL, XPath, LDAP,
+      template and NoSQL injection only when the difference repeats. Every request is a
+      normal page view with an unusual value, so it is visible in the target's logs. It
+      never sends a delay, a command or a value that reads data, and never requests logout,
+      delete or reset paths. Stealth mode forces it off; the labels of the main switch stay.
+      Off by default. Needs injectionPointScanEnabled.
+  injectionPointScanQuery:
+    tool: injection_point_scan
+    runtime_key: "INJECTION_POINT_SCAN_QUERY"
+    unit: none
+    phase: vuln_scan
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    group: attack
+    meaning: >-
+      Whether the tests look for SQL and XPath injection. Both react to the same values, so
+      one switch covers both. On by default. Needs a test switch.
+  injectionPointScanTemplate:
+    tool: injection_point_scan
+    runtime_key: "INJECTION_POINT_SCAN_TEMPLATE"
+    unit: none
+    phase: vuln_scan
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    group: attack
+    meaning: >-
+      Whether the tests look for template injection: the site puts the value inside a page
+      template and runs it. The tests only do arithmetic, never a command. On by default.
+      Needs a test switch.
+  injectionPointScanTimeout:
+    tool: injection_point_scan
+    runtime_key: "INJECTION_POINT_SCAN_TIMEOUT"
+    unit: seconds
+    phase: vuln_scan
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    bounds: { min: 2, max: 60 }
+    group: attack
+    meaning: >-
+      Seconds to wait for one answer. A page that keeps timing out is left out; a host is
+      skipped once it stops answering altogether.
+  injectionPointScanUseLogin:
+    tool: injection_point_scan
+    runtime_key: "INJECTION_POINT_SCAN_USE_LOGIN"
+    unit: none
+    phase: vuln_scan
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    group: attack
+    meaning: >-
+      Whether the tests go out logged in, with the project's authentication profile,
+      wherever that profile covers the host (its scope hosts, never an RoE-excluded host).
+      Without a profile every test is anonymous. Logged-in requests go through the capture
+      proxy only for bearer, basic and cookie profiles. On by default. Needs a test switch.
+  injectionPointScanWorkers:
+    tool: injection_point_scan
+    runtime_key: "INJECTION_POINT_SCAN_WORKERS"
+    unit: threads
+    phase: vuln_scan
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    bounds: { min: 1, max: 16 }
+    governor: { model: ratio, floor: 1 }
+    group: attack
+    meaning: >-
+      How many pages are tested at once. The request rate stays capped by
+      injectionPointScanMaxRps whatever this is. The memory governor scales it down when the
+      host is short of RAM, so the effective value can be below what is written here.
   ipAttributionEnabled:
     tool: ip_attribution
     runtime_key: "IP_ATTRIBUTION_ENABLED"

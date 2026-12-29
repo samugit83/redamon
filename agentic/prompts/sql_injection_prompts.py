@@ -540,3 +540,66 @@ payloads that fail against a two-query login are the cue to try this, not to aba
 - **PostgreSQL**: `' AND 1=(SELECT 1 FROM pg_sleep(5))--`
 - **SQLite**: `' AND 1=randomblob(500000000)--`
 """
+
+
+# =============================================================================
+# INJECTION POINT LEADS (INJECTION_POINT_SCAN_ENABLED only)
+# =============================================================================
+from .injection_point_shared import (  # noqa: E402
+    READING_THE_LEADS as _READING_THE_LEADS,
+    RECORD_CONTRACT as _RECORD_CONTRACT,
+    breaks_section as _breaks_section,
+    lead_query as _lead_query,
+)
+
+SQLI_INJECTION_POINT_LEADS = """
+## INJECTION LEADS (recon found fields that reach a query)
+
+Recon's injection point scan sent a few harmless values to every known field and wrote a lead
+(`source='injection_point_scan'`, `needs_agent_confirmation=true`, severity info) for each one
+that reacted like a query: SQL, XPath, LDAP or NoSQL. Your job is to prove or reject each one.
+
+**Q0. When this applies.** Run query_graph for
+`MATCH (v:Vulnerability {source:'injection_point_scan'}) WHERE v.injection_class IN ['sql_injection','query_injection','xpath_injection','ldap_injection','nosql_injection'] RETURN count(v)`.
+If there are none, say "recon's injection point scan has not run or found no query injection
+lead" and continue with the workflow above. Never reuse a count from an earlier turn.
+
+**Q1. Pull the leads. They come BEFORE Step 0 and before any sqlmap run.**
+""" + _lead_query(["sql_injection", "query_injection", "xpath_injection", "ldap_injection",
+                   "nosql_injection"]) + _READING_THE_LEADS + """
+### Q2. Proof standard for a query lead
+
+Send the request the page itself sends: same method, same other fields, only this field changed.
+`proof` says what recon saw: `pair` one quote breaks the page and two do not; `boolean` true and
+false questions got opposite answers; `error_message` a known database message; `wildcard` `*`
+matched and a control character did not; `operator` a search operator worked.
+
+**A true/false round** is two requests that differ only in a number: a question that is always
+true (`41=41`) and the same one made false (`41=57`), closed the way `payload` closes it. The round
+counts when the true one gives the normal page and the false one the empty page. Take NEW
+numbers in every round. Compare the content (rows, a word of the page), not only the status.
+
+| `class` | Proof |
+| --- | --- |
+| `sql_injection` | Three true/false rounds in a row, or sqlmap confirms this one field: `sqlmap -u '<url>?<field>=<value>' -p <field> --batch --technique=BE --level=1 --risk=1` |
+| `query_injection` | Recon could not tell which engine. Three rounds as above, then one question only one engine can answer: a version function for SQL, `string-length(name(/*))>0` against `>1000` for XPath |
+| `xpath_injection` | Three rounds, and the `string-length(name(/*))` question above |
+| `ldap_injection` | A search by first letters that narrows: `a*` matches, `ab*` matches, `aq*` does not. At most 3 letters |
+| `nosql_injection` | `$ne` and `$eq` with the same random value give opposite pages (`<field>[$ne]=x` in an address, `{"$ne": "x"}` in JSON), and one `$regex` for a first letter answers as it should |
+
+- `reacts_in` = `name`: the payload goes where the field's NAME stands, with its value unchanged.
+  sqlmap needs a `*` there; by hand is quicker.
+- A field on a POST form may store or change something: one request per try, and no question that
+  matches every row (`or 41=41`, `$ne`) unless the page only searches.
+- A page that reads as a command line and not as a query (it pings, converts, exports) belongs to
+  the `rce` skill: name the lead for it and go on.
+
+**Never a proof, however often it repeats:** an error page or a 500 after one quote, a different
+length or time, the value printed back. A page that breaks on ANY odd character refuses input: the
+false question must differ from the true one in its number only.
+
+### Q3. Record, then verify
+""" + _RECORD_CONTRACT + """
+Use `weakness: "sqli"` for SQL and `"other"` for XPath, LDAP and NoSQL. The proof ends the lead: go
+on to extraction only when the objective asks for it, with the rules above.
+""" + _breaks_section(["database_error", "directory_error"])

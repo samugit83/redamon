@@ -106,7 +106,7 @@ export function WorkflowNodeModal({
       case 'VhostSni':          return <VhostSniSection {...baseProps} />
       case 'WebCachePoison':    return <WebCachePoisonSection {...baseProps} />
       case 'RouteExposure':     return <RouteExposureSection {...baseProps} />
-      case 'InjectionPointScan': return <InjectionPointScanSection {...baseProps} />
+      case 'InjectionPointScan': return <InjectionPointScanSection {...extendedProps} />
       case 'CveLookup':         return <CveLookupSection {...baseProps} />
       case 'Mitre':             return <MitreSection {...baseProps} />
       case 'SecurityChecks':    return <SecurityChecksSection {...baseProps} />
