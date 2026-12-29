@@ -1,0 +1,5 @@
+# Secrets made by up.sh
+generated/
+__pycache__/
+# The repository ignores *.xml
+!java/pom.xml

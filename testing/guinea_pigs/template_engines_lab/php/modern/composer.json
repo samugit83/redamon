@@ -1,0 +1,12 @@
+{
+    "name": "lab/template-engines-modern",
+    "description": "Deliberately vulnerable lab application. Never deploy it.",
+    "require": {
+        "twig/twig": "3.27.0",
+        "smarty/smarty": "5.4.3"
+    },
+    "config": {
+        "audit": { "block-insecure": false },
+        "allow-plugins": false
+    }
+}

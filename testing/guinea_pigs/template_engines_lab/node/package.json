@@ -1,0 +1,9 @@
+{
+  "name": "template-engines-node",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Deliberately vulnerable lab application. Never deploy it.",
+  "dependencies": {
+    "lodash": "4.18.1"
+  }
+}

@@ -1,0 +1,10 @@
+*
+!trap
+!jinja
+!php
+!node
+!java
+**/node_modules
+**/vendor
+**/__pycache__
+**/target

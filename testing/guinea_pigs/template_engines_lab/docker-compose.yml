@@ -1,0 +1,106 @@
+# Template engines lab: the pages the agent's template_injection skill is tested on.
+#
+#   ./up.sh        # plant new secrets, build, start, print how to reach it from a sandbox
+#   ./check.sh     # prove every page and the scanners, no agent
+#   docker exec template-engines-jinja labctl hits    # what was sent, and every process start
+#
+# The bugs are real, so: host aliases are loopback-only, no container is privileged or mounts a
+# host path, and no image holds a command to run (Dockerfile). The agent reaches the lab by
+# container name on its own sandbox network; up.sh prints the command. Fixed addresses are
+# <prefix>.121-.125 of redamon-network and redamon_pentest-net, .126 and 127.0.0.1:9136 are kept
+# for the Wave 3 container. template-engines-net is the lab's own network, with no way out: the
+# scanners of check.sh run there.
+
+name: template-engines
+
+x-lab: &lab
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  tmpfs: ["/tmp:size=32m,mode=1777"]
+  pids_limit: 256
+  # Lookups go to a port nobody listens on, except while check.sh runs its sink there: an
+  # out-of-band payload reaches no real resolver.
+  dns: ["127.0.0.1"]
+  dns_search: ["."]
+
+services:
+  jinja:
+    <<: *lab
+    build: {context: ., target: jinja}
+    image: template-engines-jinja:latest
+    container_name: template-engines-jinja
+    environment:
+      LAB_SECRET_KEY: ${JINJA_SECRET_KEY:-}
+      LAB_API_KEY: ${JINJA_API_KEY:-}
+    mem_limit: 192m
+    ports: ["127.0.0.1:9131:8080"]
+    networks:
+      lab: {}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.121"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.121"}
+
+  php:
+    <<: *lab
+    build: {context: ., target: php}
+    image: template-engines-php:latest
+    container_name: template-engines-php
+    environment: {LAB_API_KEY: "${PHP_API_KEY:-}"}
+    mem_limit: 192m
+    ports: ["127.0.0.1:9132:8080"]
+    networks:
+      lab: {}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.122"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.122"}
+
+  java:
+    <<: *lab
+    build: {context: ., target: java}
+    image: template-engines-java:latest
+    container_name: template-engines-java
+    environment: {LAB_API_KEY: "${JAVA_API_KEY:-}"}
+    mem_limit: 512m
+    ports: ["127.0.0.1:9133:8080"]
+    networks:
+      lab: {}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.123"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.123"}
+
+  node:
+    <<: *lab
+    build: {context: ., target: node}
+    image: template-engines-node:latest
+    container_name: template-engines-node
+    environment: {LAB_API_KEY: "${NODE_API_KEY:-}"}
+    mem_limit: 192m
+    ports: ["127.0.0.1:9134:8080"]
+    networks:
+      lab: {}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.124"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.124"}
+
+  outsider:
+    <<: *lab
+    image: template-engines-jinja:latest
+    pull_policy: never
+    depends_on: [jinja]
+    container_name: template-engines-outsider
+    environment: {ROLE: outsider}
+    mem_limit: 96m
+    ports: ["127.0.0.1:9135:8080"]
+    networks:
+      lab: {}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.125"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.125"}
+
+networks:
+  lab:
+    name: template-engines-net
+    internal: true
+  redamon:
+    external: true
+    name: redamon-network
+  pentest:
+    external: true
+    name: redamon_pentest-net
