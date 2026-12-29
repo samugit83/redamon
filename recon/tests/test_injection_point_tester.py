@@ -193,13 +193,16 @@ class TestTheFieldName:
         assert not [v for v in site.sent if isinstance(v, dict) or "7=7" in str(v) or "example" in str(v)]
 
 
+def matching(value, literal=lambda text: text):
+    """Every row whose name fits a pattern with `*`; ``literal`` reads the parts between."""
+    pattern = ".*".join(re.escape(literal(part)) for part in value.split("*"))
+    return rows([r for name, found in ROWS.items() if re.fullmatch(pattern, name, re.S) for r in found])
+
+
 def ldap(value):
     if not isinstance(value, str) or value.count("(") != value.count(")"):
         return page("", 500)
-    if value == "*":
-        return rows(["acme ltd", "other"])
-    value = value.replace("\\28", "(").replace("\\2a", "*")
-    return rows(ROWS.get(value, []))
+    return matching(value, lambda text: re.sub(r"\\([0-9a-f]{2})", lambda m: chr(int(m[1], 16)), text))
 
 
 class TestLdap:
@@ -213,6 +216,43 @@ class TestLdap:
             return rows([]) if reply.status == 500 else reply
         lead = Site(answer, value="acme").lead()
         assert (lead.proof, lead.payload, lead.confidence) == ("wildcard", "*", 0.6)
+
+    @pytest.mark.parametrize("value", ["acme", "nobody"])
+    def test_the_wildcard_needs_the_escaped_spelling_a_directory_reads(self, value):
+        """In the value itself, or, when only the page knows that one, in the start of another."""
+        def answer(v):
+            return page("nobody is away") if v == "nobody" else ldap(str(v).replace("(", ""))
+        site = Site(answer, value=value)
+        assert [l.proof for l in site.test().leads] == ["wildcard"]
+        assert any(re.fullmatch(r"\\61(cme|\*)", str(v)) for v in site.sent)
+
+    def test_a_directory_of_numbers_on_a_page_that_repeats_the_text(self):
+        """No entry begins with a letter, and `a*` shown back is not an entry."""
+        def answer(v):
+            v = str(v).replace("(", "")
+            shown = html.escape(f"for {v}: ")
+            return page(shown + ldap(v).body) if v != "7" else page(shown + "nobody")
+        assert [l.proof for l in Site(answer, value="7").test().leads] == ["wildcard"]
+
+    @pytest.mark.parametrize("field", [
+        lambda v: matching(v),                                              # a glob, or LIKE with * for %
+        lambda v: matching(v.replace("\\", "")),                            # that drops a backslash
+        lambda v: matching(re.sub(r"\\(.)", r"\1", v)),                    # or takes it for an escape
+    ], ids=["pattern", "backslash dropped", "backslash escapes"])
+    @pytest.mark.parametrize("value", ["acme", "nobody", "a*"])
+    def test_a_field_made_for_patterns_is_no_directory(self, field, value):
+        assert Site(lambda v: field(str(v)), value=value).test().leads == []
+
+    @pytest.mark.parametrize("on_error", [rows([]), page("bad expression")], ids=["silent", "told"])
+    def test_a_regular_expression_is_no_directory(self, on_error):
+        def answer(value):
+            # JavaScript reads `\\61` as the character with that octal number.
+            spelled = re.sub(r"\\([0-7]{1,2})", lambda m: re.escape(chr(int(m[1], 8))), str(value))
+            try:
+                return rows([r for name, found in ROWS.items() if re.search(spelled, name) for r in found])
+            except re.error:
+                return on_error
+        assert [l for l in Site(answer, value="acme").test().leads if l.family == "ldap"] == []
 
     def test_no_wildcard_without_the_widening_tier(self):
         site = Site(ldap, value="acme", widen=False)
@@ -318,9 +358,23 @@ class TestRedirect:
         assert (lead.injection_class, lead.proof, lead.confidence) == ("open_redirect", "redirected", 0.9)
         assert lead.payload == "https://<random>.example/"
 
-    def test_only_with_the_hint_or_an_address_as_value(self):
-        assert Site(self.go, value="/home").test().leads == []
+    def test_an_address_as_value_is_reason_enough(self):
         assert Site(self.go, value="https://site.example/").lead().family == "redirect"
+
+    def test_a_redirect_that_repeats_the_value_is_reason_enough(self):
+        """Whatever the field is called: the page sends the browser where it says."""
+        assert Site(self.go, value="/home").lead().family == "redirect"
+        kept = Site(lambda v: self.go("/home" if "//" in str(v) else v), value="/home")
+        assert kept.test().leads == [] and any("example" in str(v) for v in kept.sent)
+
+    @pytest.mark.parametrize("answer, value, numeric", [
+        (lambda v: page("ok"), "/home", False),                             # no redirect
+        (lambda v: Reply(302, "", "/thanks"), "/home", False),              # always the same one
+        (lambda v: Reply(302, "", f"/item/{v}"), "42", True),               # a number is no address
+    ])
+    def test_no_marker_for_a_field_no_redirect_follows(self, answer, value, numeric):
+        site = Site(answer, value=value, numeric=numeric)
+        assert site.test().leads == [] and not any("example" in str(v) for v in site.sent)
 
     def test_a_double_slash_past_a_scheme_filter(self):
         lead = Site(lambda v: self.go("/home" if "http" in str(v) else v), value="/home", redirect=True).lead()

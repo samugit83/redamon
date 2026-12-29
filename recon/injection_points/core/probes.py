@@ -40,6 +40,8 @@ _FIRST_WRAPPER = (
 )
 QUOTES = ("'", '"')
 WILDCARD, CONTROL, WILDCARD_ESCAPED = "*", "~", "\\2a"
+#: What the entries of a directory often begin with, the likely ones first.
+STARTS = "asmjced1234567890btrlpkgfhnw"
 MARKER_SUFFIX = ".example"       # reserved, never resolves
 
 
@@ -115,6 +117,21 @@ def wildcard(mark: str) -> Probe:
     return Probe(mark, LDAP, WIDENING, mark)
 
 
+def starts_with(letter: str, escaped: bool = False) -> Probe:
+    """Everything that begins with this letter; ``escaped``: the letter as only a directory
+    filter spells it."""
+    return wildcard((_spelled(letter) if escaped else letter) + WILDCARD)
+
+
+def same_value(value: str) -> Probe:
+    """The original value, its first letter spelled as only a directory filter reads it."""
+    return Probe(_spelled(value[0]) + value[1:], LDAP, added="<value>")
+
+
+def _spelled(letter: str) -> str:
+    return "\\%02x" % ord(letter)
+
+
 def template_error(value: str) -> Probe:
     return Probe(value + TEMPLATE_ERROR, TEMPLATE, added=TEMPLATE_ERROR)
 
@@ -170,6 +187,12 @@ def every(value: str, rng) -> Iterator[Probe]:
     yield bracket(value, rng)
     for mark in (WILDCARD, CONTROL, WILDCARD_ESCAPED, ""):
         yield wildcard(mark)
+    yield starts_with(CONTROL)
+    for letter in STARTS:
+        yield starts_with(letter)
+        yield starts_with(letter, escaped=True)
+    if value and value[0].isascii():
+        yield same_value(value)
     yield template_error(value)
     yield from template_changed(value)
     for wrapper in WRAPPERS:

@@ -283,7 +283,8 @@ def _slots(field: Field, cfg: Config) -> list:
     slots = [Slot(field.name, value, numeric=field.type in ("integer", "number") or value.isdigit(),
                   redirect=classify.REDIRECT in field.hints, position=field.position)]
     if cfg.groups <= {REDIRECT}:
-        return [s for s in slots if cfg.groups and may_redirect(s)]
+        # A path of this site may be where the page sends the browser: its normal answer will tell.
+        return [s for s in slots if cfg.groups and (may_redirect(s) or s.value.startswith("/"))]
     if cfg.names:
         slots.append(Slot(field.name, field.name, where="name", position=field.position))
     return slots

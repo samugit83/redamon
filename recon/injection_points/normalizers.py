@@ -104,8 +104,8 @@ _PROOF_TEXT = {
             "of a query behaves; the query itself was not seen.",
     "operator": "A 'not equal' operator in place of the value gave another page than an 'equal' operator, "
                 "every time. Which data can be reached is not known.",
-    "wildcard": "A lone * found entries and an ordinary symbol did not, every time. This is how a directory "
-                "search behaves; the filter itself was not seen.",
+    "wildcard": "A lone * found entries and an ordinary symbol did not, every time, and a letter spelled as only "
+                "a directory filter reads it found what the letter finds. The filter itself was not seen.",
     "evaluated": "The server did a multiplication written in template syntax, twice with different numbers. "
                  "What else the template can do is not known.",
     "redirected": "The page sends visitors to any address given in this field.",

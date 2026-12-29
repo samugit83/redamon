@@ -15,7 +15,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass, field
 from typing import Callable, Optional
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from . import probes
 from .compare import Learned, Page, Reply, identify, learn, same, segments, value_forms, visible_text, without
@@ -146,7 +146,7 @@ class _Shot:
 
 
 def may_redirect(slot: Slot) -> bool:
-    """The only fields asked for a redirect: named like one, or holding an address."""
+    """Asked for a redirect before the page is seen: named like one, or holding an address."""
     return slot.where == "value" and (slot.redirect or bool(re.match(r"(?i)(?:https?:)?//", slot.value)))
 
 
@@ -489,9 +489,13 @@ class FieldTester:
 
         def bare(shot):
             content = shot.page.content
+
+            def clean(text):
+                # `a*` is too short for the page's identity to find it repeated.
+                return _MARKS.sub("", text.replace(shot.text, "") if len(shot.text) == 2 else text)
             if isinstance(content, tuple):
-                return shot.page.status, tuple((p, _MARKS.sub("", v)) for p, v in content)
-            return shot.page.status, _MARKS.sub("", content)
+                return shot.page.status, tuple((p, clean(v)) for p, v in content)
+            return shot.page.status, clean(content)
         # The control symbol goes first, always. A page that stores what it is sent (a file
         # name) would otherwise know `*` and not `~`, and another page would report that.
         ask(probes.CONTROL)
@@ -509,7 +513,24 @@ class FieldTester:
         for _ in range(ROUNDS):
             if (bare(ask(probes.WILDCARD)), bare(ask(probes.CONTROL))) != (bare(star), bare(control)):
                 return
-        self._lead(LDAP, "ldap_injection", "wildcard", star, star2)
+        if self._reads_directory_spelling(bare, control):
+            self._lead(LDAP, "ldap_injection", "wildcard", star, star2)
+
+    def _reads_directory_spelling(self, bare: Callable, nothing: _Shot) -> bool:
+        """A field where people are meant to type patterns answers `*` like a directory does.
+        Only a directory filter reads `\\61` as `a`: the original value in that spelling gives
+        the normal page, or a start that finds something finds the same."""
+        value = self._verdict.slot.value
+        if value[:1].isascii() and value[:1].isalnum() and not self._as_normal(self._harmless):
+            if all(self._as_normal(self._ask(probes.same_value(value))) for _ in range(2)):
+                return True
+        if bare(self._ask(probes.starts_with(probes.CONTROL))) != bare(nothing):
+            return False        # a regular expression: `~*` is "any number of them", none included
+        for letter in probes.STARTS:
+            found = self._ask(probes.starts_with(letter))
+            if found.usable and bare(found) != bare(nothing):
+                return all(bare(self._ask(probes.starts_with(letter, escaped=True))) == bare(found) for _ in range(2))
+        return False
 
     def _templates(self, v: str) -> None:
         def error():
@@ -567,7 +588,7 @@ class FieldTester:
     def _redirect(self, slot: Slot) -> None:
         if REDIRECT not in self._allow.groups:
             return
-        if not may_redirect(slot):
+        if not (may_redirect(slot) or self._goes_where_the_field_says(slot)):
             return
         for form in range(2):
             first = None
@@ -580,6 +601,12 @@ class FieldTester:
                     self._lead(REDIRECT, "open_redirect", "redirected", first)
                     return
                 first = shot
+
+    def _goes_where_the_field_says(self, slot: Slot) -> bool:
+        """The page's own redirect repeats the value of this field, whatever its name is."""
+        normal = self.baseline.replies[0]
+        return (slot.where == "value" and not slot.numeric and len(slot.value) > 1 and 300 <= normal.status < 400
+                and slot.value in unquote(normal.location))
 
     # -- asking -----------------------------------------------------------------
 

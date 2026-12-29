@@ -80,6 +80,35 @@ def test_what_the_server_works_on_is_a_lead(row):
     assert classify.is_ssrf_lead(labelled(*row)[0])
 
 
+@pytest.mark.parametrize("path, reasons", [
+    ("/tools/url-test", ["value_is_url", "route"]),
+    ("/validate/links", ["value_is_url", "route"]),
+    ("/link", ["value_is_url"]),                    # as often the way out of the site
+    ("/status", ["value_is_url"]),
+])
+def test_a_route_that_checks_an_address_is_a_reason(path, reasons):
+    assert labelled("GET", path, "u", "https://a.example/")[0].hint_reasons == reasons
+
+
+@pytest.mark.parametrize("value, lead", [
+    ("", True), ("https://a.example/x.png", True), ("/img/a.png", True), ("a.example", True), ("[::1]", True),
+    ("katana", True),                               # a crawler typed it
+    ("front-door", False), ("NEWS", False),
+])
+def test_a_value_that_is_no_address_outweighs_the_name(value, lead):
+    assert classify.is_ssrf_lead(labelled("POST", "/import/gallery", "image", value)[0]) is lead
+
+
+@pytest.mark.parametrize("name, value, body_format, lead", [
+    ("destination", "https://a.example/in", "json", True),
+    ("destination", "https://a.example/in", "form", False),     # a browser may be sent there
+    ("destination", "WAREHOUSE-7", "json", False),
+    ("next", "https://a.example/in", "json", False),
+])
+def test_no_browser_follows_an_address_in_a_json_body(name, value, body_format, lead):
+    assert classify.is_ssrf_lead(labelled("POST", "/api/v1/jobs", name, value, body_format=body_format)[0]) is lead
+
+
 @pytest.mark.parametrize("row, hints", [
     (("GET", "/login", "next", "/home"), ["redirect"]),
     (("GET", "/api/feed.js", "callback", "jsonp123"), []),

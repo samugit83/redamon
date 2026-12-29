@@ -28,9 +28,21 @@ def strings(probe):
         yield probe.value
 
 
+def is_original(probe, original):
+    """The original and nothing else, its first letter in the spelling of a directory filter."""
+    if probe.added != "<value>":
+        return False
+    assert re.sub(r"^\\([0-9a-f]{2})", lambda m: chr(int(m[1], 16)), probe.value) == original
+    return True
+
+
 def ours(probe, original):
+    if is_original(probe, original):
+        return
     for text in strings(probe):
-        yield text[len(original):] if original and text.startswith(original) else text
+        # `5*` is a start of its own, not the value `5` and a star.
+        own = probe.added == text
+        yield text[len(original):] if original and text.startswith(original) and not own else text
 
 
 def everything():
@@ -46,6 +58,8 @@ _CHANGING = {"<random>": "[a-z]{2,10}", "<number>": r"\d{2,5}", "<other>": r"\d{
 def fixed_part(probe, original):
     """What is really sent, without our random letters, which may spell anything. The
     label is held against the value first: it must not promise less than goes out."""
+    if is_original(probe, original):
+        return ""
     if isinstance(probe.value, dict):
         [(name, value)] = probe.value.items()
         assert re.fullmatch("[a-z]{5}", value), probe
@@ -107,7 +121,7 @@ def test_the_values_that_match_more_rows_are_widening():
     for original, probe in everything():
         text = probe.value
         widens = isinstance(text, dict) or probe in [
-            probes.wildcard(m) for m in ("*", "~", "\\2a", "")] or bool(re.search(r" or ", probe.added))
+            probes.wildcard(m) for m in ("*", "~", "\\2a", "")] or bool(re.search(r" or |^(~|[a-z0-9]|\\[0-9a-f]{2})\*$", probe.added))
         assert (probe.tier == WIDENING) == widens, probe
 
 
