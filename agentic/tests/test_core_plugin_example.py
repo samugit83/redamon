@@ -29,6 +29,7 @@ def register(hooks):
 """)
     write_record(root, add_example(root), broken)
     with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("core_hooks._runtime.access.ask", lambda *_, **about: {**about, "allowed": True})
         patch.setenv("REDAMON_CORE_PLUGINS_DIR", str(root))
         patch.setenv("INTERNAL_API_KEY", MASTER)
         patch.setenv("SCANNER_API_KEY", SCANNER)

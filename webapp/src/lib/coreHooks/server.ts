@@ -40,6 +40,11 @@ export interface McpTool {
    * Anything but `read` needs a scope that writes and a level of `W` or above.
    */
   effect: 'read' | 'write' | 'destructive'
+  /**
+   * What a call does. When the plugin's access has ended, only the core's safety actions and those of
+   * the manifest's `alwaysAvailable` still run. `read` for a tool that reads, else `change`, new work.
+   */
+  action?: string
   /** The other arguments. */
   input?: z.ZodRawShape
   run: (args: Record<string, unknown>, call: McpCall) => Promise<unknown>
@@ -55,6 +60,7 @@ export interface ReportSection {
 }
 
 const TOOL = /^[a-z][a-z0-9_]{2,59}$/
+const ACTION = /^[a-z][a-z0-9_]{1,39}$/
 const EFFECTS: readonly McpTool['effect'][] = ['read', 'write', 'destructive']
 // An agent chooses a tool by this text; a stub makes it unusable without saying why.
 const MIN_DESCRIPTION = 60
@@ -90,6 +96,10 @@ export class ServerHooks {
     if (tool.effect !== 'read') {
       if (tool.level === 'R' || tool.level === 'R*') throw new Error(`${tool.name}: a tool that changes something needs level W or above`)
       if (tool.scopes.every((s) => MCP_SCOPE_COPY[s].access === 'read')) throw new Error(`${tool.name}: a tool that changes something needs a scope that writes`)
+    }
+    if (tool.action !== undefined) {
+      if (!ACTION.test(tool.action)) throw new Error(`${tool.name}: ${tool.action} is not the name of an action`)
+      if (tool.effect === 'read') throw new Error(`${tool.name}: the action of a tool that reads is read`)
     }
     if (tool.input && 'projectId' in tool.input) throw new Error(`${tool.name}: the core adds projectId`)
     if (typeof tool.run !== 'function') throw new Error(`${tool.name}: run must be a function`)

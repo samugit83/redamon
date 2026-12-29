@@ -1,0 +1,18 @@
+{
+  "AgentHooks.add_tool": { "tests": ["agentic/tests/test_core_plugin_agent_load.py::test_a_locked_plugins_tool_says_why_it_does_not_run"] },
+  "AgentHooks.add_attack_skill": { "tests": ["agentic/tests/test_core_plugin_agent_load.py::test_a_locked_plugins_skill_is_off"] },
+  "AgentHooks.add_prompt": { "why": "It is text: what it speaks of is a tool, which asks." },
+  "GraphHooks.add_mixin": { "why": "It is called by the plugin's stages, tools and routes, which ask before their code runs." },
+  "OrchestratorHooks.add_log_group": { "why": "It is the name of a folder, and saved logs are read whatever the access." },
+  "OrchestratorHooks.add_job_kind": { "tests": ["recon_orchestrator/tests/test_core_plugin_jobs.py::test_a_locked_plugin_starts_nothing_and_stops_and_reads_as_before"] },
+  "OrchestratorHooks.add_route": { "tests": ["recon_orchestrator/tests/test_core_plugin_jobs.py::test_a_locked_plugin_starts_nothing_and_stops_and_reads_as_before"] },
+  "ReconHooks.add_stage": { "tests": ["recon/tests/test_core_plugin_stages.py::test_a_locked_plugin_scans_nothing_and_loses_nothing"] },
+  "ReconHooks.add_partial_tool": { "tests": ["recon/tests/test_core_plugin_stages.py::test_it_is_refused_where_it_does_not_say_it_is_safe"] },
+  "ServerHooks.addMcpTool": { "tests": ["webapp/src/lib/mcp/server.coreTools.test.ts::a locked plugin’s tool is refused in the core’s words, asked by what a call does"] },
+  "ServerHooks.addReportSection": { "why": "It reads what a project already has, and a report is an export." },
+  "WebappHooks.addSlotEntry": { "why": "It is a screen: what a button of it starts is one of the plugin's routes, which ask." },
+  "WebappHooks.addLogGroup": { "why": "It is the label of a log group." },
+  "WebappHooks.addAttackSkill": { "why": "It is the row of an agent's skill in the settings; the skill itself asks." },
+  "WebappHooks.addAgentTool": { "why": "It is the row of an agent's tool in the settings; the tool itself asks." },
+  "a route of the plugin's webapp part": { "tests": ["webapp/src/lib/corePlugins/pluginRoute.test.ts::an ended access answers in its place", "webapp/scripts/place-core-plugins.test.ts::the action the core asks the plugin’s access for"] }
+}

@@ -9,10 +9,15 @@ import inspect
 import re
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
+from typing import Optional
+
+from ._runtime.access import CHANGE as _CHANGE, check_action
 
 __all__ = ["METHODS", "JobRequest", "JobKind", "RouteRequest", "RouteAnswer", "Route", "OrchestratorHooks"]
 
 METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
+# As for the routes of the plugin's webapp part (place-core-plugins.mjs).
+_ACTION_OF = {"GET": "read", "DELETE": "delete"}
 
 _NAME = re.compile(r"[a-z][a-z0-9_]{1,39}")
 _IMAGE = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
@@ -37,7 +42,8 @@ class JobKind:
     `image` is a folder under the plugin's `images/`. `memory_bytes` is what a normal run needs
     at its peak: a start is refused while less than that is free. `graph_access` gives it the graph
     database's address and password. `environment(request)` adds its own variables; it cannot
-    replace one the core sets.
+    replace one the core sets. `action` is what a start does, as for an agent's tool; a stop and a
+    look at a running job always work.
     """
     kind: str
     image: str
@@ -46,6 +52,7 @@ class JobKind:
     command: tuple[str, ...] = ()
     environment: Callable[[JobRequest], Mapping[str, str]] | None = None
     graph_access: bool = False
+    action: str = _CHANGE
 
 
 @dataclass(frozen=True)
@@ -67,6 +74,7 @@ class Route:
     method: str
     path: str
     handler: Callable[[RouteRequest], Awaitable[RouteAnswer]]
+    action: str = _CHANGE
 
 
 class OrchestratorHooks:
@@ -109,12 +117,14 @@ class OrchestratorHooks:
             raise ValueError(f"{job.kind}: memory_bytes must be at least {_MIN_MEMORY}")
         if job.log_group not in self._log_groups:
             raise ValueError(f"{job.kind}: add its log group first")
+        check_action(job.kind, job.action)
         self._job_kinds.append(job)
 
-    def add_route(self, method: str, path: str,
-                  handler: Callable[[RouteRequest], Awaitable[RouteAnswer]]) -> None:
+    def add_route(self, method: str, path: str, handler: Callable[[RouteRequest], Awaitable[RouteAnswer]],
+                  action: Optional[str] = None) -> None:
         """A route under `/core-plugins/<id>`, for the plugin's own webapp part only: the core
-        refuses a caller without the orchestrator's key before the handler runs."""
+        refuses a caller without the orchestrator's key before the handler runs. A GET reads and a
+        DELETE deletes, which always work; `action` is what another method does, else new work."""
         if method not in METHODS:
             raise ValueError(f"{path}: method must be one of {', '.join(METHODS)}")
         if not _ROUTE.fullmatch(path) or path == "/jobs" or path.startswith("/jobs/"):
@@ -123,4 +133,8 @@ class OrchestratorHooks:
             raise ValueError(f"{path}: the handler must be an async function")
         if any((r.method, r.path) == (method, path) for r in self._routes):
             raise ValueError(f"{method} {path} is added twice")
-        self._routes.append(Route(method, path, handler))
+        fixed = _ACTION_OF.get(method)
+        if fixed is not None and action is not None:
+            raise ValueError(f"{path}: a {method} route's action is {fixed}")
+        check_action(path, action or fixed or _CHANGE)
+        self._routes.append(Route(method, path, handler, action or fixed or _CHANGE))

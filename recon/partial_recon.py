@@ -412,10 +412,11 @@ def main():
         print(f"[!][Partial Recon] Refusing to run: {stealth}")
         print_run_report(tool_id, {}, {root: f"refused: {stealth}" for root in scope_roots(config)})
         sys.exit(1)
-    ip_refusal = ip_mode_refusal(tool_id, settings) or core_plugin_stages.ip_mode_refusal(tool_id, settings)
-    if ip_refusal:
-        print(f"[!][Partial Recon] Refusing to run {tool_id}: {ip_refusal}")
-        print_run_report(tool_id, {}, {root: ip_refusal for root in scope_roots(config)})
+    refusal = (ip_mode_refusal(tool_id, settings) or core_plugin_stages.ip_mode_refusal(tool_id, settings)
+               or core_plugin_stages.access_refusal(tool_id, settings))
+    if refusal:
+        print(f"[!][Partial Recon] Refusing to run {tool_id}: {refusal}")
+        print_run_report(tool_id, {}, {root: refusal for root in scope_roots(config)})
         sys.exit(1)
 
     refused = _prepare_scope(config, settings, project_id)

@@ -132,9 +132,9 @@ import {
   readCommandOutput,
 } from '@/lib/mcp/kaliTools'
 import { UNTRUSTED_DATA_NOTE } from '@/lib/mcp/toolText'
-import type { McpTool } from '@/lib/coreHooks/server'
 import { coreOperationRefusal } from '@/lib/corePlugins/maintenance'
-import { CORE_PLUGIN_SERVER_REGISTRY } from '@/lib/corePlugins/serverRuntime'
+import { requireCoreAccess } from '@/lib/corePlugins/requireCoreAccess'
+import { CORE_PLUGIN_SERVER_REGISTRY, type RegisteredMcpTool } from '@/lib/corePlugins/serverRuntime'
 
 export const MCP_SERVER_NAME = 'redamon'
 
@@ -2301,10 +2301,11 @@ export function buildMcpServer(ctx: McpContext, instructions?: string): McpServe
 
 /**
  * A Core plugin's tool. Everything that decides whether the call may run is asked here, before any
- * of the plugin's code: the scopes, the project at the tool's level, for a tool that writes that no
- * Core operation is under way (as for its routes, pluginRoute.ts), then the rate limit.
+ * of the plugin's code: the scopes, the project at the tool's level, whether the plugin's access allows
+ * it, for a tool that writes that no Core operation is under way (both as for its routes,
+ * pluginRoute.ts), then the rate limit.
  */
-function registerPluginTool(server: McpServer, ctx: McpContext, tool: McpTool): void {
+function registerPluginTool(server: McpServer, ctx: McpContext, tool: RegisteredMcpTool): void {
   server.registerTool(
     tool.name,
     {
@@ -2323,8 +2324,10 @@ function registerPluginTool(server: McpServer, ctx: McpContext, tool: McpTool): 
       async ({ projectId, ...args }) => {
         for (const scope of tool.scopes) requireScope(ctx.token, scope)
         const project = await assertMcpProjectAccess(ctx.token, projectId, tool.level)
-        const installing = tool.effect === 'read' ? null : await coreOperationRefusal()
-        if (installing) throw new McpToolError(installing.error, installing.code)
+        const reads = tool.effect === 'read'
+        const refused = (await requireCoreAccess(tool.pluginId, reads ? 'read' : tool.action ?? 'change'))
+          ?? (reads ? null : await coreOperationRefusal())
+        if (refused) throw new McpToolError(refused.error, refused.code)
         enforceRate(ctx, tool.effect === 'read' ? 'read' : 'write')
         return tool.run(args, { projectId: project.id, userId: project.userId, actorId: ctx.token.userId })
       },

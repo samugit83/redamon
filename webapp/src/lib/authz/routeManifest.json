@@ -148,6 +148,7 @@
   {"path":"/api/internal/capture-config","guard":"internal","methods":["GET"],"permission":null},
   {"path":"/api/internal/code-intel/snapshots/[snapshotId]","guard":"internal","methods":["POST"],"permission":null,"note":"the agent's snapshot job reports each step; the snapshot must be on the reported project; a ready one becomes current unless a newer one is"},
   {"path":"/api/internal/codefix-sandbox/[jobId]/[action]","guard":"internal","methods":["POST"],"permission":null},
+  {"path":"/api/internal/core-hooks/access","guard":"internal","methods":["GET"],"permission":null},
   {"path":"/api/internal/core-hooks/features","guard":"internal","methods":["GET"],"permission":null},
   {"path":"/api/internal/core-plugins/delete-data","guard":"internal","methods":["GET","POST"],"permission":null},
   {"path":"/api/internal/core-plugins/settle","guard":"internal","methods":["POST"],"permission":null},

@@ -5,7 +5,11 @@ or builds the tool registry. Every reader below answers nothing when no plugin i
 """
 from __future__ import annotations
 
-from core_hooks._runtime.loader import LoadResult, Refusal, load_service
+import asyncio
+from collections.abc import Mapping
+
+from core_hooks._runtime.access import may_start, new_work_refusal
+from core_hooks._runtime.loader import LoadedPlugin, LoadResult, Refusal, load_service
 from core_hooks.agent import AgentHooks, AgentTool, AttackSkill, ToolContext
 
 _result: LoadResult | None = None
@@ -89,10 +93,11 @@ def stealth_section() -> str:
 class _ExecutorTool:
     """A plugin's tool as the executor calls its own: `ainvoke(args)`."""
 
-    def __init__(self, tool: AgentTool) -> None:
+    def __init__(self, tool: AgentTool, plugin: LoadedPlugin) -> None:
         self.name = tool.name
         self.description = tool.description
         self._run = tool.run
+        self._access = (plugin.id, tool.action, plugin.manifest.get("alwaysAvailable", ()))
 
     async def ainvoke(self, args: dict | None) -> str:
         from agent_context import current_project_id, current_session_id, current_user_id, get_phase_context
@@ -100,17 +105,25 @@ class _ExecutorTool:
                               get_phase_context())
         if not context.user_id or not context.project_id:
             raise RuntimeError(f"{self.name}: this run has no project")
+        refused = await asyncio.to_thread(new_work_refusal, *self._access)
+        if refused:
+            raise RuntimeError(refused)
         return str(await self._run(dict(args or {}), context))
 
 
 def executor_tools() -> dict[str, _ExecutorTool]:
-    return {t.name: _ExecutorTool(t) for t in _tools()}
+    return {t.name: _ExecutorTool(t, p) for p in result().plugins if p.hooks for t in p.hooks.tools}
 
 
 # Attack skills and prompt text
 
 def skill_ids() -> frozenset[str]:
     return frozenset(s.id for s in _skills())
+
+
+def usable_skill_ids(settings: Mapping) -> frozenset[str]:
+    """Without those of a plugin whose access has ended: following its playbook is new work."""
+    return frozenset(s.id for hooks in _hooks() if may_start(hooks.plugin_id, settings) for s in hooks.skills)
 
 
 def skills_in(enabled: set[str]) -> list[AttackSkill]:

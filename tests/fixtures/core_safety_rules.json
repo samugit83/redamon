@@ -1,0 +1,155 @@
+{
+  "S1": {
+    "rule": "Only the key that signs Core plugins, or a development key named in REDAMON_CORE_DEV_KEYS, makes a package a Core plugin.",
+    "tests": [
+      "services/core_updater/tests/test_install.py::test_a_catalog_no_core_key_signed",
+      "services/core_updater/tests/test_install.py::test_a_development_key_opens_nothing_the_webapp_staged",
+      "services/core_updater/tests/test_cli.py::test_the_service_never_takes_a_development_key",
+      "webapp/src/lib/corePlugins/install.test.ts::for a key that does not sign Core plugins, a missing version and a missing file"
+    ]
+  },
+  "S2": {
+    "rule": "The webapp and the updater each check every package, the updater with its own keys only.",
+    "tests": [
+      "services/core_updater/tests/test_verify_vectors.py::test_a_package",
+      "webapp/src/lib/corePlugins/coreVerify.parity.test.ts::are the same numbers in both copies",
+      "tests/test_core_keyrings.py::test_the_updater_reads_the_same_keys_as_the_webapp"
+    ]
+  },
+  "S3": {
+    "rule": "The updater has no network and carries out a fixed list of operations.",
+    "tests": [
+      "tests/redamon_core_updater_overlay_test.sh",
+      "services/core_updater/tests/test_request.py::test_what_is_no_request"
+    ]
+  },
+  "S4": {
+    "rule": "Only Root runs an operation: with a password, from this site, never acting as someone, with an audit row. With accounts switched off only the command line does. Nothing over MCP.",
+    "tests": [
+      "webapp/src/lib/corePlugins/install.test.ts::is what every Core operation takes, once and fresh",
+      "webapp/src/lib/corePlugins/install.test.ts::is refused with accounts that have no Root, with the command that works there",
+      "webapp/src/lib/corePlugins/install.test.ts::is refused while acting as someone, before the password is asked for",
+      "webapp/src/lib/corePlugins/install.test.ts::is refused to anyone but Root",
+      "webapp/src/lib/corePlugins/install.test.ts::when the audit row cannot be written: the updater is not asked",
+      "webapp/src/lib/corePlugins/removal.test.ts::is reached from nowhere else"
+    ]
+  },
+  "S5": {
+    "rule": "A plugin keeps its type and its source for life.",
+    "tests": [
+      "webapp/src/lib/corePlugins/install.test.ts::for a name a Sandboxed plugin has",
+      "services/core_updater/tests/test_state.py::test_another_repository_is_refused_even_with_the_flag"
+    ]
+  },
+  "S6": {
+    "rule": "A lock stops new work and never a safety action or a cleanup. The core's own list of what always works is code, and a manifest only adds to it.",
+    "tests": [
+      "tests/test_core_safety_floor.py::test_the_floor_holds_whatever_a_manifest_declares",
+      "tests/test_core_safety_floor.py::test_starting_work_is_never_on_the_floor",
+      "webapp/src/lib/corePlugins/removal.test.ts::is refused while work runs, also when that began after the first look"
+    ]
+  },
+  "S7": {
+    "rule": "Locking and a plain removal delete no data.",
+    "tests": [
+      "services/core_updater/tests/test_remove.py::test_a_plain_removal_keeps_only_the_volumes",
+      "webapp/src/lib/corePlugins/removal.test.ts::asks the updater, deletes nothing, and keeps the key"
+    ]
+  },
+  "S8": {
+    "rule": "A hook gives the core something more and never replaces a check of the core.",
+    "tests": [
+      "tests/test_core_hooks_add_only.py::test_every_method_of_a_hooks_object_adds"
+    ]
+  },
+  "S9": {
+    "rule": "An access key is encrypted where it is stored, is never shown again or logged, and goes to GitHub only.",
+    "tests": [
+      "webapp/src/lib/plugins/access/keyLeaks.test.ts::one module asks for the plain token: the client that sends it to GitHub",
+      "webapp/src/lib/plugins/access/accessCheck.test.ts::is in no line that was printed and in no column, whatever GitHub answered",
+      "webapp/src/lib/plugins/access/pasteKey.test.ts::is encrypted, with its end date and an audit row that does not hold it",
+      "tests/test_log_redaction_copies.py",
+      "tests/test_vault_key_only_in_webapp.py"
+    ]
+  },
+  "S10": {
+    "rule": "The account behind the access keys can read releases only.",
+    "noTest": "The rights of the bot account and what a dist repository holds are settings on GitHub, checked by hand at each release."
+  },
+  "S11": {
+    "rule": "Nothing of a private plugin is in the public repository.",
+    "tests": [
+      "tests/test_core_leak_check.py::test_this_repository_is_clean",
+      "tests/test_core_plugin_ignores.py::test_git_sees_only_the_readme"
+    ]
+  },
+  "S12": {
+    "rule": "A Core plugin imports the hooks and the allowed modules, and nothing else of the core.",
+    "tests": [
+      "tests/test_core_contract_check.py::test_what_it_may_not",
+      "webapp/scripts/core-plugin-contract-check.test.ts"
+    ]
+  },
+  "S13": {
+    "rule": "A plugin's docs are shown as untrusted text, only for an installed plugin, and never in place of a page of RedAmon's own.",
+    "tests": [
+      "agentic/tests/test_navigator_plugin_docs.py::test_the_public_index_and_contents_name_no_plugin",
+      "agentic/tests/test_navigator_plugin_docs.py::test_its_pages_have_qualified_names_and_follow_the_same_rules",
+      "tests/test_core_leak_check.py::test_a_docs_address_in_the_code_or_in_the_wiki"
+    ]
+  },
+  "S14": {
+    "rule": "The token that writes the private repository can do nothing else.",
+    "noTest": "The rights of the token that writes the private repository are settings on GitHub; nothing here uses that token."
+  },
+  "S15": {
+    "rule": "Data goes only when Root asks for it and types the plugin's id, and only what the plugin's list names and the schema marks as the plugin's.",
+    "tests": [
+      "webapp/src/lib/corePlugins/dataDeletion.test.ts::deletes what the plugin owns in every project, and nothing else",
+      "webapp/src/lib/corePlugins/removal.test.ts::records it, deletes, asks the updater for the rest, and forgets the keys",
+      "services/core_updater/tests/test_owns.py::test_the_real_schema_gives_no_plugin_a_table_of_the_core",
+      "tests/test_core_names.py::test_the_list_is_current"
+    ]
+  },
+  "S16": {
+    "rule": "Only what the build record names, with the hash it names, is imported, built or read.",
+    "tests": [
+      "tests/test_core_hooks_loader.py::test_a_folder_the_record_does_not_name_is_never_opened",
+      "tests/test_core_hooks_loader.py::test_a_changed_file_is_refused_before_any_of_it_runs",
+      "tests/test_core_plugin_build_check.py::test_a_folder_the_record_does_not_name_never_reaches_an_image",
+      "webapp/scripts/place-core-plugins.test.ts::nothing of a folder the record does not name"
+    ]
+  },
+  "S17": {
+    "rule": "The updater refuses an older catalog, a revoked version and a downgrade, and unpacks the bytes it checked.",
+    "tests": [
+      "services/core_updater/tests/test_state.py::test_an_older_catalog_is_refused_and_the_same_one_is_not",
+      "services/core_updater/tests/test_state.py::test_an_older_version_needs_the_flag",
+      "services/core_updater/tests/test_staged.py::test_each_file_is_opened_once",
+      "services/core_updater/tests/test_verify_vectors.py::test_an_archive"
+    ]
+  },
+  "S18": {
+    "rule": "A catalog is valid only for its own repository and its own plugin.",
+    "tests": [
+      "services/core_updater/tests/test_state.py::test_a_serial_counts_for_its_plugin_key_and_source",
+      "services/core_updater/tests/test_install.py::test_a_source_outside_redamons_own_account"
+    ]
+  },
+  "S19": {
+    "rule": "Nothing of a plugin is written into a tracked file, and its compose file passes an allow-list.",
+    "tests": [
+      "services/core_updater/tests/test_overlay.py::test_what_a_service_may_not",
+      "services/core_updater/tests/test_overlay.py::test_what_the_file_may_not",
+      "tests/test_core_plugin_ignores.py::test_git_sees_only_the_readme"
+    ]
+  },
+  "S20": {
+    "rule": "There is no placeholder key, and the keys of the tests are refused everywhere else.",
+    "tests": [
+      "tests/test_core_keyrings.py::test_the_refused_ids_are_the_fixture_keys",
+      "services/core_updater/tests/test_verify_vectors.py::test_the_development_keys",
+      "webapp/src/lib/corePlugins/coreKeyring.test.ts::every fixture key is on the refused list, and nothing else is"
+    ]
+  }
+}

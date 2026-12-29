@@ -16,6 +16,7 @@ the [authoring rules](#test-authoring-rules-hard-rules) first.
 ./redamon.sh test all          # unit + integration
 ./redamon.sh test live         # live tier (self-skips when the stack is down)
 ./redamon.sh test coverage     # all tiers + per-section coverage + floor
+./redamon.sh test private      # only the Core plugins of redamon-private-plugins/, if it is here
 
 ./agentic/run_tests.sh         # just the agent image, unit gate (fast path)
 ./agentic/run_tests.sh coverage

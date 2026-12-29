@@ -7014,7 +7014,7 @@ cmd_help() {
     echo -e "  ${GREEN}supply-chain-sync [ecos]${NC}  Populate the offline OSV DB (default: npm; e.g. 'npm PyPI Go')"
     echo -e "  ${GREEN}sca-intel-sync [--force|--seed-only]${NC}  Populate the supply-chain incident intel (supplychainattack.org; --seed-only installs the bundled offline copy, no network)"
     echo -e "  ${GREEN}core-plugin <command>${NC}  Core plugins: status, verify, apply, remove, reset-clock, dev-install, dev-link"
-    echo -e "  ${GREEN}test [tier]${NC}      Run the test suite: unit (default) | integration | live | all | coverage"
+    echo -e "  ${GREEN}test [tier]${NC}      Run the test suite: unit (default) | integration | live | all | coverage | private"
     echo -e "  ${GREEN}versions${NC}         List every pinned image, tool and lock this checkout installs (--group, --json, --kali-drift)"
     echo -e "  ${GREEN}verify${NC}           Check that the code, the built images and the running containers match the pins"
     echo -e "                   (--static: no Docker; --tag pinned: inspect redamon-*:pinned)"
@@ -7076,7 +7076,8 @@ cmd_verify() {
 # REDAMON_TEST_ALLOW_MISSING names it (_test_missing_input below).
 #
 #   ./redamon.sh test              # unit gate across all sections (canonical)
-#   ./redamon.sh test unit|integration|live|all|coverage
+#   ./redamon.sh test unit|integration|live|all|coverage [--require-private]
+#   ./redamon.sh test private [<file or folder in redamon-private-plugins/>]
 #
 # The root `tests/` dir is a grab-bag: most files exercise the agent image, but a
 # set of them import recon enrichment modules (recon/main_recon_modules/*) and so
@@ -7142,6 +7143,9 @@ _test_missing_input() {
     return 1
 }
 
+# More `docker run` arguments, which only the private section sets.
+_TEST_MORE_ARGS=()
+
 _test_run_section() {
     local name="$1" image="$2" workdir="$3" pypath="$4" testpaths="$5" covpkg="$6" exclude="$7"
     local tier="$8"
@@ -7169,6 +7173,16 @@ _test_run_section() {
     [[ -n "$exclude" ]] && cov_args="$cov_args --exclude $exclude"
     # Ensure pytest is available (baked in the daily images; runtime-installed
     # for the slim ones), silence git's dubious-ownership guard on the mount.
+    # RedAmon's own tests see no Core plugin: not one the image holds, and no file of one that is
+    # installed, linked or checked out here. Only a folder that is there is covered: Docker would
+    # create the others on the host.
+    local -a alone=(-e REDAMON_CORE_PLUGINS_DIR=/nonexistent)
+    local folder
+    if [[ ${#_TEST_MORE_ARGS[@]} -eq 0 ]]; then
+        for folder in "$SCRIPT_DIR"/redamon-private-plugins/ "$SCRIPT_DIR"/core-plugins/*/ "$SCRIPT_DIR"/webapp/src/core-plugins/*/; do
+            [[ ! -d "$folder" ]] || alone+=(--tmpfs "/repo/${folder#"$SCRIPT_DIR/"}:ro")
+        done
+    fi
     local prep='python -c "import pytest" 2>/dev/null || pip install -q -r /repo/requirements-test.txt >/dev/null 2>&1; git config --global --add safe.directory "*" 2>/dev/null || true;'
     docker run --rm \
         -v "$SCRIPT_DIR:/repo" \
@@ -7190,15 +7204,35 @@ _test_run_section() {
         -e AI_ATTACK_SURFACE_PATH=/repo/scanners/ai_attack_surface_scan \
         -e CUSTOM_TEMPLATES_PATH=/repo/custom_templates \
         -e CODEFIX_WORK_PATH=/repo/scanners/codefix_sandbox \
+        "${alone[@]}" ${_TEST_MORE_ARGS[@]+"${_TEST_MORE_ARGS[@]}"} \
         --entrypoint sh \
         "$image" -c "$prep exec python /repo/tooling/scripts/pytest_isolated.py $tier $testpaths $cov_args"
 }
 
 cmd_test() {
-    local tier="${1:-unit}"
+    local tier="" private_only="" require_private=0 arg
+    [[ "${REDAMON_TEST_REQUIRE_PRIVATE:-}" != 1 ]] || require_private=1
+    for arg in "$@"; do
+        if [[ "$arg" == --require-private ]]; then
+            require_private=1
+        elif [[ "$arg" == -* ]]; then
+            error "Unknown option: $arg (use --require-private)"; return 2
+        elif [[ -z "$tier" ]]; then
+            tier="$arg"
+        elif [[ "$tier" == private && -z "$private_only" ]]; then
+            private_only="$arg"
+        else
+            error "Usage: ./redamon.sh test [unit|integration|live|all|coverage] [--require-private] | test private [<path>]"; return 2
+        fi
+    done
+    tier="${tier:-unit}"
     case "$tier" in
         unit|integration|live|all|coverage) ;;
-        *) error "Unknown test tier: $tier (use unit|integration|live|all|coverage)"; return 2 ;;
+        private)
+            # Asked for by name, so a checkout that is not there is no reason to pass.
+            [[ -d "$SCRIPT_DIR/redamon-private-plugins" ]] || require_private=1
+            _test_run_private unit "$require_private" "$private_only"; return $? ;;
+        *) error "Unknown test tier: $tier (use unit|integration|live|all|coverage|private)"; return 2 ;;
     esac
     local failed=0 spec
     # redamon.wiki is a submodule: an empty checkout fails every wiki-dependent
@@ -7232,6 +7266,7 @@ cmd_test() {
     # Webapp (vitest) — only for the broader tiers; needs node_modules.
     if [[ "$tier" == "all" || "$tier" == "coverage" || "$tier" == "unit" ]]; then
         _test_run_webapp "$tier" || failed=1
+        _test_run_private "$tier" "$require_private" || failed=1
     fi
     return $failed
 }
@@ -7319,6 +7354,127 @@ _test_run_webapp() {
         ( cd "$SCRIPT_DIR/webapp" && npm run test:coverage )
     else
         ( cd "$SCRIPT_DIR/webapp" && npm run test )
+    fi
+}
+
+# The Core plugins of redamon-private-plugins/, a repository of its own that most checkouts do not
+# have: each plugin's tests, in the images of the sections above and with the plugin where the
+# installer puts it; the rules every plugin keeps (tooling/core_plugins/); that repository's own
+# tools; and the check that nothing of it is in this one. The last line always begins with
+# `private plugins:`, and only its PASSED says that they were tested. A checkout that is not there
+# passes, unless --require-private or REDAMON_TEST_REQUIRE_PRIVATE=1 asks for it.
+_PRIVATE_IN_IMAGE=/opt/redamon/core-plugins
+
+# One of the plugins' folders in a section's image: <section> <workdir, or "" for the section's>
+# <tier> <file or folder of tests> [<more docker run arguments>...]
+_test_private_python() {
+    local section="$1" own_workdir="$2" tier="$3" paths="$4" spec name image workdir pypath rest rc=0
+    shift 4
+    for spec in "${_TEST_SECTIONS[@]}"; do
+        IFS='|' read -r name image workdir pypath rest <<< "$spec"
+        [[ "$name" == "$section" ]] || continue
+        _TEST_MORE_ARGS=(-e PYTEST_PLUGINS=private_tiers -e "PYTEST_ADDOPTS=-c $workdir/pytest.ini" "$@")
+        # Nothing excuses an image that is missing here: PASSED would then say too much.
+        REDAMON_TEST_ALLOW_MISSING="" _test_run_section "private-$section" "$image" "${own_workdir:-$workdir}" \
+            "$pypath:/repo/tooling/core_plugins" "$paths --fail-on-empty" . "" "$tier" </dev/null || rc=1
+        _TEST_MORE_ARGS=()
+        return $rc
+    done
+    return 1
+}
+
+_test_private_webapp() {   # <plugin folder> <file or folder in its webapp part>
+    local folder="$1" id copy had=1 rc=0
+    id="$(basename "$folder")"
+    copy="$SCRIPT_DIR/webapp/src/core-plugins/$id"
+    if [[ ! -x "$SCRIPT_DIR/webapp/node_modules/.bin/vitest" ]]; then
+        error "webapp/node_modules is absent, so vitest cannot run. Fix: cd webapp && npm ci"
+        return 1
+    fi
+    # One that dev-link keeps for the plugin's developer stays.
+    [[ -e "$copy" ]] || had=0
+    { _core_plugin_dev_link "$folder" --once >/dev/null \
+        && ( cd "$SCRIPT_DIR/webapp" && npx vitest run --no-file-parallelism --config vitest.private.config.ts \
+             "src/core-plugins/$id/${2#.}" ); } </dev/null || rc=1
+    [[ $had -eq 1 ]] || rm -rf "${copy:?}"
+    return $rc
+}
+
+_test_private_checks() {   # <a check of tooling/core_plugins/, without .py> [<argument>]
+    # The checkout's modules, not the copies the image was built with.
+    docker run --rm -v "$SCRIPT_DIR:/repo:ro" -w /repo -e PYTHONPATH=/repo:/repo/agentic -e PYTHONDONTWRITEBYTECODE=1 --entrypoint python \
+        "redamon-agent:${REDAMON_TEST_IMAGE_TAG:-latest}" "tooling/core_plugins/$1.py" ${2:+"$2"} </dev/null
+}
+
+_test_run_private() {   # <tier> <1: it must be there> [<file or folder in redamon-private-plugins/>]
+    local tier="$1" must="$2" only="${3:-}" root="$SCRIPT_DIR/redamon-private-plugins"
+    local folder id key path section work ids="" count=0 ran=0 failed="" result=""
+    only="${only#redamon-private-plugins/}"; only="${only%/}"
+    if [[ ! -d "$root" ]]; then
+        [[ "$must" -eq 1 ]] || { success "private plugins: SKIPPED (not present, public edition)"; return 0; }
+        error "private plugins: FAILED (not present, and it was asked for)"
+        return 1
+    fi
+    [[ "$tier" != coverage ]] || tier=all   # the floors are those of RedAmon's own code
+    info "=== section: private plugins (tier: $tier) ==="
+    work="$(mktemp -d)"
+    for folder in "$root"/*/; do
+        folder="${folder%/}"; id="$(basename "$folder")"
+        [[ -f "$folder/core-plugin.json" ]] || continue
+        [[ -z "$only" || "$only/" == "$id"/* ]] || continue
+        count=$((count + 1)); ids="$ids${ids:+, }$id"
+        if ! python3 "$SCRIPT_DIR/tooling/core_plugins/private_plan.py" "$folder" "$work/$id.json" > "$work/$id.plan"; then
+            failed="$failed${failed:+, }$id"
+            continue
+        fi
+        while read -r key path <&3; do
+            case "$key" in
+                orchestrator) section=recon_orchestrator ;;
+                graph_db) section=root-agent ;;
+                *) section="$key" ;;
+            esac
+            if [[ -n "$only" && "$only" != "$id" ]]; then
+                # One file or folder of the plugin, in the section whose tests it is among.
+                [[ "$only/" == "$id/$path"/* ]] || continue
+                path="${only#"$id"/}"
+            fi
+            ran=$((ran + 1))
+            if [[ "$key" == webapp ]]; then
+                _test_private_webapp "$folder" "$path"
+            else
+                _test_private_python "$section" "" "$tier" "$_PRIVATE_IN_IMAGE/$id/$path" \
+                    -v "$folder:$_PRIVATE_IN_IMAGE/$id:ro" -v "$work/$id.json:$_PRIVATE_IN_IMAGE/installed.json:ro" \
+                    -e "REDAMON_CORE_PLUGINS_DIR=$_PRIVATE_IN_IMAGE"
+            fi || failed="$failed${failed:+, }$id $key"
+        done 3< "$work/$id.plan"
+        [[ -z "$only" ]] || continue
+        for key in contract_check docs_lint; do
+            _test_private_checks "$key" "redamon-private-plugins/$id" || failed="$failed${failed:+, }$id $key"
+        done
+        ( cd "$SCRIPT_DIR/webapp" && node scripts/core-plugin-contract-check.mjs "$folder" ) </dev/null \
+            || failed="$failed${failed:+, }$id webapp contract"
+    done
+    rm -rf "$work"
+    if [[ -n "$only" ]]; then
+        [[ $ran -gt 0 || -n "$failed" ]] || failed="$only is among no plugin's tests"
+        result="$only"
+    else
+        if [[ -d "$root/tests/tools" ]]; then
+            _test_private_python core_updater /repo/redamon-private-plugins "$tier" tests/tools || failed="$failed${failed:+, }tools"
+        fi
+        _test_private_checks leak_check || failed="$failed${failed:+, }leak check"
+        result="$count plugin(s)${ids:+: $ids}; tools; leak check"
+        if [[ $count -eq 0 && "$must" -eq 1 ]]; then
+            failed="$failed${failed:+, }no plugin in redamon-private-plugins/, and one was asked for"
+        fi
+    fi
+    if [[ -n "$failed" ]]; then
+        error "private plugins: FAILED ($failed)"
+        return 1
+    elif [[ $count -eq 0 ]]; then
+        success "private plugins: none found in redamon-private-plugins/ (its tools and the leak check passed)"
+    else
+        success "private plugins: PASSED ($result)"
     fi
 }
 
@@ -7545,7 +7701,7 @@ case "${1:-help}" in
     core-plugin)    shift; cmd_core_plugin "$@" ;;
     supply-chain-sync) shift; cmd_supply_chain_sync "$@" ;;
     sca-intel-sync) shift; cmd_sca_intel_sync "$@" ;;
-    test)           shift; cmd_test "${1:-unit}" ;;
+    test)           shift; cmd_test "$@" ;;
     versions)       shift; cmd_versions "$@" ;;
     verify)         shift; cmd_verify "$@" ;;
     help|--help|-h) cmd_help ;;

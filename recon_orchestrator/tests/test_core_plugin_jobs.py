@@ -16,7 +16,7 @@ from docker.errors import APIError, NotFound
 REPO = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(REPO), str(REPO / "tests")]
 
-from core_plugin_example_tree import EXAMPLE_ID, add_example, add_service, write_record  # noqa: E402
+from core_plugin_example_tree import EXAMPLE_ID, add_example, add_plugin, add_service, write_record  # noqa: E402
 from tests.job_credentials import job_credential, use_keys  # noqa: E402
 
 GB = 1024 ** 3
@@ -37,6 +37,9 @@ def environment(request):
 async def hosts(request):
     return RouteAnswer([request.path_params["host"], dict(request.query), request.body], status=201)
 
+async def hosts_put(request):
+    return RouteAnswer(status=201)
+
 async def fixed(request):
     return RouteAnswer({{"fixed": True}})
 
@@ -54,7 +57,10 @@ def register(hooks):
     hooks.add_job_kind(JobKind(kind="demo_job", image="worker", memory_bytes={700 * MB}, log_group="demo_logs",
                                command=("run", "--fast"), environment=environment, graph_access=True))
     hooks.add_job_kind(JobKind(kind="demo_other", image="worker", memory_bytes={100 * MB}, log_group="demo_logs"))
+    hooks.add_job_kind(JobKind(kind="demo_cleanup", image="worker", memory_bytes={100 * MB}, log_group="demo_logs",
+                               action="clean_up"))
     hooks.add_route("POST", "/hosts/{{host}}", hosts)
+    hooks.add_route("PUT", "/hosts/web2", hosts_put, action="clean_up")
     hooks.add_route("GET", "/hosts/{{host}}", hosts)
     hooks.add_route("GET", "/hosts/all", fixed)
     hooks.add_route("GET", "/broken", broken)
@@ -68,7 +74,8 @@ TAKES_ITS_GROUP = 'def register(hooks):\n    hooks.add_log_group("demo_logs")\n'
 @pytest.fixture(scope="module", autouse=True)
 def plugins(tmp_path_factory):
     root = tmp_path_factory.mktemp("core-plugins")
-    write_record(root, add_example(root), add_service(root, "demo", "orchestrator", JOBS),
+    write_record(root, add_example(root), add_plugin(root, "demo", {"python/orchestrator/__init__.py": JOBS}, alwaysAvailable=["clean_up"],
+                                                  services={"orchestrator": "python/orchestrator"}),
                  add_service(root, "group-thief", "orchestrator", TAKES_A_CORE_GROUP),
                  add_service(root, "second", "orchestrator", TAKES_ITS_GROUP))
     with pytest.MonkeyPatch.context() as patch:
@@ -386,10 +393,26 @@ class Client:
 @pytest.fixture
 def client(manager, monkeypatch):
     import api
+    import core_plugin_jobs
     monkeypatch.setattr(api, "container_manager", manager)
     monkeypatch.setattr(api, "ORCHESTRATOR_API_KEY", KEY)
     monkeypatch.setattr(api, "_fetch_project_for_preflight", lambda pid, **k: dict(PROJECT))
+    asked.clear()
+    monkeypatch.setattr(core_plugin_jobs, "new_work_refusal", lambda *a: asked.append(a))
     return Client(api.app, KEY)
+
+
+asked = []
+LOCKED = "Access to Demo has ended. Your administrator can restore it."
+
+
+@pytest.fixture
+def locked(client, monkeypatch):
+    """What the webapp answers for a plugin whose access has ended, through the real question."""
+    import core_plugin_jobs
+    from core_hooks._runtime import access
+    monkeypatch.setattr(access, "ask", lambda *_, plugin, action: asked.append(action) or {"allowed": False, "error": LOCKED})
+    monkeypatch.setattr(core_plugin_jobs, "new_work_refusal", access.new_work_refusal)
 
 
 PROJECT = {"targetDomain": "example.com"}
@@ -438,6 +461,27 @@ def test_a_start_passes_the_cores_own_checks(client, docker, monkeypatch, projec
     monkeypatch.setattr(api, "_fetch_project_for_preflight", lambda pid, **k: dict(project))
     assert client.post(START, json=_body(**body)).status_code == code
     assert docker.runs == []
+
+
+def test_a_locked_plugin_starts_nothing_and_stops_and_reads_as_before(client, docker, locked):
+    for path in (START, "/core-plugins/demo/hosts/web1"):
+        refused = client.post(path, json=_body())
+        assert (refused.status_code, refused.json()["detail"]) == (403, LOCKED), path
+    assert (docker.runs, asked) == ([], ["change", "change"])
+    # Its job kind and its route that the manifest's `alwaysAvailable` names, or that only read or delete.
+    assert client.post(START.replace("demo_job", "demo_cleanup"), json=_body()).json()["status"] == "running"
+    assert client.request("PUT", "/core-plugins/demo/hosts/web2").status_code == 201
+    assert client.get("/core-plugins/demo/hosts/web1").status_code == 201
+    assert client.request("DELETE", "/core-plugins/demo/empty").status_code == 204
+    assert client.get(START.replace("demo_job", "demo_cleanup").replace("start", "status")).json()["status"] == "running"
+    assert client.post(START.replace("demo_job", "demo_cleanup").replace("start", "stop")).json()["status"] == "idle"
+    assert asked == ["change", "change"]
+
+
+def test_the_question_names_the_plugin_what_it_does_and_its_manifests_list(client):
+    client.post(START, json=_body())
+    client.get("/core-plugins/demo/hosts/all")
+    assert asked == [("demo", "change", ["clean_up"]), ("demo", "read", ["clean_up"])]
 
 
 @pytest.mark.parametrize("path", ["/core-plugins/demo/jobs/no_such/p1/start", "/core-plugins/absent/jobs/demo_job/p1/start"])

@@ -6,7 +6,7 @@
  */
 import { beforeEach, afterEach, expect, test, vi } from 'vitest'
 
-const h = vi.hoisted(() => ({ audit: vi.fn(), run: vi.fn(), access: vi.fn() }))
+const h = vi.hoisted(() => ({ audit: vi.fn(), run: vi.fn(), access: vi.fn(), coreAccess: vi.fn() }))
 
 vi.mock('@/lib/prisma', () => ({ default: { mcpAccessToken: { update: () => Promise.resolve() } } }))
 vi.mock('@/lib/audit', () => ({ writeAudit: (...a: unknown[]) => h.audit(...a) }))
@@ -14,6 +14,7 @@ vi.mock('@/lib/mcpAuth', async (orig) => ({
   ...(await orig<typeof import('@/lib/mcpAuth')>()),
   assertMcpProjectAccess: (...a: unknown[]) => h.access(...a),
 }))
+vi.mock('@/lib/corePlugins/requireCoreAccess', () => ({ requireCoreAccess: (...a: unknown[]) => h.coreAccess(...a) }))
 vi.mock('@/lib/corePlugins/maintenance', () => import('@/lib/corePlugins/__testing__/maintenance'))
 vi.mock('@/lib/corePlugins/index.generated', () => {
   const plugin = (id: string) => ({ id, version: '1.0.0', displayName: id })
@@ -36,6 +37,7 @@ vi.mock('@/lib/corePlugins/server.generated', async () => {
           input: { note: z.string() }, run: h.run,
         }) as const
         hooks.addMcpTool(tool('demo_overwrite'))
+        hooks.addMcpTool({ ...tool('demo_stop'), action: 'stop' })
         hooks.addMcpTool(tool('list_projects'))
         hooks.addMcpTool(tool('kali_exec'))
       },
@@ -67,6 +69,7 @@ beforeEach(() => {
   h.audit.mockReset()
   h.run.mockReset().mockResolvedValue({ done: true })
   h.access.mockReset().mockResolvedValue({ id: 'p1', userId: 'alice' })
+  h.coreAccess.mockReset().mockResolvedValue(null)
   __resetRateLimiter()
   errors = vi.spyOn(console, 'error').mockImplementation(() => {})
 })
@@ -74,8 +77,8 @@ afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks() })
 
 test('a plugin’s tools come after the core’s, with their scopes and annotations', async () => {
   const { tools } = await (await connect([])).listTools()
-  expect(tools.slice(-2).map((t) => t.name)).toEqual(['example_status', 'demo_overwrite'])
-  expect(tools.at(-2)).toMatchObject({
+  expect(tools.slice(-3).map((t) => t.name)).toEqual(['example_status', 'demo_overwrite', 'demo_stop'])
+  expect(tools.at(-3)).toMatchObject({
     annotations: { readOnlyHint: true, destructiveHint: false },
     _meta: { [SCOPES_META_KEY]: { required: ['recon:read'] } },
     inputSchema: { required: ['projectId'] },
@@ -122,6 +125,18 @@ test.each([
   expect(result.isError).toBe(true)
   expect(h.run).not.toHaveBeenCalled()
   expect(h.audit.mock.calls[0][0]).toMatchObject({ after: { outcome } })
+})
+
+test('a locked plugin’s tool is refused in the core’s words, asked by what a call does', async () => {
+  h.coreAccess.mockImplementation(async (_plugin: string, action: string) =>
+    action === 'change' ? { status: 403, code: 'core_access_locked', error: 'Access to Demo has ended.' } : null)
+  const client = await connect(['recon:settings', 'recon:read'])
+  const refused = await client.callTool(overwrite)
+  expect([refused.isError, text(refused)]).toEqual([true, expect.stringContaining('Access to Demo has ended.')])
+  expect(h.run).not.toHaveBeenCalled()
+  expect((await client.callTool({ ...overwrite, name: 'demo_stop' })).isError).toBeFalsy()
+  expect((await client.callTool({ name: 'example_status', arguments: { projectId: 'p1' } })).isError).toBeFalsy()
+  expect(h.coreAccess.mock.calls).toEqual([['demo', 'change'], ['demo', 'stop'], ['example-core-plugin', 'read']])
 })
 
 test('while a Core operation is under way a tool that writes waits, and one that reads answers', async () => {

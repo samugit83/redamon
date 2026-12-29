@@ -16,7 +16,8 @@ export default defineConfig({
     // Vitest's default exclude does not cover Next.js build output, so a stale
     // `next build` leaves duplicate *.test.* copies under .next/standalone that
     // get collected and run (against build artifacts). Never scan build output.
-    exclude: ['**/node_modules/**', '**/dist/**', '**/.next/**'],
+    // Nor a Core plugin's copy (core-plugin dev-link): its tests are vitest.private.config.ts's.
+    exclude: ['**/node_modules/**', '**/dist/**', '**/.next/**', 'src/core-plugins/**'],
     css: { modules: { classNameStrategy: 'non-scoped' } },
     setupFiles: ['./vitest.setup.ts'],
     // React 19 strips `act` from the production build. The webapp container

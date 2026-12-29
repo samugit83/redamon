@@ -14,7 +14,7 @@ import pytest
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "tests"))
 
-from core_plugin_example_tree import add_service, write_record  # noqa: E402
+from core_plugin_example_tree import add_plugin, add_service, write_record  # noqa: E402
 
 TOOLS = '''
 from core_hooks.agent import AgentTool, AttackSkill
@@ -56,7 +56,8 @@ def register(hooks):
 @pytest.fixture(scope="module", autouse=True)
 def plugins(tmp_path_factory):
     root = tmp_path_factory.mktemp("core-plugins")
-    write_record(root, add_service(root, "demo", "agent", TOOLS),
+    write_record(root, add_plugin(root, "demo", {"python/agent/__init__.py": TOOLS}, alwaysAvailable=["clean_up"],
+                                  services={"agent": "python/agent"}),
                  add_service(root, "takes-core", "agent", tool_named("query_graph")),
                  add_service(root, "takes-demo", "agent", tool_named("demo_look")))
     with pytest.MonkeyPatch.context() as patch:
@@ -70,14 +71,14 @@ def plugins(tmp_path_factory):
 def settings(**overrides):
     import project_settings
     with mock.patch.object(project_settings, "_settings",
-                           {**project_settings.DEFAULT_AGENT_SETTINGS, **overrides}):
+                           {**project_settings.DEFAULT_AGENT_SETTINGS, "coreAccess": ["demo"], **overrides}):
         yield
 
 
-def skill_on():
+def skill_on(**overrides):
     import project_settings
     config = project_settings.DEFAULT_AGENT_SETTINGS["ATTACK_SKILL_CONFIG"]
-    return settings(ATTACK_SKILL_CONFIG={**config, "builtIn": {**config["builtIn"], "demo_attack": True}})
+    return settings(ATTACK_SKILL_CONFIG={**config, "builtIn": {**config["builtIn"], "demo_attack": True}}, **overrides)
 
 
 def test_a_plugin_that_takes_a_used_name_is_left_out_whole():
@@ -143,7 +144,7 @@ def test_a_discovery_tool_counts_toward_the_recon_budget():
         assert not roe_gate.recon_budget_block_reason("demo_broken", "informational", late)
 
 
-def _execute(name, args, phase, tenant=("owner", "project", "session")):
+def _execute(name, args, phase, tenant=("owner", "project", "session"), refusal=lambda *_: None):
     from agent_context import set_phase_context, set_tenant_context
     from tools import PhaseAwareToolExecutor
 
@@ -152,7 +153,7 @@ def _execute(name, args, phase, tenant=("owner", "project", "session")):
         set_phase_context(phase)
         return await PhaseAwareToolExecutor(mock.MagicMock(), None).execute(name, args, phase)
 
-    with settings():
+    with settings(), mock.patch("core_plugins.new_work_refusal", refusal):
         return asyncio.run(call())
 
 
@@ -174,6 +175,38 @@ def test_a_call_outside_its_phases_never_reaches_the_plugin():
 def test_a_failure_is_the_tools_answer_not_the_runs_end(name, phase, tenant):
     answer = _execute(name, {}, phase, tenant)
     assert answer["success"] is False and answer["error"]
+
+
+def test_a_locked_plugins_tool_says_why_it_does_not_run():
+    asked = []
+    answer = _execute("demo_strike", {}, "exploitation", refusal=lambda *a: asked.append(a) or "Access to Demo has ended.")
+    assert answer["success"] is False and "Access to Demo has ended." in answer["error"] and not answer["output"]
+    assert asked == [("demo", "change", ["clean_up"])]
+
+
+def test_every_path_that_runs_a_tool_goes_through_that_check():
+    """One executor tool per plugin tool, and none that calls the plugin's function itself."""
+    import core_plugins
+    tools = core_plugins.executor_tools()
+    assert set(tools) == {"demo_strike", "demo_look", "demo_broken"}
+    with mock.patch("core_plugins.new_work_refusal", lambda *_: "locked"):
+        from agent_context import set_tenant_context
+
+        async def call(tool):
+            set_tenant_context("owner", "project", "session")
+            return await tool.ainvoke({})
+        for tool in tools.values():
+            with pytest.raises(RuntimeError, match="^locked$"):
+                asyncio.run(call(tool))
+
+
+@pytest.mark.parametrize("access", [["other"], [], None])
+def test_a_locked_plugins_skill_is_off(access):
+    from project_settings import get_enabled_builtin_skills
+    with skill_on():
+        assert "demo_attack" in get_enabled_builtin_skills()
+    with skill_on(coreAccess=access):
+        assert "demo_attack" not in get_enabled_builtin_skills()
 
 
 def test_a_skill_is_off_until_a_person_turns_it_on():
@@ -209,3 +242,11 @@ def test_prompt_text_is_for_its_phases_and_the_stealth_rule_for_stealth_mode():
         assert "Only while exploiting." in get_phase_tools("exploitation", True, "statefull")
         assert "Only while exploiting." not in get_phase_tools("informational", True, "statefull")
         assert "Never use demo_strike twice." in stealth_mode_rules()
+
+
+@pytest.mark.parametrize("sent", [{}, {"coreAccess": ["demo"]}])
+def test_a_run_takes_what_may_start_from_the_webapp(sent):
+    from project_settings import fetch_agent_settings
+    with mock.patch("requests.get", return_value=mock.Mock(json=mock.Mock(return_value=sent))):
+        fetched = fetch_agent_settings("p1", "http://webapp.test")
+    assert {k: v for k, v in fetched.items() if k.startswith("core")} == sent

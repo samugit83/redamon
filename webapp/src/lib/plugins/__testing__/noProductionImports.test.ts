@@ -16,7 +16,8 @@ function* sourceFiles(dir: string): Generator<string> {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name)
     if (e.isDirectory()) {
-      if (e.name !== 'node_modules') yield* sourceFiles(p)
+      // core-plugins: a Core plugin's copy (core-plugin dev-link), checked where it comes from.
+      if (e.name !== 'node_modules' && e.name !== 'core-plugins') yield* sourceFiles(p)
     } else if (/\.(ts|tsx|js|jsx|mjs|cjs)$/.test(e.name)) {
       yield p
     }

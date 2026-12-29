@@ -9,6 +9,7 @@ import json
 from collections.abc import Callable, Mapping
 from types import MappingProxyType
 
+from core_hooks._runtime.access import may_start
 from core_hooks._runtime.loader import LoadResult, Refusal, load_service
 from core_hooks.recon import PartialTool, ReconHooks, ReconStage
 from recon.helpers.finding_sources import RECON_FINDING_SOURCES
@@ -76,8 +77,13 @@ def _failed(error: BaseException) -> Callable[[dict, Mapping], dict]:
 def tools_for(place: str, settings: Mapping) -> dict[str, Callable[[dict, Mapping], dict]]:
     """The stages of one place that run under these settings, as a fan-out takes them."""
     tools = {}
-    for stage in _stages():
+    for hooks, stage in [(hooks, stage) for hooks in result().hooks for stage in hooks.stages]:
         if stage.place != place:
+            continue
+        # Before any of the plugin's code, its `enabled` too.
+        if not may_start(hooks.plugin_id, settings):
+            print(f"[-][Pipeline] {stage.name}: not run, access to its plugin has ended")
+            _keep_findings(stage)
             continue
         if place == "active_scan" and settings.get("STEALTH_MODE") and not stage.stealth_safe:
             print(f"[-][Pipeline] {stage.name}: not run in stealth mode")
@@ -91,8 +97,21 @@ def tools_for(place: str, settings: Mapping) -> dict[str, Callable[[dict, Mappin
     return tools
 
 
+def _keep_findings(stage: ReconStage) -> None:
+    """A lock stops new work and takes nothing away: the prune must not read its last findings as gone."""
+    if stage.finding_sources:
+        from recon.helpers import circuit_breaker
+        circuit_breaker.note_degraded(stage.name, sources=stage.finding_sources,
+                                      reason="not run: access to the plugin has ended")
+
+
 def partial_tool(tool_id: str) -> PartialTool | None:
     return next((t for hooks in result().hooks for t in hooks.partial_tools if t.tool_id == tool_id), None)
+
+
+def access_refusal(tool_id: str, settings: Mapping) -> str | None:
+    plugin = next((h.plugin_id for h in result().hooks for t in h.partial_tools if t.tool_id == tool_id), None)
+    return None if plugin is None or may_start(plugin, settings) else "refused: access to this tool's plugin has ended"
 
 
 def ip_mode_refusal(tool_id: str, settings: Mapping) -> str | None:

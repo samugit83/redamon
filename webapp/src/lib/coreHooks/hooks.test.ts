@@ -99,6 +99,8 @@ describe('ServerHooks', () => {
       [{ effect: 'destructive', level: 'R*', scopes: ['recon:scan'] }, /level W/],
       [{ effect: 'write', level: 'W' }, /scope that writes/],
       [{ input: { projectId: {} } }, /projectId/],
+      [{ action: 'read' }, /that reads/],
+      [{ effect: 'write', level: 'W', scopes: ['recon:scan'], action: 'Stop it' }, /name of an action/],
       [{ run: 'x' }, /run/],
     ])
     hooks.addMcpTool(tool)

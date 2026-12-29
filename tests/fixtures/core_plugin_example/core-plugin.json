@@ -12,7 +12,8 @@
     "graph_db": "python/graph_db"
   },
   "webapp": "webapp",
-  "alwaysAvailable": [],
+  "images": ["images/example-job"],
+  "alwaysAvailable": ["stop_job"],
   "removalRefusedWhile": [],
   "owns": {
     "paths": ["workspace/{project}/example-core-plugin/"],

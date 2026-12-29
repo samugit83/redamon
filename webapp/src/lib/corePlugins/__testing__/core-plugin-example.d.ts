@@ -8,3 +8,11 @@ declare module '@core-plugin-example/index' {
 declare module '@core-plugin-example/server' {
   export default function register(hooks: import('@/lib/coreHooks/server').ServerHooks): void
 }
+declare module '@core-plugin-example/app/api/example-core-plugin/[projectId]/job/route' {
+  type Route = (request: import('next/server').NextRequest, context: { params: Promise<{ projectId: string }> }) => Promise<Response>
+  export const GET: Route
+  export const POST: Route
+}
+declare module '@core-plugin-example/app/api/example-core-plugin/[projectId]/job/stop/route' {
+  export const POST: (request: import('next/server').NextRequest, context: { params: Promise<{ projectId: string }> }) => Promise<Response>
+}

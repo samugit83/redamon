@@ -2583,11 +2583,18 @@ def _plugin_jobs(plugin_id: str, kind: str):
     return container_manager.plugin_jobs
 
 
+async def _refuse_locked_plugin(plugin_id: str, action: str) -> None:
+    refused = await asyncio.to_thread(core_plugin_jobs.refusal, plugin_id, action)
+    if refused:
+        raise HTTPException(status_code=403, detail=refused)
+
+
 @app.post("/core-plugins/{plugin_id}/jobs/{kind}/{project_id}/start", response_model=CorePluginJobState)
 async def start_core_plugin_job(plugin_id: str, kind: str, project_id: str, request: CorePluginJobStartRequest):
     """Start a Core plugin's job, under the checks the core's own scans pass: the hard
     guardrail, the RoE time window, the job credential's tenant and memory admission."""
     jobs = _plugin_jobs(plugin_id, kind)
+    await _refuse_locked_plugin(plugin_id, core_plugin_jobs.job_kind(plugin_id, kind).action)
     from core_hooks.orchestrator import JobRequest
     from hard_guardrail import first_hard_blocked
     from batch_scope import guardrail_targets
@@ -2640,6 +2647,7 @@ async def core_plugin_route(plugin_id: str, path: str, request: Request):
     if found is None:
         raise HTTPException(status_code=404, detail="Not found")
     route, params = found
+    await _refuse_locked_plugin(plugin_id, route.action)
     raw = await request.body()
     try:
         body = json.loads(raw) if raw else None

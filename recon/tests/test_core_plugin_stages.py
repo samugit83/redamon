@@ -26,6 +26,7 @@ QUIET = {
     "CERT_HYGIENE_ENABLED": False, "SUBDOMAIN_TAKEOVER_ENABLED": False,
     "VHOST_SNI_ENABLED": False, "WEB_CACHE_POISON_ENABLED": False, "GRAPHQL_SECURITY_ENABLED": False,
     "ORIGIN_DISCOVERY_ENABLED": False, "ROUTE_EXPOSURE_ENABLED": False, "ROE_ENABLED": False,
+    "coreAccess": [EXAMPLE_ID, "demo"],
 }
 
 STAGES = '''
@@ -173,6 +174,19 @@ def test_stealth_mode_leaves_out_a_scan_that_is_not_safe_for_it(rm, monkeypatch,
     assert "demo_quiet" in result and "example_core_plugin_hello" in result
 
 
+@pytest.mark.parametrize("mode", ["ip", "domain"])
+def test_a_locked_plugin_scans_nothing_and_loses_nothing(rm, monkeypatch, capsys, mode):
+    from recon.helpers import circuit_breaker
+    result, queued, noted = _run(rm, monkeypatch, mode, coreAccess=[EXAMPLE_ID])
+    assert not [key for key in result if key.startswith("demo_")] and noted == []
+    assert not [name for name in queued if "demo" in name]
+    assert "example_core_plugin_hello" in result
+    said = capsys.readouterr().out
+    # Not even its own `enabled` ran: demo_undecided would have been recorded as failed.
+    assert "[-][Pipeline] demo_undecided: not run, access to its plugin has ended" in said
+    assert {"demo_finding", "demo_broken_finding"} <= circuit_breaker.coverage_report().degraded_sources
+
+
 def test_a_failed_stage_keeps_the_findings_of_its_last_run(rm):
     """The rule of the core's own tools: what a run could not check again is not gone."""
     from recon.helpers import circuit_breaker
@@ -218,7 +232,8 @@ def _run_partial(monkeypatch, tmp_path, tool_id, **settings):
     monkeypatch.setattr(module, "_apply_node_filters", lambda started_at: None)
     monkeypatch.setattr("graph_db.Neo4jClient", _NoGraph)
     monkeypatch.setattr(module, "get_settings",
-                        lambda: {**DEFAULT_SETTINGS, "TARGET_DOMAIN": "alpha.test", "SUBDOMAIN_LIST": [], **settings})
+                        lambda: {**DEFAULT_SETTINGS, "TARGET_DOMAIN": "alpha.test", "SUBDOMAIN_LIST": [],
+                                 "coreAccess": ["demo"], **settings})
     try:
         module.main()
         return 0
@@ -235,6 +250,8 @@ def test_a_plugins_tool_runs_on_its_own(monkeypatch, tmp_path, capsys):
 @pytest.mark.parametrize("settings,said", [
     ({"STEALTH_MODE": True}, "stealth"),
     ({"IP_MODE": True, "TARGET_IPS": [IP]}, "IP mode"),
+    ({"coreAccess": [EXAMPLE_ID]}, "access to this tool's plugin has ended"),
+    ({"coreAccess": None}, "access to this tool's plugin has ended"),
 ])
 def test_it_is_refused_where_it_does_not_say_it_is_safe(monkeypatch, tmp_path, capsys, settings, said):
     assert _run_partial(monkeypatch, tmp_path, "DemoCheck", **settings) == 1
@@ -265,3 +282,15 @@ def test_a_graph_client_that_can_not_be_imported_does_not_stop_the_scan(monkeypa
         monkeypatch.delitem(sys.modules, name)
     monkeypatch.setitem(sys.modules, "graph_db", None)
     assert importlib.import_module("recon.core_plugin_stages").result
+
+
+@pytest.mark.parametrize("sent", [{}, {"coreAccess": ["demo"], "coreFeatures": {"demo_feature": True}}])
+def test_a_scan_takes_what_it_may_start_from_the_webapp(sent):
+    from core_hooks.features import core_feature_available
+    from recon.project_settings import fetch_project_settings
+    answers = [mock.Mock(json=mock.Mock(return_value=body)) for body in (sent, {})]
+    with mock.patch("requests.get", side_effect=answers):
+        settings = fetch_project_settings("p1", "http://webapp.test")
+    # Without a plugin the settings are those of a RedAmon that has none.
+    assert {k: v for k, v in settings.items() if k.startswith("core")} == sent
+    assert core_feature_available("demo_feature", payload=settings) is bool(sent)

@@ -133,6 +133,13 @@ or the suite's name), which prints `SKIPPED` so the hole shows in the log. A she
 that skips must exit 77, never 0; only a suite that needs a live stack exits 0 on SKIP. A new section therefore breaks every session's gate until
 its image exists: build it before adding the section to `_TEST_SECTIONS`.
 
+The gate's last line begins with `private plugins:`. `SKIPPED (not present, public edition)` is
+green, because most checkouts have no `redamon-private-plugins/`: it is the one absence that
+passes, and it says that no private plugin was tested. `--require-private` makes it a failure.
+RedAmon's own sections never see a Core plugin, installed or checked out (`_test_run_section`
+covers its folders), so a test of theirs must build the plugin it needs
+([core_plugin_example_tree.py](../../tests/core_plugin_example_tree.py)).
+
 ---
 
 ## Resources

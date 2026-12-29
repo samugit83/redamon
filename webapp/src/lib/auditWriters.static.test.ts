@@ -43,7 +43,8 @@ function productionSources(): Map<string, string> {
     for (const name of readdirSync(dir)) {
       const full = path.join(dir, name)
       if (statSync(full).isDirectory()) {
-        if (name !== 'node_modules' && name !== '__testing__' && name !== '__fixtures__') walk(full)
+        // core-plugins: a Core plugin's copy (core-plugin dev-link), checked where it comes from.
+        if (!['node_modules', '__testing__', '__fixtures__', 'core-plugins'].includes(name)) walk(full)
       } else if (/\.(ts|tsx)$/.test(name) && !/\.test\.(ts|tsx)$/.test(name) && !name.endsWith('.d.ts')) {
         out.set(path.relative(WEBAPP, full).split(path.sep).join('/'), readFileSync(full, 'utf8'))
       }

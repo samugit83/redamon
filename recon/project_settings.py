@@ -2428,6 +2428,10 @@ def fetch_project_settings(project_id: str, webapp_url: str) -> dict[str, Any]:
     # file and reports what matched.
     sanitize_project_file_settings(settings)
 
+    # What this scan may start of each Core plugin, in the webapp's own names, which core_hooks reads.
+    # Not sent when none is installed.
+    settings.update({name: project[name] for name in ('coreAccess', 'coreFeatures') if name in project})
+
     logger.info(f"Loaded {len(settings)} settings for project {project_id}")
     return settings
 

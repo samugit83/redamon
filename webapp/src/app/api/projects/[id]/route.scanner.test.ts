@@ -16,7 +16,8 @@ const SCANNER = 'scanner-key-for-tests-00000000000000'
 vi.stubEnv('INTERNAL_API_KEY', MASTER)
 vi.stubEnv('SCANNER_API_KEY', SCANNER)
 
-const h = vi.hoisted(() => ({ reads: [] as string[] }))
+const h = vi.hoisted(() => ({ reads: [] as string[], coreRunFields: vi.fn(async (_scan: boolean): Promise<object> => ({})) }))
+vi.mock('@/lib/corePlugins/runFields', () => ({ coreRunFields: h.coreRunFields }))
 
 vi.mock('@/lib/prisma', () => ({
   default: {
@@ -69,6 +70,18 @@ describe("scanner key reads only the credential's project", () => {
     const body = await res.json()
     expect(body.id).toBe('proj-1')
     expect(body.authProfile.authValue).toBe('Bearer SESSION-SECRET-0001')
+  })
+
+  test('what each may start of the Core plugins comes with it, for a scan its features too', async () => {
+    h.coreRunFields.mockImplementation(async (scan) => ({ coreAccess: ['demo'], ...(scan && { coreFeatures: { demo_feature: true } }) }))
+    const token = mintJobCredential({ tenant: 'owner-1', projectId: 'proj-1' })
+    const scan = await (await get('proj-1', { 'x-internal-key': SCANNER, 'x-redamon-job': token })).json()
+    expect(scan).toMatchObject({ coreAccess: ['demo'], coreFeatures: { demo_feature: true } })
+    const agent = await (await get('proj-1', { 'x-internal-key': MASTER })).json()
+    expect(agent.coreAccess).toEqual(['demo'])
+    expect(agent).not.toHaveProperty('coreFeatures')
+    h.coreRunFields.mockResolvedValue({})
+    expect(await (await get('proj-1', { 'x-internal-key': MASTER })).json()).not.toHaveProperty('coreAccess')
   })
 
   test("a credential for another project reads nothing of this one", async () => {

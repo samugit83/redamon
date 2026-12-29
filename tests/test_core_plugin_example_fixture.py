@@ -41,11 +41,11 @@ def test_what_it_owns_is_its_own():
     assert owns_problem(EXAMPLE_ID, MANIFEST, schema, names, {}) is None
 
 
-def test_it_brings_no_image_service_or_test():
-    # Only the installer builds images, and no test here may run one.
-    names = [p.name for p in FILES]
-    assert not [n for n in names if n == "Dockerfile" or re.search(r"compose.*\.ya?ml$|^test_|_test\.|\.test\.", n)]
-    assert not {"images", "compose", "tests"} & set(MANIFEST)
+def test_it_brings_one_image_pinned_and_no_service_or_test():
+    assert [str(p) for p in FILES if p.name == "Dockerfile"] == ["images/example-job/Dockerfile"] == [f"{i}/Dockerfile" for i in MANIFEST["images"]]
+    assert re.search(r"^FROM \S+@sha256:[0-9a-f]{64}$", (EXAMPLE / "images/example-job/Dockerfile").read_text(), re.M)
+    assert not [p for p in FILES if re.search(r"compose.*\.ya?ml$|^test_|_test\.|\.test\.", p.name)]
+    assert not {"compose", "tests"} & set(MANIFEST)
 
 
 def test_its_docs_follow_the_viewer_s_and_the_navigator_s_rules():

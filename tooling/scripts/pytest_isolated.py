@@ -22,11 +22,12 @@ it - and failed whenever the parallel gate loaded the host.
 
 Usage:
   python tooling/scripts/pytest_isolated.py <tier> <testdir> [<testdir> ...]
-        [--parallel N] [--cov PKG --cov-floor N]
+        [--parallel N] [--cov PKG --cov-floor N] [--fail-on-empty]
   tier ∈ {unit, integration, live, all}   (all = unit+integration, skips live)
 
 Exit code: 0 if every selected file passed (or collected no tests, pytest
-exit 5, which is treated as a clean no-op); non-zero otherwise.
+exit 5, which is treated as a clean no-op); non-zero otherwise. With
+--fail-on-empty a run that executed no test at all fails too.
 """
 from __future__ import annotations
 
@@ -139,13 +140,14 @@ def main() -> int:
     ap.add_argument("--cov", default=None, help="package/path to measure coverage for")
     ap.add_argument("--cov-floor", type=float, default=None)
     ap.add_argument("--exclude", default="", help="comma-separated basenames to skip")
+    ap.add_argument("--fail-on-empty", action="store_true", help="fail when no test ran")
     args = ap.parse_args()
 
     exclude = [x for x in (args.exclude or "").split(",") if x]
     files = collect_files(args.testdirs, args.tier, exclude=exclude)
     if not files:
         print(f">> {args.tier}: no test files found under {args.testdirs}")
-        return 0
+        return 1 if args.fail_on_empty else 0
 
     # Coverage: run SERIALLY with --cov-append into one data file (parallel
     # appends can corrupt it), then report + enforce the floor.
@@ -210,7 +212,7 @@ def main() -> int:
     print(f"\n>> {args.tier}: {passed} files passed, {len(failures)} failed, "
           f"{len(empty_files)} empty/skipped")
     print(f">> {args.tier}: TESTS EXECUTED: {executed}")
-    return 1 if failures else 0
+    return 1 if failures or (args.fail_on_empty and executed == 0) else 0
 
 
 if __name__ == "__main__":

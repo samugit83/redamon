@@ -810,6 +810,10 @@ def fetch_agent_settings(project_id: str, webapp_url: str, *,
         _coerce_skill_text_overrides(project.get('skillTextOverrides'))
         if include_skill_overrides else {}
     )
+    # The Core plugins that may start new work, in the webapp's own name, which core_hooks reads.
+    # Not sent when none is installed.
+    if 'coreAccess' in project:
+        settings['coreAccess'] = project['coreAccess']
 
     # Target scope (used by guardrail checks inside the agent)
     settings['TARGET_DOMAIN'] = project.get('targetDomain', '')
@@ -1400,7 +1404,7 @@ def get_enabled_builtin_skills() -> set[str]:
     """Return the set of enabled built-in attack skill IDs."""
     config = get_setting('ATTACK_SKILL_CONFIG', {})
     # A Core plugin's skill is switched on like a built-in one, and its toggle outlives the plugin.
-    known = _CORE_SKILLS | _core_plugins.skill_ids()
+    known = _CORE_SKILLS | _core_plugins.usable_skill_ids(get_settings())
     return {k for k, v in config.get('builtIn', {}).items() if v and k in known}
 
 

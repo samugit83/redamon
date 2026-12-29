@@ -37,6 +37,7 @@ import { rbacFlags } from '@/lib/authz/flags'
 import { classifyChange, riskSelect, settingsRefusal } from '@/lib/authz/settingsRisk'
 import { offIdsForProject, parseTradecraftOff, writeProjectChoices } from '@/lib/tradecraft/projectChoices'
 import { conditionalJson } from '@/lib/conditionalJson'
+import { coreRunFields } from '@/lib/corePlugins/runFields'
 import { parseFieldsParam, selectFields } from '@/lib/projectFields'
 
 // Agent API, for the soft (LLM) guardrail on a scope edit. Mirrors the POST route.
@@ -221,6 +222,8 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       chatModelField = { chatAgentModel: chat?.agentModel ?? null }
     }
 
+    const coreFields = isServiceCaller ? await coreRunFields(!isInternalRequest(request)) : {}
+
     // If ?includeSkillContent=true, the enabled user skills' texts for agent consumption:
     // only those set to true (a missing toggle is OFF, as the form shows it), at most 20,
     // never a quarantined one (lib/userSkillAgentPayload.ts). The master key only (NF-15):
@@ -248,6 +251,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
         userMcpServers,
         ...skillOverridesField,
         ...chatModelField,
+        ...coreFields,
       })
     }
 
@@ -259,7 +263,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       : isServiceCaller ? scanReadView(projectForCaller) : projectReadView(projectForCaller, access)
     const mine = access && rbacFlags().sharing ? { myAccess: myAccessView(access, project.user) } : {}
     const tradecraft = isServiceCaller ? {} : { tradecraftOff: (tradecraftChoices ?? []).map(c => c.resourceId).sort() }
-    const answer = { ...body, ...mine, ...tradecraft, ...skillOverridesField, ...chatModelField }
+    const answer = { ...body, ...mine, ...tradecraft, ...skillOverridesField, ...chatModelField, ...coreFields }
     if (isServiceCaller) return NextResponse.json(answer)
     // The selection narrows the reader's own view, and the ETag hashes the bytes this reader gets,
     // so neither can hand one reader's view to another (R#10). An answer that holds the owner's

@@ -14,6 +14,8 @@ vi.mock('@/lib/prisma', () => ({ default: { corePluginInstall: { findUnique: h.f
 vi.mock('./server.generated', () => h.record)
 vi.mock('./index.generated', () => ({ CORE_PLUGINS: [{ id: 'example', version: '1.0.0', displayName: 'Example Plugin' }] }))
 
+import { NextRequest } from 'next/server'
+import { GET } from '@/app/api/internal/core-hooks/access/route'
 import { INSTALLING, coreOperationRefusal } from './__testing__/maintenance'
 import { accessAllowsNewWork } from './accessCondition'
 import { coreAccessResponse, requireCoreAccess } from './requireCoreAccess'
@@ -102,5 +104,31 @@ describe('what a lock never stops', () => {
     h.findUnique.mockResolvedValue(STATES.locked)
     expect(await requireCoreAccess('example', 'clean_up')).toBeNull()
     expect(await requireCoreAccess('example', 'start_scan')).toEqual(LOCKED)
+  })
+})
+
+describe('the question of the agent and the orchestrator', () => {
+  const KEY = 'internal-key-of-the-test-000000000000'
+  const ask = async (query: string, key = KEY) => {
+    vi.stubEnv('INTERNAL_API_KEY', KEY)
+    const answer = await GET(new NextRequest(`http://localhost/api/internal/core-hooks/access?${query}`, { headers: { 'x-internal-key': key } }))
+    vi.unstubAllEnvs()
+    return [answer.status, await answer.json()]
+  }
+
+  it('is answered as here, naming what was asked', async () => {
+    h.findUnique.mockResolvedValue(STATES.active)
+    expect(await ask('plugin=example&action=change')).toEqual([200, { plugin: 'example', action: 'change', allowed: true }])
+    h.findUnique.mockResolvedValue(STATES.locked)
+    expect(await ask('plugin=example&action=change')).toEqual([200, { plugin: 'example', action: 'change', allowed: false, error: LOCKED.error }])
+    expect(await ask('plugin=example&action=read')).toEqual([200, { plugin: 'example', action: 'read', allowed: true }])
+  })
+
+  it('needs the internal key and two names', async () => {
+    expect((await ask('plugin=example&action=change', 'scanner-key'))[0]).toBe(401)
+    for (const query of ['', 'plugin=example', 'action=change', 'plugin=../x&action=change', 'plugin=example&action=Start']) {
+      expect((await ask(query))[0]).toBe(400)
+    }
+    expect(h.findUnique).not.toHaveBeenCalled()
   })
 })

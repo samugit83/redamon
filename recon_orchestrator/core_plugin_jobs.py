@@ -20,6 +20,7 @@ from log_archive import archiver as log_archiver, layout as log_layout
 from models import CorePluginJobState, CorePluginJobStatus
 
 try:
+    from core_hooks._runtime.access import new_work_refusal
     from core_hooks._runtime.loader import LoadResult, Refusal, load_service
     from core_hooks.orchestrator import JobKind, JobRequest, OrchestratorHooks, Route
 except ModuleNotFoundError as e:
@@ -98,6 +99,12 @@ def match_route(plugin_id: str, method: str, path: str) -> Optional[tuple["Route
         return None
     _, route, params = max(found, key=lambda f: f[0])
     return route, params
+
+
+def refusal(plugin_id: str, action: str) -> Optional[str]:
+    """Why the plugin may not do this now, or None. It asks the webapp: call it in a thread."""
+    plugin = next(p for p in result().plugins if p.id == plugin_id)
+    return new_work_refusal(plugin_id, action, plugin.manifest.get("alwaysAvailable", ()))
 
 
 def run_kind(plugin_id: str, kind: str) -> str:

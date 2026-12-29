@@ -12,6 +12,7 @@ vi.mock('@/lib/corePlugins/index.generated', async () => ({
 vi.mock('@/hooks/useCan', () => ({ useCan: () => true, useRbacFlags: () => null }))
 
 import { CoreSlotScreen } from '@/components/coreSlots/CoreSlot'
+import { SLOTS } from '@/lib/coreHooks/webapp'
 import { ViewTabs } from '@/app/graph/components/ViewTabs'
 import { activeSlot } from './activeSlot'
 import { CORE_PLUGIN_REGISTRY, slotDocsPage, slotEntries } from './runtime'
@@ -22,10 +23,14 @@ const SECTION = 'example-core-plugin:example-section'
 afterEach(() => cleanup())
 
 describe('the example Core plugin in the webapp', () => {
-  test('registers its tab and its settings section', () => {
+  test('registers a screen in every slot, and the rows of its other parts', () => {
     expect(CORE_PLUGIN_REGISTRY.refused).toEqual([])
     expect(slotEntries('graph.tabs').map((e) => e.id)).toEqual([TAB])
     expect(slotEntries('project.settings.sections').map((e) => e.id)).toEqual([SECTION])
+    expect(SLOTS.map((slot) => slotEntries(slot).length)).toEqual(SLOTS.map(() => 1))
+    expect(CORE_PLUGIN_REGISTRY.logGroups.map((g) => g.group)).toEqual(['example_core_plugin'])
+    expect(CORE_PLUGIN_REGISTRY.attackSkills.map((s) => s.id)).toEqual(['example_skill'])
+    expect(CORE_PLUGIN_REGISTRY.agentTools.map((t) => [t.name, t.dangerous])).toEqual([['example_echo', false], ['example_touch', true]])
     expect(slotDocsPage(TAB)).toBe('example-core-plugin:Example-Feature')
     expect(slotDocsPage(SECTION)).toBeNull()
   })
@@ -38,6 +43,11 @@ describe('the example Core plugin in the webapp', () => {
     expect(tabs.at(-1)).toHaveAttribute('aria-selected', 'true')
     fireEvent.click(tabs.at(-1)!)
     expect(onViewChange).toHaveBeenCalledWith(TAB)
+  })
+
+  test.each(['example-tab', 'example-table', 'example-card', 'example-section'])('its %s gets the project', async (name) => {
+    render(<CoreSlotScreen id={`example-core-plugin:${name}`} projectId="p1" />)
+    expect(await screen.findByText(/for project p1/)).toBeInTheDocument()
   })
 
   test('its screen gets the project, and is the active one only while it shows', async () => {

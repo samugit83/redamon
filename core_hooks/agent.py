@@ -13,6 +13,8 @@ import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
+from ._runtime.access import CHANGE as _CHANGE, check_action
+
 __all__ = ["PHASES", "ROE_CATEGORIES", "ToolContext", "AgentTool", "AttackSkill", "PromptText", "AgentHooks"]
 
 PHASES = ("informational", "exploitation", "post_exploitation")
@@ -44,7 +46,9 @@ class AgentTool:
     `phases` are its defaults; a project that sets the tool's phases itself wins. A tool that
     reaches a target is `dangerous`: a person confirms each call, and `stealth_rule` tells the
     agent how to use it in stealth mode. `roe_categories` are the engagement rules that forbid
-    it. `discovery` puts it under the limit on informational scanning.
+    it. `discovery` puts it under the limit on informational scanning. `action` is what a call does:
+    when the plugin's access has ended, only `read` and the core's other safety actions still run,
+    and those of the manifest's `alwaysAvailable`.
     """
     name: str
     purpose: str
@@ -57,6 +61,7 @@ class AgentTool:
     stealth_rule: str = ""
     roe_categories: tuple[str, ...] = ()
     discovery: bool = False
+    action: str = _CHANGE
 
 
 @dataclass(frozen=True)
@@ -131,6 +136,7 @@ class AgentHooks:
             raise ValueError(f"{tool.name}: a tool the engagement rules can forbid is dangerous")
         if tool.dangerous:
             _filled(tool.name, stealth_rule=tool.stealth_rule)
+        check_action(tool.name, tool.action)
         self._tools.append(tool)
 
     def add_attack_skill(self, skill: AttackSkill) -> None:

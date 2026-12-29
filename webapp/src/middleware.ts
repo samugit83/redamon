@@ -70,6 +70,8 @@ const INTERNAL_ALLOWLIST: { method: string; pattern: RegExp }[] = [
   { method: 'POST', pattern: /^\/api\/internal\/core-plugins\/delete-data$/ },
   // ...and what the other ./redamon.sh core-plugin commands did, to be recorded.
   { method: 'POST', pattern: /^\/api\/internal\/core-plugins\/settle$/ },
+  // The agent and the orchestrator ask whether a Core plugin or its feature may start new work.
+  { method: 'GET', pattern: /^\/api\/internal\/core-hooks\/(access|features)$/ },
   // The RBAC expiry sweep (step 4.15), driven by the same loop; the route re-checks the key.
   { method: 'POST', pattern: /^\/api\/internal\/rbac\/sweep$/ },
   // The log service asks which sessions and projects still exist before it moves or deletes their
