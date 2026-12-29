@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Katana and Hakrawler no longer drop a page because of a field's value.** Their exclude patterns were compared with the whole address, so `/account/avatar?url=http://site/me.png` was dropped as a picture. An address inside a field's value is now left out of that comparison.
 - **Check key works for a Jev provider.** The check in Settings, LLM Providers, answered "unexpected answer (HTTP 400)" for every valid TypeSafe key, so the form could not confirm it.
 - **The agent no longer picks a built-in skill that is off.** For some messages, such as "run sqlmap on the orders endpoint" with SQL Injection off, the step that chooses a skill still answered with the skill that was off. The chat then had neither that skill's workflow nor the guidance for a request without a skill. Such a request is now handled as an unclassified attack, as the documentation says. The same holds for a skill the Rules of Engagement exclude.
+- **Over MCP, `preflight_scope_check` now says what stealth mode changes.** Each setting stealth forces off or lowers is in `rewrittenAtScanStart`, with the saved value and the one that will run.
 
 ## [8.1.1] - 2026-12-29
 

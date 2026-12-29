@@ -748,6 +748,30 @@ describe('preflight_scope_check reports RESOLVED values', () => {
     expect(r.rewrittenAtScanStart.some(x => x.field === 'ffufWordlist')).toBe(true)
   })
 
+  test('what stealth mode forces is reported, and nothing it would leave alone', async () => {
+    const loud = { injectionPointScanEnabled: true, injectionPointScanProbeUrlFields: true, injectionPointScanProbeBodyFields: false,
+      crtshMaxResults: 5000, subfinderMaxResults: 50 }
+    h.findProject.mockResolvedValue(projectRow({ ...loud, stealthMode: true }))
+    const on = (await preflightScopeCheck(ctx(), 'p1')).rewrittenAtScanStart
+    expect(on).toEqual(expect.arrayContaining([
+      { field: 'injectionPointScanProbeUrlFields', written: true, willRun: false, why: 'forced by stealth mode' },
+      { field: 'crtshMaxResults', written: 5000, willRun: 100, why: 'forced by stealth mode' },
+    ]))
+    const names = on.map(x => x.field)
+    expect(names).not.toContain('injectionPointScanEnabled')
+    expect(names).not.toContain('injectionPointScanProbeBodyFields')
+    expect(names).not.toContain('subfinderMaxResults')
+    h.findProject.mockResolvedValue(projectRow({ ...loud, stealthMode: false }))
+    expect((await preflightScopeCheck(ctx(), 'p1')).rewrittenAtScanStart.map(x => x.why)).not.toContain('forced by stealth mode')
+  })
+
+  test('a rate stealth mode sets still comes down to the engagement ceiling', async () => {
+    h.findProject.mockResolvedValue(projectRow({ stealthMode: true, roeGlobalMaxRps: 1 }))
+    const r = await preflightScopeCheck(ctx(), 'p1')
+    const rates = new Set(r.resolvedRates.map(x => x.field))
+    for (const x of r.rewrittenAtScanStart.filter(o => rates.has(o.field))) expect(Number(x.willRun), x.field).toBeLessThanOrEqual(1)
+  })
+
   test('a tool enabled in a phase that is not running is named as a silent no-op', async () => {
     // The two-level model biting: the scan succeeds, that tool never runs, and
     // no result field says why.

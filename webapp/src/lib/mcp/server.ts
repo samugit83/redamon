@@ -2248,7 +2248,8 @@ export function buildMcpServer(ctx: McpContext, instructions?: string): McpServe
         'get_recon_settings echoes what you wrote; this reports what the scan will actually run ' +
         'with. They differ wherever the runtime corrects a value: a rate above the engagement ' +
         'ceiling comes down to the ceiling, a container image outside the shipped set is pinned ' +
-        'back to the default, a wordlist path outside this project\'s directory is dropped. An ' +
+        'back to the default, a wordlist path outside this project\'s directory is dropped, ' +
+        'stealth mode forces a tool off (`rewrittenAtScanStart` names each such field). An ' +
         'agent that only read the first would believe a rejected value was accepted.\n\n' +
         'It also names every enabled tool whose PHASE is not in scanModules. Those are the ' +
         'silent no-ops: the scan succeeds, that tool never runs, and no result field says why. ' +

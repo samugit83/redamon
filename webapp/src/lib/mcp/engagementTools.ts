@@ -831,6 +831,21 @@ export async function preflightScopeCheck(ctx: McpContext, projectId: string) {
     if (row[o.key] !== o.value) rewritten.push({ field: o.key, written: row[o.key], willRun: o.value, why: o.reason })
   }
 
+  // What stealth mode forces or lowers, as apply_stealth_overrides does at scan start; the
+  // engagement ceiling then caps the rates once more.
+  if (row.stealthMode === true) {
+    for (const f of fieldsWhere(s => s.stealth !== undefined)) {
+      const written = row[f.key]
+      const { set, ceiling: most } = f.stealth as { set?: unknown; ceiling?: number }
+      let willRun = set !== undefined ? set
+        : typeof written === 'number' ? Math.min(written, most as number) : most
+      if (f.roe_capped && ceiling !== null && typeof willRun === 'number') willRun = Math.min(willRun, ceiling)
+      if (JSON.stringify(willRun) !== JSON.stringify(written)) {
+        rewritten.push({ field: f.key, written, willRun, why: 'forced by stealth mode' })
+      }
+    }
+  }
+
   // The provenance of the LAST run, so the chain from a graph node back to the
   // document that permitted looking at it can be walked from one call. Without
   // it the chain breaks in the middle: JobQueue.settingsHash is the only other
