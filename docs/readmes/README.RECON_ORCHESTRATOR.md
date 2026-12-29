@@ -495,7 +495,10 @@ networks:
 > (`DOCKER_BROKER_ALLOWED_RW_PREFIXES` adds more); of the repository only
 > `recon/wordlists`, `mcp/nuclei-templates` and `scanners/supply_chain_common`
 > may be bound, read-only, never the repository root that holds `.env`, so a
-> container spawned through the broker cannot write the source tree. Named volumes mount read-only except
+> container spawned through the broker cannot write the source tree. Each is
+> mounted as a `Subpath` of a volume over the allowed folder, so the daemon refuses
+> a link that leads out of it. A recon container's own mount of `recon/` is
+> read-only except its data folders (`recon_source_mounts`). Named volumes mount read-only except
 > `nuclei-templates` (`DOCKER_BROKER_ALLOWED_RW_VOLUMES` adds more).
 
 ## Container Management

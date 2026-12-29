@@ -95,6 +95,14 @@ For the no-`env_file` knob rule, see the recon_orchestrator
   mount, not by string surgery on another path.** If a spawn needs host dir `X`,
   mount `X` into the orchestrator so Docker itself reports its source. A missing
   bind source is not an error to Docker; it silently becomes an empty directory.
+- **NEVER bind a path a scan container can write to, nor open one by name.** The
+  daemon follows links in a bind source on the host, and so does `open()` in the
+  orchestrator, so a link planted in `/tmp/redamon` would reach any host folder
+  (GHSA-xmw4-7g84-8cjh). A run folder you bind lives outside it
+  (`TRUFFLEHOG_RUN_ROOT`), a config is written with `write_new_json()`, a result is
+  read with `open_result()`, and the recon source is mounted with
+  `recon_source_mounts()`: a new data folder under `recon/` must be added there and
+  exist in git. A tool's mounts go through the broker, which contains them itself.
 - **NEVER select a run's tool containers by image name. Select them by run
   label, and always together with `redamon.broker-owned=1`.** The tool
   containers recon spawns are siblings created through the shared broker, so an
