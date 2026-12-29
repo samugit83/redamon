@@ -137,6 +137,39 @@ class TestLearning:
         compare.visible_text(Reply(200, body))
         assert time.time() - started < 4
 
+    @pytest.mark.parametrize("normal, hostile", [
+        # A list of changing length, then its opening repeated 50,000 times.
+        (lambda k: "<ul><li>x" + "".join(f"<i>{k}{j}</i>" for j in range(k)) + "</ul><p>static words</p>", "<li>x"),
+        (lambda k: f"<p>static words</p><b {k}>xx= {'ab' * (900 + k)}/</b>", "xx= "),
+        (lambda k: f"<p>static words</p><i>{k}</i>", "<p>static words</p>"),
+    ])
+    def test_a_page_that_turns_hostile_after_the_learning_costs_little(self, normal, hostile):
+        learned = learn([Reply(200, normal(k), content_type="text/html") for k in (1, 40, 1)])
+        assert not learned.unstable
+        started = time.time()
+        identify(Reply(200, hostile * (262_144 // len(hostile)), content_type="text/html"), learned, "shoesabcde'")
+        assert time.time() - started < 1
+
+    def test_our_value_inside_a_changing_place(self):
+        """`3 results for shoes in 0.12 s`: learned with the normal value in it."""
+        def results(value, took):
+            return html(f"<p>3 results for {value} in {took} s</p>")
+        learned = learn([results("shoes", t) for t in (.12, .34, .56)])
+        one, two = (identify(results(v, t), learned, v, original="shoes")
+                    for v, t in (("shoesabcde", .7), ("shoesfghij", .8)))
+        assert same(one, two)
+
+    def test_places_learned_from_pages_that_repeat_two_values_of_ours(self):
+        values = ("shoesabcde", "shoesfghij", "shoesklmno")
+        pages = [html(f"<h1>{v}</h1><p>none</p><i>{n}</i>") for n, v in enumerate(values)]
+        learned = learn(pages, values)
+        assert not learned.unstable and learned.cuts
+        both = learn([html("a <b>1</b>"), html("a <b>2</b>")]).plus(learned)
+        assert same(*(identify(p, both, v) for p, v in list(zip(pages, values))[:2]))
+
+    def test_half_a_surrogate_pair_does_not_raise(self):
+        assert identify(html("x"), learn([html("x")]), "a\ud800b").status == 200
+
     def test_no_reply_is_unstable(self):
         assert learn([]).unstable
 

@@ -29,6 +29,12 @@ MAX_BLOCKED_REASKS = 3
 #: This many lost answers in a row and the site is not there any more.
 MAX_LOST = 2
 ROUNDS = 3
+#: The normal and the harmless request are asked this often again before the first
+#: conclusion that rests on a comparison: a block that shows on some loads only is often
+#: missed by the first three.
+SETTLE = 5
+#: After this many new things learned from one slot's harmless page it counts as unstable.
+MAX_RELEARN = 2
 MAX_BREAK_TEXT = 4096
 
 CONFIDENCE = {"evaluated": 0.9, "redirected": 0.9, "error_page": 0.9, "error_message": 0.7,
@@ -48,6 +54,11 @@ class SlotEnded(Exception):
     def __init__(self, reason: str):
         super().__init__(reason)
         self.reason = reason
+
+
+class _Relearned(Exception):
+    """The normal page turned out to change more than the first replies showed: what this
+    slot was compared with is void."""
 
 
 @dataclass(frozen=True)
@@ -168,6 +179,8 @@ class FieldTester:
         self._error_page = error_page
         self._spent: dict = {}
         self._lost = 0
+        self._settled = False
+        self._known: Optional[tuple] = None     # (segments, messages) of the normal replies
         self.baseline: Optional[Baseline] = None
         self._verdict: Optional[Verdict] = None
 
@@ -197,8 +210,39 @@ class FieldTester:
         except SlotEnded as stop:
             return self._no_baseline(stop.reason, [])
         ended = "blocked" if any(_refused(r) for r in replies) else ""
-        self.baseline = Baseline(replies, learned, identify(replies[0], learned), ended)
+        self._remember(replies, learned, ended)
         return self.baseline
+
+    def _remember(self, replies: list, learned: Learned, ended: str = "") -> None:
+        self.baseline = Baseline(replies, learned, identify(replies[0], learned), ended)
+        self._known = None
+
+    def _settle(self) -> None:
+        """Before a comparison may prove anything: is the normal page still the one that was
+        learned (once per endpoint), and the harmless one always the same (once per slot)?"""
+        if not self._settled:
+            self._settled = True
+            more = [r for r in (self._normal() for _ in range(SETTLE)) if r.status == self.baseline.status]
+            if any(not same(identify(r, self.baseline.learned), self.baseline.page) for r in more):
+                replies = self.baseline.replies + more
+                self._remember(replies, learn(replies))
+                raise _Relearned
+        if self._slot_settled:
+            return
+        shots = [self._ask(probes.harmless(self._verdict.slot.value, self._rng)) for _ in range(SETTLE)]
+        self._slot_settled = True
+        if all(self._like_harmless(s) for s in shots if s.usable):
+            return
+        self._slot_settled = False
+        self._relearned += 1
+        shots = [s for s in [self._harmless] + shots if s.reply.status == self._harmless.reply.status]
+        more = learn([s.reply for s in shots], tuple(s.text for s in shots))
+        learned = self.baseline.learned.plus(more)
+        if learned.unstable or self._relearned > MAX_RELEARN:
+            self._comparable = False
+        else:
+            self._remember(self.baseline.replies, learned)
+        raise _Relearned
 
     def _normal(self) -> Reply:
         return self._majority(None, "", settled=False)
@@ -219,11 +263,15 @@ class FieldTester:
             else:
                 verdict.ended = self.baseline.ended
             return verdict
+        self._slot_settled, self._relearned, self._comparable = False, 0, True
         try:
-            if self.baseline.unstable:
-                self._without_comparison(slot)
-            else:
-                self._steps(slot)
+            while True:
+                try:
+                    self._run(slot)
+                    break
+                except _Relearned:      # at most once for the endpoint, then MAX_RELEARN + 1 times
+                    verdict.leads = [l for l in verdict.leads if l.family == ERROR]
+                    verdict.breaks = []
         except SlotEnded as stop:
             verdict.ended = stop.reason
         if not verdict.ended and self.baseline.status >= 400:
@@ -232,6 +280,16 @@ class FieldTester:
         elif not verdict.ended and verdict.lost:
             verdict.ended = "unreachable"
         return verdict
+
+    def _run(self, slot: Slot) -> None:
+        self._shaky = False
+        if self.baseline.unstable or not self._comparable:
+            self._without_comparison(slot)
+            return
+        self._steps(slot)
+        if self._shaky and not self._verdict.leads and not self._verdict.breaks:
+            # Two harmless values never gave one page: nothing could be compared.
+            raise SlotEnded("unstable")
 
     def _steps(self, slot: Slot) -> None:
         v, rng = slot.value, self._rng
@@ -271,20 +329,20 @@ class FieldTester:
         self._harmless = self._ask(probes.harmless(v, rng))
         if QUERY in self._allow.groups:
             for mark in probes.QUOTES:
-                if self._message_twice(lambda: probes.quote(v, rng, mark)):
+                if self._message_twice("quote", lambda: probes.quote(v, rng, mark)):
                     break
         if LDAP in self._allow.groups and not self._has(LDAP):
-            self._message_twice(lambda: probes.parenthesis(v, rng))
+            self._message_twice("parenthesis", lambda: probes.parenthesis(v, rng))
         if TEMPLATE in self._allow.groups:
             if not self._arithmetic(v):
-                self._message_twice(lambda: probes.template_error(v))
+                self._message_twice("template", lambda: probes.template_error(v))
         self._redirect(slot)
-        if not self._verdict.leads:
+        if not self._verdict.leads and not self._verdict.breaks:
             raise SlotEnded("unstable")
 
-    def _message_twice(self, build: Callable) -> bool:
+    def _message_twice(self, trigger: str, build: Callable) -> bool:
         first = self._ask(build())
-        return bool(self._messages_of(first)) and self._message_lead(first, self._ask(build()))
+        return bool(self._messages_of(first)) and self._message_lead(trigger, build, first, self._ask(build()))
 
     # -- the steps --------------------------------------------------------------
 
@@ -301,23 +359,26 @@ class FieldTester:
         """True when a quote changed the page, twice."""
         rng, reacted = self._rng, False
         for mark in probes.QUOTES:
-            broken = self._ask(probes.quote(v, rng, mark))
+            def quote(times=1):
+                return probes.quote(v, rng, mark, times)
+            broken = self._ask(quote())
             if not broken.usable or self._like_harmless(broken):
                 continue
-            escaped = self._ask(probes.quote(v, rng, mark, 2))
-            again = self._ask(probes.quote(v, rng, mark))
+            escaped, again = self._ask(quote(2)), self._ask(quote())
+            # The message is its own evidence, on a page that repeats the value in a form
+            # we do not know as well: there no two pages are ever equal.
+            if self._message_lead("quote", quote, broken, again):
+                return True
             if not self._still_harmless(v):
                 continue
-            # The message is its own evidence: an error page that also prints a time or a
-            # request id still carries the same message twice.
-            if self._message_lead(broken, again):
-                return True
             if not (again.usable and same(broken.page, again.page)):
                 continue
+            self._settle()
             reacted = True
-            if self._like_harmless(escaped):
+            if self._like_harmless(escaped) and self._holds(broken, quote, lambda: quote(2)):
                 self._lead(QUERY, "query_injection", "pair", broken, again)
-            else:
+                return True
+            if self._holds(broken, quote):
                 self._break("quote", broken)
         return reacted
 
@@ -335,7 +396,7 @@ class FieldTester:
     def _opposite_answers(self, v: str, mark: str, form: str) -> Optional[tuple]:
         """The true question always gets one page, the false one always another."""
         first = None
-        for _ in range(ROUNDS):
+        for asked in range(2 * ROUNDS):
             yes, no = (self._ask(p) for p in probes.questions(v, self._rng, mark, form))
             if not (yes.usable and no.usable) or yes.reply.status >= 500 or same(yes.page, no.page):
                 return None
@@ -343,26 +404,53 @@ class FieldTester:
                 first = yes, no
             elif not (same(yes.page, first[0].page) and same(no.page, first[1].page)):
                 return None
-        yes, no = first
+            if asked == ROUNDS - 1:
+                if not self._means_something(v, mark, form, *first):
+                    return None
+                self._settle()
+        return first
+
+    def _means_something(self, v: str, mark: str, form: str, yes: _Shot, no: _Shot) -> bool:
+        """The narrowing question, when true, gives the normal page. The widening one gives
+        the page of no match when false, and when true a page of the same kind that a
+        filter for `41=41` did not write."""
         if form == OR:
-            return first if self._like_harmless(no) else None
+            if yes.reply.status != self.baseline.status or not self._like_harmless(no):
+                return False
+            control = self._ask(probes.lookalike(v, self._rng, mark))
+            return control.usable and not same(control.page, yes.page)
         normal = self._ask(Probe(v, "", added=""))
-        return first if normal.usable and same(self._put_back(yes), identify(
-            normal.reply, self.baseline.learned)) else None
+        return normal.usable and same(self._put_back(yes), identify(normal.reply, self.baseline.learned))
+
+    def _holds(self, signal: _Shot, build: Callable, opposite: Optional[Callable] = None) -> bool:
+        """The reaction and its counterpart (a harmless value unless given), asked again
+        until chance is no explanation."""
+        opposite = opposite or (lambda: probes.harmless(self._verdict.slot.value, self._rng))
+        for _ in range(ROUNDS):
+            again = self._ask(build())
+            if not (again.usable and same(again.page, signal.page) and self._like_harmless(self._ask(opposite()))):
+                return False
+        return True
 
     def _ldap(self, v: str) -> None:
         rng = self._rng
-        broken = self._ask(probes.parenthesis(v, rng))
+
+        def parenthesis(escaped=False):
+            return probes.parenthesis(v, rng, escaped)
+        broken = self._ask(parenthesis())
         if broken.usable and not self._like_harmless(broken):
-            escaped = self._ask(probes.parenthesis(v, rng, escaped=True))
-            again = self._ask(probes.parenthesis(v, rng))
-            if self._message_lead(broken, again):
+            escaped, again = self._ask(parenthesis(True)), self._ask(parenthesis())
+            if self._message_lead("parenthesis", parenthesis, broken, again):
                 return
-            if again.usable and same(broken.page, again.page):
-                if self._like_harmless(escaped):
+            if again.usable and same(broken.page, again.page) and self._still_harmless(v):
+                self._settle()
+                if (self._like_harmless(escaped)
+                        and not same(self._ask(probes.bracket(v, rng)).page, broken.page)
+                        and self._holds(broken, parenthesis, lambda: parenthesis(True))):
                     self._lead(LDAP, "ldap_injection", "pair", broken, again)
                     return
-                self._break("parenthesis", broken)
+                if self._holds(broken, parenthesis):
+                    self._break("parenthesis", broken)
         if self._widen():
             self._wildcard()
 
@@ -385,12 +473,19 @@ class FieldTester:
         star2, control2, empty = ask(probes.WILDCARD), ask(probes.CONTROL), ask("")
         if not all(s.usable for s in (control, escaped, star2, control2, empty)):
             return
-        if (bare(star) == bare(star2) and bare(control) == bare(control2) == bare(escaped)
+        if not (bare(star) == bare(star2) and bare(control) == bare(control2) == bare(escaped)
                 and bare(star) not in (bare(control), bare(empty))):
-            self._lead(LDAP, "ldap_injection", "wildcard", star, star2)
+            return
+        self._settle()
+        for _ in range(ROUNDS):
+            if (bare(ask(probes.WILDCARD)), bare(ask(probes.CONTROL))) != (bare(star), bare(control)):
+                return
+        self._lead(LDAP, "ldap_injection", "wildcard", star, star2)
 
     def _templates(self, v: str) -> None:
-        broken = self._ask(probes.template_error(v))
+        def error():
+            return probes.template_error(v)
+        broken = self._ask(error())
         reacted = broken.reply.status >= 500 and self._harmless.reply.status < 500
         changed = broken
         if not reacted and self._shown(self._harmless):
@@ -402,10 +497,14 @@ class FieldTester:
         if not reacted or self._arithmetic(v):
             return
         if self._messages_of(broken) and self._message_lead(
-                broken, self._ask(probes.template_error(v)), only=TEMPLATE):
+                "template", error, broken, self._ask(error()), only=TEMPLATE):
             return
         # A quote stands in the error value: what a quote alone did explains this too.
-        if not self._has(QUERY) and not any(b.trigger == "quote" for b in self._verdict.breaks):
+        if self._has(QUERY) or any(b.trigger == "quote" for b in self._verdict.breaks):
+            return
+        again = self._ask(changed.probe)
+        if again.usable and again.reply.status == changed.reply.status and self._shown(again) == self._shown(changed):
+            self._settle()
             self._break("template", changed)
 
     def _arithmetic(self, v: str) -> bool:
@@ -432,7 +531,9 @@ class FieldTester:
             return
         equal, unequal = self._ask(probes.operator("$eq", rng)), self._ask(probes.operator("$ne", rng))
         if unequal.usable and same(first.page, unequal.page) and self._like_harmless(equal):
-            self._lead(NOSQL, "nosql_injection", "operator", first, unequal)
+            self._settle()
+            if self._holds(first, lambda: probes.operator("$ne", rng), lambda: probes.operator("$eq", rng)):
+                self._lead(NOSQL, "nosql_injection", "operator", first, unequal)
 
     def _redirect(self, slot: Slot) -> None:
         if REDIRECT not in self._allow.groups or slot.where != "value":
@@ -465,7 +566,7 @@ class FieldTester:
         if self._lost >= MAX_LOST:
             raise SlotEnded("unreachable")
         text = probe.value if isinstance(probe.value, str) else next(iter(probe.value.values()))
-        shot = _Shot(probe, reply, identify(reply, self.baseline.learned, text), text)
+        shot = _Shot(probe, reply, identify(reply, self.baseline.learned, text, original=slot.value), text)
         self._note_error_page(shot)
         return shot
 
@@ -501,7 +602,12 @@ class FieldTester:
         return shot.usable and same(shot.page, self._harmless.page)
 
     def _still_harmless(self, v: str) -> bool:
-        return self._like_harmless(self._ask(probes.harmless(v, self._rng)))
+        """Another harmless value gives the page the first one gave. When not, the page may
+        change more than was learned, or repeat the value in a form we do not know."""
+        self._shaky = not self._like_harmless(self._ask(probes.harmless(v, self._rng)))
+        if self._shaky:
+            self._settle()
+        return not self._shaky
 
     def _shown(self, shot: _Shot) -> bool:
         body = html.unescape(shot.reply.body)
@@ -513,12 +619,15 @@ class FieldTester:
         the site prints and a refusal of its own."""
         if not shot.usable or not self._messages.find(shot.reply.body):
             return frozenset()
-        others = self.baseline.replies[:1] + [self._harmless.reply]
-        known = {piece for reply in others for piece in segments(reply.body)}
+        if self._known is None:
+            normal = self.baseline.replies
+            self._known = (frozenset(p for r in normal for p in segments(r.body)),
+                           frozenset().union(*(self._messages.find(r.body) for r in normal)))
+        pieces, messages = self._known
+        harmless = self._harmless.reply.body
+        known = pieces.union(segments(harmless))
         found = self._messages.find("".join(p for p in segments(shot.reply.body) if p not in known))
-        for reply in others:
-            found = found - self._messages.find(reply.body)
-        return found
+        return frozenset(found) - messages - self._messages.find(harmless) if found else frozenset()
 
     def _can(self, group: str, tier: str) -> bool:
         return group in self._allow.groups and tier in self._allow.tiers
@@ -534,15 +643,25 @@ class FieldTester:
     def _drop(self, family: str) -> None:
         self._verdict.leads = [l for l in self._verdict.leads if l.family != family]
 
-    def _message_lead(self, broken: _Shot, again: _Shot, only: str = "") -> bool:
+    def _message_lead(self, trigger: str, build: Callable, broken: _Shot, again: _Shot, only: str = "") -> bool:
+        """The same message for every breaking value and for no harmless one. A list of
+        forum titles that change on every load may hold one twice, by chance."""
         found = self._messages_of(broken) & self._messages_of(again)
         if only:
             found = frozenset(m for m in found if m.family == only)
+        for _ in range(ROUNDS - 1):
+            if not found:
+                return False
+            found = found & self._messages_of(self._ask(build()))
+            harmless = self._ask(probes.harmless(self._verdict.slot.value, self._rng))
+            found = found - self._messages.find(harmless.reply.body)
         family, engine = name_messages(found)
         if not family:
             return False
         group, injection_class = _CLASS[family]
-        if group in self._allow.groups and not self._has(group, "error_message"):
+        if group not in self._allow.groups:
+            self._break(trigger, broken)
+        elif not self._has(group, "error_message"):
             self._drop(group)
             self._lead(group, injection_class, "error_message", broken, again, engine=engine)
         return True

@@ -14,15 +14,19 @@ import json
 import os
 import re
 import time
+from bisect import bisect_left
 from dataclasses import dataclass, field
 from typing import Optional
 from urllib.parse import quote, quote_plus
 
 _SEGMENT = re.compile(r"<[^>]*>|[^<]+")
 MAX_SEGMENTS = 5000
-#: Learned expressions slower than this on the page they were learned from are not
-#: worth running on every reply: the page counts as unstable.
+#: Cleaning slower than this on the page it was learned from is not worth doing on
+#: every reply: the page counts as unstable.
 _MAX_CLEAN_SECONDS = 0.25
+#: A reply with more places to look at than this is not cleaned: it is not the page
+#: the cuts were learned from, and a hostile one would cost seconds each time.
+_MAX_CLEAN_WORK = 2_000_000
 #: Aligning is quadratic. Past this many segment pairs (after the common head
 #: and tail are cut) the page counts as unstable instead.
 _MAX_ALIGN_WORK = 1_000_000
@@ -137,7 +141,7 @@ def _by_path(leaves: list) -> dict:
 _ENCODERS = (
     lambda v: v, quote, lambda v: quote(v, safe=""), quote_plus, html.escape,
     lambda v: json.dumps(v)[1:-1], lambda v: json.dumps(v, ensure_ascii=False)[1:-1],
-    lambda v: v.replace("'", "\\'").replace('"', '\\"'),
+    lambda v: v.replace("'", "\\'").replace('"', '\\"'), str.upper, str.capitalize, str.title,
 )
 
 
@@ -145,6 +149,7 @@ def value_forms(value: str, token: str = OURS) -> list:
     """``[(form, replacement)]``: every way a page may repeat a value, longest first.
     Bodies are entity-decoded before this, so the escaped forms are the ones a page
     escapes twice. A token of ours stays as it is; any other is encoded like the form."""
+    value = value.encode("utf-8", "replace").decode()       # half a surrogate pair cannot be quoted
     forms: dict = {}
     for encode in _ENCODERS:
         form = encode(value)
@@ -164,60 +169,128 @@ def _swap(text: str, forms: list) -> str:
 # Changing regions
 # ---------------------------------------------------------------------------
 
+TAG, TEXT = "tag", "text"
+
+
+@dataclass(frozen=True)
+class Cut:
+    """One place that changes: consecutive whole segments, each with the fixed text at
+    its two ends. Matched segment by segment, never searched for inside one: a reply
+    built to repeat a fixed text thousands of times then costs one look each."""
+    pieces: tuple                       # ((kind, head, tail, most characters between), ...)
+    before: Optional[str] = None        # the segment in front, "" the page's start, None any
+
+
+def _fits(part: str, piece: tuple) -> bool:
+    kind, head, tail, room = piece
+    return (kind == (TAG if part[0] == "<" else TEXT) and part.startswith(head)
+            and part.endswith(tail) and 0 <= len(part) - len(head) - len(tail) <= room)
+
+
 @dataclass
 class Learned:
     """What changes between identical requests."""
-    cuts: list = field(default_factory=list)          # compiled expressions
+    cuts: list = field(default_factory=list)
     gaps: list = field(default_factory=list)          # (segments before, segments after, longest)
     json_paths: frozenset = frozenset()
     unstable: bool = False
+    _for_value: dict = field(default_factory=dict, repr=False, compare=False)
+
+    def around(self, original: str) -> "Learned":
+        """These places on a page that repeats our value where the normal one repeats
+        ``original``: `3 results for shoes in 0.12 s` is learned with `shoes` in it."""
+        if not original or not (self.cuts or self.gaps):
+            return self
+        if original not in self._for_value:
+            def ours(text):
+                return text.replace(original, OURS) if text else text
+            cuts = [Cut(tuple((k, ours(h), ours(t), n) for k, h, t, n in c.pieces), ours(c.before))
+                    for c in self.cuts]
+            gaps = [(tuple(map(ours, b)), tuple(map(ours, a)), n) for b, a, n in self.gaps]
+            self._for_value[original] = Learned(
+                list(dict.fromkeys(self.cuts + cuts)), list(dict.fromkeys(self.gaps + gaps)), self.json_paths)
+        return self._for_value[original]
+
+    def plus(self, other: "Learned") -> "Learned":
+        """Both sets of places, for pages that show one part or the other."""
+        both = Learned(list(dict.fromkeys(self.cuts + other.cuts)), list(dict.fromkeys(self.gaps + other.gaps)),
+                       self.json_paths | other.json_paths)
+        both.cuts.sort(key=lambda c: -len(c.pieces))
+        both.unstable = self.unstable or other.unstable or len(both.cuts) + len(both.gaps) > MAX_CUTS
+        return both
 
     def clean(self, text: str) -> str:
+        if not (self.cuts or self.gaps):
+            return text
+        parts = segments(text)
+        if len(parts) * (len(self.cuts) + len(self.gaps)) > _MAX_CLEAN_WORK:
+            return text
         for before, after, longest in self.gaps:
-            text = _close_gaps(text, before, after, longest)
+            parts = _close_gaps(parts, before, after, longest)
+        return "".join(self._cut(parts) if self.cuts else parts)
+
+    def _cut(self, parts: list) -> list:
+        behind: dict = {}
         for cut in self.cuts:
-            text = cut.sub(lambda m: m.group(1) + CHANGED, text)
-        return text
+            behind.setdefault(cut.before, []).append(cut)
+        anywhere = behind.get(None, [])
+        out: list = []
+        i = 0
+        while i < len(parts):
+            for cut in behind.get(parts[i - 1] if i else "", []) + anywhere:
+                size = len(cut.pieces)
+                if i + size <= len(parts) and all(map(_fits, parts[i:i + size], cut.pieces)):
+                    out.append(cut.pieces[0][1] + CHANGED)
+                    i += size
+                    break
+            else:
+                out.append(parts[i])
+                i += 1
+        return out
 
 
-def _cut_piece(column: tuple) -> tuple:
-    """(head, rest, fixed characters) of one changing segment. The head stays on the page:
-    it is what tells this place from another."""
+def _cut_piece(column: tuple) -> Optional[tuple]:
+    """What stays the same at both ends of one changing segment, or None when the
+    segments are not of one kind. The head stays on the page: it is what tells this
+    place from another."""
+    kinds = {c[0] == "<" for c in column}
     head = os.path.commonprefix(column)
     if not head.endswith(">"):
         head = head[:max(head.rfind(" "), head.rfind("="), head.rfind('"')) + 1]
+    if len(kinds) > 1 or (True in kinds and not head):
+        return None
     tail = os.path.commonprefix([c[len(head):][::-1] for c in column])[::-1]
     if tail[:1] not in ("<", ">", "'", '"', "/"):
         tail = ""
-    # Bounded by what was seen: a page of one endless run of text would otherwise be
-    # scanned to its end from every place the head occurs.
     room = max(256, 2 * max(len(c) for c in column))
-    return re.escape(head), "[^<>]{0,%d}" % room + re.escape(tail), len(head) + len(tail)
+    return TAG if True in kinds else TEXT, head, tail, room
 
 
-def _column_cuts(rows: list) -> list:
-    """Expressions for the columns that differ between equally long segment lists."""
-    found: list = []        # (links in the chain, expression)
-    run, depth = "", 0
+def _column_cuts(rows: list) -> Optional[list]:
+    """The columns that differ between equally long segment lists; None when one of
+    them has nothing to recognise it by."""
+    found: list = []
+    before, pieces = None, ()
     for i, column in enumerate(zip(*rows)):
         if len(set(column)) == 1:
-            run, depth = "", 0
+            pieces = ()
             continue
-        kept, rest, fixed = _cut_piece(column)
-        if i > 0 and len({row[i - 1] for row in rows}) == 1:
-            run, depth = f"({re.escape(rows[0][i - 1])}{kept}){rest}", 0
-        elif i == 0:
-            run, depth = rf"\A({kept}){rest}", 0
-        elif fixed < 4:
+        piece = _cut_piece(column)
+        if piece is None:
+            return None
+        if i == 0 or len({row[i - 1] for row in rows}) == 1:
+            before, pieces = rows[0][i - 1] if i else "", (piece,)
+        elif len(piece[1]) + len(piece[2]) < 4:
             # Almost nothing fixed inside and a changing neighbour: alone it would match
-            # any text on any page, so it hangs on the neighbour's expression.
-            run, depth = run + kept + rest, depth + 1
+            # any text on any page, so it hangs on its neighbour.
+            pieces = pieces + (piece,)
         else:
-            run, depth = f"({kept}){rest}", 0
-        if (depth, run) not in found:
-            found.append((depth, run))
-    # The longest chain first: its first link alone would eat the text the rest hangs on.
-    return [pattern for _, pattern in sorted(found, key=lambda f: -f[0])]
+            before, pieces = None, (piece,)
+        cut = Cut(pieces, before)
+        if cut not in found:
+            found.append(cut)
+    # The longest chain first: its first link alone would eat what the rest hangs on.
+    return sorted(found, key=lambda c: -len(c.pieces))
 
 
 def _trim(a: list, b: list) -> tuple:
@@ -231,7 +304,7 @@ def _trim(a: list, b: list) -> tuple:
 
 
 def _align(rows: list) -> Optional[tuple]:
-    """(column patterns, gaps) for lists of unequal length, or None when too costly."""
+    """(cuts, gaps) for lists of unequal length, or None when it cannot be done."""
     patterns: list = []
     gaps: list = []
     first = rows[0]
@@ -246,8 +319,10 @@ def _align(rows: list) -> Optional[tuple]:
         for tag, i1, i2, j1, j2 in changes:
             if tag == "replace" and i2 - i1 == j2 - j1:
                 before = [first[head + i1 - 1]] if head + i1 else []
-                patterns += [p for p in _column_cuts([before + a[i1:i2], before + b[j1:j2]])
-                             if p not in patterns]
+                cuts = _column_cuts([before + a[i1:i2], before + b[j1:j2]])
+                if cuts is None:
+                    return None
+                patterns += [c for c in cuts if c not in patterns]
                 continue
             # A list that is longer or shorter each time: the gap is the whole list, not
             # the items these three pages happened to differ by.
@@ -263,22 +338,23 @@ def _align(rows: list) -> Optional[tuple]:
     return patterns, list(dict.fromkeys(gaps))
 
 
-def _close_gaps(text: str, before: tuple, after: tuple, longest: int) -> str:
+def _close_gaps(parts: list, before: tuple, after: tuple, longest: int) -> list:
     """Drop whatever stands between two known neighbours, at most ``longest`` segments."""
-    parts = segments(text)
+    n = len(parts)
+    ends = [j for j in range(n - len(after) + 1)
+            if parts[j] == after[0] and tuple(parts[j:j + len(after)]) == after]
     out: list = []
-    i, n = 0, len(parts)
+    i = 0
     while i < n:
         out.append(parts[i])
         i += 1
-        if i < len(before) or tuple(parts[i - len(before):i]) != before:
+        if parts[i - 1] != before[-1] or tuple(parts[max(0, i - len(before)):i]) != before:
             continue
-        for j in range(i, min(n - len(after), i + longest) + 1):
-            if tuple(parts[j:j + len(after)]) == after:
-                out.append(CHANGED)
-                i = j
-                break
-    return "".join(out)
+        at = bisect_left(ends, i)
+        if at < len(ends) and ends[at] <= i + longest:
+            out.append(CHANGED)
+            i = ends[at]
+    return out
 
 
 def _json_changes(documents: list) -> frozenset:
@@ -287,15 +363,18 @@ def _json_changes(documents: list) -> frozenset:
     return frozenset(p for p in paths if len({tuple(m.get(p, ())) for m in maps}) > 1)
 
 
-def learn(replies: list) -> Learned:
-    """Compare replies to the same normal request and keep what differs."""
+def learn(replies: list, values: tuple = ()) -> Learned:
+    """Compare replies to the same request and keep what differs. ``values``: one value
+    of ours per reply, which the pages may repeat."""
     if not replies:
         return Learned(unstable=True)
+    values = values or (None,) * len(replies)
     documents = [parse_json(r) for r in replies]
     if all(d is not None for d in documents):
         learned = Learned(json_paths=_json_changes(documents))
     else:
-        rows = [segments(html.unescape(r.body)) for r in replies]
+        rows = [segments(_swap(html.unescape(r.body), value_forms(v) if v else []))
+                for r, v in zip(replies, values)]
         learned = Learned()
         if any(len(r) != len(rows[0]) for r in rows):
             if max(len(r) for r in rows) > MAX_SEGMENTS:
@@ -306,13 +385,15 @@ def learn(replies: list) -> Learned:
             patterns, learned.gaps = aligned
         else:
             patterns = _column_cuts(rows)
+            if patterns is None:
+                return Learned(unstable=True)
         if len(patterns) + len(learned.gaps) > MAX_CUTS:
             return Learned(unstable=True)
-        learned.cuts = [re.compile(p) for p in patterns]
+        learned.cuts = patterns
     started = time.perf_counter()
-    first = identify(replies[0], learned)
+    first = identify(replies[0], learned, values[0])
     slow = time.perf_counter() - started > _MAX_CLEAN_SECONDS
-    learned.unstable = (slow or any(not same(first, identify(r, learned)) for r in replies[1:])
+    learned.unstable = (slow or any(not same(first, identify(r, learned, v)) for r, v in zip(replies[1:], values[1:]))
                         or _blind(replies[0], learned, first))
     return learned
 
@@ -327,8 +408,10 @@ def _blind(reply: Reply, learned: Learned, page: Page) -> bool:
     return not re.search(r"[^\W\d_]{3}", "".join(s for s in segments(page.content) if s[0] != "<"))
 
 
-def identify(reply: Reply, learned: Learned, value: Optional[str] = None, token: str = OURS) -> Page:
-    """The page's identity with ``value`` (ours) replaced by ``token``.
+def identify(reply: Reply, learned: Learned, value: Optional[str] = None, token: str = OURS,
+             original: str = "") -> Page:
+    """The page's identity with ``value`` (ours) replaced by ``token``. ``original`` is
+    what the normal page shows in its place.
 
     A reply of 500 and above has no content: error pages carry request ids and
     times, and the status alone is the signal.
@@ -342,7 +425,7 @@ def identify(reply: Reply, learned: Learned, value: Optional[str] = None, token:
                      for p, v in leaves if p not in learned.json_paths)
         return Page(reply.status, kept, reply.truncated)
     text = _swap(html.unescape(reply.body), forms)
-    return Page(reply.status, learned.clean(text), reply.truncated)
+    return Page(reply.status, learned.around(original).clean(text), reply.truncated)
 
 
 def _without(text: str, tag: str) -> str:

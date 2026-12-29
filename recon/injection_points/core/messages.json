@@ -4413,6 +4413,11 @@
   },
   {
    "source": "zaproxy/zap-extensions",
+   "text": "Error: javax.xml.transform.TransformerException",
+   "reason": "off by default in ZAP: any failed XSLT step prints it"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
    "text": "Errors encountered on destroy()",
    "reason": "names nothing of a directory: ordinary pages print it too"
   },

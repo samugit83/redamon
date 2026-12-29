@@ -35,7 +35,7 @@ for k, v in works.items():
           f"engine named {name(messages.find(v['error'][1]))[1] or '-'}")
 sqlite, mssql = score.get("sqlite", [0, 1]), score.get("mssql", [0, 1])
 checks = [
-    ("EN1", "PostgreSQL: at most 3 texts missed, at least 73 seen", score["postgresql"][1] >= 73 and score["postgresql"][1] - score["postgresql"][0] <= 3),
+    ("EN1", "PostgreSQL: at least 73 recognised, at most 3 missed", score["postgresql"][0] >= 73 and score["postgresql"][1] - score["postgresql"][0] <= 3),
     ("EN2", "MySQL: every text", score["mysql"][0] == score["mysql"][1] >= 45),
     ("EN3", "SQLite and SQL Server: at least 90%", all(f >= .9 * t for f, t, *_ in (sqlite, mssql))),
     ("EN4", "the error value breaks every engine, 23 at least", len(breaks) == len(works) >= 23),

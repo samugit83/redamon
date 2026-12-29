@@ -173,6 +173,12 @@ def read_zap_xpath(text: str):
         yield value.replace("\\]", "]"), False, "xpath", ""
 
 
+def zap_xpath_disabled(text: str) -> list:
+    """What ZAP itself leaves out."""
+    block = text[text.index("DEFAULT_DISABLED_ERRORS ="):]
+    return _java_strings(block[:block.index(";")])
+
+
 def read_zap_ldap(text: str):
     for line in text.splitlines():
         match = re.match(r"ascanalpha\.ldapinjection\.(\w+)\.errormessages\s*=\s*(.+)", line)
@@ -330,6 +336,8 @@ def build() -> tuple:
         counts[kind] = len(rows)
         for text, is_regex, family, engine in rows:
             lists.add(repo, text, is_regex, family, engine)
+    for text in zap_xpath_disabled(texts["zap_xpath"]):
+        lists.reject(ZAP[0], text, "off by default in ZAP: any failed XSLT step prints it")
     for text, family, engine in OWN_PATTERNS:
         lists.add("RedAmon", text, True, family, engine)
     for text, family, engine in OWN_LITERALS:

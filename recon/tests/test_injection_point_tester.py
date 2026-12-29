@@ -424,7 +424,7 @@ class TestBlockedAndLost:
 
         def answer(value):
             count.append(1)
-            return real(value) if len(count) < 14 else Reply(0)
+            return real(value) if len(count) < 20 else Reply(0)
         site.answer = answer
         verdict = site.test()
         assert verdict.leads and verdict.ended == "unreachable"
@@ -530,6 +530,95 @@ class TestJson:
         assert Site(answer).lead().proof == "boolean"
 
 
+def sometimes(rng, share, answer):
+    """A banner that stands on some loads of every page."""
+    def changed(value):
+        reply = answer(value)
+        banner = "<div>Summer sale: 20% off</div>" if rng.random() < share else ""
+        return Reply(reply.status, reply.body.replace("<body>", "<body>" + banner), content_type="text/html")
+    return changed
+
+
+class TestABlockThatShowsOnSomeLoads:
+    @pytest.mark.parametrize("share", [.05, .2, .5, .8])
+    def test_it_is_never_taken_for_a_reaction(self, share):
+        for seed in range(60):
+            verdict = Site(sometimes(random.Random(seed), share, text_only)).test()
+            assert not verdict.leads and not verdict.breaks, (seed, verdict)
+
+    @pytest.mark.parametrize("share", [.05, .2, .5, .8])
+    def test_a_bug_behind_it_is_still_found(self, share):
+        found = sum(bool(Site(sometimes(random.Random(seed), share, GENERIC)).test().leads) for seed in range(40))
+        assert found >= 36
+
+    def test_titles_that_look_like_database_errors(self):
+        titles = [f"How to bake, part {i}" for i in range(19)] + ["ORA-00933: SQL command not properly ended"]
+        for seed in range(60):
+            rng = random.Random(seed)
+            shown = lambda v: page("".join(f"<li>{t}</li>" for t in rng.sample(titles, rng.randint(5, 7))))  # noqa: E731
+            assert Site(shown).test().leads == [], seed
+
+
+class TestAPageThatRepeatsTheValueInAnotherForm:
+    def answer(self, status):
+        def shown(value):
+            head = f"<h1>{html.escape(str(value))[:7]}...</h1>"
+            if str(value).count("'") % 2:
+                return page(head + "You have an error in your SQL syntax; check the manual that corresponds "
+                            "to your MySQL server version", status)
+            return page(head + "<p>no results</p>")
+        return shown
+
+    @pytest.mark.parametrize("status", [200, 500])
+    def test_a_message_still_counts(self, status):
+        lead = Site(self.answer(status), value="acme").lead()
+        assert (lead.injection_class, lead.proof, lead.engine) == ("sql_injection", "error_message", "mysql")
+
+    def test_without_a_message_it_is_not_called_quiet(self):
+        verdict = Site(lambda v: page(f"<h1>{html.escape(str(v))[:7]}...</h1>"), value="acme").test()
+        assert outcome([verdict]) == ("skipped", "unstable")
+
+    def test_capital_letters_are_a_form_we_know(self):
+        assert outcome([Site(lambda v: page(html.escape(str(v)).upper())).test()]) == ("quiet", "")
+
+
+class TestWhatLooksLikeAnInterpreter:
+    @pytest.mark.parametrize("reply", [Reply(302, "", "/blocked"), page("Request rejected", 400)])
+    def test_a_filter_for_true_questions(self, reply):
+        def answer(value):
+            match = re.search(r"(\w+)['\"]?\s*=\s*['\"]?(\w+)", str(value))
+            return reply if match and match[1] == match[2] else text_only(value)
+        assert Site(answer).test().leads == []
+
+    def test_a_filter_that_reads_only_the_beginning_of_the_second_number(self):
+        def answer(value):
+            return page("Request rejected") if re.search(r"or ['\"]?(\d+)['\"]?=['\"]?\1", str(value)) else text_only(value)
+        assert Site(answer).test().leads == []
+
+    def test_a_search_by_regular_expression_is_no_directory(self):
+        def answer(value):
+            try:
+                re.compile(str(value).replace("\\28", "x"))
+            except re.error:
+                return page("", 500)
+            return text_only(value)
+        verdict = Site(answer, value="acme").test()
+        assert verdict.leads == [] and "parenthesis" in [b.trigger for b in verdict.breaks]
+
+    def test_a_message_of_a_switched_off_group_is_a_break(self):
+        def answer(value):
+            return page("ldap_invalid_dn_syntax", 500) if "'" in str(value) else text_only(value)
+        verdict = Site(answer, groups=[g for g in probes.GROUPS if g != "ldap"]).test()
+        assert verdict.leads == [] and [b.trigger for b in verdict.breaks] == ["quote"]
+        assert "ldap_invalid_dn_syntax" in verdict.breaks[0].text
+
+    def test_one_query_lead_when_both_quotes_break_it(self):
+        def answer(value):
+            odd = str(value).count("'") % 2 or str(value).count('"') % 2
+            return page("", 500) if odd else text_only(value)
+        assert Site(answer, widen=False).lead().payload == "<random>'"
+
+
 class TestTwoBugs:
     def test_another_family_is_still_looked_for(self):
         def answer(value):
@@ -560,8 +649,8 @@ def test_the_worked_example_of_a_generic_500():
     site = Site(GENERIC)
     site.test()
     shape = [v if isinstance(v, dict) else re.sub(r"[a-z]{5}(?=$|['\"(\\<{])", "R", v[5:], count=1)
-             for v in site.sent[3:]]
+             for v in site.sent[3:] if v is not None]
     assert shape[0] == "R" and shape[1].startswith("R'\"(\\*<%")
     quotes = [s for s in shape if s in ("R'", "R''", "R")]
     assert quotes[:2] == ["R", "R'"] and "R''" in quotes
-    assert len([s for s in shape if isinstance(s, str) and " and " in s]) == 6
+    assert len([s for s in shape if isinstance(s, str) and " and " in s]) == 12

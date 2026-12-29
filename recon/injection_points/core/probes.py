@@ -91,9 +91,22 @@ def questions(value: str, rng, mark: str, form: str) -> tuple:
     return one(x, "number"), one(y, "number")
 
 
+def lookalike(value: str, rng, mark: str) -> Probe:
+    """Reads like the true question of the OR form and is false: a filter that looks for
+    `41=41` answers both alike, a database does not."""
+    x = rng.randint(11, 98)
+    return Probe(f"{value}{rnd(rng)}{mark} or {mark}{x}{mark}={mark}{x}{rnd(rng, 2)}", QUERY, WIDENING,
+                 f"<random>{mark} or {mark}<number>{mark}={mark}<number><random>")
+
+
 def parenthesis(value: str, rng, escaped: bool = False) -> Probe:
     mark = "\\28" if escaped else "("
     return Probe(value + rnd(rng) + mark, LDAP, added="<random>" + mark)
+
+
+def bracket(value: str, rng) -> Probe:
+    """Means nothing to a directory. A regular expression breaks on it as on `(`."""
+    return Probe(value + rnd(rng) + "[", LDAP, added="<random>[")
 
 
 def wildcard(mark: str) -> Probe:
@@ -150,8 +163,11 @@ def every(value: str, rng) -> Iterator[Probe]:
     for mark in QUOTES + ("",):
         for form in (AND, OR):
             yield from questions(value, rng, mark, form)
+    for mark in QUOTES + ("",):
+        yield lookalike(value, rng, mark)
     yield parenthesis(value, rng)
     yield parenthesis(value, rng, escaped=True)
+    yield bracket(value, rng)
     for mark in (WILDCARD, CONTROL, WILDCARD_ESCAPED, ""):
         yield wildcard(mark)
     yield template_error(value)

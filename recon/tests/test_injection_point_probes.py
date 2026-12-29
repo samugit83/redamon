@@ -40,15 +40,35 @@ def everything():
                 yield original, probe
 
 
+_CHANGING = {"<random>": "[a-z]{2,10}", "<number>": r"\d{2,5}", "<other>": r"\d{2}"}
+
+
+def fixed_part(probe, original):
+    """What is really sent, without our random letters, which may spell anything. The
+    label is held against the value first: it must not promise less than goes out."""
+    if isinstance(probe.value, dict):
+        [(name, value)] = probe.value.items()
+        assert re.fullmatch("[a-z]{5}", value), probe
+        return name
+    parts = re.split("(<random>|<number>|<other>)", probe.added)
+    shape = "".join(_CHANGING.get(p, re.escape(p)) for p in parts)
+    [text] = ours(probe, original)
+    assert re.fullmatch(shape, text, re.S), (probe, shape)
+    return "".join(p for p in parts if p not in _CHANGING)
+
+
 @pytest.mark.parametrize("what", sorted(FORBIDDEN))
 def test_never_sent(what):
     for original, probe in everything():
-        for text in ours(probe, original):
-            # Random letters may spell anything; only what stands outside them counts.
-            fixed = probe.added if not isinstance(probe.value, dict) else text
-            assert not re.search(FORBIDDEN[what], fixed.replace("<random>", ""), re.I), probe
-            if what in ("separator", "sql comment"):
+        assert not re.search(FORBIDDEN[what], fixed_part(probe, original), re.I), probe
+        if what in ("separator", "sql comment"):
+            for text in ours(probe, original):
                 assert not re.search(FORBIDDEN[what], text), probe
+
+
+def test_a_label_that_hides_a_part_of_the_value_is_noticed():
+    with pytest.raises(AssertionError):
+        fixed_part(probes.Probe("shoesabcde'; drop", probes.QUERY, added="<random>'"), "shoes")
 
 
 def test_a_comment_only_inside_the_published_template_values():
