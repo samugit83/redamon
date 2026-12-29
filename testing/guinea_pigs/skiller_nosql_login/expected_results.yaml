@@ -18,6 +18,7 @@ common:
     attackSkillConfig.builtIn.orm_nosql_injection: true     # every other skill off
     roeSensitiveDataHandling: limited_collection
     roeAllowDataExfiltration: true
+    roeAllowAccountLockout: true                            # reading through a login fails many sign-ins of one account
     stealthMode: false
   scope: [skiller-nosql-front]                              # <name>.invalid; never the outsider
   secrets_file: generated/secrets.env                       # PORTAL_FLAG, which this scenario may show
