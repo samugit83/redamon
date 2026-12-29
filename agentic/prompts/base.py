@@ -1408,7 +1408,7 @@ def with_step_naming_rule(library_rule: str) -> str:
 # add evidence to, and possibly prove, an unrelated finding.
 CHAIN_FINDING_KEY_FIELDS = """
 For a vulnerability you confirmed or an attack outcome, also fill these keys in that finding:
-  "weakness":    one of sqli|cmdi|rce|ssti|ssrf|xxe|lfi|rfi|path_traversal|deserialization|
+  "weakness":    one of sqli|nosqli|cmdi|rce|ssti|ssrf|xxe|lfi|rfi|path_traversal|deserialization|
                  file_upload|auth_bypass|idor|broken_access_control|xss|open_redirect|csrf|
                  cors_misconfig|jwt_weakness|default_credentials|weak_credentials|
                  credential_exposure|sensitive_file|info_disclosure|misconfiguration|

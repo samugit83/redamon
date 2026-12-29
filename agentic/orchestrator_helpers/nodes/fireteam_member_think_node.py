@@ -455,7 +455,7 @@ Keep thought/reasoning concise. Prefer plan_tools when you can fire several inde
 # way. Spliced into .format()-ed sections: no braces in here.
 _MEMBER_FINDING_KEY_FIELDS = """
 For a confirmed vulnerability or an attack outcome, also fill: "weakness" (one of
-sqli|cmdi|rce|ssti|ssrf|xxe|lfi|rfi|path_traversal|deserialization|file_upload|
+sqli|nosqli|cmdi|rce|ssti|ssrf|xxe|lfi|rfi|path_traversal|deserialization|file_upload|
 auth_bypass|idor|broken_access_control|xss|open_redirect|csrf|cors_misconfig|
 jwt_weakness|default_credentials|weak_credentials|credential_exposure|
 sensitive_file|info_disclosure|misconfiguration|request_smuggling|

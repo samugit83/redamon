@@ -2589,6 +2589,7 @@
           "label": "Weakness",
           "values": [
             "sqli",
+            "nosqli",
             "cmdi",
             "rce",
             "ssti",

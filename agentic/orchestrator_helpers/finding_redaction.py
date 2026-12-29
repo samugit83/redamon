@@ -164,7 +164,8 @@ _DIGESTS = frozenset({"md5", "sha", "sha1", "sha224", "sha256", "sha384", "sha51
                       "blake2b", "blake2s", "crc32"})
 
 _WEAKNESS_LABELS = {
-    "sqli": "SQL injection", "cmdi": "Command injection", "rce": "Remote code execution",
+    "sqli": "SQL injection", "nosqli": "NoSQL injection", "cmdi": "Command injection",
+    "rce": "Remote code execution",
     "ssti": "Server-side template injection", "ssrf": "Server-side request forgery",
     "xxe": "XML external entity", "lfi": "Local file inclusion", "rfi": "Remote file inclusion",
     "path_traversal": "Path traversal", "deserialization": "Insecure deserialization",

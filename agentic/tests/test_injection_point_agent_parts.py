@@ -84,6 +84,11 @@ def test_the_part_carries_the_contract(skill):
     assert "ONE entry per lead, for the whole session" in text
 
 
+def test_the_query_part_names_the_weakness_of_each_kind_of_lead():
+    text = " ".join(_render("sql_injection", ON)[-1].split())
+    assert 'Use `weakness: "sqli"` for SQL, `"nosqli"` for NoSQL and `"other"` for XPath and LDAP.' in text
+
+
 def test_the_ssrf_proof_is_a_request_from_the_server():
     text = " ".join(_render("ssrf", ON)[-1].split())
     for phrase in ("source address is the server's own", "a DNS lookup alone", "your own browser or curl",

@@ -53,7 +53,7 @@ from urllib.parse import urlparse
 
 #: Bump on ANY change to a table, a threshold or a rule below. Stored with each
 #: run so two runs are only comparable when this matches.
-SCORE_MODEL_VERSION = "v3.14.0"
+SCORE_MODEL_VERSION = "v3.15.0"
 
 
 # ===========================================================================
@@ -581,7 +581,7 @@ AGENT_OBSERVATION_TYPES = frozenset({"information_disclosure", "configuration_fo
 AGENT_CUSTOM_TYPE = "custom"
 #: The closed weakness vocabulary; `other` is the word for "unknown".
 AGENT_WEAKNESSES = frozenset({
-    "sqli", "cmdi", "rce", "ssti", "ssrf", "xxe", "lfi", "rfi", "path_traversal",
+    "sqli", "nosqli", "cmdi", "rce", "ssti", "ssrf", "xxe", "lfi", "rfi", "path_traversal",
     "deserialization", "file_upload", "auth_bypass", "idor", "broken_access_control",
     "xss", "open_redirect", "csrf", "cors_misconfig", "jwt_weakness",
     "default_credentials", "weak_credentials", "credential_exposure", "sensitive_file",
@@ -601,6 +601,7 @@ AGENT_CLASSES = {
     **{weakness: FindingClass(weakness, 0.7, 0.75) for weakness in (
         "sqli", "cmdi", "rce", "ssti", "ssrf", "xxe", "lfi", "rfi", "path_traversal",
         "deserialization", "auth_bypass", "takeover", "cache_poisoning")},
+    "nosqli": INJECTION_POINT_CLASSES["nosql_injection"],
     # EXPLOITABLE_CLASSES spells it as the scanners do.
     "file_upload": FindingClass("file-upload", 0.7, 0.75),
     "idor": ROUTE_EXPOSURE_CLASSES["unauthenticated_endpoint"],

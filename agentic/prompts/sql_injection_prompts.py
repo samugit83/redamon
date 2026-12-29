@@ -600,6 +600,6 @@ false question must differ from the true one in its number only.
 
 ### Q3. Record, then verify
 """ + _RECORD_CONTRACT + """
-Use `weakness: "sqli"` for SQL and `"other"` for XPath, LDAP and NoSQL. The proof ends the lead: go
-on to extraction only when the objective asks for it, with the rules above.
+Use `weakness: "sqli"` for SQL, `"nosqli"` for NoSQL and `"other"` for XPath and LDAP. The proof
+ends the lead: go on to extraction only when the objective asks for it, with the rules above.
 """ + _breaks_section(["database_error", "directory_error"])
