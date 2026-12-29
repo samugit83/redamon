@@ -85,6 +85,31 @@ def test_dev_install(world, monkeypatch, tmp_path, capsys):
     assert world.record()[0]["signer"] == "dev:test-dev"
 
 
+def test_remove(world, capsys):
+    world.install(**OVERLAY)
+    assert cli.main(["remove", "../x"]) == 1
+    assert "not a plugin id" in capsys.readouterr().err
+    assert cli.main(["remove", ID]) == 0
+    assert not (world.plugins / "installed.json").exists()
+    assert cli.main(["remove", ID]) == 1
+
+
+def test_which_plugins_a_new_redamon_leaves_behind(world, capsys):
+    """Its files are not checked here: this only decides whether the update may go on."""
+    assert cli.main(["check-range", "99.0.0", "9.0.0"]) == 0
+    world.install()
+    manifest = json.loads((world.plugins / ID / "core-plugin.json").read_text())
+    assert (manifest["redamon"], manifest["coreHooks"]) == (">=8.2.0 <9.0.0", ">=1.0.0 <2.0.0")
+    capsys.readouterr()
+    assert cli.main(["check-range", "8.9.0", "1.4.0"]) == 0
+    assert capsys.readouterr().out == ""
+    for versions in (["9.0.0", "1.0.0"], ["8.2.0", "2.0.0"], ["not-a-version", "1.0.0"]):
+        assert cli.main(["check-range", *versions]) == 4
+        assert capsys.readouterr().out == f"{ID} 1.0.0\n"
+    (world.plugins / ID / "core-plugin.json").unlink()
+    assert cli.main(["check-range", "8.2.0", "1.0.0"]) == 4
+
+
 def test_images(world, capsys):
     world.install(**OVERLAY)
     world.docker.remove_image(f"redamon-core-{ID}-scanner:latest")

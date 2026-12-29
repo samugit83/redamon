@@ -58,6 +58,18 @@ test('the record keeps what the manifest adds to the actions that always work', 
   expect(written('server.generated.ts')).toMatch(/"alwaysAvailable": \[\s*"clean_up"\s*\]/)
 })
 
+test('the record keeps what the plugin owns, for a later removal', () => {
+  const file = join(root, ID, 'core-plugin.json')
+  const manifest = JSON.parse(readFileSync(file, 'utf8'))
+  writeFileSync(file, JSON.stringify({ ...manifest, owns: { graphLabels: ['ExampleNode'] } }))
+  forExample()
+  expect(written('server.generated.ts')).toMatch(/"owns": \{\s*"graphLabels": \[\s*"ExampleNode"\s*\]\s*\}/)
+  delete manifest.owns
+  writeFileSync(file, JSON.stringify(manifest))
+  forExample()
+  expect(written('server.generated.ts')).toContain('"owns": {}')
+})
+
 test('the browser’s file says nothing of where a plugin came from', () => {
   writeRecord({ source: `someone/redamon-dist-${ID}` })
   forExample()

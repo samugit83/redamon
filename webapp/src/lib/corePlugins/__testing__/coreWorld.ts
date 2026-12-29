@@ -25,6 +25,8 @@ export interface PublishOptions {
   /** Changes a released archive after its hash was signed. */
   tamper?: (archive: Buffer) => Buffer
   accessHelp?: string
+  /** Added to the package's core-plugin.json. */
+  manifest?: object
 }
 
 export interface CoreWorld extends AccessWorld {
@@ -50,9 +52,9 @@ export async function startCoreWorld(now: Date): Promise<CoreWorld> {
   const before = { CORE_STAGING_DIR: process.env.CORE_STAGING_DIR, CORE_STATUS_DIR: process.env.CORE_STATUS_DIR }
   Object.assign(process.env, { CORE_STAGING_DIR: staging, CORE_STATUS_DIR: status })
 
-  const archiveOf = (id: string, version: string) => writeTarGz({
+  const archiveOf = (id: string, version: string, manifest: object = {}) => writeTarGz({
     [`${id}/core-plugin.json`]: JSON.stringify({
-      id, version, displayName: 'Example', coreHooks: '>=1.0.0 <2.0.0', redamon: '>=8.0.0 <9.0.0',
+      id, version, displayName: 'Example', coreHooks: '>=1.0.0 <2.0.0', redamon: '>=8.0.0 <9.0.0', ...manifest,
     }),
     [`${id}/python/agent/__init__.py`]: `VERSION = "${version}"\n`,
   })
@@ -63,8 +65,8 @@ export async function startCoreWorld(now: Date): Promise<CoreWorld> {
     key: { keyId: pair.keyId, publicKey: pair.publicKeyRawB64, trust: 'core' },
     keyId: pair.keyId,
     staging,
-    publish: (id, { access: declared = 'private', closed = declared === 'private', versions = ['1.0.0'], revoked = [], catalogOf = id, source = repositoryOf(catalogOf), tamper = (a: Buffer) => a, accessHelp } = {}) => {
-      const archives = versions.map((version) => ({ version, bytes: archiveOf(catalogOf, version) }))
+    publish: (id, { access: declared = 'private', closed = declared === 'private', versions = ['1.0.0'], revoked = [], catalogOf = id, source = repositoryOf(catalogOf), tamper = (a: Buffer) => a, accessHelp, manifest } = {}) => {
+      const archives = versions.map((version) => ({ version, bytes: archiveOf(catalogOf, version, manifest) }))
       const catalog = Buffer.from(JSON.stringify({
         catalogVersion: 1, serial: 1, source, pluginId: catalogOf,
         plugins: [{

@@ -1,6 +1,7 @@
 """The example Core plugin is well formed: the later tests and the installer's rely on it."""
 import json
 import re
+import sys
 
 import jsonschema
 
@@ -28,6 +29,16 @@ def test_every_part_it_declares_is_there():
     assert (EXAMPLE / MANIFEST["webapp"] / "index.ts").is_file()
     for page in (MANIFEST["docs"]["home"], MANIFEST["docs"]["gettingStarted"], "_Sidebar"):
         assert (DOCS / f"{page}.md").is_file(), page
+
+
+def test_what_it_owns_is_its_own():
+    # Every kind of data it can have without a table or a compose file, so that a removal has some to delete.
+    sys.path.insert(0, str(REPO / "services/core_updater"))
+    from core_updater.owns import owns_problem
+    names = json.loads((REPO / "webapp/src/lib/corePlugins/coreNames.json").read_text())
+    schema = (REPO / "webapp/prisma/schema.prisma").read_text()
+    assert set(MANIFEST["owns"]) == {"paths", "graphLabels", "logGroups"}
+    assert owns_problem(EXAMPLE_ID, MANIFEST, schema, names, {}) is None
 
 
 def test_it_brings_no_image_service_or_test():

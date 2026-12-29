@@ -2,10 +2,12 @@ import { Prisma, type CorePluginInstall } from '@prisma/client'
 import { writeAuditTx } from '@/lib/audit'
 import { actorFields, type AuditActor } from '@/lib/auditActor'
 import { auditedTransaction } from '@/lib/auditForward'
+import { forgetKeysOf } from '@/lib/plugins/access/keyStore'
 import { now } from '@/lib/plugins/clock'
 import prisma from '@/lib/prisma'
 import type { CoreRecord } from './entries'
 import { isRequested, listStaged, lastOperationOf, newOperationId, readOperationStatus, removeStaged, type OperationStatus } from './operationFiles'
+import { joinOwns, parseOwns, type Owns } from './owns'
 import { CORE_RECORD } from './server.generated'
 
 /**
@@ -15,7 +17,7 @@ import { CORE_RECORD } from './server.generated'
  * began, the updater's status file says how it ended, and whoever asks first brings the two together.
  * What is installed is what this webapp was built with (CORE_RECORD); the row follows it.
  */
-export type CoreOperation = 'install' | 'update'
+export type CoreOperation = 'install' | 'update' | 'remove' | 'remove_and_delete_data'
 
 /** An operation the updater has said nothing about for this long is shown as failed, and may be replaced. */
 export const STUCK_AFTER_MS = 30 * 60_000
@@ -33,18 +35,20 @@ const preparing = (shared[PREPARING] ??= new Set<string>())
 
 export interface OperationArgs {
   version: string
-  archiveSha256: string
-  /** The id of the key that signed the catalog. */
-  keyId: string
+  archiveSha256: string | null
+  /** The id of the key that signed the catalog; null for a removal, which has none. */
+  keyId: string | null
   actorId: string | null
   /** The updater was asked: from here on only its report ends the operation. */
   handedOver: boolean
+  /** Deleting the plugin's data began, which nothing undoes: from here on the end is on record. */
+  deleting?: boolean
 }
 
 export interface BeginOperation {
   pluginId: string
   operation: CoreOperation
-  args: Omit<OperationArgs, 'handedOver'>
+  args: Omit<OperationArgs, 'handedOver' | 'deleting'>
   /** Where it comes from, and what reading its catalog said about the access to it. */
   origin: Pick<Prisma.CorePluginInstallUncheckedCreateInput, 'source' | 'access'> & Prisma.CorePluginInstallUncheckedUpdateInput
 }
@@ -59,6 +63,8 @@ export class CoreOperationBusy extends Error {
 const argsOf = (row: CorePluginInstall) => row.operationArgs as unknown as OperationArgs | null
 const json = (args: OperationArgs) => args as unknown as Prisma.InputJsonValue
 const underWay = { operation: { not: null } }
+const mine = ({ pluginId, operationId }: CorePluginInstall) => ({ pluginId, operationId })
+const isRemoval = ({ operation }: CorePluginInstall) => operation === 'remove' || operation === 'remove_and_delete_data'
 const lock = (tx: Prisma.TransactionClient) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${LOCK}))`
 
 async function isStuck(row: CorePluginInstall): Promise<boolean> {
@@ -78,16 +84,29 @@ export async function liveOperation(): Promise<CorePluginInstall | null> {
   return null
 }
 
+/**
+ * Whether new work has to wait for it: not for one that is only waiting for a person. That is a placed
+ * one, which the rest of their `./redamon.sh update` applies, and one without news for 30 minutes,
+ * which they retry or give up. Once the plugin's data is being deleted it always has to: the plugin
+ * still runs, and what it wrote now would stay when its data is recorded as deleted.
+ */
+export async function isAtWork(row: CorePluginInstall): Promise<boolean> {
+  if (argsOf(row)?.deleting) return true
+  return !(await readOperationStatus(row.operationId!))?.placed && !(await isStuck(row))
+}
+
 /** True once it is over. */
 async function settle(row: CorePluginInstall): Promise<boolean> {
   const id = row.operationId!
   const status = await readOperationStatus(id)
-  if (status?.state === 'done') await succeed(row)
-  else if (status?.state === 'failed') {
+  if (status?.state === 'done') {
+    // The webapp that the update builds ends it. This one is about to be replaced.
+    if (status.placed && !resultOf(row)) return false
+    await succeed(row)
+  } else if (status?.state === 'failed') {
     const why = { code: status.code ?? undefined, switched: status.switched }
     await fail(row, status.reason ?? 'the updater gave no reason', why)
-  }
-  else if (status === null && !preparing.has(id) && !(await isRequested(id))) {
+  } else if (status === null && !preparing.has(id) && !(await isRequested(id))) {
     // The updater can't have it, and the process that was preparing it is gone.
     await fail(row, 'RedAmon restarted before the package was ready')
   } else return false
@@ -96,25 +115,42 @@ async function settle(row: CorePluginInstall): Promise<boolean> {
 
 type RecordedPlugin = CoreRecord['plugins'][number]
 const builtIn = (pluginId: string) => CORE_RECORD?.plugins.find((p) => p.id === pluginId)
-const recorded = ({ version, archiveSha256, treeSha256, signer }: RecordedPlugin) => ({ version, archiveSha256, treeSha256, signer, runtime: 'core' })
+/** `row`: the plugin's row so far. What an older version owned stays on the list until it is deleted. */
+const recorded = ({ version, archiveSha256, treeSha256, signer, owns }: RecordedPlugin, row: CorePluginInstall | null) => ({
+  version, archiveSha256, treeSha256, signer, runtime: 'core',
+  owns: joinOwns(row?.dataDeletedAt ? {} : parseOwns(row?.owns), parseOwns(owns)) as Prisma.InputJsonObject,
+  removedAt: null, removedByUserId: null, dataDeletedAt: null,
+})
 
 /** What the row says of the package this operation carried, once the webapp that runs was built with it. */
 function installedBy(row: CorePluginInstall) {
   const built = builtIn(row.pluginId)
   const args = argsOf(row)
   if (!built || built.archiveSha256 !== args?.archiveSha256) return null
-  return { ...recorded(built), installedAt: now(), installedByUserId: args.actorId, removedAt: null }
+  return { ...recorded(built, row), installedAt: now(), installedByUserId: args.actorId }
 }
 
+/** The same for a removal: what the row says once the webapp that runs was built without the plugin. */
+function removedBy(row: CorePluginInstall) {
+  if (builtIn(row.pluginId)) return null
+  // Its data is deleted later than its code: the removal stays the first one's.
+  return row.removedAt === null ? { removedAt: now(), removedByUserId: argsOf(row)?.actorId ?? null } : {}
+}
+
+const resultOf = (row: CorePluginInstall) => (isRemoval(row) ? removedBy(row) : installedBy(row))
+
 async function succeed(row: CorePluginInstall): Promise<void> {
-  const installed = installedBy(row)
-  if (!installed) {
-    const reason = 'the updater was done, but the webapp that runs was built without it: run ./redamon.sh up'
+  const facts = resultOf(row)
+  if (!facts) {
+    const reason = `the updater was done, but the webapp that runs was built ${isRemoval(row) ? 'with' : 'without'} it: run ./redamon.sh up`
     return fail(row, reason, { switched: true })
   }
-  await prisma.corePluginInstall.updateMany({
-    where: { pluginId: row.pluginId, operationId: row.operationId },
-    data: { ...installed, ...CLEARED },
+  const dataDeleted = row.operation === 'remove_and_delete_data'
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.corePluginInstall.updateMany({
+      where: mine(row), data: { ...facts, ...(dataDeleted ? { dataDeletedAt: now() } : {}), ...CLEARED },
+    })
+    if (count > 0 && dataDeleted) await forgetKeysOf(tx, row.pluginId)
   })
   await removeStaged(row.operationId!)
 }
@@ -122,32 +158,36 @@ async function succeed(row: CorePluginInstall): Promise<void> {
 interface FailureFacts {
   code?: string
   actor?: AuditActor
-  /** It failed after the switch: the plugin is installed, and only something around it is not right. */
+  /** It failed after the switch: the plugin is installed, or removed, and only something around it is not right. */
   switched?: boolean
+}
+
+/** What stays true after the switch. A webapp not yet built that way leaves the rest to the next one's settleCoreOperations. */
+function switchedFacts(row: CorePluginInstall) {
+  const actorId = argsOf(row)?.actorId ?? null
+  if (isRemoval(row)) return removedBy(row) ?? { removedByUserId: actorId }
+  return installedBy(row) ?? { installedByUserId: actorId, removedAt: null }
 }
 
 /**
  * Clears a failed operation. The row of a plugin that was never installed goes with it; one that was
- * switched to stays, because it alone knows where the plugin came from and with which key. A webapp not
- * yet built with that plugin leaves the version to the next one's recordBuilt.
+ * switched to stays, because it alone knows where the plugin came from and with which key.
  */
 async function fail(row: CorePluginInstall, reason: string, { code, actor, switched }: FailureFacts = {}): Promise<void> {
   const args = argsOf(row)
-  const mine = { pluginId: row.pluginId, operationId: row.operationId }
-  const installed = switched ? installedBy(row) ?? { installedByUserId: args?.actorId ?? null, removedAt: null } : {}
   await auditedTransaction(prisma, async (tx) => {
     const { count } = row.version === null && !switched
-      ? await tx.corePluginInstall.deleteMany({ where: mine })
-      : await tx.corePluginInstall.updateMany({ where: mine, data: { ...installed, ...CLEARED } })
-    // Nothing was asked of the updater yet: the refusal went to the person, and nothing happened.
-    if (count === 0 || !args?.handedOver) return
+      ? await tx.corePluginInstall.deleteMany({ where: mine(row) })
+      : await tx.corePluginInstall.updateMany({ where: mine(row), data: { ...(switched ? switchedFacts(row) : {}), ...CLEARED } })
+    // Nothing was deleted or asked of the updater yet: the refusal went to the person, and nothing happened.
+    if (count === 0 || !(args?.handedOver || args?.deleting)) return
     await writeAuditTx(tx, {
       ...(actor ? actorFields(actor) : { actorId: null }),
-      action: 'core_plugin.failed',
+      action: args.handedOver ? 'core_plugin.failed' : 'core_plugin.data_deletion_failed',
       targetType: 'plugin',
       targetId: row.pluginId,
-      after: { operation: row.operation, version: args.version, archiveSha256: args.archiveSha256, reason, ...(code ? { code } : {}), ...(switched ? { installed: true } : {}) },
-      source: actor ? 'admin' : 'system',
+      after: { operation: row.operation, version: args.version, archiveSha256: args.archiveSha256, reason, ...(code ? { code } : {}), ...(switched ? { [isRemoval(row) ? 'removed' : 'installed']: true } : {}) },
+      source: actor?.actorId ? 'admin' : 'system',
     })
   })
   if (code !== DOWNGRADE) await removeStaged(row.operationId!)
@@ -185,27 +225,54 @@ export async function beginOperation({ pluginId, operation, args, origin }: Begi
   return operationId
 }
 
-/**
- * Records that the package was handed to the updater, with the audit row of the whole operation, then
- * asks for it: without the row nothing is asked.
- */
-export async function handOver(
-  { pluginId, operationId, actor, ask }: { pluginId: string; operationId: string; actor: AuditActor; ask: () => Promise<void> },
+interface OwnOperation {
+  pluginId: string
+  operationId: string
+  actor: AuditActor
+}
+
+/** Marks how far the operation got, with its audit row when `rowOf` gives one: both or neither. */
+async function mark(
+  { pluginId, operationId, actor }: OwnOperation,
+  change: Partial<OperationArgs>,
+  rowOf: (row: CorePluginInstall, args: OperationArgs) => { action: string; after: unknown } | null,
 ): Promise<void> {
   await auditedTransaction(prisma, async (tx) => {
     const row = await tx.corePluginInstall.findUnique({ where: { pluginId } })
     if (row?.operationId !== operationId) throw new CoreOperationBusy()
     const args = argsOf(row)!
-    await tx.corePluginInstall.update({ where: { pluginId }, data: { operationArgs: json({ ...args, handedOver: true }) } })
+    await tx.corePluginInstall.update({ where: { pluginId }, data: { operationArgs: json({ ...args, ...change }) } })
+    const entry = rowOf(row, args)
+    if (!entry) return
     await writeAuditTx(tx, {
       ...actorFields(actor),
-      action: row.operation === 'update' ? 'core_plugin.update' : 'core_plugin.install',
+      ...entry,
       targetType: 'plugin',
       targetId: pluginId,
       before: row.version === null ? undefined : { version: row.version, removed: row.removedAt !== null },
-      after: { version: args.version, archiveSha256: args.archiveSha256, keyId: args.keyId, devKey: false, source: row.source, access: row.access },
-      source: 'admin',
+      source: actor.actorId ? 'admin' : 'system',
     })
+  })
+}
+
+/** Records, before anything is deleted, that deleting the plugin's data begins and what that covers. */
+export async function recordDeletion({ owns, ...operation }: OwnOperation & { owns: Owns }): Promise<void> {
+  await mark(operation, { deleting: true }, () => ({ action: 'core_plugin.remove_and_delete_data', after: { owns } }))
+}
+
+/**
+ * Records that the package or the removal was handed to the updater, with the audit row of the whole
+ * operation, then asks for it: without the row nothing is asked. Deleting the data has its row already.
+ */
+export async function handOver({ ask, ...operation }: OwnOperation & { ask: () => Promise<void> }): Promise<void> {
+  const { operationId } = operation
+  await mark(operation, { handedOver: true }, (row, args) => {
+    if (row.operation === 'remove_and_delete_data') return null
+    if (row.operation === 'remove') return { action: 'core_plugin.remove', after: { dataKept: true } }
+    return {
+      action: row.operation === 'update' ? 'core_plugin.update' : 'core_plugin.install',
+      after: { version: args.version, archiveSha256: args.archiveSha256, keyId: args.keyId, devKey: false, source: row.source, access: row.access },
+    }
   })
   await ask()
   preparing.delete(operationId)
@@ -263,12 +330,12 @@ async function recordBuilt(built: RecordedPlugin): Promise<void> {
     await lock(tx)
     const row = await tx.corePluginInstall.findUnique({ where: { pluginId: built.id } })
     if (row?.operation) return
-    const facts = recorded(built)
+    const facts = recorded(built, row)
     if (row && row.removedAt === null && row.version === facts.version && row.archiveSha256 === facts.archiveSha256
-      && row.treeSha256 === facts.treeSha256 && row.signer === facts.signer) return
+      && row.treeSha256 === facts.treeSha256 && row.signer === facts.signer && row.owns !== null) return
     // Without a version, the row is that of a person's installation whose end came before this webapp.
     const installedByUserId = row?.version === null ? row.installedByUserId : null
-    const data = { ...facts, source: built.source, installedAt: now(), installedByUserId, removedAt: null }
+    const data = { ...facts, source: built.source, installedAt: now(), installedByUserId }
     await tx.corePluginInstall.upsert({
       where: { pluginId: built.id },
       // A plugin built on this machine has no repository to lose access to. One from a repository this
@@ -283,6 +350,33 @@ async function recordBuilt(built: RecordedPlugin): Promise<void> {
       targetId: built.id,
       before: row?.version ? { version: row.version, removed: row.removedAt !== null } : undefined,
       after: { version: built.version, archiveSha256: built.archiveSha256, signer: built.signer, devKey: built.signer !== 'core', source: built.source },
+      source: 'system',
+    })
+  })
+}
+
+/**
+ * What the command line removed: this webapp was built without it, and the updater says it did that.
+ * Its word is needed, because images of another edition than the row's are no removal.
+ */
+async function recordRemoved(row: CorePluginInstall): Promise<void> {
+  const last = await lastOperationOf(row.pluginId)
+  if (last?.op !== 'remove' || !(last.state === 'done' || last.switched)) return
+  if (row.installedAt !== null && last.startedAt < row.installedAt) return
+  await auditedTransaction(prisma, async (tx) => {
+    await lock(tx)
+    const { count } = await tx.corePluginInstall.updateMany({
+      where: { pluginId: row.pluginId, removedAt: null, operation: null, version: row.version }, data: { removedAt: now() },
+    })
+    // One that Root asked for has its audit row since it was handed over.
+    if (count === 0 || row.removedByUserId !== null) return
+    await writeAuditTx(tx, {
+      actorId: null,
+      action: 'core_plugin.remove',
+      targetType: 'plugin',
+      targetId: row.pluginId,
+      before: { version: row.version, removed: false },
+      after: { dataKept: true },
       source: 'system',
     })
   })
@@ -304,5 +398,7 @@ async function sweepStaged(keepMs: number): Promise<void> {
 export async function settleCoreOperations(): Promise<void> {
   await liveOperation()
   for (const built of CORE_RECORD?.plugins ?? []) await recordBuilt(built)
+  const inPlace = await prisma.corePluginInstall.findMany({ where: { version: { not: null }, removedAt: null, operation: null } })
+  for (const row of inPlace.filter((r) => !builtIn(r.pluginId))) await recordRemoved(row)
   await sweepStaged(DOWNGRADE_KEPT_MS)
 }

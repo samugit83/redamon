@@ -3,6 +3,11 @@
     serve                                  carry out what the webapp stages, one at a time
     apply [--allow-downgrade]              carry out what is staged now
     dev-install <folder>                   install a package signed with a development key
+    remove <plugin id>                     remove an installed plugin, and keep its data
+    place [--preview]                      put what is staged into core-plugins/ and build no image of
+                                           RedAmon's: its own update does that next. With
+                                           --preview a removal waits for the update itself
+    check-range <redamon> <core hooks>     exit code 4 when an installed plugin does not work with them
     images                                 build the installed plugins' own images that are gone
     busy                                   exit code 3 while an operation runs
     status                                 what is installed, and which keys are trusted
@@ -11,6 +16,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import shutil
@@ -22,14 +28,17 @@ from pathlib import Path
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-from core_hooks._runtime.record import RecordError, TreeError, read_record, tree_sha256
+from core_hooks._runtime.loader import MANIFEST
+from core_hooks._runtime.record import PLUGIN_ID, RecordError, TreeError, read_record, tree_sha256
+from core_hooks._runtime.semver import satisfies
 from core_hooks.version import CORE_HOOKS_VERSION
 
 from . import install
 from .docker import Docker
 from .errors import Busy, Refused
 from .keys import dev_keys, load_keyring
-from .staged import waiting
+from .request import Request, parse_request
+from .staged import read_request, waiting
 from .state import DOWNGRADE, State
 from .status import Status
 from .verify import SCHEMAS, Versions
@@ -104,6 +113,45 @@ def dev_install(folder: Path) -> int:
     return 0 if install.run(up, uuid.uuid4().hex, package=folder) else 1
 
 
+def remove(plugin_id: str) -> int:
+    if not PLUGIN_ID.fullmatch(plugin_id):
+        raise Refused(f"{plugin_id!r} is not a plugin id")
+    up, _ = _updater()
+    install.recover(up)
+    return 0 if install.run(up, uuid.uuid4().hex, request=Request("remove", plugin_id)) else 1
+
+
+def place(preview: bool) -> int:
+    up, _ = _updater()
+    install.recover(up)
+    for operation in waiting(up.staging):
+        if up.state.outcome(operation) is None:
+            # A removal takes the plugin's containers away at once, and a preview touches nothing that runs.
+            if preview and parse_request(read_request(up.staging, operation)).op == "remove":
+                print(f"waits {operation}")
+                continue
+            if not install.run(up, operation, place=True):
+                return 1
+            print(f"placed {operation}")
+    return 0
+
+
+def check_range(redamon: str, core_hooks: str) -> int:
+    """Asked before RedAmon's own update is merged: the plugins that do not work with what it brings."""
+    plugins = Path(os.environ["REDAMON_REPO"]) / "core-plugins"
+    outside = 0
+    for plugin in read_record(plugins).plugins:
+        try:
+            manifest = json.loads((plugins / plugin.id / MANIFEST).read_text(encoding="utf-8"))
+            fits = satisfies(redamon, manifest["redamon"]) and satisfies(core_hooks, manifest["coreHooks"])
+        except (OSError, ValueError, LookupError, TypeError):
+            fits = False
+        if not fits:
+            outside += 1
+            print(f"{plugin.id} {plugin.version}")
+    return 4 if outside else 0
+
+
 def images() -> int:
     up, _ = _updater()
     for name in install.missing_images(up):
@@ -165,6 +213,11 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("serve")
     commands.add_parser("apply", allow_abbrev=False).add_argument("--allow-downgrade", action="store_true")
     commands.add_parser("dev-install").add_argument("folder", type=Path)
+    commands.add_parser("remove").add_argument("plugin_id")
+    commands.add_parser("place").add_argument("--preview", action="store_true")
+    ranges = commands.add_parser("check-range")
+    ranges.add_argument("redamon")
+    ranges.add_argument("core_hooks")
     commands.add_parser("images")
     commands.add_parser("busy")
     commands.add_parser("status")
@@ -177,6 +230,12 @@ def main(argv: list[str] | None = None) -> int:
             return apply(args.allow_downgrade)
         if args.command == "dev-install":
             return dev_install(args.folder)
+        if args.command == "remove":
+            return remove(args.plugin_id)
+        if args.command == "place":
+            return place(args.preview)
+        if args.command == "check-range":
+            return check_range(args.redamon, args.core_hooks)
         if args.command == "images":
             return images()
         if args.command == "busy":

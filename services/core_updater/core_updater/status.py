@@ -48,6 +48,18 @@ class Status:
             pass
         return Progress(path, {"startedAt": now(), **facts, "operation": operation})
 
+    def forget(self, plugin_id: str, keep: set[str]) -> None:
+        """Drops the reports on a removed plugin, but those of the operations in `keep`."""
+        for path in self.operations.iterdir():
+            if not _FILE.fullmatch(path.name) or path.stem in keep:
+                continue
+            try:
+                about = json.loads(path.read_text(encoding="utf-8")).get("id")
+            except (FileNotFoundError, ValueError):
+                continue
+            if about == plugin_id:
+                path.unlink(missing_ok=True)
+
 
 class Progress:
     def __init__(self, path: Path, facts: dict) -> None:

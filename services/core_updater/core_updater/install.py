@@ -1,4 +1,4 @@
-"""Installs or updates one Core plugin.
+"""Installs, updates or removes one Core plugin.
 
 Everything that can fail comes first and touches nothing that runs: the checks, the new folder,
 the images under names of their own. Only then does the swap change what RedAmon uses, in steps
@@ -25,8 +25,9 @@ from .docker import STAGING_PREFIX, Docker, DockerError
 from .errors import Refused
 from .files import write_atomic, write_json
 from .keys import Key, Keyring
+from .owns import owns_problem
 from .request import Request, parse_request
-from .staged import OPERATION_ID, read_package, read_staged
+from .staged import OPERATION_ID, Staged, read_package, read_request, read_staged, waiting
 from .state import DOWNGRADE, State, check_replaces
 from .status import Progress, Status
 from .verify import Package, Versions, check_owner, verify_archive, verify_catalog
@@ -65,6 +66,7 @@ class Swap:
     """What is left to do once everything is built. Kept on disk until it is done."""
     operation: str
     plugin_id: str
+    #: The build record to come, or nothing when no plugin is left.
     record: str
     #: The name it was built under, and the name RedAmon uses.
     images: dict[str, str]
@@ -74,14 +76,26 @@ class Swap:
     overlay: bool
     #: RedAmon's services that ran when it began: after a crash some of them may not.
     services: list[str]
+    removes: bool = False
+    #: Only of a removal: the plugin's volumes go too.
+    delete_data: bool = False
+    #: RedAmon's own update builds the images and starts the services after this.
+    placed: bool = False
+
+    @property
+    def now(self) -> str:
+        return f"{self.plugin_id} is {'removed' if self.removes else 'installed'}"
 
 
-def run(up: Updater, operation: str, *, package: Path | None = None, allow_downgrade: bool = False) -> bool:
+def run(up: Updater, operation: str, *, package: Path | None = None, request: Request | None = None,
+        allow_downgrade: bool = False, place: bool = False) -> bool:
     """One operation, from its request to its result in the status folder.
 
     `package` is a folder a maintainer named on the command line, read in place of what the webapp
-    staged: the only one a development key may have signed. Raises Busy, and leaves the operation
-    staged, while another one runs.
+    staged: the only one a development key may have signed. `request` is one the command line makes
+    itself. With `place` only core-plugins/ and the plugin's own images change: RedAmon's update, which
+    asks for it, builds RedAmon's images from there and restarts everything itself. Raises Busy, and
+    leaves the operation staged, while another one runs.
     """
     with up.state.lock():
         progress = up.status.begin(operation)
@@ -90,11 +104,19 @@ def run(up: Updater, operation: str, *, package: Path | None = None, allow_downg
             before = up.state.outcome(operation)
             if before is not None and not (allow_downgrade and before == DOWNGRADE):
                 raise Refused("this operation was already carried out")
-            staged = read_package(package) if package else read_staged(up.staging, operation)
-            request = parse_request(staged.request)
-            progress.about(op=request.op, id=request.id, version=request.version)
+            staged = None
+            if package:
+                raw, staged = read_package(package)
+                request = parse_request(raw)
+            elif request is None:
+                request = parse_request(read_request(up.staging, operation))
+            progress.about(op=request.op, id=request.id, **({"version": request.version} if request.version else {}))
             with progress.beating():
-                _install(up, operation, request, staged, progress, package is not None, allow_downgrade)
+                if request.op == "remove":
+                    _remove(up, operation, request, progress, place)
+                else:
+                    _install(up, operation, request, staged or read_staged(up.staging, operation), progress,
+                             package is not None, allow_downgrade, place)
         except Exception as e:  # noqa: BLE001 - whatever happened, the webapp must learn that it ended
             code = _end(up, operation, progress, e)
             up.state.mark_done(operation, code)
@@ -117,16 +139,42 @@ def _end(up: Updater, operation: str, progress: Progress, error: Exception) -> s
     return code or "failed"
 
 
-def _install(up: Updater, operation: str, request: Request, staged, progress: Progress, dev: bool,
-             allow_downgrade: bool) -> None:
+def _install(up: Updater, operation: str, request: Request, staged: Staged, progress: Progress, dev: bool,
+             allow_downgrade: bool, place: bool) -> None:
     package = _check(up, request, staged, dev, allow_downgrade)
     progress.about(archiveSha256=package.archive_sha256, signer=package.catalog.signer)
-    _refuse_running_work(up)
+    _switch(up, operation, progress, lambda work: _build(up, operation, package, work, progress, place), place)
+
+
+def _remove(up: Updater, operation: str, request: Request, progress: Progress, place: bool) -> None:
+    """Nothing of the plugin is checked: one whose files were changed or lost must be removable too."""
+    installed = _installed(_record(up), request.id)
+    if installed is None:
+        if not request.delete_data:
+            raise Refused(f"{request.id} is not installed")
+        # It was removed before, and what it stored was kept until now.
+        if not place:
+            _refuse_running_work(up)
+        progress.step("deleting its volumes")
+        left = _sweep(up, request.id, True)
+        if left:
+            raise Refused(_still_used(left))
+        return
+    progress.about(version=installed.version)
+    _switch(up, operation, progress, lambda work: _build_without(up, operation, request, work, progress, place), place)
+
+
+def _switch(up: Updater, operation: str, progress: Progress, build: Callable[[Path], Swap], place: bool) -> None:
+    # An update of RedAmon has merged its code by now, and stops what runs by itself: refusing here
+    # would only leave it half done.
+    if not place:
+        _refuse_running_work(up)
     work = up.plugins / f"{_WORK_PREFIX}{operation}"
     try:
-        swap = _build(up, operation, package, work, progress)
+        swap = build(work)
         # Again: the build took minutes, and a start already on its way when it began got through.
-        _refuse_running_work(up)
+        if not place:
+            _refuse_running_work(up)
     except BaseException:
         _clean(up, work)
         raise
@@ -140,7 +188,7 @@ def _refuse_running_work(up: Updater) -> None:
         raise Refused(f"work is running ({', '.join(busy)}): stop it first, then try again. Nothing was changed")
 
 
-def _check(up: Updater, request: Request, staged, dev: bool, allow_downgrade: bool) -> Package:
+def _check(up: Updater, request: Request, staged: Staged, dev: bool, allow_downgrade: bool) -> Package:
     now = datetime.now(timezone.utc)
     # A development key opens only what a maintainer staged from the command line.
     catalog = verify_catalog(staged.catalog, staged.signature, up.ring, list(up.dev_keys) if dev else [], now)
@@ -150,8 +198,23 @@ def _check(up: Updater, request: Request, staged, dev: bool, allow_downgrade: bo
         check_owner(catalog.source, up.ring)
     up.state.accept_serial(catalog)
     package = verify_archive(staged.archive, catalog, request.version, up.versions())
-    check_replaces(_installed(_record(up), request.id), catalog, request.version, allow_downgrade)
+    record = _record(up)
+    check_replaces(_installed(record, request.id), catalog, request.version, allow_downgrade)
+    problem = owns_problem(
+        request.id, package.manifest, (up.repo / "webapp/prisma/schema.prisma").read_text(encoding="utf-8"),
+        json.loads((up.repo / "webapp/src/lib/corePlugins/coreNames.json").read_text(encoding="utf-8")),
+        {p.id: _owns_of(up, p.id) for p in record.plugins if p.id != request.id})
+    if problem:
+        raise Refused(problem)
     return package
+
+
+def _owns_of(up: Updater, plugin_id: str) -> dict:
+    try:
+        return json.loads((up.plugins / plugin_id / MANIFEST).read_text(encoding="utf-8")).get("owns") or {}
+    except (OSError, ValueError):
+        # Its files are checked where they are used, and named there.
+        return {}
 
 
 def _record(up: Updater) -> BuildRecord:
@@ -165,10 +228,14 @@ def _installed(record: BuildRecord, plugin_id: str) -> RecordedPlugin | None:
     return next((p for p in record.plugins if p.id == plugin_id), None)
 
 
+def _refuse_link(up: Updater, path: Path) -> None:
+    if path.is_symlink():
+        raise Refused(f"{path.relative_to(up.repo)} is a link: remove it, then try again")
+
+
 def _refuse_links(up: Updater, plugin_id: str) -> None:
     for path in (up.plugins, up.plugins / plugin_id, up.plugins / COMPOSE_FOLDER):
-        if path.is_symlink():
-            raise Refused(f"{path.relative_to(up.repo)} is a link: remove it, then try again")
+        _refuse_link(up, path)
 
 
 def _unpack(package: Package, folder: Path) -> None:
@@ -189,7 +256,49 @@ def _render_record(plugins: list[RecordedPlugin]) -> str:
     ]}, indent=2) + "\n"
 
 
-def _build(up: Updater, operation: str, package: Package, work: Path, progress: Progress) -> Swap:
+def _copy_others(up: Updater, plugin_id: str, after: Path) -> list[RecordedPlugin]:
+    others = [p for p in _record(up).plugins if p.id != plugin_id]
+    for other in others:
+        shutil.copytree(up.plugins / other.id, after / other.id, symlinks=True)
+        if tree_sha256(after / other.id) != other.tree_sha256:
+            raise Refused(f"the files of {other.id} are not the ones that were installed: install it again first")
+    return others
+
+
+def _build_without(up: Updater, operation: str, request: Request, work: Path, progress: Progress,
+                   place: bool) -> Swap:
+    for path in (up.plugins, up.plugins / COMPOSE_FOLDER):
+        _refuse_link(up, path)
+    after = work / "next"
+    after.mkdir(parents=True)
+    others = _copy_others(up, request.id, after)
+    record = _render_record(others) if others else ""
+    if others:
+        (after / RECORD_NAME).write_text(record, encoding="utf-8")
+    elif (up.plugins / "README.md").is_file():
+        # As in a checkout that never had a plugin, so that the images are the same ones too.
+        shutil.copyfile(up.plugins / "README.md", after / "README.md")
+    files = up.docker.compose_files()
+    images = {} if place else _redamon_images(up, operation, after, files, record, f"without {request.id}", progress)
+    old = {up.docker.image_id(name) for name in images.values()} | _pinned(up, request.id, others)
+    running = up.docker.running_services(files)
+    built = {name: up.docker.image_id(staged) for staged, name in images.items()}
+    return Swap(operation, request.id, record, images, built, sorted(old - {None}), False,
+                [] if place else [s for s in SERVICES if s in running], removes=True,
+                delete_data=request.delete_data, placed=place)
+
+
+def _pinned(up: Updater, plugin_id: str, others: list[RecordedPlugin], now: dict | None = None) -> set[str | None]:
+    """The images from a registry that only this plugin's current services use, and `now` no longer does."""
+    def of(ids: list[str]) -> set[str]:
+        files = [up.plugins / COMPOSE_FOLDER / f"{i}.json" for i in ids]
+        return {image for f in files if f.is_file() for image in overlay.pinned_images(json.loads(f.read_text()))}
+
+    kept = of([p.id for p in others]) | set(overlay.pinned_images(now) if now else [])
+    return {up.docker.image_id(image) for image in of([plugin_id]) - kept}
+
+
+def _build(up: Updater, operation: str, package: Package, work: Path, progress: Progress, place: bool) -> Swap:
     plugin_id = package.catalog.plugin_id
     _refuse_links(up, plugin_id)
     progress.step("unpacking")
@@ -197,11 +306,7 @@ def _build(up: Updater, operation: str, package: Package, work: Path, progress: 
     after = work / "next"
     after.mkdir(parents=True)
     _unpack(package, after / plugin_id)
-    others = [p for p in _record(up).plugins if p.id != plugin_id]
-    for other in others:
-        shutil.copytree(up.plugins / other.id, after / other.id, symlinks=True)
-        if tree_sha256(after / other.id) != other.tree_sha256:
-            raise Refused(f"the files of {other.id} are not the ones that were installed: install it again first")
+    others = _copy_others(up, plugin_id, after)
     signer = package.catalog.signer
     record = _render_record([*others, RecordedPlugin(
         plugin_id, package.version, package.archive_sha256, signer, tree_sha256(after / plugin_id),
@@ -210,6 +315,7 @@ def _build(up: Updater, operation: str, package: Package, work: Path, progress: 
 
     files = up.docker.compose_files()
     compose = package.manifest.get("compose")
+    written = None
     if compose:
         written = overlay.build(package.files[compose], package.manifest, after / plugin_id, up.docker.normalize,
                                 up.docker.names(files) | _names_of(up, others))
@@ -220,12 +326,14 @@ def _build(up: Updater, operation: str, package: Package, work: Path, progress: 
                 progress.step(f"downloading {image.partition('@')[0]}")
                 if not up.docker.pull(image):
                     raise Refused(f"the image {image} could not be downloaded. Nothing was changed")
-    images = _build_images(up, operation, package, after, files, record, progress)
-    old = {up.docker.image_id(name) for name in images.values()} - {None}
+    images = _own_images(up, operation, package, after, progress)
+    if not place:
+        images |= _redamon_images(up, operation, after, files, record, f"with {plugin_id} in them", progress)
+    old = {up.docker.image_id(name) for name in images.values()} | _pinned(up, plugin_id, others, written)
     running = up.docker.running_services(files)
     built = {name: up.docker.image_id(staged) for staged, name in images.items()}
-    return Swap(operation, plugin_id, record, images, built, sorted(old), compose is not None,
-                [s for s in SERVICES if s in running])
+    return Swap(operation, plugin_id, record, images, built, sorted(old - {None}), compose is not None,
+                [] if place else [s for s in SERVICES if s in running], placed=place)
 
 
 def _names_of(up: Updater, plugins: list[RecordedPlugin]) -> set[str]:
@@ -256,8 +364,7 @@ def _own_image(plugin_id: str, path: str) -> str:
     return f"redamon-core-{plugin_id}-{path.partition('/')[2]}:latest"
 
 
-def _build_images(up: Updater, operation: str, package: Package, after: Path, files: list[str], record: str,
-                  progress: Progress) -> dict[str, str]:
+def _own_images(up: Updater, operation: str, package: Package, after: Path, progress: Progress) -> dict[str, str]:
     plugin_id = package.catalog.plugin_id
     staging = f"{STAGING_PREFIX}{operation}-"
     images = {}
@@ -268,7 +375,12 @@ def _build_images(up: Updater, operation: str, package: Package, after: Path, fi
         if not up.docker.build_image(tag, after / plugin_id / path, {overlay.LABEL: plugin_id}):
             raise Refused(f"the plugin's image {name} did not build. Nothing was changed")
         images[tag] = _own_image(plugin_id, path)
+    return images
 
+
+def _redamon_images(up: Updater, operation: str, after: Path, files: list[str], record: str, how: str,
+                    progress: Progress) -> dict[str, str]:
+    staging = f"{STAGING_PREFIX}{operation}-"
     real = up.docker.service_images(files, IMAGES)
     names = {service: f"{staging}{service}:latest" for service in IMAGES}
     build = after.parent / "build.json"
@@ -276,26 +388,47 @@ def _build_images(up: Updater, operation: str, package: Package, after: Path, fi
         "image": names[service], "build": {"additional_contexts": {"core_plugins": str(after)}},
     } for service in IMAGES}})
     progress.step("building RedAmon's images")
-    sha256 = hashlib.sha256(record.encode("utf-8")).hexdigest()
+    # As redamon.sh, which gives a build without a record an empty one.
+    sha256 = hashlib.sha256(record.encode("utf-8")).hexdigest() if record else ""
     built = up.docker.build_services([*files, str(build)], IMAGES, sha256)
     missing = [service for service in IMAGES if up.docker.image_id(names[service]) is None]
     if missing or not built:
         # One that fails stops the others, so which one it was stands only in the build's own output.
-        raise Refused(f"RedAmon's images did not build with {plugin_id} in them. Nothing was changed. "
+        raise Refused(f"RedAmon's images did not build {how}. Nothing was changed. "
                       "The output of the build says why: docker logs redamon-core-updater")
     # Recon has no service to ask later: its image says which record it was built and loaded with.
     if up.docker.image_label(names["recon"], RECORD_LABEL) != sha256:
-        raise Refused("the recon image was not built with this plugin. Nothing was changed")
-    return {**images, **{names[service]: real[service] for service in IMAGES}}
+        raise Refused(f"the recon image was not built {how}. Nothing was changed")
+    return {names[service]: real[service] for service in IMAGES}
+
+
+def _sweep(up: Updater, plugin_id: str, delete_data: bool) -> list[str]:
+    """Removes what Docker still holds of a plugin that is not installed, by its label and never by a
+    name. Returns the volumes that something else still uses."""
+    label = f"{overlay.LABEL}={plugin_id}"
+    up.docker.remove_containers(label, set())
+    up.docker.remove_networks(label)
+    for image in up.docker.plugin_images(label):
+        up.docker.remove_image(image)
+    return up.docker.remove_volumes(label) if delete_data else []
+
+
+def _still_used(volumes: list[str]) -> str:
+    return (f"its {'volume' if len(volumes) == 1 else 'volumes'} {', '.join(volumes)} could not be deleted: "
+            "a container that is not the plugin's uses it. Remove that container, then delete the data again")
 
 
 def finish(up: Updater, swap: Swap, progress: Progress) -> None:
-    # From here on it is the installed one, whatever the end of this operation says.
-    progress.about(switched=True)
+    # From here on it is the state in use, whatever the end of this operation says.
+    progress.about(switched=True, **({"placed": True} if swap.placed else {}))
     progress.step("switching over")
     work = up.plugins / f"{_WORK_PREFIX}{swap.operation}"
     fresh, current, previous = work / "next" / swap.plugin_id, up.plugins / swap.plugin_id, work / "previous"
-    if fresh.exists():
+    if swap.removes:
+        # Also a link in its place: it is moved and unlinked itself, and nothing behind it is read.
+        if os.path.lexists(current):
+            os.rename(current, previous)
+    elif fresh.exists():
         if current.exists():
             os.rename(current, previous)
         os.rename(fresh, current)
@@ -305,29 +438,42 @@ def finish(up: Updater, swap: Swap, progress: Progress) -> None:
     elif (work / "compose.json").exists():
         composed.parent.mkdir(exist_ok=True)
         os.replace(work / "compose.json", composed)
-    write_atomic(up.plugins / RECORD_NAME, swap.record.encode("utf-8"))
+    if swap.record:
+        write_atomic(up.plugins / RECORD_NAME, swap.record.encode("utf-8"))
+    else:
+        (up.plugins / RECORD_NAME).unlink(missing_ok=True)
+        if composed.parent.is_dir() and not any(composed.parent.iterdir()):
+            composed.parent.rmdir()
     for staged, name in swap.images.items():
         if up.docker.image_id(staged):
             up.docker.tag(staged, name)
             up.docker.remove_image(staged)
     lost = sorted(name for name, image in swap.built.items() if up.docker.image_id(name) != image)
 
-    progress.step("restarting RedAmon")
+    if not swap.placed:
+        progress.step("restarting RedAmon")
     failed = _restart(up, swap)
-    left = [name for name in up.docker.plugin_images(f"{overlay.LABEL}={swap.plugin_id}")
-            if name not in swap.images.values()]
-    for name in left:
-        up.docker.remove_image(name)
+    kept: list[str] = []
+    if swap.removes:
+        progress.step("cleaning up")
+        kept = _sweep(up, swap.plugin_id, swap.delete_data)
+        # What is still staged has a report that the webapp may not have read, and it waits for that.
+        up.status.forget(swap.plugin_id, {swap.operation, *waiting(up.staging)})
+    for name in up.docker.plugin_images(f"{overlay.LABEL}={swap.plugin_id}"):
+        if name not in swap.images.values():
+            up.docker.remove_image(name)
     for image in swap.old_images:
         up.docker.remove_untagged(image)
     _clean(up, work)
     up.state.journal.unlink(missing_ok=True)
     if lost:
-        raise Refused(f"{swap.plugin_id} is installed, but its new {', '.join(lost)} was deleted before it could be "
+        raise Refused(f"{swap.now}, but the new {', '.join(lost)} was deleted before it could be "
                       "used. Build it again: ./redamon.sh install")
     if failed:
-        raise Refused(f"{swap.plugin_id} is installed, but {', '.join(failed)} did not start again. "
+        raise Refused(f"{swap.now}, but {', '.join(failed)} did not start again. "
                       f"See: docker logs redamon-core-updater, and docker compose logs {failed[0]}")
+    if kept:
+        raise Refused(f"{swap.now}, but {_still_used(kept)}")
 
 
 def plugin_overlays(up: Updater) -> dict[str, Path]:
@@ -363,8 +509,10 @@ def _restart(up: Updater, swap: Swap) -> list[str]:
         late = _start(up, files, services, recreate=False)
         if plugin_id == swap.plugin_id:
             own, failed = services, failed | late
-    # A service the plugin no longer has: compose would leave it running.
-    up.docker.remove_containers(f"{overlay.LABEL}={swap.plugin_id}", set(own))
+    # A service the plugin no longer has: compose would leave it running. After a placed one
+    # ./redamon.sh does this, once the person has let it restart anything.
+    if not swap.placed:
+        up.docker.remove_containers(f"{overlay.LABEL}={swap.plugin_id}", set(own))
     containers = {s: up.docker.container_of(files, s) for s in [*swap.services, *own] if s not in failed}
     return sorted(failed | _wait(up, containers))
 
@@ -412,7 +560,7 @@ def _resume(up: Updater) -> bool:
             _end(up, swap.operation, progress, e)
             # Its folder holds what is still to be switched to, and the next swap would leave it half done.
             if up.state.journal.exists():
-                raise Refused(f"the installation of {swap.plugin_id} stopped halfway and could not be finished. "
+                raise Refused(f"the last operation on {swap.plugin_id} stopped halfway and could not be finished. "
                               "Its own message says why") from e
         up.state.mark_done(swap.operation, "done")
     for folder in up.plugins.glob(f"{_WORK_PREFIX}*"):

@@ -60,6 +60,8 @@ export const GUARD_HELPERS = {
   requireSession: 'session',
   isScannerRequest: 'scanner',
   isInternalRequest: 'internal',
+  // corePlugins/rootProof.ts: the internal key, for the host's own command.
+  proveHost: 'internal',
   // authz/guards.ts: the session, then can(). A call that names `projectId` with a permission that
   // acts on a project also checks the caller's access to that project (see calledGuards).
   requirePermission: 'session',

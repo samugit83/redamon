@@ -3,6 +3,8 @@ import { beforeEach, expect, test, vi } from 'vitest'
 
 const { coreAccessResponse } = vi.hoisted(() => ({ coreAccessResponse: vi.fn() }))
 vi.mock('./requireCoreAccess', () => ({ coreAccessResponse }))
+vi.mock('./maintenance', () => import('./__testing__/maintenance'))
+import { INSTALLING, coreOperationRefusal } from './__testing__/maintenance'
 import { pluginRoute } from './pluginRoute'
 
 const request = new NextRequest('http://localhost/api/x', { method: 'POST' })
@@ -22,4 +24,14 @@ test('an ended access answers in its place', async () => {
   const response = await pluginRoute('example', 'change', handler)(request, context)
   expect(response.status).toBe(403)
   expect(handler).not.toHaveBeenCalled()
+})
+
+test.each(['POST', 'PUT', 'PATCH', 'DELETE'])('while a Core operation is under way a %s waits, whatever the action', async (method) => {
+  coreAccessResponse.mockResolvedValue(null)
+  coreOperationRefusal.mockResolvedValue(INSTALLING)
+  const response = await pluginRoute('example', 'delete', handler)(new NextRequest('http://localhost/api/x', { method }), context)
+  expect([response.status, (await response.json()).code]).toEqual([409, 'core_plugin_operation'])
+  expect(handler).not.toHaveBeenCalled()
+  expect((await pluginRoute('example', 'read', handler)(new NextRequest('http://localhost/api/x'), context)).status).toBe(200)
+  coreOperationRefusal.mockResolvedValue(null)
 })

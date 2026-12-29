@@ -58,6 +58,10 @@ RUNTIME_TRACKED_PATHS="recon/main_recon_modules/data/mitre_db recon/main_recon_m
 # its changed-file -> service map from this, not from the commit it threw away.
 UPDATE_BASE_HEAD=""
 
+# With a Core plugin installed, the commit that was asked about before the merge
+# (_update_core_plugins_first): the one to merge.
+UPDATE_CHECKED_COMMIT=""
+
 # The pre-pull commit of an update that has pulled but not yet finished. A stopped
 # update has already moved HEAD, so without it a rerun would find nothing new and
 # rebuild nothing. Written by the re-exec'd copy, removed when an update or install
@@ -2040,6 +2044,130 @@ _warn_unreadable_tree() {
     return 0
 }
 
+# The commit `update` is about to merge, fetched and not merged.
+_update_fetch() {
+    if git -C "$SCRIPT_DIR" rev-parse --verify --quiet '@{u}' >/dev/null 2>&1 \
+        && git -C "$SCRIPT_DIR" fetch >/dev/null 2>&1; then
+        git -C "$SCRIPT_DIR" rev-parse '@{u}'
+        return
+    fi
+    git -C "$SCRIPT_DIR" fetch origin master >/dev/null 2>&1 && git -C "$SCRIPT_DIR" rev-parse FETCH_HEAD
+}
+
+# Asks the webapp, which alone can read the access keys, to stage a version of each installed Core
+# plugin that works with the new RedAmon. One line a plugin: `<id> covered <version>`, or `<id>` and
+# access_ended, unreachable or none.
+_core_update_covering() {
+    docker compose exec -T webapp node scripts/core-plugin-update-check.mjs "$1" "$2" </dev/null 2>/dev/null
+}
+
+# The version in a core_hooks/version.py given on stdin.
+_core_hooks_version() { sed -n 's/^CORE_HOOKS_VERSION = "\([0-9.]*\)"$/\1/p'; }
+
+# Whether each installed Core plugin can follow the update, asked before anything is merged: after
+# the merge the code is the new one, and a refusal would leave a half-updated checkout. Asked too when
+# there is nothing to merge, because an update that stopped may still have a plugin to replace.
+# Arguments: the commit, then the ids of the plugins that are to be removed first.
+_update_core_plugins_follow() {
+    local commit="$1" redamon hooks outside answers id version answer staged why rc=0 stays=()
+    shift
+    redamon="$(git -C "$SCRIPT_DIR" show "$commit:VERSION" 2>/dev/null | tr -d '[:space:]')" || redamon=""
+    hooks="$(git -C "$SCRIPT_DIR" show "$commit:core_hooks/version.py" 2>/dev/null | _core_hooks_version)" || hooks=""
+    if [[ -z "$redamon" || -z "$hooks" ]]; then
+        error "The new version does not say which Core plugins it works with. Nothing was changed."
+        return 1
+    fi
+    _core_updater_ready || rc=1
+    [[ $rc -ne 0 ]] || outside="$(_core_updater_run core-updater check-range "$redamon" "$hooks")" || rc=$?
+    if [[ $rc -ne 0 && $rc -ne 4 ]]; then
+        error "RedAmon could not check whether the installed Core plugins work with v$redamon (see above). Nothing was changed."
+        return 1
+    fi
+    [[ $rc -eq 4 ]] || return 0
+    answers="$(_core_update_covering "$redamon" "$hooks")" || answers=""
+    while read -r id version; do
+        [[ -n "$id" && " $* " != *" $id "* ]] || continue
+        read -r answer staged <<<"$(awk -v id="$id" '$1 == id { print $2, $3; exit }' <<<"$answers")" || true
+        # Without its version, nothing says that something was staged.
+        [[ "$answer" != covered || -n "$staged" ]] || answer=""
+        case "$answer" in
+            covered)
+                info "$id $staged, which works with v$redamon, is installed with this update."
+                continue ;;
+            access_ended) why="its access key no longer opens its repository. Paste a new one on the Plugins page, then update again" ;;
+            unreachable) why="GitHub did not answer when RedAmon looked for a version that does. Try again later" ;;
+            none) why="no version of it that does is out yet" ;;
+            *) why="RedAmon could not look for a version that does. It must be running (./redamon.sh up) to do that" ;;
+        esac
+        stays+=("$id")
+        error "$id $version does not work with RedAmon v$redamon: $why."
+    done <<<"$outside"
+    [[ ${#stays[@]} -gt 0 ]] || return 0
+    error "Nothing was changed. To update without it, keeping its data for when it comes back:"
+    error "    ./redamon.sh update$(printf ' --without-core-plugin %s' "$@" "${stays[@]}")"
+    return 1
+}
+
+# Whether the merge would go through. It changes nothing.
+_update_can_merge() {
+    git -C "$SCRIPT_DIR" update-index -q --refresh >/dev/null 2>&1 || true
+    git -C "$SCRIPT_DIR" merge-base --is-ancestor HEAD "$1" 2>/dev/null \
+        && git -C "$SCRIPT_DIR" read-tree -n -m -u HEAD "$1" >/dev/null 2>&1
+}
+
+# Whether _update_pull would recover from commits that hold nothing but files RedAmon writes itself.
+_update_can_reset() {
+    local dirty
+    [[ -z "${REDAMON_NO_AUTO_RESET:-}" ]] && dirty="$(_dirty_tracked_files)" && [[ -z "$dirty" ]] \
+        && _has_local_only_commits "$1" && _diverged_by_runtime_scribbles_only "$1"
+}
+
+# With no Core plugin installed it does nothing, and the update is what it always was. Otherwise it
+# fetches, asks, and removes the plugins named in its arguments, before anything is merged.
+_update_core_plugins_first() {
+    local commit id
+    if [[ -z "$(_core_plugin_ids)" ]]; then
+        for id in "$@"; do info "$id is not installed: nothing to remove."; done
+        return 0
+    fi
+    if ! commit="$(_update_fetch)"; then
+        error "Could not fetch the new version, so whether the installed Core plugins work with it is unknown."
+        error "  Nothing was changed. This says why: git -C \"$SCRIPT_DIR\" fetch"
+        return 1
+    fi
+    _update_core_plugins_follow "$commit" "$@" || return 1
+    UPDATE_CHECKED_COMMIT="$commit"
+    # A plugin is not removed for an update that then stops at a local change: this says why it does.
+    if [[ $# -gt 0 ]] && ! _update_can_merge "$commit" && ! _update_can_reset "$commit"; then
+        _update_pull
+    fi
+    for id in "$@"; do
+        if ! _core_plugin_ids | grep -qxF -- "$id"; then
+            info "$id is not installed: nothing to remove."
+            continue
+        fi
+        info "Removing $id before the update. Its data stays. This restarts RedAmon."
+        if ! { _core_updater_ready && _core_updater_run core-updater remove "$id"; }; then
+            error "$id was not removed (see above), so RedAmon was not updated."
+            return 1
+        fi
+        _core_plugins_changed
+    done
+}
+
+# After core-plugins/ changed during a command: what was read from it is read again. Compose refuses
+# every command while its list names a file that is gone.
+_core_plugins_changed() {
+    local file files=() kept=""
+    unset REDAMON_CORE_RECORD
+    IFS=: read -ra files <<<"$COMPOSE_FILE"
+    for file in "${files[@]}"; do
+        [[ "$file" == "$SCRIPT_DIR/core-plugins/.compose/"* ]] || kept="${kept:+$kept:}$file"
+    done
+    COMPOSE_FILE="$kept"
+    _core_compose_overlay
+}
+
 # Bring the checkout onto the newest upstream commit, or explain precisely why it
 # cannot be done - the two are not the same failure and the old handler conflated
 # them. `pull --ff-only` refuses for three unrelated reasons and every one of them
@@ -2051,8 +2179,13 @@ _warn_unreadable_tree() {
 _update_pull() {
     local out upstream dirty
 
-    if out="$(git -C "$SCRIPT_DIR" pull --ff-only 2>&1)"; then return 0; fi
-    if out="$(git -C "$SCRIPT_DIR" pull --ff-only origin master 2>&1)"; then return 0; fi
+    if [[ -n "$UPDATE_CHECKED_COMMIT" ]]; then
+        # Never a pull: a commit that came out since the check would come with it.
+        if out="$(git -C "$SCRIPT_DIR" merge --ff-only "$UPDATE_CHECKED_COMMIT" 2>&1)"; then return 0; fi
+    else
+        if out="$(git -C "$SCRIPT_DIR" pull --ff-only 2>&1)"; then return 0; fi
+        if out="$(git -C "$SCRIPT_DIR" pull --ff-only origin master 2>&1)"; then return 0; fi
+    fi
 
     # Both attempts also FETCHED, so the remote-tracking ref is current here even
     # though the merge was refused - the state checks below see the real gap.
@@ -2066,6 +2199,7 @@ _update_pull() {
         echo "  from a clone instead:  git clone https://github.com/samugit83/redamon.git"
         exit 1
     fi
+    [[ -z "$UPDATE_CHECKED_COMMIT" ]] || upstream="$UPDATE_CHECKED_COMMIT"
 
     # A bare `dirty="$(_dirty_tracked_files)"` aborts this whole function under
     # redamon.sh's own `set -euo pipefail` the moment git status fails - exit 128,
@@ -2808,6 +2942,20 @@ _baked_files_differ() {
     return "$differs"
 }
 
+# Whether an image has other Core plugins than this checkout. One without a plugin has no record.
+_baked_plugins_differ() {
+    local ref="$1" tmp="$2" from baked="" here=""
+    from="$(docker create --pull never "$ref" 2>/dev/null)" || from=""
+    [[ -n "$from" ]] || return 1
+    rm -f "$tmp/baked.tar"
+    if docker cp "$from:/opt/redamon/core-plugins/installed.json" - > "$tmp/baked.tar" 2>/dev/null; then
+        baked="$(tar -xOf "$tmp/baked.tar" 2>/dev/null)" || baked=""
+    fi
+    docker rm -v "$from" >/dev/null 2>&1 || true
+    [[ ! -f "$SCRIPT_DIR/core-plugins/installed.json" ]] || here="$(< "$SCRIPT_DIR/core-plugins/installed.json")"
+    [[ "$baked" != "$here" ]]
+}
+
 # The services whose image bakes a file this checkout has changed since it was built.
 # A scan runs the checkout's recon code on the recon image's entrypoint and Python
 # packages, and the broker decides which tool images that code may run, so either one
@@ -2824,6 +2972,10 @@ _stale_baked_services() {
             /app/.image-inputs/requirements.lock recon/requirements.lock; then
         stale="recon"
     fi
+    # An update that put another Core plugin in place, or took the last one away, and stopped:
+    # nothing in its diff says so.
+    if [[ -n "$stale" ]] || _baked_plugins_differ redamon-recon:latest "$tmp"; then stale="recon"; fi
+    ! _baked_plugins_differ redamon-agent:latest "$tmp" || stale="${stale:+$stale }agent"
     if _baked_files_differ container redamon-docker-broker "$tmp" /app/broker.py services/docker_broker/broker.py \
         || _baked_files_differ image redamon-docker-broker:latest "$tmp" /app/broker.py services/docker_broker/broker.py; then
         stale="${stale:+$stale }docker-broker"
@@ -3100,7 +3252,7 @@ _core_updater_off() {
 # Starts the updater, then the services of the installed Core plugins. The only place that names
 # either in an `up`.
 _core_updater_converge() {
-    local recreate=() id services=()
+    local recreate=() id services=() listed container service
     if _core_updater_off; then
         docker rm -f "$CORE_UPDATER_CONTAINER" >/dev/null 2>&1 || true
     elif [[ -n "${CORE_UPDATER_DOCKER_GID:-}" ]]; then
@@ -3110,13 +3262,21 @@ _core_updater_converge() {
     fi
     for id in $(_core_plugin_ids); do
         [[ -f "$SCRIPT_DIR/core-plugins/.compose/$id.json" ]] || continue
-        # shellcheck disable=SC2207
-        services+=($(docker compose -f "$SCRIPT_DIR/core-plugins/.compose/$id.json" \
-            --project-directory "$SCRIPT_DIR" config --services 2>/dev/null))
+        if ! listed="$(docker compose -f "$SCRIPT_DIR/core-plugins/.compose/$id.json" \
+            --project-directory "$SCRIPT_DIR" config --services 2>/dev/null)"; then
+            warn "The services of $id could not be read from core-plugins/.compose/$id.json, so none was started."
+            return 0
+        fi
+        # shellcheck disable=SC2206
+        services+=($listed)
     done
-    [[ ${#services[@]} -gt 0 ]] || return 0
-    docker compose up -d --no-deps "${services[@]}" \
+    [[ ${#services[@]} -eq 0 ]] || docker compose up -d --no-deps "${services[@]}" \
         || warn "A service of a Core plugin did not start. See: docker compose ps -a ${services[*]}"
+    # One that a plugin no longer has: compose leaves it running.
+    while read -r container service; do
+        [[ -z "$service" || " ${services[*]-} " == *" $service "* ]] || docker rm -f -v "$container" >/dev/null 2>&1 || true
+    done < <(docker ps -a --filter label=org.redamon.core-plugin \
+        --format '{{.ID}} {{.Label "com.docker.compose.service"}}' 2>/dev/null)
 }
 
 # install, update and up rebuild and recreate the services an installation does. The updater is
@@ -3175,6 +3335,8 @@ _core_plugin_usage() {
     echo "  verify                      Check the installed plugins' files against the build record"
     echo "  apply [--allow-downgrade]   Carry out what was chosen on the Plugins page (for a server"
     echo "                              with REDAMON_CORE_UPDATER=off, or to finish one that stopped)"
+    echo "  remove <plugin id>          Remove a plugin and keep its data and its access key: installed again,"
+    echo "                              it finds them (--delete-data: delete them too, after you confirm)"
     echo "  reset-clock [<plugin id>]   Forget the latest time GitHub gave, after this machine's clock"
     echo "                              was corrected backwards"
     echo "  dev-install <folder>        Install a package signed with a development key"
@@ -3210,6 +3372,34 @@ _core_plugin_dev_link() {
     while sleep 1; do rsync -a --delete "$folder/$part/" "$to/" || return 1; done
 }
 
+# Asks for the confirmation of remove --delete-data, after saying what goes.
+_core_plugin_confirm_deletion() {
+    local id="$1" typed=""
+    docker compose exec -T webapp node scripts/core-plugin-delete-data.mjs "$id" </dev/null || return 1
+    warn "Nothing of this can be brought back. Export the projects you want to keep first:"
+    warn "  on the Projects page, open each one and press Export."
+    read -rp "Type $id to delete it: " typed || typed=""
+    [[ "$typed" != "$id" ]] || return 0
+    error "That is not $id. Nothing was deleted."
+    return 1
+}
+
+# The webapp deletes the data, because only it reaches the database, the graph, the workspaces and
+# the logs, and stages the removal. It is carried out here, with the updater stopped so that both
+# do not begin it.
+_core_plugin_remove_with_data() {
+    local id="$1"
+    _core_updater_hold || return 1
+    docker compose exec -T webapp node scripts/core-plugin-delete-data.mjs "$id" "$id" </dev/null || return 1
+    _core_updater_run core-updater apply && return 0
+    error "$id is not completely removed (the message above says why). Its rows, graph nodes and files are"
+    error "  deleted; its volumes and its access key can still be here. To finish, run"
+    error "    ./redamon.sh core-plugin apply"
+    error "  and if that finds nothing to do:"
+    error "    ./redamon.sh core-plugin remove $id --delete-data"
+    return 1
+}
+
 cmd_core_plugin() {
     local command="${1:-}"
     [[ $# -eq 0 ]] || shift
@@ -3223,6 +3413,12 @@ cmd_core_plugin() {
                 error "Usage: ./redamon.sh core-plugin dev-install <the folder that holds catalog.json>"
                 return 1
             fi ;;
+        remove)
+            if [[ ! "${1:-}" =~ ^[a-z][a-z0-9-]{1,39}$ || $# -gt 2 || ( $# -eq 2 && "$2" != --delete-data ) ]]; then
+                error "Usage: ./redamon.sh core-plugin remove <plugin id> [--delete-data]"
+                return 1
+            fi
+            [[ $# -eq 1 ]] || _core_plugin_confirm_deletion "$1" || return 1 ;;
         reset-clock)
             [[ $# -le 1 ]] || { _core_plugin_usage; return 1; }
             docker compose exec -T webapp node scripts/core-plugin-reset-clock.mjs "$@" </dev/null
@@ -3244,13 +3440,20 @@ cmd_core_plugin() {
     # Not _core_updater_prepare: it refuses what these commands are there to show or repair.
     _core_updater_ready || return 1
     # It has no network to ask the agent, and sees only the containers of scans.
-    [[ "$command" != apply && "$command" != dev-install ]] \
+    [[ "$command" != apply && "$command" != dev-install && "$command" != remove ]] \
         || info "This restarts RedAmon. A chat, triage or CodeFix run that is under way stops."
+    local rc=0
     if [[ "$command" == dev-install ]]; then
-        _core_updater_run -v "$(cd "$1" && pwd):/package:ro" core-updater dev-install /package
+        _core_updater_run -v "$(cd "$1" && pwd):/package:ro" core-updater dev-install /package || rc=$?
+    elif [[ "$command" == remove && $# -eq 2 ]]; then
+        _core_plugin_remove_with_data "$1" || rc=$?
     else
-        _core_updater_run core-updater "$command" "$@"
+        _core_updater_run core-updater "$command" "$@" || rc=$?
     fi
+    # The webapp records it by itself too, but minutes later: the next command could undo it before that.
+    [[ "$command" == status || "$command" == verify ]] \
+        || docker compose exec -T webapp node scripts/core-plugin-settle.mjs </dev/null >/dev/null 2>&1 || true
+    return "$rc"
 }
 
 # Compose project name (used to resolve the data-volume names). Must match
@@ -5062,16 +5265,24 @@ cmd_update() {
     # not require a full `install`. Unlike install, omitting them PRESERVES the
     # existing sticky choice (same contract as the GVM/KB flags: an update must
     # never silently flip a decision the user made at install time).
-    local gpu_mode="" preview_only=false update_args=()
+    local gpu_mode="" preview_only=false update_args=() without_core=()
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --gpu) gpu_mode="on";  update_args+=("$1") ;;
             --cpu) gpu_mode="off"; update_args+=("$1") ;;
             --preview) preview_only=true; update_args+=("$1") ;;
+            --without-core-plugin)
+                # Not for the copy that is started after the merge: the plugin is gone by then.
+                [[ "${2:-}" =~ ^[a-z][a-z0-9-]{1,39}$ ]] || { error "--without-core-plugin needs a plugin id"; exit 1; }
+                without_core+=("$2"); shift ;;
             *) error "Unknown flag: $1"; exit 1 ;;
         esac
         shift
     done
+    if [[ "$preview_only" == true && ${#without_core[@]} -gt 0 ]]; then
+        error "--preview changes nothing that runs, and --without-core-plugin removes a plugin: use one of them."
+        exit 1
+    fi
     # The re-exec'd copy: the pull already happened, so whatever stops this run from
     # here on must leave the next `update` a way to finish it, and say so. The trap
     # comes first: a marker an earlier `sudo` update left root-owned stops the write.
@@ -5133,6 +5344,8 @@ cmd_update() {
         # Drop RedAmon's own runtime scribbles first — they are the single most
         # common reason this pull fails, and they are not the user's changes.
         _restore_runtime_tracked_files
+
+        _update_core_plugins_first ${without_core[@]+"${without_core[@]}"} || exit 1
 
         # Pull latest (upstream tracking branch, then origin/master), diagnosing
         # and self-healing the failure modes users actually hit.
@@ -5292,6 +5505,44 @@ cmd_update() {
     # Same generate-before-recreate ordering as the DB/auth secrets: pin
     # GVM_PASSWORD so the recon-orchestrator recreate below picks it up.
     ensure_gvm_secret
+
+    # What was staged before the merge goes with this version: the images below are built from
+    # core-plugins/, so it must be there first.
+    if [[ -n "$(_core_plugin_ids)" ]]; then
+        local placed="" outside="" image plugin fits=false waits=()
+        if [[ "$rebuild_core_updater" == true ]]; then
+            rebuild_core_updater=false
+            _core_updater_build || true
+        fi
+        # Under --preview too: it builds the images the update then uses, and what runs keeps running.
+        [[ "$preview_only" != "true" ]] || waits=(--preview)
+        if _core_updater_ready && placed="$(_core_updater_run core-updater place ${waits[@]+"${waits[@]}"})"; then
+            # Before the next command: compose refuses each one while its list names a file that is gone.
+            ! grep -q '^placed ' <<<"$placed" || _core_plugins_changed
+            ! outside="$(_core_updater_run core-updater check-range "$new_version" \
+                "$(_core_hooks_version < "$SCRIPT_DIR/core_hooks/version.py")")" || fits=true
+        fi
+        if [[ "$fits" != true ]]; then
+            [[ -n "$outside" ]] || printf '%s\n' "$placed"
+            while read -r plugin; do
+                [[ -z "$plugin" ]] || error "$plugin does not work with RedAmon v$new_version."
+            done <<<"$outside"
+            error "Update stopped before RedAmon's images were built: they are still v${old_version}."
+            error "  A Core plugin could not be put in place (see above). To go on without it:"
+            error "    ./redamon.sh core-plugin remove <plugin id>"
+            _update_resume_hint
+            exit 1
+        fi
+        if grep -q '^placed ' <<<"$placed"; then
+            for image in agent webapp; do
+                [[ " ${rebuild_core[*]-} " == *" $image "* ]] || rebuild_core+=("$image")
+            done
+            # It reads the plugins from the checkout, once, when it starts.
+            [[ " ${rebuild_core[*]-} ${restart_only[*]-} " == *" recon-orchestrator "* ]] \
+                || restart_only+=(recon-orchestrator)
+            [[ " ${rebuild_tools[*]-} " == *" recon "* ]] || rebuild_tools+=(recon)
+        fi
+    fi
 
     # Rebuild tool-profile images. A tool image is build-only (not a running core
     # service), so a failure here must NOT abort the rest of the update (core
@@ -6744,6 +6995,8 @@ cmd_help() {
     echo -e "                   it previews what changes for existing accounts and, in a terminal, asks to continue"
     echo -e "  ${GREEN}update --preview${NC} Same pull and build, then print the preview and stop: nothing restarts,"
     echo -e "                   but the checkout IS pulled (a later 'update' applies it)"
+    echo -e "  ${GREEN}update --without-core-plugin <id>${NC}  Remove a Core plugin that the new version leaves behind,"
+    echo -e "                   keeping its data, then update"
     echo -e "  ${GREEN}up${NC}               Start services"
     echo -e "  ${GREEN}up dev${NC}           Start in dev mode (hot-reload, auto-detects GVM mode)"
     echo -e "  ${GREEN}down${NC}             Stop services (preserves data)"
@@ -6760,7 +7013,7 @@ cmd_help() {
     echo -e "  ${GREEN}kb <command>${NC}     Knowledge Base management (build/update/rebuild/stats)"
     echo -e "  ${GREEN}supply-chain-sync [ecos]${NC}  Populate the offline OSV DB (default: npm; e.g. 'npm PyPI Go')"
     echo -e "  ${GREEN}sca-intel-sync [--force|--seed-only]${NC}  Populate the supply-chain incident intel (supplychainattack.org; --seed-only installs the bundled offline copy, no network)"
-    echo -e "  ${GREEN}core-plugin <command>${NC}  Core plugins: status, verify, apply, reset-clock, dev-install, dev-link"
+    echo -e "  ${GREEN}core-plugin <command>${NC}  Core plugins: status, verify, apply, remove, reset-clock, dev-install, dev-link"
     echo -e "  ${GREEN}test [tier]${NC}      Run the test suite: unit (default) | integration | live | all | coverage"
     echo -e "  ${GREEN}versions${NC}         List every pinned image, tool and lock this checkout installs (--group, --json, --kali-drift)"
     echo -e "  ${GREEN}verify${NC}           Check that the code, the built images and the running containers match the pins"

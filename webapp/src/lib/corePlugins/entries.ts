@@ -1,5 +1,6 @@
 import type { ServerHooks } from '@/lib/coreHooks/server'
 import type { WebappHooks } from '@/lib/coreHooks/webapp'
+import type { Owns } from './owns'
 
 /** What the browser may know of an installed Core plugin. */
 export interface InstalledPlugin {
@@ -23,6 +24,8 @@ export interface CoreRecord {
     features: readonly string[]
     /** The manifest's, added to the core's own list (safetyFloor.ts). */
     alwaysAvailable: readonly string[]
+    /** What "Remove plugin and delete its data" deletes. Kept in the row too, for after a removal. */
+    owns: Owns
   }[]
 }
 

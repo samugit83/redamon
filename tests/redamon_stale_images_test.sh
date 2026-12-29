@@ -540,6 +540,7 @@ reset_baked() {
     put "$W/img/cid-redamon-recon/app/.image-inputs/requirements.lock" lock-v2
     put "$W/img/cid-redamon-docker-broker/app/broker.py" broker-v2
     put "$W/img/redamon-docker-broker/app/broker.py" broker-v2
+    mkdir -p "$W/img/cid-redamon-agent"
 }
 reset_baked; baked
 eq "every file matches: nothing named" "$OUT" ""
@@ -566,6 +567,30 @@ eq "no broker at all: nothing" "$OUT" ""
 reset_baked; put "$W/img/cid-redamon-recon/app/entrypoint.sh" entry-v1
 put "$W/img/redamon-docker-broker/app/broker.py" broker-v1; baked
 eq "both: both, recon first" "$OUT" "recon docker-broker"
+
+# The Core plugins an image was built with: an update that stopped after it put a newer
+# one in place leaves images with the older one, and nothing in its diff says so.
+RECORD=opt/redamon/core-plugins/installed.json
+record_of() { printf '{\n  "plugins": [\n    {\n      "id": "example-core-plugin",\n      "version": "%s"\n    }\n  ]\n}' "$1"; }
+with_plugin() {   # <in the checkout> <in recon> <in the agent>
+    reset_baked
+    put "$W/co/core-plugins/installed.json" "$(record_of "$1")"
+    put "$W/img/cid-redamon-recon/$RECORD" "$(record_of "$2")"
+    put "$W/img/cid-redamon-agent/$RECORD" "$(record_of "$3")"
+}
+with_plugin 1.1.0 1.1.0 1.1.0; baked
+eq "the images have the plugin of the checkout: nothing" "$OUT" ""
+with_plugin 1.1.0 1.0.0 1.0.0; baked
+eq "both have an older one: both" "$OUT" "recon agent"
+with_plugin 1.1.0 1.1.0 1.0.0; baked
+eq "only the agent has: the agent" "$OUT" "agent"
+with_plugin 1.1.0 1.0.0 1.1.0; put "$W/img/cid-redamon-recon/app/entrypoint.sh" entry-v1; baked
+eq "recon for two reasons: named once" "$OUT" "recon"
+with_plugin 1.1.0 1.1.0 1.1.0; rm "$W/co/core-plugins/installed.json"; baked
+eq "the last plugin is gone from the checkout: both" "$OUT" "recon agent"
+with_plugin 1.1.0 1.1.0 1.1.0; rm -r "$W/img/cid-redamon-agent/opt"; baked
+eq "an image without the plugin that the checkout has" "$OUT" "agent"
+eq "and every container it created is removed" "$(count '^docker create')" "$(count '^docker rm -v cid-')"
 rm -rf "$W/img" "$W/co"
 
 # =============================================================================
@@ -586,6 +611,10 @@ has "and the broker" "compose_build build docker-broker" "$(calls)"
 has "and recreates the broker" "docker compose up -d --no-deps docker-broker" "$(calls)"
 STUB_STALE_BAKED=recon STUB_CHANGED="recon/main.py" update --pulled
 eq "named once when the diff names it too" "$(grep -c 'build recon' "$W/calls.log")" "1"
+
+STUB_STALE_BAKED="recon agent" update --pulled
+eq "an agent image with another plugin: the rebuild exits 0" "$RC" "0"
+has "it builds the agent" "agent" "$(grep '^compose_build' "$W/calls.log")"
 
 STUB_STALE_BAKED=recon run _status_update_report 9.9.9
 has "status names it" "WARN These images were built from other code than this checkout: recon." "$OUT"

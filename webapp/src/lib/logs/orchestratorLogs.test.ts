@@ -11,7 +11,7 @@ import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
 vi.unmock('./orchestratorLogs')
 
 import {
-  BAD_ANSWER, ORCHESTRATOR_ERROR, OrchestratorLogsError, deleteLogEntries, deleteProjectLogs, deleteSessionLogs,
+  BAD_ANSWER, ORCHESTRATOR_ERROR, OrchestratorLogsError, deleteLogEntries, deletePluginLogGroup, deleteProjectLogs, deleteSessionLogs,
   listProjectLogs, logsErrorResponse, logsFailure, openLogContent, openLogDownload, openLogsZip,
 } from './orchestratorLogs'
 
@@ -57,6 +57,19 @@ describe('deleteProjectLogs', () => {
     fetchMock.mockResolvedValue(json(200, { success: true, removed: false, bytes: 0 }))
     await deleteProjectLogs('a/b?c#d')
     expect(lastCall().url).toBe(`${BASE}/logs/projects/a%2Fb%3Fc%23d`)
+  })
+})
+
+describe('deletePluginLogGroup', () => {
+  test('one group of one project; a group of the core or one in use is the orchestrator\'s to refuse', async () => {
+    fetchMock.mockResolvedValue(json(200, { success: true, removed: true }))
+    expect(await deletePluginLogGroup('p1', 'example_jobs')).toEqual({ removed: true })
+    expect([lastCall().url, lastCall().init.method]).toEqual([`${BASE}/logs/projects/p1/plugin-groups/example_jobs`, 'DELETE'])
+    fetchMock.mockResolvedValue(json(409, { detail: 'log_in_use' }))
+    await expect(deletePluginLogGroup('p1', 'example_jobs')).rejects.toMatchObject({ status: 409, code: 'log_in_use' })
+    fetchMock.mockClear()
+    await expect(deletePluginLogGroup('p1', '..')).rejects.toMatchObject({ status: null, code: 'invalid_id' })
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })
 

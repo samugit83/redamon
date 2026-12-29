@@ -3636,8 +3636,8 @@ model CorePluginInstall {
   // No foreign key, as for PluginInstall.installedBy. Null when it was installed from the command line.
   installedByUserId String? @map("installed_by_user_id")
   updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at")
-  // install | update, from Root's confirmation until the updater reports the end. While any row has
-  // one, no scan and no agent run starts (src/lib/corePlugins/maintenance.ts).
+  // install | update | remove | remove_and_delete_data, from Root's confirmation until the updater
+  // reports the end. While any row has one, no scan and no agent run starts (src/lib/corePlugins/maintenance.ts).
   operation       String?
   // The name of its folder in the staging volume and of its status file.
   operationId     String?   @map("operation_id")
@@ -3649,6 +3649,12 @@ model CorePluginInstall {
   // public | private. No default: a private plugin written without it would never be checked.
   access          String
   removedAt       DateTime? @map("removed_at")
+  // Null when it was removed from the command line.
+  removedByUserId String?   @map("removed_by_user_id")
+  // Set by "Remove plugin and delete its data". Until then a removed plugin's data is still here.
+  dataDeletedAt   DateTime? @map("data_deleted_at")
+  // The `owns` list of the installed version's manifest: what deleting its data deletes, once its files are gone too.
+  owns            Json?
   // The access of a private plugin. The state (active, ending, grace, locked) is computed from these
   // by src/lib/plugins/access/accessState.ts and never stored.
   accessKeyId     String?   @map("access_key_id")

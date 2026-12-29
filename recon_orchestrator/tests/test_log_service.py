@@ -896,6 +896,53 @@ class TestExactNamesOnCaseInsensitiveDisks(_Root):
             os.close(agent)
 
 
+class TestDeletingAPluginsGroup(_Root):
+    GROUP = "example_jobs"
+
+    def folder(self, pid=PID):
+        folder = Path(self.root, "projects", pid, self.GROUP)
+        folder.mkdir(parents=True)
+        (folder / f"{STEM}.log").write_text("x")
+        return folder
+
+    def test_only_its_folder_in_that_project_goes_also_when_the_plugin_is_gone(self):
+        mine, others, recon = self.folder(), self.folder(OTHER), self.scan_entry()
+        self.assertNotIn(self.GROUP, layout.GROUPS)
+        for removed in (True, False):
+            status, _h, body = call("DELETE", f"/logs/projects/{PID}/plugin-groups/{self.GROUP}")
+            self.assertEqual((status, json.loads(body)), (200, {"success": True, "removed": removed}))
+        self.assertFalse(mine.exists())
+        self.assertTrue(others.exists() and recon.exists())
+
+    def test_a_group_of_the_core_or_a_name_that_is_none(self):
+        self.scan_entry()
+        self.agent_entry("session_1")
+        for group in ("recon", "agent", "codefix", "..", ".", "Example", "a/b", "", "x" * 41):
+            with self.assertRaises(service.InvalidId, msg=group):
+                service.delete_plugin_group(PID, group)
+        self.assertEqual(call("DELETE", f"/logs/projects/{PID}/plugin-groups/recon")[0], 400)
+        self.assertTrue((self.group_dir("recon") / f"{STEM}.log").exists())
+
+    def test_not_while_a_container_writes_to_it(self):
+        folder = self.folder()
+        self.arch.tracked.add((PID, self.GROUP, STEM))
+        self.assertEqual(call("DELETE", f"/logs/projects/{PID}/plugin-groups/{self.GROUP}")[0], 409)
+        self.assertTrue((folder / f"{STEM}.log").exists())
+        self.arch.tracked = {(OTHER, self.GROUP, STEM), (PID, "recon", STEM)}
+        self.assertEqual(service.delete_plugin_group(PID, self.GROUP), {"success": True, "removed": True})
+
+    def test_a_link_in_its_place_is_unlinked_and_a_case_variant_stays(self):
+        elsewhere = self.scan_entry(pid=OTHER)
+        Path(self.root, "projects", PID).mkdir()
+        Path(self.root, "projects", PID, self.GROUP).symlink_to(elsewhere)
+        self.assertTrue(service.delete_plugin_group(PID, self.GROUP)["removed"])
+        self.assertTrue((elsewhere / f"{STEM}.log").exists())
+        folder = self.folder()
+        with _CaseInsensitiveView(self.GROUP):
+            self.assertFalse(service.delete_plugin_group(PID, self.GROUP)["removed"])
+        self.assertTrue(folder.exists())
+
+
 class TestDeletingAProject(_Root):
     def test_its_containers_are_untracked_before_its_tree_goes(self):
         self.scan_entry()

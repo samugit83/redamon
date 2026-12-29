@@ -2954,12 +2954,13 @@ async def workspace_delete(
     projectId: str = Query(...),
     path: str = Query(...),
     recursive: bool = Query(False),
+    follow: bool = Query(True),
 ):
-    """Delete a file or directory (recursive required for dirs)."""
+    """Delete a file or directory (recursive required for dirs). `follow=false`: no link in `path` is followed."""
     if not projectId:
         return JSONResponse(content={"error": "projectId required"}, status_code=400)
     try:
-        workspace_fs.delete_for_project(projectId, path, recursive)
+        workspace_fs.delete_for_project(projectId, path, recursive, follow_symlinks=follow)
         return {"projectId": projectId, "path": path, "deleted": True}
     except ImportFailure as e:
         return JSONResponse(content=error_body(e.code, jobId=e.detail), status_code=e.status)

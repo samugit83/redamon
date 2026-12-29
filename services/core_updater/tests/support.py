@@ -51,6 +51,11 @@ class FakeDocker:
         self.labels: dict[str, dict[str, str]] = {}
         self.services = {"recon-orchestrator", "agent", "webapp", "postgres"}
         self.plugin_containers: dict[str, str] = {}
+        #: Networks and volumes by name, each with its plugin's id.
+        self.networks: dict[str, str] = {}
+        self.volumes: dict[str, str] = {}
+        #: Volumes a container that is not the plugin's uses.
+        self.volumes_in_use: set[str] = set()
         self.work: list[str] = []
         self.fails_to_build: set[str] = set()
         self.fails_to_start: set[str] = set()
@@ -69,6 +74,7 @@ class FakeDocker:
         self.built_from: dict | None = None
         self._ids = 0
         self.removed_ids: set[str] = set()
+        self.asked_to_remove: set[str] = set()
 
     def _new(self, name: str, labels: dict[str, str], content: bytes = b"") -> None:
         self._ids += 1
@@ -94,9 +100,13 @@ class FakeDocker:
         self.images[name] = self.images[image]
 
     def remove_image(self, image: str) -> None:
-        self.images = {name: i for name, i in self.images.items() if image not in (name, i)}
+        left = {name: i for name, i in self.images.items() if image not in (name, i)}
+        # Docker deletes an image with its last name.
+        self.removed_ids |= set(self.images.values()) - set(left.values())
+        self.images = left
 
     def remove_untagged(self, image_id: str) -> None:
+        self.asked_to_remove.add(image_id)
         if image_id not in self.images.values():
             self.removed_ids.add(image_id)
 
@@ -161,11 +171,26 @@ class FakeDocker:
         self.ups.append((files, services, recreate))
         for name in services:
             if name not in self.services:
-                self.plugin_containers[name] = ID
+                data = next(d for d in (json.loads(Path(f).read_text()) for f in files if f.endswith(".json"))
+                            if name in d["services"])
+                plugin_id = data["services"][name]["labels"][overlay.LABEL]
+                self.plugin_containers[name] = plugin_id
+                self.networks |= {n: plugin_id for n in data["networks"]}
+                self.volumes |= {v: plugin_id for v in data["volumes"]}
 
     def remove_containers(self, label: str, keep: set[str]) -> None:
         plugin_id = label.partition("=")[2]
         self.plugin_containers = {n: p for n, p in self.plugin_containers.items() if p != plugin_id or n in keep}
+
+    def remove_networks(self, label: str) -> None:
+        plugin_id = label.partition("=")[2]
+        assert plugin_id not in self.plugin_containers.values()
+        self.networks = {n: p for n, p in self.networks.items() if p != plugin_id}
+
+    def remove_volumes(self, label: str) -> list[str]:
+        plugin_id = label.partition("=")[2]
+        self.volumes = {v: p for v, p in self.volumes.items() if p != plugin_id or v in self.volumes_in_use}
+        return [v for v, p in self.volumes.items() if p == plugin_id]
 
     def normalize(self, data: dict, folder: Path) -> dict:
         return {"services": data["services"], "volumes": data.get("volumes", {}), "networks": {"default": {}}}
@@ -179,6 +204,9 @@ class World:
         self.staging, state, status = (tmp_path / n for n in ("staging", "state", "status"))
         for folder in (self.repo / "core-plugins", self.staging, state, status):
             folder.mkdir(parents=True)
+        for path in ("webapp/prisma/schema.prisma", "webapp/src/lib/corePlugins/coreNames.json"):
+            (self.repo / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.repo / path).write_bytes((REPO / path).read_bytes())
         self.up = install.Updater(
             repo=self.repo, staging=self.staging, state=State(state), status=Status(status),
             ring=Keyring((Key(self.core.id, self.core.public),), frozenset(), (), ("redamon-dist",)),
@@ -215,6 +243,14 @@ class World:
         assert install.run(self.up, operation), self.result(operation)
         return operation
 
+    def ask_removal(self, plugin_id: str = ID, delete_data: bool = False) -> str:
+        self._operations += 1
+        operation = f"{self._operations:032x}"
+        folder = self.staging / operation
+        folder.mkdir()
+        (folder / "request.json").write_text(json.dumps({"op": "remove", "id": plugin_id, "deleteData": delete_data}))
+        return operation
+
     def result(self, operation: str) -> dict:
         return json.loads((self.up.status.operations / f"{operation}.json").read_text())
 
@@ -227,6 +263,7 @@ class World:
             "files": {str(p.relative_to(self.plugins)): (p.stat().st_mode & 0o777, p.read_bytes())
                       for p in sorted(self.plugins.rglob("*")) if p.is_file()},
             "images": dict(self.docker.images), "containers": dict(self.docker.plugin_containers),
+            "networks": dict(self.docker.networks), "volumes": dict(self.docker.volumes),
         }
 
 

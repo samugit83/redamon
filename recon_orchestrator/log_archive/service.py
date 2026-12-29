@@ -77,6 +77,11 @@ class NotFound(LogServiceError):
     code = "not_found"
 
 
+class InUse(LogServiceError):
+    status = 409
+    code = "log_in_use"
+
+
 class Unavailable(LogServiceError):
     status = 503
     code = "logs_unavailable"
@@ -994,6 +999,32 @@ def delete_agent_session(project_id: str, session_id) -> dict:
             return {"success": True, "removed": True}
     finally:
         os.close(agent_fd)
+
+
+def delete_plugin_group(project_id: str, group: str) -> dict:
+    """Remove the whole folder of a Core plugin's group from one project. A group of
+    the core is InvalidId; one a live container still writes to is refused."""
+    check_pid(project_id)
+    if not layout.valid_plugin_group(group):
+        raise InvalidId()
+    with layout.project_lock(project_id):
+        if any(entry_id.partition("/")[0] == group for entry_id in tracked_ids(project_id)):
+            raise InUse()
+        root_fd = open_root()
+        try:
+            project_fd = open_exact(root_fd, ("projects", project_id))
+        finally:
+            os.close(root_fd)
+        if project_fd is None:
+            return {"success": True, "removed": False}
+        try:
+            if not layout.exact_name(project_fd, group):
+                return {"success": True, "removed": False}
+            return {"success": True, "removed": remove_tree(project_fd, group)}
+        except OSError as e:
+            raise Unavailable() from e
+        finally:
+            os.close(project_fd)
 
 
 def delete_project(project_id: str) -> dict:

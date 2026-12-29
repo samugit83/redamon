@@ -39,6 +39,24 @@ export async function asImport<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
+export interface WorkRefusal {
+  code: 'work_running' | 'work_unknown'
+  message: string
+  /** For `work_running`: what runs, by project. */
+  work: string[]
+}
+
+/** Why a Core operation cannot start now, in the words of that operation; null when nothing runs. */
+export async function workRefusal(doing: 'Installing' | 'Removing', done: 'installed' | 'removed'): Promise<WorkRefusal | null> {
+  const { running, unverified } = await activeWork()
+  if (running.length > 0) {
+    return { code: 'work_running', work: running, message: `Stop what is running first: ${running.join(', ')}. ${doing} restarts RedAmon.` }
+  }
+  if (unverified.length === 0) return null
+  const asked = unverified.map((s) => (s === 'scans' ? 'a scan' : 'an agent run')).join(' or ')
+  return { code: 'work_unknown', work: [], message: `RedAmon could not check whether ${asked} is under way, so nothing was ${done}. Try again.` }
+}
+
 export async function activeWork(): Promise<ActiveWork> {
   const [scans, agent, dispatching, triage, applies, held] = await Promise.all([
     liveScans(),

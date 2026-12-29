@@ -2985,14 +2985,25 @@ def rename_for_project(project_id: str, path: str, new_name: str) -> str:
     return str(new_full.relative_to(root))
 
 
-def delete_for_project(project_id: str, path: str, recursive: bool = False) -> None:
+def delete_for_project(project_id: str, path: str, recursive: bool = False, follow_symlinks: bool = True) -> None:
+    """`follow_symlinks=False` is for a caller that means exactly `path`: a link in its place is
+    removed itself, and behind a link on the way nothing is `path`, wherever the link leads."""
     if is_protected_path(path):
         raise ValueError(f"cannot delete protected path: {path}")
-    full = resolve_for_project(project_id, path)
+    # Resolving a path makes the project's folder and the default ones: not for one that has none.
+    _validate_project_id(project_id)
+    if not follow_symlinks and not (WORKSPACE_ROOT / project_id).exists():
+        raise ValueError(f"not found: {path}")
+    full = resolve_for_project(project_id, path, follow_symlinks=follow_symlinks)
+    if not follow_symlinks and os.path.realpath(full.parent) != str(full.parent):
+        raise ValueError(f"not found: {path}")
     if not (full.exists() or full.is_symlink()):
         raise ValueError(f"not found: {path}")
     check_not_busy(project_id, path)
     with _pinned_parent(full, (WORKSPACE_ROOT / project_id).resolve()) as (dir_fd, name):
+        # Asked again of the opened folder: a link can have been put on the way since.
+        if not follow_symlinks and os.readlink(f"/proc/self/fd/{dir_fd}") != str(full.parent):
+            raise ValueError(f"not found: {path}")
         if statlib.S_ISDIR(os.stat(name, dir_fd=dir_fd, follow_symlinks=False).st_mode) and not recursive:
             raise ValueError(f"{path} is a directory (pass recursive=True)")
         _remove_at(dir_fd, name)

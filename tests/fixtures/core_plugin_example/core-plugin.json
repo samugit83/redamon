@@ -14,5 +14,10 @@
   "webapp": "webapp",
   "alwaysAvailable": [],
   "removalRefusedWhile": [],
+  "owns": {
+    "paths": ["workspace/{project}/example-core-plugin/"],
+    "graphLabels": ["ExampleNote"],
+    "logGroups": ["example_core_plugin"]
+  },
   "docs": { "path": "docs", "home": "Home", "gettingStarted": "Getting-Started" }
 }

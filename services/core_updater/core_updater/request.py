@@ -1,4 +1,4 @@
-"""The one thing the webapp may ask: an operation from a fixed list, a plugin id and a version.
+"""The one thing the webapp may ask: an operation from a fixed list on one plugin.
 
 Every other value the updater uses comes from a file whose signature it checked.
 """
@@ -15,14 +15,17 @@ from .errors import Refused
 
 # `update` is an install of a plugin that is already there: the updater decides which from its
 # own record, so a wrong word here changes nothing.
-_FIELDS = {"install": {"op", "id", "version"}, "update": {"op", "id", "version"}}
+_FIELDS = {"install": {"op", "id", "version"}, "update": {"op", "id", "version"},
+           "remove": {"op", "id", "deleteData"}}
 
 
 @dataclass(frozen=True)
 class Request:
     op: str
     id: str
-    version: str
+    version: str | None = None
+    #: With `remove`: whether the plugin's volumes go too. Its rows and nodes are the webapp's to delete.
+    delete_data: bool = False
 
 
 def _no_duplicates(pairs: list[tuple[str, object]]) -> dict:
@@ -47,6 +50,10 @@ def parse_request(raw: bytes) -> Request:
         raise Refused(f"a request to {op} holds exactly {', '.join(sorted(fields))}")
     if not isinstance(data["id"], str) or not PLUGIN_ID.fullmatch(data["id"]) or data["id"] in RESERVED_IDS:
         raise Refused("the request names no valid plugin id")
+    if op == "remove":
+        if not isinstance(data["deleteData"], bool):
+            raise Refused("the request does not say whether to delete the plugin's data")
+        return Request(op, data["id"], delete_data=data["deleteData"])
     try:
         parse_version(data["version"])
     except ValueError:

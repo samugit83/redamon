@@ -2282,6 +2282,13 @@ async def logs_delete_session(project_id: str, session: str):
     return await _logs_call(log_service.delete_agent_session, project_id, session)
 
 
+@app.delete("/logs/projects/{project_id}/plugin-groups/{group}")
+async def logs_delete_plugin_group(project_id: str, group: str):
+    """{"success": true, "removed": bool}: a Core plugin's log group, installed or
+    not. A group of the core is refused."""
+    return await _logs_call(log_service.delete_plugin_group, project_id, group)
+
+
 @app.delete("/logs/projects/{project_id}")
 async def logs_delete_project(project_id: str):
     """{"success": true, "removed": bool, "bytes": int}: the project's

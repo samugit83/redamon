@@ -25,6 +25,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 _AGENTIC_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, _AGENTIC_DIR)
@@ -265,6 +266,51 @@ class TestDelete(HttpHelperTestBase):
         self._seed("p1", {})
         with self.assertRaises(ValueError):
             workspace_fs.delete_for_project("p1", "../../etc/passwd")
+
+    def test_without_following_a_link_in_its_place_goes_and_what_it_names_stays(self):
+        self._seed("p1", {"notes/mine.md": b"v"})
+        root = workspace_fs.WORKSPACE_ROOT / "p1"
+        for target in ("notes", ".", "/etc", "gone"):
+            with self.subTest(target=target):
+                os.symlink(target, root / "widget")
+                workspace_fs.delete_for_project("p1", "widget", recursive=True, follow_symlinks=False)
+                self.assertFalse(os.path.lexists(root / "widget"))
+                self.assertEqual((root / "notes/mine.md").read_bytes(), b"v")
+
+    def test_without_following_nothing_is_there_behind_a_link(self):
+        self._seed("p1", {"notes/cache/mine.md": b"v"})
+        root = workspace_fs.WORKSPACE_ROOT / "p1"
+        for target in ("notes", "/etc", "gone"):
+            with self.subTest(target=target):
+                os.symlink(target, root / "widget")
+                with self.assertRaisesRegex(ValueError, "^not found: widget/cache$"):
+                    workspace_fs.delete_for_project("p1", "widget/cache", recursive=True, follow_symlinks=False)
+                os.unlink(root / "widget")
+        self.assertEqual((root / "notes/cache/mine.md").read_bytes(), b"v")
+
+    def test_without_following_a_link_put_on_the_way_after_the_check_is_seen(self):
+        self._seed("p1", {"notes/cache/mine.md": b"v", "widget/cache/a": b"v"})
+        root = workspace_fs.WORKSPACE_ROOT / "p1"
+
+        def swap(*_):
+            os.rename(root / "widget", root / "aside")
+            os.symlink("notes", root / "widget")
+
+        with patch.object(workspace_fs, "check_not_busy", swap), self.assertRaisesRegex(ValueError, "^not found"):
+            workspace_fs.delete_for_project("p1", "widget/cache", recursive=True, follow_symlinks=False)
+        self.assertEqual((root / "notes/cache/mine.md").read_bytes(), b"v")
+
+    def test_without_following_a_real_folder_goes_as_before(self):
+        self._seed("p1", {"widget/cache/deep/a": b"v", "widget/keep": b"v"})
+        workspace_fs.delete_for_project("p1", "widget/cache", recursive=True, follow_symlinks=False)
+        self.assertEqual(os.listdir(workspace_fs.WORKSPACE_ROOT / "p1" / "widget"), ["keep"])
+
+    def test_without_following_a_project_with_no_workspace_gets_none(self):
+        with self.assertRaisesRegex(ValueError, "^not found: widget$"):
+            workspace_fs.delete_for_project("p9", "widget", recursive=True, follow_symlinks=False)
+        self.assertFalse((workspace_fs.WORKSPACE_ROOT / "p9").exists())
+        with self.assertRaisesRegex(ValueError, "invalid project_id"):
+            workspace_fs.delete_for_project("../p9", "widget", recursive=True, follow_symlinks=False)
 
 
 # =============================================================================

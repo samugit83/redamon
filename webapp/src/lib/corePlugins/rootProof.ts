@@ -4,7 +4,7 @@ import { auditActorOf, sessionActor } from '@/lib/auditActor'
 import { refuseWhileActingAs } from '@/lib/authz/actAsRefusals'
 import { rbacFlags } from '@/lib/authz/flags'
 import { requireRootPower } from '@/lib/authz/rootPowers'
-import type { Session } from '@/lib/session'
+import { isInternalRequest, type Session } from '@/lib/session'
 
 /**
  * The proof that a Core operation was confirmed by Root: its account, read fresh, with its own
@@ -32,7 +32,20 @@ export async function proveRootPower(request: NextRequest, session: Session, pas
   const refusal = (await refuseWhileActingAs({ session, always: true }, 'manage_core_plugins'))
     ?? (await requireRootPower(request, session, password, ROOT_ONLY))
   if (refusal) return refusal
-  const proof: RootProof = Object.freeze({ actor: auditActorOf(sessionActor(session)) })
+  return give(auditActorOf(sessionActor(session)))
+}
+
+/**
+ * The proof of the server's own command line, which holds the master internal key and needs no account:
+ * whoever can run ./redamon.sh there can do all of this anyway. Its audit rows name nobody.
+ */
+export function proveHost(request: NextRequest): RootProof | NextResponse {
+  if (!isInternalRequest(request)) return NextResponse.json({ error: 'Unauthorized', code: 'unauthorized' }, { status: 401 })
+  return give(auditActorOf(null))
+}
+
+function give(actor: AuditActor): RootProof {
+  const proof: RootProof = Object.freeze({ actor })
   given.set(proof, Date.now())
   return proof
 }

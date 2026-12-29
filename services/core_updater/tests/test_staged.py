@@ -20,11 +20,19 @@ def folder(tmp_path):
 
 
 def read(folder):
-    return staged.read_staged(folder.parent, folder.name)
+    return staged.read_request(folder.parent, folder.name), staged.read_staged(folder.parent, folder.name)
 
 
 def test_the_four_files(folder):
-    assert read(folder) == staged.Staged(b"r", b"c", b"s", b"p")
+    assert read(folder) == (b"r", staged.Staged(b"c", b"s", b"p"))
+
+
+def test_a_removal_has_only_its_request(folder):
+    for name in ("catalog.json", "catalog.json.sig", "plugin.tar.gz"):
+        (folder / name).unlink()
+    assert staged.read_request(folder.parent, folder.name) == b"r"
+    with pytest.raises(Refused, match="catalog.json cannot be opened"):
+        staged.read_staged(folder.parent, folder.name)
 
 
 @pytest.mark.parametrize("name", list(FILES))
@@ -84,7 +92,7 @@ def test_each_file_is_opened_once(folder, monkeypatch):
             (folder / "swap").write_bytes(b"other")
         return fd
     monkeypatch.setattr(staged.os, "open", counting)
-    got = read(folder)
+    _, got = read(folder)
     assert sorted(o for o in opened if o in FILES) == sorted(FILES)
     assert got.archive == b"p" or got.archive == b"other"
 
@@ -93,6 +101,8 @@ def test_each_file_is_opened_once(folder, monkeypatch):
 def test_an_operation_id_is_never_a_path(tmp_path, operation):
     with pytest.raises(Refused, match="no valid id"):
         staged.read_staged(tmp_path, operation)
+    with pytest.raises(Refused, match="no valid id"):
+        staged.read_request(tmp_path, operation)
 
 
 def test_a_linked_operation_folder(folder, tmp_path):

@@ -28,7 +28,7 @@ vi.mock('@/lib/prisma', () => ({
   },
 }))
 
-import { activeWork, asImport } from './activeWork'
+import { activeWork, asImport, workRefusal } from './activeWork'
 
 const session = (projectId: string, running: boolean) => ({
   user_id: 'u1', project_id: projectId, session_id: 's', running, connected: true, started_at: null,
@@ -100,4 +100,17 @@ it('says which service did not answer, and still names what the other one runs',
   expect(await activeWork()).toEqual({ running: ['an agent run on Project p2'], unverified: ['scans'] })
   h.down = ['scans', 'agent']
   expect(await activeWork()).toEqual({ running: [], unverified: ['scans', 'agent'] })
+})
+
+it('refuses in the words of what was asked for', async () => {
+  expect(await workRefusal('Installing', 'installed')).toBeNull()
+  h.sessions = [session('p1', true)]
+  expect(await workRefusal('Removing', 'removed')).toEqual({
+    code: 'work_running', work: ['an agent run on Project p1'], message: 'Stop what is running first: an agent run on Project p1. Removing restarts RedAmon.',
+  })
+  h.sessions = []
+  h.down = ['scans', 'agent']
+  expect(await workRefusal('Installing', 'installed')).toEqual({
+    code: 'work_unknown', work: [], message: 'RedAmon could not check whether a scan or an agent run is under way, so nothing was installed. Try again.',
+  })
 })

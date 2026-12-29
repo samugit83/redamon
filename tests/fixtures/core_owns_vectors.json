@@ -1,0 +1,809 @@
+{
+ "comment": "What a Core plugin named widget may own: services/core_updater/core_updater/owns.py and webapp/src/lib/corePlugins/owns.ts give the same answer.",
+ "schema": [
+  "model Project {",
+  "  id        String  @id @default(cuid())",
+  "  name      String",
+  "  /// owner: core-plugin widget",
+  "  widgetOn  Boolean @default(false) @map(\"widget_on\")",
+  "  widgetUrl String? @map(\"widget_url\") /// owner: core-plugin widget",
+  "  /// owner: core-plugin widget",
+  "  widgetRef String  @default(uuid())",
+  "  /// owner: core-plugin widget",
+  "  widgetTag String",
+  "  /// Kept by the widget screen, which is no owner: core-plugin widget here.",
+  "  notes     String?",
+  "  /// owner: core-plugin gadget",
+  "  gadgetOn  Boolean @default(false)",
+  "",
+  "  @@map(\"projects\")",
+  "}",
+  "",
+  "/// One run of a widget.",
+  "/// owner: core-plugin widget",
+  "model WidgetRun {",
+  "  id        String  @id @default(cuid())",
+  "  projectId String",
+  "  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)",
+  "",
+  "  @@map(\"widget_runs\")",
+  "}",
+  "",
+  "/// owner: core-plugin gadget",
+  "model GadgetRun {",
+  "  id String @id",
+  "}",
+  "",
+  "// owner: core-plugin widget",
+  "model Plain {",
+  "  id String @id",
+  "}",
+  "",
+  "/// owner: core-plugin widget",
+  "",
+  "model Detached {",
+  "  id String @id",
+  "}",
+  ""
+ ],
+ "core": {
+  "graphLabels": [
+   "Domain",
+   "Muted"
+  ],
+  "logGroups": [
+   "agent",
+   "recon"
+  ],
+  "workspaceFolders": [
+   "notes",
+   "uploads"
+  ]
+ },
+ "cases": [
+  {
+   "name": "nothing owned",
+   "manifest": {},
+   "others": {
+    "gadget": {
+     "graphLabels": [
+      "GadgetNode"
+     ],
+     "logGroups": [
+      "gadget_log"
+     ]
+    }
+   },
+   "problem": null
+  },
+  {
+   "name": "everything it may own",
+   "manifest": {
+    "owns": {
+     "models": [
+      "WidgetRun"
+     ],
+     "columnResets": [
+      {
+       "model": "Project",
+       "column": "widgetOn"
+      },
+      {
+       "model": "Project",
+       "column": "widgetUrl"
+      }
+     ],
+     "paths": [
+      "workspace/{project}/widget",
+      "workspace/{project}/widget/cache/"
+     ],
+     "graphLabels": [
+      "WidgetNode"
+     ],
+     "volumes": [
+      "widget-data"
+     ],
+     "logGroups": [
+      "widget"
+     ]
+    },
+    "removalRefusedWhile": [
+     "work_running"
+    ]
+   },
+   "others": {
+    "gadget": {
+     "graphLabels": [
+      "GadgetNode"
+     ],
+     "logGroups": [
+      "gadget_log"
+     ]
+    }
+   },
+   "problem": null
+  },
+  {
+   "name": "a table of RedAmon",
+   "manifest": {
+    "owns": {
+     "models": [
+      "Project"
+     ]
+    }
+   },
+   "others": {
+    "gadget": {
+     "graphLabels": [
+      "GadgetNode"
+     ],
+     "logGroups": [
+      "gadget_log"
+     ]
+    }
+   },
+   "problem": "owns.models names Project, which is RedAmon's own"
+  },
+  {
+   "name": "a table of another plugin",
+   "manifest": {
+    "owns": {
+     "models": [
+      "WidgetRun",
+      "GadgetRun"
+     ]
+    }
+   },
+   "others": {
+    "gadget": {
+     "graphLabels": [
+      "GadgetNode"
+     ],
+     "logGroups": [
+      "gadget_log"
+     ]
+    }
+   },
+   "problem": "owns.models names GadgetRun, which is of gadget"
+  },
+  {
+   "name": "a table that does not exist",
+   "manifest": {
+    "owns": {
+     "models": [
+      "Ghost"
+     ]
+    }
+   },
+   "others": {
+    "gadget": {
+     "graphLabels": [
+      "GadgetNode"
+     ],
+     "logGroups": [
+      "gadget_log"
+     ]
+    }
+   },
+   "problem": "owns.models names Ghost, which RedAmon does not have"
+  },
+  {
+   "name": "a table marked in an ordinary comment",
+   "manifest": {
+    "owns": {
+     "models": [
+      "Plain"
+     ]
+    }
+   },
+   "others": {
+    "gadget": {
+     "graphLabels": [
+      "GadgetNode"
+     ],
+     "logGroups": [
+      "gadget_log"
+     ]
+    }
+   },
+   "problem": "owns.models names Plain, which is RedAmon's own"
+  },
+  {
+   "name": "a marker that an empty line cuts off",
+   "manifest": {
+    "owns": {
+     "models": [
+      "Detached"
+     ]
+    }
+   },
+   "others": {
+    "gadget": {
+     "graphLabels": [
+      "GadgetNode"
+     ],
+     "logGroups": [
+      "gadget_log"
+     ]
+    }
+   },
+   "problem": "owns.models names Detached, which is RedAmon's own"
+  },
+  {
+   "name": "a column of RedAmon",
+   "manifest": {
+    "owns": {
+     "columnResets": [
+      {
+       "model": "Project",
+       "column": "name"
+      }
+     ]
+    }
+   },
+   "others": {
+    "gadget": {
+     "graphLabels": [
+      "GadgetNode"
+     ],
+     "logGroups": [
+      "gadget_log"
+     ]
+    }
+   },
+   "problem": "owns.columnResets names Project.name, which is RedAmon's own"
+  },
+  {
+   "name": "a column whose comment only talks about an owner",
+   "manifest": {
+    "owns": {
+     "columnResets": [
+      {
+       "model": "Project",
+       "column": "notes"
+      }
+     ]
+    }
+   },
+   "others": {
+    "gadget": {
+     "graphLabels": [
+      "GadgetNode"
+     ],
+     "logGroups": [
+      "gadget_log"
+     ]
+    }
+   },
+   "problem": "owns.columnResets names Project.notes, which is RedAmon's own"
+  },
+  {
+   "name": "a column of another plugin",
+   "manifest": {
+    "owns": {
+     "columnResets": [
+      {
+       "model": "Project",
+       "column": "gadgetOn"
+      }
+     ]
+    }
+   },
+   "others": {
+    "gadget": {
+     "graphLabels": [
+      "GadgetNode"
+     ],
+     "logGroups": [
+      "gadget_log"
+     ]
+    }
+   },
+   "problem": "owns.columnResets names Project.gadgetOn, which is of gadget"
+  },
+  {
+   "name": "a column of its own table is not marked itself",
+   "manifest": {
+    "owns": {
+     "columnResets": [
+      {
+       "model": "WidgetRun",
+       "column": "projectId"
+      }
+     ]
+    }
+   },
+   "others": {
+    "gadget": {
+     "graphLabels": [
+      "GadgetNode"
+     ],
+     "logGroups": [
+      "gadget_log"
+     ]
+    }
+   },
+   "problem": "owns.columnResets names WidgetRun.projectId, which is RedAmon's own"
+  },
+  {
+   "name": "a column that does not exist",
+   "manifest": {
+    "owns": {
+     "columnResets": [
+      {
+       "model": "Project",
+       "column": "ghost"
+      }
+     ]
+    }
+   },
+   "others": {
+    "gadget": {
+     "graphLabels": [
+      "GadgetNode"
+     ],
+     "logGroups": [
+      "gadget_log"
+     ]
+    }
+   },
+   "problem": "owns.columnResets names Project.ghost, which RedAmon does not have"
+  },
+  {
+   "name": "a column of a table that does not exist",
+   "manifest": {
+    "owns": {
+     "columnResets": [
+      {
+       "model": "Ghost",
+       "column": "on"
+      }
+     ]
+    }
+   },
+   "others": {
+    "gadget": {
+     "graphLabels": [
+      "GadgetNode"
+     ],
+     "logGroups": [
+      "gadget_log"
+     ]
+    }
+   },
+   "problem": "owns.columnResets names Ghost.on, which RedAmon does not have"
+  },
+  {
+   "name": "a default only the program fills in",
+   "manifest": {
+    "owns": {
+     "columnResets": [
+      {
+       "model": "Project",
+       "column": "widgetRef"
+      }
+     ]
+    }
+   },
+   "others": {
+    "gadget": {
+     "graphLabels": [
+      "GadgetNode"
+     ],
+     "logGroups": [
+      "gadget_log"
+     ]
+    }
+   },
+   "problem": "owns.columnResets names Project.widgetRef, which has no default to go back to"
+  },
+  {
+   "name": "a column with no default",
+   "manifest": {
+    "owns": {
+     "columnResets": [
+      {
+       "model": "Project",
+       "column": "widgetTag"
+      }
+     ]
+    }
+   },
+   "others": {
+    "gadget": {
+     "graphLabels": [
+      "GadgetNode"
+     ],
+     "logGroups": [
+      "gadget_log"
+     ]
+    }
+   },
+   "problem": "owns.columnResets names Project.widgetTag, which has no default to go back to"
+  },
+  {
+   "name": "a folder the core does not delete from",
+   "manifest": {
+    "owns": {
+     "paths": [
+      "output/{project}/widget"
+     ]
+    }
+   },
+   "others": {
+    "gadget": {
+     "graphLabels": [
+      "GadgetNode"
+     ],
+     "logGroups": [
+      "gadget_log"
+     ]
+    }
+   },
+   "problem": "owns.paths names output/{project}/widget, which is not in a folder of a project"
+  },
+  {
+   "name": "a folder below the root",
+   "manifest": {
+    "owns": {
+     "paths": [
+      "workspace/.code/{project}/widget"
+     ]
+    }
+   },
+   "others": {
+    "gadget": {
+     "graphLabels": [
+      "GadgetNode"
+     ],
+     "logGroups": [
+      "gadget_log"
+     ]
+    }
+   },
+   "problem": "owns.paths names workspace/.code/{project}/widget, which is not in a folder of a project"
+  },
+  {
+   "name": "dots in a name",
+   "manifest": {
+    "owns": {
+     "paths": [
+      "workspace/{project}/a..b"
+     ]
+    }
+   },
+   "others": {
+    "gadget": {
+     "graphLabels": [
+      "GadgetNode"
+     ],
+     "logGroups": [
+      "gadget_log"
+     ]
+    }
+   },
+   "problem": "owns.paths names workspace/{project}/a..b, which is not a plain path"
+  },
+  {
+   "name": "a folder every project's workspace has",
+   "manifest": {
+    "owns": {
+     "paths": [
+      "workspace/{project}/notes/"
+     ]
+    }
+   },
+   "others": {
+    "gadget": {
+     "graphLabels": [
+      "GadgetNode"
+     ],
+     "logGroups": [
+      "gadget_log"
+     ]
+    }
+   },
+   "problem": "owns.paths names workspace/{project}/notes/, in a folder of RedAmon's own"
+  },
+  {
+   "name": "a folder inside one of them",
+   "manifest": {
+    "owns": {
+     "paths": [
+      "workspace/{project}/notes/widget"
+     ]
+    }
+   },
+   "others": {
+    "gadget": {
+     "graphLabels": [
+      "GadgetNode"
+     ],
+     "logGroups": [
+      "gadget_log"
+     ]
+    }
+   },
+   "problem": "owns.paths names workspace/{project}/notes/widget, in a folder of RedAmon's own"
+  },
+  {
+   "name": "one of them as another case writes it",
+   "manifest": {
+    "owns": {
+     "paths": [
+      "workspace/{project}/Notes"
+     ]
+    }
+   },
+   "others": {
+    "gadget": {
+     "graphLabels": [
+      "GadgetNode"
+     ],
+     "logGroups": [
+      "gadget_log"
+     ]
+    }
+   },
+   "problem": "owns.paths names workspace/{project}/Notes, in a folder of RedAmon's own"
+  },
+  {
+   "name": "another plugin's folder",
+   "manifest": {
+    "owns": {
+     "paths": [
+      "workspace/{project}/gadget/cache"
+     ]
+    }
+   },
+   "others": {
+    "gadget": {
+     "graphLabels": [
+      "GadgetNode"
+     ],
+     "logGroups": [
+      "gadget_log"
+     ],
+     "paths": [
+      "workspace/{project}/gadget/cache/"
+     ]
+    }
+   },
+   "problem": "owns.paths names workspace/{project}/gadget/cache, which overlaps with workspace/{project}/gadget/cache/ of gadget"
+  },
+  {
+   "name": "a folder that holds another plugin's",
+   "manifest": {
+    "owns": {
+     "paths": [
+      "workspace/{project}/Gadget"
+     ]
+    }
+   },
+   "others": {
+    "gadget": {
+     "graphLabels": [
+      "GadgetNode"
+     ],
+     "logGroups": [
+      "gadget_log"
+     ],
+     "paths": [
+      "workspace/{project}/gadget/cache/"
+     ]
+    }
+   },
+   "problem": "owns.paths names workspace/{project}/Gadget, which overlaps with workspace/{project}/gadget/cache/ of gadget"
+  },
+  {
+   "name": "a folder inside another plugin's",
+   "manifest": {
+    "owns": {
+     "paths": [
+      "workspace/{project}/gadget/cache/widget"
+     ]
+    }
+   },
+   "others": {
+    "gadget": {
+     "graphLabels": [
+      "GadgetNode"
+     ],
+     "logGroups": [
+      "gadget_log"
+     ],
+     "paths": [
+      "workspace/{project}/gadget/cache/"
+     ]
+    }
+   },
+   "problem": "owns.paths names workspace/{project}/gadget/cache/widget, which overlaps with workspace/{project}/gadget/cache/ of gadget"
+  },
+  {
+   "name": "a folder beside another plugin's",
+   "manifest": {
+    "owns": {
+     "paths": [
+      "workspace/{project}/gadget/widget"
+     ]
+    }
+   },
+   "others": {
+    "gadget": {
+     "graphLabels": [
+      "GadgetNode"
+     ],
+     "logGroups": [
+      "gadget_log"
+     ],
+     "paths": [
+      "workspace/{project}/gadget/cache/"
+     ]
+    }
+   },
+   "problem": null
+  },
+  {
+   "name": "a name that begins like another plugin's",
+   "manifest": {
+    "owns": {
+     "paths": [
+      "workspace/{project}/gadget/cache2"
+     ]
+    }
+   },
+   "others": {
+    "gadget": {
+     "graphLabels": [
+      "GadgetNode"
+     ],
+     "logGroups": [
+      "gadget_log"
+     ],
+     "paths": [
+      "workspace/{project}/gadget/cache/"
+     ]
+    }
+   },
+   "problem": null
+  },
+  {
+   "name": "a label of RedAmon",
+   "manifest": {
+    "owns": {
+     "graphLabels": [
+      "WidgetNode",
+      "Domain"
+     ]
+    }
+   },
+   "others": {
+    "gadget": {
+     "graphLabels": [
+      "GadgetNode"
+     ],
+     "logGroups": [
+      "gadget_log"
+     ]
+    }
+   },
+   "problem": "owns.graphLabels names Domain, a label of RedAmon's own"
+  },
+  {
+   "name": "the mark of a mute",
+   "manifest": {
+    "owns": {
+     "graphLabels": [
+      "Muted"
+     ]
+    }
+   },
+   "others": {
+    "gadget": {
+     "graphLabels": [
+      "GadgetNode"
+     ],
+     "logGroups": [
+      "gadget_log"
+     ]
+    }
+   },
+   "problem": "owns.graphLabels names Muted, a label of RedAmon's own"
+  },
+  {
+   "name": "a label of another plugin",
+   "manifest": {
+    "owns": {
+     "graphLabels": [
+      "GadgetNode"
+     ]
+    }
+   },
+   "others": {
+    "gadget": {
+     "graphLabels": [
+      "GadgetNode"
+     ],
+     "logGroups": [
+      "gadget_log"
+     ]
+    }
+   },
+   "problem": "owns.graphLabels names GadgetNode, a label of gadget"
+  },
+  {
+   "name": "a label another plugin no longer has",
+   "manifest": {
+    "owns": {
+     "graphLabels": [
+      "GadgetNode"
+     ]
+    }
+   },
+   "others": {},
+   "problem": null
+  },
+  {
+   "name": "a log group of RedAmon",
+   "manifest": {
+    "owns": {
+     "logGroups": [
+      "agent"
+     ]
+    }
+   },
+   "others": {
+    "gadget": {
+     "graphLabels": [
+      "GadgetNode"
+     ],
+     "logGroups": [
+      "gadget_log"
+     ]
+    }
+   },
+   "problem": "owns.logGroups names agent, a log group of RedAmon's own"
+  },
+  {
+   "name": "a log group of another plugin",
+   "manifest": {
+    "owns": {
+     "logGroups": [
+      "gadget_log"
+     ]
+    }
+   },
+   "others": {
+    "gadget": {
+     "graphLabels": [
+      "GadgetNode"
+     ],
+     "logGroups": [
+      "gadget_log"
+     ]
+    }
+   },
+   "problem": "owns.logGroups names gadget_log, a log group of gadget"
+  },
+  {
+   "name": "a condition nobody checks",
+   "manifest": {
+    "removalRefusedWhile": [
+     "work_running",
+     "moon_full"
+    ]
+   },
+   "others": {
+    "gadget": {
+     "graphLabels": [
+      "GadgetNode"
+     ],
+     "logGroups": [
+      "gadget_log"
+     ]
+    }
+   },
+   "problem": "removalRefusedWhile names moon_full, which RedAmon has no way to check"
+  }
+ ]
+}

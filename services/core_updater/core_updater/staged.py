@@ -25,7 +25,6 @@ ARCHIVE = "plugin.tar.gz"
 
 @dataclass(frozen=True)
 class Staged:
-    request: bytes
     catalog: bytes
     signature: bytes
     archive: bytes
@@ -62,8 +61,8 @@ def _open_folder(root: Path, operation: str) -> int:
         raise Refused(f"nothing is staged for this operation ({e.strerror})") from None
 
 
-def read_package(folder: Path) -> Staged:
-    """A package on its own, as the pack tool leaves it. It asks for the installation of what it holds."""
+def read_package(folder: Path) -> tuple[bytes, Staged]:
+    """A package on its own, as the pack tool leaves it, with the request for what it holds."""
     fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
     try:
         catalog = read_once(fd, CATALOG, CATALOG_MAX_BYTES)
@@ -73,17 +72,24 @@ def read_package(folder: Path) -> Staged:
         except (ValueError, RecursionError, LookupError, TypeError):
             raise Refused(f"{CATALOG} is not a catalog") from None
         # Only what the signature is checked against: an id or a version that is not signed is refused.
-        return Staged(json.dumps(request).encode(), catalog, read_once(fd, SIGNATURE, SIGNATURE_MAX_BYTES),
-                      read_once(fd, ARCHIVE, ARCHIVE_MAX_BYTES))
+        return json.dumps(request).encode(), Staged(catalog, read_once(fd, SIGNATURE, SIGNATURE_MAX_BYTES),
+                                                    read_once(fd, ARCHIVE, ARCHIVE_MAX_BYTES))
     finally:
         os.close(fd)
+
+
+def read_request(root: Path, operation: str) -> bytes:
+    folder = _open_folder(root, operation)
+    try:
+        return read_once(folder, REQUEST, REQUEST_MAX_BYTES)
+    finally:
+        os.close(folder)
 
 
 def read_staged(root: Path, operation: str) -> Staged:
     folder = _open_folder(root, operation)
     try:
         return Staged(
-            request=read_once(folder, REQUEST, REQUEST_MAX_BYTES),
             catalog=read_once(folder, CATALOG, CATALOG_MAX_BYTES),
             signature=read_once(folder, SIGNATURE, SIGNATURE_MAX_BYTES),
             archive=read_once(folder, ARCHIVE, ARCHIVE_MAX_BYTES),

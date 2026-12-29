@@ -65,6 +65,11 @@ const INTERNAL_ALLOWLIST: { method: string; pattern: RegExp }[] = [
   { method: 'POST', pattern: /^\/api\/internal\/mcp-tokens\/prune$/ },
   // Plugin reconciliation (TD-20), driven by the same loop; the route re-checks the key.
   { method: 'POST', pattern: /^\/api\/internal\/plugins\/reconcile$/ },
+  // ./redamon.sh core-plugin remove --delete-data, from inside this container; the route re-checks the key.
+  { method: 'GET', pattern: /^\/api\/internal\/core-plugins\/delete-data$/ },
+  { method: 'POST', pattern: /^\/api\/internal\/core-plugins\/delete-data$/ },
+  // ...and what the other ./redamon.sh core-plugin commands did, to be recorded.
+  { method: 'POST', pattern: /^\/api\/internal\/core-plugins\/settle$/ },
   // The RBAC expiry sweep (step 4.15), driven by the same loop; the route re-checks the key.
   { method: 'POST', pattern: /^\/api\/internal\/rbac\/sweep$/ },
   // The log service asks which sessions and projects still exist before it moves or deletes their

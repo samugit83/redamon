@@ -19,9 +19,9 @@ export const CORE_PLUGIN_CAPABILITIES = ['NET_ADMIN', 'NET_RAW'] as const
 const prismaName = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/, 'must be a Prisma name')
 
 /** What "Remove plugin and delete its data" deletes. Everything else stays. */
-const owns = z.strictObject({
-  models: uniqueList(z.string().regex(/^[A-Z][A-Za-z0-9]{0,63}$/, 'must be a Prisma model'), 50).optional(),
-  columnResets: uniqueList(z.strictObject({ model: prismaName, column: prismaName }), 50).optional(),
+const ownsOf = (most: (count: number) => number) => z.strictObject({
+  models: uniqueList(z.string().regex(/^[A-Z][A-Za-z0-9]{0,63}$/, 'must be a Prisma model'), most(50)).optional(),
+  columnResets: uniqueList(z.strictObject({ model: prismaName, column: prismaName }), most(50)).optional(),
   // `{project}` is one whole segment, so a pattern always stays under one project's own folders.
   paths: uniqueList(
     z
@@ -31,12 +31,17 @@ const owns = z.strictObject({
         /^[a-z][a-z0-9_-]*(\/[A-Za-z0-9_][A-Za-z0-9_.-]*)*\/\{project\}(\/[A-Za-z0-9_][A-Za-z0-9_.-]*)+\/?$/,
         'must be a path under a project folder, with {project}',
       ),
-    50,
+    most(50),
   ).optional(),
-  graphLabels: uniqueList(z.string().regex(/^[A-Z][A-Za-z0-9]{0,63}$/, 'must be a graph label'), 100).optional(),
-  volumes: uniqueList(z.string().regex(/^[a-z][a-z0-9-]{1,100}$/, 'must be a volume name'), 20).optional(),
-  logGroups: uniqueList(name, 20).optional(),
+  graphLabels: uniqueList(z.string().regex(/^[A-Z][A-Za-z0-9]{0,63}$/, 'must be a graph label'), most(100)).optional(),
+  volumes: uniqueList(z.string().regex(/^[a-z][a-z0-9-]{1,100}$/, 'must be a volume name'), most(20)).optional(),
+  logGroups: uniqueList(name, most(20)).optional(),
 })
+
+export const ownsSchema = ownsOf((count) => count)
+
+/** The list of a plugin's row: what several versions named, so longer than one manifest's may be. */
+export const storedOwnsSchema = ownsOf(() => Number.POSITIVE_INFINITY)
 
 export const coreManifestSchema = z.strictObject({
   id: corePluginId,
@@ -80,7 +85,7 @@ export const coreManifestSchema = z.strictObject({
   /** Both lists only add to the core's own (safetyFloor.ts); neither can shorten them. */
   alwaysAvailable: uniqueList(name, 50).optional(),
   removalRefusedWhile: uniqueList(name, 50).optional(),
-  owns: owns.optional(),
+  owns: ownsSchema.optional(),
   docs: z.strictObject({ path: relativePath, home: pageName, gettingStarted: pageName.optional() }).optional(),
   tests: z
     .strictObject({

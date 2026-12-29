@@ -26,7 +26,7 @@ import { upstreamFailure, upstreamFailureResponse } from '@/lib/routeErrors'
 import { logId, type ContentRange } from './ids'
 import { LOG_REFUSAL_REASONS, type LogDetail, type LogGroup, type LogRefusal, type LogsDeleteResult } from './types'
 
-const CONTRACT_CODES: ReadonlySet<string> = new Set(['invalid_id', 'not_found', 'logs_unavailable'])
+const CONTRACT_CODES: ReadonlySet<string> = new Set(['invalid_id', 'not_found', 'log_in_use', 'logs_unavailable'])
 export const ORCHESTRATOR_ERROR = 'orchestrator_error'
 export const BAD_ANSWER = 'orchestrator_bad_answer'
 
@@ -92,6 +92,14 @@ export async function deleteProjectLogs(projectId: string): Promise<ProjectLogsD
 /** DELETE /logs/projects/{pid}/agent/{session} (a conversation delete). A folder already gone is `removed: false`. */
 export async function deleteSessionLogs(projectId: string, sessionId: string): Promise<{ removed: boolean }> {
   const res = await orchestratorFetch(projectUrl(projectId, 'agent', sessionId), request('DELETE'))
+  const body = await answer(res)
+  if (body.success !== true || typeof body.removed !== 'boolean') throw new OrchestratorLogsError(res.status, BAD_ANSWER)
+  return { removed: body.removed }
+}
+
+/** DELETE /logs/projects/{pid}/plugin-groups/{group}: a Core plugin's log group, also of one no longer installed. */
+export async function deletePluginLogGroup(projectId: string, group: string): Promise<{ removed: boolean }> {
+  const res = await orchestratorFetch(projectUrl(projectId, 'plugin-groups', group), request('DELETE'))
   const body = await answer(res)
   if (body.success !== true || typeof body.removed !== 'boolean') throw new OrchestratorLogsError(res.status, BAD_ANSWER)
   return { removed: body.removed }

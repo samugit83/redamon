@@ -36,6 +36,7 @@ function readPlugin(entry, root) {
     archiveSha256: entry.archiveSha256, treeSha256: entry.treeSha256, signer: entry.signer, source: entry.source,
     features: manifest.features ?? [],
     alwaysAvailable: manifest.alwaysAvailable ?? [],
+    owns: manifest.owns ?? {},
     webapp: false, server: false,
   }
   if (manifest.webapp !== undefined) {
@@ -59,8 +60,8 @@ function render(plugins, sha256) {
   const installed = plugins.map(({ id, version, displayName }) => JSON.stringify({ id, version, displayName }))
   const record = sha256 === null ? 'null' : JSON.stringify({
     sha256,
-    plugins: plugins.map(({ id, version, archiveSha256, treeSha256, signer, source, features, alwaysAvailable }) => ({
-      id, version, archiveSha256, treeSha256, signer, source, features, alwaysAvailable,
+    plugins: plugins.map(({ id, version, archiveSha256, treeSha256, signer, source, features, alwaysAvailable, owns }) => ({
+      id, version, archiveSha256, treeSha256, signer, source, features, alwaysAvailable, owns,
     })),
   }, null, 2)
   return {

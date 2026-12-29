@@ -194,7 +194,7 @@ def test_an_image_that_does_not_build(installed, what):
 
 def test_a_recon_image_built_without_the_plugin(installed):
     installed.docker.wrong_label = True
-    refused(installed, installed.stage("1.2.0", serial=6), "not built with this plugin")
+    refused(installed, installed.stage("1.2.0", serial=6), f"not built with {ID} in them")
 
 
 def test_a_compose_file_that_asks_for_too_much(installed):

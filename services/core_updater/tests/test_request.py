@@ -34,6 +34,23 @@ def test_a_request_with_anything_else_in_it(change):
         parse_request(json.dumps({**GOOD, **change}).encode())
 
 
+def test_a_removal():
+    ask = {"op": "remove", "id": "example", "deleteData": True}
+    assert parse_request(json.dumps(ask).encode()) == Request("remove", "example", None, True)
+    assert parse_request(json.dumps({**ask, "deleteData": False}).encode()).delete_data is False
+
+
+@pytest.mark.parametrize("change", [
+    {"deleteData": "false"}, {"deleteData": 1}, {"deleteData": None}, {"version": "1.0.0"}, {"id": "../x"},
+    {"volumes": ["postgres_data"]},
+], ids=str)
+def test_a_removal_with_anything_else_in_it(change):
+    with pytest.raises(Refused):
+        parse_request(json.dumps({"op": "remove", "id": "example", "deleteData": True, **change}).encode())
+    with pytest.raises(Refused, match="exactly deleteData, id, op"):
+        parse_request(b'{"op": "remove", "id": "example"}')
+
+
 @pytest.mark.parametrize("field", list(GOOD))
 def test_a_request_that_misses_a_field(field):
     with pytest.raises(Refused):

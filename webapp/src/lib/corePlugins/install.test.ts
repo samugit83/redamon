@@ -21,7 +21,7 @@ const h = vi.hoisted(() => ({
 vi.mock('@/lib/prisma', () => ({ default: new Proxy({}, { get: (_t, k) => h.db[k as string] }) }))
 vi.mock('./coreKeyring', async (original) => ({ ...(await original<object>()), get CORE_KEYS() { return h.keys } }))
 vi.mock('./server.generated', () => h.record)
-vi.mock('./activeWork', () => ({ activeWork: h.work }))
+vi.mock('./activeWork', () => ({ workRefusal: h.work }))
 vi.mock('@/lib/authz/flags', () => ({ rbacFlags: () => ({ identity: h.identity }) }))
 vi.mock('@/lib/authz/actAsRefusals', () => ({ refuseWhileActingAs: h.acting }))
 vi.mock('@/lib/authz/rootPowers', () => ({ requireRootPower: h.root }))
@@ -41,6 +41,7 @@ const NOW = new Date('2027-01-02T03:04:05Z')
 const REPOSITORY = repositoryOf(PLUGIN)
 const ROOT = { userId: 'root-1', email: 'root@example.com' } as unknown as Session
 const ACTOR = { actorId: 'root-1', onBehalfOfUserId: null, actorEmail: null }
+const BUSY = { code: 'work_running', message: 'Stop what is running first: an agent run on Acme.', work: ['an agent run on Acme'] }
 const request = new NextRequest('http://localhost/api/core-plugins', { method: 'POST' })
 
 let db: FakePrisma
@@ -52,7 +53,7 @@ beforeEach(async () => {
   h.db = db as unknown as Record<string, unknown>
   h.identity = true
   h.record.CORE_RECORD = null
-  h.work.mockReset().mockResolvedValue({ running: [], unverified: [] })
+  h.work.mockReset().mockResolvedValue(null)
   h.acting.mockReset().mockResolvedValue(null)
   h.root.mockReset().mockResolvedValue(null)
   vi.stubEnv('NEXT_PUBLIC_REDAMON_VERSION', '8.2.0')
@@ -79,7 +80,7 @@ const audits = () => db.rows('auditLog').filter((a) => String(a.action).startsWi
 const built = (version: string, change: Row = {}) => {
   h.record.CORE_RECORD = { sha256: 'r', plugins: [{
     id: PLUGIN, version, archiveSha256: w.sha256Of(PLUGIN, version), treeSha256: 't'.repeat(64), signer: 'core', source: REPOSITORY,
-    features: [], alwaysAvailable: [], ...change,
+    features: [], alwaysAvailable: [], owns: {}, ...change,
   }] }
 }
 const pasteKey = () => storeAccessKey(
@@ -130,20 +131,17 @@ describe("Root's proof", () => {
 })
 
 describe('an installation that is refused leaves nothing', () => {
-  it.each([
-    ['a scan runs', { running: ['a full recon scan on Acme'], unverified: [] }, 'work_running', /a full recon scan on Acme/],
-    ['the scan engine does not answer', { running: [], unverified: ['scans'] }, 'work_unknown', /a scan is under way/],
-  ])('while %s', async (_why, work, code, message) => {
+  it('while work runs', async () => {
     w.publish(PLUGIN, { access: 'public' })
-    h.work.mockResolvedValue(work)
-    const e = await refusal(stage())
-    expect(e).toMatchObject({ code, message: expect.stringMatching(message) })
+    h.work.mockResolvedValue(BUSY)
+    expect(await refusal(stage())).toMatchObject({ code: 'work_running', message: BUSY.message, details: BUSY.work })
+    expect(h.work).toHaveBeenCalledWith('Installing', 'installed')
     await expectNothingHappened()
   })
 
   it('when work began between the first look and the start', async () => {
     w.publish(PLUGIN, { access: 'public' })
-    h.work.mockResolvedValueOnce({ running: [], unverified: [] }).mockResolvedValueOnce({ running: ['an agent run on Acme'], unverified: [] })
+    h.work.mockResolvedValueOnce(null).mockResolvedValueOnce(BUSY)
     expect((await refusal(stage())).code).toBe('work_running')
     await expectNothingHappened()
   })
@@ -170,6 +168,15 @@ describe('an installation that is refused leaves nothing', () => {
     expect((await refusal(stage())).code).toBe('no_archive')
     h.keys = [{ ...w.key, keyId: 'other' }]
     expect((await refusal(stage())).code).toBe('unknown_key')
+    await expectNothingHappened()
+  })
+
+  it('for a list of its own that names what is not its own', async () => {
+    w.publish(PLUGIN, { access: 'public', manifest: { owns: { graphLabels: ['Domain'] } } })
+    expect(await refusal(stage())).toMatchObject({ code: 'not_its_own', message: expect.stringContaining("Domain, a label of RedAmon's own") })
+    w.publish(PLUGIN, { access: 'public', manifest: { owns: { graphLabels: ['ExampleNode'] } } })
+    db.seed('corePluginInstall', [{ pluginId: 'second', version: '1.0.0', access: 'public', removedAt: NOW, owns: { graphLabels: ['ExampleNode'] } }])
+    expect(await refusal(stage())).toMatchObject({ code: 'not_its_own', message: expect.stringContaining('a label of second') })
     await expectNothingHappened()
   })
 
@@ -226,9 +233,9 @@ describe('a package that is handed to the updater', () => {
   it('is not asked for once another operation took its place', async () => {
     w.publish(PLUGIN, { access: 'public' })
     const other = 'b'.repeat(32)
-    h.work.mockResolvedValueOnce({ running: [], unverified: [] }).mockImplementationOnce(async () => {
+    h.work.mockResolvedValueOnce(null).mockImplementationOnce(async () => {
       await db.corePluginInstall.update({ where: { pluginId: PLUGIN }, data: { operationId: other } })
-      return { running: [], unverified: [] }
+      return null
     })
     expect((await refusal(stage())).name).toBe('CoreOperationBusy')
     expect(row()).toMatchObject({ operationId: other, operationArgs: { handedOver: false } })
@@ -249,7 +256,7 @@ describe('a package that is handed to the updater', () => {
     built('1.0.0')
     expect(await coreOperationRefusal()).toBeNull()
     expect(row()).toMatchObject({
-      version: '1.0.0', signer: 'core', runtime: 'core', archiveSha256: w.sha256Of(PLUGIN, '1.0.0'), installedByUserId: 'root-1',
+      owns: {}, version: '1.0.0', signer: 'core', runtime: 'core', archiveSha256: w.sha256Of(PLUGIN, '1.0.0'), installedByUserId: 'root-1',
       installedAt: NOW, source: REPOSITORY, access: 'public', accessHelp: 'Write to us.', operation: null, operationId: null, operationStartedAt: null,
     })
     expect(w.staged()).toEqual({})
@@ -362,16 +369,34 @@ describe('an operation that does not end well', () => {
     expect(audits()[1]).toMatchObject({ action: 'core_plugin.failed', after: { reason: expect.stringContaining('./redamon.sh up') } })
   })
 
-  it('is stuck after 30 minutes without news, holds work back until Root decides, and can be retried', async () => {
+  it('placed by an update of RedAmon waits for the webapp that update builds, and holds no work back', async () => {
+    seedInstalled()
+    built('1.0.0')
+    const { operationId } = await stage('1.1.0')
+    w.updater.report(operationId, { state: 'done', switched: true, placed: true })
+    expect(await coreOperationRefusal()).toBeNull()
+    expect(row()).toMatchObject({ version: '1.0.0', operation: 'update' })
+    expect(audits()).toHaveLength(1)
+    built('1.1.0')
+    expect(await coreOperationRefusal()).toBeNull()
+    expect(row()).toMatchObject({ version: '1.1.0', installedByUserId: 'root-1', operation: null })
+    expect(audits()).toHaveLength(1)
+  })
+
+  it('is stuck after 30 minutes without news, stays until Root decides but holds no work back, and can be retried', async () => {
     seedInstalled()
     const { operationId } = await stage('1.1.0')
     w.updater.report(operationId, { step: 'building agent' })
     later(STUCK_AFTER_MS)
     expect(await operationView((await liveOperation())!)).toMatchObject({ state: 'running' })
-    later(1)
-    expect(await operationView((await liveOperation())!)).toMatchObject({ state: 'stuck' })
-    await settleCoreOperations()
     expect(await coreOperationRefusal()).not.toBeNull()
+    later(1)
+    await settleCoreOperations()
+    expect(await operationView((await liveOperation())!)).toMatchObject({ state: 'stuck' })
+    expect(await coreOperationRefusal()).toBeNull()
+    w.updater.report(operationId, { step: 'building webapp', updatedAt: at.toISOString() })
+    expect(await coreOperationRefusal()).not.toBeNull()
+    later(STUCK_AFTER_MS + 1)
 
     const again = await stage('1.1.0')
     expect(again.operationId).not.toBe(operationId)
@@ -463,6 +488,14 @@ describe('what the command line installed', () => {
       action: 'core_plugin.apply', actorId: null, source: 'system',
       after: expect.objectContaining({ version: '1.0.0', signer: 'dev:mine', devKey: true }),
     })])
+  })
+
+  it('gets its list of what it owns when the row is older than that', async () => {
+    const facts = { version: '1.0.0', archiveSha256: w.sha256Of(PLUGIN, '1.0.0'), treeSha256: 't'.repeat(64), signer: 'core', source: REPOSITORY }
+    db.seed('corePluginInstall', [{ pluginId: PLUGIN, access: 'private', ...facts }])
+    built('1.0.0', { owns: { graphLabels: ['ExampleNode'] } })
+    await settleCoreOperations()
+    expect(row()).toMatchObject({ owns: { graphLabels: ['ExampleNode'] } })
   })
 
   it('counts as private when nothing here knows its repository', async () => {

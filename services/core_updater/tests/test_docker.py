@@ -127,6 +127,11 @@ def test_an_image_that_still_has_a_name_stays(tool, tags, removed):
     assert (["image", "rm", "sha256:abc"] in [c["args"] for c in tool.calls()]) is removed
 
 
+def test_a_plugins_image_that_lost_its_name_is_known_by_its_id(tool):
+    tool.answers([["image", "ls"], {"out": "aaa redamon-core-x-scanner:latest\nbbb <none>:<none>\nccc registry.example/tool:<none>\n"}])
+    assert tool.docker.plugin_images("org.redamon.core-plugin=x") == ["redamon-core-x-scanner:latest", "bbb", "ccc"]
+
+
 def test_the_daemon_asks_the_registry_for_its_token(tool):
     """This container has no network, and the build client would ask by itself."""
     assert tool.docker.env["BUILDKIT_NO_CLIENT_TOKEN"] == "1"
@@ -144,6 +149,18 @@ def test_files_that_do_not_load_together(tool):
     tool.answers((["config"], {"rc": 1, "err": "required variable A is missing a value"}))
     with pytest.raises(Refused, match="variable A is missing"):
         tool.docker.check_files(["a.yml", "b.json"])
+
+
+def test_a_removed_plugins_networks_and_volumes_are_found_by_their_label(tool):
+    listed = ["volume", "ls", "-q", "--filter", "label=org.redamon.core-plugin=x"]
+    tool.answers([["network", "ls"], {"out": "n1\n"}], [["volume", "ls"], {"out": "x-data\nx-cache\n"}],
+                 [["volume", "rm", "x-data"], {"rc": 1, "err": "volume is in use"}])
+    tool.docker.remove_networks("org.redamon.core-plugin=x")
+    # What is left is asked for again, not worked out from what went wrong.
+    assert tool.docker.remove_volumes("org.redamon.core-plugin=x") == ["x-data", "x-cache"]
+    assert [c["args"] for c in tool.calls()] == [
+        ["network", "ls", "-q", "--filter", "label=org.redamon.core-plugin=x"], ["network", "rm", "n1"],
+        listed, ["volume", "rm", "x-data"], ["volume", "rm", "x-cache"], listed]
 
 
 def test_what_work_is_running(tool):

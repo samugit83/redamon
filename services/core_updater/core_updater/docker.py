@@ -74,8 +74,10 @@ class Docker:
         return self._run("docker", "build", "--tag", tag, *given, str(folder), check=False, show=True).returncode == 0
 
     def plugin_images(self, label: str) -> list[str]:
-        return self._run("docker", "image", "ls", "--filter", f"label={label}",
-                         "--format", "{{.Repository}}:{{.Tag}}").stdout.split()
+        """By name. One that lost its name while a container still used it has only its id."""
+        listed = self._run("docker", "image", "ls", "--filter", f"label={label}",
+                           "--format", "{{.ID}} {{.Repository}}:{{.Tag}}").stdout.splitlines()
+        return [image if name.endswith(":<none>") else name for image, _, name in (line.partition(" ") for line in listed)]
 
     # Containers
 
@@ -86,6 +88,17 @@ class Docker:
         gone = [c for c, _, service in (line.partition(" ") for line in listed) if service not in keep]
         if gone:
             self._run("docker", "rm", "-f", "-v", *gone)
+
+    def remove_networks(self, label: str) -> None:
+        for name in self._run("docker", "network", "ls", "-q", "--filter", f"label={label}").stdout.split():
+            self._run("docker", "network", "rm", name, check=False)
+
+    def remove_volumes(self, label: str) -> list[str]:
+        """Returns the ones that are still there: a container that is not the plugin's uses them."""
+        listing = ("docker", "volume", "ls", "-q", "--filter", f"label={label}")
+        for name in self._run(*listing).stdout.split():
+            self._run("docker", "volume", "rm", name, check=False)
+        return self._run(*listing).stdout.split()
 
     def running_work(self) -> list[str]:
         """The kinds of the scans and jobs that are running."""

@@ -14,6 +14,7 @@ vi.mock('@/lib/mcpAuth', async (orig) => ({
   ...(await orig<typeof import('@/lib/mcpAuth')>()),
   assertMcpProjectAccess: (...a: unknown[]) => h.access(...a),
 }))
+vi.mock('@/lib/corePlugins/maintenance', () => import('@/lib/corePlugins/__testing__/maintenance'))
 vi.mock('@/lib/corePlugins/index.generated', () => {
   const plugin = (id: string) => ({ id, version: '1.0.0', displayName: id })
   return {
@@ -44,6 +45,7 @@ vi.mock('@/lib/corePlugins/server.generated', async () => {
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
+import { INSTALLING, coreOperationRefusal } from '@/lib/corePlugins/__testing__/maintenance'
 import { McpAccessDenied, McpLevelDenied, __resetRateLimiter } from '@/lib/mcpAuth'
 import { SCOPES_META_KEY, buildMcpServer } from './server'
 
@@ -120,6 +122,16 @@ test.each([
   expect(result.isError).toBe(true)
   expect(h.run).not.toHaveBeenCalled()
   expect(h.audit.mock.calls[0][0]).toMatchObject({ after: { outcome } })
+})
+
+test('while a Core operation is under way a tool that writes waits, and one that reads answers', async () => {
+  coreOperationRefusal.mockResolvedValue(INSTALLING)
+  const client = await connect(['recon:settings', 'recon:read'])
+  const refused = await client.callTool(overwrite)
+  expect([refused.isError, text(refused)]).toEqual([true, expect.stringContaining(INSTALLING.error)])
+  expect(h.run).not.toHaveBeenCalled()
+  expect((await client.callTool({ name: 'example_status', arguments: { projectId: 'p1' } })).isError).toBeFalsy()
+  coreOperationRefusal.mockResolvedValue(null)
 })
 
 test('a tool that throws answers a plain error, never the exception', async () => {

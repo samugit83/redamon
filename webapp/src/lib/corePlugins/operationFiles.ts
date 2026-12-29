@@ -27,11 +27,9 @@ export interface StagedPackage {
   archive: Buffer
 }
 
-export interface UpdaterRequest {
-  op: 'install' | 'update'
-  id: string
-  version: string
-}
+export type UpdaterRequest =
+  | { op: 'install' | 'update'; id: string; version: string }
+  | { op: 'remove'; id: string; deleteData: boolean }
 
 function folderOf(operationId: string): string {
   if (!OPERATION_ID_RE.test(operationId)) throw new Error('not an operation id')
@@ -48,10 +46,11 @@ export async function stagePackage(operationId: string, files: StagedPackage): P
   await writeFile(path.join(folder, 'plugin.tar.gz'), files.archive, { mode: 0o644, flag: 'wx' })
 }
 
-/** Hands the staged package to the updater, which may begin at once. */
-export async function writeRequest(operationId: string, { op, id, version }: UpdaterRequest): Promise<void> {
-  const bytes = Buffer.from(JSON.stringify({ op, id, version }))
+/** Asks the updater, which may begin at once: for the staged package, or for a removal, which has none. */
+export async function writeRequest(operationId: string, request: UpdaterRequest): Promise<void> {
+  const bytes = Buffer.from(JSON.stringify(request))
   if (bytes.length > REQUEST_MAX_BYTES) throw new Error('the request is too large')
+  if (request.op === 'remove') await mkdir(folderOf(operationId), { mode: 0o755 })
   const target = path.join(folderOf(operationId), REQUEST)
   const file = await open(`${target}.part`, 'wx', 0o644)
   try {
@@ -96,6 +95,7 @@ const operationStatus = z.object({
   startedAt: instant,
   updatedAt: instant,
   finishedAt: instant.optional(),
+  op: text.optional(),
   id: text.optional(),
   version: text.optional(),
   /** Why it failed, in the updater's words, and a code when the webapp has something to offer. */
@@ -103,6 +103,8 @@ const operationStatus = z.object({
   code: text.nullish(),
   /** The plugin's files and images are the installed ones, whatever the end of the operation says. */
   switched: z.boolean().optional(),
+  /** Done by an update of RedAmon, which builds the webapp only after this: no image has it yet. */
+  placed: z.boolean().optional(),
 })
 export type OperationStatus = z.infer<typeof operationStatus>
 

@@ -6,10 +6,13 @@ import { now } from '@/lib/plugins/clock'
 import { DistRepoError, downloadAsset, listReleases, readDistCatalog, tokenNeeded, type DistCredential } from '@/lib/plugins/distRepo'
 import type { FetchDeps } from '@/lib/plugins/fetchRemote'
 import prisma from '@/lib/prisma'
-import { activeWork } from './activeWork'
+import { workRefusal, type WorkRefusal } from './activeWork'
 import { coreRelease, verifyCoreCatalog, verifyCorePackage, type RunningVersions, type VerifiedCoreCatalog } from './coreCatalog'
-import { beginOperation, cancelOperation, giveUpOperation, handOver, type CoreOperation } from './operation'
+import { coreSchema } from './dataDeletion'
+import { beginOperation, cancelOperation, giveUpOperation, handOver } from './operation'
 import { stagePackage, writeRequest } from './operationFiles'
+import { ownsProblem } from './owns'
+import { ownsOfOthers } from './ownsOfOthers'
 import { spendRootProof, type RootProof } from './rootProof'
 
 /**
@@ -20,7 +23,7 @@ import { spendRootProof, type RootProof } from './rootProof'
  * moment it begins no new work starts (maintenance.ts); a refusal on the way ends that at once and
  * leaves nothing staged.
  */
-export type CoreInstallCode = 'work_running' | 'work_unknown' | 'wrong_repository' | 'access_mismatch' | 'other_source' | 'id_taken' | 'no_archive'
+export type CoreInstallCode = WorkRefusal['code'] | 'not_its_own' | 'wrong_repository' | 'access_mismatch' | 'other_source' | 'id_taken' | 'no_archive'
 
 export class CoreInstallRefused extends Error {
   constructor(
@@ -46,7 +49,7 @@ export interface DistPlugin extends VerifiedCoreCatalog {
 export interface StagedInstall {
   pluginId: string
   version: string
-  operation: CoreOperation
+  operation: 'install' | 'update'
   operationId: string
 }
 
@@ -93,13 +96,8 @@ async function checkAccess({ repository, catalog }: DistPlugin, deps: FetchDeps)
 }
 
 async function refuseWhileWorkRuns(): Promise<void> {
-  const { running: work, unverified } = await activeWork()
-  if (work.length > 0) {
-    throw new CoreInstallRefused('work_running', `Stop what is running first: ${work.join(', ')}. Installing restarts RedAmon.`, work)
-  }
-  if (unverified.length > 0) {
-    throw new CoreInstallRefused('work_unknown', `RedAmon could not check whether ${unverified.map((s) => (s === 'scans' ? 'a scan' : 'an agent run')).join(' or ')} is under way, so nothing was installed. Try again.`)
-  }
+  const refusal = await workRefusal('Installing', 'installed')
+  if (refusal) throw new CoreInstallRefused(refusal.code, refusal.message, refusal.work)
 }
 
 async function download({ repository, pluginId, key }: DistPlugin, version: string, size: number, deps: FetchDeps): Promise<Buffer> {
@@ -110,7 +108,7 @@ async function download({ repository, pluginId, key }: DistPlugin, version: stri
 }
 
 /** Which operation this is, once nothing stands in its way. */
-async function operationFor({ repository, pluginId }: DistPlugin): Promise<CoreOperation> {
+async function operationFor({ repository, pluginId }: DistPlugin): Promise<'install' | 'update'> {
   if (await prisma.pluginInstall.count({ where: { pluginId, status: { not: 'available' } } })) {
     throw new CoreInstallRefused('id_taken', `A Sandboxed plugin named ${pluginId} is installed. Uninstall it first.`)
   }
@@ -149,7 +147,9 @@ export async function stageCoreInstall(
     // Asked again: what began before the line above is seen here, and nothing begins after it.
     await refuseWhileWorkRuns()
     const archive = await download(plugin, version, release.size, deps)
-    verifyCorePackage(plugin.catalog, version, archive, running())
+    const { manifest } = verifyCorePackage(plugin.catalog, version, archive, running())
+    const problem = ownsProblem(pluginId, manifest, await coreSchema(), await ownsOfOthers(pluginId))
+    if (problem) throw new CoreInstallRefused('not_its_own', `${problem}.`)
     await stagePackage(operationId, { catalog: plugin.bytes, signature: plugin.sigBytes, archive })
     await handOver({ pluginId, operationId, actor, ask: () => writeRequest(operationId, { op: operation, id: pluginId, version }) })
   } catch (e) {

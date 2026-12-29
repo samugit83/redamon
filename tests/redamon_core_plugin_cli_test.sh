@@ -41,6 +41,9 @@ case "$*" in
     *"run --rm --no-deps -T core-updater images"*) exit "${STUB_IMAGES_RC:-0}" ;;
     "ps -q --filter "*"service=core-updater") echo "${STUB_UPDATER:-}" ;;
     *"python -m core_updater busy") exit "${STUB_BUSY_RC:-0}" ;;
+    *"core-plugin-delete-data.mjs example example") exit "${STUB_DELETE_RC:-0}" ;;
+    *"core-updater apply") exit "${STUB_APPLY_RC:-0}" ;;
+    *"core-plugin-settle.mjs") exit "${STUB_SETTLE_RC:-0}" ;;
     "compose -f "*" config --services") printf 'example-scan\nexample-cache\n' ;;
     "inspect -f {{.State.Status}} redamon-core-updater") echo running ;;
 esac
@@ -226,6 +229,75 @@ mkdir -p "$ROOT/out/pkg"; touch "$ROOT/out/pkg/catalog.json"
 has "dev-install shows the package read-only, at one fixed place" "-v $ROOT/out/pkg:/package:ro core-updater dev-install /package |" "$(calls)"
 cli core-plugin reset-clock example
 has "reset-clock asks the webapp" "compose exec -T webapp node scripts/core-plugin-reset-clock.mjs example |" "$(calls)"
+
+section "remove"
+cli core-plugin remove example
+eq "a plain one asks the updater, and nobody" "$RC:$(grep -c 'core-updater remove example |' "$CALLS"):$(grep -c 'exec -T webapp' "$CALLS")" "0:1:1"
+has "and says that running chats stop" "CodeFix run that is under way stops" "$OUT"
+SETTLE="exec -T webapp node scripts/core-plugin-settle.mjs"
+[[ "$(line_of 'core-updater remove example \|')" -lt "$(line_of "$SETTLE")" ]] \
+    && ok "then the webapp records it" || bad "then the webapp records it" "$(calls)" "the updater first"
+STUB_APPLY_RC=4 STUB_SETTLE_RC=1 cli core-plugin apply
+eq "one that failed is recorded too, and its own exit code stays" "$RC:$(grep -c "$SETTLE" "$CALLS")" "4:1"
+STUB_SETTLE_RC=1 cli core-plugin remove example
+eq "a webapp that does not answer makes no failure" "$RC" "0"
+cli core-plugin verify
+eq "a look records nothing" "$(grep -c "$SETTLE" "$CALLS")" "0"
+for args in "" "../x" "Example" "example --force" "example --delete-data now" "--delete-data"; do
+    # shellcheck disable=SC2086
+    cli core-plugin remove $args
+    eq "refused, nothing run: remove $args" "$([[ $RC -ne 0 ]] && echo refused):$(grep -c 'core-updater\|exec' "$CALLS")" "refused:0"
+done
+with_data() { : > "$CALLS"; OUT="$(PATH="$WORK/bin:$PATH" bash "$ROOT/redamon.sh" core-plugin remove example --delete-data <<<"$1" 2>&1)"; RC=$?; }
+SCRIPT="exec -T webapp node scripts/core-plugin-delete-data.mjs example"
+for typed in "" "y" "exampl" "example2"; do
+    with_data "$typed"
+    eq "'$typed' is not the id: only the question was asked" "$RC:$(grep -c "$SCRIPT" "$CALLS"):$(grep -c "$SCRIPT example" "$CALLS"):$(grep -c 'core-updater apply' "$CALLS")" "1:1:0:0"
+    has "'$typed': it says so" "Nothing was deleted" "$OUT"
+done
+STUB_UPDATER=abc with_data example
+eq "with the id typed: exit 0" "$RC" "0"
+asked="$(line_of "$SCRIPT \|")"; stopped="$(line_of 'docker stop abc')"; deleted="$(line_of "$SCRIPT example \|")"
+applied="$(line_of 'core-updater apply \|')"; back="$(line_of 'docker start abc')"
+[[ -n "$asked" && -n "$stopped" && -n "$deleted" && -n "$applied" && -n "$back" \
+    && "$asked" -lt "$stopped" && "$stopped" -lt "$deleted" && "$deleted" -lt "$applied" && "$applied" -lt "$back" ]] \
+    && ok "what goes is shown, the updater waits, the data is deleted, the plugin is removed, the updater is back" \
+    || bad "the order" "asked=$asked stopped=$stopped deleted=$deleted applied=$applied back=$back" "increasing"
+has "it says to export first" "press Export" "$OUT"
+STUB_DELETE_RC=1 with_data example
+eq "a deletion that failed removes no plugin" "$([[ $RC -ne 0 ]] && echo failed):$(grep -c 'core-updater apply' "$CALLS")" "failed:0"
+STUB_APPLY_RC=1 with_data example
+eq "a removal that failed after it is a failure" "$([[ $RC -ne 0 ]] && echo failed)" "failed"
+has "and says how to finish what waits" "./redamon.sh core-plugin apply" "$OUT"
+has "and how to begin again, volumes and key included" "./redamon.sh core-plugin remove example --delete-data" "$OUT"
+STUB_UPDATER=abc STUB_BUSY_RC=3 with_data example
+eq "while the updater works nothing is deleted" "$([[ $RC -ne 0 ]] && echo refused):$(grep -c "$SCRIPT example" "$CALLS")" "refused:0"
+
+section "the plugins' services after an install, update or up"
+converge() {   # <the services of its compose file, or fail>; docker ps lists example-old, example-new and a job
+    : > "$CALLS"
+    ( source "$ROOT/redamon.sh"
+      _core_updater_off() { return 0; }
+      docker() {
+          echo "docker $*" >> "$CALLS"
+          case "$*" in
+              *"config --services") [[ "$SERVICES" != fail ]] && printf '%s\n' $SERVICES ;;
+              "ps -a --filter label=org.redamon.core-plugin "*) printf 'c1 example-old\nc2 example-new\nc3 \n' ;;
+          esac
+      }
+      _core_plugin_ids() { echo example; }
+      SERVICES="$1"; _core_updater_converge ) >/dev/null 2>&1
+}
+mkdir -p "$ROOT/core-plugins/.compose"; echo '{}' > "$ROOT/core-plugins/.compose/example.json"
+converge "example-new"
+has "they are started" "docker compose up -d --no-deps example-new" "$(cat "$CALLS")"
+eq "one it no longer has goes, and no job of its own does" "$(grep 'docker rm -f -v' "$CALLS")" "docker rm -f -v c1"
+converge fail
+eq "nothing is started or removed when the list cannot be read" "$(grep -c 'up -d\|rm -f -v' "$CALLS")" "0"
+rm "$ROOT/core-plugins/.compose/example.json"
+converge ""
+eq "a plugin with no services any more keeps none" "$(grep -c 'docker rm -f -v' "$CALLS")" "2"
+rmdir "$ROOT/core-plugins/.compose"
 
 section "dev-link"
 if command -v rsync >/dev/null 2>&1; then

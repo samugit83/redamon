@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { liveOperation } from './operation'
+import { isAtWork, liveOperation } from './operation'
 import { updaterAtWork } from './operationFiles'
 
 /**
@@ -18,7 +18,8 @@ export interface CoreOperationRefusal {
 }
 
 export async function coreOperationRefusal(): Promise<CoreOperationRefusal | null> {
-  if ((await liveOperation()) === null && !(await updaterAtWork())) return null
+  const live = await liveOperation()
+  if (!(live && (await isAtWork(live))) && !(await updaterAtWork())) return null
   const busy = 'RedAmon is installing or removing a Core plugin'
   return { status: 409, code: 'core_plugin_operation', busy, error: `${busy}. You can start this again when it is done.` }
 }
