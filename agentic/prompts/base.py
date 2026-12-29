@@ -2358,6 +2358,7 @@ LIMIT 500
    - source="security_check" -> DNS/email security checks (SPF, DMARC)
    - source="netlas" -> passive CVE detection via NVD (HAS_VULNERABILITY from Service)
    - source="route_exposure" -> recon's route exposure: candidates (needs_agent_confirmation) and signature findings (HAS_VULNERABILITY from Endpoint / BaseURL)
+   - source="injection_point_scan" -> recon's injection point scan: leads (needs_agent_confirmation) and findings it proves itself, open_redirect and verbose_error (HAS_VULNERABILITY from Endpoint / BaseURL, AFFECTS_PARAMETER Parameter)
    - source="agent" -> the RedAmon agent's own earlier findings from its chat sessions, not independent evidence: its claims, never a scanner's confirmation (HAS_VULNERABILITY from exactly one BaseURL, Port, IP, Subdomain or Domain; EVIDENCES from each ChainFinding that saw it; FOUND_AT Endpoint, AFFECTS_PARAMETER Parameter). agent_proven = true only when the agent demonstrated it
 7. **Case sensitivity**:
    - Vulnerability.severity is lowercase: "critical", "high", "medium", "low"
