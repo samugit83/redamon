@@ -581,7 +581,7 @@ numbers in every round. Compare the content (rows, a word of the page), not only
 
 | `class` | Proof |
 | --- | --- |
-| `sql_injection` | Three true/false rounds in a row, or sqlmap confirms this one field: `sqlmap -u '<url>?<field>=<value>' -p <field> --batch --technique=BE --level=1 --risk=1` |
+| `sql_injection` | Three true/false rounds in a row, or sqlmap confirms this one field: `sqlmap -u '<url>?<field>=<value>' -p <field> --batch --technique=BE --level=1 --risk=1` (a `body` field: `-u '<url>' --data '<the whole body>'`) |
 | `query_injection` | Recon could not tell which engine. Three rounds as above, then one question only one engine can answer: a version function for SQL, `string-length(name(/*))>0` against `>1000` for XPath |
 | `xpath_injection` | Three rounds, and the `string-length(name(/*))` question above |
 | `ldap_injection` | A search by first letters that narrows: `a*` matches, `ab*` matches, `aq*` does not. At most 3 letters |

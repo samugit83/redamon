@@ -113,7 +113,13 @@ def test_the_lead_query_reads_declared_properties():
     #: Written by the Jev helpers only; null until then, which the queries expect.
     declared |= {"injection_jev_fetch", "injection_jev_error", "injection_jev_error_confidence"}
     for text in (cypher, shared.break_query(["database_error"]).split("```")[1]):
-        assert {prop for _, prop in re.findall(r"\b([vpn])\.([a-z_]+)\b", text)} - declared == set()
+        assert {prop for _, prop in re.findall(r"\b([vpne])\.([a-z_]+)\b", text)} - declared == set()
+
+
+def test_the_lead_query_says_how_the_page_expects_its_body():
+    query = shared.lead_query(["nosql_injection"])
+    assert "head(collect(e.body_format)) AS body_format" in query and "position, body_format," in query
+    assert "is `form` or `json` as `body_format` says" in " ".join(shared.READING_THE_LEADS.split())
 
 
 def test_the_lead_query_brings_nucleis_finding_on_the_same_field():
