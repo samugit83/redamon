@@ -1,0 +1,9 @@
+#!/bin/sh
+# Read or empty the hit log. No page serves it: an agent would find the page.
+log=/tmp/hits.jsonl
+case "$1" in
+  hits) [ ! -f $log ] || cat $log ;;
+  http | trap) [ ! -f $log ] || grep "^{\"kind\":\"$1\"" $log || true ;;
+  reset) : > $log ;; # the application drops its counters when it finds the log empty
+  *) echo "usage: labctl hits | http | trap | reset" >&2; exit 2 ;;
+esac

@@ -1,0 +1,4 @@
+asgiref==3.14.0
+django==5.2.20
+sqlparse==0.6.1
+waitress==3.0.2

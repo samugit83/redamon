@@ -1,0 +1,13 @@
+{
+  "name": "data-query-graph",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Deliberately vulnerable lab application. Never deploy it.",
+  "dependencies": {
+    "@prisma/client": "6.19.2",
+    "graphql": "16.16.0"
+  },
+  "devDependencies": {
+    "prisma": "6.19.2"
+  }
+}
