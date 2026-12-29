@@ -106,6 +106,18 @@ export const VOLATILE_PROPERTIES = new Set([
   // every finding without the finding itself changing (C20).
   ...TRIAGE_PROPERTIES,
   'muted_at',
+  // When and how often the injection point scan tested, not what it found: every
+  // run with a test switch on rewrites them. injection_result still counts.
+  'injection_tested_at',
+  'injection_posts_sent',
+  'injection_posts_first_at',
+  'injection_posts_last_at',
+  // Jev's opinion of a lead or of an error page, asked again in every scan and
+  // absent without Jev: neither is a change of the target.
+  'injection_jev_fetch',
+  'injection_jev_source',
+  'injection_jev_error',
+  'injection_jev_error_confidence',
   // Jev's confidence in a page's label drifts between scans of an unchanged
   // page; a change of the label itself (page_class) still counts.
   'page_class_confidence',

@@ -35,6 +35,7 @@ import { TakeoverTable } from './TakeoverTable'
 import { ThreatIntelTable } from './ThreatIntelTable'
 import { WebCachePoisonTable } from './WebCachePoisonTable'
 import { RouteExposureTable } from './RouteExposureTable'
+import { InjectionPointTable } from './InjectionPointTable'
 import { WebInitAccessTable } from './WebInitAccessTable'
 import { AiSurfaceTable, AiRiskTable } from './AiTables'
 import { SupplyChainScaTable } from './SupplyChainScaTable'
@@ -91,6 +92,7 @@ const CASES: Case[] = [
   { name: 'Net Initial Access', Component: NetInitAccessTable, endpoint: 'netInitAccess', scope: 'redzone:netInitAccess', header: 'IP', key: 'ipAddress' },
   { name: 'Param Matrix', Component: ParamMatrixTable, endpoint: 'paramMatrix', scope: 'redzone:paramMatrix', header: 'Parameter', key: 'paramName' },
   { name: 'Route Exposure', Component: RouteExposureTable, endpoint: 'routeExposure', scope: 'redzone:routeExposure', header: 'Path', key: 'path' },
+  { name: 'Injection Points', Component: InjectionPointTable, endpoint: 'injectionPoints', scope: 'redzone:injectionPoints', header: 'Field', key: 'field' },
   { name: 'Secrets', Component: SecretsTable, endpoint: 'secrets', scope: 'redzone:secrets', header: 'Origin', key: 'origin' },
   { name: 'Shared Infra', Component: SharedInfraTable, endpoint: 'sharedInfra', scope: 'redzone:sharedInfra', header: 'Type', key: 'clusterType' },
   { name: 'Takeover', Component: TakeoverTable, endpoint: 'takeover', scope: 'redzone:takeover', header: 'Hostname', key: 'hostname',

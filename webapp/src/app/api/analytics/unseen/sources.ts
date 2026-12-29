@@ -58,6 +58,7 @@ const ROUTE_SOURCES: Record<string, () => Promise<RouteModule>> = {
   dnsDrift: () => import('../redzone/dnsDrift/route'),
   webCachePoison: () => import('../redzone/webCachePoison/route'),
   routeExposure: () => import('../redzone/routeExposure/route'),
+  injectionPoints: () => import('../redzone/injectionPoints/route'),
 }
 
 export const LABEL_TABS = Object.keys(LABEL_SOURCES)

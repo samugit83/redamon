@@ -38,6 +38,7 @@ const ROUTES: Record<string, { GET: (req: any) => Promise<Response> }> = {
   dnsDrift: await import('./dnsDrift/route'),
   dnsEmail: await import('./dnsEmail/route'),
   graphql: await import('./graphql/route'),
+  injectionPoints: await import('./injectionPoints/route'),
   killChain: await import('./killChain/route'),
   netInitAccess: await import('./netInitAccess/route'),
   paramMatrix: await import('./paramMatrix/route'),

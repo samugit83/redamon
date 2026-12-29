@@ -9,6 +9,7 @@
  * @vitest-environment node
  */
 import { describe, test, expect, vi, beforeEach } from 'vitest'
+import { agentCandidateConfirmedOrNA } from '@/lib/graphMute'
 import neo4j from 'neo4j-driver'
 vi.mock('@/lib/authz/guards', () => import('@/lib/authz/__testing__/routeGuardDoubles').then(m => m.overGuardProject()))
 vi.mock('@/lib/access', () => ({ guardProject: vi.fn().mockResolvedValue(null) }))
@@ -199,6 +200,15 @@ describe('/api/analytics/redzone/paramMatrix', () => {
     expect(c).toMatch(/MATCH \(p:Parameter \{project_id: \$pid\}\)/)
     expect(c).toMatch(/AFFECTS_PARAMETER/)
     expect(c).toMatch(/is_injectable = true OR size\(vulns\) > 0/)
+  })
+
+  test('leaves out a lead nobody proved, and fills the matcher columns for ours', async () => {
+    await paramMatrixRoute.GET(makeRequest('p1'))
+    const c = runCalls[0].cypher
+    expect(c).toContain(agentCandidateConfirmedOrNA('v'))
+    expect(c).toMatch(/coalesce\(v\.matcher_name, v\.injection_proof\) AS matcherName/)
+    expect(c).toMatch(/coalesce\(v\.fuzzing_position, v\.injection_position\) AS fuzzingPosition/)
+    expect(c).toMatch(/v\.source = 'injection_point_scan' THEN v\.http_method END\) AS fuzzingMethod/)
   })
 
   test('orders by severity then injectable flag', async () => {

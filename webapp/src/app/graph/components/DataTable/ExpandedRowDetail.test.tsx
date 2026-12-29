@@ -45,6 +45,30 @@ describe('ExpandedRowDetail route exposure block', () => {
   })
 })
 
+describe('ExpandedRowDetail injection point block', () => {
+  const point = { source: 'injection_point_scan', injection_class: 'nosql_injection', injection_field: 'brand',
+    injection_position: 'body', injection_proof: 'operator', needs_agent_confirmation: true }
+
+  it('labels a lead and takes its confirmation from the row\'s own CONFIRMS edge', () => {
+    render(<ExpandedRowDetail row={row('Vulnerability', point)} />)
+    const block = screen.getByTestId('injection-point-detail')
+    expect(block).toHaveTextContent('NoSQL injection')
+    expect(block).toHaveTextContent('an operator and its opposite got opposite answers')
+    expect(block).toHaveTextContent('waiting for the agent')
+    expect(screen.queryByTestId('route-exposure-detail')).toBeNull()
+    cleanup()
+
+    render(<ExpandedRowDetail row={row('Vulnerability', point,
+      [{ nodeId: '9', nodeName: 'proof', nodeType: 'ChainFinding', relationType: 'CONFIRMS' }])} />)
+    expect(screen.getByTestId('injection-point-detail')).toHaveTextContent('Confirmed by the agent')
+  })
+
+  it('a Parameter shows its last test', () => {
+    render(<ExpandedRowDetail row={row('Parameter', { injection_hints: ['url_fetch'], injection_result: 'blocked' })} />)
+    expect(screen.getByTestId('injection-point-detail')).toHaveTextContent('a firewall answered instead of the site')
+  })
+})
+
 describe('ExpandedRowDetail connection lists (TABLE-21)', () => {
   const hosts = (count: number, hop: string): TableRow['connectionsIn'] => Array.from({ length: count }, (_, i) => ({
     nodeId: `h${i}`, nodeName: `h${i}.example.com`, nodeType: 'Subdomain', relationType: hop,

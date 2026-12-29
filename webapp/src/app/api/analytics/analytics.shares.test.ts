@@ -106,8 +106,8 @@ afterEach(async () => {
 })
 
 describe('the Insights routes, as the manifest lists them', () => {
-  test('20 analytics routes, every one at graph:read, each with its route file', () => {
-    expect(ANALYTICS).toHaveLength(20)
+  test('21 analytics routes, every one at graph:read, each with its route file', () => {
+    expect(ANALYTICS).toHaveLength(21)
     for (const r of ANALYTICS) {
       expect([r.path, r.permission]).toEqual([r.path, 'graph:read'])
       expect(Object.keys(MODULES)).toContain(fileOf(r.path))

@@ -44,6 +44,7 @@ describeRoutePermissions('Red Zone and analytics', [
   read('GET /api/analytics/redzone/dnsDrift', () => import('./redzone/dnsDrift/route')),
   read('GET /api/analytics/redzone/dnsEmail', () => import('./redzone/dnsEmail/route')),
   read('GET /api/analytics/redzone/graphql', () => import('./redzone/graphql/route')),
+  read('GET /api/analytics/redzone/injectionPoints', () => import('./redzone/injectionPoints/route')),
   read('GET /api/analytics/redzone/killChain', () => import('./redzone/killChain/route')),
   read('GET /api/analytics/redzone/netInitAccess', () => import('./redzone/netInitAccess/route')),
   read('GET /api/analytics/redzone/paramMatrix', () => import('./redzone/paramMatrix/route')),

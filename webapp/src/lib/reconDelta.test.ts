@@ -216,6 +216,24 @@ describe('computeReconDelta', () => {
     expect(computeReconDelta(withoutJev, reformatted).totals.stable).toBe(0)
   })
 
+  test("an injection point scan's clock, counts and Jev notes are no change; its result is", () => {
+    const base = { name: 'brand', position: 'body', endpoint_path: '/search', baseurl: 'https://x.tld',
+                   injection_result: 'quiet' }
+    const run1 = graph([node('1', 'Parameter', { ...base, injection_tested_at: 'monday',
+      injection_jev_error: 'database_error', injection_jev_error_confidence: 81, injection_jev_source: 'jev_classifier' })])
+    const run2 = graph([node('2', 'Parameter', { ...base, injection_tested_at: 'tuesday' })])
+    expect(computeReconDelta(run1, run2).totals).toMatchObject({ changed: 0, stable: 1 })
+    const reacted = graph([node('3', 'Parameter', { ...base, injection_result: 'reacted' })])
+    expect(computeReconDelta(run2, reacted).totals.stable).toBe(0)
+
+    const page = { path: '/contact', method: 'POST', baseurl: 'https://x.tld' }
+    const posts1 = graph([node('4', 'Endpoint', { ...page, injection_posts_sent: 12,
+      injection_posts_first_at: 'a', injection_posts_last_at: 'b' })])
+    const posts2 = graph([node('5', 'Endpoint', { ...page, injection_posts_sent: 40,
+      injection_posts_first_at: 'c', injection_posts_last_at: 'd' })])
+    expect(computeReconDelta(posts1, posts2).totals).toMatchObject({ changed: 0, stable: 1 })
+  })
+
   test('a hostname recorded on a target IP changes only when its evidence does', () => {
     // Every IP-mode run re-evaluates every recorded name and stamps the time;
     // the same names with the same reasons are no change, a new reason is one.

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { rowCap } from '../rowCap'
 import { requirePermission } from '@/lib/authz/guards'
 import { getGraphSession } from '@/app/api/graph/neo4j'
-import { notMuted } from '@/lib/graphMute'
+import { agentCandidateConfirmedOrNA, notMuted } from '@/lib/graphMute'
 import { reportCountable } from '@/lib/triage/reportable'
 import { internalError } from '@/lib/routeErrors'
 
@@ -23,13 +23,15 @@ export async function GET(request: NextRequest) {
   try {
     // Row = one (Parameter) that is either flagged injectable, OR reached by a DAST Vulnerability
     // via AFFECTS_PARAMETER. Join back to Endpoint + BaseURL + Subdomain for context.
+    // An injection point lead links to its Parameter before anyone proved it, so an
+    // unproven one is left out: this table says "injectable".
     const result = await session.run(
       `MATCH (p:Parameter {project_id: $pid})
        OPTIONAL MATCH (ep:Endpoint)-[:HAS_PARAMETER]->(p)
        OPTIONAL MATCH (bu:BaseURL)-[:HAS_ENDPOINT]->(ep)
        OPTIONAL MATCH (sd:Subdomain)-[:HAS_BASE_URL]->(bu)
        OPTIONAL MATCH (v:Vulnerability)-[:AFFECTS_PARAMETER]->(p)
-         WHERE ${notMuted('v')} AND ${reportCountable('v')}
+         WHERE ${notMuted('v')} AND ${reportCountable('v')} AND ${agentCandidateConfirmedOrNA('v')}
        WITH p, ep, bu, sd, collect(DISTINCT v) AS vulns
        WHERE p.is_injectable = true OR size(vulns) > 0
        UNWIND (CASE WHEN size(vulns) = 0 THEN [null] ELSE vulns END) AS v
@@ -52,10 +54,11 @@ export async function GET(request: NextRequest) {
               v.name                                  AS vulnName,
               v.severity                              AS vulnSeverity,
               v.source                                AS vulnSource,
-              v.matcher_name                          AS matcherName,
+              coalesce(v.matcher_name, v.injection_proof) AS matcherName,
               v.extractor_name                        AS extractorName,
-              v.fuzzing_method                        AS fuzzingMethod,
-              v.fuzzing_position                      AS fuzzingPosition,
+              coalesce(v.fuzzing_method,
+                       CASE WHEN v.source = 'injection_point_scan' THEN v.http_method END) AS fuzzingMethod,
+              coalesce(v.fuzzing_position, v.injection_position) AS fuzzingPosition,
               coalesce(v.unmasked_url, v.matched_at, v.url) AS matchedAt,
               v.cvss_score                            AS cvssScore,
               coalesce(v.updated_at, p.updated_at)    AS updatedAt
