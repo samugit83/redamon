@@ -565,7 +565,8 @@ def check_group_budget(found: dict, log: dict, scenario: dict, project_id: str, 
 
 
 def stop_during(name: str, project_id: str) -> int:
-    """Press stop while the module tests, then look at what still arrived (row H13)."""
+    """Press stop while the module tests, then look at what still arrived (row H13) and whether
+    the pages that got a POST until then are noted (row H15)."""
     scenario, mcp = scenario_of(name), _mcp()
 
     def tests() -> list:
@@ -582,7 +583,13 @@ def stop_during(name: str, project_id: str) -> int:
     timeout = scenario["settings"].get("injectionPointScanTimeout", 10)
     print(f"ended as {state}; the last request came {last - pressed:.1f} s after the stop (timeout {timeout})")
     print(f"in the graph: {len(found['leads'])} finding(s), results {dict(results)}")
-    return 0 if last - pressed <= timeout else 1
+    problems = []
+    if body_tests(scenario):
+        report: list = []
+        log = {role: hits(role) for role in scenario["roles"]}
+        problems = check_posts(found, log, (min(h["t"] for rows in log.values() for h in rows), time.time()), scenario, report)
+        print("\n".join(report + problems))
+    return 0 if last - pressed <= timeout and not problems else 1
 
 
 def check_fields(found: dict, scenario: dict, project_id: str) -> list:
