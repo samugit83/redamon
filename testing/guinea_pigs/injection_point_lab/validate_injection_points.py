@@ -41,8 +41,8 @@ REPO = HERE.parents[2]
 EXPECTED = yaml.safe_load((HERE / "expected_results.yaml").read_text())
 ROLES = EXPECTED["roles"]
 #: The twin runs the main service's site, so every row of `main` is a row of the twin too.
-for _rows in (*(EXPECTED[k] for k in ("ssrf_leads", "ssrf_traps", "hints", "findings", "results", "hidden_fields")),
-              EXPECTED["hit_rules"]["never_by_module"]):
+for _rows in (*(EXPECTED[k] for k in ("ssrf_leads", "ssrf_traps", "hints", "findings", "results", "hidden_fields", "soap")),
+              EXPECTED["hit_rules"]["never_by_module"], EXPECTED["hit_rules"]["redirect_targets"]):
     _rows += [{**row, "role": "twin"} for row in _rows if row["role"] == "main"]
 #: Service names of a domain scenario (`names` in its row). They resolve through /etc/hosts of
 #: the machine, which a scan container and the tools it starts take over: see README.md.
@@ -60,6 +60,8 @@ NEVER_SENT = re.compile(
 #: (section 5.2 of the plan): anywhere else such a value could change every row.
 WIDENING = re.compile(r"\bor\b[^=]*=|\$ne|^\*$", re.I)
 READS = re.compile(r"\b(search|filter|find|query|lookup|list|autocomplete|suggest|browse)(\.\w{2,5})?/?$", re.I)
+#: The made-up host of the redirect test: ten letters. The lab's own pages name site.example.
+MARKER = re.compile(r"//[a-z]{10}\.example/")
 COUNTERS = "/tmp/counters.json"
 FINISHED = ("completed", "complete", "done", "finished", "error", "failed", "stopped")
 
@@ -289,6 +291,10 @@ def read_graph(project_id: str) -> dict:
             "RETURN apoc.convert.toJson({baseurl: e.baseurl, path: e.path, method: e.method, sent: "
             "e.injection_posts_sent, first_at: e.injection_posts_first_at, last_at: e.injection_posts_last_at}) AS row",
             project_id),
+        "soap": graph(
+            "MATCH (e:Endpoint {project_id: $pid}) WHERE e.soap_operations IS NOT NULL "
+            "RETURN apoc.convert.toJson({baseurl: e.baseurl, path: e.path, operations: e.soap_operations}) AS row",
+            project_id),
     }
 
 
@@ -506,6 +512,33 @@ def check_hits(log: dict, window: tuple, scenario: dict, report: list) -> list:
     return list(dict.fromkeys(problems))[:40]
 
 
+def check_redirects_and_soap(found: dict, log: dict, window: tuple, scenario: dict, report: list) -> list:
+    """Rows S6, H12 and SE7: nothing is followed, one ?wsdl per page, and nothing at all with a switch off."""
+    lo, hi = window
+    settings, roles = scenario["settings"], scenario["roles"]
+    inside = [(role, h) for role in roles for h in log[role] if lo <= h["t"] <= hi]
+    targets = {(r["role"], r["path"]) for r in EXPECTED["hit_rules"]["redirect_targets"]}
+    followed = [(role, h["path"]) for role, h in inside if (role, h["path"]) in targets and not h["query"]]
+    markers = [h for _, h in inside if MARKER.search(" ".join(sent_values(h)))]
+    report.append(f"- redirects followed: {len(followed)}; requests with a marker host as value: {len(markers)}")
+    problems = [f"a redirect was followed to {key}" for key in dict.fromkeys(followed)]
+    if bool(markers) != (settings.get("injectionPointScanRedirect", True) and "main" in roles):
+        problems.append(f"{len(markers)} request(s) with a marker host, redirect tests "
+                        f"{settings.get('injectionPointScanRedirect', True)}")
+    on = settings.get("injectionPointScanSoap", True) and settings.get("injectionPointScanProbeUrlFields")
+    pages = [r for r in EXPECTED["soap"] if r["role"] in roles]
+    asked = Counter((role, h["path"]) for role, h in inside if h["query"].lower() == "wsdl")
+    report.append(f"- asked for ?wsdl: {dict(asked)}; services in the graph: "
+                  f"{ {s['path']: s['operations'] for s in found['soap']} }")
+    if asked != Counter({(r["role"], r["path"]): 1 for r in pages} if on else {}):
+        problems.append(f"?wsdl went to {dict(asked)}")
+    want = {(r["role"], r["path"]): r["operations"] for r in pages if on and r["operations"]}
+    got = {(role_of(s["baseurl"]), s["path"]): s["operations"] for s in found["soap"]}
+    if got != want:
+        problems.append(f"SOAP operations in the graph {got}, expected {want}")
+    return problems
+
+
 def check_posts(found: dict, log: dict, window: tuple, scenario: dict, report: list) -> list:
     """Row H15: the record of posted pages holds what the services counted, and nothing else."""
     lo, hi = window
@@ -676,6 +709,7 @@ def verify(name: str, project_id: str, alongside: bool = False) -> int:
     if scenario.get("tests") and window:
         failures += check_hits(log, window, scenario, report)
         failures += check_posts(found, log, window, scenario, report) + check_counters(scenario, report)
+        failures += check_redirects_and_soap(found, log, window, scenario, report)
         if summary.get("error"):
             failures.append(f"the module ended with {summary['error']}")
     if scenario.get("group_budget"):
