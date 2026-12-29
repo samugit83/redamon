@@ -86,7 +86,8 @@ def test_the_ssrf_proof_is_a_request_from_the_server():
     for phrase in ("source address is the server's own", "a DNS lookup alone", "your own browser or curl",
                    "Does it return the content?", "Does it follow line breaks?",
                    "a path token used for this lead only", "A callback to your own sandbox",
-                   "never on another"):
+                   "never on another", "Never a proof, however often it repeats:** a different status code",
+                   "record NOTHING for it"):
         assert phrase in text, phrase
 
 

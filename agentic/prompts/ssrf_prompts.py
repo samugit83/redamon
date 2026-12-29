@@ -661,8 +661,17 @@ skip a form that pays, orders, deletes or writes to other people.
    Put `http://LHOST:LPORT/<token>` of that block in the field, then read the log. The proof is
    the same as in 1: the token in a line whose source is the server.
 3. **When neither works:** the answer returns the body of a page only the server can read, for
-   example a path that refuses you directly and answers through the field. The status code or
-   the time alone is not enough.
+   example a path that refuses you directly and answers through the field.
+
+**Never a proof, however often it repeats:** a different status code, error text, length or time
+for two addresses (200 for one URL, 404 or 502 for another). A validator, a filter or a lookup
+gives the same difference without fetching anything. Use it to choose the next address to try,
+and then get one of the three proofs above.
+
+**No proof possible:** the public listener is off or gets nothing, the settings give no LHOST with
+a listen port, and no body comes back. Then the lead stays a lead: record NOTHING for it, and
+say in your final answer "not proven: no address the target can call back", with the setting
+that would allow it (LHOST and a sandbox reverse port, or a tunnel).
 
 Once it is proven, and only then, answer two questions with one request each, and put the
 answers in the evidence:
