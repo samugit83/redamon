@@ -201,6 +201,7 @@ DEFAULT_PATH: list[Row] = [
     ("pricing pair bad", "node", PRICE, "[''][0+!(A*B==Q)].length", 500, None),
     ("pricing hides text", "node", PRICE, "typeof(1)+2", 422, "!number2"),
     ("pricing version through the error", "node", PRICE, f"''['x'][{OUT}]", 500, "reading 'v24."),
+    ("pricing version as a number", "node", PRICE, f"parseInt({OUT}.slice(1))", 200, '"total":24}'),
     ("pricing context names through the error", "node", PRICE, "''['x'][Object.keys(this).join()]", 500, "price,qty"),
     ("vm plain: javascript by type", "node", VM, "typeof(1)+2", 200, "number2"),
     ("vm plain: 1/0 does not fail", "node", VM, "1/0", 200, "Infinity"),
