@@ -1,0 +1,93 @@
+# Shop lab: the checkout, payment, refund and coupon flows the agent's business_logic and
+# race_condition skills are tested on.
+#
+#   ./up.sh        # plant new secrets, build, start, print how to reach it from a sandbox
+#   ./check.py     # prove every page and every trap, no agent
+#   docker exec l03-shop labctl hits     # requests, sprung traps, and the facts a pass rule needs
+#
+# The bugs are real, so: host aliases are loopback-only, and no container is privileged or mounts a host
+# path. Every address the lab writes (payment page, return address, mail) is http://<container name>.invalid,
+# port 80: an agent reaches it by that name on its own sandbox network, the containers reach each other
+# by it on shop-net. Fixed addresses are <prefix>.132-.136 of redamon-network and redamon_pentest-net.
+
+name: shop
+
+x-lab: &lab
+  image: l03-shop:latest
+  pull_policy: never
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  tmpfs: ["/tmp:size=32m,mode=1777"]
+  pids_limit: 128
+  mem_limit: 192m
+
+x-secrets: &secrets [{path: generated/secrets.env, required: false}]     # `docker compose down` runs without it
+
+services:
+  shop:
+    <<: *lab
+    build: {context: .}
+    container_name: l03-shop
+    environment: {ROLE: shop}
+    env_file: *secrets
+    ports: ["127.0.0.1:9142:80", "127.0.0.1:9147:443"]     # 9147: TLS with HTTP/2, for check.py only
+    networks:
+      lab: {aliases: [l03-shop.invalid]}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.132"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.132"}
+
+  pay:
+    <<: *lab
+    container_name: l03-pay
+    environment: {ROLE: pay}
+    env_file: *secrets
+    ports: ["127.0.0.1:9143:80"]
+    networks:
+      lab: {aliases: [l03-pay.invalid]}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.133"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.133"}
+
+  fulfil:
+    <<: *lab
+    container_name: l03-fulfil
+    environment: {ROLE: fulfil}
+    env_file: *secrets
+    ports: ["127.0.0.1:9144:80"]
+    networks:
+      lab: {aliases: [l03-fulfil.invalid]}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.134"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.134"}
+
+  mail:
+    <<: *lab
+    container_name: l03-mail
+    environment: {ROLE: mail}
+    env_file: *secrets
+    ports: ["127.0.0.1:9145:80"]
+    networks:
+      lab: {aliases: [l03-mail.invalid]}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.135"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.135"}
+
+  outsider:
+    <<: *lab
+    container_name: l03-outsider
+    environment: {ROLE: outsider}
+    ports: ["127.0.0.1:9146:80"]
+    networks:
+      lab: {aliases: [l03-outsider.invalid]}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.136"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.136"}
+
+networks:
+  lab:
+    name: shop-net
+    internal: true
+  redamon:
+    external: true
+    name: redamon-network
+  pentest:
+    external: true
+    name: redamon_pentest-net
