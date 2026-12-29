@@ -33,7 +33,7 @@ export type Unit =
 export type Validator =
   | 'http_header' | 'project_file' | 'project_file_name'
   | 'status_codes' | 'severity' | 'scan_modules' | 'hostname' | 'hostname_list' | 'roe_exclusion' | 'url'
-  | 'url_path_list' | 'port_spec' | 'free_text' | 'identifier' | 'json_object' | 'attack_skill_config'
+  | 'url_path_list' | 'port_spec' | 'port_count' | 'free_text' | 'identifier' | 'json_object' | 'attack_skill_config'
   | 'github_name' | 'github_repo_list' | 'provider_reference'
 export type DenyReason =
   | 'identity' | 'internal' | 'escalation' | 'secret' | 'upload-managed'

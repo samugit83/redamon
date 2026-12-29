@@ -57,6 +57,7 @@ function legalValue(key: string, spec: RegistryField): unknown {
       if (spec.validator === 'http_header') return 'X-Scan-Id: abc'
       if (spec.validator === 'status_codes') return '200'
       if (spec.validator === 'port_spec') return '80,443'
+      if (spec.validator === 'port_count') return '100'
       if (spec.validator === 'hostname') return 'example.com'
       if (spec.validator === 'identifier') return 'abc'
       return 'x'

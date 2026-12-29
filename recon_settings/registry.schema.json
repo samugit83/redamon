@@ -160,6 +160,7 @@
         "url",
         "url_path_list",
         "port_spec",
+        "port_count",
         "free_text",
         "identifier",
         "json_object",

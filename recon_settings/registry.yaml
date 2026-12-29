@@ -6502,7 +6502,7 @@ fields:
     roe_capped: false
     mcp: settable
     roe_parse: allow
-    validator: free_text
+    validator: port_count
     group: not-tuning
     meaning: >-
       Use &ldquo;100&rdquo;, &ldquo;1000&rdquo;, or &ldquo;full&rdquo; for all
@@ -6789,7 +6789,7 @@ fields:
     roe_capped: false
     mcp: settable
     roe_parse: allow
-    validator: free_text
+    validator: port_count
     group: not-tuning
     meaning: >-
       Top N ports, e.g. "1000"
@@ -6949,7 +6949,7 @@ fields:
     mcp: settable
     roe_parse: allow
     stealth: { set: "T2" }
-    validator: free_text
+    values: ["T0", "T1", "T2", "T3", "T4", "T5"]
     group: wordlist
     meaning: >-
       Nmap's timing template, T0 to T5. Higher is faster and noisier; the stealth

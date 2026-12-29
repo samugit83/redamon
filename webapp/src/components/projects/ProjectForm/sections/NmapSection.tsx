@@ -91,6 +91,7 @@ export function NmapSection({ data, updateField, onRun }: NmapSectionProps) {
                     value={data.nmapTimingTemplate}
                     onChange={(e) => updateField('nmapTimingTemplate', e.target.value)}
                   >
+                    <option value="T0">T0 - Paranoid</option>
                     <option value="T1">T1 - Sneaky</option>
                     <option value="T2">T2 - Polite</option>
                     <option value="T3">T3 - Normal (default)</option>

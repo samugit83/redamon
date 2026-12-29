@@ -8524,7 +8524,7 @@
    "traffic": "active",
    "type": "string",
    "unit": "none",
-   "validator": "free_text"
+   "validator": "port_count"
   },
   "masscanWait": {
    "bounds": {
@@ -8949,7 +8949,7 @@
    "traffic": "active",
    "type": "string",
    "unit": "none",
-   "validator": "free_text"
+   "validator": "port_count"
   },
   "naabuVerifyPorts": {
    "default": true,
@@ -9173,7 +9173,14 @@
    "traffic": "active",
    "type": "string",
    "unit": "none",
-   "validator": "free_text"
+   "values": [
+    "T0",
+    "T1",
+    "T2",
+    "T3",
+    "T4",
+    "T5"
+   ]
   },
   "nmapVersionDetection": {
    "default": true,

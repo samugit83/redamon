@@ -8,12 +8,19 @@
  * bounds: a `nucleiRateLimit: 0` the MCP tools refuse was stored there, and
  * nuclei then ran at its built-in rate.
  *
- * Only numbers: the other validators judge text the form legitimately writes
- * differently from an MCP caller (a header list, an optional id), and widening
- * them here would refuse saves the form has always made.
+ * Only numbers, and ARGUMENT_FIELDS: the other validators judge text the form
+ * legitimately writes differently from an MCP caller (a header list, an optional
+ * id), and widening them here would refuse saves the form has always made.
  */
 import { field } from './registry'
 import { validateValue } from './validators'
+
+/**
+ * The text settings a scanner reads as an argument of its own, where a value that
+ * starts with "-" is an option: nmap's `--script=<file>` runs code and masscan's
+ * `--conf=<file>` adds targets. The recon side checks them again at the scan start.
+ */
+const ARGUMENT_FIELDS: ReadonlySet<string> = new Set(['nmapTimingTemplate', 'masscanTopPorts', 'naabuTopPorts'])
 
 export interface NumericBoundsRefusal {
   key: string
@@ -21,7 +28,8 @@ export interface NumericBoundsRefusal {
 }
 
 /**
- * The first registry-bounded number in `data` the MCP validator refuses, or null.
+ * The first registry-bounded number, or argument field, in `data` the MCP
+ * validator refuses, or null.
  *
  * `skip` names the keys not to judge: the form's save passes the ones it sends
  * back unchanged, so a number stored before its bound existed does not block an
@@ -33,7 +41,9 @@ export function numericBoundsRefusal(
 ): NumericBoundsRefusal | null {
   for (const [key, value] of Object.entries(data)) {
     const spec = field(key)
-    if (!spec?.bounds || (spec.type !== 'int' && spec.type !== 'float')) continue
+    if (!spec) continue
+    const bounded = spec.bounds && (spec.type === 'int' || spec.type === 'float')
+    if (!bounded && !ARGUMENT_FIELDS.has(key)) continue
     if ((value === null && spec.optional) || skip(key)) continue
     const problem = validateValue(key, spec, value)
     if (problem) return { key, error: `'${key}' ${problem}` }

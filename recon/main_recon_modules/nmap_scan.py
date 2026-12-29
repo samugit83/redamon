@@ -212,6 +212,15 @@ def build_nmap_targets(recon_data: dict, settings: dict) -> Tuple[List[str], str
 NSE_SCRIPTS_SAME_HOST = "vuln and not http-cross-domain-policy"
 
 
+def nmap_timing_flag(value) -> str:
+    """The -T argument for a stored timing template, T3 for anything that is not
+    one. The value is an argument of its own, so passed on as it is, one such as
+    `--script=<an uploaded file>` was an nmap option that runs code. Checked here
+    as well as at the save: a row can be older than the save's check."""
+    level = re.fullmatch(r"-?T?([0-5])", str(value).strip(), re.IGNORECASE)
+    return f"-T{level.group(1)}" if level else "-T3"
+
+
 def build_nmap_command(target_ip: str, ports: str, output_file: str, settings: dict,
                        roe_exclusions: Optional[bool] = None) -> List[str]:
     """
@@ -256,14 +265,7 @@ def build_nmap_command(target_ip: str, ports: str, output_file: str, settings: d
     if ports:
         cmd.extend(["-p", ports])
 
-    # Timing template
-    timing = str(TIMING).strip()
-    if not timing.startswith("-"):
-        if not timing.startswith("T"):
-            timing = f"-T{timing}"
-        else:
-            timing = f"-{timing}"
-    cmd.append(timing)
+    cmd.append(nmap_timing_flag(TIMING))
 
     # Per-host timeout (ensure 's' suffix for seconds if value is numeric)
     if HOST_TIMEOUT:
@@ -599,7 +601,7 @@ def run_nmap_scan(recon_data: dict, output_file: Path = None, settings: dict = N
     print(f"[*][Nmap] Ports to probe: {port_string}")
     print(f"[*][Nmap] Version detection: {NMAP_VERSION_DETECTION}")
     print(f"[*][Nmap] Script scan (vuln): {NMAP_SCRIPT_SCAN}")
-    print(f"[*][Nmap] Timing: {NMAP_TIMING}")
+    print(f"[*][Nmap] Timing: {nmap_timing_flag(NMAP_TIMING)[1:]}")
     print(f"[*][Nmap] Host timeout: {NMAP_HOST_TIMEOUT}")
 
     nmap_parallelism = (settings or {}).get('NMAP_PARALLELISM', 5)

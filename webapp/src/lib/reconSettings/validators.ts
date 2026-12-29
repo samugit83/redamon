@@ -276,6 +276,11 @@ function checkScalar(validator: string, value: unknown, ctx: ValidationContext):
       return typeof value === 'string' && /^[0-9,\s-]{0,2000}$/.test(value)
         ? null
         : 'must be a port list or range such as "80,443,8000-8100"'
+    case 'port_count':
+      return typeof value === 'string' && /^(full|[1-9][0-9]{0,4})$/i.test(value)
+        && (value.toLowerCase() === 'full' || Number(value) <= 65535)
+        ? null
+        : 'must be a number of ports such as "100" or "1000", or "full"'
     case 'provider_reference':
       return value === null || (typeof value === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(value))
         ? null

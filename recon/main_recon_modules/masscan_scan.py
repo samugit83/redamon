@@ -13,6 +13,7 @@ Features:
 """
 
 import json
+import re
 import subprocess
 import shutil
 import tempfile
@@ -97,6 +98,18 @@ def resolve_targets_to_ips(recon_data: dict, settings: dict = None) -> Tuple[Lis
 # Command Builder
 # =============================================================================
 
+def masscan_top_ports(settings: dict) -> str:
+    """The stored top-ports setting: "full", a number of ports, or "1000" for
+    anything else. masscan takes --top-ports without a value, so a stored value
+    that starts with "-" was read as the next option: `--conf=<an uploaded file>`
+    adds targets that no scope or Rules of Engagement check saw. Checked here as
+    well as at the save: a row can be older than the save's check."""
+    value = str(settings.get('MASSCAN_TOP_PORTS', '1000')).strip().lower()
+    if value == 'full' or (re.fullmatch(r"[1-9][0-9]{0,4}", value) and int(value) <= 65535):
+        return value
+    return '1000'
+
+
 def build_masscan_command(targets_file: str, output_file: str, settings: dict) -> List[str]:
     """
     Build the masscan command with project settings.
@@ -110,7 +123,7 @@ def build_masscan_command(targets_file: str, output_file: str, settings: dict) -
         List of command arguments
     """
     MASSCAN_CUSTOM_PORTS = settings.get('MASSCAN_CUSTOM_PORTS', '')
-    MASSCAN_TOP_PORTS = settings.get('MASSCAN_TOP_PORTS', '1000')
+    MASSCAN_TOP_PORTS = masscan_top_ports(settings)
     MASSCAN_RATE = settings.get('MASSCAN_RATE', 1000)
     MASSCAN_BANNERS = settings.get('MASSCAN_BANNERS', False)
     MASSCAN_WAIT = settings.get('MASSCAN_WAIT', 10)
@@ -125,12 +138,10 @@ def build_masscan_command(targets_file: str, output_file: str, settings: dict) -
     # Port configuration
     if MASSCAN_CUSTOM_PORTS:
         cmd.extend(["-p", MASSCAN_CUSTOM_PORTS])
-    elif MASSCAN_TOP_PORTS:
-        top_ports_str = str(MASSCAN_TOP_PORTS)
-        if top_ports_str.lower() == 'full':
-            cmd.extend(["-p", "0-65535"])
-        else:
-            cmd.extend(["--top-ports", top_ports_str])
+    elif MASSCAN_TOP_PORTS == 'full':
+        cmd.extend(["-p", "0-65535"])
+    else:
+        cmd.extend(["--top-ports", MASSCAN_TOP_PORTS])
 
     # Performance
     cmd.extend(["--rate", str(MASSCAN_RATE)])
@@ -359,7 +370,7 @@ def run_masscan_scan(recon_data: dict, output_file: Path = None, settings: dict 
 
     MASSCAN_RATE = settings.get('MASSCAN_RATE', 1000)
     MASSCAN_CUSTOM_PORTS = settings.get('MASSCAN_CUSTOM_PORTS', '')
-    MASSCAN_TOP_PORTS = settings.get('MASSCAN_TOP_PORTS', '1000')
+    MASSCAN_TOP_PORTS = masscan_top_ports(settings)
     MASSCAN_BANNERS = settings.get('MASSCAN_BANNERS', False)
 
     if not is_masscan_installed():
