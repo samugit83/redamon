@@ -1,0 +1,6715 @@
+{
+ "sources": [
+  {
+   "repo": "Hackmanit/TInjA",
+   "commit": "507d903e1bb27073418daea4b1aec146b8775f48",
+   "path": "pkg/engines.go",
+   "licence": "Apache-2.0"
+  },
+  {
+   "repo": "Hackmanit/template-injection-table",
+   "commit": "4be3ec7f8a7de162dd3bb340b54560938bfdfab2",
+   "path": "engines.js",
+   "licence": "Apache-2.0"
+  },
+  {
+   "repo": "projectdiscovery/nuclei-templates",
+   "commit": "243ea17f97aa656d40c34fa04639e72f3d44466f",
+   "path": "dast/vulnerabilities/injection/xpath-error-based.yaml",
+   "licence": "MIT"
+  },
+  {
+   "repo": "projectdiscovery/nuclei-templates",
+   "commit": "243ea17f97aa656d40c34fa04639e72f3d44466f",
+   "path": "dast/vulnerabilities/sqli/sqli-error-based.yaml",
+   "licence": "MIT"
+  },
+  {
+   "repo": "swisskyrepo/PayloadsAllTheThings",
+   "commit": "64f85aa79357842eba645256bf4976f8871ee2ad",
+   "path": "LDAP Injection/README.md",
+   "licence": "MIT"
+  },
+  {
+   "repo": "swisskyrepo/PayloadsAllTheThings",
+   "commit": "64f85aa79357842eba645256bf4976f8871ee2ad",
+   "path": "NoSQL Injection/README.md",
+   "licence": "MIT"
+  },
+  {
+   "repo": "swisskyrepo/PayloadsAllTheThings",
+   "commit": "64f85aa79357842eba645256bf4976f8871ee2ad",
+   "path": "Server Side Template Injection/ASP.md",
+   "licence": "MIT"
+  },
+  {
+   "repo": "swisskyrepo/PayloadsAllTheThings",
+   "commit": "64f85aa79357842eba645256bf4976f8871ee2ad",
+   "path": "Server Side Template Injection/Java.md",
+   "licence": "MIT"
+  },
+  {
+   "repo": "swisskyrepo/PayloadsAllTheThings",
+   "commit": "64f85aa79357842eba645256bf4976f8871ee2ad",
+   "path": "Server Side Template Injection/JavaScript.md",
+   "licence": "MIT"
+  },
+  {
+   "repo": "swisskyrepo/PayloadsAllTheThings",
+   "commit": "64f85aa79357842eba645256bf4976f8871ee2ad",
+   "path": "Server Side Template Injection/PHP.md",
+   "licence": "MIT"
+  },
+  {
+   "repo": "swisskyrepo/PayloadsAllTheThings",
+   "commit": "64f85aa79357842eba645256bf4976f8871ee2ad",
+   "path": "Server Side Template Injection/Python.md",
+   "licence": "MIT"
+  },
+  {
+   "repo": "swisskyrepo/PayloadsAllTheThings",
+   "commit": "64f85aa79357842eba645256bf4976f8871ee2ad",
+   "path": "Server Side Template Injection/README.md",
+   "licence": "MIT"
+  },
+  {
+   "repo": "swisskyrepo/PayloadsAllTheThings",
+   "commit": "64f85aa79357842eba645256bf4976f8871ee2ad",
+   "path": "Server Side Template Injection/Ruby.md",
+   "licence": "MIT"
+  },
+  {
+   "repo": "zaproxy/zap-extensions",
+   "commit": "c9c65ae7efcb17511c735c915f51cc7694654fb4",
+   "path": "addOns/ascanrules/src/main/java/org/zaproxy/zap/extension/ascanrules/SqlInjectionScanRule.java",
+   "licence": "Apache-2.0"
+  },
+  {
+   "repo": "zaproxy/zap-extensions",
+   "commit": "c9c65ae7efcb17511c735c915f51cc7694654fb4",
+   "path": "addOns/ascanrules/src/main/java/org/zaproxy/zap/extension/ascanrules/XpathInjectionScanRule.java",
+   "licence": "Apache-2.0"
+  },
+  {
+   "repo": "zaproxy/zap-extensions",
+   "commit": "c9c65ae7efcb17511c735c915f51cc7694654fb4",
+   "path": "addOns/ascanrulesAlpha/src/main/resources/org/zaproxy/zap/extension/ascanrulesAlpha/resources/LdapErrors.properties",
+   "licence": "Apache-2.0"
+  }
+ ],
+ "literals": [
+  {
+   "text": "a extensible filter should be used only on human readable attributes",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "a filter should not be null",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "a subentry must have an objectclass attribute",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "a substring filter should be used only on human readable attributes",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "an abstract objectclass cannot inherit from an objectclass which is not abstract",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "an auxiliary objectclass cannot inherit from an objectclass which is not abstract or auxiliary",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "an entry with a 'referral' objectclass must contains a 'ref' attribute",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "an invalid adsi path name was passed",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "an ldapurl should contains a non-empty dn",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "an ldapurl should not contains a scope",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "an ldapurl should not contains any critical extension",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "an ldapurl should not contains any description attribute list",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "an ldapurl should not contains any extension",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "an ldapurl should not contains filters",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "an unknown adsi computer object was requested",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "an unknown adsi domain object was requested",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "an unknown adsi object was requested",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "an unknown adsi user object was requested",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "as the later has descendants' attributetypes",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "as the later has descendants' objectclasses",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "at least two name components are expected for the dn",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "attribute objectclasses should be of id 'objectclass'",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "attribute of second rdn in dn",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "attributetype, which is part of the rdn",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "bad parameter to an ldap routine",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "bad search filter",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "bad value for the oid",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "base dn is missing in ldapdb url",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "can't contact ldap server",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "can't delete the rootdse",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "can't move the root dse",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "can't rename the rootdse",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "cannot authenticate an invalid authcid dn",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "cannot be moved to another schema until all matchingrules using that comparator have been deleted.",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "cannot be moved to another schema until all matchingrules using that normalizer have been deleted.",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "cannot contact the ldap server",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "cannot create a matchingrule that depends on non-existant syntax",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "cannot extract issuer dn from the cert",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "cannot have it's oid changed until all matchingrules using that comparator have been deleted.",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "cannot have it's oid changed until all matchingrules using that normalizer have been deleted.",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "cannot have it's oid changed until all syntaxes using that syntaxchecker have been deleted.",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "cannot modify object class",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "cannot permit the addition of an attributetype with an invalid equality matchingrule",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "cannot permit the addition of an attributetype with an invalid ordering matchingrule",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "cannot permit the addition of an attributetype with an invalid substrings matchingrule",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "cannot permit the addition of an attributetype with an invalid super type",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "cannot permit the addition of an attributetype with an invalid syntax",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "cannot permit the addition of an attributetype with an no equality matchingrule",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "cannot permit the addition of an attributetype with no syntax",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "cannot permit the addition of an attributetype with which cannot resolve an equality matchingrule from it's super type.",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "cannot permit the addition of an objectclass with an invalid attributetype in the maylist",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "cannot permit the addition of an objectclass with an invalid attributetype in the mustlist",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "cannot permit the addition of an objectclass with an invalid superior objectclass",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "cert to ldap entry mapping information is missing",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "certificate couldn't be mapped to an ldap entry",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "contains more than one structural objectclass",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "contains no objectclass attribute",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "could not extract entry from the ldap search result",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "could not find matchingrule to use for equalitynode evaluation",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "could not find matchingrule to use for greatereqnode evaluation",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "could not matching certificate in user's ldap entry",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "could not parse filter",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "couldn't extract the issuer dn from the certificate",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "couldn't extract the subject dn from the certificate",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "couldn't initialize connection to the ldap directory server",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "couldn't initialize connection to the local ldap directory",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "default cert database not initialized when using ldap over ssl",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "does not contain a structural objectclass",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "does not contains the mandatory 'cn' attribute for javacontainer objectclass!",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "does not have any oid. it should be a wrong attributetype.",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "due to syntax error. cannot add acituples to tuplecache",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "e_ads_bad_parameter",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "e_ads_bad_pathname",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "e_ads_cant_convert_datatype",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "e_ads_column_not_set",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "e_ads_invalid_computer_object",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "e_ads_invalid_domain_object",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "e_ads_invalid_filter",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "e_ads_invalid_user_object",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "e_ads_object_exists",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "e_ads_object_unbound",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "e_ads_property_invalid",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "e_ads_property_modified",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "e_ads_property_not_found",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "e_ads_property_not_modified",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "e_ads_property_not_set",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "e_ads_property_not_supported",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "e_ads_schema_violation",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "e_ads_unknown_object",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "encountered parse exception while parsing the filter",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "error_ds_admin_limit_exceeded",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_affects_multiple_dsas",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_alias_deref_problem",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_alias_problem",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_attribute_or_value_exists",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_attribute_type_undefined",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_auth_method_not_supported",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_auth_unknown",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_cant_mod_obj_class",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_cant_on_non_leaf",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_cant_on_rdn",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_client_loop",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_compare_false",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_compare_true",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_confidentiality_required",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_constraint_violation",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_control_not_found",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_decoding_error",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_encoding_error",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_filter_unknown",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_inappropriate_auth",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_inappropriate_matching",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_invalid_attribute_syntax",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_invalid_dn_syntax",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_is_leaf",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_local_error",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_loop_detect",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_naming_violation",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_no_attribute_or_value",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_no_results_returned",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_no_such_object",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_not_supported",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_obj_class_violation",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_object_results_too_large",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_operations_error",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_param_error",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_protocol_error",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_referral",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_referral_limit_exceeded",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_server_down",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_sizelimit_exceeded",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_strong_auth_required",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_timelimit_exceeded",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_unavailable",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_unavailable_crit_extension",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "error_ds_unwilling_to_perform",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "exception while searching the dit for class",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "failed to access certificate in dit.",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "failed to bind an ldap service",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "failed to identify oid for",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "failed to parse entryaci",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "failed to parse subentryaci",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "failed to rebind ldap service",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "found malformed subject dn in the certificate",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "got back more than one entry for search on rootdse which means cursor is not functioning properly!",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "got more than one attributetype for oid of",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "got more than one matchingrule for oid of",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "got more than one syntax for oid of",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "got more than one syntaxchecker for oid of",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "internal error - ldapu_err_not_propval",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "invalid dn syntax",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "invalid ldap directory suffix",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "invalid local ldap database url prefix",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "invalid search base",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "issuer dn missing for non-default certmap",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "lcup invalid data",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "lcup reload required",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "lcup resources exhausted",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "lcup security violation",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "lcup unsupported scheme",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "ldap entry is missing the 'uid' attribute value",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "ldap search didn't find an ldap entry",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "ldap search returned empty result",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "ldap search returned multiple matches when one expected",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "ldap_admin_limit_exceeded",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_affects_multiple_dsas",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_alias_deref_problem",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_alias_problem",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_already_exists",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_attribute_or_value_exists",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_auth_method_not_supported",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_auth_unknown",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_client_loop",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_compare_false",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_compare_true",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_confidentiality_required",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_connect_error",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_constraint_violation",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_control_not_found",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_decoding_error",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_encoding_error",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_filter_error",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_inappropriate_auth",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_inappropriate_matching",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_insufficient_rights",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_invalid_credentials",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_invalid_dn_syntax",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_invalid_syntax",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_local_error",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_loop_detect",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_more_results_to_return",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_naming_violation",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_no_memory",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_no_object_class_mods",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_no_results_returned",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_no_such_attribute",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_no_such_object",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_not_allowed_on_nonleaf",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_not_allowed_on_rdn",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_not_supported",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_object_class_violation",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_operations_error",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_param_error",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_partial_results",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_protocol_error",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_referral_limit_exceeded",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_results_too_large",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_server_down",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_set_option failed for local ldap database",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "ldap_sizelimit_exceeded",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_strong_auth_required",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_timelimit_exceeded",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_unavailable",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_unavailable_crit_extension",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_undefined_type",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_unwilling_to_perform",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldap_user_cancelled",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "ldaputil api function called with wrong arguments",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "ldaputil internal error",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "matchingruleuse loading nyi",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "modify operation attempts to delete rdn attribute",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "modify operation attempts to delete rdn attribute values in use for",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "modify operation leaves no structural objectclass for entry",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "no equality matchingrule available for attribute",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "no equality matchingrule defined",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "no normalizer present for attribute type",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "not declared in objectclasses of entry",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "not found at search base dn",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "not found in dit.",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "not found within the attributetype registry",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "object class violation",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "objectclasses argument cannot be null",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "objectclasses attribute must be for id 'objectclass'",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "objectclasses cannot be null",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "only ldap v3 is supported.",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "only schema entity containers of objectclass organizationalunit with 3 name components in length can be deleted.",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "operation affects multiple dsas",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "operation is not allowed on rdn",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "operation not allowed on non-leaf",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "operation not allowed on rdn",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "record type to objectclass mapping has not been set.",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "resourcerecord requires structural objectclass",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "s_ads_errorsoccurred",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "s_ads_nomore_columns",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "s_ads_nomore_rows",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "schema entity containers of objectclass organizationalunit should be 3 name components in length.",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "the adsi data type cannot be converted to/from a native ds data type",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "the adsi object exists",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "the adsi property cannot be found in the cache",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "the distinguished name has an invalid syntax",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "the following does not conform to the attributetypedescription syntax",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "the following does not conform to the ldapsyntax description syntax",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "the following does not conform to the matchingruledescription syntax",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "the following does not conform to the matchingruleusedescription syntax",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "the following does not conform to the objectclassdescription syntax",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "the parent dn of a attributetype should be at most 3 name components in length.",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "the parent dn of a comparator should be at most 3 name components in length.",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "the parent dn of a matchingrule should be at most 3 name components in length.",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "the parent dn of a normalizer should be at most 3 name components in length.",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "the parent dn of a schema should be",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "the parent dn of a syntax should be at most 3 name components in length.",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "the parent dn of a syntaxchecker should be at most 3 name components in length.",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "the parent entry of a attributetype should have a relative name of ou",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "the parent entry of a matchingrule should be an organizationalunit.",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "the parent entry of a objectclass should be an organizationalunit.",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "the rootdse cannot be deleted!",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "the rootdse cannot be deleted, moved or renamed!",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "the rootdse cannot be modified!",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "the rootdse cannot be moved or renamed!",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "the search filter is bad",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "the specified adsi object has been modified",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "the specified adsi object has not been modified",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "the specified adsi object is not bound to a remote resource",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "the specified adsi property is invalid",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "the specified adsi property is not supported",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "the specified adsi property was not set",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "the specified column in the adsi was not set",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "the specified search filter is invalid",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "there was an object class violation",
+   "family": "ldap",
+   "engine": "active_directory"
+  },
+  {
+   "text": "undefined attribute type",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "unrecognized search scope value for filter scope node",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "unrecognized search scope!",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "user's ldap entry doesn't have any certificates to compare",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "wrong attributetype, does not have an associated oid",
+   "family": "ldap",
+   "engine": ""
+  },
+  {
+   "text": "-10048: syntax error",
+   "family": "sql",
+   "engine": "raima"
+  },
+  {
+   "text": "/vertica/parser/scan",
+   "family": "sql",
+   "engine": "vertica"
+  },
+  {
+   "text": "80040e14",
+   "family": "sql",
+   "engine": "mssql"
+  },
+  {
+   "text": "80040e57",
+   "family": "sql",
+   "engine": "mssql"
+  },
+  {
+   "text": "800a0bcd",
+   "family": "sql",
+   "engine": "mssql"
+  },
+  {
+   "text": "[42000-192]",
+   "family": "sql",
+   "engine": "h2"
+  },
+  {
+   "text": "[microsoft]",
+   "family": "sql",
+   "engine": ""
+  },
+  {
+   "text": "[monetdb][odbc driver",
+   "family": "sql",
+   "engine": "monetdb"
+  },
+  {
+   "text": "[odbc driver manager]",
+   "family": "sql",
+   "engine": ""
+  },
+  {
+   "text": "[sql server]",
+   "family": "sql",
+   "engine": "mssql"
+  },
+  {
+   "text": "[sqlserver 2000 driver for jdbc]",
+   "family": "sql",
+   "engine": "mssql"
+  },
+  {
+   "text": "[sqlserver]",
+   "family": "sql",
+   "engine": "mssql"
+  },
+  {
+   "text": "a comparison operator is required here",
+   "family": "sql",
+   "engine": "cache"
+  },
+  {
+   "text": "access database engine",
+   "family": "sql",
+   "engine": "access"
+  },
+  {
+   "text": "all queries combined using a union, intersect or except operator must have an equal number of expressions in their target lists",
+   "family": "sql",
+   "engine": "mssql"
+  },
+  {
+   "text": "all queries in an sql statement containing a union operator must have an equal number of expressions in their target lists",
+   "family": "sql",
+   "engine": "mssql"
+  },
+  {
+   "text": "altibase.jdbc.driver",
+   "family": "sql",
+   "engine": "altibase"
+  },
+  {
+   "text": "an object or column name is missing or empty",
+   "family": "sql",
+   "engine": "mssql"
+  },
+  {
+   "text": "column count does not match in statement",
+   "family": "sql",
+   "engine": "hsqldb"
+  },
+  {
+   "text": "com.ashna.jturbo",
+   "family": "sql",
+   "engine": "mssql"
+  },
+  {
+   "text": "com.cloudscape",
+   "family": "sql",
+   "engine": "cloudscape"
+  },
+  {
+   "text": "com.facebook.presto.jdbc",
+   "family": "sql",
+   "engine": "presto"
+  },
+  {
+   "text": "com.frontbase.jdbc",
+   "family": "sql",
+   "engine": "frontbase"
+  },
+  {
+   "text": "com.ibatis.common.jdbc",
+   "family": "sql",
+   "engine": ""
+  },
+  {
+   "text": "com.ibm.db2.jcc",
+   "family": "sql",
+   "engine": "db2"
+  },
+  {
+   "text": "com.ibm.db2.jdbc",
+   "family": "sql",
+   "engine": "db2"
+  },
+  {
+   "text": "com.inet.tds",
+   "family": "sql",
+   "engine": "mssql"
+  },
+  {
+   "text": "com.informix.jdbc",
+   "family": "sql",
+   "engine": "informix"
+  },
+  {
+   "text": "com.ingres.gcf.jdbc",
+   "family": "sql",
+   "engine": "ingres"
+  },
+  {
+   "text": "com.ingres.jdbc",
+   "family": "sql",
+   "engine": "ingres"
+  },
+  {
+   "text": "com.jnetdirect.jsql",
+   "family": "sql",
+   "engine": "mssql"
+  },
+  {
+   "text": "com.mckoi.database.jdbc",
+   "family": "sql",
+   "engine": "mckoi"
+  },
+  {
+   "text": "com.mckoi.jdbcdriver",
+   "family": "sql",
+   "engine": "mckoi"
+  },
+  {
+   "text": "com.microsoft.jdbc",
+   "family": "sql",
+   "engine": "mssql"
+  },
+  {
+   "text": "com.microsoft.sqlserver.jdbc",
+   "family": "sql",
+   "engine": "mssql"
+  },
+  {
+   "text": "com.mimer.jdbc",
+   "family": "sql",
+   "engine": "mimersql"
+  },
+  {
+   "text": "com.mysql.jdbc",
+   "family": "sql",
+   "engine": "mysql"
+  },
+  {
+   "text": "com.mysql.jdbc.exceptions",
+   "family": "sql",
+   "engine": "mysql"
+  },
+  {
+   "text": "com.pointbase.jdbc",
+   "family": "sql",
+   "engine": "pointbase"
+  },
+  {
+   "text": "com.sap.dbtech.jdbc",
+   "family": "sql",
+   "engine": "maxdb"
+  },
+  {
+   "text": "com.simba.presto.jdbc",
+   "family": "sql",
+   "engine": "presto"
+  },
+  {
+   "text": "com.sybase.jdbc",
+   "family": "sql",
+   "engine": "sybase"
+  },
+  {
+   "text": "com.vertica.dsi.dataengine",
+   "family": "sql",
+   "engine": "vertica"
+  },
+  {
+   "text": "com.vertica.jdbc",
+   "family": "sql",
+   "engine": "vertica"
+  },
+  {
+   "text": "db2 sql error",
+   "family": "sql",
+   "engine": "db2"
+  },
+  {
+   "text": "db2exception",
+   "family": "sql",
+   "engine": "db2"
+  },
+  {
+   "text": "db2j.",
+   "family": "sql",
+   "engine": "cloudscape"
+  },
+  {
+   "text": "driversapdb",
+   "family": "sql",
+   "engine": "maxdb"
+  },
+  {
+   "text": "dynamic sql error",
+   "family": "sql",
+   "engine": "firebird"
+  },
+  {
+   "text": "each union query must have the same number of columns",
+   "family": "sql",
+   "engine": "postgresql"
+  },
+  {
+   "text": "encountered after end of query",
+   "family": "sql",
+   "engine": "cache"
+  },
+  {
+   "text": "error 42x01",
+   "family": "sql",
+   "engine": "derby"
+  },
+  {
+   "text": "error: parser: parse error at or near",
+   "family": "sql",
+   "engine": "postgresql"
+  },
+  {
+   "text": "hsql.",
+   "family": "sql",
+   "engine": "hsqldb"
+  },
+  {
+   "text": "ibm_db_dbi.programmingerror",
+   "family": "sql",
+   "engine": "db2"
+  },
+  {
+   "text": "ids.sql",
+   "family": "sql",
+   "engine": "idsserver"
+  },
+  {
+   "text": "ifxexception",
+   "family": "sql",
+   "engine": "informix"
+  },
+  {
+   "text": "incorrect syntax near",
+   "family": "sql",
+   "engine": "mssql"
+  },
+  {
+   "text": "informix odbc driver",
+   "family": "sql",
+   "engine": "informix"
+  },
+  {
+   "text": "ingres sqlstate",
+   "family": "sql",
+   "engine": "ingres"
+  },
+  {
+   "text": "interbase.interclient",
+   "family": "sql",
+   "engine": "interbase"
+  },
+  {
+   "text": "io.crate.client.jdbc",
+   "family": "sql",
+   "engine": "cratedb"
+  },
+  {
+   "text": "io.prestosql.jdbc",
+   "family": "sql",
+   "engine": "presto"
+  },
+  {
+   "text": "is not supported by memsql",
+   "family": "sql",
+   "engine": "memsql"
+  },
+  {
+   "text": "java.sql.sqlexception",
+   "family": "sql",
+   "engine": ""
+  },
+  {
+   "text": "jdbc.idb",
+   "family": "sql",
+   "engine": "instantdb"
+  },
+  {
+   "text": "jet database engine",
+   "family": "sql",
+   "engine": "access"
+  },
+  {
+   "text": "macromedia.jdbc.oracle",
+   "family": "sql",
+   "engine": "oracle"
+  },
+  {
+   "text": "macromedia.jdbc.sqlserver",
+   "family": "sql",
+   "engine": "mssql"
+  },
+  {
+   "text": "memsql does not support this type of query",
+   "family": "sql",
+   "engine": "memsql"
+  },
+  {
+   "text": "mysqlclient.",
+   "family": "sql",
+   "engine": "mysql"
+  },
+  {
+   "text": "mysqlexception",
+   "family": "sql",
+   "engine": "mysql"
+  },
+  {
+   "text": "mysqlsyntaxerrorexception",
+   "family": "sql",
+   "engine": "mysql"
+  },
+  {
+   "text": "net.sourceforge.jtds.jdbc",
+   "family": "sql",
+   "engine": ""
+  },
+  {
+   "text": "nl.cwi.monetdb.jdbc",
+   "family": "sql",
+   "engine": "monetdb"
+  },
+  {
+   "text": "npgsql.",
+   "family": "sql",
+   "engine": "postgresql"
+  },
+  {
+   "text": "odbc driver does not support",
+   "family": "sql",
+   "engine": ""
+  },
+  {
+   "text": "odbc informix driver",
+   "family": "sql",
+   "engine": "informix"
+  },
+  {
+   "text": "odbc microsoft access",
+   "family": "sql",
+   "engine": "access"
+  },
+  {
+   "text": "odbc sql server driver",
+   "family": "sql",
+   "engine": "mssql"
+  },
+  {
+   "text": "ora-00932",
+   "family": "sql",
+   "engine": "oracle"
+  },
+  {
+   "text": "ora-00933",
+   "family": "sql",
+   "engine": "oracle"
+  },
+  {
+   "text": "ora-00942",
+   "family": "sql",
+   "engine": "oracle"
+  },
+  {
+   "text": "ora-01789",
+   "family": "sql",
+   "engine": "oracle"
+  },
+  {
+   "text": "ora-06512",
+   "family": "sql",
+   "engine": "oracle"
+  },
+  {
+   "text": "ora-29257",
+   "family": "sql",
+   "engine": "oracle"
+  },
+  {
+   "text": "oracle error",
+   "family": "sql",
+   "engine": "oracle"
+  },
+  {
+   "text": "oracle.jdbc",
+   "family": "sql",
+   "engine": "oracle"
+  },
+  {
+   "text": "oracleexception",
+   "family": "sql",
+   "engine": "oracle"
+  },
+  {
+   "text": "org.apache.derby",
+   "family": "sql",
+   "engine": "derby"
+  },
+  {
+   "text": "org.enhydra.instantdb.jdbc",
+   "family": "sql",
+   "engine": "instantdb"
+  },
+  {
+   "text": "org.firebirdsql.jdbc",
+   "family": "sql",
+   "engine": "firebird"
+  },
+  {
+   "text": "org.gjt.mm.mysql",
+   "family": "sql",
+   "engine": "mysql"
+  },
+  {
+   "text": "org.h2.jdbc",
+   "family": "sql",
+   "engine": "h2"
+  },
+  {
+   "text": "org.hibernate",
+   "family": "sql",
+   "engine": ""
+  },
+  {
+   "text": "org.hsql",
+   "family": "sql",
+   "engine": "hsqldb"
+  },
+  {
+   "text": "org.hsqldb.jdbc",
+   "family": "sql",
+   "engine": "hsqldb"
+  },
+  {
+   "text": "org.jkiss.dbeaver.ext.vertica",
+   "family": "sql",
+   "engine": "vertica"
+  },
+  {
+   "text": "org.postgresql",
+   "family": "sql",
+   "engine": "postgresql"
+  },
+  {
+   "text": "org.postgresql.jdbc",
+   "family": "sql",
+   "engine": "postgresql"
+  },
+  {
+   "text": "org.postgresql.util.psqlexception",
+   "family": "sql",
+   "engine": "postgresql"
+  },
+  {
+   "text": "org.sqlite.jdbc",
+   "family": "sql",
+   "engine": "sqlite"
+  },
+  {
+   "text": "pg::syntaxerror:",
+   "family": "sql",
+   "engine": "postgresql"
+  },
+  {
+   "text": "postgresql query failed",
+   "family": "sql",
+   "engine": "postgresql"
+  },
+  {
+   "text": "psqlexception",
+   "family": "sql",
+   "engine": "postgresql"
+  },
+  {
+   "text": "query block has incorrect number of result columns",
+   "family": "sql",
+   "engine": "oracle"
+  },
+  {
+   "text": "quoted string not properly terminated",
+   "family": "sql",
+   "engine": "oracle"
+  },
+  {
+   "text": "rmijdbc.rjdriver",
+   "family": "sql",
+   "engine": "cloudscape"
+  },
+  {
+   "text": "selects to the left and right of union do not have the same number of result columns",
+   "family": "sql",
+   "engine": "sqlite"
+  },
+  {
+   "text": "sq200: no table ",
+   "family": "sql",
+   "engine": "virtuoso"
+  },
+  {
+   "text": "sql command not properly ended",
+   "family": "sql",
+   "engine": "oracle"
+  },
+  {
+   "text": "sqlite.exception",
+   "family": "sql",
+   "engine": "sqlite"
+  },
+  {
+   "text": "sqlite/jdbcdriver",
+   "family": "sql",
+   "engine": "sqlite"
+  },
+  {
+   "text": "sqlite3::sqlexception",
+   "family": "sql",
+   "engine": "sqlite"
+  },
+  {
+   "text": "sqlite_error",
+   "family": "sql",
+   "engine": "sqlite"
+  },
+  {
+   "text": "sqliteexception",
+   "family": "sql",
+   "engine": "sqlite"
+  },
+  {
+   "text": "sqlserver jdbc driver",
+   "family": "sql",
+   "engine": "mssql"
+  },
+  {
+   "text": "sqlstate[hy",
+   "family": "sql",
+   "engine": ""
+  },
+  {
+   "text": "sr185: undefined procedure",
+   "family": "sql",
+   "engine": "virtuoso"
+  },
+  {
+   "text": "sun.jdbc.odbc",
+   "family": "sql",
+   "engine": ""
+  },
+  {
+   "text": "sybase message",
+   "family": "sql",
+   "engine": "sybase"
+  },
+  {
+   "text": "sybase.data.aseclient",
+   "family": "sql",
+   "engine": "sybase"
+  },
+  {
+   "text": "sybase.jdbc.sqlanywhere",
+   "family": "sql",
+   "engine": "sybase"
+  },
+  {
+   "text": "sybsqlexception",
+   "family": "sql",
+   "engine": "sybase"
+  },
+  {
+   "text": "syntax error (missing operator) in query expression",
+   "family": "sql",
+   "engine": "access"
+  },
+  {
+   "text": "syntax error at or near",
+   "family": "sql",
+   "engine": "postgresql"
+  },
+  {
+   "text": "syntax error: encountered",
+   "family": "sql",
+   "engine": "derby"
+  },
+  {
+   "text": "system.data.oledb",
+   "family": "sql",
+   "engine": ""
+  },
+  {
+   "text": "table not found in statement",
+   "family": "sql",
+   "engine": "hsqldb"
+  },
+  {
+   "text": "the used select statements have a different number of columns",
+   "family": "sql",
+   "engine": "mysql"
+  },
+  {
+   "text": "unclosed quotation mark after the character string",
+   "family": "sql",
+   "engine": "mssql"
+  },
+  {
+   "text": "unexpected end of command in statement",
+   "family": "sql",
+   "engine": "hsqldb"
+  },
+  {
+   "text": "unexpected end of command in statement [",
+   "family": "sql",
+   "engine": "hsqldb"
+  },
+  {
+   "text": "unexpected token , requires from in statement",
+   "family": "sql",
+   "engine": "hsqldb"
+  },
+  {
+   "text": "unrecognized token: \"",
+   "family": "sql",
+   "engine": "sqlite"
+  },
+  {
+   "text": "unsupported nested scalar subselect",
+   "family": "sql",
+   "engine": "memsql"
+  },
+  {
+   "text": "unterminated quoted string at or near",
+   "family": "sql",
+   "engine": "postgresql"
+  },
+  {
+   "text": "valid mysql result",
+   "family": "sql",
+   "engine": "mysql"
+  },
+  {
+   "text": "valid postgresql result",
+   "family": "sql",
+   "engine": "postgresql"
+  },
+  {
+   "text": "virtuoso s0002 error",
+   "family": "sql",
+   "engine": "virtuoso"
+  },
+  {
+   "text": "weblogic.jdbc.informix",
+   "family": "sql",
+   "engine": "informix"
+  },
+  {
+   "text": "weblogic.jdbc.mssqlserver",
+   "family": "sql",
+   "engine": "mssql"
+  },
+  {
+   "text": "you have an error in your sql syntax",
+   "family": "sql",
+   "engine": "mysql"
+  },
+  {
+   "text": "zero-length delimited identifier",
+   "family": "sql",
+   "engine": "postgresql"
+  },
+  {
+   "text": "django.template.exceptions.",
+   "family": "template",
+   "engine": "django"
+  },
+  {
+   "text": "freemarker template error",
+   "family": "template",
+   "engine": "freemarker"
+  },
+  {
+   "text": "freemarker.core.",
+   "family": "template",
+   "engine": "freemarker"
+  },
+  {
+   "text": "jinja2.exceptions.",
+   "family": "template",
+   "engine": "jinja2"
+  },
+  {
+   "text": "liquid::syntaxerror",
+   "family": "template",
+   "engine": "liquid"
+  },
+  {
+   "text": "mako.exceptions.",
+   "family": "template",
+   "engine": "mako"
+  },
+  {
+   "text": "org.apache.velocity.exception.",
+   "family": "template",
+   "engine": "velocity"
+  },
+  {
+   "text": "org.thymeleaf.exceptions.",
+   "family": "template",
+   "engine": "thymeleaf"
+  },
+  {
+   "text": "slim::parser::syntaxerror",
+   "family": "template",
+   "engine": "slim"
+  },
+  {
+   "text": "smartycompilerexception",
+   "family": "template",
+   "engine": "smarty"
+  },
+  {
+   "text": "template render error:",
+   "family": "template",
+   "engine": "nunjucks"
+  },
+  {
+   "text": "tornado.template.parseerror",
+   "family": "template",
+   "engine": "tornado"
+  },
+  {
+   "text": "twig\\error\\",
+   "family": "template",
+   "engine": "twig"
+  },
+  {
+   "text": "twig_error_syntax",
+   "family": "template",
+   "engine": "twig"
+  },
+  {
+   "text": "while compiling ejs",
+   "family": "template",
+   "engine": "ejs"
+  },
+  {
+   "text": "4005 notes error: query is not understandable",
+   "family": "xpath",
+   "engine": ""
+  },
+  {
+   "text": "<font face=\"arial\" size=2>expression must evaluate to a node-set.",
+   "family": "xpath",
+   "engine": ""
+  },
+  {
+   "text": "<p>msxml3.dll</font>",
+   "family": "xpath",
+   "engine": ""
+  },
+  {
+   "text": "<p>msxml4.dll</font>",
+   "family": "xpath",
+   "engine": ""
+  },
+  {
+   "text": "a closing bracket expected in",
+   "family": "xpath",
+   "engine": ""
+  },
+  {
+   "text": "a document must contain exactly one root element.",
+   "family": "xpath",
+   "engine": ""
+  },
+  {
+   "text": "an operand in union expression does not produce a node-set",
+   "family": "xpath",
+   "engine": ""
+  },
+  {
+   "text": "cannot convert expression to a number",
+   "family": "xpath",
+   "engine": ""
+  },
+  {
+   "text": "document axis does not allow any context location steps",
+   "family": "xpath",
+   "engine": ""
+  },
+  {
+   "text": "empty path expression",
+   "family": "xpath",
+   "engine": ""
+  },
+  {
+   "text": "empty relative location path",
+   "family": "xpath",
+   "engine": ""
+  },
+  {
+   "text": "empty union expression",
+   "family": "xpath",
+   "engine": ""
+  },
+  {
+   "text": "error '80004005'",
+   "family": "xpath",
+   "engine": ""
+  },
+  {
+   "text": "expected ')' in",
+   "family": "xpath",
+   "engine": ""
+  },
+  {
+   "text": "expected node test or name specification after axis operator",
+   "family": "xpath",
+   "engine": ""
+  },
+  {
+   "text": "expected token ']'",
+   "family": "xpath",
+   "engine": ""
+  },
+  {
+   "text": "expression must evaluate to a node-set.",
+   "family": "xpath",
+   "engine": ""
+  },
+  {
+   "text": "incompatible xpath key",
+   "family": "xpath",
+   "engine": ""
+  },
+  {
+   "text": "incorrect variable binding",
+   "family": "xpath",
+   "engine": ""
+  },
+  {
+   "text": "javax.xml.xpath.xpathexpressionexception",
+   "family": "xpath",
+   "engine": ""
+  },
+  {
+   "text": "libxml2",
+   "family": "xpath",
+   "engine": ""
+  },
+  {
+   "text": "libxml2 library function failed",
+   "family": "xpath",
+   "engine": ""
+  },
+  {
+   "text": "ms.internal.xml.",
+   "family": "xpath",
+   "engine": ""
+  },
+  {
+   "text": "net.sf.saxon.trans.xpathexception",
+   "family": "xpath",
+   "engine": ""
+  },
+  {
+   "text": "nokogiri::xml::xpath::syntaxerror",
+   "family": "xpath",
+   "engine": ""
+  },
+  {
+   "text": "org.apache.xpath.xpath",
+   "family": "xpath",
+   "engine": ""
+  },
+  {
+   "text": "simplexmlelement::xpath()",
+   "family": "xpath",
+   "engine": ""
+  },
+  {
+   "text": "system.xml.xpath.xpathexception",
+   "family": "xpath",
+   "engine": ""
+  },
+  {
+   "text": "unknown error in xpath",
+   "family": "xpath",
+   "engine": ""
+  },
+  {
+   "text": "xmlsec",
+   "family": "xpath",
+   "engine": ""
+  },
+  {
+   "text": "xmlsec library function",
+   "family": "xpath",
+   "engine": ""
+  },
+  {
+   "text": "xmlxpatheval: evaluation failed",
+   "family": "xpath",
+   "engine": ""
+  },
+  {
+   "text": "xpathexception",
+   "family": "xpath",
+   "engine": ""
+  }
+ ],
+ "patterns": [
+  {
+   "regex": "(?s)Exception.{0,500}?\\bRoadhouse\\.Cms\\.",
+   "key": "roadhouse.cms.",
+   "window": 600,
+   "family": "sql",
+   "engine": "mssql"
+  },
+  {
+   "regex": "(Microsoft|System)\\.Data\\.SQLite\\.SQLiteException",
+   "key": ".data.sqlite.sqliteexception",
+   "window": 600,
+   "family": "sql",
+   "engine": "sqlite"
+  },
+  {
+   "regex": "(Semantic|Syntax) error [1-4]\\d{2}\\.",
+   "key": " error ",
+   "window": 600,
+   "family": "sql",
+   "engine": "frontbase"
+  },
+  {
+   "regex": "(Semantic|Syntax) error \\[1-4\\]\\d{2}\\.",
+   "key": " error [1-4]",
+   "window": 600,
+   "family": "sql",
+   "engine": "frontbase"
+  },
+  {
+   "regex": ", Sqlstate: (3F|42).{3}, (Routine|Hint|Position):",
+   "key": ", sqlstate: ",
+   "window": 600,
+   "family": "sql",
+   "engine": "vertica"
+  },
+  {
+   "regex": "-3014.{0,500}?Invalid end of SQL statement",
+   "key": "invalid end of sql statement",
+   "window": 600,
+   "family": "sql",
+   "engine": "maxdb"
+  },
+  {
+   "regex": "CLI Driver.{0,500}?DB2",
+   "key": "cli driver",
+   "window": 600,
+   "family": "sql",
+   "engine": "db2"
+  },
+  {
+   "regex": "Driver.{0,500}? SQL[\\-\\_\\ ]*Server",
+   "key": "server",
+   "window": 600,
+   "family": "sql",
+   "engine": "mssql"
+  },
+  {
+   "regex": "ERROR:\\s\\ssyntax error at or near",
+   "key": "syntax error at or near",
+   "window": 600,
+   "family": "sql",
+   "engine": "postgresql"
+  },
+  {
+   "regex": "Exception (condition )?\\d+\\. Transaction rollback",
+   "key": ". transaction rollback",
+   "window": 600,
+   "family": "sql",
+   "engine": "frontbase"
+  },
+  {
+   "regex": "Exception.{0,500}?Informix",
+   "key": "informix",
+   "window": 600,
+   "family": "sql",
+   "engine": "informix"
+  },
+  {
+   "regex": "Ingres\\W.{0,500}?Driver",
+   "key": "ingres",
+   "window": 600,
+   "family": "sql",
+   "engine": "ingres"
+  },
+  {
+   "regex": "Microsoft Access (\\d+ )?Driver",
+   "key": "microsoft access ",
+   "window": 600,
+   "family": "sql",
+   "engine": "access"
+  },
+  {
+   "regex": "Microsoft SQL Native Client error '[0-9a-fA-F]{8}",
+   "key": "microsoft sql native client error '",
+   "window": 600,
+   "family": "sql",
+   "engine": "mssql"
+  },
+  {
+   "regex": "ODBC Driver \\d+ for SQL Server",
+   "key": " for sql server",
+   "window": 600,
+   "family": "sql",
+   "engine": "mssql"
+  },
+  {
+   "regex": "OLE DB.{0,500}? SQL Server",
+   "key": "ole db",
+   "window": 600,
+   "family": "sql",
+   "engine": "mssql"
+  },
+  {
+   "regex": "Oracle.{0,500}?Driver",
+   "key": "oracle",
+   "window": 600,
+   "family": "sql",
+   "engine": "oracle"
+  },
+  {
+   "regex": "Pdo[./_\\\\]Firebird",
+   "key": "firebird",
+   "window": 600,
+   "family": "sql",
+   "engine": "firebird"
+  },
+  {
+   "regex": "Pdo[./_\\\\]Informix",
+   "key": "informix",
+   "window": 600,
+   "family": "sql",
+   "engine": "informix"
+  },
+  {
+   "regex": "Pdo[./_\\\\]Mysql",
+   "key": "mysql",
+   "window": 600,
+   "family": "sql",
+   "engine": "mysql"
+  },
+  {
+   "regex": "Pdo[./_\\\\]Pgsql",
+   "key": "pgsql",
+   "window": 600,
+   "family": "sql",
+   "engine": "postgresql"
+  },
+  {
+   "regex": "Pdo[./_\\\\]Sqlite",
+   "key": "sqlite",
+   "window": 600,
+   "family": "sql",
+   "engine": "sqlite"
+  },
+  {
+   "regex": "PostgreSQL.{0,500}?ERROR",
+   "key": "postgresql",
+   "window": 600,
+   "family": "sql",
+   "engine": "postgresql"
+  },
+  {
+   "regex": "SQ074: Line \\d+:",
+   "key": "sq074: line ",
+   "window": 600,
+   "family": "sql",
+   "engine": "virtuoso"
+  },
+  {
+   "regex": "SQL error.{0,500}?POS([0-9]+)",
+   "key": "sql error",
+   "window": 600,
+   "family": "sql",
+   "engine": "maxdb"
+  },
+  {
+   "regex": "SQL syntax.{0,500}?MySQL",
+   "key": "sql syntax",
+   "window": 600,
+   "family": "sql",
+   "engine": "mysql"
+  },
+  {
+   "regex": "SQL(Srv|Server)Exception",
+   "key": "exception",
+   "window": 600,
+   "family": "sql",
+   "engine": "mssql"
+  },
+  {
+   "regex": "SQLCODE[=:\\d, -]+SQLSTATE",
+   "key": "sqlstate",
+   "window": 600,
+   "family": "sql",
+   "engine": "db2"
+  },
+  {
+   "regex": "SQLSTATE[\\d+]: Syntax error or access violation",
+   "key": ": syntax error or access violation",
+   "window": 600,
+   "family": "sql",
+   "engine": "mysql"
+  },
+  {
+   "regex": "SQLSTATE\\[\\d+\\]: Syntax error or access violation",
+   "key": "]: syntax error or access violation",
+   "window": 600,
+   "family": "sql",
+   "engine": ""
+  },
+  {
+   "regex": "SQLite error \\d+:",
+   "key": "sqlite error ",
+   "window": 600,
+   "family": "sql",
+   "engine": "sqlite"
+  },
+  {
+   "regex": "Sybase.{0,500}?Server message",
+   "key": "server message",
+   "window": 600,
+   "family": "sql",
+   "engine": "sybase"
+  },
+  {
+   "regex": "Syntax error 1. Missing",
+   "key": "syntax error 1",
+   "window": 600,
+   "family": "sql",
+   "engine": "frontbase"
+  },
+  {
+   "regex": "Syntax error,[^\\n]+assumed to mean",
+   "key": "assumed to mean",
+   "window": 600,
+   "family": "sql",
+   "engine": "mimersql"
+  },
+  {
+   "regex": "System\\.Data\\.SqlClient\\.SqlException\\.(SqlException|SqlConnection\\.OnError)",
+   "key": "system.data.sqlclient.sqlexception.",
+   "window": 600,
+   "family": "sql",
+   "engine": "mssql"
+  },
+  {
+   "regex": "UNION query has different number of fields: \\d+, \\d+",
+   "key": "union query has different number of fields: ",
+   "window": 600,
+   "family": "sql",
+   "engine": "presto"
+  },
+  {
+   "regex": "Unexpected token.{0,500}?in statement \\[",
+   "key": "unexpected token",
+   "window": 600,
+   "family": "sql",
+   "engine": "hsqldb"
+  },
+  {
+   "regex": "Unknown column '[^ ]+' in 'field list'",
+   "key": "' in 'field list'",
+   "window": 600,
+   "family": "sql",
+   "engine": "mysql"
+  },
+  {
+   "regex": "Warning.{0,500}?\\W(mssql|sqlsrv)_",
+   "key": "warning",
+   "window": 600,
+   "family": "sql",
+   "engine": "mssql"
+  },
+  {
+   "regex": "Warning.{0,500}?\\W(oci|ora)_",
+   "key": "warning",
+   "window": 600,
+   "family": "sql",
+   "engine": "oracle"
+  },
+  {
+   "regex": "Warning.{0,500}?\\W(sqlite_|SQLite3::)",
+   "key": "warning",
+   "window": 600,
+   "family": "sql",
+   "engine": "sqlite"
+  },
+  {
+   "regex": "Warning.{0,500}?\\Wibase_",
+   "key": "ibase_",
+   "window": 600,
+   "family": "sql",
+   "engine": "firebird"
+  },
+  {
+   "regex": "Warning.{0,500}?\\Wifx_",
+   "key": "ifx_",
+   "window": 600,
+   "family": "sql",
+   "engine": "informix"
+  },
+  {
+   "regex": "Warning.{0,500}?\\Wingres_",
+   "key": "ingres_",
+   "window": 600,
+   "family": "sql",
+   "engine": "ingres"
+  },
+  {
+   "regex": "Warning.{0,500}?\\Wmaxdb_",
+   "key": "maxdb_",
+   "window": 600,
+   "family": "sql",
+   "engine": "maxdb"
+  },
+  {
+   "regex": "Warning.{0,500}?\\Wmysqli?_",
+   "key": "mysql",
+   "window": 600,
+   "family": "sql",
+   "engine": "mysql"
+  },
+  {
+   "regex": "Warning.{0,500}?\\Wpg_",
+   "key": "warning",
+   "window": 600,
+   "family": "sql",
+   "engine": "postgresql"
+  },
+  {
+   "regex": "Warning.{0,500}?\\Wsybase_",
+   "key": "sybase_",
+   "window": 600,
+   "family": "sql",
+   "engine": "sybase"
+  },
+  {
+   "regex": "Zend_Db_(Adapter|Statement)_Db2_Exception",
+   "key": "_db2_exception",
+   "window": 600,
+   "family": "sql",
+   "engine": "db2"
+  },
+  {
+   "regex": "Zend_Db_(Adapter|Statement)_Mysqli_Exception",
+   "key": "_mysqli_exception",
+   "window": 600,
+   "family": "sql",
+   "engine": "mysql"
+  },
+  {
+   "regex": "Zend_Db_(Adapter|Statement)_Oracle_Exception",
+   "key": "_oracle_exception",
+   "window": 600,
+   "family": "sql",
+   "engine": "oracle"
+  },
+  {
+   "regex": "Zend_Db_(Adapter|Statement)_Sqlsrv_Exception",
+   "key": "_sqlsrv_exception",
+   "window": 600,
+   "family": "sql",
+   "engine": "mssql"
+  },
+  {
+   "regex": "\\[(Virtuoso Driver|Virtuoso iODBC Driver)\\]\\[Virtuoso Server\\]",
+   "key": "][virtuoso server]",
+   "window": 600,
+   "family": "sql",
+   "engine": "virtuoso"
+  },
+  {
+   "regex": "\\[-3008\\].{0,500}?: Invalid keyword or missing delimiter",
+   "key": ": invalid keyword or missing delimiter",
+   "window": 600,
+   "family": "sql",
+   "engine": "maxdb"
+  },
+  {
+   "regex": "\\bORA-\\d{5}",
+   "key": "ora-",
+   "window": 600,
+   "family": "sql",
+   "engine": "oracle"
+  },
+  {
+   "regex": "\\bSQL Server[^<\"]+Driver",
+   "key": "sql server",
+   "window": 600,
+   "family": "sql",
+   "engine": "mssql"
+  },
+  {
+   "regex": "\\bSQL Server[^<\"]+[0-9a-fA-F]{8}",
+   "key": "sql server",
+   "window": 600,
+   "family": "sql",
+   "engine": "mssql"
+  },
+  {
+   "regex": "\\bdb2_\\w+\\(",
+   "key": "db2_",
+   "window": 600,
+   "family": "sql",
+   "engine": "db2"
+  },
+  {
+   "regex": "check the manual that (corresponds to|fits) your Drizzle server version",
+   "key": " your drizzle server version",
+   "window": 600,
+   "family": "sql",
+   "engine": "drizzle"
+  },
+  {
+   "regex": "check the manual that (corresponds to|fits) your MariaDB server version",
+   "key": " your mariadb server version",
+   "window": 600,
+   "family": "sql",
+   "engine": "mariadb"
+  },
+  {
+   "regex": "check the manual that (corresponds to|fits) your MySQL server version",
+   "key": " your mysql server version",
+   "window": 600,
+   "family": "sql",
+   "engine": "mysql"
+  },
+  {
+   "regex": "near \".+\": syntax error",
+   "key": "\": syntax error",
+   "window": 600,
+   "family": "sql",
+   "engine": "sqlite"
+  },
+  {
+   "regex": "rdmStmtPrepare\\(.+?\\) returned",
+   "key": "rdmstmtprepare(",
+   "window": 600,
+   "family": "sql",
+   "engine": "raima"
+  },
+  {
+   "regex": "sqlite3.OperationalError:",
+   "key": "operationalerror:",
+   "window": 600,
+   "family": "sql",
+   "engine": "sqlite"
+  },
+  {
+   "regex": "trailing junk after (?:numeric literal|parameter)",
+   "key": "trailing junk after ",
+   "window": 600,
+   "family": "sql",
+   "engine": "postgresql"
+  },
+  {
+   "regex": "unterminated quoted (?:string|identifier) at or near",
+   "key": "unterminated quoted ",
+   "window": 600,
+   "family": "sql",
+   "engine": "postgresql"
+  },
+  {
+   "regex": "(SimpleXMLElement::xpath|DOMXPath::(query|evaluate))\\(\\): (Invalid (predicate|expression)|xmlXPathEval: evaluation failed)",
+   "key": "(): ",
+   "window": 600,
+   "family": "xpath",
+   "engine": ""
+  },
+  {
+   "regex": "XPathEvalError: Invalid (predicate|expression)",
+   "key": "xpathevalerror: invalid ",
+   "window": 600,
+   "family": "xpath",
+   "engine": ""
+  },
+  {
+   "regex": "misquoted literal\\.\\.\\. expected (single|double) quote",
+   "key": "misquoted literal... expected ",
+   "window": 600,
+   "family": "xpath",
+   "engine": ""
+  }
+ ],
+ "values": {
+  "error": [
+   "<%'${{/#{@}}%>{{"
+  ],
+  "changed": [
+   "p \">[[${{1}}]]",
+   "<%=1%>@*#{1}",
+   "{##}/*{{.}}*/"
+  ],
+  "wrappers": [
+   "{{%s}}",
+   "${%s}",
+   "<%%=%s%%>",
+   "{%s}",
+   "#{%s}",
+   "[[${%s}]]",
+   "{{=%s}}",
+   "@(%s)",
+   "#set($x=%s)${x}"
+  ]
+ },
+ "rejected": [
+  {
+   "source": "Hackmanit/TInjA",
+   "text": "#evaluate(\"a\")",
+   "reason": "nonerrIdent3: the four universal values already cover every engine tried"
+  },
+  {
+   "source": "Hackmanit/TInjA",
+   "text": "${\"<%-1-%>\"}",
+   "reason": "nonerrIdent2: the four universal values already cover every engine tried"
+  },
+  {
+   "source": "Hackmanit/TInjA",
+   "text": "${{/#}}",
+   "reason": "errPython: the four universal values already cover every engine tried"
+  },
+  {
+   "source": "Hackmanit/TInjA",
+   "text": "${{<%[%'\"}}%\\",
+   "reason": "err3: the four universal values already cover every engine tried"
+  },
+  {
+   "source": "Hackmanit/TInjA",
+   "text": "//*<!--{##<%=1%>{{!--{{1}}--}}-->*/#}",
+   "reason": "nonerrJavascript: the four universal values already cover every engine tried"
+  },
+  {
+   "source": "Hackmanit/TInjA",
+   "text": "<#set($x<%={{={@{#{${xux}}%>)",
+   "reason": "err4: the four universal values already cover every engine tried"
+  },
+  {
+   "source": "Hackmanit/TInjA",
+   "text": "<%",
+   "reason": "errElixir: the four universal values already cover every engine tried"
+  },
+  {
+   "source": "Hackmanit/TInjA",
+   "text": "<%${{#{%>}}",
+   "reason": "errJavascript: the four universal values already cover every engine tried"
+  },
+  {
+   "source": "Hackmanit/TInjA",
+   "text": "<%%a%>",
+   "reason": "nonerrElixir: the four universal values already cover every engine tried"
+  },
+  {
+   "source": "Hackmanit/TInjA",
+   "text": "<%'#{@}",
+   "reason": "errJava: the four universal values already cover every engine tried"
+  },
+  {
+   "source": "Hackmanit/TInjA",
+   "text": "<%'${{#{@}}%>",
+   "reason": "err2: the four universal values already cover every engine tried"
+  },
+  {
+   "source": "Hackmanit/TInjA",
+   "text": "<%=1%>#{2}{{a}}",
+   "reason": "nonerrRuby: the four universal values already cover every engine tried"
+  },
+  {
+   "source": "Hackmanit/TInjA",
+   "text": "<%={{={@{#{${xu}}%>",
+   "reason": "err5: the four universal values already cover every engine tried"
+  },
+  {
+   "source": "Hackmanit/TInjA",
+   "text": "<%{{#{%>}",
+   "reason": "errRuby: the four universal values already cover every engine tried"
+  },
+  {
+   "source": "Hackmanit/TInjA",
+   "text": "<th:t=\"${xu}#foreach.",
+   "reason": "errJava2: the four universal values already cover every engine tried"
+  },
+  {
+   "source": "Hackmanit/TInjA",
+   "text": "a\">##[[${1}]]",
+   "reason": "nonerrJava: the four universal values already cover every engine tried"
+  },
+  {
+   "source": "Hackmanit/TInjA",
+   "text": "{#${{1}}#}}",
+   "reason": "nonerrPython: the four universal values already cover every engine tried"
+  },
+  {
+   "source": "Hackmanit/TInjA",
+   "text": "{{",
+   "reason": "errGolang: the four universal values already cover every engine tried"
+  },
+  {
+   "source": "Hackmanit/TInjA",
+   "text": "{{.}}",
+   "reason": "nonerrGolang: the four universal values already cover every engine tried"
+  },
+  {
+   "source": "Hackmanit/TInjA",
+   "text": "{{/}}",
+   "reason": "errPHP: the four universal values already cover every engine tried"
+  },
+  {
+   "source": "Hackmanit/TInjA",
+   "text": "{{1in[1]}}",
+   "reason": "nonerrIdent1: the four universal values already cover every engine tried"
+  },
+  {
+   "source": "Hackmanit/TInjA",
+   "text": "{{1}}@*",
+   "reason": "nonerrDotnet: the four universal values already cover every engine tried"
+  },
+  {
+   "source": "Hackmanit/TInjA",
+   "text": "{{7}}}",
+   "reason": "nonerrPHP: the four universal values already cover every engine tried"
+  },
+  {
+   "source": "Hackmanit/TInjA",
+   "text": "{{@",
+   "reason": "errDotnet: the four universal values already cover every engine tried"
+  },
+  {
+   "source": "Hackmanit/template-injection-table",
+   "text": "<%'${{/#{@}}%>{{",
+   "reason": "imported from TInjA; the table spells it differently"
+  },
+  {
+   "source": "Hackmanit/template-injection-table",
+   "text": "p \">[[${{1}}]]",
+   "reason": "imported from TInjA; the table spells it differently"
+  },
+  {
+   "source": "Hackmanit/template-injection-table",
+   "text": "{##}/*{{.}}*/",
+   "reason": "imported from TInjA; the table spells it differently"
+  },
+  {
+   "source": "projectdiscovery/nuclei-templates",
+   "text": "![0-9]{5}![^\\n]+(failed|unexpected|error|syntax|expected|violation|exception)",
+   "reason": "no fixed piece of 4 characters to look it up by"
+  },
+  {
+   "source": "projectdiscovery/nuclei-templates",
+   "text": "<REGEX_LITERAL>",
+   "reason": "a placeholder of the source, not a message"
+  },
+  {
+   "source": "projectdiscovery/nuclei-templates",
+   "text": "Pdo[./_\\\\](Mssql|SqlSrv)",
+   "reason": "no fixed piece of 4 characters to look it up by"
+  },
+  {
+   "source": "projectdiscovery/nuclei-templates",
+   "text": "Pdo[./_\\\\](Oracle|OCI)",
+   "reason": "no fixed piece of 4 characters to look it up by"
+  },
+  {
+   "source": "projectdiscovery/nuclei-templates",
+   "text": "Pdo[./_\\\\]Ibm",
+   "reason": "no fixed piece of 4 characters to look it up by"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "'0' chars are not allowed in authcid or no password",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "0x00005011L",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "0x00005012L",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "0x00005013L",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "0x80005000L",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "0x80005001L",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "0x80005002L",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "0x80005003L",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "0x80005004L",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "0x80005005L",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "0x80005006L",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "0x80005007L",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "0x80005008L",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "0x80005009L",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "0x8000500AL",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "0x8000500BL",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "0x8000500CL",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "0x8000500DL",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "0x8000500EL",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "0x8000500FL",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "0x80005010L",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "0x80005014L",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "A '/' at the end of a Kerberos Name is not valid.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "A CollectiveAttribute Subentry must have at least one collective Attribute",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "A bad parameter was passed to a routine",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "A system index on attribute",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "A user index on attribute",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "AP-REP encrypted part (includes application session subkey), encrypted with the application session key",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "AP-REQ Authenticator (includes application authenticator subkey), encrypted with the application session key",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "AP-REQ Authenticator cksum, keyed with the application session key",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "AS-REP Ticket and TGS-REP Ticket (includes TGS session key or application session key), encrypted with the service key",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "AS-REP encrypted part (includes TGS session key or application session key), encrypted with the client key",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "AS-REQ PA-ENC-TIMESTAMP padata timestamp, encrypted with the client key",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "ASCII encoding unavailable",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Access to admin account not permitted for user",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Access to group",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Access to user account",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Account Kerberos key attribute",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Administration limit on the server has exceeded",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Administrative limit exceeded",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Alias dereferencing problem",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Alias problem",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Already exists",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Already in ordered set mode.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Already in singleton mode.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Although ExtendedRequests are SingleReplyRequests they're not handled using this base class. They have no target entry unlike the rest of the SingleReplyRequests",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "An empty name is not valid in a kerberos name",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "AndCursors are not ordered and do not support positioning by element.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Anonymous bind NOT permitted!",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Argument 'cache' is null",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Argument 'comparator' is null",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Argument 'comparator' must be serializable",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Argument 'key' is null",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Argument 'maxTxns' must be greater than 0.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Argument 'obj1' is null",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Argument 'obj2' is null",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Argument 'pageSize' must be even",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Argument 'recid' is invalid",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Argument 'recman' is null",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Argument 'value' is null",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Assertion Failed",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Assertion Failed (X)",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Attempt to add entry",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Attempt to destroy wrapped partition failed.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Attempt to search under non-existant entry",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Authentication attempted but the credentials were invalid..",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Authentication error",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Authentication is inappropriate",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Authentication method not supported",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "BPage not ordered",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Bad certificate format.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Bad magic on log file",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Bad private key format.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Bad public key format.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Bad serialization, tree",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Bad tree",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Bind requests only tunnel down into partitions if there are no authenticators to handle the mechanism",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "BlockId assigned for transaction block",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Both obj and attrs args are null. At least one of these parameters must not be null.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Callback not supported",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Can not allow the deletion of the subschemaSubentry",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Can not allow the move of the subschemaSubentry",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Can not allow the renaming of the subschemaSubentry",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Can only delete organizationalUnit entity containers with one of the following names",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Can't convert",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Can't delete file",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Can't find a way to bind",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Can't get a session",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Can't get context at",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Can't initialize option field classes",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Can't parse string representation",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Can't set option value",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot Cancel",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot access element if positioned after last.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot access element if positioned before first.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot add a value which is already present",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot add an entry on",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot add null listener.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot allow rename with rdnAttribute set to",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot authenticate the user",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot authenticate user",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot build an entry for",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot call store method",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot change setting while transactions are pending in the log",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot copy non-existant source file",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot create a digested password for algorithm",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot create a ticket",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot create a ticket for the",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot create bucket with depth > MAX_DEPTH+1. Depth",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot create deeper directory. Depth",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot delete entry",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot delete schema that has dependents",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot dereference the alias",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot deserialize the entry",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot efficiently search the DIB w/o an index on attribute",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot encode the AuthorizationData object, the PDU size is",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot encode the AuthorizationDataEntry object, the PDU size is",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot encode the Checksum object, the PDU size is",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot encode the EncKrbCredPart object, the PDU size is",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot encode the EncKrbPrivPart object, the PDU size is",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot encode the EncTicketPart object, the PDU size is",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot encode the EncryptedData object, the PDU size is",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot encode the EncryptionKey object, the PDU size is",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot encode the HostAddress object, the PDU size is",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot encode the HostAddresses object, the PDU size is",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot encode the KrbCred object, the PDU size is",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot encode the KrbCredInfo object, the PDU size is",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot encode the KrbError object, the PDU size is",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot encode the KrbPriv object, the PDU size is",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot encode the KrbSafe object, the PDU size is",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot encode the KrbSafeBody object, the PDU size is",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot encode the PreAuthenticationData object, the PDU size is",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot encode the Ticket object, the PDU size is",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot encode the TransitedEncoding object, the PDU size is",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot encode the TypedData object, the PDU size is",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot encode the principalName object, the PDU size is",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot establish the connection",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot execute indirect lookup if it is not the next operation.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot figure out attribute ID if both args are null",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot find a partition for",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot find directory service in environment",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot generate key pair for TLS",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot generate self signed certificate.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot get ordered set in singleton mode.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot have a superior which does not exist",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot initialize a partition without a valid suffix",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot inject the following entry",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot load the ldif file",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot modify the attribute",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot move a schemaObject from a not loaded schema",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot move a schemaObject to a not loaded schema",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot operate on collective attributes in non-collectiveAttributeSubentries",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot overwrite, config output directory already exists",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot permit the addition of a syntax without the prior creation of a",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot process a Request while binding",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot put a PDU in a null buffer !",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot receive NTLM message after Type 3 has been received.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot receive NTLM message before sending Type 2 challenge.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot remove an absent value from attribute",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot request singleton when in ordered set mode.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot send Type 2 after it's already sent.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot send Type 2 challenge before Type 1 response.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot set a changeLog store when one is already active",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot set a orderedSet when in singleton mode",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot set a singleton when using multiple values",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot set jdbm store property",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot set the empty operation context to anything other than the EmptyDN",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot store a ClonedServerEntry",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot take union of attributes with different IDs!",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot use standard serialization for a ServerAttribute",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cannot use standard serialization for a ServerEntry",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cert issuer name is missing",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cert mapping function failed",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cert search function failed",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cert verify function failed",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Certmap InitFn function failed",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "ChangeType unknown",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Circular groups were detected during group membership check",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Client Loop",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Client loop was detected",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Closed master table for",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Collective attributes cannot be stored in non-collectiveAttributeSubentries",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Command line parsing failed for",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Compare False",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Compare True",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Compare yielded FALSE",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Compare yielded TRUE",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Confidentiality is required",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Confidentiality required",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Config partition cannot be null",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Connect error",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Constraint violation",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Content Sync Refresh Required",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Content Sync Refresh Required (X)",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Control not found",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Could not completely read file",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Could not create directory",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Could not delete file or directory",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Could not find InitFn in the certmap plugin library",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Could not find class",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Could not find entry at",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Could not find property",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Could not find verifier class",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Couldn't extract the original DER encoding from the certificate",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Critical extension is unavailable",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Cursor has not been positioned yet.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "DataPage.setFirst",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "De-serialization of",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Decoder unavailable for",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Decoding error",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Decoding error occurred",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Directory service is not started.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Dirty blocks at close time",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "DitContentRule loading NYI",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "DitStructureRule loading NYI",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Do not know how to store Referenceables yet!",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Do not know how to store References yet!",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Don't know how to interpret",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Duplicate partition suffix",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "ERROR_ACCESS_DENIED",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "ERROR_CANCELLED",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "ERROR_CONNECTION_REFUSED",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "ERROR_DS_BUSY",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "ERROR_GEN_FAILURE",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "ERROR_LOGON_FAILURE",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "ERROR_MORE_DATA",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "ERROR_NOT_ENOUGH_MEMORY",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "ERROR_OBJECT_ALREADY_EXISTS",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "ERROR_TIMEOUT",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Empty ID",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Encoder unavailable for",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Encoding error",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Encoding error occurred",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Encountered NamingException on underlying enumeration.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Encountered a failure while trying to revert to a previous revision",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Encountered exception during event handling.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Encountered failure while searching directory for class",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Entry has null SAM type",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Entry is a leaf",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "EqualityCursors only support positioning by element when a user index exists on the asserted attribute.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Error accessing decoder for",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Error closing NamingEnumeration on PSearchListener",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Error closing connection on PSearchListener",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Error during underflow",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Error encoding EncryptionKey.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Error encountered while delivering notifications.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Error in context monitor",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Error in reply monitor",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Error in request monitor",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Error instantiating decoder for",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Error instantiating encoder for",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Error while adding",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Error while scanning index on attribute",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Errors encountered on destroy()",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Exception while removing",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Expecting entries with SAM type of",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Expecting organizationalUnit with one of the following names",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failed authorization in callback handler.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failed on attempt to compare certificate bytes to determine alias.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failed on attempt to extract key.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failed on default constructor invocation for class",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failed on keystore load which should never really happen.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failed to add NTLM provider",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failed to add the SASL mechanism with the name",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failed to add the extended operation of type",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failed to authenticate user",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failed to close an index.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failed to close the master.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failed to close the record manager",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failed to close the search cursor for message",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failed to configure the jetty http server",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failed to configure the web application(s)",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failed to connect to the server",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failed to create KeyManagerFactory",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failed to create SSLContext",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failed to create a SSL context.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failed to delete",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failed to delete the working directory.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failed to expand node",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failed to get BC Certificate factory for algorithm",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failed to get SPI.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failed to get catalog context",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failed to get initial context",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failed to get key factory for algorithm",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failed to import LDIF into backing store.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failed to initialize KeyManagerFactory",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failed to initialize SSLContext",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failed to initialize interceptor chain.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failed to initialize wrapped partition.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failed to lookup user for authentication",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failed to run the class",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failed to run the method",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failed to send a search request with RefreshAndPersist mode",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failed to set up node.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failed to write GracefulShutdownResponse to client",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failed while parsing subtreeSpecification for",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Failing on cursor close",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "File is too large",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Got more than one result for the entity name",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Grouping many exceptions on root nexus sync()",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Handler unavailable for",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Id for parent",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Import failed...",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "In transaction not empty",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Inappropriate authentication",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Inappropriate matching",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Init function name is missing in the config file",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "InitFn must be provided when using certmap plugin library",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Insufficient access",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Interceptor not found",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Internal cache cannot be null.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Invalid cache type",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Invalid child subordinate key",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Invalid credentials",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Invalid enum value",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Invalid interceptor order",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Invalid log file bufferSize/ max size is sepcified bufferSize",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Invalid operation on Name",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Invalid record manager provider",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Invalid replica ID",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Invalid string",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Invalid string index",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Invalid syntax",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "KRB-PRIV encrypted part, encrypted with a key chosen by the application",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Kerberos key should not be a String.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Key comparator cannot be null.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Key not found",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "LDAP_BUSY",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "LDAP_IS_LEAF",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "LDAP_OTHER",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "LDAP_REFERRAL",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "LDAP_TIMEOUT",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "LDIF file does not exist.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "LessEqCursors only support positioning by element when a user index exists on the asserted attribute.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Library name is missing in the config file",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Local error",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Local error occurred",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Log Scanner is already closed",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Log content is invalid",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Loop detected",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Loop was detected",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "MRU cache must contain at least one entry",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Max data length",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Missing attribute value from the search result",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Modify REPLACE operations on schema subentries are not allowed",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "More results are to be returned",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "More results to return",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "More than one server entry found for kerberos principal name",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "More than one value has been provided for the single-valued attribute",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Moving around schemas is not allowed.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Multiple directory service agents are affected",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Must have 2 or more sub-expression Cursors for a disjunction",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Name directory must exist",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "NameForm loading NYI",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Names used for principals must be normalized!",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Naming violation",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Negation has no child",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "NewSuperior must not be null",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "No ASCII encoding",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "No Operation (X)",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "No Operation to Cancel",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "No partition with suffix",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "No public default constructor on class",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "No results returned",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "No such attribute",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "No such object",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Not Supported",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Not a normalized name",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Not a serialized BTreeRedirect object",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Not a valid log file number",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Not a valid log file offset",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Not a valid value",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Not allowed to set the wrappedPartition after initialization.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "NotCursors are not ordered and do not support positioning by element.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Null or empty data array is invalid.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Object does not exist",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Offset too large for record header",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "One or more errors occurred",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "One or more input parameters are invalid",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Operation is not allowed on a non leaf object",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Operations error",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Operations error occurred",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "OrCursors are not ordered and do not support positioning by element.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Other (e.g., implementation specific) error",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Other interceptor is using name",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Out of memory",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "PSearchListener encountered error",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Partial results and referral received",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Partial results and referrals received",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Partition directory",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Password not correct for user",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Platform doesn't support UTF8 encoding",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "PresenceCursors do not support positioning by element without a user index on the presence attribute.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Principal is not a valid Name",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Protocol error",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Protocol error occurred",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Proxied Authorization Denied",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Proxy Authorization Failure (X)",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "RecordManager has been closed",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Reference will be ignored.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Referral Limit Exceeded",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Refinement leaf node attribute was",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Renaming of file failed",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Requested attribute does not exist",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Required attributes",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Results are not returned",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Results returned are too large",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Results too large",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Reverts of change type",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "SASL bind in progress",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "SamSubsystem not enabled with key integrity checker",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Sasl challenge response already completed.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Schema load failed",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Scope Cursors are not ordered and do not support positioning by element.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "ScopeNode is not of onelevel scope.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "ScopeNode is not of subtree scope.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Serialization of",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Server is busy",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Server is unavailable",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Server is unwilling to perform",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Should not be hitting root without config/config pattern.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Size limit exceeded",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Size limit has exceeded",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Soft reference cache not implemented",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Strong authentication is required",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Strong(er) authentication required",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "SubstringCursors may not be ordered and do not support positioning by element.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "SynchWorker failed to synch directory.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "System partition has wrong name",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "TGS-REP encrypted part (includes application session key), encrypted with the TGS authenticator subkey",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "TGS-REP encrypted part (includes application session key), encrypted with the TGS session key",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "TGS-REQ KDC-REQ-BODY AuthorizationData, encrypted with the TGS authenticator subkey",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "TGS-REQ KDC-REQ-BODY AuthorizationData, encrypted with the TGS session key",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "TGS-REQ PA-TGS-REQ padata AP-REQ Authenticator (includes TGS authenticator subkey), encrypted with the TGS session key",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "TGS-REQ PA-TGS-REQ padata AP-REQ Authenticator cksum, keyed with the TGS session key",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "TXN ID is invalid",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "TXN specify okay",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The Administrators group cannot be deleted!",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The Administrators group cannot be moved or renamed!",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The ChangeLog has not been enabled.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The ModifiersName operational attribute cannot be modified by a user",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The ModifyTimestamp operational attribute cannot be modified by a user",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The PDU buffer size is too small !",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The PDU length is null, this is not allowed",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The alias is invalid",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The attempted action violates the directory service schema rules",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The attribute exists or the value has been assigned",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The authentication method is not supported",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The change log must be enabled to revert to previous log revisions.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The control was not found",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The current partition does not have any suffix",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The entry already exists",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The expected context entry does not exist",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The feature is not supported",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The following does not conform to the comparatorDescription syntax",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The following does not conform to the ditContentRuleDescription syntax",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The following does not conform to the ditStructureRuleDescription syntax",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The following does not conform to the nameFormDescription syntax",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The following does not conform to the normalizerDescription syntax",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The following does not conform to the syntaxCheckerDescription syntax",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The following schema directory from the installation layout could not be found",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The given InitialReponse is incorrect",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The global schema subentry cannot be added since it exists by default.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The id cannot be set for the partition nexus.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The ignoreReferral method is not implemented for a Bind operation",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The isReferralIgnored method is not implemented for a Bind operation",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The isReferralThrown method is not implemented for a Bind operation",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The new Attribute or one of its value is incorrect",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The new superior cannot be null for",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The object already exists",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The object is a leaf",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The parent entry of a comparator should be an organizationalUnit.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The parent entry of a comparator should have a relative name of ou",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The parent entry of a normalizer should be an organizationalUnit.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The parent entry of a normalizer should have a relative name of ou",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The parent entry of a syntax should be an organizationalUnit.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The parent entry of a syntax should have a relative name of ou",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The parent entry of a syntaxChecker should be an organizationalUnit.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The referral limit has exceeded",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The replicaId must be in",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The search operation has reached the last column for the current row",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The search operation has reached the last row",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The search was timed out",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The server is busy",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The server is not available",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The server is unwilling to perform",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The specified configuration dir",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The supplied credential is invalid",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The syntax is invalid",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The system is out of memory",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The throwReferral method is not implemented for a Bind operation",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The underlying changelog store does not support searching through it's logs",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The underlying changelog store does not support searching through it's tags",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The user has canceled the operation",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The user has insufficient access right",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The value is not a valid String",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The value is not valid. It should be a String or a byte",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The value stored in a non Human Readable attribute as a String should be convertible to a byte",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The value stored in a not Human Readable attribute as a String should be convertible to a byte",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The value stored in an Human Readable attribute as a byte",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "The value stored in an Human Readable attribute is not a String",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "There can only be 2 columns at index 0 and at 1",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "There must be at least one tag to revert to the latest tag.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "There was a constrain violation",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "There was a failure during NTLM Type 1 message handling.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "There was a failure during NTLM Type 3 message handling.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "There was a naming violation",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "There was an inappropriate matching",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "This Cursor does not support duplicate keys.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "This cursor can only be used with tables that have duplicate keys enabled.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "This cursor is empty and cannot return elements!",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "This cursor locks down the key so keywise advances are not allowed.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "This is too inefficient without getId() on ServerEntry",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "This singleton AvlTree does not support changes since the behavior of alterations on a singleton are undefined.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Time limit exceeded",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Time limit has exceeded",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "TimeUnit not supported",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Timed out",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Too Late to Cancel",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "TriggerSpecification parser failure on",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Trying to add existing value",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Trying to remove an non-existant attribute",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Type is not defined",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Type or value exists",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unable to create a DirectoryService instance for unknow reason",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unable to load certmap plugin library",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Undefined modify operation",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Undefined modify operation value of",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unexcepted exception",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unexpected base scope.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unexpected exception",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unexpected exception.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unexpected protectedItem",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unexpected userClass",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unexpected\\ token:",
+   "reason": "JavaScript and template parsers print it too; HSQLDB's longer messages are kept"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unfortunately this Table without duplicates enabled does not contain a value comparator which is needed to answer your ordering question.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unidentified change type value",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unidentified modification operation",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unidentified single reply request/response type",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unknown (extension) error",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unknown (private extension) error",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unknown API error",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unknown JNDI Context.REFERRAL value of",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unknown SchemaObject type",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unknown assertion type",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unknown authentication error occurred",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unknown authentication method",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unknown command",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unknown error",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unknown error occurred",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unknown index into handler array",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unknown interceptor name",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unknown match type",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unknown modify operation type",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unrecognized FilterDialog command",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unrecognized assertion type for refinement node",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unrecognized branch node operator",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unrecognized branch node type",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unrecognized leaf node",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unrecognized leaf node type",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unrecognized mode.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unsupported changetype found in LDIF",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unsupported protocol type",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unwilling to enable a not loaded schema",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unwilling to perform modify on",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Unwilling to perform operation on schema with missing dependencies",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "User cancelled operation",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Value based advances not supported.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Value comparator must not be null for tables with duplicate keys.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "VerifyCert property value must be on or off",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Virtual List View error",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Weak reference cache not implemented",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "Will not allow rename operation on entries with administrative descendants.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "You didn't correctly set col names",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "aliasDereferencingProblem - attempt to create alias to itself.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "aliasDereferencingProblem - attempt to create alias with cycle to relative",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "aliasDereferencingProblem - the alias points to an entry outside of the",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "aliasDereferencingProblem - the alias points to another alias.  Alias chaining is not supported by this backend.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "aliasProblem - the alias when dereferenced would not name a known object the aliasedObjectName must be set to a valid existing entry.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "allocate of free page?",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "already exists!",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "as it does not exist in any schema",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "as there are some dependant SchemaObjects",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "as this schema already contains this element",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "as this schema does not contain this element",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "as this schema is not loaded",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "bad blockid",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "bogus block id",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "but could not find it in env!",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "but it was set to null in env!",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "by unauthenticated caller.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "can be found in the NamingContexts",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "can't be created",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "cannot be deleted until all entities using this syntax have also been deleted. The following dependees exist",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "cannot be moved to another schema until all syntax using that syntaxChecker have been deleted.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "cannot be null.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "cannot create an entry under a referral when the Context.REFERRAL is set to 'ignore'",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "cannot open the config file",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "cannot specify simple authentication with supplying credentials",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "chingRule to use for LessEqNode evaluation",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "column index max is",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "contains no entryCsn attribute",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "contains no entryUuid attribute",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "could not get canonical path",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "couldn't obtain free translation",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "database name is missing",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "database property is missing",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "delay value of",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "does not contain an administrativeRole attribute! An administrativeRole attribute in the administrative point is required to add a subordinate subentry.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "does not exist in the schema",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "does not have permission to delete the admin account.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "does not have permission to delete the group entry",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "does not have permission to delete the user account",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "does not have permission to modify the account of the admin user.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "does not have permission to modify the account of the user",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "does not have permission to modify the group entry",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "does not have permission to move or rename the admin account.  No one not even the admin can del, move or rename",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "does not have permission to move or rename the admin account.  No one not even the admin can move or rename",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "does not have permission to move or rename the group entry",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "does not have permission to move or rename the user account",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "double get for block",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "expected byte",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "expected string to normalize",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "failed for the following reasons provided by the server",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "failed on list.close()",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "failed to LOG version properties",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "failed to close stream",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "failed to parse entryTrigger",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "failed to parse the new subtreeSpecification",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "failed to properly abandon this persistent search",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "failed to unbind session properly",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "file header magic not OK",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "for new schema comparator is not unique.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "for new schema entity does not exist.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "for new schema entity is not unique.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "for new schema normalizer is not unique.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "for new schema syntaxChecker is not unique.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "forced configuration load (-c) requires the -i option",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "free free page?",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "free header page?",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "from the registries, the resulting registries would be inconsistent",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "function not implemented yet",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "had incorrect syntax",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "help for usage.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "illegal address",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "illegal directive in the config file",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "in memory index cannot store the data on disk",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "in memory index doesn't support explicit caching",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "in txn list not empty at rollback time",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "in use list not empty at commit time",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "in use list not empty at rollback time",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "inUse blocks at close time",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "internal error - unknown error code",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "into the registries, the resulting registries would be inconsistent",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "into the registries, we have got some errors",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "invalid argument passed to the certmap API function",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "is larger than max delay (seconds) allowed",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "is larger than max port number",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "is larger than max timeOffline (minutes) allowed",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "is less than zero and makes no sense",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "is not a descendant of DhcpOption",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "is not a supported encryption type.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "is not a valid KerberosString",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "is not an ancestor of this entry",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "is not supported.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "is smaller than the minimum port number",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "is syntactically incorrect",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "key cannot be null.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "ldif file name must be provided",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "maxObjectSize",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "mechanism not supported. Please check the server.xml configuration file (supportedMechanisms field)",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "newRdn must not be null for a rename",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "node cannot be null",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "not found in attribute registry!",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "not in value range",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "null for key or value is not valid",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "object deserialization stream close() failure",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "object serialization stream close() failure",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "operational attribute cannot be modified by a user",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "orderedSet must not be null",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "out of memory",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "page header magic for block",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "page header magic not OK",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "parent cannot be null",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "port value of",
+   "reason": "shorter than 14 characters"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "property for an index cannot be set after it has been initialized.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "property name is missing",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "represents a move and rename operation.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "response was null",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "response with no auhcid or no password",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "response with zero bytes",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "revision must be greater than or equal to 0",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "revision must be less than or equal to the current revision",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "revision must be less than the current revision",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "should be an organizationalUnit.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "should have a relative name of ou",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "singleton must not be null",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "system partition doesn't exist",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "the config partition is not initialized",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "this is not a btreeRedirect container",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "this is not an arrayTree container",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "timeOffline value of",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "transaction count on block",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "undefined modification type",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "unknown cert attribute",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "unknown command",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "userRoot() in org.apache.directory.server.prefs.ServerPreferencesFactory not implemented!",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "using object factories within the context's environment.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "value cannot be null.",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "when dereferenced would not name a known object. The aliased ObjectName",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "wrong AvlTree serialized data format",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "wrong array serialized data format",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  },
+  {
+   "source": "zaproxy/zap-extensions",
+   "text": "yet to implement",
+   "reason": "names nothing of a directory: ordinary pages print it too"
+  }
+ ]
+}

@@ -1,0 +1,164 @@
+"""Every value the module can send, its test group and its safety tier.
+
+Nothing outside this file builds a value. What may never be in one: a statement
+separator, a comment, a statement keyword, a delay, a host other than the marker,
+a template expression other than integer multiplication
+(recon/tests/test_injection_point_probes.py walks ``every`` and checks).
+"""
+
+from __future__ import annotations
+
+import string
+from dataclasses import dataclass
+from typing import Iterator, Union
+
+#: Can match no more rows than the original value did.
+NARROW = "narrow"
+#: Could match MORE rows. In an UPDATE or DELETE that changes them all, so
+#: safety.py keeps these out of a POST unless its route only reads.
+WIDENING = "widening"
+
+QUERY = "query"
+LDAP = "ldap"
+TEMPLATE = "template"
+NOSQL = "nosql"
+REDIRECT = "redirect"
+AND, OR = "and", "or"
+GROUPS = (QUERY, LDAP, TEMPLATE, NOSQL, REDIRECT)
+
+# Published by TInjA (Hackmanit, Apache-2.0); import_injection_point_lists.py checks them.
+#: Broke every engine tried.
+TEMPLATE_ERROR = "<%'${{/#{@}}%>{{"
+#: Break nothing, but every engine changes at least one.
+TEMPLATE_CHANGED = ('p ">[[${{1}}]]', "<%=1%>@*#{1}", "{##}/*{{.}}*/")
+WRAPPERS = ("{{%s}}", "${%s}", "<%%=%s%%>", "{%s}", "#{%s}", "[[${%s}]]", "{{=%s}}", "@(%s)", "#set($x=%s)${x}")
+#: Which wrapper to try first, by a word of the technology the site was seen to run.
+_FIRST_WRAPPER = (
+    ("ruby", "<%%=%s%%>"), ("rails", "<%%=%s%%>"), ("asp.net", "@(%s)"), ("razor", "@(%s)"),
+    ("velocity", "#set($x=%s)${x}"), ("thymeleaf", "[[${%s}]]"), ("spring", "${%s}"), ("java", "${%s}"),
+    ("smarty", "{%s}"), ("express", "<%%=%s%%>"),
+)
+QUOTES = ("'", '"')
+WILDCARD, CONTROL, WILDCARD_ESCAPED = "*", "~", "\\2a"
+MARKER_SUFFIX = ".example"       # reserved, never resolves
+
+
+@dataclass(frozen=True)
+class Probe:
+    """One value. ``added`` is the part that is ours, with ``<random>`` for its letters:
+    what a finding may store."""
+    value: Union[str, dict]
+    group: str
+    tier: str = NARROW
+    added: str = ""
+
+
+def rnd(rng, length: int = 5) -> str:
+    return "".join(rng.choice(string.ascii_lowercase) for _ in range(length))
+
+
+def harmless(value: str, rng) -> Probe:
+    return Probe(value + rnd(rng), "", added="<random>")
+
+
+def crude(value: str, rng, groups) -> Probe:
+    """The marks of every enabled group at once: a page nothing here changes is quiet."""
+    marks = ("'\"" if QUERY in groups else "") + ("(\\*" if LDAP in groups else "") + (
+        TEMPLATE_ERROR if TEMPLATE in groups else "")
+    return Probe(value + rnd(rng) + marks, "", added="<random>" + marks)
+
+
+def still_valid(value: str) -> Probe:
+    """Does a field that refuses text also refuse a number followed by a condition?"""
+    return Probe(f"{value} and 7=7", QUERY, added=" and 7=7")
+
+
+def quote(value: str, rng, mark: str, times: int = 1) -> Probe:
+    return Probe(value + rnd(rng) + mark * times, QUERY, added="<random>" + mark * times)
+
+
+def questions(value: str, rng, mark: str, form: str) -> tuple:
+    """(true, false) of one form. AND narrows the original value; OR widens a value
+    that matches nothing."""
+    x, y = rng.sample(range(11, 99), 2)
+    start = value if form == AND else value + rnd(rng)
+    shown = "" if form == AND else "<random>"
+    tier = NARROW if form == AND else WIDENING
+
+    def one(right: int, word: str) -> Probe:
+        return Probe(f"{start}{mark} {form} {mark}{x}{mark}={mark}{right}", QUERY, tier,
+                     f"{shown}{mark} {form} {mark}<{word}>{mark}={mark}<{word if right == x else 'other'}>")
+    return one(x, "number"), one(y, "number")
+
+
+def parenthesis(value: str, rng, escaped: bool = False) -> Probe:
+    mark = "\\28" if escaped else "("
+    return Probe(value + rnd(rng) + mark, LDAP, added="<random>" + mark)
+
+
+def wildcard(mark: str) -> Probe:
+    """`*`, its escaped spelling, the control symbol, or nothing: together they are one
+    test that may match every entry."""
+    return Probe(mark, LDAP, WIDENING, mark)
+
+
+def template_error(value: str) -> Probe:
+    return Probe(value + TEMPLATE_ERROR, TEMPLATE, added=TEMPLATE_ERROR)
+
+
+def template_changed(value: str) -> list:
+    return [Probe(value + mark, TEMPLATE, added=mark) for mark in TEMPLATE_CHANGED]
+
+
+def arithmetic(value: str, rng, wrapper: str, x: int, y: int) -> Probe:
+    """Letters stand between the value and the wrapper: `5#{...}` would read as a value and
+    a comment to MySQL, `5abcde#{...}` reads as nothing."""
+    return Probe(value + rnd(rng) + wrapper % f"{x}*{y}", TEMPLATE,
+                 added="<random>" + wrapper % "<number>*<number>")
+
+
+def wrappers_for(technologies) -> list:
+    """All of them, those of the site's own stack first."""
+    known = " ".join(str(t) for t in technologies or ()).lower()
+    first = [w for word, w in _FIRST_WRAPPER if word in known]
+    return list(dict.fromkeys(first + list(WRAPPERS)))
+
+
+def operator(name: str, rng) -> Probe:
+    return Probe({name: rnd(rng)}, NOSQL, WIDENING, '{"%s": "<random>"}' % name)
+
+
+def redirects(rng) -> list:
+    """(probe, marker host) of both spellings of an address elsewhere."""
+    out = []
+    for form in ("https://%s/", "//%s/"):
+        host = rnd(rng, 10) + MARKER_SUFFIX
+        out.append((Probe(form % host, REDIRECT, added=form % ("<random>" + MARKER_SUFFIX)), host))
+    return out
+
+
+def every(value: str, rng) -> Iterator[Probe]:
+    """One of each value the module can send for a field that holds ``value``."""
+    yield harmless(value, rng)
+    yield crude(value, rng, GROUPS)
+    for group in GROUPS:
+        yield crude(value, rng, (group,))
+    yield still_valid(value)
+    for mark in QUOTES:
+        yield quote(value, rng, mark)
+        yield quote(value, rng, mark, 2)
+    for mark in QUOTES + ("",):
+        for form in (AND, OR):
+            yield from questions(value, rng, mark, form)
+    yield parenthesis(value, rng)
+    yield parenthesis(value, rng, escaped=True)
+    for mark in (WILDCARD, CONTROL, WILDCARD_ESCAPED, ""):
+        yield wildcard(mark)
+    yield template_error(value)
+    yield from template_changed(value)
+    for wrapper in WRAPPERS:
+        yield arithmetic(value, rng, wrapper, rng.randint(1000, 9999), rng.randint(11, 99))
+    for name in ("$ne", "$eq"):
+        yield operator(name, rng)
+    for probe, _host in redirects(rng):
+        yield probe

@@ -1,0 +1,567 @@
+"""tester.py against a scripted site: one page per bug and per trap, no network."""
+
+import html
+import json
+import random
+import re
+
+import pytest
+
+from recon.injection_points.core import probes, tester
+from recon.injection_points.core.compare import Reply
+from recon.injection_points.core.messages import MessageList
+from recon.injection_points.core.probes import NARROW, WIDENING
+from recon.injection_points.core.tester import Allow, FieldTester, Limits, Slot, SlotEnded, outcome
+
+MESSAGES = MessageList()
+ROWS = {"shoes": ["red shoes", "blue shoes"], "5": ["item five"], "acme": ["acme ltd"]}
+
+
+def page(body, status=200, **kw):
+    return Reply(status, f"<html><body>{body}</body></html>", content_type="text/html", **kw)
+
+
+def rows(found):
+    return page("<ul>" + "".join(f"<li>{html.escape(r)}</li>" for r in found) + "</ul>" if found else "<p>no results</p>")
+
+
+class SqlError(Exception):
+    pass
+
+
+def query(value, number=False):
+    """What a database does with the value pasted into ``where name='...'``."""
+    if not number:
+        text = value.replace("''", "\0")
+        if "'" not in text:
+            return ROWS.get(text.replace("\0", "'"), [])
+        start, rest = text.split("'", 1)
+        rest += "'"
+    else:
+        match = re.match(r"(\d+)(.*)$", value, re.S)
+        if not match:
+            raise SqlError
+        start, rest = match.groups()
+        if not rest:
+            return ROWS.get(start, [])
+    condition = re.fullmatch(r"\s+(and|or)\s+('?)(\w+)\2\s*=\s*('?)(\w+)\4", rest)
+    if not condition:
+        raise SqlError
+    true = condition[3] == condition[5]
+    base = ROWS.get(start, [])
+    if condition[1] == "and":
+        return base if true else []
+    return [r for v in ROWS.values() for r in v] if true else base
+
+
+class Site:
+    """``answer(value)`` is the page. Records what it was sent."""
+
+    def __init__(self, answer, value="shoes", numeric=False, redirect=False, widen=True, groups=probes.GROUPS,
+                 by_name=None, **options):
+        self.answer, self.value, self.by_name = answer, value, by_name
+        self.sent = []
+        tiers = {NARROW, WIDENING} if widen else {NARROW}
+        self.tester = FieldTester(self.send, options.pop("messages", MESSAGES),
+                                  allow=Allow(frozenset(groups), frozenset(tiers)), rng=random.Random(11), **options)
+        self.slot = Slot("q", value, numeric=numeric, redirect=redirect)
+
+    def send(self, slot, value):
+        self.sent.append(value if slot else None)
+        if slot is None:
+            return self.answer(self.value)
+        if slot.where == "name":
+            return self.by_name(value) if self.by_name else self.answer("")
+        return self.answer(value)
+
+    def test(self, where="value"):
+        slot = self.slot if where == "value" else Slot("q", "q", where="name")
+        self.verdict = self.tester.test(slot)
+        return self.verdict
+
+    def lead(self):
+        verdict = self.test()
+        assert len(verdict.leads) == 1, verdict
+        return verdict.leads[0]
+
+
+def text_only(value):
+    """The database compares, and nothing pasted can break it."""
+    return rows(ROWS.get(value, []) if isinstance(value, str) else [])
+
+
+def sql(on_error, number=False):
+    def answer(value):
+        if not isinstance(value, str):
+            return page("<p>no results</p>")
+        try:
+            return rows(query(value, number))
+        except SqlError:
+            return on_error(value)
+    return answer
+
+
+GENERIC = sql(lambda v: page("Internal Server Error", 500))
+SWALLOWED = sql(lambda v: rows([]))
+SHOWN = sql(lambda v: page(f"<pre>ERROR: unterminated quoted string at or near \"{html.escape(v)}\"</pre>", 500))
+
+
+class TestQuery:
+    def test_a_generic_500_gives_a_boolean_proof(self):
+        lead = Site(GENERIC).lead()
+        assert (lead.family, lead.injection_class, lead.proof) == ("query", "query_injection", "boolean")
+        assert lead.confidence == 0.7
+        assert lead.payload == "' and '<number>'='<number>"
+
+    def test_a_shown_message_names_the_class_and_the_engine(self):
+        lead = Site(SHOWN).lead()
+        assert (lead.injection_class, lead.proof, lead.engine) == ("sql_injection", "error_message", "postgresql")
+        assert lead.confidence == 0.7
+        assert "unterminated quoted string" in lead.evidence and "shoes" not in lead.evidence
+        assert "<value>" in lead.evidence
+
+    def test_a_message_counts_although_the_error_page_changes(self):
+        rng = random.Random(1)
+        lead = Site(sql(lambda v: page(f"syntax error at or near quote, request {rng.random()}"))).lead()
+        assert lead.proof == "error_message" and "request" not in lead.evidence
+
+    def test_a_message_the_page_always_prints_proves_nothing(self):
+        course = "<p>Lesson 3: org.postgresql.util.PSQLException</p>"
+        verdict = Site(lambda v: page(course + ("error" if "'" in str(v) else "ok"))).test()
+        assert verdict.leads == []
+
+    def test_xpath(self):
+        def answer(value):
+            try:
+                return rows(query(str(value)))
+            except SqlError:
+                return page("javax.xml.xpath.XPathExpressionException: expected token ']'", 500)
+        lead = Site(answer).lead()
+        assert (lead.family, lead.injection_class) == ("query", "xpath_injection")
+
+    def test_a_number_field_with_swallowed_errors(self):
+        lead = Site(sql(lambda v: rows([]), number=True), value="5", numeric=True).lead()
+        assert lead.proof == "boolean" and lead.payload == " and <number>=<number>"
+
+    def test_errors_swallowed_in_a_text_field(self):
+        assert Site(SWALLOWED).lead().proof == "boolean"
+
+    def test_a_sample_that_matches_nothing_needs_the_or_question(self):
+        site = Site(GENERIC, value="sandals")
+        assert site.lead().payload.startswith("<random>' or")
+        # Without the widening tier the doubled quote still shows it.
+        lead = Site(GENERIC, value="sandals", widen=False).lead()
+        assert (lead.proof, lead.confidence) == ("pair", 0.6)
+
+    def test_a_quote_filter_is_a_break_and_no_lead(self):
+        site = Site(lambda v: page("Bad characters, dear visitor") if "'" in str(v) else text_only(v))
+        verdict = site.test()
+        assert verdict.leads == [] and outcome([verdict]) == ("reacted", "unexplained_break")
+        [found] = [b for b in verdict.breaks if b.trigger == "quote"]
+        assert found.text == "Bad characters, dear visitor" and len(verdict.breaks) == 1
+
+    def test_the_text_of_a_break_is_read_from_a_500_and_capped(self):
+        long = "x" * 9000
+        verdict = Site(lambda v: page(long, 500) if "'" in str(v) else text_only(v)).test()
+        assert verdict.breaks[0].status == 500 and verdict.breaks[0].normal_status == 200
+        assert len(verdict.breaks[0].text) == tester.MAX_BREAK_TEXT
+
+    def test_a_page_that_breaks_at_random_gives_nothing(self):
+        rng = random.Random(4)
+        def answer(value):
+            return page("oops", 500) if rng.random() < .1 else text_only(value)
+        for _ in range(20):
+            assert Site(answer).test().leads == []
+
+
+class TestTheFieldName:
+    def test_sql_in_the_field_name(self):
+        def by_name(name):
+            try:
+                return rows(["total"] if query(name.replace("q", "shoes", 1)) else [])
+            except SqlError:
+                return page("", 500)
+        site = Site(lambda v: rows(["total"]), by_name=by_name)
+        assert site.test().leads == []
+        verdict = site.test("name")
+        assert [l.family for l in verdict.leads] == ["query"]
+        assert verdict.slot.where == "name"
+
+    def test_a_name_gets_no_operator_no_redirect_and_no_validation_check(self):
+        site = Site(lambda v: rows([]), by_name=lambda n: page("unknown field", 400), redirect=True)
+        site.test("name")
+        assert not [v for v in site.sent if isinstance(v, dict) or "7=7" in str(v) or "example" in str(v)]
+
+
+def ldap(value):
+    if not isinstance(value, str) or value.count("(") != value.count(")"):
+        return page("", 500)
+    if value == "*":
+        return rows(["acme ltd", "other"])
+    value = value.replace("\\28", "(").replace("\\2a", "*")
+    return rows(ROWS.get(value, []))
+
+
+class TestLdap:
+    def test_a_parenthesis_pair(self):
+        lead = Site(ldap, value="acme").lead()
+        assert (lead.family, lead.injection_class, lead.proof, lead.confidence) == ("ldap", "ldap_injection", "pair", 0.6)
+
+    def test_the_wildcard_when_errors_are_swallowed(self):
+        def answer(value):
+            reply = ldap(value)
+            return rows([]) if reply.status == 500 else reply
+        lead = Site(answer, value="acme").lead()
+        assert (lead.proof, lead.payload, lead.confidence) == ("wildcard", "*", 0.6)
+
+    def test_no_wildcard_without_the_widening_tier(self):
+        site = Site(ldap, value="acme", widen=False)
+        site.test()
+        assert "*" not in site.sent and "~" not in site.sent
+
+    def test_a_page_that_remembers_what_it_was_sent(self):
+        """A stored file name: "exists" the second time. The control symbol goes first."""
+        stored = set()
+
+        def answer(value):
+            known = str(value) in stored
+            stored.add(str(value))
+            return page("exists" if known else "stored")
+        site = Site(answer)
+        site.answer("shoes")
+        assert site.test().leads == []
+
+    def test_a_page_that_repeats_the_text(self):
+        assert Site(lambda v: page(f"No results for {html.escape(str(v))}")).test().leads == []
+
+    def test_a_named_message(self):
+        def answer(value):
+            return page("javax.naming.directory.InvalidSearchFilterException ldap_filter_error", 500) \
+                if "(" in str(value) else text_only(value)
+        lead = Site(answer, value="acme").lead()
+        assert (lead.injection_class, lead.proof) == ("ldap_injection", "error_message")
+
+
+def template(value):
+    text = str(value)
+    if "<%'" in text or "{{1}}" in text:
+        return page("", 500)
+    return page("Hello " + re.sub(r"\{\{(\d+)\*(\d+)\}\}", lambda m: str(int(m[1]) * int(m[2])), text))
+
+
+class TestTemplate:
+    def test_arithmetic_twice(self):
+        lead = Site(template).lead()
+        assert (lead.injection_class, lead.proof, lead.confidence) == ("template_injection", "evaluated", 0.9)
+        assert lead.payload == "<random>{{<number>*<number>}}"
+
+    def test_an_engine_that_groups_thousands(self):
+        def answer(value):
+            text = str(value)
+            if "<%'" in text:
+                return page("", 500)
+            return page("Hello " + re.sub(r"\$\{(\d+)\*(\d+)\}", lambda m: f"{int(m[1]) * int(m[2]):,}", text))
+        assert Site(answer).lead().payload == "<random>${<number>*<number>}"
+
+    def test_a_page_that_prints_the_expression(self):
+        verdict = Site(lambda v: page(f"You typed {html.escape(str(v))}. Example: {{{{7*7}}}}")).test()
+        assert outcome([verdict]) == ("quiet", "")
+
+    def test_a_message_without_arithmetic(self):
+        def answer(value):
+            if "{{/#{" in str(value):
+                return page("jinja2.exceptions.TemplateSyntaxError: unexpected '/'", 500)
+            return page(f"Hello {html.escape(str(value))}")
+        lead = Site(answer).lead()
+        assert (lead.injection_class, lead.proof, lead.engine) == ("template_injection", "error_message", "jinja2")
+
+    def test_a_reaction_nothing_explains(self):
+        verdict = Site(lambda v: page("", 500) if "{{/#{" in str(v) else page(f"Hi {html.escape(str(v))}")).test()
+        assert verdict.leads == [] and [b.trigger for b in verdict.breaks] == ["template"]
+
+    def test_a_quote_break_is_not_told_twice(self):
+        verdict = Site(lambda v: page("", 500) if "'" in str(v) else page(f"Hi {html.escape(str(v))}")).test()
+        assert [b.trigger for b in verdict.breaks] == ["quote"]
+
+
+def nosql(value):
+    if isinstance(value, dict):
+        [(name, wanted)] = value.items()
+        return rows([r for k, v in ROWS.items() for r in v if (k != wanted) == (name == "$ne")])
+    return rows(ROWS.get(value, []))
+
+
+class TestNoSql:
+    def test_opposite_operators(self):
+        lead = Site(nosql).lead()
+        assert (lead.injection_class, lead.proof, lead.payload) == ("nosql_injection", "operator", '{"$ne": "<random>"}')
+
+    def test_a_sample_that_matches_nothing_only_the_operator_shows_it(self):
+        assert Site(nosql, value="sandals").lead().proof == "operator"
+
+    def test_a_server_that_ignores_or_repeats_operators(self):
+        assert Site(lambda v: rows(ROWS.get("shoes" if isinstance(v, dict) else v, []))).test().leads == []
+        assert Site(lambda v: page(f"you sent {v}")).test().leads == []
+
+    def test_not_without_the_widening_tier(self):
+        site = Site(nosql, widen=False)
+        assert site.test().leads == []
+        assert not [v for v in site.sent if isinstance(v, dict)]
+
+
+class TestRedirect:
+    def go(self, value):
+        return Reply(302, "", str(value))
+
+    def test_two_markers(self):
+        lead = Site(self.go, value="/home", redirect=True).lead()
+        assert (lead.injection_class, lead.proof, lead.confidence) == ("open_redirect", "redirected", 0.9)
+        assert lead.payload == "https://<random>.example/"
+
+    def test_only_with_the_hint_or_an_address_as_value(self):
+        assert Site(self.go, value="/home").test().leads == []
+        assert Site(self.go, value="https://site.example/").lead().family == "redirect"
+
+    def test_a_double_slash_past_a_scheme_filter(self):
+        lead = Site(lambda v: self.go("/home" if "http" in str(v) else v), value="/home", redirect=True).lead()
+        assert lead.payload == "//<random>.example/"
+
+    @pytest.mark.parametrize("answer", [
+        lambda v: page(f"<a href='{html.escape(str(v))}'>continue</a>"),
+        lambda v: Reply(302, "", "/login?next=" + str(v)),
+        lambda v: Reply(302, "", "https://site.example/" + str(v)),
+        lambda v: Reply(200, "", str(v)),
+    ])
+    def test_what_is_not_an_open_redirect(self, answer):
+        assert Site(answer, value="/home", redirect=True).test().leads == []
+
+
+class TestErrorPage:
+    def test_a_framework_page_the_normal_reply_is_not(self):
+        def framework(reply):
+            return "werkzeug" if "Werkzeug Debugger" in reply.body else ""
+        answer = lambda v: text_only(v) if v == "5" else page("Werkzeug Debugger", 500)  # noqa: E731
+        verdict = Site(answer, value="5", numeric=True, error_page=framework).test()
+        assert [(l.injection_class, l.proof, l.engine) for l in verdict.leads] == [
+            ("verbose_error", "error_page", "werkzeug")]
+        assert Site(lambda v: page("Werkzeug Debugger", 500), error_page=framework).test().leads == []
+
+
+class TestEarlyEnds:
+    def test_a_field_nothing_reads_costs_three_requests(self):
+        site = Site(lambda v: page("same"))
+        verdict = site.test()
+        assert outcome([verdict]) == ("quiet", "") and verdict.requests == 3
+        site = Site(lambda v: page("same"), widen=False)
+        assert site.test().requests == 2
+
+    def test_a_page_that_only_repeats_the_text_ends_as_early(self):
+        assert Site(lambda v: page(f"Hello {html.escape(str(v))}"), widen=False).test().requests == 2
+
+    def test_a_number_field_that_refuses_text(self):
+        site = Site(lambda v: rows(ROWS["5"]) if v == "5" else page("not a number", 400), value="5", numeric=True)
+        verdict = site.test()
+        assert outcome([verdict]) == ("quiet", "validated") and verdict.requests == 3
+        assert "5 and 7=7" in site.sent
+
+    def test_not_found_is_no_refusal(self):
+        def answer(value):
+            try:
+                found = query(value, number=True) if isinstance(value, str) else []
+            except SqlError:
+                found = []
+            return rows(found) if found else page("not found", 404)
+        assert Site(answer, value="5", numeric=True).lead().proof == "boolean"
+
+    def test_a_switched_off_group_sends_nothing(self):
+        for group, mark in (("query", "'"), ("ldap", "\\28"), ("template", "{{"), ("nosql", None)):
+            site = Site(lambda v: page(f"x{len(str(v))}"), groups=[g for g in probes.GROUPS if g != group])
+            site.test()
+            if mark is None:
+                assert not [v for v in site.sent if isinstance(v, dict)]
+            elif group == "query":
+                # The published template values hold a quote of their own.
+                assert not [v for v in site.sent if isinstance(v, str) and re.search(r"'$|' (and|or) ", v)]
+            else:
+                assert not [v for v in site.sent if isinstance(v, str) and mark in v]
+
+
+class TestBlockedAndLost:
+    @pytest.mark.parametrize("status", [403, 406, 429])
+    def test_a_refusal_is_never_evidence(self, status):
+        """The page has the bug, but every value that would show it is refused."""
+        def answer(value):
+            return page("denied", status) if re.search(r"['\"({]", str(value)) else GENERIC(value)
+        verdict = Site(answer).test()
+        assert verdict.leads == [] and verdict.breaks == []
+        assert outcome([verdict]) == ("blocked", "")
+
+    def test_after_three_refusals_a_403_is_believed_at_once(self):
+        site = Site(lambda v: text_only(v) if v == "shoes" else page("denied", 403), value="shoes")
+        verdict = site.test()
+        assert verdict.blocked == 2                      # harmless and crude; nothing else is sent
+        assert verdict.requests == 4
+        site = Site(lambda v: page("denied", 403) if re.search(r"['\"(]", str(v)) else rows([str(v)]))
+        verdict = site.test()
+        refused = [v for v in site.sent if re.search(r"['\"(]", str(v))]
+        assert verdict.blocked > 3 and len(refused) == verdict.blocked + 3
+
+    def test_a_normal_page_that_is_refused(self):
+        assert outcome([Site(lambda v: page("denied", 403)).test()]) == ("blocked", "")
+
+    def test_a_normal_page_that_fails(self):
+        assert outcome([Site(lambda v: page("bad request", 422)).test()]) == ("skipped", "rejected")
+        assert outcome([Site(lambda v: page("", 500)).test()]) == ("skipped", "rejected")
+
+    def test_no_answer_at_all(self):
+        site = Site(lambda v: Reply(0))
+        assert outcome([site.test()]) == ("skipped", "unreachable")
+        assert len(site.sent) == 2
+
+    def test_a_site_that_goes_away_keeps_what_was_found(self):
+        site = Site(SHOWN)
+        real, count = site.answer, []
+
+        def answer(value):
+            count.append(1)
+            return real(value) if len(count) < 14 else Reply(0)
+        site.answer = answer
+        verdict = site.test()
+        assert verdict.leads and verdict.ended == "unreachable"
+        assert outcome([verdict]) == ("reacted", "")
+
+    @pytest.mark.parametrize("reason", ["stopped", "budget", "unreachable"])
+    def test_send_can_end_a_slot(self, reason):
+        site = Site(text_only)
+        real = site.send
+
+        def send(slot, value):
+            if len(site.sent) > 5:
+                raise SlotEnded(reason)
+            return real(slot, value)
+        site.tester._send = send
+        assert outcome([site.test()]) == ("skipped", reason)
+
+    def test_the_limit_per_field_counts_value_and_name_together(self):
+        site = Site(GENERIC, limits=Limits(per_field=30), by_name=GENERIC)
+        first, second = site.test(), site.test("name")
+        assert first.requests + second.requests == 30 and second.ended == "budget"
+
+
+class TestUnstable:
+    def page(self, rng, extra=""):
+        words = [str(rng.random()) for _ in range(rng.randint(1, 30))]
+        return "".join(f"<p>{w}</p>" * rng.randint(1, 3) for w in words) + extra
+
+    def test_only_what_needs_no_comparison(self):
+        rng = random.Random(2)
+        verdict = Site(lambda v: page(self.page(rng))).test()
+        assert outcome([verdict]) == ("skipped", "unstable")
+        broken = lambda v: page(self.page(rng, "syntax error at or near" if "'" in str(v) else ""))  # noqa: E731
+        assert Site(broken).lead().proof == "error_message"
+        assert Site(lambda v: page(self.page(rng) + template(v).body)).lead().proof == "evaluated"
+        go = lambda v: Reply(302, self.page(rng), str(v))  # noqa: E731
+        assert Site(go, value="/home", redirect=True).lead().proof == "redirected"
+
+
+    def test_one_accident_among_the_normal_replies_does_not_spoil_the_page(self):
+        site = Site(GENERIC)
+        real, normal = site.send, []
+
+        def send(slot, value):
+            if slot is None:
+                normal.append(1)
+                if len(normal) in (2, 3):
+                    return page("oops", 500)
+            return real(slot, value)
+        site.tester._send = send
+        assert site.lead().proof == "boolean"
+
+
+class TestArchived:
+    def test_two_requests_settle_it(self):
+        for status in (404, 410, 0):
+            site = Site(lambda v: page("gone", status))
+            assert site.tester.learn(archived=True).ended == "gone"
+            assert len(site.sent) == 2
+            assert outcome([site.test()]) == ("skipped", "gone")
+
+    def test_a_page_that_answers_is_tested_as_any_other(self):
+        site = Site(GENERIC)
+        site.tester.learn(archived=True)
+        assert site.lead().proof == "boolean"
+        assert site.sent[:3] == [None, None, None]
+
+
+class TestNoise:
+    def test_changing_content_and_random_errors(self):
+        rng = random.Random(9)
+
+        def noisy(answer):
+            def changed(value):
+                if rng.random() < .02:
+                    return page(f"error {rng.random()}", 500)
+                reply = answer(value)
+                return Reply(reply.status, reply.body + f"<small>{rng.random()} visitors</small>",
+                             content_type=reply.content_type)
+            return changed
+        found = sum(bool(Site(noisy(GENERIC)).test().leads) for _ in range(20))
+        false = sum(bool(Site(noisy(text_only)).test().leads) for _ in range(20))
+        assert found >= 19 and false == 0
+
+    def test_a_capped_reply_lowers_what_a_comparison_proves(self):
+        def cut(value):
+            reply = GENERIC(value)
+            return Reply(reply.status, reply.body, content_type="text/html", truncated=True)
+        assert Site(cut).lead().confidence == 0.6
+
+
+class TestJson:
+    def test_a_changing_request_id(self):
+        rng = random.Random(3)
+
+        def answer(value):
+            try:
+                found = query(value) if isinstance(value, str) else []
+            except SqlError:
+                return Reply(500, '{"error": "internal"}', content_type="application/json")
+            body = {"request_id": rng.random(), "at": rng.random(), "items": [{"name": n} for n in found]}
+            return Reply(200, json.dumps(body), content_type="application/json")
+        assert Site(answer).lead().proof == "boolean"
+
+
+class TestTwoBugs:
+    def test_another_family_is_still_looked_for(self):
+        def answer(value):
+            reply = GENERIC(value)
+            if reply.status == 200 and "{{" in str(value):
+                return page(reply.body + template(value).body)
+            return reply
+        families = {l.family for l in Site(answer).test().leads}
+        assert families == {"query", "template"}
+
+
+def test_without_a_message_list_pair_and_arithmetic_still_work(tmp_path):
+    empty = MessageList(tmp_path / "missing.json")
+    assert Site(GENERIC, messages=empty).lead().proof == "boolean"
+    assert Site(template, messages=empty).lead().proof == "evaluated"
+
+
+def test_the_tier_is_checked_where_the_request_leaves():
+    site = Site(text_only, widen=False)
+    site.tester.learn()
+    site.tester._verdict = tester.Verdict(site.slot)
+    with pytest.raises(AssertionError):
+        site.tester._ask(probes.wildcard("*"))
+
+
+def test_the_worked_example_of_a_generic_500():
+    """Every kind of request of one field, in order."""
+    site = Site(GENERIC)
+    site.test()
+    shape = [v if isinstance(v, dict) else re.sub(r"[a-z]{5}(?=$|['\"(\\<{])", "R", v[5:], count=1)
+             for v in site.sent[3:]]
+    assert shape[0] == "R" and shape[1].startswith("R'\"(\\*<%")
+    quotes = [s for s in shape if s in ("R'", "R''", "R")]
+    assert quotes[:2] == ["R", "R'"] and "R''" in quotes
+    assert len([s for s in shape if isinstance(s, str) and " and " in s]) == 6

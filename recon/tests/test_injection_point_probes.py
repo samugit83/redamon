@@ -1,0 +1,119 @@
+"""probes.py: what the module can send, and above all what it can never send."""
+
+import random
+import re
+
+import pytest
+
+from recon.injection_points.core import probes
+from recon.injection_points.core.probes import NARROW, WIDENING, every
+
+ORIGINALS = ["shoes", "5", "", "a b", "https://site.example/", "x" * 200, "name", "2026-01-01"]
+
+FORBIDDEN = {
+    "separator": r";",
+    "sql comment": r"--",
+    "keyword": r"\b(union|select|insert|update|delete|drop|alter|create|truncate|exec|into|having)\b",
+    "delay": r"sleep|delay|benchmark|waitfor|pg_sleep|timeout",
+    "code": r"__|import|eval|system|popen|getruntime|class|constructor|require|process|config|self",
+}
+
+
+def strings(probe):
+    if isinstance(probe.value, dict):
+        for key, value in probe.value.items():
+            yield key
+            yield value
+    else:
+        yield probe.value
+
+
+def ours(probe, original):
+    for text in strings(probe):
+        yield text[len(original):] if original and text.startswith(original) else text
+
+
+def everything():
+    for seed in range(40):
+        for original in ORIGINALS:
+            for probe in every(original, random.Random(seed)):
+                yield original, probe
+
+
+@pytest.mark.parametrize("what", sorted(FORBIDDEN))
+def test_never_sent(what):
+    for original, probe in everything():
+        for text in ours(probe, original):
+            # Random letters may spell anything; only what stands outside them counts.
+            fixed = probe.added if not isinstance(probe.value, dict) else text
+            assert not re.search(FORBIDDEN[what], fixed.replace("<random>", ""), re.I), probe
+            if what in ("separator", "sql comment"):
+                assert not re.search(FORBIDDEN[what], text), probe
+
+
+def test_a_comment_only_inside_the_published_template_values():
+    published = (probes.TEMPLATE_ERROR,) + probes.TEMPLATE_CHANGED
+    for original, probe in everything():
+        for text in ours(probe, original):
+            for value in published:
+                text = text.replace(value, "")
+            assert "/*" not in text and "*/" not in text, probe
+            # `#` opens a MySQL comment after white space or a finished value.
+            assert not re.search(r"(^|[\s'\"\d)])#", text), probe
+
+
+def test_a_template_expression_is_one_multiplication():
+    rng = random.Random(3)
+    for wrapper in probes.WRAPPERS:
+        value = probes.arithmetic("shoes", rng, wrapper, 1234, 56).value
+        assert "1234*56" in value
+        assert not re.search(r"[A-Za-z_]\w*\s*\(", value.replace("#set(", ""))
+
+
+def test_every_address_is_the_marker():
+    for original, probe in everything():
+        for text in ours(probe, original):
+            for host in re.findall(r"//([^/\s]+)/", text):
+                assert re.fullmatch(r"[a-z]{10}\.example", host), probe
+
+
+def test_every_value_has_a_tier_and_a_group():
+    for _original, probe in everything():
+        assert probe.tier in (NARROW, WIDENING)
+        assert probe.group in probes.GROUPS + ("",)
+
+
+def test_the_values_that_match_more_rows_are_widening():
+    for original, probe in everything():
+        text = probe.value
+        widens = isinstance(text, dict) or probe in [
+            probes.wildcard(m) for m in ("*", "~", "\\2a", "")] or bool(re.search(r" or ", probe.added))
+        assert (probe.tier == WIDENING) == widens, probe
+
+
+def test_what_a_finding_stores_holds_neither_the_original_nor_our_letters():
+    for original in ("customer-secret", "9137"):
+        for probe in every(original, random.Random(5)):
+            assert original not in probe.added
+
+
+def test_values_are_new_every_time_and_repeat_with_the_same_seed():
+    one = [p.value for p in every("shoes", random.Random(1))]
+    assert one == [p.value for p in every("shoes", random.Random(1))]
+    assert one != [p.value for p in every("shoes", random.Random(2))]
+
+
+def test_the_two_questions_differ_only_in_the_answer():
+    for form in ("and", "or"):
+        for mark in ("'", '"', ""):
+            yes, no = probes.questions("shoes", random.Random(4), mark, form)
+            left = re.search(r"(\d+)\D*=\D*(\d+)", yes.value)
+            right = re.search(r"(\d+)\D*=\D*(\d+)", no.value)
+            assert left[1] == left[2] == right[1] != right[2]
+
+
+def test_the_sites_own_engine_is_tried_first_and_none_is_left_out():
+    assert probes.wrappers_for(["Ruby on Rails 7"])[0] == "<%%=%s%%>"
+    assert probes.wrappers_for(["ASP.NET"])[0] == "@(%s)"
+    assert sorted(probes.wrappers_for(["Express", "Java"])) == sorted(probes.WRAPPERS)
+    assert probes.wrappers_for(None) == list(probes.WRAPPERS)

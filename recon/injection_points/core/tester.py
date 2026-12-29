@@ -1,0 +1,602 @@
+"""Does a field reach an interpreter? The decision procedure for one field.
+
+It has no network and no settings: ``send`` puts a value in a slot and returns the
+reply, so a scan, the exam and the unit tests run the same code.
+
+A reply proves something only when the same question gets the same answer again. A
+refusal (403, 406, 429) and a lost answer never prove anything: a firewall that
+stops a quote looks exactly like a quote that breaks a query.
+"""
+
+from __future__ import annotations
+
+import html
+import re
+from collections import Counter
+from dataclasses import dataclass, field
+from typing import Callable, Optional
+from urllib.parse import urlsplit
+
+from . import probes
+from .compare import Learned, Page, Reply, identify, learn, same, segments, value_forms, visible_text
+from .messages import name as name_messages
+from .probes import AND, LDAP, NARROW, NOSQL, OR, QUERY, REDIRECT, TEMPLATE, WIDENING, Probe
+
+BLOCKED = frozenset({403, 406, 429})
+MISSING = frozenset({404, 410})
+#: After this many refusals on one slot a refusal is believed at once.
+MAX_BLOCKED_REASKS = 3
+#: This many lost answers in a row and the site is not there any more.
+MAX_LOST = 2
+ROUNDS = 3
+MAX_BREAK_TEXT = 4096
+
+CONFIDENCE = {"evaluated": 0.9, "redirected": 0.9, "error_page": 0.9, "error_message": 0.7,
+              "boolean": 0.7, "operator": 0.7, "pair": 0.6, "wildcard": 0.6}
+_COMPARED = frozenset({"boolean", "operator", "pair", "wildcard"})
+_ONE_LOWER = {0.7: 0.6, 0.6: 0.5}
+#: Family of a message -> (family of the lead, its class).
+_CLASS = {"sql": (QUERY, "sql_injection"), "xpath": (QUERY, "xpath_injection"),
+          "ldap": (LDAP, "ldap_injection"), "template": (TEMPLATE, "template_injection")}
+ERROR = "error"
+
+
+class SlotEnded(Exception):
+    """Raised by ``send`` when no more requests may go out: ``budget``, ``stopped`` or
+    ``unreachable``. What was found before it stays."""
+
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.reason = reason
+
+
+@dataclass(frozen=True)
+class Slot:
+    """One place to put a value: a field's value, or (``where="name"``) its name."""
+    field: str
+    value: str = ""
+    where: str = "value"
+    numeric: bool = False
+    redirect: bool = False
+
+
+@dataclass(frozen=True)
+class Allow:
+    groups: frozenset = frozenset(probes.GROUPS)
+    tiers: frozenset = frozenset({NARROW})
+
+
+@dataclass(frozen=True)
+class Limits:
+    per_field: int = 120        # value and name together
+
+
+@dataclass(frozen=True)
+class Lead:
+    family: str                 # query, ldap, template, nosql, redirect, error
+    injection_class: str
+    proof: str
+    payload: str                # the part that is ours, `<random>` for its letters
+    engine: str = ""
+    confidence: float = 0.0
+    evidence: str = ""          # what the page said, `<value>` for our value; not masked
+
+
+@dataclass(frozen=True)
+class Break:
+    """The page broke and nothing explains it. ``text`` stays in memory."""
+    trigger: str                # quote, parenthesis, template
+    text: str
+    status: int
+    normal_status: int
+    content_type: str = ""
+
+
+@dataclass
+class Verdict:
+    slot: Slot
+    leads: list = field(default_factory=list)
+    breaks: list = field(default_factory=list)
+    blocked: int = 0
+    lost: int = 0               # requests no answer came to
+    requests: int = 0
+    ended: str = ""             # why it was not tested to the end
+    note: str = ""              # why a quiet one is quiet
+
+
+@dataclass
+class Baseline:
+    replies: list
+    learned: Learned
+    page: Page
+    ended: str = ""             # the endpoint cannot be tested at all, and why
+
+    @property
+    def unstable(self) -> bool:
+        return self.learned.unstable
+
+    @property
+    def status(self) -> int:
+        return self.replies[0].status if self.replies else 0
+
+
+@dataclass(frozen=True)
+class _Shot:
+    probe: Probe
+    reply: Reply
+    page: Page                  # our value replaced by the sign for "ours"
+    text: str                   # our value as the page would show it
+
+    @property
+    def usable(self) -> bool:
+        return self.reply.status != 0 and not _refused(self.reply)
+
+
+def _refused(reply: Reply) -> bool:
+    return reply.blocked or reply.status in BLOCKED
+
+
+def outcome(verdicts: list) -> tuple:
+    """(injection_result, injection_reason) of a field from its slots."""
+    if any(v.leads for v in verdicts):
+        return "reacted", ""
+    if any(v.breaks for v in verdicts):
+        return "reacted", "unexplained_break"
+    if any(v.blocked for v in verdicts):
+        return "blocked", ""
+    ended = [v.ended for v in verdicts if v.ended]
+    if ended:
+        return "skipped", ended[0]
+    return "quiet", next((v.note for v in verdicts if v.note), "")
+
+
+class FieldTester:
+    """One endpoint: ``learn`` once, then ``test`` each slot, in one thread.
+
+    ``send(slot, value)`` returns a Reply; ``slot`` is None for the normal request.
+    ``error_page(reply)`` names the framework whose error page a reply is, or "".
+    """
+
+    def __init__(self, send: Callable, messages, *, allow: Allow, limits: Limits = Limits(), rng,
+                 technologies=(), error_page: Optional[Callable] = None):
+        self._send = send
+        self._messages = messages
+        self._allow = allow
+        self._limits = limits
+        self._rng = rng
+        self._technologies = technologies
+        self._error_page = error_page
+        self._spent: dict = {}
+        self._lost = 0
+        self.baseline: Optional[Baseline] = None
+        self._verdict: Optional[Verdict] = None
+
+    # -- the page as it is ------------------------------------------------------
+
+    def learn(self, archived: bool = False) -> Baseline:
+        """Three normal requests, five when they disagree. ``archived``: the page is known from history only, and
+        two answers that it is gone settle it."""
+        try:
+            replies = [self._once(None, "") if archived else self._normal()]
+            if archived and replies[0].status in MISSING | {0}:
+                replies = [self._once(None, "")]
+                if replies[0].status in MISSING | {0}:
+                    return self._no_baseline("gone", replies)
+            while len(replies) < 3:
+                if replies[-1].status == 0:
+                    return self._no_baseline("unreachable", replies)
+                replies.append(self._normal())
+            learned = learn(replies)
+            if learned.unstable:
+                # One accident among three spoils the comparison: two more, and the odd
+                # statuses are left out.
+                replies += [self._normal(), self._normal()]
+                usual = Counter(r.status for r in replies).most_common(1)[0][0]
+                replies = [r for r in replies if r.status == usual]
+                learned = learn(replies) if len(replies) >= 3 else learned
+        except SlotEnded as stop:
+            return self._no_baseline(stop.reason, [])
+        ended = "blocked" if any(_refused(r) for r in replies) else ""
+        self.baseline = Baseline(replies, learned, identify(replies[0], learned), ended)
+        return self.baseline
+
+    def _normal(self) -> Reply:
+        return self._majority(None, "", settled=False)
+
+    def _no_baseline(self, reason: str, replies: list) -> Baseline:
+        self.baseline = Baseline(replies, Learned(unstable=True), Page(0), reason)
+        return self.baseline
+
+    # -- one slot ---------------------------------------------------------------
+
+    def test(self, slot: Slot) -> Verdict:
+        if self.baseline is None:
+            self.learn()
+        verdict = self._verdict = Verdict(slot)
+        if self.baseline.ended:
+            if self.baseline.ended == "blocked":
+                verdict.blocked = 1
+            else:
+                verdict.ended = self.baseline.ended
+            return verdict
+        try:
+            if self.baseline.unstable:
+                self._without_comparison(slot)
+            else:
+                self._steps(slot)
+        except SlotEnded as stop:
+            verdict.ended = stop.reason
+        if not verdict.ended and self.baseline.status >= 400:
+            # The page refuses its own normal request: no reaction says nothing.
+            verdict.ended = "rejected"
+        elif not verdict.ended and verdict.lost:
+            verdict.ended = "unreachable"
+        return verdict
+
+    def _steps(self, slot: Slot) -> None:
+        v, rng = slot.value, self._rng
+        self._harmless = harmless = self._ask(probes.harmless(v, rng))
+        crude = self._ask(probes.crude(v, rng, self._allow.groups))
+        if not harmless.usable:
+            return              # blocked or lost, and nothing to compare with
+        # Compared with our value put back to the original: a page that only repeats
+        # the value is the normal page.
+        ignores_text = self._as_normal(harmless)
+        operator = None
+        if ignores_text and self._as_normal(crude):
+            if self._can(NOSQL, WIDENING) and slot.where == "value":
+                operator = self._ask(probes.operator("$ne", rng))
+            if operator is None or self._as_normal(operator):
+                self._redirect(slot)
+                return
+        if slot.where == "value" and self._validated(slot, harmless, crude):
+            self._verdict.note = "validated"
+            return
+        if QUERY in self._allow.groups:
+            reacted = self._quotes(v)
+            if not self._has(QUERY, "error_message") and (reacted or not ignores_text):
+                self._booleans(v)
+        if LDAP in self._allow.groups:
+            self._ldap(v)
+        if TEMPLATE in self._allow.groups:
+            self._templates(v)
+        if slot.where == "value" and self._can(NOSQL, WIDENING):
+            self._operators(operator)
+        self._redirect(slot)
+
+    def _without_comparison(self, slot: Slot) -> None:
+        """The page differs from itself. Only what needs no comparison is left: a known
+        message, arithmetic, and where a redirect points."""
+        v, rng = slot.value, self._rng
+        self._harmless = self._ask(probes.harmless(v, rng))
+        if QUERY in self._allow.groups:
+            for mark in probes.QUOTES:
+                if self._message_twice(lambda: probes.quote(v, rng, mark)):
+                    break
+        if LDAP in self._allow.groups and not self._has(LDAP):
+            self._message_twice(lambda: probes.parenthesis(v, rng))
+        if TEMPLATE in self._allow.groups:
+            if not self._arithmetic(v):
+                self._message_twice(lambda: probes.template_error(v))
+        self._redirect(slot)
+        if not self._verdict.leads:
+            raise SlotEnded("unstable")
+
+    def _message_twice(self, build: Callable) -> bool:
+        first = self._ask(build())
+        return bool(self._messages_of(first)) and self._message_lead(first, self._ask(build()))
+
+    # -- the steps --------------------------------------------------------------
+
+    def _validated(self, slot: Slot, harmless: _Shot, crude: _Shot) -> bool:
+        """A field that refuses anything but a number. A 404 is no refusal: a query that
+        failed quietly answers "not found" as well."""
+        def refused(shot):
+            return 400 <= shot.reply.status < 500 and shot.reply.status not in MISSING and shot.usable
+        if not (slot.numeric and refused(harmless) and same(crude.page, harmless.page)):
+            return False
+        return same(self._ask(probes.still_valid(slot.value)).page, harmless.page)
+
+    def _quotes(self, v: str) -> bool:
+        """True when a quote changed the page, twice."""
+        rng, reacted = self._rng, False
+        for mark in probes.QUOTES:
+            broken = self._ask(probes.quote(v, rng, mark))
+            if not broken.usable or self._like_harmless(broken):
+                continue
+            escaped = self._ask(probes.quote(v, rng, mark, 2))
+            again = self._ask(probes.quote(v, rng, mark))
+            if not self._still_harmless(v):
+                continue
+            # The message is its own evidence: an error page that also prints a time or a
+            # request id still carries the same message twice.
+            if self._message_lead(broken, again):
+                return True
+            if not (again.usable and same(broken.page, again.page)):
+                continue
+            reacted = True
+            if self._like_harmless(escaped):
+                self._lead(QUERY, "query_injection", "pair", broken, again)
+            else:
+                self._break("quote", broken)
+        return reacted
+
+    def _booleans(self, v: str) -> None:
+        for mark in probes.QUOTES + ("",):
+            for form in (AND, OR):
+                if form == OR and not self._widen():
+                    continue
+                shot = self._opposite_answers(v, mark, form)
+                if shot is not None:
+                    self._drop(QUERY)
+                    self._lead(QUERY, "query_injection", "boolean", *shot)
+                    return
+
+    def _opposite_answers(self, v: str, mark: str, form: str) -> Optional[tuple]:
+        """The true question always gets one page, the false one always another."""
+        first = None
+        for _ in range(ROUNDS):
+            yes, no = (self._ask(p) for p in probes.questions(v, self._rng, mark, form))
+            if not (yes.usable and no.usable) or yes.reply.status >= 500 or same(yes.page, no.page):
+                return None
+            if first is None:
+                first = yes, no
+            elif not (same(yes.page, first[0].page) and same(no.page, first[1].page)):
+                return None
+        yes, no = first
+        if form == OR:
+            return first if self._like_harmless(no) else None
+        normal = self._ask(Probe(v, "", added=""))
+        return first if normal.usable and same(self._put_back(yes), identify(
+            normal.reply, self.baseline.learned)) else None
+
+    def _ldap(self, v: str) -> None:
+        rng = self._rng
+        broken = self._ask(probes.parenthesis(v, rng))
+        if broken.usable and not self._like_harmless(broken):
+            escaped = self._ask(probes.parenthesis(v, rng, escaped=True))
+            again = self._ask(probes.parenthesis(v, rng))
+            if self._message_lead(broken, again):
+                return
+            if again.usable and same(broken.page, again.page):
+                if self._like_harmless(escaped):
+                    self._lead(LDAP, "ldap_injection", "pair", broken, again)
+                    return
+                self._break("parenthesis", broken)
+        if self._widen():
+            self._wildcard()
+
+    def _wildcard(self) -> None:
+        def ask(mark):
+            return self._ask(probes.wildcard(mark))
+
+        def bare(shot):
+            content = shot.page.content
+            if isinstance(content, tuple):
+                return shot.page.status, tuple((p, _MARKS.sub("", v)) for p, v in content)
+            return shot.page.status, _MARKS.sub("", content)
+        # The control symbol goes first, always. A page that stores what it is sent (a file
+        # name) would otherwise know `*` and not `~`, and another page would report that.
+        ask(probes.CONTROL)
+        star = ask(probes.WILDCARD)
+        if not star.usable or star.reply.location or bare(star) == bare(self._harmless):
+            return
+        control, escaped = ask(probes.CONTROL), ask(probes.WILDCARD_ESCAPED)
+        star2, control2, empty = ask(probes.WILDCARD), ask(probes.CONTROL), ask("")
+        if not all(s.usable for s in (control, escaped, star2, control2, empty)):
+            return
+        if (bare(star) == bare(star2) and bare(control) == bare(control2) == bare(escaped)
+                and bare(star) not in (bare(control), bare(empty))):
+            self._lead(LDAP, "ldap_injection", "wildcard", star, star2)
+
+    def _templates(self, v: str) -> None:
+        broken = self._ask(probes.template_error(v))
+        reacted = broken.reply.status >= 500 and self._harmless.reply.status < 500
+        changed = broken
+        if not reacted and self._shown(self._harmless):
+            for probe in probes.template_changed(v):
+                shot = self._ask(probe)
+                if shot.usable and not self._shown(shot):
+                    reacted, changed = True, shot
+                    break
+        if not reacted or self._arithmetic(v):
+            return
+        if self._messages_of(broken) and self._message_lead(
+                broken, self._ask(probes.template_error(v)), only=TEMPLATE):
+            return
+        # A quote stands in the error value: what a quote alone did explains this too.
+        if not self._has(QUERY) and not any(b.trigger == "quote" for b in self._verdict.breaks):
+            self._break("template", changed)
+
+    def _arithmetic(self, v: str) -> bool:
+        seen = [html.unescape(r.body) for r in self.baseline.replies + [self._harmless.reply]]
+        for wrapper in probes.wrappers_for(self._technologies):
+            x, y = self._rng.randint(1000, 9998), self._rng.randint(11, 99)
+            first = None
+            for left in (x, x + 1):
+                shot = self._ask(probes.arithmetic(v, self._rng, wrapper, left, y))
+                product = _number(left * y)
+                if not shot.usable or not product.search(html.unescape(shot.reply.body)) or any(
+                        product.search(body) for body in seen):
+                    break
+                if first is not None:
+                    self._lead(TEMPLATE, "template_injection", "evaluated", first)
+                    return True
+                first = shot
+        return False
+
+    def _operators(self, first: Optional[_Shot]) -> None:
+        rng = self._rng
+        first = first or self._ask(probes.operator("$ne", rng))
+        if first.reply.status != 200 or not first.usable or self._like_harmless(first) or "$ne" in first.reply.body:
+            return
+        equal, unequal = self._ask(probes.operator("$eq", rng)), self._ask(probes.operator("$ne", rng))
+        if unequal.usable and same(first.page, unequal.page) and self._like_harmless(equal):
+            self._lead(NOSQL, "nosql_injection", "operator", first, unequal)
+
+    def _redirect(self, slot: Slot) -> None:
+        if REDIRECT not in self._allow.groups or slot.where != "value":
+            return
+        if not (slot.redirect or re.match(r"(?i)(?:https?:)?//", slot.value)):
+            return
+        for form in range(2):
+            first = None
+            for _ in range(2):
+                probe, host = probes.redirects(self._rng)[form]
+                shot = self._ask(probe)
+                if not (300 <= shot.reply.status < 400 and _host(shot.reply.location) == host):
+                    break
+                if first is not None:
+                    self._lead(REDIRECT, "open_redirect", "redirected", first)
+                    return
+                first = shot
+
+    # -- asking -----------------------------------------------------------------
+
+    def _ask(self, probe: Probe) -> _Shot:
+        slot, verdict = self._verdict.slot, self._verdict
+        if probe.tier not in self._allow.tiers:
+            raise AssertionError("a value above the allowed tier")       # a bug, never a skip
+        reply = self._majority(slot, probe.value, settled=verdict.blocked >= MAX_BLOCKED_REASKS)
+        if _refused(reply):
+            verdict.blocked += 1
+        verdict.lost += reply.status == 0
+        self._lost = self._lost + 1 if reply.status == 0 else 0
+        if self._lost >= MAX_LOST:
+            raise SlotEnded("unreachable")
+        text = probe.value if isinstance(probe.value, str) else next(iter(probe.value.values()))
+        shot = _Shot(probe, reply, identify(reply, self.baseline.learned, text), text)
+        self._note_error_page(shot)
+        return shot
+
+    def _majority(self, slot: Optional[Slot], value, settled: bool) -> Reply:
+        """One request, or up to three when the status could be an accident."""
+        first = self._once(slot, value)
+        if not (first.status in (0, 403, 429) or first.status >= 500) or (settled and first.status == 403):
+            return first
+        second = self._once(slot, value)
+        if second.status == first.status:
+            return first
+        third = self._once(slot, value)
+        return first if third.status == first.status else second if third.status == second.status else third
+
+    def _once(self, slot: Optional[Slot], value) -> Reply:
+        if slot is not None:
+            spent = self._spent.get(slot.field, 0)
+            if spent >= self._limits.per_field:
+                raise SlotEnded("budget")
+            self._spent[slot.field] = spent + 1
+            self._verdict.requests += 1
+        return self._send(slot, value)
+
+    # -- reading ----------------------------------------------------------------
+
+    def _put_back(self, shot: _Shot) -> Page:
+        return identify(shot.reply, self.baseline.learned, shot.text, token=self._verdict.slot.value)
+
+    def _as_normal(self, shot: _Shot) -> bool:
+        return shot.usable and same(self._put_back(shot), self.baseline.page)
+
+    def _like_harmless(self, shot: _Shot) -> bool:
+        return shot.usable and same(shot.page, self._harmless.page)
+
+    def _still_harmless(self, v: str) -> bool:
+        return self._like_harmless(self._ask(probes.harmless(v, self._rng)))
+
+    def _shown(self, shot: _Shot) -> bool:
+        body = html.unescape(shot.reply.body)
+        return any(form in body for form, _ in value_forms(shot.text))
+
+    def _messages_of(self, shot: _Shot) -> frozenset:
+        """Known messages that stand in what is new on this page. Not merely absent from the
+        others: an expression such as "PostgreSQL ... ERROR" would join a word every page of
+        the site prints and a refusal of its own."""
+        if not shot.usable or not self._messages.find(shot.reply.body):
+            return frozenset()
+        others = self.baseline.replies[:1] + [self._harmless.reply]
+        known = {piece for reply in others for piece in segments(reply.body)}
+        found = self._messages.find("".join(p for p in segments(shot.reply.body) if p not in known))
+        for reply in others:
+            found = found - self._messages.find(reply.body)
+        return found
+
+    def _can(self, group: str, tier: str) -> bool:
+        return group in self._allow.groups and tier in self._allow.tiers
+
+    def _widen(self) -> bool:
+        return WIDENING in self._allow.tiers
+
+    # -- writing down -----------------------------------------------------------
+
+    def _has(self, family: str, proof: str = "") -> bool:
+        return any(l.family == family and proof in ("", l.proof) for l in self._verdict.leads)
+
+    def _drop(self, family: str) -> None:
+        self._verdict.leads = [l for l in self._verdict.leads if l.family != family]
+
+    def _message_lead(self, broken: _Shot, again: _Shot, only: str = "") -> bool:
+        found = self._messages_of(broken) & self._messages_of(again)
+        if only:
+            found = frozenset(m for m in found if m.family == only)
+        family, engine = name_messages(found)
+        if not family:
+            return False
+        group, injection_class = _CLASS[family]
+        if group in self._allow.groups and not self._has(group, "error_message"):
+            self._drop(group)
+            self._lead(group, injection_class, "error_message", broken, again, engine=engine)
+        return True
+
+    def _lead(self, family: str, injection_class: str, proof: str, shot: _Shot,
+              again: Optional[_Shot] = None, engine: str = "") -> None:
+        confidence = CONFIDENCE[proof]
+        if proof in _COMPARED and (shot.reply.truncated or self.baseline.replies[0].truncated):
+            confidence = _ONE_LOWER[confidence]
+        self._verdict.leads.append(Lead(
+            family, injection_class, proof, shot.probe.added, engine, confidence,
+            self._difference(shot, again)[:MAX_BREAK_TEXT] if proof in ("error_message", "pair") else ""))
+
+    def _break(self, trigger: str, broken: _Shot) -> None:
+        self._verdict.breaks.append(Break(
+            trigger, self._difference(broken)[:MAX_BREAK_TEXT], broken.reply.status,
+            self.baseline.status, broken.reply.content_type))
+
+    def _difference(self, shot: _Shot, again: Optional[_Shot] = None) -> str:
+        """The lines a person sees on this page and not on the harmless one. With ``again``
+        only the lines both replies share: a request id would make the same finding read
+        differently after every scan."""
+        def lines(one):
+            text = visible_text(one.reply)
+            for form, _ in value_forms(one.text):
+                text = text.replace(form, "<value>")
+            return text.split("\n")
+        known = set(lines(self._harmless))
+        kept = [line for line in lines(shot) if line not in known]
+        if again is not None:
+            repeated = set(lines(again))
+            kept = [line for line in kept if line in repeated]
+        return "\n".join(kept)
+
+    def _note_error_page(self, shot: _Shot) -> None:
+        if self._error_page is None or not shot.usable or self._has(ERROR):
+            return
+        framework = self._error_page(shot.reply)
+        if framework and not any(self._error_page(r) for r in self.baseline.replies):
+            self._verdict.leads.append(Lead(
+                ERROR, "verbose_error", "error_page", shot.probe.added, framework, CONFIDENCE["error_page"]))
+
+
+_MARKS = re.compile(r"[*~§]|\\2a")
+
+
+def _number(value: int) -> re.Pattern:
+    """A number as a page may print it: engines of some locales group its thousands."""
+    grouped = r"[,.\s'\u00a0\u202f]?".join(re.findall(r"\d{1,3}(?=(?:\d{3})*$)", str(value)))
+    return re.compile(rf"(?<!\d){grouped}(?!\d)")
+
+
+def _host(location: str) -> str:
+    try:
+        return (urlsplit(location).hostname or "").lower()
+    except ValueError:
+        return ""
