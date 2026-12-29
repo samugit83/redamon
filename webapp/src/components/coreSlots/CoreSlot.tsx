@@ -10,6 +10,8 @@ import dynamic from 'next/dynamic'
 import { loadChunk } from '@/components/ui/LazyChunk/LazyChunk'
 import type { SlotEntry, SlotProps } from '@/lib/coreHooks/webapp'
 import { showSlot } from '@/lib/corePlugins/activeSlot'
+import { PluginScope } from '@/lib/corePlugins/pluginScope'
+import { pluginIdOf } from '@/lib/corePlugins/qualifiedId'
 import { CORE_PLUGIN_REGISTRY, slotEntry } from '@/lib/corePlugins/runtime'
 
 const SCREENS: ReadonlyMap<string, ComponentType<SlotProps>> = new Map(
@@ -40,7 +42,12 @@ class SlotBoundary extends Component<{ label: string; children: ReactNode }, { f
 /** A plugin's screen as one part of a core page, which stays the page's subject. */
 export function CoreSlotPart({ entry, projectId }: { entry: SlotEntry; projectId: string }) {
   const screen = SCREENS.get(entry.id)
-  return screen ? <SlotBoundary label={entry.label}>{createElement(screen, { projectId })}</SlotBoundary> : null
+  if (!screen) return null
+  return (
+    <PluginScope.Provider value={pluginIdOf(entry.id)}>
+      <SlotBoundary label={entry.label}>{createElement(screen, { projectId })}</SlotBoundary>
+    </PluginScope.Provider>
+  )
 }
 
 /** The screen `id` in the place of a page's own content. */

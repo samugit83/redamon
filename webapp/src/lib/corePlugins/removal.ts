@@ -64,6 +64,17 @@ export async function removableData(pluginId: string): Promise<RemovableData> {
   return { pluginId, version: row.version, removed: row.removedAt !== null, owns: ownsStillThere(parseOwns(row.owns), await coreSchema()) }
 }
 
+export interface RemovalPlan extends RemovableData {
+  /** What has to end first, or null. */
+  refusal: WorkRefusal | null
+}
+
+/** What the two removal dialogs show before Root chooses. */
+export async function removalPlan(pluginId: string): Promise<RemovalPlan> {
+  const [data, refusal] = await Promise.all([removableData(pluginId), workRefusal('Removing', 'removed')])
+  return { ...data, refusal }
+}
+
 async function remove(row: Installed, proof: RootProof, owns: Owns | null): Promise<StagedRemoval> {
   const { pluginId, version } = row
   const actor = spendRootProof(proof)

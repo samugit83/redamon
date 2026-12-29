@@ -65,6 +65,23 @@ describe('banner only while compat is on', () => {
   })
 })
 
+describe('the development key banner', () => {
+  const KEYS = ['0123456789abcdef', 'fedcba9876543210']
+
+  test('names the keys this server trusts and where to take them out, for an admin', () => {
+    const { rerender } = render(<AdminBanners adminAccount rbac={{ ...OFF, coreDevKeys: KEYS.slice(0, 1) }} pathname="/graph" />)
+    const banner = () => screen.getByRole('status', { name: 'A development key is trusted' }).textContent
+    expect(banner()).toMatch(/the development key 0123456789abcdef\..*REDAMON_CORE_DEV_KEYS from \.env/)
+    rerender(<AdminBanners adminAccount rbac={{ ...OFF, coreDevKeys: KEYS }} pathname="/graph" />)
+    expect(banner()).toContain('the development keys 0123456789abcdef, fedcba9876543210.')
+  })
+
+  test('a member never sees it, whatever reaches the page', () => {
+    const { container } = render(<AdminBanners adminAccount={false} rbac={{ ...OFF, coreDevKeys: KEYS }} pathname="/graph" />)
+    expect(container.textContent).toBe('')
+  })
+})
+
 describe('the legacy review banner', () => {
   test('links to the review card while grants are pending', () => {
     render(<AdminBanners adminAccount rbac={{ compat: false, legacyGrantsPending: 3 }} pathname="/graph" />)

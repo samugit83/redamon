@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { accessAllowsNewWork } from './accessCondition'
+import { accessEndedReason } from './copy'
 import { CORE_PLUGINS } from './index.generated'
 import { coreOperationRefusal, type CoreOperationRefusal } from './maintenance'
 import { alwaysAvailable } from './safetyFloor'
@@ -25,7 +26,7 @@ export async function requireCoreAccess(pluginId: string, action: string): Promi
   if (!plugin) return { status: 404, code: 'core_plugin_not_installed', error: 'This plugin is not installed.' }
   if (await accessAllowsNewWork(plugin)) return coreOperationRefusal()
   const name = CORE_PLUGINS.find((p) => p.id === pluginId)?.displayName ?? pluginId
-  return { status: 403, code: 'core_access_locked', error: `Access to ${name} has ended. Your administrator can restore it.` }
+  return { status: 403, code: 'core_access_locked', error: accessEndedReason(name) }
 }
 
 /** requireCoreAccess as a route's answer. */

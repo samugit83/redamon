@@ -132,7 +132,7 @@ export function readOperationStatus(operationId: string): Promise<OperationStatu
 }
 
 /** Every operation the updater still keeps: its last twenty. */
-async function keptOperations(): Promise<OperationStatus[]> {
+export async function keptOperations(): Promise<OperationStatus[]> {
   const names = await readdir(path.join(statusDir(), 'operations')).catch(() => [] as string[])
   const ids = names.map((name) => path.basename(name, '.json')).filter((id) => OPERATION_ID_RE.test(id))
   return (await Promise.all(ids.map(readOperationStatus))).filter((s) => s !== null)

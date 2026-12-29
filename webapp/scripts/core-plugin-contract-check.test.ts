@@ -13,7 +13,7 @@ import { checkSource, problems, readContract, usesOf } from './core-plugin-contr
 const EXAMPLE = join(process.cwd(), '..', 'tests', 'fixtures', 'core_plugin_example')
 const contract = readContract()
 const options = { contract, allowed: new Map([['@/lib/authz/guards', new Set(['requirePermission'])]]), installed: new Set(['react', 'next', '@xyflow/react']) }
-const said = (source: string, file = 'screens/Tab.tsx') => checkSource(file, source, options).found.map(([, what]: [number, string]) => what).join('; ')
+const said = (source: string, file = 'screens/tab.ts') => checkSource(file, source, options).found.map(([, what]: [number, string]) => what).join('; ')
 
 let folder: string | undefined
 afterEach(() => { if (folder) rmSync(folder, { recursive: true, force: true }); folder = undefined })
@@ -64,6 +64,18 @@ test.each([
   ["Function('return 1')()", 'uses Function'],
 ])('it may not: %s', (source, why) => {
   expect(said(source)).toContain(why)
+})
+
+test.each([
+  ["import { useState } from 'react'", false],
+  ['', false],
+  ["const a = 'use client'", false],
+  ["import x from './x'\n'use client'", false],
+  ["'use client'\nimport { useState } from 'react'", true],
+  ['// Why.\n"use client";\nexport default function Tab() { return <p /> }', true],
+])('a screen must begin with use client: %s', (source, ok) => {
+  expect(said(source, 'Tab.tsx')).toBe(ok ? '' : "does not begin with 'use client', as every screen must")
+  expect(said(source, 'tab.ts')).toBe('')
 })
 
 test('the file and the line are named, and a test of the plugin is not read', () => {

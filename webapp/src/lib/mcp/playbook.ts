@@ -44,7 +44,7 @@ export const CAPABILITY_AREAS: CapabilityArea[] = [
       'Find out which projects exist, what is running on one right now, and whether you can start ' +
       'anything. Asking before acting is cheaper than being refused: the activity check answers ' +
       '"can I start a scan?" without spending the attempt.',
-    tools: ['list_projects', 'get_project_activity', 'get_recon_status', 'get_scan_status'],
+    tools: ['list_projects', 'get_project_activity', 'get_recon_status', 'get_scan_status', 'list_plugins'],
   },
   {
     id: 'graph',
@@ -188,6 +188,17 @@ export const ONBOARDING_PLAYBOOK: Record<string, PlaybookEntry> = {
       'This reports nothing about scan state. A project in the list may never have been scanned.',
     ],
     workflowRefs: ['find-the-project'],
+  },
+  list_plugins: {
+    whenToUse:
+      'Call it when a person asks what is installed on this RedAmon, or when you meet a tool whose name ' +
+      'you do not know and want to tell whether a plugin added it.',
+    gotchas: [
+      'An empty list means that no plugin is installed, or that an administrator limited the installed ones to other people.',
+      'A plugin in the list is not a promise that it can start work now: a private one whose access has ended stays installed, and its own tools then refuse a start and say why.',
+      'Nothing here installs, updates or removes a plugin. Say so, and point the person to the Plugins page.',
+    ],
+    workflowRefs: [],
   },
   get_project_activity: {
     whenToUse:

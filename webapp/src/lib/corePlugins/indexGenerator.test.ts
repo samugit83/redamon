@@ -44,7 +44,7 @@ test('a record’s plugins are imported from where the image build copies them',
   expect(forExample().stderr).toBe('')
   expect(written('index.generated.ts')).toContain(`import register0 from '@/core-plugins/${ID}/index'`)
   expect(written('index.generated.ts')).toContain(`{ id: "${ID}", register: register0 }`)
-  expect(written('index.generated.ts')).toContain(`{"id":"${ID}","version":"1.0.0","displayName":"Example Core plugin"}`)
+  expect(written('index.generated.ts')).toContain(`{"id":"${ID}","version":"1.0.0","displayName":"Example Core plugin","docs":{"home":"Home","gettingStarted":"Getting-Started"}}`)
   expect(written('server.generated.ts')).toContain(`import register0 from '@/core-plugins/${ID}/server'`)
   const sha256 = createHash('sha256').update(readFileSync(record)).digest('hex')
   expect(written('server.generated.ts')).toContain(`"sha256": "${sha256}"`)

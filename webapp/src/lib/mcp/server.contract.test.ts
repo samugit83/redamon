@@ -57,7 +57,7 @@ let tools: Awaited<ReturnType<typeof listTools>>['tools']
  * Kept as ONE number rather than repeated at each call site, so adding a tool
  * fails in one place with a clear message instead of in three with three.
  */
-const EXPECTED_TOOL_COUNT = 51
+const EXPECTED_TOOL_COUNT = 52
 
 beforeEach(async () => {
   vi.clearAllMocks()
@@ -114,6 +114,7 @@ describe('tools/list satisfies the MCP contract', () => {
       'list_findings',
       'list_graph_views',
       'list_muted_findings',
+      'list_plugins',
       'list_projects',
       'list_recon_presets',
       'list_remediations',
@@ -215,7 +216,7 @@ describe('the advertised input schemas are usable', () => {
 
   test('the argument-free tools declare no required args', () => {
     for (const name of [
-      'list_projects', 'graph_schema', 'kali_toolbox',
+      'list_projects', 'list_plugins', 'graph_schema', 'kali_toolbox',
       'describe_recon_settings', 'list_recon_presets',
     ]) {
       const schema = byName(name).inputSchema as { required?: string[] }

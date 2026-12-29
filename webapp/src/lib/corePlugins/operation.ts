@@ -348,6 +348,25 @@ export async function lastEnd(pluginId: string): Promise<OperationStatus | null>
   return last === null || last.state === 'running' ? null : last
 }
 
+export interface OperationNow {
+  current: CoreOperationView | null
+  /** How the last one ended, when none is under way and the updater still has its report. */
+  ended: { operation: string; ok: boolean; reason: string | null; startedAt: Date } | null
+  installedVersion: string | null
+}
+
+/** For the progress panel, which asks again and again, also of a webapp that has just restarted. */
+export async function readOperation(pluginId: string): Promise<OperationNow> {
+  const live = (await liveOperations()).find((r) => r.pluginId === pluginId)
+  const row = await prisma.corePluginInstall.findUnique({ where: { pluginId }, select: { version: true, removedAt: true } })
+  const end = live ? null : await lastEnd(pluginId)
+  return {
+    current: live ? await operationView(live) : null,
+    ended: end && { operation: end.op ?? 'operation', ok: end.state === 'done', reason: end.reason ?? null, startedAt: end.startedAt },
+    installedVersion: row?.removedAt === null ? row.version : null,
+  }
+}
+
 /** What the command line installed: this webapp was built with it, and no row says so. */
 async function recordBuilt(built: RecordedPlugin): Promise<void> {
   await auditedTransaction(prisma, async (tx) => {

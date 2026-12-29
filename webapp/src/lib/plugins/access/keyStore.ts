@@ -3,6 +3,7 @@ import type { Prisma } from '@prisma/client'
 import prisma from '@/lib/prisma'
 import { VaultError } from '@/lib/vault/crypto'
 import { openAccessKey, sealAccessKey } from '@/lib/vault/instanceSecret'
+import { hasEnded } from './accessState'
 import { ACCESS_COLUMNS, changeAccess, isKeyUsed, privateInstalls, type AccessChange, type AccessColumns, type AccessInstall, type InstallKind } from './installs'
 
 /**
@@ -59,6 +60,7 @@ export async function insertAccessKey(tx: Tx, key: NewAccessKey): Promise<{ acce
       latestSeenAt: latest(install.latestSeenAt, key.seenAt),
       accessEndedAt: null,
       lockedAt: null,
+      ...(hasEnded(install, key.checkedAt) ? { restoredAt: key.checkedAt } : {}),
     })
   }
 

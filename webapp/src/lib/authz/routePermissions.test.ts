@@ -43,6 +43,11 @@ const NO_PERSON = new Set(['public', 'internal', 'scanner', 'plugin-token'])
  * read as the route's: they are listed here so it is not.
  */
 const SESSION_ONLY: Readonly<Record<string, string>> = {
+  'GET /api/plugin-docs/[pluginId]': 'the pages of an installed Core plugin\'s docs: how to use this RedAmon, for anyone signed in, as the public wiki is, no project data',
+  'GET /api/plugin-docs/[pluginId]/pages/[page]': 'one page of an installed Core plugin\'s docs: how to use this RedAmon, for anyone signed in, no project data',
+  'GET /api/plugin-docs/[pluginId]/images/[file]': 'a picture of an installed Core plugin\'s docs: how to use this RedAmon, for anyone signed in, no project data',
+  'GET /api/core-plugins/state': 'which Core plugins are installed and what this person is told about their access: an instance fact every page needs; the dates and the renewal text only for who manages the plugin (corePlugins/coreState.ts)',
+  'POST /api/core-plugins/[pluginId]/notice': 'what the signed-in person closed or put off, on their own row; a mark about managing a plugin asks for that standing itself (corePlugins/noticeMarks.ts)',
   'GET /api/gvm/available': 'whether this install runs the GVM stack: an instance fact the scan tab reads to show or hide itself, no project data',
   'GET /api/js-recon/trufflehog/available': 'whether the TruffleHog image is present: an instance fact the JS recon tab reads, no project data',
   'GET /api/projects': 'the projects the account can see (visibleProjectsWhere): seeing one is project access, and each action on it asks its own permission',
@@ -95,6 +100,16 @@ const LATER: Readonly<Record<string, string>> = {}
  * and which helper. The manifest still names it (checked against the registry).
  */
 const ASKED_IN_LIB: Readonly<Record<string, string>> = {
+  'POST /api/core-plugins/add': 'core_plugins:manage is Root-only: coreOperation asks proveRootPower (the confirmed Root with step-up); src/app/api/core-plugins/routes.test.ts walks every route',
+  'POST /api/core-plugins/[pluginId]/access-key': 'core_plugins:manage is Root-only: coreOperation asks proveRootPower (the confirmed Root with step-up); src/app/api/core-plugins/routes.test.ts walks every route',
+  'POST /api/core-plugins/[pluginId]/install': 'core_plugins:manage is Root-only: coreOperation asks proveRootPower (the confirmed Root with step-up); src/app/api/core-plugins/routes.test.ts walks every route',
+  'POST /api/core-plugins/[pluginId]/update': 'core_plugins:manage is Root-only: coreOperation asks proveRootPower (the confirmed Root with step-up); src/app/api/core-plugins/routes.test.ts walks every route',
+  'POST /api/core-plugins/[pluginId]/remove': 'core_plugins:manage is Root-only: coreOperation asks proveRootPower (the confirmed Root with step-up); src/app/api/core-plugins/routes.test.ts walks every route',
+  'POST /api/core-plugins/[pluginId]/give-up': 'core_plugins:manage is Root-only: coreOperation asks proveRootPower (the confirmed Root with step-up); src/app/api/core-plugins/routes.test.ts walks every route',
+  'GET /api/core-plugins/update-follow': 'core_plugins:manage is Root-only: coreRead asks rootStanding of the account read fresh; src/app/api/core-plugins/routes.test.ts walks every route',
+  'GET /api/core-plugins/[pluginId]/removal-plan': 'core_plugins:manage is Root-only: coreRead asks rootStanding of the account read fresh; src/app/api/core-plugins/routes.test.ts walks every route',
+  'GET /api/core-plugins/[pluginId]/versions': 'core_plugins:manage is Root-only: coreRead asks rootStanding of the account read fresh; src/app/api/core-plugins/routes.test.ts walks every route',
+  'GET /api/core-plugins/[pluginId]/operation': 'core_plugins:manage is Root-only: coreRead asks rootStanding of the account read fresh; src/app/api/core-plugins/routes.test.ts walks every route',
   'POST /api/admin/admin-profiles': 'admin_profiles:manage is Root-only: requireRootPower (the confirmed Root with step-up)',
   'PUT /api/admin/admin-profiles/[id]': 'admin_profiles:manage is Root-only: requireRootPower (the confirmed Root with step-up)',
   'DELETE /api/admin/admin-profiles/[id]': 'admin_profiles:manage is Root-only: requireRootPower (the confirmed Root with step-up)',
@@ -143,6 +158,7 @@ const NO_ROWS: Readonly<Record<string, string>> = {
   'roles:manage': 'no seeded admin lacks it and a member is refused by the switch-off 404 as well; the route tests cover it',
   'admin_profiles:manage': 'Root\'s own (rootOnly); the route tests cover it',
   'instance:settings': 'Root\'s own (rootOnly): no seeded account other than the confirmed Root holds it, and the instance provider routes are 404 unless RBAC_GOVERNANCE_ENABLED is on; the route tests cover them (step 6.11)',
+  'core_plugins:manage': 'Root\'s own (rootOnly): no seeded account but Root holds it, and every holder request installs, removes or asks GitHub; src/app/api/core-plugins/routes.test.ts covers the refusals',
   'projects:oversee': 'the oversight list answers 404 unless sharing is in force, which the generated rows do not set up; p4.tsv covers it by hand (step 4.14)',
   'projects:administer': "Root's own (rootOnly): no seeded account but Root holds it, and the shared instance's Root is unconfirmed; tests/rbac_breakglass_live.sh covers break-glass on a disposable instance, p4.tsv the refusals (step 4.14)",
   'project:share': 'every holder request that passes the route\'s own checks looks up an account (counted against a per-person ceiling and audited) or changes a share, and the activity feed (a read) answers 404 unless sharing is in force, which the generated rows do not set up; p4.tsv covers the share routes and the feed by hand (steps 4.4, 4.13)',
@@ -315,7 +331,7 @@ describe('route permissions: every route (steps 3.8, 3.9; PE-19, PE-22)', () => 
     }
     // A later phase's feature is that phase's to wire (each later manifest test requires its own); the
     // ones a step has wired are listed here.
-    const WIRED_NEW_FEATURES = new Set<string>(['project:share', 'audit:read', 'audit:export', 'projects:oversee', 'projects:administer', 'platform:operations', 'agent:conversations_share', 'project:transfer', 'navigator:use', 'logs:read', 'logs:delete', 'project:source_code', 'agent:white_box'])
+    const WIRED_NEW_FEATURES = new Set<string>(['project:share', 'audit:read', 'audit:export', 'projects:oversee', 'projects:administer', 'core_plugins:manage', 'platform:operations', 'agent:conversations_share', 'project:transfer', 'navigator:use', 'logs:read', 'logs:delete', 'project:source_code', 'agent:white_box'])
     expect(PERMISSION_IDS.filter(p => !PERMISSIONS[p].gatesExisting && named().includes(p) && !WIRED_NEW_FEATURES.has(p))).toEqual([])
   })
 

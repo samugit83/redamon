@@ -1,0 +1,147 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.form p {
+  margin: 0;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.key {
+  min-height: 5rem;
+  font-family: var(--font-mono, monospace);
+  font-size: var(--text-xs);
+  resize: vertical;
+}
+
+.warning {
+  padding: var(--space-3);
+  border: 1px solid var(--status-warning);
+  border-radius: var(--radius-md);
+  background: var(--status-warning-bg);
+  color: var(--status-warning-text);
+}
+
+.refused {
+  padding: var(--space-2);
+  border-radius: var(--radius-sm, 4px);
+  background: var(--status-error-bg);
+  color: var(--status-error-text);
+  overflow-wrap: anywhere;
+}
+
+.refused ul,
+.form ul {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-5);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.danger {
+  color: var(--status-error);
+  border-color: var(--status-error);
+}
+
+.choices {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.choice {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+}
+
+.choice button,
+.choice a {
+  flex-shrink: 0;
+}
+
+.choiceText {
+  color: var(--text-secondary);
+}
+
+.choiceText strong {
+  display: block;
+  color: var(--text-primary);
+}
+
+.versions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.versions label {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.muted {
+  color: var(--text-tertiary);
+  font-size: var(--text-xs);
+}
+
+.progress {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+  font-size: var(--text-sm);
+}
+
+.progressBody {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.amber {
+  color: var(--status-warning-text);
+}
+
+.red {
+  color: var(--status-error-text);
+}
+
+.facts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: var(--space-3);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+.command {
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm, 4px);
+  background: var(--bg-tertiary);
+  font-family: var(--font-mono, monospace);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}

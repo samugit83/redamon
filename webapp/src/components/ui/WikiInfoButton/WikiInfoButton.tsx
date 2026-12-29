@@ -2,11 +2,12 @@
 
 import type { MouseEvent } from 'react'
 import { BookOpen, type LucideIcon } from 'lucide-react'
+import { isPluginDocsHref } from '@/lib/corePlugins/docs/href'
 import { getWikiUrl } from './wiki-links'
 import styles from './WikiInfoButton.module.css'
 
 interface WikiInfoButtonProps {
-  /** Wiki key (PAGE_WIKI / TOOL_WIKI / SECTION_WIKI) or a fully-qualified https URL. */
+  /** Wiki key (PAGE_WIKI / TOOL_WIKI / SECTION_WIKI), a fully-qualified https URL, or a page of an installed plugin's docs. */
   target: string
   /** Optional label rendered next to the icon. */
   label?: string
@@ -31,7 +32,7 @@ export function WikiInfoButton({
   stopPropagation = true,
   icon: Icon = BookOpen,
 }: WikiInfoButtonProps) {
-  const href = target.startsWith('http') ? target : getWikiUrl(target)
+  const href = target.startsWith('http') || isPluginDocsHref(target) ? target : getWikiUrl(target)
   if (!href) return null
 
   const handleClick = (e: MouseEvent<HTMLAnchorElement>) => {

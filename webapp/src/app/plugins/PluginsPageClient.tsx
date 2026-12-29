@@ -1,8 +1,13 @@
 'use client'
 
 import { useState } from 'react'
-import { ExternalLink, Upload } from 'lucide-react'
+import { ExternalLink, Plus, Upload } from 'lucide-react'
 import { useAlertModal, WikiInfoButton } from '@/components/ui'
+import { useUpdateFollow } from '@/components/corePlugins/client'
+import { CoreCard } from '@/components/corePlugins/manage/CoreCard'
+import { CorePluginDialogs, type PageDialog } from '@/components/corePlugins/manage/CorePluginDialogs'
+import { InstalledPanel } from '@/components/corePlugins/manage/InstalledPanel'
+import { AccessDialogs, type AccessChoice } from '@/components/corePlugins/access/AccessDialogs'
 import { CatalogStatus } from '@/components/plugins/CatalogStatus'
 import { ConsentDialog } from '@/components/plugins/ConsentDialog'
 import { OfflineInstallDialog } from '@/components/plugins/OfflineInstallDialog'
@@ -53,6 +58,11 @@ export function PluginsPageClient() {
   const { confirm, alertError } = useAlertModal()
   const [dialog, setDialog] = useState<Dialog>(null)
   const [details, setDetails] = useState<string | null>(null)
+  const [coreDialog, setCoreDialog] = useState<PageDialog | null>(null)
+  const [access, setAccess] = useState<{ choice: AccessChoice; entry: PluginEntry } | null>(null)
+  const core = data?.core
+  const isRoot = core?.managedBy === 'reader'
+  const follow = useUpdateFollow(isRoot && core.cards.some((c) => c.root?.status === 'installed')).data
 
   const run = async (path: string, body?: unknown, form?: FormData): Promise<unknown | null> => {
     try {
@@ -77,6 +87,7 @@ export function PluginsPageClient() {
     else if (a === 'uninstall') setDialog({ kind: 'uninstall', entry })
     else if (a === 'deleteKept') setDialog({ kind: 'uninstall', entry, keptOnly: true })
     else if (a === 'details') setDetails(entry.id)
+    else if (a === 'renew' || a === 'help') setAccess({ choice: a, entry })
     else if (a === 'enable') await run(`${base}/enable`)
     else if (a === 'disable') {
       const ok = await confirm(
@@ -123,6 +134,23 @@ export function PluginsPageClient() {
 
   const busy = action.isPending
   const close = () => setDialog(null)
+  const cards = !data ? [] : [
+    ...data.plugins.map((p) => ({
+      name: p.displayName, card: <PluginCard key={p.id} entry={p} manages={data.managesPlugins} busy={busy} onAction={onAction} />,
+    })),
+    ...(core?.cards ?? []).map((c) => {
+      const behind = follow?.staysBehind.find((b) => b.pluginId === c.id)
+      return {
+        name: c.displayName,
+        card: (
+          <CoreCard
+            key={`core:${c.id}`} card={c} managedBy={core!.managedBy} behind={behind && { target: follow!.target!, plugin: behind }}
+            onAction={(a, card) => setCoreDialog({ kind: 'card', action: a, card })}
+          />
+        ),
+      }
+    }),
+  ].sort((a, b) => a.name.localeCompare(b.name))
   // The runner banner and the plugin pages mount with the skeleton, where they stay once the page
   // answers: their reads run beside /api/plugins instead of after it (PLG-1).
   return (
@@ -143,11 +171,18 @@ export function PluginsPageClient() {
             </p>
             <div className={styles.platform}>RedAmon plugin platform {data.platformVersion}</div>
           </div>
-          {data.managesPlugins && (
-            <button type="button" className="secondaryButton" onClick={() => setDialog({ kind: 'offline' })} disabled={busy}>
-              <Upload size={14} /> Install from file
-            </button>
-          )}
+          <div className={styles.headerButtons}>
+            {(data.managesPlugins || isRoot) && (
+              <button type="button" className="secondaryButton" onClick={() => setCoreDialog({ kind: 'add' })} disabled={busy}>
+                <Plus size={14} /> Add plugin
+              </button>
+            )}
+            {data.managesPlugins && (
+              <button type="button" className="secondaryButton" onClick={() => setDialog({ kind: 'offline' })} disabled={busy}>
+                <Upload size={14} /> Install from file
+              </button>
+            )}
+          </div>
         </div>
       ) : (
         <div className="skeleton skeletonTitle" />
@@ -155,6 +190,15 @@ export function PluginsPageClient() {
       <div className={styles.status}>
         <RunnerStatusBanner />
         {data && <CatalogStatus catalog={data.catalog} />}
+        {core?.failedInstalls?.map(({ pluginId, version, reason }) => (
+          <div key={pluginId} className="alert alertError" role="alert">
+            <div className="alertContent">
+              <div className="alertTitle">Installing {pluginId}{version ? ` ${version}` : ''} failed. Nothing was installed.</div>
+              <div className="alertMessage">{reason}</div>
+            </div>
+          </div>
+        ))}
+        {core?.cards.filter((c) => c.root?.startHere && !c.root.operation).map((c) => <InstalledPanel key={c.id} card={c} />)}
       </div>
       <PluginNavLinks />
       {!data ? (
@@ -163,23 +207,21 @@ export function PluginsPageClient() {
             <div key={i} className="skeleton skeletonCard" />
           ))}
         </div>
-      ) : data.plugins.length === 0 && data.catalog.state !== 'ok' ? (
+      ) : cards.length === 0 && data.catalog.state !== 'ok' ? (
         <div className="emptyState">
           <div className="emptyStateTitle">No plugins installed</div>
           <div className="emptyStateDescription">
             The catalog&apos;s plugins appear here once it can be read; until then an admin can use Install from file.
           </div>
         </div>
-      ) : data.plugins.length === 0 ? (
+      ) : cards.length === 0 ? (
         <div className="emptyState">
           <div className="emptyStateTitle">No plugins available</div>
           <div className="emptyStateDescription">The catalog lists no plugin for this RedAmon yet.</div>
         </div>
       ) : (
         <div className={styles.grid}>
-          {data.plugins.map((p) => (
-            <PluginCard key={p.id} entry={p} manages={data.managesPlugins} busy={busy} onAction={onAction} />
-          ))}
+          {cards.map((c) => c.card)}
         </div>
       )}
 
@@ -225,6 +267,16 @@ export function PluginsPageClient() {
       )}
       {details && (
         <PluginDetailsDrawer pluginId={details} isOpen busy={busy} onClose={() => setDetails(null)} onRollback={onRollback} />
+      )}
+      {coreDialog && <CorePluginDialogs dialog={coreDialog} root={isRoot} onDialog={setCoreDialog} />}
+      {access && (
+        <AccessDialogs
+          plugin={{
+            pluginId: access.entry.id, displayName: access.entry.displayName, runtime: 'sandboxed',
+            endsAt: access.entry.accessState?.endsAt ?? null, locksAt: access.entry.accessState?.locksAt ?? null, accessHelp: access.entry.accessState?.accessHelp,
+          }}
+          choice={access.choice} onChoose={(choice) => setAccess(choice && { ...access, choice })}
+        />
       )}
       {dialog?.kind === 'offline' && data && (
         <OfflineInstallDialog

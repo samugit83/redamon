@@ -20,13 +20,13 @@ import { MCP_SCOPE_COPY } from '@/lib/mcp/scopeCopy'
 import { PLUGIN_PERMISSIONS } from '@/lib/plugins/permissions'
 import { ROUTE_MANIFEST } from './routeManifest'
 
-/** Feature document §5.1-§5.12, in its order (103 ids, the two logs permissions of LOGS_MANAGEMENT §9.1 and the two white-box permissions included). */
+/** Feature document §5.1-§5.12, in its order (103 ids, the two logs permissions of LOGS_MANAGEMENT §9.1 and the two white-box permissions included), and `core_plugins:manage`. */
 const CATALOG: Record<string, string[]> = {
   '5.1': [
     'users:read', 'users:create', 'users:edit', 'users:disable', 'users:delete', 'users:reset_credentials',
     'users:revoke_sessions', 'users:assign_permissions', 'users:impersonate', 'admins:manage', 'roles:manage',
     'admin_profiles:manage', 'audit:read', 'audit:export', 'projects:oversee', 'projects:administer',
-    'instance:settings', 'instance:quotas', 'root:transfer',
+    'instance:settings', 'instance:quotas', 'root:transfer', 'core_plugins:manage',
   ],
   '5.2': [
     'platform:plugins', 'platform:traffic_capture', 'platform:tunnels', 'platform:nuclei_templates',
@@ -110,7 +110,7 @@ const MCP_MAP: Record<string, string[]> = {
 const LATER_PHASE_FEATURES = [
   'project:share', 'project:transfer', 'projects:oversee', 'projects:administer', 'audit:read', 'audit:export',
   'instance:quotas', 'agent:conversations_share', 'traffic:replay', 'platform:operations', 'navigator:use',
-  'logs:read', 'logs:delete', 'project:source_code', 'agent:white_box',
+  'logs:read', 'logs:delete', 'project:source_code', 'agent:white_box', 'core_plugins:manage',
 ]
 
 const FIELDS = [
@@ -121,9 +121,9 @@ const FIELDS = [
 const idsWhere = (pick: (id: PermissionId) => boolean) => PERMISSION_IDS.filter(pick).sort()
 
 describe('catalog complete', () => {
-  test('101 ids, exactly the feature document §5.1-§5.12, in its order', () => {
-    expect(ALL_IDS).toHaveLength(103)
-    expect(new Set(ALL_IDS).size).toBe(103)
+  test('104 ids, exactly the feature document §5.1-§5.12, in its order', () => {
+    expect(ALL_IDS).toHaveLength(104)
+    expect(new Set(ALL_IDS).size).toBe(104)
     expect([...PERMISSION_IDS]).toEqual(ALL_IDS)
     expect(Object.keys(PERMISSIONS)).toEqual(ALL_IDS)
   })
@@ -316,7 +316,7 @@ describe('labels', () => {
 
   test('rootOnly: the five Root powers, admins:manage among them (OQ-02)', () => {
     expect(idsWhere((id) => PERMISSIONS[id].rootOnly)).toEqual(
-      ['admin_profiles:manage', 'admins:manage', 'instance:settings', 'projects:administer', 'root:transfer'],
+      ['admin_profiles:manage', 'admins:manage', 'core_plugins:manage', 'instance:settings', 'projects:administer', 'root:transfer'],
     )
     for (const id of PERMISSION_IDS) {
       if (PERMISSIONS[id].rootOnly) expect(PERMISSIONS[id].kind, id).toBe('admin')

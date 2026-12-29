@@ -409,7 +409,7 @@ describe('admins and Root (permissions switch on)', () => {
     const caps = await resolveCapabilities(admin({ adminProfileId: 'builtin:user-manager' }))
     expect(caps.accountType).toBe('root')
     expect(held(caps)).toEqual(minus(ALL, ...ROOT_ONLY))
-    expect(ROOT_ONLY).toEqual(['admins:manage', 'admin_profiles:manage', 'projects:administer', 'instance:settings', 'root:transfer'])
+    expect(ROOT_ONLY).toEqual(['admins:manage', 'admin_profiles:manage', 'projects:administer', 'instance:settings', 'root:transfer', 'core_plugins:manage'])
     expect(caps.explain('admins:manage')).toEqual({
       permission: 'admins:manage', held: false, reasons: [{ effect: 'deny', kind: 'root_unconfirmed' }],
     })

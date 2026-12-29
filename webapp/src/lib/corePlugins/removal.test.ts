@@ -380,10 +380,12 @@ describe('the route of ./redamon.sh core-plugin remove --delete-data', () => {
   })
 })
 
-it('is reached from nowhere else', () => {
+it('is reached from the route of Root, the host command, and nowhere else', () => {
   const src = path.join(process.cwd(), 'src')
   const callers = (readdirSync(src, { recursive: true }) as string[])
     .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && !f.endsWith(path.join('corePlugins', 'removal.ts')))
     .filter((f) => /removeCorePlugin(AndData)?\b|deleteOwnedData\b/.test(readFileSync(path.join(src, f), 'utf8')))
-  expect(callers.sort()).toEqual(['app/api/internal/core-plugins/delete-data/route.ts', 'lib/corePlugins/dataDeletion.ts'])
+  expect(callers.sort()).toEqual([
+    'app/api/core-plugins/[pluginId]/remove/route.ts', 'app/api/internal/core-plugins/delete-data/route.ts', 'lib/corePlugins/dataDeletion.ts',
+  ])
 })

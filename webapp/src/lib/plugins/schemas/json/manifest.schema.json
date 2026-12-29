@@ -9,7 +9,7 @@
           "pattern": "^[a-z][a-z0-9-]{1,39}(?!\\n)$"
         },
         {
-          "pattern": "^(?!(?:staging|platform|core|redamon|plugins|admin|api|system|internal|status|llm-features|jobs|offline-install|access-keys|contributions|overrides|external-link)(?!\\n)$)"
+          "pattern": "^(?!(?:staging|platform|core|redamon|plugins|admin|api|system|internal|status|llm-features|jobs|offline-install|access-keys|contributions|overrides|add|state|update-follow|external-link)(?!\\n)$)"
         }
       ]
     },

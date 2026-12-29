@@ -2,15 +2,17 @@
  * The example Core plugin's webapp part, through the real registries and the real screens. Its
  * code is imported from tests/fixtures/core_plugin_example: when it cannot load, this file fails.
  */
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 
 vi.mock('@/lib/corePlugins/index.generated', async () => ({
   CORE_PLUGINS: [{ id: 'example-core-plugin', version: '1.0.0', displayName: 'Example Core plugin' }],
   CORE_PLUGIN_ENTRIES: [{ id: 'example-core-plugin', register: (await import('@core-plugin-example/index')).default }],
 }))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('@/hooks/useCan', () => ({ useCan: () => true, useRbacFlags: () => null }))
 
+import { coreState, plugin, serve, show, STATE } from '@/components/corePlugins/__testing__/coreScreens'
 import { CoreSlotScreen } from '@/components/coreSlots/CoreSlot'
 import { SLOTS } from '@/lib/coreHooks/webapp'
 import { ViewTabs } from '@/app/graph/components/ViewTabs'
@@ -20,7 +22,8 @@ import { CORE_PLUGIN_REGISTRY, slotDocsPage, slotEntries } from './runtime'
 const TAB = 'example-core-plugin:example-tab'
 const SECTION = 'example-core-plugin:example-section'
 
-afterEach(() => cleanup())
+beforeEach(() => { serve({ [STATE]: coreState([plugin()]) }) })
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 describe('the example Core plugin in the webapp', () => {
   test('registers a screen in every slot, and the rows of its other parts', () => {
@@ -46,12 +49,12 @@ describe('the example Core plugin in the webapp', () => {
   })
 
   test.each(['example-tab', 'example-table', 'example-card', 'example-section'])('its %s gets the project', async (name) => {
-    render(<CoreSlotScreen id={`example-core-plugin:${name}`} projectId="p1" />)
+    show(<CoreSlotScreen id={`example-core-plugin:${name}`} projectId="p1" />)
     expect(await screen.findByText(/for project p1/)).toBeInTheDocument()
   })
 
   test('its screen gets the project, and is the active one only while it shows', async () => {
-    const { unmount } = render(<CoreSlotScreen id={TAB} projectId="p1" />)
+    const { unmount } = show(<CoreSlotScreen id={TAB} projectId="p1" />)
     expect(await screen.findByText(/for project p1/)).toBeInTheDocument()
     expect(activeSlot()).toBe(TAB)
     unmount()

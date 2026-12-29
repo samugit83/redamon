@@ -124,6 +124,7 @@ const REGISTRY = {
   'instance:settings': admin('Change the security policy, the sharing policy and the defaults for new users.', { rootOnly: true }),
   'instance:quotas': admin('Set quotas per permission set or per user.', NEW_FEATURE),
   'root:transfer': admin('Transfer Root to another administrator.', { rootOnly: true }),
+  'core_plugins:manage': admin('Install, update and remove Core plugins, which run with full access to the server, and store their access keys.', { rootOnly: true, ...NEW_FEATURE }),
 
   // §5.2 Platform operations: shared by every tenant on the instance
   'platform:plugins': platform('Install, update, enable, disable, roll back and uninstall plugins; read their logs; grant plugin permissions.'),

@@ -15,7 +15,9 @@ const h = vi.hoisted(() => ({
   session: null as { userId: string; role: string } | null,
   catalog: null as unknown,
   catalogError: null as unknown,
+  corePlugins: [] as object[],
 }))
+vi.mock('@/lib/corePlugins/index.generated', () => ({ get CORE_PLUGINS() { return h.corePlugins } }))
 vi.mock('@/lib/authz/guards', () => import('@/lib/authz/__testing__/routeGuardDoubles').then(m => m.overSessionEffectiveUser()))
 vi.mock('@/lib/prisma', () => ({ default: new Proxy({}, { get: (_t, k) => h.db[k as string] }) }))
 vi.mock('@/lib/session', async (orig) => ({
@@ -71,6 +73,7 @@ beforeEach(() => {
   h.session = { userId: 'user-alice', role: 'standard' }
   h.catalog = catalog([echo()])
   h.catalogError = null
+  h.corePlugins = []
   setNowForTests(() => NOW)
   db.seed('user', [
     { id: 'user-admin', email: 'admin@example.com', role: 'admin' },
@@ -319,5 +322,25 @@ describe('GET /api/plugins/[pluginId]', () => {
   test('an unknown plugin is 404; an invalid id 400', async () => {
     expect((await detail('nobody')).status).toBe(404)
     expect((await detail('BAD')).status).toBe(400)
+  })
+})
+
+describe('the Core plugins of GET /api/plugins', () => {
+  test('without one, the answer has no part about them', async () => {
+    expect((await list()).body).not.toHaveProperty('core')
+  })
+
+  test('everyone sees which are installed, and nobody but Root what they were installed from', async () => {
+    h.corePlugins = [{ id: 'example', displayName: 'Example', version: '1.0.0' }]
+    db.seed('corePluginInstall', [{
+      pluginId: 'example', version: '1.0.0', access: 'private', source: 'redamon-dist/redamon-dist-example', signer: 'dev:0123456789abcdef',
+      endDate: new Date(NOW.getTime() - 1), accessHelp: 'Write to someone.',
+    }])
+    for (const userId of ['user-alice', 'user-admin']) {
+      h.session = { userId, role: 'standard' }
+      expect((await list()).body.core).toEqual({
+        cards: [{ id: 'example', displayName: 'Example', version: '1.0.0', access: 'private', docs: false }], managedBy: 'host',
+      })
+    }
   })
 })

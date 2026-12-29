@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { requireEffectiveUser } from '@/lib/access'
+import { buildCorePage } from '@/lib/corePlugins/cardModel'
 import { pluginAccessFor } from '@/lib/plugins/accessRules'
 import { pluginRoute } from '@/lib/plugins/lifecycleRoutes'
 import { buildPluginsPage, viewerIsAdmin } from '@/lib/plugins/pageModel'
@@ -21,10 +22,12 @@ export const GET = pluginRoute('plugins page', 'The Plugins page could not be re
   if (user instanceof NextResponse) return user
   const session = await getSession()
   const managesPlugins = !!session && (await viewerIsAdmin(session.userId))
-  const page = await buildPluginsPage(managesPlugins)
+  const [page, core] = await Promise.all([buildPluginsPage(managesPlugins), session && buildCorePage(session.userId)])
   if (!managesPlugins) {
     const access = await pluginAccessFor(user.userId)
     page.plugins = page.plugins.filter((p) => access.allows(p.id))
   }
+  // Everyone sees which Core plugins are installed; what only Root may see, cardModel.ts leaves out.
+  if (core) page.core = core
   return NextResponse.json(page, { headers: { 'Cache-Control': 'no-store' } })
 })

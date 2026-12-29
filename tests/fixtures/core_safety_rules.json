@@ -7,7 +7,8 @@
       "services/core_updater/tests/test_cli.py::test_the_service_never_takes_a_development_key",
       "webapp/src/lib/corePlugins/install.test.ts::for a key that does not sign Core plugins, a missing version and a missing file",
       "webapp/src/lib/plugins/catalogDist.test.ts::the private-catalog key listing a Core plugin: the whole catalog is refused",
-      "webapp/src/lib/plugins/fourTypes.test.ts::a Sandboxed plugin's repository installs nothing as a Core plugin"
+      "webapp/src/lib/plugins/fourTypes.test.ts::a Sandboxed plugin's repository installs nothing as a Core plugin",
+      "webapp/src/app/api/auth/me/route.root.test.ts::are told to every admin by id, whatever the switch, and to no member"
     ]
   },
   "S2": {
@@ -33,7 +34,10 @@
       "webapp/src/lib/corePlugins/install.test.ts::is refused while acting as someone, before the password is asked for",
       "webapp/src/lib/corePlugins/install.test.ts::is refused to anyone but Root",
       "webapp/src/lib/corePlugins/install.test.ts::when the audit row cannot be written: the updater is not asked",
-      "webapp/src/lib/corePlugins/removal.test.ts::is reached from nowhere else",
+      "webapp/src/lib/corePlugins/removal.test.ts::is reached from the route of Root, the host command, and nowhere else",
+      "webapp/src/app/api/core-plugins/routes.test.ts::every route is in one of the three lists",
+      "webapp/src/app/api/core-plugins/routes.test.ts::needs Root's own password",
+      "webapp/src/app/api/core-plugins/routes.test.ts::refuses Root while acting as someone, whatever the password, and spends no attempt of it",
       "webapp/src/app/api/plugins/access-keys/route.test.ts::told by who signed its catalog",
       "webapp/src/lib/corePlugins/updateCheck.test.ts::answers only the master internal key"
     ]
@@ -74,12 +78,14 @@
     "rule": "An access key is encrypted where it is stored, is never shown again or logged, and goes to GitHub only.",
     "tests": [
       "webapp/src/lib/plugins/access/keyLeaks.test.ts::one module asks for the plain token: the client that sends it to GitHub",
+      "webapp/src/lib/plugins/access/keyLeaks.test.ts::one route takes the key of a Sandboxed plugin, and two routes of Root take any key",
       "webapp/src/lib/plugins/access/accessCheck.test.ts::is in no line that was printed and in no column, whatever GitHub answered",
       "webapp/src/lib/plugins/access/pasteKey.test.ts::is encrypted, with its end date and an audit row that does not hold it",
       "tests/test_log_redaction_copies.py",
       "tests/test_vault_key_only_in_webapp.py",
       "webapp/src/app/api/plugins/access-keys/route.test.ts::answers what it opens and until when, and nothing of the key",
-      "webapp/src/lib/corePlugins/updateCheck.test.ts::says nothing of the key, in no answer and no log line"
+      "webapp/src/lib/corePlugins/updateCheck.test.ts::says nothing of the key, in no answer and no log line",
+      "webapp/src/components/corePlugins/access/access.test.tsx::a Core plugin takes Root’s password, sent once with the key and gone from the page after"
     ]
   },
   "S10": {
@@ -105,7 +111,14 @@
     "tests": [
       "agentic/tests/test_navigator_plugin_docs.py::test_the_public_index_and_contents_name_no_plugin",
       "agentic/tests/test_navigator_plugin_docs.py::test_its_pages_have_qualified_names_and_follow_the_same_rules",
-      "tests/test_core_leak_check.py::test_a_docs_address_in_the_code_or_in_the_wiki"
+      "tests/test_core_leak_check.py::test_a_docs_address_in_the_code_or_in_the_wiki",
+      "webapp/src/components/corePlugins/docs/DocsMarkdown.test.tsx::is text",
+      "webapp/src/components/corePlugins/docs/DocsMarkdown.test.tsx::to %s are only text",
+      "webapp/src/components/corePlugins/docs/DocsMarkdown.test.tsx::of another host are never loaded: they are a link",
+      "webapp/src/lib/corePlugins/docs/store.test.ts::there is none for a plugin that is not installed, one without docs, or a folder that is a link",
+      "webapp/src/lib/corePlugins/docs/store.test.ts::no page and no image that is a link, also one that became a link after the listing",
+      "webapp/src/app/api/plugin-docs/routes.test.ts::nothing is kept by a shared cache, and an image is only a picture",
+      "webapp/src/lib/corePlugins/docs/noPluginPageInPublicCode.static.test.ts::an address under /plugin-docs/ is written in the modules named here only"
     ]
   },
   "S14": {
@@ -117,6 +130,8 @@
     "tests": [
       "webapp/src/lib/corePlugins/dataDeletion.test.ts::deletes what the plugin owns in every project, and nothing else",
       "webapp/src/lib/corePlugins/removal.test.ts::records it, deletes, asks the updater for the rest, and forgets the keys",
+      "webapp/src/app/api/core-plugins/routes.test.ts::remove deletes data only when it is asked in so many words, with the typed id",
+      "webapp/src/components/corePlugins/manage/manage.test.tsx::deleting it names everything that goes, and takes the typed id besides the password",
       "services/core_updater/tests/test_owns.py::test_the_real_schema_gives_no_plugin_a_table_of_the_core",
       "tests/test_core_names.py::test_the_list_is_current"
     ]
@@ -146,7 +161,8 @@
       "services/core_updater/tests/test_install.py::test_a_source_outside_redamons_own_account",
       "webapp/src/lib/plugins/catalogDist.test.ts::naming %s",
       "webapp/src/lib/plugins/catalogDist.test.ts::copied whole into another plugin's repository",
-      "webapp/src/lib/plugins/lifecycle.dist.test.ts::never takes another plugin's word: a repository revokes only its own plugin"
+      "webapp/src/lib/plugins/lifecycle.dist.test.ts::never takes another plugin's word: a repository revokes only its own plugin",
+      "webapp/src/lib/corePlugins/addPlugin.test.ts::is not stored when %s"
     ]
   },
   "S19": {

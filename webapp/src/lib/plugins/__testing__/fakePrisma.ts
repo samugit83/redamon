@@ -44,6 +44,7 @@ export type TableName =
   | 'pluginPlatformState'
   | 'pluginAccessKey'
   | 'corePluginInstall'
+  | 'corePluginUserNotice'
   | 'project'
   | 'user'
   | 'userSettings'
@@ -93,6 +94,7 @@ const TABLES: Record<TableName, TableSpec> = {
       latestSeenAt: null,
       accessEndedAt: null,
       lockedAt: null,
+      restoredAt: null,
       accessHelp: null,
     }),
     relations: { accessKey: { table: 'pluginAccessKey', from: 'accessKeyId', to: 'id' } },
@@ -150,9 +152,16 @@ const TABLES: Record<TableName, TableSpec> = {
       latestSeenAt: null,
       accessEndedAt: null,
       lockedAt: null,
+      restoredAt: null,
+      gettingStartedShownAt: null,
       accessHelp: null,
     }),
     relations: { accessKey: { table: 'pluginAccessKey', from: 'accessKeyId', to: 'id' } },
+  },
+  corePluginUserNotice: {
+    pk: 'id',
+    uniques: { userId_pluginId: ['userId', 'pluginId'] },
+    defaults: () => ({ bannerSnoozedUntil: null, lockedDialogSeenAt: null, restoredSeenAt: null, firstUseHintAt: null }),
   },
   project: { pk: 'id', uniques: {}, defaults: () => ({}) },
   user: { pk: 'id', uniques: { email: ['email'] }, defaults: () => ({ name: '', password: '', role: 'standard' }) },

@@ -25,6 +25,10 @@ export const RESERVED_PLUGIN_IDS: ReadonlySet<string> = new Set([
   'access-keys',
   'contributions',
   'overrides',
+  // Static segments under /api/core-plugins/
+  'add',
+  'state',
+  'update-follow',
   // Static segments under /plugins/
   'external-link',
 ])

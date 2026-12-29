@@ -45,6 +45,7 @@ describe('plugin id format', () => {
   test.each([
     'staging', 'platform', 'core', 'redamon', 'plugins', 'admin', 'api', 'system', 'internal',
     'status', 'llm-features', 'jobs', 'offline-install', 'contributions', 'overrides',
+    'add', 'state', 'update-follow',
     'external-link',
   ])('%s is reserved', (name) => {
     expect(RESERVED_PLUGIN_IDS.has(name)).toBe(true)
@@ -55,7 +56,7 @@ describe('plugin id format', () => {
 // level where a plugin id is also a segment would shadow the plugin of that name.
 describe('route folders at the plugin id level', () => {
   const APP = path.resolve(__dirname, '../../app')
-  const LEVELS = ['api/plugins', 'plugins']
+  const LEVELS = ['api/plugins', 'api/core-plugins', 'api/plugin-docs', 'plugins', 'plugin-docs']
 
   const entries = (level: string) => {
     const dir = path.join(APP, level)

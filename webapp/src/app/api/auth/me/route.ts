@@ -9,6 +9,7 @@ import { pendingLegacyGrantCount } from '@/lib/authz/updateReview'
 import { accountTypeOf, loadInstanceRoot, type AccountType, type InstanceRoot } from '@/lib/authz/root'
 import { currentActAsStart, impersonationPolicy } from '@/lib/authz/actAs'
 import { sharingInForce, type SharingInForce } from '@/lib/authz/sharingPolicy'
+import { coreDevKeys } from '@/lib/corePlugins/devKeys'
 import type { ActingAsView, AdminNotices, ImpersonationLimits, RootNotice } from '@/providers/AuthProvider'
 
 // The boot backfill's row (scripts/backfill-rbac-root.mjs): when an automatic Root was chosen.
@@ -144,9 +145,13 @@ async function adminNotices(): Promise<AdminNotices> {
     console.error(`[rbac] could not read the legacy grant review: ${safeErrorCode(err)}`)
   }
   const flags = rbacFlags()
+  const devKeys = coreDevKeys().keys.map((k) => k.keyId)
   // `identity` only while the switch is on (the Users page then offers disable and sign-out),
   // so with it off the answer is exactly the one before the switch existed.
-  return { compat: flags.sharedToolsCompat, legacyGrantsPending, ...(flags.identity ? { identity: true } : {}) }
+  return {
+    compat: flags.sharedToolsCompat, legacyGrantsPending, ...(flags.identity ? { identity: true } : {}),
+    ...(devKeys.length > 0 ? { coreDevKeys: devKeys } : {}),
+  }
 }
 
 export async function GET() {

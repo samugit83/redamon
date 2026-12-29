@@ -45,6 +45,7 @@
   cursor: pointer;
   transition: var(--transition-all);
   text-align: left;
+  text-decoration: none;
 }
 
 .menuItem:hover:not(.menuItemDisabled) {

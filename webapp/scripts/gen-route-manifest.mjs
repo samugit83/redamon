@@ -58,6 +58,10 @@ export const GUARD_HELPERS = {
   ownerScope: 'effective-user',
   getSession: 'session',
   requireSession: 'session',
+  // corePlugins/routeGuard.ts: the confirmed Root; corePlugins/docs/route.ts: anyone signed in.
+  coreOperation: 'session',
+  coreRead: 'session',
+  docsRoute: 'session',
   isScannerRequest: 'scanner',
   isInternalRequest: 'internal',
   // corePlugins/rootProof.ts: the internal key, for the host's own command.

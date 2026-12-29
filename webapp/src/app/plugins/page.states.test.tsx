@@ -251,11 +251,12 @@ describe('card states, as an admin', () => {
     expect((await card()).getByText(/Sends transcripts out\./)).toBeTruthy()
   })
 
-  test('the card carries the plugin badge, the versions and what it may do', async () => {
+  test('the card carries its two badges, the versions and what it may do', async () => {
     page = model([entry('ready', { update: { version: '1.1.0', newPermissions: [], migratesData: false } })])
     show()
     const c = await card()
-    expect(c.getByTitle('RedAmon plugin')).toBeTruthy()
+    expect(c.getByText('Sandboxed')).toBeTruthy()
+    expect(c.getByText('Public')).toBeTruthy()
     expect(c.getByText(/Installed 1\.0\.0/)).toBeTruthy()
     expect(c.getByText(/1\.1\.0 available/)).toBeTruthy()
     expect(c.getByText(PERMISSION_TEXT['session:read'].title)).toBeTruthy()

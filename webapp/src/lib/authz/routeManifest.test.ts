@@ -229,6 +229,14 @@ const SAME_ORIGIN_ROUTES = [
   '/api/conversations/[id]/share',
   '/api/conversations/policy',
   '/api/account/sessions/[sid]',
+  // Installing, updating and removing a Core plugin, its access key, and a person's own notices of it.
+  '/api/core-plugins/add',
+  '/api/core-plugins/[pluginId]/access-key',
+  '/api/core-plugins/[pluginId]/give-up',
+  '/api/core-plugins/[pluginId]/install',
+  '/api/core-plugins/[pluginId]/notice',
+  '/api/core-plugins/[pluginId]/remove',
+  '/api/core-plugins/[pluginId]/update',
   '/api/auth/sessions/revoke-all',
   '/api/invite/accept',
   '/api/navigator/projects/[projectId]/messages',
@@ -273,6 +281,7 @@ const SAME_ORIGIN_ROUTES = [
 
 /** The families a new route joins the list from: accounts, credentials, sessions, Root, instance and access policy, shares. */
 const SAME_ORIGIN_FAMILIES = [
+  /^\/api\/core-plugins\//,
   /^\/api\/users(\/invite)?$/,
   /^\/api\/users\/\[id\](\/(password|permissions|disable|enable|revoke-sessions|reset-credentials|settings|invite\/[^/]+|mcp-tokens(\/\[tokenId\])?|sessions(\/\[sid\])?))?$/,
   /^\/api\/auth\/(act-as|sessions\/.+)$/,
@@ -354,6 +363,8 @@ describe('same-origin JSON on identity, permission and instance routes (ID-26, s
       const calls = handlerCalls(readFileSync(join(WEBAPP, route.file), 'utf8'))
       expect(calls.size, `${route.file} exports no write handler`).toBeGreaterThan(0)
       for (const [method, names] of calls) {
+        // It calls both itself: src/app/api/core-plugins/routes.test.ts runs every route built with it.
+        if (names.has('coreOperation')) continue
         if (!names.has('sameOrigin')) missing.push(`${route.file} ${method}: no sameOrigin(request)`)
         if (method !== 'DELETE' && !names.has('readJsonBody')) missing.push(`${route.file} ${method}: no readJsonBody(request)`)
       }

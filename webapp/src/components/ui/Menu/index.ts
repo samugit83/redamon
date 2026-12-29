@@ -1,1 +1,1 @@
-export { Menu, MenuItem, MenuDivider, MenuLabel } from './Menu'
+export { Menu, MenuItem, MenuLink, MenuDivider, MenuLabel } from './Menu'

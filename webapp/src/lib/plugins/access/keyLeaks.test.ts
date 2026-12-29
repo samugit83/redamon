@@ -47,6 +47,13 @@ describe('who may reach a stored access key', () => {
     expect(mentioning(/\bparseAccessKey\b/)).toEqual(['plugins/access/accessKey.ts', 'plugins/access/pasteKey.ts'])
   })
 
+  it('one route takes the key of a Sandboxed plugin, and two routes of Root take any key', () => {
+    expect(mentioning(/\bstoreAccessKey\b/)).toEqual(['corePlugins/addPlugin.ts', 'plugins/access/addKey.ts', 'plugins/access/pasteKey.ts'])
+    expect(mentioning(/\baddWithKey\b/)).toEqual([
+      '../app/api/core-plugins/[pluginId]/access-key/route.ts', '../app/api/core-plugins/add/route.ts', 'corePlugins/addPlugin.ts',
+    ])
+  })
+
   it('one module sends a header of its own through the download function', () => {
     expect(mentioning(/\bfirstHopHeaders\b/)).toEqual(['plugins/distRepo.ts', 'plugins/fetchRemote.ts'])
   })

@@ -748,6 +748,7 @@ export const DOWNGRADE_COLUMNS = [
     ['access_ended_at', 'NULL', 'when GitHub first refused the access key of each private plugin'],
     ['locked_at', 'NULL', 'when each private plugin was locked'],
     ['access_help', 'NULL', "each private plugin's own words on how its access is renewed"],
+    ['restored_at', 'NULL', 'when access to each private plugin came back'],
   ].map(([column, unset, lost]) => ({ table: 'plugin_installs', column, step: null, feature: 'Private plugins', unset, lost })),
 ]
 

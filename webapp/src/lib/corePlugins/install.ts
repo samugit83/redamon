@@ -27,7 +27,7 @@ import { spendRootProof, type RootProof } from './rootProof'
  * moment it begins no new work starts (maintenance.ts); a refusal on the way ends that at once and
  * leaves nothing staged.
  */
-export type CoreInstallCode = WorkRefusal['code'] | 'not_its_own' | 'wrong_repository' | 'access_mismatch' | 'other_source' | 'id_taken' | 'no_archive'
+export type CoreInstallCode = WorkRefusal['code'] | 'not_its_own' | 'wrong_repository' | 'no_source' | 'access_mismatch' | 'other_source' | 'id_taken' | 'no_archive' | 'at_work'
 
 export class CoreInstallRefused extends Error {
   constructor(
@@ -57,12 +57,11 @@ export interface StagedInstall {
   operationId: string
 }
 
-const running = (): RunningVersions => ({ redamon: process.env.NEXT_PUBLIC_REDAMON_VERSION || '0.0.0', coreHooks: CORE_HOOKS_VERSION })
+export const running = (): RunningVersions => ({ redamon: process.env.NEXT_PUBLIC_REDAMON_VERSION || '0.0.0', coreHooks: CORE_HOOKS_VERSION })
 
-/** The plugin's signed catalog, read with a stored key that opens the repository and checked. */
-export async function readDistPlugin(repository: string, deps: FetchDeps = {}): Promise<DistPlugin> {
+/** The catalog that `repository` serves, checked, or the newer one of it that RedAmon has already seen. */
+export async function acceptCoreCatalog(repository: string, read: { bytes: Buffer; sigBytes: Buffer }): Promise<Omit<DistPlugin, 'key'>> {
   const pluginId = pluginIdOfRepository(repository)
-  const { value: read, key } = await readWithStoredKey(repository, (credential) => readDistCatalog(repository, credential, deps))
   const first = verifyCoreCatalog(read.bytes, read.sigBytes)
   // A signature covers bytes, not places: another plugin's true catalog must not be served here.
   if (first.catalog.source !== repository || first.catalog.pluginId !== pluginId) {
@@ -71,10 +70,16 @@ export async function readDistPlugin(repository: string, deps: FetchDeps = {}): 
   const newer = await keepNewest(distMarkKey(first.keyId, repository), { keyId: first.keyId, serial: first.catalog.serial, ...read })
   const verified = newer ? verifyCoreCatalog(newer.bytes, newer.sigBytes) : first
   await recordAccessHelp(repository, verified.catalog.plugins[0].accessHelp ?? null)
-  return { ...verified, repository, pluginId, ...(newer ?? read), key }
+  return { ...verified, repository, pluginId, ...(newer ?? read) }
 }
 
-async function checkAccess({ repository, catalog }: DistPlugin, deps: FetchDeps): Promise<void> {
+/** The plugin's signed catalog, read with a stored key that opens the repository and checked. */
+export async function readDistPlugin(repository: string, deps: FetchDeps = {}): Promise<DistPlugin> {
+  const { value: read, key } = await readWithStoredKey(repository, (credential) => readDistCatalog(repository, credential, deps))
+  return { ...(await acceptCoreCatalog(repository, read)), key }
+}
+
+export async function checkAccess({ repository, catalog }: Pick<DistPlugin, 'repository' | 'catalog'>, deps: FetchDeps): Promise<void> {
   const problem = await accessProblem(repository, catalog.plugins[0].access, deps)
   if (problem) throw new CoreInstallRefused('access_mismatch', problem)
 }

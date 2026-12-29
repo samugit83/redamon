@@ -5,12 +5,14 @@ import Image from 'next/image'
 // Guarded (a dirty form prompts before the header navigates away) and prefetched only when idle.
 import { HeaderLink as Link, HeaderPrefetcher } from './HeaderLink'
 import { usePathname } from 'next/navigation'
-import { Crosshair, FolderOpen, Shield, BookOpen, TrendingUp, FileText, Settings, Users, SlidersHorizontal, Network, Puzzle, LayoutDashboard } from 'lucide-react'
+import { Crosshair, FolderOpen, Shield, TrendingUp, FileText, Settings, Users, SlidersHorizontal, Network, Puzzle, LayoutDashboard } from 'lucide-react'
 import { ThemeToggle } from '@/components/ThemeToggle'
+import { DocsMenu } from './DocsMenu'
 import { ProjectSelector } from './ProjectSelector'
 import { UserSelector } from './UserSelector'
 import { AdminBanners } from '@/components/admin/CompatBanner'
 import { ActAsBannerSlot } from '@/components/auth/ActAsBanner'
+import { AccessBanners } from '@/components/corePlugins/access/AccessBanners'
 import { ProjectTransferBanners } from '@/components/projects/OwnershipTransfer/ProjectTransferBanners'
 import { useAuth } from '@/providers/AuthProvider'
 import type { PermissionId } from '@/lib/authz/permissions'
@@ -124,15 +126,7 @@ export function GlobalHeader() {
 
         <div className={styles.divider} />
 
-        <a
-          href="https://github.com/samugit83/redamon/wiki"
-          target="_blank"
-          rel="noopener noreferrer"
-          className={styles.helpLink}
-          title="Wiki Documentation"
-        >
-          <BookOpen size={17} />
-        </a>
+        <DocsMenu />
 
         <div className={styles.divider} />
 
@@ -155,6 +149,8 @@ export function GlobalHeader() {
     <AdminBanners adminAccount={user?.rbac !== undefined} rbac={user?.rbac} pathname={pathname} />
     {/* Ownership transfer offers and the new owner's settings to re-pick (step 5.12): write sharing in force only. */}
     <ProjectTransferBanners />
+    {/* The access to a private plugin that is ending or has ended. */}
+    <AccessBanners pathname={pathname} />
     </>
   )
 }

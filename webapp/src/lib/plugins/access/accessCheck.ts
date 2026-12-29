@@ -3,7 +3,7 @@ import { safeErrorCode } from '@/lib/routeErrors'
 import { now } from '../clock'
 import { checkDistAccess, type DistAccess } from '../distRepo'
 import type { FetchDeps } from '../fetchRemote'
-import { accessState } from './accessState'
+import { accessState, hasEnded } from './accessState'
 import { changeAccess, privateInstalls, type AccessChange, type AccessInstall } from './installs'
 import { keysFor, recordCheck, recordRefusal } from './keyStore'
 
@@ -60,9 +60,11 @@ function learned({ latestSeenAt, accessEndedAt }: AccessInstall, answer: DistAcc
 
 /** Writes what was learned and `lockedAt` by the state it leads to, unless a new key took its place. */
 async function settle(install: AccessInstall, change: AccessChange, at: Date): Promise<void> {
-  const locked = accessState({ ...install, ...change }, at).state === 'locked'
+  const after = { ...install, ...change }
+  const locked = accessState(after, at).state === 'locked'
   if (Object.keys(change).length === 0 && locked === (install.lockedAt !== null)) return
-  await recordCheck(install, { ...change, lockedAt: locked ? (install.lockedAt ?? at) : null })
+  const restored = hasEnded(install, at) && !hasEnded(after, at)
+  await recordCheck(install, { ...change, lockedAt: locked ? (install.lockedAt ?? at) : null, ...(restored ? { restoredAt: at } : {}) })
 }
 
 /** Asks GitHub, and keeps the answer on the key as well. `since`: when it was first refused, if that is known. */

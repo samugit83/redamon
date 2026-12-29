@@ -72,6 +72,7 @@ describe('when a check is made', () => {
     expect(await tick()).toEqual({ checked: [{ pluginId: PLUGIN, result: 'ok' }], deferred: [] })
     await tick()
     expect(calls()).toBe(1)
+    expect(row().restoredAt).toBeNull()
   })
 
   it('once after each start of the webapp', async () => {
@@ -238,8 +239,13 @@ describe('a key that GitHub refuses', () => {
     w.github.tokens[token].repositories = [repositoryOf(PLUGIN)]
     goTo(new Date(START.getTime() + 21 * DAY))
     await tick()
-    expect(row()).toMatchObject({ accessEndedAt: null, lockedAt: null })
+    const restoredAt = clock
+    expect(row()).toMatchObject({ accessEndedAt: null, lockedAt: null, restoredAt })
     expect(state()).toBe('active')
+    // The people who manage it are told once: a later check of open access is no news.
+    goTo(new Date(START.getTime() + 23 * DAY))
+    await tick()
+    expect(row()).toMatchObject({ lastCheckAt: clock, restoredAt })
   })
 
   it('is unlocked by a new key, with no check in between', async () => {

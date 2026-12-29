@@ -267,6 +267,20 @@
       "mcpScopes": [],
       "introducedIn": "UNRELEASED"
     },
+    "core_plugins:manage": {
+      "kind": "admin",
+      "scope": "instance",
+      "level": null,
+      "description": "Install, update and remove Core plugins, which run with full access to the server, and store their access keys.",
+      "crossTenant": false,
+      "sandboxShared": false,
+      "takeoverEquivalent": false,
+      "rootOnly": true,
+      "gatesExisting": false,
+      "closesCrossTenantHole": false,
+      "mcpScopes": [],
+      "introducedIn": "UNRELEASED"
+    },
     "platform:plugins": {
       "kind": "admin",
       "scope": "instance",

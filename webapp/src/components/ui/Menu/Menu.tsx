@@ -18,6 +18,8 @@ interface MenuContextValue {
   close: () => void
 }
 
+const ITEMS = '[role="menuitem"]:not([disabled])'
+
 const MenuContext = createContext<MenuContextValue | null>(null)
 
 interface MenuProps {
@@ -49,6 +51,16 @@ export function Menu({ trigger, children, align = 'left', ariaLabel }: MenuProps
   const close = useCallback(() => {
     setIsOpen(false)
   }, [])
+
+  // The items are out of the tab order, at the end of the document: focus has to be brought to them, and back.
+  const closeToTrigger = useCallback(() => {
+    setIsOpen(false)
+    triggerRef.current?.focus()
+  }, [])
+
+  useEffect(() => {
+    if (isOpen) menuRef.current?.querySelector<HTMLElement>(ITEMS)?.focus({ preventScroll: true })
+  }, [isOpen])
 
   const toggle = useCallback(() => {
     setIsOpen((prev) => !prev)
@@ -97,21 +109,19 @@ export function Menu({ trigger, children, align = 'left', ariaLabel }: MenuProps
 
     const handleEscape = (e: globalThis.KeyboardEvent) => {
       if (e.key === 'Escape') {
-        close()
+        closeToTrigger()
       }
     }
 
     document.addEventListener('keydown', handleEscape)
     return () => document.removeEventListener('keydown', handleEscape)
-  }, [isOpen, close])
+  }, [isOpen, closeToTrigger])
 
   // Keyboard navigation
   const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (!isOpen || !menuRef.current) return
 
-    const items = menuRef.current.querySelectorAll<HTMLButtonElement>(
-      '[role="menuitem"]:not([disabled])'
-    )
+    const items = menuRef.current.querySelectorAll<HTMLElement>(ITEMS)
     const currentIndex = Array.from(items).findIndex(
       (item) => item === document.activeElement
     )
@@ -135,13 +145,17 @@ export function Menu({ trigger, children, align = 'left', ariaLabel }: MenuProps
         e.preventDefault()
         items[items.length - 1]?.focus()
         break
+      case 'Tab':
+        // The browser goes on from the trigger, to what comes before or after it on the page.
+        closeToTrigger()
+        break
     }
   }
 
   const alignClass = align === 'right' ? styles.menuRight : ''
 
   return (
-    <MenuContext.Provider value={{ isOpen, close }}>
+    <MenuContext.Provider value={{ isOpen, close: closeToTrigger }}>
       <div
         ref={triggerRef}
         className={styles.trigger}
@@ -239,6 +253,23 @@ export function MenuItem({
       {icon && <span className={styles.menuItemIcon}>{icon}</span>}
       {children}
     </button>
+  )
+}
+
+interface MenuLinkProps {
+  children: ReactNode
+  href: string
+  icon?: ReactNode
+}
+
+/** A menu item that opens an address in a new tab, as a real link: middle click and "copy link" work. */
+export function MenuLink({ children, href, icon }: MenuLinkProps) {
+  const context = useContext(MenuContext)
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className={styles.menuItem} role="menuitem" tabIndex={-1} onClick={() => context?.close()}>
+      {icon && <span className={styles.menuItemIcon}>{icon}</span>}
+      {children}
+    </a>
   )
 }
 

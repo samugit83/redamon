@@ -185,6 +185,27 @@ describe('GET /api/auth/me with the identity switch on', () => {
   })
 })
 
+describe('the development keys that this server trusts', () => {
+  // 32 bytes that nobody signs with: only the public half is named here.
+  const key = (keyId: string, notAfter: Date) => ({ keyId, publicKey: Buffer.alloc(32, 7).toString('base64'), notAfter: notAfter.toISOString().replace(/\.\d{3}Z$/, 'Z') })
+  const inDays = (n: number) => new Date(Date.now() + n * 86_400_000)
+  afterEach(() => { vi.stubEnv('REDAMON_CORE_DEV_KEYS', '') })
+
+  test('are told to every admin by id, whatever the switch, and to no member', async () => {
+    vi.stubEnv('REDAMON_CORE_DEV_KEYS', JSON.stringify([key('0123456789abcdef', inDays(3))]))
+    expect((await me('admin-2')).rbac.coreDevKeys).toEqual(['0123456789abcdef'])
+    expect(await me('member-1')).not.toHaveProperty('rbac')
+    setFlagsForTests({ identity: false })
+    expect((await me('root-1')).rbac.coreDevKeys).toEqual(['0123456789abcdef'])
+  })
+
+  test('are not told when there are none, or when none of them works any more', async () => {
+    expect((await me('admin-2')).rbac).not.toHaveProperty('coreDevKeys')
+    vi.stubEnv('REDAMON_CORE_DEV_KEYS', JSON.stringify([key('0123456789abcdef', inDays(-1))]))
+    expect((await me('admin-2')).rbac).not.toHaveProperty('coreDevKeys')
+  })
+})
+
 describe('GET /api/auth/me with the switch off', () => {
   test('the answer before the switch existed: no account type, no Root, nothing read', async () => {
     setFlagsForTests({ identity: false })

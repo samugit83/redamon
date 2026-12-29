@@ -157,6 +157,32 @@
     }
   },
   "typescript": {
+    "access": {
+      "PluginAccess": "interface",
+      "PluginAccess.locked": "boolean",
+      "PluginAccess.reason": "string | null",
+      "PluginAccess.allows": "() => boolean",
+      "PluginAccess.allows(action)": "string #0",
+      "useCoreAccessState": "() => PluginAccess",
+      "PluginAccessGateProps": "interface",
+      "PluginAccessGateProps.action": "string",
+      "PluginAccessGateProps.children": "ReactNode",
+      "PluginAccessGate": "() => ReactElement",
+      "PluginAccessGate({ action, children })": "PluginAccessGateProps #0",
+      "PluginAccessBanner": "() => ReactElement | null"
+    },
+    "docs": {
+      "DocTarget": "interface",
+      "DocTarget.page": "string",
+      "DocTarget.anchor": "? string",
+      "PluginDocButtonProps": "interface<Target extends string>",
+      "PluginDocButtonProps.target": "Target",
+      "PluginDocButtonProps.label": "? string",
+      "PluginDocButtonProps.title": "? string",
+      "pluginDocButton": "<Targets extends Record<string, DocTarget>>() => (props: PluginDocButtonProps<Extract<keyof Targets, string>>) => ReactElement",
+      "pluginDocButton(targets)": "Targets #0",
+      "PluginFirstUseHint": "() => ReactElement | null"
+    },
     "features": {
       "coreFeatureAvailable": "() => Promise<boolean>",
       "coreFeatureAvailable(feature)": "string #0"

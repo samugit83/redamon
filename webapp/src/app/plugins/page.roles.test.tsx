@@ -38,18 +38,20 @@ function entries(): PluginEntry[] {
 
 // Whether the viewer manages plugins (platform:plugins): the page model's managesPlugins.
 let managesPlugins = false
+let core: PluginsPage['core']
 beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     if (url === '/api/plugins/status') return new Response(JSON.stringify({ platformVersion: '1.0.0', runner: { reachable: true, state: 'ok' } }))
     const page: PluginsPage = {
       platformVersion: '1.0.0', managesPlugins,
       catalog: { state: 'ok', message: null, official: true, extraKey: false, replayed: false, serial: 1 },
-      plugins: entries(),
+      plugins: entries(), ...(core ? { core } : {}),
     }
     return new Response(JSON.stringify(page))
   }))
 })
 afterEach(() => {
+  core = undefined
   cleanup()
   vi.unstubAllGlobals()
 })
@@ -81,5 +83,44 @@ describe('an admin', () => {
     expect(ready.getByRole('button', { name: 'Disable' })).toBeTruthy()
     expect(ready.getByRole('button', { name: 'Update to 1.1.0' })).toBeTruthy()
     expect(screen.getByRole('button', { name: /install from file/i })).toBeTruthy()
+  })
+})
+
+describe('a Core plugin', () => {
+  const card = { id: 'example', displayName: 'Example', version: '1.0.0', access: 'private' as const, docs: false }
+  const coreCard = async () => within(await screen.findByTestId('core-plugin-card-example'))
+
+  test.each([
+    ['a member', false, 'root' as const],
+    ['an admin, who manages the other plugins', true, 'root' as const],
+    ['anyone, where accounts have no Root', true, 'host' as const],
+  ])('%s sees that it is installed, and no control', async (_who, manages, managedBy) => {
+    managesPlugins = manages
+    core = { cards: [card], managedBy }
+    show()
+    const c = await coreCard()
+    expect(c.getByText('Core')).toBeTruthy()
+    expect(c.getByText('Installed 1.0.0')).toBeTruthy()
+    expect(c.queryByText(/core-plugin status/) !== null).toBe(managedBy === 'host')
+    expect(c.queryAllByRole('button')).toEqual([])
+    expect(screen.queryByRole('button', { name: /add plugin/i }) !== null).toBe(manages)
+  })
+
+  test('Root manages it, and may add another also without the permission for the other plugins', async () => {
+    managesPlugins = false
+    core = { managedBy: 'reader', cards: [{ ...card, root: {
+      status: 'installed', accessState: null, repository: 'redamon-dist/redamon-dist-example', devKey: null,
+      works: { coreHooks: '>=1.0.0', redamon: '>=8.0.0', runningCoreHooks: '1.0.0' }, operation: null, failed: null, startHere: null,
+    } }] }
+    show()
+    expect((await coreCard()).getAllByRole('button').length).toBeGreaterThan(0)
+    expect(screen.getByRole('button', { name: /add plugin/i })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /install from file/i })).toBeNull()
+  })
+
+  test('an installation that failed and left no card is told where the plugins are', async () => {
+    core = { managedBy: 'reader', cards: [], failedInstalls: [{ pluginId: 'example', version: '1.0.0', reason: 'No space left.' }] }
+    show()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Installing example 1.0.0 failed. Nothing was installed.No space left.')
   })
 })

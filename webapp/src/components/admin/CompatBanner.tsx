@@ -36,6 +36,20 @@ export function LegacyReviewBanner({ pending }: { pending: number }) {
   )
 }
 
+/** Red: whoever holds the private half can put code on this server that runs with full access to it. */
+export function CoreDevKeyBanner({ keyIds }: { keyIds: readonly string[] }) {
+  return (
+    <div role="status" aria-label="A development key is trusted" className={`${styles.banner} ${styles.compat}`}>
+      <ShieldAlert size={14} className={styles.icon} aria-hidden />
+      <span>
+        <strong>This RedAmon trusts {keyIds.length === 1 ? 'the development key' : 'the development keys'} {keyIds.join(', ')}.</strong>{' '}
+        Whoever holds {keyIds.length === 1 ? 'it' : 'one of them'} can take over this server with a Core plugin. Remove
+        REDAMON_CORE_DEV_KEYS from .env once the development is done.
+      </span>
+    </div>
+  )
+}
+
 interface AdminBannersProps {
   /** The signed-in account is an administrator account (Root or an admin): the banners are theirs. */
   adminAccount: boolean
@@ -68,10 +82,12 @@ export function AdminBanners({ adminAccount, rbac: notices, pathname }: AdminBan
   const showReview = pending > 0 && pathname !== '/settings/users'
   const showRoot = notices.root === null || (notices.root !== undefined && !notices.root.confirmed)
   const transfers = notices.identity === true
-  if (!notices.compat && !showReview && !showRoot && !transfers) return null
+  const { coreDevKeys } = notices
+  if (!notices.compat && !coreDevKeys && !showReview && !showRoot && !transfers) return null
   return (
     <div className={styles.slot}>
       {notices.compat && <CompatBanner />}
+      {coreDevKeys && <CoreDevKeyBanner keyIds={coreDevKeys} />}
       {showRoot && <RootBanner root={notices.root} />}
       {transfers && <RootTransferBanner />}
       {showReview && <LegacyReviewBanner pending={pending} />}

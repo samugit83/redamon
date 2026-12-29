@@ -16,6 +16,12 @@
   white-space: nowrap;
 }
 
+.coreBadge {
+  border-color: var(--badge-amber-bd);
+  background: var(--badge-amber-bg);
+  color: var(--badge-amber-fg);
+}
+
 .cardHead {
   display: flex;
   align-items: flex-start;

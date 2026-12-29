@@ -10,6 +10,7 @@ import { WebappHooks, type PluginAgentTool, type PluginAttackSkill, type PluginL
 import { LOG_GROUPS } from '@/lib/logs/types'
 import type { InstalledPlugin, WebappEntry } from './entries'
 import { CORE_PLUGIN_ENTRIES, CORE_PLUGINS } from './index.generated'
+import { pluginIdOf } from './qualifiedId'
 
 export interface RefusedPlugin {
   id: string
@@ -88,5 +89,5 @@ export function pluginJobLabel(kind: string): string | null {
 /** The page of the plugin's docs about the screen `id`, as `<plugin id>:<Page>`. */
 export function slotDocsPage(id: string | null | undefined): string | null {
   const entry = slotEntry(id)
-  return entry?.docsPage ? `${entry.id.split(':')[0]}:${entry.docsPage}` : null
+  return entry?.docsPage ? `${pluginIdOf(entry.id)}:${entry.docsPage}` : null
 }

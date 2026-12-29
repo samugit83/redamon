@@ -6,6 +6,7 @@ import { Modal } from '@/components/ui/Modal/Modal'
 import { useVersionCheck } from '@/hooks/useVersionCheck'
 import { copyText } from '@/lib/copyText'
 import type { ChangelogEntry } from '@/lib/parseChangelog'
+import { PluginsBehind } from './PluginsBehind'
 import styles from './UpdateNotification.module.css'
 
 function ChangelogDisplay({ changelog }: { changelog: ChangelogEntry[] }) {
@@ -139,8 +140,10 @@ export function UpdateNotification() {
         <ChangelogDisplay changelog={changelog} />
 
         <div className={styles.updateSection}>
-          <p className={styles.updateLabel}>Run this command in your terminal to update:</p>
-          <CopyCommand command="./redamon.sh update" />
+          <PluginsBehind command={(command) => <CopyCommand command={command} />}>
+            <p className={styles.updateLabel}>Run this command in your terminal to update:</p>
+            <CopyCommand command="./redamon.sh update" />
+          </PluginsBehind>
         </div>
       </div>
     </Modal>

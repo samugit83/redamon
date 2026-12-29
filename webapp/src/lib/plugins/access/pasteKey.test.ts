@@ -116,7 +116,7 @@ describe('a key that is stored', () => {
     expect(second.pluginIds).toEqual([PLUGIN])
     expect(installed(PLUGIN)).toMatchObject({
       accessKeyId: second.accessKeyId, endDate: new Date('2027-09-25T18:00:00Z'), lastCheckAt: NOW, lastCheckResult: 'ok',
-      accessEndedAt: null, lockedAt: null,
+      accessEndedAt: null, lockedAt: null, restoredAt: NOW,
       // GitHub's clock never goes back, whatever this answer's was.
       latestSeenAt: new Date('2027-01-03T00:00:00Z'),
     })
@@ -141,7 +141,7 @@ describe('a key that is stored', () => {
     const leaked = await paste(w.issue('a', END, PLUGIN, OTHER).key)
     for (const id of [PLUGIN, OTHER]) install(id, { accessKeyId: leaked.accessKeyId, endDate: leaked.endDate })
     const reissued = await paste(w.issue('b', END, PLUGIN, OTHER).key)
-    expect(installed(OTHER).accessKeyId).toBe(reissued.accessKeyId)
+    expect(installed(OTHER)).toMatchObject({ accessKeyId: reissued.accessKeyId, restoredAt: null })
     expect(db.rows('pluginAccessKey').map((r) => r.id)).toEqual([reissued.accessKeyId])
   })
 

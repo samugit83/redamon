@@ -449,3 +449,35 @@ describe('GlobalHeader – route prefetch (P1-4, R#5)', () => {
     expect(mockRouter.prefetch).toHaveBeenLastCalledWith('/projects', { kind: 'full' })
   })
 })
+
+describe('the book', () => {
+  const answer = (plugins: object[]) => vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+    (url === '/api/core-plugins/state' ? new Response(JSON.stringify({ plugins, notices: [] })) : new Response('{}', { status: 404 }))))
+  const installed = (id: string, displayName: string, docs: object | null) =>
+    ({ id, displayName, version: '1.0.0', docs, locked: false, alwaysAvailable: [], firstUseHint: false })
+  afterEach(() => vi.unstubAllGlobals())
+
+  test.each([
+    ['no plugin is installed', []],
+    ['the installed one has no docs', [installed('quiet', 'Quiet', null)]],
+  ])('is the link to the wiki while %s', async (_when, plugins) => {
+    answer(plugins)
+    render(<GlobalHeader />)
+    await act(async () => {})
+    const book = screen.getByTitle('Wiki Documentation')
+    expect(book.outerHTML).toMatch(/^<a href="https:\/\/github\.com\/samugit83\/redamon\/wiki" target="_blank" rel="noopener noreferrer" class="[^"]+" title="Wiki Documentation"><svg/)
+    expect(screen.queryByRole('button', { name: 'Documentation' })).toBeNull()
+  })
+
+  test('becomes a menu with the docs of each plugin that has some, each in a new tab', async () => {
+    answer([installed('one', 'One', { gettingStarted: null }), installed('quiet', 'Quiet', null)])
+    render(<GlobalHeader />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Documentation' }))
+    const items = screen.getAllByRole('menuitem')
+    expect(items.map((i) => [i.textContent, i.getAttribute('href'), i.getAttribute('target')])).toEqual([
+      ['RedAmon docs', 'https://github.com/samugit83/redamon/wiki', '_blank'],
+      ['One', '/plugin-docs/one', '_blank'],
+    ])
+    expect(screen.queryByTitle('Wiki Documentation')).toBeNull()
+  })
+})

@@ -1,0 +1,355 @@
+{
+ "about": "Pages of a plugin's docs with the title, headings and anchors that both readers give them: agentic/navigator/wiki_index.py (parse_page) and webapp/src/lib/corePlugins/docs/parse.ts. A heading without an anchor is left out.",
+ "pages": [
+  {
+   "name": "Repeated-headings",
+   "raw": "# Setup\n\n## Install\n\ntext\n\n## Install\n\n### Install\n\n## Install-1\n\n## Install\n",
+   "title": "Setup",
+   "headings": [
+    {
+     "level": 1,
+     "text": "Setup",
+     "anchor": "setup"
+    },
+    {
+     "level": 2,
+     "text": "Install",
+     "anchor": "install"
+    },
+    {
+     "level": 2,
+     "text": "Install",
+     "anchor": "install-1"
+    },
+    {
+     "level": 3,
+     "text": "Install",
+     "anchor": "install-2"
+    },
+    {
+     "level": 2,
+     "text": "Install-1",
+     "anchor": "install-1-1"
+    },
+    {
+     "level": 2,
+     "text": "Install",
+     "anchor": "install-3"
+    }
+   ]
+  },
+  {
+   "name": "Punctuation",
+   "raw": "# What's new? (8.2)\n\n## C++ & C#\n\n## a/b, c: d; e!\n\n## Trailing hashes ##\n\n## --flag=value\n\n##   Many   spaces   \n\n## 100% of it\n",
+   "title": "What's new? (8.2)",
+   "headings": [
+    {
+     "level": 1,
+     "text": "What's new? (8.2)",
+     "anchor": "whats-new-82"
+    },
+    {
+     "level": 2,
+     "text": "C++ & C",
+     "anchor": "c--c"
+    },
+    {
+     "level": 2,
+     "text": "a/b, c: d; e!",
+     "anchor": "ab-c-d-e"
+    },
+    {
+     "level": 2,
+     "text": "Trailing hashes",
+     "anchor": "trailing-hashes"
+    },
+    {
+     "level": 2,
+     "text": "--flag=value",
+     "anchor": "--flagvalue"
+    },
+    {
+     "level": 2,
+     "text": "Many   spaces",
+     "anchor": "many---spaces"
+    },
+    {
+     "level": 2,
+     "text": "100% of it",
+     "anchor": "100-of-it"
+    }
+   ]
+  },
+  {
+   "name": "Letters",
+   "raw": "# Überblick und Größe\n\n## Café, déjà vu\n\n## 日本語の見出し\n\n## ΟΔΟΣ\n\n## İstanbul\n\n## é combined\n\n## Версия 2\n",
+   "title": "Überblick und Größe",
+   "headings": [
+    {
+     "level": 1,
+     "text": "Überblick und Größe",
+     "anchor": "überblick-und-größe"
+    },
+    {
+     "level": 2,
+     "text": "Café, déjà vu",
+     "anchor": "café-déjà-vu"
+    },
+    {
+     "level": 2,
+     "text": "日本語の見出し",
+     "anchor": "日本語の見出し"
+    },
+    {
+     "level": 2,
+     "text": "ΟΔΟΣ",
+     "anchor": "οδος"
+    },
+    {
+     "level": 2,
+     "text": "İstanbul",
+     "anchor": "i̇stanbul"
+    },
+    {
+     "level": 2,
+     "text": "é combined",
+     "anchor": "é-combined"
+    },
+    {
+     "level": 2,
+     "text": "Версия 2",
+     "anchor": "версия-2"
+    }
+   ]
+  },
+  {
+   "name": "Emoji",
+   "raw": "# 🎉\n\n## 🚀 Launch\n\n## Done ✅\n\n## ❤️ love\n\n## ①②③ and ½\n",
+   "title": "🎉",
+   "headings": [
+    {
+     "level": 2,
+     "text": "🚀 Launch",
+     "anchor": "-launch"
+    },
+    {
+     "level": 2,
+     "text": "Done ✅",
+     "anchor": "done-"
+    },
+    {
+     "level": 2,
+     "text": "❤️ love",
+     "anchor": "️-love"
+    },
+    {
+     "level": 2,
+     "text": "①②③ and ½",
+     "anchor": "①②③-and-½"
+    }
+   ]
+  },
+  {
+   "name": "Inline",
+   "raw": "# The `core-plugin.json` file\n\n## Use **bold** and *italic*\n\n## Read [the guide](Home#top) first\n\n## ![logo](images/a.png) With a picture\n\n## snake_case_name and _emphasis_\n\n## __init__.py\n\n## 2 * 3 * 4\n\n## <kbd>Ctrl</kbd> + C\n\n## a_b‿c\n",
+   "title": "The core-plugin.json file",
+   "headings": [
+    {
+     "level": 1,
+     "text": "The core-plugin.json file",
+     "anchor": "the-core-pluginjson-file"
+    },
+    {
+     "level": 2,
+     "text": "Use bold and italic",
+     "anchor": "use-bold-and-italic"
+    },
+    {
+     "level": 2,
+     "text": "Read the guide first",
+     "anchor": "read-the-guide-first"
+    },
+    {
+     "level": 2,
+     "text": "logo With a picture",
+     "anchor": "logo-with-a-picture"
+    },
+    {
+     "level": 2,
+     "text": "snake_case_name and emphasis",
+     "anchor": "snake_case_name-and-emphasis"
+    },
+    {
+     "level": 2,
+     "text": "init.py",
+     "anchor": "initpy"
+    },
+    {
+     "level": 2,
+     "text": "2 * 3 * 4",
+     "anchor": "2--3--4"
+    },
+    {
+     "level": 2,
+     "text": "Ctrl + C",
+     "anchor": "ctrl--c"
+    },
+    {
+     "level": 2,
+     "text": "a_b‿c",
+     "anchor": "a_b‿c"
+    }
+   ]
+  },
+  {
+   "name": "Fences",
+   "raw": "# Code\n\n```bash\n# not a heading\n```\n\n~~~\n## neither\n~~~\n\n## After\n\n    ## indented is none\n\n #  one space before is none\n\n##no space is none\n\n##### five is none\n\n#### four is one\n",
+   "title": "Code",
+   "headings": [
+    {
+     "level": 1,
+     "text": "Code",
+     "anchor": "code"
+    },
+    {
+     "level": 2,
+     "text": "After",
+     "anchor": "after"
+    },
+    {
+     "level": 4,
+     "text": "four is one",
+     "anchor": "four-is-one"
+    }
+   ]
+  },
+  {
+   "name": "Comments",
+   "raw": "<!-- canonical-banner -->\n> [Read it](https://www.redamon.org/docs/x)\n<!-- canonical-banner -->\n\n# Title\n\n<!--\n## hidden\n-->\n\n## Shown <!-- not this -->\n\n<img src=\"badge.svg\">\n\n## Last\n",
+   "title": "Title",
+   "headings": [
+    {
+     "level": 1,
+     "text": "Title",
+     "anchor": "title"
+    },
+    {
+     "level": 2,
+     "text": "Shown",
+     "anchor": "shown"
+    },
+    {
+     "level": 2,
+     "text": "Last",
+     "anchor": "last"
+    }
+   ]
+  },
+  {
+   "name": "No-title-page",
+   "raw": "Some text before.\n\n## First\n\n# Late title\n",
+   "title": "No title page",
+   "headings": [
+    {
+     "level": 2,
+     "text": "First",
+     "anchor": "first"
+    },
+    {
+     "level": 1,
+     "text": "Late title",
+     "anchor": "late-title"
+    }
+   ]
+  },
+  {
+   "name": "Only-text",
+   "raw": "Nothing but text.\n",
+   "title": "Only text",
+   "headings": []
+  },
+  {
+   "name": "Windows-lines",
+   "raw": "# One\r\n\r\n## Two\r\n\r\ntext\r\n",
+   "title": "One",
+   "headings": [
+    {
+     "level": 1,
+     "text": "One",
+     "anchor": "one"
+    },
+    {
+     "level": 2,
+     "text": "Two",
+     "anchor": "two"
+    }
+   ]
+  },
+  {
+   "name": "Closing-hashes",
+   "raw": "# A #b ##\n\n## Two  \t ## \n\n## # #\n\n### ###\n\n#   \n\n##\n\n#hash\n",
+   "title": "A #b",
+   "headings": [
+    {
+     "level": 1,
+     "text": "A #b",
+     "anchor": "a-b"
+    },
+    {
+     "level": 2,
+     "text": "Two",
+     "anchor": "two"
+    },
+    {
+     "level": 3,
+     "text": "#",
+     "anchor": "-1"
+    },
+    {
+     "level": 1,
+     "text": "",
+     "anchor": "-2"
+    }
+   ]
+  },
+  {
+   "name": "Open-comments",
+   "raw": "# One <!-- a --> two\n\n<!-- b\n## hidden\n-->\n## Seen\n\n<!-- never ends\n## Also seen\n",
+   "title": "One  two",
+   "headings": [
+    {
+     "level": 1,
+     "text": "One  two",
+     "anchor": "one--two"
+    },
+    {
+     "level": 2,
+     "text": "Seen",
+     "anchor": "seen"
+    },
+    {
+     "level": 2,
+     "text": "Also seen",
+     "anchor": "also-seen"
+    }
+   ]
+  },
+  {
+   "name": "Long-lines",
+   "raw": "# aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\n## bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n\n## 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\n\n## Last\n",
+   "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "headings": [
+    {
+     "level": 1,
+     "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "anchor": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+     "level": 2,
+     "text": "Last",
+     "anchor": "last"
+    }
+   ]
+  }
+ ]
+}

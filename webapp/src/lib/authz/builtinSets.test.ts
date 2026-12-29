@@ -218,7 +218,7 @@ describe('admin profiles (PE-07, §4.5)', () => {
   test('Full admin has no rootOnly: every other admin permission', () => {
     expect(byId(FULL_ADMIN_PROFILE_ID).permissions).toEqual(ADMIN_SIDE.filter((p) => !PERMISSIONS[p].rootOnly))
     expect(byId(FULL_ADMIN_PROFILE_ID).permissions).toHaveLength(23)
-    expect(ROOT_ONLY).toEqual(['admins:manage', 'admin_profiles:manage', 'projects:administer', 'instance:settings', 'root:transfer'])
+    expect(ROOT_ONLY).toEqual(['admins:manage', 'admin_profiles:manage', 'projects:administer', 'instance:settings', 'root:transfer', 'core_plugins:manage'])
   })
 
   test('no built-in profile holds a rootOnly permission (OQ-02: admins:manage is Root opt-in only)', () => {

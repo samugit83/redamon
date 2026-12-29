@@ -5,10 +5,11 @@ import { Puzzle } from 'lucide-react'
 import { WikiInfoButton } from '@/components/ui'
 import type { CardState, PluginEntry } from '@/lib/plugins/pageModel'
 import { PERMISSION_TEXT, isPluginPermission } from '@/lib/plugins/permissions'
-import { PluginBadge } from './PluginBadge'
+import { AccessLine } from '@/components/corePlugins/access/AccessLine'
+import { PluginBadges } from './PluginBadge'
 import styles from './plugins.module.css'
 
-export type CardAction = 'install' | 'update' | 'enable' | 'disable' | 'uninstall' | 'deleteKept' | 'details'
+export type CardAction = 'install' | 'update' | 'enable' | 'disable' | 'uninstall' | 'deleteKept' | 'details' | 'renew' | 'help'
 
 const ADMIN_LABEL: Record<CardState, { text: string; chip: string }> = {
   not_installed: { text: 'Not installed', chip: 'chipSecondary' },
@@ -76,6 +77,10 @@ export function PluginCard({ entry, manages, busy = false, onAction }: PluginCar
       if (state === 'ready') buttons.push({ action: 'disable', label: 'Disable' })
       if (state === 'disabled') buttons.push({ action: 'enable', label: 'Enable' })
       if (state === 'failed') buttons.push({ action: 'enable', label: 'Retry' })
+      if (entry.accessState) {
+        buttons.push({ action: 'renew', label: 'Paste a new access key' })
+        buttons.push({ action: 'help', label: 'How to renew' })
+      }
       buttons.push({ action: 'uninstall', label: 'Uninstall', danger: true })
       buttons.push({ action: 'details', label: 'Details' })
     }
@@ -88,7 +93,7 @@ export function PluginCard({ entry, manages, busy = false, onAction }: PluginCar
           <div>
             <div className={styles.titleRow}>
               <h3 className="cardTitle">{entry.displayName}</h3>
-              <PluginBadge />
+              <PluginBadges runtime={entry.runtime} access={entry.access} />
             </div>
           </div>
           <div className={styles.headEnd}>
@@ -118,6 +123,7 @@ export function PluginCard({ entry, manages, busy = false, onAction }: PluginCar
               {entry.inCatalog === false && ' · no longer in the catalog'}
               {entry.keptData && ' · data kept from an earlier install'}
             </span>
+            {entry.accessState && <AccessLine access={entry.accessState} />}
             {permissions.length > 0 && (
               <span className={styles.permissions}>
                 {permissions.map((p) => (
@@ -147,7 +153,7 @@ export function PluginCard({ entry, manages, busy = false, onAction }: PluginCar
                       ? `secondaryButton ${styles.danger}`
                       : b.action === 'install' || b.action === 'update'
                         ? 'primaryButton'
-                        : b.action === 'details'
+                        : b.action === 'details' || b.action === 'help'
                           ? 'textButton'
                           : 'secondaryButton'
                   }

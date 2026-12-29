@@ -42,9 +42,10 @@ PUBLIC_DOCS_RE = re.compile(r"^https://www\.redamon\.org/docs(/[a-z0-9-]+)?(#[a-
 
 _BANNER_BLOCK_RE = re.compile(r"<!--\s*canonical-banner\s*-->(.*?)<!--\s*canonical-banner\s*-->", re.S)
 _BANNER_URL_RE = re.compile(r"\((https://[^)\s]+)\)")
-_HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
 _BADGE_LINE_RE = re.compile(r"^\s*(<a\b[^>]*>\s*)?<img\b[^>]*>(\s*</a>)?\s*$", re.I)
-_HEADING_RE = re.compile(r"^(#{1,4})\s+(.+?)\s*#*\s*$")
+_HEADING_START_RE = re.compile(r"^(#{1,4})\s")
+#: A longer line is text. Taking the markup out of a heading takes time by the square of its length.
+_HEADING_MAX_CHARS = 500
 _FENCE_RE = re.compile(r"^\s*(```|~~~)")
 _WIKI_LINK_RE = re.compile(r"\]\(([A-Za-z0-9][A-Za-z0-9-]*)(#[^)\s]*)?\)")
 _PAGE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,120}$")
@@ -56,6 +57,31 @@ _STOP_WORDS = frozenset(
     "a an and are as at be by can do does for from how i in is it its me my of on or the this to "
     "what when where which who why will with you your".split()
 )
+
+
+def _without_comments(text: str) -> str:
+    """The text without its comments. One that never ends stays, as in `<!--.*?-->`, which is slow on
+    many of them."""
+    kept, start_at = [], 0
+    while True:
+        start = text.find("<!--", start_at)
+        end = -1 if start < 0 else text.find("-->", start + 4)
+        if end < 0:
+            kept.append(text[start_at:])
+            return "".join(kept)
+        kept.append(text[start_at:start])
+        start_at = end + 3
+
+
+def _heading_line(line: str) -> Optional[tuple[int, str]]:
+    """The level of a heading line and its text without the closing `#`s, or None for any other line.
+    webapp/src/lib/corePlugins/docs/parse.ts reads a plugin's docs by the same rule."""
+    start = _HEADING_START_RE.match(line)
+    if not start or len(line) > _HEADING_MAX_CHARS or start.end() == len(line):
+        return None
+    whole = line[start.end():].strip()
+    # A heading of nothing but `#` is the first of them.
+    return len(start.group(1)), whole.rstrip("#").rstrip() or whole[:1]
 
 
 def strip_inline_markdown(text: str) -> str:
@@ -260,7 +286,7 @@ def _clean_lines(raw: str) -> tuple[list[str], Optional[str]]:
                 public_url = url
                 break
     text = _BANNER_BLOCK_RE.sub("", raw)
-    text = _HTML_COMMENT_RE.sub("", text)
+    text = _without_comments(text)
     return [ln for ln in text.splitlines() if not _BADGE_LINE_RE.match(ln)], public_url
 
 
@@ -305,11 +331,11 @@ def parse_page(name: str, raw: str) -> Page:
     for ln in lines:
         if _FENCE_RE.match(ln):
             in_fence = not in_fence
-        m = None if in_fence else _HEADING_RE.match(ln)
-        if m:
+        found = None if in_fence else _heading_line(ln)
+        if found:
             close(current)
-            level = len(m.group(1))
-            heading = strip_inline_markdown(m.group(2))
+            level = found[0]
+            heading = strip_inline_markdown(found[1])
             if level == 1 and not sections and not order:
                 title = heading or title
             while stack and stack[-1][0] >= level:
@@ -344,7 +370,7 @@ def parse_page(name: str, raw: str) -> Page:
                 break
             parts.append(("#" * nxt.level) + " " + nxt.text)
         sec.full_text = "\n\n".join(parts)
-    summary_src = [ln for ln in lines if not _HEADING_RE.match(ln)]
+    summary_src = [ln for ln in lines if not _heading_line(ln)]
     return Page(name=name, title=title, summary=_summary(summary_src), public_url=public_url, sections=sections)
 
 

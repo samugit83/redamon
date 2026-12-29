@@ -33,7 +33,9 @@ function readPlugin(entry, root) {
   }
   const plugin = {
     id: entry.id, version: entry.version, displayName: manifest.displayName,
+    docs: manifest.docs && { home: manifest.docs.home, gettingStarted: manifest.docs.gettingStarted },
     archiveSha256: entry.archiveSha256, treeSha256: entry.treeSha256, signer: entry.signer, source: entry.source,
+    coreHooks: manifest.coreHooks, redamon: manifest.redamon,
     features: manifest.features ?? [],
     alwaysAvailable: manifest.alwaysAvailable ?? [],
     owns: manifest.owns ?? {},
@@ -57,11 +59,11 @@ function render(plugins, sha256) {
     plugins.map((p, i) => (p[kind] ? `import register${i} from '@/core-plugins/${p.id}/${file}'\n` : '')).join('')
   const entries = (kind) =>
     plugins.map((p, i) => (p[kind] ? `{ id: ${JSON.stringify(p.id)}, register: register${i} }` : null)).filter(Boolean)
-  const installed = plugins.map(({ id, version, displayName }) => JSON.stringify({ id, version, displayName }))
+  const installed = plugins.map(({ id, version, displayName, docs }) => JSON.stringify({ id, version, displayName, docs }))
   const record = sha256 === null ? 'null' : JSON.stringify({
     sha256,
-    plugins: plugins.map(({ id, version, archiveSha256, treeSha256, signer, source, features, alwaysAvailable, owns }) => ({
-      id, version, archiveSha256, treeSha256, signer, source, features, alwaysAvailable, owns,
+    plugins: plugins.map(({ id, version, archiveSha256, treeSha256, signer, source, coreHooks, redamon, features, alwaysAvailable, owns }) => ({
+      id, version, archiveSha256, treeSha256, signer, source, coreHooks, redamon, features, alwaysAvailable, owns,
     })),
   }, null, 2)
   return {

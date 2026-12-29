@@ -29,6 +29,8 @@ export interface AdminNotices {
   identity?: true
   /** Identity switch on: the Root, null when the instance has none; absent when off or unread. */
   root?: RootNotice | null
+  /** The ids of the development keys this RedAmon trusts for Core plugins; absent when it trusts none. */
+  coreDevKeys?: string[]
 }
 
 /** Whom an admin is acting as (permissions switch on, step 3.14): the banner and the switcher read it. */

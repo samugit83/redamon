@@ -1,7 +1,8 @@
 /**
  * Check that a Core plugin's webapp part keeps to the contract. It imports only @/lib/coreHooks, the
- * `@/` modules in core_hooks/allowed_imports.yaml, the packages the webapp has and its own files, and
- * it uses no hook in a way that the example plugin does not, because only those ways are tested.
+ * `@/` modules in core_hooks/allowed_imports.yaml, the packages the webapp has and its own files, it
+ * uses no hook in a way that the example plugin does not, because only those ways are tested, and each
+ * of its screens says that it runs in the browser.
  *
  *   node scripts/core-plugin-contract-check.mjs <plugin folder>
  *
@@ -64,6 +65,8 @@ function namesOf(node) {
   }
   return null
 }
+
+const isUseClient = (first) => first !== undefined && ts.isExpressionStatement(first) && ts.isStringLiteral(first.expression) && first.expression.text === 'use client'
 
 const defaults = () => ({ allowed: allowedImports(), installed: packages(), contract: readContract() })
 
@@ -135,6 +138,8 @@ export function checkSource(file, source, options) {
     }
     ts.forEachChild(node, visit)
   }
+  // The server reads the plugin's index, so a screen without it, once it uses a React hook, ends the build of the image.
+  if (/x$/.test(file) && !isUseClient(tree.statements[0])) say(tree, "does not begin with 'use client', as every screen must")
   visit(tree)
   return { found, uses }
 }

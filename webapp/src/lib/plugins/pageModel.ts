@@ -1,10 +1,13 @@
 import type { PluginInstall } from '@prisma/client'
 import prisma from '@/lib/prisma'
 import { accountHolds } from '@/lib/authz/adminPermission'
+import type { CorePage } from '@/lib/corePlugins/cardModel'
 import { pluginIdOfRepository } from './access/accessKey'
+import { cardAccess, type CardAccess } from './access/cardAccess'
 import { repositoriesWithKeys } from './access/keyStore'
 import { compareVersions, parseVersion } from '@/lib/semver'
 import { CatalogError, chooseRelease, isRevoked, loadCatalog, type LoadedCatalog } from './catalog'
+import { now } from './clock'
 import { likePrefix } from './dataStore'
 import { recentDistCatalog } from './distCatalog'
 import { keptAnythingAmong, rollbackCheck, type RollbackCheck } from './lifecycle'
@@ -88,6 +91,8 @@ export interface PluginEntry {
   access: 'public' | 'private'
   /** Admins only: `official`, or the distribution repository it is installed and updated from. */
   source?: string
+  /** Admins only, for an installed private plugin. */
+  accessState?: CardAccess
   installed: InstalledView | null
   /** The newest release this platform can run, for Install. */
   available: { version: string; dataVersion: number; platform: string; permissions: PermissionView[] } | null
@@ -108,6 +113,8 @@ export interface PluginsPage {
   /** Admins only: the repositories of private plugins whose catalog cannot be used now, and why. */
   privateCatalogs?: { repository: string; pluginId: string; code: string; message: string }[]
   plugins: PluginEntry[]
+  /** The Core plugins (lib/corePlugins/cardModel.ts); absent when none is here and the reader could add none. */
+  core?: CorePage
 }
 
 /** Each read is two calls to GitHub, which counts them for all the keys of one publisher together. */
@@ -240,6 +247,8 @@ function entryOf(
   if (meta?.icon) entry.icon = pluginIconPath(id, meta.icon.sha256)
   if (meta?.docsUrl) entry.docsUrl = meta.docsUrl
   if (manages && row && !installedState) entry.lastAttemptError = row.lastError
+  const access = manages && row && installedState ? cardAccess(row, now()) : null
+  if (access) entry.accessState = access
   if (manages) entry.source = (installedState ? row?.source : loaded?.repository) ?? OFFICIAL_SOURCE
   return entry
 }

@@ -80,6 +80,7 @@ import {
   listReconPresets,
   updateReconPreset,
 } from '@/lib/mcp/presetTools'
+import { listPlugins } from '@/lib/mcp/pluginTools'
 import { PRESET_FIELD_KEYS } from '@/lib/project-preset-utils'
 import { PRESET_DESCRIPTION_MAX, PRESET_NAME_MAX } from '@/lib/reconPresets/server'
 import {
@@ -2289,6 +2290,24 @@ export function buildMcpServer(ctx: McpContext, instructions?: string): McpServe
       a => preflightScopeCheck(ctx, a.projectId),
       a => a.projectId
     )
+  )
+
+  server.registerTool(
+    'list_plugins',
+    {
+      title: 'List installed plugins',
+      description:
+        'List the plugins installed on this RedAmon, as the Plugins page shows them to the owner of this ' +
+        'token: id, display name, version, runtime (`core`: built into RedAmon; `sandboxed`: isolated from ' +
+        'it) and access (`public`, or `private` for one that needs an access key). A core plugin can add ' +
+        'tools to this server: they are in the tool list, and this tells you which plugins may have added ' +
+        'them. It says nothing about a plugin that is not installed, and no tool here installs, updates or ' +
+        'removes one: a person does that on the Plugins page.',
+      annotations: READ_ONLY,
+      _meta: scopesMeta({ required: ['recon:read'] }),
+      inputSchema: {},
+    },
+    handler(ctx, 'list_plugins', () => listPlugins(ctx))
   )
 
   for (const tool of CORE_PLUGIN_SERVER_REGISTRY.mcpTools) {

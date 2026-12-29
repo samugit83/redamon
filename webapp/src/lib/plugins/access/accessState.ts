@@ -76,6 +76,9 @@ export function lockedSince(record: AccessRecord & { lockedAt: Date | null }, no
   return known.reduce((a, b) => (a < b ? a : b), known[0] ?? new Date(0))
 }
 
+/** Whether access has ended, still in grace or locked. */
+export const hasEnded = (record: AccessRecord, now: Date): boolean => ['grace', 'locked'].includes(accessState(record, now).state)
+
 /** Whether new work may start. What already runs is never asked. */
 export function allowsNewWork(state: AccessState): boolean {
   return state !== 'locked'
