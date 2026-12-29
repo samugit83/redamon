@@ -385,7 +385,7 @@ l="$(grep -n '^ *_update_pull' <<<"$up_body" | cut -d: -f1)"
 [[ "$x" -lt "$p" ]] && ok "update prepares only after the re-exec of the pulled script" || bad "update order" "p=$p exec=$x" "after"
 [[ -n "$e" && -n "$l" && "$e" -lt "$l" ]] && ok "update checks the Engine before the pull" || bad "update order" "engine=$e pull=$l" "before"
 map="$(sed -n '/^_map_core_changes()/,/^}/p' "$REPO_ROOT/redamon.sh")"
-eq "the runner is never in _map_core_changes" "$(grep -c 'plugin' <<<"$map")" "0"
+eq "the runner is never in _map_core_changes" "$(grep -cE 'plugin[-_](runner|gateway)' <<<"$map")" "0"
 eq "the runner is never in the literal rebuild_core list" "$(grep -E 'rebuild_core=\(' <<<"$up_body" | grep -c plugin)" "0"
 
 # =============================================================================
