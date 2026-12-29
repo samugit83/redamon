@@ -93,7 +93,8 @@ The `resource_enum.py` module provides comprehensive endpoint discovery and clas
 | **Method Detection** | OPTIONS probe detects allowed HTTP methods (GET, POST, PUT, DELETE) |
 | **Dead Endpoint Filtering** | Filters out endpoints that don't respond (404, 500, timeout) |
 | **JavaScript Parsing** | Discovers endpoints in JavaScript files |
-| **Form Extraction** | Parses HTML forms for POST endpoints. Under an RoE rate ceiling each page fetch, and each redirect hop, waits for its slot of the ceiling |
+| **Form Extraction** | Parses HTML forms for POST endpoints. Under an RoE rate ceiling each page fetch, and each redirect hop, waits for its slot of the ceiling. A page the authentication profile covers is read with the login, unless its link looks like login, logout or a link that acts; a redirect to another host never carries it |
+| **Script Calls** | With the Injection Point Scan on, the requests the site's scripts write out (`fetch`, axios, jQuery, `XMLHttpRequest`) become endpoints with method, body format and fields, source `page_script` (`script_calls.py`): inline scripts from the same pages, script files from jsluice's download. Read as text, nothing is evaluated or requested; merged after the tools that request what they find |
 | **Parameter Extraction** | Extracts query and body parameters |
 | **Type Inference** | Infers parameter data types (integer, email, URL, etc.) |
 | **Endpoint Classification** | Categorizes endpoints (auth, api, admin, file_access, etc.) |

@@ -16,11 +16,13 @@ from typing import Dict, List, Mapping, Optional, Tuple
 from urllib.parse import urlparse, urlsplit
 
 from recon.helpers import request_pacer, tool_log
+from recon.helpers.auth_profile import auth_header_lines, profile_from_settings
 from recon.helpers.docker_helpers import kill_container, pull_image_or_use_local, tool_container_name
 from recon.helpers.system_resolvers import resolver_args
 from recon.helpers.js_recon.urls import is_js_url
 from recon.helpers.target_admission import admission_context
 from .form_helpers import parse_forms_from_html
+from .script_calls import read_scripts
 
 
 #: The value of a query field that is an address itself, plain or percent-encoded.
@@ -393,6 +395,50 @@ class _SameHostRedirects(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+class _LoginStaysHome(urllib.request.HTTPRedirectHandler):
+    """Takes the login off a redirect that leaves the host, or leaves TLS: urllib
+    sends every header of the first request again, wherever it points."""
+
+    def __init__(self, names):
+        super().__init__()
+        self.names = names
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        leaves_tls = req.full_url.lower().startswith("https:") and not newurl.lower().startswith("https:")
+        if new is not None and (leaves_tls or _url_host(newurl) != _url_host(req.full_url)):
+            for name in self.names:
+                new.remove_header(name.capitalize())
+        return new
+
+
+class _ContainedLogin(_SameHostRedirects, _LoginStaysHome):
+    """Both rules: the refusal of a foreign hop first."""
+
+    def __init__(self, names):
+        _LoginStaysHome.__init__(self, names)
+        self.refused = 0
+
+
+#: Opening one of these a second time with the login would end the session, use the
+#: link up or change something.
+_NOT_WITH_LOGIN = frozenset({"one_time_link", "state_changing", "web_shell", "unparseable"})
+
+
+def _login_for(url: str, profile, settings: Optional[Mapping]) -> Dict[str, str]:
+    """The project's login for one page, {} where it does not belong: another host, a
+    login or logout page, a link that acts."""
+    from recon.helpers.url_leaks import inspect_url
+    from recon.route_exposure.harvest import unsafe_reason
+    try:
+        if unsafe_reason(urlsplit(url).path or "/") or _NOT_WITH_LOGIN & set(inspect_url(url)["reasons"]):
+            return {}
+    except ValueError:
+        return {}
+    lines = auth_header_lines(profile, _url_host(url), settings)
+    return {name.strip(): value.strip() for name, _, value in (line.partition(":") for line in lines)}
+
+
 class _PacedRequests(urllib.request.BaseHandler):
     """Every request the opener sends takes a slot of the RoE pacer first,
     each redirect hop included: urllib sends a hop through the opener again,
@@ -424,9 +470,11 @@ def fetch_forms_from_urls(
     *,
     settings: Optional[Mapping] = None,
     recon_data: Optional[Mapping] = None,
+    script_pages: Optional[List[Dict]] = None,
 ) -> List[Dict]:
     """
-    Fetch HTML from URLs and extract forms.
+    Fetch HTML from URLs and extract forms. A page behind the login shows its forms
+    only with the project's login, which is sent as the crawlers send it.
 
     Args:
         urls: URLs to fetch (will filter to HTML pages only)
@@ -434,6 +482,8 @@ def fetch_forms_from_urls(
         settings, recon_data: the run's. Under redirects_contained a redirect
             is followed only on the same host: the crawlers report a 3xx URL
             whose Location may name a host the run refused.
+        script_pages: takes what the pages' own scripts write out (read_scripts),
+            read from the same HTML.
 
     Returns:
         List of form dictionaries
@@ -466,10 +516,18 @@ def fetch_forms_from_urls(
 
     # Sequential on purpose: under the RoE ceiling every fetch waits for its slot.
     handlers = [urllib.request.HTTPSHandler(context=ssl_context), _PacedRequests()]
-    same_host = _SameHostRedirects() if redirects_contained(settings, recon_data) else None
-    if same_host is not None:
+    profile = profile_from_settings(settings)
+    logins = {url: _login_for(url, profile, settings) for url in html_urls} if profile else {}
+    login_names = {name for login in logins.values() for name in login}
+    same_host = None
+    if redirects_contained(settings, recon_data):
+        same_host = _ContainedLogin(login_names) if login_names else _SameHostRedirects()
         handlers.append(same_host)
+    elif login_names:
+        handlers.append(_LoginStaysHome(login_names))
     opener = urllib.request.build_opener(*handlers)
+    if login_names:
+        print(f"[*][Katana] {sum(1 for login in logins.values() if login)} of them with the project's login")
 
     for url in html_urls:
         try:
@@ -477,7 +535,8 @@ def fetch_forms_from_urls(
                 url,
                 headers={
                     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-                    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
+                    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+                    **logins.get(url, {}),
                 }
             )
             response = opener.open(request, timeout=10)
@@ -488,6 +547,8 @@ def fetch_forms_from_urls(
                 html_content = response.read().decode('utf-8', errors='ignore')
                 forms = parse_forms_from_html(html_content, url)
                 all_forms.extend(forms)
+                if script_pages is not None:
+                    script_pages.append(read_scripts(html_content, url))
 
         except Exception:
             continue

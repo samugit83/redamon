@@ -31,8 +31,10 @@ def organize_endpoints(
     by_base_url = {}  # base_url -> {path -> endpoint_info}
 
     # Fetch forms directly from discovered URLs (since http_probe doesn't keep body)
+    # and read what their scripts send from the same pages, for the scan that tests such fields
+    wanted = {'script_pages': []} if (settings or {}).get('INJECTION_POINT_SCAN_ENABLED') else {}
     all_forms = fetch_forms_from_urls(discovered_urls, max_urls=100,
-                                      settings=settings, recon_data=recon_data)
+                                      settings=settings, recon_data=recon_data, **wanted)
 
     # Process each discovered URL
     for url in discovered_urls:
@@ -206,6 +208,7 @@ def organize_endpoints(
 
     return {
         'by_base_url': endpoints_by_base,
-        'forms': all_forms
+        'forms': all_forms,
+        **wanted
     }
 

@@ -20,6 +20,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from recon.helpers import tool_log
 from recon.helpers.docker_helpers import run_tool_container
 from recon.helpers.js_recon.urls import accept_js_response, is_js_url
+from .script_calls import MAX_FILES, MAX_SCRIPT
 
 
 # Scan-target health (recon/helpers/circuit_breaker.py HostHealth). jsluice's
@@ -359,7 +360,8 @@ def run_jsluice_analysis(
     extract_secrets: bool,
     concurrency: int,
     parallelism: int = 3,
-    allowed_hosts: set = None
+    allowed_hosts: set = None,
+    texts: Optional[Dict[str, str]] = None,
 ) -> Dict:
     """
     Analyze JavaScript files with jsluice to extract URLs, endpoints, and secrets.
@@ -375,6 +377,7 @@ def run_jsluice_analysis(
         extract_secrets: Whether to run jsluice secrets mode
         concurrency: Number of files to process concurrently
         allowed_hosts: Set of hostnames for scope filtering
+        texts: takes {address: text} of the files read (merge_script_calls)
 
     Returns:
         Dict with urls, secrets, and external_domains
@@ -418,6 +421,10 @@ def run_jsluice_analysis(
             return result
 
         print(f"[+][jsluice] Downloaded {len(downloaded)} JS files")
+        if texts is not None:
+            for url, filepath in sorted(downloaded.items())[:MAX_FILES]:
+                with open(filepath, encoding='utf-8', errors='replace') as f:
+                    texts[url] = f.read(MAX_SCRIPT)
 
         files_by_base = {}
         filepath_to_source_url = {filepath: url for url, filepath in downloaded.items()}

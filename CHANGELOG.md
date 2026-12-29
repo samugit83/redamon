@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Forms on pages behind the login are found.** Katana and Hakrawler crawled with the project's authentication profile, but the pages they found were read for their forms without it, so a form only a signed-in user sees was missed. Those pages are now read with the login too. It is not sent to a login or logout page, to a link that acts, or to another host after a redirect.
 - **Katana and Hakrawler no longer drop a page because of a field's value.** Their exclude patterns were compared with the whole address, so `/account/avatar?url=http://site/me.png` was dropped as a picture. An address inside a field's value is now left out of that comparison.
 - **Check key works for a Jev provider.** The check in Settings, LLM Providers, answered "unexpected answer (HTTP 400)" for every valid TypeSafe key, so the form could not confirm it.
 - **The agent no longer picks a built-in skill that is off.** For some messages, such as "run sqlmap on the orders endpoint" with SQL Injection off, the step that chooses a skill still answered with the skill that was off. The chat then had neither that skill's workflow nor the guidance for a request without a skill. Such a request is now handled as an unclassified attack, as the documentation says. The same holds for a skill the Rules of Engagement exclude.

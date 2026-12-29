@@ -64,6 +64,7 @@ from recon.helpers.resource_enum import (
     # OpenAPI helpers
     build_openapi_inventory,
     merge_openapi_into_by_base_url,
+    merge_script_calls,
     # Katana helpers
     run_katana_crawler,
     pull_katana_docker_image,
@@ -1137,6 +1138,8 @@ def run_resource_enum(recon_data: dict, output_file: Optional[Path] = None, sett
             organized_data['by_base_url'],
         )
         organized_data['forms'].extend(hakrawler_organized.get('forms', []))
+        if 'script_pages' in organized_data:
+            organized_data['script_pages'].extend(hakrawler_organized.get('script_pages', []))
 
         print(f"[+][Hakrawler] Total endpoints: {hakrawler_stats['hakrawler_total']}")
         print(f"[+][Hakrawler] New endpoints: {hakrawler_stats['hakrawler_new']}")
@@ -1156,6 +1159,7 @@ def run_resource_enum(recon_data: dict, output_file: Optional[Path] = None, sett
     }
 
     jsluice_urls_pre_verify_count = 0
+    script_files: dict = {}
 
     # In-scope JS the crawlers saw, before the exclude list hid it. For js_recon
     # and jsluice only: these never become Endpoints or discovered_urls.
@@ -1176,7 +1180,8 @@ def run_resource_enum(recon_data: dict, output_file: Optional[Path] = None, sett
                 JSLUICE_EXTRACT_SECRETS,
                 JSLUICE_CONCURRENCY,
                 JSLUICE_PARALLELISM,
-                target_domains
+                target_domains,
+                **({'texts': script_files} if 'script_pages' in organized_data else {}),
             )
 
             jsluice_urls_pre_verify_count = len(jsluice_result.get("urls", []))
@@ -1574,6 +1579,12 @@ def run_resource_enum(recon_data: dict, output_file: Optional[Path] = None, sett
         print(f"[+][URLScan] by_base_url: {us_stats['urlscan_new']} new, "
               f"{us_stats['urlscan_overlap']} shared with other sources, "
               f"{us_stats['urlscan_not_live']} on bases not live in this scan (skipped)")
+
+    # After the tools that request what they find in here: what these scripts send is
+    # for the injection point scan, which switched the reading on.
+    if 'script_pages' in organized_data:
+        called = merge_script_calls(organized_data['script_pages'], organized_data['by_base_url'], script_files)
+        print(f"[+][ResourceEnum] {called} endpoint(s) called by the site's own scripts, with their fields")
 
     # OpenAPI runs last, after every crawler has merged, so no tool in this
     # module ever requests a path known only from a specification. Fail-soft:
