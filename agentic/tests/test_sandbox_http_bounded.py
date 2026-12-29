@@ -231,6 +231,35 @@ class TestDeadline(unittest.IsolatedAsyncioTestCase):
         self.assertLess(time.monotonic() - started, 1.0)
 
 
+class TestCancel(unittest.IsolatedAsyncioTestCase):
+
+    async def test_a_cancel_is_never_lost_to_an_answer_that_just_arrived(self):
+        """Python 3.11's asyncio.wait_for returns the answer and drops the cancel when both land
+        in one loop pass: a Stop on a progress poll was lost, and the poll ran on for ever."""
+        cancelled = 0
+        for passes in range(40):
+            answered = asyncio.Event()
+
+            async def handler(request):
+                await answered.wait()
+                return resp(200, b"{}")
+
+            async with client_for(handler) as client:
+                read = asyncio.create_task(read_answer(client, "GET", URL))
+                for _ in range(40):
+                    await asyncio.sleep(0)
+                answered.set()
+                for _ in range(passes):
+                    await asyncio.sleep(0)
+                if read.done():
+                    break
+                read.cancel()
+                with self.assertRaises(asyncio.CancelledError, msg=f"lost after {passes} passes"):
+                    await read
+                cancelled += 1
+        self.assertGreater(cancelled, 0, "no cancel landed between the answer and its reader")
+
+
 class TestJson(unittest.IsolatedAsyncioTestCase):
 
     async def test_status_and_body_are_kept(self):

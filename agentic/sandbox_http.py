@@ -99,7 +99,9 @@ async def read_answer(client: httpx.AsyncClient, method: str, url: str, *,
     sent["Accept-Encoding"] = "identity"
     deadline = asyncio.get_running_loop().time() + deadline_s
     try:
-        return await asyncio.wait_for(_read(client, method, url, sent, json, max_bytes, deadline),
-                                      timeout=deadline_s)
+        # Not wait_for: Python 3.11's drops a cancel that lands as the answer does, and the
+        # run's Stop with it.
+        async with asyncio.timeout(deadline_s):
+            return await _read(client, method, url, sent, json, max_bytes, deadline)
     except asyncio.TimeoutError:
         raise SandboxAnswerRefused("deadline") from None
