@@ -33,8 +33,14 @@ class SteadyPacer(prober._Pacer):
     """Counts from when a request really left, not from when it was due: after the machine
     stalled, slots handed out ahead would all be due, and their workers would leave together."""
 
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
+    #: At exactly N per second the request after the Nth leaves one second after the first,
+    #: and a few milliseconds on the way make N + 1 arrive in one second. 40 ms per second cover it.
+    MARGIN = 1.04
+
+    def __init__(self, rps: float, **kwargs):
+        super().__init__(rps, **kwargs)
+        self.rps = rps
+        self.interval *= self.MARGIN
         self._turn = threading.Lock()
 
     def wait(self) -> None:
@@ -61,7 +67,7 @@ def pacer(rps: float) -> SteadyPacer:
     other, and the rate must not start again between them."""
     global _PACER
     with _PACER_LOCK:
-        if _PACER is None or _PACER.interval != (1.0 / rps if rps > 0 else 0.0):
+        if _PACER is None or _PACER.rps != rps:
             _PACER = SteadyPacer(rps)
         return _PACER
 
