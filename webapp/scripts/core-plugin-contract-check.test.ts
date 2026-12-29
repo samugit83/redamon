@@ -61,6 +61,7 @@ test.each([
   ["import _ from 'lodash'", 'a package the webapp does not have'],
   ["eval('1')", 'uses eval'],
   ["new Function('return 1')", 'uses Function'],
+  ["Function('return 1')()", 'uses Function'],
 ])('it may not: %s', (source, why) => {
   expect(said(source)).toContain(why)
 })

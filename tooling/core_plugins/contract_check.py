@@ -29,7 +29,9 @@ EXAMPLE = REPO / "tests/fixtures/core_plugin_example"
 #: Each value of these is a hook of its own: another place of the scan, another kind of route.
 _BY_VALUE = {"ReconStage.place", "OrchestratorHooks.add_route.method"}
 #: Where RedAmon's own top-level modules are: each folder is on some service's path.
-ROOTS = (".", "agentic", "recon", "recon_orchestrator", "mcp/servers", "services/*", "scanners/*")
+ROOTS = (".", "agentic", "recon", "recon_orchestrator", "mcp/servers", "services", "services/*", "scanners", "scanners/*")
+#: Folders of it with no Python file of their own. What is under them can still be imported.
+_NAMESPACES = {"services", "scanners", "tooling"}
 #: They reach what this check would never see, or a network path RedAmon does not control.
 REFUSED = {"importlib", "imp", "runpy", "pkgutil", "builtins", "ctypes", "_ctypes", "socket", "_socket"}
 _REFUSED_CALLS = {"__import__", "eval", "exec", "compile"}
@@ -47,7 +49,7 @@ def core_modules() -> frozenset[str]:
                 if path.suffix == ".py" or path.is_dir() and next(path.glob("*.py"), None):
                     found.add(path.stem)
     # A folder named like a standard module does not make that module RedAmon's.
-    return frozenset(found - set(sys.stdlib_module_names) - {HOOKS})
+    return frozenset((found | _NAMESPACES) - set(sys.stdlib_module_names) - {HOOKS})
 
 
 class Contract:
@@ -98,6 +100,8 @@ class _Check(ast.NodeVisitor):
             return True
         elif module in self.allowed:
             return True
+        elif top.startswith("core_plugin_"):
+            self.say(node, f"imports {module}: its own package by a dot, and another plugin's never")
         elif top in self.core:
             self.say(node, f"imports {module}, a module of RedAmon that core_hooks/allowed_imports.yaml does not list")
         return False

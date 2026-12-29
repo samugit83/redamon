@@ -10,6 +10,7 @@ from collections.abc import Callable, Mapping
 from types import MappingProxyType
 
 from core_hooks._runtime.access import may_start
+from core_hooks.features import core_feature_available
 from core_hooks._runtime.loader import LoadResult, Refusal, load_service
 from core_hooks.recon import PartialTool, ReconHooks, ReconStage
 from recon.helpers.finding_sources import RECON_FINDING_SOURCES
@@ -77,13 +78,13 @@ def _failed(error: BaseException) -> Callable[[dict, Mapping], dict]:
 def tools_for(place: str, settings: Mapping) -> dict[str, Callable[[dict, Mapping], dict]]:
     """The stages of one place that run under these settings, as a fan-out takes them."""
     tools = {}
-    for hooks, stage in [(hooks, stage) for hooks in result().hooks for stage in hooks.stages]:
+    for plugin, stage in [(p, s) for p in result().plugins if p.hooks for s in p.hooks.stages]:
         if stage.place != place:
             continue
         # Before any of the plugin's code, its `enabled` too.
-        if not may_start(hooks.plugin_id, settings):
+        if not may_start(plugin.id, settings):
             print(f"[-][Pipeline] {stage.name}: not run, access to its plugin has ended")
-            _keep_findings(stage)
+            _keep_findings(stage, "not run: access to the plugin has ended")
             continue
         if place == "active_scan" and settings.get("STEALTH_MODE") and not stage.stealth_safe:
             print(f"[-][Pipeline] {stage.name}: not run in stealth mode")
@@ -91,18 +92,29 @@ def tools_for(place: str, settings: Mapping) -> dict[str, Callable[[dict, Mappin
         try:
             if stage.enabled(MappingProxyType(dict(settings))):
                 tools[stage.name] = _isolated(stage)
+            elif not all(core_feature_available(f, payload=settings) for f in plugin.manifest.get("features", ())):
+                # A service that did not answer in time looks like a stage that was switched off.
+                _keep_findings(stage, "not run: a feature of the plugin was not available")
         except (Exception, SystemExit) as e:  # noqa: BLE001
             # Its failure in the fan-out is recorded, and keeps the findings of its last run.
             tools[stage.name] = _failed(e)
     return tools
 
 
-def _keep_findings(stage: ReconStage) -> None:
-    """A lock stops new work and takes nothing away: the prune must not read its last findings as gone."""
+def note_place_skipped(place: str, settings: Mapping, reason: str) -> None:
+    """For a scan that leaves out a whole place. The findings of a stage that would have run are kept
+    whole and not by host, as when it raised: nothing says that a plugin's findings name one."""
+    due = tools_for(place, settings)
+    for stage in _stages():
+        if stage.name in due:
+            _keep_findings(stage, reason)
+
+
+def _keep_findings(stage: ReconStage, reason: str) -> None:
+    """What was not looked for again is not gone: the prune leaves this stage's last findings alone."""
     if stage.finding_sources:
         from recon.helpers import circuit_breaker
-        circuit_breaker.note_degraded(stage.name, sources=stage.finding_sources,
-                                      reason="not run: access to the plugin has ended")
+        circuit_breaker.note_degraded(stage.name, sources=stage.finding_sources, reason=reason)
 
 
 def partial_tool(tool_id: str) -> PartialTool | None:

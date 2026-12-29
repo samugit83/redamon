@@ -72,7 +72,8 @@ def register(hooks):
     hooks.add_stage(ReconStage(name="demo_exits", place="osint", run=exits))
     hooks.add_stage(ReconStage(name="demo_not_json", place="osint", run=not_json))
     hooks.add_stage(ReconStage(name="demo_undecided", place="osint", run=scan, enabled=undecided))
-    hooks.add_stage(ReconStage(name="demo_off", place="osint", run=scan, enabled=off))
+    hooks.add_stage(ReconStage(name="demo_off", place="osint", run=scan, enabled=off, writes_graph=True,
+                               finding_sources=("demo_off_finding",)))
     hooks.add_partial_tool(PartialTool(tool_id="DemoCheck", run=alone))
     hooks.add_partial_tool(PartialTool(tool_id="DemoIpCheck", run=alone, ip_mode=True, stealth_safe=True))
 '''
@@ -185,6 +186,28 @@ def test_a_locked_plugin_scans_nothing_and_loses_nothing(rm, monkeypatch, capsys
     # Not even its own `enabled` ran: demo_undecided would have been recorded as failed.
     assert "[-][Pipeline] demo_undecided: not run, access to its plugin has ended" in said
     assert {"demo_finding", "demo_broken_finding"} <= circuit_breaker.coverage_report().degraded_sources
+
+
+@pytest.mark.parametrize("mode", ["ip", "domain"])
+@pytest.mark.parametrize("access", [["demo", EXAMPLE_ID], []])
+def test_a_scan_with_no_live_url_keeps_what_its_stages_found_before(rm, monkeypatch, mode, access):
+    from recon.helpers import circuit_breaker
+    circuit_breaker.reset_registry()
+    monkeypatch.setattr(rm, "should_skip_active_scans", lambda result: (True, "no live HTTP URL"))
+    result, *_ = _run(rm, monkeypatch, mode, coreAccess=access, coreFeatures={"example_feature": True})
+    assert "demo_scan" not in result
+    assert {"demo_finding", "example_core_plugin"} <= circuit_breaker.coverage_report().degraded_sources
+
+
+@pytest.mark.parametrize("features", [{"example_feature": False}, None])
+def test_a_feature_that_could_not_be_asked_about_loses_nothing(rm, monkeypatch, features):
+    """A service that is slow for a moment says no, as a plugin that was switched off does."""
+    from recon.helpers import circuit_breaker
+    circuit_breaker.reset_registry()
+    result, *_ = _run(rm, monkeypatch, "ip", coreFeatures=features)
+    kept = circuit_breaker.coverage_report().degraded_sources
+    assert "example_core_plugin_note" not in result and "example_core_plugin" in kept
+    assert "demo_off_finding" not in kept, "a stage its own setting switches off is pruned as a core tool is"
 
 
 def test_a_failed_stage_keeps_the_findings_of_its_last_run(rm):

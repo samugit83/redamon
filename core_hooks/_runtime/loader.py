@@ -173,6 +173,23 @@ def _manifest(plugin: RecordedPlugin, content: bytes | None) -> dict:
     return manifest
 
 
+def owned_names(kind: str) -> tuple[str, ...]:
+    """What the recorded plugins' manifests list under `owns.<kind>`. Of a plugin that is not loaded
+    too: its data is still the person's."""
+    names: set[str] = set()
+    try:
+        plugins = read_record(plugins_root()).plugins
+    except RecordError:
+        return ()
+    for plugin in plugins:
+        try:
+            owns = json.loads((plugins_root() / plugin.id / MANIFEST).read_bytes())["owns"][kind]
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        names |= {str(name) for name in owns} if isinstance(owns, list) else set()
+    return tuple(sorted(names))
+
+
 def _load_one(plugin: RecordedPlugin, root: Path, service: str, make_hooks: Callable[[str], Any]) -> LoadedPlugin:
     folder = root / plugin.id
     try:

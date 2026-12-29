@@ -4,8 +4,10 @@ A scanner image that carries no `core_hooks` has no Core plugin, and its client 
 """
 from __future__ import annotations
 
+import re
+
 try:
-    from core_hooks._runtime.loader import LoadResult, Refusal, load_service
+    from core_hooks._runtime.loader import LoadResult, Refusal, load_service, owned_names
     from core_hooks.graph import GraphHooks
 except ModuleNotFoundError as e:
     if (e.name or "").split(".")[0] != "core_hooks":
@@ -17,6 +19,14 @@ _CLASS_ATTRIBUTES = frozenset({"__module__", "__doc__", "__dict__", "__weakref__
                                "__annotations__", "__static_attributes__", "__firstlineno__"})
 # What BaseMixin.__init__ sets on the client: a property of that name would make it fail.
 _CLIENT_ATTRIBUTES = frozenset({"uri", "user", "password", "driver"})
+
+
+_LABEL = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
+
+
+def plugin_labels() -> tuple[str, ...]:
+    """The node labels that are an installed plugin's own, safe to write into a query."""
+    return tuple(label for label in owned_names("graphLabels") if _LABEL.fullmatch(label)) if load_service else ()
 
 
 def _names(mixin: type) -> set[str]:

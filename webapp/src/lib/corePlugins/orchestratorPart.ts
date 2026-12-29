@@ -5,6 +5,7 @@ import type { PluginJob } from '@/lib/coreHooks/orchestrator'
 import { assertEngagementStartable } from '@/lib/engagementGate'
 import { orchestratorFetch } from '@/lib/orchestrator'
 import { normalizeOrchestratorStartError } from '@/lib/orchestratorError'
+import { PLUGIN_ID_RE } from '@/lib/plugins/ids'
 import prisma from '@/lib/prisma'
 import { readUpstreamBody, upstreamErrorResponse, upstreamFailureResponse } from '@/lib/routeErrors'
 import { scanStartFields } from '@/lib/scanJobCredential'
@@ -12,7 +13,11 @@ import { startUnderGraphLock } from '@/lib/startScan'
 
 const ORCHESTRATOR_URL = process.env.RECON_ORCHESTRATOR_URL || 'http://localhost:8010'
 
-const pluginUrl = (pluginId: string) => `${ORCHESTRATOR_URL}/core-plugins/${encodeURIComponent(pluginId)}`
+function pluginUrl(pluginId: string): string {
+  // Not encoded: `..` stays as it is, and the address would be one of the orchestrator's own.
+  if (!PLUGIN_ID_RE.test(pluginId)) throw new Error('that is no plugin id')
+  return `${ORCHESTRATOR_URL}/core-plugins/${pluginId}`
+}
 
 function jobUrl({ pluginId, kind, projectId }: PluginJob, verb: 'start' | 'status' | 'stop'): string {
   return `${pluginUrl(pluginId)}/jobs/${encodeURIComponent(kind)}/${encodeURIComponent(projectId)}/${verb}`

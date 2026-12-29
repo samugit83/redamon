@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 from neo4j import GraphDatabase
 from dotenv import load_dotenv
 
+from graph_db.core_plugin_mixins import plugin_labels
 from graph_db.schema import (init_schema, GLOBAL_REFERENCE_LABELS,
                             NON_RECON_LABELS, NON_RECON_SOURCES)
 from graph_db.node_filters.guards import GUARD_KEEP_CHECK
@@ -467,7 +468,7 @@ class BaseMixin:
 
         Two exclusions, because ownership shows up two ways:
           - by LABEL, for the subsystems with labels of their own
-            (`NON_RECON_LABELS`), and
+            (`NON_RECON_LABELS`, and an installed Core plugin's), and
           - by SOURCE, for the labels recon shares — Vulnerability above all,
             which GVM, the supply-chain scanner and the AI attack-surface
             scanner all write into (`NON_RECON_SOURCES`).
@@ -478,13 +479,14 @@ class BaseMixin:
         GVM's enrichment off a shared Technology rather than deleting it.
         """
         stats = {"nodes_deleted": 0, "reference_nodes_swept": 0}
+        preserved = " OR ".join([_PRESERVED_LABEL_PREDICATE, *(f"n:`{label}`" for label in plugin_labels())])
 
         with self.driver.session() as session:
             result = session.run(
                 f"""
                 MATCH (n)
                 WHERE n.user_id = $uid AND n.project_id = $pid
-                  AND NOT ({_PRESERVED_LABEL_PREDICATE})
+                  AND NOT ({preserved})
                   // X7: findings are pruned AFTER a successful ingest, not
                   // deleted before one. Deleting them here took the operator's
                   // mutes and verdicts with them, every scan.

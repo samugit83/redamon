@@ -126,7 +126,8 @@ export function checkSource(file, source, options) {
     } else if (ts.isIdentifier(node) && node.text === 'require' && !(ts.isPropertyAssignment(node.parent) && node.parent.name === node)
       && !(ts.isPropertyAccessExpression(node.parent) && node.parent.name === node)) {
       say(node, 'uses require')
-    } else if (ts.isIdentifier(node) && (node.text === 'eval' || (node.text === 'Function' && ts.isNewExpression(node.parent)))) {
+    } else if (ts.isIdentifier(node) && (node.text === 'eval'
+      || (node.text === 'Function' && (ts.isNewExpression(node.parent) || ts.isCallExpression(node.parent)) && node.parent.expression === node))) {
       say(node, `uses ${node.text}`)
     }
     if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && contract.methods.has(node.expression.name.text)) {

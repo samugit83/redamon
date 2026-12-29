@@ -48,6 +48,9 @@ def test_what_it_may_do(source):
 @pytest.mark.parametrize("source, why", [
     ("import tools", "imports tools, a module of RedAmon"), ("from orchestrator_helpers.roe_gate import x", "imports orchestrator_helpers.roe_gate"),
     ("from recon.helpers import circuit_breaker", "a module of RedAmon"), ("def f():\n    import state", "imports state"),
+    ("from knowledge_base.kb_orchestrator import x", "a module of RedAmon"), ("import supply_chain_common.purl", "a module of RedAmon"),
+    ("from tooling.scripts import x", "a module of RedAmon"), ("from services.knowledge_base import x", "a module of RedAmon"),
+    ("from core_plugin_other.agent import x", "another plugin's never"), ("import core_plugin_other", "another plugin's never"),
     ("import graph_db", "imports graph_db"), ("import graph_db.schema", "imports graph_db.schema whole"),
     ("from graph_db.schema import KEYS", "imports KEYS from graph_db.schema"), ("from graph_db.schema import *", "imports * from graph_db.schema"),
     ("from core_hooks.agent import *", "imports * from core_hooks.agent"), ("from core_hooks._runtime import loader", "not part of the contract"),

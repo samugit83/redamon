@@ -11,6 +11,8 @@ tool = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tool)
 
 SECRET = "moonbeam scanner"
+#: Not written out below in the forms the check looks for: it reads this file too.
+NAME = "moonbeam"
 
 
 def git(repo, *args):
@@ -58,6 +60,8 @@ def test_a_clean_one(repo):
 @pytest.mark.parametrize("path", [
     "core-plugins/one/core-plugin.json", "core-plugins/installed.json", "redamon-private-plugins/README.md", "webapp/src/core-plugins/one/index.ts",
     "webapp/core-plugin-docs/one/Home.md", "webapp/src/app/(core-one)/api/one/route.ts",
+    # As a file, a link or another repository's commit has.
+    "redamon-private-plugins", "webapp/src/core-plugins",
 ])
 def test_a_tracked_file_of_a_plugin(repo, path):
     add(repo, {path: "x"})
@@ -67,18 +71,28 @@ def test_a_tracked_file_of_a_plugin(repo, path):
 @pytest.mark.parametrize("line, found", [
     ("import x from '@/core-plugins/one/x'", True), ("export * from '../../redamon-private-plugins/one/x'", True), ("  import '@/core-plugins/one'", True),
     ("import x from '@/core-plugins/${id}/x'", False), ("const a = 'core-plugins/one'", False), ("import x from '@/lib/corePlugins/runtime'", False),
+    ("} from '@/core-plugins/one/x'", True), ("const x = await import('@/core-plugins/one/x')", True), ("const x = require(\"../core-plugins/one/x\")", True),
 ])
 def test_code_that_imports_one(repo, line, found):
     add(repo, {"b.ts": f"const a = 1\n{line}\n"})
     assert tool.public_problems(repo) == (["b.ts:2: imports a plugin's file"] if found else [])
 
 
+@pytest.mark.parametrize("line, found", [
+    (f"from core_plugin_{NAME}.agent import x", True), (f"    from core_plugin_{NAME} import recon", True), (f"import_module('core_plugin_{NAME}.recon')", True),
+    ("from core_plugin_example_tree import EXAMPLE", False), ("from core_plugin_demo.agent import x", False), ("from recon import core_plugin_stages", False),
+])
+def test_python_that_imports_one(repo, line, found):
+    add(repo, {"b.py": f"a = 1\n{line}\n"})
+    assert tool.public_problems(repo) == (["b.py:2: imports a plugin's file"] if found else [])
+
+
 def test_a_docs_address_in_the_code_or_in_the_wiki(repo):
     add(repo, {"b.md": "/plugin-docs/example-core-plugin/Home and /plugin-docs/demo/X and /plugin-docs/<id>\n"})
     assert tool.public_problems(repo) == []
-    add(repo, {"b.md": "see /plugin-docs/moonbeam/Home\n"})
-    add(repo / "redamon.wiki", {"Home.md": "see /plugin-docs/moonbeam/Home\n"})
-    assert tool.public_problems(repo) == ["b.md:1: names the docs of moonbeam", "Home.md:1: names the docs of moonbeam"]
+    add(repo, {"b.md": f"see /plugin-docs/{NAME}/Home\n"})
+    add(repo / "redamon.wiki", {"Home.md": f"see /plugin-docs/{NAME}/Home\n"})
+    assert tool.public_problems(repo) == [f"b.md:1: names the docs of {NAME}", f"Home.md:1: names the docs of {NAME}"]
 
 
 def test_the_words_of_the_lists(repo, private):
@@ -95,8 +109,10 @@ def test_the_words_of_the_lists(repo, private):
 def test_a_file_s_name_and_what_is_only_in_the_folder(repo, private):
     (private / "leak_list.txt").write_text("moonbeam\n")
     add(repo, {"docs/moonbeam.md": "x\n"})
+    add(repo / "redamon.wiki", {"The-Moonbeam.md": "x\n"})
     (repo / "notes.txt").write_text("moonbeam, not added to git\n")
-    assert tool.private_problems(repo, private, [])[0] == ["docs/moonbeam.md: its name: moonbeam"]
+    assert tool.private_problems(repo, private, [])[0] == [
+        "docs/moonbeam.md: its name: moonbeam", "redamon.wiki/The-Moonbeam.md: its name: moonbeam"]
 
 
 def test_the_messages_of_the_commits_after_the_first_one_named(repo, private):
@@ -127,3 +143,6 @@ def test_the_command_says_whether_it_had_a_list(repo, private, monkeypatch, caps
     assert tool.main([]) == 0 and capsys.readouterr().out == "leaks: none, without a leak list\n"
     (private / "leak_list.txt").write_text("welcome\n")
     assert tool.main(["--private", str(private)]) == 1 and "leaks: 1 problem(s), with 1 leak list(s)" in capsys.readouterr().out
+    (repo / "redamon.wiki/.git").rename(repo / "redamon.wiki/gone")
+    assert tool.main(["--private", str(private)]) == 0
+    assert capsys.readouterr().out == "leaks: none, with 1 leak list(s); redamon.wiki is not checked out, so it was not read\n"

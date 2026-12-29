@@ -34,7 +34,8 @@ class ReconStage:
     `name` starts with the plugin's id (`-` as `_`): it is the key of the stage's results. With
     `writes_graph`, the plugin's graph mixin has `update_graph_from_<name>(recon_data, user_id,
     project_id)`. `finding_sources` are the `source` values of the findings that method writes:
-    the core removes the ones a later scan no longer sees, and keeps them when the stage raised.
+    the core removes the ones a later scan no longer sees, and keeps them when the stage raised or
+    could not run.
     An `active_scan` stage does not run in stealth mode unless `stealth_safe`.
     """
     name: str

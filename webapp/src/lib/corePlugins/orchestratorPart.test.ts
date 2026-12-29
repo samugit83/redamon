@@ -107,4 +107,10 @@ describe('a route', () => {
     await expect(callPluginRoute('demo', 'POST', path)).rejects.toThrow()
     expect(fetched).not.toHaveBeenCalled()
   })
+
+  test.each([['..', '/recon/p1/start'], ['.', '/demo/jobs/demo_job/p1/start'], ['demo/jobs', '/demo_job/p1/start']])(
+    'is of a plugin: %s', async (id, path) => {
+      await expect(callPluginRoute(id, 'POST', path)).rejects.toThrow('that is no plugin id')
+      expect(fetched).not.toHaveBeenCalled()
+    })
 })

@@ -5,7 +5,7 @@ from unittest import mock
 
 import pytest
 
-from core_plugin_example_tree import EXAMPLE_ID, add_example, add_service, flip_one_byte, write_record
+from core_plugin_example_tree import EXAMPLE_ID, add_example, add_plugin, add_service, flip_one_byte, write_record
 
 
 def mixin(body: str, name="Mixin", bases="") -> str:
@@ -111,3 +111,55 @@ def test_every_attribute_the_client_sets_is_reserved(client, monkeypatch):
     monkeypatch.setattr(base_mixin, "GraphDatabase", mock.MagicMock())
     monkeypatch.setattr(base_mixin, "init_schema", lambda session: None)
     assert set(vars(built("bolt://x", "u", "p"))) == core_plugin_mixins._CLIENT_ATTRIBUTES
+
+
+class _Asked:
+    """A driver that only writes down what it was asked."""
+
+    def __init__(self):
+        self.queries = []
+
+    def session(self): return self
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+
+    def run(self, query, **params):
+        self.queries.append(query)
+        return self
+
+    def single(self): return {"deleted": 0}
+    def __getitem__(self, key): return 0
+
+
+@pytest.mark.parametrize("loads", [True, False])
+def test_a_scan_does_not_clear_a_plugins_own_nodes(client, loads):
+    """Its own stage may not run again: the plugin can be locked, or be left out of this service."""
+    entry = add_example(client.root)
+    if not loads:
+        flip_one_byte(client.root / EXAMPLE_ID / "python/graph_db/__init__.py")
+    built, refused = client(entry)
+    assert (refused == {}) is loads
+    instance = object.__new__(built)
+    instance.driver = _Asked()
+    instance._sweep_orphan_reference_nodes = lambda session: 0
+    instance.clear_recon_data("u1", "p1")
+    [query] = instance.driver.queries
+    assert "OR n:`ExampleNote`)" in query and "n:`GithubHunt`" in query
+
+
+def test_without_a_plugin_a_scan_clears_what_it_always_did(client):
+    built, _ = client()
+    from graph_db.core_plugin_mixins import plugin_labels
+    from graph_db.mixins.base_mixin import _PRESERVED_LABEL_PREDICATE
+    instance = object.__new__(built)
+    instance.driver = _Asked()
+    instance._sweep_orphan_reference_nodes = lambda session: 0
+    instance.clear_recon_data("u1", "p1")
+    assert plugin_labels() == () and f"AND NOT ({_PRESERVED_LABEL_PREDICATE})\n" in instance.driver.queries[0]
+
+
+def test_a_label_that_is_no_label_is_never_written_into_a_query(client):
+    entry = add_plugin(client.root, "demo", {}, owns={"graphLabels": ["Demo", "X`) OR true //", 3]})
+    client(entry)
+    from graph_db.core_plugin_mixins import plugin_labels
+    assert plugin_labels() == ("Demo",)

@@ -24,8 +24,13 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 WIKI = "redamon.wiki"
 #: Where a plugin's files are put, on a server or by a maintainer. Never tracked.
-_PLUGIN_FILE = re.compile(r"(?:redamon-private-plugins|webapp/src/core-plugins|webapp/core-plugin-docs)/|core-plugins/(?!README\.md$)|.*\(core-[^/]*\)/")
-_IMPORT = r"""^[[:space:]]*(import|export|from)[[:space:]].*['"][^'"$]*(core-plugins|redamon-private-plugins)/[^'"$]*['"]"""
+_PLUGIN_FILE = re.compile(r"(?:redamon-private-plugins|webapp/src/core-plugins|webapp/core-plugin-docs)(?:/|$)|core-plugins(?:/(?!README\.md$)|$)|.*\(core-[^/]*\)/")
+#: By the path itself: an import can be written over several lines, or as a call.
+_IMPORT = r"""['"`](@|\.[^'"`$]*)/(core-plugins|redamon-private-plugins)/[^'"`$]*['"`]"""
+#: `core_plugin_<id>` holds a package for each service, and nothing else.
+_PYTHON_IMPORT = "core_plugin_[a-z0-9_]+([.]| +import +)(agent|recon|orchestrator|graph_db)"
+#: The id in either form.
+_IMPORTED = re.compile(r"(?:core-plugins/|redamon-private-plugins/|core_plugin_)([a-z][a-z0-9_-]*)")
 _DOCS_ADDRESS = re.compile(r"/plugin-docs/([a-z][a-z0-9-]+)")
 #: RedAmon's own routes about plugins, in a folder of the same name.
 _CORE_ROUTES = "/api/internal/core-plugins/"
@@ -55,10 +60,15 @@ def _trees(repo: Path) -> list[Path]:
     return [repo, *([wiki] if (wiki / ".git").exists() else [])]
 
 
+def _made_up_only(names: list[str]) -> bool:
+    return bool(names) and all(_MADE_UP.fullmatch(name.replace("_", "-")) for name in names)
+
+
 def public_problems(repo: Path) -> list[str]:
     out = [f"{path}: is a plugin's file, and is tracked" for path in _git(repo, "ls-files", "-z").split("\0") if path and _PLUGIN_FILE.match(path)]
-    out += [f"{path}:{line}: imports a plugin's file" for path, line, text in _grep(repo, "-E", "-e", _IMPORT, "--", "*.py", "*.ts", "*.tsx", "*.js", "*.mjs")
-            if _CORE_ROUTES not in text]
+    imports = [*_grep(repo, "-E", "-e", _IMPORT, "--", "*.ts", "*.tsx", "*.js", "*.mjs"), *_grep(repo, "-E", "-e", _PYTHON_IMPORT, "--", "*.py")]
+    out += [f"{path}:{line}: imports a plugin's file" for path, line, text in imports
+            if _CORE_ROUTES not in text and not _made_up_only(_IMPORTED.findall(text))]
     for tree in _trees(repo):
         for path, line, text in _grep(tree, "-F", "-e", "/plugin-docs/"):
             for plugin_id in _DOCS_ADDRESS.findall(text):
@@ -95,16 +105,16 @@ def private_problems(repo: Path, private: Path, also: list[Path]) -> tuple[list[
     excepted = {e for one in lists for e in one.excepted}
     out = []
     for word in words:
-        # The list is private: a finding says where, and the reader has the list.
-        for tree in _trees(repo):
-            for path, line, _ in _grep(tree, "-i", "-w", "-F", "-e", word):
-                where = path if tree == repo else f"{tree.name}/{path}"
-                if (where, word.lower()) not in excepted:
-                    out.append(f"{where}:{line}: {word}")
+        # A finding holds the word, so what this prints is as private as the lists are.
         whole = re.compile(rf"(?<!\w){re.escape(word)}(?!\w)", re.I)
-        for path in _git(repo, "ls-files", "-z").split("\0"):
-            if whole.search(path):
-                out.append(f"{path}: its name: {word}")
+        for tree in _trees(repo):
+            within = "" if tree == repo else f"{tree.name}/"
+            for path, line, _ in _grep(tree, "-i", "-w", "-F", "-e", word):
+                if (f"{within}{path}", word.lower()) not in excepted:
+                    out.append(f"{within}{path}:{line}: {word}")
+            # A wiki page's name has `-` for a space.
+            out += [f"{within}{path}: its name: {word}" for path in _git(tree, "ls-files", "-z").split("\0")
+                    if whole.search(path) or whole.search(path.replace("-", " "))]
         for commit in sorted({c for one in lists for c in one.since}):
             for message in _git(repo, "log", "--format=%h %B%x00", f"{commit}..HEAD").split("\0"):
                 if whole.search(message):
@@ -131,6 +141,8 @@ def main(argv: list[str] | None = None) -> int:
     for line in found + more:
         print(line)
     what = f"with {lists} leak list(s)" if lists else "without a leak list"
+    if len(_trees(REPO)) == 1:
+        what += f"; {WIKI} is not checked out, so it was not read"
     print(f"leaks: {len(found + more)} problem(s), {what}" if found or more else f"leaks: none, {what}")
     return 1 if found or more else 0
 

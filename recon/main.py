@@ -1123,6 +1123,8 @@ def _note_gate_skipped(result: dict, settings: dict, *, phase_a: bool = True) ->
     # DNS checks read were not re-checked either: keep security_check there too.
     probe_failed = bool(_http_probe_failure(result))
     why = "http_probe failed, no host probed" if probe_failed else "not run: no live HTTP URL"
+    if phase_a:
+        core_plugin_stages.note_place_skipped("active_scan", settings, why)
     if probe_failed:
         # These still run, without the pages httpx would have handed them.
         phases += [p for p, key, default in (("js_recon", "JS_RECON_ENABLED", False),
