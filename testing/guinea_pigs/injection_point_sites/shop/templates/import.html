@@ -1,0 +1,4 @@
+{% extends "layout.html" %}
+{% block body %}<h1>{{ title }}</h1><p>{{ lead }}</p>
+<form method="post" action="{{ action }}"><label>{{ label }} <input name="{{ field }}" size="60" value="{{ sample }}"></label><button>{{ button }}</button></form>
+<p><a href="/account">My account</a></p>{% endblock %}

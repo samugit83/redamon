@@ -1,0 +1,5 @@
+{% extends "layout.html" %}
+{% block body %}<h1>{{ title }}</h1><p>{{ lead }}</p>
+<form id="finder" class="inline"><label>{{ label }} <input id="term" value="{{ value }}"></label><button>Look up</button></form>
+<p id="count"></p><table id="results"></table>
+<script src="/static/{{ script }}"></script>{% endblock %}

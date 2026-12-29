@@ -1,0 +1,4 @@
+{% extends "layout.html" %}
+{% block body %}<h1>{{ title }}</h1><p>{{ lead }}</p>
+<dl class="directory">{% for i in items %}<dt><a href="{{ target }}?name={{ i.name|urlencode }}">{{ i.name }}</a></dt>
+<dd>{{ i.about }} <small>{{ i.town or i.origin }}</small></dd>{% endfor %}</dl>{% endblock %}

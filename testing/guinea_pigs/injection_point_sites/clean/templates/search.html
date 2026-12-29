@@ -1,0 +1,7 @@
+{% extends "layout.html" %}
+{% block body %}
+<form action="/search"><label>Words <input name="q" value="{{ q }}"></label><label>Area <select name="area"><option value="">all</option>{% for a in areas %}<option{% if a == area %} selected{% endif %}>{{ a }}</option>{% endfor %}</select></label><button>Search</button></form>
+<h2>Results for {{ q }}</h2><p>You searched for <b>{{ q }}</b>{% if area %} in <b>{{ area }}</b>{% endif %}. {{ found|length }} of our notes mention {{ q }}.</p>
+{% for a, title, text in found %}<article><h3>{{ title }}</h3><small>{{ a }}</small><p>{{ text }}</p></article>{% else %}<p>Nothing about {{ q }}.</p>{% endfor %}
+<p>Search again for <a href="/search?q={{ q|urlencode }}">{{ q }}</a> or for <a href="/search?q=window&amp;area=Windows">window</a>.</p>
+{% endblock %}

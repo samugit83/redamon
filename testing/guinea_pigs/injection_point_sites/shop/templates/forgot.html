@@ -1,0 +1,2 @@
+{% extends "layout.html" %}{% set title = "Forgotten password" %}
+{% block body %}<h1>Forgotten password</h1><form method="post" action="/password/forgot"><label>Email <input name="email" type="email"></label><button>Send the link</button></form>{% endblock %}

@@ -1,0 +1,2 @@
+{% extends "layout.html" %}{% set title = "Questions" %}
+{% block body %}<h1>Questions we hear often</h1><dl class="directory">{% for q, a in items %}<dt>{{ q }}</dt><dd>{{ a }}</dd>{% endfor %}</dl>{% endblock %}

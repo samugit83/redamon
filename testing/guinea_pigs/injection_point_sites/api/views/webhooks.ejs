@@ -1,0 +1,3 @@
+<%- include("head") %><p>Events we announce to your shop.</p>
+<table><tr><th>Id</th><th>Event</th><th></th></tr><% for (const [id, event] of webhooks) { %><tr><td><%= id %></td><td><%= event %></td><td><a href="/webhooks/delete?id=<%= id %>">Delete</a></td></tr><% } %></table>
+<p><a href="/endpoints">Try your endpoint</a></p><%- include("foot") %>

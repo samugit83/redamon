@@ -1,0 +1,5 @@
+{% extends "layout.html" %}
+{% block body %}<h1>{{ title }}: {{ subject }}</h1>
+{% if products %}<table><tr><th>Item</th><th>Aisle</th><th>Material</th><th>Price</th></tr>
+{% for p in products %}<tr><td>{{ p.name }}<br><small>{{ p.blurb }}</small></td><td>{{ p.category }}</td><td>{{ p.material }}</td><td>{{ p.price }}</td></tr>{% endfor %}</table>
+{% else %}<p>Nothing on the shelf under this name.</p>{% endif %}{% endblock %}

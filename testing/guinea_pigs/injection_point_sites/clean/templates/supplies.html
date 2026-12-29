@@ -1,0 +1,6 @@
+{% extends "layout.html" %}
+{% block body %}
+<p>Sorted by {{ sort }}. Sort by <a href="/supplies?sort=name">name</a> or <a href="/supplies?sort=price">price</a>.</p>
+<table>{% for code, name, price in items %}<tr><td><a href="/supplies/item?code={{ code }}">{{ code }}</a></td><td>{{ name }}</td><td>{{ "%.2f"|format(price) }}</td></tr>{% endfor %}</table>
+<p>Page {{ number }} of 3. {% for n in (1, 2, 3) %}<a href="/supplies?sort={{ sort }}&amp;page={{ n }}">{{ n }}</a> {% endfor %}</p>
+{% endblock %}

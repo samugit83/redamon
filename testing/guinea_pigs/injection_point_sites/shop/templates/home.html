@@ -1,0 +1,11 @@
+{% extends "layout.html" %}{% set title = "Camping gear" %}
+{% block body %}
+<section class="hero"><h1>Gear for slow walks and long evenings</h1>
+<p>Tents, packs, stoves and lamps from small makers, with spare parts for all of it.</p>
+<p><a class="button" href="/catalog">Open the catalogue</a></p></section>
+<h2>Picked this week</h2>
+<div class="grid">{% for p in products %}{% include "tile.html" %}{% endfor %}</div>
+<h2>Is it in the store?</h2>
+<p>Look up an item in <a href="/stores/stock">our three stores</a> before you set out. Developers can use the
+<a href="/openapi.json">shop API description</a>.</p>
+{% endblock %}

@@ -1,0 +1,3 @@
+{% extends "layout.html" %}{% set title = "Events" %}
+{% block body %}<h1>Events</h1>{% for e in events %}<article><h2>{{ e.title }}</h2><small>{{ e.date }}, {{ e.where }}</small><p>{{ e.text }}</p></article>{% endfor %}
+<h2>By month</h2><p><a href="/events/archive?month=2025-04">April 2025</a> <a href="/events/archive?month=2025-03">March 2025</a></p>{% endblock %}

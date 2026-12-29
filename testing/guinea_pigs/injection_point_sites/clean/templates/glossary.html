@@ -1,0 +1,4 @@
+{% extends "layout.html" %}
+{% block body %}
+<p>{% for l in letters %}<a href="/glossary?letter={{ l }}">{{ l|upper }}</a> {% endfor %}</p>{% for t, d in terms %}<p><b>{{ t }}</b>: {{ d }}</p>{% else %}<p>No words under {{ letter }}.</p>{% endfor %}
+{% endblock %}

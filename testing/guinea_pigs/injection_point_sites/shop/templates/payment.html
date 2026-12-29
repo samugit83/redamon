@@ -1,0 +1,5 @@
+{% extends "layout.html" %}{% set title = "Payment" %}
+{% block body %}<h1>Payment</h1><form method="post" action="/checkout/payment">
+<label>Name on card <input name="card_name"></label><label>Card number <input name="card_number" inputmode="numeric"></label>
+<label>Expires <input name="card_expiry" placeholder="MM/YY"></label><label>Code <input name="card_code" size="4"></label>
+<button>Pay now</button></form>{% endblock %}

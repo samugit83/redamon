@@ -1,0 +1,2 @@
+# The root .gitignore leaves XML out; here it is source.
+!*.xml

@@ -1,0 +1,11 @@
+{
+  "name": "skiffpost-developers",
+  "version": "2.6.0",
+  "private": true,
+  "main": "server.js",
+  "dependencies": {
+    "ejs": "3.1.10",
+    "express": "4.21.2",
+    "mongodb": "6.12.0"
+  }
+}

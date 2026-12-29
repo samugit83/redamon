@@ -1,0 +1,3 @@
+{% extends "layout.html" %}
+{% block body %}<h1>{{ title }}: {{ month }}</h1>
+{% if items %}<ul>{% for link, name, date in items %}<li><a href="{{ link }}">{{ name }}</a> <small>{{ date }}</small></li>{% endfor %}</ul>{% else %}<p>Nothing was published in this month.</p>{% endif %}{% endblock %}

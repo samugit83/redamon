@@ -1,0 +1,4 @@
+{% extends "layout.html" %}
+{% block body %}
+{% if rows %}<table>{% for r in rows %}<tr>{% for c in r %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</table>{% else %}<p>{{ none }}</p>{% endif %}<p><a href="{{ back }}">Back</a></p>
+{% endblock %}

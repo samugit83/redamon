@@ -1,0 +1,8 @@
+{% extends "layout.html" %}
+{% block body %}
+<p>We write to your tenants before a deep clean. These are the marks that our letter program fills in:</p>
+<table>{% raw %}<tr><td><code>{{ tenant }}</code></td><td>the name of the tenant</td></tr><tr><td><code>{{ 7 * visits }}</code></td><td>days until we are done</td></tr>
+<tr><td><code>${floor}</code></td><td>the floor, in letters from the old program</td></tr><tr><td><code>&lt;%= date %&gt;</code></td><td>the day of the visit</td></tr><tr><td><code>{$house}</code></td><td>the name of the house</td></tr>{% endraw %}</table>
+<h2>Example</h2><p class="letter">Dear {{ name }},<br>on {{ "<%= date %>" }} we clean the stairs on floor {{ "${floor}" }}. Please take in your mats, {{ "{{ tenant }}" }}.</p>
+<form action="/mailings"><label>Name in the example <input name="name" value="{{ name }}"></label><button>Show</button></form>
+{% endblock %}

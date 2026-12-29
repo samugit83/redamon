@@ -1,0 +1,9 @@
+body{background:#c9c4b5;font:13px/1.5 "Trebuchet MS",Arial,sans-serif;margin:16px;color:#2a2a22}
+table.frame{width:940px;margin:0 auto;background:#fffdf5;border:1px solid #7d765f;border-collapse:collapse}
+.head{background:#5b5438;color:#e9e3cb;padding:12px 16px}.head a{color:#fff;font-size:20px;font-weight:bold;text-decoration:none}
+.menu{background:#e4ddc3;padding:6px 16px;border-bottom:1px solid #7d765f}.menu a{margin-right:12px;color:#3f3a24}
+.main{padding:12px 16px 30px}h1{font-size:18px;color:#5b5438}h2{font-size:15px}
+.foot{background:#e4ddc3;padding:6px 16px;font-size:11px}
+table.list{border-collapse:collapse}table.list td,table.list th{border:1px solid #b5ad91;padding:4px 10px;text-align:left}table.list th{background:#f0ead3}
+.notice{border:3px double #5b5438;padding:20px;width:420px;text-align:center}
+.placard{background:#f4d94e;border:4px solid #2a2a22;padding:24px;width:360px;text-align:center;font-weight:bold}

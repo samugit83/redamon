@@ -1,0 +1,4 @@
+{% extends "layout.html" %}{% set title = "Basket" %}
+{% block body %}<h1>Your basket</h1>{% if lines %}<table><tr><th>Item</th><th>Pieces</th><th>Price</th><th></th></tr>
+{% for n, (item, pieces, price) in lines.items() %}<tr><td>{{ item }}</td><td>{{ pieces }}</td><td>{{ price }}</td><td><a href="/basket/remove?line={{ n }}">Remove</a></td></tr>{% endfor %}</table>
+<p><a class="button" href="/checkout/payment">Go to payment</a></p>{% else %}<p>Your basket is empty.</p>{% endif %}{% endblock %}

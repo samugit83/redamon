@@ -362,8 +362,8 @@ def cmd_plant(project_id: str) -> int:
     lead = next(v["props"] for v in lab.read_graph(project_id)["leads"]
                 if _same(item, site_of(v["props"]["baseurl"]), v["props"]["path"], v["props"]["injection_field"]))
     query = ("MATCH (v:Vulnerability {id: $id, project_id: $pid}) MATCH (e:Endpoint {project_id: $pid, path: $path})-[:HAS_PARAMETER]->"
-             "(p:Parameter {name: $field}) WITH v, e, p LIMIT 1 CREATE (n:Vulnerability) SET n = properties(v), n.id = $id + '-planted', "
-             "n.path = $path, n.injection_field = $field, n.matched_at = e.baseurl + $path, n.url = e.baseurl + $path "
+             "(p:Parameter {name: $field}) WITH v, e, p LIMIT 1 CREATE (n:Vulnerability) SET n = v {.*, id: $id + '-planted'} "
+             "SET n.path = $path, n.injection_field = $field, n.matched_at = e.baseurl + $path, n.url = e.baseurl + $path "
              "MERGE (e)-[:HAS_VULNERABILITY]->(n) MERGE (n)-[:AFFECTS_PARAMETER]->(p) RETURN count(n) AS n")
     params = {"id": lead["id"], "pid": project_id, "path": safe["path"], "field": _text(safe.get("field"))}
     out = subprocess.run(["docker", "exec", "-i", "-e", "NEO4J_PASSWORD", "redamon-neo4j", "cypher-shell", "-u", "neo4j", "--format", "plain",

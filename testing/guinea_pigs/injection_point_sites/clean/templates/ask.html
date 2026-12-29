@@ -1,0 +1,4 @@
+{% extends "layout.html" %}
+{% block body %}
+<form method="{{ method }}" action="{{ action }}">{% for name, label, sample in fields %}<label>{{ label }} <input name="{{ name }}" value="{{ sample }}"></label>{% endfor %}<button>{{ button }}</button></form>
+{% endblock %}
