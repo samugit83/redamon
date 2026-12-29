@@ -153,7 +153,8 @@ def cmd_setup(name: str, start: bool) -> str:
         settings = {**NO_LOOKUPS, **settings}
         if "domain_discovery" not in scenario.get("no_modules", []):
             settings["scanModules"] = ["domain_discovery", *settings["scanModules"]]
-        scope = {"domainBatchHosts": names} if len(names) > 1 else {"targetDomain": names[0]}
+        # Typed as hosts, not as a domain: a domain alone means "find its subdomains", the name itself left out.
+        scope = {"domainBatchHosts": names}
     body = call(mcp, "create_project", {
         "name": f"injection-points-e2e {name} (temp)", "engagementKind": "internal", **scope, "settings": settings,
         "idempotencyKey": f"injection-points-e2e-{name}-{int(time.time())}",
@@ -574,8 +575,11 @@ def verify(name: str, project_id: str, alongside: bool = False) -> int:
     failures = [] if state in ("completed", "complete", "done", "finished") else [f"the scan ended as {state}"]
     log = {role: hits(role) for role in ROLES}
     found = read_graph(project_id)
-    ran = SOURCE in ((data.get("metadata") or {}).get("modules_executed") or [])
     summary = (data.get(SOURCE) or {}).get("summary") or {}
+    # With domain discovery off the scan continues an older result file, this module's old part included.
+    began = str((call(mcp, "get_recon_status", {"projectId": project_id}).get("lastRun") or {}).get("startedAt") or "")
+    ran = (SOURCE in ((data.get("metadata") or {}).get("modules_executed") or [])
+           and str(summary.get("started_at") or "9")[:19] >= began[:19])
 
     if scenario.get("module", True):
         if not ran:
@@ -586,7 +590,7 @@ def verify(name: str, project_id: str, alongside: bool = False) -> int:
         failures += check_leads(found, scenario) + check_fields(found, scenario, project_id)
         failures += check_findings(found, scenario) + check_results(found, scenario)
     elif scenario.get("kept"):
-        report.append(f"- graph: {len(found['leads'])} finding(s), {len(found['fields'])} field(s); the module did not run")
+        report.append(f"- graph: {len(found['leads'])} finding(s), {len(found['fields'])} field(s)")
         if ran:
             failures.append("the module ran, and this scenario gives it nothing to do")
     else:
