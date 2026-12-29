@@ -338,10 +338,10 @@ class TestText(unittest.TestCase):
             self.assertEqual(skill_parts.reserved_errors(part), [])
 
     def test_every_tool_it_names_exists(self):
-        named = set(re.findall(r"\b(?:execute_\w+|query_graph|kali_shell|proxy_brain|cve_intel)\b",
-                               "\n".join(everything())))
-        self.assertEqual(named, {"execute_curl", "execute_code", "query_graph", "proxy_brain"})
-        self.assertEqual(named - set(TOOL_REGISTRY), set())
+        tools = re.compile(r"\b(?:execute_\w+|query_graph|kali_shell|proxy_brain|cve_intel)\b")
+        self.assertEqual(set(tools.findall(own_text(everything()))),
+                         {"execute_curl", "execute_code", "query_graph", "proxy_brain"})
+        self.assertEqual(set(tools.findall("\n".join(everything()))) - set(TOOL_REGISTRY), set())
 
     def test_tools_that_send_too_much_are_named_nowhere(self):
         """clairvoyance: 1,118 requests in 8 s with 157 mutations. arjun: over the 30 of rule 5."""
