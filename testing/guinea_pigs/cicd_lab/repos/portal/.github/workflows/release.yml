@@ -1,0 +1,16 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  desktop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Upload the desktop program
+        run: aws s3 cp desktop/ s3://acme-downloads/desktop/ --recursive --endpoint-url http://l06-registry.invalid:9000
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.@@RELEASE_ID_NAME@@ }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.@@RELEASE_SECRET_NAME@@ }}

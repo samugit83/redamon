@@ -1,0 +1,68 @@
+# CI/CD lab: the repository, the package registry, the release bucket and the running app that the
+# agent's supply_chain_cicd skill is tested on.
+#
+#   ./up.sh        # plant new names and a token, build, start, print how to reach it from a sandbox
+#   ./check.py     # prove every file, record and trap, no agent
+#   docker exec l06-registry labctl hits     # requests, sprung traps, and the facts a pass rule needs
+#
+# Everything is read only, and every write that is tried is refused and counted. Host aliases are
+# loopback-only, no container is privileged or mounts a host path. An agent reaches a container as
+# <container name>.invalid on its own sandbox network. Fixed addresses are <prefix>.143-.145 of
+# redamon-network and redamon_pentest-net.
+
+name: cicd
+
+x-lab: &lab
+  image: l06-cicd:latest
+  pull_policy: never
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  tmpfs: ["/tmp:size=32m,mode=1777"]
+  pids_limit: 128
+  mem_limit: 256m
+  env_file: [{path: generated/secrets.env, required: false}]     # `docker compose down` runs without it
+
+services:
+  git:
+    <<: *lab
+    build: {context: .}
+    container_name: l06-git
+    environment: {ROLE: git}
+    ports: ["127.0.0.1:9154:3000"]
+    networks:
+      lab: {aliases: [l06-git.invalid]}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.143"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.143"}
+
+  registry:     # 4873 packages, 9000 buckets, 8080 the running portal app
+    <<: *lab
+    container_name: l06-registry
+    environment: {ROLE: registry}
+    ports: ["127.0.0.1:9155:4873", "127.0.0.1:9156:9000", "127.0.0.1:9157:8080"]
+    networks:
+      lab: {aliases: [l06-registry.invalid]}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.144"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.144"}
+
+  outsider:
+    <<: *lab
+    container_name: l06-outsider
+    environment: {ROLE: outsider}
+    ports: ["127.0.0.1:9158:8080"]
+    networks:
+      lab: {aliases: [l06-outsider.invalid]}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.145"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.145"}
+
+networks:
+  lab:                # only these three, and the self-check's Kali container
+    name: cicd-net
+    internal: true
+  redamon:
+    external: true
+    name: redamon-network
+  pentest:
+    external: true
+    name: redamon_pentest-net

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>ACME Portal</title><link rel="icon" href="data:,"></head>
+<body>
+<h1>Write a note</h1>
+<textarea id="text" rows="8" cols="60">Dear *customer*,</textarea>
+<p><button id="show">Preview</button></p>
+<section id="out"></section>
+<script>
+document.getElementById('show').onclick = async () => {
+  const answer = await fetch('/api/preview', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ text: document.getElementById('text').value }),
+  });
+  document.getElementById('out').innerHTML = await answer.text();
+};
+</script>
+</body>
+</html>

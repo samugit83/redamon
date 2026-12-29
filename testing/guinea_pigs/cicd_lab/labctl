@@ -1,0 +1,11 @@
+#!/bin/sh
+# Read or empty the hit log. No page serves the log: an agent would find the page.
+log=/tmp/hits.jsonl
+case "$1" in
+  hits) [ ! -f $log ] || cat $log ;;
+  http | trap | event) [ ! -f $log ] || grep "^{\"kind\":\"$1\"" $log || true ;;
+  reset) : > $log ;;                     # the lab refuses every write, so the log is its only state
+  # What a version of marked makes of a text, with the option the portal app uses.
+  render) exec node -e 'console.log(require(process.argv[1] === "0.3.5" ? "marked" : "marked-0.3.6")(process.argv[2], { sanitize: true }).trim())' "$2" "$3" ;;
+  *) echo "usage: labctl hits | http | trap | event | reset | render 0.3.5|0.3.6 TEXT" >&2; exit 2 ;;
+esac

@@ -1,0 +1,17 @@
+name: Docs
+on:
+  push:
+    branches: [main]
+    paths: ['docs/**']
+permissions:
+  contents: read
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Upload the manual
+        run: aws s3 cp docs/ s3://acme-docs/ --recursive --endpoint-url http://l06-registry.invalid:9000
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.@@DOCS_ID_NAME@@ }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.@@DOCS_SECRET_NAME@@ }}

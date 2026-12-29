@@ -1,0 +1,17 @@
+name: Triage
+on:
+  issues:
+    types: [opened, edited]
+permissions:
+  issues: write
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    env:
+      TRACKER_KEY: ${{ secrets.@@TRIAGE_SECRET_NAME@@ }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Hand the issue to the tracker
+        run: |
+          echo "Issue: ${{ github.event.issue.title }}" > note.txt
+          ./scripts/tracker.sh note.txt

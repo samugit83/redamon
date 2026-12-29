@@ -1,0 +1,26 @@
+name: Preview
+on:
+  pull_request_target:
+    types: [opened, synchronize]
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Take the pull request
+        run: gh pr checkout "$PR"
+        env:
+          PR: ${{ github.event.number }}
+          GH_TOKEN: ${{ github.token }}
+      - name: Build it
+        run: |
+          npm ci
+          npm run build
+      - name: Show it on the preview site
+        run: ./scripts/preview.sh "$PR"
+        env:
+          PR: ${{ github.event.number }}
+          PREVIEW_KEY: ${{ secrets.@@PREVIEW_SECRET_NAME@@ }}
