@@ -13,6 +13,7 @@ import re
 import shutil
 import socket
 import subprocess  # noqa: F401 - the tool tests fake docker through zap.subprocess
+import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -669,14 +670,20 @@ def run_zap_ajax_spider(
 
     all_urls = []
     seeds_failed = 0
-    workers = max(1, int(parallelism or 1))
+    workers = min(max(1, int(parallelism or 1)), len(seeds))
+    started = time.monotonic()
+    # A seed that succeeds says nothing of its own, and one can take the whole of
+    # its budget: without these lines a long crawl is silent for hours (#273).
+    print(f"[*][ZAP Ajax] Crawling {len(seeds)} seed URL(s), {workers} at a time, at most "
+          f"{_duration(_zap_seed_timeout(max_duration))} each: at most "
+          f"{_duration(_zap_time_left(len(seeds), workers, max_duration))} in all", flush=True)
     try:
-        with ThreadPoolExecutor(max_workers=min(workers, len(seeds))) as executor:
+        with ThreadPoolExecutor(max_workers=workers) as executor:
             futures = {
                 executor.submit(crawl_seed, index, seed): seed
                 for index, seed in enumerate(seeds)
             }
-            for future in as_completed(futures):
+            for done, future in enumerate(as_completed(futures), 1):
                 try:
                     urls, failed, error = future.result()
                     all_urls.extend(urls)
@@ -692,6 +699,10 @@ def run_zap_ajax_spider(
                         "seed_url": _safe_url_detail(futures[future]),
                         "message": str(exc),
                     })
+                left = _zap_time_left(len(seeds) - done, workers, max_duration)
+                print(f"[*][ZAP Ajax] Seed {done}/{len(seeds)} done ({seeds_failed} failed), "
+                      f"{len(all_urls)} URL(s) so far, {_duration(time.monotonic() - started)} elapsed"
+                      + (f", at most {_duration(left)} left" if left else ""), flush=True)
 
         filtered, filter_meta = filter_zap_ajax_urls(
             all_urls,
@@ -800,6 +811,16 @@ def _zap_seed_timeout(max_duration: int) -> int:
     start and export. Anything shorter cuts off a crawl that is still within plan.
     """
     return (int(max_duration) + _zap_passive_minutes(max_duration)) * 60 + 180
+
+
+def _zap_time_left(seeds: int, workers: int, max_duration: int) -> int:
+    """The longest the remaining seeds can take, in seconds."""
+    return -(-seeds // workers) * _zap_seed_timeout(max_duration)
+
+
+def _duration(seconds: float) -> str:
+    minutes = int(seconds) // 60
+    return f"{minutes // 60}h{minutes % 60:02d}m" if minutes >= 60 else f"{minutes}m{int(seconds) % 60:02d}s"
 
 
 def _zap_container_bytes() -> int:
