@@ -53,7 +53,7 @@ from urllib.parse import urlparse
 
 #: Bump on ANY change to a table, a threshold or a rule below. Stored with each
 #: run so two runs are only comparable when this matches.
-SCORE_MODEL_VERSION = "v3.13.0"
+SCORE_MODEL_VERSION = "v3.14.0"
 
 
 # ===========================================================================
@@ -1128,6 +1128,12 @@ def detector_key(finding: dict) -> str:
         if kind:
             return f"urlscan_leak:{kind_type}:{kind}"
         return f"urlscan_leak:{kind_type}" if kind_type else "urlscan_leak"
+
+    if source == "injection_point_scan":
+        # Per class: a false positive on a field guessed from its name (ssrf)
+        # must not teach down fields that reacted to a test value (sqli).
+        kind = part(finding.get("type"))
+        return f"{source}:{kind}" if kind else source
 
     if label in ("Secret", "GithubSecret", "GithubSensitiveFile",
                  "MultiscannerFinding") or source in ("trufflehog", "github_hunt"):

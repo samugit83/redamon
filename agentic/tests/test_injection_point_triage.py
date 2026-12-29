@@ -42,6 +42,15 @@ def _lead(**over):
     return _projected_row(**base)
 
 
+class TestDetectorKey(unittest.TestCase):
+    def test_a_false_positive_teaches_only_its_own_class(self):
+        guessed, tested = _lead(type="ssrf"), _lead(type="sql_injection")
+        self.assertEqual(sm.detector_key(guessed), "injection_point_scan:ssrf")
+        noisy = sm.ProjectFacts(detector_labels={sm.detector_key(guessed): {"real": 0, "fp": 30}})
+        self.assertLess(sm.confidence(guessed, noisy).value, sm.confidence(guessed, sm.ProjectFacts()).value)
+        self.assertEqual(sm.confidence(tested, noisy).value, sm.confidence(tested, sm.ProjectFacts()).value)
+
+
 class TestTiering(unittest.TestCase):
     def test_confidence_row(self):
         self.assertEqual(sm.CONFIDENCE_BY_SOURCE["injection_point_scan"], 0.75)
