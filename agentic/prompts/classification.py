@@ -151,6 +151,21 @@ _BUILTIN_SKILL_MAP = {
     'crypto_attack': (_CRYPTO_ATTACK_SECTION, 'm', 'crypto_attack'),
 }
 
+#: One more line on the section of a skill that owns recon's injection leads. Shown only
+#: while the project runs that scan, so the prompt of every other project is unchanged.
+_INJECTION_POINT_HINTS = {
+    'ssrf': "- Recon's injection point scan ran on this project: pick this skill to prove its SSRF leads "
+            "(injection_class 'ssrf': fields that may make the server fetch an address)\n",
+}
+
+
+def _skill_section(skill_id: str) -> str:
+    section = _BUILTIN_SKILL_MAP[skill_id][0]
+    if skill_id in _INJECTION_POINT_HINTS and get_setting('INJECTION_POINT_SCAN_ENABLED', False):
+        section += _INJECTION_POINT_HINTS[skill_id]
+    return section
+
+
 # Classification instructions for built-in skills (no priority — best match wins)
 _CLASSIFICATION_INSTRUCTIONS = {
     'phishing_social_engineering': """   - **phishing_social_engineering**:
@@ -254,8 +269,7 @@ def build_skill_menu(enabled_builtins: set[str], enabled_user_skills: list[dict]
     ]
     for sid in order:
         if sid in enabled_builtins:
-            section_text, _, _ = _BUILTIN_SKILL_MAP[sid]
-            parts.append(section_text.rstrip())
+            parts.append(_skill_section(sid).rstrip())
             parts.append(_CLASSIFICATION_INSTRUCTIONS[sid])
     for skill in (enabled_user_skills or []):
         preview = skill.get('description') or skill.get('content', '')[:500]
@@ -327,8 +341,7 @@ def build_classification_prompt(objective: str) -> str:
     # Built-in skills (only enabled ones)
     for skill_id in ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit', 'denial_of_service', 'sql_injection', 'xss', 'ssrf', 'rce', 'deserialization', 'path_traversal', 'access_control', 'http_request_smuggling', 'xxe', 'crypto_attack']:
         if skill_id in enabled_builtins:
-            section_text, _, _ = _BUILTIN_SKILL_MAP[skill_id]
-            parts.append(section_text)
+            parts.append(_skill_section(skill_id))
 
     # User skills — use description if available, otherwise first 500 chars of content
     for skill in enabled_user_skills:

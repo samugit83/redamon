@@ -89,6 +89,7 @@ from .ssrf_prompts import (
     SSRF_GOPHER_CHAINS,
     SSRF_DNS_REBINDING,
     SSRF_PAYLOAD_REFERENCE,
+    SSRF_INJECTION_POINT_LEADS,
     SSRF_CLOUD_PROVIDER_BLOCKS,
     SSRF_CLOUD_DISABLED_STUB,
 )
@@ -392,6 +393,9 @@ def _build_builtin_skill_workflow_parts(
             parts.append(_seam.resolve_skill_part("ssrf", "dns_rebinding", SSRF_DNS_REBINDING))
         if ssrf_payref_enabled:
             parts.append(_seam.resolve_skill_part("ssrf", "payload_reference", SSRF_PAYLOAD_REFERENCE))
+        if get_setting('INJECTION_POINT_SCAN_ENABLED', False):
+            parts.append(_seam.resolve_skill_part(
+                "ssrf", "injection_point_leads", SSRF_INJECTION_POINT_LEADS))
         return parts
     elif (attack_path_type == "path_traversal"
             and "path_traversal" in enabled_builtins
@@ -851,6 +855,7 @@ __all__ = [
     "SSRF_GOPHER_CHAINS",
     "SSRF_DNS_REBINDING",
     "SSRF_PAYLOAD_REFERENCE",
+    "SSRF_INJECTION_POINT_LEADS",
     "SSRF_CLOUD_PROVIDER_BLOCKS",
     "SSRF_CLOUD_DISABLED_STUB",
     # RCE

@@ -96,6 +96,8 @@ _SPECS = (
     ("ssrf", "dns_rebinding", "ssrf_prompts.SSRF_DNS_REBINDING", PLAIN, (), "SSRF_DNS_REBINDING_ENABLED"),
     ("ssrf", "payload_reference", "ssrf_prompts.SSRF_PAYLOAD_REFERENCE", PLAIN, (),
      "SSRF_PAYLOAD_REFERENCE_ENABLED"),
+    ("ssrf", "injection_point_leads", "ssrf_prompts.SSRF_INJECTION_POINT_LEADS", PLAIN, (),
+     "INJECTION_POINT_SCAN_ENABLED"),
 
     ("path_traversal", "tools", "path_traversal_prompts.PATH_TRAVERSAL_TOOLS", TEMPLATE,
      ("path_traversal_archive_extraction_enabled", "path_traversal_oob_callback_enabled",

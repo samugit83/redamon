@@ -943,6 +943,7 @@ def fire_record_finding(
     fireteam_id: Optional[str] = None,
     skill: str = "",
     route_exposure_on: bool = False,
+    injection_point_on: bool = False,
     weakness: str = "",
     url: str = "",
     http_method: str = "",
@@ -987,6 +988,7 @@ def fire_record_finding(
         fireteam_id=fireteam_id,
         skill=skill,
         route_exposure_on=route_exposure_on,
+        injection_point_on=injection_point_on,
         weakness=weakness or "",
         url=url or "",
         http_method=http_method or "",
@@ -1011,7 +1013,7 @@ def _write_finding(
     confidence, phase, iteration, related_cves, related_ips,
     related_finding_ids=None,
     agent_id="root", source_agent="root", fireteam_id=None,
-    skill="", route_exposure_on=False,
+    skill="", route_exposure_on=False, injection_point_on=False,
     weakness="", url="", http_method="", parameter="", port=None, cwe_ids=None,
     step_success=False, promote=False, known_secrets=None, chat_secrets=None, notify=None,
     code_locations=None, evidence_basis="",
@@ -1080,6 +1082,7 @@ def _write_finding(
             user_id, project_id, evidence=evidence or "",
             related_finding_ids=related_finding_ids or [], skill=skill or "",
             route_exposure_on=bool(route_exposure_on),
+            injection_point_on=bool(injection_point_on),
         )
         _promote_sighting(
             session, user_id, project_id, enabled=promote, confirms_landed=confirms_landed,
@@ -1097,7 +1100,7 @@ def _write_finding(
 
 def _promote_sighting(session, user_id, project_id, *, enabled, confirms_landed=0,
                       sibling_finding_ids=None, skill="", route_exposure_on=False,
-                      notify=None, **fields) -> str:
+                      injection_point_on=False, notify=None, **fields) -> str:
     """Promote one ChainFinding into the agent's own Vulnerability. Never raises.
 
     The ChainFinding CREATE has committed by now, so an exception escaping into
@@ -1142,7 +1145,8 @@ def _promote_sighting(session, user_id, project_id, *, enabled, confirms_landed=
         decision = av.promotion_decision(sighting, confirms_landed, enabled=bool(enabled))
         if decision.promote and sibling_finding_ids:
             landed = _confirmable_count(session, sibling_finding_ids, user_id, project_id,
-                                        skill=skill, route_exposure_on=route_exposure_on)
+                                        skill=skill, route_exposure_on=route_exposure_on,
+                                        injection_point_on=injection_point_on)
             decision = av.promotion_decision(sighting, landed, enabled=bool(enabled))
         if not decision.promote:
             logger.debug("[%s/%s] promotion_skipped: %s chain=%s finding=%s",
@@ -1230,6 +1234,18 @@ _CONFIRMABLE_LABELS = (
 _MAX_CONFIRMS_IDS = 25
 #: The only skill whose CONFIRMS edge lands on a route exposure lead.
 ROUTE_EXPOSURE_LEAD_OWNER = "access_control"
+#: The skills whose CONFIRMS edge lands on an injection point lead, by its
+#: injection_class. open_redirect and verbose_error have none: recon proves
+#: them itself, so they are never leads.
+INJECTION_POINT_LEAD_OWNERS = {
+    "ssrf": ["ssrf"],
+    "template_injection": ["rce"],
+    "query_injection": ["sql_injection", "rce"],
+    "ldap_injection": ["sql_injection", "rce"],
+    "sql_injection": ["sql_injection"],
+    "xpath_injection": ["sql_injection"],
+    "nosql_injection": ["sql_injection"],
+}
 
 #: Which node of _CONFIRMABLE_LABELS a cited id may CONFIRM, on a bound
 #: `target_id`: the write in _resolve_finding_bridges and its read-only twin
@@ -1246,11 +1262,27 @@ ROUTE_EXPOSURE_LEAD_OWNER = "access_control"
 #:   content", a public-by-design route included; its CONFIRMS edges would have
 #:   promoted them all to T1. A signature finding is proven by recon already,
 #:   so any skill may still record its re-check.
+#: - An injection point LEAD the same way: only from a skill that owns its class,
+#:   and only while the module is on. Leads outlive the switch, but the text
+#:   holding their proof standard does not.
 _CONFIRM_TARGET_WHERE = """(target.id = target_id OR target.finding_id = target_id)
               AND coalesce(target.source, '') <> 'agent'
               AND (($skill = $lead_owner AND $route_exposure_on)
                    OR coalesce(target.source, '') <> 'route_exposure'
-                   OR coalesce(target.needs_agent_confirmation, false) = false)"""
+                   OR coalesce(target.needs_agent_confirmation, false) = false)
+              AND (coalesce(target.source, '') <> 'injection_point_scan'
+                   OR coalesce(target.needs_agent_confirmation, false) = false
+                   OR ($injection_point_on
+                       AND $skill IN coalesce($injection_point_owners[target.injection_class], [])))"""
+
+
+def _confirm_target_params(skill, route_exposure_on, injection_point_on) -> dict:
+    """What _CONFIRM_TARGET_WHERE reads besides the ids and the tenant."""
+    return {"skill": skill or "", "lead_owner": ROUTE_EXPOSURE_LEAD_OWNER,
+            "route_exposure_on": bool(route_exposure_on),
+            "injection_point_on": bool(injection_point_on),
+            "injection_point_owners": INJECTION_POINT_LEAD_OWNERS}
+
 
 _CVE_REGEX = re.compile(r"\bCVE-\d{4}-\d{4,7}\b", re.IGNORECASE)
 _URL_PATH_REGEX = re.compile(r"(?<![\w/])(/[A-Za-z0-9][A-Za-z0-9_\-./]{0,200})")
@@ -1301,6 +1333,7 @@ def _resolve_finding_bridges(
     session, finding_id, related_cves, related_ips, finding_type, user_id, project_id,
     *, evidence: str = "", related_finding_ids=None, skill: str = "",
     route_exposure_on: bool = False,
+    injection_point_on: bool = False,
 ) -> int:
     """Create bridge rels from ChainFinding to recon nodes; return how many
     CONFIRMS edges landed, which decides whether the finding is promoted.
@@ -1344,8 +1377,7 @@ def _resolve_finding_bridges(
             RETURN count(target) AS confirmed
             """,
             {"fid": finding_id, "finding_ids": finding_ids, "uid": uid, "pid": pid,
-             "skill": skill or "", "lead_owner": ROUTE_EXPOSURE_LEAD_OWNER,
-             "route_exposure_on": bool(route_exposure_on)},
+             **_confirm_target_params(skill, route_exposure_on, injection_point_on)},
         ), "confirmed")
 
     # FOUND_ON -> IP or Subdomain (pre-sort by type, then batch each)
@@ -1469,7 +1501,7 @@ def _count(result, key: str) -> int:
 
 
 def _confirmable_count(session, finding_ids, user_id, project_id, *, skill="",
-                       route_exposure_on=False) -> int:
+                       route_exposure_on=False, injection_point_on=False) -> int:
     """How many CONFIRMS edges these ids would land, written by nothing. The
     ids come from `confirming_ids`, already capped per finding."""
     ids = [str(fid).strip() for fid in (finding_ids or ()) if fid and str(fid).strip()]
@@ -1477,8 +1509,8 @@ def _confirmable_count(session, finding_ids, user_id, project_id, *, skill="",
         return 0
     return _count(session.run(
         CONFIRMABLE_CYPHER,
-        {"finding_ids": ids, "uid": user_id, "pid": project_id, "skill": skill or "",
-         "lead_owner": ROUTE_EXPOSURE_LEAD_OWNER, "route_exposure_on": bool(route_exposure_on)},
+        {"finding_ids": ids, "uid": user_id, "pid": project_id,
+         **_confirm_target_params(skill, route_exposure_on, injection_point_on)},
     ), "confirmable")
 
 
@@ -1814,6 +1846,7 @@ def fire_record_exploit_success(
     sibling_finding_ids: Optional[List[str]] = None,
     skill: str = "",
     route_exposure_on: bool = False,
+    injection_point_on: bool = False,
     promote: bool = False,
     known_secrets: Optional[List[str]] = None,
     chat_secrets: Optional[List[str]] = None,
@@ -1854,6 +1887,7 @@ def fire_record_exploit_success(
         sibling_finding_ids=list(sibling_finding_ids or []),
         skill=skill or "",
         route_exposure_on=bool(route_exposure_on),
+        injection_point_on=bool(injection_point_on),
         promote=bool(promote),
         known_secrets=[str(s) for s in (known_secrets or []) if s],
         chat_secrets=[str(s) for s in (chat_secrets or []) if s],
@@ -1871,7 +1905,8 @@ def _write_exploit_success(
     metasploit_module, payload, session_id, username,
     password_found, evidence, execution_trace, iteration,
     url="", weakness="", http_method="", parameter="", sibling_finding_ids=None, skill="",
-    route_exposure_on=False, promote=False, known_secrets=None, chat_secrets=None, notify=None,
+    route_exposure_on=False, injection_point_on=False,
+    promote=False, known_secrets=None, chat_secrets=None, notify=None,
     code_locations=None, evidence_basis="",
 ):
     driver = _get_driver(uri, user, password)
@@ -2034,7 +2069,7 @@ def _write_exploit_success(
         _promote_sighting(
             session, user_id, project_id, enabled=promote,
             sibling_finding_ids=sibling_finding_ids, skill=skill,
-            route_exposure_on=route_exposure_on,
+            route_exposure_on=route_exposure_on, injection_point_on=injection_point_on,
             finding_type=props["finding_type"], severity=props["severity"],
             confidence=props["confidence"], weakness=weakness, url=url, port=target_port,
             http_method=http_method, parameter=parameter,

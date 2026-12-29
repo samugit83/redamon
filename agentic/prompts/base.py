@@ -798,7 +798,8 @@ def build_attack_path_behavior(attack_path_type):
         return ""  # Not yet classified
     else:
         return (f"Follow the workflow guidance in the Available Tools section for attack path: {attack_path_type}"
-                + _route_exposure_nudge(attack_path_type))
+                + _route_exposure_nudge(attack_path_type)
+                + _injection_point_nudge(attack_path_type))
 
 
 #: One sentence per skill that owns a kind of recon route-exposure result.
@@ -822,6 +823,22 @@ def _route_exposure_nudge(attack_path_type) -> str:
         return ""
     from project_settings import get_setting
     return ("\n" + sentence) if get_setting('ROUTE_EXPOSURE_ENABLED', False) else ""
+
+
+#: One sentence per skill that owns a class of recon's injection leads.
+_INJECTION_POINT_NUDGES = {
+    "ssrf": "Recon's SSRF leads are in the graph: work them first with the SSRF leads steps, record each "
+            "proof in the same response, then verify the CONFIRMS edge.",
+}
+
+
+def _injection_point_nudge(attack_path_type) -> str:
+    """As `_route_exposure_nudge`, for recon's injection point scan."""
+    sentence = _INJECTION_POINT_NUDGES.get(attack_path_type)
+    if not sentence:
+        return ""
+    from project_settings import get_setting
+    return ("\n" + sentence) if get_setting('INJECTION_POINT_SCAN_ENABLED', False) else ""
 
 
 def build_kali_install_prompt():

@@ -601,3 +601,71 @@ When the allowlist permits a trusted domain that has its own open redirect, chai
 
 When a similar pattern appears in your target, cite the precedent in the finding evidence - it sharpens the report.
 """
+
+
+# =============================================================================
+# SSRF INJECTION POINT LEADS (INJECTION_POINT_SCAN_ENABLED only)
+# =============================================================================
+
+from .injection_point_shared import (  # noqa: E402
+    READING_THE_LEADS as _READING_THE_LEADS,
+    RECORD_CONTRACT as _RECORD_CONTRACT,
+    lead_query as _lead_query,
+)
+
+SSRF_INJECTION_POINT_LEADS = """
+## SSRF LEADS (recon found fields that may make the server fetch an address)
+
+Recon's injection point scan read the names, values and pages of every known field and
+wrote a lead (`source='injection_point_scan'`, `needs_agent_confirmation=true`, severity
+info) for each one that looks like the server fetches the address in it. It sent NOTHING to
+these fields: every SSRF lead rests on its name (`proof = name_only`). Your job is to prove
+or reject each one.
+
+**I0. When this applies.** Run query_graph for
+`MATCH (v:Vulnerability {source:'injection_point_scan', injection_class:'ssrf'}) RETURN count(v)`.
+If there are none, say "recon's injection point scan has not run or found no SSRF lead" and
+continue with the workflow above. Never reuse a count from an earlier turn.
+
+**I1. Pull the leads. They come BEFORE the broad inventory of Step 1.**
+""" + _lead_query(["ssrf"]) + """
+`subtype` says what the server probably fetches for, so send a value of that shape:
+`webhook` and `generic` any URL; `document_render` an HTML page (the renderer also loads
+what the page links to); `media` a URL ending in an image name; `link_preview` a page with a
+title; `import_feed` a feed or data file. `hint_reasons` says why the field was picked: two
+different reasons are a stronger lead than a name alone.
+""" + _READING_THE_LEADS + """
+### I2. Proof standard for an SSRF lead
+
+Send the request the page itself sends: same method, same other fields, only this field
+changed. A field on a POST form may store or send something real: one request per try, and
+skip a form that pays, orders, deletes or writes to other people.
+
+1. **A callback from the server.** With the callback listener of Step 2, put one address in
+   the field with a path token used for this lead only, for example
+   `https://REGISTERED_DOMAIN/<8 random characters>`. The proof is an HTTP request for exactly
+   that path whose source address is the server's own. Compare it with the target's addresses
+   in the graph and with your own sandbox's address. A source you cannot place still counts
+   when a second new token brings the same source back and it is not yours; say so in the
+   evidence. These are NOT proof: a DNS lookup alone (a resolver or a filter may do it), a
+   request made by your own browser or curl, a token you also opened yourself.
+2. **When the callback listener is off or nothing can leave the network:** the answer returns
+   the body of a page only the server can read, for example a path that refuses you directly
+   and answers through the field. The status code or the time alone is not enough.
+
+Once it is proven, and only then, answer two questions with one request each, and put the
+answers in the evidence:
+- **Does it return the content?** Fetch an address whose body you know and look for that body
+  in the answer: content that comes back makes internal pages readable.
+- **Does it follow line breaks?** Put `%0d%0a` and a harmless header such as
+  `X-Check: <token>` after the path, and look for that header as its own line in the callback:
+  it means requests can be split. Send no second request through it.
+
+The settings at the top still decide the rest: cloud metadata, gopher and internal ports
+only where they are enabled.
+
+### I3. Record, then verify
+""" + _RECORD_CONTRACT + """
+Use `weakness: "ssrf"`. When every lead is proven or rejected, continue with the workflow
+above for the fields recon did not flag.
+"""

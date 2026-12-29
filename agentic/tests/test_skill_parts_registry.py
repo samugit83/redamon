@@ -36,6 +36,7 @@ EXPECTED = [
     ("ssrf", "gopher_chains", "plain"),
     ("ssrf", "dns_rebinding", "plain"),
     ("ssrf", "payload_reference", "plain"),
+    ("ssrf", "injection_point_leads", "plain"),
     ("path_traversal", "tools", "template"),
     ("path_traversal", "safe_values", "plain"),
     ("path_traversal", "safe_state", "plain"),
@@ -115,7 +116,7 @@ def _resolve(constant: str):
 def test_parts_and_order_are_the_published_list():
     got = [(p.skill_id, p.part_id, p.kind) for p in skill_parts.all_parts()]
     assert got == EXPECTED
-    assert len(got) == 58
+    assert len(got) == 59
 
 
 def test_text_is_the_module_constant_itself():
