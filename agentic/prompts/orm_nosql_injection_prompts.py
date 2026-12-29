@@ -399,7 +399,8 @@ ORM_NOSQL_INJECTION_POINT_LEADS = r"""
 ## NOSQL INJECTION LEADS
 
 Recon's injection point scan sent `$ne` and `$eq` with a random value to the fields it knows and wrote
-a lead where the two pages were opposite. Work these leads FIRST, then look for more fields. It never
+a lead where the two pages were opposite (`proof` `operator`). Where a quote broke the page it also asked
+a true and a false condition in JavaScript (`proof` `boolean`, `engine` `javascript`). Work these leads FIRST, then look for more fields. It never
 tries an ORM or a GraphQL filter: no lead is normal and clears nothing.
 
 Count them with `query_graph`:
@@ -413,6 +414,9 @@ yourself. Otherwise pull them:
    again. Both T find rows (or open the login) and F does not: the lead is proven. An error page is
    neither T nor F. No made-up field here: `$ne` matches it too. On a login keep the rules of the login:
    a test account, the operator in the password only.
+   `engine` `javascript`: your text stands inside a `$where` condition, and `$ne` or `$in` say nothing
+   about it. Take the lead's `payload`: T `<seen>' && '41'=='41`, F `<seen>' && '41'=='57`, three rounds
+   with NEW numbers, then once `<seen>' && typeof '41'=='string`, which only JavaScript answers with T. Skip step 2.
 2. Before you record, try ONE hidden field on the same endpoint with requests 3 to 6. It says how
    serious the bug is. Not on a login.
 3. Write ONE entry, with the lead's id and each of its `nuclei_ids` this proves: `parameter` is the lead's field, the evidence holds both

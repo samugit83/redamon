@@ -585,7 +585,7 @@ numbers in every round. Compare the content (rows, a word of the page), not only
 | `query_injection` | Recon could not tell which engine. Three rounds as above, then one question only one engine can answer: a version function for SQL, `string-length(name(/*))>0` against `>1000` for XPath |
 | `xpath_injection` | Three rounds, and the `string-length(name(/*))` question above |
 | `ldap_injection` | A search by first letters that narrows: `a*` matches, `ab*` matches, `aq*` does not. At most 3 letters |
-| `nosql_injection` | `$ne` and `$eq` with the same random value give opposite pages (`<field>[$ne]=x` in an address, `{"$ne": "x"}` in JSON), and one `$regex` for a first letter answers as it should |
+| `nosql_injection` | `$ne` and `$eq` with the same random value give opposite pages (`<field>[$ne]=x` in an address, `{"$ne": "x"}` in JSON), and one `$regex` for a first letter answers as it should. `engine` = `javascript`: three true/false rounds written as `payload` shows (`&&`, `==`) instead |
 
 - `reacts_in` = `name`: the payload goes where the field's NAME stands, with its value unchanged.
   sqlmap needs a `*` there; by hand is quicker.
