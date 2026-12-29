@@ -50,16 +50,19 @@ app.use((req, res, next) => {
 // Express 4 leaves a rejected handler hanging: hand its error on.
 const wait = (handler) => (req, res, next) => handler(req, res).catch(next)
 
+const ROUTES = ['filter', 'query', 'lookup']
 const LINKS = ['/node/search?term=acme', '/node/browse?term=acme', '/node/hello?name=Anna', '/node/welcome?name=Anna',
   '/node/banner?label=sale', '/node/ribbon?label=sale']
 app.get('/', (_req, res) => res.send(page('Node store', `<ul>${LINKS.map((u) => `<li><a href="${u}">${u.split('?')[0]}</a></li>`).join('')}</ul>`
   + '<a href="/openapi.json">API</a><script src="/static/app.js"></script>')))
 app.get('/static/app.js', (_req, res) => res.type('application/javascript').send(
-  ['filter', 'query', 'lookup'].map((n) => `const ${n} = (brand) => fetch('/api/products/${n}', {method: 'POST', `
+  ROUTES.map((n) => `const ${n} = (brand) => fetch('/api/products/${n}', {method: 'POST', `
     + "headers: {'Content-Type': 'application/json'}, body: JSON.stringify({brand})})").join('\n')))
+// Each names itself: Katana drops a page whose content it has seen, so with one shared 404 it would report one of the three.
+for (const n of ROUTES) app.get(`/api/products/${n}`, (_req, res) => res.status(405).set('Allow', 'POST').json({ error: `/api/products/${n} answers POST only` }))
 const operation = { requestBody: { content: { 'application/json': { schema: { type: 'object', properties: { brand: { type: 'string', example: 'acme' } } } } } } }
 app.get('/openapi.json', (_req, res) => res.json({ openapi: '3.0.3', info: { title: 'Node API', version: '1' },
-  paths: Object.fromEntries(['filter', 'query', 'lookup'].map((n) => [`/api/products/${n}`, { post: operation }])) }))
+  paths: Object.fromEntries(ROUTES.map((n) => [`/api/products/${n}`, { post: operation }])) }))
 
 app.get('/node/search', wait(async (req, res) => res.send(page('Search', table(await find({ brand: req.query.term }))))))       // B09
 app.get('/node/browse', wait(async (req, res) => {                                                                        // S09
