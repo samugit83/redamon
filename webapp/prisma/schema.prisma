@@ -1743,8 +1743,11 @@ model Project {
   // ========== BUSINESS LOGIC SETTINGS ==========
   businessLogicStateChangeEnabled  Boolean  @default(false) @map("business_logic_state_change_enabled")
 
+  // ========== RACE CONDITION SETTINGS ==========
+  raceConditionStateChangeEnabled  Boolean  @default(false) @map("race_condition_state_change_enabled")
+
   // ========== ATTACK SKILL CONFIG ==========
-  attackSkillConfig                    Json     @default("{\"builtIn\":{\"cve_exploit\":false,\"brute_force_credential_guess\":false,\"phishing_social_engineering\":false,\"denial_of_service\":false,\"sql_injection\":false,\"xss\":false,\"ssrf\":false,\"rce\":false,\"deserialization\":false,\"template_injection\":false,\"path_traversal\":false,\"access_control\":false,\"http_request_smuggling\":false,\"xxe\":false,\"crypto_attack\":false,\"orm_nosql_injection\":false,\"federated_identity\":false,\"account_takeover\":false,\"business_logic\":false},\"user\":{}}") @map("attack_skill_config")
+  attackSkillConfig                    Json     @default("{\"builtIn\":{\"cve_exploit\":false,\"brute_force_credential_guess\":false,\"phishing_social_engineering\":false,\"denial_of_service\":false,\"sql_injection\":false,\"xss\":false,\"ssrf\":false,\"rce\":false,\"deserialization\":false,\"template_injection\":false,\"path_traversal\":false,\"access_control\":false,\"http_request_smuggling\":false,\"xxe\":false,\"crypto_attack\":false,\"orm_nosql_injection\":false,\"federated_identity\":false,\"account_takeover\":false,\"business_logic\":false,\"race_condition\":false},\"user\":{}}") @map("attack_skill_config")
 
   // ========== CYPHERFIX SETTINGS ==========
   cypherfixGithubToken              String   @default("") @map("cypherfix_github_token")

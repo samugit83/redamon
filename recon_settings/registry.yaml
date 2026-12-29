@@ -446,6 +446,11 @@ tools:
     module: "recon.main_recon_modules.domain_recon"
     partial_recon_module: "subdomain_discovery"
     form_section: "SubdomainDiscoverySection"
+  race_condition:
+    title: "Race Conditions"
+    phase: standalone
+    traffic: active
+    form_section: "RaceConditionSection"
   rce:
     title: "Remote code execution"
     phase: standalone
@@ -8210,6 +8215,24 @@ fields:
     group: not-tuning
     meaning: >-
       Wildcard filtering batch size
+  raceConditionStateChangeEnabled:
+    tool: race_condition
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    share: gate
+    roe_parse: tighten_only
+    roe_safe_value: false
+    group: attack
+    meaning: >-
+      Whether the Race Condition skill may send simultaneous orders, redemptions,
+      refunds or transfers on the operator's own test accounts. Off by default: it
+      then races only what the test account can take back itself and reports the rest
+      as suspected. Not used in stealth mode or when the engagement forbids
+      exploitation.
   rceAggressivePayloads:
     tool: rce
     runtime_key: null

@@ -724,6 +724,7 @@ export const DOWNGRADE_COLUMNS = [
   ].map(([name, unset, lost]) => ({ table: 'projects', column: `template_injection_${name}`, step: null, feature: 'Template Injection skill', unset, lost })),
   { table: 'projects', column: 'federated_identity_account_changes_enabled', step: null, feature: 'OAuth / OIDC / SAML skill', unset: 'false', lost: "each project's switch for creating or linking test accounts (off again after a re-upgrade)" },
   { table: 'projects', column: 'business_logic_state_change_enabled', step: null, feature: 'Business Logic skill', unset: 'false', lost: "each project's switch for completing orders, payments and refunds (off again after a re-upgrade)" },
+  { table: 'projects', column: 'race_condition_state_change_enabled', step: null, feature: 'Race Conditions skill', unset: 'false', lost: "each project's switch for racing orders, payments and balances (off again after a re-upgrade)" },
   { table: 'projects', column: 'naabu_run_timeout', step: null, feature: 'Naabu run timeout (recon audit R-9)', unset: '1800', lost: "each project's Naabu run timeout" },
   ...[
     ['recon', 'full recon'],

@@ -44,6 +44,9 @@ def _named_outside_the_skills_own_text(enabled, **settings) -> set[str]:
             prompt = prompt.replace(classification._CLASSIFICATION_INSTRUCTIONS[sid], "")
         return prompt
     text = _with(enabled, fixed_text, **settings)
+    # The example of the unclassified section: a term, not the skill. It shows only while that skill is off,
+    # and the classifier turns a bare race_condition into the same term.
+    text = text.replace("race_condition-unclassified", "")
     # "a deserialization sink" is the vulnerability, not the skill: only a marked-up id counts there.
     return {sid for sid in KNOWN_ATTACK_PATHS
             if re.search(rf"`{sid}`|\*\*Key distinction from {sid}:|\"{sid}[\"-]" if sid == "deserialization"

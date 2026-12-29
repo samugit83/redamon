@@ -303,7 +303,7 @@ def _vocabulary_names():
 OUTSIDE_VOCABULARY = (
     "http", "https", "java", "python", "javascript", "typescript", "ruby", "golang", "rust", "perl", "html",
     "json", "xml", "yaml", "soap", "grpc", "websocket", "oauth", "openid", "oidc", "saml", "sso", "mfa", "tls",
-    "ssl", "tcp", "udp", "linux", "windows", "macos", "unix", "csrf", "race condition", "prototype pollution",
+    "ssl", "tcp", "udp", "linux", "windows", "macos", "unix", "csrf", "prototype pollution",
     "buffer overflow", "open redirect", "clickjacking", "subdomain takeover", "file upload", "session fixation",
     "account takeover", "business logic", "format string", "use after free", "type juggling", "cache deception",
 )
@@ -374,7 +374,7 @@ def test_the_step_naming_rule_names_no_attack_class():
         "names in the parenthesis": rule.replace(kinds, "(HTTP, Java or Python)"),
         "lower-case names in the parenthesis": rule.replace(kinds, "(the product, nginx or golang)"),
         "an unlisted lower-case name": tail(", as with python"),
-        "an attack class outside the vocabulary": tail(" on a race condition"),
+        "an attack class outside the vocabulary": tail(" on a buffer overflow"),
         "a vocabulary class": tail(" on SQL injection"),
         "a capitalised name": tail(" on Acme Portal"),
         "a quoted example": tail(' ("probe the form")'),

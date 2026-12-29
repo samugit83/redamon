@@ -408,23 +408,23 @@ avoid adding keys: the companions inherit their parent's phase gate
 
 ### 4.2 Built-in attack skills and community skills
 
-**Source of truth:** `KNOWN_ATTACK_PATHS` in `agentic/state.py` (19 skills).
+**Source of truth:** `KNOWN_ATTACK_PATHS` in `agentic/state.py` (20 skills).
 The ten layers are listed in `skills/builtin-agent-skill/SKILL.md`. Every layer
-names all 19, and the Prisma default's values equal Python's
+names all 20, and the Prisma default's values equal Python's
 (`agentic/tests/test_prisma_default_parity.py`).
 
 | Layer | Where | Guard |
 |---|---|---|
-| Classifier | `_BUILTIN_SKILL_MAP` (`classification.py:137`) and `_CLASSIFICATION_INSTRUCTIONS` (`:155`), 19 each | PART (see below) |
+| Classifier | `_BUILTIN_SKILL_MAP` (`classification.py:137`) and `_CLASSIFICATION_INSTRUCTIONS` (`:155`), 20 each | PART (see below) |
 | Settings default | `ATTACK_SKILL_CONFIG.builtIn` `agentic/project_settings.py:420` | PART |
 | Prisma default (**frozen copy**) | `attackSkillConfig @default(...)` `schema.prisma:1666` | TEST for the values (`test_prisma_default_parity.py`); existing rows need a backfill, same as 4.1 (`get_enabled_builtin_skills` reads only stored keys) |
-| Form default | `DEFAULT_CONFIG` `AttackSkillsSection.tsx:172-190` | PART (`AttackSkillsSection.default.test.tsx` renders two toggles and asserts 5 Prisma values as literals; all 19 agree today) |
+| Form default | `DEFAULT_CONFIG` `AttackSkillsSection.tsx:172-190` | PART (`AttackSkillsSection.default.test.tsx` renders two toggles and asserts 5 Prisma values as literals; all 20 agree today) |
 | UI toggle + badge | `AttackSkillsSection.tsx`, `AIAssistantDrawer/phaseConfig.ts` | PART |
 | Drawer tooltip | `BUILT_IN_SKILLS` in `webapp/src/app/api/users/[id]/attack-skills/available/route.ts` | PART |
-| Example prompts | `AIAssistantDrawer/suggestionData.ts` (12 skills have their own group id) | PART |
+| Example prompts | `AIAssistantDrawer/suggestionData.ts` (13 skills have their own group id) | PART |
 | Unclassified routing table | `agentic/prompts/unclassified_prompts.py:32-47` | TEST (`agentic/tests/test_unclassified_routing_table.py`); the classifier text in `classification.py` is prose |
-| Plugin-overridable parts | `agentic/prompts/skill_parts.py` `_SPECS` (121 parts over the 19 skills); the webapp fetches them at runtime from `GET /plugins/skill-parts` (`skillPartsRegistry.ts`, not a copy) | TEST (`test_skill_parts_registry.py:143-145`, `skillDisplayName.test.ts`) |
-| Tradecraft skill topics | `webapp/src/lib/tradecraft/vocab.json` (copied to `agentic/tradecraft/vocab.json` by `gen-tradecraft-spec.mjs`) | TEST (`vocab.test.ts` reads `KNOWN_ATTACK_PATHS`, count-locked at 19) |
+| Plugin-overridable parts | `agentic/prompts/skill_parts.py` `_SPECS` (129 parts over the 20 skills); the webapp fetches them at runtime from `GET /plugins/skill-parts` (`skillPartsRegistry.ts`, not a copy) | TEST (`test_skill_parts_registry.py:143-145`, `skillDisplayName.test.ts`) |
+| Tradecraft skill topics | `webapp/src/lib/tradecraft/vocab.json` (copied to `agentic/tradecraft/vocab.json` by `gen-tradecraft-spec.mjs`) | TEST (`vocab.test.ts` reads `KNOWN_ATTACK_PATHS`, count-locked at 20) |
 | Golden prompt hashes | `agentic/tests/fixtures/skill_workflow_golden.json` | GEN-like: fails until re-recorded with `record_skill_golden.py` |
 | Wiki | `redamon.wiki/Agent-Skills.md` and per-skill pages | links and anchors: TEST (`tests/test_docs_not_stale.py` P21) |
 

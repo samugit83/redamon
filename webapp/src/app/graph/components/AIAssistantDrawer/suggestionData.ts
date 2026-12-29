@@ -349,6 +349,21 @@ export const EXPLOITATION_GROUPS: SESubGroup[] = [
     ],
   },
   {
+    id: 'race_condition',
+    title: 'Race Conditions',
+    items: [
+      {
+        suggestions: [
+          { label: 'Coupon at the same moment', prompt: 'Check whether my test coupon can be applied twice when two requests arrive together. Ask me for the code and a test account, and put the cart back.' },
+          { label: 'One login code, two sessions', prompt: 'Check whether one of my own login codes opens two sessions when it is sent twice at the same time.' },
+          { label: 'Change while confirming', prompt: 'Check whether changing my e-mail address while a confirmation runs marks the wrong address as verified. I will give you two mailboxes.' },
+          { label: 'Used credit comes back', prompt: 'Find out whether saving my profile at the same moment as using one unit of my free quota gives the unit back.' },
+          { label: 'Which limits could be raced?', prompt: 'Read the captured traffic and list the limits, single-use codes and balances where two simultaneous requests could both pass. Do not test them yet.' },
+        ],
+      },
+    ],
+  },
+  {
     id: 'business_logic',
     title: 'Business Logic',
     items: [

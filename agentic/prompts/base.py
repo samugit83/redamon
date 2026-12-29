@@ -737,6 +737,20 @@ def build_attack_path_behavior(attack_path_type):
             "execute_curl/execute_httpx normalize the request and cannot reproduce a desync.** Detect "
             "the desync with safe timing/differential probes before weaponizing."
         )
+    elif attack_path_type == "race_condition":
+        return (
+            "In informational phase: read the captured redeem, vote, confirm and checkout requests, "
+            "query_graph for their endpoints, write down the limit each one promises, and ask the operator "
+            "once for a test account and codes. In exploitation phase: sign in twice with the same account, "
+            "send the two requests one after the other first, then on a fresh object at the same moment with "
+            "the burst script of your workflow, two at once to begin with, and read the state back after "
+            "every burst. Answers prove nothing. No burst script in your workflow: send no overlapping "
+            "requests, not even two, and only name the candidate. Send no order, payment, refund, redemption "
+            "or transfer unless the settings block of your workflow says Value actions is ON. Record each bug "
+            "ONCE, IN THE SAME RESPONSE that reads the state after 60 seconds, by filling "
+            "output_analysis.chain_findings (a field, not a tool) with "
+            "finding_type='vulnerability_confirmed'."
+        )
     elif attack_path_type == "business_logic":
         return (
             "In informational phase: read the captured checkout, coupon, refund and plan requests, "

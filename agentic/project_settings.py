@@ -468,6 +468,9 @@ DEFAULT_AGENT_SETTINGS: dict[str, Any] = {
     # Business logic and payment abuse
     'BUSINESS_LOGIC_STATE_CHANGE_ENABLED': False,       # Places, pays and refunds the operator's own test order on the target: only the engagement can allow that. An engagement that allows no exploitation, or STEALTH_MODE, still removes the step
 
+    # Race conditions
+    'RACE_CONDITION_STATE_CHANGE_ENABLED': False,       # Two simultaneous orders, redemptions or transfers on the operator's own test accounts: a won race leaves a wrong balance that a person must correct. ROE_FORBIDDEN_CATEGORIES 'exploitation', an informational ROE_MAX_SEVERITY_PHASE and STEALTH_MODE still remove the step
+
     # Attack Skill Configuration
     # Every built-in skill starts OFF in a new project: a person turns on the ones the
     # engagement covers. A missing key also reads as OFF, in the UI and in
@@ -497,6 +500,7 @@ DEFAULT_AGENT_SETTINGS: dict[str, Any] = {
             'crypto_attack': False,
             'orm_nosql_injection': False,
             'business_logic': False,
+            'race_condition': False,
         },
         'user': {},
     },
@@ -673,6 +677,8 @@ AGENT_SETTING_COLUMNS: dict[str, str] = {
     'FEDERATED_IDENTITY_ACCOUNT_CHANGES_ENABLED': 'federatedIdentityAccountChangesEnabled',
     # Business logic and payment abuse
     'BUSINESS_LOGIC_STATE_CHANGE_ENABLED': 'businessLogicStateChangeEnabled',
+    # Race conditions
+    'RACE_CONDITION_STATE_CHANGE_ENABLED': 'raceConditionStateChangeEnabled',
     'ATTACK_SKILL_CONFIG': 'attackSkillConfig',
     'ROE_RAW_TEXT': 'roeRawText',
     'ROE_CLIENT_NAME': 'roeClientName',

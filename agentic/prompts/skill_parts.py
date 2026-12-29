@@ -223,6 +223,20 @@ _SPECS = (
     ("cve_exploit", "no_module_fallback_stateless", "cve_exploit_prompts.NO_MODULE_FALLBACK_STATELESS",
      PLAIN, (), "stateless mode and a Metasploit search returned no module"),
 
+    # race_condition renders no part at all in stealth mode
+    ("race_condition", "tools", "race_condition_prompts.RACE_CONDITION_TOOLS", TEMPLATE,
+     ("rc_burst", "rc_login", "rc_loose", "rc_value"), "STEALTH_MODE off"),
+    ("race_condition", "method", "race_condition_prompts.RACE_CONDITION_METHOD", PLAIN, (), "STEALTH_MODE off"),
+    ("race_condition", "patterns", "race_condition_prompts.RACE_CONDITION_PATTERNS", PLAIN, (),
+     "bursts allowed: STEALTH_MODE off, exploitation not in ROE_FORBIDDEN_CATEGORIES, ROE_MAX_SEVERITY_PHASE not "
+     "informational, ROE_GLOBAL_MAX_RPS not 1"),
+    ("race_condition", "burst", "race_condition_prompts.RACE_CONDITION_BURST", PLAIN, (), "bursts allowed"),
+    ("race_condition", "batch", "race_condition_prompts.RACE_CONDITION_BATCH", PLAIN, (),
+     "bursts allowed, brute_force not in ROE_FORBIDDEN_CATEGORIES and proxy_brain allowed"),
+    ("race_condition", "value", "race_condition_prompts.RACE_CONDITION_VALUE", PLAIN, (),
+     "bursts allowed and RACE_CONDITION_STATE_CHANGE_ENABLED"),
+    ("race_condition", "record", "race_condition_prompts.RACE_CONDITION_RECORD", PLAIN, (), "STEALTH_MODE off"),
+
     ("business_logic", "tools", "business_logic_prompts.BUSINESS_LOGIC_TOOLS", TEMPLATE,
      ("bl_captcha", "bl_complete", "bl_limits", "bl_login", "bl_pace"), _ALWAYS),
     ("business_logic", "method", "business_logic_prompts.BUSINESS_LOGIC_METHOD", PLAIN, (), _ALWAYS),
@@ -252,6 +266,8 @@ _SPECS = (
      "account_takeover enabled"),
     ("access_control", "business_logic_pointer",
      "business_logic_prompts.ACCESS_CONTROL_BUSINESS_LOGIC_POINTER", PLAIN, (), "business_logic enabled"),
+    ("access_control", "race_pointer", "race_condition_prompts.ACCESS_CONTROL_RACE_POINTER", PLAIN, (),
+     "race_condition enabled, execute_code allowed and STEALTH_MODE off"),
     ("access_control", "route_exposure_leads", "access_control_prompts.ACCESS_CONTROL_ROUTE_EXPOSURE_LEADS",
      PLAIN, (), "ROUTE_EXPOSURE_ENABLED"),
     ("access_control", "route_exposure_browser_leads",

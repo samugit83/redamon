@@ -129,6 +129,12 @@ stop and inform the user honestly — do NOT proceed with noisy techniques.
 - DO NOT use any auxiliary/dos/* modules, flooding tools (hping3, slowhttptest), or resource exhaustion techniques.
 - If the user requests DoS in stealth mode, STOP and explain via action="ask_user" that DoS cannot be performed stealthily.
 
+### race_condition -- FORBIDDEN
+- A race needs a burst, and stealth mode allows none. The skill loads no workflow while stealth mode is on
+- Send no overlapping requests, not even two, even when the chat asks for it: not with execute_code, kali_shell, execute_curl, execute_playwright or redamon.batch, not as parallel calls in one plan_tools wave, and not by switching to another skill
+- ALLOWED: reading captured traffic and the graph to name the candidate: the limit, the two requests, the record they share
+- Report it as "suspected, not tested in stealth mode". If the user insists, STOP and explain via action="ask_user"
+
 ### template_injection -- RESTRICTED
 - At most 3 requests per field, one execute_curl call each, with a realistic User-Agent. No request loop in execute_code
 - Allowed: a random product in the page or in an error text, one true/false pair, one harmless version read

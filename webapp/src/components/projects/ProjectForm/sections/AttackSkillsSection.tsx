@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import Link from 'next/link'
 import { SETTINGS_SKILLS_HREF } from '@/lib/settingsLinks'
-import { ChevronDown, Bug, KeyRound, Mail, Swords, Loader2, Settings, Zap, Database, Code2, Globe, Terminal, FolderTree, Download, ShieldAlert, FileCode2, Binary, Split, Search, GitBranch, ShieldOff, AlertTriangle, Upload, Files, Braces, Users, UserX, ShoppingCart } from 'lucide-react'
+import { ChevronDown, Bug, KeyRound, Mail, Swords, Loader2, Settings, Zap, Database, Code2, Globe, Terminal, FolderTree, Download, ShieldAlert, FileCode2, Binary, Split, Search, GitBranch, ShieldOff, AlertTriangle, Upload, Files, Braces, Users, UserX, ShoppingCart, Timer } from 'lucide-react'
 import type { Project } from '@prisma/client'
 import { useProject } from '@/providers/ProjectProvider'
 import { Toggle } from '@/components/ui/Toggle/Toggle'
@@ -20,6 +20,7 @@ import { DeserializationSection } from './DeserializationSection'
 import { TemplateInjectionSection } from './TemplateInjectionSection'
 import { FederatedIdentitySection } from './FederatedIdentitySection'
 import { BusinessLogicSection } from './BusinessLogicSection'
+import { RaceConditionSection } from './RaceConditionSection'
 import { PluginSkillRow } from '@/components/plugins/skills/PluginSkillRow'
 import { usePluginSkillOverrides } from '@/components/plugins/skills/usePluginSkillOverrides'
 import { SkillVersionsModal } from '@/components/plugins/review/SkillVersionsModal'
@@ -137,6 +138,12 @@ const BUILT_IN_SKILLS: BuiltInSkillDef[] = [
     icon: <FolderTree size={16} />,
   },
   {
+    id: 'race_condition',
+    name: 'Race Conditions',
+    description: 'Limits, codes and balances that hold one request at a time but break when two arrive together: double use, double spend, two actions on one record. Small bursts, proven on the state read back, then put back',
+    icon: <Timer size={16} />,
+  },
+  {
     id: 'business_logic',
     name: 'Business Logic',
     description: 'Price, quantity, currency and coupon tampering, skipped payment steps, refund and referral loops, paid features checked only in the browser, rate-limit and captcha bypass. Proven on the last number before the order, then put back',
@@ -225,6 +232,7 @@ const DEFAULT_CONFIG: AttackSkillConfig = {
     federated_identity: false,
     account_takeover: false,
     business_logic: false,
+    race_condition: false,
   },
   user: {},
 }
@@ -548,6 +556,9 @@ export function AttackSkillsSection({ data, updateField, projectId, onOpenRoe, i
                     )}
                     {enabled && skill.id === 'business_logic' && (
                       <BusinessLogicSection data={data} updateField={updateField} />
+                    )}
+                    {enabled && skill.id === 'race_condition' && (
+                      <RaceConditionSection data={data} updateField={updateField} />
                     )}
 
                     {savedProjectId && (

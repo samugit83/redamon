@@ -130,6 +130,12 @@ export const KNOWN_ATTACK_PATH_CONFIG: Record<string, { label: string; shortLabe
     color: 'var(--accent-teal, #14b8a6)',
     bgColor: 'rgba(20, 184, 166, 0.15)',
   },
+  race_condition: {
+    label: 'Race Conditions',
+    shortLabel: 'RACE',
+    color: 'var(--accent-sand, #d6b27c)',
+    bgColor: 'rgba(214, 178, 124, 0.15)',
+  },
   business_logic: {
     label: 'Business Logic',
     shortLabel: 'LOGIC',

@@ -204,6 +204,17 @@ from .crypto_attack_prompts import CRYPTO_ATTACK_TOOLS
 from .unclassified_prompts import UNCLASSIFIED_EXPLOIT_TOOLS
 
 # Re-export from Broken Access Control / Authorization Bypass prompts
+from .race_condition_prompts import (
+    RACE_CONDITION_TOOLS,
+    RACE_CONDITION_METHOD,
+    RACE_CONDITION_PATTERNS,
+    RACE_CONDITION_BURST,
+    RACE_CONDITION_BATCH,
+    RACE_CONDITION_VALUE,
+    RACE_CONDITION_RECORD,
+    ACCESS_CONTROL_RACE_POINTER,
+    build_race_condition_parts,
+)
 from .business_logic_prompts import (
     BUSINESS_LOGIC_TOOLS,
     BUSINESS_LOGIC_METHOD,
@@ -626,6 +637,11 @@ def _build_builtin_skill_workflow_parts(
                 parts.append(_seam.resolve_skill_part(
                     "cve_exploit", "no_module_fallback_stateless", NO_MODULE_FALLBACK_STATELESS))
         return parts
+    elif (attack_path_type == "race_condition"
+            and "race_condition" in enabled_builtins
+            and "execute_code" in allowed_tools):
+        parts.extend(build_race_condition_parts(get_setting, allowed_tools))
+        return parts
     elif (attack_path_type == "business_logic"
             and "business_logic" in enabled_builtins
             and "execute_curl" in allowed_tools):
@@ -652,6 +668,10 @@ def _build_builtin_skill_workflow_parts(
         if "business_logic" in enabled_builtins:
             parts.append(_seam.resolve_skill_part(
                 "access_control", "business_logic_pointer", ACCESS_CONTROL_BUSINESS_LOGIC_POINTER))
+        # race_condition renders nothing in stealth mode or where execute_code is not allowed.
+        if ("race_condition" in enabled_builtins and "execute_code" in allowed_tools
+                and not get_setting('STEALTH_MODE', False)):
+            parts.append(_seam.resolve_skill_part("access_control", "race_pointer", ACCESS_CONTROL_RACE_POINTER))
         if get_setting('ROUTE_EXPOSURE_ENABLED', False):
             parts.append(_seam.resolve_skill_part(
                 "access_control", "route_exposure_leads", ACCESS_CONTROL_ROUTE_EXPOSURE_LEADS))
@@ -1087,6 +1107,16 @@ __all__ = [
     "CRYPTO_ATTACK_ACCOUNT_TAKEOVER_POINTER",
     "BRUTE_FORCE_ACCOUNT_TAKEOVER_POINTER",
     "build_account_takeover_parts",
+    # Race conditions
+    "RACE_CONDITION_TOOLS",
+    "RACE_CONDITION_METHOD",
+    "RACE_CONDITION_PATTERNS",
+    "RACE_CONDITION_BURST",
+    "RACE_CONDITION_BATCH",
+    "RACE_CONDITION_VALUE",
+    "RACE_CONDITION_RECORD",
+    "ACCESS_CONTROL_RACE_POINTER",
+    "build_race_condition_parts",
     # Business logic and payment abuse
     "BUSINESS_LOGIC_TOOLS",
     "BUSINESS_LOGIC_METHOD",

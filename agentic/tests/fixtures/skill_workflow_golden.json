@@ -1,8 +1,8 @@
 {
  "phase_tools": {
   "all_off/exploitation/access_control": {
-   "chars": 35132,
-   "sha256": "c63bdd402718b6f19d9cd93c45e4577de3dea699b1d3699e499c7016df5cd029"
+   "chars": 35509,
+   "sha256": "7840e050e64cd045f08edf84a86c70057fa86e8197233094877293453b01a008"
   },
   "all_off/exploitation/account_takeover": {
    "chars": 28751,
@@ -52,6 +52,10 @@
    "chars": 14662,
    "sha256": "0b5fe1fa6869689f9760540989f5c3ce87de7729bf2a7001870bea6f581584dd"
   },
+  "all_off/exploitation/race_condition": {
+   "chars": 26930,
+   "sha256": "2ff04885dcbd3e8ed4d5e65ce874974894bf234a56ee3e34bb174077447f8056"
+  },
   "all_off/exploitation/rce": {
    "chars": 20915,
    "sha256": "a858ca071b88e0169b62a20441cd79962c39ba574447c420c9f32524e35055fe"
@@ -77,8 +81,8 @@
    "sha256": "046376b73f2cb159310fe8d77584cade43e76ca428fbf0d8650ed6428c5f84a3"
   },
   "all_off/informational/access_control": {
-   "chars": 35132,
-   "sha256": "c63bdd402718b6f19d9cd93c45e4577de3dea699b1d3699e499c7016df5cd029"
+   "chars": 35509,
+   "sha256": "7840e050e64cd045f08edf84a86c70057fa86e8197233094877293453b01a008"
   },
   "all_off/informational/account_takeover": {
    "chars": 28751,
@@ -128,6 +132,10 @@
    "chars": 14662,
    "sha256": "0b5fe1fa6869689f9760540989f5c3ce87de7729bf2a7001870bea6f581584dd"
   },
+  "all_off/informational/race_condition": {
+   "chars": 26930,
+   "sha256": "2ff04885dcbd3e8ed4d5e65ce874974894bf234a56ee3e34bb174077447f8056"
+  },
   "all_off/informational/rce": {
    "chars": 20915,
    "sha256": "a858ca071b88e0169b62a20441cd79962c39ba574447c420c9f32524e35055fe"
@@ -153,8 +161,8 @@
    "sha256": "046376b73f2cb159310fe8d77584cade43e76ca428fbf0d8650ed6428c5f84a3"
   },
   "all_on/exploitation/access_control": {
-   "chars": 56068,
-   "sha256": "2e44a64071dccc46f14fa6cc6ed1948c6c18a81725df87928c1a98de1a5ba784"
+   "chars": 56445,
+   "sha256": "f44425646ab468b5ef8a9b29e26200ce0f61aecceacad88fbcb9ef2b7bb8a8bf"
   },
   "all_on/exploitation/account_takeover": {
    "chars": 33270,
@@ -204,6 +212,10 @@
    "chars": 14827,
    "sha256": "8c0eb571df96e014c533c34ebe93e5fff4fe45340678137d5a940a709198a389"
   },
+  "all_on/exploitation/race_condition": {
+   "chars": 29367,
+   "sha256": "12f2d4335b3a4c75ec9492b351fa589b3988e01e0f926293dd02135cb9631cee"
+  },
   "all_on/exploitation/rce": {
    "chars": 56336,
    "sha256": "f67ad91a4f84cca12c7d862d428325cf324166b285378ba6c3dd87f252350f1d"
@@ -229,8 +241,8 @@
    "sha256": "046376b73f2cb159310fe8d77584cade43e76ca428fbf0d8650ed6428c5f84a3"
   },
   "all_on/informational/access_control": {
-   "chars": 56068,
-   "sha256": "2e44a64071dccc46f14fa6cc6ed1948c6c18a81725df87928c1a98de1a5ba784"
+   "chars": 56445,
+   "sha256": "f44425646ab468b5ef8a9b29e26200ce0f61aecceacad88fbcb9ef2b7bb8a8bf"
   },
   "all_on/informational/account_takeover": {
    "chars": 33270,
@@ -279,6 +291,10 @@
   "all_on/informational/phishing_social_engineering": {
    "chars": 14827,
    "sha256": "8c0eb571df96e014c533c34ebe93e5fff4fe45340678137d5a940a709198a389"
+  },
+  "all_on/informational/race_condition": {
+   "chars": 29367,
+   "sha256": "12f2d4335b3a4c75ec9492b351fa589b3988e01e0f926293dd02135cb9631cee"
   },
   "all_on/informational/rce": {
    "chars": 56336,
@@ -361,8 +377,8 @@
    "sha256": "f93fcb49f83d1389757851013bfcc1a3c1b31dd61da9fe69acc60df3eb826cb1"
   },
   "defaults/exploitation/access_control": {
-   "chars": 35132,
-   "sha256": "c63bdd402718b6f19d9cd93c45e4577de3dea699b1d3699e499c7016df5cd029"
+   "chars": 35509,
+   "sha256": "7840e050e64cd045f08edf84a86c70057fa86e8197233094877293453b01a008"
   },
   "defaults/exploitation/account_takeover": {
    "chars": 28751,
@@ -412,6 +428,10 @@
    "chars": 14662,
    "sha256": "0b5fe1fa6869689f9760540989f5c3ce87de7729bf2a7001870bea6f581584dd"
   },
+  "defaults/exploitation/race_condition": {
+   "chars": 26930,
+   "sha256": "2ff04885dcbd3e8ed4d5e65ce874974894bf234a56ee3e34bb174077447f8056"
+  },
   "defaults/exploitation/rce": {
    "chars": 33095,
    "sha256": "3531614eb83a9fcf5681cb0f0645d600ef630c06536b424a04b5d1f7dd96615c"
@@ -437,8 +457,8 @@
    "sha256": "046376b73f2cb159310fe8d77584cade43e76ca428fbf0d8650ed6428c5f84a3"
   },
   "defaults/informational/access_control": {
-   "chars": 35132,
-   "sha256": "c63bdd402718b6f19d9cd93c45e4577de3dea699b1d3699e499c7016df5cd029"
+   "chars": 35509,
+   "sha256": "7840e050e64cd045f08edf84a86c70057fa86e8197233094877293453b01a008"
   },
   "defaults/informational/account_takeover": {
    "chars": 28751,
@@ -488,6 +508,10 @@
    "chars": 14662,
    "sha256": "0b5fe1fa6869689f9760540989f5c3ce87de7729bf2a7001870bea6f581584dd"
   },
+  "defaults/informational/race_condition": {
+   "chars": 26930,
+   "sha256": "2ff04885dcbd3e8ed4d5e65ce874974894bf234a56ee3e34bb174077447f8056"
+  },
   "defaults/informational/rce": {
    "chars": 33095,
    "sha256": "3531614eb83a9fcf5681cb0f0645d600ef630c06536b424a04b5d1f7dd96615c"
@@ -513,8 +537,8 @@
    "sha256": "046376b73f2cb159310fe8d77584cade43e76ca428fbf0d8650ed6428c5f84a3"
   },
   "roe_restricted/exploitation/access_control": {
-   "chars": 35132,
-   "sha256": "c63bdd402718b6f19d9cd93c45e4577de3dea699b1d3699e499c7016df5cd029"
+   "chars": 35509,
+   "sha256": "7840e050e64cd045f08edf84a86c70057fa86e8197233094877293453b01a008"
   },
   "roe_restricted/exploitation/account_takeover": {
    "chars": 28751,
@@ -564,6 +588,10 @@
    "chars": 62,
    "sha256": "b95ee3e87278df3936e017b6d405ba5771285f2dd2f78b9d84aaad84d1bcf5e0"
   },
+  "roe_restricted/exploitation/race_condition": {
+   "chars": 26930,
+   "sha256": "2ff04885dcbd3e8ed4d5e65ce874974894bf234a56ee3e34bb174077447f8056"
+  },
   "roe_restricted/exploitation/rce": {
    "chars": 33095,
    "sha256": "3531614eb83a9fcf5681cb0f0645d600ef630c06536b424a04b5d1f7dd96615c"
@@ -589,8 +617,8 @@
    "sha256": "046376b73f2cb159310fe8d77584cade43e76ca428fbf0d8650ed6428c5f84a3"
   },
   "roe_restricted/informational/access_control": {
-   "chars": 35132,
-   "sha256": "c63bdd402718b6f19d9cd93c45e4577de3dea699b1d3699e499c7016df5cd029"
+   "chars": 35509,
+   "sha256": "7840e050e64cd045f08edf84a86c70057fa86e8197233094877293453b01a008"
   },
   "roe_restricted/informational/account_takeover": {
    "chars": 28751,
@@ -639,6 +667,10 @@
   "roe_restricted/informational/phishing_social_engineering": {
    "chars": 62,
    "sha256": "b95ee3e87278df3936e017b6d405ba5771285f2dd2f78b9d84aaad84d1bcf5e0"
+  },
+  "roe_restricted/informational/race_condition": {
+   "chars": 26930,
+   "sha256": "2ff04885dcbd3e8ed4d5e65ce874974894bf234a56ee3e34bb174077447f8056"
   },
   "roe_restricted/informational/rce": {
    "chars": 33095,
@@ -716,6 +748,10 @@
    "chars": 14643,
    "sha256": "11b160b98e2344796b6d14ec74b93ad7aad0f216984940ea03e88426f4dd2bc9"
   },
+  "tool_missing/exploitation/race_condition": {
+   "chars": 47,
+   "sha256": "c5c97aea59c74e7365f29179df53f7eb60d40a3bd30f82f5ca113228d22a0398"
+  },
   "tool_missing/exploitation/rce": {
    "chars": 28,
    "sha256": "31eb4295ea1accc285672b9ceb3ffc7a534031e8fcd706d216c522c71b4a917c"
@@ -792,6 +828,10 @@
    "chars": 14643,
    "sha256": "11b160b98e2344796b6d14ec74b93ad7aad0f216984940ea03e88426f4dd2bc9"
   },
+  "tool_missing/informational/race_condition": {
+   "chars": 47,
+   "sha256": "c5c97aea59c74e7365f29179df53f7eb60d40a3bd30f82f5ca113228d22a0398"
+  },
   "tool_missing/informational/rce": {
    "chars": 28,
    "sha256": "31eb4295ea1accc285672b9ceb3ffc7a534031e8fcd706d216c522c71b4a917c"
@@ -819,7 +859,7 @@
  },
  "workflow": {
   "all_off/access_control": {
-   "chars": 35084,
+   "chars": 35461,
    "parts": [
     "ae1601af67b9721efea54c5710dc87695f630df2c4fb9876b4eae972cba3c852",
     "b78254a88187d33c324e2ddcae89d340c080addc79798a26965ce1c006d4126f",
@@ -827,9 +867,10 @@
     "0bff545d6a320b647b539b6a17859716a42d3d9b12de8b4a7fe94a056447a66c",
     "00f05e94cc3cb12ee353914bf7a6aca97fa03ef9857cfac0cd36be36f46f3545",
     "68f323d5e4078e8f2cdee88626fa3aa53b51f58d481b72e148b9f4587213fdae",
-    "eea8f3b6b05c43262bbf86b6846e0c95f1c48b1285363732f2ae191237fdc2c7"
+    "eea8f3b6b05c43262bbf86b6846e0c95f1c48b1285363732f2ae191237fdc2c7",
+    "265bf194a3b28b932c66d5d0e29acc72cb494d52156f246d69ccfc3346484a63"
    ],
-   "sha256": "229d9169a28d83c721fd6ade082c07001445463c21990412ac8080b4c37402e3"
+   "sha256": "35c3142545a4cdb21556ea08cbecd4fa4dc5df5bad6bb7b0bab84785c023a380"
   },
   "all_off/account_takeover": {
    "chars": 28703,
@@ -956,6 +997,18 @@
    ],
    "sha256": "568d422ca1ac97a3762c739984bdbdd034edc1479cb31395c71c52dec2bc8d55"
   },
+  "all_off/race_condition": {
+   "chars": 26882,
+   "parts": [
+    "7bccadecdc2b445bf750a7bc5d4774fdb795cabcf9887e792a8a17adc8c3da0f",
+    "27d94e3fe1b125516f958bfea11e0acfb9cf2345ecb1f47ccbcac1e290051a0d",
+    "2dbe6a47c47b0eea8816b4b67a387cffca5cf063bb7827b781304c6577e1b7db",
+    "14c2fea3a622ebf3fa467750b81848b51b2fce529ff1fa653369118bc9b3fc7b",
+    "955acc726561c504bcd13ee98733e4f54d90f116806a73373ce3f71d560b10ab",
+    "a1a3881d4597bd7c01fc194051a2aa0ba2add76dfeb832b959dd7c9de5b7c48f"
+   ],
+   "sha256": "7c00a73e2108f5e0c8cabd1228173f2fbf13dc84fd235be21e6dcb92689fd12c"
+  },
   "all_off/rce": {
    "chars": 20867,
    "parts": [
@@ -1011,7 +1064,7 @@
    "sha256": "0a59dbd6c92faddb5695a6156f0882a44771311c9dea12c35e8cc3b0b9fb5e99"
   },
   "all_on/access_control": {
-   "chars": 56020,
+   "chars": 56397,
    "parts": [
     "ae1601af67b9721efea54c5710dc87695f630df2c4fb9876b4eae972cba3c852",
     "b78254a88187d33c324e2ddcae89d340c080addc79798a26965ce1c006d4126f",
@@ -1020,10 +1073,11 @@
     "00f05e94cc3cb12ee353914bf7a6aca97fa03ef9857cfac0cd36be36f46f3545",
     "68f323d5e4078e8f2cdee88626fa3aa53b51f58d481b72e148b9f4587213fdae",
     "eea8f3b6b05c43262bbf86b6846e0c95f1c48b1285363732f2ae191237fdc2c7",
+    "265bf194a3b28b932c66d5d0e29acc72cb494d52156f246d69ccfc3346484a63",
     "c5a2d63a9fc27b8118516d6755cd7d5e7210fb33869293fbbd46acf57851b787",
     "de5f85cbbba780a92b80549da38a04c004fb7a260f9f6eae5bd73b6e5af31973"
    ],
-   "sha256": "ac332edab96795112b096126d07daabc60cf1f52f8c612b332e7efd824eb23c2"
+   "sha256": "d1ce68b7d580f1308d8513f781325b52376c96c8447843c984576ed2493ebc57"
   },
   "all_on/account_takeover": {
    "chars": 33222,
@@ -1171,6 +1225,19 @@
    ],
    "sha256": "fcd1cac73646ed39a792c3f098afecd00c16aaa757b4f956a150b6afdac5c8b4"
   },
+  "all_on/race_condition": {
+   "chars": 29319,
+   "parts": [
+    "c89362117bba7516bee04ec2678a0ea18eff94e01e32227438c2cd8bb3f33577",
+    "27d94e3fe1b125516f958bfea11e0acfb9cf2345ecb1f47ccbcac1e290051a0d",
+    "2dbe6a47c47b0eea8816b4b67a387cffca5cf063bb7827b781304c6577e1b7db",
+    "547225b02a8835aa1dc7eff5e9d56e21d7c425ef7ea8551c14cf3f9fb7930ac1",
+    "955acc726561c504bcd13ee98733e4f54d90f116806a73373ce3f71d560b10ab",
+    "43765a59c90020c2917c1d4f8a4c245de6e0e32c5c477dc1108c0b4af97b7b1c",
+    "a1a3881d4597bd7c01fc194051a2aa0ba2add76dfeb832b959dd7c9de5b7c48f"
+   ],
+   "sha256": "4817ded8999ae4a3680b782a79535e82c75a9c0af46f5b5230b82929a51d6051"
+  },
   "all_on/rce": {
    "chars": 56288,
    "parts": [
@@ -1316,7 +1383,7 @@
    "sha256": "4f0f7f40602b714bf056f46518e180a3129adfe3cdc26775a4d392f1f1fb0059"
   },
   "defaults/access_control": {
-   "chars": 35084,
+   "chars": 35461,
    "parts": [
     "ae1601af67b9721efea54c5710dc87695f630df2c4fb9876b4eae972cba3c852",
     "b78254a88187d33c324e2ddcae89d340c080addc79798a26965ce1c006d4126f",
@@ -1324,9 +1391,10 @@
     "0bff545d6a320b647b539b6a17859716a42d3d9b12de8b4a7fe94a056447a66c",
     "00f05e94cc3cb12ee353914bf7a6aca97fa03ef9857cfac0cd36be36f46f3545",
     "68f323d5e4078e8f2cdee88626fa3aa53b51f58d481b72e148b9f4587213fdae",
-    "eea8f3b6b05c43262bbf86b6846e0c95f1c48b1285363732f2ae191237fdc2c7"
+    "eea8f3b6b05c43262bbf86b6846e0c95f1c48b1285363732f2ae191237fdc2c7",
+    "265bf194a3b28b932c66d5d0e29acc72cb494d52156f246d69ccfc3346484a63"
    ],
-   "sha256": "229d9169a28d83c721fd6ade082c07001445463c21990412ac8080b4c37402e3"
+   "sha256": "35c3142545a4cdb21556ea08cbecd4fa4dc5df5bad6bb7b0bab84785c023a380"
   },
   "defaults/account_takeover": {
    "chars": 28703,
@@ -1460,6 +1528,18 @@
    ],
    "sha256": "568d422ca1ac97a3762c739984bdbdd034edc1479cb31395c71c52dec2bc8d55"
   },
+  "defaults/race_condition": {
+   "chars": 26882,
+   "parts": [
+    "7bccadecdc2b445bf750a7bc5d4774fdb795cabcf9887e792a8a17adc8c3da0f",
+    "27d94e3fe1b125516f958bfea11e0acfb9cf2345ecb1f47ccbcac1e290051a0d",
+    "2dbe6a47c47b0eea8816b4b67a387cffca5cf063bb7827b781304c6577e1b7db",
+    "14c2fea3a622ebf3fa467750b81848b51b2fce529ff1fa653369118bc9b3fc7b",
+    "955acc726561c504bcd13ee98733e4f54d90f116806a73373ce3f71d560b10ab",
+    "a1a3881d4597bd7c01fc194051a2aa0ba2add76dfeb832b959dd7c9de5b7c48f"
+   ],
+   "sha256": "7c00a73e2108f5e0c8cabd1228173f2fbf13dc84fd235be21e6dcb92689fd12c"
+  },
   "defaults/rce": {
    "chars": 33047,
    "parts": [
@@ -1522,7 +1602,7 @@
    "sha256": "0a59dbd6c92faddb5695a6156f0882a44771311c9dea12c35e8cc3b0b9fb5e99"
   },
   "roe_restricted/access_control": {
-   "chars": 35084,
+   "chars": 35461,
    "parts": [
     "ae1601af67b9721efea54c5710dc87695f630df2c4fb9876b4eae972cba3c852",
     "b78254a88187d33c324e2ddcae89d340c080addc79798a26965ce1c006d4126f",
@@ -1530,9 +1610,10 @@
     "0bff545d6a320b647b539b6a17859716a42d3d9b12de8b4a7fe94a056447a66c",
     "00f05e94cc3cb12ee353914bf7a6aca97fa03ef9857cfac0cd36be36f46f3545",
     "68f323d5e4078e8f2cdee88626fa3aa53b51f58d481b72e148b9f4587213fdae",
-    "eea8f3b6b05c43262bbf86b6846e0c95f1c48b1285363732f2ae191237fdc2c7"
+    "eea8f3b6b05c43262bbf86b6846e0c95f1c48b1285363732f2ae191237fdc2c7",
+    "265bf194a3b28b932c66d5d0e29acc72cb494d52156f246d69ccfc3346484a63"
    ],
-   "sha256": "229d9169a28d83c721fd6ade082c07001445463c21990412ac8080b4c37402e3"
+   "sha256": "35c3142545a4cdb21556ea08cbecd4fa4dc5df5bad6bb7b0bab84785c023a380"
   },
   "roe_restricted/account_takeover": {
    "chars": 28703,
@@ -1654,6 +1735,18 @@
    "chars": 0,
    "parts": [],
    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "roe_restricted/race_condition": {
+   "chars": 26882,
+   "parts": [
+    "7bccadecdc2b445bf750a7bc5d4774fdb795cabcf9887e792a8a17adc8c3da0f",
+    "27d94e3fe1b125516f958bfea11e0acfb9cf2345ecb1f47ccbcac1e290051a0d",
+    "2dbe6a47c47b0eea8816b4b67a387cffca5cf063bb7827b781304c6577e1b7db",
+    "14c2fea3a622ebf3fa467750b81848b51b2fce529ff1fa653369118bc9b3fc7b",
+    "955acc726561c504bcd13ee98733e4f54d90f116806a73373ce3f71d560b10ab",
+    "a1a3881d4597bd7c01fc194051a2aa0ba2add76dfeb832b959dd7c9de5b7c48f"
+   ],
+   "sha256": "7c00a73e2108f5e0c8cabd1228173f2fbf13dc84fd235be21e6dcb92689fd12c"
   },
   "roe_restricted/rce": {
    "chars": 33047,
@@ -1787,6 +1880,11 @@
     "20e73e7564236e73bf7a1e5bad44f6b791dc4270d25e43fabd0ce0e3e0988009"
    ],
    "sha256": "568d422ca1ac97a3762c739984bdbdd034edc1479cb31395c71c52dec2bc8d55"
+  },
+  "tool_missing/race_condition": {
+   "chars": 0,
+   "parts": [],
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
   "tool_missing/rce": {
    "chars": 0,

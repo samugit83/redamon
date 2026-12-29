@@ -30,7 +30,7 @@ afterEach(() => {
 })
 
 describe('built-in skills', () => {
-  test('lists the 19 built-in skills', async () => {
+  test('lists the 20 built-in skills', async () => {
     draw()
     // Each built-in skill renders its name; count the "Active" badges on the skill cards.
     expect(await screen.findByText('SQL Injection')).toBeInTheDocument()
@@ -39,7 +39,7 @@ describe('built-in skills', () => {
     expect(screen.getByText('Availability Testing')).toBeInTheDocument()
     expect(screen.getByText('Template Injection')).toBeInTheDocument()
     // All off, so no sub-settings add a switch: one per skill.
-    expect(screen.getAllByRole('switch')).toHaveLength(19)
+    expect(screen.getAllByRole('switch')).toHaveLength(20)
   })
 
   test('Template Injection: turned on by its own id, and its settings show only while it is on', async () => {
@@ -56,6 +56,7 @@ describe('built-in skills', () => {
   test.each([
     ['OAuth / OIDC / SAML', 'federated_identity', 'Create or link test accounts'],
     ['Business Logic', 'business_logic', 'Complete value-changing actions'],
+    ['Race Conditions', 'race_condition', 'Race orders, payments and balances'],
   ])('%s: turned on by its own id, and its setting shows only while it is on', async (name, id, setting) => {
     const { updateField } = draw()
     fireEvent.click(await screen.findByRole('switch', { name }))
@@ -78,7 +79,7 @@ describe('built-in skills', () => {
 
     draw({ attackSkillConfig: { builtIn: { [id]: true }, user: {} } })
     expect(await screen.findByRole('switch', { name })).toHaveAttribute('aria-checked', 'true')
-    expect(screen.getAllByRole('switch')).toHaveLength(19)
+    expect(screen.getAllByRole('switch')).toHaveLength(20)
   })
 
   test('toggling a built-in skill writes attackSkillConfig', async () => {

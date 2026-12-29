@@ -1622,7 +1622,7 @@
    "unit": "seconds"
   },
   "attackSkillConfig": {
-   "default": "{\"builtIn\":{\"cve_exploit\":false,\"brute_force_credential_guess\":false,\"phishing_social_engineering\":false,\"denial_of_service\":false,\"sql_injection\":false,\"xss\":false,\"ssrf\":false,\"rce\":false,\"deserialization\":false,\"template_injection\":false,\"path_traversal\":false,\"access_control\":false,\"http_request_smuggling\":false,\"xxe\":false,\"crypto_attack\":false,\"orm_nosql_injection\":false,\"federated_identity\":false,\"account_takeover\":false,\"business_logic\":false},\"user\":{}}",
+   "default": "{\"builtIn\":{\"cve_exploit\":false,\"brute_force_credential_guess\":false,\"phishing_social_engineering\":false,\"denial_of_service\":false,\"sql_injection\":false,\"xss\":false,\"ssrf\":false,\"rce\":false,\"deserialization\":false,\"template_injection\":false,\"path_traversal\":false,\"access_control\":false,\"http_request_smuggling\":false,\"xxe\":false,\"crypto_attack\":false,\"orm_nosql_injection\":false,\"federated_identity\":false,\"account_takeover\":false,\"business_logic\":false,\"race_condition\":false},\"user\":{}}",
    "form_section": "AttackSkillsSection",
    "group": "agent",
    "has_default": true,
@@ -11008,6 +11008,26 @@
    "unit": "count",
    "zero_means": "literal"
   },
+  "raceConditionStateChangeEnabled": {
+   "default": false,
+   "form_section": "RaceConditionSection",
+   "group": "attack",
+   "has_default": true,
+   "mcp": "settable",
+   "meaning": "Whether the Race Condition skill may send simultaneous orders, redemptions, refunds or transfers on the operator's own test accounts. Off by default: it then races only what the test account can take back itself and reports the rest as suspected. Not used in stealth mode or when the engagement forbids exploitation.",
+   "optional": false,
+   "phase": "standalone",
+   "prisma_type": "Boolean",
+   "roe_capped": false,
+   "roe_parse": "tighten_only",
+   "roe_safe_value": false,
+   "runtime_key": null,
+   "share": "gate",
+   "tool": "race_condition",
+   "traffic": "active",
+   "type": "boolean",
+   "unit": "none"
+  },
   "rceAggressivePayloads": {
    "default": false,
    "form_section": "RceSection",
@@ -17944,6 +17964,12 @@
    "partial_recon_module": "subdomain_discovery",
    "phase": "domain_discovery",
    "title": "puredns",
+   "traffic": "active"
+  },
+  "race_condition": {
+   "form_section": "RaceConditionSection",
+   "phase": "standalone",
+   "title": "Race Conditions",
    "traffic": "active"
   },
   "rce": {

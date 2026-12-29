@@ -115,6 +115,14 @@ _UNCLASSIFIED_FORMAT = """- You MUST create a short, descriptive snake_case term
   - "Test for a race condition on the coupon endpoint" -> "race_condition-unclassified"
 """
 
+#: What _UNCLASSIFIED_FORMAT says about a race. Right while nothing else takes it; with the
+#: race_condition skill offered it would pull the request away from that skill.
+_UNCLASSIFIED_RACE = (
+    '"race_condition-unclassified", ',
+    ", race conditions",
+    '  - "Test for a race condition on the coupon endpoint" -> "race_condition-unclassified"\n',
+)
+
 #: "Not this, use that skill" lines of the unclassified section. Each shows only while its
 #: skill is offered: the model answers with any skill the prompt names, on or off.
 _UNCLASSIFIED_DISTINCTIONS = {
@@ -142,6 +150,8 @@ _UNCLASSIFIED_DISTINCTIONS = {
         "- **Key distinction from account_takeover:** if the request is specifically about a password reset, a second factor, recovery codes or linked accounts, use the `account_takeover` skill instead",
     'business_logic':
         "- **Key distinction from business_logic:** if the request is specifically about paying less, skipping a payment step, coupons, refunds, paid features, or a rate limit or captcha outside a login, use the `business_logic` skill instead",
+    'race_condition':
+        "- **Key distinction from race_condition:** if the request is specifically about requests that must overlap (a race, a double spend, one code used twice in parallel), use the `race_condition` skill instead",
 }
 
 #: What has a skill of its own and belongs to rce while that skill is off.
@@ -167,8 +177,18 @@ def _unclassified_section(offered: set[str]) -> str:
         lines += [f"- **Key distinction from {sid}:** if the request is specifically about {what}, "
                   f"use the `{sid}` skill instead\n"
                   for sid, what in _HOUSED_BY_RCE.items() if sid in offered]
-    return _UNCLASSIFIED_INTRO + "".join(lines) + _UNCLASSIFIED_FORMAT
+    fixed = _UNCLASSIFIED_FORMAT
+    if 'race_condition' in offered:
+        for text in _UNCLASSIFIED_RACE:
+            fixed = fixed.replace(text, "")
+    return _UNCLASSIFIED_INTRO + "".join(lines) + fixed
 
+
+_RACE_CONDITION_SECTION = """### race_condition - Race Conditions and Limit Overrun
+- The server refuses the second request when it comes later, but accepts both when they arrive at the same moment, so a limit, a balance, a single-use code or a record breaks
+- Key distinction: the requests must OVERLAP. If they also work one after the other it is business_logic when that skill is listed, else access_control
+- Keywords: race condition, TOCTOU, time-of-check time-of-use, limit overrun, double spend, single-packet attack, last-byte sync, concurrent requests, parallel requests, simultaneous requests, race window, multi-endpoint race
+"""
 
 _BUSINESS_LOGIC_SECTION = """### business_logic - Business Logic and Payment Abuse
 - A customer breaks a business rule with normal requests: pays less, skips a payment step, uses a benefit twice, gets past a limit
@@ -235,6 +255,7 @@ _BUILTIN_SKILL_MAP = {
     'orm_nosql_injection': (_ORM_NOSQL_SECTION, 'p', 'orm_nosql_injection'),
     'account_takeover': (_ACCOUNT_TAKEOVER_SECTION, 'r', 'account_takeover'),
     'business_logic': (_BUSINESS_LOGIC_SECTION, 's', 'business_logic'),
+    'race_condition': (_RACE_CONDITION_SECTION, 't', 'race_condition'),
 }
 
 #: One more line on the section of a skill that owns recon's injection leads. Shown only
@@ -323,7 +344,7 @@ _CLASSIFICATION_INSTRUCTIONS = {
       - PROXY-CHAIN CHECK: if the resource you cannot reach is an INTERNAL-ONLY virtual host, hostname, or backend whose name/authority the app itself discloses but a FRONT proxy rewrites or refuses, and recon shows a MULTI-TIER HTTP path (a reverse proxy / load balancer / cache in front of a distinct app server, betrayed by `Via` / `X-Upstream-Proxy` / differing `Server` or `X-*` headers), then the gate is enforced at the PROXY, not the app: this is a routing/desync problem — prefer `http_request_smuggling`. A login or admin panel in front of it is often a DECOY; do not sink the run into credential brute-forcing when the real wall is a proxy that rewrites the routing `Host`.
       - Would the bypass come from changing the REQUEST SHAPE — a different HTTP method/verb, a path/resource form, a trusted header, a client-supplied role/flag/id, a token claim, or the type/presence of a submitted credential field — rather than injecting a payload?
       - Does it mention access control, authorization/authentication bypass, IDOR/BOLA, privilege escalation, forced browsing, method/verb tampering, hidden fields, mass assignment, JWT tampering, CORS, or a skipped step in a multi-step flow?
-      - Boundary: if the goal is specifically SQLi / XSS / SSRF / RCE / file read / credential guessing, use THAT skill instead — access_control is for defeating the access DECISION itself. Owned by another skill when it is listed, else here: a NAMED database operator (`password[$ne]`) or a filter on a hidden field is orm_nosql_injection; a sign-in through an identity provider (OAuth, OIDC, SAML) is federated_identity; a skipped second factor, a reset link, recovery codes or linked accounts are account_takeover; an own price, quantity, coupon or plan, or a skipped payment or order step, is business_logic.""",
+      - Boundary: if the goal is specifically SQLi / XSS / SSRF / RCE / file read / credential guessing, use THAT skill instead — access_control is for defeating the access DECISION itself. Owned by another skill when it is listed, else here: a NAMED database operator (`password[$ne]`) or a filter on a hidden field is orm_nosql_injection; a sign-in through an identity provider (OAuth, OIDC, SAML) is federated_identity; a skipped second factor, a reset link, recovery codes or linked accounts are account_takeover; an own price, quantity, coupon or plan, or a skipped payment or order step, is business_logic; a check that fails only when requests OVERLAP is race_condition (else race_condition-unclassified).""",
     'federated_identity': """   - **federated_identity**:
       - Does it name OAuth, OIDC, SAML, SSO, "Sign in with <provider>", an authorization code or an id_token?
       - Can a squatter lock the real owner out of the provider sign-in?
@@ -357,6 +378,10 @@ _CLASSIFICATION_INSTRUCTIONS = {
       - Does it ask to pay less or get more on the user's own account, or to skip or forge a payment?
       - Does it ask if a limit, captcha or paid feature is enforced?
       - Boundary, when that skill is listed (else here): another person's order is access_control; a limit on a password login is brute_force_credential_guess, on a one-time code account_takeover; a cracked key is crypto_attack; a named CVE is cve_exploit. Requests that must OVERLAP are a race condition, never here.""",
+    'race_condition': """   - **race_condition**:
+      - Does the request ask to send two or more requests at the same moment, or in parallel, and see whether more than one passes?
+      - Does it ask whether a limit, a balance or a single-use code holds when requests overlap, or whether two actions can hit one record together?
+      - Boundary: many passwords in parallel are brute_force_credential_guess when that skill is listed; many one-time codes account_takeover when listed, else brute_force_credential_guess. Making the server slow is no race.""",
 }
 
 
@@ -375,7 +400,7 @@ _CLASSIFICATION_INSTRUCTIONS = {
 def build_skill_menu(enabled_builtins: set[str], enabled_user_skills: list[dict]) -> str:
     """Full per-skill selection text (step-1 sections + criteria) for every turn."""
     order = ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit',
-             'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'business_logic', 'access_control',
+             'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'race_condition', 'business_logic', 'access_control',
              'federated_identity', 'account_takeover', 'http_request_smuggling', 'xxe', 'crypto_attack']
     parts = [
         "## ATTACK SKILL SELECTION — re-evaluate EVERY turn\n"
@@ -464,7 +489,7 @@ def build_classification_prompt(objective: str) -> str:
     parts.append("## Attack Skill Types (ONLY for exploitation phase)\n")
 
     # Built-in skills (only enabled ones)
-    for skill_id in ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'business_logic', 'access_control', 'federated_identity', 'account_takeover', 'http_request_smuggling', 'xxe', 'crypto_attack']:
+    for skill_id in ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'race_condition', 'business_logic', 'access_control', 'federated_identity', 'account_takeover', 'http_request_smuggling', 'xxe', 'crypto_attack']:
         if skill_id in enabled_builtins:
             parts.append(_skill_section(skill_id))
 
@@ -497,7 +522,7 @@ def build_classification_prompt(objective: str) -> str:
                  + ". Pick the one whose criteria fit most closely:\n")
 
     # Built-in skill classification criteria
-    builtin_skill_ids = ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'business_logic', 'access_control', 'federated_identity', 'account_takeover', 'http_request_smuggling', 'xxe', 'crypto_attack']
+    builtin_skill_ids = ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'race_condition', 'business_logic', 'access_control', 'federated_identity', 'account_takeover', 'http_request_smuggling', 'xxe', 'crypto_attack']
     for skill_id in builtin_skill_ids:
         if skill_id in enabled_builtins:
             parts.append(_CLASSIFICATION_INSTRUCTIONS[skill_id])

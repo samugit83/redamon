@@ -55,6 +55,11 @@ const BUILT_IN_SKILLS = [
     description: 'Arbitrary file read via path traversal, Local File Inclusion, Remote File Inclusion, PHP wrapper chains (php://filter, data://, expect://), log poisoning, and Zip Slip archive-extraction tests',
   },
   {
+    id: 'race_condition',
+    name: 'Race Conditions',
+    description: 'Limits, codes and balances that hold one request at a time but break when two arrive together: double use, double spend, two actions on one record. Small bursts, proven on the state read back, then put back',
+  },
+  {
     id: 'business_logic',
     name: 'Business Logic',
     description: 'Price, quantity, currency and coupon tampering, skipped payment steps, refund and referral loops, paid features checked only in the browser, rate-limit and captcha bypass. Proven on the last number before the order, then put back',

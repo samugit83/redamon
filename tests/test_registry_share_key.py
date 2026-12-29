@@ -54,7 +54,7 @@ TIGHTEN_ONLY_SWITCHES = {
     "agentKaliInstallEnabled", "agentNgrokTunnelEnabled", "agentRequireApprovalForExploitation",
     "agentRequireApprovalForPostExploitation", "agentRequireToolConfirmation",
     "businessLogicStateChangeEnabled", "federatedIdentityAccountChangesEnabled",
-    "injectionPointScanProbeBodyFields", "jsReconValidateKeys",
+    "injectionPointScanProbeBodyFields", "jsReconValidateKeys", "raceConditionStateChangeEnabled",
     "templateInjectionExecEnabled", "templateInjectionOobCallbackEnabled",
     "templateInjectionStoredProbesEnabled",
 }

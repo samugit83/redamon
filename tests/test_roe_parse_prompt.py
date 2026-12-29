@@ -379,6 +379,8 @@ def test_the_controls_a_document_must_never_relax_are_tighten_only():
         "federatedIdentityAccountChangesEnabled": False,
         # Places, pays and refunds orders on the target.
         "businessLogicStateChangeEnabled": False,
+        # Races orders and transfers on the target: a won race leaves a wrong balance.
+        "raceConditionStateChangeEnabled": False,
     }
     actual = {
         k: f.get("roe_safe_value") for k, f in fields().items() if f.get("roe_parse") == "tighten_only"
