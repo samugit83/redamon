@@ -30,7 +30,7 @@ _IMPORT = r"""['"`](@|\.[^'"`$]*)/(core-plugins|redamon-private-plugins)/[^'"`$]
 #: `core_plugin_<id>` holds a package for each service, and nothing else.
 _PYTHON_IMPORT = "core_plugin_[a-z0-9_]+([.]| +import +)(agent|recon|orchestrator|graph_db)"
 #: The id in either form.
-_IMPORTED = re.compile(r"(?:core-plugins/|redamon-private-plugins/|core_plugin_)([a-z][a-z0-9_-]*)")
+_IMPORTED = re.compile(r"(?:core-plugins/|redamon-private-plugins/)([a-z][a-z0-9-]*)|core_plugin_([a-z][a-z0-9_]*)(?:\.| +import +)(?:agent|recon|orchestrator|graph_db)")
 _DOCS_ADDRESS = re.compile(r"/plugin-docs/([a-z][a-z0-9-]+)")
 #: RedAmon's own routes about plugins, in a folder of the same name.
 _CORE_ROUTES = "/api/internal/core-plugins/"
@@ -60,15 +60,16 @@ def _trees(repo: Path) -> list[Path]:
     return [repo, *([wiki] if (wiki / ".git").exists() else [])]
 
 
-def _made_up_only(names: list[str]) -> bool:
-    return bool(names) and all(_MADE_UP.fullmatch(name.replace("_", "-")) for name in names)
+def _made_up_only(text: str) -> bool:
+    names = [(m[1] or m[2]).replace("_", "-") for m in _IMPORTED.finditer(text)]
+    return bool(names) and all(_MADE_UP.fullmatch(name) for name in names)
 
 
 def public_problems(repo: Path) -> list[str]:
     out = [f"{path}: is a plugin's file, and is tracked" for path in _git(repo, "ls-files", "-z").split("\0") if path and _PLUGIN_FILE.match(path)]
     imports = [*_grep(repo, "-E", "-e", _IMPORT, "--", "*.ts", "*.tsx", "*.js", "*.mjs"), *_grep(repo, "-E", "-e", _PYTHON_IMPORT, "--", "*.py")]
     out += [f"{path}:{line}: imports a plugin's file" for path, line, text in imports
-            if _CORE_ROUTES not in text and not _made_up_only(_IMPORTED.findall(text))]
+            if _CORE_ROUTES not in text and not _made_up_only(text)]
     for tree in _trees(repo):
         for path, line, text in _grep(tree, "-F", "-e", "/plugin-docs/"):
             for plugin_id in _DOCS_ADDRESS.findall(text):
