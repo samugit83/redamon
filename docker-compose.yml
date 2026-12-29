@@ -637,13 +637,13 @@ services:
       # The orchestrator's OWN trusted webapp URL for credentialed pre-flight
       # calls (RoE / hard-guardrail). Reachable by DNS now that V1 put the
       # orchestrator on a shared net with the webapp. NOT the client-supplied
-      # localhost:3000 (that is for host-network spawned scan containers).
+      # localhost URL (that is for host-network spawned scan containers).
       WEBAPP_API_URL: http://webapp:3000
       # V2: webapp URL forwarded to *spawned* scan containers. They run on the
       # HOST network, so they reach the webapp via the host-published port
-      # (localhost:3000), not the `webapp` DNS name. Server-controlled, never the
+      # (WEBAPP_PORT), not the `webapp` DNS name. Server-controlled, never the
       # client-supplied request.webapp_api_url (which would be an SSRF/key-leak).
-      SPAWNED_WEBAPP_API_URL: http://localhost:3000
+      SPAWNED_WEBAPP_API_URL: http://localhost:${WEBAPP_PORT:-3000}
       # Recon circuit breakers (recon/helpers/circuit_breaker.py). Only the exact
       # value "off" disables them: every failing dependency is then called for
       # every item again. Coverage recording and the prune guard stay on. Apply

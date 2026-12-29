@@ -449,7 +449,7 @@ def _spawned_webapp_url() -> str:
 
     Spawned recon/GVM/hunt/trufflehog/ai-attack containers run on the HOST
     network, so they reach the webapp via the host-published port
-    (``http://localhost:3000``), NOT the ``webapp`` docker DNS name (which only
+    (``WEBAPP_PORT``, set by compose), NOT the ``webapp`` docker DNS name (which only
     resolves on a bridge network — that is why this differs from
     ``_trusted_webapp_base()``).
 
