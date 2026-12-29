@@ -1806,7 +1806,7 @@ FINAL_REPORT_PROMPT = """Generate a summary report of the penetration test sessi
 Generate a concise but comprehensive report including:
 1. **Summary**: Brief overview of what was accomplished
 2. **Key Findings**: Most important discoveries
-3. **Discovered Credentials**: Any valid credentials found during brute force attacks (username:password pairs with target host)
+3. **Discovered Credentials**: Only valid credentials this session found (username:password pairs with target host). A password or token the operator gave, in the objective or in an answer, is not discovered: name its account by username only and print it nowhere in the report.
 4. **Sessions Established**: Any active sessions from successful exploitation (session ID, type, target)
 5. **Vulnerabilities Found**: List with severity if known
 6. **Recommendations**: Next steps or remediation advice
