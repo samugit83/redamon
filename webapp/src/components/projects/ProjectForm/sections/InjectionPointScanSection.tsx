@@ -84,7 +84,7 @@ function minutes(requests: number, rate: number): string {
 
 /** How long the tests take, in words, at the slower of the scan's rate and the RoE ceiling. */
 export function timeEstimate(data: FormData): string {
-  const ceiling = data.roeEnabled && (data.roeGlobalMaxRps ?? 0) > 0 ? data.roeGlobalMaxRps : Infinity
+  const ceiling = (data.roeGlobalMaxRps ?? 0) > 0 ? data.roeGlobalMaxRps : Infinity
   const rate = Math.min(data.injectionPointScanMaxRps ?? 5, ceiling)
   const total = data.injectionPointScanMaxRequestsTotal ?? 10000
   const fields = data.injectionPointScanMaxFieldsPerHost ?? 200

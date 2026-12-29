@@ -168,11 +168,10 @@ describe('the time estimate', () => {
     expect(of({ injectionPointScanProbeNames: false })).toContain('take about 5 minutes')
   })
 
-  test('the slower of the two rates counts, only while the engagement is on', () => {
-    expect(of({ roeEnabled: true, roeGlobalMaxRps: 2 })).toMatch(/^At 2 requests per second.*about 83 minutes\. Under a rate ceiling/)
-    expect(of({ roeEnabled: false, roeGlobalMaxRps: 2 })).toMatch(/^At 5 requests/)
-    expect(of({ roeEnabled: true, roeGlobalMaxRps: 0 })).toMatch(/^At 5 requests/)
-    expect(of({ roeEnabled: true, roeGlobalMaxRps: 30 })).toMatch(/^At 5 requests/)
+  test('the slower of the two rates counts, and 0 is no ceiling', () => {
+    expect(of({ roeGlobalMaxRps: 2 })).toMatch(/^At 2 requests per second.*about 83 minutes\. Under a rate ceiling/)
+    expect(of({ roeGlobalMaxRps: 0 })).toMatch(/^At 5 requests/)
+    expect(of({ roeGlobalMaxRps: 30 })).toMatch(/^At 5 requests/)
   })
 
   test('a Domain batch pays it for each group', () => {
