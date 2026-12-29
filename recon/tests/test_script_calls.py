@@ -103,9 +103,9 @@ def test_the_types_json_needs():
     "fetch(" * 60000, "fetch('/x', {" * 30000, "const a = " * 40000 + "fetch(a)", "'" * 400000, "fetch('/a?b=1');" * 30000,
 ])
 def test_a_hostile_page_costs_no_time(js):
-    begun = time.monotonic()
+    begun = time.process_time()  # what it costs, not how long a busy machine takes for it
     assert len(calls(js)) <= MAX_CALLS
-    assert time.monotonic() - begun < 5
+    assert time.process_time() - begun < 5
 
 
 # --- merging ------------------------------------------------------------------

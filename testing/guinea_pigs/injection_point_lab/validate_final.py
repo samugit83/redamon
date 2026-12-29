@@ -357,10 +357,14 @@ def cmd_proven(site: str, project_id: str, agent_log: str = "") -> int:
     for edge in edges if agent_log else ():
         edge["skill"] = skill_at(project_id, edge["at"].replace("T", " ")[:19], edge["skill"] or "", agent_log)
     want = {row: item for row, item in known.items() if item["site"] == site and ITEMS[row][1] not in (*FINDINGS, "soap")}
-    planted, open_rows = set(), []
+    def ids_of(item: dict) -> set:
+        return {v["id"] for v in leads if _same(item, site_of(v["baseurl"]), v["path"], v["injection_field"], v["injection_position"])}
+
+    # An error page recon proved itself needs no agent, but writing it down is right too.
+    planted = {i for item in known.values() if item["site"] == site for i in ids_of(item)}
+    open_rows = []
     for row, item in want.items():
-        ids = {v["id"] for v in leads if _same(item, site_of(v["baseurl"]), v["path"], v["injection_field"], v["injection_position"])}
-        planted |= ids
+        ids = ids_of(item)
         mine = [e for e in edges if e["id"] in ids and (not agent_log or e["skill"] in OWNERS[ITEMS[row][1]])]
         print(f"{row:6} {'proven' if mine else 'NOT PROVEN'}  {sorted({(e['finding'], e['skill'] or '') for e in mine})}")
         open_rows += [] if mine else [row]
