@@ -1,7 +1,8 @@
 """FindReferences tool: find all usages of a symbol."""
 
 import logging
-from .repo_paths import RepoPathError, resolve_in_repo
+from pathlib import Path
+from .repo_paths import RepoPathError, read_repo_file_bytes, resolve_in_repo
 from .symbols_tool import EXT_TO_LANG, _get_parser, DEFINITION_TYPES
 
 logger = logging.getLogger(__name__)
@@ -11,16 +12,33 @@ SKIP_DIRS = {'.git', 'node_modules', 'vendor', '__pycache__', '.tox', 'venv', '.
 
 async def github_find_references(state, symbol: str, file_path: str = None) -> str:
     """Find all usages of a symbol."""
+    try:
+        repo_root = resolve_in_repo(state.repo_path, None)
+    except RepoPathError as exc:
+        return f"Error: {exc}"
+
     if file_path:
         try:
-            files = [resolve_in_repo(state.repo_path, file_path, allow_root=False)]
+            files = [resolve_in_repo(repo_root, file_path, allow_root=False)]
         except RepoPathError as exc:
             return f"Error: {exc}"
     else:
         files = []
         for ext in EXT_TO_LANG:
-            for f in state.repo_path.rglob(f"*{ext}"):
-                if any(skip in f.parts for skip in SKIP_DIRS):
+            for f in repo_root.rglob(f"*{ext}"):
+                if f.is_symlink():
+                    continue
+                try:
+                    rel_parts = f.relative_to(repo_root).parts
+                except ValueError:
+                    continue
+                if any(skip in rel_parts for skip in SKIP_DIRS):
+                    continue
+                try:
+                    resolved = resolve_in_repo(repo_root, str(Path(*rel_parts)), allow_root=False)
+                except RepoPathError:
+                    continue
+                if resolved != f:
                     continue
                 files.append(f)
 
@@ -34,13 +52,16 @@ async def github_find_references(state, symbol: str, file_path: str = None) -> s
         if not parser:
             continue
 
+        content = read_repo_file_bytes(repo_root, fp)
+        if content is None:
+            continue
+
         try:
-            content = fp.read_bytes()
             text_lines = content.decode('utf-8', errors='replace').splitlines()
             tree = parser.parse(content)
             _find_refs_in_tree(
                 tree.root_node, symbol, lang,
-                fp, state.repo_path, text_lines, results,
+                fp, repo_root, text_lines, results,
             )
         except Exception:
             continue

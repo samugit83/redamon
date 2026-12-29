@@ -20,6 +20,8 @@ GitHub token from GIT_ASKPASS (GHSA-vhjw-gfmx-j3fx). The build sandbox mounts
 
 from __future__ import annotations
 
+import os
+import stat
 from pathlib import Path
 
 
@@ -70,3 +72,89 @@ def repo_relative(repo_path, resolved: Path) -> str:
     if resolved == base:
         return "."
     return str(resolved.relative_to(base))
+
+
+def read_repo_file_bytes(
+    repo_path,
+    candidate: Path,
+    *,
+    max_bytes: int | None = None,
+) -> bytes | None:
+    """Read a regular file inside `repo_path` without following symlinks.
+
+    Walks each path component from the resolved repository root using
+    ``O_DIRECTORY | O_NOFOLLOW`` and opens the leaf with ``O_NOFOLLOW``,
+    refusing symlinks, ``.git`` entries, non-regular files, and paths
+    outside the repository. Returns ``None`` when refused or missing.
+    """
+    if repo_path is None:
+        return None
+    base = Path(repo_path).resolve()
+    cand = Path(candidate)
+    try:
+        rel = cand.relative_to(base)
+    except ValueError:
+        try:
+            rel = cand.relative_to(Path(repo_path))
+        except ValueError:
+            return None
+    if not rel.parts or any(part.casefold() == ".git" for part in rel.parts):
+        return None
+    if any(part in ("", ".", "..") for part in rel.parts):
+        return None
+
+    o_nofollow = getattr(os, "O_NOFOLLOW", 0)
+    o_directory = getattr(os, "O_DIRECTORY", 0)
+    o_nonblock = getattr(os, "O_NONBLOCK", 0)
+    o_cloexec = getattr(os, "O_CLOEXEC", 0)
+
+    try:
+        dir_fd = os.open(base, os.O_RDONLY | o_directory | o_cloexec)
+    except OSError:
+        return None
+
+    try:
+        for part in rel.parts[:-1]:
+            try:
+                next_fd = os.open(
+                    part,
+                    os.O_RDONLY | o_directory | o_nofollow | o_cloexec,
+                    dir_fd=dir_fd,
+                )
+            except OSError:
+                return None
+            os.close(dir_fd)
+            dir_fd = next_fd
+
+        try:
+            file_fd = os.open(
+                rel.parts[-1],
+                os.O_RDONLY | o_nofollow | o_nonblock | o_cloexec,
+                dir_fd=dir_fd,
+            )
+        except OSError:
+            return None
+
+        try:
+            st = os.fstat(file_fd)
+            if not stat.S_ISREG(st.st_mode):
+                return None
+            if max_bytes is not None and st.st_size > max_bytes:
+                return None
+            chunks: list[bytes] = []
+            total = 0
+            while True:
+                chunk = os.read(file_fd, 65536)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if max_bytes is not None and total > max_bytes:
+                    return None
+                chunks.append(chunk)
+            return b"".join(chunks)
+        except OSError:
+            return None
+        finally:
+            os.close(file_fd)
+    finally:
+        os.close(dir_fd)

@@ -173,5 +173,115 @@ class TestRepoMap(unittest.TestCase):
         self.assertIn("other.py", out)
 
 
+@unittest.skipUnless(_PARSER_AVAILABLE, "tree-sitter python parser not available")
+class TestNavigationSymlinkConfinement(unittest.TestCase):
+    def setUp(self):
+        self.outer = Path(tempfile.mkdtemp())
+        self.repo = self.outer / "repo"
+        self.repo.mkdir()
+        self.secret = self.outer / "outside_secret.py"
+        self.secret.write_text(
+            "def secret_token_holder():\n"
+            "    API_KEY = \"OUTSIDE_SECRET_SENTINEL\"\n"
+            "    return API_KEY\n",
+            encoding="utf-8",
+        )
+        (self.repo / "ok.py").write_text(_SAMPLE, encoding="utf-8")
+        (self.repo / "env_link.py").symlink_to("/proc/self/environ")
+        (self.repo / "out_link.py").symlink_to(self.secret)
+        self.state = CodeFixState()
+        self.state.repo_path = self.repo
+
+    def tearDown(self):
+        shutil.rmtree(self.outer, ignore_errors=True)
+
+    def test_find_references_skips_symlinks_without_reading_targets(self):
+        os.environ["REDAMON_NAV_SENTINEL"] = "ENV_SECRET_SENTINEL_VALUE"
+        try:
+            out_env = run(github_find_references(self.state, "REDAMON_NAV_SENTINEL"))
+        finally:
+            os.environ.pop("REDAMON_NAV_SENTINEL", None)
+        self.assertNotIn("ENV_SECRET_SENTINEL_VALUE", out_env)
+        self.assertNotIn("env_link.py", out_env)
+        out = run(github_find_references(self.state, "API_KEY"))
+        self.assertNotIn("OUTSIDE_SECRET_SENTINEL", out)
+        self.assertNotIn("out_link.py", out)
+        self.assertNotIn("env_link.py", out)
+
+    def test_find_definition_skips_symlinks(self):
+        out = run(github_find_definition(self.state, "secret_token_holder"))
+        self.assertIn("No definition found", out)
+        self.assertNotIn("out_link.py", out)
+
+    def test_repo_map_skips_symlinks_and_refuses_outside_focus_paths(self):
+        out = run(github_repo_map(self.state))
+        self.assertIn("ok.py", out)
+        self.assertNotIn("out_link.py", out)
+        self.assertNotIn("secret_token_holder", out)
+
+        read_hits = []
+        orig_read_bytes = Path.read_bytes
+        orig_os_open = os.open
+
+        def spy_rb(path_obj):
+            if path_obj.resolve() == self.secret.resolve():
+                read_hits.append(f"read_bytes:{path_obj}")
+            return orig_read_bytes(path_obj)
+
+        def spy_open(path_arg, flags, *args, **kwargs):
+            raw = os.fspath(path_arg)
+            if raw in (str(self.secret), str(self.repo / "out_link.py"), self.secret.name, "out_link.py"):
+                read_hits.append(f"os.open:{raw}")
+            return orig_os_open(path_arg, flags, *args, **kwargs)
+
+        Path.read_bytes = spy_rb
+        os.open = spy_open
+        try:
+            focused = run(github_repo_map(self.state, focus_paths=[str(self.secret), "out_link.py"]))
+        finally:
+            Path.read_bytes = orig_read_bytes
+            os.open = orig_os_open
+        self.assertEqual(read_hits, [])
+        self.assertIn("No source files found", focused)
+
+    def test_read_repo_file_bytes_blocks_symlink_parent_and_dotgit(self):
+        from cypherfix_codefix.tools.repo_paths import read_repo_file_bytes
+        sub_link = self.repo / "dir_link"
+        sub_link.symlink_to(self.outer)
+        git_dir = self.repo / ".git"
+        git_dir.mkdir()
+        (git_dir / "config").write_text("[core]\n", encoding="utf-8")
+        self.assertIsNone(read_repo_file_bytes(self.repo, self.repo / "out_link.py"))
+        self.assertIsNone(read_repo_file_bytes(self.repo, sub_link / "outside_secret.py"))
+        self.assertIsNone(read_repo_file_bytes(self.repo, git_dir / "config"))
+        self.assertIsNone(read_repo_file_bytes(self.repo, self.secret))
+        self.assertIn(b"def helper", read_repo_file_bytes(self.repo, self.repo / "ok.py"))
+
+    def test_repo_map_skips_oversized_files_without_reading(self):
+        big = self.repo / "big.py"
+        big.write_text("x = 1\n" * 20000, encoding="utf-8")
+        out = run(github_repo_map(self.state))
+        self.assertIn("ok.py", out)
+        self.assertNotIn("big.py", out)
+
+    def test_symlinked_repo_path_and_non_regular_files(self):
+        from cypherfix_codefix.tools.repo_paths import read_repo_file_bytes
+        sym_root = self.outer / "repo_alias"
+        sym_root.symlink_to(self.repo)
+        self.assertIn(b"def helper", read_repo_file_bytes(sym_root, sym_root / "ok.py"))
+        st = CodeFixState()
+        st.repo_path = sym_root
+        self.assertIn("ok.py", run(github_repo_map(st)))
+        self.assertIn("ok.py", run(github_find_definition(st, "helper")))
+        self.assertIn("ok.py", run(github_find_references(st, "helper")))
+        self.assertIn("resolves outside", run(github_find_references(st, "API_KEY", file_path="out_link.py")))
+        self.assertIn("resolves outside", run(github_find_definition(st, "secret_token_holder", scope="out_link.py")))
+        if hasattr(os, "mkfifo"):
+            fifo = self.repo / "pipe.py"
+            os.mkfifo(fifo)
+            self.assertIsNone(read_repo_file_bytes(self.repo, fifo))
+            self.assertNotIn("pipe.py", run(github_repo_map(self.state)))
+
+
 if __name__ == "__main__":
     unittest.main()
