@@ -51,7 +51,7 @@ MAX_FAILED_CALLS_IN_A_ROW = 3
 def skill_sections() -> dict[str, str]:
     """Every section that competes for a message, the unclassified one included."""
     sections = {sid: entry[0] for sid, entry in classification._BUILTIN_SKILL_MAP.items()}
-    return {**sections, UNCLASSIFIED: classification._UNCLASSIFIED_SECTION}
+    return {**sections, UNCLASSIFIED: classification._unclassified_section(KNOWN_ATTACK_PATHS)}
 
 
 def keywords(section: str) -> list[str]:
@@ -268,7 +268,7 @@ class Result:
     got: str = ""
     ok: bool = False
     why: str = ""               # the model's reasoning, or why there is no answer
-    turned_off: bool = False    # it named a built-in the case turns off
+    turned_off: bool = False    # the model named a built-in the case turns off
     community: list = field(default_factory=list)
     prompt_tokens: int = 0
 
@@ -298,12 +298,13 @@ async def run_case(case: Case, model: SharedModel) -> Result:
     except (TypeError, ValueError) as exc:
         result.status, result.why = "bad_answer", f"not a valid classification ({type(exc).__name__})"
         return result
-    if answer.attack_path_type != got:
-        raise AssertionError(f"{case.id}: the classifier returned {got}, the model said {answer.attack_path_type}")
+    said = answer.attack_path_type
+    result.turned_off = said in KNOWN_ATTACK_PATHS and said not in case.enabled
+    if got != (f"{said}-unclassified" if result.turned_off else said):
+        raise AssertionError(f"{case.id}: the classifier returned {got}, the model said {said}")
     files = {f"user_skill:{skill['id']}": f"community:{name}" for name, skill in skills.items()}
     result.status, result.got, result.why = "answered", files.get(got, got), answer.reasoning
     result.ok = is_right(case, result.got)
-    result.turned_off = got in KNOWN_ATTACK_PATHS and got not in case.enabled
     usage = getattr(call.response, "usage_metadata", None) or {}
     result.prompt_tokens = usage.get("input_tokens") or 0
     return result
@@ -350,7 +351,7 @@ def newly_misrouted(results: list[Result], baseline: list[dict]) -> list[Result]
 
 
 def _named(result: Result) -> str:
-    return (result.got or result.status) + (" (turned off)" if result.turned_off else "")
+    return (result.got or result.status) + (" (named a skill that is off)" if result.turned_off else "")
 
 
 def report(results: list[Result], *, model: str, sizes: dict[str, int]) -> str:
@@ -375,6 +376,10 @@ def report(results: list[Result], *, model: str, sizes: dict[str, int]) -> str:
         lines += ["| Case | Message | Expected | Got | The model's reason |", "| --- | --- | --- | --- | --- |"]
         lines += ["| " + " | ".join(_cell(c) for c in (r.id, r.msg, r.expect, _named(r), r.why)) + " |"
                   for r in wrong]
+    corrected = [r.id for r in results if r.turned_off]
+    if corrected:
+        lines += ["", f"Cases where the model named a skill that is off, which the classifier turned into "
+                      f"`<id>-unclassified`: {', '.join(corrected)}."]
     pairs = Counter((r.expect, _named(r)) for r in wrong if r.status == "answered")
     if pairs:
         lines += ["", "Pairs: " + "; ".join(f"{want} -> {got}: {n}" for (want, got), n in pairs.most_common()) + "."]

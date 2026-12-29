@@ -123,8 +123,10 @@ class TestClassificationRegistration(unittest.TestCase):
         self.assertIn("deserialization", _RCE_SECTION)
 
     def test_in_both_ordered_lists(self):
-        prompt = build_classification_prompt("forge a ysoserial gadget for /api/import")
-        self.assertIn("deserialization", prompt)
+        with patch("prompts.classification.get_enabled_builtin_skills", return_value={"deserialization"}):
+            prompt = build_classification_prompt("forge a ysoserial gadget for /api/import")
+        self.assertIn("### deserialization", prompt)
+        self.assertIn("- **deserialization**:", prompt)
         menu = build_skill_menu({"deserialization"}, [])
         self.assertIn("deserialization", menu)
 

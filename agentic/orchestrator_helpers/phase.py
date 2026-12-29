@@ -8,8 +8,8 @@ from typing import List, Optional, Tuple
 from pydantic import ValidationError
 from langchain_core.messages import SystemMessage, HumanMessage
 
-from state import AttackPathClassification
-from prompts.classification import build_classification_prompt
+from state import KNOWN_ATTACK_PATHS, AttackPathClassification, is_unclassified_path
+from prompts.classification import build_classification_prompt, classifiable_builtin_skills
 from .json_utils import normalize_content, extract_json
 from .llm_retry import RateLimitWaiter, ainvoke_through_rate_limits, heal_llm_param_error, heal_note
 from agent_in_the_loop.purpose import llm_purpose
@@ -35,13 +35,15 @@ async def classify_attack_path(
 
     Returns:
         Tuple of (attack_path_type, required_phase, target_host, target_port, target_cves):
-        - attack_path_type: "cve_exploit", "brute_force_credential_guess", "phishing_social_engineering", "denial_of_service", or "<term>-unclassified"
+        - attack_path_type: a built-in skill id the prompt offered, "user_skill:<id>", or
+          "<term>-unclassified" (a built-in that was not offered comes back as "<id>-unclassified")
         - required_phase: "informational", "exploitation", or "post_exploitation"
         - target_host: IP or hostname extracted from objective (or None)
         - target_port: port number extracted from objective (or None)
         - target_cves: list of CVE IDs extracted from objective
     """
     prompt = build_classification_prompt(objective)
+    offered = classifiable_builtin_skills()
     logger.debug(f"Classification prompt ({len(prompt)} chars):\n{prompt}")
 
     messages = [
@@ -68,8 +70,18 @@ async def classify_attack_path(
                 # Use LLM-determined required_phase from classification
                 required_phase = classification.required_phase
 
+                attack_path = classification.attack_path_type
+                if attack_path in KNOWN_ATTACK_PATHS and attack_path not in offered:
+                    # A skill that is off renders no workflow, and without the suffix the
+                    # exploitation turn would not get the unclassified routing table either.
+                    logger.info(
+                        f"Classifier answered '{attack_path}', a skill this project has off "
+                        f"or its Rules of Engagement forbid: using '{attack_path}-unclassified'"
+                    )
+                    attack_path = f"{attack_path}-unclassified"
+
                 logger.info(
-                    f"Attack path classified as '{classification.attack_path_type}' "
+                    f"Attack path classified as '{attack_path}' "
                     f"(confidence: {classification.confidence:.2f}, "
                     f"service: {classification.detected_service}, "
                     f"required_phase: {required_phase}, "
@@ -79,14 +91,14 @@ async def classify_attack_path(
                     f"attempt: {attempt + 1})"
                 )
 
-                if classification.attack_path_type.endswith("-unclassified"):
+                if is_unclassified_path(attack_path):
                     logger.info(
-                        f"Unclassified attack path: '{classification.attack_path_type}' "
+                        f"Unclassified attack path: '{attack_path}' "
                         f"— no specific workflow prompts will be used"
                     )
 
                 return (
-                    classification.attack_path_type,
+                    attack_path,
                     required_phase,
                     classification.target_host,
                     classification.target_port,

@@ -555,7 +555,9 @@ class GuardrailAndClassifierTests(_PatchedSleep):
         answer = ('{"attack_path_type": "brute_force_credential_guess", "required_phase": '
                   '"exploitation", "confidence": 0.9, "reasoning": "r"}')
         llm = _Scripted(*[_sdk(openai_429) for _ in range(3)], answer)
-        result = await classify_attack_path(llm, "brute force ssh", max_retries=3)
+        with mock.patch("prompts.classification.get_enabled_builtin_skills",
+                        return_value={"brute_force_credential_guess"}):
+            result = await classify_attack_path(llm, "brute force ssh", max_retries=3)
         self.assertEqual(result[:2], ("brute_force_credential_guess", "exploitation"))
 
 

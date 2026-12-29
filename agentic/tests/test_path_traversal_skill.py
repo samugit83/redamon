@@ -948,9 +948,10 @@ class TestClassifierOverlapRegression(unittest.TestCase):
         """Before this skill landed, LFI/RFI/path-traversal queries fell into
         -unclassified. The unclassified section MUST now redirect those
         queries to path_traversal so the classifier sees the boundary."""
-        from prompts.classification import _UNCLASSIFIED_SECTION
-        self.assertIn('path_traversal', _UNCLASSIFIED_SECTION)
-        self.assertIn('path traversal', _UNCLASSIFIED_SECTION.lower())
+        from prompts.classification import _unclassified_section
+        section = _unclassified_section({'path_traversal'})
+        self.assertIn('path_traversal', section)
+        self.assertIn('path traversal', section.lower())
 
 
 # ===========================================================================

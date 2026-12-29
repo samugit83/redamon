@@ -106,10 +106,11 @@ def test_right_wrong_and_a_skill_the_case_turned_off():
                     "fallback": [{"msg": "c", "expect": "unclassified", "enabled": "all except xss"}]}}
     results, _ = _run(data, lambda _: _answer("xss"))
     assert [(r.got, r.ok, r.turned_off) for r in results] == [
-        ("xss", True, False), ("xss", False, False), ("xss", False, True)]
-    assert router_eval.accuracy(results) == pytest.approx(1 / 3)
+        ("xss", True, False), ("xss", False, False), ("xss-unclassified", True, True)]
+    assert router_eval.accuracy(results) == pytest.approx(2 / 3)
     text = router_eval.report(results, model="m", sizes={"classification_prompt": 1, "skill_menu": 2})
-    assert "rce -> xss: 1" in text and "unclassified -> xss (turned off): 1" in text
+    assert "rce -> xss: 1" in text
+    assert "turned into `<id>-unclassified`: xss/fallback/1." in text
 
 
 def test_any_unclassified_term_answers_an_unclassified_case():

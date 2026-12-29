@@ -88,19 +88,12 @@ _PATH_TRAVERSAL_SECTION = """### path_traversal — Path Traversal / LFI / RFI
 - Keywords: path traversal, directory traversal, LFI, local file inclusion, RFI, remote file inclusion, file inclusion, file read, arbitrary file read, ../, %2e%2e%2f, php://filter, data://, expect://, zip://, file://, log poisoning, /etc/passwd, /etc/hosts, web.config, win.ini, wp-config, .env disclosure, SecLists fuzz file, nginx alias bypass, ..;/, double-decode, Zip Slip, archive extraction, tarslip, symlink archive, exposed .git, git dump, .svn, exposed env file, backup file
 """
 
-_UNCLASSIFIED_SECTION = """### <descriptive_term>-unclassified
+_UNCLASSIFIED_INTRO = """### <descriptive_term>-unclassified
 - ANY exploitation request that does NOT clearly fit the enabled attack skills above
 - The agent has no specialized workflow for these — it will use available tools generically
-- **Key distinction from phishing:** the attacker directly interacts with a SERVICE/APPLICATION, NOT generating a payload for a target user to execute
-  - "Try to abuse the bulk-export endpoint" → unclassified (attacker sends crafted input to a web service)
-  - "Generate a reverse shell payload" → phishing (attacker creates a file for a target user to execute)
-- **Key distinction from sql_injection:** if the request is specifically about SQL injection, use the `sql_injection` skill instead
-- **Key distinction from xss:** if the request is specifically about XSS, cross-site scripting, or JavaScript injection in a browser, use the `xss` skill instead
-- **Key distinction from ssrf:** if the request is specifically about SSRF, server-side request forgery, cloud metadata access, or forcing the server to make outbound requests, use the `ssrf` skill instead
-- **Key distinction from rce:** if the request is specifically about command injection, SSTI, eval / OGNL / SpEL injection, media-pipeline RCE, or any other path leading to remote CODE/SHELL execution on the server, use the `rce` skill instead (a deserialization sink or gadget chain goes to `deserialization` when that skill is enabled, else to `rce`)
-- **Key distinction from path_traversal:** if the request is specifically about path traversal, directory traversal, LFI, RFI, file inclusion, PHP wrappers (`php://filter`, `data://`, `expect://`), log poisoning, or Zip Slip / archive-extraction file writes, use the `path_traversal` skill instead
-- **Key distinction from xxe:** if the request is specifically about XXE, XML external entities, an attacker-supplied DOCTYPE / ENTITY / DTD, XInclude, or an XML parser processing untrusted XML (SOAP, `.wsdl`, XML upload such as SVG / DOCX), use the `xxe` skill instead
-- You MUST create a short, descriptive snake_case term followed by "-unclassified"
+"""
+
+_UNCLASSIFIED_FORMAT = """- You MUST create a short, descriptive snake_case term followed by "-unclassified"
 - Format: `<term>-unclassified` where term is 1-4 lowercase words joined by underscores
 - Example values: "file_upload-unclassified", "race_condition-unclassified", "mass_assignment-unclassified"
 - Keywords: file upload, privilege escalation, race conditions
@@ -108,6 +101,52 @@ _UNCLASSIFIED_SECTION = """### <descriptive_term>-unclassified
   - "Try to upload a web shell" -> "file_upload-unclassified"
   - "Test for a race condition on the coupon endpoint" -> "race_condition-unclassified"
 """
+
+#: "Not this, use that skill" lines of the unclassified section. Each shows only while its
+#: skill is offered: the model answers with any skill the prompt names, on or off.
+_UNCLASSIFIED_DISTINCTIONS = {
+    'phishing_social_engineering':
+        "- **Key distinction from phishing:** the attacker directly interacts with a SERVICE/APPLICATION, NOT generating a payload for a target user to execute\n"
+        '  - "Try to abuse the bulk-export endpoint" → unclassified (attacker sends crafted input to a web service)\n'
+        '  - "Generate a reverse shell payload" → phishing (attacker creates a file for a target user to execute)',
+    'sql_injection':
+        "- **Key distinction from sql_injection:** if the request is specifically about SQL injection, use the `sql_injection` skill instead",
+    'xss':
+        "- **Key distinction from xss:** if the request is specifically about XSS, cross-site scripting, or JavaScript injection in a browser, use the `xss` skill instead",
+    'ssrf':
+        "- **Key distinction from ssrf:** if the request is specifically about SSRF, server-side request forgery, cloud metadata access, or forcing the server to make outbound requests, use the `ssrf` skill instead",
+    'rce':
+        "- **Key distinction from rce:** if the request is specifically about command injection, SSTI, eval / OGNL / SpEL injection, media-pipeline RCE, or any other path leading to remote CODE/SHELL execution on the server, use the `rce` skill instead",
+    'path_traversal':
+        "- **Key distinction from path_traversal:** if the request is specifically about path traversal, directory traversal, LFI, RFI, file inclusion, PHP wrappers (`php://filter`, `data://`, `expect://`), log poisoning, or Zip Slip / archive-extraction file writes, use the `path_traversal` skill instead",
+    'xxe':
+        "- **Key distinction from xxe:** if the request is specifically about XXE, XML external entities, an attacker-supplied DOCTYPE / ENTITY / DTD, XInclude, or an XML parser processing untrusted XML (SOAP, `.wsdl`, XML upload such as SVG / DOCX), use the `xxe` skill instead",
+}
+
+#: What has a skill of its own and belongs to rce while that skill is off.
+_HOUSED_BY_RCE = {
+    'deserialization': "a deserialization sink or gadget chain",
+}
+
+
+def _unclassified_section(offered: set[str]) -> str:
+    """The unclassified section, naming only the skills this classification offers."""
+    lines = []
+    for skill_id, line in _UNCLASSIFIED_DISTINCTIONS.items():
+        if skill_id not in offered:
+            continue
+        if skill_id == 'rce':
+            line += " (" + "; ".join(
+                f"{what} goes to `{sid}` when that skill is enabled, else to `rce`" if sid in offered
+                else f"{what} goes to `rce` too"
+                for sid, what in _HOUSED_BY_RCE.items()) + ")"
+        lines.append(line + "\n")
+    if 'rce' not in offered:
+        lines += [f"- **Key distinction from {sid}:** if the request is specifically about {what}, "
+                  f"use the `{sid}` skill instead\n"
+                  for sid, what in _HOUSED_BY_RCE.items() if sid in offered]
+    return _UNCLASSIFIED_INTRO + "".join(lines) + _UNCLASSIFIED_FORMAT
+
 
 _ACCESS_CONTROL_SECTION = """### access_control — Broken Access Control / Authorization Bypass
 - Defeating an authentication or authorization decision that has NO injection, inclusion, or template surface: reaching a resource, function, role, or object the request is not supposed to be allowed
@@ -279,22 +318,30 @@ def build_skill_menu(enabled_builtins: set[str], enabled_user_skills: list[dict]
     return "\n".join(parts)
 
 
+def classifiable_builtin_skills() -> set[str]:
+    """The built-in skills a classification may answer: the enabled ones, minus those the
+    Rules of Engagement prohibit. build_classification_prompt offers this set and
+    classify_attack_path holds the answer to it.
+    """
+    offered = set(get_enabled_builtin_skills())
+    if get_setting('ROE_ENABLED', False):
+        if not get_setting('ROE_ALLOW_DOS', False):
+            offered.discard('denial_of_service')
+        if not get_setting('ROE_ALLOW_ACCOUNT_LOCKOUT', False):
+            offered.discard('brute_force_credential_guess')
+        if not get_setting('ROE_ALLOW_SOCIAL_ENGINEERING', False):
+            offered.discard('phishing_social_engineering')
+    return offered
+
+
 def build_classification_prompt(objective: str) -> str:
     """Build a dynamic classification prompt based on enabled skills.
 
-    Only includes sections for enabled built-in skills and any enabled user skills.
+    Only includes sections for enabled built-in skills and any enabled user skills, and
+    its fixed text names no other built-in skill.
     """
-    enabled_builtins = get_enabled_builtin_skills()
+    enabled_builtins = classifiable_builtin_skills()
     enabled_user_skills = get_enabled_user_skills()
-
-    # RoE enforcement: exclude skills from classification when RoE prohibits them
-    if get_setting('ROE_ENABLED', False):
-        if not get_setting('ROE_ALLOW_DOS', False):
-            enabled_builtins.discard('denial_of_service')
-        if not get_setting('ROE_ALLOW_ACCOUNT_LOCKOUT', False):
-            enabled_builtins.discard('brute_force_credential_guess')
-        if not get_setting('ROE_ALLOW_SOCIAL_ENGINEERING', False):
-            enabled_builtins.discard('phishing_social_engineering')
 
     # --- Header ---
     parts = [
@@ -353,7 +400,7 @@ def build_classification_prompt(objective: str) -> str:
                      f'- Skill description:\n{preview}\n')
 
     # Unclassified (always included)
-    parts.append(_UNCLASSIFIED_SECTION)
+    parts.append(_unclassified_section(enabled_builtins))
 
     # --- User Request ---
     parts.append(f"## User Request\n{objective}\n")
@@ -364,9 +411,12 @@ def build_classification_prompt(objective: str) -> str:
                  '   - Is this a reconnaissance/information gathering request? -> "informational"\n'
                  '   - Is this an active attack/exploitation request? -> "exploitation"\n')
 
+    examples = ", ".join(f"'{request}' → {skill_id}" for request, skill_id in (
+        ("scan for SQLi", "sql_injection"), ("brute force SSH", "brute_force_credential_guess"))
+        if skill_id in enabled_builtins)
     parts.append("2. Determine the AGENT SKILL TYPE that **best matches** the request — regardless of phase. "
-                 "Even informational requests have a skill type (e.g., 'scan for SQLi' → sql_injection, "
-                 "'brute force SSH' → brute_force_credential_guess). Pick the one whose criteria fit most closely:\n")
+                 "Even informational requests have a skill type" + (f" (e.g., {examples})" if examples else "")
+                 + ". Pick the one whose criteria fit most closely:\n")
 
     # Built-in skill classification criteria
     builtin_skill_ids = ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit', 'denial_of_service', 'sql_injection', 'xss', 'ssrf', 'rce', 'deserialization', 'path_traversal', 'access_control', 'http_request_smuggling', 'xxe', 'crypto_attack']
@@ -406,6 +456,8 @@ def build_classification_prompt(objective: str) -> str:
     for skill in enabled_user_skills:
         valid_types.append(f'"user_skill:{skill["id"]}"')
     valid_types.append('"<descriptive_term>-unclassified"')
+    service_note = ("only be set for brute_force_credential_guess, null otherwise"
+                    if 'brute_force_credential_guess' in enabled_builtins else "be null")
 
     parts.append(f"""Output valid JSON matching this schema:
 
@@ -426,8 +478,8 @@ Notes:
 - `required_phase` determines if this is reconnaissance ("informational") or active attack ("exploitation")
 - `attack_path_type` MUST always be set — it identifies which agent skill workflow to use, regardless of phase
 - For general recon with no specific attack technique, use "recon-unclassified"
-- For unclassified attack techniques, use a descriptive term followed by "-unclassified" (e.g., "ssrf-unclassified", "file_upload-unclassified")
-- `detected_service` should only be set for brute_force_credential_guess, null otherwise
+- For unclassified attack techniques, use a descriptive term followed by "-unclassified" (e.g., "file_upload-unclassified")
+- `detected_service` should {service_note}
 - `confidence` should be 0.9+ if the intent is very clear, 0.6-0.8 if somewhat ambiguous
 - `target_host`, `target_port`, `target_cves` are best-effort extraction — null/empty if not mentioned""")
 
