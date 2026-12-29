@@ -109,6 +109,10 @@ RECORD_CONTRACT = """
   `actionable_findings`, `thought` or `reasoning` records NOTHING.
 - The id goes in with the FIRST record of a proof. Without it the proof becomes a second finding
   beside the lead, and recording it again with the id does not take that one away.
+- ONE entry per lead, for the whole session. Finish the proof first (every round, and the engine
+  when your workflow asks for it), then write it. Once a lead has its entry, write no second one
+  for it, and none for a half-done proof: a better payload, the engine or a higher confidence is
+  not a new proof. Name those in your final answer.
 - ONE lead per entry. Add an id from that lead's `nuclei_ids` only when the same proof covers
   it: the same field AND the same kind of bug.
 - Never put ids on `exploit_success`, `access_gained` or `credential_found`: they would be
