@@ -7,7 +7,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { compareVersions, isValidVersion, parseVersion, satisfies } from '@/lib/semver'
 import { auditPlugin } from './audit'
-import { forgetKeysOf, switchKey } from './access/keyStore'
+import { forgetAccessOf, switchKey } from './access/keyStore'
 import { CatalogError, findCatalogPlugin, isRevoked, loadCatalog, type LoadedCatalog } from './catalog'
 import { now } from './clock'
 import { likePrefix } from './dataStore'
@@ -1079,7 +1079,7 @@ export async function stripFeatureModelKey(db: Pick<Prisma.TransactionClient, '$
 }
 
 async function deleteRows(tx: Prisma.TransactionClient, pluginId: string) {
-  await forgetKeysOf(tx, 'sandboxed', pluginId)
+  await forgetAccessOf(tx, 'sandboxed', pluginId)
   const data = await tx.pluginData.deleteMany({ where: { pluginId } })
   const overrides = await tx.pluginOverride.deleteMany({ where: { pluginId } })
   await stripFeatureModelKey(tx, pluginId)

@@ -188,6 +188,12 @@ def test_the_access_key_that_a_removed_plugin_keeps_is_explained_and_no_other(be
     assert tool.compare(before, after(before, access_key=True, tables={"plugin_access_keys": "2"}), repo)[0]
 
 
+def test_the_notices_people_closed_stay_with_the_data_and_go_with_it(before, repo):
+    more = {"tables": {"core_plugin_user_notices": "1"}}
+    assert tool.compare(before, after(before, **more), repo)[0] == []
+    assert tool.compare(before, after(before, data_deleted=True, **more), repo)[0]
+
+
 def test_what_a_failed_deletion_left_is_not_called_kept(repo):
     row = {"plugin_id": ID, "removed_at": "2027-01-01", "data_deleted_at": None, "owns": OWNS}
     assert not tool.take(Stack([row | {"deletion_asked": False}]), repo)["plugins"][ID]["dataDeleted"]
@@ -203,10 +209,10 @@ def test_kept_data_that_shrank_is_not_explained(before, repo):
 
 
 def test_the_records_of_a_removal_are_explained_after_deleting_its_data_too(before, repo):
-    more = {"tables": {"audit_log": "7", "core_plugin_installs": "1"},
+    more = {"tables": {"audit_log": "7", "core_plugin_installs": "1", "plugin_platform_state": "2"},
             "updater": {"state/state.json": "cc", "status/operations/ab.json": "dd"}}
     left, explained = tool.compare(before, after(before, data_deleted=True, **more), repo)
-    assert left == [] and len(explained) == 4
+    assert left == [] and len(explained) == 5
     # Losing one is no record kept, but of a report: the updater forgets those with their plugin.
     assert tool.compare(before, after(before, tables={"audit_log": None}), repo)[0]
     assert tool.compare(after(before, **more), after(before, **more | {"updater": {"status/operations/ab.json": None}}), repo)[0] == []

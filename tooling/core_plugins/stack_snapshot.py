@@ -34,6 +34,7 @@ BUILT_IN = "/opt/redamon/core-plugins/installed.json"
 RETENTION = {
     ("tables", "core_plugin_installs"): "the history of the plugin on this server",
     ("tables", "audit_log"): "who installed and removed it",
+    ("tables", "plugin_platform_state"): "the newest catalog seen, so that an older one stays refused",
     ("updater", "status/operations/*"): "the result of each operation",
     ("updater", "state/state.json"): "the newest catalog seen, so that an older one stays refused",
 }
@@ -217,7 +218,8 @@ def _kept(plugins: dict, repo: Path) -> Callable[[str, str], str | None]:
             owns = plugin["owns"]
             theirs = {
                 "graph": name in (owns.get("graphLabels") or []),
-                "tables": name in _tables_of(owns.get("models") or [], repo) or name == "plugin_access_keys" and plugin["accessKey"],
+                "tables": name in _tables_of(owns.get("models") or [], repo) or name == "core_plugin_user_notices"
+                or name == "plugin_access_keys" and plugin["accessKey"],
                 "volumes": name.removeprefix("redamon_") in (owns.get("volumes") or []),
                 "workspace": folder.startswith(tuple(f"{p.split('/{project}/')[1].rstrip('/')}/" for p in owns.get("paths") or [])),
                 "logs": folder.split("/")[0] in (owns.get("logGroups") or []),

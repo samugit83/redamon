@@ -14,7 +14,7 @@ export const ACCESS_COLUMNS = {
 export type AccessColumns = Pick<CorePluginInstall, keyof typeof ACCESS_COLUMNS>
 export type AccessInstall = AccessColumns & { kind: InstallKind }
 /** What a check, a new key or a catalog may change. */
-export type AccessChange = Partial<Omit<AccessColumns, 'pluginId' | 'source' | 'access'> & { accessHelp: string | null; restoredAt: Date }>
+export type AccessChange = Partial<Omit<AccessColumns, 'pluginId' | 'source' | 'access'> & { accessHelp: string | null; restoredAt: Date | null }>
 export type InstallTables = Pick<Prisma.TransactionClient, 'corePluginInstall' | 'pluginInstall'>
 
 /** The private plugins installed here, or those of them that came from one of `sources`. */

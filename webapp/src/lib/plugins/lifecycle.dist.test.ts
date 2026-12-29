@@ -283,13 +283,15 @@ describe('deleting the plugin with its data', () => {
     await uninstall(ECHO, { mode: 'purge', confirm: ECHO }, ADMIN)
   }
 
-  it('forgets its access key, now or after it was uninstalled with "keep data"', async () => {
+  it('forgets its access key and the notices people closed, now or after it was uninstalled with "keep data"', async () => {
+    db.seed('corePluginUserNotice', [{ userId: 'u1', pluginId: ECHO }])
     dist.publish()
     await paste()
     await go()
     await purge()
     expect(row()).toBeUndefined()
     expect(keys()).toEqual([])
+    expect(db.rows('corePluginUserNotice')).toEqual([])
   })
 
   it('leaves a key that another plugin uses', async () => {

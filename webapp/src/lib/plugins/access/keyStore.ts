@@ -73,12 +73,13 @@ export async function insertAccessKey(tx: Tx, key: NewAccessKey): Promise<{ acce
   return { accessKeyId: id, pluginIds: moved.map((i) => i.pluginId) }
 }
 
-/** Forgets the keys of a plugin whose data is deleted. A key that another install uses stays stored. */
-export async function forgetKeysOf(tx: Tx, kind: InstallKind, pluginId: string): Promise<void> {
+/** Forgets the keys of a plugin whose data is deleted, and which of its notices people closed. A key that another install uses stays stored. */
+export async function forgetAccessOf(tx: Tx, kind: InstallKind, pluginId: string): Promise<void> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${LOCK}))`
   const one = { where: { pluginId }, select: { accessKeyId: true } }
   const install = kind === 'core' ? await tx.corePluginInstall.findUnique(one) : await tx.pluginInstall.findUnique(one)
-  await changeAccess(tx, kind, { pluginId }, { accessKeyId: null, endDate: null })
+  await changeAccess(tx, kind, { pluginId }, { accessKeyId: null, endDate: null, restoredAt: null })
+  await tx.corePluginUserNotice.deleteMany({ where: { pluginId } })
   const own = await tx.pluginAccessKey.findMany({
     where: { OR: [{ id: { in: install?.accessKeyId ? [install.accessKeyId] : [] } }, { pastedForPluginId: pluginId }] },
     select: { id: true },

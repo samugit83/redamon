@@ -2,7 +2,7 @@ import { Prisma, type CorePluginInstall } from '@prisma/client'
 import { writeAuditTx } from '@/lib/audit'
 import { actorFields, type AuditActor } from '@/lib/auditActor'
 import { auditedTransaction } from '@/lib/auditForward'
-import { forgetKeysOf } from '@/lib/plugins/access/keyStore'
+import { forgetAccessOf } from '@/lib/plugins/access/keyStore'
 import { now } from '@/lib/plugins/clock'
 import prisma from '@/lib/prisma'
 import type { CoreRecord } from './entries'
@@ -154,9 +154,9 @@ async function succeed(row: CorePluginInstall): Promise<void> {
   const dataDeleted = row.operation === 'remove_and_delete_data'
   await prisma.$transaction(async (tx) => {
     const { count } = await tx.corePluginInstall.updateMany({
-      where: mine(row), data: { ...facts, ...(dataDeleted ? { dataDeletedAt: now() } : {}), ...CLEARED },
+      where: mine(row), data: { ...facts, ...(dataDeleted ? { dataDeletedAt: now(), gettingStartedShownAt: null } : {}), ...CLEARED },
     })
-    if (count > 0 && dataDeleted) await forgetKeysOf(tx, 'core', row.pluginId)
+    if (count > 0 && dataDeleted) await forgetAccessOf(tx, 'core', row.pluginId)
   })
   await removeStaged(row.operationId!)
 }

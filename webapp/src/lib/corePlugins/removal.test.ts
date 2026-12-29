@@ -216,7 +216,9 @@ describe('Remove and delete its data', () => {
     expect(h.deleteOwnedData).toHaveBeenCalledWith({ ...OWNS, columnResets: [] })
   })
 
-  it('records it, deletes, asks the updater for the rest, and forgets the keys', async () => {
+  it('records it, deletes, asks the updater for the rest, and forgets the keys and what people were shown', async () => {
+    db.seed('corePluginUserNotice', [{ userId: 'u1', pluginId: PLUGIN }, { userId: 'u1', pluginId: 'other' }])
+    await db.corePluginInstall.update({ where: { pluginId: PLUGIN }, data: { gettingStartedShownAt: NOW, restoredAt: NOW } })
     let recordedFirst: unknown[] = []
     h.deleteOwnedData.mockImplementation(async () => { recordedFirst = audits(); expect(Object.keys(w.staged())).toEqual([]); return DELETED })
     const { operationId, deleted } = await ask()
@@ -226,8 +228,9 @@ describe('Remove and delete its data', () => {
     expect(w.request(operationId)).toEqual({ op: 'remove', id: PLUGIN, deleteData: true })
     removed(operationId)
     await settleCoreOperations()
-    expect(row()).toMatchObject({ version: '1.0.0', removedAt: NOW, dataDeletedAt: NOW, accessKeyId: null, endDate: null, operation: null })
+    expect(row()).toMatchObject({ version: '1.0.0', removedAt: NOW, dataDeletedAt: NOW, accessKeyId: null, endDate: null, operation: null, gettingStartedShownAt: null, restoredAt: null })
     expect(keys()).toEqual(['k-other'])
+    expect(db.rows('corePluginUserNotice').map((n) => n.pluginId)).toEqual(['other'])
     expect(db.rows('auditLog')).toEqual([expect.objectContaining({ action: 'core_plugin.remove_and_delete_data', after: { owns: OWNS } })])
   })
 
