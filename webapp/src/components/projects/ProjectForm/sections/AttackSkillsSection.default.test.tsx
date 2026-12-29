@@ -24,7 +24,7 @@ const cveSwitch = async () => screen.findByRole('switch', { name: 'CVE (MSF)' })
 
 const BUILT_IN_NAMES = [
   'CVE (MSF)', 'SQL Injection', 'Cross-Site Scripting', 'Server-Side Request Forgery',
-  'Remote Code Execution', 'Insecure Deserialization', 'Path Traversal / LFI / RFI',
+  'Remote Code Execution', 'Insecure Deserialization', 'Template Injection', 'Path Traversal / LFI / RFI',
   'Broken Access Control', 'HTTP Request Smuggling / Desync', 'XML External Entity',
   'Cryptographic Attacks', 'Credential Testing', 'Social Engineering Simulation', 'Availability Testing',
 ]

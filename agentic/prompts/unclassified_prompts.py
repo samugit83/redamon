@@ -24,14 +24,15 @@ listed in the **Available Tools** table above to accomplish the exploitation obj
 The moment the live target reveals a concrete vulnerability class, emit
 `action='switch_skill'` with the correct `to_skill` to load that class's
 specialized workflow. The `to_skill` MUST be one of the enabled skill IDs -- a
-descriptive synonym (e.g. `template_injection`, `ssti`, `lfi`, `command_injection`,
+descriptive synonym (e.g. `ssti`, `lfi`, `command_injection`,
 `padding_oracle`) is NOT a valid skill ID and will be REJECTED. If a switch is
 rejected, do NOT abandon switching and stay unclassified -- map your class to the
 enabled skill that HOUSES it and switch to that ID instead:
 
 | Observed vulnerability class | Correct `to_skill` |
 |------------------------------|--------------------|
-| Server-side template injection (SSTI), template injection, expression-language injection (OGNL / SpEL / MVEL / EL), eval/exec code injection, OS command injection | `rce` |
+| Server-side template injection (SSTI), expression-language injection (OGNL / SpEL / MVEL / EL), server-side JavaScript eval / vm | `template_injection` |
+| OS command injection, eval/exec code injection in other languages; template and expression injection too while `template_injection` is not enabled | `rce` |
 | Insecure deserialization: attacker bytes reaching a deserializer (Java `ObjectInputStream` / `readObject`, PHP `unserialize` / PHAR, Python pickle / `yaml.unsafe_load`, .NET `BinaryFormatter` / ViewState, Ruby `Marshal`, Jackson / FastJSON polymorphic typing), gadget chains (ysoserial, phpggc, marshalsec) | `deserialization` |
 | Local/remote file inclusion (LFI/RFI), directory/path traversal, arbitrary file read, archive-extraction (Zip/Tar Slip) | `path_traversal` |
 | SQL injection, NoSQL injection, ORM injection | `sql_injection` |
@@ -46,14 +47,15 @@ enabled skill that HOUSES it and switch to that ID instead:
 | A payload, document, link or one-liner a target USER must open, run or install (msfvenom payload, document payload, web delivery, phishing email) | `phishing_social_engineering` |
 | Disrupting availability rather than gaining access: flooding, slowloris, resource exhaustion, crash exploits | `denial_of_service` |
 
-Note in particular: **template injection of every kind (SSTI, and the
-expression-language / eval / command-injection family) is housed in the `rce`
-skill** -- switch to `rce` to load the engine-fingerprint and template-injection
-workflow. A deserialization sink, serializer format or gadget chain has its own
-`deserialization` skill; if it is not enabled, `rce` houses it. Trusting an
-unverified token claim is `access_control`; breaking the token's cryptography is
-`crypto_attack`. Only fall back to a `<term>-unclassified` skill if the class
-genuinely matches none of the enabled skills above.
+Note in particular: **template injection of every kind (SSTI, expression
+languages, server-side JavaScript) is housed in `template_injection`; if that
+skill is not enabled, in `rce`** -- switch to it to load the engine-fingerprint
+and template-injection workflow. A deserialization sink, serializer format or
+gadget chain has its own `deserialization` skill; if it is not enabled, `rce`
+houses it. Trusting an unverified token claim is `access_control`; breaking the
+token's cryptography is `crypto_attack`. Only fall back to a
+`<term>-unclassified` skill if the class genuinely matches none of the enabled
+skills above.
 
 ### Important Notes
 

@@ -40,6 +40,11 @@ const BUILT_IN_SKILLS = [
     description: 'Confirms recon serialized-object candidates (Java, PHP, Python, .NET, Ruby, polymorphic JSON/XML/YAML, Hessian) with a non-destructive oracle (out-of-band callback, timing or error differential), then escalates to a gated gadget chain',
   },
   {
+    id: 'template_injection',
+    name: 'Template Injection',
+    description: 'Server-side template injection (SSTI), expression language injection and server-side JavaScript evaluation: in-band, error-based and blind, proven without running a command',
+  },
+  {
     id: 'path_traversal',
     name: 'Path Traversal / LFI / RFI',
     description: 'Arbitrary file read via path traversal, Local File Inclusion, Remote File Inclusion, PHP wrapper chains (php://filter, data://, expect://), log poisoning, and Zip Slip archive-extraction tests',

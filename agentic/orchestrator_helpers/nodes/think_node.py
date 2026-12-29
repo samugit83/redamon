@@ -1061,7 +1061,7 @@ async def think_node(state: AgentState, config, *, llm, guidance_queues, neo4j_c
         ]
     except Exception:
         _switchable = []
-    _switchable_str = ", ".join(_switchable) if _switchable else "xss, sql_injection, ssrf, rce, path_traversal"
+    _switchable_str = ", ".join(_switchable) if _switchable else "xss, sql_injection, ssrf, template_injection, rce, path_traversal"
     system_prompt += (
         f"\n\n## SKILL FIT CHECK — re-evaluate EVERY turn\n"
         f"Active attack skill: `{_skill_label}`.\n"

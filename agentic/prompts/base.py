@@ -781,6 +781,18 @@ def build_attack_path_behavior(attack_path_type):
             "nothing silently). Exec gadgets are gated off by default; action='complete' after the oracle "
             "proof unless the skill's settings enable Step 7."
         )
+    elif attack_path_type == "template_injection":
+        return (
+            "In informational phase: query_graph for recon's nuclei SSTI findings first and capture "
+            "their ids, then pick the fields the server may render or evaluate. Prove evaluation with a "
+            "random product, an error that carries it, or two repeating true/false pairs, one field at a "
+            "time; never with an operating system command. Name the engine by hand, stop at one harmless "
+            "fact (a version or key names, never a secret value). Record the proof IN THE SAME RESPONSE "
+            "that reads it by filling output_analysis.chain_findings (a field, not a tool) with "
+            "finding_type='vulnerability_confirmed' and the exact recon id when there is one, then "
+            "re-query to verify. A command is allowed only if the command step is in your workflow."
+            + _injection_point_nudge(attack_path_type)
+        )
     elif attack_path_type.startswith("user_skill:"):
         # Imported here: the package __init__ imports this module.
         from . import resolve_user_skill
@@ -829,6 +841,9 @@ def _route_exposure_nudge(attack_path_type) -> str:
 _INJECTION_POINT_NUDGES = {
     "ssrf": "Recon's SSRF leads are in the graph: work them first with the SSRF leads steps, record each "
             "proof in the same response, then verify the CONFIRMS edge.",
+    "template_injection": "Recon's template injection leads are in the graph: work them first with the "
+                          "template injection leads steps, record each proof in the same response, then "
+                          "verify the CONFIRMS edge.",
 }
 
 

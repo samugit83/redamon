@@ -1239,7 +1239,7 @@ ROUTE_EXPOSURE_LEAD_OWNER = "access_control"
 #: them itself, so they are never leads.
 INJECTION_POINT_LEAD_OWNERS = {
     "ssrf": ["ssrf"],
-    "template_injection": ["rce"],
+    "template_injection": ["rce", "template_injection"],
     "query_injection": ["sql_injection", "rce"],
     "ldap_injection": ["sql_injection", "rce"],
     "sql_injection": ["sql_injection"],

@@ -53,6 +53,18 @@ EXPECTED = [
     ("deserialization", "timing", "plain"),
     ("deserialization", "phar", "plain"),
     ("deserialization", "payload_reference", "plain"),
+    ("template_injection", "tools", "template"),
+    ("template_injection", "recon_leads", "plain"),
+    ("template_injection", "find_surface", "plain"),
+    ("template_injection", "oracles", "plain"),
+    ("template_injection", "engine_reference", "plain"),
+    ("template_injection", "scanners", "plain"),
+    ("template_injection", "stored_sinks", "plain"),
+    ("template_injection", "oob_workflow", "template"),
+    ("template_injection", "exec_step", "plain"),
+    ("template_injection", "exec_oob", "plain"),
+    ("template_injection", "record", "plain"),
+    ("template_injection", "injection_point_leads", "plain"),
     ("rce", "tools", "template"),
     ("rce", "oob_workflow", "plain"),
     ("rce", "deserialization_workflow", "plain"),
@@ -101,6 +113,9 @@ EXPECTED_PLACEHOLDERS = {
                               "deser_oob_provider", "deser_phar_enabled", "deser_runtimes",
                               "deser_timing_channel", "deser_timing_enabled"},
     "deserialization/oob_workflow": {"deser_oob_provider"},
+    "template_injection/tools": {"ti_budget", "ti_exec_state", "ti_oob_state", "ti_scanner_state",
+                                 "ti_stored_state"},
+    "template_injection/oob_workflow": {"ti_oob_provider"},
     "rce/tools": {"rce_aggressive_block", "rce_aggressive_payloads",
                   "rce_deserialization_enabled", "rce_oob_callback_enabled"},
     "path_traversal/exposed_files": {"git_reconstruct", "validate_secrets"},
@@ -116,7 +131,7 @@ def _resolve(constant: str):
 def test_parts_and_order_are_the_published_list():
     got = [(p.skill_id, p.part_id, p.kind) for p in skill_parts.all_parts()]
     assert got == EXPECTED
-    assert len(got) == 59
+    assert len(got) == 71
 
 
 def test_text_is_the_module_constant_itself():

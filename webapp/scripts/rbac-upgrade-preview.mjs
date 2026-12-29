@@ -695,6 +695,12 @@ export const DOWNGRADE_COLUMNS = [
     ['ip_hostname_passive_max_names', '500', 'how many names the passive expansion keeps at most'],
   ].map(([column, unset, lost]) => ({ table: 'projects', column, step: null, feature: 'IP hostname modes', unset, lost })),
   { table: 'projects', column: 'injection_point_scan_enabled', step: null, feature: 'Injection Point Scan', unset: 'false', lost: "each project's switch for the Injection Point Scan (off again after a re-upgrade)" },
+  ...[
+    ['oob_callback_enabled', 'true', "each project's switch for the Template Injection skill's out-of-band callbacks (on again after a re-upgrade)"],
+    ['oob_provider', "'oast.fun'", "each project's own callback server for the Template Injection skill (oast.fun again after a re-upgrade)"],
+    ['stored_probes_enabled', 'false', "each project's switch for the Template Injection skill's stored probes (off again after a re-upgrade)"],
+    ['exec_enabled', 'false', "each project's switch for the Template Injection skill's command step (off again after a re-upgrade)"],
+  ].map(([name, unset, lost]) => ({ table: 'projects', column: `template_injection_${name}`, step: null, feature: 'Template Injection skill', unset, lost })),
   { table: 'projects', column: 'naabu_run_timeout', step: null, feature: 'Naabu run timeout (recon audit R-9)', unset: '1800', lost: "each project's Naabu run timeout" },
   ...[
     ['recon', 'full recon'],

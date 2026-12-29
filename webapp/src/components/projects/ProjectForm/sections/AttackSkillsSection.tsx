@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import Link from 'next/link'
 import { SETTINGS_SKILLS_HREF } from '@/lib/settingsLinks'
-import { ChevronDown, Bug, KeyRound, Mail, Swords, Loader2, Settings, Zap, Database, Code2, Globe, Terminal, FolderTree, Download, ShieldAlert, FileCode2, Binary, Split, Search, GitBranch, ShieldOff, AlertTriangle, Upload, Files } from 'lucide-react'
+import { ChevronDown, Bug, KeyRound, Mail, Swords, Loader2, Settings, Zap, Database, Code2, Globe, Terminal, FolderTree, Download, ShieldAlert, FileCode2, Binary, Split, Search, GitBranch, ShieldOff, AlertTriangle, Upload, Files, Braces } from 'lucide-react'
 import type { Project } from '@prisma/client'
 import { useProject } from '@/providers/ProjectProvider'
 import { Toggle } from '@/components/ui/Toggle/Toggle'
@@ -17,6 +17,7 @@ import { SsrfSection } from './SsrfSection'
 import { RceSection } from './RceSection'
 import { PathTraversalSection } from './PathTraversalSection'
 import { DeserializationSection } from './DeserializationSection'
+import { TemplateInjectionSection } from './TemplateInjectionSection'
 import { PluginSkillRow } from '@/components/plugins/skills/PluginSkillRow'
 import { usePluginSkillOverrides } from '@/components/plugins/skills/usePluginSkillOverrides'
 import { SkillVersionsModal } from '@/components/plugins/review/SkillVersionsModal'
@@ -116,6 +117,12 @@ const BUILT_IN_SKILLS: BuiltInSkillDef[] = [
     icon: <Binary size={16} />,
   },
   {
+    id: 'template_injection',
+    name: 'Template Injection',
+    description: 'Server-side template injection (SSTI), expression language injection and server-side JavaScript evaluation: in-band, error-based and blind, proven without running a command',
+    icon: <Braces size={16} />,
+  },
+  {
     id: 'path_traversal',
     name: 'Path Traversal / LFI / RFI',
     description: 'Arbitrary file read via path traversal, Local File Inclusion, Remote File Inclusion, PHP wrapper chains (php://filter, data://, expect://), log poisoning, and Zip Slip archive-extraction tests',
@@ -179,6 +186,7 @@ const DEFAULT_CONFIG: AttackSkillConfig = {
     ssrf: false,
     rce: false,
     deserialization: false,
+    template_injection: false,
     path_traversal: false,
     access_control: false,
     http_request_smuggling: false,
@@ -501,6 +509,9 @@ export function AttackSkillsSection({ data, updateField, projectId, onOpenRoe, i
                     )}
                     {enabled && skill.id === 'deserialization' && (
                       <DeserializationSection data={data} updateField={updateField} />
+                    )}
+                    {enabled && skill.id === 'template_injection' && (
+                      <TemplateInjectionSection data={data} updateField={updateField} />
                     )}
 
                     {savedProjectId && (

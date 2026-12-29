@@ -30,13 +30,27 @@ afterEach(() => {
 })
 
 describe('built-in skills', () => {
-  test('lists the 14 built-in skills', async () => {
+  test('lists the 15 built-in skills', async () => {
     draw()
     // Each built-in skill renders its name; count the "Active" badges on the skill cards.
     expect(await screen.findByText('SQL Injection')).toBeInTheDocument()
     expect(screen.getByText('Server-Side Request Forgery')).toBeInTheDocument()
     expect(screen.getByText('Cross-Site Scripting')).toBeInTheDocument()
     expect(screen.getByText('Availability Testing')).toBeInTheDocument()
+    expect(screen.getByText('Template Injection')).toBeInTheDocument()
+    // All off, so no sub-settings add a switch: one per skill.
+    expect(screen.getAllByRole('switch')).toHaveLength(15)
+  })
+
+  test('Template Injection: turned on by its own id, and its settings show only while it is on', async () => {
+    const { updateField } = draw()
+    fireEvent.click(await screen.findByRole('switch', { name: 'Template Injection' }))
+    expect(updateField).toHaveBeenCalledWith('attackSkillConfig', { builtIn: { template_injection: true }, user: {} })
+    expect(screen.queryByRole('switch', { name: 'Sandbox escape to command execution' })).toBeNull()
+    cleanup()
+
+    draw({ attackSkillConfig: { builtIn: { template_injection: true }, user: {} } })
+    expect(await screen.findByRole('switch', { name: 'Sandbox escape to command execution' })).toBeInTheDocument()
   })
 
   test('toggling a built-in skill writes attackSkillConfig', async () => {

@@ -456,6 +456,12 @@ DEFAULT_AGENT_SETTINGS: dict[str, Any] = {
     'DESERIALIZATION_RUNTIMES': 'java,java_typed,python,php,node,ruby,dotnet',  # Which per-runtime oracle blocks ship in the prompt
     'DESERIALIZATION_PHAR_ENABLED': False,              # PHAR polyglot sub-section; it uploads a file to the target
 
+    # Template and expression injection
+    'TEMPLATE_INJECTION_EXEC_ENABLED': False,           # Runs one harmless command on the target through the engine: only the engagement can allow that. ROE_FORBIDDEN_CATEGORIES 'exploitation' still removes the step
+    'TEMPLATE_INJECTION_STORED_PROBES_ENABLED': False,  # Writes a test value into a stored field: the agent cannot know who else sees the page that renders it
+    'TEMPLATE_INJECTION_OOB_CALLBACK_ENABLED': True,    # Blind fields: the target looks up a name on a third-party server, which some clients ban
+    'TEMPLATE_INJECTION_OOB_PROVIDER': 'oast.fun',      # interactsh-client server for that lookup. Override when oast.fun is blocked
+
     # Attack Skill Configuration
     # Every built-in skill starts OFF in a new project: a person turns on the ones the
     # engagement covers. A missing key also reads as OFF, in the UI and in
@@ -469,6 +475,7 @@ DEFAULT_AGENT_SETTINGS: dict[str, Any] = {
             'sql_injection': False,
             'xss': False,
             'ssrf': False,
+            'template_injection': False,
             'rce': False,
             'deserialization': False,
             'path_traversal': False,
@@ -536,7 +543,7 @@ DEFAULT_AGENT_SETTINGS: dict[str, Any] = {
 # The Project column behind every agent setting that has one. fetch_agent_settings
 # reads each column through this map and /defaults names each default after it,
 # so both directions use the real column name. A naming rule cannot do that: the
-# ssrf*, rce*, sqli*, pathTraversal* and deserialization* families, authProfile and
+# ssrf*, rce*, sqli*, pathTraversal*, deserialization* and templateInjection* families, authProfile and
 # agentGuardrailEnabled fit no prefix, and a setting left out here is never loaded.
 AGENT_SETTING_COLUMNS: dict[str, str] = {
     'OPENAI_MODEL': 'agentOpenaiModel',
@@ -648,6 +655,11 @@ AGENT_SETTING_COLUMNS: dict[str, str] = {
     'DESERIALIZATION_RUNTIMES': 'deserializationRuntimes',
     'DESERIALIZATION_EXEC_GADGETS_ENABLED': 'deserializationExecGadgetsEnabled',
     'DESERIALIZATION_PHAR_ENABLED': 'deserializationPharEnabled',
+    # Template and expression injection
+    'TEMPLATE_INJECTION_EXEC_ENABLED': 'templateInjectionExecEnabled',
+    'TEMPLATE_INJECTION_STORED_PROBES_ENABLED': 'templateInjectionStoredProbesEnabled',
+    'TEMPLATE_INJECTION_OOB_CALLBACK_ENABLED': 'templateInjectionOobCallbackEnabled',
+    'TEMPLATE_INJECTION_OOB_PROVIDER': 'templateInjectionOobProvider',
     'ATTACK_SKILL_CONFIG': 'attackSkillConfig',
     'ROE_RAW_TEXT': 'roeRawText',
     'ROE_CLIENT_NAME': 'roeClientName',

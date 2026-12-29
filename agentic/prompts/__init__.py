@@ -113,6 +113,21 @@ from .deserialization_prompts import (
     DESERIALIZATION_PAYLOAD_REFERENCE,
     build_deserialization_parts,
 )
+from .template_injection_prompts import (
+    TEMPLATE_INJECTION_TOOLS,
+    TEMPLATE_INJECTION_RECON_LEADS,
+    TEMPLATE_INJECTION_FIND_SURFACE,
+    TEMPLATE_INJECTION_ORACLES,
+    TEMPLATE_INJECTION_ENGINE_REFERENCE,
+    TEMPLATE_INJECTION_SCANNERS,
+    TEMPLATE_INJECTION_STORED_SINKS,
+    TEMPLATE_INJECTION_OOB_WORKFLOW,
+    TEMPLATE_INJECTION_EXEC_STEP,
+    TEMPLATE_INJECTION_EXEC_OOB,
+    TEMPLATE_INJECTION_RECORD,
+    TEMPLATE_INJECTION_INJECTION_POINT_LEADS,
+    build_template_injection_parts,
+)
 from .path_traversal_prompts import (
     PATH_TRAVERSAL_TOOLS,
     PATH_TRAVERSAL_PHP_WRAPPERS,
@@ -454,6 +469,11 @@ def _build_builtin_skill_workflow_parts(
             and "deserialization" in enabled_builtins
             and "kali_shell" in allowed_tools):
         parts.extend(build_deserialization_parts(get_setting))
+        return parts
+    elif (attack_path_type == "template_injection"
+            and "template_injection" in enabled_builtins
+            and "execute_curl" in allowed_tools):
+        parts.extend(build_template_injection_parts(get_setting, allowed_tools))
         return parts
     elif (attack_path_type == "rce"
             and "rce" in enabled_builtins
@@ -872,6 +892,20 @@ __all__ = [
     "DESERIALIZATION_OOB_WORKFLOW",
     "DESERIALIZATION_PAYLOAD_REFERENCE",
     "build_deserialization_parts",
+    # Template and expression injection
+    "TEMPLATE_INJECTION_TOOLS",
+    "TEMPLATE_INJECTION_RECON_LEADS",
+    "TEMPLATE_INJECTION_FIND_SURFACE",
+    "TEMPLATE_INJECTION_ORACLES",
+    "TEMPLATE_INJECTION_ENGINE_REFERENCE",
+    "TEMPLATE_INJECTION_SCANNERS",
+    "TEMPLATE_INJECTION_STORED_SINKS",
+    "TEMPLATE_INJECTION_OOB_WORKFLOW",
+    "TEMPLATE_INJECTION_EXEC_STEP",
+    "TEMPLATE_INJECTION_EXEC_OOB",
+    "TEMPLATE_INJECTION_RECORD",
+    "TEMPLATE_INJECTION_INJECTION_POINT_LEADS",
+    "build_template_injection_parts",
     # Path Traversal / LFI / RFI
     "PATH_TRAVERSAL_TOOLS",
     "PATH_TRAVERSAL_PHP_WRAPPERS",

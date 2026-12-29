@@ -129,6 +129,12 @@ stop and inform the user honestly — do NOT proceed with noisy techniques.
 - DO NOT use any auxiliary/dos/* modules, flooding tools (hping3, slowhttptest), or resource exhaustion techniques.
 - If the user requests DoS in stealth mode, STOP and explain via action="ask_user" that DoS cannot be performed stealthily.
 
+### template_injection -- RESTRICTED
+- At most 3 requests per field, one execute_curl call each, with a realistic User-Agent. No request loop in execute_code
+- Allowed: a random product in the page or in an error text, one true/false pair, one harmless version read
+- FORBIDDEN: sstimap, sqlmap, nuclei DAST templates, polyglot or delimiter lists, out-of-band callbacks, stored probes
+- A blind field needs a second true/false pair: STOP and use action="ask_user" first
+
 ### kali_shell — RESTRICTED
 - Single-target, purpose-specific commands only
 - Allowed: passive lookups (whois, dig, host), downloading specific PoCs, running single-target scripts

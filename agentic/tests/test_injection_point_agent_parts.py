@@ -29,7 +29,7 @@ GOLDEN = json.loads((Path(__file__).resolve().parent / "fixtures" / "skill_workf
 SCHEMA = (REPO / "graph_db" / "schema_sections.md").read_text()
 ON = {"INJECTION_POINT_SCAN_ENABLED": True}
 #: The skills whose part has shipped, with the heading of the part.
-PARTS = {"ssrf": "## SSRF LEADS"}
+PARTS = {"ssrf": "## SSRF LEADS", "template_injection": "## TEMPLATE INJECTION LEADS"}
 
 
 def _render(skill, settings, tools=ALL_TOOLS):
@@ -128,10 +128,15 @@ def _prompts(settings):
 
 
 def test_the_routing_line_shows_only_while_the_module_is_on():
-    hint = classification._INJECTION_POINT_HINTS["ssrf"].strip()
-    assert set(classification._INJECTION_POINT_HINTS) == set(PARTS)
+    hints = classification._INJECTION_POINT_HINTS
+    assert set(hints) == set(PARTS)
     for off, on in zip(_prompts({}), _prompts(ON)):
         assert "injection point scan" not in off
-        assert on.count(hint) == 1
-        assert on.replace(hint + "\n", "", 1) == off
-        assert on.index("### ssrf") < on.index(hint) < on.index("### rce")
+        for skill, line in hints.items():
+            hint = line.strip()
+            assert on.count(hint) == 1
+            # Inside its own section, which ends where the next heading starts.
+            start = on.index(f"### {skill}")
+            assert start < on.index(hint) < on.index("\n### ", start)
+            on = on.replace(hint + "\n", "", 1)
+        assert on == off

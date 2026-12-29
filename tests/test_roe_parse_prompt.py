@@ -368,6 +368,11 @@ def test_the_controls_a_document_must_never_relax_are_tighten_only():
         # Validation sends every key JS Recon finds to its provider (TruffleHog
         # plan, step 1.14): a document may forbid it, never allow it.
         "jsReconValidateKeys": False,
+        # These run a command on the target, change its data or make it call a third
+        # party: a document may forbid them, never allow them.
+        "templateInjectionExecEnabled": False,
+        "templateInjectionStoredProbesEnabled": False,
+        "templateInjectionOobCallbackEnabled": False,
     }
     actual = {
         k: f.get("roe_safe_value") for k, f in fields().items() if f.get("roe_parse") == "tighten_only"
@@ -379,7 +384,7 @@ def test_prompts_callbacks_and_the_model_are_denied():
     for key in [
         "agentInformationalSystemPrompt", "agentExplSystemPrompt", "agentPostExplSystemPrompt",
         "agentLhost", "agentLport", "agentOpenaiModel", "agentToolPhaseMap", "attackSkillConfig",
-        "ssrfOobProvider", "ssrfCustomInternalTargets",
+        "ssrfOobProvider", "ssrfCustomInternalTargets", "templateInjectionOobProvider",
     ]:
         assert fields()[key].get("roe_parse") == "deny", key
 

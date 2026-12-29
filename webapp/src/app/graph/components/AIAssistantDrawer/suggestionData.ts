@@ -300,6 +300,21 @@ export const EXPLOITATION_GROUPS: SESubGroup[] = [
     ],
   },
   {
+    id: 'template_injection',
+    title: 'Template Injection',
+    items: [
+      {
+        suggestions: [
+          { label: 'Test a preview field for SSTI', prompt: 'Test the newsletter signature preview for server-side template injection and name the engine.' },
+          { label: 'Blind template injection', prompt: 'The notification form never shows what I type. Check whether the subject field is a blind template injection.' },
+          { label: 'Formula field running JavaScript', prompt: 'Find out whether the server evaluates the pricing formula field as JavaScript.' },
+          { label: 'Confirm recon\'s SSTI findings', prompt: 'Confirm the template injection findings recon left in the graph, one by one.' },
+          { label: 'Expression in an error message', prompt: 'Check whether the validation error on the date filter evaluates an expression such as SpEL.' },
+        ],
+      },
+    ],
+  },
+  {
     id: 'path_traversal',
     title: 'Path Traversal / LFI / RFI',
     items: [

@@ -112,6 +112,12 @@ export const KNOWN_ATTACK_PATH_CONFIG: Record<string, { label: string; shortLabe
     color: 'var(--accent-amber, #f59e0b)',
     bgColor: 'rgba(245, 158, 11, 0.15)',
   },
+  template_injection: {
+    label: 'Template Injection',
+    shortLabel: 'SSTI',
+    color: 'var(--accent-sky, #0ea5e9)',
+    bgColor: 'rgba(14, 165, 233, 0.15)',
+  },
   path_traversal: {
     label: 'Path Traversal / LFI / RFI',
     shortLabel: 'PATH',

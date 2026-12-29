@@ -549,6 +549,11 @@ tools:
     phase: standalone
     traffic: none
     form_section: "TargetSection"
+  template_injection:
+    title: "Template Injection"
+    phase: standalone
+    traffic: active
+    form_section: "TemplateInjectionSection"
   tlsx:
     title: "tlsx"
     phase: http_probe
@@ -10607,6 +10612,71 @@ fields:
       The IP addresses or CIDR ranges scanned when ipMode is on. Part of the
       engagement scope, so it is write-once. Empty entries are dropped and every
       entry is stripped at load.
+  templateInjectionExecEnabled:
+    tool: template_injection
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    share: gate
+    roe_parse: tighten_only
+    roe_safe_value: false
+    group: attack
+    meaning: >-
+      Whether the Template Injection skill may, after evaluation is proven, run
+      one harmless command (`id`) through the template engine as proof. Off by
+      default: the agent then stops at the engine name and a version. Never used
+      when the engagement forbids exploitation.
+  templateInjectionOobCallbackEnabled:
+    tool: template_injection
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    share: gate
+    roe_parse: tighten_only
+    roe_safe_value: false
+    group: egress
+    meaning: >-
+      Whether the Template Injection skill may, for blind fields with no visible
+      reaction, make the server look up a name on the OOB provider. No command is
+      run. Turn it off when the rules of engagement forbid third-party callback
+      services. Not used in stealth mode.
+  templateInjectionOobProvider:
+    tool: template_injection
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    roe_parse: deny
+    validator: hostname
+    group: egress
+    meaning: >-
+      interactsh server the Template Injection skill uses for its out-of-band
+      callbacks. Use a self-hosted server if oast.fun is blocked or not allowed.
+      Empty means oast.fun. Only used when the OOB callback is on.
+  templateInjectionStoredProbesEnabled:
+    tool: template_injection
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    share: gate
+    roe_parse: tighten_only
+    roe_safe_value: false
+    group: attack
+    meaning: >-
+      Whether the Template Injection skill may save a test value in one field of
+      its own account, look where it is rendered later, and put the old value
+      back. Off by default: the agent then only names the field.
   tlsxCipherConcurrency:
     tool: tlsx
     runtime_key: "TLSX_CIPHER_CONCURRENCY"
