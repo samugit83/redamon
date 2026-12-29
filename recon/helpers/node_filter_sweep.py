@@ -85,6 +85,25 @@ def run_node_filter_sweep(user_id: str, project_id: str, touched_since, sources,
         return {"error": str(e)[:500]}
 
 
+def run_injection_relink(user_id: str, project_id: str, *, client_factory=None, log=print) -> int:
+    """Hang the injection point findings this run kept but did not write from the
+    pages and fields it wrote: its clear deleted the old ones. Never raises.
+
+    The module's own writer does the same, but it does not run when the module or
+    domain discovery is off, or when the run was stopped before it. Writes no
+    `updated_at`, so a later prune does not read them as seen.
+    """
+    try:
+        with (client_factory or _default_client)() as client:
+            linked = client.relink_injection_findings(user_id, project_id)
+    except Exception as e:  # noqa: BLE001 - housekeeping must not fail the scan
+        log(f"[!][InjectionPoints] kept findings not linked again: {type(e).__name__}: {str(e)[:300]}")
+        return 0
+    if linked:
+        log(f"[*][InjectionPoints] {linked} kept finding(s) linked to this run's pages")
+    return linked
+
+
 def run_agent_reanchor(user_id: str, project_id: str, *, roots=None,
                        client_factory=None, log=print) -> dict:
     """Re-attach the project's agent findings to what recon holds now. Never raises.

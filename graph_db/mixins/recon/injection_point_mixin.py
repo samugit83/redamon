@@ -274,6 +274,14 @@ class InjectionPointMixin:
             ).single()
             stats["leads_removed"] += int((record["removed"] if record else 0) or 0)
 
+    def relink_injection_findings(self, user_id: str, project_id: str) -> int:
+        """For the end of a run that did not write this source. Returns the findings
+        that got a page again."""
+        stats = {"findings_linked": 0}
+        with self.driver.session() as session:
+            self._link_injection_findings(session, stats, user_id, project_id)
+        return stats["findings_linked"]
+
     def _link_injection_findings(self, session, stats: dict, user_id: str, project_id: str) -> None:
         """Never touches ``updated_at``: the prune would read a finding as seen again."""
         record = session.run(

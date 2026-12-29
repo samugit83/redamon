@@ -3368,8 +3368,8 @@ def _apply_node_filters():
     is whatever the pipeline returned. With no run timestamp (the clear never
     ran) there is no scope, and no sweep.
 
-    The agent's findings are re-attached after the rules, with the same graph
-    client. Here rather than in main()'s `finally`: a stopped run never reaches
+    The agent's findings, and the injection point findings this run only kept,
+    are re-attached after the rules, with the same graph client. Here rather than in main()'s `finally`: a stopped run never reaches
     that branch, and its stopper runs this same registered callable instead.
     """
     if not UPDATE_GRAPH_DB:
@@ -3385,10 +3385,22 @@ def _apply_node_filters():
         stats = {"error": str(e)[:500]}
     _record_node_filter_metadata(stats)
     try:
+        _relink_injection_findings(client)
         _reanchor_agent_vulnerabilities(client)
     finally:
         if client is not None:
             client.close()
+
+
+def _relink_injection_findings(client=None):
+    """Never raises. Without a run timestamp the clear never ran, so every link is there."""
+    if not _RUN_STARTED_AT:
+        return
+    try:
+        from recon.helpers.node_filter_sweep import run_injection_relink
+        run_injection_relink(USER_ID, PROJECT_ID, client_factory=client)
+    except Exception as e:  # noqa: BLE001 - housekeeping must not change the job's outcome
+        print(f"[!][InjectionPoints] kept findings not linked again: {e}")
 
 
 def _reanchor_agent_vulnerabilities(client=None):

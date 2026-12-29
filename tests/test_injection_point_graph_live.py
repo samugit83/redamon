@@ -163,6 +163,22 @@ def test_a_kept_finding_is_linked_again_and_not_read_as_seen(graph):
     assert pruned["pruned"] == 1
 
 
+def test_a_run_without_the_module_links_the_kept_findings_too(graph):
+    graph.write(findings=[finding()], fields=[field("url")])
+    read = ("MATCH (v:Vulnerability) WHERE v.user_id=$u RETURN toString(v.updated_at) AS t, "
+            "[(e:Endpoint)-[:HAS_VULNERABILITY]->(v) | e.path] AS pages, "
+            "[(v)-[:AFFECTS_PARAMETER]->(p) | p.name] AS fields")
+    before = graph.q(read)
+    graph.q("MATCH (n) WHERE n.user_id=$u AND (n:Endpoint OR n:Parameter OR n:BaseURL) DETACH DELETE n")
+    graph.assets()
+    graph.q("MATCH (e:Endpoint {path: '/fetch', method: 'GET', user_id: $u, project_id: $p}) "
+            "MERGE (e)-[:HAS_PARAMETER]->(:Parameter {name: 'url', position: 'query', endpoint_path: '/fetch', "
+            "baseurl: $b, user_id: $u, project_id: $p})")
+    assert graph.client.relink_injection_findings(graph.uid, graph.pid) == 1
+    assert graph.q(read) == before and before[0]["pages"] == ["/fetch"] and before[0]["fields"] == ["url"]
+    assert graph.client.relink_injection_findings(graph.uid, graph.pid) == 0
+
+
 def test_a_lead_whose_class_gets_known_stays_the_same_finding(graph):
     lead = finding("q", family="injection", injection_class="query_injection", injection_proof="error_message")
     graph.write(findings=[lead], fields=[field("q")])
