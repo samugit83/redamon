@@ -115,3 +115,18 @@ def test_two_forms_on_one_node_keep_every_hint_and_the_strongest_result():
     assert one["hints"] == ["query", "template"] and one["result"] == "reacted" and one["tested_at"] == "t2"
     assert one["methods"] == ["GET", "POST"] and one["hidden"] is False
     assert len(mod._one_row_per_node([row, other], ["query", "body"])) == 2
+
+
+def test_the_rows_of_one_node_are_never_written_in_two_batches(monkeypatch):
+    # The GET and the POST form of a page share one `body` node; a second batch would clear the first one's labels.
+    monkeypatch.setattr(mod, "_BATCH", 3)
+    row = {"baseurl": BASE, "path": "/a", "position": "body", "hint_reasons": [], "result": ""}
+    fields = [{**row, "method": "POST", "name": n, "hints": []} for n in ("a", "b")]
+    fields += [{**row, "method": "GET", "name": "url", "hints": ["url_fetch"]}]
+    fields += [{**row, "method": "POST", "name": "c", "hints": []}]
+    fields += [{**row, "method": "POST", "name": "url", "hints": ["template"]}]
+    client = Client()
+    client.write(fields=fields)
+    written = [r for q, p in client.calls if "SET p.injection_hints" in q for r in p["rows"]]
+    assert sorted(r["name"] for r in written) == ["a", "b", "c", "url"]
+    assert [r["hints"] for r in written if r["name"] == "url"] == [["url_fetch", "template"]]

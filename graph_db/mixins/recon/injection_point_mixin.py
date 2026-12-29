@@ -73,6 +73,22 @@ def _one_row_per_node(rows: list, positions: dict) -> list:
     return list(merged.values())
 
 
+def _whole_nodes(rows: list):
+    """Batches that never split the rows of one Parameter: a second batch would
+    overwrite the labels the first one wrote."""
+    groups: dict = {}
+    for row in rows:
+        groups.setdefault((row["baseurl"], row["path"], row["name"]), []).append(row)
+    chunk: list = []
+    for group in groups.values():
+        if chunk and len(chunk) + len(group) > _BATCH:
+            yield chunk
+            chunk = []
+        chunk += group
+    if chunk:
+        yield chunk
+
+
 class InjectionPointMixin:
     def update_graph_from_injection_point_scan(self, recon_data: dict, user_id: str, project_id: str) -> dict:
         """Persist the scan: Parameter labels and results, Endpoint formats, Vulnerabilities."""
@@ -113,7 +129,7 @@ class InjectionPointMixin:
                 "hint_reasons": list(entry.get("hint_reasons") or []), "result": entry.get("result") or "",
                 "reason": entry.get("reason") or "", "tested_at": entry.get("tested_at") or "",
             })
-        for chunk in _chunks(rows):
+        for chunk in _whole_nodes(rows):
             for i, row in enumerate(chunk):
                 row["i"] = i
             # resource_enum files the fields of a GET form under `body`: that node is

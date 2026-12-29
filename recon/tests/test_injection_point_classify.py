@@ -63,10 +63,21 @@ def test_two_reasons_make_a_lead(method, path, name, value, extra, reasons, subt
     ("POST", "/jobs", "image_url", ""),                       # one reason: a hint
     ("GET", "/login", "next", "https://site.example/home"),   # a redirect, whatever its value
     ("GET", "/login", "return_url", "https://site.example/"),
+    ("GET", "/embed/login", "next", "https://site.example/home"),
+    ("GET", "/pdf/login", "return_url", "https://site.example/home"),
     ("GET", "/api/feed.js", "callback", "jsonp123"),
 ])
 def test_one_reason_or_a_redirect_is_no_lead(row):
     assert not classify.is_ssrf_lead(labelled(*row)[0])
+
+
+@pytest.mark.parametrize("row", [
+    ("POST", "/api/monitors", "target_url", "https://a.example/health"),
+    ("POST", "/api/jobs", "destination_url", "https://a.example/in"),
+    ("GET", "/screenshot", "target", "https://a.example/"),
+])
+def test_what_the_server_works_on_is_a_lead(row):
+    assert classify.is_ssrf_lead(labelled(*row)[0])
 
 
 @pytest.mark.parametrize("row, hints", [

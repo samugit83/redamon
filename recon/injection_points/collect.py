@@ -11,8 +11,9 @@ import re
 from dataclasses import dataclass, field
 from urllib.parse import parse_qsl, unquote, urlsplit
 
-from recon.helpers.resource_enum.classification import classify_parameter, infer_parameter_type
+from recon.helpers.resource_enum.classification import classify_parameter, infer_parameter_type, is_url_value
 from recon.helpers.resource_enum.openapi_helpers import encode_value
+from recon.helpers.url_leaks import host_path_key
 from recon.route_exposure.harvest import _resolve, base_of
 
 MAX_NAME = 128
@@ -26,6 +27,8 @@ ARCHIVES = frozenset({"urlscan", "gau", "paramspider"})
 OBSERVED, DECLARED, BY_TYPE = "observed", "declared", "type"
 _VALUE_RANK = {OBSERVED: 2, DECLARED: 1, BY_TYPE: 0}
 
+#: What encode_value stores for a sample it may not put in a path, a web address among them.
+_REFUSED_SAMPLE = encode_value("/")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 #: Sent with a form when it is there, never a field to test.
 _BUTTONS = frozenset({"submit", "image"})
@@ -146,22 +149,32 @@ class _Collector:
         if have is None:
             target.fields[(new.name, new.position)] = new
             return
-        if new.value and _VALUE_RANK[new.value_from] > _VALUE_RANK[have.value_from]:
-            have.value, have.value_from = new.value, new.value_from
-        if have.type == "string":
-            have.type = new.type
-        if have.category == "other":
-            have.category = new.category
-        have.input_type = have.input_type or new.input_type
-        have.declared_url = have.declared_url or new.declared_url
-        have.held_url = have.held_url or new.held_url
+        _learn(have, new)
         have.required = have.required or new.required
         # A field one form shows is a visible field, whatever another form does.
         have.hidden = have.hidden and new.hidden
 
 
+def _learn(have: Field, new: Field) -> None:
+    """What another sighting of the same field says about its content."""
+    better = _VALUE_RANK[new.value_from] > _VALUE_RANK[have.value_from]
+    address = _VALUE_RANK[new.value_from] == _VALUE_RANK[have.value_from] \
+        and is_url_value(new.value) and not is_url_value(have.value)
+    if new.value and (better or address):
+        have.value, have.value_from = new.value, new.value_from
+    if have.type == "string":
+        have.type = new.type
+    if have.category == "other":
+        have.category = new.category
+    have.input_type = have.input_type or new.input_type
+    have.declared_url = have.declared_url or new.declared_url
+    have.held_url = have.held_url or new.held_url
+
+
 def _named(name, position: str, value="", *, value_from: str = OBSERVED, **extra) -> Field:
     text = _clean_value(value)
+    # An address too long to send again is still an address.
+    extra.setdefault("held_url", not text and isinstance(value, str) and is_url_value(value))
     return Field(name=name, position=position, value=text, value_from=value_from if text else BY_TYPE,
                  type=infer_parameter_type(name, [text] if text else []) if isinstance(name, str) else "string",
                  category=classify_parameter(name) if isinstance(name, str) else "other", **extra)
@@ -173,6 +186,11 @@ def _from_parameter(param: dict, position: str, declared_only: bool) -> Field:
     # A specification's own sample is the declared value once more, encoded.
     samples = [s for s in param.get("sample_values") or [] if isinstance(s, str) and s
                and not (declared and s == encode_value(declared))]
+    held_url = param.get("held_url") is True
+    if held_url and samples == [_REFUSED_SAMPLE]:
+        samples = []
+    # One address among the values says what the field takes.
+    samples.sort(key=lambda s: not is_url_value(s))
     if samples and not declared_only:
         value, value_from = _clean_value(samples[0]), OBSERVED
     elif declared:
@@ -190,7 +208,7 @@ def _from_parameter(param: dict, position: str, declared_only: bool) -> Field:
         category=str(param.get("category") or (classify_parameter(name) if isinstance(name, str) else "other")),
         required=param.get("required") is True, hidden=param.get("form_hidden") is True,
         input_type=str(param.get("input_type") or ""), declared_url=param.get("declared_url") is True,
-        held_url=param.get("held_url") is True)
+        held_url=held_url or bool(samples and not value and is_url_value(samples[0])))
 
 
 def _format_of(endpoint: dict, method: str) -> str:
@@ -338,28 +356,40 @@ def _read_http_probe(out: _Collector, combined: dict) -> dict:
     for url, entry in ((combined.get("http_probe") or {}).get("by_url") or {}).items():
         if not isinstance(entry, dict):
             continue
-        final = str(entry.get("url") or url)
-        base = base_of(final)
-        if not base:
-            continue
-        names = [t for t in entry.get("technologies") or [] if isinstance(t, str)]
-        technologies.setdefault(base, set()).update(names)
-        parts = urlsplit(final)
-        for name, value in parse_qsl(parts.query, keep_blank_values=True):
-            out.add(out.target(base, parts.path or "/", "GET", live=True), _named(name, QUERY, value))
+        asked = str(entry.get("url") or url)
+        # The page the redirects end on. The scan's scope drops a foreign one.
+        for address in dict.fromkeys((asked, str(entry.get("final_url") or asked))):
+            base = base_of(address)
+            if not base:
+                continue
+            names = [t for t in entry.get("technologies") or [] if isinstance(t, str)]
+            technologies.setdefault(base, set()).update(names)
+            parts = urlsplit(address)
+            for name, value in parse_qsl(parts.query, keep_blank_values=True):
+                out.add(out.target(base, parts.path or "/", "GET", live=True), _named(name, QUERY, value))
     return technologies
 
 
 def _cover_same_shape(targets: list) -> None:
     """Each (base, shape, method, field) is open on one page only: the first
-    live one by path, so the choice is the same in every run."""
-    seen: set = set()
+    live one by path, so the choice is the same in every run. It learns what
+    the field held on the others."""
+    seen: dict = {}
     for target in sorted(targets, key=lambda t: (t.archive_only, t.baseurl, t.path, t.method)):
         shape = (target.baseurl, route_shape(target.path), target.method)
-        for key in target.fields:
-            if (*shape, *key) in seen:
+        for key, one in target.fields.items():
+            first = seen.setdefault((*shape, *key), one)
+            if first is not one:
                 target.covered.add(key)
-            seen.add((*shape, *key))
+                _learn(first, one)
+
+
+def _quarantined(combined: dict) -> set:
+    """Host and path of the links urlscan leaked. The graph flags such an
+    Endpoint whichever tool found it, and the partial runs skip it."""
+    rows = (combined.get("urlscan") or {}).get("quarantined_urls") or []
+    return {host_path_key(str(r.get("base_url") or "") + str(r.get("path") or "")) for r in rows
+            if isinstance(r, dict) and r.get("base_url") and r.get("path")}
 
 
 def collect(combined: dict) -> Collected:
@@ -380,7 +410,8 @@ def collect(combined: dict) -> Collected:
     _read_endpoints(out, combined, get_forms)
     _read_forms(out, forms)
     _read_js(out, combined)
-    targets = [t for t in out.targets.values() if t.fields]
+    leaked = _quarantined(combined)
+    targets = [t for t in out.targets.values() if t.fields and host_path_key(t.url) not in leaked]
     for target in targets:
         target.archive_only = (target.baseurl, target.path) not in out.live
     _cover_same_shape(targets)

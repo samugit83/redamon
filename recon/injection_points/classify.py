@@ -26,7 +26,9 @@ def _set(words: str) -> frozenset:
 _ADDRESS = _set("url uri link href")
 _FETCH = _ADDRESS | _set("src source endpoint webhook callback feed rss host domain image img avatar photo "
                          "logo icon proxy remote import wsdl")
-_REDIRECT = _set("next return redirect goto continue dest destination target forward")
+#: Where the browser goes next. The others also name a thing the server works on.
+_NAVIGATION = _set("next return redirect goto continue")
+_REDIRECT = _NAVIGATION | _set("dest destination target forward")
 _QUERY = _set("q query search filter sort order where")
 _TEMPLATE = _set("template message subject body content title comment greeting")
 _LDAP_ROUTE = _set("ldap directory")
@@ -92,9 +94,10 @@ def _fetch_reasons(field: Field, target: Target, words: list, in_route: bool) ->
         if target.method == "GET" and field.name.lower() in _JSONP:
             return []
     fetch_words = _FETCH & set(words)
-    if _REDIRECT & set(words) and not (fetch_words - _ADDRESS) and not in_route:
-        # `return_url=https://...` on a login page sends the browser there, not
-        # the server.
+    if _NAVIGATION & set(words) and not fetch_words - _ADDRESS:
+        # `return_url=https://...` sends the browser there, not the server.
+        return []
+    if _REDIRECT & set(words) and not fetch_words and not in_route:
         return []
     reasons = []
     if fetch_words:

@@ -65,6 +65,8 @@ def recon_data():
                                         body_format="json", sources=["openapi", "katana"]),
                 "/old/fetch": endpoint(["GET"], [param("image_url", type="url",
                                                       sample_values=["https://cdn.example/a.png"])], sources=["gau"]),
+                "/api/copy": endpoint(["GET"], [param("mirror_url", type="url", sample_values=["1"],
+                                                     declared_value="https://mirror.example/a")], sources=["openapi"]),
                 "/finder": endpoint(["GET"], (), [param("term", input_type="text")]),
                 "/account": endpoint(["POST"], (), [param("email", input_type="email"),
                                                     param("nick", input_type="text"),

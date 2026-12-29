@@ -14,7 +14,7 @@ import urllib.request
 import uuid
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
-from urllib.parse import urlparse, urljoin
+from urllib.parse import unquote_plus, urljoin, urlparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from recon.helpers import tool_log
@@ -543,7 +543,8 @@ def merge_jsluice_into_by_base_url(
             if parsed.query:
                 for param_pair in parsed.query.split('&'):
                     if '=' in param_pair:
-                        pname, pval = param_pair.split('=', 1)
+                        # Decoded, as the crawlers store theirs.
+                        pname, pval = (unquote_plus(part) for part in param_pair.split('=', 1))
                         if pname:
                             sample_vals = [pval] if pval else []
                             query_param_list.append({

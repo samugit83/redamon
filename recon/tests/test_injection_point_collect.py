@@ -200,3 +200,49 @@ def test_the_corpus_is_not_changed():
 def test_half_a_surrogate_pair_is_no_name_and_no_value():
     assert not collect_module.valid_name("a\ud800b")
     assert collect_module._clean_value("a\ud800b") == ""
+
+
+ADDRESS = "https://cdn.example/x.png"
+
+
+@pytest.mark.parametrize("first, second", [((), (ADDRESS,)), ((ADDRESS,), ()), (("me.png",), (ADDRESS,))])
+def test_a_page_of_the_same_shape_teaches_the_open_one_what_the_field_holds(first, second):
+    found = collect(corpus({"/user/1/photo": endpoint(query=[param("photo", *first)]),
+                            "/user/2/photo": endpoint(query=[param("photo", *second)])}))
+    [field] = [f for t in found.targets for f in t.open_fields()]
+    assert (field.value, field.value_from) == (ADDRESS, "observed")
+
+
+def test_one_address_among_the_values_says_what_the_field_takes():
+    assert one(corpus({"/a": endpoint(query=[param("image", "default", ADDRESS)])})).open_fields()[0].value == ADDRESS
+
+
+def test_an_address_too_long_to_send_is_still_an_address():
+    long = ADDRESS + "?" + "a" * 300
+    for data in (corpus({"/a": endpoint(query=[param("image", long)])}),
+                 corpus(forms=[form("/a", inputs=[text("image", long)])])):
+        [field] = one(data).open_fields()
+        assert (field.value, field.held_url) == ("", True)
+
+
+def test_the_placeholder_of_a_specification_is_not_a_value_seen_now():
+    # The graph stores a declared address as "1", next to the fact that it was one.
+    [field] = one(corpus({"/a": endpoint(query=[param("mirror_url", "1", held_url=True)])})).open_fields()
+    assert (field.value, field.held_url) == ("", True)
+    [field] = one(corpus({"/a": endpoint(query=[param("page", "1")])})).open_fields()
+    assert field.value == "1"
+
+
+def test_the_page_the_redirects_end_on_is_read_too():
+    found = collect(corpus(probe={BASE: {"url": BASE + "/", "technologies": ["PHP"],
+                                         "final_url": BASE + "/welcome?image_url=" + ADDRESS}}))
+    [target] = found.targets
+    assert (target.path, target.open_fields()[0].value) == ("/welcome", ADDRESS)
+    assert found.technologies == {BASE: {"PHP"}}
+
+
+def test_a_leaked_link_is_never_a_page_whichever_tool_found_it():
+    data = corpus({"/invite": endpoint(query=[param("image_url", ADDRESS)])},
+                  forms=[form("/invite", "POST", [text("image_url", ADDRESS)]), form("/join", inputs=[text("q")])])
+    data["urlscan"] = {"quarantined_urls": [{"base_url": BASE, "path": "/invite"}, None, {"path": "/x"}]}
+    assert [t.path for t in collect(data).targets] == ["/join"]

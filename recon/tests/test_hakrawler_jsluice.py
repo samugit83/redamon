@@ -340,6 +340,16 @@ def test_hakrawler_merge_methods_list():
 # jsluice helpers tests
 # ===========================================================================
 
+def test_jsluice_values_are_decoded_as_the_crawlers_store_theirs():
+    from recon.helpers.resource_enum.jsluice_helpers import merge_jsluice_into_by_base_url
+
+    merged, _ = merge_jsluice_into_by_base_url(
+        ["https://example.com/a?image=https%3A%2F%2Fcdn.example.com%2Fx.png&user%5Bname%5D=a+b&empty="], {})
+    params = merged["https://example.com"]["endpoints"]["/a"]["parameters"]["query"]
+    assert [(p["name"], p["sample_values"]) for p in params] == [
+        ("image", ["https://cdn.example.com/x.png"]), ("user[name]", ["a b"]), ("empty", [])]
+
+
 def test_jsluice_is_js_url():
     """_is_js_url should identify .js and .mjs files."""
     from recon.helpers.resource_enum.jsluice_helpers import _is_js_url
