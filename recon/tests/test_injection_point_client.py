@@ -217,13 +217,13 @@ def test_after_a_stall_the_requests_do_not_leave_together():
 
 @pytest.mark.parametrize("rps", [1, 2, 5, 25, 50])
 def test_no_second_holds_more_requests_than_the_limit_even_when_some_arrive_late(rps):
-    """The first of a second may be 30 ms late on the network and the last one not."""
+    """The first of a second may be 90 ms late on the network and the last one not."""
     clock = StallingClock([])
     pace, left = client.SteadyPacer(rps, clock=clock, sleep=clock.sleep), []
     for _ in range(120):
         pace.wait()
         left.append(clock.now)
-    arrived = [t + (0.03 if i % 2 else 0) for i, t in enumerate(left)]
+    arrived = [t + (0.09 if i % 2 else 0) for i, t in enumerate(left)]
     assert max(sum(1 for b in arrived if a <= b < a + 1) for a in arrived) <= rps
 
 

@@ -150,6 +150,32 @@ def test_alone_it_tests_no_field():
     assert "result" not in payload["fields"][0]
 
 
+def test_a_route_only_a_document_names_is_asked_only_when_it_lists_get():
+    def field(name):
+        return {"name": name, "type": "string", "sample_values": []}
+    routes = {"/ws/write": ["POST"], "/ws/remove": ["DELETE"], "/ws/read": ["GET"], "/ws/both": ["GET", "POST"]}
+    with FakeSite({path: serve for path in [*routes, "/ws/seen"]}) as site:
+        data = corpus(site.url, {})
+        endpoints = data["resource_enum"]["by_base_url"][site.url]["endpoints"]
+        for path, methods in routes.items():
+            body = [field("item")] if "POST" in methods else []
+            endpoints[path] = {"methods": methods, "declared_only": True, "sources": ["openapi"],
+                               "parameters": {"query": [], "body": body}}
+        endpoints["/ws/seen"] = {"methods": ["POST"], "sources": ["katana"], "parameters": {"query": [], "body": [field("item")]}}
+        scanner.run_injection_point_scan(data, settings(INJECTION_POINT_SCAN_PROBE_BODY_FIELDS=False))
+        assert {h.path for h in site.hits if ("wsdl", "") in h.query} == {"/ws/read", "/ws/both", "/ws/seen"}
+
+
+def test_a_chat_known_only_by_its_body_field_is_not_asked():
+    with FakeSite({"/ws/assistant": serve}) as site:
+        data = corpus(site.url, {})
+        data["resource_enum"]["by_base_url"][site.url]["endpoints"]["/ws/assistant"] = {
+            "methods": ["POST"], "sources": ["katana"],
+            "parameters": {"query": [], "body": [{"name": "message", "type": "string", "sample_values": []}]}}
+        scanner.run_injection_point_scan(data, settings())
+        assert site.hits == []
+
+
 def test_it_takes_from_the_run_s_own_limits(monkeypatch):
     with FakeSite({f"/ws/a{i:03}": serve for i in range(10)}) as site:
         monkeypatch.setitem(scanner.BOUNDS, "INJECTION_POINT_SCAN_MAX_REQUESTS_TOTAL", (1, 100, 10))

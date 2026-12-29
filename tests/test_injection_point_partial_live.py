@@ -133,6 +133,45 @@ def test_a_partial_run_reads_back_the_fields_of_the_full_scan(tenant):
     assert values["photo"] == ""                                    # nor a form's default, only what it was
 
 
+def reasons(data):
+    from recon.injection_points import collect, safety
+    return {(t.path, t.method): safety.skip_reason(t, lambda url: True) for t in collect.collect(data).targets}
+
+
+def with_buttons():
+    data = recon_data()
+    form = "application/x-www-form-urlencoded"
+    for path, button in (("/items", "Delete"), ("/notes", "Save")):
+        data["resource_enum"]["by_base_url"][BASE]["endpoints"][path] = endpoint(
+            ["POST"], (), [param("id", input_type="text")])
+        data["resource_enum"]["forms"].append(
+            {"action": BASE + path, "method": "POST", "enctype": form, "found_at": BASE + "/",
+             "inputs": [entry("id"), entry("go", "submit", button)]})
+    return data
+
+
+def test_a_partial_run_posts_to_no_form_the_full_scan_would_refuse(tenant):
+    """The graph holds no button text: the full scan's decision is stored instead."""
+    from recon.injection_points.scanner import run_injection_point_scan
+    client, uid, pid = tenant
+    data = with_buttons()
+    client.update_graph_from_resource_enum(data, uid, pid)
+    # The module was off in the full scan: nobody read the buttons, and a run on the graph cannot.
+    for _ in range(2):
+        back = read_back(uid, pid)
+        assert [reasons(back)[(p, "POST")] for p in ("/items", "/notes")] == ["form_unread"] * 2
+        run_injection_point_scan(back, SETTINGS)
+        assert client.update_graph_from_injection_point_scan(back, uid, pid)["errors"] == []
+    run_injection_point_scan(data, SETTINGS)
+    client.update_graph_from_injection_point_scan(data, uid, pid)
+    for _ in range(2):
+        back = read_back(uid, pid)
+        assert reasons(back) == reasons(data)
+        assert (reasons(back)[("/items", "POST")], reasons(back)[("/notes", "POST")]) == ("state_changing", "")
+        run_injection_point_scan(back, SETTINGS)
+        client.update_graph_from_injection_point_scan(back, uid, pid)
+
+
 def test_a_second_run_writes_the_same_graph(tenant):
     from recon.injection_points.scanner import run_injection_point_scan
     full_scan(*tenant)

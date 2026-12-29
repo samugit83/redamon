@@ -3,6 +3,7 @@ What was sent is read from the site's own log, never from the scan's counters.""
 from __future__ import annotations
 
 import re
+import socket
 import threading
 import time
 
@@ -183,8 +184,9 @@ def test_a_post_that_could_change_every_row_never_carries_a_wider_value():
              PROBE_BODY_FIELDS=True)
         said = {path: " ".join(f"{k}={v}" for h in site.to(path) for k, v in h.fields.items())
                 for path in ("/cart/update", "/shop/filter")}
-    assert " OR " not in said["/cart/update"] and "$ne" not in said["/cart/update"] and said["/cart/update"]
-    assert "$ne" in said["/shop/filter"]
+    wider = {path: re.search(r"\bor\b[^=]*=|\$ne|=\*(?: |$)", text) for path, text in said.items()}
+    assert said["/cart/update"] and wider["/cart/update"] is None
+    assert re.search(r"\bor\b[^=]*=", said["/shop/filter"]) and "$ne" in said["/shop/filter"]
 
 
 def test_the_record_of_posts_survives_a_failure_after_them(monkeypatch):
@@ -350,6 +352,16 @@ def test_a_redirect_and_an_error_page_are_findings_and_not_leads():
     assert (found["/calc"]["injection_class"], found["/calc"]["injection_engine"], found["/calc"]["injection_where"]) == (
         "verbose_error", "werkzeug", "value")
     assert (payload["summary"]["findings"], payload["summary"]["leads"]) == (2, 0)
+
+
+def test_the_made_up_host_is_sent_and_never_looked_up(monkeypatch):
+    asked, real = [], socket.getaddrinfo
+    monkeypatch.setattr(socket, "getaddrinfo", lambda host, *a, **k: asked.append(host) or real(host, *a, **k))
+    with FakeSite({"/go": go}) as site:
+        payload = scan(site, {"/go": {"next": "/shop"}})
+        sent = {h.fields["next"] for h in site.hits if ".example" in h.fields.get("next", "")}
+    assert len(sent) >= 2 and len(payload["findings"]) == 1
+    assert set(asked) <= {"127.0.0.1"}
 
 
 def test_redirect_off_sends_no_marker_host():

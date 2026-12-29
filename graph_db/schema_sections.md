@@ -312,6 +312,7 @@ Additional properties present on this node type, not yet described:
   - ai_interface_type (string): what kind of AI interface the path names: "llm-chat", "llm-completion", "llm-embedding", "llm-tool-call", "llm-graphql", "sse-stream" or "mcp"; "non-llm" when the path names none
   - is_ai_rag_ingest (boolean): true when the path is one that feeds documents to a RAG store; absent otherwise
 - body_format (string): what a POST body of this endpoint must be, "json" or "form", as the OpenAPI document or the HTML form declares it (set by the injection point scan)
+- form_changes_state (boolean): true when a button or a hidden value of this HTML form says that sending it deletes, cancels, sends or otherwise changes something; false when they were read and say nothing of the kind; absent when the injection point scan has not read the form. The button text itself is not stored
 - soap_operations (list of string): the operations of the SOAP service at this endpoint, as its own WSDL lists them, at most 100 (set by the injection point scan; absent when the page described no service)
 - Test POSTs received (set by the injection point scan when its form tests are on; absent on a page it never posted to):
   - injection_posts_sent (integer): how many POST requests the scan sent to this endpoint; they may have created records or sent emails on the target
@@ -364,7 +365,7 @@ Additional properties present on this node type, not yet described:
   - injection_hints (list[string]): what the field is probably used for, a guess from its name, value and page, never a finding: "url_fetch" (the server may fetch the address in it), "redirect", "query" (a database query), "template", "ldap", "nosql". Test one with `'url_fetch' IN p.injection_hints`
   - injection_hint_reasons (list[string]): why "url_fetch" was given: "name", "value_is_url", "declared_url" (the OpenAPI document declares a web address), "route" (the page's own path). Two different reasons also make an SSRF lead
   - injection_result (string): what the last test of this field showed: "reacted" (it answered differently to special characters), "quiet" (tested to the end, no reaction), "blocked" (a firewall answered instead) or "skipped". Absent when no test was ever switched on, which is not the same as "quiet"
-  - injection_reason (string): why it was skipped ("state_changing", "login", "payment", "budget", "unreachable", ...), or "unexplained_break" on a "reacted" field that gave no lead
+  - injection_reason (string): why it was skipped ("state_changing", "login", "payment", "form_unread", "budget", "unreachable", ...), or "unexplained_break" on a "reacted" field that gave no lead
   - injection_tested_at (string): ISO time of that test
   - injection_jev_error (string), injection_jev_error_confidence (integer 0-100), injection_jev_source (string "jev_classifier"): TypeSafe Jev's reading of the page of an "unexplained_break": "database_error", "template_error", "directory_error", "validation" (a normal refusal), "blocked" or "other". A note that orders the agent's work, never a finding; absent when the scan did not ask
 

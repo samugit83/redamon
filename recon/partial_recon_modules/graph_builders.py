@@ -2102,7 +2102,7 @@ def _build_injection_point_data_from_graph(domains, user_id: str, project_id: st
                        """ + declared_only("e") + """ AS declared_only, e.body_format AS body_format,
                        e.form_enctype AS form_enctype, e.form_input_names AS form_input_names,
                        e.form_found_at_pages AS form_pages, e.full_url AS full_url,
-                       e.ai_interface_type AS ai_interface_type, e.is_ai_rag_ingest AS is_ai_rag_ingest
+                       e.form_changes_state AS changes_state, e.ai_interface_type AS ai_interface_type, e.is_ai_rag_ingest AS is_ai_rag_ingest
                 ORDER BY base, path, method
                 """,
                 uid=user_id, pid=project_id,
@@ -2147,6 +2147,7 @@ def _add_injection_endpoint(recon_data: dict, record, fields: dict) -> None:
         url = base.rstrip("/") + path
         recon_data["resource_enum"]["forms"].append({
             "action": url, "method": method, "enctype": record["form_enctype"] or "",
+            "changes_state": record["changes_state"], "unread": record["changes_state"] is None,
             "found_at": next(iter(sorted(record["form_pages"] or [])), url),
             "inputs": [{"name": n, "type": (shown[n].get("input_type") or "text") if n in shown else "hidden"}
                        for n in sorted(names)]})

@@ -482,8 +482,7 @@ def _run(combined_result: dict, settings: dict, started: str, posts: client.Post
         order_leads(findings)
     result = normalizers.build_result(
         findings=findings, fields=fields, posts=posts.rows(), services=tests.services if tests else [],
-        endpoints=[{"baseurl": t.baseurl, "path": t.path, "method": t.method, "body_format": t.body_format}
-                   for t in targets if t.body_format in ("json", "form")],
+        endpoints=_endpoints(targets),
         summary={"targets": len(targets), "names_dropped": found.dropped_names,
                  "tested": counts["quiet"] + counts["reacted"], "quiet": counts["quiet"],
                  "reacted": counts["reacted"], "blocked": counts["blocked"],
@@ -495,6 +494,19 @@ def _run(combined_result: dict, settings: dict, started: str, posts: client.Post
                  "started_at": started, "finished_at": _now()})
     _print_summary(result["summary"], tests, len(fields), len({t.baseurl for t in targets}))
     return result
+
+
+def _endpoints(targets: list) -> list:
+    """What a partial run cannot read again: how a page expects its body, and whether a
+    form's button or hidden value says that it deletes, cancels, sends."""
+    rows = []
+    for t in targets:
+        row = {"body_format": t.body_format} if t.body_format in ("json", "form") else {}
+        if t.is_form and not t.unread:
+            row["changes_state"] = safety.acts(t)
+        if row:
+            rows.append({"baseurl": t.baseurl, "path": t.path, "method": t.method, **row})
+    return rows
 
 
 def _result_of(tests, key: tuple) -> tuple:

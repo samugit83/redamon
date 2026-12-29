@@ -211,16 +211,17 @@ class InjectionPointMixin:
 
     def _write_injection_endpoints(self, session, data: dict, user_id: str, project_id: str) -> None:
         rows = [{"baseurl": e["baseurl"], "path": normalize_endpoint_path(e.get("path") or "/"),
-                 "method": _method(e), "body_format": e["body_format"]}
-                for e in data.get("endpoints") or []
-                if isinstance(e, dict) and e.get("baseurl") and e.get("body_format") in ("json", "form")]
+                 "method": _method(e), "changes_state": e.get("changes_state"),
+                 "body_format": e["body_format"] if e.get("body_format") in ("json", "form") else None}
+                for e in data.get("endpoints") or [] if isinstance(e, dict) and e.get("baseurl")]
         for chunk in _chunks(rows):
             session.run(
                 """
                 UNWIND $rows AS r
                 MATCH (e:Endpoint {path: r.path, method: r.method, baseurl: r.baseurl,
                                    user_id: $user_id, project_id: $project_id})
-                SET e.body_format = r.body_format
+                SET e.body_format = coalesce(r.body_format, e.body_format),
+                    e.form_changes_state = coalesce(r.changes_state, e.form_changes_state)
                 """,
                 rows=chunk, user_id=user_id, project_id=project_id,
             )

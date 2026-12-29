@@ -74,6 +74,10 @@ class Target:
     archive_only: bool = False
     is_form: bool = False
     form_found_at: str = ""
+    #: A partial run has the form from the graph, which holds no button text and no hidden
+    #: value: `changes_state` is what a full scan read in them, `unread` that none did.
+    changes_state: bool = False
+    unread: bool = False
     ai_interface_type: str = ""
     ai_rag: bool = False
     ai_chat: bool = False
@@ -136,6 +140,8 @@ class _Collector:
         self.targets: dict = {}
         self.pages: set = set()
         self.live: set = set()
+        #: Known from an API document alone, and it lists no GET: never opened.
+        self.closed: set = set()
         self.dropped = 0
 
     def page(self, base: str, path: str, *, live: bool) -> None:
@@ -272,6 +278,8 @@ def _read_endpoint(out: _Collector, base: str, path: str, endpoint: dict, get_fo
     params = endpoint.get("parameters") or {}
     declared_only = endpoint.get("declared_only") is True
     live = not archive_only(endpoint)
+    if declared_only and "GET" not in methods and (base, path) not in out.pages:
+        out.closed.add((base, path))
     out.page(base, path, live=live)
 
     def note(target: Target) -> Target:
@@ -326,6 +334,8 @@ def _read_forms(out: _Collector, forms: list) -> None:
         target = out.target(base, path, method, live=True)
         target.is_form = True
         target.form_found_at = target.form_found_at or str(form.get("found_at") or "")
+        target.changes_state = target.changes_state or form.get("changes_state") is True
+        target.unread = target.unread or form.get("unread") is True
         if method == "POST":
             # An upload form decides for the page: its server expects parts.
             mine = _form_format(form.get("enctype"))
@@ -431,7 +441,7 @@ def collect(combined: dict) -> Collected:
     _read_js(out, combined)
     leaked = _quarantined(combined)
     targets = [t for t in out.targets.values() if t.fields and host_path_key(t.url) not in leaked]
-    pages = [_page(out, *page) for page in sorted(out.pages)]
+    pages = [_page(out, *page) for page in sorted(out.pages - out.closed)]
     pages = [p for p in pages if host_path_key(p.url) not in leaked]
     marks = _ai_marks(combined)
     for target in targets + pages:
@@ -444,6 +454,10 @@ def collect(combined: dict) -> Collected:
 
 
 def _page(out: _Collector, base: str, path: str) -> Target:
-    """A page as a plain GET of its address."""
-    seen = out.targets.get((base, path, "GET"))
-    return Target(base, path, "GET", fields=dict(seen.fields) if seen else {})
+    """A page as a plain GET of its address. It holds the fields of every method: they say
+    what the page is, a chat with a `message` in its body for one."""
+    fields: dict = {}
+    for method in ("GET", *WRITE_METHODS):
+        seen = out.targets.get((base, path, method))
+        fields = {**(seen.fields if seen else {}), **fields}
+    return Target(base, path, "GET", fields=fields)

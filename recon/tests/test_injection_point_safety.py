@@ -72,6 +72,7 @@ def test_an_ai_word_needs_a_prompt_field_and_the_label_non_llm_is_none():
 
 @pytest.mark.parametrize("field, why", [
     (Field("password", BODY), "login"), (Field("x", BODY, input_type="password"), "login"),
+    (Field("cc_number", BODY), "payment"), (Field("ccNumber", BODY), "payment"), (Field("security", BODY), ""),
     (Field("avatar", BODY, input_type="file"), "file_upload"), (Field("csrf_token", BODY), "csrf"),
     (Field("__RequestVerificationToken", BODY), "csrf"), (Field("form_token", BODY, hidden=True), "csrf"),
     (Field("cvv", BODY), "payment"), (Field("card_number", BODY), "payment"), (Field("iban", BODY), "payment"),
@@ -97,6 +98,21 @@ def test_an_action_named_in_a_value_counts_like_one_in_the_path(name, value, why
                                          (("send", "Send message"), ""), (("go", "Search"), "")])
 def test_the_button_of_a_form_says_what_the_form_does(button, why):
     assert reason("/contact", "POST", ("message",), buttons=[button]) == why
+
+
+def test_a_form_whose_buttons_nobody_read_gets_no_post():
+    hidden = Field("action", QUERY, hidden=True)
+    assert reason("/items", "POST", unread=True, is_form=True) == "form_unread"
+    assert reason("/items", unread=True, is_form=True) == ""
+    assert reason("/items", fields=("q", hidden), unread=True, is_form=True) == "form_unread"
+    assert reason("/items", "POST", changes_state=True, is_form=True) == "state_changing"
+
+
+@pytest.mark.parametrize("path, reads", [
+    ("/products/search", True), ("/api/list.json", True), ("/order-list", True), ("/cart/add-to-list", False),
+    ("/orders/update-list", False), ("/filters/saveFilter", False), ("/lists/import-list", False)])
+def test_a_page_that_reads_has_no_word_that_writes(path, reads):
+    assert safety.reads_only(path) is reads
 
 
 def test_an_unknown_or_multipart_body_is_not_guessed():

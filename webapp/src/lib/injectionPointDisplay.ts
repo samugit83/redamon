@@ -82,6 +82,7 @@ const REASON: Record<string, string> = {
   budget: 'the request limit was reached',
   rejected: 'the site refused every value',
   format_unknown: 'the body format is not known',
+  form_unread: 'no full scan has read the buttons of this form',
   ai_endpoint: 'an AI chat page',
   gone: 'the page no longer exists',
   unstable: 'the page changes on every visit',

@@ -34,8 +34,9 @@ class SteadyPacer(prober._Pacer):
     stalled, slots handed out ahead would all be due, and their workers would leave together."""
 
     #: At exactly N per second the request after the Nth leaves one second after the first,
-    #: and a few milliseconds on the way make N + 1 arrive in one second. 40 ms per second cover it.
-    MARGIN = 1.04
+    #: and what a busy machine or network delays makes N + 1 arrive in one second. A tenth of a
+    #: second covers it.
+    MARGIN = 1.1
 
     def __init__(self, rps: float, **kwargs):
         super().__init__(rps, **kwargs)

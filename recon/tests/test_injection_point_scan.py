@@ -62,7 +62,8 @@ def test_leads_labels_and_formats():
                     "injection_proof": "name_only", "injection_subtype": "webhook", "injection_payload": "",
                     "name": 'Possible SSRF in field "callback_url" (POST)', "source": "injection_point_scan"}
     assert {f["name"]: f["hints"] for f in result["fields"]}["q"] == ["query"]
-    assert result["endpoints"] == [{"baseurl": BASE, "path": "/settings/webhook", "method": "POST", "body_format": "form"}]
+    assert result["endpoints"] == [{"baseurl": BASE, "path": "/settings/webhook", "method": "POST", "body_format": "form",
+                                    "changes_state": False}]
     assert (result["summary"]["leads"], result["summary"]["requests_sent"], result["posts"]) == (2, 0, [])
 
 

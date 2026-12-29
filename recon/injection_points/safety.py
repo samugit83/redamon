@@ -20,12 +20,16 @@ from recon.route_exposure.harvest import as_served, unsafe_reason
 #: A route that ends in one of these only reads: a value that matches more rows
 #: shows more rows. In any other POST it could change them all.
 READ_WORDS = frozenset("search filter find query lookup list autocomplete suggest browse".split())
+#: `/cart/add-to-list` ends in one of them and writes all the same.
+_WRITE_WORDS = seeds.STATE_CHANGING_TOKENS | frozenset(
+    "add append archive assign clear copy create edit import insert mark merge move new post publish put patch "
+    "register rename replace save set store submit subscribe sync update upload".split())
 
 #: Whole path words of a page that talks to a model; the catalog knows no `/api/assistant`.
 _AI_WORDS = frozenset("assistant chatbot copilot llm gpt ai".split())
 
 _PASSWORD = frozenset("password passwd pwd passphrase".split())
-_PAYMENT = frozenset("card cvv cvc iban creditcard cardnumber ccnumber".split())
+_PAYMENT = frozenset("card cvv cvc csc ccv iban creditcard cardnumber ccnumber ccnum ccno ccexp".split())
 _CSRF = re.compile(r"csrf|xsrf|nonce|verificationtoken|authenticity_?token", re.IGNORECASE)
 
 #: A field with one of these names tells the page what to do, and its value says what.
@@ -46,7 +50,7 @@ def reads_only(path: str) -> bool:
     if "%" in last:
         return False            # the server reads another word than we do
     words = seeds.tokens(re.sub(r"\.[A-Za-z]{2,5}$", "", last))
-    return bool(words) and words[-1] in READ_WORDS
+    return bool(words) and words[-1] in READ_WORDS and not _WRITE_WORDS & set(words)
 
 
 def tiers(method: str, path: str) -> frozenset:
@@ -69,19 +73,27 @@ def is_ai_endpoint(target: Target) -> bool:
     return bool(words & _AI_WORDS) and any(is_ai_prompt_param(f.name) for f in target.fields.values())
 
 
-def _acts(target: Target) -> bool:
+def acts(target: Target) -> bool:
     """`?action=delete`, `_method=PUT`, a button "Delete": the path says nothing, the
     request changes something all the same."""
-    fields = [f.value for f in target.fields.values() if set(_name_words(f.name)) & _ACTION_NAMES]
+    if target.changes_state:
+        return True
+    fields = [f.value for f in target.fields.values() if names_an_action(f.name)]
     # Every contact form has a button "Send"; the switch for form tests covers those.
     buttons = [text for button in target.buttons for text in button]
     return (any(set(seeds.tokens(text)) & _ACTS for text in fields)
             or any(set(seeds.tokens(text)) & _ACTS - {"send"} for text in buttons))
 
 
+def names_an_action(name: str) -> bool:
+    return bool(set(_name_words(name)) & _ACTION_NAMES)
+
+
 def _form_reason(target: Target) -> str:
     for field in target.fields.values():
-        words = set(_name_words(field.name))
+        parts = _name_words(field.name)
+        # `cc_number` is `ccnumber`.
+        words = {*parts, *(a + b for a, b in zip(parts, parts[1:]))}
         if field.input_type == "password" or words & _PASSWORD:
             return "login"
         if field.input_type == "file":
@@ -107,10 +119,13 @@ def skip_reason(target: Target, guard) -> str:
     reason = unsafe_reason(target.path)
     if reason:
         return _PATH_REASON.get(reason, "out_of_scope")
-    if is_one_time_link(target) or _acts(target):
+    if is_one_time_link(target) or acts(target):
         return "state_changing"
     if is_ai_endpoint(target):
         return "ai_endpoint"
+    if target.unread and (target.method == "POST"
+                          or any(f.hidden and names_an_action(f.name) for f in target.fields.values())):
+        return "form_unread"
     if target.method not in ("GET", "POST"):
         return "method"
     if target.declared_only and target.method != "GET":
