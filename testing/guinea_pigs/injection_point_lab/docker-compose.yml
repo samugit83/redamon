@@ -103,6 +103,16 @@ services:
       redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.107"}
       pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.107"}
 
+  # Many small pages for the Jev rows, one set at a time.
+  bulk:
+    <<: *app
+    container_name: redamon-injection-bulk
+    environment: {ROLE: bulk}
+    ports: ["127.0.0.1:9118:80"]
+    networks:
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.108"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.108"}
+
   injection-lab-postgres:
     image: postgres:16-alpine
     container_name: redamon-injection-postgres

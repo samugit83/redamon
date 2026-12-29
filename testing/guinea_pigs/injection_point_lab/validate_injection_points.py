@@ -214,7 +214,8 @@ def reset_hits(roles=None) -> None:
 
 
 def set_flag(name: str, on: bool) -> None:
-    subprocess.run(["docker", "exec", CONTAINER.format("main"), *(["touch"] if on else ["rm", "-f"]),
+    """A switch of the main service; `bulk-*` picks the pages the bulk service links to."""
+    subprocess.run(["docker", "exec", CONTAINER.format("bulk" if name.startswith("bulk-") else "main"), *(["touch"] if on else ["rm", "-f"]),
                     f"/tmp/flags/{name}"], check=True)
 
 

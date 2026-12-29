@@ -12,6 +12,7 @@ roles:
   hostile: 105
   twin: 106
   outsider: 107
+  bulk: 108
 
 # Two different reasons make an SSRF lead. `reasons` is the exact set.
 ssrf_leads:
@@ -116,6 +117,37 @@ results:
 soap:
   - {id: B15, role: main, path: /ws/OrderService, operations: [GetOrder, ListOrders]}
   - {id: S15, role: main, path: /ws/help, operations: []}
+
+# The truth of the `bulk` service (pages in main/bulk_pages.py), written before the first
+# question to Jev and never changed to make a row pass.
+bulk:
+  # The six fields with a bug among 60 whose names say nothing.
+  bugs: [/billing/extract, /documents/compose, /inventory/ledger, /mailings/draft, /pricing/rule, /report/build]
+  # What each error page is.
+  errors:
+    /ledger/entries: database_error
+    /parts/finder: database_error
+    /readings: database_error
+    /library/records: database_error
+    /orders/ledger: database_error
+    /cards/show: template_error
+    /letters/sample: template_error
+    /banner/text: template_error
+    /signature/show: template_error
+    /people/finder: directory_error
+    /phonebook/entry: directory_error
+    /groups/members: directory_error
+    /coupon/check: validation
+    /names/available: validation
+    /zip/area: validation
+    /size/guide: validation
+    /parcels/status: validation
+    /forum/topic: blocked
+    /gallery/room: blocked
+    /stores/near: blocked
+  # The addresses the server really opens; the other six it stores or shows.
+  opened: [/account/avatar, /catalog/import, /export/pdf, /feeds/add, /integrations/webhook, /link/preview]
+  stored: [/blog/comment, /company/about, /members/card, /partners/badge, /profile/edit, /share/box]
 
 # A hidden form field gets a Parameter; the value the page put in it is stored nowhere.
 hidden_fields:

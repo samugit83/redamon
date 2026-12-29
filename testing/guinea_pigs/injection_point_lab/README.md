@@ -12,6 +12,7 @@ that tries to look like it.
 | `redamon-injection-node` | `<prefix>.103` | `127.0.0.1:9113` | Express with MongoDB, EJS and Pug |
 | `redamon-injection-hostile` | `<prefix>.105` | `127.0.0.1:9115` | slow, huge, broken and misleading replies, on raw sockets |
 | `redamon-injection-twin` | `<prefix>.106` | `127.0.0.1:9116` | the same site as `main`, excluded by the rules of engagement in one scenario |
+| `redamon-injection-bulk` | `<prefix>.108` | `127.0.0.1:9118` | many small pages for the Jev rows: 70 fields, 20 error pages, 12 address fields, or misleading ones |
 | `redamon-injection-{postgres,mysql,ldap,mongo}` | internal network | none | the databases |
 
 `<prefix>` is the first three octets of `redamon-network`'s subnet; Docker picks it, so
@@ -62,6 +63,9 @@ sudo sed -i '/# injection-lab$/d' /etc/hosts
 | `b01-waf` | a filter in front answers 403 to test values |
 | `b01-fixed` | the bug is gone |
 | `b01-quiet` | the bug stays, without an error message |
+
+The home page of `bulk` links to its 70 fields. `bulk-errors`, `bulk-ssrf` or `bulk-misleading` in its own
+`/tmp/flags` links to that set instead: together they would share one host's limits.
 
 ## The exam
 

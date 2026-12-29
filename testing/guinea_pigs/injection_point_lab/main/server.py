@@ -1,4 +1,4 @@
-"""Injection point lab, the `main` application (ROLE=main|twin|outsider|hostile).
+"""Injection point lab, the `main` application (ROLE=main|twin|outsider|hostile|bulk).
 
 Every buggy page (B..) has a safe twin (S..) that does the same job correctly.
 Behaviour switches are files in /tmp/flags, see README.md. The bugs are real:
@@ -15,9 +15,9 @@ import threading
 import time
 import uuid
 from html import escape
-from urllib.parse import urlsplit
 
 import data
+from fetcher import fetch
 from flask import Flask, Response, jsonify, redirect, request
 from hitlog import HitLog, flag
 from werkzeug.debug.tbtools import DebugTraceback
@@ -424,24 +424,6 @@ def s15():
 # Fields that take an address, and names that only look like it
 # ---------------------------------------------------------------------------
 
-def fetch(url: str) -> str:
-    """Open an address of the lab. Private addresses only: the lab never calls out."""
-    import ipaddress
-    import socket
-    import urllib.request
-    parts = urlsplit(url)
-    if parts.scheme not in ("http", "https") or not parts.hostname:
-        return "not an address"
-    try:
-        address = ipaddress.ip_address(socket.gethostbyname(parts.hostname))
-        if not address.is_private or address.is_loopback:
-            return "refused"
-        with urllib.request.urlopen(url, timeout=3) as answer:  # noqa: S310 - the planted bug
-            return f"answered {answer.status}"
-    except Exception:  # noqa: BLE001
-        return "no answer"
-
-
 def field(name: str) -> str:
     return request.form.get(name) or (request.get_json(silent=True) or {}).get(name) or ""
 
@@ -686,7 +668,9 @@ if __name__ == "__main__":
         import hostile
         hostile.serve()
     from waitress import serve
-    if ROLE != "outsider":
+    if ROLE == "bulk":
+        from bulk import app
+    elif ROLE != "outsider":
         data.seed()
     serve(HitLog(outsider_app if ROLE == "outsider" else app), host="0.0.0.0", port=80, threads=24,
           connection_limit=400, ident="lab")
