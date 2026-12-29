@@ -595,8 +595,8 @@ model reads.
 | List | Where | Risk |
 |---|---|---|
 | `PRESET_EXCLUDED_FIELDS` | `webapp/src/lib/project-preset-utils.ts:58` | Derived from registry classes (now including `validator: provider_reference`): good. `UNCLASSIFIED_EXCLUDED_FIELDS` (`name`, `description`, `vhostSniCustomWordlist`, `supplyChainInputMode`) is a hand list |
-| `KEPT_WHEN_ABSENT` | `project-preset-utils.ts:94` | Complete today (12 of 12 Jev fields + 2 models). It duplicates `JEV_ENGINE_FIELDS` (`webapp/src/lib/reconSettings/jevEngine.ts:9`, a length tripwire only) and `JEV_HOOK_LABEL`; none is compared with the registry. A Jev field missing from the first is switched off by every preset apply; missing from the second, it skips the Jev-token check. PART: the literal test in `project-preset-utils.test.ts` names 5 of the 8 Jev-only flags |
-| The Jev hook set beyond those three | `AI_HOOKS` (`webapp/src/lib/mcp/engagementTools.ts:655`), the Jev-only union and cards in `TargetSection.tsx` (8), the prose in `mcp/catalogTools.ts` (8), `JEV_ONLY_COLUMNS` (`recon/tests/test_jev_settings_mapping.py`, 8) | PART (`engagementTools.test.ts` repeats the list as literals); agree today, none compared with the registry |
+| `KEPT_WHEN_ABSENT` | `project-preset-utils.ts:94` | Complete today (15 of 15 Jev fields + 2 models). It duplicates `JEV_ENGINE_FIELDS` (`webapp/src/lib/reconSettings/jevEngine.ts:9`, a length tripwire only) and `JEV_HOOK_LABEL`; none is compared with the registry. A Jev field missing from the first is switched off by every preset apply; missing from the second, it skips the Jev-token check. PART: the literal test in `project-preset-utils.test.ts` names all 11 Jev-only flags, but nothing makes it name the next one |
+| The Jev hook set beyond those three | `AI_HOOKS` (`webapp/src/lib/mcp/engagementTools.ts:655`), the Jev-only union and cards in `TargetSection.tsx` (11), the prose in `mcp/catalogTools.ts` (11), `JEV_ONLY_COLUMNS` (`recon/tests/test_jev_settings_mapping.py`, 11) | PART (`engagementTools.test.ts` repeats the list as literals); agree today, none compared with the registry |
 
 **Other presets**
 
