@@ -44,6 +44,7 @@ sys.modules["graph_db.cpe_resolver"] = _cpe
 # with graph_db mocked it resolves only when the real module is pre-registered.
 sys.modules.setdefault("graph_db.node_filters", MagicMock())
 _load("graph_db.node_filters.guards", "graph_db/node_filters/guards.py")
+_load("graph_db.core_plugin_mixins", "graph_db/core_plugin_mixins.py")
 _base = _load("graph_db.mixins.base_mixin",   "graph_db/mixins/base_mixin.py")
 
 

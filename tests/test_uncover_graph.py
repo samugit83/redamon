@@ -39,6 +39,7 @@ sys.modules["graph_db.cert_key"] = _cert_key
 # with graph_db mocked it resolves only when the real module is pre-registered.
 sys.modules.setdefault("graph_db.node_filters", MagicMock())
 _load("graph_db.node_filters.guards", "graph_db/node_filters/guards.py")
+_load("graph_db.core_plugin_mixins", "graph_db/core_plugin_mixins.py")
 _base = _load("graph_db.mixins.base_mixin", "graph_db/mixins/base_mixin.py")
 _scope = _load("graph_db.mixins.recon.scope", "graph_db/mixins/recon/scope.py")
 # osint_mixin keys urlscan findings with vuln_mixin.stable_vuln_id, and every
