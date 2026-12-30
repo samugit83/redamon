@@ -5,11 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [8.2.0] - 2026-12-29
+## [8.2.0] - 2026-12-30
 
 RedAmon now has four types of plugin. A plugin is **Sandboxed** or **Core**, by where its code runs, and **Public** or **Private**, by who can get it ([Plugins](https://github.com/samugit83/redamon/wiki/Plugins#the-four-types-of-plugin)). Skiller, a Sandboxed and Public plugin, installs, updates and runs as before. This release holds the platform only: with no new plugin installed, scans, chats and settings work as in 8.1.1.
 
-Update with `./redamon.sh update`. It adds one container, `redamon-core-updater`, and one folder to back up with the database, `secrets/vault/`.
+Update with `./redamon.sh update`. It adds one container, `redamon-core-updater`, and one folder to back up with the database, `secrets/vault/`. On a server set up with `deploy.sh`, bring your local checkout to 8.2.0 first, then run `./deploy.sh update`.
 
 ### Added
 
@@ -30,6 +30,7 @@ Update with `./redamon.sh update`. It adds one container, `redamon-core-updater`
 ### Fixed
 
 - **Someone else's wrong passwords no longer lock you out of protected actions.** Actions that ask for the password again (deleting an account, changing Root) counted wrong attempts by network address, and believed an address that the request itself had written. Anyone signed in could keep others out of those actions for 15 minutes at a time. The address now counts only when a trusted proxy reports it, as at sign-in; the limit for each account is as before.
+- **On a deployed server, `./redamon.sh` run by hand no longer opens RedAmon's own ports.** On a server set up with `deploy.sh`, a command such as `./redamon.sh up` typed over SSH did not load the server's own Docker settings, so it published ports 3000 and 8090 on every address, past the firewall. It now finds those settings by itself. If you have run such a command, run `./deploy.sh update` once.
 - **Stopping the agent while it waits for a sandbox job always stops it.** When the Stop arrived in the same instant as an answer from the Kali sandbox, it was lost, and the wait went on for ever.
 
 ## [8.1.1] - 2026-12-29

@@ -13,7 +13,9 @@
 #      deploy update would take the webapp off its plugin network and volume;
 #   4. the secrets gate refuses a public host with a weak plugin secret, like any other;
 #   5. init, harden AND update bring Docker Engine to 28.0.0 or newer before redamon.sh
-#      runs: the plugin networks need it and redamon.sh refuses to run below it.
+#      runs: the plugin networks need it and redamon.sh refuses to run below it;
+#   6. the core-updater container builds the webapp by itself and reads only .env, so the
+#      agent's public address must be there, or installing a Core plugin breaks the chat.
 # Static or stubbed: no SSH, no Docker.
 # =============================================================================
 set -uo pipefail
@@ -89,19 +91,34 @@ done
 
 echo
 echo "== hop 3: an update's webapp recreate keeps the plugin overlays =="
-# Run as the update's remote shell runs it: the heredoc line, unescaped, with `sg` and
+# Run as the update's remote shell runs it: the heredoc lines, unescaped, with `sg` and
 # `docker` stubbed, so the assertion is on the compose call it makes.
 W="$(mktemp -d)"; trap 'rm -rf "$W"' EXIT
-body_of cmd_update | grep -E '^sg docker -c ".* up -d webapp"$' | sed 's/\\\$/$/g' > "$W/recreate.sh"
-out="$( export APP_PATH="$W" OVERLAY_DIR=/overlay LOG="$W/log"
-        docker() { echo "docker $*" >> "$LOG"; }
-        sg() { shift 2; bash -c "$1"; }
-        export -f docker
-        source "$W/recreate.sh" >/dev/null 2>&1; cat "$LOG" 2>/dev/null )"
-grep -q 'up -d webapp' <<<"$out" && ok "the recreate snippet runs" || bad "the recreate snippet runs" "${out:-nothing}" "a compose up"
-grep -qF -- '-f /overlay/docker-compose.prod.yml -f docker-compose.plugins.yml -f docker-compose.core-updater.yml up -d webapp' <<<"$out" \
+body_of cmd_update | awk '/^APP_OVERLAYS=""$/ {on=1} on {print} on && /^sg docker -c ".* up -d webapp"$/ {exit}' \
+    | sed 's/\\\$/$/g' > "$W/recreate.sh"
+recreate() {   # recreate <overlays the server's app has>...: the compose call
+    rm -rf "$W/app" "$W/log"; mkdir "$W/app"
+    ( export APP_PATH="$W/app" OVERLAY_DIR=/overlay LOG="$W/log"
+      cd "$APP_PATH" && touch docker-compose.yml "$@"
+      docker() { echo "docker $*" >> "$LOG"; }
+      sg() { shift 2; bash -c "$1"; }
+      export -f docker
+      set -euo pipefail
+      source "$W/recreate.sh" >/dev/null 2>&1 )
+    cat "$W/log" 2>/dev/null
+}
+BASE_FILES="docker compose -f docker-compose.yml -f /overlay/docker-compose.prod.yml"
+out="$(recreate docker-compose.plugins.yml docker-compose.core-updater.yml)"
+[[ "$out" == "$BASE_FILES -f docker-compose.plugins.yml -f docker-compose.core-updater.yml up -d webapp" ]] \
     && ok "the webapp is recreated with the prod, plugins and core-updater overlays" \
     || bad "the recreate passes every overlay" "${out:-nothing}" "-f docker-compose.plugins.yml -f docker-compose.core-updater.yml"
+out="$(recreate docker-compose.plugins.yml)"
+[[ "$out" == "$BASE_FILES -f docker-compose.plugins.yml up -d webapp" ]] \
+    && ok "an app without the core-updater overlay is not asked for it" \
+    || bad "an app without the core-updater overlay" "${out:-nothing}" "no -f docker-compose.core-updater.yml"
+out="$(recreate)"
+[[ "$out" == "$BASE_FILES up -d webapp" ]] && ok "nor one without either" \
+    || bad "an app without either overlay" "${out:-nothing}" "$BASE_FILES up -d webapp"
 
 echo
 echo "== hop 4: the secrets gate covers both plugin secrets =="
@@ -150,6 +167,46 @@ for fn in cmd_init cmd_harden cmd_update; do
 done
 
 echo
+echo "== hop 6: a build on the server finds the agent's address, and the updater's switch, in .env =="
+shipped="$(body_of build_deploy_env)"
+for key in NEXT_PUBLIC_AGENT_WS_URL AGENT_CORS_ORIGINS REDAMON_CORE_UPDATER; do
+    grep -qw "$key" <<<"$shipped" && ok "build_deploy_env ships $key" || bad "build_deploy_env ships $key" "absent" "$key in the list"
+done
+for fn in cmd_init cmd_update; do
+    body="$(body_of "$fn")"
+    run_line="$(grep -nE 'drive_install|\./redamon\.sh (install|update)' <<<"$body" | head -1 | cut -d: -f1)"
+    grep -E '^(seed\(\) \{|seed (NEXT_PUBLIC_AGENT_WS_URL|AGENT_CORS_ORIGINS|REDAMON_CORE_UPDATER) )' <<<"$(head -n "${run_line:-0}" <<<"$body")" \
+        | sed 's/\\\$/$/g' > "$W/seeds.sh"
+    seeded() {   # seeded <the server's .env> <REDAMON_CORE_UPDATER in the deploy .env>: the .env afterwards
+        ( cd "$W" && printf '%s\n' "$1" > .env
+          NEXT_PUBLIC_AGENT_WS_URL=wss://h.example/ws/agent AGENT_CORS_ORIGINS=https://h.example REDAMON_CORE_UPDATER="$2"
+          set -euo pipefail; source "$W/seeds.sh" ) >/dev/null 2>&1
+        tr '\n' ' ' < "$W/.env"
+    }
+    ADDRESS="NEXT_PUBLIC_AGENT_WS_URL=wss://h.example/ws/agent AGENT_CORS_ORIGINS=https://h.example "
+    got="$(seeded "A=1" "")"
+    [[ "$got" == "A=1 $ADDRESS" ]] && ok "$fn writes the address and the origin before redamon.sh runs" \
+        || bad "$fn writes the address and the origin" "$got" "A=1 $ADDRESS"
+    got="$(seeded "NEXT_PUBLIC_AGENT_WS_URL=wss://old.example/ws/agent" "")"
+    [[ "$got" == "$ADDRESS" ]] && ok "$fn: a new domain replaces the old one" || bad "$fn: a new domain replaces the old one" "$got" "$ADDRESS"
+    got="$(seeded "REDAMON_CORE_UPDATER=off" "")"
+    [[ "$got" == "REDAMON_CORE_UPDATER=off $ADDRESS" ]] && ok "$fn: a blank switch keeps the server's off" \
+        || bad "$fn: a blank switch keeps the server's off" "$got" "REDAMON_CORE_UPDATER=off $ADDRESS"
+    got="$(seeded "REDAMON_CORE_UPDATER=on" "off")"
+    [[ "$got" == "REDAMON_CORE_UPDATER=off $ADDRESS" ]] && ok "$fn: off in the deploy .env reaches the server" \
+        || bad "$fn: off in the deploy .env reaches the server" "$got" "REDAMON_CORE_UPDATER=off $ADDRESS"
+done
+switch_check="$(grep -A1 -E '^  \[\[ -z "\$\{REDAMON_CORE_UPDATER\}"' "$DEPLOY")"
+for value in "" on off Off false; do
+    got="$( die() { echo refused; exit 1; }; REDAMON_CORE_UPDATER="$value"; eval "$switch_check" && echo accepted )"
+    want=accepted; case "$value" in Off|false) want=refused ;; esac
+    [[ "$got" == "$want" ]] && ok "REDAMON_CORE_UPDATER='$value' is $want" || bad "REDAMON_CORE_UPDATER='$value'" "${got:-nothing}" "$want"
+done
+for pair in "NEXT_PUBLIC_AGENT_WS_URL" "AGENT_CORS_ORIGINS"; do
+    grep -qF "$pair: \"\${$pair:-}\"" "$OVERLAY" && ok "the prod overlay reads $pair" || bad "the prod overlay reads $pair" "absent" "$pair"
+done
+
+echo
 echo "== seeding never glues a key onto an operator's last line (R-79) =="
 for fn in cmd_init cmd_update; do
     seed_def="$(body_of "$fn" | grep -E '^seed\(\) \{' | head -1 | sed 's/\\\$/$/g')"
@@ -164,7 +221,9 @@ echo
 echo "== documented where an operator looks =="
 grep -q '28.0.0' "$ENV_EXAMPLE" && ok "deploy .env.example states the Docker Engine requirement" \
     || bad "deploy .env.example states the Engine" "absent" "28.0.0"
-for needle in "28.0.0" "/api/plugin-gateway/"; do
+grep -q '^REDAMON_CORE_UPDATER=$' "$ENV_EXAMPLE" && ok "deploy .env.example has the updater's switch, blank" \
+    || bad "deploy .env.example has the updater's switch" "absent" "REDAMON_CORE_UPDATER="
+for needle in "28.0.0" "/api/plugin-gateway/" "REDAMON_CORE_UPDATER"; do
     grep -qF "$needle" "$README" && ok "README mentions $needle" || bad "README mentions $needle" "absent" "$needle"
 done
 

@@ -670,6 +670,7 @@ HOST_ONLY_ENV_KEYS=(
     OS_RESERVE_PCT SERVICES_PCT BURST_FACTOR BURST_SWAP_MIN_PCT BLAST_PCT
     REDAMON_WEIGHT_WEBAPP REDAMON_WEIGHT_NEO4J REDAMON_WEIGHT_AGENT
     REDAMON_SKIP_RAM_GATE REDAMON_ENABLE_ZRAM
+    REDAMON_CORE_UPDATER
 )
 
 # An integer percentage knob, with a default and a sane range.
@@ -3170,16 +3171,33 @@ _core_plugin_ids() {
 # its two volumes, and take a plugin's services for orphans.
 _core_compose_overlay() {
     local base="$SCRIPT_DIR/docker-compose.yml" files=("$CORE_OVERLAY") id file
+    # On a server, where tooling/deploy/single-host keeps its overlay.
+    local deploy="${HOME:-/nonexistent}/.redamon-deploy/docker-compose.prod.yml"
     for id in $(_core_plugin_ids); do
         [[ ! -f "$SCRIPT_DIR/core-plugins/.compose/$id.json" ]] || files+=("core-plugins/.compose/$id.json")
     done
-    [[ ! -f "$SCRIPT_DIR/docker-compose.override.yml" ]] || base="$base:$SCRIPT_DIR/docker-compose.override.yml"
+    # A command run by hand there takes the files deploy.sh passes. Without its overlay the webapp and
+    # the agent are published on every address, past the firewall, and the updater refuses to work
+    # beside a file it cannot read.
+    if [[ -f "$deploy" ]]; then
+        base="$base:$deploy"
+    elif [[ -f "$SCRIPT_DIR/docker-compose.override.yml" ]]; then
+        base="$base:$SCRIPT_DIR/docker-compose.override.yml"
+    fi
     export COMPOSE_FILE="${COMPOSE_FILE:-$base}"
     CORE_COMPOSE_ARGS=""
     for file in "${files[@]}"; do
         [[ ":$COMPOSE_FILE:" == *":$SCRIPT_DIR/$file:"* ]] || COMPOSE_FILE="$COMPOSE_FILE:$SCRIPT_DIR/$file"
         CORE_COMPOSE_ARGS="$CORE_COMPOSE_ARGS -f $file"
     done
+}
+
+# deploy.sh writes the agent's public address to .env. A webapp built on a server without it sends
+# the browser to a port that only nginx reaches, and the chat never connects.
+_deploy_env_warning() {
+    [[ "$COMPOSE_FILE" == *"/.redamon-deploy/"* && -z "$(_env_knob NEXT_PUBLIC_AGENT_WS_URL)" ]] || return 0
+    warn "NEXT_PUBLIC_AGENT_WS_URL is not in .env: with a webapp built now, the chat cannot connect."
+    warn "  Run ./deploy.sh update on your computer, from an up-to-date checkout: it sets the address and builds again."
 }
 
 # The recon image is labelled with the build record it was built with (recon/Dockerfile).
@@ -7705,6 +7723,9 @@ case "${1:-help}" in
         unset REDAMON_CORE_DEV_KEYS
         export_cpu_caps
         _core_compose_overlay ;;
+esac
+case "${1:-help}" in
+    install|update|up|core-plugin) _deploy_env_warning ;;
 esac
 
 # Memory allocation, for EVERY command that can create or recreate a container.

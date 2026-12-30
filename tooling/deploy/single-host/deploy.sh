@@ -154,6 +154,8 @@ CERT_BASE="${LEGACY_CERT_DIR:-$SCRIPT_DIR}"
 : "${WORKSPACE_URL_IMPORT_ENABLED:=}"
 # Empty keeps the server's value: the app's 20 GB quota on ./logs unless one was set.
 : "${LOGS_QUOTA_GB:=}"
+# Empty keeps the server's value: the Core plugin updater runs unless it says off.
+: "${REDAMON_CORE_UPDATER:=}"
 : "${MCP_DISABLED_TOOLS:=}"
 : "${MCP_TOKEN_PRUNE_INTERVAL:=}"
 : "${ADMIN_NAME:=}"; : "${ADMIN_EMAIL:=}"; : "${ADMIN_PASSWORD:=}"
@@ -303,6 +305,9 @@ preflight_validate() {
   # believes the folder is capped where they said.
   [[ -z "${LOGS_QUOTA_GB}" || "${LOGS_QUOTA_GB}" =~ ^[0-9]{1,6}(\.[0-9]{1,3})?$ ]] \
     || die "LOGS_QUOTA_GB ('${LOGS_QUOTA_GB}') must be a number of GB (0: no quota; blank: the server's value, 20 unless set)"
+  # The updater holds the Docker socket, and redamon.sh takes any word but off for on.
+  [[ -z "${REDAMON_CORE_UPDATER}" || "${REDAMON_CORE_UPDATER}" == "on" || "${REDAMON_CORE_UPDATER}" == "off" ]] \
+    || die "REDAMON_CORE_UPDATER ('${REDAMON_CORE_UPDATER}') must be on or off (blank: the server's value, on unless set)"
 
   case "${ACCESS_MODE}" in
     *-domain) [[ -n "${DOMAIN}" ]] || die "ACCESS_MODE=${ACCESS_MODE} requires DOMAIN" ;;
@@ -509,7 +514,7 @@ build_deploy_env() {
              MCP_RATE_COMPARE_PER_WINDOW MCP_RATE_COMPARE_WINDOW_MS \
              MCP_KALI_EXEC_ENABLED MCP_RATE_EXEC_PER_MIN \
              AGENT_IN_THE_LOOP_ENABLED MCP_RATE_LOOP_PER_MIN \
-             WORKSPACE_URL_IMPORT_ENABLED LOGS_QUOTA_GB \
+             WORKSPACE_URL_IMPORT_ENABLED LOGS_QUOTA_GB REDAMON_CORE_UPDATER \
              MCP_DISABLED_TOOLS \
              MCP_PUBLIC_ORIGIN \
              ADMIN_NAME ADMIN_EMAIL ADMIN_PASSWORD \
@@ -692,6 +697,12 @@ seed AGENT_IN_THE_LOOP_ENABLED "\${AGENT_IN_THE_LOOP_ENABLED}"
 seed MCP_RATE_LOOP_PER_MIN "\${MCP_RATE_LOOP_PER_MIN}"
 seed WORKSPACE_URL_IMPORT_ENABLED "\${WORKSPACE_URL_IMPORT_ENABLED}"
 seed LOGS_QUOTA_GB "\${LOGS_QUOTA_GB}"
+# This run exports these two, but the core-updater container builds the webapp by itself and
+# redamon.sh can be run by hand: both read .env. Without the address the browser dials :8090,
+# which is on the loopback only.
+seed NEXT_PUBLIC_AGENT_WS_URL "\${NEXT_PUBLIC_AGENT_WS_URL}"
+seed AGENT_CORS_ORIGINS "\${AGENT_CORS_ORIGINS}"
+seed REDAMON_CORE_UPDATER "\${REDAMON_CORE_UPDATER}"
 seed MCP_DISABLED_TOOLS "\${MCP_DISABLED_TOOLS}"
 seed MCP_TOKEN_PRUNE_INTERVAL "\${MCP_TOKEN_PRUNE_INTERVAL}"
 # The webapp validates the request Origin against its own URL, which nginx
@@ -1135,6 +1146,12 @@ seed AGENT_IN_THE_LOOP_ENABLED "\${AGENT_IN_THE_LOOP_ENABLED}"
 seed MCP_RATE_LOOP_PER_MIN "\${MCP_RATE_LOOP_PER_MIN}"
 seed WORKSPACE_URL_IMPORT_ENABLED "\${WORKSPACE_URL_IMPORT_ENABLED}"
 seed LOGS_QUOTA_GB "\${LOGS_QUOTA_GB}"
+# This run exports these two, but the core-updater container builds the webapp by itself and
+# redamon.sh can be run by hand: both read .env. Without the address the browser dials :8090,
+# which is on the loopback only.
+seed NEXT_PUBLIC_AGENT_WS_URL "\${NEXT_PUBLIC_AGENT_WS_URL}"
+seed AGENT_CORS_ORIGINS "\${AGENT_CORS_ORIGINS}"
+seed REDAMON_CORE_UPDATER "\${REDAMON_CORE_UPDATER}"
 seed MCP_DISABLED_TOOLS "\${MCP_DISABLED_TOOLS}"
 seed MCP_TOKEN_PRUNE_INTERVAL "\${MCP_TOKEN_PRUNE_INTERVAL}"
 seed_or_unset KALI_SANDBOX_PORT_POOL "\${KALI_SANDBOX_PORT_POOL}"
@@ -1168,8 +1185,13 @@ sg docker -c "cd \$APP_PATH && ./redamon.sh update"
 step "Recreate webapp so a changed .env actually takes effect"
 # Explicit -f files ignore COMPOSE_FILE, where redamon.sh adds the plugins and core-updater
 # overlays; without them here, every update would take the webapp off its plugin network and
-# its plugin volumes.
-sg docker -c "cd \$APP_PATH && docker compose -f docker-compose.yml -f \$OVERLAY_DIR/docker-compose.prod.yml -f docker-compose.plugins.yml -f docker-compose.core-updater.yml up -d webapp"
+# its plugin volumes. An app older than these assets (a pinned REPO_BRANCH) may not have one, and
+# compose refuses a file that is not there.
+APP_OVERLAYS=""
+for f in docker-compose.plugins.yml docker-compose.core-updater.yml; do
+  if [ -f "\$f" ]; then APP_OVERLAYS="\$APP_OVERLAYS -f \$f"; fi
+done
+sg docker -c "cd \$APP_PATH && docker compose -f docker-compose.yml -f \$OVERLAY_DIR/docker-compose.prod.yml\$APP_OVERLAYS up -d webapp"
 EOF
   run_secrets_gate
   # nginx may have changed; re-render is idempotent + gated

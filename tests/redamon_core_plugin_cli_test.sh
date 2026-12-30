@@ -22,6 +22,8 @@ eq()  { if [[ "$2" == "$3" ]]; then ok "$1"; else bad "$1" "$2" "$3"; fi; }
 has()   { if grep -qF -- "$2" <<<"$3"; then ok "$1"; else bad "$1" "$(tail -3 <<<"$3" | tr '\n' '|')" "$2"; fi; }
 hasnt() { if grep -qF -- "$2" <<<"$3"; then bad "$1" "present" "absent: $2"; else ok "$1"; fi; }
 section() { printf '\n== %s ==\n' "$1"; }
+# ./redamon.sh test exports its own of these to every suite.
+unset COMPOSE_FILE REDAMON_CORE_RECORD
 
 # A space in the path on purpose, as in redamon_plugins_lifecycle_test.sh.
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/redamon core.XXXXXX")"
@@ -31,6 +33,8 @@ mkdir -p "$ROOT/core-plugins/.compose" "$WORK/bin"
 cp "$REPO_ROOT/redamon.sh" "$REPO_ROOT/VERSION" "$ROOT/"
 touch "$ROOT/docker-compose.yml" "$ROOT/docker-compose.core-updater.yml" "$ROOT/core-plugins/README.md"
 export CALLS="$WORK/calls.log"
+# redamon.sh looks for a deployment's overlay in the home folder.
+export HOME="$WORK/home"; mkdir -p "$HOME"
 cat > "$WORK/bin/docker" <<'STUB'
 #!/usr/bin/env bash
 echo "docker $* | CF=${COMPOSE_FILE:-} | KEYS=${REDAMON_CORE_DEV_KEYS-unset} | USER=${CORE_UPDATER_USER:-} GID=${CORE_UPDATER_DOCKER_GID:-} | OUTSIDE=${CORE_UPDATER_OUTSIDE_FILE:-}" >> "$CALLS"
@@ -194,6 +198,35 @@ has "with a second one it says that no plugin can be installed" "Only one compos
 unset COMPOSE_FILE
 cli core-plugin status
 hasnt "without one nothing is mounted" "OUTSIDE=/" "$(calls)"
+
+section "a command run by hand on a server uses the deployment's overlay"
+PROD="$HOME/.redamon-deploy/docker-compose.prod.yml"
+mkdir -p "${PROD%/*}"; touch "$PROD" "$ROOT/docker-compose.override.yml"
+AS_DEPLOYED="$ROOT/docker-compose.yml:$PROD:$ROOT/docker-compose.core-updater.yml"
+for command in down "core-plugin apply" "core-plugin remove example"; do
+    # shellcheck disable=SC2086
+    cli $command
+    eq "$command: every compose call has the files deploy.sh passes, and no override file" \
+       "$(grep '^docker compose' "$CALLS" | grep -v '^docker compose version' | grep -vcF "CF=$AS_DEPLOYED")" "0"
+    has "$command: there was one" "docker compose" "$(calls)"
+done
+stack cmd_up
+has "up: so do the services it starts" "CF=$AS_DEPLOYED" "$(grep 'compose up -d .*webapp' "$CALLS")"
+cli core-plugin apply
+has "the updater can read the overlay" "OUTSIDE=$PROD" "$(calls)"
+has "without the agent's address in .env it says that the chat would break" "the chat cannot connect" "$OUT"
+cli status
+hasnt "a command that builds nothing does not" "the chat cannot connect" "$OUT"
+echo 'NEXT_PUBLIC_AGENT_WS_URL=wss://redamon.example/ws/agent' > "$ROOT/.env"
+cli core-plugin apply
+hasnt "with the address in .env there is nothing to say" "the chat cannot connect" "$OUT"
+rm "$ROOT/.env"
+COMPOSE_FILE="/srv/own.yml" cli down
+has "a COMPOSE_FILE of the operator's own wins" "CF=/srv/own.yml:$ROOT/docker-compose.core-updater.yml" "$(calls)"
+rm "$PROD" "$ROOT/docker-compose.override.yml"
+cli core-plugin apply
+hasnt "on any other machine nothing changes" "prod.yml" "$(calls)"
+hasnt "and nothing is said" "the chat cannot connect" "$OUT"
 
 section "what shows or repairs a broken installation runs on it"
 for command in status verify apply; do

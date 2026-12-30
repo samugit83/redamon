@@ -2,9 +2,9 @@
 # ----------------------------------------
 # Layered on top of the base docker-compose.yml so the public host exposes NOTHING
 # off-loopback except what nginx (443/80) proxies. deploy.sh activates it by exporting
-#   COMPOSE_FILE=docker-compose.yml:deploy/single-host/compose/docker-compose.prod.yml
+#   COMPOSE_FILE=docker-compose.yml:$HOME/.redamon-deploy/docker-compose.prod.yml
 # before every redamon.sh call, so redamon.sh's bare `docker compose ...` invocations
-# inherit it (redamon.sh is never edited).
+# inherit it. Run by hand on the server, redamon.sh finds the file there and adds it itself.
 #
 # The `!override` tag REPLACES the base service's `ports:` list instead of merging it,
 # which is how we move 0.0.0.0 publishes onto 127.0.0.1. The base publishes no Kali
@@ -21,7 +21,7 @@
 # WARNING (footgun): these loopback re-binds hold ONLY while this overlay is active.
 # A hand-run bare `docker compose up -d` reloads the base file and republishes
 # 3000/8090 on 0.0.0.0 (and starts the profile-less GVM stack). Never run raw
-# `docker compose up` on the host -- always go through redamon.sh (COMPOSE_FILE sticky).
+# `docker compose up` on the host -- always go through redamon.sh.
 
 services:
   webapp:

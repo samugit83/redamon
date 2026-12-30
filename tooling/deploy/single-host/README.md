@@ -192,6 +192,7 @@ flag it manages. Control KB with `ENABLE_KB` only.
 | `API_USAGE_CHECK_ENABLED` | `false` (or `0`, `no`, `off`, any case) turns off **Settings > API Keys > Check API usage** on an **air-gapped** host: the check makes the webapp call each provider's account/usage endpoint with the saved keys, on demand. The last saved report stays readable. Blank -> `true`. |
 | `WORKSPACE_URL_IMPORT_ENABLED` | `false` turns off **Import from URL** in the Agent Workspace for every user (folder and archive uploads stay). Blank -> on. See below. |
 | `LOGS_QUOTA_GB` | Quota in GB on `./logs`, every project's saved scan, agent, Triage and CodeFix logs: past it the hourly sweep deletes the oldest finished logs of the project using the most space. `0` = no quota. Blank keeps the server's value (20 unless set). Lower it on a small disk. |
+| `REDAMON_CORE_UPDATER` | `off` leaves out the `core-updater` container, which holds the Docker socket and builds Core plugins into RedAmon. `on` brings it back. Blank keeps the server's value (on unless set). |
 
 LLM provider keys are configured in the UI, not here.
 
@@ -372,8 +373,9 @@ server `.env` from the same derived origin as `MCP_ALLOWED_ORIGIN` (nginx forwar
   `redamon.sh` lets the webapp's user, and nobody else, read it.
 - **Core plugins are built on the server** by the `core-updater` container, which holds the Docker
   socket and has no network. A build needs the memory and disk of an update. To keep that
-  container off a shared server, set `REDAMON_CORE_UPDATER=off` in the server `.env`; then
-  `./redamon.sh core-plugin apply` over SSH carries out what Root chose on the page.
+  container off a shared server, set `REDAMON_CORE_UPDATER=off` in this `.env` and run
+  `./deploy.sh update`; then `./redamon.sh core-plugin apply` over SSH carries out what Root
+  chose on the page.
 
 ## Security posture
 
@@ -521,14 +523,17 @@ hosts, optional Docker DNS, and inotify limits. Nothing is assumed pre-present.
 
 ## Update and rollback
 
-`update` first upgrades Docker Engine and Compose when they are too old (a no-op on a current
-host), then wraps `redamon.sh update`: `git pull --ff-only` + diff-driven
+`update` first installs the base packages that are missing and upgrades Docker Engine and Compose
+when they are too old (a no-op on a current host), then wraps `redamon.sh update`:
+`git pull --ff-only` + diff-driven
 selective rebuild + secret regen (all via redamon.sh, which preserves DB passwords by volume
 detection), then re-renders nginx. The settings it seeds take effect in the same run, even
 with no new code: `redamon.sh update` brings every running service onto the current `.env`,
 recreating only the ones whose configuration changed. No source patches are applied: the single-origin agent WS
 URL is a first-class `ARG NEXT_PUBLIC_AGENT_WS_URL` in the base `webapp/Dockerfile`, baked from
-the prod overlay's build-arg, so redamon.sh's own webapp rebuild bakes the right value.
+the prod overlay's build-arg. The deploy also writes it to the server `.env`, so every build of
+the webapp there bakes the right value: `redamon.sh`'s own, one you run by hand, and the
+`core-updater` container's when a Core plugin is installed.
 **All engagement data (Postgres, Neo4j, reports, GVM feeds, models) lives in named volumes
 that survive `update`.**
 
@@ -583,6 +588,12 @@ gives the old shared Kali container no host port, so `4444` stays closed; check 
 release out in your local checkout before the next `deploy.sh` run, so its overlay and its
 `revshell-*` verbs match the app again.
 
+Rolling back below 8.2.0 needs the installed Core plugins removed first, on the Plugins page or
+with `./redamon.sh core-plugin remove <id>`, and then `./redamon.sh down`, both before you check
+out the older commit: the older code knows neither the plugins nor the `core-updater` container,
+which would go on running. The stored access keys are deleted too, so private plugins stay locked
+after you come back until their keys are pasted again.
+
 Rolling back past the release that added AI Navigator applies the older schema with
 `db push --accept-data-loss`, which **drops** `navigator_threads`, `navigator_messages`,
 `navigator_project_policies` and `InstanceSettings.navigator_enabled`: every AI Navigator
@@ -624,6 +635,16 @@ The first `update` onto per-user Kali sandboxes replaces the shared `redamon-kal
   unbounded Docker logs and the agent image it started from. Recreate it in the checkout on
   the server: `docker compose --profile kb-refresh up -d --no-deps kb-refresh`.
 
+### Hosts deployed before Core plugins (8.2.0)
+
+- Bring your local checkout to 8.2.0 **before** `./deploy.sh update`. An older `deploy.sh` updates
+  the app, but takes the webapp off the folders it shares with the `core-updater` container, so a
+  Core plugin chosen on the Plugins page is never installed, and it does not install `acl`, without
+  which no access key can be stored. Running the current one repairs both.
+- The first `update` writes `NEXT_PUBLIC_AGENT_WS_URL` and `AGENT_CORS_ORIGINS` to the server
+  `.env`. Until then, `./redamon.sh update` or `core-plugin apply` run by hand on the server warns
+  that the chat could not connect with the webapp it builds.
+
 ## Troubleshooting and FAQ
 
 - **RAM gate abort** ("need ~8 GB"): provision more RAM, or set `REDAMON_SKIP_RAM_GATE=true`
@@ -639,7 +660,8 @@ The first `update` onto per-user Kali sandboxes replaces the shared `redamon-kal
 - **Never run raw `docker compose up` on the host.** The loopback re-binds hold only while
   the prod overlay is active (`COMPOSE_FILE`). A bare `docker compose up` reloads the base
   file and republishes 3000/8090 on 0.0.0.0 and starts the profile-less GVM stack.
-  Always go through `redamon.sh` (which the deploy points at the overlay). `redamon.sh up dev`
+  Always go through `redamon.sh`: `deploy.sh` points it at the overlay, and run by hand it adds
+  `~/.redamon-deploy/docker-compose.prod.yml` by itself. `redamon.sh up dev`
   is likewise forbidden here (it hardcodes its own compose files and defeats the overlay).
 - **Locked out over SSH**: if you deployed over a password, `ENABLE_SSH_HARDENING` will not
   disable password login. Install a key, then re-run `harden` with key auth to close it.
@@ -659,10 +681,11 @@ application `.env`.
 | `DOCKER_BUILD_CACHE_MAX_GB` | `builder.gc.defaultKeepStorage` in `/etc/docker/daemon.json` (blank -> Docker default) |
 | `REDAMON_SKIP_RAM_GATE` | `REDAMON_SKIP_RAM_GATE=1` |
 | `REDAMON_VERSION` | image build-arg stamp |
-| (fixed) | `COMPOSE_FILE` = base + prod overlay, made sticky |
+| (fixed) | `COMPOSE_FILE` = base + prod overlay |
+| (derived from `ACCESS_MODE`) | `NEXT_PUBLIC_AGENT_WS_URL`, `AGENT_CORS_ORIGINS`: exported, and appended to the server `.env` |
 | `APP_DIR` | `COMPOSE_PROJECT_NAME` (do not change between init/update) |
 | `ADMIN_*` | first-admin creation on init |
-| `NVD_API_KEY`, `KB_EMBEDDING_*`, `TUNNELS_ENABLED`, `OSV_DB_*` | appended to the server `.env` |
+| `NVD_API_KEY`, `KB_EMBEDDING_*`, `TUNNELS_ENABLED`, `OSV_DB_*`, `REDAMON_CORE_UPDATER` | appended to the server `.env` |
 | `KALI_SANDBOX_PORT_POOL`, `KALI_SANDBOX_MAX_CONCURRENT`, `KALI_SANDBOX_IDLE_MINUTES`, `KALI_SANDBOX_PORT_HOLD_HOURS`, `KALI_SANDBOX_DNS`, `REDAMON_RECON_RESOLVERS` | written to the server `.env` when set, removed from it when blank (the orchestrator reads them) |
 | `HOST_IP` (an IPv4 address) | `HOST_LAN_IP` in the server `.env`, the LHOST the agent suggests |
 
