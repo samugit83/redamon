@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.2.1] - 2026-12-30
+
+Update with `./redamon.sh update`: both changes are security fixes in CodeFix, and they need the agent of this release.
+
+### Security
+
+- **CodeFix no longer reads files outside the repository through a link** ([GHSA-8j8h-3c27-m9r2](https://github.com/samugit83/redamon/security/advisories/GHSA-8j8h-3c27-m9r2), CWE-59, CWE-200). CodeFix works on a clone of the repository inside the agent container. Three of its search tools, `github_find_references`, `github_find_definition` and `github_repo_map`, opened every source file they found, also one that was a link to a file somewhere else. From 2.1.0 to 8.2.0, a repository that held such a link, or a build command that created one, could put lines of the agent's own files in front of the model as soon as it searched the code, the keys and database passwords of the instance included. Getting them out of RedAmon took one more step, such as text in the repository that steers the model. The search tools now leave links out, and no CodeFix tool follows one when it opens a file. `github_glob` no longer lists names outside the repository either. Reported and fixed by [@wzacolemak](https://github.com/wzacolemak).
+- **CodeFix no longer writes outside the repository when a folder is swapped for a link.** CodeFix checked where a path leads and used it a moment later. The build sandbox shares the clone, so a process that a build command left running there could put a link in place of a folder in between. At the right instant, an edit, or the undoing of a rejected one, then changed a file of the agent container, where CodeFix runs as root. This too affects every version up to 8.2.0. CodeFix now opens each folder on the way without following a link, for every write and removal, and refuses the change when it meets one. Found while checking the report above.
+
 ## [8.2.0] - 2026-12-30
 
 RedAmon now has four types of plugin. A plugin is **Sandboxed** or **Core**, by where its code runs, and **Public** or **Private**, by who can get it ([Plugins](https://github.com/samugit83/redamon/wiki/Plugins#the-four-types-of-plugin)). Skiller, a Sandboxed and Public plugin, installs, updates and runs as before. This release holds the platform only: with no new plugin installed, scans, chats and settings work as in 8.1.1.
