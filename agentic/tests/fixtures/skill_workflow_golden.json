@@ -17,8 +17,8 @@
    "sha256": "12ca0120682f8fedf6fcb50c6f12c929db71509c8ba117b274546986648a77dd"
   },
   "all_off/exploitation/business_logic": {
-   "chars": 19570,
-   "sha256": "943d49e452194a0a202613c5cf7f39f1ade180ef0cdd2b164cacb45ce84a6e42"
+   "chars": 20843,
+   "sha256": "24c4cbf94d0f5ca95015ec954a0aa0a80a0f20f5c346c36ba87de6c82c0e5281"
   },
   "all_off/exploitation/crypto_attack": {
    "chars": 14259,
@@ -113,8 +113,8 @@
    "sha256": "12ca0120682f8fedf6fcb50c6f12c929db71509c8ba117b274546986648a77dd"
   },
   "all_off/informational/business_logic": {
-   "chars": 19570,
-   "sha256": "943d49e452194a0a202613c5cf7f39f1ade180ef0cdd2b164cacb45ce84a6e42"
+   "chars": 20843,
+   "sha256": "24c4cbf94d0f5ca95015ec954a0aa0a80a0f20f5c346c36ba87de6c82c0e5281"
   },
   "all_off/informational/crypto_attack": {
    "chars": 14259,
@@ -209,8 +209,8 @@
    "sha256": "a3ae7eb96703ceeaab0a39c267dde67c3920d765aaba0caa8b4968c875783198"
   },
   "all_on/exploitation/business_logic": {
-   "chars": 23845,
-   "sha256": "f3a95539ffd6b94e974dc615830cd433853773f7474fd88e6b02646c21f8588d"
+   "chars": 25118,
+   "sha256": "075971e3e78c7ffc922eeb5e8bf73c319dbef215989a3ef8c50bb3d02b9ba536"
   },
   "all_on/exploitation/crypto_attack": {
    "chars": 14259,
@@ -305,8 +305,8 @@
    "sha256": "a3ae7eb96703ceeaab0a39c267dde67c3920d765aaba0caa8b4968c875783198"
   },
   "all_on/informational/business_logic": {
-   "chars": 23845,
-   "sha256": "f3a95539ffd6b94e974dc615830cd433853773f7474fd88e6b02646c21f8588d"
+   "chars": 25118,
+   "sha256": "075971e3e78c7ffc922eeb5e8bf73c319dbef215989a3ef8c50bb3d02b9ba536"
   },
   "all_on/informational/crypto_attack": {
    "chars": 14259,
@@ -457,8 +457,8 @@
    "sha256": "12ca0120682f8fedf6fcb50c6f12c929db71509c8ba117b274546986648a77dd"
   },
   "defaults/exploitation/business_logic": {
-   "chars": 19570,
-   "sha256": "943d49e452194a0a202613c5cf7f39f1ade180ef0cdd2b164cacb45ce84a6e42"
+   "chars": 20843,
+   "sha256": "24c4cbf94d0f5ca95015ec954a0aa0a80a0f20f5c346c36ba87de6c82c0e5281"
   },
   "defaults/exploitation/crypto_attack": {
    "chars": 14259,
@@ -553,8 +553,8 @@
    "sha256": "12ca0120682f8fedf6fcb50c6f12c929db71509c8ba117b274546986648a77dd"
   },
   "defaults/informational/business_logic": {
-   "chars": 19570,
-   "sha256": "943d49e452194a0a202613c5cf7f39f1ade180ef0cdd2b164cacb45ce84a6e42"
+   "chars": 20843,
+   "sha256": "24c4cbf94d0f5ca95015ec954a0aa0a80a0f20f5c346c36ba87de6c82c0e5281"
   },
   "defaults/informational/crypto_attack": {
    "chars": 14259,
@@ -649,8 +649,8 @@
    "sha256": "c5c97aea59c74e7365f29179df53f7eb60d40a3bd30f82f5ca113228d22a0398"
   },
   "roe_restricted/exploitation/business_logic": {
-   "chars": 19570,
-   "sha256": "943d49e452194a0a202613c5cf7f39f1ade180ef0cdd2b164cacb45ce84a6e42"
+   "chars": 20843,
+   "sha256": "24c4cbf94d0f5ca95015ec954a0aa0a80a0f20f5c346c36ba87de6c82c0e5281"
   },
   "roe_restricted/exploitation/crypto_attack": {
    "chars": 14259,
@@ -745,8 +745,8 @@
    "sha256": "c5c97aea59c74e7365f29179df53f7eb60d40a3bd30f82f5ca113228d22a0398"
   },
   "roe_restricted/informational/business_logic": {
-   "chars": 19570,
-   "sha256": "943d49e452194a0a202613c5cf7f39f1ade180ef0cdd2b164cacb45ce84a6e42"
+   "chars": 20843,
+   "sha256": "24c4cbf94d0f5ca95015ec954a0aa0a80a0f20f5c346c36ba87de6c82c0e5281"
   },
   "roe_restricted/informational/crypto_attack": {
    "chars": 14259,
@@ -1073,18 +1073,18 @@
    "sha256": "e8159c46fb63efe1c8f5b9efa2bf67d883dd42af3b3d55366572fc772dae7fda"
   },
   "all_off/business_logic": {
-   "chars": 19522,
+   "chars": 20795,
    "parts": [
     "712ca432a019b3a11655b060d9e40e6acb207481ab9c14e06a9566ad31dd4a05",
-    "9e09e014d45ba55edbbd4ea875505ede161bfc6815afb11b238cb6ee229c82ba",
-    "968e27228786a82d25f6d8a5570b4e55f0e13c2c3b924cd60991ea38a351d985",
+    "de6632bdc01c34d4fed6015c9519fa30423597fe7b6ee9addccee69be8c4166f",
+    "aa7254c2849d25b3d9010451272d09aeaaf4e0f0c5c6ddfbc9ccfb2c189d617a",
     "4002cd419693cbfd55fb9c543654080684a0475428cf8c93a8059da10fb2943b",
-    "517fbd65f573abe9b25fa9c3b177c847cbe6dd5c3d535b5e5ec4dd5f4bb71dc6",
+    "8298ca11af99b5fcdb648d795f1ff4a7a3679634a4e60fb3de152adbdc1f530d",
     "f169e46e81911083d34317172587627018c0d2fd3ae5b9e0ed1d24a03c8a6893",
     "7925cbb08573cfba67793177d1d716734d7da22b9591bd321f3fa822cd05a68a",
     "f1bd641ec26fd71b7c1eef1c8fd0025a3858bd564bbe6cb9ac44dcb69edecfee"
    ],
-   "sha256": "76befd321c982bb092fc094073912339ff877f787de395d60f9d238549977f51"
+   "sha256": "dfe396cadcb22159393cafc60b0452172aa880f1a10397fb2f0b309d66ca92f9"
   },
   "all_off/crypto_attack": {
    "chars": 14211,
@@ -1333,19 +1333,19 @@
    "sha256": "e099e5c639d2757b0d32b54b1f0a61ca1a48ec633890d5fb84c780e8a3e82ffa"
   },
   "all_on/business_logic": {
-   "chars": 23797,
+   "chars": 25070,
    "parts": [
     "e875881a7de508f137f7da20719146b3109f333608749db989fb305139fe04ea",
-    "9e09e014d45ba55edbbd4ea875505ede161bfc6815afb11b238cb6ee229c82ba",
-    "968e27228786a82d25f6d8a5570b4e55f0e13c2c3b924cd60991ea38a351d985",
+    "de6632bdc01c34d4fed6015c9519fa30423597fe7b6ee9addccee69be8c4166f",
+    "aa7254c2849d25b3d9010451272d09aeaaf4e0f0c5c6ddfbc9ccfb2c189d617a",
     "4002cd419693cbfd55fb9c543654080684a0475428cf8c93a8059da10fb2943b",
-    "517fbd65f573abe9b25fa9c3b177c847cbe6dd5c3d535b5e5ec4dd5f4bb71dc6",
+    "8298ca11af99b5fcdb648d795f1ff4a7a3679634a4e60fb3de152adbdc1f530d",
     "f169e46e81911083d34317172587627018c0d2fd3ae5b9e0ed1d24a03c8a6893",
     "7925cbb08573cfba67793177d1d716734d7da22b9591bd321f3fa822cd05a68a",
     "0b4520b250503eaa40179c00fb4f8b777ccc7e8cfe4fd411bb32a0669be923fe",
     "f1bd641ec26fd71b7c1eef1c8fd0025a3858bd564bbe6cb9ac44dcb69edecfee"
    ],
-   "sha256": "185c255f88832b4aa6941ea73a05ce77138000e69b78d015bff9c1500de4d55f"
+   "sha256": "fe374b4d0dc3bdbace1343857520ec1629eb489583ecb6b912f8ef74f0efae10"
   },
   "all_on/crypto_attack": {
    "chars": 14211,
@@ -1706,18 +1706,18 @@
    "sha256": "e8159c46fb63efe1c8f5b9efa2bf67d883dd42af3b3d55366572fc772dae7fda"
   },
   "defaults/business_logic": {
-   "chars": 19522,
+   "chars": 20795,
    "parts": [
     "712ca432a019b3a11655b060d9e40e6acb207481ab9c14e06a9566ad31dd4a05",
-    "9e09e014d45ba55edbbd4ea875505ede161bfc6815afb11b238cb6ee229c82ba",
-    "968e27228786a82d25f6d8a5570b4e55f0e13c2c3b924cd60991ea38a351d985",
+    "de6632bdc01c34d4fed6015c9519fa30423597fe7b6ee9addccee69be8c4166f",
+    "aa7254c2849d25b3d9010451272d09aeaaf4e0f0c5c6ddfbc9ccfb2c189d617a",
     "4002cd419693cbfd55fb9c543654080684a0475428cf8c93a8059da10fb2943b",
-    "517fbd65f573abe9b25fa9c3b177c847cbe6dd5c3d535b5e5ec4dd5f4bb71dc6",
+    "8298ca11af99b5fcdb648d795f1ff4a7a3679634a4e60fb3de152adbdc1f530d",
     "f169e46e81911083d34317172587627018c0d2fd3ae5b9e0ed1d24a03c8a6893",
     "7925cbb08573cfba67793177d1d716734d7da22b9591bd321f3fa822cd05a68a",
     "f1bd641ec26fd71b7c1eef1c8fd0025a3858bd564bbe6cb9ac44dcb69edecfee"
    ],
-   "sha256": "76befd321c982bb092fc094073912339ff877f787de395d60f9d238549977f51"
+   "sha256": "dfe396cadcb22159393cafc60b0452172aa880f1a10397fb2f0b309d66ca92f9"
   },
   "defaults/crypto_attack": {
    "chars": 14211,
@@ -1972,18 +1972,18 @@
    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
   "roe_restricted/business_logic": {
-   "chars": 19522,
+   "chars": 20795,
    "parts": [
     "712ca432a019b3a11655b060d9e40e6acb207481ab9c14e06a9566ad31dd4a05",
-    "9e09e014d45ba55edbbd4ea875505ede161bfc6815afb11b238cb6ee229c82ba",
-    "968e27228786a82d25f6d8a5570b4e55f0e13c2c3b924cd60991ea38a351d985",
+    "de6632bdc01c34d4fed6015c9519fa30423597fe7b6ee9addccee69be8c4166f",
+    "aa7254c2849d25b3d9010451272d09aeaaf4e0f0c5c6ddfbc9ccfb2c189d617a",
     "4002cd419693cbfd55fb9c543654080684a0475428cf8c93a8059da10fb2943b",
-    "517fbd65f573abe9b25fa9c3b177c847cbe6dd5c3d535b5e5ec4dd5f4bb71dc6",
+    "8298ca11af99b5fcdb648d795f1ff4a7a3679634a4e60fb3de152adbdc1f530d",
     "f169e46e81911083d34317172587627018c0d2fd3ae5b9e0ed1d24a03c8a6893",
     "7925cbb08573cfba67793177d1d716734d7da22b9591bd321f3fa822cd05a68a",
     "f1bd641ec26fd71b7c1eef1c8fd0025a3858bd564bbe6cb9ac44dcb69edecfee"
    ],
-   "sha256": "76befd321c982bb092fc094073912339ff877f787de395d60f9d238549977f51"
+   "sha256": "dfe396cadcb22159393cafc60b0452172aa880f1a10397fb2f0b309d66ca92f9"
   },
   "roe_restricted/crypto_attack": {
    "chars": 14211,

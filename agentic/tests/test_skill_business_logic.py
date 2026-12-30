@@ -405,21 +405,22 @@ class TestSafetyText(unittest.TestCase):
         "method": (
             "No stated or obvious rule means no finding: ask the operator.",
             "Mark each request READ, REVERSIBLE (cart line, quote, a coupon you can remove) or COMMIT.",
-            "4. Baseline. Sign in, then one honest pass.",
+            "4. Baseline. One honest pass.",
             "5. Change ONE value.",
             "6. Read the LAST number before payment, in the next call: the checkout preview or quote. Read it even "
-            "when the change was answered with an error or the cart looks unchanged: each page can compute for "
+            "after an error or when the cart looks unchanged: each page can compute for "
             "itself. The answer to your change proves nothing, the cart page is only a hint. A page that shows only "
             '"ok" is no number: look at the next page or the page\'s own request. No number before the '
             "order: the check is [C].",
-            "7. Again, with another value. A real flaw follows you: 0.10 gives 0.10, 0.20 gives 0.20. A paid route: "
+            "7. It moved: again, with another value. A real flaw follows you: 0.10 gives 0.10, 0.20 gives 0.20. A paid route: "
             "ask twice. Coupons: two wrong totals are enough.",
             "8. Put it back (a coupon that stays: empty the cart, honest pass again) and read once more: the number "
-            "must be the baseline again. If not, something else moved it: no finding, and rule 5 applies.",
-            "**Signing in** (skip the first line when the settings name a stored login). Take the field names from "
-            "the login form. The jar keeps the login and the cart. Replace `RUN` with a short random token, one per run.",
-            "A 302 alone is no login: open the account page once. Keep the JSON header: without it the server ignores "
-            "the body and a broken shop looks correct.",
+            "must be the baseline. If not, something else moved it: no finding, and rule 5 applies.",
+            "**Signing in, once** (a stored login: skip the first line). The form names the fields. Replace `RUN` "
+            "with a short random token, one per run. `/tmp/bl-RUN.jar` (not `notes/`) holds login and cart for every "
+            "tool: pass it in each call, one jar per account.",
+            "A 302 alone is no login: open the account page once. Keep the JSON header: without it the body is ignored "
+            "and a broken shop looks correct.",
         ),
         "patterns": (
             "One refusal says nothing about the next line: run every line that fits.",
@@ -429,7 +430,7 @@ class TestSafetyText(unittest.TestCase):
             "stays above zero; then 0 and 0.5. A total that clamps to zero is no finding.",
             "change only the currency code. The same number in a much weaker currency is the flaw (20.00 USD becomes "
             "20.00 JPY), also cents read as units. Report it from a factor of 2: regional price lists differ.",
-            "then send max + 1, then max + 2. Never a huge number: a cart can hold stock.",
+            "then send max + 1, then max + 2. Never a huge number.",
             "The server must ACT on it (the old quote still prices); a date that is only stored is nothing.",
             "GET one paid route with the account whose plan has ENDED. Its paid data is the flaw. Old items that "
             "still open are not (grace period, time already paid).",
@@ -451,9 +452,14 @@ class TestSafetyText(unittest.TestCase):
         ),
         "cart_script": (
             "No number in the output, or a 3xx, is no answer: correct the path or `WORD`, or sign in.",
-            "A guest cart, or a test account you sign in yourself. Steps 4 to 8 for ONE field may share this script: "
-            "it waits one second before each request, reads after each change, and `finally` puts the value back even "
+            "A guest cart, or a test account after the sign-in line above: the script uses the same jar and never signs in.",
+            'Steps 4 to 8 for ONE answer share it: "can the price be lowered?" is price, discount, currency and quantity '
+            "below 1, all in this one script.",
+            "It waits one second before each request, reads after each change, and `finally` puts the cart back even "
             "when a request fails.",
+            "It stops at the first shape that moves the number. Two values, two numbers: that is the answer. The same "
+            "number twice is none: start again with the shapes after it. No shape moved it: this cart is answered too, "
+            "send it no other shape. For the next cart change the paths, nothing else.",
             "When a line is added instead of replaced, delete it between two values. Never put a COMMIT request in a "
             "script.",
         ),
@@ -556,9 +562,10 @@ class TestSafetyText(unittest.TestCase):
         "method": (
             "What does the shop promise: price list, plan page, coupon terms, limits, refund policy?",
             '2. Map. Captured traffic first (`proxy_brain`: `redamon.sitemap()`, `redamon.search(q="checkout")`, '
-            '`redamon.get(id, "both")`), then the graph, then the pages and their JavaScript with `execute_curl`.',
+            '`redamon.get(id, "both")`), then the graph, then each page and its JavaScript with `execute_curl`, once and '
+            "signed in (below).",
             "3. Equation. Last number = sum(price x quantity) - allowed discount.",
-            "A form field is `--data-urlencode 'count=-1'`, with a fresh CSRF token when the form has one. Read with the "
+            "A form field is `--data-urlencode 'count=-1'`, with a fresh CSRF token if the form has one. Read with the "
             "same call without `-H` and `-d`."),
         "patterns": (
             "Price, total, discount, tax, shipping, tip, quantity, currency, option or price id, date. ADD the field",
@@ -578,7 +585,8 @@ class TestSafetyText(unittest.TestCase):
             'The third shows plan checks such as `u.plan==="pro"` and joins such as `BASE+p`.',
             "- Call the route even when the page shows no error or no button: the server decides, not the page."),
         "cart_script": (
-            "A form is `data=` instead of `json=`; a list of pairs in `data=` sends the same key twice.",),
+            "A form is one `--data-urlencode` per field instead of the header and `-d`; a field given twice sends its key "
+            "twice.",),
         "limits": (
             "A bypass exists only where a limit exists. Pick",
             "Find the limit N in the documentation or in `RateLimit`, `X-RateLimit-*`, `Retry-After`.",
@@ -825,67 +833,124 @@ def _script(name):
 class TestCartScript(unittest.TestCase):
     """The script as it stands, against a shop that keeps what it is sent."""
 
-    def _run(self, fail_on=None, page="total {}", word="total"):
-        events, shop = [], {"price": None}
+    #: Correct shop: whatever the browser sends, the total comes from the price list.
+    HONEST = staticmethod(lambda lines: "20.0 USD")
 
-        class Session:
-            def _ask(self, kind):
-                events.append(kind)
-                if fail_on is not None and sum(e[0] != "sleep" for e in events) == fail_on:
-                    raise OSError("the connection was reset")
+    def _run(self, total=None, fail_on=None, breaks=False, page="total {}", word="total", jar=True):
+        """The requests in their order, the lines left in the cart, the output, and the exit text.
+        Request number ``fail_on`` never reaches the shop: curl reports 000, or with ``breaks`` the script dies there."""
+        events, cart = [], {}
+        total = total or self.HONEST
 
-            def request(self, method, url, json=None, timeout=None, allow_redirects=True):
-                assert timeout and allow_redirects is False, "a followed redirect can leave the scope"
-                assert (method, url.rsplit("/", 1)[1]) in {("POST", "lines"), ("GET", "summary")}
-                if method == "POST":
-                    self._ask(("write", url, json["unit_price"]))
-                    shop["price"] = json["unit_price"]
-                else:
-                    self._ask(("read", url))
-                return types.SimpleNamespace(status_code=200, text=page.format(shop["price"]))
+        def run(cmd, **kwargs):
+            self.assertEqual(kwargs, {"capture_output": True, "text": True}, "no shell")
+            self.assertEqual(cmd[:2], ["curl", "-s"])
+            self.assertFalse({"-L", "--location", "-k", "--next", "-Z"} & set(cmd), "a followed redirect can leave the scope")
+            self.assertIn("-m", cmd)
+            # curl keeps the session: both flags, or the login of the line above is not sent or not kept
+            self.assertEqual({cmd[cmd.index(flag) + 1] for flag in ("-b", "-c")}, {"/tmp/bl-RUN.jar"})
+            method, url = cmd[cmd.index("-X") + 1], cmd[cmd.index("-X") + 2]
+            self.assertTrue(url.startswith("https://shop.example.com/basket/"), url)
+            events.append((method, url.rsplit("/", 1)[1]))
+            answer = lambda text: types.SimpleNamespace(stdout=text)
+            if fail_on == len([e for e in events if e[0] != "sleep"]):
+                if breaks:
+                    raise OSError("an answer that is no text")
+                return answer("\n000")
+            if not jar:
+                return answer('{"error":"Sign in first"}\n401')
+            if method == "GET":
+                return answer(page.format(total(cart)) + "\n200")
+            if method == "DELETE":
+                return answer("\n200" if cart.pop(url.rsplit("/", 1)[1], None) else "\n404")
+            self.assertEqual(method, "POST")
+            self.assertEqual(cmd[cmd.index("-H") + 1], "Content-Type: application/json")
+            sent = json.loads(cmd[cmd.index("-d") + 1])
+            events[-1] += (sent,)
+            cart[sent["product"]] = sent
+            return answer('{"status":"ok"}\n200')
 
-        out, failed = io.StringIO(), None
-        with patch.dict(sys.modules, {"requests": types.SimpleNamespace(Session=Session)}), \
-                patch("time.sleep", side_effect=lambda s: events.append(("sleep", s))), contextlib.redirect_stdout(out):
+        out, left = io.StringIO(), None
+        code = _script("BUSINESS_LOGIC_CART_SCRIPT")
+        self.assertEqual(code.count('WORD = "total"'), 1)
+        with patch("subprocess.run", side_effect=run), contextlib.redirect_stdout(out), \
+                patch("time.sleep", side_effect=lambda s: events.append(("sleep", s))):
             try:
-                code = _script("BUSINESS_LOGIC_CART_SCRIPT")
-                assert code.count('WORD = "total"') == 1
                 exec(compile(code.replace('WORD = "total"', f'WORD = "{word}"'), "cart_script", "exec"), {})
-            except OSError as error:
-                failed = error
-        return events, shop["price"], out.getvalue(), failed
+            except (SystemExit, OSError) as stop:
+                left = str(stop)
+        return events, cart, out.getvalue(), left
 
-    def test_it_changes_one_value_twice_and_puts_it_back(self):
-        events, price, out, failed = self._run()
-        self.assertIsNone(failed)
-        self.assertEqual([e[2] for e in events if e[0] == "write"], [20.0, 0.1, 0.2, 20.0])
-        self.assertEqual(price, 20.0)
-        self.assertEqual(out, "honest 200 (200, 'total 20.0')\n0.1 200 (200, 'total 0.1')\n0.2 200 (200, 'total 0.2')\n"
-                              "put back 200 (200, 'total 20.0')\n")
+    LINE = {"product": "tea-01", "count": 1, "unit_price": 20.0}
+
+    @staticmethod
+    def _sent(events):
+        """What each write changed on the honest line."""
+        return [{k: v for k, v in e[2].items() if TestCartScript.LINE.get(k) != v} for e in events if e[0] == "POST"]
+
+    def test_a_correct_shop_gets_every_shape_of_the_answer_once(self):
+        events, cart, out, left = self._run()
+        self.assertIsNone(left)
+        self.assertEqual(self._sent(events), [
+            {}, {"unit_price": 0.1}, {"discount": 19.0}, {"currency": "JPY"},
+            {"product": "tea-02", "unit_price": 5.0, "count": -1}, {"count": 0.5}, {}])
+        self.assertEqual(cart, {"tea-01": self.LINE})
+        self.assertEqual(out.count("20.0 USD"), 7, "the baseline, one read per shape, the read after the put-back")
+
+    def test_the_first_shape_that_moves_the_number_gets_a_second_value_and_ends_it(self):
+        line = lambda lines: lines["tea-01"]
+        for shape, total, values in (
+                ("price", lambda c: f"{line(c)['unit_price']} USD", [{"unit_price": 0.1}, {"unit_price": 0.2}]),
+                ("discount", lambda c: f"{20 - line(c).get('discount', 0):.2f} USD", [{"discount": 19.0}, {"discount": 18.0}]),
+                ("currency", lambda c: f"20.0 {line(c).get('currency', 'USD')}", [{"currency": "JPY"}, {"currency": "KRW"}]),
+                ("a negative line", lambda c: f"{20.0 + 5 * c.get('tea-02', {'count': 0})['count']} USD",
+                 [{"product": "tea-02", "unit_price": 5.0, "count": n} for n in (-1, -2)]),
+                ("a part of one", lambda c: f"{20 * line(c)['count']} USD", [{"count": 0.5}, {"count": 0.25}])):
+            with self.subTest(shape):
+                events, cart, out, left = self._run(total)
+                self.assertIsNone(left)
+                self.assertEqual(self._sent(events)[-3:], [*values, {}], "both values, then the honest line")
+                self.assertEqual(cart, {"tea-01": self.LINE}, "the put-back leaves the honest line alone in the cart")
+                reads = re.findall(r"(?m)^    200 (.*)$", out)
+                self.assertEqual(len({reads[0], reads[-3], reads[-2]}), 3, "three numbers to compare")
+                self.assertEqual(reads[0], reads[-1], "the baseline is back")
+                self.assertLessEqual(len(events) // 2, 20, "the pace allows 20 per check")
+
+    def test_the_session_is_the_jar_of_the_sign_in_line(self):
+        """Five sign-ins in one live run: each start of the old script opened a session of its own."""
+        code = _script("BUSINESS_LOGIC_CART_SCRIPT")
+        self.assertNotRegex(code, r"(?i)login|password|requests")
+        sign_in = TestCommandLines._lines("execute_curl")[0][1]
+        self.assertEqual(re.findall(r'"(/tmp/[^"]+)"', code), [sign_in[sign_in.index("-c") + 1]])
+        events, *_, left = self._run(jar=False)
+        self.assertEqual(left, "no number: correct the path or WORD, or sign in")
+        self.assertEqual(len(events), 4, "signed out: one line, one read, and no shape is spent")
 
     def test_it_shows_the_number_of_a_long_page(self):
-        """The first characters of a page are its head; the number stands near the end."""
-        page = "<head>" + "x" * 5_000 + "</head><p>Subtotal: 1</p><p>Total: {} EUR</p><footer>" + "y" * 5_000
+        """The first characters of a page are its head; the number stands near the end, inside markup."""
+        page = "<head>" + "x" * 5_000 + '</head><p>Subtotal: 1</p><p>Total:</p>\n<b class="amount-to-pay" data-x="1">{}</b><footer>' + "y" * 5_000
         for word in ("total", "Total"):       # an agent types the word as the page shows it
-            *_, out, failed = self._run(page=page, word=word)
-            self.assertIsNone(failed)
+            events, _, out, left = self._run(lambda c: f"{c['tea-01']['unit_price']} EUR", page=page, word=word)
+            self.assertIsNone(left)
+            self.assertEqual(self._sent(events), [{}, {"unit_price": 0.1}, {"unit_price": 0.2}, {}])
             for price in (20.0, 0.1, 0.2):
                 self.assertIn(f"Total: {price} EUR", out)
             self.assertLess(len(out), 1_200)
 
     def test_every_request_waits_a_second_and_every_write_is_read(self):
         events, *_ = self._run()
-        kinds = [e[0] for e in events]
-        self.assertEqual(kinds, ["sleep", "write", "sleep", "read"] * 4)
-        self.assertEqual({e[1] for e in events if e[0] == "sleep"}, {1})
+        self.assertEqual(events[::2], [("sleep", 1)] * (len(events) // 2))
+        kinds = [e[0] for e in events[1::2]]
+        self.assertEqual(kinds, ["POST", "GET"] * 6 + ["POST", "DELETE", "GET"])
 
     def test_a_request_that_fails_does_not_leave_the_low_price_behind(self):
-        for number in range(3, 7):
-            with self.subTest(fails=number):
-                events, price, _, failed = self._run(fail_on=number)
-                self.assertIsNotNone(failed)
-                self.assertEqual(price, 20.0)
-                self.assertEqual([e[2] for e in events if e[0] == "write"][-1], 20.0)
+        for breaks in (False, True):
+            for number in range(3, 7):
+                with self.subTest(fails=number, breaks=breaks):
+                    events, cart, _, left = self._run(lambda c: f"{c['tea-01']['unit_price']} USD", fail_on=number, breaks=breaks)
+                    self.assertEqual(bool(left), breaks)
+                    self.assertEqual(cart, {"tea-01": self.LINE})
+                    self.assertEqual([e[0] for e in events[1::2]][-3:], ["POST", "DELETE", "GET"])
 
 
 class TestLimitsScript(unittest.TestCase):

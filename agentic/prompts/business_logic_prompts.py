@@ -81,8 +81,8 @@ BUSINESS_LOGIC_METHOD = r"""
 1. Rule. What does the shop promise: price list, plan page, coupon terms, limits, refund
    policy? No stated or obvious rule means no finding: ask the operator.
 2. Map. Captured traffic first (`proxy_brain`: `redamon.sitemap()`,
-   `redamon.search(q="checkout")`, `redamon.get(id, "both")`), then the graph, then the pages and
-   their JavaScript with `execute_curl`.
+   `redamon.search(q="checkout")`, `redamon.get(id, "both")`), then the graph, then each page
+   and its JavaScript with `execute_curl`, once and signed in (below).
 ```cypher
 MATCH (e:Endpoint) WHERE coalesce(e.quarantined, false) = false
 OPTIONAL MATCH (e)-[:HAS_PARAMETER]->(p:Parameter)
@@ -92,28 +92,28 @@ RETURN e.baseurl + e.path AS url, e.method AS method, names[..12] AS fields ORDE
 ```
    Mark each request READ, REVERSIBLE (cart line, quote, a coupon you can remove) or COMMIT.
 3. Equation. Last number = sum(price x quantity) - allowed discount.
-4. Baseline. Sign in, then one honest pass. Note the server's number on the last page before
-   the order.
+4. Baseline. One honest pass. Note the server's number on the last page before the order.
 5. Change ONE value.
 6. Read the LAST number before payment, in the next call: the checkout preview or quote. Read
-   it even when the change was answered with an error or the cart looks unchanged: each page can
-   compute for itself. The answer to your change proves nothing, the cart page is only a hint. A
-   page that shows only "ok" is no number: look at the next page or the page's own request.
+   it even after an error or when the cart looks unchanged: each page can compute for itself. The
+   answer to your change proves nothing, the cart page is only a hint. A page that shows only "ok"
+   is no number: look at the next page or the page's own request.
    No number before the order: the check is [C].
-7. Again, with another value. A real flaw follows you: 0.10 gives 0.10, 0.20 gives 0.20. A paid
-   route: ask twice. Coupons: two wrong totals are enough.
+7. It moved: again, with another value. A real flaw follows you: 0.10 gives 0.10, 0.20 gives 0.20.
+   A paid route: ask twice. Coupons: two wrong totals are enough.
 8. Put it back (a coupon that stays: empty the cart, honest pass again) and read once more: the
-   number must be the baseline again. If not, something else moved it: no finding, and rule 5 applies.
+   number must be the baseline. If not, something else moved it: no finding, and rule 5 applies.
 
-**Signing in** (skip the first line when the settings name a stored login). Take the field names from
-the login form. The jar keeps the login and the cart. Replace `RUN` with a short random token, one per run.
+**Signing in, once** (a stored login: skip the first line). The form names the fields.
+Replace `RUN` with a short random token, one per run. `/tmp/bl-RUN.jar` (not `notes/`) holds login
+and cart for every tool: pass it in each call, one jar per account.
 ```
 execute_curl({"args": "-s -o /dev/null -w '%{http_code}' -b /tmp/bl-RUN.jar -c /tmp/bl-RUN.jar --data-urlencode 'username=NAME' --data-urlencode 'password=PASSWORD' 'https://shop.example.com/login'"})
 execute_curl({"args": "-s -w ' %{http_code}' -b /tmp/bl-RUN.jar -c /tmp/bl-RUN.jar -H 'Content-Type: application/json' -d '{\"product\":\"tea-01\",\"count\":1,\"unit_price\":0.10}' 'https://shop.example.com/basket/lines'"})
 ```
-A 302 alone is no login: open the account page once. Keep the JSON header: without it the server
-ignores the body and a broken shop looks correct. A form field is `--data-urlencode 'count=-1'`, with
-a fresh CSRF token when the form has one. Read with the same call without `-H` and `-d`.
+A 302 alone is no login: open the account page once. Keep the JSON header: without it the body
+is ignored and a broken shop looks correct. A form field is `--data-urlencode 'count=-1'`, with a
+fresh CSRF token if the form has one. Read with the same call without `-H` and `-d`.
 `redamon.replay` is live: a captured `POST /order` places another order.
 """
 
@@ -139,7 +139,7 @@ field when the page does not send it (a role, owner or permission field is a han
   the flaw (20.00 USD becomes 20.00 JPY), also cents read as units. Report it from a factor of 2:
   regional price lists differ.
 - UI against API: read min, max, pack size and per-customer limit on the page, then send
-  max + 1, then max + 2. Never a huge number: a cart can hold stock.
+  max + 1, then max + 2. Never a huge number.
 - Dates: past, far future or another time zone, in expiry, start or birthday; an expired quote.
   The server must ACT on it (the old quote still prices); a date that is only stored is nothing.
 
@@ -195,33 +195,50 @@ hand-over: see the end.
 # =============================================================================
 BUSINESS_LOGIC_CART_SCRIPT = r"""
 ### Script for a cart you can reach without the project's stored login
-A guest cart, or a test account you sign in yourself. Steps 4 to 8 for ONE field may share this
-script: it waits one second before each request, reads after each change, and `finally` puts the
-value back even when a request fails.
+A guest cart, or a test account after the sign-in line above: the script uses the same jar and never signs
+in. Steps 4 to 8 for ONE answer share it: "can the price be lowered?" is price, discount, currency and
+quantity below 1, all in this one script. It waits one second before each request, reads after each
+change, and `finally` puts the cart back even when a request fails.
 ```python
-import requests, time
-B, s = "https://shop.example.com", requests.Session()
+import json, re, subprocess, sys, time
+B, JAR = "https://shop.example.com", "/tmp/bl-RUN.jar"
 WORD = "total"                                # the word beside the number on that page
-def send(method, path, **body):               # never follows a redirect: it can lead out of the scope
+def send(method, path, body=None):            # never follows a redirect: it can lead out of the scope
     time.sleep(1)
-    return s.request(method, B + path, timeout=20, allow_redirects=False, **body)
-# send("POST", "/login", data={"username": "NAME", "password": "PASSWORD"})    # when the cart needs an account
-def line(price):
-    return send("POST", "/basket/lines", json={"product": "tea-01", "count": 1, "unit_price": price}).status_code
+    cmd = ["curl", "-s", "-m", "20", "-b", JAR, "-c", JAR, "-w", "\n%{http_code}", "-X", method, B + path]
+    if body: cmd += ["-H", "Content-Type: application/json", "-d", json.dumps(body)]
+    text, code = subprocess.run(cmd, capture_output=True, text=True).stdout.rsplit("\n", 1)
+    return code, " ".join(re.sub(r"<[^>]*>", " ", text).split())
+honest = {"product": "tea-01", "count": 1, "unit_price": 20.00}
+second = {"product": "tea-02", "unit_price": 5.00}                    # a cheaper product
+SHAPES = (({"unit_price": 0.10}, {"unit_price": 0.20}), ({"discount": 19.00}, {"discount": 18.00}),
+          ({"currency": "JPY"}, {"currency": "KRW"}), ({**second, "count": -1}, {**second, "count": -2}),
+          ({"count": 0.5}, {"count": 0.25}))
+def line(change={}):
+    return send("POST", "/basket/lines", {**honest, **change})[0]
 def last():                                   # the last number before the order
-    r = send("GET", "/basket/summary")
-    at = max(r.text.lower().rfind(WORD.lower()) - 60, 0)
-    return r.status_code, r.text[at:at + 220]
-print("honest", line(20.00), last())
+    code, text = send("GET", "/basket/summary")
+    at = text.lower().rfind(WORD.lower())
+    print("   ", code, text[max(at - 60, 0):at + 120])
+    return at >= 0 and text[at:at + 40]
+print("honest", line()); base = last()
+if not base: sys.exit("no number: correct the path or WORD, or sign in")
 try:
-    for v in (0.10, 0.20):
-        print(v, line(v), last())
+    for one, two in SHAPES:
+        print(one, line(one))
+        if last() == base: continue           # it did not move: next shape
+        print(two, line(two)); last()
+        break
 finally:
-    print("put back", line(20.00), last())
+    print("put back", line(), send("DELETE", "/basket/lines/tea-02")[0]); last()
 ```
+It stops at the first shape that moves the number. Two values, two numbers: that is the answer. The same
+number twice is none: start again with the shapes after it. No shape moved it: this cart is answered too,
+send it no other shape. For the next cart change the paths, nothing else.
 No number in the output, or a 3xx, is no answer: correct the path or `WORD`, or sign in.
-A form is `data=` instead of `json=`; a list of pairs in `data=` sends the same key twice. When a line
-is added instead of replaced, delete it between two values. Never put a COMMIT request in a script.
+A form is one `--data-urlencode` per field instead of the header and `-d`; a field given twice sends its key
+twice. When a line is added instead of replaced, delete it between two values. Never put a COMMIT request in
+a script.
 """
 
 # =============================================================================
