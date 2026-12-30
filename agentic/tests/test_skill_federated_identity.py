@@ -448,8 +448,8 @@ class TestSafetyText(unittest.TestCase):
         'forbids? Answer that at once, action="complete", and open no page. The send mode wins over every count in the '
         "steps.",
         "Every changed request waits for the exploitation phase.",
-        "Order of work: find the sign-in, complete it normally, choose the checks from the table below, "
-        'action="transition_phase", do each check on EVERY client and endpoint the request names (rule 9 limits them), '
+        "Order of work: find the sign-in, complete it normally, choose from the table the checks the question needs, "
+        'action="transition_phase", do each on EVERY client and endpoint it names (rule 9 limits them), '
         "record each proof at once, the second account LAST. - A check is open until each of them has its answer: a level, "
         '"refused", "not shown", or "not testable" with the reason. A proof on one client answers nothing for another. '
         '- It names some? Test no others. Another you see is one line of your final answer: "seen, not tested".',
