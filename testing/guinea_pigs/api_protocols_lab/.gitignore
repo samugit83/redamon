@@ -1,0 +1,4 @@
+# Secrets made by up.sh, the windows of `check.py window`, and the changed file of a mutant
+generated/
+__pycache__/
+node_modules/

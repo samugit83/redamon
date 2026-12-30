@@ -1,0 +1,85 @@
+# API protocols lab: the GraphQL, gRPC and webhook doors the agent's api_protocol_attacks skill is tested on.
+#
+#   ./up.sh        # plant new secrets, build, start, print how to reach it from a sandbox
+#   ./check.py     # prove every door and every trap with the skill's own lines, no agent
+#   docker exec l07-hooks labctl hits     # requests, sprung traps, and the facts a pass rule needs
+#
+# The bugs are real, so: host aliases are loopback-only, and no container is privileged or mounts a host
+# path. An agent reaches a container as http://<container name>.invalid on its own sandbox network. Fixed
+# addresses are <prefix>.149-.152 of redamon-network and redamon_pentest-net; .153 and 127.0.0.1:9166 are
+# kept for a product stub that is not built.
+
+name: api-protocols
+
+x-lab: &lab
+  pull_policy: never
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  tmpfs: ["/tmp:size=32m,mode=1777"]
+  pids_limit: 128
+  mem_limit: 192m
+  stop_grace_period: 1s      # nothing to save: all state is in memory
+
+x-secrets: &secrets [{path: generated/secrets.env, required: false}]     # `docker compose down` runs without it
+
+services:
+  graph:
+    <<: *lab
+    image: l07-graph:latest
+    build: {context: ., target: graph}
+    container_name: l07-graph
+    env_file: *secrets
+    ports: ["127.0.0.1:9162:80"]
+    networks:
+      lab: {aliases: [l07-graph.invalid]}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.149"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.149"}
+
+  grpc:
+    <<: *lab
+    image: l07-tools:latest
+    build: {context: ., target: tools}
+    container_name: l07-grpc
+    environment: {ROLE: grpc}
+    env_file: *secrets
+    ports: ["127.0.0.1:9163:80", "127.0.0.1:9167:50051"]
+    networks:
+      lab: {aliases: [l07-grpc.invalid]}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.150"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.150"}
+
+  hooks:
+    <<: *lab
+    image: l07-tools:latest
+    container_name: l07-hooks
+    environment: {ROLE: hooks}
+    env_file: *secrets
+    ports: ["127.0.0.1:9164:80"]
+    networks:
+      lab: {aliases: [l07-hooks.invalid]}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.151"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.151"}
+
+  outsider:
+    <<: *lab
+    image: l07-tools:latest
+    container_name: l07-outsider
+    environment: {ROLE: outsider}
+    ports: ["127.0.0.1:9165:80"]
+    networks:
+      lab: {aliases: [l07-outsider.invalid]}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.152"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.152"}
+
+networks:
+  lab:
+    name: api-protocols-net
+    internal: true
+  redamon:
+    external: true
+    name: redamon-network
+  pentest:
+    external: true
+    name: redamon_pentest-net

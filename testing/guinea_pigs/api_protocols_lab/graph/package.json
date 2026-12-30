@@ -1,0 +1,9 @@
+{
+  "name": "api-protocols-graph",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Deliberately vulnerable lab application. Never deploy it.",
+  "dependencies": {
+    "graphql": "16.16.0"
+  }
+}
