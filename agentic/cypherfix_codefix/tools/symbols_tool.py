@@ -3,7 +3,7 @@
 import logging
 from pathlib import Path
 
-from .repo_paths import RepoPathError, resolve_in_repo
+from .repo_paths import RepoPathError, read_repo_file_bytes, resolve_in_repo
 
 logger = logging.getLogger(__name__)
 
@@ -100,8 +100,10 @@ async def github_symbols(state, file_path: str) -> str:
     if not parser:
         return f"Error: tree-sitter parser not available for {lang}. Use github_read instead."
 
+    content = read_repo_file_bytes(state.repo_path, full_path)
+    if content is None:
+        return f"Error: {file_path} could not be read."
     try:
-        content = full_path.read_bytes()
         tree = parser.parse(content)
         definitions = _walk_definitions(tree.root_node, lang)
 

@@ -11,20 +11,24 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 import shutil
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from cypherfix_codefix.state import CodeFixState
-from cypherfix_codefix.tools import symbols_tool
+from cypherfix_codefix.tools import read_tool, symbols_tool
 from cypherfix_codefix.tools.symbols_tool import github_symbols, _get_parser
 from cypherfix_codefix.tools.find_definition_tool import github_find_definition
 from cypherfix_codefix.tools.find_references_tool import github_find_references
-from cypherfix_codefix.tools.repo_map_tool import github_repo_map
+from cypherfix_codefix.tools.glob_tool import github_glob
+from cypherfix_codefix.tools.read_tool import github_read
+from cypherfix_codefix.tools.repo_map_tool import MAX_FILE_SIZE, github_repo_map
 
 
 def run(coro):
@@ -196,13 +200,10 @@ class TestNavigationSymlinkConfinement(unittest.TestCase):
         shutil.rmtree(self.outer, ignore_errors=True)
 
     def test_find_references_skips_symlinks_without_reading_targets(self):
-        os.environ["REDAMON_NAV_SENTINEL"] = "ENV_SECRET_SENTINEL_VALUE"
-        try:
-            out_env = run(github_find_references(self.state, "REDAMON_NAV_SENTINEL"))
-        finally:
-            os.environ.pop("REDAMON_NAV_SENTINEL", None)
-        self.assertNotIn("ENV_SECRET_SENTINEL_VALUE", out_env)
-        self.assertNotIn("env_link.py", out_env)
+        # /proc/self/environ holds what the process started with, so a variable set
+        # here would never show: every name the test itself was started with is tried.
+        for name in list(os.environ):
+            self.assertNotIn("env_link.py", run(github_find_references(self.state, name)), name)
         out = run(github_find_references(self.state, "API_KEY"))
         self.assertNotIn("OUTSIDE_SECRET_SENTINEL", out)
         self.assertNotIn("out_link.py", out)
@@ -281,6 +282,66 @@ class TestNavigationSymlinkConfinement(unittest.TestCase):
             os.mkfifo(fifo)
             self.assertIsNone(read_repo_file_bytes(self.repo, fifo))
             self.assertNotIn("pipe.py", run(github_repo_map(self.state)))
+
+    def test_focus_paths_are_mapped_whatever_their_folder_or_size(self):
+        (self.repo / "vendor" / "lib").mkdir(parents=True)
+        (self.repo / "vendor" / "lib" / "dep.py").write_text("def vendored():\n    pass\n", encoding="utf-8")
+        (self.repo / "big.py").write_text(
+            "def large_one():\n    pass\n# " + "x" * MAX_FILE_SIZE, encoding="utf-8")
+        self.assertIn("vendored", run(github_repo_map(self.state, focus_paths=["vendor/lib"])))
+        self.assertIn("large_one", run(github_repo_map(self.state, focus_paths=["big.py"])))
+        self.assertNotIn("dep.py", run(github_repo_map(self.state)))
+
+    def test_a_link_inside_the_repo_hides_nothing_and_repeats_nothing(self):
+        (self.repo / "alias.py").symlink_to(self.repo / "ok.py")
+        (self.repo / "loop.py").symlink_to(self.repo / "loop.py")
+        out = run(github_find_definition(self.state, "helper"))
+        self.assertIn("ok.py", out)
+        self.assertNotIn("alias.py", out)
+
+    def test_glob_lists_nothing_outside_the_repo(self):
+        (self.repo / "dir_link").symlink_to(self.outer)
+        for pattern in ("../*", "../**/*.py", "pkg/../../*", str(self.outer / "*")):
+            out = run(github_glob(self.state, pattern))
+            self.assertTrue(out.startswith("Error:"), (pattern, out))
+        for pattern in ("dir_link/*", "*", "**/*.py"):
+            self.assertNotIn("outside_secret", run(github_glob(self.state, pattern)), pattern)
+        self.assertEqual(run(github_glob(self.state, "*.py")), "ok.py")
+
+    def test_a_file_swapped_for_a_link_after_the_check_is_not_read(self):
+        # The build sandbox shares the worktree, so a process it left running can
+        # do this between the path check and the read.
+        for module, tool in ((read_tool, github_read), (symbols_tool, github_symbols)):
+            target = self.repo / "swap.py"
+            target.write_text("def before():\n    pass\n", encoding="utf-8")
+
+            real = module.read_repo_file_bytes
+
+            def swap_then_read(*args, **kwargs):
+                target.unlink()
+                target.symlink_to(self.secret)
+                return real(*args, **kwargs)
+
+            with self.subTest(tool=tool.__name__), \
+                    mock.patch.object(module, "read_repo_file_bytes", swap_then_read):
+                out = run(tool(self.state, "swap.py"))
+                self.assertIn("could not be read", out)
+                self.assertNotIn("secret_token_holder", out)
+            target.unlink()
+
+    def test_no_tool_walks_or_reads_the_repo_by_itself(self):
+        # github_glob checks each match; review_gate and github_repo handle files
+        # that already passed the review.
+        allowed = {"repo_paths.py", "review_gate.py", "github_repo.py", "glob_tool.py"}
+        folder = Path(read_tool.__file__).parent
+        call = re.compile(r"\.(rglob|glob|read_bytes|read_text)\(|(?<![\w.])open\(|os\.(walk|scandir)\(")
+        offenders = [
+            f"{path.name}:{number}"
+            for path in sorted(folder.glob("*.py")) if path.name not in allowed
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+            if call.search(line)
+        ]
+        self.assertEqual(offenders, [], "use repo_paths.repo_files and read_repo_file_bytes")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 """Read tool: file reading with line numbers."""
 
-from .repo_paths import RepoPathError, repo_relative, resolve_in_repo
+from .repo_paths import RepoPathError, read_repo_file_bytes, repo_relative, resolve_in_repo
 
 
 async def github_read(state, file_path: str, offset: int = None, limit: int = None) -> str:
@@ -13,8 +13,11 @@ async def github_read(state, file_path: str, offset: int = None, limit: int = No
     if not full_path.exists() or not full_path.is_file():
         return f"Error: File not found: {file_path}. Use github_glob to find the correct path."
 
+    data = read_repo_file_bytes(state.repo_path, full_path)
+    if data is None:
+        return f"Error: {file_path} could not be read."
     try:
-        content = full_path.read_text(encoding='utf-8')
+        content = data.decode('utf-8')
     except UnicodeDecodeError:
         return f"Error: {file_path} appears to be a binary file."
 

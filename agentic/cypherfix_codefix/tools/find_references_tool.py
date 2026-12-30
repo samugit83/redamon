@@ -1,8 +1,7 @@
 """FindReferences tool: find all usages of a symbol."""
 
 import logging
-from pathlib import Path
-from .repo_paths import RepoPathError, read_repo_file_bytes, resolve_in_repo
+from .repo_paths import RepoPathError, read_repo_file_bytes, repo_files, resolve_in_repo
 from .symbols_tool import EXT_TO_LANG, _get_parser, DEFINITION_TYPES
 
 logger = logging.getLogger(__name__)
@@ -25,22 +24,7 @@ async def github_find_references(state, symbol: str, file_path: str = None) -> s
     else:
         files = []
         for ext in EXT_TO_LANG:
-            for f in repo_root.rglob(f"*{ext}"):
-                if f.is_symlink():
-                    continue
-                try:
-                    rel_parts = f.relative_to(repo_root).parts
-                except ValueError:
-                    continue
-                if any(skip in rel_parts for skip in SKIP_DIRS):
-                    continue
-                try:
-                    resolved = resolve_in_repo(repo_root, str(Path(*rel_parts)), allow_root=False)
-                except RepoPathError:
-                    continue
-                if resolved != f:
-                    continue
-                files.append(f)
+            files.extend(repo_files(repo_root, repo_root, f"*{ext}", SKIP_DIRS))
 
     results = []
     for fp in files:

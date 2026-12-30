@@ -1,8 +1,7 @@
 """FindDefinition tool: locate where a symbol is defined."""
 
 import logging
-from pathlib import Path
-from .repo_paths import RepoPathError, read_repo_file_bytes, resolve_in_repo
+from .repo_paths import RepoPathError, read_repo_file_bytes, repo_files, resolve_in_repo
 from .symbols_tool import EXT_TO_LANG, _get_parser, DEFINITION_TYPES, _extract_name
 
 logger = logging.getLogger(__name__)
@@ -28,21 +27,7 @@ async def github_find_definition(state, symbol: str, scope: str = None) -> str:
             continue
 
         def_types = DEFINITION_TYPES.get(lang, [])
-        for file_path in base.rglob(f"*{ext}"):
-            if file_path.is_symlink():
-                continue
-            try:
-                rel_parts = file_path.relative_to(repo_root).parts
-            except ValueError:
-                continue
-            if any(skip in rel_parts for skip in SKIP_DIRS):
-                continue
-            try:
-                resolved = resolve_in_repo(repo_root, str(Path(*rel_parts)), allow_root=False)
-            except RepoPathError:
-                continue
-            if resolved != file_path:
-                continue
+        for file_path in repo_files(repo_root, base, f"*{ext}", SKIP_DIRS):
             content = read_repo_file_bytes(repo_root, file_path)
             if content is None:
                 continue

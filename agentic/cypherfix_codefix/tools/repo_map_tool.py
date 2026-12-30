@@ -2,8 +2,7 @@
 
 import logging
 from collections import defaultdict
-from pathlib import Path
-from .repo_paths import RepoPathError, read_repo_file_bytes, resolve_in_repo
+from .repo_paths import RepoPathError, read_repo_file_bytes, repo_files, resolve_in_repo
 from .symbols_tool import EXT_TO_LANG, _get_parser, _walk_definitions
 
 logger = logging.getLogger(__name__)
@@ -15,29 +14,6 @@ SKIP_DIRS = {
 MAX_FILE_SIZE = 100 * 1024  # 100KB
 
 
-def _collect_confined_files(repo_root: Path, root: Path) -> list[Path]:
-    """Collect non-symlink files confined under `repo_root`."""
-    collected: list[Path] = []
-    for ext in EXT_TO_LANG:
-        for f in root.rglob(f"*{ext}"):
-            if f.is_symlink():
-                continue
-            try:
-                rel_parts = f.relative_to(repo_root).parts
-            except ValueError:
-                continue
-            if any(skip in rel_parts for skip in SKIP_DIRS):
-                continue
-            try:
-                resolved = resolve_in_repo(repo_root, str(Path(*rel_parts)), allow_root=False)
-            except RepoPathError:
-                continue
-            if resolved != f:
-                continue
-            collected.append(f)
-    return collected
-
-
 async def github_repo_map(state, max_tokens: int = 2000, focus_paths: list = None) -> str:
     """Generate a ranked codebase overview."""
     try:
@@ -47,7 +23,9 @@ async def github_repo_map(state, max_tokens: int = 2000, focus_paths: list = Non
 
     file_symbols = {}
 
-    # Collect files to index
+    # Collect files to index. What the model names itself is mapped whatever its
+    # folder or size: the limits only keep a whole-repository map short.
+    max_bytes = None if focus_paths else MAX_FILE_SIZE
     if focus_paths:
         source_files = []
         for fp in focus_paths:
@@ -56,13 +34,16 @@ async def github_repo_map(state, max_tokens: int = 2000, focus_paths: list = Non
             except RepoPathError:
                 continue
             if target.is_dir():
-                source_files.extend(_collect_confined_files(base, target))
-            elif target.is_file() and not target.is_symlink():
+                for ext in EXT_TO_LANG:
+                    source_files.extend(repo_files(base, target, f"*{ext}"))
+            elif target.is_file():
                 source_files.append(target)
     else:
-        source_files = _collect_confined_files(base, base)
+        source_files = [
+            f for ext in EXT_TO_LANG for f in repo_files(base, base, f"*{ext}", SKIP_DIRS)
+        ]
 
-    # Parse each file once via nofollow descriptor read (cap at 500 eligible files)
+    # Parse the first 500 files that can be read
     all_symbol_names = set()
     file_texts: list[str] = []
     processed = 0
@@ -77,7 +58,7 @@ async def github_repo_map(state, max_tokens: int = 2000, focus_paths: list = Non
         if not parser:
             continue
 
-        content = read_repo_file_bytes(base, file_path, max_bytes=MAX_FILE_SIZE)
+        content = read_repo_file_bytes(base, file_path, max_bytes=max_bytes)
         if content is None:
             continue
         processed += 1

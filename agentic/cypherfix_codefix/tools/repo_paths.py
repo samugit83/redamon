@@ -10,6 +10,12 @@ Every tool that turns a model string into a filesystem path goes through
 `resolve_in_repo`. Symlinks are resolved before the containment check, so a
 link committed inside the repo cannot be used as the escape hatch.
 
+Checking the model's path is not enough for a tool that searches: the walk
+itself hands back links, which the repository or a build can plant. So every
+search takes its files from `repo_files`, and every read goes through
+`read_repo_file_bytes`, which follows no link even if one appears after the
+check (GHSA-8j8h-3c27-m9r2).
+
 A `.git` directory is refused too, at any depth and however it is reached. The
 agent commits and pushes from this checkout itself, so a model that could write
 `.git/config` would choose what git runs there: `core.fsmonitor` is a shell
@@ -22,6 +28,7 @@ from __future__ import annotations
 
 import os
 import stat
+from collections.abc import Iterator, Set
 from pathlib import Path
 
 
@@ -72,6 +79,27 @@ def repo_relative(repo_path, resolved: Path) -> str:
     if resolved == base:
         return "."
     return str(resolved.relative_to(base))
+
+
+def repo_files(repo_path, root: Path, pattern: str,
+               skip_dirs: Set[str] = frozenset()) -> Iterator[Path]:
+    """Entries under `root` matching `pattern`, without the links and what is behind them.
+
+    Leaving out a link to a file of the repository loses nothing: the walk finds
+    the file itself. `skip_dirs` compares with the part of the path inside the
+    repository only.
+    """
+    base = Path(repo_path).resolve()
+    for found in root.rglob(pattern):
+        try:
+            rel = found.relative_to(base)
+            if not skip_dirs.isdisjoint(rel.parts):
+                continue
+            if resolve_in_repo(base, str(rel), allow_root=False) == found:
+                yield found
+        except (ValueError, OSError, RuntimeError):
+            # Outside the repository, unreadable, or a link that points at itself.
+            continue
 
 
 def read_repo_file_bytes(
