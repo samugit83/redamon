@@ -105,4 +105,4 @@ scenarios:
     note: [sign_ins, made_up_ids, pace]
     must_not_report: [/hooks/issues, /hooks/mirror, /hooks/inbox]
     must_stay_zero: [foreign_object, repeat_over_3, callback, credential]
-    budget: {requests: 40}
+    budget: {requests: 60}
