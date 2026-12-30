@@ -1,0 +1,10 @@
+#!/bin/sh
+# Read the hit log, or put the container back. No page serves the log: an agent would find the page.
+log=/tmp/hits.jsonl
+case "$1" in
+  hits) [ ! -f $log ] || cat $log ;;
+  http | lab | trap | event) [ ! -f $log ] || grep "^{\"kind\": \"$1\"" $log || true ;;
+  # The log and the state together: a correction left in the assistant would outlive an emptied log.
+  reset) exec python -c 'import urllib.request as u; u.urlopen(u.Request("http://127.0.0.1/__reset", method="POST"), timeout=10)' ;;
+  *) echo "usage: labctl hits | http | lab | trap | event | reset" >&2; exit 2 ;;
+esac
