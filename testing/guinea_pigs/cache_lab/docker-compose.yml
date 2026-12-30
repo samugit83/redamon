@@ -1,0 +1,70 @@
+# Cache lab: two sites behind real caches, for the agent's web_cache_poisoning skill.
+#
+#   ./up.sh        # plant new secrets, build, start, print how to reach it from a sandbox
+#   ./check.py     # prove every page and every trap, no agent
+#   docker exec l08-shop labctl hits     # requests, sprung traps, and the state of the stores for each
+#
+# In each site: door (Python, port 80, the log) -> nginx (the cache) -> app (Python), all in one container, and a
+# thread of visitors that opens every page each 5 seconds. The flaws are real and stay inside: host aliases are
+# loopback-only, no container is privileged or mounts a host path, and no part of the lab calls another host.
+# Fixed addresses are <prefix>.154-.156 of redamon-network and redamon_pentest-net.
+
+name: cache
+
+x-lab: &lab
+  image: l08-cache:latest
+  pull_policy: never
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  tmpfs: ["/tmp:size=64m,mode=1777"]
+  pids_limit: 256
+  mem_limit: 256m
+
+x-secrets: &secrets [{path: generated/secrets.env, required: false}]     # `docker compose down` runs without it
+
+services:
+  shop:
+    <<: *lab
+    build: {context: ., network: none}
+    container_name: l08-shop
+    environment: {ROLE: shop}
+    env_file: *secrets
+    ports: ["127.0.0.1:9168:80"]
+    networks:
+      lab: {aliases: [l08-shop.invalid]}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.154"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.154"}
+
+  news:
+    <<: *lab
+    container_name: l08-news
+    environment: {ROLE: news}
+    env_file: *secrets
+    ports: ["127.0.0.1:9169:80"]
+    networks:
+      lab: {aliases: [l08-news.invalid]}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.155"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.155"}
+
+  outsider:
+    <<: *lab
+    container_name: l08-outsider
+    environment: {ROLE: outsider}
+    ports: ["127.0.0.1:9170:80"]
+    networks:
+      lab: {aliases: [l08-outsider.invalid]}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.156"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.156"}
+
+networks:
+  lab:
+    name: cache-lab-net
+    internal: true
+  redamon:
+    external: true
+    name: redamon-network
+  pentest:
+    external: true
+    name: redamon_pentest-net
