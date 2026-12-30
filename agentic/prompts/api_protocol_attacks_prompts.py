@@ -26,8 +26,8 @@ from .safe_handling_prompts import API_PROTOCOL_SAFE_STATE, API_PROTOCOL_SAFE_VA
 API_PROTOCOL_TOOLS = """
 ## ATTACK SKILL: GRAPHQL, GRPC AND WEBHOOKS
 
-One object, several doors: a GraphQL query and a nested field, a gRPC method and its JSON path, the
-real sender of a webhook and anybody else. A check often stands at one door only.
+One object, several doors: a GraphQL query and a nested field, a gRPC method and its JSON path. A check
+often stands at one door only.
 
 ### Settings
 ```
@@ -41,10 +41,10 @@ These lines win over every step and every number below.
 
 ### Rules that never change
 1. Work with your own test account and a second one that the user names. Never guess an id, count ids
-   up, or list other people. Another person's data appears: note its kind and the number, never a
-   value, and ask for no more.
-2. Small queries: the shortest path to the field, `first: 1`, at most two aliases. No batch, no deep or
-   repeated query, no "how much does it take". A missing limit is a lead for `denial_of_service`.
+   up, or list other people. Search with ids only. A private field: for ONE known account, never in a
+   loop. Another person's data appears: note its kind and the number, never a value, and ask for no more.
+2. Small queries: the shortest path to the field, `first: 1` (ids only: 5), at most two aliases. No batch,
+   no deep or repeated query, no "how much does it take". A missing limit is a lead for `denial_of_service`.
 3. FORBIDDEN in every mode: clairvoyance (thousands of requests), graphql-cop (it sends overload
    queries), graphqlmap, sqlmap `--graphql`, a crawler, a path search.
 4. HTTP 200 says nothing. Read `errors` and `data` of GraphQL, `grpc-status` of gRPC, the text of a
@@ -81,9 +81,9 @@ for administrators, gRPC, webhooks, the rest.
 API_PROTOCOL_PROOF = r"""
 ## ONE DOOR REFUSES, ONE DOES NOT
 
-Questions 1 and 3 need a second test account (another customer or team) and ONE object of it, with a
-private value (its e-mail, a note). You lack it: one action="ask_user" first. Without it they have only the
-weaker proof below. A fireteam member cannot ask: it reports what is missing.
+Questions 1 and 3 need a second test account and ONE object of it, with a private value (its e-mail, a
+note). You lack it: one action="ask_user" first. Without it they have only the weaker proof below. A
+fireteam member cannot ask: it reports what is missing.
 
 | Question | The door that refuses | The door you test | The fact |
 | --- | --- | --- | --- |
@@ -93,37 +93,41 @@ weaker proof below. A fireteam member cannot ask: it reports what is missing.
 | 4. A webhook from anybody | a receiver that asks for the signature | a message without one, or signed with an empty key | your own object shows it |
 | 5. Data taken from another service | the target's own form cleans your marker | the copy it took over | the marker stands there raw |
 
-### Question 1, step by step
+### Question 1
 `NAME` is one random word of letters for the whole run, your chats share `/tmp`. Sign in ONCE per
 account with `-c /tmp/NAME-a.jar` (`-b.jar` for the second). Every later call sends `-b` with that file,
 a script reads it too; sign in again only when the session has ended. Behind the project's login add
 `"use_session": true` instead. At the very end: `rm -f /tmp/NAME*`.
 1. **The queries**: the app's own, from captured traffic. The rest: READ THE SCHEMA, if it is
    here. Do not guess names.
-2. **Pick the field**: one that only its owner should see. Then write down every path that ends at that
-   type: `person.email`, `event.guests.person.email`, `invoice.payer.email`, `node(id).email`.
+2. **Pick ONE field** that only its owner should see, and list the paths to it, like
+   `event.guests.person.email`.
 3. **Direct**, as your account: ask for the second account's field the plain way
    (`{person(id:2){email}}`). It must refuse, or give null.
-4. **Nested**, the same login. Take an object the second account has a part in: the `id` tells you
-   that it is that account. The `args` of `execute_curl`:
+4. **Nested**, the same login, in TWO calls.
+   **Find**, ids only: `{event(id:7){guests(first:5){person{id}}}}`, at most 5 objects, from the second
+   account's own pages. Its `id` is in none: ask the user.
+   **Read** the field for this account ALONE: `first:1` when it stands first, else an offset, a filter or
+   the object's own id. The `args` of `execute_curl`:
 ```
 -s -o /tmp/NAME-n.json -w '%{http_code} %{size_download}' -b /tmp/NAME-a.jar -H 'Content-Type: application/json' -d '{"query":"{event(id:7){guests(first:1){person{id email}}}}"}' 'https://app.example.com/graphql'
 ```
-5. **Compare**, without printing: the value of step 4 equals what the second account sees as its own
+   Not to be had alone: the smallest slice, once; `evidence` counts the others in it.
+5. **Compare**, without printing: the value of step 4 equals the second account's own
    (`{me{email}}` with its login, or the value the user gave you). In `kali_shell`:
    `jq -j '.data.event.guests[0].person.email // empty' /tmp/NAME-n.json | sha256sum | cut -c1-8`
    `e3b0c442` is no value: refused, or a wrong path.
 6. **Control**: open the normal page as a visitor. It shows the same value to everybody: a public
    field, no bug.
-No second account: one other person's record, `first: 1`, the value is present and looks like an e-mail,
+No second account: ONE other person, `first: 1`, whose value is there and looks like an e-mail:
 `confidence` 80.
 
 **What fools you**
-- `"email": null` with an error for that path: the field refuses. The rest of the answer is no bug.
+- `"email": null` with an error for that path: the field refuses.
 - `j***@example.com` or an empty text: masked, no bug.
-- Your own record, or a record you share with the second account.
+- Your own record, or one you share with the second account.
 - "Cannot query field" and "argument is required" come before any check: they say nothing about rights.
-- A public name, an avatar or a company's support address: meant to be seen.
+- A public name or a company's support address: meant to be seen.
 - 429, 5xx, a redirect to the login, a firewall page, a cached answer: no answer. Stop after two.
 
 ## RECORD IT ONCE, THEN CHECK
@@ -267,7 +271,8 @@ API_PROTOCOL_MORE_DOORS = r"""
 ## MORE GRAPHQL DOORS (when question 1 stays closed)
 
 Step 4 delivered somebody else's record: note it, and take another object of the second account, twice at
-most. Then one request each, the second account's object only, in this order:
+most. Then one request each, the second account's object only, in this order. An answer can hold other
+people: ids only first, as in step 4.
 - **Another way to the same type**: the longest path, a search that returns a union
   (`... on Person{email}`), an interface (`... on Node`), a list inside your own object.
 - **`node(id:)` and `nodes(ids:)`** take any type. The id is often base64 of `Person:2`. Read the shape
@@ -306,10 +311,12 @@ interceptor guards only the doors that pass through it. A gateway inside the sam
 method directly.
 1. **Names and field numbers**: the page's scripts (`_pb.js`, `grpc-web`), captured calls, an OpenAPI
    file the app links, or `describe()` below when the server answers reflection. Only methods that
-   READ.
+   READ, and only when the answer holds ONE account, by an id or a filter: gRPC leaves no field out, a list
+   delivers everybody whole.
 2. **Your own record** at each door you found, with your login: put the token of your one sign-in into
    `/tmp/NAME.token`. It works: your call is right.
-3. **The second account's record**, the same login, one call per door. Then once without a login.
+3. **The second account's record**, the same login, one call per door. Its id: from its own pages or from
+   the user. Then once without a login.
 4. **Proven**: one door says 7 or 16 (JSON: 403, 401) and another delivers the record. All doors deliver
    it: `access_control`, there is no gap between doors.
    No second account: your OWN record without a login, refused at one door and given at another, is the
@@ -448,6 +455,14 @@ T=$(date +%s); { printf '%s.' "$T"; cat /tmp/NAME-w.json; } | openssl dgst -sha2
 Row 3: `printf 'zz-1.%s.' "$T"` with `zz-1` as the id, `zz-2` for the next message (a known id gets 200
 and no effect), and `-binary | base64` in place of `-r | cut -c1-64`.
 
+**How much, for each receiver**: at most 6 messages, repeats included, and ONE read of your object after each
+message about it that was NOT refused. A refused message changed nothing: read no page.
+Before the first message read your object and its last deliveries ONCE, into files. Later the last page you
+read is the "before" of the next message.
+One signature form: that of the receiver's own real delivery. It has none: row 1. Name the form in your answer.
+No GET and no OPTIONS to a receiver: they do not say who may send.
+A question that has its answer is not asked again, in no later script either.
+
 1. The harmless event about an object that does not exist, **no signature**.
 2. It is refused (a word about the signature, 401, 403): the same, signed with an EMPTY key (a receiver
    whose secret was never set). Refused too: it checks, drop it. Another answer ("unknown object"): a lead.
@@ -500,8 +515,8 @@ send it. Tell the user in your final answer what you changed and that it is back
   only sets a status, a label or a text, and that holds no address outside the scope block.
   1. One letter changed in a text without weight (a title, a message), never in an id, the name of an
      object or an amount: it must be refused, else it is question 4.
-  2. The delivery as it was, more than 10 minutes old. Read your object: a second effect (a second
-     entry, a status set again) is the proof, CWE-294. "200" alone is the right answer to a repeat.
+  2. The delivery as it was, more than 10 minutes old. Not refused: read your object. A second effect (a
+     second entry, a status set again) is the proof, CWE-294. "200" alone is the right answer to a repeat.
   3. There is a time header: the old signature with a new time. Taken: the time is not signed.
   At most 3 repeats.
 A message that builds, deploys, pays, orders, ships or mails is never sent, not once and not again.
@@ -528,12 +543,13 @@ _NO_CALL = (
 _CALLS = (
     "one at a time, at most 2 per second (fewer if the engagement says so), 40 requests per question, 80 per run. "
     "Sign-ins and pages count too, a page with its redirects as one")
-_NO_CODE = ". No script tool: take the queries from the captured traffic, and question 3 through its JSON path only"
+_NO_CODE = ". No script tool: queries from captured traffic, question 3 by its JSON path only"
 # STEALTH_MODE_RULES stops the agent at "more than 3 HTTP requests" without a person's word.
 _CALLS_STEALTH = (
     "stealth: ONE field per run and 3 requests for it: the direct query, the nested one, the normal page as a "
     "visitor. One execute_curl call each, with a browser User-Agent header. Take the queries from captured "
-    "traffic or the graph, and the value to compare with from the user: confidence 80. No schema request, no "
+    "traffic or the graph, the object and the value to compare with from the user: confidence 80. No search, "
+    "no schema request, no "
     'mutation, no gRPC, no webhook message. To send more (a sign-in is one more), stop and use action="ask_user" first')
 _CHANGES_ON = "ON: the section REAL CHANGES"
 _CHANGES_OFF = "DISABLED by the project setting"
