@@ -30,6 +30,9 @@ HEADINGS = {
     "deserialization_workflow": "## Deserialization Workflow",
     "payload_reference": "## RCE Payload Reference",
     "ssti_el_reference": "## SSTI and Expression Reference",
+    "argument_injection": "## ARGUMENT INJECTION (CWE-88)",
+    "argument_injection_command": "### Argument injection: one command",
+    "soap_client_proxy": "## SOAP CLIENT WITH A CHOSEN ADDRESS",
     "route_exposure_consoles": "## DEBUG CONSOLES AND ENDPOINTS RECON FOUND",
     "heapdump_analysis": "## ANALYSE AN EXPOSED HEAP DUMP",
     "injection_point_leads": "## INJECTION LEADS",
@@ -64,7 +67,10 @@ def test_the_parts_of_every_combination_of_settings(alone):
             "tools": True, "ssti_el": alone, "ssti_el_pointer": not alone, "oob_workflow": oob,
             "ssti_el_oob": oob and alone,
             "deserialization_workflow": settings["RCE_DESERIALIZATION_ENABLED"],
-            "payload_reference": True, "ssti_el_reference": alone, "route_exposure_consoles": consoles,
+            "payload_reference": True, "ssti_el_reference": alone,
+            "argument_injection": not settings["STEALTH_MODE"],
+            "argument_injection_command": not settings["STEALTH_MODE"] and settings["RCE_AGGRESSIVE_PAYLOADS"],
+            "soap_client_proxy": not settings["STEALTH_MODE"], "route_exposure_consoles": consoles,
             "heapdump_analysis": consoles and settings["RCE_HEAPDUMP_ANALYSIS_ENABLED"],
             "injection_point_leads": settings["INJECTION_POINT_SCAN_ENABLED"],
         }
@@ -80,8 +86,12 @@ def test_the_other_parts_are_the_same_text_in_both_cases(alone):
 
 
 @pytest.mark.parametrize("alone", [True, False])
-def test_stealth_changes_no_part_and_the_scanner_step_says_to_skip_it(alone):
-    assert render({"STEALTH_MODE": True}, alone) == render({"STEALTH_MODE": False}, alone)
+def test_stealth_takes_only_the_probe_series_out_and_the_scanner_step_says_to_skip_it(alone):
+    for aggressive in (False, True):
+        loud = render({"STEALTH_MODE": False, "RCE_AGGRESSIVE_PAYLOADS": aggressive}, alone)
+        quiet = render({"STEALTH_MODE": True, "RCE_AGGRESSIVE_PAYLOADS": aggressive}, alone)
+        out = {"argument_injection", "soap_client_proxy"} | ({"argument_injection_command"} if aggressive else set())
+        assert quiet == {p: t for p, t in loud.items() if p not in out} and out <= set(loud)
     if alone:
         assert "Skip both in stealth mode" in render()["ssti_el"]
 
@@ -347,8 +357,9 @@ def test_the_rules_of_the_class_are_all_there():
 
 def test_the_text_that_is_always_there_stays_lean_beside_template_injection():
     parts = render({"RCE_OOB_CALLBACK_ENABLED": False, "RCE_DESERIALIZATION_ENABLED": False}, alone=False)
-    assert list(parts) == ["tools", "ssti_el_pointer", "payload_reference"]
-    assert sum(map(len, parts.values())) <= 21_000
+    assert list(parts) == ["tools", "ssti_el_pointer", "payload_reference", "argument_injection", "soap_client_proxy"]
+    assert sum(len(parts[p]) for p in ("tools", "ssti_el_pointer", "payload_reference")) <= 21_500
+    assert len(parts["argument_injection"]) + len(parts["soap_client_proxy"]) <= 6_000
     assert len(rce.RCE_SSTI_EL_POINTER) <= 1_500
 
 

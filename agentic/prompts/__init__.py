@@ -120,6 +120,9 @@ from .rce_prompts import (
     RCE_SSTI_EL_POINTER,
     RCE_SSTI_EL_OOB,
     RCE_SSTI_EL_REFERENCE,
+    RCE_ARGUMENT_INJECTION,
+    RCE_ARGUMENT_INJECTION_COMMAND,
+    RCE_SOAP_CLIENT_PROXY,
     RCE_ROUTE_EXPOSURE_CONSOLES,
     RCE_HEAPDUMP_ANALYSIS,
     RCE_INJECTION_POINT_LEADS,
@@ -658,6 +661,13 @@ def _build_builtin_skill_workflow_parts(
         parts.append(_seam.resolve_skill_part("rce", "payload_reference", RCE_PAYLOAD_REFERENCE))
         if rce_owns_templates:
             parts.append(_seam.resolve_skill_part("rce", "ssti_el_reference", RCE_SSTI_EL_REFERENCE))
+        # Up to 14 requests on a field: not in stealth mode. The payload reference says what to do without them.
+        if not _roe_forbids_exploitation(get_setting) and not get_setting('STEALTH_MODE', False):
+            parts.append(_seam.resolve_skill_part("rce", "argument_injection", RCE_ARGUMENT_INJECTION))
+            if rce_aggressive:
+                parts.append(_seam.resolve_skill_part(
+                    "rce", "argument_injection_command", RCE_ARGUMENT_INJECTION_COMMAND))
+            parts.append(_seam.resolve_skill_part("rce", "soap_client_proxy", RCE_SOAP_CLIENT_PROXY))
         if get_setting('ROUTE_EXPOSURE_ENABLED', False):
             hd_ok = (get_setting('RCE_HEAPDUMP_ANALYSIS_ENABLED', False)
                      and get_setting('ROE_ALLOW_DATA_EXFILTRATION', False)
@@ -1133,6 +1143,9 @@ __all__ = [
     "RCE_SSTI_EL_POINTER",
     "RCE_SSTI_EL_OOB",
     "RCE_SSTI_EL_REFERENCE",
+    "RCE_ARGUMENT_INJECTION",
+    "RCE_ARGUMENT_INJECTION_COMMAND",
+    "RCE_SOAP_CLIENT_PROXY",
     "RCE_ROUTE_EXPOSURE_CONSOLES",
     "RCE_HEAPDUMP_ANALYSIS",
     "RCE_INJECTION_POINT_LEADS",

@@ -178,21 +178,25 @@ Do not attempt multiple primitives in parallel -- the WAF will fingerprint and b
 Tool: **commix** (already in kali_shell). Best for fast first-pass automation.
 
 ```
-kali_shell({{"command": "commix -u 'http://TARGET/path?param=test*' --batch --level=2 --technique=tcfo --time-sec=2"}})
+kali_shell({{"command": "commix -u 'http://TARGET/path?param=test*' --batch --level=2 --technique=ct --time-sec=2"}})
 ```
 
-`*` marks the injection point. Techniques: `t`=time, `c`=classic, `f`=file-write,
-`o`=output. Stop at `level=2` initially; only escalate to 3 if WAF blocks 1-2.
+`*` marks the injection point. Techniques: `c`=classic (output in the page), `t`=time. Always name them:
+`f`, which a call without `--technique` also uses, writes files on the target. commix cannot test a
+parameter named `host`: test that one by hand. Stop at `level=2` initially; only escalate to 3 if WAF
+blocks 1-2.
 
 For POST data:
 ```
-kali_shell({{"command": "commix -u 'http://TARGET/submit' --data='name=test*&csrf=ABC' --batch --level=2"}})
+kali_shell({{"command": "commix -u 'http://TARGET/submit' --data='name=test*&csrf=ABC' --batch --level=2 --technique=ct"}})
 ```
 
 For headers (User-Agent, Cookie, Referer):
 ```
-kali_shell({{"command": "commix -u 'http://TARGET/' --headers='User-Agent: Mozilla/5.0*' --batch"}})
+kali_shell({{"command": "commix -u 'http://TARGET/' --user-agent='Mozilla/5.0*' --batch --technique=ct"}})
 ```
+In its place: `--cookie='name=test*'`, `--referer='http://TARGET/*'`, or `--headers='X-Name: test*'` for any
+other header (`--headers` with `User-Agent` tests nothing).
 
 If commix detects injection, capture the technique and the captured shell context
 (uid, hostname). Move to Step 5 (fingerprinting).
@@ -200,6 +204,9 @@ If commix detects injection, capture the technique and the captured shell contex
 If commix fails BUT your manual time-based oracle (Step 3A) succeeded, the WAF is
 likely blocking commix's payload format. Drop to manual `execute_curl` payloads
 from `RCE Payload Reference` -> "Command Injection".
+
+If neither finds anything and the value goes to a program (git, curl, tar, a converter), it may be read as
+an option: the section ARGUMENT INJECTION, when it is in this prompt.
 
 #### 4B. Insecure deserialization (CONDITIONAL on `RCE_DESERIALIZATION_ENABLED`)
 
@@ -298,7 +305,7 @@ proof (Data Extraction Proven) and a critical-severity finding.
 When commix exceeds 120s, run in background and poll:
 
 ```
-kali_shell({{"command": "commix -u 'http://TARGET/path?param=test*' --batch --level=3 > /tmp/commix.log 2>&1 & echo $!"}})
+kali_shell({{"command": "commix -u 'http://TARGET/path?param=test*' --batch --level=3 --technique=ct > /tmp/commix.log 2>&1 & echo $!"}})
 kali_shell({{"command": "tail -50 /tmp/commix.log"}})
 kali_shell({{"command": "ps -p SAVED_PID >/dev/null && echo RUNNING || echo DONE"}})
 ```
@@ -544,7 +551,7 @@ Magic bytes:
 
 ### Java deserialization (ysoserial)
 
-`ysoserial` is preinstalled in kali_shell (`/usr/bin/ysoserial`). Generate a
+`ysoserial` is preinstalled in kali_shell (`/usr/local/bin/ysoserial`). Generate a
 gadget chain matching the target's classpath. Common chains and when to use them:
 
 | Chain | Library required on target | Typical apps |
@@ -556,7 +563,6 @@ gadget chain matching the target's classpath. Common chains and when to use them
 | `CommonsBeanutils1` | commons-beanutils | Spring stack |
 | `Spring1` | spring-core | Spring Boot apps |
 | `Hibernate1` / `Hibernate2` | hibernate | JPA / Hibernate apps |
-| `JRE8u20` | none | Native JDK 8 only (rare success) |
 | `Click1` | Apache Click | Legacy Click framework |
 
 Workflow:
@@ -722,12 +728,8 @@ $(id)
 ${IFS}id                                 (IFS-spaced; bypasses space filters)
 ```
 
-Argument injection (when input lands in a CLI flag):
-```
---output=/tmp/x ; id
-" --version "; id; "
--oProxyCommand=`id`             (ssh client argument injection)
-```
+Argument injection (the input becomes an option of a program, no shell): the section ARGUMENT INJECTION
+of this prompt. When it is not there, these rules allow no probe: record the field as a lead.
 
 Path / builtin confusion:
 ```
@@ -1401,6 +1403,140 @@ from .route_exposure_shared import (  # noqa: E402
     candidate_query as _candidate_query,
     escape as _escape,
 )
+
+# =============================================================================
+# ARGUMENT INJECTION AND THE SOAP CLIENT PROXY (appended while the engagement allows exploitation and stealth mode
+# is off; the command part also needs RCE_AGGRESSIVE_PAYLOADS). Raw strings: a Windows path holds backslashes.
+# =============================================================================
+RCE_ARGUMENT_INJECTION = r"""
+## ARGUMENT INJECTION (CWE-88): a value that a program reads as an option
+
+The server starts a program (git, curl, tar, ssh, ping, a converter) and your value is one of its
+arguments. No shell reads it, so `;id` and commix find nothing. But a value that begins with `-` is
+read as an OPTION. The proof: the program ACCEPTS a harmless option and REFUSES one that does not
+exist. No command, no file, no callback.
+
+**First.** The task asks about options or arguments and names one field: test that field only, and begin
+with steps 1 and 2 (6 requests). No other field, no crawl and no commix before them.
+
+**Where else.** An address to fetch or clone, a host to test, a branch to show, a page or image size.
+
+**Do not probe, record a lead:** a field whose value itself makes, changes, deletes or installs something
+(a backup or export name, a new branch, a package), a form that sends mail or makes a new entry each
+time, a value that is saved and used later.
+
+**The pair.** Change this field only.
+
+| Program | Accepted | Refused |
+|---|---|---|
+| curl, wget, tar, rsync, php, traceroute, wkhtmltopdf, yt-dlp | `--version` | `--versiox` |
+| ssh, ping, host | `-V` | `-Z` |
+| ImageMagick, ffmpeg, java | `-version` | `-versiox` |
+| git | `-h` | `-Z` |
+| ping and wget of BusyBox (Alpine) | `-q` | `-Z` |
+
+Program not known: use the first line. Both refused, and the answer names a program (`usage: git` or
+`fatal:`: git; `BusyBox`): once more with its line. git and BusyBox end both with one exit code: only
+SHOWN output proves them.
+
+1. Send refused, accepted, accepted, refused, in this order.
+2. Then the same two without their dashes: `version`, `versiox` (or `V`, `Z`). Compare the answers
+   without the word itself, which a page may repeat.
+3. Injectable: the accepted answers are alike, the refused answers are alike, the two differ, and step 2
+   shows no such difference. When the page prints output, the accepted answer holds text you did not
+   send. When only status or length differ, send four more: accepted, refused, refused,
+   accepted. All eight must fit.
+4. "Not shown", never "not possible": all dashed values get one answer (`--` stands before the value, or
+   the page hides the difference); every dash is refused, also with the line of the named program; the
+   word without dashes gets the accepted answer too (a search); the page explains options (a manual).
+
+**Shell or not.** Send two more: Q is the accepted value with `""` inside (`--ver""sion`, `-""V`), S is the
+usual value, a space, the accepted value. Does each act like the accepted value?
+
+| Q | S | Meaning |
+|---|---|---|
+| yes | yes | a shell reads it: go to 4A. 4A's signs do nothing (escaped): it stays argument injection, several arguments |
+| no | yes | no shell, several arguments |
+| yes | no | a shell, or quotes are removed: try 4A once, else one argument |
+| no | no | no shell, one argument |
+
+**Never send** an option that writes, sends, reads a file or starts a program, and never its bare name:
+it takes the next argument as its value. Name what the program's manual offers as "possible, not
+tested": git `--upload-pack`, `--output`; curl `-o`, `-K`, `-T`; wget `-O`, `--post-file`,
+`--use-askpass`; tar `--checkpoint-action`, `--use-compress-program`; ssh `-oProxyCommand`;
+wkhtmltopdf `--enable-local-file-access`; ImageMagick `-write`; sendmail `-X`, `-C`.
+
+**Limits.** 14 requests a field, 6 fields, one request a second. Stop when the question is answered.
+
+**Record once**, by this section's own standard (the "below Level 3" rule is for commands):
+`vulnerability_confirmed`, weakness `cmdi`, CWE-88, confidence 85 with program text in the answer, 70
+with status or length only. Evidence: field, program, the answers of steps 1 and 2, shell or not.
+Without the pair and its controls it is a lead.
+"""
+
+
+RCE_ARGUMENT_INJECTION_COMMAND = r"""
+### Argument injection: one command (aggressive payloads are ON)
+
+Only for a field that the section above confirmed and that NO shell reads, and only when the task asks
+whether a command can run.
+The value gives the server's shell a product where a program name belongs. There is no such program: the
+shell calculates, starts nothing, and its error names the number (`54173879: not found`). A and B are two
+new random 4-digit numbers; the product must not stand in your request.
+
+- git clone, fetch, ls-remote: `--upload-pack=$((A*B))`, when the next argument is a repository in a
+  folder of the server.
+- tar, when it packs without `-z` or `-j`: `--use-compress-program=$((A*B))||cat`. Keep the `cat`: without
+  it tar leaves the application a broken archive. Put NO space in it: cut or split at a space, tar gives
+  the files it packs to a shell, which runs them. A tar that unpacks answers `Cannot exec`: not shown.
+
+git with an ssh address (`git@`, `ssh://`) runs the value on that OTHER machine: never. With http, or when
+you do not know where the repository is: do not send it.
+
+1. Send it, URL-encoded like any value. Add no space, `>`, `&` or `;` to it: a value that is cut behind a `>`
+   writes a file. The product in the answer proves that a command can run. No product: "not shown", never
+   "not possible".
+2. Control: the option misspelled (`--upload-pakc=`, `--use-compress-progrom=`) must be refused, without
+   the product.
+No second command, no file, no shell, no option that sends data away. Other programs: name the option,
+do not try it. Record `exploit_success` with the product, the option and the control.
+"""
+
+
+RCE_SOAP_CLIENT_PROXY = r"""
+## SOAP CLIENT WITH A CHOSEN ADDRESS (.NET Framework)
+
+A .NET Framework application calls a web service through a generated proxy class. When the user can set
+the address, the class also takes `file://` and WRITES the request body there, over a file that exists
+("SOAPwn", December 2025). It can end in code execution.
+
+**Signals.** .NET (`.aspx`, `.asmx`, `System.Web` in an error) and a field for the address of a web
+service: a connector, a data source. Use only a button that TESTS the address and does not save it. A
+form that saves it breaks the connector: send nothing, record a lead.
+
+**Proof without a write.** The same request three times, only the address changes. RANDOM is 10 new
+random letters, so the folder does not exist: .NET creates the file but no folder, so nothing is written.
+1. A style sheet of the target that your own GET gets with 200. The class sends a POST: `The request failed
+   with HTTP status 405`, or `Client found response content type of '...', but expected 'text/xml'`. A
+   status that your GET gets too is no sign: classes that only read say the same. Then reload the page:
+   if the old address is gone, put it back and stop.
+2. `file:///RANDOM/x`: `Could not find a part of the path 'C:\RANDOM\x'` (`/RANDOM/x` on Mono).
+3. Control, an unknown scheme: `zzz:///RANDOM/x` must get another error.
+
+- 1 and 2, and 3 differs: confirmed. The server would write to a path the user chooses.
+- 2 without 1: the application only READS the address: `path_traversal` or `ssrf`, not this.
+- 1 without 2 (`only http`, an error about a cast): the application checks the address.
+- One general error for all, or only a WSDL address is taken: a lead.
+
+**Exactly three slashes and no drive letter.** Two or four slashes name another machine, and the server
+would log in to it; with `C:` a Linux server creates a file. **Never** a folder that exists, not even
+once: the file is overwritten BEFORE the error comes.
+
+**Record once**, by this section's own standard: `vulnerability_confirmed`, weakness `path_traversal`,
+CWE-73, confidence 80, the three answers, and "write not done, code execution not tested; code that
+itself reads `file:` answers alike". 5 requests.
+"""
+
 
 RCE_ROUTE_EXPOSURE_CONSOLES = _escape("""
 ## DEBUG CONSOLES AND ENDPOINTS RECON FOUND

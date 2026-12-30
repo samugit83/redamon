@@ -68,7 +68,8 @@ def _render(skill, settings, overrides=None):
 # these as its baseSha256; a different hash turns every such override stale.
 # A deliberate edit of a part's factory text changes its hash here (path_traversal/tools: its
 # ffuf examples name wordlist-catalog paths; rce/tools, rce/oob_workflow and rce/payload_reference:
-# their template and expression text is in the ssti_el parts); an override approved against the old text is then
+# their template and expression text is in the ssti_el parts, and commix names its techniques; rce/deserialization_workflow:
+# the path of ysoserial and a chain it does not have); an override approved against the old text is then
 # stale and stops applying until it is approved again.
 FACTORY_SHA256 = {
     "access_control/tools": "ae1601af67b9721efea54c5710dc87695f630df2c4fb9876b4eae972cba3c852",
@@ -77,10 +78,10 @@ FACTORY_SHA256 = {
     "path_traversal/oob_workflow": "8b3540fdb1530e5e3defd4169775e67a9ae6a93e517d4c921a6f76af0d1a7728",
     "path_traversal/archive_extraction": "9390cd855453652867ead3e482631115b06d422789ff5768e7f070ec8170b95b",
     "path_traversal/payload_reference": "296e86b8e262e36700d5341432e4c1b2127515bbebeb96e607d0c1f3d03bb75e",
-    "rce/tools": "20cef6a03b6965040e6bb3a431c54586d83ff11c19ba0c62ca2a67999ca7bdf4",
+    "rce/tools": "5cc5889cf5bacfd01d8f572b9a7cc7126faf337ddc85bed9c2bebc337f741b75",
     "rce/oob_workflow": "3327771e2a0de08dcf0c14a72007c3f30f016e41aa85e532c6b87dbab7deba2d",
-    "rce/deserialization_workflow": "38576f9059ea113b21681f339077ea9a12403a711b9706a387a52df0cb962c84",
-    "rce/payload_reference": "07d9935023d02fa5832a886b6dfd3e0d6f1288066f80f7bf1c0002c0405bdb61",
+    "rce/deserialization_workflow": "b02e26ed2beacce4443f795fa4d9d57b30c593f32ed65a206aeba18c89a2ac7a",
+    "rce/payload_reference": "64033fc3e5085202ef2eaf774281e9c51b68fa7ccedc0a426280bd38ac13eb00",
 }
 
 
@@ -97,7 +98,7 @@ def test_only_these_parts_are_new():
         "path_traversal/exposed_files", "path_traversal/git_reconstruct",
         "path_traversal/validate_secrets", "rce/route_exposure_consoles", "rce/heapdump_analysis",
         "rce/injection_point_leads",
-        "rce/ssti_el", "rce/ssti_el_pointer", "rce/ssti_el_oob", "rce/ssti_el_reference",
+        "rce/argument_injection", "rce/argument_injection_command", "rce/soap_client_proxy", "rce/ssti_el", "rce/ssti_el_pointer", "rce/ssti_el_oob", "rce/ssti_el_reference",
         "access_control/safe_values", "access_control/safe_state", "access_control/api_protocol_pointer", "access_control/race_pointer", "access_control/business_logic_pointer", "access_control/account_takeover_pointer", "access_control/federated_pointer", "access_control/orm_nosql_pointer",
         "path_traversal/safe_values", "path_traversal/safe_state"}
 

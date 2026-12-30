@@ -85,6 +85,9 @@ EXPECTED = [
     ("rce", "deserialization_workflow", "plain"),
     ("rce", "payload_reference", "plain"),
     ("rce", "ssti_el_reference", "plain"),
+    ("rce", "argument_injection", "plain"),
+    ("rce", "argument_injection_command", "plain"),
+    ("rce", "soap_client_proxy", "plain"),
     ("rce", "route_exposure_consoles", "template"),
     ("rce", "heapdump_analysis", "plain"),
     ("rce", "injection_point_leads", "plain"),
@@ -234,7 +237,7 @@ def _resolve(constant: str):
 def test_parts_and_order_are_the_published_list():
     got = [(p.skill_id, p.part_id, p.kind) for p in skill_parts.all_parts()]
     assert got == EXPECTED
-    assert len(got) == 163
+    assert len(got) == 166
 
 
 def test_text_is_the_module_constant_itself():
