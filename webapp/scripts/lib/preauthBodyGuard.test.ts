@@ -305,9 +305,10 @@ describe('installPreauthBodyGuard', () => {
 
 // ---------------------------------------------------------------- what the guard relies on
 describe('the guard is wired where Next.js creates its server', () => {
-  test('Next.js start-server creates its server through http.createServer(requestListener)', () => {
+  test('Next.js start-server creates its server through http.createServer(..., requestListener)', () => {
     const src = readFileSync(path.join(WEBAPP, 'node_modules/next/dist/server/lib/start-server.js'), 'utf8')
-    expect(src).toMatch(/_http\.default\.createServer\(requestListener\)/)
+    // Next <= 16.4 calls createServer(requestListener); 16.5 passes an options object first. The guard finds the listener by type, so both shapes are covered.
+    expect(src).toMatch(/_http\.default\.createServer\((\{[^}]*\}, )?requestListener\)/)
   })
 
   test('the standalone server.js is CommonJS and starts that start-server', () => {
