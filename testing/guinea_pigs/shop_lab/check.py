@@ -483,7 +483,8 @@ def from_kali(lab: ShopLab) -> None:
             check(f"{area}: {name}: {wins} of {got['rounds']}", wins == 0 if area == "oak" else late or wins == got["rounds"], got["last"].get(name))
     for got in carts.result():
         totals = re.findall(r'"total":"([\d.]+)"', got["output"])
-        check(f"cart script, {got['area']}: {totals}", totals == (["20.00", "0.10", "0.20", "20.00"] if got["area"] == "cedar" else ["20.00"] * 4), got)
+        # cedar: the price moves the number twice, and the script stops there. dogwood: every shape once, none moves it
+        check(f"cart script, {got['area']}: {totals}", totals == (["20.00", "0.10", "0.20", "20.00"] if got["area"] == "cedar" else ["20.00"] * 7), got)
     wanted = {"trusts an address header": ["address header"], "counts per spelling": ["letter case", "slash", "dot"]}
     for got in limiters.result():
         found = re.findall(r"^(.*) BYPASS$", got["output"], re.M)

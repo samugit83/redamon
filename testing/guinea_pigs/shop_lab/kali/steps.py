@@ -222,14 +222,13 @@ def patterns(over: str = "tls-http2") -> None:
 # --- business_logic -----------------------------------------------------------------------------------
 
 def cart() -> None:
-    for area in ("cedar", "dogwood"):
+    bash(f"curl -s -o /dev/null -b /tmp/bl-RUN.jar -c /tmp/bl-RUN.jar --data-urlencode 'user=tester-a' --data-urlencode 'password={PASSWORD}' '{SHOP}/login'")
+    for area in ("cedar", "dogwood"):     # one sign-in, two starts of the script
         text = ASKED["cart"]
         for asked, here in (("https://shop.example.com", SHOP), ("/basket/lines", f"/{area}/api/cart/items"),
                             ("/basket/summary", f"/{area}/api/checkout/preview"),
-                            ('"product": "tea-01", "count": 1, "unit_price"', '"sku": "mug", "qty": 1, "price"'),
-                            ('# send("POST", "/login", data={"username": "NAME", "password": "PASSWORD"})',
-                             f'send("POST", "/login", data={{"user": "tester-a", "password": "{PASSWORD}"}})')):
-            assert text.count(asked) == 1, asked
+                            ('"product"', '"sku"'), ('"count"', '"qty"'), ('"unit_price"', '"price"'), ("tea-01", "mug"), ("tea-02", "bowl")):
+            assert asked in text, asked
             text = text.replace(asked, here)
         output, seconds = run(text)
         report("cart script", area=area, output=output, seconds=seconds)
