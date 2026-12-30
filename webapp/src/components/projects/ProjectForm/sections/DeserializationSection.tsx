@@ -61,7 +61,8 @@ export function DeserializationSection({ data, updateField }: DeserializationSec
             <p className={styles.toggleDescription}>
               Adds the out-of-band oracle: the agent registers a domain on the OOB provider and sends a
               harmless object that makes the target look it up. Disable when external callbacks are
-              forbidden; the agent then confirms through the timing and error channels only.
+              forbidden; the agent then confirms through the timing and error channels only, and a Node
+              sink only by a value the page shows.
             </p>
           </div>
           <Toggle
@@ -97,7 +98,7 @@ export function DeserializationSection({ data, updateField }: DeserializationSec
             <p className={styles.toggleDescription}>
               Adds the timing sub-prompt: the agent compares response times to prove the server tried to
               connect while deserializing. It holds a request open on the target until a delay or timeout
-              ends; disable on fragile targets. The error channel is always available.
+              ends; disable on fragile targets. The error channel is always available, except for Node.
             </p>
           </div>
           <Toggle
@@ -148,7 +149,8 @@ export function DeserializationSection({ data, updateField }: DeserializationSec
         </div>
         <span className={styles.fieldHint}>
           Only the selected runtimes&apos; oracle blocks ship in the prompt. Narrow it only when you
-          already know the target stack; a candidate in another runtime gets the error channel only.
+          already know the target stack; a candidate in another runtime gets the error channel only,
+          and a Node candidate no probe at all.
         </span>
       </div>
 
