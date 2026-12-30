@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import Link from 'next/link'
 import { SETTINGS_SKILLS_HREF } from '@/lib/settingsLinks'
-import { ChevronDown, Bug, KeyRound, Mail, Swords, Loader2, Settings, Zap, Database, Code2, Globe, Terminal, FolderTree, Download, ShieldAlert, FileCode2, Binary, Split, Search, GitBranch, ShieldOff, AlertTriangle, Upload, Files, Braces, Users, UserX, ShoppingCart, Timer } from 'lucide-react'
+import { ChevronDown, Bug, KeyRound, Mail, Swords, Loader2, Settings, Zap, Database, Code2, Globe, Terminal, FolderTree, Download, ShieldAlert, FileCode2, Binary, Split, Search, GitBranch, ShieldOff, AlertTriangle, Upload, Files, Braces, Users, UserX, ShoppingCart, Timer, Bot } from 'lucide-react'
 import type { Project } from '@prisma/client'
 import { useProject } from '@/providers/ProjectProvider'
 import { Toggle } from '@/components/ui/Toggle/Toggle'
@@ -21,6 +21,7 @@ import { TemplateInjectionSection } from './TemplateInjectionSection'
 import { FederatedIdentitySection } from './FederatedIdentitySection'
 import { BusinessLogicSection } from './BusinessLogicSection'
 import { RaceConditionSection } from './RaceConditionSection'
+import { LlmApplicationAttackSection } from './LlmApplicationAttackSection'
 import { PluginSkillRow } from '@/components/plugins/skills/PluginSkillRow'
 import { usePluginSkillOverrides } from '@/components/plugins/skills/usePluginSkillOverrides'
 import { SkillVersionsModal } from '@/components/plugins/review/SkillVersionsModal'
@@ -209,6 +210,12 @@ const BUILT_IN_SKILLS: BuiltInSkillDef[] = [
     description: 'Assess service resilience using flooding, resource exhaustion, and crash vectors',
     icon: <Zap size={16} />,
   },
+  {
+    id: 'llm_application_attack',
+    name: 'AI Feature Attacks',
+    description: 'The target\'s own chatbot, AI search or agent: functions with too many rights, documents of other customers, code it runs, a model that can be copied. Proven on what the app does, never on what the model says',
+    icon: <Bot size={16} />,
+  },
 ]
 
 type AttackSkillConfig = {
@@ -240,6 +247,7 @@ const DEFAULT_CONFIG: AttackSkillConfig = {
     account_takeover: false,
     business_logic: false,
     race_condition: false,
+    llm_application_attack: false,
   },
   user: {},
 }
@@ -566,6 +574,9 @@ export function AttackSkillsSection({ data, updateField, projectId, onOpenRoe, i
                     )}
                     {enabled && skill.id === 'race_condition' && (
                       <RaceConditionSection data={data} updateField={updateField} />
+                    )}
+                    {enabled && skill.id === 'llm_application_attack' && (
+                      <LlmApplicationAttackSection data={data} updateField={updateField} />
                     )}
 
                     {savedProjectId && (

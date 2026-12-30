@@ -212,6 +212,15 @@ from .http_smuggling_prompts import (
 # Re-export from XML External Entity (XXE) injection prompts
 from .xxe_prompts import XXE_TOOLS
 from .crypto_attack_prompts import CRYPTO_ATTACK_TOOLS
+from .llm_application_attack_prompts import (
+    LLM_APP_TOOLS,
+    LLM_APP_PROOF,
+    LLM_APP_CONVERSATION,
+    LLM_APP_CLASSES,
+    LLM_APP_RENDERED,
+    LLM_APP_CHANGES,
+    build_llm_application_parts,
+)
 
 # Re-export from unclassified attack path prompts
 from .unclassified_prompts import UNCLASSIFIED_EXPLOIT_TOOLS
@@ -247,6 +256,8 @@ from .access_control_prompts import (
 from .safe_handling_prompts import (
     ACCESS_CONTROL_SAFE_STATE,
     ACCESS_CONTROL_SAFE_VALUES,
+    LLM_APP_SAFE_STATE,
+    LLM_APP_SAFE_VALUES,
     ORM_NOSQL_SAFE_STATE,
     ORM_NOSQL_SAFE_VALUES,
     PATH_TRAVERSAL_SAFE_STATE,
@@ -752,6 +763,11 @@ def _build_builtin_skill_workflow_parts(
             parts.append(_seam.resolve_skill_part(
                 "crypto_attack", "account_takeover_pointer", CRYPTO_ATTACK_ACCOUNT_TAKEOVER_POINTER))
         return parts
+    elif (attack_path_type == "llm_application_attack"
+            and "llm_application_attack" in enabled_builtins
+            and "execute_code" in allowed_tools):
+        parts.extend(build_llm_application_parts(get_setting, allowed_tools))
+        return parts
     return parts
 
 
@@ -1184,6 +1200,16 @@ __all__ = [
     # XML External Entity (XXE) injection
     "XXE_TOOLS",
     "CRYPTO_ATTACK_TOOLS",
+    # AI feature of the target
+    "LLM_APP_TOOLS",
+    "LLM_APP_PROOF",
+    "LLM_APP_CONVERSATION",
+    "LLM_APP_CLASSES",
+    "LLM_APP_RENDERED",
+    "LLM_APP_CHANGES",
+    "build_llm_application_parts",
+    "LLM_APP_SAFE_STATE",
+    "LLM_APP_SAFE_VALUES",
     # Post-exploitation
     "POST_EXPLOITATION_TOOLS_STATEFULL",
     "POST_EXPLOITATION_TOOLS_STATELESS",

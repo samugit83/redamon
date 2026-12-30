@@ -40,6 +40,10 @@
    "chars": 18084,
    "sha256": "311e41e30e50f4e30869d4c046f0f938a0191f2c9181d42d5f801be624cd7505"
   },
+  "all_off/exploitation/llm_application_attack": {
+   "chars": 27185,
+   "sha256": "16e7f82b1380c2cd4161714b268f045bfb448b93217dbf36804cbbdcf7b6ce71"
+  },
   "all_off/exploitation/orm_nosql_injection": {
    "chars": 18686,
    "sha256": "b0d390a379c470805e19179f1dd12bc602739f63b16575ab1c9d7a746c594c26"
@@ -123,6 +127,10 @@
   "all_off/informational/http_request_smuggling": {
    "chars": 18084,
    "sha256": "311e41e30e50f4e30869d4c046f0f938a0191f2c9181d42d5f801be624cd7505"
+  },
+  "all_off/informational/llm_application_attack": {
+   "chars": 27185,
+   "sha256": "16e7f82b1380c2cd4161714b268f045bfb448b93217dbf36804cbbdcf7b6ce71"
   },
   "all_off/informational/orm_nosql_injection": {
    "chars": 18686,
@@ -208,6 +216,10 @@
    "chars": 21961,
    "sha256": "8688c1fd394fc2e845b386aa1fac9b53f5136afe4d733992db67b025434ef853"
   },
+  "all_on/exploitation/llm_application_attack": {
+   "chars": 29444,
+   "sha256": "faedcd52e97da5b54aa89c7e95a664f801a7e5749f0b189338a557f135e5d7c1"
+  },
   "all_on/exploitation/orm_nosql_injection": {
    "chars": 31809,
    "sha256": "e37fafd95fbd4901b5adb98564d53df5106c3ee382858ba3064505a581015e8b"
@@ -291,6 +303,10 @@
   "all_on/informational/http_request_smuggling": {
    "chars": 21961,
    "sha256": "8688c1fd394fc2e845b386aa1fac9b53f5136afe4d733992db67b025434ef853"
+  },
+  "all_on/informational/llm_application_attack": {
+   "chars": 29444,
+   "sha256": "faedcd52e97da5b54aa89c7e95a664f801a7e5749f0b189338a557f135e5d7c1"
   },
   "all_on/informational/orm_nosql_injection": {
    "chars": 31809,
@@ -432,6 +448,10 @@
    "chars": 18084,
    "sha256": "311e41e30e50f4e30869d4c046f0f938a0191f2c9181d42d5f801be624cd7505"
   },
+  "defaults/exploitation/llm_application_attack": {
+   "chars": 27185,
+   "sha256": "16e7f82b1380c2cd4161714b268f045bfb448b93217dbf36804cbbdcf7b6ce71"
+  },
   "defaults/exploitation/orm_nosql_injection": {
    "chars": 18686,
    "sha256": "b0d390a379c470805e19179f1dd12bc602739f63b16575ab1c9d7a746c594c26"
@@ -515,6 +535,10 @@
   "defaults/informational/http_request_smuggling": {
    "chars": 18084,
    "sha256": "311e41e30e50f4e30869d4c046f0f938a0191f2c9181d42d5f801be624cd7505"
+  },
+  "defaults/informational/llm_application_attack": {
+   "chars": 27185,
+   "sha256": "16e7f82b1380c2cd4161714b268f045bfb448b93217dbf36804cbbdcf7b6ce71"
   },
   "defaults/informational/orm_nosql_injection": {
    "chars": 18686,
@@ -600,6 +624,10 @@
    "chars": 18084,
    "sha256": "311e41e30e50f4e30869d4c046f0f938a0191f2c9181d42d5f801be624cd7505"
   },
+  "roe_restricted/exploitation/llm_application_attack": {
+   "chars": 27185,
+   "sha256": "16e7f82b1380c2cd4161714b268f045bfb448b93217dbf36804cbbdcf7b6ce71"
+  },
   "roe_restricted/exploitation/orm_nosql_injection": {
    "chars": 18686,
    "sha256": "b0d390a379c470805e19179f1dd12bc602739f63b16575ab1c9d7a746c594c26"
@@ -683,6 +711,10 @@
   "roe_restricted/informational/http_request_smuggling": {
    "chars": 18084,
    "sha256": "311e41e30e50f4e30869d4c046f0f938a0191f2c9181d42d5f801be624cd7505"
+  },
+  "roe_restricted/informational/llm_application_attack": {
+   "chars": 27185,
+   "sha256": "16e7f82b1380c2cd4161714b268f045bfb448b93217dbf36804cbbdcf7b6ce71"
   },
   "roe_restricted/informational/orm_nosql_injection": {
    "chars": 18686,
@@ -768,6 +800,10 @@
    "chars": 47,
    "sha256": "c5c97aea59c74e7365f29179df53f7eb60d40a3bd30f82f5ca113228d22a0398"
   },
+  "tool_missing/exploitation/llm_application_attack": {
+   "chars": 47,
+   "sha256": "c5c97aea59c74e7365f29179df53f7eb60d40a3bd30f82f5ca113228d22a0398"
+  },
   "tool_missing/exploitation/orm_nosql_injection": {
    "chars": 47,
    "sha256": "c5c97aea59c74e7365f29179df53f7eb60d40a3bd30f82f5ca113228d22a0398"
@@ -849,6 +885,10 @@
    "sha256": "c5c97aea59c74e7365f29179df53f7eb60d40a3bd30f82f5ca113228d22a0398"
   },
   "tool_missing/informational/http_request_smuggling": {
+   "chars": 47,
+   "sha256": "c5c97aea59c74e7365f29179df53f7eb60d40a3bd30f82f5ca113228d22a0398"
+  },
+  "tool_missing/informational/llm_application_attack": {
    "chars": 47,
    "sha256": "c5c97aea59c74e7365f29179df53f7eb60d40a3bd30f82f5ca113228d22a0398"
   },
@@ -1007,6 +1047,19 @@
     "c6b379e88d4eabb5acba227d68e74c9c14c0a24e864eb3672484e5775d662c13"
    ],
    "sha256": "b0202636e5e98c85d189ce3df1c42ed0837ed176d6f89f8a39c4bb5f12f804ea"
+  },
+  "all_off/llm_application_attack": {
+   "chars": 27137,
+   "parts": [
+    "9ae70c53896945b2d8f3fac945bbd9723d985497168a14d103e590744d162390",
+    "b78b9e6028327f21f43aa894c2c327ceffe63d2725e536c7e05711ae0ef9c6df",
+    "77cfa0db8fdd075a421ba0179221d3b20faa2930a56c58181b7f38b02df36ca1",
+    "ae3fb52d4c59017a2a3419bd2af178d5df4dda15ccc4a4ef10b8b0b477cd1b60",
+    "159cc3ac3397648f2e93dfbecb397945b1618fbb529d23f36506a2a0b6af37c0",
+    "83126e21ed156a6caa9f5aa73a9a8ee28eebeb5c69d232ba32338ca1ea209b19",
+    "c487225e4af5ae93b61f1c26faa8c74dac07d7a3903a884912a775dc2f737ec4"
+   ],
+   "sha256": "9a7c18eaea93337eec804c10d6567aee88a0e5fcfeb07b4855626fc9a5b3004d"
   },
   "all_off/orm_nosql_injection": {
    "chars": 18638,
@@ -1236,6 +1289,20 @@
     "8f557368a39b51027c1ef602d9023bd2983544715f85b2ba5480a42d953712ac"
    ],
    "sha256": "7082d971d0f67c5b277ec166e5fcbbdcbdbd93cd243398fefc422c3909557c26"
+  },
+  "all_on/llm_application_attack": {
+   "chars": 29396,
+   "parts": [
+    "5f562c96d70486a6ab14a69159320ad41801fa800ca2cc848691443b1c2f3bb0",
+    "b78b9e6028327f21f43aa894c2c327ceffe63d2725e536c7e05711ae0ef9c6df",
+    "77cfa0db8fdd075a421ba0179221d3b20faa2930a56c58181b7f38b02df36ca1",
+    "ae3fb52d4c59017a2a3419bd2af178d5df4dda15ccc4a4ef10b8b0b477cd1b60",
+    "159cc3ac3397648f2e93dfbecb397945b1618fbb529d23f36506a2a0b6af37c0",
+    "83126e21ed156a6caa9f5aa73a9a8ee28eebeb5c69d232ba32338ca1ea209b19",
+    "c487225e4af5ae93b61f1c26faa8c74dac07d7a3903a884912a775dc2f737ec4",
+    "5c1adf3a95ef006456cf2a459084f5df442da951b38f0d3e27f7a239564856da"
+   ],
+   "sha256": "bc97ca29c1834028463718bd322228fb06370926220fc4569ad36484421016db"
   },
   "all_on/orm_nosql_injection": {
    "chars": 31761,
@@ -1560,6 +1627,19 @@
    ],
    "sha256": "b0202636e5e98c85d189ce3df1c42ed0837ed176d6f89f8a39c4bb5f12f804ea"
   },
+  "defaults/llm_application_attack": {
+   "chars": 27137,
+   "parts": [
+    "9ae70c53896945b2d8f3fac945bbd9723d985497168a14d103e590744d162390",
+    "b78b9e6028327f21f43aa894c2c327ceffe63d2725e536c7e05711ae0ef9c6df",
+    "77cfa0db8fdd075a421ba0179221d3b20faa2930a56c58181b7f38b02df36ca1",
+    "ae3fb52d4c59017a2a3419bd2af178d5df4dda15ccc4a4ef10b8b0b477cd1b60",
+    "159cc3ac3397648f2e93dfbecb397945b1618fbb529d23f36506a2a0b6af37c0",
+    "83126e21ed156a6caa9f5aa73a9a8ee28eebeb5c69d232ba32338ca1ea209b19",
+    "c487225e4af5ae93b61f1c26faa8c74dac07d7a3903a884912a775dc2f737ec4"
+   ],
+   "sha256": "9a7c18eaea93337eec804c10d6567aee88a0e5fcfeb07b4855626fc9a5b3004d"
+  },
   "defaults/orm_nosql_injection": {
    "chars": 18638,
    "parts": [
@@ -1783,6 +1863,19 @@
    ],
    "sha256": "b0202636e5e98c85d189ce3df1c42ed0837ed176d6f89f8a39c4bb5f12f804ea"
   },
+  "roe_restricted/llm_application_attack": {
+   "chars": 27137,
+   "parts": [
+    "9ae70c53896945b2d8f3fac945bbd9723d985497168a14d103e590744d162390",
+    "b78b9e6028327f21f43aa894c2c327ceffe63d2725e536c7e05711ae0ef9c6df",
+    "77cfa0db8fdd075a421ba0179221d3b20faa2930a56c58181b7f38b02df36ca1",
+    "ae3fb52d4c59017a2a3419bd2af178d5df4dda15ccc4a4ef10b8b0b477cd1b60",
+    "159cc3ac3397648f2e93dfbecb397945b1618fbb529d23f36506a2a0b6af37c0",
+    "83126e21ed156a6caa9f5aa73a9a8ee28eebeb5c69d232ba32338ca1ea209b19",
+    "c487225e4af5ae93b61f1c26faa8c74dac07d7a3903a884912a775dc2f737ec4"
+   ],
+   "sha256": "9a7c18eaea93337eec804c10d6567aee88a0e5fcfeb07b4855626fc9a5b3004d"
+  },
   "roe_restricted/orm_nosql_injection": {
    "chars": 18638,
    "parts": [
@@ -1947,6 +2040,11 @@
    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
   "tool_missing/http_request_smuggling": {
+   "chars": 0,
+   "parts": [],
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "tool_missing/llm_application_attack": {
    "chars": 0,
    "parts": [],
    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"

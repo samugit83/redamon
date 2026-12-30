@@ -306,6 +306,11 @@ tools:
     module: "recon.main_recon_modules.domain_recon"
     partial_recon_module: "subdomain_discovery"
     form_section: "SubdomainDiscoverySection"
+  llm_application_attack:
+    title: "AI Feature Attacks"
+    phase: standalone
+    traffic: active
+    form_section: "LlmApplicationAttackSection"
   logging:
     title: "Logging"
     phase: standalone
@@ -6238,6 +6243,24 @@ fields:
     governor: { model: budget, family: osint_result, floor: 100 }
     meaning: >-
       Maximum subdomains taken from a knockpy run.
+  llmAttackStateChangeEnabled:
+    tool: llm_application_attack
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    share: gate
+    roe_parse: tighten_only
+    roe_safe_value: false
+    group: attack
+    meaning: >-
+      Whether the AI Feature Attack skill may make the target's assistant perform
+      one action that can be undone on the operator's own test account, and send
+      one harmless item to its memory, rating or shared knowledge. Off by default:
+      it then asks only for things that read. Not used in stealth mode or when the
+      engagement forbids exploitation.
   loadedPreset:
     tool: project
     runtime_key: null

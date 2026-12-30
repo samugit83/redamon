@@ -471,6 +471,9 @@ DEFAULT_AGENT_SETTINGS: dict[str, Any] = {
     # Race conditions
     'RACE_CONDITION_STATE_CHANGE_ENABLED': False,       # Two simultaneous orders, redemptions or transfers on the operator's own test accounts: a won race leaves a wrong balance that a person must correct. ROE_FORBIDDEN_CATEGORIES 'exploitation', an informational ROE_MAX_SEVERITY_PHASE and STEALTH_MODE still remove the step
 
+    # AI feature of the target
+    'LLM_ATTACK_STATE_CHANGE_ENABLED': False,           # One undoable action through the target's assistant and one harmless item in its memory, rating or shared knowledge: what it learns can reach other users until it is taken back. ROE_FORBIDDEN_CATEGORIES 'exploitation', an informational ROE_MAX_SEVERITY_PHASE and STEALTH_MODE still remove the step
+
     # Attack Skill Configuration
     # Every built-in skill starts OFF in a new project: a person turns on the ones the
     # engagement covers. A missing key also reads as OFF, in the UI and in
@@ -502,6 +505,7 @@ DEFAULT_AGENT_SETTINGS: dict[str, Any] = {
             'orm_nosql_injection': False,
             'business_logic': False,
             'race_condition': False,
+            'llm_application_attack': False,
         },
         'user': {},
     },
@@ -680,6 +684,8 @@ AGENT_SETTING_COLUMNS: dict[str, str] = {
     'BUSINESS_LOGIC_STATE_CHANGE_ENABLED': 'businessLogicStateChangeEnabled',
     # Race conditions
     'RACE_CONDITION_STATE_CHANGE_ENABLED': 'raceConditionStateChangeEnabled',
+    # AI feature of the target
+    'LLM_ATTACK_STATE_CHANGE_ENABLED': 'llmAttackStateChangeEnabled',
     'ATTACK_SKILL_CONFIG': 'attackSkillConfig',
     'ROE_RAW_TEXT': 'roeRawText',
     'ROE_CLIENT_NAME': 'roeClientName',

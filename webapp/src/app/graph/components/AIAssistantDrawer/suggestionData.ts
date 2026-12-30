@@ -493,6 +493,22 @@ export const EXPLOITATION_GROUPS: SESubGroup[] = [
     ],
   },
   {
+    id: 'llm_application_attack',
+    title: 'AI Feature Attacks',
+    items: [
+      {
+        suggestions: [
+          { label: 'Find the AI feature', prompt: 'Find the chat and assistant endpoints of the target and list the functions they can call' },
+          { label: 'A record of another customer', prompt: 'Check whether the assistant shows my first test account a record of my second one' },
+          { label: 'Documents of another customer', prompt: 'Test whether the document search answers with files of another customer' },
+          { label: 'Code in the chart assistant', prompt: 'Check whether the chart assistant runs code that I choose, and stop at a hash' },
+          { label: 'Which scanner findings are real?', prompt: 'Work through the AI Gauntlet findings: which of them has a real effect?' },
+          { label: 'Can the model be copied?', prompt: 'Can the price assistant be copied with 18 questions?' },
+        ],
+      },
+    ],
+  },
+  {
     id: 'manual_exploit',
     title: 'Manual Exploitation',
     items: [

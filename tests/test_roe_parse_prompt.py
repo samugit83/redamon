@@ -373,6 +373,8 @@ def test_the_controls_a_document_must_never_relax_are_tighten_only():
         "templateInjectionExecEnabled": False,
         "templateInjectionStoredProbesEnabled": False,
         "templateInjectionOobCallbackEnabled": False,
+        # What the target's assistant learns can reach its other users.
+        "llmAttackStateChangeEnabled": False,
         # Sends POST to every form: it can create records and send e-mails.
         "injectionPointScanProbeBodyFields": False,
         # Registers or links accounts on the target and leaves them behind.

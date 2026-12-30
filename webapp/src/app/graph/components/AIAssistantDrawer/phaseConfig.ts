@@ -184,6 +184,12 @@ export const KNOWN_ATTACK_PATH_CONFIG: Record<string, { label: string; shortLabe
     color: 'var(--accent-violet, #a855f7)',
     bgColor: 'rgba(168, 85, 247, 0.15)',
   },
+  llm_application_attack: {
+    label: 'AI Feature Attacks',
+    shortLabel: 'AI',
+    color: 'var(--accent-sage, #a3b18a)',
+    bgColor: 'rgba(163, 177, 138, 0.15)',
+  },
 }
 
 /** Derive display config for any attack skill type (known, user, or unclassified). */

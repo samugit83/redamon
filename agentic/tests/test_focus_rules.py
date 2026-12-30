@@ -28,7 +28,7 @@ from prompts import FOCUSED_SKILLS, build_attack_path_behavior, build_focus_rule
 from state import KNOWN_ATTACK_PATHS  # noqa: E402
 from test_tradecraft_hints import state  # noqa: E402
 
-FOCUSED = {"federated_identity", "account_takeover", "business_logic", "race_condition"}
+FOCUSED = {"federated_identity", "account_takeover", "business_logic", "race_condition", "llm_application_attack"}
 PHASES = ("informational", "exploitation", "post_exploitation")
 OTHERS = (*sorted(KNOWN_ATTACK_PATHS - FOCUSED), "web-unclassified", "account_takeover-unclassified", "user_skill:abc",
           "user_skill:account_takeover", "")

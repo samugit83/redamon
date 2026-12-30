@@ -114,6 +114,11 @@ const BUILT_IN_SKILLS = [
     name: 'Availability Testing',
     description: 'Assess service resilience using flooding, resource exhaustion, and crash vectors',
   },
+  {
+    id: 'llm_application_attack',
+    name: 'AI Feature Attacks',
+    description: 'The target\'s own chatbot, AI search or agent: functions with too many rights, documents of other customers, code it runs, a model that can be copied. Proven on what the app does, never on what the model says',
+  },
 ]
 
 // GET /api/users/[id]/attack-skills/available - Built-in + user skills for project toggle UI

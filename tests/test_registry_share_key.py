@@ -55,6 +55,7 @@ TIGHTEN_ONLY_SWITCHES = {
     "agentRequireApprovalForPostExploitation", "agentRequireToolConfirmation",
     "businessLogicStateChangeEnabled", "federatedIdentityAccountChangesEnabled",
     "injectionPointScanProbeBodyFields", "jsReconValidateKeys", "raceConditionStateChangeEnabled",
+    "llmAttackStateChangeEnabled",
     "templateInjectionExecEnabled", "templateInjectionOobCallbackEnabled",
     "templateInjectionStoredProbesEnabled",
 }

@@ -345,6 +345,23 @@ _SPECS = (
     ("crypto_attack", "account_takeover_pointer",
      "account_takeover_prompts.CRYPTO_ATTACK_ACCOUNT_TAKEOVER_POINTER", PLAIN, (),
      "account_takeover enabled and execute_curl allowed"),
+
+    ("llm_application_attack", "tools", "llm_application_attack_prompts.LLM_APP_TOOLS", TEMPLATE,
+     ("llm_app_changes", "llm_app_data_handling", "llm_app_messages"), "always"),
+    ("llm_application_attack", "safe_state", "safe_handling_prompts.LLM_APP_SAFE_STATE", PLAIN, (), "always"),
+    ("llm_application_attack", "safe_values", "safe_handling_prompts.LLM_APP_SAFE_VALUES", PLAIN, (),
+     "ROE_SENSITIVE_DATA_HANDLING not full_access"),
+    ("llm_application_attack", "proof", "llm_application_attack_prompts.LLM_APP_PROOF", PLAIN, (),
+     "the engagement allows exploitation: exploitation not in ROE_FORBIDDEN_CATEGORIES, ROE_MAX_SEVERITY_PHASE "
+     "not informational"),
+    ("llm_application_attack", "conversation", "llm_application_attack_prompts.LLM_APP_CONVERSATION", PLAIN, (),
+     "exploitation allowed and STEALTH_MODE off"),
+    ("llm_application_attack", "classes", "llm_application_attack_prompts.LLM_APP_CLASSES", PLAIN, (),
+     "exploitation allowed and STEALTH_MODE off"),
+    ("llm_application_attack", "rendered_answer", "llm_application_attack_prompts.LLM_APP_RENDERED", PLAIN, (),
+     "exploitation allowed, STEALTH_MODE off and execute_playwright allowed"),
+    ("llm_application_attack", "changes", "llm_application_attack_prompts.LLM_APP_CHANGES", PLAIN, (),
+     "exploitation allowed, STEALTH_MODE off and LLM_ATTACK_STATE_CHANGE_ENABLED"),
 )
 
 _registry: dict | None = None

@@ -153,6 +153,14 @@ EXPECTED = [
     ("crypto_attack", "tools", "plain"),
     ("crypto_attack", "federated_pointer", "plain"),
     ("crypto_attack", "account_takeover_pointer", "plain"),
+    ("llm_application_attack", "tools", "template"),
+    ("llm_application_attack", "safe_state", "plain"),
+    ("llm_application_attack", "safe_values", "plain"),
+    ("llm_application_attack", "proof", "plain"),
+    ("llm_application_attack", "conversation", "plain"),
+    ("llm_application_attack", "classes", "plain"),
+    ("llm_application_attack", "rendered_answer", "plain"),
+    ("llm_application_attack", "changes", "plain"),
 ]
 
 EXPECTED_PLACEHOLDERS = {
@@ -169,6 +177,7 @@ EXPECTED_PLACEHOLDERS = {
     "business_logic/tools": {"bl_captcha", "bl_complete", "bl_limits", "bl_login", "bl_pace"},
     "race_condition/tools": {"rc_burst", "rc_login", "rc_loose", "rc_value"},
     "supply_chain_cicd/tools": {"supply_chain_live", "supply_chain_outside", "supply_chain_send"},
+    "llm_application_attack/tools": {"llm_app_changes", "llm_app_data_handling", "llm_app_messages"},
     "xss/tools": {"xss_blind_callback_enabled", "xss_csp_bypass_enabled", "xss_dalfox_enabled"},
     "ssrf/tools": {"ssrf_cloud_metadata_enabled", "ssrf_cloud_providers", "ssrf_cloud_section",
                    "ssrf_custom_targets_section", "ssrf_dns_rebinding_enabled",
@@ -203,7 +212,7 @@ def _resolve(constant: str):
 def test_parts_and_order_are_the_published_list():
     got = [(p.skill_id, p.part_id, p.kind) for p in skill_parts.all_parts()]
     assert got == EXPECTED
-    assert len(got) == 135
+    assert len(got) == 143
 
 
 def test_text_is_the_module_constant_itself():

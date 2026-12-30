@@ -48,6 +48,7 @@ SKILLS = (
     "orm_nosql_injection",
     "business_logic",
     "race_condition",
+    "llm_application_attack",
 )
 
 ALL_TOOLS = (
@@ -82,6 +83,7 @@ REQUIRED_TOOL = {
     "orm_nosql_injection": "execute_curl",
     "business_logic": "execute_curl",
     "race_condition": "execute_code",
+    "llm_application_attack": "execute_code",
 }
 
 ALL_ON = {
@@ -114,6 +116,7 @@ ALL_ON = {
     "TEMPLATE_INJECTION_EXEC_ENABLED": True,
     "TEMPLATE_INJECTION_STORED_PROBES_ENABLED": True,
     "TEMPLATE_INJECTION_OOB_CALLBACK_ENABLED": True,
+    "LLM_ATTACK_STATE_CHANGE_ENABLED": True,
     "RACE_CONDITION_STATE_CHANGE_ENABLED": True,
     "BUSINESS_LOGIC_STATE_CHANGE_ENABLED": True,
     "FEDERATED_IDENTITY_ACCOUNT_CHANGES_ENABLED": True,
@@ -158,6 +161,7 @@ ALL_OFF = {
     "TEMPLATE_INJECTION_EXEC_ENABLED": False,
     "TEMPLATE_INJECTION_STORED_PROBES_ENABLED": False,
     "TEMPLATE_INJECTION_OOB_CALLBACK_ENABLED": False,
+    "LLM_ATTACK_STATE_CHANGE_ENABLED": False,
     "RACE_CONDITION_STATE_CHANGE_ENABLED": False,
     "BUSINESS_LOGIC_STATE_CHANGE_ENABLED": False,
     "FEDERATED_IDENTITY_ACCOUNT_CHANGES_ENABLED": False,

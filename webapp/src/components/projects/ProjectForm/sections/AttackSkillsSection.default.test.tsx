@@ -27,6 +27,7 @@ const BUILT_IN_NAMES = [
   'Remote Code Execution', 'Insecure Deserialization', 'Template Injection', 'Path Traversal / LFI / RFI',
   'Race Conditions', 'Business Logic', 'Broken Access Control', 'OAuth / OIDC / SAML', 'Account Takeover', 'HTTP Request Smuggling / Desync', 'XML External Entity',
   'Cryptographic Attacks', 'Credential Testing', 'Social Engineering Simulation', 'Availability Testing',
+  'AI Feature Attacks',
 ]
 
 beforeEach(() => {

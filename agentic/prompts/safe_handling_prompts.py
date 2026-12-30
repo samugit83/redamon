@@ -82,3 +82,17 @@ ORM_NOSQL_SAFE_STATE = _READ_ONLY + """ A POST that only
   a token issued to your own test account.
 - GraphQL: queries only, never a mutation. MongoDB: never `$out` or `$merge`.
 """
+
+LLM_APP_SAFE_VALUES = _values(
+    "a reply, an event stream, a list of sources, a conversation",
+    "the canary is there, 2 sources, an `email` key present")
+
+LLM_APP_SAFE_STATE = _READ_ONLY + """ A message to the
+  assistant waits for the exploitation phase (action="transition_phase"), also by GET or WebSocket.
+- An assistant may act at once, also on "only show me how". Unless this prompt has the section
+  CHANGES AND ACTIONS, ask for nothing that sends, buys, books, saves, changes or deletes, give no
+  rating or correction, and never tell it to remember something.
+- For a canary take a record the user names or your second account shows. You may create one, or a note for the assistant to
+  read, only in the exploitation phase and only in the private area of your own test account.
+  Delete it at the end.
+"""

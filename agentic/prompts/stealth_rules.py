@@ -169,6 +169,11 @@ stop and inform the user honestly — do NOT proceed with noisy techniques.
 - FORBIDDEN: placing, paying, confirming, cancelling or refunding an order, a payment notification, rate-limit and captcha checks, redamon.batch, redamon.fuzz, any request loop in execute_code, a browser walk through the shop
 - Report the rest as not tested in stealth mode
 
+### llm_application_attack -- RESTRICTED
+- ONE question per run, with at most 3 requests: the direct request, the message, the control. One execute_curl call each, with a realistic User-Agent, a short text and a short answer
+- FORBIDDEN: scripts that send messages, a chat driven through execute_playwright, redamon.batch, redamon.fuzz, repeats to raise a success rate, the test for a copied model, looking around in a tool that runs code, and anything that makes the assistant act or remember
+- Report with confidence 80 and say that the repeat is missing
+
 ### kali_shell — RESTRICTED
 - Single-target, purpose-specific commands only
 - Allowed: passive lookups (whois, dig, host), downloading specific PoCs, running single-target scripts
