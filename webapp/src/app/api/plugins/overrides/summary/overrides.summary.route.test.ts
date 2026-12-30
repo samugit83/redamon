@@ -48,7 +48,7 @@ test('another user’s project: 404', async () => {
 
 test('no overrides: every skill has a null applies and zero pending', async () => {
   const body = await (await get('p-alice')).json()
-  expect(body.skills.length).toBe(22)
+  expect(body.skills.length).toBe(23)
   expect(body.skills.every((s: { applies: unknown; pending: number }) => s.applies === null && s.pending === 0)).toBe(true)
 })
 

@@ -148,6 +148,12 @@ export const KNOWN_ATTACK_PATH_CONFIG: Record<string, { label: string; shortLabe
     color: 'var(--accent-copper, #c2703d)',
     bgColor: 'rgba(194, 112, 61, 0.15)',
   },
+  api_protocol_attacks: {
+    label: 'API Protocol Attacks',
+    shortLabel: 'API',
+    color: 'var(--accent-plum, #a0628f)',
+    bgColor: 'rgba(160, 98, 143, 0.15)',
+  },
   access_control: {
     label: 'Broken Access Control',
     shortLabel: 'AUTHZ',

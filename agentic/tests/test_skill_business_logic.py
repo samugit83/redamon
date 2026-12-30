@@ -362,7 +362,7 @@ class TestText(unittest.TestCase):
     def test_no_skill_that_does_not_exist_yet(self):
         from prompts import classification as c
         texts = [Path(bl.__file__).read_text(encoding="utf-8"), c._BUSINESS_LOGIC_SECTION, c._CLASSIFICATION_INSTRUCTIONS[SKILL]]
-        for later in ("llm_application_attack", "supply_chain_cicd", "api_protocol_attacks", "web_cache_poisoning"):
+        for later in ("llm_application_attack", "supply_chain_cicd", "web_cache_poisoning"):
             for text in texts:
                 self.assertNotIn(later, text)
 
@@ -543,7 +543,7 @@ class TestSafetyText(unittest.TestCase):
             "after the put-back. No password, no cookie, no invented loss.",
             "Your entry is there, by its title: done. Write no second one, not to complete it: later news goes in your "
             "final answer. Not there: put it in your NEXT response.",
-            "That answer lists: confirmed, suspected with the reason, not tested, and what still exists on the target. "
+            "It lists: confirmed, suspected and why, not tested, and what is left on the target. "
             "Last, delete `/tmp/bl-RUN*`.",
         ),
     }
@@ -618,8 +618,8 @@ class TestSafetyText(unittest.TestCase):
             "- Level 1: a sign, such as an unsigned amount, a hidden route, a [C] check you may not finish.",
             'Before action="complete", check it with this exact query:', "Your entry is there, by its title:",
             "Hand-over: another person's object, a role or an admin page to `access_control`; a login, code or reset to "
-            "`account_takeover`; a key to crack to `crypto_attack`. Use action=\"switch_skill\" when that skill is listed, "
-            "else name it in the final answer."),
+            "`account_takeover`; a key to crack to `crypto_attack`; another webhook to `api_protocol_attacks`. Use "
+            "action=\"switch_skill\" when that skill is listed, else name it in the final answer."),
     }
 
     def test_each_part_says_what_keeps_the_target_safe(self):

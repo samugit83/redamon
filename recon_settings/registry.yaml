@@ -30,6 +30,11 @@ tools:
     module: "recon.main_recon_modules.domain_recon"
     partial_recon_module: "subdomain_discovery"
     form_section: "SubdomainDiscoverySection"
+  api_protocol_attacks:
+    title: "API Protocol Attacks"
+    phase: standalone
+    traffic: active
+    form_section: "ApiProtocolSection"
   arjun:
     title: "Arjun"
     phase: resource_enum
@@ -1739,6 +1744,28 @@ fields:
     meaning: >-
       How long amass may run, in MINUTES rather than seconds. The name reads like
       every other timeout in the model and the unit does not match it.
+  apiProtocolStateChangeEnabled:
+    tool: api_protocol_attacks
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    share: gate
+    roe_parse: tighten_only
+    roe_safe_value: false
+    group: attack
+    meaning: >-
+      Let the agent change one harmless value of its own test account through a
+      function that only administrators should have, send one webhook message
+      with an effect, or send a real delivery about its own object again. It
+      puts the value back. Off: the agent may still run such a function once
+      with the value that is already there. The value stays the same, but the
+      call is real and can leave a line in the history. It then sends no webhook
+      message that could start a build, a deployment, a payment, an order or an
+      e-mail. In stealth mode, or when the engagement forbids exploitation, it
+      does none of this.
   arjunChunkSize:
     tool: arjun
     runtime_key: "ARJUN_CHUNK_SIZE"

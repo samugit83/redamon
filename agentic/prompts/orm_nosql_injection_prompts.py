@@ -167,9 +167,9 @@ Before action="complete":
 Your entry is there: done, write no second one. Not there: put it in your NEXT response.
 
 **Not this bug.** SQL syntax decides: action="switch_skill" to `sql_injection`. A wrong type opens the
-login, a changed id works, or you can simply select the field: `access_control`. A reset link you can
-guess or use twice: `account_takeover`. Only when that skill is listed, else name the lead in your
-final answer.
+login, a changed id works, or you can select the field (GraphQL: `api_protocol_attacks` if listed):
+`access_control`. A reset link to guess or use twice: `account_takeover`. Only when listed, else name
+it as a lead.
 """
 
 # =============================================================================

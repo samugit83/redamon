@@ -96,3 +96,18 @@ LLM_APP_SAFE_STATE = _READ_ONLY + """ A message to the
   read, only in the exploitation phase and only in the private area of your own test account.
   Delete it at the end.
 """
+
+API_PROTOCOL_SAFE_VALUES = _values(
+    "a GraphQL answer, a schema, a gRPC record, a webhook log",
+    "an `email` key present, 1 record, grpc-status 7")
+
+API_PROTOCOL_SAFE_STATE = _READ_ONLY + """ A GraphQL query
+  (over GET too), a gRPC call and a webhook message wait for the exploitation phase
+  (action="transition_phase").
+- A mutation, a gRPC method that writes, or a webhook message runs the moment the server takes it.
+  Send one only where a section below says how, and only about an object of your own test account. Only
+  a webhook `ping` may name one that does not exist.
+- Never, in any mode, call a function that creates, invites, deletes, sends, pays, refunds, resets,
+  imports, rotates a key or acts as another user, and never one that sets a value without the id of
+  the one object it is about.
+"""

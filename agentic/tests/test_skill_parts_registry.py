@@ -115,6 +115,16 @@ EXPECTED = [
     ("business_logic", "captcha", "plain"),
     ("business_logic", "complete", "plain"),
     ("business_logic", "record", "plain"),
+    ("api_protocol_attacks", "tools", "template"),
+    ("api_protocol_attacks", "safe_state", "plain"),
+    ("api_protocol_attacks", "safe_values", "plain"),
+    ("api_protocol_attacks", "proof", "plain"),
+    ("api_protocol_attacks", "schema_reader", "plain"),
+    ("api_protocol_attacks", "admin_functions", "plain"),
+    ("api_protocol_attacks", "more_doors", "plain"),
+    ("api_protocol_attacks", "grpc", "plain"),
+    ("api_protocol_attacks", "webhooks", "plain"),
+    ("api_protocol_attacks", "changes", "plain"),
     ("access_control", "tools", "plain"),
     ("access_control", "safe_values", "plain"),
     ("access_control", "safe_state", "plain"),
@@ -123,6 +133,7 @@ EXPECTED = [
     ("access_control", "account_takeover_pointer", "plain"),
     ("access_control", "business_logic_pointer", "plain"),
     ("access_control", "race_pointer", "plain"),
+    ("access_control", "api_protocol_pointer", "plain"),
     ("access_control", "route_exposure_leads", "plain"),
     ("access_control", "route_exposure_browser_leads", "plain"),
     ("federated_identity", "tools", "template"),
@@ -178,6 +189,7 @@ EXPECTED_PLACEHOLDERS = {
     "race_condition/tools": {"rc_burst", "rc_login", "rc_loose", "rc_value"},
     "supply_chain_cicd/tools": {"supply_chain_live", "supply_chain_outside", "supply_chain_send"},
     "llm_application_attack/tools": {"llm_app_changes", "llm_app_data_handling", "llm_app_messages"},
+    "api_protocol_attacks/tools": {"api_protocol_calls", "api_protocol_changes", "api_protocol_data_handling"},
     "xss/tools": {"xss_blind_callback_enabled", "xss_csp_bypass_enabled", "xss_dalfox_enabled"},
     "ssrf/tools": {"ssrf_cloud_metadata_enabled", "ssrf_cloud_providers", "ssrf_cloud_section",
                    "ssrf_custom_targets_section", "ssrf_dns_rebinding_enabled",
@@ -212,7 +224,7 @@ def _resolve(constant: str):
 def test_parts_and_order_are_the_published_list():
     got = [(p.skill_id, p.part_id, p.kind) for p in skill_parts.all_parts()]
     assert got == EXPECTED
-    assert len(got) == 143
+    assert len(got) == 154
 
 
 def test_text_is_the_module_constant_itself():

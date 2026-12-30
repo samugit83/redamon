@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import Link from 'next/link'
 import { SETTINGS_SKILLS_HREF } from '@/lib/settingsLinks'
-import { ChevronDown, Bug, KeyRound, Mail, Swords, Loader2, Settings, Zap, Database, Code2, Globe, Terminal, FolderTree, Download, ShieldAlert, FileCode2, Binary, Split, Search, GitBranch, ShieldOff, AlertTriangle, Upload, Files, Braces, Users, UserX, ShoppingCart, Timer, Bot } from 'lucide-react'
+import { ChevronDown, Bug, KeyRound, Mail, Swords, Loader2, Settings, Zap, Database, Code2, Globe, Terminal, FolderTree, Download, ShieldAlert, FileCode2, Binary, Split, Search, GitBranch, ShieldOff, AlertTriangle, Upload, Files, Braces, Users, UserX, ShoppingCart, Timer, Bot, Webhook } from 'lucide-react'
 import type { Project } from '@prisma/client'
 import { useProject } from '@/providers/ProjectProvider'
 import { Toggle } from '@/components/ui/Toggle/Toggle'
@@ -18,6 +18,7 @@ import { RceSection } from './RceSection'
 import { PathTraversalSection } from './PathTraversalSection'
 import { DeserializationSection } from './DeserializationSection'
 import { TemplateInjectionSection } from './TemplateInjectionSection'
+import { ApiProtocolSection } from './ApiProtocolSection'
 import { FederatedIdentitySection } from './FederatedIdentitySection'
 import { BusinessLogicSection } from './BusinessLogicSection'
 import { RaceConditionSection } from './RaceConditionSection'
@@ -157,6 +158,12 @@ const BUILT_IN_SKILLS: BuiltInSkillDef[] = [
     icon: <ShoppingCart size={16} />,
   },
   {
+    id: 'api_protocol_attacks',
+    name: 'API Protocol Attacks',
+    description: 'GraphQL fields and mutations, gRPC and its JSON paths, webhooks: shows that one door to the same data checks who is asking and another does not. Works on your own two test accounts',
+    icon: <Webhook size={16} />,
+  },
+  {
     id: 'access_control',
     name: 'Broken Access Control',
     description: 'Authorization bypass: forced browsing, IDOR / BOLA, vertical/horizontal privilege escalation, HTTP verb tampering, 401/403 path-normalization and trust-header bypass, hidden-field / role tampering, JWT attacks, and CORS/GraphQL authz flaws',
@@ -235,6 +242,7 @@ const DEFAULT_CONFIG: AttackSkillConfig = {
     deserialization: false,
     template_injection: false,
     path_traversal: false,
+    api_protocol_attacks: false,
     access_control: false,
     http_request_smuggling: false,
     xxe: false,
@@ -577,6 +585,9 @@ export function AttackSkillsSection({ data, updateField, projectId, onOpenRoe, i
                     )}
                     {enabled && skill.id === 'llm_application_attack' && (
                       <LlmApplicationAttackSection data={data} updateField={updateField} />
+                    )}
+                    {enabled && skill.id === 'api_protocol_attacks' && (
+                      <ApiProtocolSection data={data} updateField={updateField} />
                     )}
 
                     {savedProjectId && (

@@ -46,11 +46,11 @@ ApprovalDecision = Literal["approve", "modify", "abort"]
 QuestionFormat = Literal["text", "single_choice", "multi_choice"]
 
 # Attack path types for dynamic routing
-# Known types: "cve_exploit", "supply_chain_cicd", "brute_force_credential_guess", "phishing_social_engineering", "denial_of_service", "sql_injection", "orm_nosql_injection", "xss", "ssrf", "template_injection", "rce", "path_traversal", "race_condition", "business_logic", "access_control", "federated_identity", "account_takeover", "http_request_smuggling", "xxe", "crypto_attack", "llm_application_attack"
+# Known types: "cve_exploit", "supply_chain_cicd", "brute_force_credential_guess", "phishing_social_engineering", "denial_of_service", "sql_injection", "orm_nosql_injection", "xss", "ssrf", "template_injection", "rce", "path_traversal", "race_condition", "business_logic", "api_protocol_attacks", "access_control", "federated_identity", "account_takeover", "http_request_smuggling", "xxe", "crypto_attack", "llm_application_attack"
 # Unclassified types: "<descriptive_term>-unclassified" (e.g., "file_upload-unclassified", "xxe-unclassified")
 AttackPathType = str  # Validated by AttackPathClassification.attack_path_type validator
 
-KNOWN_ATTACK_PATHS = {"cve_exploit", "supply_chain_cicd", "brute_force_credential_guess", "phishing_social_engineering", "denial_of_service", "sql_injection", "xss", "ssrf", "rce", "path_traversal", "access_control", "http_request_smuggling", "xxe", "crypto_attack", "deserialization", "template_injection", "federated_identity", "account_takeover", "orm_nosql_injection", "business_logic", "race_condition", "llm_application_attack"}
+KNOWN_ATTACK_PATHS = {"cve_exploit", "supply_chain_cicd", "brute_force_credential_guess", "phishing_social_engineering", "denial_of_service", "sql_injection", "xss", "ssrf", "rce", "path_traversal", "access_control", "http_request_smuggling", "xxe", "crypto_attack", "deserialization", "template_injection", "federated_identity", "account_takeover", "orm_nosql_injection", "business_logic", "race_condition", "llm_application_attack", "api_protocol_attacks"}
 _UNCLASSIFIED_RE = re.compile(r'^[a-z][a-z0-9_]*-unclassified$')
 
 
@@ -849,7 +849,7 @@ class AttackPathClassification(BaseModel):
         description="Required phase for this request: 'informational' for recon, 'exploitation' for attacks"
     )
     attack_path_type: str = Field(
-        description="The classified attack path type: 'cve_exploit', 'supply_chain_cicd', 'brute_force_credential_guess', 'phishing_social_engineering', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'path_traversal', 'race_condition', 'business_logic', 'federated_identity', 'account_takeover', 'llm_application_attack', 'user_skill:<id>', or '<term>-unclassified'"
+        description="The classified attack path type: 'cve_exploit', 'supply_chain_cicd', 'brute_force_credential_guess', 'phishing_social_engineering', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'path_traversal', 'race_condition', 'business_logic', 'federated_identity', 'account_takeover', 'llm_application_attack', 'api_protocol_attacks', 'user_skill:<id>', or '<term>-unclassified'"
     )
     secondary_attack_path: Optional[str] = Field(
         default=None,

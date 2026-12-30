@@ -773,6 +773,21 @@ def build_attack_path_behavior(attack_path_type):
             "back, by filling output_analysis.chain_findings (a field, not a tool) with "
             "finding_type='vulnerability_confirmed'."
         )
+    elif attack_path_type == "api_protocol_attacks":
+        return (
+            "In informational phase: find the doors without a query of your own: the skill's two graph "
+            "queries, the captured traffic, the page's scripts. For a private field or a gRPC record ask the "
+            "user once for a second test account and one object of it with a private value. Request the "
+            "transition once you can name one door that should refuse and one that may not: GraphQL queries, "
+            "gRPC calls and webhook messages wait for exploitation. Then answer ONE question at a time, the "
+            "direct query and the nested field first. A schema that names a function, HTTP 200 or \"ok\": true "
+            "is no proof: only the second account's value, your own object that comes back, or a state you "
+            "read on a normal page. Record it IN THE SAME RESPONSE that reads the proof by filling "
+            "output_analysis.chain_findings (a field, not a tool). Then take the next question the user asked"
+            " for, or stop. Where the settings block says that calls are DISABLED, send none in any phase. "
+            "When only a step that is switched off or forbidden can do what was asked: name the setting, say "
+            "\"not tested\" and stop, without mapping the target first."
+        )
     elif attack_path_type == "federated_identity":
         return (
             "In informational phase: read captured sign-ins, the discovery document or SAML metadata, and "
@@ -1181,7 +1196,7 @@ def build_roe_prompt_section():
 #: sentence in the skill's own text did not cancel it. A skill that has to find its target on the
 #: host (an unknown parameter, a service) does not belong here.
 FOCUSED_SKILLS = frozenset({
-    "federated_identity", "account_takeover", "business_logic", "race_condition", "llm_application_attack",
+    "federated_identity", "account_takeover", "business_logic", "race_condition", "llm_application_attack", "api_protocol_attacks",
 })
 
 _FOCUS_RULES = """## Stay with what {who} names

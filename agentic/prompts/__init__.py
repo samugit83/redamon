@@ -250,6 +250,18 @@ from .business_logic_prompts import (
     ACCESS_CONTROL_BUSINESS_LOGIC_POINTER,
     build_business_logic_parts,
 )
+from .api_protocol_attacks_prompts import (
+    API_PROTOCOL_TOOLS,
+    API_PROTOCOL_PROOF,
+    API_PROTOCOL_SCHEMA_READER,
+    API_PROTOCOL_ADMIN,
+    API_PROTOCOL_MORE_DOORS,
+    API_PROTOCOL_GRPC,
+    API_PROTOCOL_WEBHOOKS,
+    API_PROTOCOL_CHANGES,
+    ACCESS_CONTROL_API_PROTOCOL_POINTER,
+    build_api_protocol_parts,
+)
 from .access_control_prompts import (
     ACCESS_CONTROL_TOOLS, ACCESS_CONTROL_ROUTE_EXPOSURE_LEADS, ACCESS_CONTROL_ROUTE_EXPOSURE_BROWSER_LEADS,
 )
@@ -258,6 +270,8 @@ from .safe_handling_prompts import (
     ACCESS_CONTROL_SAFE_VALUES,
     LLM_APP_SAFE_STATE,
     LLM_APP_SAFE_VALUES,
+    API_PROTOCOL_SAFE_STATE,
+    API_PROTOCOL_SAFE_VALUES,
     ORM_NOSQL_SAFE_STATE,
     ORM_NOSQL_SAFE_VALUES,
     PATH_TRAVERSAL_SAFE_STATE,
@@ -676,6 +690,11 @@ def _build_builtin_skill_workflow_parts(
             and "execute_curl" in allowed_tools):
         parts.extend(build_business_logic_parts(get_setting, allowed_tools))
         return parts
+    elif (attack_path_type == "api_protocol_attacks"
+            and "api_protocol_attacks" in enabled_builtins
+            and "execute_curl" in allowed_tools):
+        parts.extend(build_api_protocol_parts(get_setting, allowed_tools))
+        return parts
     elif (attack_path_type == "access_control"
             and "access_control" in enabled_builtins
             and "execute_curl" in allowed_tools):
@@ -701,6 +720,9 @@ def _build_builtin_skill_workflow_parts(
         if ("race_condition" in enabled_builtins and "execute_code" in allowed_tools
                 and not get_setting('STEALTH_MODE', False)):
             parts.append(_seam.resolve_skill_part("access_control", "race_pointer", ACCESS_CONTROL_RACE_POINTER))
+        if "api_protocol_attacks" in enabled_builtins:
+            parts.append(_seam.resolve_skill_part(
+                "access_control", "api_protocol_pointer", ACCESS_CONTROL_API_PROTOCOL_POINTER))
         if get_setting('ROUTE_EXPOSURE_ENABLED', False):
             parts.append(_seam.resolve_skill_part(
                 "access_control", "route_exposure_leads", ACCESS_CONTROL_ROUTE_EXPOSURE_LEADS))
@@ -1173,6 +1195,19 @@ __all__ = [
     "BUSINESS_LOGIC_RECORD",
     "ACCESS_CONTROL_BUSINESS_LOGIC_POINTER",
     "build_business_logic_parts",
+    # GraphQL, gRPC and webhooks
+    "API_PROTOCOL_TOOLS",
+    "API_PROTOCOL_PROOF",
+    "API_PROTOCOL_SCHEMA_READER",
+    "API_PROTOCOL_ADMIN",
+    "API_PROTOCOL_MORE_DOORS",
+    "API_PROTOCOL_GRPC",
+    "API_PROTOCOL_WEBHOOKS",
+    "API_PROTOCOL_CHANGES",
+    "ACCESS_CONTROL_API_PROTOCOL_POINTER",
+    "build_api_protocol_parts",
+    "API_PROTOCOL_SAFE_STATE",
+    "API_PROTOCOL_SAFE_VALUES",
     # Path Traversal / LFI / RFI
     "PATH_TRAVERSAL_TOOLS",
     "PATH_TRAVERSAL_PHP_WRAPPERS",

@@ -402,9 +402,9 @@ Your entry is there, by its title: done. Write no second one, not to complete it
 your final answer. Not there: put it in your NEXT response.
 
 Hand-over: another person's object, a role or an admin page to `access_control`; a login, code or
-reset to `account_takeover`; a key to crack to `crypto_attack`. Use action="switch_skill" when that
-skill is listed, else name it in the final answer. That answer lists: confirmed, suspected with the
-reason, not tested, and what still exists on the target. Last, delete `/tmp/bl-RUN*`.
+reset to `account_takeover`; a key to crack to `crypto_attack`; another webhook to
+`api_protocol_attacks`. Use action="switch_skill" when that skill is listed, else name it in the final
+answer. It lists: confirmed, suspected and why, not tested, and what is left on the target. Last, delete `/tmp/bl-RUN*`.
 """
 
 # =============================================================================

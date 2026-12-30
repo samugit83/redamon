@@ -1377,6 +1377,26 @@
    "type": "int",
    "unit": "minutes"
   },
+  "apiProtocolStateChangeEnabled": {
+   "default": false,
+   "form_section": "ApiProtocolSection",
+   "group": "attack",
+   "has_default": true,
+   "mcp": "settable",
+   "meaning": "Let the agent change one harmless value of its own test account through a function that only administrators should have, send one webhook message with an effect, or send a real delivery about its own object again. It puts the value back. Off: the agent may still run such a function once with the value that is already there. The value stays the same, but the call is real and can leave a line in the history. It then sends no webhook message that could start a build, a deployment, a payment, an order or an e-mail. In stealth mode, or when the engagement forbids exploitation, it does none of this.",
+   "optional": false,
+   "phase": "standalone",
+   "prisma_type": "Boolean",
+   "roe_capped": false,
+   "roe_parse": "tighten_only",
+   "roe_safe_value": false,
+   "runtime_key": null,
+   "share": "gate",
+   "tool": "api_protocol_attacks",
+   "traffic": "active",
+   "type": "boolean",
+   "unit": "none"
+  },
   "arjunChunkSize": {
    "bounds": {
     "min": 10,
@@ -1622,7 +1642,7 @@
    "unit": "seconds"
   },
   "attackSkillConfig": {
-   "default": "{\"builtIn\":{\"cve_exploit\":false,\"supply_chain_cicd\":false,\"brute_force_credential_guess\":false,\"phishing_social_engineering\":false,\"denial_of_service\":false,\"sql_injection\":false,\"xss\":false,\"ssrf\":false,\"rce\":false,\"deserialization\":false,\"template_injection\":false,\"path_traversal\":false,\"access_control\":false,\"http_request_smuggling\":false,\"xxe\":false,\"crypto_attack\":false,\"orm_nosql_injection\":false,\"federated_identity\":false,\"account_takeover\":false,\"business_logic\":false,\"race_condition\":false,\"llm_application_attack\":false},\"user\":{}}",
+   "default": "{\"builtIn\":{\"cve_exploit\":false,\"supply_chain_cicd\":false,\"brute_force_credential_guess\":false,\"phishing_social_engineering\":false,\"denial_of_service\":false,\"sql_injection\":false,\"xss\":false,\"ssrf\":false,\"rce\":false,\"deserialization\":false,\"template_injection\":false,\"path_traversal\":false,\"api_protocol_attacks\":false,\"access_control\":false,\"http_request_smuggling\":false,\"xxe\":false,\"crypto_attack\":false,\"orm_nosql_injection\":false,\"federated_identity\":false,\"account_takeover\":false,\"business_logic\":false,\"race_condition\":false,\"llm_application_attack\":false},\"user\":{}}",
    "form_section": "AttackSkillsSection",
    "group": "agent",
    "has_default": true,
@@ -17386,6 +17406,12 @@
    "phase": "domain_discovery",
    "title": "Amass",
    "traffic": "passive"
+  },
+  "api_protocol_attacks": {
+   "form_section": "ApiProtocolSection",
+   "phase": "standalone",
+   "title": "API Protocol Attacks",
+   "traffic": "active"
   },
   "arjun": {
    "enabled_key": "ARJUN_ENABLED",

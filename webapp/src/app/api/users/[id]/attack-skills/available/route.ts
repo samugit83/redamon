@@ -70,6 +70,11 @@ const BUILT_IN_SKILLS = [
     description: 'Price, quantity, currency and coupon tampering, skipped payment steps, refund and referral loops, paid features checked only in the browser, rate-limit and captcha bypass. Proven on the last number before the order, then put back',
   },
   {
+    id: 'api_protocol_attacks',
+    name: 'API Protocol Attacks',
+    description: 'GraphQL fields and mutations, gRPC and its JSON paths, webhooks: shows that one door to the same data checks who is asking and another does not. Works on your own two test accounts',
+  },
+  {
     id: 'access_control',
     name: 'Broken Access Control',
     description: 'Authorization bypass: forced browsing, IDOR / BOLA, vertical/horizontal privilege escalation, HTTP verb tampering, 401/403 path-normalization and trust-header bypass, hidden-field / role tampering, JWT attacks, and CORS/GraphQL authz flaws',

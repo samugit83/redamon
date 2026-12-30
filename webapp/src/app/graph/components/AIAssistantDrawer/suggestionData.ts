@@ -396,6 +396,22 @@ export const EXPLOITATION_GROUPS: SESubGroup[] = [
     ],
   },
   {
+    id: 'api_protocol_attacks',
+    title: 'API Protocol Attacks',
+    items: [
+      {
+        suggestions: [
+          { label: 'Ways to a private field', prompt: 'Read the GraphQL schema and show every way to a field that sounds private' },
+          { label: 'One user reads another\'s data', prompt: 'Check with my two test accounts whether one can read the other\'s e-mail through GraphQL' },
+          { label: 'Mutations for administrators', prompt: 'Which GraphQL mutations can an ordinary user run that only administrators should? Change nothing' },
+          { label: 'gRPC against its JSON paths', prompt: 'Compare the gRPC service with its JSON paths: does one of them skip the login?' },
+          { label: 'Webhook signature and repeat', prompt: 'Is the signature of the repository webhook checked, and can an old delivery be sent again?' },
+          { label: 'Data from other services', prompt: 'Which data does the app take over from other services, and does it clean it?' },
+        ],
+      },
+    ],
+  },
+  {
     id: 'access_control',
     title: 'Broken Access Control',
     items: [

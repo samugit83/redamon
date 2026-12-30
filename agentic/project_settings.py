@@ -474,6 +474,9 @@ DEFAULT_AGENT_SETTINGS: dict[str, Any] = {
     # AI feature of the target
     'LLM_ATTACK_STATE_CHANGE_ENABLED': False,           # One undoable action through the target's assistant and one harmless item in its memory, rating or shared knowledge: what it learns can reach other users until it is taken back. ROE_FORBIDDEN_CATEGORIES 'exploitation', an informational ROE_MAX_SEVERITY_PHASE and STEALTH_MODE still remove the step
 
+    # GraphQL, gRPC and webhooks
+    'API_PROTOCOL_STATE_CHANGE_ENABLED': False,         # One harmless value of the operator's own test object changed and put back, a webhook message with an effect, or a real delivery sent again. Off, one write is left: the value that is already there. ROE_FORBIDDEN_CATEGORIES 'exploitation', an informational ROE_MAX_SEVERITY_PHASE and STEALTH_MODE remove that one too
+
     # Attack Skill Configuration
     # Every built-in skill starts OFF in a new project: a person turns on the ones the
     # engagement covers. A missing key also reads as OFF, in the UI and in
@@ -492,6 +495,7 @@ DEFAULT_AGENT_SETTINGS: dict[str, Any] = {
             'rce': False,
             'deserialization': False,
             'path_traversal': False,
+            'api_protocol_attacks': False,
             'access_control': False,
             'federated_identity': False,
             'account_takeover': False,
@@ -686,6 +690,8 @@ AGENT_SETTING_COLUMNS: dict[str, str] = {
     'RACE_CONDITION_STATE_CHANGE_ENABLED': 'raceConditionStateChangeEnabled',
     # AI feature of the target
     'LLM_ATTACK_STATE_CHANGE_ENABLED': 'llmAttackStateChangeEnabled',
+    # GraphQL, gRPC and webhooks
+    'API_PROTOCOL_STATE_CHANGE_ENABLED': 'apiProtocolStateChangeEnabled',
     'ATTACK_SKILL_CONFIG': 'attackSkillConfig',
     'ROE_RAW_TEXT': 'roeRawText',
     'ROE_CLIENT_NAME': 'roeClientName',

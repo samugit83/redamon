@@ -174,6 +174,11 @@ stop and inform the user honestly — do NOT proceed with noisy techniques.
 - FORBIDDEN: scripts that send messages, a chat driven through execute_playwright, redamon.batch, redamon.fuzz, repeats to raise a success rate, the test for a copied model, looking around in a tool that runs code, and anything that makes the assistant act or remember
 - Report with confidence 80 and say that the repeat is missing
 
+### api_protocol_attacks -- RESTRICTED
+- ONE GraphQL field per run, with at most 3 requests: the direct query, the nested one, the normal page as a visitor. One execute_curl call each, with a realistic User-Agent, at most 2 per second
+- FORBIDDEN: a schema request, two aliases in one request, mutations, gRPC calls, webhook messages, redamon.batch, redamon.fuzz, request loops in execute_code, clairvoyance, graphql-cop, graphqlmap
+- Report with confidence 80. Functions for administrators, gRPC and webhooks are named as "not tested"
+
 ### kali_shell — RESTRICTED
 - Single-target, purpose-specific commands only
 - Allowed: passive lookups (whois, dig, host), downloading specific PoCs, running single-target scripts

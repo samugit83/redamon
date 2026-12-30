@@ -366,11 +366,11 @@ class TestText(unittest.TestCase):
         exist yet must not be named at all."""
         text = flat(own_text(everything()))
         ending = flat(on.ORM_NOSQL_PROOF).split("**Not this bug.**", 1)[1]
-        self.assertEqual(re.findall(r"`(sql_injection|access_control|account_takeover)`", text),
-                         ["sql_injection", "access_control", "account_takeover"])
+        self.assertEqual(re.findall(r"`(sql_injection|access_control|account_takeover|api_protocol_attacks)`", text),
+                         ["sql_injection", "api_protocol_attacks", "access_control", "account_takeover"])
         self.assertTrue(ending.endswith(
-            "Only when that skill is listed, else name the lead in your final answer."), ending)
-        self.assertNotRegex(text, r"llm_application_attack|supply_chain_cicd|api_protocol_attacks|"
+            "Only when listed, else name it as a lead."), ending)
+        self.assertNotRegex(text, r"llm_application_attack|supply_chain_cicd|"
                                   r"web_cache_poisoning|\baccess_control\b[^`]")
 
     def test_every_query_is_scoped_to_the_tenant(self):
@@ -664,8 +664,8 @@ class TestSafetyText(unittest.TestCase):
             "Only your own rows come back: it is about your data.",
             "The page shows the field elsewhere, or says you can search it: a feature, not a leak.",
             'SQL syntax decides: action="switch_skill" to `sql_injection`. A wrong type opens the login, a changed id '
-            "works, or you can simply select the field: `access_control`. A reset link you can guess or use twice: "
-            "`account_takeover`."),
+            "works, or you can select the field (GraphQL: `api_protocol_attacks` if listed): `access_control`. A reset "
+            "link to guess or use twice: `account_takeover`."),
         "reference": (
             "One request per call here too, and all of it counts in the 30 requests per endpoint.",
             'Send one T of each spelling on a field you see, in this order: `f__startswith=`, then '
@@ -1147,9 +1147,9 @@ class AgentLayers(unittest.TestCase):
             self.assertIn(keyword, section.split("- Keywords: ", 1)[1].strip().split(", "))
         self.assertIn("if the request is specifically about an ORM leak, NoSQL / MongoDB operators, or a filter object on "
                       f"a hidden field, use the `{SKILL}` skill instead", c._UNCLASSIFIED_DISTINCTIONS[SKILL])
-        self.assertIn("Boundary, when that skill is listed (else unclassified): SQL syntax or sqlmap is sql_injection; "
-                      '"bypass the login" with no operator named, or a GraphQL field the caller can select, is '
-                      "access_control.", questions)
+        self.assertIn("Boundary, when listed (else unclassified): SQL syntax or sqlmap is sql_injection; "
+                      '"bypass the login" with no operator, or a selectable GraphQL field (api_protocol_attacks '
+                      "if listed), is access_control.", questions)
         menu = c.build_skill_menu({SKILL, "sql_injection", "xss"}, [])
         self.assertLess(menu.index("### sql_injection"), menu.index(f"### {SKILL}"))
         self.assertLess(menu.index(f"### {SKILL}"), menu.index("### xss"))

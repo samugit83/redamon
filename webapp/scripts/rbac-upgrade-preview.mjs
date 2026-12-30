@@ -726,6 +726,7 @@ export const DOWNGRADE_COLUMNS = [
   { table: 'projects', column: 'business_logic_state_change_enabled', step: null, feature: 'Business Logic skill', unset: 'false', lost: "each project's switch for completing orders, payments and refunds (off again after a re-upgrade)" },
   { table: 'projects', column: 'race_condition_state_change_enabled', step: null, feature: 'Race Conditions skill', unset: 'false', lost: "each project's switch for racing orders, payments and balances (off again after a re-upgrade)" },
   { table: 'projects', column: 'llm_attack_state_change_enabled', step: null, feature: 'AI Feature Attacks skill', unset: 'false', lost: "each project's switch for the AI Feature Attacks skill's actions and shared items (off again after a re-upgrade)" },
+  { table: 'projects', column: 'api_protocol_state_change_enabled', step: null, feature: 'API Protocol Attacks skill', unset: 'false', lost: "each project's switch for the API Protocol Attacks skill's real changes on test objects (off again after a re-upgrade)" },
   { table: 'projects', column: 'naabu_run_timeout', step: null, feature: 'Naabu run timeout (recon audit R-9)', unset: '1800', lost: "each project's Naabu run timeout" },
   ...[
     ['recon', 'full recon'],
