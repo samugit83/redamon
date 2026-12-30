@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import importlib
 import json
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -25,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import test_tradecraft_library_now_prompt as real  # noqa: E402
 from prompts import FOCUSED_SKILLS, build_attack_path_behavior, build_focus_rules, build_informational_guidance  # noqa: E402
+from prompts.tool_registry import TOOL_REGISTRY  # noqa: E402
 from state import KNOWN_ATTACK_PATHS  # noqa: E402
 from test_tradecraft_hints import state  # noqa: E402
 
@@ -46,10 +48,13 @@ POINTS = {
     "wins over": "These rules win over general advice to look wider or test more. ",
     "never weaker": "Stricter limits win over them: the Rules of Engagement, stealth mode, the skill's own.\n",
     "what": "- Work on the pages, accounts and objects {who} names (only a host: what its start page links to). ",
-    "no search": "No port sweep, crawler, path or parameter search or guessed address, unless {who} asks for it. ",
     "where from": "Graph first, then the links, forms and scripts of these pages. ",
     # A check that changes something reads the page before, after and once more when it is put back.
-    "each page once": "Read each page once, and again only to see a state you changed or when a check needs its control.\n",
+    "each page once": "Read page by page with curl or a script, each once, and again only to see a state you changed or "
+                      "when a check needs its control. ",
+    # By name: a run that read "no crawler" started katana all the same, 40 requests for a task about two pages.
+    "no search": "No execute_katana, execute_httpx, execute_ffuf, execute_arjun, execute_gau, execute_naabu, execute_nmap "
+                 "or other crawler, port sweep, path or parameter search or guessed address, unless {who} asks for it.\n",
     # A narrow question was answered after 490 s, then the skill's other checks ran for 500 s more.
     "only what answers": '- Run only the skill\'s checks that answer {question}; an open one ("test the sign-in") gets all. ',
     "no wider plan": "No plan, hypothesis or fireteam task adds more.\n",
@@ -139,7 +144,13 @@ class TheText(unittest.TestCase):
 
     def test_it_stays_short(self):
         for words in (SOLO, MEMBER):
-            self.assertLessEqual(len(text_for(words)), 1_460)
+            self.assertLessEqual(len(text_for(words)), 1_600)
+
+    def test_it_names_tools_that_exist(self):
+        """The names are a prohibition, so a tool the project does not allow may stand there; a misspelt one forbids nothing."""
+        named = {name for words in (SOLO, MEMBER) for name in re.findall(r"\bexecute_\w+", text_for(words))}
+        self.assertEqual(named, {f"execute_{tool}" for tool in ("katana", "httpx", "ffuf", "arjun", "gau", "naabu", "nmap")})
+        self.assertLessEqual(named, set(TOOL_REGISTRY))
 
     def test_it_stands_apart_from_the_text_around_it(self):
         for text in (build_focus_rules("account_takeover"), build_focus_rules("account_takeover", member=True)):

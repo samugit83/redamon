@@ -1202,7 +1202,7 @@ FOCUSED_SKILLS = frozenset({
 _FOCUS_RULES = """## Stay with what {who} names
 
 These rules win over general advice to look wider or test more. Stricter limits win over them: the Rules of Engagement, stealth mode, the skill's own.
-- Work on the pages, accounts and objects {who} names (only a host: what its start page links to). No port sweep, crawler, path or parameter search or guessed address, unless {who} asks for it. Graph first, then the links, forms and scripts of these pages. Read each page once, and again only to see a state you changed or when a check needs its control.
+- Work on the pages, accounts and objects {who} names (only a host: what its start page links to). Graph first, then the links, forms and scripts of these pages. Read page by page with curl or a script, each once, and again only to see a state you changed or when a check needs its control. No execute_katana, execute_httpx, execute_ffuf, execute_arjun, execute_gau, execute_naabu, execute_nmap or other crawler, port sweep, path or parameter search or guessed address, unless {who} asks for it.
 - Run only the skill's checks that answer {question}; an open one ("test the sign-in") gets all. No plan, hypothesis or fireteam task adds more.
 - One sign-in per account and state: the first script saves the session in a file, later scripts of any tool load it. Sign in again only when it is gone or a check needs a new one. {session_file}
 - Every named thing gets its answer AND its control, then it is closed: no second proof in any tool, except a repeat the skill asks for. The rest is one line: "not asked, not tested".

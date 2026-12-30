@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 from langchain_core.messages import AIMessage, HumanMessage
 
+import workspace_fs
 from state import (
     AgentState,
     ConversationObjective,
@@ -455,6 +456,8 @@ async def initialize_node(state: AgentState, config, *, llm, neo4j_creds) -> dic
         return refusal
     if updates.get("_guardrail_blocked") is False:
         state = {**state, "_guardrail_blocked": False}
+    if project_id != "unknown":     # what get_config_values says of a run without a project
+        workspace_fs.prepare_for_run(project_id)
     result = await _initialize(state, config, llm=llm, neo4j_creds=neo4j_creds)
     result = {**result, **_white_box_seed(state, result)}
     return {**result, **updates, **_roe_warning_update(user_id, project_id, session_id)}
