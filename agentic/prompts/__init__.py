@@ -103,6 +103,11 @@ from .ssrf_prompts import (
     SSRF_GOPHER_CHAINS,
     SSRF_DNS_REBINDING,
     SSRF_PAYLOAD_REFERENCE,
+    SSRF_PROTOCOL_EDGES,
+    SSRF_REDIRECT_LOOP,
+    SSRF_REDIRECT_OWN_SERVER,
+    SSRF_H2_CONNECT,
+    SSRF_EDGE_PROOF,
     SSRF_INJECTION_POINT_LEADS,
     SSRF_CLOUD_PROVIDER_BLOCKS,
     SSRF_CLOUD_DISABLED_STUB,
@@ -374,6 +379,20 @@ def _roe_forbids_exploitation(get_setting) -> bool:
             or get_setting('ROE_MAX_SEVERITY_PHASE', 'post_exploitation') == 'informational')
 
 
+#: The CONNECT part asks each port once. The setting may name any number of them, the part takes this many.
+_SSRF_CONNECT_MAX_PORTS = 12
+
+
+def _ssrf_connect_ports(setting) -> str:
+    """The ports of SSRF_PORT_SCAN_PORTS for a loop in a shell. Whole numbers only: the setting is free text."""
+    ports = []
+    for word in str(setting or '').split(','):
+        word = word.strip()
+        if word.isascii() and word.isdigit() and len(word) <= 5 and 1 <= int(word) <= 65535 and word not in ports:
+            ports.append(word)
+    return ' '.join(ports[:_SSRF_CONNECT_MAX_PORTS])
+
+
 def build_builtin_skill_workflow(
     attack_path_type: str,
     allowed_tools,
@@ -512,6 +531,9 @@ def _build_builtin_skill_workflow_parts(
         ssrf_gopher_enabled = get_setting('SSRF_GOPHER_ENABLED', True)
         ssrf_rebind_enabled = get_setting('SSRF_DNS_REBINDING_ENABLED', True)
         ssrf_payref_enabled = get_setting('SSRF_PAYLOAD_REFERENCE_ENABLED', True)
+        # Read the engagement's limits here, never through ROE_ENABLED: a project may have only one of them.
+        ssrf_edges = (not _roe_forbids_exploitation(get_setting)
+                      and not get_setting('STEALTH_MODE', False))
 
         # Build cloud section: filter SSRF_CLOUD_PROVIDER_BLOCKS by enabled
         # providers if cloud-metadata is on, else inject the disabled stub.
@@ -557,10 +579,23 @@ def _build_builtin_skill_workflow_parts(
             parts.append(_seam.resolve_skill_part("ssrf", "oob_workflow", SSRF_OOB_WORKFLOW))
         if ssrf_gopher_enabled:
             parts.append(_seam.resolve_skill_part("ssrf", "gopher_chains", SSRF_GOPHER_CHAINS))
+            if ssrf_edges:
+                parts.append(_seam.resolve_skill_part("ssrf", "protocol_edges", SSRF_PROTOCOL_EDGES))
         if ssrf_rebind_enabled:
             parts.append(_seam.resolve_skill_part("ssrf", "dns_rebinding", SSRF_DNS_REBINDING))
         if ssrf_payref_enabled:
             parts.append(_seam.resolve_skill_part("ssrf", "payload_reference", SSRF_PAYLOAD_REFERENCE))
+        if ssrf_edges:
+            parts.append(_seam.resolve_skill_part("ssrf", "redirect_loop", SSRF_REDIRECT_LOOP))
+            if ssrf_oob_enabled and "execute_code" in allowed_tools:
+                parts.append(_seam.resolve_skill_part("ssrf", "redirect_own_server", SSRF_REDIRECT_OWN_SERVER))
+            # No RoE field says "no scans": an engagement that forbids a port scanner means it.
+            scans_forbidden = {"execute_nmap", "execute_naabu"} & set(get_setting('ROE_FORBIDDEN_TOOLS', []) or [])
+            connect_ports = _ssrf_connect_ports(ssrf_settings['ssrf_port_scan_ports'])
+            if connect_ports and not scans_forbidden and "kali_shell" in allowed_tools:
+                parts.append(_seam.resolve_skill_part(
+                    "ssrf", "h2_connect", SSRF_H2_CONNECT, {'ssrf_connect_ports': connect_ports}))
+            parts.append(_seam.resolve_skill_part("ssrf", "edge_proof", SSRF_EDGE_PROOF))
         if get_setting('INJECTION_POINT_SCAN_ENABLED', False):
             parts.append(_seam.resolve_skill_part(
                 "ssrf", "injection_point_leads", SSRF_INJECTION_POINT_LEADS))
@@ -1129,6 +1164,11 @@ __all__ = [
     "SSRF_GOPHER_CHAINS",
     "SSRF_DNS_REBINDING",
     "SSRF_PAYLOAD_REFERENCE",
+    "SSRF_PROTOCOL_EDGES",
+    "SSRF_REDIRECT_LOOP",
+    "SSRF_REDIRECT_OWN_SERVER",
+    "SSRF_H2_CONNECT",
+    "SSRF_EDGE_PROOF",
     "SSRF_INJECTION_POINT_LEADS",
     "SSRF_CLOUD_PROVIDER_BLOCKS",
     "SSRF_CLOUD_DISABLED_STUB",

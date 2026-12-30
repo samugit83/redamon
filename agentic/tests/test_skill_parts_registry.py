@@ -46,8 +46,13 @@ EXPECTED = [
     ("ssrf", "tools", "template"),
     ("ssrf", "oob_workflow", "plain"),
     ("ssrf", "gopher_chains", "plain"),
+    ("ssrf", "protocol_edges", "plain"),
     ("ssrf", "dns_rebinding", "plain"),
     ("ssrf", "payload_reference", "plain"),
+    ("ssrf", "redirect_loop", "plain"),
+    ("ssrf", "redirect_own_server", "plain"),
+    ("ssrf", "h2_connect", "template"),
+    ("ssrf", "edge_proof", "plain"),
     ("ssrf", "injection_point_leads", "plain"),
     ("path_traversal", "tools", "template"),
     ("path_traversal", "safe_values", "plain"),
@@ -204,6 +209,7 @@ EXPECTED_PLACEHOLDERS = {
     "api_protocol_attacks/tools": {"api_protocol_calls", "api_protocol_changes", "api_protocol_data_handling"},
     "web_cache_poisoning/tools": {"web_cache_inputs", "web_cache_data_handling"},
     "xss/tools": {"xss_blind_callback_enabled", "xss_csp_bypass_enabled", "xss_dalfox_enabled"},
+    "ssrf/h2_connect": {"ssrf_connect_ports"},
     "ssrf/tools": {"ssrf_cloud_metadata_enabled", "ssrf_cloud_providers", "ssrf_cloud_section",
                    "ssrf_custom_targets_section", "ssrf_dns_rebinding_enabled",
                    "ssrf_gopher_enabled", "ssrf_internal_ranges", "ssrf_oob_callback_enabled",
@@ -237,7 +243,7 @@ def _resolve(constant: str):
 def test_parts_and_order_are_the_published_list():
     got = [(p.skill_id, p.part_id, p.kind) for p in skill_parts.all_parts()]
     assert got == EXPECTED
-    assert len(got) == 166
+    assert len(got) == 171
 
 
 def test_text_is_the_module_constant_itself():

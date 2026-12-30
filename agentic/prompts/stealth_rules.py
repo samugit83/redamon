@@ -184,6 +184,11 @@ stop and inform the user honestly — do NOT proceed with noisy techniques.
 - FORBIDDEN: a schema request, two aliases in one request, mutations, gRPC calls, webhook messages, redamon.batch, redamon.fuzz, request loops in execute_code, clairvoyance, graphql-cop, graphqlmap
 - Report with confidence 80. Functions for administrators, gRPC and webhooks are named as "not tested"
 
+### ssrf -- RESTRICTED
+- Allowed: single execute_curl calls to one fetcher field, one internal address at a time, at most 2 requests per second
+- FORBIDDEN: a loop over ports or address ranges, a chain of redirects, a CONNECT through a front, a callback of any kind, a server of your own
+- Report the rest as not tested in stealth mode
+
 ### kali_shell — RESTRICTED
 - Single-target, purpose-specific commands only
 - Allowed: passive lookups (whois, dig, host), downloading specific PoCs, running single-target scripts

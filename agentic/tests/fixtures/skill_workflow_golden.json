@@ -73,8 +73,8 @@
    "sha256": "28c84326e66391165e118d720df8605dbfc272d90ccc40714b934c0f5b779749"
   },
   "all_off/exploitation/ssrf": {
-   "chars": 13366,
-   "sha256": "f690596561c37ac29c75450e1ddc8ac270ead6d1cfc2859d6aa572e81ef4f79b"
+   "chars": 18746,
+   "sha256": "ceb9eb18424448821088cea67cd99675e8e348405aef854822836828159667b5"
   },
   "all_off/exploitation/supply_chain_cicd": {
    "chars": 22669,
@@ -169,8 +169,8 @@
    "sha256": "28c84326e66391165e118d720df8605dbfc272d90ccc40714b934c0f5b779749"
   },
   "all_off/informational/ssrf": {
-   "chars": 13366,
-   "sha256": "f690596561c37ac29c75450e1ddc8ac270ead6d1cfc2859d6aa572e81ef4f79b"
+   "chars": 18746,
+   "sha256": "ceb9eb18424448821088cea67cd99675e8e348405aef854822836828159667b5"
   },
   "all_off/informational/supply_chain_cicd": {
    "chars": 22669,
@@ -265,8 +265,8 @@
    "sha256": "76aa5a04d49d43c391a974357ffcebf58f9b9ce3a03bae4e553ff66e7f65e2e0"
   },
   "all_on/exploitation/ssrf": {
-   "chars": 38140,
-   "sha256": "22c38cad99526ed2e61dd475bf8fa615fca2e37bde07bdaf14b3ea3796751287"
+   "chars": 50841,
+   "sha256": "0512764fdd4cee9c1bfbad91844c3507c1214da83ac4c99fe7b434f67c5ce0da"
   },
   "all_on/exploitation/supply_chain_cicd": {
    "chars": 22669,
@@ -361,8 +361,8 @@
    "sha256": "76aa5a04d49d43c391a974357ffcebf58f9b9ce3a03bae4e553ff66e7f65e2e0"
   },
   "all_on/informational/ssrf": {
-   "chars": 38140,
-   "sha256": "22c38cad99526ed2e61dd475bf8fa615fca2e37bde07bdaf14b3ea3796751287"
+   "chars": 50841,
+   "sha256": "0512764fdd4cee9c1bfbad91844c3507c1214da83ac4c99fe7b434f67c5ce0da"
   },
   "all_on/informational/supply_chain_cicd": {
    "chars": 22669,
@@ -513,8 +513,8 @@
    "sha256": "28c84326e66391165e118d720df8605dbfc272d90ccc40714b934c0f5b779749"
   },
   "defaults/exploitation/ssrf": {
-   "chars": 25942,
-   "sha256": "58c2e52511fda3fe18939eede72d62fa08a530476c13cada1e5c5df563dab579"
+   "chars": 38594,
+   "sha256": "8ab1847683f7462357d25a2be48c0979b0f14237dbbcc1dd4be8173ed41c5ba4"
   },
   "defaults/exploitation/supply_chain_cicd": {
    "chars": 22669,
@@ -609,8 +609,8 @@
    "sha256": "28c84326e66391165e118d720df8605dbfc272d90ccc40714b934c0f5b779749"
   },
   "defaults/informational/ssrf": {
-   "chars": 25942,
-   "sha256": "58c2e52511fda3fe18939eede72d62fa08a530476c13cada1e5c5df563dab579"
+   "chars": 38594,
+   "sha256": "8ab1847683f7462357d25a2be48c0979b0f14237dbbcc1dd4be8173ed41c5ba4"
   },
   "defaults/informational/supply_chain_cicd": {
    "chars": 22669,
@@ -705,8 +705,8 @@
    "sha256": "28c84326e66391165e118d720df8605dbfc272d90ccc40714b934c0f5b779749"
   },
   "roe_restricted/exploitation/ssrf": {
-   "chars": 25942,
-   "sha256": "58c2e52511fda3fe18939eede72d62fa08a530476c13cada1e5c5df563dab579"
+   "chars": 38594,
+   "sha256": "8ab1847683f7462357d25a2be48c0979b0f14237dbbcc1dd4be8173ed41c5ba4"
   },
   "roe_restricted/exploitation/supply_chain_cicd": {
    "chars": 22669,
@@ -801,8 +801,8 @@
    "sha256": "28c84326e66391165e118d720df8605dbfc272d90ccc40714b934c0f5b779749"
   },
   "roe_restricted/informational/ssrf": {
-   "chars": 25942,
-   "sha256": "58c2e52511fda3fe18939eede72d62fa08a530476c13cada1e5c5df563dab579"
+   "chars": 38594,
+   "sha256": "8ab1847683f7462357d25a2be48c0979b0f14237dbbcc1dd4be8173ed41c5ba4"
   },
   "roe_restricted/informational/supply_chain_cicd": {
    "chars": 22669,
@@ -1221,11 +1221,14 @@
    "sha256": "c9ff7a6d293dc04d7a261fd75b00eb46f821bb7c31fd40a98ff44f003338d3c6"
   },
   "all_off/ssrf": {
-   "chars": 13318,
+   "chars": 18698,
    "parts": [
-    "45bb09275ad55f0dcf9d0c9267fa933dcf3ad23ac02eaa42ba407b07cd9c45a3"
+    "3ae2c6cfa7b4bf046f3eecf2fbcef17f1bd098bc5bcb10b2808724469db03357",
+    "b04dc29e782da6c1cec313f9ca8056a063ab458dd65b6ddcfb899ba1ea85bf63",
+    "f66afb4f2192e6143601af50106a519d79b67a7591198b57500b68ae1290417e",
+    "08323ded71bef877958b59edfdf5a42547f83dfcf0e2690a29f12f5d537df422"
    ],
-   "sha256": "45bb09275ad55f0dcf9d0c9267fa933dcf3ad23ac02eaa42ba407b07cd9c45a3"
+   "sha256": "8688617c68a54705560c6f857e26a2fb0ce028e7371577974bc0432453ebfa92"
   },
   "all_off/supply_chain_cicd": {
    "chars": 22621,
@@ -1512,16 +1515,21 @@
    "sha256": "6b06164c0b80b6e52941dae0274299f86b7ea843d0e1df9adf5cc6c9e9419e99"
   },
   "all_on/ssrf": {
-   "chars": 38092,
+   "chars": 50793,
    "parts": [
-    "19b0aebbe88a19168e3534611210d1db1e9859aab1e91946f12d29c5fc37697c",
-    "bf3a85f6c38cead428ed9db070b6d5a87d24f253120f9a4ec66c1686e556caeb",
+    "007240a066932646af307ce98f573f50dbb1de63b8d2e8b2e8b58e664f2b6882",
+    "2255e9451a0ea7d47ea351b815dcd0570bae7d4a94e7926d02ba9df130b6bc82",
     "2cf4733c8f1dfd4a55248c4b33bf82457b69ef077a391b81cfda0bbde2347cf4",
+    "0cd4dfb55f84c4fafcc3f6e44f85692d4ee73932d1af213361367ce1f89ea3b0",
     "b7892318f4db2f1a07b197cead5ba705f7617f67e5f9aea3e19e10bcb6564f21",
     "4e6dd3cb136bb361b75e67343aaff3805d4049f399323b8432e832feb8d6f5b2",
-    "303d780402661618e33cb7d4f923949b729e7a47084471f4248ca06f7b2e67a4"
+    "b04dc29e782da6c1cec313f9ca8056a063ab458dd65b6ddcfb899ba1ea85bf63",
+    "0bb5503081cba7cd0aa57a8b1c4fe7de85b27cd1d3a9cbf00c48fc899fd85c0b",
+    "f66afb4f2192e6143601af50106a519d79b67a7591198b57500b68ae1290417e",
+    "08323ded71bef877958b59edfdf5a42547f83dfcf0e2690a29f12f5d537df422",
+    "a9e5ef24773fd72eddda3f74dcce6df8faef4b2d185226b94147231d12752444"
    ],
-   "sha256": "11b30fe8b1f228dce737bbafa4f2ab345573c1ec42219c471dc4aea23586f875"
+   "sha256": "9905a521daa4ebcc1946d30e9ea44725b9654506b6fef3a847b080b61389fc0e"
   },
   "all_on/supply_chain_cicd": {
    "chars": 22621,
@@ -1875,15 +1883,20 @@
    "sha256": "c9ff7a6d293dc04d7a261fd75b00eb46f821bb7c31fd40a98ff44f003338d3c6"
   },
   "defaults/ssrf": {
-   "chars": 25894,
+   "chars": 38546,
    "parts": [
-    "203b12df3b72bc345a86a7a2440e131cf8e691cc4d393ec7c1d86dd558efe571",
-    "bf3a85f6c38cead428ed9db070b6d5a87d24f253120f9a4ec66c1686e556caeb",
+    "a246979741e343ddbd399fb0529697ca81430f5a5eadf911f0bf876aaf02ec0e",
+    "2255e9451a0ea7d47ea351b815dcd0570bae7d4a94e7926d02ba9df130b6bc82",
     "2cf4733c8f1dfd4a55248c4b33bf82457b69ef077a391b81cfda0bbde2347cf4",
+    "0cd4dfb55f84c4fafcc3f6e44f85692d4ee73932d1af213361367ce1f89ea3b0",
     "b7892318f4db2f1a07b197cead5ba705f7617f67e5f9aea3e19e10bcb6564f21",
-    "4e6dd3cb136bb361b75e67343aaff3805d4049f399323b8432e832feb8d6f5b2"
+    "4e6dd3cb136bb361b75e67343aaff3805d4049f399323b8432e832feb8d6f5b2",
+    "b04dc29e782da6c1cec313f9ca8056a063ab458dd65b6ddcfb899ba1ea85bf63",
+    "0bb5503081cba7cd0aa57a8b1c4fe7de85b27cd1d3a9cbf00c48fc899fd85c0b",
+    "f66afb4f2192e6143601af50106a519d79b67a7591198b57500b68ae1290417e",
+    "08323ded71bef877958b59edfdf5a42547f83dfcf0e2690a29f12f5d537df422"
    ],
-   "sha256": "7a816162e5ced014beab9ed4ae381ccc76a5eac68faad430c7b0412423cf0961"
+   "sha256": "b25ff021bcf1b33713cf8ecfdc274270f62452f178c4950768811ddfa67aa88a"
   },
   "defaults/supply_chain_cicd": {
    "chars": 22621,
@@ -2136,15 +2149,20 @@
    "sha256": "c9ff7a6d293dc04d7a261fd75b00eb46f821bb7c31fd40a98ff44f003338d3c6"
   },
   "roe_restricted/ssrf": {
-   "chars": 25894,
+   "chars": 38546,
    "parts": [
-    "203b12df3b72bc345a86a7a2440e131cf8e691cc4d393ec7c1d86dd558efe571",
-    "bf3a85f6c38cead428ed9db070b6d5a87d24f253120f9a4ec66c1686e556caeb",
+    "a246979741e343ddbd399fb0529697ca81430f5a5eadf911f0bf876aaf02ec0e",
+    "2255e9451a0ea7d47ea351b815dcd0570bae7d4a94e7926d02ba9df130b6bc82",
     "2cf4733c8f1dfd4a55248c4b33bf82457b69ef077a391b81cfda0bbde2347cf4",
+    "0cd4dfb55f84c4fafcc3f6e44f85692d4ee73932d1af213361367ce1f89ea3b0",
     "b7892318f4db2f1a07b197cead5ba705f7617f67e5f9aea3e19e10bcb6564f21",
-    "4e6dd3cb136bb361b75e67343aaff3805d4049f399323b8432e832feb8d6f5b2"
+    "4e6dd3cb136bb361b75e67343aaff3805d4049f399323b8432e832feb8d6f5b2",
+    "b04dc29e782da6c1cec313f9ca8056a063ab458dd65b6ddcfb899ba1ea85bf63",
+    "0bb5503081cba7cd0aa57a8b1c4fe7de85b27cd1d3a9cbf00c48fc899fd85c0b",
+    "f66afb4f2192e6143601af50106a519d79b67a7591198b57500b68ae1290417e",
+    "08323ded71bef877958b59edfdf5a42547f83dfcf0e2690a29f12f5d537df422"
    ],
-   "sha256": "7a816162e5ced014beab9ed4ae381ccc76a5eac68faad430c7b0412423cf0961"
+   "sha256": "b25ff021bcf1b33713cf8ecfdc274270f62452f178c4950768811ddfa67aa88a"
   },
   "roe_restricted/supply_chain_cicd": {
    "chars": 22621,

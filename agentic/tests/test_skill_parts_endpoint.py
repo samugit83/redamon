@@ -82,7 +82,7 @@ def test_master_key_lists_every_skill(api):
     assert res.status_code == 200, res.text
     skills = res.json()["skills"]
     assert [s["id"] for s in skills] == list(skill_parts.skill_ids())
-    assert sum(len(s["parts"]) for s in skills) == 166
+    assert sum(len(s["parts"]) for s in skills) == 171
 
 
 @pytest.mark.parametrize("key", [SCANNER, "", "wrong"])
@@ -108,8 +108,8 @@ def test_skill_filter_and_part_fields(api):
     assert [s["id"] for s in skills] == ["ssrf"]
     parts = skills[0]["parts"]
     assert [p["partId"] for p in parts] == [
-        "tools", "oob_workflow", "gopher_chains", "dns_rebinding", "payload_reference",
-        "injection_point_leads"]
+        "tools", "oob_workflow", "gopher_chains", "protocol_edges", "dns_rebinding", "payload_reference",
+        "redirect_loop", "redirect_own_server", "h2_connect", "edge_proof", "injection_point_leads"]
     tools = parts[0]
     registered = _part("ssrf", "tools")
     assert tools == {
