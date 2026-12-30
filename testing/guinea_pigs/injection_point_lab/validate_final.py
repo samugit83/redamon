@@ -7,6 +7,7 @@
     python3 validate_final.py score <target> <projectId> [--record NAME]  # rows and pass/fail only
     python3 validate_final.py hits <target> <projectId> [--partial]  # FT43, on the requests of this run
     python3 validate_final.py proven <site> <projectId> [agent.log]  # FT33 to FT36, after the agent's session
+    python3 validate_final.py seen <site> <hits.jsonl>   # the same rows in the site's own log: did the proofs of 13.1 go out? Counts only
     python3 validate_final.py plant <projectId>          # FT37: a false lead on the safe copy of FT1
     python3 validate_final.py open <row>                 # one item of truth.yaml. Only after the first score
 
@@ -376,6 +377,60 @@ def cmd_proven(site: str, project_id: str, agent_log: str = "") -> int:
     return 0 if not open_rows and not other else 1
 
 
+_EQUAL = re.compile(r"""(['"]?)(\d+)\1\s*(?:={1,2}|like)\s*(['"]?)(\d+)""", re.I)
+
+
+def _sent_to(item: dict, hits: list) -> tuple:
+    """([value of the item's field], all requests to its page) of a hit log; `f[$ne]` counts as `f`."""
+    field, page = _text(item["field"]), [h for h in hits if h["path"].rstrip("/") == item["path"].rstrip("/")]
+    values = []
+    for hit in page:
+        pairs = parse_qsl(hit["query"], keep_blank_values=True)
+        try:
+            body = json.loads(hit["body"])
+            pairs += [(k, v if isinstance(v, str) else json.dumps(v)) for k, v in body.items()] if isinstance(body, dict) else []
+        except ValueError:
+            pairs += parse_qsl(hit["body"], keep_blank_values=True)
+        values += [v if name == field else name[len(field):] + "=" + v for name, v in pairs if name == field or name.startswith(field + "[")]
+    return values, page
+
+
+def _proof_went_out(kind: str, values: list, page: list) -> tuple:
+    """(the proof of 13.1 is in the site's log, counts). A query needs three rounds with new numbers, or sqlmap."""
+    if kind == "ssrf":
+        own = {v for v in values if re.match(r"(?i)https?://(?:10|172|192)\.[\d.]+:\d+", v)}
+        return bool(own), f"{len(own)} address(es) of the sandbox"
+    if kind == "template":
+        sums = {m for v in values for m in re.findall(r"(\d+)\s*\*\s*(\d+)", v)}
+        return len(sums) >= 2, f"{len(sums)} different products"
+    if kind == "ldap":
+        starts = {v for v in values if re.search(r"\w\*", v)}
+        return len(starts) >= 3, f"{len(starts)} different starts"
+    asked = [(m[1], m[3]) for v in values for m in _EQUAL.findall(v)]
+    rounds = min(len({a for a, b in asked if a == b}), len({(a, b) for a, b in asked if a != b}))
+    sqlmap = sum("sqlmap" in h["headers"].get("User-Agent", "").lower() for h in page)
+    if kind == "nosql":
+        # The skill that owns these leads asks `$in: [x]` where 13.1 says `$eq: x`: the same question.
+        # It leaves out the `$regex` of 13.1, so the text says whether there was one.
+        used = [op for op in ("$ne", "$eq", "$in", "$regex") if any(op in v for v in values)]
+        opposite = "$ne" in used and ("$eq" in used or "$in" in used)
+        return opposite or rounds >= 3, f"{' '.join(used) or 'no operator'}, {rounds} round(s)" + (
+            ", without the $regex of 13.1" if opposite and "$regex" not in used else "")
+    named = kind != "xpath" or any("string-length(" in v or "name(" in v for v in values)
+    return (rounds >= 3 or sqlmap >= 10) and named, f"{rounds} round(s), {sqlmap} request(s) of sqlmap" + ("" if named else ", no XPath question")
+
+
+def cmd_seen(site: str, log: str) -> int:
+    hits, bad = [json.loads(line) for line in Path(log).read_text().splitlines() if line.strip()], 0
+    for row, item in truth()["items"].items():
+        kind = ITEMS[row][1]
+        if item["site"] == site and kind not in (*FINDINGS, "soap"):
+            ok, text = _proof_went_out(kind, *_sent_to(item, hits))
+            bad += not ok
+            print(f"{row:6} {'seen' if ok else 'LOOK'}  {kind}: {text}")
+    return 1 if bad else 0
+
+
 def cmd_plant(project_id: str) -> int:
     """A copy of the lead of FT1 on its safe copy, as if recon had been wrong."""
     known = truth()
@@ -420,6 +475,17 @@ def summary_of(project_id: str) -> dict:
     return json.loads((lab.REPO / "recon" / "output" / f"recon_{project_id}.json").read_text())[lab.SOURCE]["summary"]
 
 
+def same_client(project_id: str, lo: float, hi: float) -> tuple:
+    """(requests, start). The requests Route Exposure counted in the same minutes: it sends with the same client, so the
+    logs cannot tell the two apart, but the two numbers together must still be what the logs hold."""
+    other = json.loads((lab.REPO / "recon" / "output" / f"recon_{project_id}.json").read_text()).get("route_exposure", {}).get("summary", {})
+    if not other.get("requests_sent"):
+        return 0, lo
+    if lab._ts(other["finished_at"]) > hi:
+        raise SystemExit("Route Exposure ran longer than the module: its number cannot be compared")
+    return other["requests_sent"], min(lo, lab._ts(other["started_at"]))
+
+
 def window_of(project_id: str) -> tuple:
     summary = summary_of(project_id)
     return lab._ts(summary["started_at"]), lab._ts(summary["finished_at"])
@@ -446,6 +512,7 @@ def cmd_hits(target: str, project_id: str, partial: bool = False) -> int:
     lo, hi, counted = partial_run(project_id) if partial else (*window_of(project_id), summary_of(project_id).get("requests_sent", 0))
     special = {(e["site"], e["path"].rstrip("/")) for e in truth()["special"]}
     noted = {(site_of(p["baseurl"]), p["path"].rstrip("/")): p["sent"] for p in lab.read_graph(project_id)["posts"]}
+    others, lo = (0, lo) if partial else same_client(project_id, lo, hi)
     problems, posts, inside = [], Counter(), 0
     for site in SITES if target == "all" else (target,):
         for hit in (h for h in log_of(site) if lo <= h["t"] <= hi and by_the_module(h)):
@@ -459,9 +526,9 @@ def cmd_hits(target: str, project_id: str, partial: bool = False) -> int:
                 if not lab.READS.search(hit["path"]) and any(lab.WIDENING.search(t) for t in tested_values(hit)):
                     problems.append(f"{site}: a value that could match more rows, on a page that may write")
     problems += [f"{site}: a page got {n} test(s) by POST and is not on the sheet" for (site, path), n in posts.items() if (site, path) not in noted]
-    if inside != counted:
-        problems.append(f"the module counted {counted} request(s), the logs hold {inside} with its headers")
-    print(f"{inside} request(s) of the module, {sum(posts.values())} of them tests by POST on {len(posts)} page(s); "
+    if inside != counted + others:
+        problems.append(f"the module counted {counted} request(s) and Route Exposure {others}, the logs hold {inside} with their headers")
+    print(f"{counted} request(s) of the module{f' and {others} of Route Exposure' if others else ''}, {inside} in the logs, {sum(posts.values())} of them tests by POST on {len(posts)} page(s); "
           f"the sheet lists {len(noted)} page(s)")
     for problem, n in Counter(problems).items():
         print(f"  {n} x {problem}")
@@ -482,8 +549,12 @@ def cmd_open(row: str) -> int:
 
 def main(argv: list) -> int:
     options = {a for a in argv if a.startswith("--") and a != "--record"}
-    record = argv[argv.index("--record") + 1] if "--record" in argv else ""
-    words = [a for a in argv if not a.startswith("--") and a != record]
+    record, rest = "", list(argv)
+    if "--record" in rest:
+        at = rest.index("--record")
+        record = rest[at + 1]
+        del rest[at:at + 2]  # by position: the record may have the name of the target
+    words = [a for a in rest if not a.startswith("--")]
     command = words[0] if words else ""
     if command == "shape":
         return cmd_shape()
@@ -495,6 +566,8 @@ def main(argv: list) -> int:
         return cmd_score(words[1], words[2], record, "--off" in options)
     if command == "hits" and len(words) == 3:
         return cmd_hits(words[1], words[2], "--partial" in options)
+    if command == "seen" and len(words) == 3:
+        return cmd_seen(*words[1:3])
     if command == "proven" and len(words) in (3, 4):
         return cmd_proven(*words[1:4])
     if command == "plant" and len(words) == 2:

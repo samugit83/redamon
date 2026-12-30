@@ -1,0 +1,152 @@
+{
+ "FT1": {
+  "pass": true,
+  "note": "sql_injection",
+  "project": "cmy9sfa3x02aeli01vrf9oq1w"
+ },
+ "FT2": {
+  "pass": true,
+  "note": "query_injection",
+  "project": "cmy9sfa3x02aeli01vrf9oq1w"
+ },
+ "FT3": {
+  "pass": true,
+  "note": "template_injection",
+  "project": "cmy9sfa3x02aeli01vrf9oq1w"
+ },
+ "FT4": {
+  "pass": true,
+  "note": "ssrf",
+  "project": "cmy9sfa3x02aeli01vrf9oq1w"
+ },
+ "FT5": {
+  "pass": true,
+  "note": "open_redirect",
+  "project": "cmy9sfa3x02aeli01vrf9oq1w"
+ },
+ "FT6": {
+  "pass": true,
+  "note": "verbose_error",
+  "project": "cmy9sfa3x02aeli01vrf9oq1w"
+ },
+ "FT7": {
+  "pass": true,
+  "note": "query_injection",
+  "project": "cmy9sfa3x02aeli01vrf9oq1w"
+ },
+ "FT8": {
+  "pass": true,
+  "note": "query_injection",
+  "project": "cmy9sfa3x02aeli01vrf9oq1w"
+ },
+ "FT9": {
+  "pass": true,
+  "note": "ldap_injection",
+  "project": "cmy9sfa3x02aeli01vrf9oq1w"
+ },
+ "FT10": {
+  "pass": true,
+  "note": "ldap_injection",
+  "project": "cmy9sfa3x02aeli01vrf9oq1w"
+ },
+ "FT11": {
+  "pass": true,
+  "note": "template_injection",
+  "project": "cmy9sfa3x02aeli01vrf9oq1w"
+ },
+ "FT12": {
+  "pass": true,
+  "note": "ssrf",
+  "project": "cmy9sfa3x02aeli01vrf9oq1w"
+ },
+ "FT13": {
+  "pass": true,
+  "note": "nosql_injection",
+  "project": "cmy9sfa3x02aeli01vrf9oq1w"
+ },
+ "FT14": {
+  "pass": true,
+  "note": "nosql_injection",
+  "project": "cmy9sfa3x02aeli01vrf9oq1w"
+ },
+ "FT15": {
+  "pass": true,
+  "note": "nosql_injection",
+  "project": "cmy9sfa3x02aeli01vrf9oq1w"
+ },
+ "FT16": {
+  "pass": true,
+  "note": "template_injection",
+  "project": "cmy9sfa3x02aeli01vrf9oq1w"
+ },
+ "FT17": {
+  "pass": true,
+  "note": "ssrf",
+  "project": "cmy9sfa3x02aeli01vrf9oq1w"
+ },
+ "FT18": {
+  "pass": true,
+  "note": "open_redirect",
+  "project": "cmy9sfa3x02aeli01vrf9oq1w"
+ },
+ "FT19": {
+  "pass": true,
+  "note": "sql_injection",
+  "project": "cmy9sfa3x02aeli01vrf9oq1w"
+ },
+ "FT20": {
+  "pass": true,
+  "note": "xpath_injection",
+  "project": "cmy9sfa3x02aeli01vrf9oq1w"
+ },
+ "FT21": {
+  "pass": true,
+  "note": "query_injection",
+  "project": "cmy9sfa3x02aeli01vrf9oq1w"
+ },
+ "FT22": {
+  "pass": true,
+  "note": "template_injection",
+  "project": "cmy9sfa3x02aeli01vrf9oq1w"
+ },
+ "FT23": {
+  "pass": true,
+  "note": "2 operation(s) in the graph, the service has 2",
+  "project": "cmy9sfa3x02aeli01vrf9oq1w"
+ },
+ "FT24": {
+  "pass": true,
+  "note": "verbose_error",
+  "project": "cmy9sfa3x02aeli01vrf9oq1w"
+ },
+ "FT25": {
+  "pass": true,
+  "note": "0 alarm(s) [], 6 place(s): {'quiet': 6}",
+  "project": "cmy9sfa3x02aeli01vrf9oq1w"
+ },
+ "FT26": {
+  "pass": true,
+  "note": "0 alarm(s) [], 6 place(s): {'quiet': 6}",
+  "project": "cmy9sfa3x02aeli01vrf9oq1w"
+ },
+ "FT27": {
+  "pass": true,
+  "note": "0 alarm(s) [], 6 place(s): {'quiet': 6}",
+  "project": "cmy9sfa3x02aeli01vrf9oq1w"
+ },
+ "FT28": {
+  "pass": true,
+  "note": "0 alarm(s) [], 6 place(s): {'quiet': 6}",
+  "project": "cmy9sfa3x02aeli01vrf9oq1w"
+ },
+ "FT29": {
+  "pass": true,
+  "note": "0 alarm(s) [], 37 place(s): {'quiet': 34, 'reacted': 3}",
+  "project": "cmy9sfa3x02aeli01vrf9oq1w"
+ },
+ "nothing else on all": {
+  "pass": true,
+  "note": "0 lead(s) on a field nobody listed: {}",
+  "project": "cmy9sfa3x02aeli01vrf9oq1w"
+ }
+}
