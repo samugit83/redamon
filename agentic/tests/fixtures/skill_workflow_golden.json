@@ -41,8 +41,8 @@
    "sha256": "f51f4c2ed68630e4157ce2d5e12e4e46365fc9f0bef047346e58fe9b7af320d1"
   },
   "all_off/exploitation/http_request_smuggling": {
-   "chars": 18084,
-   "sha256": "311e41e30e50f4e30869d4c046f0f938a0191f2c9181d42d5f801be624cd7505"
+   "chars": 18345,
+   "sha256": "3f0b166f5d28e92a654cc5dd8af511ac417b814ef6dfc7702498a0cb17d3c793"
   },
   "all_off/exploitation/llm_application_attack": {
    "chars": 27185,
@@ -83,6 +83,10 @@
   "all_off/exploitation/template_injection": {
    "chars": 18333,
    "sha256": "5bf5dff9d1c629dd79b8d49efdd3648a790198829fe9035c797ca2685cb7cec2"
+  },
+  "all_off/exploitation/web_cache_poisoning": {
+   "chars": 6384,
+   "sha256": "9858a47bf39eb31db7874bb3b3bd0dfc8043aefc2f0117bf386f1232e5133009"
   },
   "all_off/exploitation/xss": {
    "chars": 40844,
@@ -133,8 +137,8 @@
    "sha256": "f51f4c2ed68630e4157ce2d5e12e4e46365fc9f0bef047346e58fe9b7af320d1"
   },
   "all_off/informational/http_request_smuggling": {
-   "chars": 18084,
-   "sha256": "311e41e30e50f4e30869d4c046f0f938a0191f2c9181d42d5f801be624cd7505"
+   "chars": 18345,
+   "sha256": "3f0b166f5d28e92a654cc5dd8af511ac417b814ef6dfc7702498a0cb17d3c793"
   },
   "all_off/informational/llm_application_attack": {
    "chars": 27185,
@@ -175,6 +179,10 @@
   "all_off/informational/template_injection": {
    "chars": 18333,
    "sha256": "5bf5dff9d1c629dd79b8d49efdd3648a790198829fe9035c797ca2685cb7cec2"
+  },
+  "all_off/informational/web_cache_poisoning": {
+   "chars": 6384,
+   "sha256": "9858a47bf39eb31db7874bb3b3bd0dfc8043aefc2f0117bf386f1232e5133009"
   },
   "all_off/informational/xss": {
    "chars": 40844,
@@ -225,8 +233,8 @@
    "sha256": "4bd13e6d95058c8ce8bff96e133f1746f8de13bc05ce8ece940e490128f8b3a1"
   },
   "all_on/exploitation/http_request_smuggling": {
-   "chars": 21961,
-   "sha256": "8688c1fd394fc2e845b386aa1fac9b53f5136afe4d733992db67b025434ef853"
+   "chars": 22222,
+   "sha256": "c8f6c9db2dacd79912f77503ee7725a7881d5944c3785ff94c879a0dbd7f172d"
   },
   "all_on/exploitation/llm_application_attack": {
    "chars": 29444,
@@ -267,6 +275,10 @@
   "all_on/exploitation/template_injection": {
    "chars": 35403,
    "sha256": "a8aeae36c4d691e04ff44da1d69a5ab7cd93fb3ea21de3a651b0ad5013a26594"
+  },
+  "all_on/exploitation/web_cache_poisoning": {
+   "chars": 35586,
+   "sha256": "3fabf5017728c23c459632b9b91dd447c0e94304a6ca086dbdaf5eef1428700a"
   },
   "all_on/exploitation/xss": {
    "chars": 44240,
@@ -317,8 +329,8 @@
    "sha256": "4bd13e6d95058c8ce8bff96e133f1746f8de13bc05ce8ece940e490128f8b3a1"
   },
   "all_on/informational/http_request_smuggling": {
-   "chars": 21961,
-   "sha256": "8688c1fd394fc2e845b386aa1fac9b53f5136afe4d733992db67b025434ef853"
+   "chars": 22222,
+   "sha256": "c8f6c9db2dacd79912f77503ee7725a7881d5944c3785ff94c879a0dbd7f172d"
   },
   "all_on/informational/llm_application_attack": {
    "chars": 29444,
@@ -359,6 +371,10 @@
   "all_on/informational/template_injection": {
    "chars": 35403,
    "sha256": "a8aeae36c4d691e04ff44da1d69a5ab7cd93fb3ea21de3a651b0ad5013a26594"
+  },
+  "all_on/informational/web_cache_poisoning": {
+   "chars": 35586,
+   "sha256": "3fabf5017728c23c459632b9b91dd447c0e94304a6ca086dbdaf5eef1428700a"
   },
   "all_on/informational/xss": {
    "chars": 44240,
@@ -465,8 +481,8 @@
    "sha256": "f51f4c2ed68630e4157ce2d5e12e4e46365fc9f0bef047346e58fe9b7af320d1"
   },
   "defaults/exploitation/http_request_smuggling": {
-   "chars": 18084,
-   "sha256": "311e41e30e50f4e30869d4c046f0f938a0191f2c9181d42d5f801be624cd7505"
+   "chars": 18345,
+   "sha256": "3f0b166f5d28e92a654cc5dd8af511ac417b814ef6dfc7702498a0cb17d3c793"
   },
   "defaults/exploitation/llm_application_attack": {
    "chars": 27185,
@@ -507,6 +523,10 @@
   "defaults/exploitation/template_injection": {
    "chars": 21045,
    "sha256": "bc6a43187361791f89bb8540f768a43276f579b2439f2a68a0b684e48574e260"
+  },
+  "defaults/exploitation/web_cache_poisoning": {
+   "chars": 6384,
+   "sha256": "9858a47bf39eb31db7874bb3b3bd0dfc8043aefc2f0117bf386f1232e5133009"
   },
   "defaults/exploitation/xss": {
    "chars": 40842,
@@ -557,8 +577,8 @@
    "sha256": "f51f4c2ed68630e4157ce2d5e12e4e46365fc9f0bef047346e58fe9b7af320d1"
   },
   "defaults/informational/http_request_smuggling": {
-   "chars": 18084,
-   "sha256": "311e41e30e50f4e30869d4c046f0f938a0191f2c9181d42d5f801be624cd7505"
+   "chars": 18345,
+   "sha256": "3f0b166f5d28e92a654cc5dd8af511ac417b814ef6dfc7702498a0cb17d3c793"
   },
   "defaults/informational/llm_application_attack": {
    "chars": 27185,
@@ -599,6 +619,10 @@
   "defaults/informational/template_injection": {
    "chars": 21045,
    "sha256": "bc6a43187361791f89bb8540f768a43276f579b2439f2a68a0b684e48574e260"
+  },
+  "defaults/informational/web_cache_poisoning": {
+   "chars": 6384,
+   "sha256": "9858a47bf39eb31db7874bb3b3bd0dfc8043aefc2f0117bf386f1232e5133009"
   },
   "defaults/informational/xss": {
    "chars": 40842,
@@ -649,8 +673,8 @@
    "sha256": "f51f4c2ed68630e4157ce2d5e12e4e46365fc9f0bef047346e58fe9b7af320d1"
   },
   "roe_restricted/exploitation/http_request_smuggling": {
-   "chars": 18084,
-   "sha256": "311e41e30e50f4e30869d4c046f0f938a0191f2c9181d42d5f801be624cd7505"
+   "chars": 18345,
+   "sha256": "3f0b166f5d28e92a654cc5dd8af511ac417b814ef6dfc7702498a0cb17d3c793"
   },
   "roe_restricted/exploitation/llm_application_attack": {
    "chars": 27185,
@@ -691,6 +715,10 @@
   "roe_restricted/exploitation/template_injection": {
    "chars": 21045,
    "sha256": "bc6a43187361791f89bb8540f768a43276f579b2439f2a68a0b684e48574e260"
+  },
+  "roe_restricted/exploitation/web_cache_poisoning": {
+   "chars": 6384,
+   "sha256": "9858a47bf39eb31db7874bb3b3bd0dfc8043aefc2f0117bf386f1232e5133009"
   },
   "roe_restricted/exploitation/xss": {
    "chars": 40842,
@@ -741,8 +769,8 @@
    "sha256": "f51f4c2ed68630e4157ce2d5e12e4e46365fc9f0bef047346e58fe9b7af320d1"
   },
   "roe_restricted/informational/http_request_smuggling": {
-   "chars": 18084,
-   "sha256": "311e41e30e50f4e30869d4c046f0f938a0191f2c9181d42d5f801be624cd7505"
+   "chars": 18345,
+   "sha256": "3f0b166f5d28e92a654cc5dd8af511ac417b814ef6dfc7702498a0cb17d3c793"
   },
   "roe_restricted/informational/llm_application_attack": {
    "chars": 27185,
@@ -783,6 +811,10 @@
   "roe_restricted/informational/template_injection": {
    "chars": 21045,
    "sha256": "bc6a43187361791f89bb8540f768a43276f579b2439f2a68a0b684e48574e260"
+  },
+  "roe_restricted/informational/web_cache_poisoning": {
+   "chars": 6384,
+   "sha256": "9858a47bf39eb31db7874bb3b3bd0dfc8043aefc2f0117bf386f1232e5133009"
   },
   "roe_restricted/informational/xss": {
    "chars": 40842,
@@ -876,6 +908,10 @@
    "chars": 47,
    "sha256": "c5c97aea59c74e7365f29179df53f7eb60d40a3bd30f82f5ca113228d22a0398"
   },
+  "tool_missing/exploitation/web_cache_poisoning": {
+   "chars": 47,
+   "sha256": "c5c97aea59c74e7365f29179df53f7eb60d40a3bd30f82f5ca113228d22a0398"
+  },
   "tool_missing/exploitation/xss": {
    "chars": 47,
    "sha256": "c5c97aea59c74e7365f29179df53f7eb60d40a3bd30f82f5ca113228d22a0398"
@@ -965,6 +1001,10 @@
    "sha256": "31eb4295ea1accc285672b9ceb3ffc7a534031e8fcd706d216c522c71b4a917c"
   },
   "tool_missing/informational/template_injection": {
+   "chars": 47,
+   "sha256": "c5c97aea59c74e7365f29179df53f7eb60d40a3bd30f82f5ca113228d22a0398"
+  },
+  "tool_missing/informational/web_cache_poisoning": {
    "chars": 47,
    "sha256": "c5c97aea59c74e7365f29179df53f7eb60d40a3bd30f82f5ca113228d22a0398"
   },
@@ -1094,15 +1134,16 @@
    "sha256": "be086aab88ec80e2bc5af36091666f082dd7f9789152b5ecae57ae2204f54310"
   },
   "all_off/http_request_smuggling": {
-   "chars": 18036,
+   "chars": 18297,
    "parts": [
     "ae8fbd4a9792ba4090b69854ec00ae83232f94da27c1cb86d26bb4b46e47b8e4",
     "d8a840d3206d222a1361d4f079f433da7a9cf86d88003b7ad678f468b2bd7661",
     "4595f0844f2b3ddb2f9680aec7799e7f137707df95ff93cb5e423e1c277ab28f",
     "7aeaa91cebeea34dd7829d3d666c822403baa4173e3e0e446bcc2667b0c2cc59",
-    "c6b379e88d4eabb5acba227d68e74c9c14c0a24e864eb3672484e5775d662c13"
+    "c6b379e88d4eabb5acba227d68e74c9c14c0a24e864eb3672484e5775d662c13",
+    "d9b3ce7773ede2f3043efce65e132e5236deb84c8bc4a12174063972132eee47"
    ],
-   "sha256": "b0202636e5e98c85d189ce3df1c42ed0837ed176d6f89f8a39c4bb5f12f804ea"
+   "sha256": "258b97fca4db5ce01726afd9e7b93ad9b849941c9ba5ce9815a37cfd88965aad"
   },
   "all_off/llm_application_attack": {
    "chars": 27137,
@@ -1208,6 +1249,15 @@
     "ec543d436f1d36690b4410f39e538169435ac4d864d71fc2f3d2b916ca5062fe"
    ],
    "sha256": "0f76fba186a75488177033c0c6a3b7250245fba4d8b7112e31c33833cbdd8e7a"
+  },
+  "all_off/web_cache_poisoning": {
+   "chars": 6336,
+   "parts": [
+    "2d3da4e690da105e1da65bf0f35fffde0a21de70d0accae72b1c8b8a03f6f796",
+    "534a4a0038e85cb2540e067a1a23ebf55404d096f86fa00b22abea1d59cc59d1",
+    "6d8e305860b669aad26c8fd104d67a6b050e09fde5f6399e7537dd13f5e4912e"
+   ],
+   "sha256": "cc44202fcd86ac03f397642d7c36c38c9d5d3e499352c2397028e06303ac5388"
   },
   "all_off/xss": {
    "chars": 40796,
@@ -1352,16 +1402,17 @@
    "sha256": "a574a41d7e20c397d47abd6b36abb880bbebe4730f8a6867e4232f397b2c6415"
   },
   "all_on/http_request_smuggling": {
-   "chars": 21913,
+   "chars": 22174,
    "parts": [
     "ae8fbd4a9792ba4090b69854ec00ae83232f94da27c1cb86d26bb4b46e47b8e4",
     "d8a840d3206d222a1361d4f079f433da7a9cf86d88003b7ad678f468b2bd7661",
     "4595f0844f2b3ddb2f9680aec7799e7f137707df95ff93cb5e423e1c277ab28f",
     "7aeaa91cebeea34dd7829d3d666c822403baa4173e3e0e446bcc2667b0c2cc59",
     "c6b379e88d4eabb5acba227d68e74c9c14c0a24e864eb3672484e5775d662c13",
-    "8f557368a39b51027c1ef602d9023bd2983544715f85b2ba5480a42d953712ac"
+    "8f557368a39b51027c1ef602d9023bd2983544715f85b2ba5480a42d953712ac",
+    "d9b3ce7773ede2f3043efce65e132e5236deb84c8bc4a12174063972132eee47"
    ],
-   "sha256": "7082d971d0f67c5b277ec166e5fcbbdcbdbd93cd243398fefc422c3909557c26"
+   "sha256": "9d438ca0485c51e55c07061fe77ae5ebdacb3621af8980308740155225b713dd"
   },
   "all_on/llm_application_attack": {
    "chars": 29396,
@@ -1496,6 +1547,20 @@
     "3f4d17292315c53ad69f7d7473bba8aee6c2575b437e0c57f0b06b42dde45e3f"
    ],
    "sha256": "53f83ec1d9ae522af451a2c4c1eaa5d87ae21d50bd6bcbe7f2072723f20146f4"
+  },
+  "all_on/web_cache_poisoning": {
+   "chars": 35538,
+   "parts": [
+    "d4de661ec50878ac615672af8dda6164c9f369dd0c20ec0f27372e74712282bc",
+    "534a4a0038e85cb2540e067a1a23ebf55404d096f86fa00b22abea1d59cc59d1",
+    "6d8e305860b669aad26c8fd104d67a6b050e09fde5f6399e7537dd13f5e4912e",
+    "e6cfd830d45f07a5b5d097a13064218302c113d77444116fc2df8330bec436c7",
+    "2a86360f743f0d8b0bddcb2caee74f16b73778cfbfdf92a36c747db668f34759",
+    "7cf1b72002269a241ceb71051fd0ece055d6f09810b0bda3df03899ce9cf4319",
+    "6eec09af5cb2fc16c8c08c2e044451f3f0a3403358d4e7c31d4bde5540fa54d0",
+    "33aece46119a78a9a22cca74efaa6153b6bf283c74912bb32b6cff1862eb3b55"
+   ],
+   "sha256": "0ac41b712f838dd1726245055e8d4befe91b8b1f214720220d70b97ce66bc079"
   },
   "all_on/xss": {
    "chars": 44192,
@@ -1706,15 +1771,16 @@
    "sha256": "be086aab88ec80e2bc5af36091666f082dd7f9789152b5ecae57ae2204f54310"
   },
   "defaults/http_request_smuggling": {
-   "chars": 18036,
+   "chars": 18297,
    "parts": [
     "ae8fbd4a9792ba4090b69854ec00ae83232f94da27c1cb86d26bb4b46e47b8e4",
     "d8a840d3206d222a1361d4f079f433da7a9cf86d88003b7ad678f468b2bd7661",
     "4595f0844f2b3ddb2f9680aec7799e7f137707df95ff93cb5e423e1c277ab28f",
     "7aeaa91cebeea34dd7829d3d666c822403baa4173e3e0e446bcc2667b0c2cc59",
-    "c6b379e88d4eabb5acba227d68e74c9c14c0a24e864eb3672484e5775d662c13"
+    "c6b379e88d4eabb5acba227d68e74c9c14c0a24e864eb3672484e5775d662c13",
+    "d9b3ce7773ede2f3043efce65e132e5236deb84c8bc4a12174063972132eee47"
    ],
-   "sha256": "b0202636e5e98c85d189ce3df1c42ed0837ed176d6f89f8a39c4bb5f12f804ea"
+   "sha256": "258b97fca4db5ce01726afd9e7b93ad9b849941c9ba5ce9815a37cfd88965aad"
   },
   "defaults/llm_application_attack": {
    "chars": 27137,
@@ -1830,6 +1896,15 @@
     "ec543d436f1d36690b4410f39e538169435ac4d864d71fc2f3d2b916ca5062fe"
    ],
    "sha256": "7f25f26a9041ed2469028ad5fcf85ed9c599be5f2c5b82b574a2726390453b3f"
+  },
+  "defaults/web_cache_poisoning": {
+   "chars": 6336,
+   "parts": [
+    "2d3da4e690da105e1da65bf0f35fffde0a21de70d0accae72b1c8b8a03f6f796",
+    "534a4a0038e85cb2540e067a1a23ebf55404d096f86fa00b22abea1d59cc59d1",
+    "6d8e305860b669aad26c8fd104d67a6b050e09fde5f6399e7537dd13f5e4912e"
+   ],
+   "sha256": "cc44202fcd86ac03f397642d7c36c38c9d5d3e499352c2397028e06303ac5388"
   },
   "defaults/xss": {
    "chars": 40794,
@@ -1958,15 +2033,16 @@
    "sha256": "be086aab88ec80e2bc5af36091666f082dd7f9789152b5ecae57ae2204f54310"
   },
   "roe_restricted/http_request_smuggling": {
-   "chars": 18036,
+   "chars": 18297,
    "parts": [
     "ae8fbd4a9792ba4090b69854ec00ae83232f94da27c1cb86d26bb4b46e47b8e4",
     "d8a840d3206d222a1361d4f079f433da7a9cf86d88003b7ad678f468b2bd7661",
     "4595f0844f2b3ddb2f9680aec7799e7f137707df95ff93cb5e423e1c277ab28f",
     "7aeaa91cebeea34dd7829d3d666c822403baa4173e3e0e446bcc2667b0c2cc59",
-    "c6b379e88d4eabb5acba227d68e74c9c14c0a24e864eb3672484e5775d662c13"
+    "c6b379e88d4eabb5acba227d68e74c9c14c0a24e864eb3672484e5775d662c13",
+    "d9b3ce7773ede2f3043efce65e132e5236deb84c8bc4a12174063972132eee47"
    ],
-   "sha256": "b0202636e5e98c85d189ce3df1c42ed0837ed176d6f89f8a39c4bb5f12f804ea"
+   "sha256": "258b97fca4db5ce01726afd9e7b93ad9b849941c9ba5ce9815a37cfd88965aad"
   },
   "roe_restricted/llm_application_attack": {
    "chars": 27137,
@@ -2079,6 +2155,15 @@
     "ec543d436f1d36690b4410f39e538169435ac4d864d71fc2f3d2b916ca5062fe"
    ],
    "sha256": "7f25f26a9041ed2469028ad5fcf85ed9c599be5f2c5b82b574a2726390453b3f"
+  },
+  "roe_restricted/web_cache_poisoning": {
+   "chars": 6336,
+   "parts": [
+    "2d3da4e690da105e1da65bf0f35fffde0a21de70d0accae72b1c8b8a03f6f796",
+    "534a4a0038e85cb2540e067a1a23ebf55404d096f86fa00b22abea1d59cc59d1",
+    "6d8e305860b669aad26c8fd104d67a6b050e09fde5f6399e7537dd13f5e4912e"
+   ],
+   "sha256": "cc44202fcd86ac03f397642d7c36c38c9d5d3e499352c2397028e06303ac5388"
   },
   "roe_restricted/xss": {
    "chars": 40794,
@@ -2203,6 +2288,11 @@
    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
   "tool_missing/template_injection": {
+   "chars": 0,
+   "parts": [],
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "tool_missing/web_cache_poisoning": {
    "chars": 0,
    "parts": [],
    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"

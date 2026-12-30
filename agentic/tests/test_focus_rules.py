@@ -30,7 +30,7 @@ from prompts.tool_registry import TOOL_REGISTRY  # noqa: E402
 from state import KNOWN_ATTACK_PATHS  # noqa: E402
 from test_tradecraft_hints import state  # noqa: E402
 
-FOCUSED = {"federated_identity", "account_takeover", "business_logic", "race_condition", "llm_application_attack", "api_protocol_attacks"}
+FOCUSED = {"federated_identity", "account_takeover", "business_logic", "race_condition", "llm_application_attack", "api_protocol_attacks", "web_cache_poisoning"}
 PHASES = ("informational", "exploitation", "post_exploitation")
 OTHERS = (*sorted(KNOWN_ATTACK_PATHS - FOCUSED), "web-unclassified", "account_takeover-unclassified", "user_skill:abc",
           "user_skill:account_takeover", "")

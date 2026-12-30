@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import Link from 'next/link'
 import { SETTINGS_SKILLS_HREF } from '@/lib/settingsLinks'
-import { ChevronDown, Bug, KeyRound, Mail, Swords, Loader2, Settings, Zap, Database, Code2, Globe, Terminal, FolderTree, Download, ShieldAlert, FileCode2, Binary, Split, Search, GitBranch, ShieldOff, AlertTriangle, Upload, Files, Braces, Users, UserX, ShoppingCart, Timer, Bot, Webhook } from 'lucide-react'
+import { ChevronDown, Bug, KeyRound, Mail, Swords, Loader2, Settings, Zap, Database, Code2, Globe, Terminal, FolderTree, Download, ShieldAlert, FileCode2, Binary, Split, Search, GitBranch, ShieldOff, AlertTriangle, Upload, Files, Braces, Users, UserX, ShoppingCart, Timer, Bot, Webhook, Layers } from 'lucide-react'
 import type { Project } from '@prisma/client'
 import { useProject } from '@/providers/ProjectProvider'
 import { Toggle } from '@/components/ui/Toggle/Toggle'
@@ -19,6 +19,7 @@ import { PathTraversalSection } from './PathTraversalSection'
 import { DeserializationSection } from './DeserializationSection'
 import { TemplateInjectionSection } from './TemplateInjectionSection'
 import { ApiProtocolSection } from './ApiProtocolSection'
+import { WebCachePoisoningSection } from './WebCachePoisoningSection'
 import { FederatedIdentitySection } from './FederatedIdentitySection'
 import { BusinessLogicSection } from './BusinessLogicSection'
 import { RaceConditionSection } from './RaceConditionSection'
@@ -182,6 +183,12 @@ const BUILT_IN_SKILLS: BuiltInSkillDef[] = [
     icon: <UserX size={16} />,
   },
   {
+    id: 'web_cache_poisoning',
+    name: 'Web Cache Poisoning',
+    description: 'Shared caches and a framework\'s own page store: shows that one request decides what other visitors get, or that a private page lands in the cache. Works only on addresses of its own, never on a page that visitors open',
+    icon: <Layers size={16} />,
+  },
+  {
     id: 'http_request_smuggling',
     name: 'HTTP Request Smuggling / Desync',
     description: 'Desync a front proxy / load balancer / CDN / cache from the back-end app via CL.TE / TE.CL / TE.TE, obfuscated Transfer-Encoding, and CL.0 framing disagreements to bypass front-enforced access controls, poison another user\'s request, or reach internal-only hosts. Raw-socket byte-exact probing.',
@@ -244,6 +251,7 @@ const DEFAULT_CONFIG: AttackSkillConfig = {
     path_traversal: false,
     api_protocol_attacks: false,
     access_control: false,
+    web_cache_poisoning: false,
     http_request_smuggling: false,
     xxe: false,
     crypto_attack: false,
@@ -588,6 +596,9 @@ export function AttackSkillsSection({ data, updateField, projectId, onOpenRoe, i
                     )}
                     {enabled && skill.id === 'api_protocol_attacks' && (
                       <ApiProtocolSection data={data} updateField={updateField} />
+                    )}
+                    {enabled && skill.id === 'web_cache_poisoning' && (
+                      <WebCachePoisoningSection data={data} updateField={updateField} />
                     )}
 
                     {savedProjectId && (

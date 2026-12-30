@@ -462,6 +462,22 @@ export const EXPLOITATION_GROUPS: SESubGroup[] = [
     ],
   },
   {
+    id: 'web_cache_poisoning',
+    title: 'Web Cache Poisoning',
+    items: [
+      {
+        suggestions: [
+          { label: 'What comes from a cache', prompt: 'Which pages of the target come from a shared cache, and which parts of a request are in its key?' },
+          { label: 'Can an outsider change it?', prompt: 'Can an outsider change what other visitors get from the cache? Use only addresses of your own' },
+          { label: 'Confirm recon\'s cache findings', prompt: 'Confirm the cache findings of the recon scan on addresses that nobody else opens' },
+          { label: 'The framework\'s own page store', prompt: 'Does the framework keep finished pages itself, and does a header end up in them?' },
+          { label: 'A private page in the cache', prompt: 'Can the page of my test account land in the cache under an address that ends in .css?' },
+          { label: 'What could not be tested', prompt: 'Which cache problems could not be tested safely here, and why?' },
+        ],
+      },
+    ],
+  },
+  {
     id: 'http_request_smuggling',
     title: 'HTTP Request Smuggling / Desync',
     items: [

@@ -651,6 +651,11 @@ tools:
     image: "redamon-wcvs:latest"
     partial_recon_module: "cache_scanning"
     form_section: "WebCachePoisonSection"
+  web_cache_poisoning:
+    title: "Web Cache Poisoning"
+    phase: standalone
+    traffic: active
+    form_section: "WebCachePoisoningSection"
   whois:
     title: "WHOIS"
     phase: domain_discovery
@@ -12112,6 +12117,27 @@ fields:
     meaning: >-
       Whether a technology match requires an HTML response, which suppresses
       matches on JSON and binary endpoints.
+  webCacheInputTestsEnabled:
+    tool: web_cache_poisoning
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    share: gate
+    roe_parse: tighten_only
+    roe_safe_value: false
+    group: attack
+    meaning: >-
+      Lets the agent send harmless test values to shared caches, each on a
+      private copy of a page that nobody else opens, after it has proven that
+      the copy is separate. One rare case cannot be excluded: a menu or footer
+      that the site keeps once for all pages may hold a test value for a short
+      time, and real visitors would see it. When off, the agent only looks and
+      names suspicions, nothing is confirmed. Not used in stealth mode or when
+      the engagement forbids exploitation. A document that forbids tests on a
+      CDN, a shared cache or pages of live visitors sets it to false.
   webCachePoisonAllowCpdos:
     tool: web_cache_poison
     runtime_key: "WEB_CACHE_POISON_ALLOW_CPDOS"

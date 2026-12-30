@@ -65,6 +65,12 @@ _XSS_SECTION = """### xss — Cross-Site Scripting (XSS)
 - Keywords: XSS, cross-site scripting, reflected XSS, stored XSS, DOM XSS, blind XSS, dalfox, payload encoding, CSP bypass, innerHTML, event handler, script injection
 """
 
+_WEB_CACHE_SECTION = """### web_cache_poisoning - Web Cache Poisoning and Deception
+- An input outside the cache key changes the page that others get, or a private page lands in a shared cache
+- Key distinction: the STORE is the flaw. A desync is http_request_smuggling
+- Keywords: web cache poisoning, unkeyed header, unkeyed parameter, cache key, cache buster, cache deception, fat GET, framework cache, Next.js cache, Nuxt cache, Param Miner
+"""
+
 _HTTP_SMUGGLING_SECTION = """### http_request_smuggling - HTTP Request Smuggling / Desync
 - Desynchronize a FRONT tier (reverse proxy / load balancer / CDN / cache) and the BACK-END app so a smuggled request is interpreted differently by each - reaching endpoints the front tier blocks, poisoning another user's request, or bypassing front-enforced access controls
 - Includes: CL.TE, TE.CL, TE.TE (obfuscated Transfer-Encoding), CL.0 / request-queue poisoning, cache poisoning via smuggling
@@ -148,6 +154,8 @@ _UNCLASSIFIED_DISTINCTIONS = {
         "- **Key distinction from rce:** if the request is specifically about command injection, SSTI, eval / OGNL / SpEL injection, media-pipeline RCE, or any other path leading to remote CODE/SHELL execution on the server, use the `rce` skill instead",
     'path_traversal':
         "- **Key distinction from path_traversal:** if the request is specifically about path traversal, directory traversal, LFI, RFI, file inclusion, PHP wrappers (`php://filter`, `data://`, `expect://`), log poisoning, or Zip Slip / archive-extraction file writes, use the `path_traversal` skill instead",
+    'web_cache_poisoning':
+        "- **Key distinction from web_cache_poisoning:** if the request is about what a shared or framework cache stores and gives to other visitors, use the `web_cache_poisoning` skill instead",
     'xxe':
         "- **Key distinction from xxe:** if the request is specifically about XXE, XML external entities, an attacker-supplied DOCTYPE / ENTITY / DTD, XInclude, or an XML parser processing untrusted XML (SOAP, `.wsdl`, XML upload such as SVG / DOCX), use the `xxe` skill instead",
     'federated_identity':
@@ -270,6 +278,7 @@ _BUILTIN_SKILL_MAP = {
     'deserialization': (_DESERIALIZATION_SECTION, 'n', 'deserialization'),
     'path_traversal': (_PATH_TRAVERSAL_SECTION, 'i', 'path_traversal'),
     'access_control': (_ACCESS_CONTROL_SECTION, 'j', 'access_control'),
+    'web_cache_poisoning': (_WEB_CACHE_SECTION, 'x', 'web_cache_poisoning'),
     'http_request_smuggling': (_HTTP_SMUGGLING_SECTION, 'k', 'http_request_smuggling'),
     'xxe': (_XXE_SECTION, 'l', 'xxe'),
     'crypto_attack': (_CRYPTO_ATTACK_SECTION, 'm', 'crypto_attack'),
@@ -374,13 +383,16 @@ _CLASSIFICATION_INSTRUCTIONS = {
       - Does it name OAuth, OIDC, SAML, SSO, "Sign in with <provider>", an authorization code or an id_token?
       - Can a squatter lock the real owner out of the provider sign-in?
       - Boundary, when that skill is listed (else here): a broken signature or key is crypto_attack; SAML entities or DTD are xxe; accounts MERGED by e-mail, reset and MFA are account_takeover; a URL the server fetches is ssrf; a login with no provider is access_control.""",
+    'web_cache_poisoning': """   - **web_cache_poisoning**:
+      - Is it about what a CDN, proxy or framework cache stores and gives to other visitors?
+      - Boundary: taking pages down through the cache is denial_of_service, when listed.""",
     'http_request_smuggling': """   - **http_request_smuggling**:
       - Does recon reveal a MULTI-TIER HTTP path - a reverse proxy, load balancer, CDN, or cache in FRONT of a distinct back-end app server (differing `Server`/`Via`/`X-Cache`/`X-*` proxy headers, hop-by-hop header differences, or a front tier that answers before the app)?
       - Is there a resource the FRONT tier blocks (401/403/redirect) that the back-end would serve if the request reached it directly - a front-enforced access control worth bypassing from behind?
       - Is there an INTERNAL-ONLY virtual host, hostname, or backend the app itself references (in a response header, a link, an error, or verbose output) that a DIRECT request cannot reach because the front tier rewrites the `Host` / authority? Reaching it requires smuggling a request whose `Host` / authority survives the front tier untouched - a strong smuggling tell even when a login or admin panel is the visible surface.
       - Is there a page (often reachable via weak or DEFAULT credentials) that REFLECTS the response of a SERVER-SIDE fetch the app makes to an internal host? That reflected fetch is your READ ORACLE for a response/desync: chain the default-credential foothold to reach it, then use smuggling to change what that internal fetch returns.
       - Do the two tiers appear to disagree on request framing - does the server react differently to a `Transfer-Encoding: chunked` + `Content-Length` combination, an obfuscated TE header, or trailing/pipelined bytes than a single server would?
-      - Boundary: if there is only ONE HTTP server with no proxy/cache in front, or the goal is a single-parameter injection, use the matching skill instead. This skill defeats the request-boundary AGREEMENT between chained HTTP processors.""",
+      - Boundary: if there is only ONE HTTP server with no proxy/cache in front, or the goal is a single-parameter injection, use the matching skill instead. This skill defeats the request-boundary AGREEMENT between chained HTTP processors. A reply stored for others is web_cache_poisoning, when listed.""",
     'xxe': """   - **xxe**:
       - Does the request mention XXE, XML external entity, XML injection, a DOCTYPE / ENTITY / DTD, or XInclude?
       - Does the target parse attacker-supplied XML — a SOAP / XML-RPC endpoint, a `.wsdl`, an XML request body, or an upload that accepts SVG / DOCX / XLSX / SAML?
@@ -435,7 +447,7 @@ def build_skill_menu(enabled_builtins: set[str], enabled_user_skills: list[dict]
     """Full per-skill selection text (step-1 sections + criteria) for every turn."""
     order = ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit',
              'supply_chain_cicd', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'race_condition', 'business_logic', 'api_protocol_attacks', 'access_control',
-             'federated_identity', 'account_takeover', 'http_request_smuggling', 'xxe', 'crypto_attack', 'llm_application_attack']
+             'federated_identity', 'account_takeover', 'web_cache_poisoning', 'http_request_smuggling', 'xxe', 'crypto_attack', 'llm_application_attack']
     parts = [
         "## ATTACK SKILL SELECTION — re-evaluate EVERY turn\n"
         "Below is the full catalog of enabled attack classes, with the SAME description and "
@@ -523,7 +535,7 @@ def build_classification_prompt(objective: str) -> str:
     parts.append("## Attack Skill Types (ONLY for exploitation phase)\n")
 
     # Built-in skills (only enabled ones)
-    for skill_id in ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit', 'supply_chain_cicd', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'race_condition', 'business_logic', 'api_protocol_attacks', 'access_control', 'federated_identity', 'account_takeover', 'http_request_smuggling', 'xxe', 'crypto_attack', 'llm_application_attack']:
+    for skill_id in ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit', 'supply_chain_cicd', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'race_condition', 'business_logic', 'api_protocol_attacks', 'access_control', 'federated_identity', 'account_takeover', 'web_cache_poisoning', 'http_request_smuggling', 'xxe', 'crypto_attack', 'llm_application_attack']:
         if skill_id in enabled_builtins:
             parts.append(_skill_section(skill_id))
 
@@ -556,7 +568,7 @@ def build_classification_prompt(objective: str) -> str:
                  + ". Pick the one whose criteria fit most closely:\n")
 
     # Built-in skill classification criteria
-    builtin_skill_ids = ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit', 'supply_chain_cicd', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'race_condition', 'business_logic', 'api_protocol_attacks', 'access_control', 'federated_identity', 'account_takeover', 'http_request_smuggling', 'xxe', 'crypto_attack', 'llm_application_attack']
+    builtin_skill_ids = ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit', 'supply_chain_cicd', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'race_condition', 'business_logic', 'api_protocol_attacks', 'access_control', 'federated_identity', 'account_takeover', 'web_cache_poisoning', 'http_request_smuggling', 'xxe', 'crypto_attack', 'llm_application_attack']
     for skill_id in builtin_skill_ids:
         if skill_id in enabled_builtins:
             parts.append(_CLASSIFICATION_INSTRUCTIONS[skill_id])

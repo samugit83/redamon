@@ -154,12 +154,21 @@ EXPECTED = [
     ("account_takeover", "pre_account", "plain"),
     ("account_takeover", "second_account", "plain"),
     ("account_takeover", "record", "plain"),
+    ("web_cache_poisoning", "tools", "template"),
+    ("web_cache_poisoning", "safe_state", "plain"),
+    ("web_cache_poisoning", "safe_values", "plain"),
+    ("web_cache_poisoning", "proof", "plain"),
+    ("web_cache_poisoning", "prober", "plain"),
+    ("web_cache_poisoning", "inner_store", "plain"),
+    ("web_cache_poisoning", "private_page", "plain"),
+    ("web_cache_poisoning", "reference", "plain"),
     ("http_request_smuggling", "tools", "plain"),
     ("http_request_smuggling", "zero_cl_step", "plain"),
     ("http_request_smuggling", "expect_step", "plain"),
     ("http_request_smuggling", "mutation_fuzzing_step", "plain"),
     ("http_request_smuggling", "h2_step", "plain"),
     ("http_request_smuggling", "client_side_step", "plain"),
+    ("http_request_smuggling", "web_cache_pointer", "plain"),
     ("xxe", "tools", "plain"),
     ("crypto_attack", "tools", "plain"),
     ("crypto_attack", "federated_pointer", "plain"),
@@ -190,6 +199,7 @@ EXPECTED_PLACEHOLDERS = {
     "supply_chain_cicd/tools": {"supply_chain_live", "supply_chain_outside", "supply_chain_send"},
     "llm_application_attack/tools": {"llm_app_changes", "llm_app_data_handling", "llm_app_messages"},
     "api_protocol_attacks/tools": {"api_protocol_calls", "api_protocol_changes", "api_protocol_data_handling"},
+    "web_cache_poisoning/tools": {"web_cache_inputs", "web_cache_data_handling"},
     "xss/tools": {"xss_blind_callback_enabled", "xss_csp_bypass_enabled", "xss_dalfox_enabled"},
     "ssrf/tools": {"ssrf_cloud_metadata_enabled", "ssrf_cloud_providers", "ssrf_cloud_section",
                    "ssrf_custom_targets_section", "ssrf_dns_rebinding_enabled",
@@ -224,7 +234,7 @@ def _resolve(constant: str):
 def test_parts_and_order_are_the_published_list():
     got = [(p.skill_id, p.part_id, p.kind) for p in skill_parts.all_parts()]
     assert got == EXPECTED
-    assert len(got) == 154
+    assert len(got) == 163
 
 
 def test_text_is_the_module_constant_itself():

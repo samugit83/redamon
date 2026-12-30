@@ -736,6 +736,21 @@ def build_attack_path_behavior(attack_path_type):
             "context-aware payloads, Playwright dialog-handler proof, dalfox WAF evasion if filtered, "
             "then action='complete' after PoC capture."
         )
+    elif attack_path_type == "web_cache_poisoning":
+        return (
+            "In informational phase: normal requests only. Read recon's cache findings and headers with "
+            "query_graph, look at two or three pages twice, and name one page that comes from a store and may"
+            " repeat an input. Request the transition for it: every input waits for exploitation, because it "
+            "changes what a store keeps. Then one place at a time with the skill's script: prove that the "
+            "random part is in the key, send the input to that address only, read it back clean, check the "
+            "control and the plain page. Not proven: send nothing and report a lead. A page that real "
+            "visitors get is never changed, whoever asks for it. The marker in your own answer, HIT or a "
+            "version number is no proof: only a request that never held the marker and gets it back. Record "
+            "it IN THE SAME RESPONSE that reads the proof by filling output_analysis.chain_findings (a field,"
+            " not a tool). Go on only with a page or question that the user named and that has no answer yet,"
+            " else stop. Where the settings block says that inputs are DISABLED, send none in any phase and "
+            "request no transition: name the rule or the setting, say \"not tested\" and stop."
+        )
     elif attack_path_type == "http_request_smuggling":
         return (
             "In informational phase: confirm a FRONT/back-end HTTP chain exists (a proxy, cache, or "
@@ -1196,7 +1211,7 @@ def build_roe_prompt_section():
 #: sentence in the skill's own text did not cancel it. A skill that has to find its target on the
 #: host (an unknown parameter, a service) does not belong here.
 FOCUSED_SKILLS = frozenset({
-    "federated_identity", "account_takeover", "business_logic", "race_condition", "llm_application_attack", "api_protocol_attacks",
+    "federated_identity", "account_takeover", "business_logic", "race_condition", "llm_application_attack", "api_protocol_attacks", "web_cache_poisoning",
 })
 
 _FOCUS_RULES = """## Stay with what {who} names

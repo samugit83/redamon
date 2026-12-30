@@ -140,6 +140,11 @@ stop and inform the user honestly — do NOT proceed with noisy techniques.
 - At most 3 packages, one GET each at the public registry. FORBIDDEN: a loop over package names, execute_guarddog on a dependency list.
 - At most 3 requests to the target in the whole run, single execute_curl calls with a realistic User-Agent.
 
+### web_cache_poisoning -- RESTRICTED
+- At most 3 normal requests per run, one execute_curl call each, with a realistic User-Agent: the page, the same page with a new random parameter, that address again. More needs action="ask_user" first
+- FORBIDDEN: every header, cookie, parameter or body meant to change a stored page, a login page read through a cache, PURGE, request loops in execute_code, redamon.batch, redamon.fuzz, arjun, nuclei cache templates
+- Report a page that is stored, or a recon finding, as "suspected, not tested". Record nothing as confirmed
+
 ### template_injection -- RESTRICTED
 - At most 3 requests per field, one execute_curl call each, with a realistic User-Agent. No request loop in execute_code
 - Allowed: a random product in the page or in an error text, one true/false pair, one harmless version read

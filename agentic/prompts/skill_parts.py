@@ -349,6 +349,23 @@ _SPECS = (
      "STEALTH_MODE off and the engagement allows exploitation"),
     ("account_takeover", "record", "account_takeover_prompts.ACCOUNT_TAKEOVER_RECORD", PLAIN, (), _ALWAYS),
 
+    ("web_cache_poisoning", "tools", "web_cache_poisoning_prompts.WEB_CACHE_TOOLS", TEMPLATE,
+     ("web_cache_inputs", "web_cache_data_handling"), _ALWAYS),
+    ("web_cache_poisoning", "safe_state", "safe_handling_prompts.WEB_CACHE_SAFE_STATE", PLAIN, (), _ALWAYS),
+    ("web_cache_poisoning", "safe_values", "safe_handling_prompts.WEB_CACHE_SAFE_VALUES", PLAIN, (),
+     "ROE_SENSITIVE_DATA_HANDLING not full_access"),
+    ("web_cache_poisoning", "proof", "web_cache_poisoning_prompts.WEB_CACHE_PROOF", PLAIN, (),
+     "the engagement allows exploitation (not in ROE_FORBIDDEN_CATEGORIES, ROE_MAX_SEVERITY_PHASE not "
+     "informational), STEALTH_MODE off and WEB_CACHE_INPUT_TESTS_ENABLED"),
+    ("web_cache_poisoning", "prober", "web_cache_poisoning_prompts.WEB_CACHE_PROBER", PLAIN, (),
+     "exploitation allowed, STEALTH_MODE off and WEB_CACHE_INPUT_TESTS_ENABLED"),
+    ("web_cache_poisoning", "inner_store", "web_cache_poisoning_prompts.WEB_CACHE_INNER_STORE", PLAIN, (),
+     "exploitation allowed, STEALTH_MODE off and WEB_CACHE_INPUT_TESTS_ENABLED"),
+    ("web_cache_poisoning", "private_page", "web_cache_poisoning_prompts.WEB_CACHE_PRIVATE_PAGE", PLAIN, (),
+     "exploitation allowed, STEALTH_MODE off and WEB_CACHE_INPUT_TESTS_ENABLED"),
+    ("web_cache_poisoning", "reference", "web_cache_poisoning_prompts.WEB_CACHE_REFERENCE", PLAIN, (),
+     "exploitation allowed, STEALTH_MODE off and WEB_CACHE_INPUT_TESTS_ENABLED"),
+
     ("http_request_smuggling", "tools", "http_smuggling_prompts.HTTP_SMUGGLING_TOOLS", PLAIN, (), _ALWAYS),
     ("http_request_smuggling", "zero_cl_step", "http_smuggling_prompts.HTTP_SMUGGLING_ZERO_CL_STEP",
      PLAIN, (), _ALWAYS),
@@ -360,6 +377,8 @@ _SPECS = (
      _ALWAYS),
     ("http_request_smuggling", "client_side_step", "http_smuggling_prompts.HTTP_SMUGGLING_CLIENT_SIDE_STEP",
      PLAIN, (), "execute_playwright allowed and CAPTURE_PROXY_ENABLED off"),
+    ("http_request_smuggling", "web_cache_pointer", "http_smuggling_prompts.HTTP_SMUGGLING_WEB_CACHE_POINTER",
+     PLAIN, (), "web_cache_poisoning enabled and execute_code allowed"),
 
     ("xxe", "tools", "xxe_prompts.XXE_TOOLS", PLAIN, (), _ALWAYS),
 

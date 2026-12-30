@@ -59,6 +59,7 @@ TIGHTEN_ONLY_SWITCHES = {
     "llmAttackStateChangeEnabled",
     "templateInjectionExecEnabled", "templateInjectionOobCallbackEnabled",
     "templateInjectionStoredProbesEnabled",
+    "webCacheInputTestsEnabled",
 }
 # The logging settings (LOGS_MANAGEMENT §8.5, D7): per log group a switch, a level and a retention.
 # Turning a group off, raising its level or shortening its retention needs Manage on a shared project.

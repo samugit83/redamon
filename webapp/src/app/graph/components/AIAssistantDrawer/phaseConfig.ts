@@ -172,6 +172,12 @@ export const KNOWN_ATTACK_PATH_CONFIG: Record<string, { label: string; shortLabe
     color: 'var(--accent-yellow, #eab308)',
     bgColor: 'rgba(234, 179, 8, 0.15)',
   },
+  web_cache_poisoning: {
+    label: 'Web Cache Poisoning',
+    shortLabel: 'CACHE',
+    color: 'var(--accent-olive, #6b8e23)',
+    bgColor: 'rgba(107, 142, 35, 0.15)',
+  },
   http_request_smuggling: {
     label: 'HTTP Request Smuggling / Desync',
     shortLabel: 'DESYNC',

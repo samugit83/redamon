@@ -111,3 +111,13 @@ API_PROTOCOL_SAFE_STATE = _READ_ONLY + """ A GraphQL query
   imports, rotates a key or acts as another user, and never one that sets a value without the id of
   the one object it is about.
 """
+
+WEB_CACHE_SAFE_VALUES = _values(
+    "a stored private page, an account page, an answer with `Set-Cookie`",
+    "the test account's e-mail present, x-cache HIT, 1 stored cookie")
+
+WEB_CACHE_SAFE_STATE = _READ_ONLY + """ An input
+  is a GET too, but it changes what a store keeps: it waits for the exploitation phase
+  (action="transition_phase").
+- An input never goes to a page that acts: login, cart, payment, a form that sends something.
+"""

@@ -1642,7 +1642,7 @@
    "unit": "seconds"
   },
   "attackSkillConfig": {
-   "default": "{\"builtIn\":{\"cve_exploit\":false,\"supply_chain_cicd\":false,\"brute_force_credential_guess\":false,\"phishing_social_engineering\":false,\"denial_of_service\":false,\"sql_injection\":false,\"xss\":false,\"ssrf\":false,\"rce\":false,\"deserialization\":false,\"template_injection\":false,\"path_traversal\":false,\"api_protocol_attacks\":false,\"access_control\":false,\"http_request_smuggling\":false,\"xxe\":false,\"crypto_attack\":false,\"orm_nosql_injection\":false,\"federated_identity\":false,\"account_takeover\":false,\"business_logic\":false,\"race_condition\":false,\"llm_application_attack\":false},\"user\":{}}",
+   "default": "{\"builtIn\":{\"cve_exploit\":false,\"supply_chain_cicd\":false,\"brute_force_credential_guess\":false,\"phishing_social_engineering\":false,\"denial_of_service\":false,\"sql_injection\":false,\"xss\":false,\"ssrf\":false,\"rce\":false,\"deserialization\":false,\"template_injection\":false,\"path_traversal\":false,\"api_protocol_attacks\":false,\"access_control\":false,\"web_cache_poisoning\":false,\"http_request_smuggling\":false,\"xxe\":false,\"crypto_attack\":false,\"orm_nosql_injection\":false,\"federated_identity\":false,\"account_takeover\":false,\"business_logic\":false,\"race_condition\":false,\"llm_application_attack\":false},\"user\":{}}",
    "form_section": "AttackSkillsSection",
    "group": "agent",
    "has_default": true,
@@ -16133,6 +16133,26 @@
    "type": "boolean",
    "unit": "none"
   },
+  "webCacheInputTestsEnabled": {
+   "default": false,
+   "form_section": "WebCachePoisoningSection",
+   "group": "attack",
+   "has_default": true,
+   "mcp": "settable",
+   "meaning": "Lets the agent send harmless test values to shared caches, each on a private copy of a page that nobody else opens, after it has proven that the copy is separate. One rare case cannot be excluded: a menu or footer that the site keeps once for all pages may hold a test value for a short time, and real visitors would see it. When off, the agent only looks and names suspicions, nothing is confirmed. Not used in stealth mode or when the engagement forbids exploitation. A document that forbids tests on a CDN, a shared cache or pages of live visitors sets it to false.",
+   "optional": false,
+   "phase": "standalone",
+   "prisma_type": "Boolean",
+   "roe_capped": false,
+   "roe_parse": "tighten_only",
+   "roe_safe_value": false,
+   "runtime_key": null,
+   "share": "gate",
+   "tool": "web_cache_poisoning",
+   "traffic": "active",
+   "type": "boolean",
+   "unit": "none"
+  },
   "webCachePoisonAllowCpdos": {
    "default": false,
    "form_section": "WebCachePoisonSection",
@@ -18296,6 +18316,12 @@
     "Vulnerability"
    ],
    "title": "Web cache poisoning",
+   "traffic": "active"
+  },
+  "web_cache_poisoning": {
+   "form_section": "WebCachePoisoningSection",
+   "phase": "standalone",
+   "title": "Web Cache Poisoning",
    "traffic": "active"
   },
   "whois": {

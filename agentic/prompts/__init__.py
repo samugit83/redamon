@@ -207,6 +207,18 @@ from .http_smuggling_prompts import (
     HTTP_SMUGGLING_MUTATION_FUZZING_STEP,
     HTTP_SMUGGLING_H2_STEP,
     HTTP_SMUGGLING_CLIENT_SIDE_STEP,
+    HTTP_SMUGGLING_WEB_CACHE_POINTER,
+)
+
+# Re-export from web cache poisoning prompts
+from .web_cache_poisoning_prompts import (
+    WEB_CACHE_TOOLS,
+    WEB_CACHE_PROOF,
+    WEB_CACHE_PROBER,
+    WEB_CACHE_INNER_STORE,
+    WEB_CACHE_PRIVATE_PAGE,
+    WEB_CACHE_REFERENCE,
+    build_web_cache_parts,
 )
 
 # Re-export from XML External Entity (XXE) injection prompts
@@ -272,6 +284,8 @@ from .safe_handling_prompts import (
     LLM_APP_SAFE_VALUES,
     API_PROTOCOL_SAFE_STATE,
     API_PROTOCOL_SAFE_VALUES,
+    WEB_CACHE_SAFE_STATE,
+    WEB_CACHE_SAFE_VALUES,
     ORM_NOSQL_SAFE_STATE,
     ORM_NOSQL_SAFE_VALUES,
     PATH_TRAVERSAL_SAFE_STATE,
@@ -740,6 +754,11 @@ def _build_builtin_skill_workflow_parts(
             and "execute_curl" in allowed_tools):
         parts.extend(build_account_takeover_parts(get_setting, allowed_tools, enabled_builtins))
         return parts
+    elif (attack_path_type == "web_cache_poisoning"
+            and "web_cache_poisoning" in enabled_builtins
+            and "execute_code" in allowed_tools):
+        parts.extend(build_web_cache_parts(get_setting, allowed_tools))
+        return parts
     elif (attack_path_type == "http_request_smuggling"
             and "http_request_smuggling" in enabled_builtins
             and "execute_code" in allowed_tools):
@@ -768,6 +787,9 @@ def _build_builtin_skill_workflow_parts(
                 and get_setting('CAPTURE_PROXY_ENABLED', True) is False):
             parts.append(_seam.resolve_skill_part(
                 "http_request_smuggling", "client_side_step", HTTP_SMUGGLING_CLIENT_SIDE_STEP))
+        if "web_cache_poisoning" in enabled_builtins:
+            parts.append(_seam.resolve_skill_part(
+                "http_request_smuggling", "web_cache_pointer", HTTP_SMUGGLING_WEB_CACHE_POINTER))
         return parts
     elif (attack_path_type == "xxe"
             and "xxe" in enabled_builtins
@@ -1232,6 +1254,17 @@ __all__ = [
     "HTTP_SMUGGLING_MUTATION_FUZZING_STEP",
     "HTTP_SMUGGLING_H2_STEP",
     "HTTP_SMUGGLING_CLIENT_SIDE_STEP",
+    "HTTP_SMUGGLING_WEB_CACHE_POINTER",
+    # Web cache poisoning and deception
+    "WEB_CACHE_TOOLS",
+    "WEB_CACHE_PROOF",
+    "WEB_CACHE_PROBER",
+    "WEB_CACHE_INNER_STORE",
+    "WEB_CACHE_PRIVATE_PAGE",
+    "WEB_CACHE_REFERENCE",
+    "build_web_cache_parts",
+    "WEB_CACHE_SAFE_STATE",
+    "WEB_CACHE_SAFE_VALUES",
     # XML External Entity (XXE) injection
     "XXE_TOOLS",
     "CRYPTO_ATTACK_TOOLS",

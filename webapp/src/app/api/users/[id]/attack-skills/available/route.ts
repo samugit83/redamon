@@ -90,6 +90,11 @@ const BUILT_IN_SKILLS = [
     description: 'Tests the sign-in and recovery flows of an app on test accounts you provide: predictable or poisoned reset links, a second factor that can be skipped, reusable codes, accounts merged by e-mail, session fixation and missing password prompts. Sends wrong one-time codes only when the Rules of Engagement allow account lockout.',
   },
   {
+    id: 'web_cache_poisoning',
+    name: 'Web Cache Poisoning',
+    description: 'Shared caches and a framework\'s own page store: shows that one request decides what other visitors get, or that a private page lands in the cache. Works only on addresses of its own, never on a page that visitors open',
+  },
+  {
     id: 'http_request_smuggling',
     name: 'HTTP Request Smuggling / Desync',
     description: 'Desync a front proxy / load balancer / CDN / cache from the back-end app via CL.TE / TE.CL / TE.TE, obfuscated Transfer-Encoding, and CL.0 framing disagreements to bypass front-enforced access controls, poison another user\'s request, or reach internal-only hosts',

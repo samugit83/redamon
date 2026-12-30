@@ -477,6 +477,9 @@ DEFAULT_AGENT_SETTINGS: dict[str, Any] = {
     # GraphQL, gRPC and webhooks
     'API_PROTOCOL_STATE_CHANGE_ENABLED': False,         # One harmless value of the operator's own test object changed and put back, a webhook message with an effect, or a real delivery sent again. Off, one write is left: the value that is already there. ROE_FORBIDDEN_CATEGORIES 'exploitation', an informational ROE_MAX_SEVERITY_PHASE and STEALTH_MODE remove that one too
 
+    # Web cache poisoning and deception
+    'WEB_CACHE_INPUT_TESTS_ENABLED': False,             # Harmless test values go to a shared cache, each on an address of the agent's own whose random part was proven to be in the cache key. Off, the skill sends normal requests only and names leads. ROE_FORBIDDEN_CATEGORIES 'exploitation', an informational ROE_MAX_SEVERITY_PHASE and STEALTH_MODE switch it off too
+
     # Attack Skill Configuration
     # Every built-in skill starts OFF in a new project: a person turns on the ones the
     # engagement covers. A missing key also reads as OFF, in the UI and in
@@ -499,6 +502,7 @@ DEFAULT_AGENT_SETTINGS: dict[str, Any] = {
             'access_control': False,
             'federated_identity': False,
             'account_takeover': False,
+            'web_cache_poisoning': False,
             # Before enabling: execute_code / kali_shell raw sockets bypass check_egress,
             # the capture proxy AND the non-disableable is_hard_blocked tool guardrail
             # (it is enforced only against declared in-scope domains, never the host a
@@ -692,6 +696,8 @@ AGENT_SETTING_COLUMNS: dict[str, str] = {
     'LLM_ATTACK_STATE_CHANGE_ENABLED': 'llmAttackStateChangeEnabled',
     # GraphQL, gRPC and webhooks
     'API_PROTOCOL_STATE_CHANGE_ENABLED': 'apiProtocolStateChangeEnabled',
+    # Web cache poisoning and deception
+    'WEB_CACHE_INPUT_TESTS_ENABLED': 'webCacheInputTestsEnabled',
     'ATTACK_SKILL_CONFIG': 'attackSkillConfig',
     'ROE_RAW_TEXT': 'roeRawText',
     'ROE_CLIENT_NAME': 'roeClientName',
