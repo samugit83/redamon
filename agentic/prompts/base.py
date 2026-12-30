@@ -784,7 +784,7 @@ def build_attack_path_behavior(attack_path_type):
         )
     elif attack_path_type == "account_takeover":
         return (
-            "In informational phase: list every way into the account, read captured sign-ins and forms, and "
+            "In informational phase: list the ways into the account that the question covers, read captured sign-ins and forms, and "
             "complete the normal sign-in once with the operator's test account. Ask once for the accounts the "
             "checks need. Then request the transition: every CHANGED request waits for exploitation.\n"
             "In exploitation: one change at a time, always with its control, only on the operator's test "
