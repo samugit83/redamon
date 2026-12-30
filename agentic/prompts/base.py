@@ -1159,25 +1159,40 @@ def build_roe_prompt_section():
     return "\n\n".join(sections)
 
 
-def build_informational_guidance(phase):
-    """Build Intent Detection + Graph-First sections for informational phase only.
+#: Skills that test the pages, accounts and objects the user names. With the host sweep of the
+#: informational guidance their live runs spent the request budget before the first check, and a
+#: sentence in the skill's own text did not cancel it. A skill that has to find its target on the
+#: host (an unknown parameter, a service) does not belong here.
+FOCUSED_SKILLS = frozenset({"federated_identity", "account_takeover", "business_logic", "race_condition"})
 
-    These sections are irrelevant in exploitation/post-exploitation (intent is
-    already determined, research workflow doesn't apply), saving ~380 tokens
-    per exploitation iteration.
-    """
-    if phase != "informational":
+_FOCUS_RULES = """## Stay with what {who} names
+
+These rules win over general advice to look wider or test more. Stricter limits win over them: the Rules of Engagement, stealth mode, the skill's own.
+- Work on the pages, accounts and objects {who} names (only a host: what its start page links to). No port sweep, crawler, path or parameter search or guessed address, unless {who} asks for it. Graph first, then the links, forms and scripts of these pages. Read each page once, and again only to see a state you changed or when a check needs its control.
+- Run only the skill's checks that answer {question}; an open one ("test the sign-in") gets all. No plan, hypothesis or fireteam task adds more.
+- One sign-in per account and state: the first script saves the session in a file, later scripts of any tool load it. Sign in again only when it is gone or a check needs a new one. {session_file}
+- Every named thing gets its answer AND its control, then it is closed: no second proof in any tool, except a repeat the skill asks for. The rest is one line: "not asked, not tested".
+- All answered? Record each flaw once, as the skill says, on the page that shows it, clean up, action="complete". No check "to be sure".
+- {Who} asks ONLY for something switched off or forbidden? Say so at once: its name, "not tested". Open no page, complete.
+- No password, code, session or private value in a finding or the final answer."""
+
+
+def build_focus_rules(attack_path_type, member=False):
+    """The block that keeps a focused skill on what the user names, "" for every other path.
+
+    For every phase of the think prompt, for Deep Think (at each phase transition it asks for ALL
+    attack vectors, and its hypotheses became extra tests) and, with ``member``, for a fireteam
+    member, which sees its mission and never the user's words. The text depends on the skill
+    alone, so inside a cached tier it changes only when the skill does."""
+    if attack_path_type not in FOCUSED_SKILLS:
         return ""
+    who, question, session_file = (
+        ("your mission", "your mission", "Keep a session file your mission names.") if member
+        else ("the user", "the user's question", "A fireteam task gets its path."))
+    return "\n\n" + _FOCUS_RULES.format(who=who, Who=who[0].upper() + who[1:], question=question, session_file=session_file) + "\n"
 
-    return """## Intent Detection + Graph-First (informational phase)
 
-Classify the user request by intent, then act:
-
-- **Exploitation intent** ("exploit", "pwn", "run exploit", "use metasploit", "test vulnerability"): query the graph ONCE for target info (IP/port/service/CVE), then request `transition_phase` to exploitation. Full exploitation belongs in the exploitation phase; lightweight curl probing is OK in info if the graph lacks vuln data.
-- **Payload/handler intent** ("generate", "payload", "reverse shell", "msfvenom", "handler", "listener", "one-liner", "backdoor"): request `transition_phase` to exploitation immediately. Do NOT generate payloads or start listeners from informational. The handler MUST be `exploit/multi/handler` via `metasploit_console` (only MSF sessions appear in the RedAmon UI). msfvenom generation via `kali_shell` is fine.
-- **Research intent** ("find", "show", "list", "scan", "discover", "enumerate"): query the graph FIRST for anything you need (IPs, ports, services, vulnerabilities, CVEs). Use `execute_curl` only for reachability checks, `execute_naabu` only to verify or scan targets not in the graph, `execute_nuclei` only if the graph has no vuln data. Never re-test what the graph already shows.
-
-### Host surface check (once, graph-gated)
+_HOST_SURFACE_CHECK = """### Host surface check (once, graph-gated)
 
 The URL you were given is **one service on one port** of a host that may expose others. Before committing your recon to that single port:
 
@@ -1187,7 +1202,30 @@ The URL you were given is **one service on one port** of a host that may expose 
 
 Conclude the host exposes only your entry port ONLY when a scan that actually ran -- one that resolved the target and completed -- returned just that port. A scan that errored, could not resolve the name, or came back empty has told you nothing: do not read it as "single port, move on"; fix the target reference (resolve to IP) and re-run a full-range scan first. Once a real full-range scan has confirmed the surface, proceed with normal web recon and do not repeat the sweep or let it stall the run.
 
-### Encrypted-token / cryptographic-oracle check
+"""
+
+
+def build_informational_guidance(phase, attack_path_type=None):
+    """Build Intent Detection + Graph-First sections for informational phase only.
+
+    These sections are irrelevant in exploitation/post-exploitation (intent is
+    already determined, research workflow doesn't apply), saving ~380 tokens
+    per exploitation iteration. A focused skill gets them without the host
+    surface check: build_focus_rules says what it does instead.
+    """
+    if phase != "informational":
+        return ""
+    host_check = "" if attack_path_type in FOCUSED_SKILLS else _HOST_SURFACE_CHECK
+
+    return """## Intent Detection + Graph-First (informational phase)
+
+Classify the user request by intent, then act:
+
+- **Exploitation intent** ("exploit", "pwn", "run exploit", "use metasploit", "test vulnerability"): query the graph ONCE for target info (IP/port/service/CVE), then request `transition_phase` to exploitation. Full exploitation belongs in the exploitation phase; lightweight curl probing is OK in info if the graph lacks vuln data.
+- **Payload/handler intent** ("generate", "payload", "reverse shell", "msfvenom", "handler", "listener", "one-liner", "backdoor"): request `transition_phase` to exploitation immediately. Do NOT generate payloads or start listeners from informational. The handler MUST be `exploit/multi/handler` via `metasploit_console` (only MSF sessions appear in the RedAmon UI). msfvenom generation via `kali_shell` is fine.
+- **Research intent** ("find", "show", "list", "scan", "discover", "enumerate"): query the graph FIRST for anything you need (IPs, ports, services, vulnerabilities, CVEs). Use `execute_curl` only for reachability checks, `execute_naabu` only to verify or scan targets not in the graph, `execute_nuclei` only if the graph has no vuln data. Never re-test what the graph already shows.
+
+""" + host_check + """### Encrypted-token / cryptographic-oracle check
 
 Before concluding a gate is impassable, ask whether the value you must produce is an
 ENCRYPTED TOKEN you already hold, not a secret you must read or guess. If a value that

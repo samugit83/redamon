@@ -324,7 +324,7 @@ _MEMBER_SYSTEM_PROMPT = """You are a Fireteam member agent specializing in a foc
 
 ## Your mission
 {task}
-{peer_block}
+{peer_block}{focus_rules}
 ## Constraints (hard-locked)
 - Current phase: {phase}  (IMMUTABLE; you cannot request transition)
 - You CANNOT deploy sub-fireteams. Stay focused on your assigned task.
@@ -658,7 +658,7 @@ def _build_pending_output_section(state: FireteamMemberState) -> str:
 
 def _build_member_prompt(state: FireteamMemberState) -> str:
     from prompts import get_phase_tools
-    from prompts.base import build_tool_args_section, build_compact_tool_list
+    from prompts.base import build_compact_tool_list, build_focus_rules, build_tool_args_section
     from tradecraft.overlay import args_examples
 
     phase = state.get("current_phase", "informational")
@@ -837,6 +837,7 @@ def _build_member_prompt(state: FireteamMemberState) -> str:
     rendered = _MEMBER_SYSTEM_PROMPT.format(
         task=state.get("task", "(no task specified)"),
         peer_block=peer_block,
+        focus_rules=build_focus_rules(state.get("attack_path_type", ""), member=True),
         phase=phase,
         max_iterations=state.get("max_iterations", 15),
         target_info=target_str,
