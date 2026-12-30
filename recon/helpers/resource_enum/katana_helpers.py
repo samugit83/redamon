@@ -12,6 +12,7 @@ import ssl
 import time
 import urllib.request
 import uuid
+from itertools import zip_longest
 from typing import Dict, List, Mapping, Optional, Tuple
 from urllib.parse import urlparse, urlsplit
 
@@ -464,6 +465,22 @@ def _url_host(url: str) -> str:
         return ""
 
 
+#: The pages one form fetch reads in all, and the seconds after which it reads no page
+#: past the first `max_urls`: they are fetched one by one, so slow sites would add up.
+MAX_FORM_PAGES = 1000
+FORM_FETCH_SECONDS = 900
+
+
+def _in_turns(urls: List[str], per_site: int) -> List[str]:
+    """At most `per_site` pages of each site, the sites taking turns: whatever ends the
+    fetch early, no site has used up the share of another."""
+    sites: Dict[str, List[str]] = {}
+    for url in urls:
+        sites.setdefault(url.split("://", 1)[-1].split("/", 1)[0].lower(), []).append(url)
+    turns = zip_longest(*(pages[:per_site] for pages in sites.values()))
+    return [url for turn in turns for url in turn if url is not None]
+
+
 def fetch_forms_from_urls(
     urls: List[str],
     max_urls: int = 50,
@@ -478,7 +495,7 @@ def fetch_forms_from_urls(
 
     Args:
         urls: URLs to fetch (will filter to HTML pages only)
-        max_urls: Maximum URLs to fetch for form extraction
+        max_urls: Maximum URLs to fetch for form extraction, per site (host and port)
         settings, recon_data: the run's. Under redirects_contained a redirect
             is followed only on the same host: the crawlers report a 3xx URL
             whose Location may name a host the run refused.
@@ -502,12 +519,16 @@ def fetch_forms_from_urls(
             html_urls.append(url)
 
     # Limit to avoid too many requests
-    html_urls = html_urls[:max_urls]
+    candidates = len(html_urls)
+    html_urls = _in_turns(html_urls, max_urls)[:MAX_FORM_PAGES]
 
     if not html_urls:
         return all_forms
 
     print(f"[*][Katana] Fetching HTML from {len(html_urls)} URLs to extract forms...")
+    if candidates > len(html_urls):
+        print(f"[*][Katana] {candidates - len(html_urls)} more page(s) not read for forms: "
+              f"the limit is {max_urls} per site, {MAX_FORM_PAGES} in all")
 
     # Create SSL context that doesn't verify certificates (for testing)
     ssl_context = ssl.create_default_context()
@@ -529,7 +550,11 @@ def fetch_forms_from_urls(
     if login_names:
         print(f"[*][Katana] {sum(1 for login in logins.values() if login)} of them with the project's login")
 
-    for url in html_urls:
+    started = time.monotonic()
+    for number, url in enumerate(html_urls):
+        if number >= max_urls and time.monotonic() - started > FORM_FETCH_SECONDS:
+            print(f"[!][Katana] {len(html_urls) - number} page(s) not read for forms: the time for it is over")
+            break
         try:
             request = urllib.request.Request(
                 url,
