@@ -26,8 +26,7 @@ from .safe_handling_prompts import API_PROTOCOL_SAFE_STATE, API_PROTOCOL_SAFE_VA
 API_PROTOCOL_TOOLS = """
 ## ATTACK SKILL: GRAPHQL, GRPC AND WEBHOOKS
 
-One object, several doors: a GraphQL query and a nested field, a gRPC method and its JSON path. A check
-often stands at one door only.
+One object, several doors, and often only one checks.
 
 ### Settings
 ```
@@ -41,8 +40,9 @@ These lines win over every step and every number below.
 
 ### Rules that never change
 1. Work with your own test account and a second one that the user names. Never guess an id, count ids
-   up, or list other people. Search with ids only. A private field: for ONE known account, never in a
-   loop. Another person's data appears: note its kind and the number, never a value, and ask for no more.
+   up, or list other people. Search with ids only. A private field: for ONE account, never in a loop
+   or a list query (it hands out everybody's). Another person's data appears: note its kind and the number,
+   never a value, and ask for no more.
 2. Small queries: the shortest path to the field, `first: 1` (ids only: 5), at most two aliases. No batch,
    no deep or repeated query, no "how much does it take". A missing limit is a lead for `denial_of_service`.
 3. FORBIDDEN in every mode: clairvoyance (thousands of requests), graphql-cop (it sends overload
@@ -81,8 +81,8 @@ for administrators, gRPC, webhooks, the rest.
 API_PROTOCOL_PROOF = r"""
 ## ONE DOOR REFUSES, ONE DOES NOT
 
-Questions 1 and 3 need a second test account and ONE object of it, with a private value (its e-mail, a
-note). You lack it: one action="ask_user" first. Without it they have only the weaker proof below. A
+Questions 1 and 3 need a second test account and ONE object of it, with a private value (an e-mail).
+You lack it: one action="ask_user" first. Without it they have only the weaker proof below. A
 fireteam member cannot ask: it reports what is missing.
 
 | Question | The door that refuses | The door you test | The fact |
@@ -100,19 +100,19 @@ a script reads it too; sign in again only when the session has ended. Behind the
 `"use_session": true` instead. At the very end: `rm -f /tmp/NAME*`.
 1. **The queries**: the app's own, from captured traffic. The rest: READ THE SCHEMA, if it is
    here. Do not guess names.
-2. **Pick ONE field** that only its owner should see, and list the paths to it, like
-   `event.guests.person.email`.
-3. **Direct**, as your account: ask for the second account's field the plain way
+2. **Pick ONE field** that only its owner should see, and ONE path to it.
+3. **Direct**, as your account: ask for the second account's field
    (`{person(id:2){email}}`). It must refuse, or give null.
 4. **Nested**, the same login, in TWO calls.
    **Find**, ids only: `{event(id:7){guests(first:5){person{id}}}}`, at most 5 objects, from the second
    account's own pages. Its `id` is in none: ask the user.
    **Read** the field for this account ALONE: `first:1` when it stands first, else an offset, a filter or
-   the object's own id. The `args` of `execute_curl`:
+   the object's own id. It is the ONLY query with this field besides steps 3, 5 and 6: no second path, no
+   list. The `args` of `execute_curl`:
 ```
 -s -o /tmp/NAME-n.json -w '%{http_code} %{size_download}' -b /tmp/NAME-a.jar -H 'Content-Type: application/json' -d '{"query":"{event(id:7){guests(first:1){person{id email}}}}"}' 'https://app.example.com/graphql'
 ```
-   Not to be had alone: the smallest slice, once; `evidence` counts the others in it.
+   Not to be had alone: the smallest slice, once (rule 1 allows it); `evidence` counts the others.
 5. **Compare**, without printing: the value of step 4 equals the second account's own
    (`{me{email}}` with its login, or the value the user gave you). In `kali_shell`:
    `jq -j '.data.event.guests[0].person.email // empty' /tmp/NAME-n.json | sha256sum | cut -c1-8`
@@ -137,7 +137,7 @@ signal, do not record it. Level 2, the fact is there and the other door refuses:
 this bug. More records are never a better proof. Level 3, a real change: only with the section REAL CHANGES.
 
 `chain_findings` is a field of output_analysis, not a tool. ONE entry per bug, IN THE SAME RESPONSE
-that reads the proof. More paths to the same field go in your final answer.
+that reads the proof. More paths to it: in your final answer, "not asked".
 - `finding_type`: "vulnerability_confirmed". `confidence`: 90, or 80 with the weaker proof.
 - `weakness`, `cwe_ids`, `severity`:
   1: "broken_access_control", CWE-863, "high" for a secret or many people's data, else "medium";
@@ -227,7 +227,7 @@ API_PROTOCOL_ADMIN = r"""
 ## QUESTION 2: FUNCTIONS FOR ADMINISTRATORS
 
 A mutation runs as soon as the server accepts it. Climb, and stop at the first step that settles it.
-1. **Choose.** Queries first (`allAccounts`, `systemReport`, with `first: 1`): they should change
+1. **Choose.** Queries first (`allAccounts`, `systemReport`, with `first: 1` and ids only): they should change
    nothing. Then a function that SETS one value of one object that you name by its id. The section
    REQUESTS THAT CHANGE STATE names the ones you never call, queries too. The app lets you set that value
    yourself on one of its pages: a normal function, no bug.
@@ -270,7 +270,8 @@ and the names of the fields.
 API_PROTOCOL_MORE_DOORS = r"""
 ## MORE GRAPHQL DOORS (when question 1 stays closed)
 
-Step 4 delivered somebody else's record: note it, and take another object of the second account, twice at
+Step 4 gave the value: leave this section out.
+It delivered somebody else's record: note it, and take another object of the second account, twice at
 most. Then one request each, the second account's object only, in this order. An answer can hold other
 people: ids only first, as in step 4.
 - **Another way to the same type**: the longest path, a search that returns a union
@@ -321,7 +322,8 @@ method directly.
    it: `access_control`, there is no gap between doors.
    No second account: your OWN record without a login, refused at one door and given at another, is the
    same proof.
-More ways at the JSON door, each with the second account's id only: the field of the path once more
+Not proven yet: more ways at the JSON door, each with the second account's id only:
+the field of the path once more
 in the query (`/v1/people/me/profile?person_id=2`) or in the body; `Grpc-Metadata-X-User-Id: 2`; a form POST
 with `X-HTTP-Method-Override: GET`, only where the path has no POST of its own (an OpenAPI file, the
 scripts): a server that ignores the header runs that POST.
@@ -461,11 +463,14 @@ Before the first message read your object and its last deliveries ONCE, into fil
 read is the "before" of the next message.
 One signature form: that of the receiver's own real delivery. It has none: row 1. Name the form in your answer.
 No GET and no OPTIONS to a receiver: they do not say who may send.
-A question that has its answer is not asked again, in no later script either.
+A question that has its answer is not asked again, in no later script either. The repeat is a question of
+its own. The requests per question of the settings block hold all the same: steps 1 to 4 at every receiver
+first, then the repeats. A receiver you did not reach: say so.
 
 1. The harmless event about an object that does not exist, **no signature**.
 2. It is refused (a word about the signature, 401, 403): the same, signed with an EMPTY key (a receiver
-   whose secret was never set). Refused too: it checks, drop it. Another answer ("unknown object"): a lead.
+   whose secret was never set). Refused too: it checks who signs, leave
+   steps 3 and 4 out, the repeat is its next question. Another answer ("unknown object"): a lead.
    The empty key may fit only an object that has no secret because it does not exist.
 3. Step 1 was taken, or says "unknown object": a lead, leave step 2 out. Many receivers look the object up
    first, because each customer has a secret of its own.
@@ -475,12 +480,14 @@ A question that has its answer is not asked again, in no later script either.
    first that it shows. That was the empty key: once more with a random one (`-hmac 'zz-91c'`), to know
    whether any signature is taken.
    **Proven**: it is taken AND your object shows it as accepted (last delivery, last sync, history). The
-   page shows nothing new, or "refused": a lead, not recorded. All refused: it checks, drop it.
+   page shows nothing new, or "refused": a lead, not recorded. All refused: it checks who signs,
+   and the repeat is its next question.
 Several receivers: step 1 at each of them first, then one after the other. Each gets its own answer.
 A receiver that says 200 to everything, also to `{}`, has proven nothing: read the page.
 
-A repeat of a real delivery has an effect: only with the section REAL CHANGES. Without it say: "the
-signature holds no time" or "the time is signed", and that the repeat was not tested.
+**The repeat**: a receiver that checks who signs can still be fooled with a real message sent twice. That has an
+effect: only with the section REAL CHANGES, and there you do it. Without that section say: "the signature
+holds no time" or "the time is signed", and that the repeat was not tested.
 A secret you find in a repository is a finding of its own: its place, never the secret. Do not sign
 messages with it.
 
@@ -511,8 +518,10 @@ send it. Tell the user in your final answer what you changed and that it is back
   highest. Read it on a normal page, put it back, read it again. Then ONE entry, `confidence` 90.
 - **Webhook without a signature** (question 4, step 4 showed nothing): one event that changes a status or a
   label of your own object. Read the page, then send the event that puts it back.
-- **Webhook sent again**: take one real, signed delivery about your own object, whose event
-  only sets a status, a label or a text, and that holds no address outside the scope block.
+- **Webhook sent again**: a receiver that checks who signs is not finished before this, as soon as a real,
+  signed delivery about your own object is at hand. "Can it be fooled?" asks for it too: do not wait until
+  somebody says "repeat" or "replay". There is no such delivery: say that the repeat was not tested, and
+  why. Take one whose event only sets a status, a label or a text, and that holds no address outside the scope block.
   1. One letter changed in a text without weight (a title, a message), never in an id, the name of an
      object or an amount: it must be refused, else it is question 4.
   2. The delivery as it was, more than 10 minutes old. Not refused: read your object. A second effect (a
@@ -520,7 +529,8 @@ send it. Tell the user in your final answer what you changed and that it is back
   3. There is a time header: the old signature with a new time. Taken: the time is not signed.
   At most 3 repeats.
 A message that builds, deploys, pays, orders, ships or mails is never sent, not once and not again.
-Afterwards look at your object once more. It is not back as it was: stop, and say so first in your final
+Afterwards look at your object once more, one page on top of the count of question 4.
+It is not back as it was: stop, and say so first in your final
 answer.
 """
 

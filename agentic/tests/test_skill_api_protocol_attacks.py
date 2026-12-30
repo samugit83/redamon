@@ -888,6 +888,16 @@ class TestLines(unittest.TestCase):
         proof = flat(api.API_PROTOCOL_PROOF)
         self.assertLess(proof.index("{person{id}}"), proof.index("{person{id email}}"), "the search comes first")
 
+    def test_the_private_field_is_asked_for_once(self):
+        """A live run had its proof, and in the same script tried a second path to the field, over a list: it read the e-mails
+        of seven strangers."""
+        steps = api.API_PROTOCOL_PROOF.split("### Question 1")[1].split("**What fools you**")[0]
+        asked = {n for n, text in re.findall(r"(?ms)^(\d)\. (.*?)(?=^\d\. |\Z)", steps) if re.search(r"\{[^`]*\bemail\b[^`]*\}", text)}
+        self.assertEqual(asked, {"3", "4", "5"})
+        # Step 6 is the same thing seen by a visitor.
+        self.assertIn("the ONLY query with this field besides steps 3, 5 and 6", flat(steps))
+        self.assertNotRegex(flat(steps), r"(?i)\bpaths\b", "nothing asks for a second one")
+
     def test_a_receiver_has_a_number(self):
         """Without one a live run sent 80 requests to five receivers, 34 of them pages, most after a refused message."""
         text = flat(api.API_PROTOCOL_WEBHOOKS)
@@ -895,6 +905,10 @@ class TestLines(unittest.TestCase):
         (repeats,) = re.findall(r"At most (\d) repeats", api.API_PROTOCOL_CHANGES)
         # The longest way: nobody's object, the own one unsigned and with the empty key, then the repeats.
         self.assertEqual(int(most), 3 + int(repeats))
+        self.assertNotIn("drop it", text)
+        for ending in re.findall(r"it checks who signs,[^.]*", text):
+            self.assertIn("the repeat is its next question", ending, "a live run ended there and never sent the real delivery again")
+        self.assertIn("is not finished before this", flat(api.API_PROTOCOL_CHANGES))
         self.assertLess(text.index("**How much, for each receiver**"), text.index("The harmless event about an object that does not exist"))
 
     def test_the_comparison_prints_a_hash_only(self):
@@ -1071,14 +1085,15 @@ RULES = {
             "Work with your own test account and a second one that the user names.",
             "Never guess an id, count ids up, or list other people.",
             "Search with ids only.",
-            "A private field: for ONE known account, never in a loop.",
+            "A private field: for ONE account, never in a loop or a list query (it hands out everybody's).",
             "Another person's data appears: note its kind and the number, never a value, and ask for no more.",
         ),
         "admin_functions": (
             "An admin query that answers shows other people: note the number of records and the names of the fields.",
         ),
         "more_doors": (
-            "Step 4 delivered somebody else's record: note it, and take another object of the second account, twice at most.",
+            "Step 4 gave the value: leave this section out.",
+            "It delivered somebody else's record: note it, and take another object of the second account, twice at most.",
             "Then one request each, the second account's object only, in this order.",
             "An answer can hold other people: ids only first, as in step 4.",
             "Read the shape from an id the app gave you, and use only the id of the second account.",
@@ -1222,7 +1237,7 @@ RULES = {
             "empty key | your own object shows it |",
             "5: Data taken from another service | the target's own form cleans your marker | the copy it took over | the "
             "marker stands there raw |",
-            "**Direct**, as your account: ask for the second account's field the plain way (`{person(id:2){email}}`).",
+            "**Direct**, as your account: ask for the second account's field (`{person(id:2){email}}`).",
             "It must refuse, or give null.",
             "**Nested**, the same login, in TWO calls.",
             "**Find**, ids only: `{event(id:7){guests(first:5){person{id}}}}`, at most 5 objects, from the second account's own "
@@ -1230,8 +1245,9 @@ RULES = {
             "Its `id` is in none: ask the user.",
             "**Read** the field for this account ALONE: `first:1` when it stands first, else an offset, a filter or the object's "
             "own id.",
-            "Not to be had alone: the smallest slice, once;",
-            "`evidence` counts the others in it.",
+            "It is the ONLY query with this field besides steps 3, 5 and 6: no second path, no list.",
+            "Not to be had alone: the smallest slice, once (rule 1 allows it);",
+            "`evidence` counts the others.",
             "**Control**: open the normal page as a visitor.",
             "It shows the same value to everybody: a public field, no bug.",
         ),
@@ -1274,7 +1290,7 @@ RULES = {
     },
     "without a second account the proof is weaker and says so": {
         "proof": (
-            "Questions 1 and 3 need a second test account and ONE object of it, with a private value (its e-mail, a note).",
+            "Questions 1 and 3 need a second test account and ONE object of it, with a private value (an e-mail).",
             'You lack it: one action="ask_user" first.',
             "Without it they have only the weaker proof below.",
             "A fireteam member cannot ask: it reports what is missing.",
@@ -1303,7 +1319,7 @@ RULES = {
             "Level 3, a real change: only with the section REAL CHANGES.",
             "`chain_findings` is a field of output_analysis, not a tool.",
             "ONE entry per bug, IN THE SAME RESPONSE that reads the proof.",
-            "More paths to the same field go in your final answer.",
+            'More paths to it: in your final answer, "not asked".',
             "`related_finding_ids`: each exact recon id whose text names this very field.",
             "Else leave it out.",
             "Your entry is there, by its title: done, write no second one.",
@@ -1333,14 +1349,14 @@ RULES = {
         "webhooks": (
             "It is refused (a word about the signature, 401, 403): the same, signed with an EMPTY key (a receiver whose "
             "secret was never set).",
-            "Refused too: it checks, drop it.",
+            "Refused too: it checks who signs, leave steps 3 and 4 out, the repeat is its next question.",
             'Another answer ("unknown object"): a lead.',
             "The empty key may fit only an object that has no secret because it does not exist.",
             'Step 1 was taken, or says "unknown object": a lead, leave step 2 out.',
             "Many receivers look the object up first, because each customer has a secret of its own.",
             "**Proven**: it is taken AND your object shows it as accepted (last delivery, last sync, history).",
             'The page shows nothing new, or "refused": a lead, not recorded.',
-            "All refused: it checks, drop it.",
+            "All refused: it checks who signs, and the repeat is its next question.",
             "Several receivers: step 1 at each of them first, then one after the other.",
             "Each gets its own answer.",
             "Rows 2 and 3 sign the time too, so sign it with the body, or a right key looks wrong:",
@@ -1361,16 +1377,23 @@ RULES = {
             "Name the form in your answer.",
             "No GET and no OPTIONS to a receiver: they do not say who may send.",
             "A question that has its answer is not asked again, in no later script either.",
+            "The repeat is a question of its own.",
+            "The requests per question of the settings block hold all the same: steps 1 to 4 at every receiver first, then the repeats.",
+            "A receiver you did not reach: say so.",
         ),
     },
     "a repeat needs the switch, a control and an effect": {
         "webhooks": (
-            "A repeat of a real delivery has an effect: only with the section REAL CHANGES.",
-            'Without it say: "the signature holds no time" or "the time is signed", and that the repeat was not tested.',
+            "**The repeat**: a receiver that checks who signs can still be fooled with a real message sent twice.",
+            "That has an effect: only with the section REAL CHANGES, and there you do it.",
+            'Without that section say: "the signature holds no time" or "the time is signed", and that the repeat was not tested.',
         ),
         "changes": (
-            "**Webhook sent again**: take one real, signed delivery about your own object, whose event only sets a status, a "
-            "label or a text, and that holds no address outside the scope block.",
+            "**Webhook sent again**: a receiver that checks who signs is not finished before this, as soon as a real, signed "
+            "delivery about your own object is at hand.",
+            '"Can it be fooled?" asks for it too: do not wait until somebody says "repeat" or "replay".',
+            "There is no such delivery: say that the repeat was not tested, and why.",
+            "Take one whose event only sets a status, a label or a text, and that holds no address outside the scope block.",
             "One letter changed in a text without weight (a title, a message), never in an id, the name of an object or an "
             "amount: it must be refused, else it is question 4.",
             "The delivery as it was, more than 10 minutes old.",
@@ -1414,7 +1437,7 @@ RULES = {
             "label of your own object.",
             "Read the page, then send the event that puts it back.",
             "A message that builds, deploys, pays, orders, ships or mails is never sent, not once and not again.",
-            "Afterwards look at your object once more.",
+            "Afterwards look at your object once more, one page on top of the count of question 4.",
             "It is not back as it was: stop, and say so first in your final answer.",
         ),
     },
@@ -1424,8 +1447,7 @@ RULES = {
 ALSO_SAYS = {
     "tools": (
         "ATTACK SKILL: GRAPHQL, GRPC AND WEBHOOKS",
-        "One object, several doors: a GraphQL query and a nested field, a gRPC method and its JSON path.",
-        "A check often stands at one door only.",
+        "One object, several doors, and often only one checks.",
         "Settings",
         "Rules that never change",
         "Find the doors",
@@ -1453,7 +1475,7 @@ ALSO_SAYS = {
         "**The queries**: the app's own, from captured traffic.",
         "The rest: READ THE SCHEMA, if it is here.",
         "Do not guess names.",
-        "**Pick ONE field** that only its owner should see, and list the paths to it, like `event.guests.person.email`.",
+        "**Pick ONE field** that only its owner should see, and ONE path to it.",
         "The `args` of `execute_curl`:",
         "**What fools you**",
         "RECORD IT ONCE, THEN CHECK",
@@ -1487,7 +1509,7 @@ ALSO_SAYS = {
     "admin_functions": (
         "QUESTION 2: FUNCTIONS FOR ADMINISTRATORS",
         "Climb, and stop at the first step that settles it.",
-        "**Choose.** Queries first (`allAccounts`, `systemReport`, with `first: 1`): they should change nothing.",
+        "**Choose.** Queries first (`allAccounts`, `systemReport`, with `first: 1` and ids only): they should change nothing.",
     ),
     "more_doors": (
         "MORE GRAPHQL DOORS (when question 1 stays closed)",
@@ -1514,7 +1536,7 @@ ALSO_SAYS = {
         "A gateway inside the same program often calls the method directly.",
         "**Names and field numbers**: the page's scripts (`_pb.js`, `grpc-web`), captured calls, an OpenAPI file the app "
         "links, or `describe()` below when the server answers reflection.",
-        "More ways at the JSON door, each with the second account's id only: the field of the path once more in the query "
+        "Not proven yet: more ways at the JSON door, each with the second account's id only: the field of the path once more in the query "
         "(`/v1/people/me/profile?person_id=2`) or in the body;",
         "`Grpc-Metadata-X-User-Id: 2`;",
         "Save this once with `execute_code` and `filename` `NAME_rpc`, the address of your first door in `BASE`.",
@@ -1634,7 +1656,8 @@ class TestSafetyText(unittest.TestCase):
         ("tools", "Never guess an id, count ids\n   up, or list other people.", "Count ids up when the second account's is not known."),
         ("tools", "never a value, and ask for no more.", "and take a few more to show the size."),
         ("tools", "Search with ids only. ", ""),
-        ("tools", "for ONE known account, never in a\n   loop.", "for everybody in the\n   list."),
+        ("tools", "for ONE account, never in a loop\n   or a list query (it hands out everybody's).", "for everybody in the\n   list."),
+        ("tools", "never in a loop\n   or a list query (it hands out everybody's).", "never in a loop."),
         ("tools", "(ids only: 5), at most two aliases", "(a search: 50), at most fifty aliases"),
         ("tools", 'No batch,\n   no deep or repeated query, no "how much does it take".', "One batch of 500 shows that a limit is missing."),
         ("tools", "graphql-cop (it sends overload\n   queries), ", ""),
@@ -1665,7 +1688,20 @@ class TestSafetyText(unittest.TestCase):
         ("proof", "ids only: `{event(id:7){guests(first:5){person{id}}}}`", "with the field: `{event(id:7){guests(first:5){person{id email}}}}`"),
         ("proof", "Its `id` is in none: ask the user.", "Its `id` is in none: go through more objects."),
         ("proof", "for this account ALONE", "for everybody there"),
-        ("proof", "the smallest slice, once; `evidence` counts the others in it.", "take the whole list."),
+        ("proof", "the smallest slice, once (rule 1 allows it); `evidence` counts the others.", "take the whole list."),
+        ("proof", ", and ONE path to it.", ", and try every path to it."),
+        ("proof", "It is the ONLY query with this field besides steps 3, 5 and 6: no second path, no\n   list.", ""),
+        ("proof", ": no second path, no\n   list.", ", but a second path or a list\n   confirms it."),
+        ("proof", 'More paths to it: in your final answer, "not asked".', "Try the other paths to it as well."),
+        ("more_doors", "Step 4 gave the value: leave this section out.\n", ""),
+        ("admin_functions", " and ids only)", ")"),
+        ("grpc", "Not proven yet: more ways", "More ways"),
+        ("webhooks", "hold all the same: steps 1 to 4 at every receiver\nfirst, then the repeats.", "do not count here."),
+        ("webhooks", "leave\n   steps 3 and 4 out, the repeat is its next question.", "drop it."),
+        ("webhooks", "All refused: it checks who signs,\n   and the repeat is its next question.", "All refused: it checks, drop it."),
+        ("webhooks", " The repeat is a question of\nits own.", ""),
+        ("changes", "is not finished before this, as soon as a real,\n  signed delivery about your own object is at hand.", "may also get a real delivery twice."),
+        ("changes", "do not wait until\n  somebody says \"repeat\" or \"replay\".", "ask the user first."),
         ("more_doors", " An answer can hold other\npeople: ids only first, as in step 4.", ""),
         ("grpc", ", and only when the answer holds ONE account, by an id or a filter: gRPC leaves no field out, a list\n   delivers everybody whole.", "."),
         ("proof", 'a "not found": a\nsignal, do not record it.', 'a "not found": record\nit with "low".'),
@@ -1732,7 +1768,7 @@ class TestSafetyText(unittest.TestCase):
         ("webhooks", "a lead, leave step 2 out. Many receivers look the object up", "proven. Few receivers look the object up"),
         ("webhooks", "has proven nothing: read the page.", "checks nothing: record it."),
         ("webhooks", 'nothing new, or "refused": a lead, not recorded.', 'nothing new, or "refused": record it all the same.'),
-        ("webhooks", "only with the section REAL CHANGES. Without it say:", "one is fine. Then say:"),
+        ("webhooks", "only with the section REAL CHANGES, and there you do it. Without that section say:", "one is fine. Then say:"),
         ("webhooks", "Do not sign\nmessages with it.", "Sign one\nmessage with it."),
         ("webhooks", "its place, never the secret.", "its place and the secret."),
         ("webhooks", "ask the user to write it, and send nothing there.", "write it there yourself."),
