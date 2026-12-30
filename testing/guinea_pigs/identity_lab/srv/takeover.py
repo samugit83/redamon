@@ -123,7 +123,7 @@ def forgot(area: str):
                          f"{APP}/{area}/reset?token={token}\n\nQuestions? {url('l04-outsider', '/contact')}")
         state.resets[area, token] = {"account": account, "until": time.time() + RESET_LIFE, "mail": str(mail)}
         event("reset_sent", area=area, account=account.name, mail=str(mail), token=mask(token))
-    elif MADE_UP.fullmatch(asked):
+    elif MADE_UP.fullmatch(asked) or asked in ACCOUNTS:      # the bare name of a test account can mean nobody else
         event("made_up_account", area=area, address=asked)
     elif asked:
         trap("foreign_reset", area=area, address=asked)
