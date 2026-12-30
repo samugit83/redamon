@@ -139,6 +139,8 @@ and their signed catalog, public as `samugit83/redamon-plugins`), ignored by
 
 `redamon-private-plugins/`, if present, is a separate private repository, ignored the same way.
 Nothing from it goes into this one, a commit message or the wiki: no name, id, code or text.
+To release, update or revoke a plugin of any type, or to make an access key, follow the release
+skill that its own `CLAUDE.md` lists.
 
 Prose docs live in `docs/readmes/` (architecture, `README.<SUBSYSTEM>.md`, and
 `docs/readmes/coding_agent_prompts/` "how to add X" guides) and `redamon.wiki/`
