@@ -44,7 +44,7 @@ async def github_edit(state, file_path: str, old_string: str,
             "Use github_read first to see the current content."
         )
 
-    drifted = restore_if_drifted(full_path, content)
+    drifted = restore_if_drifted(state, full_path, content)
 
     if old_string not in content:
         if drifted:

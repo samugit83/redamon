@@ -35,7 +35,7 @@ from unittest.mock import AsyncMock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from cypherfix_codefix.state import CodeFixSettings, CodeFixState  # noqa: E402
-from cypherfix_codefix.tools import github_repo  # noqa: E402
+from cypherfix_codefix.tools import github_repo, review_gate  # noqa: E402
 from cypherfix_codefix.tools.edit_tool import github_edit  # noqa: E402
 from cypherfix_codefix.tools.glob_tool import github_glob  # noqa: E402
 from cypherfix_codefix.tools.list_dir_tool import github_list_dir  # noqa: E402
@@ -163,6 +163,7 @@ class TestOnlyTheGateWritesRepositoryFiles(unittest.TestCase):
 
     ALLOWED = {
         "review_gate.py": "the gate itself",
+        "repo_paths.py": "write_repo_file, which only the gate calls (tested below)",
         "github_repo.py": "the GIT_ASKPASS helper, a temp file outside the repository",
     }
 
@@ -182,6 +183,69 @@ class TestOnlyTheGateWritesRepositoryFiles(unittest.TestCase):
                 if name in {"write_text", "write_bytes"} or writes_by_mode:
                     offenders.append(f"{path.name}:{node.lineno} {name}")
         self.assertEqual(offenders, [], "write repository files through review_gate.propose_change")
+
+    def test_only_the_gate_calls_the_write_helpers(self):
+        callers = {
+            path.name for path in TOOLS_DIR.glob("*.py")
+            if any(name in path.read_text(encoding="utf-8") for name in ("write_repo_file", "remove_repo_file"))
+        }
+        self.assertEqual(callers, {"repo_paths.py", "review_gate.py"})
+
+
+class TestAFolderSwappedForALinkIsNeverWrittenThrough(_RepoCase):
+    """A process left running in the build sandbox can swap it after the path check."""
+
+    def setUp(self):
+        super().setUp()
+        self.outside = self.root / "agent"
+        self.outside.mkdir()
+        (self.outside / "util.py").write_text("TRUSTED\n", encoding="utf-8")
+
+    def swap(self):
+        if not (self.repo / "src").is_symlink():
+            (self.repo / "src").rename(self.repo / "real")
+            (self.repo / "src").symlink_to(self.outside)
+
+    def swap_before(self, name):
+        real = getattr(review_gate, name)
+
+        def swapped(*args, **kwargs):
+            self.swap()
+            return real(*args, **kwargs)
+        return patch.object(review_gate, name, swapped)
+
+    def assertUntouched(self):
+        self.assertEqual((self.outside / "util.py").read_text(encoding="utf-8"), "TRUSTED\n")
+        self.assertEqual(sorted(p.name for p in self.outside.iterdir()), ["util.py"])
+
+    def test_a_write_and_a_new_file(self):
+        for path in ("src/util.py", "src/new.py", "src/deep/er/new.py"):
+            with self.subTest(path=path), self.swap_before("write_repo_file"):
+                with self.assertRaises((OSError, RepoPathError)):
+                    run(github_write(self.state, path, "x = 2\n"))
+            self.assertUntouched()
+            self.assertEqual((self.state.committable, self.state.block_backups), ({}, {}))
+            (self.repo / "src").unlink()
+            (self.repo / "real").rename(self.repo / "src")
+
+    def test_undoing_a_rejected_change(self):
+        for path in ("src/util.py", "src/new.py"):
+            run(github_write(self.state, path, "x = 2\n"))
+            (self.outside / "new.py").write_text("TRUSTED\n", encoding="utf-8")
+            with self.subTest(path=path), self.swap_before("write_repo_file"), self.swap_before("remove_repo_file"):
+                reject_change(self.state, self.state.pending_block_id)
+            self.assertTrue((self.outside / "new.py").exists())
+            (self.outside / "new.py").unlink()
+            self.assertUntouched()
+            (self.repo / "src").unlink()
+            (self.repo / "real").rename(self.repo / "src")
+
+    def test_the_commit(self):
+        run(github_write(self.state, "src/util.py", "x = 2\n"))
+        accept_change(self.state, self.state.pending_block_id)
+        with self.swap_before("restore_if_drifted"), self.assertRaises(ReviewError):
+            prepare_commit(self.state)
+        self.assertUntouched()
 
 
 # ---------------------------------------------------------------------------

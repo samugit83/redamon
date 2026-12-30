@@ -12,9 +12,9 @@ link committed inside the repo cannot be used as the escape hatch.
 
 Checking the model's path is not enough for a tool that searches: the walk
 itself hands back links, which the repository or a build can plant. So every
-search takes its files from `repo_files`, and every read goes through
-`read_repo_file_bytes`, which follows no link even if one appears after the
-check (GHSA-8j8h-3c27-m9r2).
+search takes its files from `repo_files`, and every read, write and removal goes
+through this module, which follows no link even if one appears after the check
+(GHSA-8j8h-3c27-m9r2).
 
 A `.git` directory is refused too, at any depth and however it is reached. The
 agent commits and pushes from this checkout itself, so a model that could write
@@ -29,6 +29,7 @@ from __future__ import annotations
 import os
 import stat
 from collections.abc import Iterator, Set
+from contextlib import contextmanager, suppress
 from pathlib import Path
 
 
@@ -102,87 +103,79 @@ def repo_files(repo_path, root: Path, pattern: str,
             continue
 
 
-def read_repo_file_bytes(
-    repo_path,
-    candidate: Path,
-    *,
-    max_bytes: int | None = None,
-) -> bytes | None:
-    """Read a regular file inside `repo_path` without following symlinks.
+@contextmanager
+def _open_parent(repo_path, path: Path, *, create: bool = False) -> Iterator[tuple[int, str]]:
+    """The folder that holds `path`, open and reached without following a link, and the file's name.
 
-    Walks each path component from the resolved repository root using
-    ``O_DIRECTORY | O_NOFOLLOW`` and opens the leaf with ``O_NOFOLLOW``,
-    refusing symlinks, ``.git`` entries, non-regular files, and paths
-    outside the repository. Returns ``None`` when refused or missing.
+    The build sandbox shares the worktree, so a process it left running can put a
+    link in place of a folder after `resolve_in_repo` said yes. Each folder is
+    therefore opened from the one before it, and what is opened stays the same
+    folder whatever happens to its name. Raises RepoPathError or OSError.
+    """
+    base = Path(repo_path).resolve()
+    path = Path(path)
+    root = base if path.is_relative_to(base) else Path(repo_path)
+    if not path.is_relative_to(root):
+        raise RepoPathError(f"'{path}' is outside the repository.")
+    parts = path.relative_to(root).parts
+    if not parts or any(part == ".." or part.casefold() == ".git" for part in parts):
+        raise RepoPathError(f"'{path}' is not a file CodeFix may use.")
+
+    folder = os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC
+    dir_fd = os.open(base, folder)
+    try:
+        for part in parts[:-1]:
+            if create:
+                with suppress(FileExistsError):
+                    os.mkdir(part, dir_fd=dir_fd)
+            next_fd = os.open(part, folder | os.O_NOFOLLOW, dir_fd=dir_fd)
+            os.close(dir_fd)
+            dir_fd = next_fd
+        yield dir_fd, parts[-1]
+    finally:
+        os.close(dir_fd)
+
+
+def _open_regular(name: str, flags: int, dir_fd: int) -> int:
+    # O_NONBLOCK: a pipe planted under a source file's name would block the agent.
+    fd = os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, 0o666, dir_fd=dir_fd)
+    if not stat.S_ISREG(os.fstat(fd).st_mode):
+        os.close(fd)
+        raise RepoPathError(f"'{name}' is not a regular file.")
+    return fd
+
+
+def read_repo_file_bytes(repo_path, candidate: Path, *,
+                         max_bytes: int | None = None) -> bytes | None:
+    """A regular file's content, read without following a link.
+
+    None when the file is missing, refused or larger than `max_bytes`.
     """
     if repo_path is None:
         return None
-    base = Path(repo_path).resolve()
-    cand = Path(candidate)
     try:
-        rel = cand.relative_to(base)
-    except ValueError:
-        try:
-            rel = cand.relative_to(Path(repo_path))
-        except ValueError:
-            return None
-    if not rel.parts or any(part.casefold() == ".git" for part in rel.parts):
+        with _open_parent(repo_path, candidate) as (dir_fd, name):
+            with os.fdopen(_open_regular(name, os.O_RDONLY, dir_fd), "rb") as file:
+                data = file.read() if max_bytes is None else file.read(max_bytes + 1)
+    except (OSError, RepoPathError):
         return None
-    if any(part in ("", ".", "..") for part in rel.parts):
-        return None
+    return None if max_bytes is not None and len(data) > max_bytes else data
 
-    o_nofollow = getattr(os, "O_NOFOLLOW", 0)
-    o_directory = getattr(os, "O_DIRECTORY", 0)
-    o_nonblock = getattr(os, "O_NONBLOCK", 0)
-    o_cloexec = getattr(os, "O_CLOEXEC", 0)
 
-    try:
-        dir_fd = os.open(base, os.O_RDONLY | o_directory | o_cloexec)
-    except OSError:
-        return None
+def write_repo_file(repo_path, path: Path, text: str) -> None:
+    """Create or replace a file of the repository, never through a link.
 
-    try:
-        for part in rel.parts[:-1]:
-            try:
-                next_fd = os.open(
-                    part,
-                    os.O_RDONLY | o_directory | o_nofollow | o_cloexec,
-                    dir_fd=dir_fd,
-                )
-            except OSError:
-                return None
-            os.close(dir_fd)
-            dir_fd = next_fd
+    Raises RepoPathError or OSError.
+    """
+    with _open_parent(repo_path, path, create=True) as (dir_fd, name):
+        # Emptied only once it is known to be a regular file of this repository.
+        with os.fdopen(_open_regular(name, os.O_WRONLY | os.O_CREAT, dir_fd), "w",
+                       encoding="utf-8", newline="") as file:
+            file.truncate(0)
+            file.write(text)
 
-        try:
-            file_fd = os.open(
-                rel.parts[-1],
-                os.O_RDONLY | o_nofollow | o_nonblock | o_cloexec,
-                dir_fd=dir_fd,
-            )
-        except OSError:
-            return None
 
-        try:
-            st = os.fstat(file_fd)
-            if not stat.S_ISREG(st.st_mode):
-                return None
-            if max_bytes is not None and st.st_size > max_bytes:
-                return None
-            chunks: list[bytes] = []
-            total = 0
-            while True:
-                chunk = os.read(file_fd, 65536)
-                if not chunk:
-                    break
-                total += len(chunk)
-                if max_bytes is not None and total > max_bytes:
-                    return None
-                chunks.append(chunk)
-            return b"".join(chunks)
-        except OSError:
-            return None
-        finally:
-            os.close(file_fd)
-    finally:
-        os.close(dir_fd)
+def remove_repo_file(repo_path, path: Path) -> None:
+    """Delete a file of the repository, never through a link. A missing file is fine."""
+    with _open_parent(repo_path, path) as (dir_fd, name), suppress(FileNotFoundError):
+        os.unlink(name, dir_fd=dir_fd)

@@ -769,6 +769,8 @@ flowchart LR
 | `github_find_references` | Find symbol usages | AST-based, skips definition nodes and comments |
 | `github_repo_map` | Ranked codebase overview | PageRank scoring by cross-reference count, respects token budget |
 
+**No tool follows a link out of the repository.** A repository can hold links of its own, and the build sandbox shares the worktree, so it can add one at any moment, also between a check and the use of the path. `tools/repo_paths.py` therefore checks where a path really leads, then opens the file one folder at a time without following a link, for reads, writes and removals alike. Searches leave links out. Tests fail when a tool walks, reads or writes the repository any other way.
+
 **Execution strategy:**
 - **Parallel**: Search and read tools run concurrently via `asyncio.gather()`
 - **Sequential**: Edit, write, and bash tools run one at a time (edit triggers approval check)

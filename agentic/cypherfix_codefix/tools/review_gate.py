@@ -21,7 +21,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
-from .repo_paths import RepoPathError, resolve_in_repo
+from .repo_paths import (
+    RepoPathError, read_repo_file_bytes, remove_repo_file, resolve_in_repo, write_repo_file,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -73,13 +75,6 @@ def _head_content(repo_path: Path, rel: str) -> Optional[str]:
         raise ReviewError(f"{rel} is a binary file and cannot be edited.") from exc
 
 
-def _disk_text(full_path: Path) -> Optional[str]:
-    try:
-        return full_path.read_text(encoding="utf-8") if full_path.is_file() else None
-    except (OSError, UnicodeDecodeError):
-        return None
-
-
 def reviewed_content(state, rel: str, full_path: Path) -> Optional[str]:
     """The content a change to `rel` builds on, or None when there is no such file.
 
@@ -92,28 +87,27 @@ def reviewed_content(state, rel: str, full_path: Path) -> Optional[str]:
         return state.committable[rel]
     if (Path(state.repo_path) / ".git").exists():
         return _head_content(Path(state.repo_path), rel)
-    if not full_path.is_file():
+    data = read_repo_file_bytes(state.repo_path, full_path)
+    if data is None:
         return None
     try:
-        return full_path.read_text(encoding="utf-8")
+        return data.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise ReviewError(f"{rel} is a binary file and cannot be edited.") from exc
 
 
-def restore_if_drifted(full_path: Path, reviewed: str) -> bool:
+def restore_if_drifted(state, full_path: Path, reviewed: str) -> bool:
     """Put back the reviewed content if something else changed the file. True if it had."""
-    if _disk_text(full_path) == reviewed:
+    if read_repo_file_bytes(state.repo_path, full_path) == reviewed.encode("utf-8"):
         return False
-    full_path.parent.mkdir(parents=True, exist_ok=True)
-    full_path.write_text(reviewed, encoding="utf-8")
+    write_repo_file(state.repo_path, full_path, reviewed)
     return True
 
 
 async def propose_change(state, rel: str, full_path: Path, before: Optional[str],
                          after: str, block) -> None:
     """Write `after`, show `block`, and hold the change for review when approval is on."""
-    full_path.parent.mkdir(parents=True, exist_ok=True)
-    full_path.write_text(after, encoding="utf-8")
+    write_repo_file(state.repo_path, full_path, after)
     state.files_modified.add(rel)
     state.diff_blocks.append(block)
     if state.settings.require_approval:
@@ -156,9 +150,9 @@ def reject_change(state, block_id: Optional[str]) -> None:
     try:
         full_path = resolve_in_repo(state.repo_path, change.path, allow_root=False)
         if change.before is None:
-            full_path.unlink(missing_ok=True)
+            remove_repo_file(state.repo_path, full_path)
         else:
-            full_path.write_text(change.before, encoding="utf-8")
+            write_repo_file(state.repo_path, full_path, change.before)
     except (OSError, RepoPathError) as exc:
         logger.error(f"Could not undo rejected block {block_id} on disk: {exc}")
 
@@ -181,7 +175,10 @@ def prepare_commit(state) -> tuple[list[str], list[str]]:
             raise ReviewError(f"{rel} is now reached through a symbolic link; refusing to commit it.")
         if full_path.exists() and not full_path.is_file():
             raise ReviewError(f"{rel} is no longer a file; refusing to commit it.")
-        if restore_if_drifted(full_path, state.committable[rel]):
-            restored.append(rel)
+        try:
+            if restore_if_drifted(state, full_path, state.committable[rel]):
+                restored.append(rel)
+        except (RepoPathError, OSError) as exc:
+            raise ReviewError(f"{rel} can no longer be committed safely: {exc}") from exc
         staged.append(rel)
     return staged, restored

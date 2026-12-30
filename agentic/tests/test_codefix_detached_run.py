@@ -149,6 +149,7 @@ def proposing(target, gate=None):
     async def propose(state):
         if gate is not None:
             await gate.wait()
+        state.repo_path = target.parent  # the gate writes inside the checkout only
         await propose_change(state, "app.py", target, "a", "b", pending_block(f"b{len(state.diff_blocks) + 1}"))
         return "edited app.py"
     return propose
