@@ -40,8 +40,9 @@ def lead_query(classes) -> str:
         "ORDER BY coalesce(v.injection_jev_fetch, -1) DESC, v.confidence DESC, v.id\n"
         "SKIP 0 LIMIT 50\n"
         "```\n"
-        "Send it exactly as written: a question in your own words loses columns that the steps below "
-        "need, `nuclei_ids` first of all.\n"
+        "Send it exactly as written, also when you already have a list of the leads: that one, and a "
+        "question in your own words, lack columns that the steps below need, `seen` and `nuclei_ids` "
+        "first of all.\n"
         "A full page means there may be more: raise `SKIP` by 50 until a page is not full, and "
         "read every page BEFORE you prove the first lead, because a proven lead leaves the list "
         "and moves the pages. Copy every `id` exactly: the record step needs it. To read a "
@@ -93,6 +94,10 @@ READING_THE_LEADS = """
   nothing was sent. `quiet`: no reaction to `v'`, `v"`, `v' and '41'='41`, its `or` form and
   template marks, where `v` was `seen`, a VALID value of the site. So do not repeat them,
   nor list them in a script: begin at `v') or 41=41-- ` or a time question.
+- `seen` is a value the site itself uses for this field: append your tests to THAT value. One you
+  make up (`1`, `test`) mostly names nothing, and then the true and the false question both give
+  the same "not found" page. Such a page says nothing about the lead: before you call it not proven,
+  have a normal answer WITH content. No `seen`: take a value from the page that links there.
 - `payload` is the value that made the field react, `<random>` in place of a random part.
   Start from it, not from a generic list. `reacts_in` = `name` means the field's NAME is what
   reacted: put the payload there.

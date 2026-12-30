@@ -99,7 +99,10 @@ def test_the_part_carries_the_contract(skill):
                    "do not repeat them", "nobody knows", "beyond a version string",
                    # What `quiet` already covers, and on which value: without them the agent sent it all again.
                    "no reaction to `v'`, `v\"`, `v' and '41'='41`", "where `v` was `seen`, a VALID value",
-                   "p.sample_values[0] AS seen"):
+                   "p.sample_values[0] AS seen",
+                   # The agent once judged a lead by ids it had made up: its list of the leads had no `seen`.
+                   "also when you already have a list of the leads", "append your tests to THAT value",
+                   "have a normal answer WITH content"):
         assert phrase in text, phrase
     assert "ONE entry per lead, for the whole session" in text
 
