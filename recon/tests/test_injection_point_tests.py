@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import socket
+import sqlite3
 import threading
 import time
 
@@ -15,7 +16,7 @@ from recon.injection_points import client, collect, scanner
 from recon.injection_points.core import compare, messages, tester
 from recon.injection_points.scanner import run_injection_point_scan
 from recon.route_exposure import prober
-from recon.tests.injection_point_fakeapp import FakeSite, corpus, filtered, page, safe, search, settings
+from recon.tests.injection_point_fakeapp import FakeSite, corpus, filtered, listing, page, rows, safe, search, settings
 from recon.tests.test_injection_point_probes import FORBIDDEN
 
 SOURCE = "injection_point_scan"
@@ -86,9 +87,10 @@ def test_a_get_form_is_tested_in_the_url_and_keeps_its_hidden_value():
 # --- a form known from the graph alone -------------------------------------------
 
 def stored_form(site, path, names, method="POST", found_at="/", hidden=(), known=None) -> dict:
-    """What a partial run reads from the graph: names, and no button and no hidden value."""
+    """What a partial run reads from the graph: names, and no button and no value."""
     return {"action": site.url + path, "method": method, "found_at": site.url + found_at,
-            "enctype": "application/x-www-form-urlencoded", "changes_state": known, "unread": known is None,
+            "enctype": "application/x-www-form-urlencoded", "from_graph": True,
+            "changes_state": known, "unread": known is None,
             "inputs": [{"name": n, "type": "hidden" if n in hidden else "text"} for n in names]}
 
 
@@ -125,7 +127,7 @@ def test_a_form_its_page_no_longer_shows_whole_is_left_alone(home, capsys):
     assert set(results(payload).values()) == {("skipped", "form_unread")}
     assert payload["endpoints"] == [{**payload["endpoints"][0], "body_format": "form"}]
     assert "changes_state" not in payload["endpoints"][0]
-    assert "1 form(s) no run has read: 0 read on 1 page(s), 1 not found there" in capsys.readouterr().out
+    assert "1 form(s) from the graph: 0 read again on 1 page(s), 1 not found there" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("found_at", ["/account/delete", "/admin?action=delete&id=5", "/login", "//elsewhere.example/"])
@@ -139,13 +141,52 @@ def test_the_page_of_a_form_obeys_the_same_rules_as_a_page_under_test(found_at):
 
 
 def test_no_page_is_read_again_without_need():
-    """The switch for form tests is off, or a scan has read the form, or its path decides already."""
+    """The switch for form tests is off, or an earlier scan or the path decides already, or the
+    form comes from this very crawl, with its values."""
     with FakeSite({"/": page(html_form("/notes", "Save", ("text", "text", ""))), "/notes": PLAIN}) as site:
-        scan(site, {}, [stored_form(site, "/notes", ["text"])])
-        assert site.hits == []
-        scan(site, {}, [stored_form(site, "/notes", ["text"], known=False), stored_form(site, "/cart/delete", ["id"])],
+        scan(site, {}, [stored_form(site, "/notes", ["text"], known=False)])
+        scan(site, {}, [stored_form(site, "/notes", ["text"], known=True), stored_form(site, "/cart/delete", ["id"])],
              PROBE_BODY_FIELDS=True)
+        assert site.hits == []
+        crawled = {**stored_form(site, "/notes", ["text"], known=False), "from_graph": False}
+        scan(site, {}, [crawled], PROBE_BODY_FIELDS=True)
         assert not site.to("/") and site.to("/notes")
+
+
+def priced(hit):
+    """Hides its errors, and without the hidden value of its form it finds nothing."""
+    try:
+        found = rows(f"select name from items where price = {hit.fields.get('price', '')}")
+    except sqlite3.Error:
+        found = []
+    return listing(found if hit.fields.get("list") == "open-7" else [])
+
+
+def test_a_form_an_earlier_scan_read_starts_from_the_values_its_page_shows():
+    home = page(html_form("/priced", "Show", ("price", "text", "3"), ("list", "hidden", "open-7")))
+    with FakeSite({"/": home, "/priced": priced}) as site:
+        payload = scan(site, {}, [stored_form(site, "/priced", ["list", "price"], hidden=["list"], known=False)],
+                       PROBE_BODY_FIELDS=True)
+        assert [h.method for h in site.to("/")] == ["GET"]
+        first = site.to("/priced")[0]
+    assert first.fields == {"price": "3", "list": "open-7", "go": "Show"}
+    assert results(payload)[("/priced", "price")] == ("reacted", "")
+    assert "open-7" not in str(payload)
+
+
+def test_a_known_form_its_page_no_longer_shows_is_tested_with_values_by_type(capsys):
+    with FakeSite({"/": page("<p>no form here</p>"), "/notes": PLAIN}) as site:
+        scan(site, {}, [stored_form(site, "/notes", ["text"], known=False)], PROBE_BODY_FIELDS=True)
+        assert site.to("/notes")[0].fields["text"] == "test"
+    assert "0 not found there and left alone, 1 tested with values by type" in capsys.readouterr().out
+
+
+def test_a_known_form_that_now_says_delete_is_not_sent():
+    home = page(html_form("/notes", "Delete", ("text", "text", "")))
+    with FakeSite({"/": home, "/notes": PLAIN}) as site:
+        payload = scan(site, {}, [stored_form(site, "/notes", ["text"], known=False)], PROBE_BODY_FIELDS=True)
+        assert not site.to("/notes")
+    assert results(payload) == {("/notes", "text"): ("skipped", "state_changing")}
 
 
 def test_a_hidden_action_of_a_get_form_is_read_before_it_is_sent():

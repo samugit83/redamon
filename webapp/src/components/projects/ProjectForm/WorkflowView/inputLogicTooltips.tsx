@@ -718,7 +718,8 @@ const InjectionPointScan = (
     </p>
     <p style={{ ...paraStyle, margin: 0 }}>
       In partial recon a URL typed in the modal adds the fields and values of its own query string. The graph
-      holds no form value and no field type of a hidden field, so there a form field gets a value by its type.
+      holds no form value, so the run first opens the page of each form it will test, once and with GET, and
+      starts from the values it shows. A form its page no longer shows gets values by the type of its fields.
       With no BaseURL, no Endpoint and no typed URL there is nothing to read, and the run stops.
     </p>
 

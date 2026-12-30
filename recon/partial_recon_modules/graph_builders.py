@@ -2147,6 +2147,7 @@ def _add_injection_endpoint(recon_data: dict, record, fields: dict) -> None:
         url = base.rstrip("/") + path
         recon_data["resource_enum"]["forms"].append({
             "action": url, "method": method, "enctype": record["form_enctype"] or "",
+            "from_graph": True,
             "changes_state": record["changes_state"], "unread": record["changes_state"] is None,
             "found_at": next(iter(sorted(record["form_pages"] or [])), url),
             "inputs": [{"name": n, "type": (shown[n].get("input_type") or "text") if n in shown else "hidden"}

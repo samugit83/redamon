@@ -356,13 +356,17 @@ class _Progress:
 
 
 def _read_forms(targets: list, cfg: Config, guard, ask) -> None:
-    """A partial run after a crawl with this module off: no run has seen the buttons and the
-    hidden values of these forms, and the graph never holds them. Their pages show both."""
-    waiting = [t for t in targets if t.unread and _asked(t, cfg) and safety.skip_reason(t, guard) == "form_unread"
+    """A partial run: the graph never holds the values of a form, and after a crawl with this
+    module off no run has seen its buttons either. Its page shows both. Without its own values
+    a form often finds nothing, and then no test can change the answer."""
+    waiting = [t for t in targets if t.from_graph and _asked(t, cfg)
+               and safety.skip_reason(t, guard) in ("", "form_unread")
                and any(_slots(f, cfg) for f in t.open_fields())]
     if not waiting:
         return
+    new = [t for t in waiting if t.unread]
     pages: dict = {}
+    read = 0
     for target in waiting:
         if safety.may_open(target.form_found_at, guard):
             pages.setdefault(target.form_found_at, []).append(target)
@@ -372,9 +376,10 @@ def _read_forms(targets: list, cfg: Config, guard, ask) -> None:
                 for target in forms if answer else ():
                     if collect.read_form(target, answer.text, page):
                         classify.classify(target)
-    unread = sum(1 for t in waiting if t.unread)
-    print(f"[*][InjectionPoints] {len(waiting)} form(s) no run has read: {len(waiting) - unread} read on "
-          f"{len(pages)} page(s), {unread} not found there and left alone")
+                        read += 1
+    left = sum(1 for t in new if t.unread)
+    print(f"[*][InjectionPoints] {len(waiting)} form(s) from the graph: {read} read again on {len(pages)} page(s), "
+          f"{left} not found there and left alone, {len(waiting) - read - left} tested with values by type")
 
 
 def _services(pages: list, cfg: Config, ask) -> list:

@@ -75,8 +75,9 @@ class Target:
     archive_only: bool = False
     is_form: bool = False
     form_found_at: str = ""
-    #: A partial run has the form from the graph, which holds no button text and no hidden
-    #: value: `changes_state` is what an earlier run read in them, `unread` that none did.
+    #: A partial run has the form from the graph, which holds no button text and no value of a
+    #: field: `changes_state` is what an earlier run read in them, `unread` that none did.
+    from_graph: bool = False
     changes_state: bool = False
     unread: bool = False
     ai_interface_type: str = ""
@@ -335,6 +336,7 @@ def _read_forms(out: _Collector, forms: list) -> None:
         target = out.target(base, path, method, live=True)
         target.is_form = True
         target.form_found_at = target.form_found_at or str(form.get("found_at") or "")
+        target.from_graph = target.from_graph or form.get("from_graph") is True
         target.changes_state = target.changes_state or form.get("changes_state") is True
         target.unread = target.unread or form.get("unread") is True
         if method == "POST":
