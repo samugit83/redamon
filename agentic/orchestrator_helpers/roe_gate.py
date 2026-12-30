@@ -10,7 +10,8 @@ agentic/tests/test_roe_gate.py drives every path and fails if one stops asking.
 
 The gate also looks through `job_spawn` at the tool it would start, for the
 same reason the executor checks a spawned tool's phase: otherwise a forbidden
-tool runs as a background job.
+tool runs as a background job. It looks through one level, because the dispatch
+refuses a job_spawn that would start another (tools._dispatch_job_tool).
 
 Right after it, every executor asks `check_unasked_call` (async: it may ask the
 webapp): a dangerous call the project runs without confirmation still needs the

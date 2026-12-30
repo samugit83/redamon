@@ -9,7 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 RedAmon now has four types of plugin. A plugin is **Sandboxed** or **Core**, by where its code runs, and **Public** or **Private**, by who can get it ([Plugins](https://github.com/samugit83/redamon/wiki/Plugins#the-four-types-of-plugin)). Skiller, a Sandboxed and Public plugin, installs, updates and runs as before. This release holds the platform only: with no new plugin installed, scans, chats and settings work as in 8.1.1.
 
-Update with `./redamon.sh update`. It adds one container, `redamon-core-updater`, and one folder to back up with the database, `secrets/vault/`. On a server set up with `deploy.sh`, bring your local checkout to 8.2.0 first, then run `./deploy.sh update`.
+Update with `./redamon.sh update`. It adds one container, `redamon-core-updater`, and one folder to back up with the database, `secrets/vault/`. On a server set up with `deploy.sh`, bring your local checkout to 8.2.0 first, then run `./deploy.sh update`. If you installed 8.2.0 in its first hours, on 30 December, run the update once more: it brings the security fix below.
+
+### Security
+
+- **A background job can no longer start another one, which skipped the confirmation.** The agent can run a tool as a background job, and RedAmon checks the tool that the job would start. It looked one step ahead only: when a job started a second job, the second job's tool ran without asking for your confirmation. It also skipped the tools that the Rules of Engagement forbid, the recon budget and, with confirmations off, the check that the person may approve dangerous tools. From 5.0.0, someone who may chat on a project but not approve dangerous tools, or a target's page that steers the model, could use this. The tool still ran only in that person's own Kali sandbox, and only in a phase that allows it. A job that would start another job is now refused.
 
 ### Added
 

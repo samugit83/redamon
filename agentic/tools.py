@@ -2797,6 +2797,12 @@ class PhaseAwareToolExecutor:
             if not target_tool:
                 return {"success": False, "output": None,
                         "error": "job_spawn requires `tool_name`"}
+            # A job runs its tool with no executor node in front of it, so the tool of a
+            # nested spawn would meet neither the confirmation nor the RoE gate.
+            if target_tool == "job_spawn":
+                return {"success": False, "output": None,
+                        "error": "job_spawn cannot start another job_spawn: name the tool "
+                                 "to run in `tool_name`"}
             # Validate/coerce the inner args before spawning: a string-shaped
             # `args` must fail here with an actionable error, not crash the
             # background job silently in the runner's dict(a) (#282).

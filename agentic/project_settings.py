@@ -90,7 +90,8 @@ def is_dangerous_call(tool_name: str | None, tool_args: Any = None) -> bool:
     """Whether a call needs the person's confirmation: a dangerous tool, or a
     `job_spawn` that would start one. The phase check and the RoE gate already
     look through `job_spawn` (roe_gate._dispatched_tools); without this, any
-    dangerous tool ran unconfirmed as a background job."""
+    dangerous tool ran unconfirmed as a background job. One level is enough: the
+    dispatch refuses a spawn of a spawn (tools._dispatch_job_tool)."""
     if tool_name in DANGEROUS_TOOLS:
         return True
     if tool_name == 'job_spawn' and isinstance(tool_args, dict):
