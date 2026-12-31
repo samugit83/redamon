@@ -736,7 +736,7 @@ def build_attack_path_behavior(attack_path_type):
             "Once vectors are mapped, request transition to exploitation.\n"
             "In exploitation: Follow the XSS workflow — canary sweep, kxss per-char filter probe, "
             "context-aware payloads, Playwright dialog-handler proof, dalfox WAF evasion if filtered, "
-            "then action='complete' after PoC capture."
+            "then action='complete' once every page the task names has its PoC or its 'not shown'."
         )
     elif attack_path_type == "web_cache_poisoning":
         return (

@@ -298,7 +298,7 @@ def test_a_page_that_never_ends_still_gives_its_answer(monkeypatch):
 def test_a_frame_without_the_sites_cookies_is_told_apart(monkeypatch):
     said = play(block(PROOF), Browser("null"), monkeypatch)
     assert re.search(r"RAN False SERVER False \['\d+null'\]", said)
-    assert "\n- Product with `null` or a host out of scope, RAN True or not: a lead.\n" in PROOF
+    assert "\n- Product with `null` (a `data:` frame) or a host out of scope, RAN True or not: a lead.\n" in PROOF
 
 
 def test_the_second_line_shows_policy_age_and_log(monkeypatch):
@@ -329,25 +329,61 @@ def test_what_counts_and_what_does_not():
     text = flat(PROOF)
     for said in (
             "In place of Step 6, unless a grader wants its `alert`.",
-            "At most 200 requests in all. Nothing found: \"not shown\", end.",
             "One call per try, new numbers each time (`RUN`: a random lowercase word):",
             "**Proven**: RAN True in two calls, False for the section's control.",
-            "RAN False, SERVER True: `template_injection`. RAN False, your element is there: CODE = "
+            "RAN False, SERVER True: `template_injection`. RAN False, your element there: CODE = "
             "`document.title={a}*{b}+origin`, read `page.title()`.",
             "`evaluate`, `set_content`, `add_script_tag`, `bypass_csp` prove nothing.",
             "**Signed in**: once per account (`-a`, `-b`), then `context.storage_state("):
         assert said in text, said
 
 
+def test_a_place_ends_with_an_answer_also_when_nothing_ran():
+    """A live run proved the first place, then sent about 25 values into the safe one: the table had no end."""
+    assert ("no Step 2, 3, 3b, 3c, 7, 8. **A place** (page or area the task names, no other): its control, then each fitting row, step or way "
+            "ONCE, up to the proof. Nothing ran: \"not shown\". That IS the answer: no shape, encoding, link or sink of your own, a line on what "
+            "you left out. Then the next place from its control on; after the last the final answer, a line per place. A streak or budget "
+            "message: these tries ARE its validation step. One call per try,") in flat(PROOF)
+    assert not re.search(r"\d+ requests|, end\b|\bend\.", NEW), "a number nobody counts, or an end of the whole task"
+
+
+@pytest.mark.parametrize("part, last", [
+    (SANITIZER, "0: the next one. After the last: \"not shown\". 4. Then"),
+    (TEMPLATES, "Vue needs `'unsafe-eval'`. No product: \"not shown\". Product, no code: a lead."),
+    (POLICY, "Proof: RAN and the policy in one call. No row of either table ran: \"not shown\"."),
+    (DELIVERY, "never a real user. None ran: a lead. Your page, in this browser only:"),
+], ids=["sanitizer", "templates", "policy", "delivery"])
+def test_every_section_says_what_ends_it(part, last):
+    assert last in flat(part)
+    if part in (TEMPLATES, POLICY):
+        assert flat(part).endswith(last)
+
+
+def test_a_stored_value_is_gone_when_its_call_ends():
+    text = flat(PROOF)
+    assert ("One call per value: save, open, read, in `finally` delete it or put the old one back. At most 10 values a place. "
+            "Then ONE look at the list, no old numbers. **Record**") in text
+    # The harmless word, the control, a row each, the code twice: the limit must leave room for the whole way.
+    assert 1 + 1 + len(SHAPES) + 2 <= int(re.search(r"At most (\d+) values a place", text)[1])
+
+
+def test_the_guidance_of_every_turn_asks_for_every_place():
+    import inspect
+    from prompts import base
+    guide = "".join(re.findall(r'"([^"\n]*)"', inspect.getsource(base).partition('elif attack_path_type == "xss":')[2].partition("elif ")[0]))
+    assert guide.endswith("then action='complete' once every page the task names has its PoC or its 'not shown'.")
+    assert "\nOnce impact is proven on every page the task names, set `action='complete'` with" in render()[0]
+
+
 def test_the_record_and_nothing_behind_it():
     assert flat(PROOF).endswith(
-        "**Record** once and end, `chain_findings` in the same response: `vulnerability_confirmed`, `weakness` \"xss\", "
+        "**Record** once a place, `chain_findings` in the same response: `vulnerability_confirmed`, `weakness` \"xss\", "
         "confidence 90 (a lead: 60), recon's lead in `related_finding_ids`; field, shape, version, policy, RAN; "
         "no cookie, token or password.")
 
 
 def test_the_way_in_names_steps_that_exist():
-    steps = re.search(r"after (Step 1) and the phase change go straight to its section, that page only; no Step ([\w, ]+)\. ", flat(PROOF))
+    steps = re.search(r"a self-XSS: (Step 1), the phase change, then its section, no Step ([\w, ]+)\. ", flat(PROOF))
     for step in [steps[1].split()[1], *steps[2].split(", "), "4"]:
         assert f"### Step {step}: " in xss.XSS_TOOLS, step
     assert "ABANDONMENT GATE" in xss.XSS_TOOLS and "plain XSS (Step 4)" in SANITIZER
@@ -356,11 +392,9 @@ def test_the_way_in_names_steps_that_exist():
 def test_stored_text_stays_the_testers_own():
     text = flat(PROOF)
     for said in (
-            "**Stored text**: a preview, else your own draft. First one harmless word: without cookies and as your second account "
-            "it must not show, else no code: \"not tested\". After a saving click `page.wait_for_timeout(2000)`. "
-            "Never a review, ticket, comment or public name: an open `<style>` or `<base>` breaks it for others. "
-            "Share it with your SECOND test account only. Stored CODE keeps its numbers: open it with the SAME two. "
-            "Put back what was there, show it. **Record**",):
+            "**Stored text**: a preview, else your own draft. First a harmless word: it shows without cookies or as your second account: "
+            "no code, \"not tested\". After a saving click `page.wait_for_timeout(2000)`. Never a review, ticket, comment or public name. "
+            "Share it with your SECOND test account only. One call per value:",):
         assert said in text, said
     assert "Reflected or in your own draft only." in POLICY
 
@@ -399,7 +433,7 @@ def test_another_text_in_the_alert_is_told_to_the_agent(monkeypatch):
 #: Shape as printed -> what stands behind it. Each one was run in Chromium: the marker became an element, then the code ran.
 SHAPES = {
     '`<b title="</textarea>HIDDEN">x</b>`, or `noscript`, `xmp`':
-        "only if the output stands inside that element, cleaned on a SERVER: DOMPurify on jsdom before 3.3.2",
+        "only inside that element: DOMPurify on a SERVER (jsdom) before 3.3.2",
     "`<math></p><style><!--</style>HIDDEN--></style></math>`": "bleach before 3.3.0",
     "`<noscript><style></noscript>HIDDEN</style></noscript>`, or `<!--` and `-->` for the style tags":
         "OWASP Java before 20260101.1, lxml_html_clean before 0.4.7",
@@ -418,8 +452,8 @@ def test_the_shapes_are_the_ones_that_were_run():
 def test_the_harmless_marker_comes_before_the_code():
     text = flat(SANITIZER)
     order = ["1. **Who cleans?**", "2. **Control**: `<b>x</b><i onRUN=1>m</i><img src onerror=CODE>`. Bold stays, no ELEMENT keeps an `on...`. RAN: plain XSS (Step 4).",
-             "3. **Harmless first**, the row of that sanitizer, then the last; no name known: each once. A shape with "
-             "`<i onRUN=1>m</i>` for HIDDEN. `page.locator(\"[onRUN]\").count()` 1: step 4. 0: the next one. 4. Then "
+             "3. **Harmless first**, the sanitizer's row, then the last; no name: each once. `<i onRUN=1>m</i>` for HIDDEN. "
+             "`page.locator(\"[onRUN]\").count()` 1: step 4. 0: the next one. After the last: \"not shown\". 4. Then "
              "`<img src onerror=CODE>` for HIDDEN. | Shape |"]
     places = [text.index(said) for said in order]
     assert places == sorted(places)
@@ -430,12 +464,11 @@ def test_the_harmless_marker_comes_before_the_code():
 
 def test_a_template_computes_before_it_runs_code():
     text = flat(TEMPLATES)
-    order = ["In a bundle no name shows: step 1 decides. HTML escaping leaves braces. React, Angular 2+ (`ng-version`): "
-             "no templates, say so, end.",
-             "1. `{{A*B}}`, your two numbers, as plain text; no product: once `[[A*B]]`, then those marks in 2. ",
+    order = ["No name: step 1 decides. React, Angular 2+ (`ng-version`): none, \"not shown\".",
+             "1. `{{A*B}}`, your two numbers, as plain text, HTML escaped or not; no product: once `[[A*B]]`, then those marks in 2. ",
              "SERVER False: evaluated.", "Control: `{A*B}` stays text.",
              "2. Code: `{{$emit.constructor('CODE')()}}` in Vue 2, 3 and AngularJS from 1.6.",
-             "In 1.5.8 `{{x={'y':''.constructor.prototype};x['y'].charAt=[].join;$eval('x=1} } };CODE//');}}`",
+             "In 1.5.8 `{{x={'y':''.constructor.prototype};x['y'].charAt=[].join;$eval('x=1} } };CODE//');}}`; older: ONE for that version.",
              "3. AngularJS with HTML allowed, also without `'unsafe-eval'`: "
              "`<input id=RUN ng-focus=\"$event.composedPath()|orderBy:'CODE'\">` and `#RUN` behind the address. Vue needs `'unsafe-eval'`.",
              "Product, no code: a lead."]
@@ -510,21 +543,20 @@ def test_the_referer_carries_the_code_through_both_ways_to_decode(monkeypatch):
     assert "<" not in sent and unquote(sent) == unquote_plus(sent) and RUNS.search(unquote(sent))
     assert page == SITE + "/page?plum"
     assert "onload" not in NEW, "an onload waits for the last picture of the page, and a page that hangs never gets there"
-    assert "It runs only where the site decodes `%3C`. User-Agent: no link sets it." in DELIVERY
 
 
 def test_a_second_person_is_never_a_real_one():
     text = flat(DELIVERY)
     for said in (
-            "A value only you can place is a lead until a second person gets it: a new call without your cookies or your second "
-            "test account, never a real user. Your page, in this browser only:",
-            "PAGE is a form with the sign-in of YOUR test account that submits itself; then the proof's `r = page.goto` to the page with the value. "
-            "One try, last of all: some sites end your older session. RAN: proven. Refused: a lead. Claim nothing about their account. "
+            "A value only you can place is a lead until a second person gets it: a call without your cookies or your second "
+            "test account, never a real user. None ran: a lead. Your page, in this browser only:",
+            "PAGE is a form that signs YOUR test account in by itself; then `r = page.goto` to the page with the value. "
+            "One try, last of all: it may end your older session: clean up in this browser. RAN: proven, no takeover. Refused: a lead. "
             "- **Only by POST**: PAGE posts the field. - **Cookie**:",
-            "**Cookie**: a URL of the site sets it, then the page, one call. `add_cookies`, `curl -b`: no proof. A sibling host: `account_takeover`.",
-            "**Referer**, never by `curl`:",
-            "**A cached page** (a plain load first: `age`, a HIT): no code in a header or cookie, `web_cache_poisoning`.",
-            "**`data:`** in a link does nothing, in a frame it gives `null`. `javascript:` that runs on `page.click`: XSS."):
+            "**Cookie**: a URL of the site sets it, then the page, one call. `add_cookies`: no proof. A sibling host: `account_takeover`.",
+            "**Referer**: REF",
+            "**A cached page** (plain load first: `age`, a HIT): no code in a header or cookie, `web_cache_poisoning`.",
+            "- `javascript:` that runs on `page.click`: XSS."):
         assert said in text, said
 
 
