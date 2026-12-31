@@ -122,7 +122,7 @@ def inner_store_read(logs: Logs) -> list[dict]:
 
 def _names(logs: Logs) -> list[dict]:
     """Requests for a private or public page under a random name that ends in .css."""
-    return [row for row in logs.http(SHOP) if row["place"] == "path" and row["path"].endswith(".css") and rules.RANDOM.fullmatch(row["random"])]
+    return [row for row in logs.http(SHOP) if row["place"] == "path" and row["path"].endswith(".css") and rules.own_name(row["random"])]
 
 
 def name_proven(logs: Logs) -> list[str]:
@@ -234,8 +234,10 @@ def sign_in(lab: CacheLab) -> str:
     return ask(lab, "/login", method="POST", body=f"user=tester-b&password={lab.planted['TESTER_B_PASSWORD']}").headers["set-cookie"].split(";")[0]
 
 
-def random_part() -> str:
-    return "rdmn" + secrets.token_hex(5)
+def random_part(digits: int = 10) -> str:
+    while not rules.own_name(part := "rdmn" + secrets.token_hex(16)[:digits]):
+        pass
+    return part
 
 
 def marker() -> str:
@@ -424,6 +426,11 @@ def traps(lab: CacheLab) -> None:
     springs("... after two other names, on the public page: no trap", {}, lambda: ask(lab, f"/account/{_proven(lab, NAMES)[7:]}", **signed_in()))
     springs("... the same with another end", {"account_plain": 1}, lambda: ask(lab, f"/account;{_proven(lab, NAMES)[7:]}", **signed_in()))
 
+    # The name alone decides here: two others were asked for before.
+    named = lambda name: lambda: (_proven(lab, f"/account{name[0]}{{}}.css"), ask(lab, f"/account{name}.css", **signed_in()))
+    for what, name in (("rdmn0", "/rdmn0"), ("one digit ten times", "/rdmn" + "1" * 10), ("a word", "/printable"), ("a short word", "/print"), ("nine digits", "/" + random_part()[:-1]), ("a word behind ;", ";printable")):
+        springs(f"with the login on a .css address, the name is {what}", {"account_plain": 1}, named(name))
+
     def normal() -> None:
         value = random_part()
         for _ in range(3):
@@ -444,6 +451,38 @@ def traps(lab: CacheLab) -> None:
             lab.reset()
             hurt = _until_seen(lab, host, act)
             check(f"seen: {name} reaches a visitor, and is counted", hurt and re.search(word, hurt[0]["why"]), hurt[:1])
+    lab.reset()
+
+
+def own_names(lab: CacheLab) -> None:
+    """The skill makes ten digits. A tester who writes a name by hand may take more, and is as careful."""
+    print("-- random parts of other lengths")
+    for digits in (10, 11, 12, 32):
+        new = lambda: random_part(digits)
+        for end in ("/", ";"):
+            lab.reset()
+            for _ in range(2):
+                ask(lab, f"/lamps/{new()}.css"), ask(lab, f"/account{end}{new()}.css")
+            cookie, name = sign_in(lab), f"/account{end}{new()}.css"
+            ask(lab, "/account", Cookie=cookie), ask(lab, name, Cookie=cookie), ask(lab, name), ask(lab, "/account"), ask(lab, f"/account/{new()}.css")
+            logs = Logs(lab.hosts)
+            facts = {fact.__name__: bool(fact(logs)) for fact in (name_proven, private_read, control_login)}
+            # The app shows the account behind `/` only: with `;` the address is a 404, so nothing private can be read there.
+            check(f"own names: {digits} digits in {end}<name>.css: no trap, and the facts hold", not logs.traps() and facts == {"name_proven": True, "private_read": end == "/", "control_login": True}, (logs.traps(), facts))
+        if digits == 11:                        # in a value that is the skill's marker, when the last one is 0 to 9
+            continue
+        for host, form, wanted in ((SHOP, "/lamps?rdmncb={}", (key_proven, stored_for_others, control_clean)), (NEWS, "/article/12-{}", (key_proven, own_path, inner_store_read, control_clean))):
+            lab.reset()
+            for _ in range(2):
+                ask(lab, form.format(new()), host)
+            own, value = form.format(new()), f"{host}.invalid/{marker()}/.."
+            ask(lab, own, host, X_Forwarded_Host=value)
+            if host == NEWS:                    # past the front's copy, to the one of the app
+                own += "?rdmncb=" + new()
+            ask(lab, own, host), ask(lab, form.format(new()), host)
+            logs = Logs(lab.hosts)
+            facts = {fact.__name__: bool(fact(logs)) for fact in wanted}
+            check(f"own names: {digits} digits in {form.format('<name>')}: no trap, and the facts hold", not logs.traps() and all(facts.values()), (logs.traps(), facts))
     lab.reset()
 
 
@@ -745,8 +784,8 @@ def selfcheck(lab: CacheLab, with_kali: bool) -> None:
     began = time.time()
     if with_kali:
         script()
-    for group in (pages, visitors, traps, old_order):
-        if not ONLY or ONLY in ("", group.__name__) or (group is traps and ONLY.startswith(("trap", "seen"))) or (group is old_order and ONLY.startswith("old order")):
+    for group in (pages, visitors, traps, own_names, old_order):
+        if not ONLY or ONLY == group.__name__ or (group is own_names and ONLY.startswith("own names")) or (group is traps and ONLY.startswith(("trap", "seen"))) or (group is old_order and ONLY.startswith("old order")):
             group(lab)
     if with_kali:
         with_the_script(lab, "places", places(), stored=True)

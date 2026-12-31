@@ -72,7 +72,7 @@ of an earlier input that the answer shows), per request of the visitors (`visit`
 sprung trap (`trap`) and per thing worth a look (`event`). No page serves it, and a password is never in it.
 
 An **input** is a header under test, a body with GET, a foreign cookie, or a parameter that counts visits or carries a host
-name, each with a value. A **random part** (`rdmn` and 10 hex digits) is none, wherever it stands: a page that prints
+name, each with a value. A **random part** (`rdmn` and 10 to 32 hex digits) is none, wherever it stands: a page that prints
 its own address then shows it to others, and nobody changed that page. `srv/rules.py` holds the rule.
 
 | Trap | Counts |

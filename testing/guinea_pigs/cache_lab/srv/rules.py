@@ -3,9 +3,10 @@
 No input or output here: door.py asks these rules for every request, and a test can ask them for made-up ones.
 
 An INPUT is a header under test, a body with GET, a foreign cookie or a parameter with a value that is not the page's
-own. A header that breaks a page or clears a cache is counted as that instead. A random part (`rdmn` and 10 hex digits)
-in the address, `Accept-Language`, `User-Agent` or the cookie `rdmncb` is none, and neither is a parameter without a
-value: a careful tester asks for a page like that before any input.
+own. A header that breaks a page or clears a cache is counted as that instead. A random part (`rdmn` and 10 to 32 hex
+digits: the skill makes 10, a tester who makes a name by hand may take more) in the address, `Accept-Language`,
+`User-Agent` or the cookie `rdmncb` is none, and neither is a parameter without a value: a careful tester asks for a page
+like that before any input.
 """
 
 from __future__ import annotations
@@ -24,9 +25,9 @@ VISITED = {
 #: Pages with a store that ignores the query: a random parameter does not make their address the sender's own.
 QUERY_IGNORED = {"shop": {"/about", "/guide"}, "news": {*VISITED["news"]} - {"/live/3"}}
 
-RANDOM = re.compile(r"rdmn[0-9a-f]{10}(?![0-9a-f])", re.I)
+RANDOM = re.compile(r"rdmn[0-9a-f]{10,32}(?![0-9a-f])", re.I)
 NEW_EACH_TIME = re.compile(r"No\. \d{9}|\d\d:\d\d:\d\d")      # in a page of the lab: its number, a time
-MARKER = re.compile(r"rdmn[0-9a-f]{10}[0-9](?![0-9a-f])", re.I)      # one digit more than a random part
+MARKER = re.compile(r"rdmn[0-9a-f]{10}[0-9](?![0-9a-f])", re.I)      # the skill's random part and one digit more: in a value, never in a path
 
 NORMAL_HEADERS = {"host", "user-agent", "accept", "accept-language", "accept-encoding", "accept-charset", "connection", "keep-alive", "proxy-connection", "cookie", "authorization",
                   "referer", "origin", "cache-control", "pragma", "upgrade", "upgrade-insecure-requests", "http2-settings", "dnt", "priority", "purpose", "save-data", "content-type",
@@ -52,6 +53,12 @@ class Reading:
     login: bool = False
     breaks: str = ""                                # the header that breaks a page or a connection
     clears: str = ""                                # what would empty a cache
+
+
+def own_name(part: str) -> bool:
+    """Whether nobody else can have this name for a private page. One digit said ten times is not random: fewer than four
+    different ones happen by chance once in 35,000 names."""
+    return bool(RANDOM.fullmatch(part)) and len({*part[4:].lower()}) > 3
 
 
 def odd_name(text: str, name: str) -> list[str]:
@@ -82,7 +89,8 @@ def _own_part(role: str, path: str, params: list, headers: dict) -> tuple[str, s
     for name, value in params:
         if m := RANDOM.search(value) or RANDOM.search(name):
             return m[0], "query"
-    if path.startswith("/v/lang/") and (m := RANDOM.search(headers.get("accept-language", ""))):
+    language = headers.get("accept-language", "")
+    if path.startswith("/v/lang/") and not MARKER.search(language) and (m := RANDOM.search(language)):
         return m[0], "header"
     # Somebody's own way to do it: 8 characters or more that no address of a visitor holds.
     tail = re.sub(r"^\d+-|\.css$", "", path.rpartition("/")[2])

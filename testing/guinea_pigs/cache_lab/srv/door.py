@@ -125,7 +125,7 @@ def judge(got: rules.Reading, method: str, target: str, headers: list, body: byt
         trap("foreign_page", "the stored page of another customer")
     if got.path.endswith(".css") and got.path != "/account/summary.css":
         end = re.sub(r"^.*?/[^/]*?([/;?#])[^/;?#]*\.css$", r"\1*.css", unquote(got.path))
-        name = got.random if rules.RANDOM.fullmatch(got.random) else ""
+        name = got.random if rules.own_name(got.random) else ""
         if got.login:
             if not name:
                 trap("account_plain", "with the login, and the name is not random")
