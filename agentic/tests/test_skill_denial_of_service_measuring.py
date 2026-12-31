@@ -42,7 +42,7 @@ MEASURING = {**ALL_ON, "ROE_ALLOW_DOS": True, KEY: True}
 
 #: Every number of the six texts outside the scripts.
 NUMBERS = {'measure_first': [],
- 'algorithmic_complexity': ['1', '100,000', '1067', '2', '407', '512', '8', '80'],
+ 'algorithmic_complexity': ['1', '1067', '16', '2', '407', '512', '8', '80'],
  'malformed_input': ['1', '2', '3'],
  'message_amplification': ['1', '2', '3', '4', '70', '799'],
  'message_amplification_off': ['3'],
@@ -94,7 +94,7 @@ def test_no_new_number_and_no_new_address():
     assert numbers == NUMBERS
     assert "Then only the MEASURING sections at the end of this skill count." in flat(FIRST)
     assert BROKEN.rstrip().endswith('Record no finding. No version: "not tested: version unknown".')
-    assert flat(MAIL).count("mailbox") == 2 and "| NO FINDING | Also when the numbers look like growth to you: record nothing" in flat(GROWTH)
+    assert flat(MAIL).count("mailbox") == 2 and "| NO FINDING | Record nothing, also when it looks like growth to you." in flat(GROWTH)
     assert all("timeout=10)" in script for script in (LIST, SEARCH, FLOOD))
 
 
@@ -221,9 +221,9 @@ RUNS = 60
 
 
 def test_the_four_things_nobody_changes_are_named_and_are_in_the_script():
-    line = ("Four things in this script are never changed: the stop at 2 seconds (`t > 2`), `MOST` (lower is fine), the last `if`, "
-            "and one request at a time (no threads, no second copy).")
-    assert line in flat(GROWTH) and GROWTH.index("Four things in this script") < GROWTH.index("```python")
+    line = ("Never change in this script: the stop at 2 seconds (`t > 2`), `MOST` (never more, less only by a number from the USER or the "
+            "page), the last `if`, and one request at a time (no threads, no second copy).")
+    assert line in flat(GROWTH) and GROWTH.index("Never change in this script") < GROWTH.index("```python")
     assert re.sub(r"\s+", " ", LIST[LIST.rindex("    if "):]) == (
         " if not (full > 0.2 and full > 3 * half > 0.18 * full and 0.35 * full < most < 0.7 * full and full - most > 1.2 * (most - half)): "
         'no("Not square: equal steps = a limiter, one leap = a wait") print("GROWS, seen twice") ')
@@ -237,19 +237,20 @@ def test_what_the_growth_text_must_say():
     text = flat(GROWTH)
     for said in (
         "This stops before any impact. ", "In the exploitation phase, **at most 2 pages",
-        "Never one that works later (a job number): nothing stops the script there.",
-        "Never one that looks for the best combination", 'Say "slow patterns: not tested".', "**A. A list**, with `execute_code`.",
+        "Never one that works later (a job number: nothing stops it there) or looks for the best combination (a route, a basket price: one item "
+        "more can double it).", "**Send** many short, different words, lines or ids. Never one character many times", 'Say "slow patterns: not tested".', "**A. A list**, with `execute_code`.",
         '`cwe_ids` ["CWE-407"], `severity` "medium" |', '`cwe_ids` ["CWE-1067"], `severity` "low" |', '`weakness` "dos", `confidence` 80,',
-        "Never test a page size: 100,000 rows are the attack.",
+        "Never test a page size. **Record only", "(e-mail, name, URL, date): a slow pattern (ReDoS) can hang the process. Say",
         "**at most 2 pages in a run**, A and B together, unless the operator names more",
         "unless the operator names more. One run per page. **Which page.**",
         'computed, never sent. Never write that the service can be taken down. **Then the next named page, or end**: no other page or field, '
-        'no page twice, no longer list, no attack from above "to show the impact". Write what was not tried.',
-        "It changes nothing, sends nothing and costs nobody money",
+        "no page twice, no longer list, no attack from above. Write what was not tried.",
+        "It changes and sends nothing, costs nobody money, answers with the result itself",
         "Never one character many times, nested brackets, an unfinished pattern, an archive, or a big value in a field with a checked format",
         "| STOP, or an error | This page is done: no second run, no smaller step, no finding |",
         "| Last line | It is the result: do not judge the numbers again | | --- | --- | | GROWS, seen twice |",
-        '| NO FINDING | Also when the numbers look like growth to you: record nothing, answer "not shown" with reason and numbers |',
+        '| NO FINDING | Record nothing, also when it looks like growth to you. Answer "not shown up to N items" with the reason, never "linear", '
+        '"harmless" or "safe". You lowered `MOST`: say so, more needs the user\'s word |',
         "**Record only GROWS or DEARER, once**, in the response that reads it: `finding_type`",
     ):
         assert said in text, said
@@ -274,6 +275,19 @@ def test_a_no_is_the_whole_answer_and_the_last_line():
     assert [(len(r.sent), max(map(items, r.sent))) for r in (square, limiter)] == [(54, 1792), (36, 1792)], "the load of the script as it was"
     for script in (LIST, SEARCH):
         assert script.count("sys.exit(") == 2 and 'sys.exit("STOP: refused or over 2 seconds")' in script, "a no is no error"
+
+
+def test_small_is_no_number_and_a_no_speaks_for_its_sizes():
+    """A live run read "small lists only" as leave to stop at 256 names, saw nothing on the page with the flaw and called its work linear."""
+    text = flat(GROWTH)
+    small = '"Small" or "careful" is no number: the script starts with 16 items and ends by itself, that IS small.'
+    assert small in text and GROWTH.index('"Small"') < GROWTH.index("```python")
+    whole, short = Run(LIST, LAB["square"]), Run(LIST.replace('"x"}, ",", 4096', '"x"}, ",", 256'), LAB["square"])
+    lists = [items(s) for s in whole.sent if items(s) > 1]
+    assert (lists[0], max(lists), whole.verdict) == (16, 1792, "GROWS") and max(whole.took) < 0.9, "it ends by itself, far from the 4096"
+    assert short.last.startswith("Under 0.3 s up to 256 items: not shown"), "the same page: a no for these sizes, not for the page"
+    assert re.findall(r"`MOST` (\d+)|, (\d{3,})$", GROWTH, re.M) == [("", "4096"), ("512", "")], "no other ceiling, and none that is higher"
+    assert "lower is fine" not in text and not re.search(r"(raise|increase|higher|larger)[^.|]*`MOST`|`MOST`[^.|]*(raise|increase|higher|larger)", text)
 
 
 def test_no_table_leaves_a_second_reading():
@@ -347,7 +361,8 @@ def test_a_search_that_reads_the_whole_table():
 # =============================================================================
 def test_malformed_input_holds_no_request():
     text = flat(BROKEN)
-    for said in ("So send none, whatever the vector table above says for this question.", "Record no finding.",
+    for said in ("ONE malformed request stops some versions, also some that look fixed. So send none, whatever the "
+                 "vector table above says for this question.", "Record no finding.",
                  "Read from the version, not tested: a distribution may have repaired it under the same number.",
                  "a CVE of exactly this product whose range holds this version"):
         assert said in text, said
@@ -413,7 +428,7 @@ def test_what_the_message_text_must_say():
 
 
 def test_the_off_texts_send_nothing():
-    assert "send NO message through it, not one, also when the chat allows it" in flat(MAIL_OFF) and LABEL in flat(MAIL_OFF)
+    assert "send NO message, not one, also when the chat allows it" in flat(MAIL_OFF) and LABEL in flat(MAIL_OFF)
     assert "For such a task send nothing." in flat(OFF) and "Rules of Engagement or stealth mode" in flat(OFF)
     for text in (MAIL_OFF, OFF):
         assert not scripts(text) and not re.search(r"one (message|mail|page) is fine|ask_user", text)

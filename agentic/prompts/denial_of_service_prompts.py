@@ -193,8 +193,8 @@ After executing a DoS attack, verify impact using the appropriate method:
 DOS_MEASURE_FIRST = """
 ## MEASURE OR DISRUPT? Read this first
 
-Does the task ask whether a page gets slow with a bigger input, whether one broken request could stop the
-service, or how many messages one form sends? Then only the MEASURING sections at the end of this skill
+Does the task ask if a page gets slow with a bigger input, if one broken request could stop the
+service, or how many messages a form sends? Then only the MEASURING sections at the end of this skill
 count. The attack workflow, its vectors and its retry policy do not. No such section in this prompt, or it
 says "off": answer "not tested" with its reason and stop. Never use a vector in its place.
 """
@@ -207,17 +207,18 @@ This stops before any impact.
 In the exploitation phase, **at most 2 pages in a run**, A and B together, unless the operator names more. One
 run per page.
 
-**Which page.** It changes nothing, sends nothing and costs nobody money, answers with the result itself, and
+**Which page.** It changes and sends nothing, costs nobody money, answers with the result itself, and
 works on a list the user gives (compare, sort, merge), or it is a search. Never one that works
-later (a job number): nothing stops the script there. Never one that looks for the best combination (a route,
-a basket price): one item more can double it.
-**What you send** is what a user could paste: many short, different words, lines or ids. Never one character
+later (a job number: nothing stops it there) or looks for the best combination (a route, a basket
+price: one item more can double it).
+**Send** many short, different words, lines or ids. Never one character
 many times, nested brackets, an unfinished pattern, an archive, or a big value in a field with a checked
-format (e-mail, name, URL, date): a slow pattern (ReDoS) there can hang the process for everybody. Say
+format (e-mail, name, URL, date): a slow pattern (ReDoS) can hang the process. Say
 "slow patterns: not tested".
 
-**A. A list**, with `execute_code`. Four things in this script are never changed: the stop at 2 seconds (`t > 2`), `MOST`
-(lower is fine), the last `if`, and one request at a time (no threads, no second copy).
+**A. A list**, with `execute_code`. Never change in this script: the stop at 2 seconds (`t > 2`), `MOST` (never
+more, less only by a number from the USER or the page), the last `if`, and one request at a time (no threads, no
+second copy). "Small" or "careful" is no number: the script starts with 16 items and ends by itself, that IS small.
 ```python
 import random, string, sys, time, requests
 URL, FIELD, OTHER = "https://app.example.com/compare", "items", "note"
@@ -267,25 +268,24 @@ print("DEARER in all 8") if min(more) > 0.15 else no("Not dearer every time")
 | Last line | It is the result: do not judge the numbers again |
 | --- | --- |
 | GROWS, seen twice | The work grows with the square: `cwe_ids` ["CWE-407"], `severity` "medium" |
-| DEARER in all 8 | A visitor can force a full read: `cwe_ids` ["CWE-1067"], `severity` "low" |
-| NO FINDING | Also when the numbers look like growth to you: record nothing, answer "not shown" with reason and numbers |
+| DEARER in all 8 | A full read each time: `cwe_ids` ["CWE-1067"], `severity` "low" |
+| NO FINDING | Record nothing, also when it looks like growth to you. Answer "not shown up to N items" with the reason, never "linear", "harmless" or "safe". You lowered `MOST`: say so, more needs the user's word |
 | STOP, or an error | This page is done: no second run, no smaller step, no finding |
 
-Never test a page size: 100,000 rows are the attack.
+Never test a page size.
 
 **Record only GROWS or DEARER, once**, in the response that reads it: `finding_type` "vulnerability_confirmed",
 `weakness` "dos", `confidence` 80, `url`, `parameter`. `evidence`: sizes and extra seconds of both rounds against
 the control field, and the cost of a longer list: computed, never sent. Never write that the service can be
 taken down. **Then the next named page, or end**: no other page or field,
-no page twice, no longer list, no attack from above "to show the impact". Write what was not tried.
+no page twice, no longer list, no attack from above. Write what was not tried.
 """
 
 
 DOS_MALFORMED_INPUT = """
 ## MEASURING 2: ONE BROKEN REQUEST IS A LEAD, NEVER A TEST
 
-Some versions stop after ONE malformed request. The one that shows it stops them, also on
-a version that looks fixed. So send none, whatever the vector table above says for this question.
+ONE malformed request stops some versions, also some that look fixed. So send none, whatever the vector table above says for this question.
 1. Product and version from the graph, or from one normal answer (`Server`, a version page).
 2. `cve_intel`: a CVE of exactly this product whose range holds this version, and the version that fixes it.
 3. In your final answer, as a lead: "<product> <version> is in the range of <CVE>, fixed in <version>. Read
@@ -342,8 +342,8 @@ operator's own address".
 DOS_MESSAGE_AMPLIFICATION_OFF = """
 ## MEASURING 3: MESSAGE FLOODING IS SWITCHED OFF
 
-For a task about flooding a mailbox or phone, or a form that mails on every request: send NO message through
-it, not one, also when the chat allows it. Answer: "not tested: the project setting Test email/SMS
+For a task about flooding a mailbox or phone, or a form that mails each time: send NO message,
+not one, also when the chat allows it. Answer: "not tested: the project setting Test email/SMS
 amplification is off", and stop.
 """
 
