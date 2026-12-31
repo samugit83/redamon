@@ -32,6 +32,8 @@ from recon.helpers import circuit_breaker  # noqa: E402
 from recon.helpers import request_pacer  # noqa: E402
 from recon.main_recon_modules import vhost_sni_enum as vsm  # noqa: E402
 
+from pacer_slots import ceiling_slots
+
 T0 = 100.0
 IPS = ["192.0.2.10", "192.0.2.11"]
 NO_CEILING = [
@@ -131,7 +133,7 @@ def _one_slot_each(stamps, rps):
     """Every probe had a slot of its own on the one clock: T0, T0 + 1/C, ...
     so no two are closer than 1/C."""
     assert stamps, "nothing was sent"
-    assert sorted(stamps) == pytest.approx([T0 + k / rps for k in range(len(stamps))])
+    assert sorted(stamps) == pytest.approx(ceiling_slots(T0, rps, len(stamps)))
 
 
 def test_vhost_holds_the_one_process_clock():

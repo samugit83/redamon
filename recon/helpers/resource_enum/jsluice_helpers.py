@@ -17,9 +17,10 @@ from typing import Dict, List, Optional, Set, Tuple
 from urllib.parse import unquote_plus, urljoin, urlparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from recon.helpers import tool_log
+from recon.helpers import request_pacer, tool_log
 from recon.helpers.docker_helpers import run_tool_container
 from recon.helpers.js_recon.urls import accept_js_response, is_js_url
+from .katana_helpers import PacedRequests
 from .script_calls import MAX_FILES, MAX_SCRIPT
 
 
@@ -259,7 +260,9 @@ def verify_jsluice_urls(
         ]
 
         try:
-            proc = run_tool_container(cmd, tool="jsluice-verify", timeout=300)
+            proc = run_tool_container(
+                request_pacer.paced_httpx(cmd), tool="jsluice-verify",
+                timeout=request_pacer.paced_budget(300, len(candidates)))
         except Exception as e:
             print(f"[!][jsluice] URL verification error: {e}; dropping unverified jsluice URLs")
             stats["jsluice_skipped_unverified"] = len(candidates)
@@ -631,8 +634,7 @@ def _download_js_files(
     ssl_context.verify_mode = ssl.CERT_NONE
 
     opener = urllib.request.build_opener(
-        urllib.request.HTTPSHandler(context=ssl_context)
-    )
+        urllib.request.HTTPSHandler(context=ssl_context), PacedRequests())
 
     def _fetch_one(item):
         i, url = item

@@ -254,7 +254,7 @@ sequenceDiagram
     Recon->>GraphBG: Background: http probe graph update
 
     Note over Recon,KR: GROUP 5 — Resource Enum (parallel + sequential)
-    par Katana ∥ Hakrawler ∥ GAU ∥ ParamSpider (one at a time under an RoE ceiling)
+    par Katana ∥ Hakrawler ∥ GAU ∥ ParamSpider (one at a time under an RoE ceiling, without Hakrawler)
         Recon->>Docker: docker run katana
         Docker->>Katana: Crawl live URLs
         Katana-->>Recon: endpoints
@@ -340,7 +340,7 @@ flowchart LR
     end
 
     subgraph G5["GROUP 5 — parallel + sequential"]
-        RE[Resource Enum<br/>Katana ∥ Hakrawler ∥ GAU ∥ ParamSpider<br/>crawlers one at a time under an RoE ceiling<br/>then Kiterunner → jsluice → FFuf → ZAP Ajax Spider → Arjun → OpenAPI]
+        RE[Resource Enum<br/>Katana ∥ Hakrawler ∥ GAU ∥ ParamSpider<br/>crawlers one at a time under an RoE ceiling, without Hakrawler<br/>then Kiterunner → jsluice → FFuf → ZAP Ajax Spider → Arjun → OpenAPI]
     end
 
     subgraph G6["GROUP 6 Phase A — parallel (up to 8-way fan-out, enabled tools only; one at a time under an RoE ceiling)"]
@@ -454,7 +454,7 @@ flowchart TB
         direction TB
         Out3 --> ResEnum[Resource Enumeration]
 
-        subgraph EnumTools["Crawler pool (one at a time under an RoE ceiling)"]
+        subgraph EnumTools["Crawler pool (one at a time under an RoE ceiling, without Hakrawler)"]
             Katana[Katana<br/>Active Crawling<br/>Current endpoints]
             Hakrawler[Hakrawler<br/>DOM-aware crawl<br/>Links & forms]
             GAU[GAU<br/>Passive Archives<br/>Historical URLs]
@@ -657,13 +657,13 @@ The recon pipeline uses a **fan-out / fan-in** pattern with Python's `concurrent
 | *Puredns* | Wildcard filtering (validates against public resolvers) | Sequential | After discovery fan-in, before DNS |
 | *DNS* | DNS resolution for all subdomains | `DNS_MAX_WORKERS` parallel workers (default 80) | After puredns filtering |
 | **GROUP 2b** | Uncover Target Expansion (13 search engines) | Sequential | Needs domain from GROUP 1; runs before GROUP 3 |
-| **GROUP 3** | Shodan Enrichment + Port Scan (Naabu, Masscan) | Up to 3 parallel tasks, each enabled tool only | Needs IPs from GROUP 1 + GROUP 2b; then Nmap (3.5; `NMAP_PARALLELISM` IPs at a time, one under an RoE ceiling) and tlsx (3.6) run in sequence |
+| **GROUP 3** | Shodan Enrichment + Port Scan (Naabu, Masscan) | Up to 3 parallel tasks, each enabled tool only; one at a time under an RoE ceiling | Needs IPs from GROUP 1 + GROUP 2b; then Nmap (3.5; `NMAP_PARALLELISM` IPs at a time, one under an RoE ceiling) and tlsx (3.6) run in sequence |
 | **GROUP 3b** | OSINT Enrichment (Censys + FOFA + OTX + Netlas + VirusTotal + ZoomEye + CriminalIP) | Up to 7 tasks on 5 workers, each enabled tool only | Needs IPs/domains from GROUP 1; runs after GROUPs 3, 3.5 and 3.6 |
 | **GROUP 4** | HTTP Probe (httpx) | Sequential (internally parallel) | Needs ports from GROUP 3 |
 | *Late names* | uncover, tlsx, certificate-SAN and JS Recon names get their DNS; after the port scan, the ports their addresses showed (or a port scan of an unscanned address); after httpx, a probe of their own (`recon/helpers/late_names.py`). Under RoE IP or CIDR entries a name is admitted on its resolved addresses and judged again on the DNS answer the step stores | Sequential | At each merge point (2b, 3.6, after GROUP 4, 5b) |
 | *Takeover verdict* | Which deleted-service pages urlscan recorded still describe their host, from this scan's DNS and live pages (`main_recon_modules/urlscan_takeover.py`) | Sequential; DNS only, through the `dns:takeover-verdict` breaker | After GROUP 4, outside the httpx step; before Phase A, whose Subdomain Takeover reads `urlscan.takeover_hosts` |
 | *IP attribution* | Tags every IP `shared_edge` / `dedicated` / `unknown` (`main_recon_modules/ip_attribution.py`), then writes the Shodan CVEs and the Netlas data GROUP 3/3b held back | Sequential; the TLS handshakes without SNI in a small pool, paced at the RoE ceiling | After GROUP 4 and the certificate SAN feedback; before GROUP 5 and 6. Runs if `IP_ATTRIBUTION_ENABLED` |
-| **GROUP 5** | Resource Enum (Katana + Hakrawler + GAU + ParamSpider, then Kiterunner, jsluice, FFuf, ZAP Ajax Spider, Arjun and OpenAPI) | The four crawlers in one pool (one at a time under an RoE ceiling), then the other tools one after another (`run_resource_enum`) | Needs live URLs from GROUP 4 |
+| **GROUP 5** | Resource Enum (Katana + Hakrawler + GAU + ParamSpider, then Kiterunner, jsluice, FFuf, ZAP Ajax Spider, Arjun and OpenAPI) | The four crawlers in one pool (one at a time under an RoE ceiling, without Hakrawler), then the other tools one after another (`run_resource_enum`) | Needs live URLs from GROUP 4 |
 | **GROUP 5b** | JS Recon Scanner (250+ regex patterns, key validation, source maps, dependency confusion, endpoint extraction, DOM sinks; optionally TruffleHog in a hardened sidecar, its keys merged one per key) | 5 analyzers parallel per file (TruffleHog in its own worker, on its own running-time budget) | Needs JS files from GROUP 5; runs if `JS_RECON_ENABLED` |
 | **GROUP 5.5** | Supply-Chain Recon (black-box package harvest + offline OSV verdict, retire.js over served JS, optional GuardDog; then incident enrichment, malicious-host correlation and typosquat detection) | Sequential; dispatches the DIRTY analyzer | Needs JS files from GROUP 5b; runs if `SUPPLY_CHAIN_RECON_ENABLED` |
 | **GROUP 6 Phase A** | Vuln Scan (Nuclei) ∥ GraphQL Security Testing ∥ Subdomain Takeover ∥ VHost & SNI Enumeration ∥ Web Cache Poisoning ∥ Origin Discovery ∥ Route Exposure ∥ Injection Point Scan | Up to 8 parallel tasks (ThreadPoolExecutor, `_isolated` wrappers), each only when enabled; under an RoE rate ceiling one at a time, in the same order (`_run_phase_a_fan_out`) | Needs endpoints from GROUP 5/5b |

@@ -25,6 +25,8 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
+from recon.helpers import request_pacer
+
 # HTTP/HTTPS ports httpx already grabs certs on (http_probe.py). tlsx excludes
 # these by default so we never pay a second handshake for zero new fields.
 _HTTPS_PORTS = {443, 8443, 4443, 9443, 8843}
@@ -539,6 +541,7 @@ def _note_unchecked(lines: list, reason: str) -> None:
         pass
 
 
+@request_pacer.tool_turn()
 def run_tlsx_enrichment(combined_result: dict, settings: dict) -> dict:
     """Grab TLS certificates for open non-HTTP ports. Never raises."""
     settings = settings or {}

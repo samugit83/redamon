@@ -19,6 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Dict, List, Mapping, Optional, Set, Tuple
 from urllib.parse import urlparse
 
+from recon.helpers import request_pacer
 from .classification import classify_endpoint, classify_parameter, infer_parameter_type
 
 
@@ -31,6 +32,35 @@ def arjun_binary_check() -> bool:
     return False
 
 
+def _run_arjun_method(target_urls: List[str], method: str, threads: int, timeout: int,
+                      scan_timeout: int, *rest) -> Tuple[List[Dict], List[Dict]]:
+    """One method over every URL: one Arjun run, or one per URL under a RoE ceiling.
+
+    Arjun's first request to each URL takes no -d (stable_request), so within one
+    run it lands right behind the last request to the URL before it. The runs
+    share the time one run would have had.
+    """
+    if not request_pacer.ceiling():
+        return _run_arjun_single_method(target_urls, method, threads, timeout, scan_timeout, *rest)
+    results, external = [], []
+    deadline = time.monotonic() + scan_timeout + 60
+    for done, url in enumerate(target_urls):
+        left = deadline - time.monotonic()
+        if left <= 0:
+            print(f"[!][Arjun/{method}] Time used up: {len(target_urls) - done} of {len(target_urls)} "
+                  "URLs not scanned")
+            from recon.helpers.resource_enum import tool_health
+            tool_health.report_empty("arjun", tool_health.FAILURE, return_code=None,
+                                     seeds=len(target_urls) - done, elapsed_s=scan_timeout + 60)
+            break
+        found, outside = _run_arjun_single_method([url], method, threads, timeout, scan_timeout, *rest,
+                                                  budget_s=left)
+        results.extend(found)
+        external.extend(outside)
+    return results, external
+
+
+@request_pacer.tool_turn()
 def _run_arjun_single_method(
     target_urls: List[str],
     method: str,
@@ -44,9 +74,11 @@ def _run_arjun_single_method(
     disable_redirects: bool,
     custom_headers: List[str],
     allowed_hosts: Set[str],
+    budget_s: Optional[float] = None,
 ) -> Tuple[List[Dict], List[Dict]]:
     """
     Run Arjun for a single HTTP method. Called in parallel by run_arjun_discovery().
+    ``budget_s``: the most this process may take (default: scan_timeout + 60).
 
     Returns:
         Tuple of (results_list, external_domains_list)
@@ -73,7 +105,10 @@ def _run_arjun_single_method(
             '-c', str(chunk_size),
         ]
 
-        if rate_limit > 0:
+        if request_pacer.ceiling():
+            # -d makes Arjun send one at a time; --stable would replace it by a longer one.
+            cmd.extend(['-d', f"{request_pacer.tool_delay_s():.3f}"])
+        elif rate_limit > 0:
             cmd.extend(['--rate-limit', str(rate_limit)])
         if stable:
             cmd.append('--stable')
@@ -119,7 +154,7 @@ def _run_arjun_single_method(
         )
 
         try:
-            stdout, stderr = proc.communicate(timeout=scan_timeout + 60)
+            stdout, stderr = proc.communicate(timeout=budget_s or scan_timeout + 60)
         except subprocess.TimeoutExpired:
             timed_out = True
             # Graceful shutdown: SIGTERM first, give Arjun time to flush output
@@ -320,7 +355,11 @@ def run_arjun_discovery(
         methods = ['GET']
 
     print(f"\n[*][Arjun] Starting parameter discovery on {len(target_urls)} endpoints")
-    print(f"[*][Arjun] Methods: {', '.join(methods)} ({'parallel' if len(methods) > 1 else 'single'})")
+    workers = 1 if request_pacer.ceiling() else len(methods)
+    print(f"[*][Arjun] Methods: {', '.join(methods)} ({'parallel' if workers > 1 else 'one at a time'})")
+    if request_pacer.ceiling():
+        print(f"[*][Arjun] Paced to the {request_pacer.ceiling():g} rps RoE ceiling: "
+              f"{request_pacer.tool_delay_s():.3f}s between requests")
     if passive:
         print("[*][Arjun] Mode: PASSIVE (CommonCrawl/OTX/WaybackMachine only)")
 
@@ -329,7 +368,7 @@ def run_arjun_discovery(
 
     if len(methods) == 1:
         # Single method — run directly, no thread overhead
-        results, ext = _run_arjun_single_method(
+        results, ext = _run_arjun_method(
             target_urls, methods[0], threads, timeout, scan_timeout,
             chunk_size, rate_limit, stable, passive, disable_redirects,
             custom_headers, allowed_hosts,
@@ -337,12 +376,12 @@ def run_arjun_discovery(
         all_results.extend(results)
         all_external_domains.extend(ext)
     else:
-        # Multiple methods — run in parallel
-        with ThreadPoolExecutor(max_workers=len(methods)) as executor:
+        # Multiple methods: together, or one at a time under an RoE ceiling
+        with ThreadPoolExecutor(max_workers=workers) as executor:
             futures = {}
             for method in methods:
                 futures[method] = executor.submit(
-                    _run_arjun_single_method,
+                    _run_arjun_method,
                     target_urls, method, threads, timeout, scan_timeout,
                     chunk_size, rate_limit, stable, passive, disable_redirects,
                     custom_headers, allowed_hosts,
@@ -350,7 +389,9 @@ def run_arjun_discovery(
 
             for method, future in futures.items():
                 try:
-                    results, ext = future.result(timeout=scan_timeout + 120)
+                    # Queued methods wait for the ones before them.
+                    results, ext = future.result(
+                        timeout=(scan_timeout + 120) * (len(methods) if workers == 1 else 1))
                     all_results.extend(results)
                     all_external_domains.extend(ext)
                 except Exception as e:

@@ -43,6 +43,8 @@ for _p in (str(_REPO), str(_RECON)):
 from recon.helpers import circuit_breaker, request_pacer  # noqa: E402
 from recon.main_recon_modules import http_probe  # noqa: E402
 
+from pacer_slots import ceiling_slots
+
 T0 = 100.0
 NO_CEILING = [
     {},
@@ -303,7 +305,7 @@ def test_every_banner_connection_takes_a_slot(wire, monkeypatch):
     http_probe.run_banner_grab(_banner_recon([6379, 25, 993]), {"BANNER_GRAB_THREADS": 20})
 
     assert len(sent) == 3 * (1 + 1 + 2)
-    assert sorted(slot for _, slot in sent) == pytest.approx([T0 + k / 2 for k in range(len(sent))])
+    assert sorted(slot for _, slot in sent) == pytest.approx(ceiling_slots(T0, 2, len(sent)))
 
 
 @pytest.mark.parametrize("roe", NO_CEILING, ids=NO_CEILING_IDS)

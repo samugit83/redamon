@@ -154,3 +154,18 @@ def note_gaps(results: List[EmptyResult]) -> Dict[str, int]:
     except Exception:  # noqa: BLE001
         pass
     return counts
+
+
+def note_not_run_under_ceiling(label: str, source: str, seeds: int, ceiling: float, why: str) -> None:
+    """A tool nothing can hold to the RoE ceiling does not run while one is in force
+    (decision D3). Recorded as a coverage gap, never as switched off. Never raises."""
+    print(f"[-][{label}] Not run: it cannot hold the {ceiling:g} rps RoE ceiling ({why}); "
+          f"{seeds} seed(s) not crawled by it this run")
+    try:
+        from recon.helpers import circuit_breaker as _cb
+        _cb.note_degraded("resource_enum", entries=[{
+            "source": source,
+            "reason": f"not run: {source} cannot hold the {ceiling:g} rps RoE ceiling",
+            "skipped": seeds}])
+    except Exception:  # noqa: BLE001
+        pass

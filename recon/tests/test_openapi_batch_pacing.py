@@ -65,10 +65,10 @@ def test_sequential_groups_share_one_clock_and_a_new_scan_starts_a_new_one(clock
         payload = run_openapi_discovery({'domain': root}, config, [])
         # D18: each group fetches only the source its own scope allows.
         assert [d['url'] for d in payload['documents']] == [f'https://{root}/spec']
-    assert [stamp for _, stamp in calls] == [100.0, 101.0]
+    assert [stamp for _, stamp in calls] == pytest.approx([100.0, 101.1])
     _reset_pacer()
     run_openapi_discovery({'domain': ROOTS[0]}, config, [])
-    assert [stamp for _, stamp in calls] == [100.0, 101.0, 101.0]
+    assert [stamp for _, stamp in calls] == pytest.approx([100.0, 101.1, 101.1])
 
 
 def test_partial_batch_paces_its_roots_on_the_same_clock(monkeypatch, clock_and_requests):
@@ -81,7 +81,7 @@ def test_partial_batch_paces_its_roots_on_the_same_clock(monkeypatch, clock_and_
     _, calls = clock_and_requests
     run_openapi_partial({'domains': list(ROOTS), 'include_graph_targets': False})
     assert [url for url, _ in calls] == [f'https://{root}/spec' for root in ROOTS]
-    assert [stamp for _, stamp in calls] == [100.0, 101.0]
+    assert [stamp for _, stamp in calls] == pytest.approx([100.0, 101.1])
 
 
 def test_a_source_no_group_allows_is_reported_once_by_the_first_group(clock_and_requests):

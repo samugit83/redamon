@@ -591,6 +591,13 @@ Hakrawler is a DOM-aware web crawler that runs as a Docker container (`jauderho/
 | `HAKRAWLER_INSECURE` | `bool` | `True` | Skip TLS certificate verification |
 | `HAKRAWLER_CUSTOM_HEADERS` | `list` | `[]` | Custom HTTP headers |
 
+**Nothing bounds Hakrawler's request rate.** It has no rate setting and `-t` caps
+its threads only. So under an RoE rate ceiling (`ROE_GLOBAL_MAX_RPS`, in full and
+partial recon) it does not run, like Kiterunner: it logs `[-][Hakrawler] Not run`,
+returns no URLs, and records a coverage gap entry (`resource_enum` / `hakrawler`),
+never a switch-off. The secrets jsluice found last time in pages only Hakrawler
+reached are kept. With no ceiling the command is unchanged.
+
 ### 2. Scope Filtering
 
 Hakrawler scope filtering works at two levels:

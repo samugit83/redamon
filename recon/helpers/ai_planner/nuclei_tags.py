@@ -20,6 +20,7 @@ from typing import Dict, List, Optional
 
 import requests
 
+from recon.helpers import request_pacer
 from recon.helpers.ai_planner import agent_llm_gate, agent_jev_gate, internal_key_headers
 
 TEMPLATES_STATS_PATH = '/opt/nuclei-templates-official/TEMPLATES-STATS.json'
@@ -119,6 +120,7 @@ def get_ai_tags(
             try:
                 # The first answer's headers are the target's own; a redirect
                 # could name a host the RoE exclude, unchecked (R-2).
+                request_pacer.acquire()
                 r = requests.head(url, allow_redirects=False, timeout=HEAD_TIMEOUT)
                 srv = (r.headers.get('Server') or '').lower().split('/')[0].strip()
                 pwr = (r.headers.get('X-Powered-By') or '').lower().strip()

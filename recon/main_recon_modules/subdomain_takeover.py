@@ -588,6 +588,7 @@ def run_subdomain_takeover_isolated(combined_result: dict, settings: dict) -> di
 # =============================================================================
 # Subjack (native binary invocation)
 # =============================================================================
+@request_pacer.tool_turn()
 def _run_subjack(
     subdomains: list[str],
     work_dir: Path,

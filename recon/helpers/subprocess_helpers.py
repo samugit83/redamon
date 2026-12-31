@@ -46,6 +46,13 @@ def run_with_heartbeat(
     Returns:
         subprocess.CompletedProcess with returncode, stdout, stderr, args.
     """
+    from recon.helpers import request_pacer
+
+    with request_pacer.tool_turn():
+        return _run_with_heartbeat(cmd, label, interval, timeout, text, files)
+
+
+def _run_with_heartbeat(cmd, label, interval, timeout, text, files) -> subprocess.CompletedProcess:
     from recon.helpers import tool_log
 
     proc = subprocess.Popen(

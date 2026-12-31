@@ -32,6 +32,8 @@ from helpers.iana_services import get_service_name_friendly as get_service_name
 # AI surface recon — port catalogue lookup for AI runtimes / vector DBs / frontends
 from helpers.ai_signal_catalog import lookup_ai_port
 
+from recon.helpers import request_pacer
+
 # Settings are passed from main.py to avoid multiple database queries
 
 
@@ -579,6 +581,7 @@ def _note_naabu_cut(targets: List[str], unscanned: List[str], kept_ports: bool, 
 # Main Scan Function
 # =============================================================================
 
+@request_pacer.tool_turn()
 def run_port_scan(recon_data: dict, output_file: Path = None, settings: dict = None) -> dict:
     """
     Run Naabu port scan on targets from recon data.

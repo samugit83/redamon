@@ -2732,7 +2732,9 @@ fields:
     group: not-tuning
     meaning: >-
       Learns what a 'not found' response looks like on this target before
-      filtering, which removes most soft-404 noise.
+      filtering, which removes most soft-404 noise. Under an RoE rate ceiling the same
+      questions are asked one at a time, which adds about 8 seconds per target at 2
+      requests per second.
   ffufCustomHeaders:
     tool: ffuf
     runtime_key: "FFUF_CUSTOM_HEADERS"
@@ -2870,6 +2872,7 @@ fields:
       How many ffuf operations run at once. The memory governor scales it down
       when the host is short of RAM, so the effective value can be below what is
       written here.
+      Under an RoE rate ceiling ffuf runs one target at a time.
   ffufRate:
     tool: ffuf
     runtime_key: "FFUF_RATE"
@@ -4083,6 +4086,9 @@ fields:
       How many hakrawler operations run at once. The memory governor scales it
       down when the host is short of RAM, so the effective value can be below what
       is written here.
+      Under an RoE rate ceiling (a non-zero roeGlobalMaxRps) hakrawler does not run
+      at all, in full and partial recon: it has no rate setting, so nothing can hold
+      it to the ceiling, and the run records a coverage gap.
   hakrawlerTimeout:
     tool: hakrawler
     runtime_key: "HAKRAWLER_TIMEOUT"
@@ -7361,7 +7367,9 @@ fields:
       for the target, nmap's HTTP library follows a redirect only to the target
       address, while http-cross-domain-policy follows redirects to any host by a
       rule of its own. The NSE requests then send the address, not the PTR name,
-      as Host.
+      as Host. Under an RoE rate ceiling (a non-zero roeGlobalMaxRps) the scripts do
+      not run, whatever this says: no nmap option paces their requests, and what they
+      found before is kept.
   nmapTimeout:
     tool: nmap
     runtime_key: "NMAP_TIMEOUT"
@@ -7403,7 +7411,9 @@ fields:
     mcp: settable
     group: not-tuning
     meaning: >-
-      Detect service versions
+      Detect service versions. Under an RoE rate ceiling (a non-zero roeGlobalMaxRps)
+      nmap asks only its first questions (--version-intensity 0), so fewer services
+      get a version; a service it cannot name still gets about six connections at once.
   nucleiAiResponseFilter:
     tool: nuclei
     runtime_key: "NUCLEI_AI_RESPONSE_FILTER"
@@ -7582,7 +7592,9 @@ fields:
     stealth: { set: false }
     group: intrusive
     meaning: >-
-      Browser-based testing
+      Browser-based testing. Left out under an RoE rate ceiling (a non-zero
+      roeGlobalMaxRps): a browser loads the files of each page outside nuclei's rate
+      limit.
   nucleiInteractsh:
     tool: nuclei
     runtime_key: "NUCLEI_INTERACTSH"
@@ -12475,6 +12487,9 @@ fields:
       Whether zap runs. Configuration is two levels: this flag decides whether the
       tool runs INSIDE its phase, and scanModules decides whether the phase runs
       at all. Setting one without the other is a silent no-op.
+      Under an RoE rate ceiling (a non-zero roeGlobalMaxRps) the ZAP Ajax Spider does
+      not run, whatever this says: nothing can hold a browser to the ceiling, and the
+      run records a coverage gap.
   zapAjaxSpiderEventWait:
     tool: zap
     runtime_key: "ZAP_AJAX_SPIDER_EVENT_WAIT"

@@ -13,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Dict, List, Mapping, Optional, Tuple
 from urllib.parse import urlparse
 
-from recon.helpers import tool_log
+from recon.helpers import request_pacer, tool_log
 from recon.helpers.docker_helpers import kill_container, pull_image_or_use_local, tool_container_name
 from recon.helpers.js_recon.urls import is_js_url
 from recon.helpers.resource_enum import tool_health
@@ -308,6 +308,14 @@ def run_hakrawler_crawler(
         with a failure or unexplained error output (tool_health), so the caller
         keeps last run's jsluice secrets out of the prune.
     """
+    ceiling = request_pacer.ceiling()
+    if ceiling:
+        seeds = len(_crawlable_urls(target_urls))
+        # -t caps its threads; it has no flag that holds a rate.
+        tool_health.note_not_run_under_ceiling("Hakrawler", "hakrawler", seeds, ceiling, "it has no rate setting")
+        # "failed" keeps what the last run found in its pages out of the prune.
+        return [], {"external_domains": [], "failed": seeds > 0, "failed_seeds": seeds, "js_urls": []}
+
     print(f"\n[*][Hakrawler] Running Hakrawler crawler for endpoint discovery...")
     if include_subs and redirects_contained(settings, recon_data):
         # -subs widens hakrawler's URL filter to every subdomain of the seed,

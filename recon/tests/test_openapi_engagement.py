@@ -99,7 +99,7 @@ def test_rate_ceiling_covers_redirects_references_and_separate_documents(monkeyp
                             {'url': 'https://api.example.com/second'}]})
     assert len(output['documents']) == 2
     assert [url for url, _ in calls] == list(responses)
-    assert [stamp for _, stamp in calls] == [100.0, 100.5, 101.0, 101.5]
+    assert [stamp for _, stamp in calls] == pytest.approx([100.0, 100.5, 101.1, 101.6])
 
 
 def test_proxy_tag_is_sent_only_with_capture_proxy(monkeypatch):

@@ -42,6 +42,8 @@ from recon.injection_points import scanner as injection_scanner  # noqa: E402
 from recon.main_recon_modules import subdomain_takeover as takeover  # noqa: E402
 from recon.route_exposure import prober  # noqa: E402
 
+from pacer_slots import ceiling_slots
+
 T0 = 100.0
 CACHE_URL = "https://shop.example.test/home"
 GQL = "https://api.example.com/graphql"
@@ -147,7 +149,7 @@ def no_real_sleep(monkeypatch):
 def _one_slot_each(stamps, rps):
     """Every request had a slot of its own on the one clock: T0, T0 + 1/C, ..."""
     assert stamps, "nothing was sent"
-    assert sorted(stamps) == pytest.approx([T0 + k / rps for k in range(len(stamps))])
+    assert sorted(stamps) == pytest.approx(ceiling_slots(T0, rps, len(stamps)))
 
 
 def _cache_scan_one(url=CACHE_URL):
@@ -327,7 +329,7 @@ class TestRouteExposure:
         probe = _prober(4, own, transport)
         for i in range(5):
             assert probe.send("GET", f"https://app.example.test/r{i}").status_code == 200
-        assert [g for g, _ in stamps] == pytest.approx([T0 + k / 2 for k in range(5)])
+        assert [g for g, _ in stamps] == pytest.approx(ceiling_slots(T0, 2, 5))
         assert [o for _, o in stamps] == pytest.approx([T0 + k / 4 for k in range(5)])
 
     def test_its_workers_hold_the_ceiling_together(self, ceiling):

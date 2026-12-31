@@ -19,6 +19,7 @@ from typing import Dict, List, Optional
 
 import requests
 
+from recon.helpers import request_pacer
 from recon.helpers.ai_planner import agent_llm_gate, agent_jev_gate, internal_key_headers
 
 SAFE_FALLBACK = ['.bak', '.old', '.config', '.zip']
@@ -81,6 +82,7 @@ def get_ai_extensions(
     try:
         # The first answer's headers are the target's own; a redirect could
         # name a host the RoE exclude, unchecked (R-2).
+        request_pacer.acquire()
         head_resp = requests.head(clean_url, allow_redirects=False, timeout=HEAD_TIMEOUT)
         headers = dict(head_resp.headers)
     except Exception as e:

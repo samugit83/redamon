@@ -4,6 +4,7 @@ RedAmon - Katana Crawler Helpers for Resource Enumeration
 Active URL discovery using Katana web crawler.
 """
 
+import math
 import os
 import re
 import select
@@ -48,6 +49,7 @@ def redirects_contained(settings: Optional[Mapping], recon_data: Optional[Mappin
     return admission_context(settings, recon_data).active
 
 
+@request_pacer.tool_turn()
 def run_katana_crawler(
     target_urls: List[str],
     docker_image: str,
@@ -170,7 +172,7 @@ def run_katana_crawler(
             "-d", str(depth),
             "-silent",
             "-nc",
-            "-rl", str(rate_limit),
+            "-rl", str(request_pacer.windowed_rate(rate_limit)),
             "-p", str(parallelism),
             "-c", str(concurrency),
             "-timeout", "30",
@@ -182,6 +184,11 @@ def run_katana_crawler(
             # RoE-excluded names included, and then discard the results.
             "-fs", "fqdn",
         ])
+        if 0 < request_pacer.ceiling() < 2:
+            # One request per window can still be two within one second, and
+            # -rd, whole seconds between a fetcher's requests, holds only one fetcher.
+            cmd[cmd.index("-p") + 1] = cmd[cmd.index("-c") + 1] = "1"
+            cmd.extend(["-rd", str(math.ceil(2 / request_pacer.ceiling()))])
         if no_redirects:
             # katana follows a redirect inside its HTTP client, before any scope
             # check: -fs, -cos and -exclude judge only the links it queues
@@ -440,7 +447,7 @@ def _login_for(url: str, profile, settings: Optional[Mapping]) -> Dict[str, str]
     return {name.strip(): value.strip() for name, _, value in (line.partition(":") for line in lines)}
 
 
-class _PacedRequests(urllib.request.BaseHandler):
+class PacedRequests(urllib.request.BaseHandler):
     """Every request the opener sends takes a slot of the RoE pacer first,
     each redirect hop included: urllib sends a hop through the opener again,
     so this runs per hop. A refused hop is never sent and takes none. A 429
@@ -536,7 +543,7 @@ def fetch_forms_from_urls(
     ssl_context.verify_mode = ssl.CERT_NONE
 
     # Sequential on purpose: under the RoE ceiling every fetch waits for its slot.
-    handlers = [urllib.request.HTTPSHandler(context=ssl_context), _PacedRequests()]
+    handlers = [urllib.request.HTTPSHandler(context=ssl_context), PacedRequests()]
     profile = profile_from_settings(settings)
     logins = {url: _login_for(url, profile, settings) for url in html_urls} if profile else {}
     login_names = {name for login in logins.values() for name in login}

@@ -1839,7 +1839,8 @@ def run_ip_recon(target_ips: list, settings: dict) -> dict:
 
         port_scan_workers = (1 if naabu_enabled else 0) + (1 if masscan_enabled else 0)
         max_workers = (1 if shodan_enabled else 0) + (port_scan_workers if "port_scan" in SCAN_MODULES else 0)
-        max_workers = max(max_workers, 1)
+        # Under an RoE ceiling naabu and masscan each hold the whole of it: one at a time.
+        max_workers = 1 if request_pacer.ceiling() else max(max_workers, 1)
         with ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="ip-g3") as g3_exec:
             g3_futures = {}
             g3_input = _fan_out_snapshot(combined_result)
@@ -2535,7 +2536,8 @@ def run_domain_recon(target: str, bruteforce: bool = False,
 
         port_scan_workers = (1 if naabu_enabled else 0) + (1 if masscan_enabled else 0)
         max_workers = (1 if shodan_enabled else 0) + (port_scan_workers if "port_scan" in SCAN_MODULES else 0)
-        max_workers = max(max_workers, 1)
+        # Under an RoE ceiling naabu and masscan each hold the whole of it: one at a time.
+        max_workers = 1 if request_pacer.ceiling() else max(max_workers, 1)
         with ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="group3") as g3_exec:
             g3_futures = {}
             g3_input = _fan_out_snapshot(combined_result)

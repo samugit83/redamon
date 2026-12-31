@@ -33,6 +33,8 @@ for _p in (str(_REPO), str(_RECON)):
 from recon.helpers import circuit_breaker, request_pacer  # noqa: E402
 from recon.helpers.resource_enum import katana_helpers  # noqa: E402
 
+from pacer_slots import ceiling_slots
+
 T0 = 100.0
 FORM = b"<html><body><form action='/s' method='post'><input name='%s'></form></body></html>"
 NO_CEILING = [
@@ -167,7 +169,7 @@ def test_every_form_fetch_takes_its_own_slot(ceiling, lab):
 
     assert _fields(forms) == {f"p{i}" for i in range(6)}
     assert lab.paths() == [f"/p{i}" for i in range(6)]
-    assert lab.slots() == pytest.approx([T0 + k / 2 for k in range(6)])
+    assert lab.slots() == pytest.approx(ceiling_slots(T0, 2, 6))
 
 
 @pytest.mark.parametrize("settings", [
@@ -182,7 +184,7 @@ def test_each_redirect_hop_takes_a_slot(ceiling, lab, settings):
 
     assert _fields(forms) == {"landing", "p1"}
     assert lab.paths() == ["/hop", "/landing", "/p1"]
-    assert lab.slots() == pytest.approx([T0, T0 + 0.5, T0 + 1.0])
+    assert lab.slots() == pytest.approx([T0, T0 + 0.5, T0 + 1.1])
 
 
 def test_a_refused_off_host_hop_takes_no_slot(ceiling, lab):
