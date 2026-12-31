@@ -695,9 +695,23 @@ def build_attack_path_behavior(attack_path_type):
             "target-specific usernames/emails/credentials that recon already surfaced "
             "(OSINT, JS secrets, leaked creds, service banners) and seed any hits into the guess. "
             "If none are on record, fall back to DEFAULT WORDLISTS with common usernames — "
-            "do NOT keep hunting for creds that recon did not find. "
-            "No wordlist for a question about the default login of one product.\n"
-            "Then verify the target service is reachable and IMMEDIATELY request transition to exploitation."
+            "do NOT keep hunting for creds that recon did not find.\n"
+            "Then verify the target service is reachable and IMMEDIATELY request transition to exploitation.\n"
+            # The section it names needs execute_hydra, so no prompt shows it before exploitation: a live run
+            # looked for the manual of an in-house program with a crawler and three wordlists instead.
+            "**Does a login still take the DEFAULT its product is delivered with?** For this question the lines above "
+            "and the host surface check do not count.\n"
+            "In informational phase: open each login page the user named once with execute_curl (only a host: its "
+            "start page; a redirect on the same host belongs to it; no website: its banner), note product and "
+            "version, then request the transition AT ONCE. That is the whole recon: no second look, no "
+            "execute_httpx, execute_katana, execute_ffuf, execute_naabu or execute_nmap, no job, no wordlist, no "
+            "guessed path. Send no login yet: how to find and try the documented pair stands in the skill's section "
+            "THE DEFAULT LOGIN OF ONE PRODUCT, which your prompt shows only in exploitation.\n"
+            "A program of the company's own, or a page that names no product: nobody documents its default. Look for "
+            "no documentation, its answer is \"no product identified, no pair tried\". Only such pages: give this "
+            "answer and complete, no transition.\n"
+            "In exploitation: only that section, page by page. The skill shows no such section there, or says that no "
+            "pair is tried, or the transition is refused: \"not tested\", send no login."
         )
     elif attack_path_type == "cve_exploit":
         return (
@@ -727,7 +741,18 @@ def build_attack_path_behavior(attack_path_type):
             "vulnerabilities for the service, then request transition to exploitation.\n"
             "In exploitation: Follow the DoS workflow — execute attack, verify impact, "
             "or, for a measuring task, only the MEASURING section per named page, "
-            "then action='complete'. NEVER request post_exploitation — DoS does not provide access."
+            "then action='complete'. NEVER request post_exploitation — DoS does not provide access.\n"
+            "**A MEASURING task** (does the work grow with the input, how many messages does a form send, could one "
+            "broken request stop the service) goes another way: the informational line above and the host surface "
+            "check do not count.\n"
+            "The skill or the Rules of Engagement say that this test is off or not allowed: open no page, answer "
+            "\"not tested\" with the reason and complete, no transition.\n"
+            "Else, in informational phase: open each page the user named once with execute_curl (signed in, when the "
+            "user gave an account), note its form, fields and address, then request the transition AT ONCE. That is "
+            "the whole recon: no version or CVE research, no execute_httpx, execute_katana, execute_ffuf, "
+            "execute_naabu or execute_nmap, no job, no guessed path. No longer input, no timing and no message yet: "
+            "the MEASURING section does that in exploitation, with its own counts.\n"
+            "One broken request is never sent: its section needs only the version and its CVE, no scan, no transition."
         )
     elif attack_path_type == "xss":
         return (

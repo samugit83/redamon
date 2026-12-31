@@ -26,7 +26,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "tools"))
 from project_settings import AGENT_SETTING_COLUMNS, DEFAULT_AGENT_SETTINGS  # noqa: E402
 from prompts import classification, skill_parts  # noqa: E402
 from prompts import denial_of_service_prompts as dos  # noqa: E402
+from prompts import build_attack_path_behavior  # noqa: E402
 from record_skill_golden import ALL_ON, ALL_TOOLS, SKILLS, render_workflow  # noqa: E402
+from test_focus_rules import HOST_CHECK, deep_think, think  # noqa: E402
 
 SKILL = "denial_of_service"
 KEY, FIELD = "DOS_MESSAGE_AMPLIFICATION_ENABLED", "dosMessageAmplificationEnabled"
@@ -397,9 +399,42 @@ def test_assessment_only_runs_no_attack_script():
     assert "ASSESSMENT ONLY MODE" not in "\n".join(render({**MEASURING, "DOS_ASSESSMENT_ONLY": False}))
 
 
-def test_the_behaviour_line_knows_the_measuring_task():
-    base = (_AGENTIC / "prompts/base.py").read_text(encoding="utf-8")
-    assert '"or, for a measuring task, only the MEASURING section per named page, "' in base
+def test_an_attack_task_keeps_its_two_lines():
+    old = build_attack_path_behavior(SKILL).split("\n**A MEASURING task**", 1)[0]
+    assert old == (
+        "In informational phase: Gather target service info (version, OS), research known DoS vulnerabilities for the service, then request "
+        "transition to exploitation.\nIn exploitation: Follow the DoS workflow \u2014 execute attack, verify impact, or, for a measuring task, "
+        "only the MEASURING section per named page, then action='complete'. NEVER request post_exploitation \u2014 DoS does not provide access.")
+
+
+def test_the_recon_of_a_measuring_task_is_one_request_per_named_page():
+    text = build_attack_path_behavior(SKILL)
+    for clause in (
+            "\n**A MEASURING task** (does the work grow with the input, how many messages does a form send, could one broken request stop the "
+            "service) goes another way: the informational line above and the host surface check do not count.\n",
+            "\nThe skill or the Rules of Engagement say that this test is off or not allowed: open no page, answer \"not tested\" with the "
+            "reason and complete, no transition.\n",
+            "\nElse, in informational phase: open each page the user named once with execute_curl (signed in, when the user gave an account), "
+            "note its form, fields and address, then request the transition AT ONCE. ",
+            " That is the whole recon: no version or CVE research, no execute_httpx, execute_katana, execute_ffuf, execute_naabu or "
+            "execute_nmap, no job, no guessed path. ",
+            " No longer input, no timing and no message yet: the MEASURING section does that in exploitation, with its own counts.\n",
+            "\nOne broken request is never sent: its section needs only the version and its CVE, no scan, no transition."):
+        assert text.count(clause) == 1, clause
+    assert text.endswith("no scan, no transition.") and not re.search(r"\d", text), "its counts stand in the section alone"
+
+
+def test_the_line_and_the_section_in_the_real_prompt():
+    """The measuring text shows in every phase: only the line keeps its scripts and messages out of the informational one."""
+    for phase in ("informational", "exploitation"):
+        text = think(SKILL, phase, ROE_ALLOW_DOS=True, **{KEY: True})
+        assert [text.count(part.strip()) for part in (FIRST, GROWTH, BROKEN, MAIL, MAIL_OFF, OFF)] == [1, 1, 1, 1, 0, 0], phase
+        assert text.count("goes another way: the informational line above") == 1 == deep_think(SKILL, phase).count("**A MEASURING task**")
+        text = think(SKILL, phase)
+        assert [text.count(part.strip()) for part in (FIRST, GROWTH, BROKEN, MAIL, MAIL_OFF, OFF)] == [1, 0, 0, 0, 0, 1], phase
+    text = think(SKILL, "informational", ROE_ALLOW_DOS=True)
+    assert text.index(HOST_CHECK) < text.index("the host surface check do not count"), "the later line has the last word"
+    assert "In the exploitation phase, **at most 2 pages in a run**" in GROWTH and "in the exploitation phase. After the fifth" in MAIL
 
 
 def test_router():

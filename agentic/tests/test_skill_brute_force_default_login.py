@@ -21,7 +21,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "tools"))
 from prompts import classification, skill_parts  # noqa: E402
 from prompts import brute_force_credential_guess_prompts as brute  # noqa: E402
 from prompts.stealth_rules import STEALTH_MODE_RULES  # noqa: E402
+from prompts import build_attack_path_behavior  # noqa: E402
 from record_skill_golden import ALL_ON, ALL_TOOLS, SKILLS, render_workflow  # noqa: E402
+from test_focus_rules import HOST_CHECK, deep_think, think  # noqa: E402
 
 SKILL = "brute_force_credential_guess"
 RULE, CHECK, OFF = (brute.BRUTE_FORCE_DEFAULT_CREDENTIALS, brute.BRUTE_FORCE_DEFAULT_CREDENTIALS_CHECK,
@@ -320,9 +322,48 @@ def test_hydra_on_a_401_login_form():
     assert "- `1=` in front of `F=` or `S=` (`:1=:F=Invalid`): needed when the login answers 401 to a wrong password." in tools
 
 
+def test_a_hydra_task_keeps_its_two_lines():
+    hydra = build_attack_path_behavior(SKILL).split("\n**Does a login still take the DEFAULT", 1)[0]
+    assert hydra == (
+        "**Credential recon is a ONE-query check, not a phase.** Run a single query_graph for target-specific "
+        "usernames/emails/credentials that recon already surfaced (OSINT, JS secrets, leaked creds, service banners) and seed any "
+        "hits into the guess. If none are on record, fall back to DEFAULT WORDLISTS with common usernames \u2014 do NOT keep hunting "
+        "for creds that recon did not find.\nThen verify the target service is reachable and IMMEDIATELY request transition to exploitation.")
+
+
+def test_the_recon_of_a_default_login_is_one_request_per_named_page():
+    """A live run guessed 17 addresses, crawled and ran three wordlists for the manual of an in-house program: 3,504 requests, no login."""
+    text = build_attack_path_behavior(SKILL)
+    for clause in (
+            "still take the DEFAULT its product is delivered with?** For this question the lines above and the host surface check do not count.\n",
+            "\nIn informational phase: open each login page the user named once with execute_curl (only a host: its start page; a redirect on "
+            "the same host belongs to it; no website: its banner), note product and version, then request the transition AT ONCE. ",
+            " That is the whole recon: no second look, no execute_httpx, execute_katana, execute_ffuf, execute_naabu or execute_nmap, "
+            "no job, no wordlist, no guessed path. Send no login yet: ",
+            "\nA program of the company's own, or a page that names no product: nobody documents its default. Look for no documentation, its "
+            'answer is "no product identified, no pair tried". Only such pages: give this answer and complete, no transition.\n',
+            "\nIn exploitation: only that section, page by page. The skill shows no such section there, or says that no pair is tried, "
+            'or the transition is refused: "not tested", send no login.'):
+        assert text.count(clause) == 1, clause
+    assert text.endswith("send no login.") and not re.search(r"\d|admin|password", text.split("**Does a login", 1)[1])
+    assert "no product identified, no pair tried" in flat(RULE), "one answer, in both places"
+
+
+def test_the_section_it_waits_for_shows_only_in_exploitation():
+    heading = "THE DEFAULT LOGIN OF ONE PRODUCT"
+    assert RULE.startswith(f"\n## {heading}\n")
+    waits = f"stands in the skill's section {heading}, which your prompt shows only in exploitation.\n"
+    for phase, there in (("informational", 0), ("exploitation", 1)):
+        text = think(SKILL, phase)
+        assert (text.count(waits), text.count(RULE.strip()), text.count(CHECK.strip())) == (1, there, there), phase
+        assert text.count("## THE DEFAULT LOGIN") == there and deep_think(SKILL, phase).count(waits) == 1
+    text = think(SKILL, "informational")
+    assert text.index(HOST_CHECK) < text.index("the host surface check do not count"), "the later line has the last word"
+    text = think(SKILL, "exploitation", ROE_ENABLED=True, ROE_ALLOW_ACCOUNT_LOCKOUT=False)
+    assert "## THE DEFAULT LOGIN" not in text and "The skill shows no such section there, or" in text
+
+
 def test_behaviour_stealth_and_router():
-    base = (_AGENTIC / "prompts/base.py").read_text(encoding="utf-8")
-    assert '"No wordlist for a question about the default login of one product.\\n"' in base
     assert STEALTH_MODE_RULES.count(f"### {SKILL} ") == 1
     block = flat(STEALTH_MODE_RULES.split(f"### {SKILL} -- RESTRICTED\n", 1)[1].split("\n###", 1)[0])
     assert block == ("- Send no login at all, also not a documented default pair and not as a control. - Allowed: name the product and "
