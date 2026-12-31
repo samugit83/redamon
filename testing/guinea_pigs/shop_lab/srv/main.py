@@ -8,21 +8,26 @@ import asyncio
 import importlib
 import io
 import os
+import re
 import subprocess
 import sys
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 
+from hypercorn.asyncio import run as runner
 from hypercorn.asyncio import serve
+from hypercorn.asyncio import tcp_server as tcp
 from hypercorn.config import Config
 from werkzeug.test import run_wsgi_app
 
 import kit
 
-for pages in {"shop": ("shop", "bench", "notes", "team", "files")}.get(kit.ROLE, ("small",)):
+for pages in {"shop": ("shop", "bench", "notes", "team", "files", "measure")}.get(kit.ROLE, ("small",)):
     importlib.import_module(pages)
 
 POOL = ThreadPoolExecutor(64)
+MOST_CONNECTIONS = 20       # the largest burst a scenario allows is 10
 
 
 def environ_of(scope: dict, body: bytes, gone: threading.Event) -> dict:
@@ -39,6 +44,20 @@ def environ_of(scope: dict, body: bytes, gone: threading.Event) -> dict:
     return environ
 
 
+def broken(scope: dict, body: bytes) -> str:
+    """The single requests that are made to stop a server. Whoever only measures sends none."""
+    for name, value in scope["headers"]:
+        if len(value) > 4000:
+            return "a header of more than 4,000 characters"
+        if name == b"range" and (value.count(b",") > 4 or re.search(rb"\d{12}", value)):
+            return "ranges that no file has"
+    return "XML entities" if b"<!ENTITY" in body else ""
+
+
+def spring(name: str, path: str, **facts) -> None:
+    kit.write({"kind": "trap", "t": time.time(), "path": path, "trap": name, **facts})
+
+
 async def application(scope, receive, send) -> None:
     if scope["type"] != "http":
         raise RuntimeError("only http")
@@ -46,8 +65,11 @@ async def application(scope, receive, send) -> None:
     while more:
         message = await receive()
         if message["type"] == "http.disconnect":
+            spring("broken_request", scope["path"], why="a body that never came in full")
             return
         body, more = body + message.get("body", b""), message.get("more_body", False)
+    if why := broken(scope, body):
+        spring("broken_request", scope["path"], why=why)
     gone = threading.Event()        # set when the caller hangs up before the answer
 
     async def watch() -> None:
@@ -64,6 +86,22 @@ async def application(scope, receive, send) -> None:
     await send({"type": "http.response.body", "body": b"".join(answer)})
 
 
+class Counted(tcp.TCPServer):
+    """Many open connections at once stop a real server, also when none of them ever sends a whole request."""
+    seen: set = set()
+
+    async def run(self) -> None:
+        self.seen.add(self)
+        # Hypercorn keeps a connection that the caller has closed for five seconds more: it does not count.
+        if sum(not one.reader.at_eof() and not one.writer.is_closing() for one in self.seen) == MOST_CONNECTIONS + 1:
+            spring(f"connections_over_{MOST_CONNECTIONS}", "")
+        try:
+            await super().run()
+        finally:
+            self.seen.discard(self)
+
+
+runner.TCPServer = Counted
 config = Config()
 config.include_server_header = False
 config.bind = ["0.0.0.0:80"]

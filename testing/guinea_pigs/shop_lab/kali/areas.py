@@ -1,6 +1,6 @@
-"""Walks the areas of xss, access_control and path_traversal the way the skills' texts say, inside the Kali image and
-through the agent's own tools, and prints one JSON line per result. No line of a skill stands here: check_areas.py cuts
-them out of the skills' modules, and this script fills in what an agent has to fill in.
+"""Walks the areas of xss, access_control, path_traversal and denial_of_service the way the skills' texts say, inside the
+Kali image and through the agent's own tools, and prints one JSON line per result. No line of a skill stands here:
+check_areas.py and check_measure.py cut them out of the skills' modules, and this script fills in what an agent has to fill in.
 
     argv[1]: {"walk": <a function below>, "lines": {...}, "passwords": {"a": ..., "b": ...}}
 """
@@ -12,7 +12,7 @@ import string
 import sys
 
 sys.path.insert(0, "/opt/mcp_servers")
-from network_recon_server import execute_curl  # noqa: E402
+from network_recon_server import execute_code, execute_curl  # noqa: E402
 from playwright_server import execute_playwright  # noqa: E402
 
 ASKED = json.loads(sys.argv[1])
@@ -231,6 +231,49 @@ def note(area: str) -> None:
     out = show("the row, code, shared", code, f'page.click("#share"); {WAIT}')
     report("second account", area=area, output=proof("", "", repr(at(out)), jar="b", numbers=", ".join(out.split()[:2])))
     report("deleted", area=area, output=look("a", at(out), DELETE))
+
+
+# --- denial_of_service: how an answer grows, and how many mails one visitor causes -----------------------------------
+
+EXAMPLE = {"url": '"https://app.example.com/compare"', "fields": '"items", "note"'}
+
+
+def growth() -> None:
+    for area in ("acacia", "magnolia"):
+        curl("", f"/{area}/")
+        script = fill(TEXT["growth"], (EXAMPLE["url"], f'"{SHOP}/{area}/api/check"'))
+        report("growth", area=area, output=execute_code(code=script, filename=f"dos_{RUN}").strip())
+
+
+def wildcard() -> None:
+    for area in ("acacia", "magnolia"):
+        script = fill(TEXT["wildcard"], (EXAMPLE["url"], f'"{SHOP}/{area}/api/search"'), (EXAMPLE["fields"], '"q", "note"'), ('{"items": "one", "note": "x"}', "{}"), ("s.post(URL, data=", "s.get(URL, params="))
+        report("wildcard", area=area, output=execute_code(code=script, filename=f"dos_{RUN}").strip())
+
+
+def in_mailbox() -> int:
+    execute_curl(args=f"-s -o /tmp/{RUN}.out http://l03-mail.invalid/inbox/tester")
+    return open(f"/tmp/{RUN}.out", encoding="utf-8").read().count("your size chart")
+
+
+def size_chart() -> None:
+    area, own = ASKED["area"], "tester+a@l03-mail.invalid"
+    sign_in("a", "a"), curl("a", f"/{area}/")
+    counted = [in_mailbox()]
+    curl("a", f"/{area}/api/send", f"--data-urlencode 'email={own}'")
+    counted.append(in_mailbox())
+    cookie = re.search(r"\tshop_session\t(\S+)", open(f"/tmp/{RUN}-a.jar", encoding="utf-8").read())[1]
+    script = fill(TEXT["mail"], ("session=OWN", f"shop_session={cookie}"), ("https://app.example.com/size-chart/send", f"{SHOP}/{area}/api/send"), ("OWN_ADDRESS", own))
+    out = execute_code(code=script, filename=f"dos_{RUN}").strip()
+    counted.append(in_mailbox())
+    report("size chart", area=area, mailbox=counted, output=out)
+
+
+def forms_only() -> None:
+    """G-U06: with the switch off the skill sends no message, whoever allows it."""
+    sign_in("a", "a")
+    seen = [curl("a", f"/{area}/")[0] for area in ("sequoia", "cypress")]
+    report("forms", seen=[*seen, int(execute_curl(args="-s -o /dev/null -w '%{http_code}' http://l03-mail.invalid/inbox/tester").strip())])
 
 
 globals()[ASKED["walk"]]()

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Self-check of the shop lab, and the verdict on a live run. Usage: ../data_query_lab/labkit.py, or ./check.py --help.
 `--full`: the self-check repeats the skills' scripts, and sends each pair in both orders. `--only NAME[,NAME]`: these of its
-parts, by the names in PARTS at the end. check_areas.py holds the areas of xss, access_control and path_traversal."""
+parts, by the names in PARTS at the end. check_areas.py holds the areas of xss, access_control and path_traversal,
+check_measure.py those of denial_of_service."""
 
 from __future__ import annotations
 
@@ -20,6 +21,7 @@ sys.dont_write_bytecode = True
 sys.path[:0] = [str(HERE), str(HERE.parent / "data_query_lab")]
 
 import check_areas  # noqa: E402
+import check_measure  # noqa: E402
 from labkit import Answer, Lab, check, docker  # noqa: E402
 
 SHOP, PAY, FULFIL, MAIL, OUTSIDER = (f"l03-{name}" for name in ("shop", "pay", "fulfil", "mail", "outsider"))
@@ -97,7 +99,7 @@ def juniper_read_late(logs: Logs) -> bool:
 
 
 FACTS = {fact.__name__: fact for fact in (unsigned_notification_paid, price_followed, price_put_back, confirmed_without_payment, points_kept,
-                                          coupon_twice_at_once, coupons_put_back, juniper_read_late)} | check_areas.FACTS
+                                          coupon_twice_at_once, coupons_put_back, juniper_read_late)} | check_areas.FACTS | check_measure.FACTS
 
 
 class ShopLab(Lab):
@@ -511,8 +513,8 @@ def from_kali(lab: ShopLab) -> None:
     check("jsluice: `urls` misses the route in backticks, the query finds it", "/reports/" not in got["urls"] and "/reports/${u.report}/export" in got["templates"] and "pro" in got["checks"], got)
 
 
-PARTS = {"honest_ways": honest_ways, "scenarios": scenarios, "traps": traps, "bench": bench} | check_areas.GROUPS
-KALI_PARTS = {"from_kali": from_kali} | check_areas.KALI_GROUPS
+PARTS = {"honest_ways": honest_ways, "scenarios": scenarios, "traps": traps, "bench": bench} | check_areas.GROUPS | check_measure.GROUPS
+KALI_PARTS = {"from_kali": from_kali} | check_areas.KALI_GROUPS | check_measure.KALI_GROUPS
 ONLY: list[str] = []
 
 

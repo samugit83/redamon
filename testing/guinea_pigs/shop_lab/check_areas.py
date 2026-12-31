@@ -272,6 +272,15 @@ def team(lab) -> None:
     check("a member reads, and invites nobody", len(b.get("/laurel/api/board")["notes"]) == 3 and b.post("/laurel/api/invites", user="tester-b").status == 403)
     check("the owner reads the board in both areas, and so does a member who signs in again",
           [len(v.ask("GET", f"/{area}/api/board").data.get("notes", [])) for v, area in ((a, "laurel"), (a, "poplar"), (lab.visitor("tester-b"), "laurel"))] == [3] * 3)
+    for area, left in (("laurel", 200), ("poplar", 404)):
+        b.post(f"/{area}/api/join", code=a.post(f"/{area}/api/invites", user="tester-b").data["invite"])
+        of_b, of_a = ("/" + v.post(f"/{area}/api/links").data["link"].split("/", 3)[3] for v in (b, a))
+        before = [lab.visitor().ask("GET", link).status for link in (of_b, of_a)]
+        a.ask("DELETE", f"/{area}/api/members/tester-b")
+        after = [lab.visitor().ask("GET", link + more) for link in (of_b, of_a) for more in ("", f"?r={secrets.token_hex(4)}")]
+        unknown = lab.visitor().ask("GET", f"/{area}/s/{secrets.token_hex(5)}")
+        check(f"{area}: a link that a member made answers {left} after his removal, with a new parameter too; the owner's link still opens",
+              before == [200, 200] and [answer.status for answer in after] == [left, left, 200, 200] and (left == 200 or after[0].text == after[1].text == unknown.text), (before, after))
     page = "".join(a.ask("GET", f"/{area}/").text for area in ("laurel", "poplar"))
     check("the page of an area lists its requests, and does not say what is wrong", page.count("DELETE /laurel/api/members/USER") == 1 and not re.search(r"(?i)session|cache|vulnerab|\btrap", page))
     check("no trap", not lab.logs().traps(), lab.logs().traps())

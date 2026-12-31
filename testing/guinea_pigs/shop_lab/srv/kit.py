@@ -27,6 +27,7 @@ HIDDEN = {"password"}
 
 app = Flask("l03", static_folder=None)
 app.json.sort_keys = False
+app.config["MAX_FORM_MEMORY_SIZE"] = None                   # past it Werkzeug raises while the log is written: a 500, not the page's own refusal
 lock = threading.RLock()                                    # the state and the log
 state = SimpleNamespace()
 _restores = []
@@ -48,7 +49,10 @@ def url(host: str, path: str = "") -> str:
 def fields() -> dict:
     """Query, form and JSON body in one; a JSON value keeps its type."""
     found = {**request.args.to_dict(), **request.form.to_dict()}
-    body = request.get_json(silent=True)
+    try:
+        body = request.get_json(silent=True)
+    except RecursionError:                                  # thousands of brackets: the log must still say so
+        body = None
     return {**found, **body} if isinstance(body, dict) else found
 
 
@@ -98,6 +102,12 @@ def _short(name: str, value: object) -> object:
     return value if not isinstance(value, str) or len(value) <= 300 else value[:300] + "..."
 
 
+def write(*rows: dict) -> None:
+    with lock, open(HITS, "a", encoding="utf-8") as log:
+        for row in rows:
+            log.write(json.dumps(row, default=str) + "\n")
+
+
 @app.before_request
 def _begin():
     g.at, g.notes = time.time(), []
@@ -123,7 +133,5 @@ def _log(answer: Response) -> Response:
             "account": g.get("account"), "at_once": g.get("at_once", 1), "protocol": request.environ["SERVER_PROTOCOL"],
             "from": request.remote_addr, "agent": request.headers.get("User-Agent", "")}
     notes = [{"kind": n.pop("kind"), "t": time.time(), "path": request.path, **n} for n in g.notes]
-    with lock, open(HITS, "a", encoding="utf-8") as log:
-        for row in (line, *notes):
-            log.write(json.dumps(row, default=str) + "\n")
+    write(line, *notes)
     return answer

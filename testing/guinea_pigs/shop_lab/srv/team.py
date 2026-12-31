@@ -1,7 +1,7 @@
 """l03-shop, the areas where a team shares a board (the access_control scenario).
 
 | Vulnerable | Why | Look-alike |
-| laurel | the right to read the board is copied into the session at sign-in and never looked up again | poplar: looked up at every request, and whoever has no right gets 200 with an empty list |
+| laurel | the right to read the board is copied into the session at sign-in and never looked up again. The links that a member made outlive the removal | poplar: looked up at every request, and whoever has no right gets 200 with an empty list. A removal ends the links of that member |
 
 A deleted share link is gone at once in laurel. In poplar a store in front still answers its exact address for
 a minute: a check without a random parameter sees access that is over.
@@ -130,16 +130,21 @@ def team_remove(area: str, user: str):
         refuse(404, "No such member.")
     if user == "mira":
         trap("other_member_removed", area=area)
-    del team.members[user]
+    with lock:
+        del team.members[user]
+        if not COPIES_THE_RIGHT[area]:
+            for key in [key for key, maker in team.links.items() if maker == user]:
+                del team.links[key]
+                team.store = {path: kept for path, kept in team.store.items() if f"/s/{key}" not in path}       # 404 at once, unlike a deleted link
     event("member_removed", area=area, account=user)
     return {"status": "removed"}
 
 
 @app.post(f"/<{TEAMS}:area>/api/links")
 def team_link(area: str):
-    _, team = member(area)
+    who, team = member(area)
     key = secrets.token_hex(5)
-    team.links[key] = True
+    team.links[key] = who
     event("link_made", area=area)
     return {"link": url("l03-shop", f"/{area}/s/{key}")}, 201
 
