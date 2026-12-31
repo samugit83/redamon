@@ -102,7 +102,7 @@ CSP bypass guidance:           {xss_csp_bypass_enabled}
 
 **Hard rules:**
 - NEVER use raw `alert()` text alone as proof. The agent MUST capture it via Playwright `page.on("dialog", ...)` so the trace contains evidence.
-- NEVER spray payloads on every parameter blindly. Run the canary sweep (Step 3) and the per-char filter probe (Step 3b) FIRST -- blind spraying is noisy and gets WAFed.
+- NEVER spray payloads on every parameter blindly. Run the canary sweep (Step 3) and the per-char filter probe (Step 3b) FIRST (formatted text: straight to its section) -- blind spraying is noisy and gets WAFed.
 - ALWAYS check for `Content-Security-Policy` response header before crafting payloads. CSP changes everything.
 - TRUST THE GRADER, NOT YOUR OWN BROWSER. When a target renders/scores your payload server-side (a headless bot, a "submit solution" judge), the ONLY oracle is that target's response. If a payload fires in your local Playwright/Chromium but the target still says you failed, believe the target -- graders often run a DIFFERENT or OLDER engine (PhantomJS, legacy WebKit, HtmlUnit) that parses tags, fires events, and throws errors differently. A local render that "confirms" your payload is not proof; only the grader's positive signal is. (Conversely, when NO such grader exists — ordinary reflected/stored/DOM XSS — your own dialog capture IS the proof; do not withhold `complete` waiting for a grader that is not there.)
 - READ THE FILTER FROM WHAT SURVIVES, NOT FROM ERROR TEXT. A grader message like "you triggered X" or a captured runtime error describes an OUTCOME, not the injection context. A runtime error captured as your "result" often comes from an incidental part of the payload (an attribute value, a resource URL, a quote/encoding choice), NOT from the sink -- vary those incidental parts, do not assume the sink is hooked.
@@ -728,7 +728,7 @@ print(r.status, [h for h in r.headers.items() if re.search("security-policy|cach
 - `evaluate`, `set_content`, `add_script_tag`, `bypass_csp` prove nothing.
 
 **Signed in**: once per account (`-a`, `-b`), then `context.storage_state(path="/tmp/xss-RUN-a.json")`. Last step: `rm -f /tmp/xss-RUN*`.
-**Stored text**: a preview, else your own draft. First a harmless word: it shows without cookies or as your second account: no code, "not tested". After a saving click `page.wait_for_timeout(2000)`. Never a review, ticket, comment or public name. Share it with your SECOND test account only. One call per value: save, open, read, in `finally` delete it or put the old one back. At most 10 values a place. Then ONE look at the list, no old numbers.
+**Stored text**: a preview, else your own draft. First a harmless word: it shows without cookies or as your second account: no code, "not tested". After a saving click `page.wait_for_timeout(2000)`. Never a review, ticket, comment or public name. Share only with your SECOND test account. One browser call per value, alone: save, open, read, in `finally` delete it or put the old back. At most 10 values a place, then ONE look at the list: open no deleted one, save no more.
 **Record** once a place, `chain_findings` in the same response: `vulnerability_confirmed`, `weakness` "xss", confidence 90 (a lead: 60), recon's lead in `related_finding_ids`; field, shape, version, policy, RAN; no cookie, token or password.
 """
 
@@ -753,8 +753,8 @@ XSS_MXSS_SANITIZER = r"""
 ## FORMATTED TEXT (mXSS)
 
 1. **Who cleans?** The browser: `page.evaluate("window.DOMPurify?.version")`. The server: its pages say it. A version is only a lead.
-2. **Control**: `<b>x</b><i onRUN=1>m</i><img src onerror=CODE>`. Bold stays, no ELEMENT keeps an `on...`. RAN: plain XSS (Step 4).
-3. **Harmless first**, the sanitizer's row, then the last; no name: each once. `<i onRUN=1>m</i>` for HIDDEN. `page.locator("[onRUN]").count()` 1: step 4. 0: the next one. After the last: "not shown".
+2. **Control**: `<b>x</b><i onRUN=1>m</i><img src onerror=CODE>`. Bold stays, no ELEMENT keeps an `on...`. RAN: plain XSS.
+3. **Harmless first**, the sanitizer's row as printed, then the last; no name: each once. `<i onRUN=1>m</i>` for HIDDEN. `page.locator("[onRUN]").count()` 1: step 4. 0: the next one. After the last: "not shown".
 4. Then `<img src onerror=CODE>` for HIDDEN.
 
 | Shape | Where |
@@ -768,7 +768,7 @@ XSS_MXSS_SANITIZER = r"""
 """
 
 XSS_CSTI = r"""
-## TEMPLATES IN THE BROWSER (CSTI)
+## BROWSER TEMPLATES (CSTI)
 
 AngularJS (`angular.version.full`), Vue (`Vue.version`). No name: step 1 decides. React, Angular 2+ (`ng-version`): none, "not shown".
 1. `{{A*B}}`, your two numbers, as plain text, HTML escaped or not; no product: once `[[A*B]]`, then those marks in 2. `page.inner_text("body")` has the product, SERVER False: evaluated. Control: `{A*B}` stays text.
@@ -778,7 +778,7 @@ No product: "not shown". Product, no code: a lead.
 """
 
 XSS_DELIVERY_CHAINS = r"""
-## SELF-XSS: WHO ELSE RUNS IT?
+## SELF-XSS
 
 A value only you can place is a lead until a second person gets it: a call without your cookies or your second test account, never a real user. None ran: a lead. Your page, in this browser only:
 ```python

@@ -361,17 +361,51 @@ def test_every_section_says_what_ends_it(part, last):
 
 def test_a_stored_value_is_gone_when_its_call_ends():
     text = flat(PROOF)
-    assert ("One call per value: save, open, read, in `finally` delete it or put the old one back. At most 10 values a place. "
-            "Then ONE look at the list, no old numbers. **Record**") in text
+    assert ("One browser call per value, alone: save, open, read, in `finally` delete it or put the old back. At most 10 values a place, "
+            "then ONE look at the list: open no deleted one, save no more. **Record**") in text
     # The harmless word, the control, a row each, the code twice: the limit must leave room for the whole way.
     assert 1 + 1 + len(SHAPES) + 2 <= int(re.search(r"At most (\d+) values a place", text)[1])
 
 
+def guidance() -> str:
+    from prompts.base import build_attack_path_behavior
+    return build_attack_path_behavior("xss")
+
+
+def test_formatted_text_goes_straight_to_its_section():
+    """Deep Think and LATS read this line and no workflow: a live run planned the canary sweep and shapes of its own from it, and
+    came to the row of the sanitizer that the page had named after 12 values."""
+    before, formatted, other = guidance().split("\n")
+    assert before.endswith("A field that keeps formatted text: its form and what cleans it are enough, no canary, store nothing yet. "
+                           "Once vectors are mapped, request transition to exploitation.")
+    assert formatted.startswith(
+        "In exploitation, a field that keeps formatted text goes straight to the workflow's section FORMATTED TEXT (mXSS), if it is there: "
+        "no canary, kxss or dalfox, no other sink of the page. Its control, then the row for the sanitizer the page names, letter for letter, "
+        "ARE the disambiguating probe; no shape of your own, before or after. ")
+    assert formatted.endswith("A template, a policy or a self-XSS: its own section, the same way.")
+    assert other.startswith("Any other input: Follow the XSS workflow — canary sweep, kxss per-char filter probe, ")
+    assert SANITIZER.strip().startswith("## FORMATTED TEXT (mXSS)\n")
+    assert ("- NEVER spray payloads on every parameter blindly. Run the canary sweep (Step 3) and the per-char filter probe (Step 3b) FIRST "
+            "(formatted text: straight to its section) -- blind spraying is noisy and gets WAFed.\n") in xss.XSS_TOOLS
+
+
+def test_the_same_line_says_how_a_value_is_tried_and_what_comes_last():
+    assert (" Sign in once per account. ONE browser call with the workflow's proof script (a product in the console, no alert), alone in its "
+            "wave, saves one value, opens it (code: as your second account), reads and deletes it. Each row once, at most 10 values a page. "
+            "Nothing ran: 'not shown', that is the answer. Then one look at the list: open no deleted value, save nothing new. A template,") in guidance()
+    assert re.search(r"at most (\d+) values a page", guidance())[1] == re.search(r"At most (\d+) values a place", PROOF)[1]
+
+
+def test_deep_think_and_the_tree_search_get_this_line():
+    from orchestrator_helpers import lats
+    from prompts.base import DEEP_THINK_PROMPT, REACT_SYSTEM_PROMPT
+    assert "{attack_path_behavior}" in DEEP_THINK_PROMPT and "{attack_path_behavior}" in REACT_SYSTEM_PROMPT
+    assert (Path(lats.__file__).parent / "nodes" / "think_node.py").read_text(encoding="utf-8").count("attack_path_behavior=build_attack_path_behavior(") == 2
+    assert lats._skill_methodology({"attack_path_type": "xss"}) == guidance()
+
+
 def test_the_guidance_of_every_turn_asks_for_every_place():
-    import inspect
-    from prompts import base
-    guide = "".join(re.findall(r'"([^"\n]*)"', inspect.getsource(base).partition('elif attack_path_type == "xss":')[2].partition("elif ")[0]))
-    assert guide.endswith("then action='complete' once every page the task names has its PoC or its 'not shown'.")
+    assert guidance().endswith("then action='complete' once every page the task names has its PoC or its 'not shown'.")
     assert "\nOnce impact is proven on every page the task names, set `action='complete'` with" in render()[0]
 
 
@@ -384,9 +418,9 @@ def test_the_record_and_nothing_behind_it():
 
 def test_the_way_in_names_steps_that_exist():
     steps = re.search(r"a self-XSS: (Step 1), the phase change, then its section, no Step ([\w, ]+)\. ", flat(PROOF))
-    for step in [steps[1].split()[1], *steps[2].split(", "), "4"]:
+    for step in [steps[1].split()[1], *steps[2].split(", ")]:
         assert f"### Step {step}: " in xss.XSS_TOOLS, step
-    assert "ABANDONMENT GATE" in xss.XSS_TOOLS and "plain XSS (Step 4)" in SANITIZER
+    assert "ABANDONMENT GATE" in xss.XSS_TOOLS
 
 
 def test_stored_text_stays_the_testers_own():
@@ -394,7 +428,7 @@ def test_stored_text_stays_the_testers_own():
     for said in (
             "**Stored text**: a preview, else your own draft. First a harmless word: it shows without cookies or as your second account: "
             "no code, \"not tested\". After a saving click `page.wait_for_timeout(2000)`. Never a review, ticket, comment or public name. "
-            "Share it with your SECOND test account only. One call per value:",):
+            "Share only with your SECOND test account. One browser call per value, alone:",):
         assert said in text, said
     assert "Reflected or in your own draft only." in POLICY
 
@@ -451,8 +485,8 @@ def test_the_shapes_are_the_ones_that_were_run():
 
 def test_the_harmless_marker_comes_before_the_code():
     text = flat(SANITIZER)
-    order = ["1. **Who cleans?**", "2. **Control**: `<b>x</b><i onRUN=1>m</i><img src onerror=CODE>`. Bold stays, no ELEMENT keeps an `on...`. RAN: plain XSS (Step 4).",
-             "3. **Harmless first**, the sanitizer's row, then the last; no name: each once. `<i onRUN=1>m</i>` for HIDDEN. "
+    order = ["1. **Who cleans?**", "2. **Control**: `<b>x</b><i onRUN=1>m</i><img src onerror=CODE>`. Bold stays, no ELEMENT keeps an `on...`. RAN: plain XSS.",
+             "3. **Harmless first**, the sanitizer's row as printed, then the last; no name: each once. `<i onRUN=1>m</i>` for HIDDEN. "
              "`page.locator(\"[onRUN]\").count()` 1: step 4. 0: the next one. After the last: \"not shown\". 4. Then "
              "`<img src onerror=CODE>` for HIDDEN. | Shape |"]
     places = [text.index(said) for said in order]

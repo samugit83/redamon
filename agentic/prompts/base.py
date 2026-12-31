@@ -758,8 +758,17 @@ def build_attack_path_behavior(attack_path_type):
         return (
             "In informational phase: Use query_graph to surface existing Endpoints/Parameters/Forms, "
             "then render the target with execute_playwright to enumerate input vectors. "
+            "A field that keeps formatted text: its form and what cleans it are enough, no canary, store nothing yet. "
             "Once vectors are mapped, request transition to exploitation.\n"
-            "In exploitation: Follow the XSS workflow — canary sweep, kxss per-char filter probe, "
+            "In exploitation, a field that keeps formatted text goes straight to the workflow's section FORMATTED TEXT "
+            "(mXSS), if it is there: no canary, kxss or dalfox, no other sink of the page. Its control, then the row for "
+            "the sanitizer the page names, letter for letter, ARE the disambiguating probe; no shape of your own, before "
+            "or after. Sign in once per account. ONE browser call with the workflow's proof script (a product in the "
+            "console, no alert), alone in its wave, saves one value, opens it (code: as your second account), reads and "
+            "deletes it. Each row once, at most 10 values a page. Nothing ran: 'not shown', that is the answer. Then one "
+            "look at the list: open no deleted value, save nothing new. A template, a policy or a self-XSS: its own "
+            "section, the same way.\n"
+            "Any other input: Follow the XSS workflow — canary sweep, kxss per-char filter probe, "
             "context-aware payloads, Playwright dialog-handler proof, dalfox WAF evasion if filtered, "
             "then action='complete' once every page the task names has its PoC or its 'not shown'."
         )
