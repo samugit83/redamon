@@ -4,7 +4,7 @@ Measured against a local server at a ceiling of 2, each tool told 2 per second:
 Katana and nuclei sent 4 requests within one second, ffuf 3, Arjun 5, because
 each counts in windows of its own. So a tool is told how long to wait between
 two requests, one at a time, or half the number; and what nothing can hold,
-hakrawler and the browsers of ZAP and nuclei, does not run. A second without
+hakrawler, graphql-cop and the browsers of ZAP and nuclei, does not run. A second without
 requests is kept around each tool (test_request_pacer.py), so the end of one and
 the start of the next never add up.
 
@@ -22,6 +22,7 @@ from unittest import mock
 
 import pytest
 
+from recon.graphql_scan import misconfig
 from recon.helpers import circuit_breaker, docker_helpers, nuclei_helpers, request_pacer, subprocess_helpers
 from recon.helpers.ai_planner import ffuf_extensions, nuclei_tags
 from recon.helpers.resource_enum import (arjun_helpers, ffuf_helpers, gau_helpers, hakrawler_helpers,
@@ -105,6 +106,67 @@ def test_a_late_request_and_the_next_window_stay_under_the_ceiling(rps):
     window = request_pacer.window_per_request_s()
     sent = [window * 0.999] + [window * n for n in range(1, 3 * rps)]
     assert max(sum(start <= t <= start + 1 for t in sent) for start in sent) <= rps
+
+
+@pytest.mark.parametrize("rps", [0, 2])
+def test_graphql_cop_does_not_run_under_a_ceiling_and_its_findings_are_kept(rps):
+    """On the lab: 9 requests in 3 seconds, between those of the native GraphQL checks."""
+    _ceiling(rps)
+    kept = []
+    with mock.patch.object(docker_helpers, "run_tool_container", side_effect=OSError) as run, \
+            mock.patch.object(circuit_breaker, "note_degraded", lambda *a, **k: kept.append(k)):
+        assert misconfig.run_graphql_cop(SITE + "/graphql", {}, {"GRAPHQL_COP_ENABLED": True}) is None
+        misconfig.run_graphql_cop(SITE + "/graphql", {}, {"GRAPHQL_COP_ENABLED": False})
+    assert run.called is (rps == 0)
+    assert len(kept) == 1 and kept[0]["hosts"] == ["app.example.test:443"] and kept[0]["host_source"] == "graphql_cop"
+    assert ("2 rps" in kept[0]["reason"]) is (rps == 2)
+
+
+def test_subjack_takes_as_many_names_at_a_time_as_one_second_may_hold(tmp_path):
+    """It asks 12 names within 22 ms, with one thread too."""
+    names, now, asked, kept = [f"s{n}.example.test" for n in range(7)], [0.0], [], []
+
+    def run(group, _dir, _settings, budget_s=None):
+        asked.append((len(group), budget_s))
+        now[0] += 400
+        return [{"subdomain": group[0]}]
+
+    with mock.patch.object(subdomain_takeover, "_run_subjack_once", side_effect=run), \
+            mock.patch.object(subdomain_takeover.time, "monotonic", side_effect=lambda: now[0]), \
+            mock.patch.object(subdomain_takeover, "_note_layer_unchecked", lambda *a: kept.append(a)):
+        assert len(subdomain_takeover._run_subjack(names, tmp_path, {})) == 1
+        assert asked == [(7, None)] and not kept
+        _ceiling(2.5)
+        asked.clear()
+        assert len(subdomain_takeover._run_subjack(names, tmp_path, {})) == 3
+    assert asked == [(2, 900), (2, 500), (2, 100)]
+    assert kept == [("Subjack", ["s6.example.test"], "timed out after 900s")]
+
+
+def test_a_group_that_finds_nothing_does_not_repeat_the_rows_of_the_one_before(tmp_path):
+    (tmp_path / "subjack_results.json").write_text('[{"subdomain": "old.example.test", "vulnerable": true}]')
+    done = subprocess.CompletedProcess([], 0, "", "")
+    with mock.patch.object(subdomain_takeover.shutil, "which", return_value="/usr/bin/subjack"), \
+            mock.patch.object(subdomain_takeover.subprocess, "run", return_value=done):
+        assert subdomain_takeover._run_subjack_once(["a.example.test"], tmp_path, {}, budget_s=5) == []
+
+
+@pytest.mark.parametrize("rps, modules, asked, kept", [
+    (0, "cname,ns,txt", ["cname", "ns", "txt"], 0), (2, "cname,ns,txt", ["ns"], 1), (2, "ns,mx", ["ns", "mx"], 0),
+    (2, "cname", None, 1), (2, "", ["ns", "mx", "spf"], 1), (2, "nonsense", ["ns", "mx", "spf"], 1)])
+def test_baddns_leaves_its_web_checks_out_under_a_ceiling(tmp_path, rps, modules, asked, kept):
+    """They ask a name four times at once."""
+    _ceiling(rps)
+    notes, found = [], subprocess.CompletedProcess([], 0, "", "")
+    with mock.patch.object(subdomain_takeover, "is_docker_installed", return_value=True), \
+            mock.patch.object(subdomain_takeover, "is_docker_running", return_value=True), \
+            mock.patch.object(subdomain_takeover.subprocess, "run", return_value=found), \
+            mock.patch.object(subdomain_takeover, "_note_layer_unchecked", lambda *a: notes.append(a)), \
+            mock.patch.object(subdomain_takeover, "run_tool_container", side_effect=FileNotFoundError), \
+            mock.patch.object(subdomain_takeover, "build_baddns_command", return_value=[]) as build:
+        subdomain_takeover._run_baddns(["a.example.test"], tmp_path, {"BADDNS_MODULES": modules})
+    assert (build.call_args.kwargs["modules"] if build.called else None) == asked
+    assert sum("web checks" in reason for _layer, _hosts, reason in notes) == kept
 
 
 def _ffuf(targets):
@@ -406,7 +468,7 @@ def test_a_heartbeat_run_takes_a_turn():
 
 @pytest.mark.parametrize("run", [
     katana_helpers.run_katana_crawler, arjun_helpers._run_arjun_single_method, port_scan.run_port_scan,
-    masscan_scan.run_masscan_scan, tls_scan.run_tlsx_enrichment, subdomain_takeover._run_subjack,
+    masscan_scan.run_masscan_scan, tls_scan.run_tlsx_enrichment, subdomain_takeover._run_subjack_once,
     vuln_scan._execute_nuclei_pass,
 ], ids=lambda f: f.__name__)
 def test_the_runners_with_a_process_of_their_own_take_a_turn(run):

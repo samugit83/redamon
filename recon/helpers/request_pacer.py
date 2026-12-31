@@ -146,11 +146,12 @@ class RequestPacer:
     @contextmanager
     def tool_turn(self):
         """Around one run of an external tool: it starts a full second after the
-        latest request, and the next request waits a full second after its end.
-        Nothing at all when the pacer is inert."""
+        latest request (longer when the ceiling is below 1), and the next request
+        waits as long after its end. Nothing at all when the pacer is inert."""
+        gap = WINDOW_S * max(1.0, self._interval)
         if self._interval:
             with self._lock:
-                wait = self._last + WINDOW_S - self._now()
+                wait = self._last + gap - self._now()
             if wait > 0:
                 (self._sleep or time.sleep)(wait)
         try:
@@ -159,7 +160,7 @@ class RequestPacer:
             if self._interval:
                 with self._lock:
                     self._last = max(self._last, self._now())
-                    self._next = max(self._next, self._last + WINDOW_S)
+                    self._next = max(self._next, self._last + gap)
 
     def _reset(self) -> None:
         with self._lock:

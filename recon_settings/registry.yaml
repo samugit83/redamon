@@ -1980,7 +1980,8 @@ fields:
       Subset of BadDNS modules to run. Valid: cname, ns, mx, txt, spf, dmarc,
       wildcard, nsec, references, zonetransfer. (MTA-STS exists in baddns 2.1.0
       but is not CLI-addressable due to an upstream validator regex bug -- omit.)
-      Default: ["cname","ns","mx","txt","spf"]
+      Default: ["cname","ns","mx","txt","spf"]. Under an RoE rate ceiling cname, txt,
+      references and wildcard are left out: they ask a subdomain four times at once.
   baddnsNameservers:
     tool: baddns
     runtime_key: "BADDNS_NAMESERVERS"
@@ -3554,7 +3555,9 @@ fields:
       whether the tool runs INSIDE its phase, and scanModules decides whether the
       phase runs at all. Setting one without the other is a silent no-op. Off in
       stealth mode: its image cannot leave out a single test, so its four
-      denial-of-service probes would run whatever their own switches say.
+      denial-of-service probes would run whatever their own switches say. Does not
+      run under an RoE rate ceiling (a non-zero roeGlobalMaxRps): it has no rate
+      option; its earlier findings are kept.
   graphqlCopForceScan:
     tool: graphql_cop
     runtime_key: "GRAPHQL_COP_FORCE_SCAN"
@@ -10654,7 +10657,8 @@ fields:
     meaning: >-
       How many subjack operations run at once. The memory governor scales it down
       when the host is short of RAM, so the effective value can be below what is
-      written here.
+      written here. Under an RoE rate ceiling subjack gets only as many subdomains at
+      a time as one second may hold, whatever this says.
   subjackTimeout:
     tool: subjack
     runtime_key: "SUBJACK_TIMEOUT"

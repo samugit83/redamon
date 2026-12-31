@@ -306,7 +306,7 @@ function GraphqlCopSubSection({ data, updateField }: GraphqlCopSubSectionProps) 
           <div className={styles.toggleRow}>
             <div>
               <span className={styles.toggleLabel}>Enable graphql-cop</span>
-              <p className={styles.toggleDescription}>Docker-in-Docker invocation per endpoint. Default: off (opt-in).</p>
+              <p className={styles.toggleDescription}>Docker-in-Docker invocation per endpoint. Default: off (opt-in). Not run under an RoE rate ceiling.</p>
             </div>
             <Toggle
               checked={copEnabled}

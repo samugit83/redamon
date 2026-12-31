@@ -143,7 +143,7 @@ export function TakeoverSection({ data, updateField, onRun }: TakeoverSectionPro
                   <div>
                     <div className={styles.toggleLabel}>BadDNS</div>
                     <div className={styles.toggleDescription}>
-                      Deep DNS analysis across CNAME / NS / MX / TXT / SPF / DMARC / wildcard / NSEC / zone-transfer modules. Runs in its own isolated Docker image (<code>redamon-baddns:latest</code>). Build once with <code>docker compose --profile tools build baddns-scanner</code>.
+                      Deep DNS analysis across CNAME / NS / MX / TXT / SPF / DMARC / wildcard / NSEC / zone-transfer modules. Under an RoE rate ceiling only its DNS checks run. Runs in its own isolated Docker image (<code>redamon-baddns:latest</code>). Build once with <code>docker compose --profile tools build baddns-scanner</code>.
                     </div>
                   </div>
                   <Toggle

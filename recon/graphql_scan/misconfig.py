@@ -18,6 +18,7 @@ import subprocess  # noqa: F401 - the tool tests fake docker through misconfig.s
 from datetime import datetime, timezone
 from typing import Dict, List, Optional
 
+from recon.helpers import request_pacer
 
 DEFAULT_IMAGE = 'dolevf/graphql-cop@sha256:fc0a02cd61076a4092703f7e48e9b1f340a8f61c1ee38539201a8bb47c5bc88d'
 
@@ -103,10 +104,10 @@ def run_graphql_cop(
     Returns:
         - dict with both arrays on success (possibly both empty)
         - None when graphql-cop did not run: switched off (the master toggle, or
-          an excluded denial-of-service test), or an execution error or a
-          timeout (logged, not raised -- does not kill parent scan). An error
-          or timeout keeps the host's earlier graphql-cop findings, and a
-          timed-out container is stopped.
+          an excluded denial-of-service test), a RoE rate ceiling, or an
+          execution error or a timeout (logged, not raised -- does not kill
+          parent scan). A ceiling, an error or a timeout keeps the host's
+          earlier graphql-cop findings, and a timed-out container is stopped.
     """
     if not settings.get('GRAPHQL_COP_ENABLED', False):
         return None
@@ -123,6 +124,12 @@ def run_graphql_cop(
         print(f"[-][GraphQL-Cop] Skipping {endpoint}: denial-of-service test(s) excluded "
               f"({', '.join(dos_excluded)}) and the graphql-cop image cannot leave a "
               f"single test out. Re-enable all four to run graphql-cop.")
+        return None
+
+    # It sends its tests one right after the other, beside the native checks of
+    # the other endpoints, and has no option for a rate (decision D3).
+    if request_pacer.ceiling():
+        _note_unchecked(endpoint, f"not run: it cannot hold the {request_pacer.ceiling():g} rps RoE ceiling")
         return None
 
     # Skip a host already known unreachable this run: graphql-cop is a full

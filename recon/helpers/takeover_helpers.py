@@ -443,6 +443,11 @@ BADDNS_MODULES: tuple[str, ...] = (
 BADDNS_DEFAULT_MODULES: tuple[str, ...] = ("cname", "ns", "mx", "txt", "spf")
 
 
+# The ones that ask the name itself over HTTP: four requests at once, at no rate.
+# The others only ask DNS and whois.
+BADDNS_WEB_MODULES = frozenset({"cname", "mtasts", "references", "txt", "wildcard"})
+
+
 def build_baddns_command(
     work_dir_host: str,
     *,

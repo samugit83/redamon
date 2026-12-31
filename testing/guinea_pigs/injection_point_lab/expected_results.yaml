@@ -257,11 +257,35 @@ scenarios:
     roles: [node]
     # Few ports: the port scanner keeps to the ceiling too, and 1,000 ports take it half an hour.
     settings: {roeGlobalMaxRps: 2, injectionPointScanMaxRps: 20, naabuCustomPorts: "80,443,8080"}
-  # Hakrawler has no rate option and sends its first pages all at once. Without it, does
-  # everything else keep to the ceiling?
-  H9_rest:
+  # The same ceiling with every scanner on that asks only the target itself: each has its own
+  # way to send too much at once. They run one at a time, so the module is alone in its window.
+  H9_all:
     like: H9
-    settings: {hakrawlerEnabled: false}
+    settings:
+      scanModules: [port_scan, http_probe, resource_enum, js_recon, vuln_scan]
+      nucleiEnabled: true
+      nucleiDastMode: true
+      nucleiInteractsh: false
+      nucleiAiTags: false
+      nucleiTags: [swagger, sqli]
+      nucleiMaxRuntime: 600
+      nmapEnabled: true
+      masscanEnabled: true
+      ffufEnabled: true
+      ffufMaxTime: 60
+      ffufSmartFuzzMaxBasePaths: 1
+      arjunEnabled: true
+      arjunScanTimeout: 60
+      kiterunnerEnabled: true
+      serializedScanEnabled: true
+      routeExposureEnabled: true
+      webCachePoisonEnabled: true
+      graphqlSecurityEnabled: true
+      graphqlCopEnabled: true
+      vhostSniEnabled: true
+      aiSurfaceReconEnabled: true
+      securityCheckEnabled: true
+      zapAjaxSpiderEnabled: true
   # Two domains in one batch: each group has its own field budget and its own request total,
   # and both share one clock. The first run reaches the fields, the second the requests.
   S10:

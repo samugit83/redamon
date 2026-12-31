@@ -90,18 +90,18 @@ def test_under_a_ceiling_wcvs_runs_one_thread_under_it(docker, tmp_path, capsys)
 
     assert _flag(plain, "-t") == "10" and _flag(plain, "-rr") == "2.0"
     # Only the two values differ.
-    swapped = {plain.index("-t") + 1: "1", plain.index("-rr") + 1: "1.0"}
+    swapped = {plain.index("-t") + 1: "1", plain.index("-rr") + 1: "0.909"}
     assert paced == [swapped.get(i, a) for i, a in enumerate(plain)]
-    assert "[*][CachePoison] WCVS paced to the 2 rps RoE ceiling: one thread, -rr 1\n" \
+    assert "[*][CachePoison] WCVS paced to the 2 rps RoE ceiling: one thread, -rr 0.909\n" \
         in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("ceiling, configured, rr", [
-    (0.5, 0.5, "0.25"),
-    (1, 1, "0.333"),
-    (2, 2, "1.0"),
-    (5, 5, "4.0"),
-    (2, 0, "1.0"),       # 0 (unlimited) when the capper did not run
+    (0.5, 0.5, "0.238"),
+    (1, 1, "0.322"),
+    (2, 2, "0.909"),
+    (5, 5, "3.636"),
+    (2, 0, "0.909"),       # 0 (unlimited) when the capper did not run
     (5, 1, "1.0"),       # a lower project rate stays
     (5, 3.5, "3.5"),
 ])
@@ -145,6 +145,7 @@ def test_the_rate_holds_the_ceiling_through_wcvs_delayed_sends(ceiling):
         sends.sort()
         if ceiling >= 1:
             for t in sends:
-                assert sum(1 for s in sends if t <= s < t + 1 - 1e-9) <= ceiling, (ops, sends)
+                # 1.09: on the lab the request after a pair came 3 ms early.
+                assert sum(1 for s in sends if t <= s < t + 1.09) <= ceiling, (ops, sends)
         else:
             assert all(b - a >= 1 / ceiling - 1e-9 for a, b in zip(sends, sends[1:])), (ops, sends)

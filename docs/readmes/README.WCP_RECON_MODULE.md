@@ -274,13 +274,13 @@ docker run --rm --net=host \
 - `--net=host` so loopback/lab targets are reachable from the sibling container.
 - `-rr` is one `golang.org/x/time/rate` limiter (burst 1) shared by every thread and
   URL, not a per-host rate. Under an RoE rate ceiling C (`ROE_GLOBAL_MAX_RPS`)
-  `run_wcvs` sets `-t 1` and `-rr` to `wcvs_ceiling_rate(C)` (C − 1 for C ≥ 2,
-  1 / (2 + 1/C) below 2, rounded down to a thousandth), or to
+  `run_wcvs` sets `-t 1` and `-rr` to `wcvs_ceiling_rate(C)` ((C − 1) / 1.1 for C ≥ 2,
+  1 / (2 + 1.1/C) below 2, rounded down to a thousandth), or to
   `WEB_CACHE_POISON_MAX_RPS_PER_HOST` when that is lower. On a cache that answers
   with an `Age` header WCVS's cache-buster checks take a token, sleep 2 s and
   only then send, so the delayed request leaves together with the next token's;
   the rate leaves room for that pair. The run logs
-  `[*][CachePoison] WCVS paced to the 2 rps RoE ceiling: one thread, -rr 1`. With
+  `[*][CachePoison] WCVS paced to the 2 rps RoE ceiling: one thread, -rr 0.909`. With
   no ceiling the command is unchanged.
 - `get_host_path()` translates `/tmp/redamon` container paths to host paths for the
   bind mounts.

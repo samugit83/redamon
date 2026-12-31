@@ -151,6 +151,16 @@ def test_two_tools_in_a_row_keep_the_second_between_them(fake_time):
         assert now[0] == pytest.approx(105.0 + WINDOW_S)
 
 
+def test_below_one_request_per_second_a_tool_waits_as_long_as_a_request_would(fake_time):
+    now, _ = fake_time
+    pacer = RequestPacer(0.5)
+    pacer.acquire()                      # 100.0
+    with pacer.tool_turn():
+        assert now[0] == pytest.approx(100.0 + 2 * WINDOW_S)
+    pacer.acquire()
+    assert now[0] == pytest.approx(100.0 + 4 * WINDOW_S)
+
+
 def test_a_tool_that_raises_still_ends_its_turn(fake_time):
     now, _ = fake_time
     pacer = RequestPacer(2)
