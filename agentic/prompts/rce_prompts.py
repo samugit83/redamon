@@ -1411,17 +1411,15 @@ from .route_exposure_shared import (  # noqa: E402
 RCE_ARGUMENT_INJECTION = r"""
 ## ARGUMENT INJECTION (CWE-88): a value that a program reads as an option
 
-The server starts a program (git, curl, tar, ssh, ping, a converter) and your value is one of its
-arguments. No shell reads it, so `;id` and commix find nothing. But a value that begins with `-` is
-read as an OPTION. The proof: the program ACCEPTS a harmless option and REFUSES one that does not
-exist. No command, no file, no callback.
+The server starts a program and your value (an address, a host, a branch) is one of its arguments. No
+shell reads it, so `;id` and commix find nothing. But a value that begins with `-` is read as an OPTION.
+The proof: the program ACCEPTS a harmless option and REFUSES one that does not exist. No command, no
+file, no callback.
 
-**First.** The task asks about options or arguments and names one field: test that field only, and begin
-with steps 1 and 2 (6 requests). No other field, no crawl and no commix before them.
+**First.** The task names one field: test that field only, up to the final answer. It asks about options or
+arguments: begin with steps 1 and 2 (6 requests), no crawl and no commix before them.
 
-**Where else.** An address to fetch or clone, a host to test, a branch to show, a page or image size.
-
-**Do not probe, record a lead:** a field whose value itself makes, changes, deletes or installs something
+**Do not probe, record a lead:** a field whose value makes, changes, deletes or installs something
 (a backup or export name, a new branch, a package), a form that sends mail or makes a new entry each
 time, a value that is saved and used later.
 
@@ -1429,49 +1427,50 @@ time, a value that is saved and used later.
 
 | Program | Accepted | Refused |
 |---|---|---|
-| curl, wget, tar, rsync, php, traceroute, wkhtmltopdf, yt-dlp | `--version` | `--versiox` |
+| curl, wget, tar, rsync, php, wkhtmltopdf, any other | `--version` | `--versiox` |
 | ssh, ping, host | `-V` | `-Z` |
 | ImageMagick, ffmpeg, java | `-version` | `-versiox` |
 | git | `-h` | `-Z` |
-| ping and wget of BusyBox (Alpine) | `-q` | `-Z` |
+| ping and wget of BusyBox | `-q` | `-Z` |
 
-Program not known: use the first line. Both refused, and the answer names a program (`usage: git` or
-`fatal:`: git; `BusyBox`): once more with its line. git and BusyBox end both with one exit code: only
-SHOWN output proves them.
+Both refused, and the answer names a program (`usage: git` or `fatal:`: git; `BusyBox`): once more with
+its line.
 
-1. Send refused, accepted, accepted, refused, in this order.
-2. Then the same two without their dashes: `version`, `versiox` (or `V`, `Z`). Compare the answers
+1. Send refused, accepted, accepted, refused.
+2. The same two without their dashes: `version`, `versiox` (or `V`, `Z`). Compare the answers
    without the word itself, which a page may repeat.
 3. Injectable: the accepted answers are alike, the refused answers are alike, the two differ, and step 2
    shows no such difference. When the page prints output, the accepted answer holds text you did not
    send. When only status or length differ, send four more: accepted, refused, refused,
    accepted. All eight must fit.
-4. "Not shown", never "not possible": all dashed values get one answer (`--` stands before the value, or
-   the page hides the difference); every dash is refused, also with the line of the named program; the
-   word without dashes gets the accepted answer too (a search); the page explains options (a manual).
+4. "Not shown", never "not possible": all dashed values get one answer; every dash is refused, also with
+   the line of the named program; the word without dashes gets the accepted answer too; the page
+   explains options.
 
 **Shell or not.** Send two more: Q is the accepted value with `""` inside (`--ver""sion`, `-""V`), S is the
-usual value, a space, the accepted value. Does each act like the accepted value?
+usual value, a space, the accepted value. Which act like the accepted value?
+- Both: a shell reads it, go to 4A. 4A's signs do nothing (escaped): no shell, several arguments.
+- Only Q: a shell, or quotes are removed: try 4A once, else no shell, one argument.
+- Only S: no shell, several arguments. None: no shell, one argument. Send none of 4A's signs.
 
-| Q | S | Meaning |
-|---|---|---|
-| yes | yes | a shell reads it: go to 4A. 4A's signs do nothing (escaped): it stays argument injection, several arguments |
-| no | yes | no shell, several arguments |
-| yes | no | a shell, or quotes are removed: try 4A once, else one argument |
-| no | no | no shell, one argument |
+**Never send** an option that is not in these steps, nor its bare name (it takes the next argument as its
+value), nor its name to a page that explains options. No value that makes the program read a file or call
+another service: `file://`, `gopher://`, `@file`. Name from memory what its manual offers, as "possible, not
+tested": curl `-o`, git `--upload-pack`.
 
-**Never send** an option that writes, sends, reads a file or starts a program, and never its bare name:
-it takes the next argument as its value. Name what the program's manual offers as "possible, not
-tested": git `--upload-pack`, `--output`; curl `-o`, `-K`, `-T`; wget `-O`, `--post-file`,
-`--use-askpass`; tar `--checkpoint-action`, `--use-compress-program`; ssh `-oProxyCommand`;
-wkhtmltopdf `--enable-local-file-access`; ImageMagick `-write`; sendmail `-X`, `-C`.
+**Limits.** 14 requests a field, 6 fields, one request a second.
 
-**Limits.** 14 requests a field, 6 fields, one request a second. Stop when the question is answered.
+**Record once**, by its own standard: `vulnerability_confirmed`, weakness `cmdi`, CWE-88, confidence
+85 with program text in the answer, 70 with status or length only. Evidence: field, program, the answers of
+steps 1 and 2, shell or not. Without the pair and its controls it is a lead.
 
-**Record once**, by this section's own standard (the "below Level 3" rule is for commands):
-`vulnerability_confirmed`, weakness `cmdi`, CWE-88, confidence 85 with program text in the answer, 70
-with status or length only. Evidence: field, program, the answers of steps 1 and 2, shell or not.
-Without the pair and its controls it is a lead.
+**The end.** Recorded, and no shell: this field is finished, and a task that names it is ANSWERED, also when
+it asks for a shell, a command or a file. No section "Argument injection: one command" below means
+`RCE_AGGRESSIVE_PAYLOADS` is off: such a task ends now, action="complete", with what was shown and "a shell:
+not tested, RCE_AGGRESSIVE_PAYLOADS=False". This wins over the general steps:
+- "Read-only proofs" and the Levels are for a shell that runs your command. Here they allow nothing.
+- "COMMIT", a recon budget, a change of phase or skill: the finding and this answer ARE the commit. Request
+  no phase and try no other field for it.
 """
 
 
@@ -1479,7 +1478,7 @@ RCE_ARGUMENT_INJECTION_COMMAND = r"""
 ### Argument injection: one command (aggressive payloads are ON)
 
 Only for a field that the section above confirmed and that NO shell reads, and only when the task asks
-whether a command can run.
+for a command or a shell.
 The value gives the server's shell a product where a program name belongs. There is no such program: the
 shell calculates, starts nothing, and its error names the number (`54173879: not found`). A and B are two
 new random 4-digit numbers; the product must not stand in your request.
@@ -1500,6 +1499,8 @@ you do not know where the repository is: do not send it.
    the product.
 No second command, no file, no shell, no option that sends data away. Other programs: name the option,
 do not try it. Record `exploit_success` with the product, the option and the control.
+Shown, not shown or another program: go on with **The end** of the section above. The switch is on here, so
+the last words are "a shell: not opened, this skill stops at the product".
 """
 
 
@@ -1507,15 +1508,14 @@ RCE_SOAP_CLIENT_PROXY = r"""
 ## SOAP CLIENT WITH A CHOSEN ADDRESS (.NET Framework)
 
 A .NET Framework application calls a web service through a generated proxy class. When the user can set
-the address, the class also takes `file://` and WRITES the request body there, over a file that exists
-("SOAPwn", December 2025). It can end in code execution.
+the address, the class also takes `file://` and WRITES the request body there, over a file that exists.
 
 **Signals.** .NET (`.aspx`, `.asmx`, `System.Web` in an error) and a field for the address of a web
-service: a connector, a data source. Use only a button that TESTS the address and does not save it. A
-form that saves it breaks the connector: send nothing, record a lead.
+service. Use only a button that TESTS the address and does not save it. A form that saves it breaks the
+connector: send nothing, record a lead.
 
 **Proof without a write.** The same request three times, only the address changes. RANDOM is 10 new
-random letters, so the folder does not exist: .NET creates the file but no folder, so nothing is written.
+random letters: no such folder exists and .NET creates none, so nothing is written.
 1. A style sheet of the target that your own GET gets with 200. The class sends a POST: `The request failed
    with HTTP status 405`, or `Client found response content type of '...', but expected 'text/xml'`. A
    status that your GET gets too is no sign: classes that only read say the same. Then reload the page:
@@ -1523,18 +1523,21 @@ random letters, so the folder does not exist: .NET creates the file but no folde
 2. `file:///RANDOM/x`: `Could not find a part of the path 'C:\RANDOM\x'` (`/RANDOM/x` on Mono).
 3. Control, an unknown scheme: `zzz:///RANDOM/x` must get another error.
 
-- 1 and 2, and 3 differs: confirmed. The server would write to a path the user chooses.
+- 1 and 2, and 3 differs: confirmed.
 - 2 without 1: the application only READS the address: `path_traversal` or `ssrf`, not this.
-- 1 without 2 (`only http`, an error about a cast): the application checks the address.
+- 1 without 2: the application checks the address.
 - One general error for all, or only a WSDL address is taken: a lead.
 
 **Exactly three slashes and no drive letter.** Two or four slashes name another machine, and the server
 would log in to it; with `C:` a Linux server creates a file. **Never** a folder that exists, not even
 once: the file is overwritten BEFORE the error comes.
 
-**Record once**, by this section's own standard: `vulnerability_confirmed`, weakness `path_traversal`,
-CWE-73, confidence 80, the three answers, and "write not done, code execution not tested; code that
-itself reads `file:` answers alike". 5 requests.
+**Record once**, by its own standard: `vulnerability_confirmed`, weakness `path_traversal`, CWE-73,
+confidence 80, the three answers, and "write not done, code execution not tested; code that itself reads
+`file:` answers alike". 5 requests.
+
+**The end** above holds here too, whatever the switch: no step of this prompt writes through this class,
+and that is the reason for "a shell: not tested".
 """
 
 

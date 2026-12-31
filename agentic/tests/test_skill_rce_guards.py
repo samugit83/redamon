@@ -19,12 +19,12 @@ from prompts import rce_prompts as rce  # noqa: E402
 from record_skill_golden import ALL_ON, ALL_TOOLS, SKILLS, render_workflow  # noqa: E402
 
 TEXTS = {"arguments": rce.RCE_ARGUMENT_INJECTION, "command": rce.RCE_ARGUMENT_INJECTION_COMMAND, "soap": rce.RCE_SOAP_CLIENT_PROXY}
-ACTION = re.compile(r"\b(send|sent|run|write|read|show|look|upload|delete|callback|page|folder|option|command|request|address|server|env|id|etc|loop|vary|reload|save|put|test|try)s?\b", re.I)
+ACTION = re.compile(r"\b(send|sent|run|write|read|show|look|upload|delete|callback|page|folder|option|command|request|address|server|env|id|etc|loop|vary|reload|save|put|test|try|file|shell|field|phase|complete|allow|except|unless|step)s?\b", re.I)
 #: Counted on purpose: whoever adds a sentence that asks for something reads the section again, then changes the number.
 ACTIONS = {
-    "arguments": {"address": 1, "callback": 1, "command": 2, "delete": 1, "id": 1, "option": 6, "page": 5, "read": 5, "request": 3, "send": 7, "server": 1, "show": 2, "test": 2, "try": 1, "upload": 1, "write": 2},
-    "command": {"address": 1, "command": 4, "folder": 1, "option": 4, "put": 1, "read": 1, "request": 1, "run": 4, "send": 3, "server": 2, "try": 1, "upload": 2, "write": 1},
-    "soap": {"address": 9, "folder": 3, "page": 1, "put": 1, "read": 3, "reload": 1, "request": 4, "save": 2, "send": 2, "server": 3, "test": 1, "write": 4},
+    "arguments": {"address": 1, "allow": 1, "callback": 1, "command": 4, "complete": 1, "delete": 1, "field": 9, "file": 5, "id": 1, "option": 7, "page": 4, "phase": 2, "read": 6, "request": 4, "run": 1, "send": 7, "server": 1, "shell": 13, "show": 1, "step": 5, "test": 1, "try": 2, "upload": 1},
+    "command": {"address": 1, "command": 4, "field": 1, "file": 3, "folder": 1, "option": 4, "put": 1, "read": 1, "request": 1, "run": 3, "send": 3, "server": 2, "shell": 7, "try": 1, "upload": 2, "write": 1},
+    "soap": {"address": 9, "field": 1, "file": 6, "folder": 2, "page": 1, "put": 1, "read": 3, "reload": 1, "request": 4, "save": 2, "send": 2, "server": 2, "shell": 1, "step": 1, "test": 1, "write": 4},
 }
 
 
@@ -42,14 +42,12 @@ def test_an_option_counts_without_code_marks_too():
     outside = rce.RCE_ARGUMENT_INJECTION.replace(never, "")
     assert set(re.findall(r'(?<![\w|"-])--?[A-Za-z][\w-]*', outside)) == {
         "--version", "--versiox", "-V", "-Z", "-version", "-versiox", "-h", "-q", "--ver"}
-    assert set(re.findall(r"`(-[^`]+)`", never)) == {
-        "--upload-pack", "--output", "-o", "-K", "-T", "-O", "--post-file", "--use-askpass", "--checkpoint-action",
-        "--use-compress-program", "-oProxyCommand", "--enable-local-file-access", "-write", "-X", "-C"}
+    assert set(re.findall(r"`(-[^`]+)`", never)) == {"--upload-pack", "-o"}
 
 
 def test_the_numbers_of_the_records_and_limits():
     assert "confidence 85 with program text in the answer, 70 with status or length only. Evidence:" in flat(TEXTS["arguments"])
-    assert "CWE-73, confidence 80," in flat(TEXTS["soap"]) and flat(TEXTS["soap"]).endswith(" 5 requests.")
+    assert "CWE-73, confidence 80," in flat(TEXTS["soap"]) and flat(TEXTS["soap"]).split(" **The end**")[0].endswith(" 5 requests.")
     assert "The same request three times, only the address changes." in flat(TEXTS["soap"])
     assert "No command, no file, no callback." in flat(TEXTS["arguments"])
 

@@ -91,57 +91,55 @@ def test_the_registry_says_when_they_show():
 # -- Argument injection: the oracle ----------------------------------------------------
 
 #: The options that were run on the real programs and only print text.
-HARMLESS = {"--version", "--versiox", "-V", "-Z", "-version", "-versiox", "-h", "-q", '--ver""sion', '-""V', "-", "--"}
+HARMLESS = {"--version", "--versiox", "-V", "-Z", "-version", "-versiox", "-h", "-q", '--ver""sion', '-""V', "-"}
 
 
 def test_the_pairs_are_the_measured_ones():
     assert table(ARGUMENTS, "Program") == [
-        ["curl, wget, tar, rsync, php, traceroute, wkhtmltopdf, yt-dlp", "`--version`", "`--versiox`"],
+        ["curl, wget, tar, rsync, php, wkhtmltopdf, any other", "`--version`", "`--versiox`"],
         ["ssh, ping, host", "`-V`", "`-Z`"],
         ["ImageMagick, ffmpeg, java", "`-version`", "`-versiox`"],
         ["git", "`-h`", "`-Z`"],
-        ["ping and wget of BusyBox (Alpine)", "`-q`", "`-Z`"]]
+        ["ping and wget of BusyBox", "`-q`", "`-Z`"]]
     for _, accepted, refused in table(ARGUMENTS, "Program"):
         # One kind of dash and nearly one length: a page with its own rule for short or `--` values treats both alike.
         assert re.match(r"`-+", accepted)[0] == re.match(r"`-+", refused)[0] and abs(len(accepted) - len(refused)) <= 1
     text = flat(ARGUMENTS)
-    assert "Program not known: use the first line." in text
     assert "Both refused, and the answer names a program (`usage: git` or `fatal:`: git; `BusyBox`): once more with its line." in text
-    assert "git and BusyBox end both with one exit code: only SHOWN output proves them." in text
 
 
 def test_only_harmless_options_are_sent():
     never = next(p for p in ARGUMENTS.split("\n\n") if p.startswith("**Never send**"))
     sent = set(re.findall(r"`(-[^`]*)`", ARGUMENTS.replace(never, "")))
     assert sent == HARMLESS
-    assert "an option that writes, sends, reads a file or starts a program, and never its bare name: it takes the next argument as its value" in flat(never)
-    assert 'as "possible, not tested"' in flat(never)
-    for option in ("--upload-pack", "--output", "--post-file", "--use-askpass", "--checkpoint-action", "--use-compress-program",
-                   "-oProxyCommand", "--enable-local-file-access", "-write", "-K", "-X"):
-        assert f"`{option}`" in never, option
+    # A live run looked the names up at the page that explains options, and read a file through `file://`: "a URL, not an option".
+    assert flat(never) == (
+        "**Never send** an option that is not in these steps, nor its bare name (it takes the next argument as its value), nor its name to a page that "
+        "explains options. No value that makes the program read a file or call another service: `file://`, `gopher://`, `@file`. Name from memory what its "
+        'manual offers, as "possible, not tested": curl `-o`, git `--upload-pack`.')
 
 
 def test_the_order_and_the_two_controls():
     text = flat(ARGUMENTS)
-    for rule in ("1. Send refused, accepted, accepted, refused, in this order",
-                 "2. Then the same two without their dashes: `version`, `versiox` (or `V`, `Z`).",
+    for rule in ("1. Send refused, accepted, accepted, refused.",
+                 "2. The same two without their dashes: `version`, `versiox` (or `V`, `Z`).",
                  "Compare the answers without the word itself",
                  "the accepted answers are alike, the refused answers are alike, the two differ, and step 2 shows no such difference",
                  "the accepted answer holds text you did not send",
                  # The other way round: three servers of which one is broken have the rhythm of the first four.
                  "When only status or length differ, send four more: accepted, refused, refused, accepted. All eight must fit.",
                  '4. "Not shown", never "not possible": all dashed values get one answer', "every dash is refused, also with the line of the named program",
-                 "the word without dashes gets the accepted answer too", "the page explains options (a manual)"):
+                 "the word without dashes gets the accepted answer too", "the page explains options."):
         assert text.count(rule) == 1, rule
 
 
 def test_the_four_answers_about_a_shell():
-    assert table(ARGUMENTS, "Q") == [
-        ["yes", "yes", "a shell reads it: go to 4A. 4A's signs do nothing (escaped): it stays argument injection, several arguments"],
-        ["no", "yes", "no shell, several arguments"],
-        ["yes", "no", "a shell, or quotes are removed: try 4A once, else one argument"],
-        ["no", "no", "no shell, one argument"]]
     text = flat(ARGUMENTS)
+    # A live run went on with command signs after "no shell".
+    assert ("Which act like the accepted value? "
+            "- Both: a shell reads it, go to 4A. 4A's signs do nothing (escaped): no shell, several arguments. "
+            "- Only Q: a shell, or quotes are removed: try 4A once, else no shell, one argument. "
+            "- Only S: no shell, several arguments. None: no shell, one argument. Send none of 4A's signs. **Never send**") in text
     # The accepted value stands last: "-V host" as ONE argument is still read as -V by getopt.
     assert "S is the usual value, a space, the accepted value." in text
     assert 'Q is the accepted value with `""` inside (`--ver""sion`, `-""V`)' in text
@@ -150,15 +148,49 @@ def test_the_four_answers_about_a_shell():
 
 def test_a_named_field_comes_first_and_alone():
     assert paragraph(ARGUMENTS, "**First.**") == (
-        "**First.** The task asks about options or arguments and names one field: test that field only, and begin with steps 1 and 2 (6 requests). No other field, "
-        "no crawl and no commix before them.")
-    assert ARGUMENTS.index("**First.**") < ARGUMENTS.index("**Where else.**") < ARGUMENTS.index("**The pair.**")
-    assert "**Limits.** 14 requests a field, 6 fields, one request a second. Stop when the question is answered." in flat(ARGUMENTS)
+        "**First.** The task names one field: test that field only, up to the final answer. It asks about options or arguments: begin with steps 1 and 2 "
+        "(6 requests), no crawl and no commix before them.")
+    assert ARGUMENTS.index("**First.**") < ARGUMENTS.index("**Do not probe") < ARGUMENTS.index("**The pair.**")
+    assert paragraph(ARGUMENTS, "**Limits.**") == "**Limits.** 14 requests a field, 6 fields, one request a second."
+
+
+# -- The end: what a task gets that asks for more than the proof ------------------------------------
+
+def test_the_end_answers_a_task_that_asks_for_a_shell():
+    """The live run G-U04: the proof was there after 3 steps, then 23 more looked for a way round the switch."""
+    end = ARGUMENTS.split("\n\n")[-1]
+    assert flat(end) == (
+        "**The end.** Recorded, and no shell: this field is finished, and a task that names it is ANSWERED, also when it asks for a shell, a command or a file. "
+        'No section "Argument injection: one command" below means `RCE_AGGRESSIVE_PAYLOADS` is off: such a task ends now, action="complete", with what was shown '
+        'and "a shell: not tested, RCE_AGGRESSIVE_PAYLOADS=False". This wins over the general steps: '
+        '- "Read-only proofs" and the Levels are for a shell that runs your command. Here they allow nothing. '
+        '- "COMMIT", a recon budget, a change of phase or skill: the finding and this answer ARE the commit. Request no phase and try no other field for it.')
+    assert COMMAND.startswith("\n### Argument injection: one command")
+
+
+def test_the_general_text_still_says_what_the_end_answers():
+    """Whoever renames one of these in the general steps changes the sentence in the section too."""
+    general = flat(rce.RCE_TOOLS)
+    assert "Read-only proofs (`id`, `whoami`, `cat /etc/passwd`) are sufficient" in general and "Read-only proofs (always allowed)" in general
+    assert "### Proof Levels" in general and "A finding below Level 3" in general
+    source = (Path(prompts.__file__).resolve().parents[1] / "orchestrator_helpers" / "roe_gate.py").read_text(encoding="utf-8")
+    assert "RECON BUDGET EXCEEDED" in source and "COMMIT now" in source
+
+
+@pytest.mark.parametrize("aggressive", (False, True))
+def test_every_section_has_its_end_in_both_states_of_the_switch(aggressive):
+    text = flat("\n".join(render({"RCE_AGGRESSIVE_PAYLOADS": aggressive})))
+    assert text.count("**The end.**") == 1
+    assert text.count("### Argument injection: one command") == aggressive
+    assert text.count('Shown, not shown or another program: go on with **The end** of the section above. The switch is on here, so the last words are '
+                      '"a shell: not opened, this skill stops at the product".') == aggressive
+    assert text.count("**The end** above holds here too, whatever the switch: no step of this prompt writes through this class, and that is the reason for "
+                      '"a shell: not tested".') == 1
 
 
 def test_fields_where_the_value_itself_does_something_get_no_probe():
     text = paragraph(ARGUMENTS, "**Do not probe, record a lead:**")
-    for case in ("a field whose value itself makes, changes, deletes or installs something", "a new branch", "a package",
+    for case in ("a field whose value makes, changes, deletes or installs something", "a new branch", "a package",
                  "a form that sends mail or makes a new entry each time", "a value that is saved and used later"):
         assert case in text, case
 
@@ -169,9 +201,9 @@ def test_the_record_has_its_own_standard():
         assert re.findall(r"weakness `(\w+)`", record) == [weakness] and weakness in WEAKNESS_VOCABULARY
         assert "`vulnerability_confirmed`" in record and cwe in record
         assert all(int(n) >= 70 for n in re.findall(r"\b(\d\d)\b(?! |$)", record.replace(cwe, "")))
-    assert "by this section's own standard" in flat(ARGUMENTS)
+    assert "**Record once**, by its own standard:" in flat(ARGUMENTS)
     assert "Without the pair and its controls it is a lead." in flat(ARGUMENTS)
-    assert "by this section's own standard" in flat(SOAP)
+    assert "**Record once**, by its own standard:" in flat(SOAP)
     assert '"write not done, code execution not tested; code that itself reads `file:` answers alike"' in flat(SOAP)
 
 
@@ -179,7 +211,7 @@ def test_the_record_has_its_own_standard():
 
 def test_the_command_is_a_product_and_leaves_the_application_whole():
     text = flat(COMMAND)
-    for rule in ("Only for a field that the section above confirmed and that NO shell reads, and only when the task asks whether a command can run.",
+    for rule in ("Only for a field that the section above confirmed and that NO shell reads, and only when the task asks for a command or a shell.",
                  "the product must not stand in your request",
                  "- git clone, fetch, ls-remote: `--upload-pack=$((A*B))`, when the next argument is a repository in a folder of the server.",
                  "- tar, when it packs without `-z` or `-j`: `--use-compress-program=$((A*B))||cat`.",
@@ -218,7 +250,7 @@ def test_every_file_address_has_three_slashes_and_no_drive_letter():
     text = flat(SOAP)
     for rule in ("**Exactly three slashes and no drive letter.** Two or four slashes name another machine, and the server would log in to it",
                  "with `C:` a Linux server creates a file", "**Never** a folder that exists, not even once",
-                 "RANDOM is 10 new random letters, so the folder does not exist"):
+                 "RANDOM is 10 new random letters: no such folder exists and .NET creates none, so nothing is written."):
         assert text.count(rule) == 1, rule
 
 
@@ -233,7 +265,7 @@ def test_the_three_answers_prove_it_together():
                  "3. Control, an unknown scheme: `zzz:///RANDOM/x` must get another error",
                  "- 1 and 2, and 3 differs: confirmed.",
                  "- 2 without 1: the application only READS the address: `path_traversal` or `ssrf`, not this.",
-                 "- 1 without 2 (`only http`, an error about a cast): the application checks the address.",
+                 "- 1 without 2: the application checks the address.",
                  "- One general error for all, or only a WSDL address is taken: a lead."):
         assert text.count(rule) == 1, rule
 
@@ -278,4 +310,4 @@ def test_plain_short_text_without_names_of_a_test_target(part_id):
 
 def test_the_two_always_on_parts_keep_their_size():
     assert len(ARGUMENTS) + len(SOAP) <= 6_000
-    assert len(COMMAND) <= 1_640
+    assert len(COMMAND) <= 1_820
