@@ -31,7 +31,7 @@ PY
 docker compose build --quiet graph grpc
 docker compose up -d "$@"
 
-containers=(l07-graph l07-grpc l07-hooks l07-outsider)
+containers=(l07-graph l07-grpc l07-hooks l07-outsider l07-console)      # in the order of their ports
 port=9162
 for container in "${containers[@]}"; do
   for _ in $(seq 1 60); do
@@ -45,7 +45,7 @@ done
 for container in "${containers[@]}"; do docker exec "$container" labctl reset; done
 
 echo
-echo "Lab up on ${LAB_NET_PREFIX}.149-.152 and ${PENTEST_NET_PREFIX}.149-.152, host aliases 127.0.0.1:9162-9165 and 9167."
+echo "Lab up on ${LAB_NET_PREFIX}.149-.153 and ${PENTEST_NET_PREFIX}.149-.153, host aliases 127.0.0.1:9162-9167."
 echo "Self-check: ./check.py"
 echo "To reach it from a person's sandbox (its network comes and goes with the sandbox), keep one of these running:"
 sandboxes=$(docker ps --filter label=redamon.sandbox=1 --format '{{.Label "redamon.sandbox.key"}}' | sort -u)

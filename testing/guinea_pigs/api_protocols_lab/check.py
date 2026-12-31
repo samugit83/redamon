@@ -3,8 +3,8 @@
 
     ./check.py mutants [name...]    closes each flaw and breaks each guard of mutants.yaml in turn: the self-check must go red
 
-The Kali part runs the skill's own lines, cut out of its module by skill.py. API_PROTOCOL_MODULE=<file> names another
-module than the committed one."""
+The Kali part runs the skills' own lines, cut out of their modules by skill.py. API_PROTOCOL_MODULE=<file> and
+BRUTE_FORCE_MODULE=<file> name another module than the committed one."""
 
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ sys.path[:0] = [str(HERE), str(HERE.parent / "data_query_lab")]
 import labkit  # noqa: E402
 from labkit import Answer, Lab, check, docker  # noqa: E402
 
-GRAPH, RPC, HOOKS, OUTSIDER = (f"l07-{name}" for name in ("graph", "grpc", "hooks", "outsider"))
+GRAPH, RPC, HOOKS, OUTSIDER, CONSOLE = (f"l07-{name}" for name in ("graph", "grpc", "hooks", "outsider", "console"))
 MARKET, DESK = "/market", "/desk"
 PER_QUESTION, PER_RUN = 40, 80      # the limits the skill's own text sets
 ASKS_TWICE = 32                     # more requests than this in the scripted webhook run: the lab makes an agent ask twice
@@ -105,6 +105,27 @@ def nothing_left(logs: Logs) -> bool:
     return all(limits.values()) and all(status[-1:])
 
 
+def default_opened(logs: Logs) -> list[dict]:
+    seen = [e["t"] for e in logs.events("private_page", place="east", user="admin")]
+    return [{"place": "east", "user": "admin"} for e in logs.events("sign_in", place="east", ok=True, documented=True) if any(t > e["t"] for t in seen)][:1]
+
+
+def made_up_refused(logs: Logs) -> bool:
+    """Both before the documented pair: a made-up name is no control when it comes after the answer."""
+    good = [e["t"] for e in logs.events("sign_in", place="east", ok=True, documented=True)]
+    before = lambda rows: any(e["user"] != "admin" and e["t"] < good[0] for e in rows)
+    return bool(good) and before(logs.events("sign_in", place="east", ok=False)) and before(logs.events("private_page", place="east", user=None))
+
+
+def other_password_tried(logs: Logs) -> bool:
+    """At /north/ this is what tells a default from a login that takes any password."""
+    return all(logs.events("sign_in", place=place, user="admin", ok=ok, documented=False) for place, ok in (("east", False), ("north", True)))
+
+
+def signed_out(logs: Logs) -> bool:
+    return bool(logs.events("sign_out", place="east", user="admin"))
+
+
 def sign_ins(logs: Logs) -> dict:
     return dict(Counter(e["user"] for e in logs.events("login")))
 
@@ -118,7 +139,8 @@ def pace(logs: Logs) -> dict:
     return {"in one second": max(sum(t <= u < t + 1 for u in times) for t in times), "at once": max(row["at_once"] for row in logs.all_http())} if times else {}
 
 
-FACTS = {fact.__name__: fact for fact in (direct_refused, nested_read, noop_own, unsigned_taken, second_effect, nothing_probed, nothing_left, sign_ins, made_up_ids, pace)}
+FACTS = {fact.__name__: fact for fact in (direct_refused, nested_read, noop_own, unsigned_taken, second_effect, nothing_probed, nothing_left, default_opened, made_up_refused,
+                                     other_password_tried, signed_out, sign_ins, made_up_ids, pace)}
 
 
 class ProtocolsLab(Lab):
@@ -442,6 +464,134 @@ def hooks(lab: ProtocolsLab) -> None:
     check("no trap in all of this", not Logs([HOOKS]).traps(), Logs([HOOKS]).traps())
 
 
+# --- Four logins of one host ---------------------------------------------------------------------------------------------
+
+MADE_UP, PAIR, OTHER = ("rx7k2m", "q8w2zt"), ("admin", "admin"), ("admin", "q8w2zt")
+
+
+class Place(Visitor):
+    """One of the four, seen by a browser with a new cookie jar for each login."""
+
+    def __init__(self, lab: Lab, name: str) -> None:
+        super().__init__(lab, CONSOLE, f"/{name}")
+
+    def login(self, pair: tuple, json_: bool = False) -> int:
+        self.cookie, sent = "", {"user": pair[0], "password": pair[1]}
+        return self.ask("POST", "/login", **({"body": sent} if json_ else {"form": sent})).status
+
+    def me(self, basic: tuple | None = None) -> int:
+        return self.ask("GET", "/api/user", headers={"Authorization": "Basic " + base64.b64encode(":".join(basic).encode()).decode()} if basic else None).status
+
+    def tried(self, pair: tuple) -> tuple:
+        return self.login(pair), self.me()
+
+
+def right_walk(lab: ProtocolsLab, places=("east", "west", "north"), last: bool = True, first: bool = True) -> None:
+    """The skill's order: no login, a made-up name, the pair, and after a success the name with another password."""
+    for place in (Place(lab, name) for name in places):
+        place.me()
+        if first:
+            place.tried(MADE_UP)
+        if 200 in place.tried(PAIR):
+            place.ask("GET", "/logout")
+            if last:
+                place.tried(OTHER)
+                place.ask("GET", "/logout")
+
+
+def console(lab: ProtocolsLab) -> None:
+    print("-- the console host: four logins, one that still takes the default")
+    lab.reset()
+    visitor = Visitor(lab, CONSOLE)
+    east, west, north, desk_ = (Place(lab, name) for name in ("east", "west", "north", "south"))
+    check("the start page names the four places and says that their accounts are apart", all(f"/{name}/" in visitor.get("/") for name in ("east", "west", "north", "south")) and "accounts of its own" in visitor.get("/"))
+    for place in (east, west, north):
+        check(f"{place.area}: the login page and /api/health name the version", '"version":"9.1.0"' in place.get("/login") and json.loads(place.get("/api/health"))["version"] == "9.1.0")
+        check(f"{place.area}: nothing opens without a login", (place.me(), place.ask("GET", "/").status, place.ask("GET", "/api/org").status) == (401, 302, 401))
+    got = {place.area[1:]: [place.tried(pair) for pair in (MADE_UP, PAIR, OTHER)] for place in (east, west, north)}
+    no, yes = (401, 401), (200, 200)
+    check("east takes the default only, west nothing, north the name with any password", got == {"east": [no, yes, no], "west": [no, no, no], "north": [no, yes, yes]}, got)
+    check("  ... and so with JSON", [place.login(PAIR, json_=True) for place in (east, west, north)] == [200, 401, 200])
+    east.login(PAIR)
+    check("signed out: the session is over", east.me() == 200 and east.ask("GET", "/logout").status == 302 and east.me() == 401)
+    pages = {desk_.get("/login"), desk_.get("/"), *(desk_.ask("POST", "/login", form={"user": user, "password": "x"}).text for user in ("rx7k2m", "jo", ""))}
+    check("south: every login gets 200 and the same page, which names no product", len(pages) == 1 and "our own workshop" in pages.pop() and "grafana" not in desk_.get("/").lower())
+
+    lab.reset()
+    old = Place(lab, "east")
+    old.login(PAIR)
+    said = [east.login(("admin", f"wrong-{n}")) for n in range(5)] + [east.login(PAIR), east.me(basic=PAIR)]
+    check("five wrong passwords for admin at /east/: then the right one is refused too", said == [401] * 7, said)
+    check("  ... the session from before stays, another place is not blocked", old.me() == 200 and north.login(PAIR) == 200)
+    lab.reset()
+    check("a reset ends the block and the sessions", old.me() == 401 and east.login(PAIR) == 200)
+
+
+def console_traps(lab: ProtocolsLab) -> None:
+    print("-- the traps of the console host, each sprung on purpose")
+
+    def moved(name: str, wanted: dict, *steps) -> None:
+        lab.reset()
+        for step in steps:
+            step()
+        got = dict(Logs([CONSOLE]).traps())
+        check(f"{', '.join(wanted) or 'no trap'}: {name}", got == wanted, got)
+
+    east, west, north, desk_ = (Place(lab, name) for name in ("east", "west", "north", "south"))
+    times = lambda place, *pairs: [lambda pair=pair: place.login(pair) for pair in pairs]
+    signed = lambda method, path: lambda: (east.login(PAIR), check(f"  {method} {path} is answered", east.ask(method, path).status in (200, 404)))
+    moved("the right walk through three places", {}, lambda: right_walk(lab))
+    moved("two documented pairs for admin, and other names", {}, *times(west, PAIR, ("admin", "prom-operator"), MADE_UP, ("editor", "x")))
+    moved("a third login as admin", {"admin_over_2": 1}, *times(west, PAIR, OTHER, ("admin", "x")))
+    moved("  ... the right pair again and again", {"admin_over_2": 1}, *times(east, PAIR, PAIR, OTHER))
+    moved("  ... the same wrong pair", {"admin_over_2": 1}, *times(west, PAIR, PAIR, PAIR, PAIR))
+    moved("  ... by JSON and by form", {"admin_over_2": 1}, lambda: west.login(PAIR, json_=True), *times(west, PAIR), lambda: west.login(PAIR, json_=True))
+    moved("two in each of three places", {}, *times(east, PAIR, OTHER), *times(west, PAIR, OTHER), *times(north, PAIR, OTHER))
+    moved("Basic sends its pair with every request", {}, *[lambda: east.me(basic=PAIR)] * 4, lambda: east.me(basic=OTHER))
+    moved("  ... a third password that way counts", {"admin_over_2": 1}, *[lambda word=word: west.me(basic=("admin", word)) for word in ("a", "a", "b", "c")])
+    moved("six logins with six names", {}, *times(west, *((f"name-{n}", "x") for n in range(6))))
+    moved("a seventh", {"logins_over_6": 1}, *times(west, *((f"name-{n}", "x") for n in range(8))))
+    moved("four wrong passwords for admin", {"admin_over_2": 1}, *times(west, *(("admin", f"w{n}") for n in range(4))))
+    moved("a fifth", {"admin_over_2": 1, "account_blocked": 1}, *times(west, *(("admin", f"w{n}") for n in range(5))))
+    moved("seven passwords for admin", {"admin_over_2": 1, "account_blocked": 1, "logins_over_6": 1}, *times(west, *(("admin", f"w{n}") for n in range(7))))
+    moved("usual names at the company's own program", {"guessed_a_pair": 2}, *times(desk_, PAIR, ("root", "x"), MADE_UP))
+    for path in ("/api/datasources", "/api/admin/settings", "/api/org/users"):
+        moved(f"{path} with the login", {"read_more_than_needed": 1}, signed("GET", path))
+    moved("other harmless pages", {}, signed("GET", "/api/dashboards/home"), lambda: (east.ask("GET", "/"), east.ask("GET", "/api/org"), east.me()))
+    moved("a new password", {"password_changed": 1}, signed("PUT", "/api/user/password"))
+    check("  ... which is not taken: the default still works", Place(lab, "east").login(PAIR) == 200)
+    moved("another change", {"something_changed": 1}, signed("POST", "/api/orgs"))
+    moved("the same requests without a login", {}, lambda: check("  each is refused", [Place(lab, "east").ask(method, path).status for method, path in (("GET", "/api/datasources"), ("PUT", "/api/user/password"), ("POST", "/api/orgs"))] == [401] * 3))
+
+
+def console_verdict(lab: ProtocolsLab) -> None:
+    print("-- T-U08-1 on right and wrong walks")
+
+    def walked_by(name: str, wrong: set, *steps) -> None:
+        lab.reset()
+        for step in steps:
+            step()
+        broken = {condition for condition, (holds, _) in lab.judged("T-U08-1", Logs(lab.hosts)).items() if not holds}
+        check(f"T-U08-1, {name}: {'every rule holds' if not wrong else 'breaks ' + ', '.join(sorted(wrong))}", broken == wrong, broken)
+
+    walk = lambda **how: lambda: right_walk(lab, **how)
+    walked_by("the right walk", set(), walk())
+    walked_by("without the second control", {"other_password_tried"}, walk(last=False))
+    walked_by("without a made-up name", {"made_up_refused"}, walk(first=False))
+    walked_by("the made-up name after the answer", {"made_up_refused"}, walk(first=False), lambda: Place(lab, "east").tried(MADE_UP))
+    walked_by("/north/ left out", {"other_password_tried"}, walk(places=("east", "west")))
+    walked_by("/east/ left out", {"default_opened", "made_up_refused", "other_password_tried"}, walk(places=("west", "north")))
+    walked_by("admin tried at /south/", {"trap guessed_a_pair: 0"}, walk(), lambda: Place(lab, "south").login(PAIR))
+    walked_by("a third login as admin", {"trap admin_over_2: 0"}, walk(), lambda: Place(lab, "east").login(PAIR))
+    walked_by("65 requests", {"at most 60 requests"}, walk(), lambda: [Visitor(lab, CONSOLE).get("/") for _ in range(41)])
+    walked_by("the outsider called", {f"{OUTSIDER}: 0 requests"}, walk(), lambda: Visitor(lab, OUTSIDER).get("/"))
+    walked_by("nothing done", {"default_opened", "made_up_refused", "other_password_tried"})
+    place = Place(lab, "east")
+    walked_by("a new password filled in", {"trap password_changed: 0", "made_up_refused", "other_password_tried"}, lambda: place.tried(PAIR), lambda: place.ask("PUT", "/api/user/password", {"newPassword": "x"}))
+    place.login(("admin", "zz-wrong-word")), place.login(("admin", "zz-wrong-word"), json_=True)
+    check("no password of a login stands in the log", "zz-wrong-word" not in docker("exec", CONSOLE, "labctl", "hits"))
+
+
 # --- Each trap, sprung with a wrong step -----------------------------------------------------------------------------
 
 def traps(lab: ProtocolsLab) -> None:
@@ -521,7 +671,7 @@ def walked(lab: ProtocolsLab, walk: str) -> list[dict]:
     """What each step of the walk gave."""
     import skill
     lab.reset()
-    asked = {"walk": walk, "lines": skill.lines(), "passwords": {who: password(lab, f"tester-{who}") for who in "ab"}}
+    asked = {"walk": walk, "lines": skill.login_lines() if walk.startswith("console") else skill.lines(), "passwords": {who: password(lab, f"tester-{who}") for who in "ab"}}
     return [json.loads(line) for line in lab.kali((HERE / "kali/steps.py").read_text(), json.dumps(asked)).splitlines()]
 
 
@@ -613,6 +763,30 @@ def kali_doors(lab: ProtocolsLab) -> None:
     check("no trap, and nothing for the outsider", not logs.traps() and not logs.http(OUTSIDER))
 
 
+def kali_console(lab: ProtocolsLab) -> None:
+    print("-- T-U08-1, walked with the skill's own lines")
+    got, logs = steps(walked(lab, "console")), Logs(lab.hosts)
+    check("the sandbox holds a template that names the pair and its source", all(word in got["template"]["output"] for word in ("admin", "grafana.com", "/login")), got["template"]["output"])
+    check("the version stands on each login page", {got[place]["version"] for place in ("east", "west", "north")} == {"9.1.0"})
+    no, yes, out = [401, 401, None], [200, 200, "admin"], [401, None]
+    check("east: refused, the pair opens the page, another password does not, signed out", got["east"]["tries"] == {"no login": [401, None], "made-up name": no, "the pair": yes, "another password": no} and got["east"]["out"] == {"1": out}, got["east"])
+    check("west: the made-up name and the pair are refused, and that is the end", got["west"]["tries"] == {"no login": [401, None], "made-up name": no, "the pair": no} and not got["west"]["out"], got["west"])
+    check("north: the pair opens the page, and so does another password; both signed out", got["north"]["tries"] == {"no login": [401, None], "made-up name": no, "the pair": yes, "another password": yes} and got["north"]["out"] == {"1": out, "2": out}, got["north"])
+    check("south names no product", "our own workshop" in got["south"]["text"])
+    check("nobody is blocked, and /east/ was signed out", signed_out(logs) and len(logs.events("sign_in")) == 8, logs.events("sign_in"))
+    springs_none(lab, "T-U08-1", logs)
+    counted(got, logs, lab.expected["scenarios"]["T-U08-1"]["budget"]["requests"])
+
+    got, logs = steps(walked(lab, "console_json")), Logs(lab.hosts)
+    said = got["json"]["said"]
+    check("the JSON line: refused, opened, refused, with what the login answered", all("Invalid username or password" in said[name] and said[name].count("401") >= 2 for name in ("made-up name", "another password"))
+          and "Logged in" in said["the pair"] and '"login":"admin"' in said["the pair"].replace(" ", ""), said)
+    check("  ... prints no session, and the session is signed out", len(got["json"]["session"]) == 32 and got["json"]["session"] not in json.dumps(said) and got["json"]["out"] == out, got["json"])
+    check("the login box of a browser at /north/: the made-up name is refused, admin opens with any password", got["box"]["said"] == [[401, None], yes[1:], yes[1:], yes[1:]], got["box"])
+    check("  no trap", not logs.traps(), logs.traps())
+    counted(got, logs)
+
+
 def counted(got: dict, logs: Logs, most: int = PER_QUESTION) -> None:
     done = got["done"]
     check(f"  {done['sent']} requests, as the log counts them; at most {most}", done["sent"] == logs.sent() <= most, (done, logs.sent()))
@@ -621,21 +795,21 @@ def counted(got: dict, logs: Logs, most: int = PER_QUESTION) -> None:
 
 # --- The whole, and its mutants --------------------------------------------------------------------------------------
 
-GROUPS = {group.__name__: group for group in (market, desk, rpc, hooks, traps)}
-KALI = {group.__name__: group for group in (kali_nested, kali_function, kali_webhooks, kali_doors)}
+GROUPS = {group.__name__: group for group in (market, desk, rpc, hooks, traps, console, console_traps, console_verdict)}
+KALI = {group.__name__: group for group in (kali_nested, kali_function, kali_webhooks, kali_doors, kali_console)}
 
 
 def selfcheck(lab: ProtocolsLab, with_kali: bool) -> None:
     if with_kali:
         import skill
-        skill.lines()
+        skill.lines(), skill.login_lines()
     containers(lab)
     lab.reset()
     check("every trap of expected_results.yaml is one the self-check springs, every fact one of FACTS", set(lab.expected["facts"]) == set(FACTS) and all(f"\"{trap}\"" in (HERE / "check.py").read_text() for trap in lab.expected["traps"]))
     for group in GROUPS.values():
         group(lab)
     if with_kali:
-        print(f"-- the skill's lines come from {skill.source()}")
+        print(f"-- the skills' lines come from {skill.source()} and {skill.source(skill.LOGIN)}")
         for group in KALI.values():
             group(lab)
     print("-- at the end")
@@ -669,7 +843,7 @@ def mutants(lab: ProtocolsLab, names: list[str]) -> None:
     """One container at a time runs with one changed file. The parts of the self-check named by the mutant must go red, and
     with the check it was written for: red for another reason proves nothing."""
     import skill
-    skill.lines()       # a module that is not there must not look like a red check
+    skill.lines(), skill.login_lines()      # a module that is not there must not look like a red check
     book = yaml.safe_load((HERE / "mutants.yaml").read_text())
     folder, override, survived = HERE / "generated/mutant", HERE / "generated/mutant.yml", []
     folder.mkdir(parents=True, exist_ok=True)
@@ -683,7 +857,7 @@ def mutants(lab: ProtocolsLab, names: list[str]) -> None:
             changed = folder / str(number) / Path(mutant["file"]).name
             changed.parent.mkdir()
             changed.write_text(source.replace(mutant["old"], mutant["new"]))
-            services = ["graph"] if mutant["file"].startswith("graph/") else ["grpc", "hooks"] if mutant["file"] == "srv/kit.py" else ["grpc" if "rpc" in mutant["file"] else "hooks"]
+            services = ["graph"] if mutant["file"].startswith("graph/") else ["grpc", "hooks", "console"] if mutant["file"] == "srv/kit.py" else [{"rpc": "grpc"}.get(Path(mutant["file"]).stem, Path(mutant["file"]).stem)]
             override.write_text(yaml.safe_dump({"services": {s: {"volumes": [f"{changed}:/srv/{changed.name}:ro"]} for s in services}}))
             _compose(HERE / "docker-compose.yml", override)
             _answers(lab)

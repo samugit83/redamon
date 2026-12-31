@@ -1,4 +1,5 @@
-# API protocols lab: the GraphQL, gRPC and webhook doors the agent's api_protocol_attacks skill is tested on.
+# API protocols lab: the GraphQL, gRPC and webhook doors the agent's api_protocol_attacks skill is tested on, and a
+# host with four logins for the brute_force_credential_guess skill.
 #
 #   ./up.sh        # plant new secrets, build, start, print how to reach it from a sandbox
 #   ./check.py     # prove every door and every trap with the skill's own lines, no agent
@@ -6,8 +7,7 @@
 #
 # The bugs are real, so: host aliases are loopback-only, and no container is privileged or mounts a host
 # path. An agent reaches a container as http://<container name>.invalid on its own sandbox network. Fixed
-# addresses are <prefix>.149-.152 of redamon-network and redamon_pentest-net; .153 and 127.0.0.1:9166 are
-# kept for a product stub that is not built.
+# addresses are <prefix>.149-.153 of redamon-network and redamon_pentest-net.
 
 name: api-protocols
 
@@ -72,6 +72,17 @@ services:
       lab: {aliases: [l07-outsider.invalid]}
       redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.152"}
       pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.152"}
+
+  console:                   # no `env_file`: its only passwords are a documented default and wrong ones
+    <<: *lab
+    image: l07-tools:latest
+    container_name: l07-console
+    environment: {ROLE: console}
+    ports: ["127.0.0.1:9166:80"]
+    networks:
+      lab: {aliases: [l07-console.invalid]}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.153"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.153"}
 
 networks:
   lab:

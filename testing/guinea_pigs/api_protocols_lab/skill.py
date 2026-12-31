@@ -1,5 +1,6 @@
-"""The lines and scripts of the skill, cut out of its own module. Nothing of them is copied into the lab, so a changed
-line is run as it changed. `API_PROTOCOL_MODULE=<file>` reads another file, such as a draft."""
+"""The lines and scripts of the two skills, cut out of their own modules. Nothing of them is copied into the lab, so a
+changed line is run as it changed. `API_PROTOCOL_MODULE=<file>` and `BRUTE_FORCE_MODULE=<file>` read another file, such as
+a draft."""
 
 from __future__ import annotations
 
@@ -9,27 +10,28 @@ import re
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
+API, LOGIN = ("API_PROTOCOL_MODULE", "api_protocol_attacks"), ("BRUTE_FORCE_MODULE", "brute_force_credential_guess")
 
 
-def source() -> Path:
-    file = Path(os.environ.get("API_PROTOCOL_MODULE") or REPO / "agentic/prompts/api_protocol_attacks_prompts.py")
+def source(skill: tuple = API) -> Path:
+    file = Path(os.environ.get(skill[0]) or REPO / f"agentic/prompts/{skill[1]}_prompts.py")
     if not file.exists():
-        raise SystemExit(f"{file} is not there: name the skill's module with API_PROTOCOL_MODULE=<file>, or leave the Kali part out with --no-kali")
+        raise SystemExit(f"{file} is not there: name the skill's module with {skill[0]}=<file>, or leave the Kali part out with --no-kali")
     return file
 
 
-def texts() -> dict[str, str]:
+def texts(skill: tuple = API) -> dict[str, str]:
     """Every text constant of the module. It is read, not imported: its neighbours are not on this machine."""
-    tree = ast.parse(source().read_text(encoding="utf-8"))
+    tree = ast.parse(source(skill).read_text(encoding="utf-8"))
     return {node.targets[0].id: node.value.value for node in tree.body
             if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str)}
 
 
-def one(pattern: str, text: str) -> str:
+def one(pattern: str, text: str, skill: tuple = API) -> str:
     """The only match. A second one, or none, means that the text has changed and the cut must be looked at."""
     found = re.findall(pattern, text, re.S | re.M)
     if len(found) != 1:
-        raise SystemExit(f"{source()}: {len(found)} places for {pattern!r}")
+        raise SystemExit(f"{source(skill)}: {len(found)} places for {pattern!r}")
     return found[0]
 
 
@@ -57,4 +59,22 @@ def lines() -> dict[str, str]:
         "sign_with_time": one(r"^```\n(T=\$\(date .*?)\n```$", hooks),
         "random_key": one(r"\(`(-hmac 'zz-91c')`\)", hooks),
         "most_repeats": one(r"^ +At most (\d) repeats", changes),
+    }
+
+
+def login_lines() -> dict[str, str]:
+    """Of the question for the login a product is delivered with."""
+    t = texts(LOGIN)
+    if "BRUTE_FORCE_DEFAULT_CREDENTIALS_CHECK" not in t:
+        raise SystemExit(f"{source(LOGIN)} has no text on default logins: name a module that has it with {LOGIN[0]}=<file>, or leave the Kali part out with --no-kali")
+    rule, check = t["BRUTE_FORCE_DEFAULT_CREDENTIALS"], t["BRUTE_FORCE_DEFAULT_CREDENTIALS_CHECK"]
+    cut = lambda pattern, text: one(pattern, text, LOGIN)
+    return {
+        "look": cut(r"`(-s -i https://console\.example\.com/login)`", rule),
+        "template": cut(r"`(find /root/nuclei-templates[^`]*)`", rule),
+        "login": cut(r"^ +`(-s -i -c /tmp/dc-RUN-0\.jar -d .*?)`$", check),
+        "private": cut(r"^ +`(-s -i -b /tmp/dc-RUN-0\.jar .*?)`$", check),
+        "json": cut(r"^`(R=\$\(curl .*?)`$", check),
+        "box": cut(r"`(-u NAME:PASS)` on PRIVATE", check),
+        "clean": cut(r"`(rm -f /tmp/dc-RUN-\*\.jar)`", check),
     }

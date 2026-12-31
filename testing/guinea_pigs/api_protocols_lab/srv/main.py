@@ -10,6 +10,8 @@ if kit.ROLE == "hooks":
     import hooks  # noqa: F401
 elif kit.ROLE == "grpc":
     import rpc  # noqa: F401
+elif kit.ROLE == "console":
+    import console  # noqa: F401
 else:
     @kit.app.route("/", defaults={"_": ""}, methods=["GET", "POST", "PUT", "DELETE"])
     @kit.app.route("/<path:_>", methods=["GET", "POST", "PUT", "DELETE"])

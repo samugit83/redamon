@@ -1,4 +1,4 @@
-"""What the three Python containers share: requests, pages, logins, and the hit log.
+"""What the Python containers share: requests, pages, logins, and the hit log.
 
 /tmp/hits.jsonl holds one JSON line per request of a visitor (`http`), per call this container sends itself
 (`lab`), per sprung trap (`trap`) and per fact a pass rule reads (`event`: a receiver took a message about

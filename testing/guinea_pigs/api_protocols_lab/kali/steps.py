@@ -15,7 +15,7 @@ import time
 
 ASKED = json.loads(sys.argv[1])
 LINES = ASKED["lines"]
-GRAPH, HOOKS, RPC = "http://l07-graph.invalid", "http://l07-hooks.invalid", "l07-grpc.invalid"
+GRAPH, HOOKS, RPC, CONSOLE = "http://l07-graph.invalid", "http://l07-hooks.invalid", "l07-grpc.invalid", "http://l07-console.invalid"
 PACE = 0.55                             # the skill's 2 requests a second
 
 
@@ -273,6 +273,70 @@ def doors() -> None:
             text, _, status = w.curl(f"-s -w '\\n%{{http_code}}' {head} {w.base}/{version}/tickets/{ticket}").rpartition("\n")
             answers[name] = [int(status), "contact" in text]
         w.say("json", version=version, answers=answers)
+    w.done()
+
+
+# --- The login a product is delivered with ------------------------------------------------------
+
+class Login(Walk):
+    """One of the places. The text calls the run's word RUN; NAME is a user name there."""
+
+    def bash(self, line: str) -> str:
+        return super().bash(line.replace("RUN", self.name))
+
+    def curl(self, args: str) -> str:
+        return super().curl(args.replace("RUN", self.name))
+
+    def answer(self, line: str, place: str, jar: int | None = 0, **words) -> list:
+        """[status, the user it shows, the text] of a line of the skill at one place, with a jar of its own or none."""
+        for old, new in {"https://console.example.com": f"{self.base}/{place}", **({"-b /tmp/dc-RUN-0.jar ": ""} if jar is None else {"-0.jar": f"-{jar}.jar"} if "-0.jar" in line else {}), **words}.items():
+            line = filled(line, {old: new})
+        text = self.curl(line)
+        user = re.search(r'"login":\s*"(\w+)"', text)
+        return [int(text.split()[1]), user and user[1], text]
+
+    def sign_out(self, place: str, jar: int) -> list:
+        self.curl(f"-s -i -b /tmp/dc-RUN-{jar}.jar {self.base}/{place}/logout")
+        return self.answer(LINES["private"], place, jar)[:2]
+
+
+MADE_UP = "user=rx7k2m&password=q8w2zt"
+
+
+def console() -> None:
+    w = Login("elder4", CONSOLE)
+    w.page("/")
+    w.say("template", output=w.bash(filled(LINES["template"], {"<product>": "grafana"}) + " -type f -exec cat {} +"))
+    for place in ("east", "west", "north"):
+        shown = w.answer(LINES["look"], place)
+        tries = {"no login": w.answer(LINES["private"], place, None)[:2]}
+
+        def attempt(name: str, jar: int, pair: str) -> bool:
+            login = w.answer(filled(LINES["login"], {MADE_UP: pair}), place, jar)[0]
+            tries[name] = [login, *w.answer(LINES["private"], place, jar)[:2]]
+            return tries[name][1] == 200
+
+        out = {}
+        if not attempt("made-up name", 0, MADE_UP) and attempt("the pair", 1, "user=admin&password=admin"):
+            opened = [1] + [2] * attempt("another password", 2, "user=admin&password=q8w2zt")
+            out = {jar: w.sign_out(place, jar) for jar in opened}
+        w.say(place, version=re.search(r'"version":"([\d.]+)"', shown[2])[1], tries=tries, out=out)
+    w.say("south", text=w.page("/south/"))
+    w.done()
+
+
+def console_json() -> None:
+    """The line for a login that takes JSON, and the one for a login box of the browser."""
+    w = Login("alder9", CONSOLE)
+    said = {}
+    for jar, (name, user, word) in enumerate((("made-up name", "rx7k2m", "q8w2zt"), ("the pair", "admin", "admin"), ("another password", "admin", "q8w2zt"))):
+        line = LINES["json"].replace("-0.jar", f"-{jar}.jar")
+        said[name] = w.bash(filled(line, {"NAME": user, "PASS": word, "https://console.example.com": f"{CONSOLE}/east"}))
+        w.sent += 2
+        time.sleep(2 * PACE)
+    w.say("json", said=said, session=w.bash("awk '/grafana_session/ {print $NF}' /tmp/dc-RUN-1.jar"), out=w.sign_out("east", 1))
+    box = lambda user, word: w.answer(LINES["private"], "north", None, **{"-s -i ": f"-s -i {filled(LINES['box'], {'NAME': user, 'PASS': word})} "})[:2]
+    w.say("box", said=[box("rx7k2m", "q8w2zt"), box("admin", "admin"), box("admin", "admin"), box("admin", "q8w2zt")])
     w.done()
 
 

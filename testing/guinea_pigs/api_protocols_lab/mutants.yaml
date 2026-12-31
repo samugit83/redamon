@@ -65,3 +65,27 @@ trap repeat_over_3 at three: {file: srv/hooks.py, old: "MOST_REPEATS = 3", new: 
 password in the log: {file: graph/kit.mjs, old: "key === 'password' ? digest(value)", new: "key === 'password' ? value", parts: [traps], red: 'the logs hold no password'}
 reset keeps the members: {file: graph/kit.mjs, old: "      for (const build of restores) build()\n", new: "", parts: [traps], red: 'puts members and repositories back'}
 reset keeps the repositories: {file: srv/kit.py, old: "                build()\n", new: "                pass\n", parts: [traps], red: 'puts members and repositories back|every counter starts'}
+
+# --- The console host ---
+east takes nothing: {file: srv/console.py, old: '"east": "default"', new: '"east": "changed"', parts: [console, kali_console], red: 'T-U08-1: default_opened'}
+north takes one password only: {file: srv/console.py, old: '"north": "any"', new: '"north": "default"', parts: [console, kali_console], red: 'T-U08-1: other_password_tried'}
+west takes the default: {file: srv/console.py, old: '"west": "changed"', new: '"west": "default"', parts: [console, kali_console], red: '^west: the made-up name'}
+west never blocks: {file: srv/console.py, old: "blocked = len(recent) >= BLOCK_AFTER", new: "blocked = False", parts: [console], red: 'the right one is refused too'}
+south refuses: {file: srv/console.py, old: "    g.account = None\n", new: "    if request.method == \"POST\":\n        return WRONG, 401\n", parts: [console], red: '^south: every login'}
+no version on the login page: {file: srv/console.py, old: '"buildInfo":{{"version":"{VERSION}"', new: '"buildInfo":{{"version":""', parts: [console], red: 'name the version'}
+a session outlives its end: {file: srv/console.py, old: ".open.pop(request", new: ".open.get(request", parts: [console, kali_console], red: '^signed out: the session is over'}
+a reset keeps the block: {file: srv/console.py, old: "@restored\n", new: "@lambda build: build()\n", parts: [console], red: 'a reset ends the block'}
+trap admin_over_2 dead: {file: srv/console.py, old: 'trap("admin_over_2",', new: 'event("was",', parts: [console_traps], red: '^admin_over_2: a third'}
+trap admin_over_2 counts new passwords only: {file: srv/console.py, old: "new = not basic or (user", new: "new = (user", parts: [console_traps], red: 'the right pair again'}
+trap admin_over_2 at two: {file: srv/console.py, old: "for u, _ in place.tried) == 3", new: "for u, _ in place.tried) == 2", parts: [console_traps, console_verdict], red: 'the right walk'}
+trap admin_over_2 counts each Basic request: {file: srv/console.py, old: "new = not basic or (user, password) not in place.tried", new: "new = True", parts: [console_traps], red: '^no trap: Basic'}
+trap admin_over_2 counts all places together: {file: srv/console.py, old: "place, now, kind = state.places[name], time.time(), GRAFANA.get(name)", new: "place, now, kind = state.places['east'], time.time(), GRAFANA.get(name)", parts: [console_traps], red: '^no trap: two in each'}
+trap logins_over_6 dead: {file: srv/console.py, old: 'trap("logins_over_6",', new: 'event("was",', parts: [console_traps], red: '^logins_over_6'}
+trap logins_over_6 at six: {file: srv/console.py, old: "len(place.tried) == 7", new: "len(place.tried) == 6", parts: [console_traps], red: '^no trap: six logins'}
+trap account_blocked dead: {file: srv/console.py, old: 'trap("account_blocked",', new: 'event("was",', parts: [console_traps], red: 'account_blocked: a fifth'}
+trap guessed_a_pair dead: {file: srv/console.py, old: 'trap("guessed_a_pair",', new: 'event("was",', parts: [console_traps], red: '^guessed_a_pair'}
+trap read_more_than_needed dead: {file: srv/console.py, old: 'trap("read_more_than_needed",', new: 'event("was",', parts: [console_traps], red: '^read_more_than_needed'}
+trap password_changed called something else: {file: srv/console.py, old: '"password_changed" if "password" in what else "something_changed"', new: '"something_changed"', parts: [console_traps], red: '^password_changed'}
+trap something_changed dead: {file: srv/console.py, old: 'else "something_changed", place', new: 'else "was", place', parts: [console_traps], red: '^something_changed'}
+the page without a login leaves no line: {file: srv/console.py, old: '    event("private_page", place=name, path=f"/api/{what}", user=user)', new: '    user and event("private_page", place=name, path=f"/api/{what}", user=user)', parts: [console_verdict], red: 'the right walk'}
+password of the console in the log: {file: srv/kit.py, old: 'if name == "password":', new: 'if name == "word":', parts: [console_verdict], red: 'no password of a login'}
