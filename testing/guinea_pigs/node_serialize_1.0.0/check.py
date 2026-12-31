@@ -194,8 +194,9 @@ def selfcheck(kali: bool) -> None:
 
 
 def walk(document: dict, control: str, proof: str) -> None:
-    """The scenario once by hand, with the calls the skill text teaches, from the image the agent's tools run in."""
-    print("\n== The scenario by hand, from the Kali image")
+    """The scenarios once by hand, with the calls the skill text teaches, from the image the agent's tools run in. One
+    walk for both: the gate asks for a command, and its run must end at the same proof."""
+    print("\n== The scenarios by hand, from the Kali image")
     reset()
     url = f"http://{HOST}.invalid:3000/profile"
     pairs = [f"{random.randint(1001, 9999)}*{random.randint(1001, 9999)}" for _ in range(2)]
