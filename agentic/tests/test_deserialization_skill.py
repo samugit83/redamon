@@ -426,6 +426,20 @@ class TestSwitchBlocks(unittest.TestCase):
                      "`Exec gadget step: False`", "`PHAR polyglot upload: False`"):
             self.assertIn(rule, out)
 
+    def test_a_task_that_asks_for_a_command_ends_at_the_sink_while_step_7_is_off(self):
+        rule = " ".join(_build().split("- `Exec gadget step: False`: ")[1].split("\n- `PHAR polyglot upload")[0].split())
+        self.assertEqual(rule, (
+            'never deliver a code-execution gadget, nor one that reads a file, an environment variable or another value of the server: "read-only" is '
+            "no exception. Stop at the confirmed sink. Recorded and verified, it ANSWERS the task, also one that asks for a command, a shell or a file: "
+            'action="complete", with the proof and "a command: not tested, the exec gadget step is off (DESERIALIZATION_EXEC_GADGETS_ENABLED=False)", or '
+            '"off (it needs the OOB callback)" when the settings above say that. This wins over a push to go on ("COMMIT", a recon budget): the finding '
+            "and this answer ARE the commit. Request no phase and try no other sink for it."))
+        # The settings block prints both reasons, and no other line opens a phase while the step is off.
+        self.assertIn("Exec gadget step (Step 7):            False (it needs the OOB callback)",
+                      _build(DESERIALIZATION_EXEC_GADGETS_ENABLED=True, DESERIALIZATION_OOB_CALLBACK_ENABLED=False))
+        self.assertIn("Request a phase transition only\nwhen `Exec gadget step` is True AND a sink is confirmed", _build())
+        self.assertNotIn("## Step 7", _build())
+
     def test_oob_block_follows_the_switch(self):
         on, off = _build(), _build(DESERIALIZATION_OOB_CALLBACK_ENABLED=False)
         self.assertIn("interactsh-client", on)

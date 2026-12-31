@@ -66,8 +66,14 @@ Rules the settings decide:
   runtimes. A candidate in another runtime gets the error channel only, a Node one
   no probe at all; say that
   the project excluded its runtime.
-- `Exec gadget step: False`: never deliver a code-execution gadget. Stop at the
-  confirmed sink.
+- `Exec gadget step: False`: never deliver a code-execution gadget, nor one that reads a
+  file, an environment variable or another value of the server: "read-only" is no exception.
+  Stop at the confirmed sink. Recorded and verified, it ANSWERS the task, also one that asks
+  for a command, a shell or a file: action="complete", with the proof and "a command: not
+  tested, the exec gadget step is off (DESERIALIZATION_EXEC_GADGETS_ENABLED=False)", or "off
+  (it needs the OOB callback)" when the settings above say that. This wins over a push to go
+  on ("COMMIT", a recon budget): the finding and this answer ARE the commit. Request no phase
+  and try no other sink for it.
 - `PHAR polyglot upload: False`: never upload a file to the target.
 
 ### Sandbox reality (what you can and cannot finish here)
