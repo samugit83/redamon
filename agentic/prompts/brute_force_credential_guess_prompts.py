@@ -428,14 +428,14 @@ use the same `/tmp`.
 2. **CONTROL**: a made-up name with a made-up password, so that no real account is touched:
    `-s -i -c /tmp/dc-RUN-0.jar -d "user=rx7k2m&password=q8w2zt" https://console.example.com/login`
    `-s -i -b /tmp/dc-RUN-0.jar https://console.example.com/api/user`
-   PRIVATE opens: this login takes everybody. No finding about a default, go to 6.
+   PRIVATE opens: it takes everybody. Record nothing, go to 6.
 3. **THE PAIR**: the same two calls with the documented pair and `/tmp/dc-RUN-1.jar`. Only PRIVATE decides: a 200, a
    cookie or a redirect of the login alone proves nothing. A page that asks for a new password counts as
    PRIVATE when the controls do not get it. Never fill it in.
 4. **Only after a success, one more control**: the same user name with a made-up password and `/tmp/dc-RUN-2.jar`.
    A pair of this name was refused before: that was this control, send no third.
-   PRIVATE opens too: any password works (a honeypot, or no check). No finding about a default, go to 6.
-5. That is the answer. Record it, read nothing else, change nothing, do not use the access, also not to show
+   PRIVATE opens too: record nothing, go to 6.
+5. Record it, read nothing else, change nothing, do not use the access, also not to show
    what it is worth: write "what the account can do: not tried". After 6 only the next named login page.
 6. **The end, always, also when a step failed or you stop early**: sign out every jar that opened PRIVATE with
    the product's own link, see PRIVATE refused, then delete your jars: `rm -f /tmp/dc-RUN-*.jar` in `kali_shell`.
@@ -455,6 +455,7 @@ then `t.close()`, no command. The answer is the proof there, with the same two c
 | Seen | Say |
 | --- | --- |
 | the pair opened PRIVATE, both controls did not | record it, once, in the response that reads step 4 |
+| a control opened PRIVATE too | no finding, a lead: "takes any password, a honeypot or no check" |
 | the pair was refused | "the documented default was not accepted, N pairs tried". Not "changed": a locked name answers the same |
 | 429, "locked", no answer (`000`), a token under another name | "not tested" and why: that was no refusal |
 

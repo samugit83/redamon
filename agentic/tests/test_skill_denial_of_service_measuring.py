@@ -42,7 +42,7 @@ MEASURING = {**ALL_ON, "ROE_ALLOW_DOS": True, KEY: True}
 
 #: Every number of the six texts outside the scripts.
 NUMBERS = {'measure_first': [],
- 'algorithmic_complexity': ['1', '100,000', '1067', '2', '200', '407', '512', '8', '80'],
+ 'algorithmic_complexity': ['1', '100,000', '1067', '2', '407', '512', '8', '80'],
  'malformed_input': ['1', '2', '3'],
  'message_amplification': ['1', '2', '3', '4', '70', '799'],
  'message_amplification_off': ['3'],
@@ -94,7 +94,7 @@ def test_no_new_number_and_no_new_address():
     assert numbers == NUMBERS
     assert "Then only the MEASURING sections at the end of this skill count." in flat(FIRST)
     assert BROKEN.rstrip().endswith('Record no finding. No version: "not tested: version unknown".')
-    assert flat(MAIL).count("mailbox") == 2 and "| NO FINDING | Also for a page that is always slow" in flat(GROWTH)
+    assert flat(MAIL).count("mailbox") == 2 and "| NO FINDING | Also when the numbers look like growth to you: record nothing" in flat(GROWTH)
     assert all("timeout=10)" in script for script in (LIST, SEARCH, FLOOD))
 
 
@@ -169,6 +169,7 @@ class Run:
                 else:
                     sys.modules[name] = module
         self.said = out.getvalue() + end
+        self.last = (out.getvalue().splitlines() or [""])[-1]
         self.verdict = next((v for v in ("GROWS", "DEARER", "STOP", "NO FINDING") if v in self.said), "")
 
 
@@ -219,10 +220,13 @@ SQUARE = lambda second_at: lambda d, n, t: 0.04 + (items(d) / second_at) ** 2 + 
 RUNS = 60
 
 
-def test_the_three_things_nobody_changes_are_named_and_are_in_the_script():
-    line = ("Three things in this script are never changed: the stop at 2 seconds (`t > 2`), `MOST` (lower is fine), "
+def test_the_four_things_nobody_changes_are_named_and_are_in_the_script():
+    line = ("Four things in this script are never changed: the stop at 2 seconds (`t > 2`), `MOST` (lower is fine), the last `if`, "
             "and one request at a time (no threads, no second copy).")
-    assert line in flat(GROWTH) and GROWTH.index("Three things in this script") < GROWTH.index("```python")
+    assert line in flat(GROWTH) and GROWTH.index("Four things in this script") < GROWTH.index("```python")
+    assert re.sub(r"\s+", " ", LIST[LIST.rindex("    if "):]) == (
+        " if not (full > 0.2 and full > 3 * half > 0.18 * full and 0.35 * full < most < 0.7 * full and full - most > 1.2 * (most - half)): "
+        'no("Not square: equal steps = a limiter, one leap = a wait") print("GROWS, seen twice") ')
     assert "if r.status_code != 200 or t > 2: sys.exit(" in LIST and re.search(r'^USUAL, SEP, MOST = .*, 4096$', LIST, re.M)
     assert "while n < MOST:" in LIST and "time.sleep(0.7)" in LIST
     assert not re.search(r"thread|asyncio|concurrent|Pool|multiprocessing", LIST + SEARCH + FLOOD)
@@ -236,19 +240,46 @@ def test_what_the_growth_text_must_say():
         "Never one that works later (a job number): nothing stops the script there.",
         "Never one that looks for the best combination", 'Say "slow patterns: not tested".', "**A. A list**, with `execute_code`.",
         '`cwe_ids` ["CWE-407"], `severity` "medium" |', '`cwe_ids` ["CWE-1067"], `severity` "low" |', '`weakness` "dos", `confidence` 80,',
-        "A page size is not tested: 200 rows are no flaw, 100,000 are the attack.",
+        "Never test a page size: 100,000 rows are the attack.",
         "**at most 2 pages in a run**, A and B together, unless the operator names more",
-        "One run per page: the script repeats everything itself.",
+        "unless the operator names more. One run per page. **Which page.**",
         'computed, never sent. Never write that the service can be taken down. **Then the next named page, or end**: no other page or field, '
         'no page twice, no longer list, no attack from above "to show the impact". Write what was not tried.',
         "It changes nothing, sends nothing and costs nobody money",
         "Never one character many times, nested brackets, an unfinished pattern, an archive, or a big value in a field with a checked format",
-        "| STOP, or an error | The test of this page is over: no second run, no smaller step.",
-        '"Stopped at the 2 second limit" is no finding',
-        "Also for a page that is always slow, makes long lists wait, or grows in step with the list: normal",
-        "**Record it once**, in the response that reads the output",
+        "| STOP, or an error | This page is done: no second run, no smaller step, no finding |",
+        "| Last line | It is the result: do not judge the numbers again | | --- | --- | | GROWS, seen twice |",
+        '| NO FINDING | Also when the numbers look like growth to you: record nothing, answer "not shown" with reason and numbers |',
+        "**Record only GROWS or DEARER, once**, in the response that reads it: `finding_type`",
     ):
         assert said in text, said
+
+
+#: The two pages of a live run, without noise: the time grows with the square of the list, or with every item over 600.
+LAB = {"square": lambda d, n, t: 0.035 + (items(d) / 2000) ** 2, "limiter": lambda d, n, t: 0.035 + max(0, items(d) - 600) * 7e-4}
+
+
+def test_a_no_is_the_whole_answer_and_the_last_line():
+    """A live run read a bare NO FINDING in the error output as a stop halfway, measured by eye (3.99 times for twice the list) and
+    recorded a limiter as confirmed."""
+    limiter, square = Run(LIST, LAB["limiter"]), Run(LIST, LAB["square"])
+    half, most, full = map(float, re.search(r"extra seconds at \[896, 1344, 1792\] \[(.*)\]", limiter.said)[1].split(", "))
+    assert full / half > 3.9 and abs((full - most) - (most - half)) < 0.01, "by eye this is a square"
+    tail_of_a_no = ": not shown, record nothing. Result: NO FINDING"
+    assert limiter.last == "Not square: equal steps = a limiter, one leap = a wait" + tail_of_a_no
+    assert Run(LIST, HARMLESS["even"]).last == "Under 0.3 s up to 4096 items" + tail_of_a_no
+    assert Run(SEARCH, HARMLESS["even"]).last == "Not dearer every time" + tail_of_a_no
+    assert square.last == "GROWS, seen twice" and Run(SEARCH, lambda d, n, t: 0.04 + d["items"].startswith("%")).last == "DEARER in all 8"
+    assert Run(SEARCH, lambda d, n, t: 0.04 + (d["items"].startswith("%") and n > 2)).verdict == "NO FINDING", "seven of eight"
+    assert [(len(r.sent), max(map(items, r.sent))) for r in (square, limiter)] == [(54, 1792), (36, 1792)], "the load of the script as it was"
+    for script in (LIST, SEARCH):
+        assert script.count("sys.exit(") == 2 and 'sys.exit("STOP: refused or over 2 seconds")' in script, "a no is no error"
+
+
+def test_no_table_leaves_a_second_reading():
+    for text in (GROWTH, MAIL):
+        assert flat(text).count("It is the result") == 1
+    assert "four times" not in GROWTH.split("```")[-1], "a rule of thumb that a limiter meets too"
 
 
 @pytest.mark.parametrize("name", HARMLESS)
@@ -371,7 +402,9 @@ def test_what_the_message_text_must_say():
         'SMS, calls and letters cost money: action="ask_user" with the number of messages first, and only after a clear yes.',
         "Send ONE request. Its message must arrive within 2 minutes, else stop",
         '| more messages than requests, at the first or later | record it, `severity` "medium", with the factor |',
-        "| fewer messages, or an answer that says wait | a limit works, even if the page still says \"sent\": no finding |",
+        "| fewer messages, or an answer that says wait | a limit works, even if it says \"sent\": no finding |",
+        "| Seen | It is the result, also for late or high limits | | --- | --- | | five requests, five messages, and no answer names a limit "
+        '| record it, `severity` "low" |',
         'Write "five in N seconds, no limit up to five seen, more not sent"',
         "ask the operator whether a limit per hour exists", "Not the address itself",
     ):

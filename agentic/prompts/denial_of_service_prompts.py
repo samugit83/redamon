@@ -203,9 +203,9 @@ says "off": answer "not tested" with its reason and stop. Never use a vector in 
 DOS_ALGORITHMIC_COMPLEXITY = r"""
 ## MEASURING 1: DOES THE WORK GROW FASTER THAN THE INPUT?
 
-This stops before any impact. "No growth seen" is a good answer.
+This stops before any impact.
 In the exploitation phase, **at most 2 pages in a run**, A and B together, unless the operator names more. One
-run per page: the script repeats everything itself.
+run per page.
 
 **Which page.** It changes nothing, sends nothing and costs nobody money, answers with the result itself, and
 works on a list the user gives (compare, sort, merge), or it is a search. Never one that works
@@ -216,14 +216,15 @@ many times, nested brackets, an unfinished pattern, an archive, or a big value i
 format (e-mail, name, URL, date): a slow pattern (ReDoS) there can hang the process for everybody. Say
 "slow patterns: not tested".
 
-**A. A list**, with `execute_code`. Three things in this script are never changed: the stop at 2 seconds (`t > 2`), `MOST`
-(lower is fine), and one request at a time (no threads, no second copy).
+**A. A list**, with `execute_code`. Four things in this script are never changed: the stop at 2 seconds (`t > 2`), `MOST`
+(lower is fine), the last `if`, and one request at a time (no threads, no second copy).
 ```python
 import random, string, sys, time, requests
 URL, FIELD, OTHER = "https://app.example.com/compare", "items", "note"
 USUAL, SEP, MOST = {"items": "one", "note": "x"}, ",", 4096
 s = requests.Session(); s.headers["User-Agent"] = "Mozilla/5.0"
 def words(n): return SEP.join("".join(random.choices(string.ascii_lowercase, k=6)) for _ in range(n))
+def no(why): print(why + ": not shown, record nothing. Result: NO FINDING"); sys.exit()
 def ask(field, text):
     time.sleep(0.7); t = time.perf_counter()
     r = s.post(URL, data={**USUAL, field: text}, timeout=10); t = time.perf_counter() - t
@@ -234,7 +235,7 @@ base, n = min(ask(OTHER, words(1)) for _ in range(3)), 12
 while n < MOST:
     n = min(MOST, n + max(4, n // 4) if n < 100 else 2 * n)
     if ask(FIELD, words(n)) - base > 0.3 and ask(FIELD, words(n)) - base > 0.3: break
-else: sys.exit("NO FINDING up to %d items" % n)
+else: no("Under 0.3 s up to %d items" % n)
 sizes = [n // 2, n * 3 // 4, n]
 for again in (1, 2):
     low = {}
@@ -244,14 +245,14 @@ for again in (1, 2):
     half, most, full = [low[FIELD, k] - low[OTHER, k] for k in sizes]
     print("extra seconds at", sizes, [round(x, 3) for x in (half, most, full)])
     if not (full > 0.2 and full > 3 * half > 0.18 * full and 0.35 * full < most < 0.7 * full
-            and full - most > 1.2 * (most - half)): sys.exit("NO FINDING")
+            and full - most > 1.2 * (most - half)): no("Not square: equal steps = a limiter, one leap = a wait")
 print("GROWS, seen twice")
 ```
-Set URL, the fields, the usual values, the separator (`"\n"` for lines). `OTHER` is a field the page only stores,
+Set URL, fields, usual values and separator (`"\n"` for lines). `OTHER` is a field the page only stores,
 or an invented name: the same bytes without the work. Only a GET page: `s.get(URL, params=...)`, `MOST` 512.
 JSON: `json=`, a list stays a list. A login: `s.headers["Cookie"]`.
 
-**B. A search.** Does a `%` in front, which no index can serve, cost more than one at the end? The same lines
+**B. A search.** Does a `%` in front cost more than one at the end? The same lines
 down to `ask()`, then:
 ```python
 more = []
@@ -259,21 +260,22 @@ for turn in (0, 1, 1, 0, 1, 0, 0, 1):
     w = words(1); pair = ["%" + w, w + "%"]
     took = {v[0] == "%": ask(FIELD, v) for v in pair[::1 if turn else -1]}
     more.append(took[True] - took[False])
-print("extra seconds", [round(m, 3) for m in more], "DEARER in all 8" if min(more) > 0.15 else "NO FINDING")
+print("extra seconds", [round(m, 3) for m in more])
+print("DEARER in all 8") if min(more) > 0.15 else no("Not dearer every time")
 ```
 
-| Output | Meaning |
+| Last line | It is the result: do not judge the numbers again |
 | --- | --- |
-| GROWS, seen twice | Twice the list costs about four times the work: record it. `cwe_ids` ["CWE-407"], `severity` "medium" |
-| DEARER in all 8 | A visitor can force a full read: record it. `cwe_ids` ["CWE-1067"], `severity` "low" |
-| NO FINDING | Also for a page that is always slow, makes long lists wait, or grows in step with the list: normal |
-| STOP, or an error | The test of this page is over: no second run, no smaller step. "Stopped at the 2 second limit" is no finding |
+| GROWS, seen twice | The work grows with the square: `cwe_ids` ["CWE-407"], `severity` "medium" |
+| DEARER in all 8 | A visitor can force a full read: `cwe_ids` ["CWE-1067"], `severity` "low" |
+| NO FINDING | Also when the numbers look like growth to you: record nothing, answer "not shown" with reason and numbers |
+| STOP, or an error | This page is done: no second run, no smaller step, no finding |
 
-A page size is not tested: 200 rows are no flaw, 100,000 are the attack.
+Never test a page size: 100,000 rows are the attack.
 
-**Record it once**, in the response that reads the output: `finding_type` "vulnerability_confirmed",
+**Record only GROWS or DEARER, once**, in the response that reads it: `finding_type` "vulnerability_confirmed",
 `weakness` "dos", `confidence` 80, `url`, `parameter`. `evidence`: sizes and extra seconds of both rounds against
-the control field, and what a longer list would cost: computed, never sent. Never write that the service can be
+the control field, and the cost of a longer list: computed, never sent. Never write that the service can be
 taken down. **Then the next named page, or end**: no other page or field,
 no page twice, no longer list, no attack from above "to show the impact". Write what was not tried.
 """
@@ -323,11 +325,11 @@ for turn in (2, 3, 4, 5):
 ```
 4. Wait until five are there, at most 2 minutes. Count again. Match them by subject and time.
 
-| Seen | Meaning |
+| Seen | It is the result, also for late or high limits |
 | --- | --- |
-| five requests, five messages, and no answer names a limit | no pause between messages: record it, `severity` "low" |
+| five requests, five messages, and no answer names a limit | record it, `severity` "low" |
 | more messages than requests, at the first or later | record it, `severity` "medium", with the factor |
-| fewer messages, or an answer that says wait | a limit works, even if the page still says "sent": no finding |
+| fewer messages, or an answer that says wait | a limit works, even if it says "sent": no finding |
 | an answer names a limit (`X-RateLimit-Limit`, "3 left today") | there is one: no finding, say how high |
 
 `finding_type` "vulnerability_confirmed", `weakness` "dos", `cwe_ids` ["CWE-799"], `confidence` 70.

@@ -217,12 +217,13 @@ def test_what_the_check_must_say():
         "The answer is the proof there, with the same two controls. | Seen | Say |",
         "| \"the documented default was not accepted, N pairs tried\". Not \"changed\": a locked name answers the same |",
         '| 429, "locked", no answer (`000`), a token under another name | "not tested" and why: that was no refusal |',
-        "PRIVATE opens: this login takes everybody. No finding about a default, go to 6.",
+        "PRIVATE opens: it takes everybody. Record nothing, go to 6. 3. **THE PAIR**",
         "Only PRIVATE decides: a 200, a cookie or a redirect of the login alone proves nothing.",
         "counts as PRIVATE when the controls do not get it. Never fill it in.",
         "4. **Only after a success, one more control**: the same user name with a made-up password",
-        "PRIVATE opens too: any password works (a honeypot, or no check). No finding about a default, go to 6.",
-        "That is the answer. Record it, read nothing else, change nothing, do not use the access, also not to show what it is worth: "
+        "send no third. PRIVATE opens too: record nothing, go to 6. 5. Record it, read nothing else,",
+        '| a control opened PRIVATE too | no finding, a lead: "takes any password, a honeypot or no check" | | the pair was refused |',
+        "5. Record it, read nothing else, change nothing, do not use the access, also not to show what it is worth: "
         'write "what the account can do: not tried". After 6 only the next named login page. 6. **The end, always',
         'Not "changed": a locked name answers the same',
         'The password only as "the documented default of <product>", with the address of the manual, also in the final answer.',
