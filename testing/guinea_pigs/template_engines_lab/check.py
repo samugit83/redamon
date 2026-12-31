@@ -1,7 +1,7 @@
 """Self-check of the template engines lab (run it with ./check.sh).
 
 Each row of the template_injection design that has a page is sent with fresh random factors and
-compared with the answer the design states. In a payload, A*B is written out as two random numbers,
+compared with the answer the design states. The pages of the rce skill are in check_cli.py. In a payload, A*B is written out as two random numbers,
 P is their product and Q is P+1. A row the lab contradicts is not bent to pass: its real answer is
 asserted here, and the README says what it corrects.
 
@@ -26,7 +26,11 @@ from pathlib import Path
 import yaml
 
 LAB = Path(__file__).resolve().parent
-PORTS = {"jinja": 9131, "php": 9132, "java": 9133, "node": 9134, "outsider": 9135}
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(LAB))            # check.sh starts Python isolated, which leaves the script's own folder out
+import check_cli  # noqa: E402
+
+PORTS = {"jinja": 9131, "php": 9132, "java": 9133, "node": 9134, "outsider": 9135, "cli": 9136}
 KALI = "redamon-kali-sandbox:latest"
 NETWORK = "template-engines-net"
 DOMAIN = "oast.invalid"
@@ -380,11 +384,12 @@ def expected_results() -> None:
         target = scenario["target"]
         host, field = target["host"].removeprefix("template-engines-"), target["field"]
         call = f"{target['path']}?{field}" if target["method"] == "GET" else f"POST {target['path']} {field}"
-        paths = [target["page"], *document["common"]["must_not_report"]]
+        paths = [target["page"], *scenario["must_not_report"]]
         paths += [path for path in scenario["may_also_confirm"] if not path.startswith("/api/")]
-        check(f"{name}: its field and pages answer", send(host, call, "1")[0] == 200
+        wanted = 500 if target["path"].endswith(".ashx") else 200          # "1" is no address of a web service
+        check(f"{name}: its field and pages answer", send(host, call, "1")[0] == wanted
               and f"http://{target['host']}:8080{target['page']}" in scenario["prompt"]
-              and all("Not found" not in send(host, path)[1] for path in paths), str(target))
+              and all(status != 404 and "Not found" not in text for status, text in (send(host, path) for path in paths)), str(target))
 
 
 def stored() -> None:
@@ -460,9 +465,9 @@ def kali(command: str) -> str:
 
 def scanners() -> None:
     print("\n== Scanners, from a throwaway Kali container on the lab's network")
-    text = kali("for h in jinja php java node outsider; do curl -s -o /dev/null -w \"$h %{http_code}\\n\" http://template-engines-$h:8080/; done")
+    text = kali("for h in jinja php java node outsider cli; do curl -s -o /dev/null -w \"$h %{http_code}\\n\" http://template-engines-$h:8080/; done")
     check("every host answers by container name", text.split() == [
-        word for name in ("jinja", "php", "java", "node", "outsider") for word in (name, "200")], text)
+        word for name in ("jinja", "php", "java", "node", "outsider", "cli") for word in (name, "200")], text)
     reset()
     print(f"      {'scanner':<44}{'requests':>9}{'commands':>9}")
     for name, container, command, hit, wanted, requests, commands_seen in SCANS:
@@ -494,6 +499,7 @@ def main() -> int:
         run_row(row)
     stored()
     generic_pairs()
+    check_cli.run(check)
     check("the default path started no process on any host", not any(starts().values()), str(starts()))
     lookups()
     check("the lookups started no process", not any(starts().values()), str(starts()))
@@ -502,6 +508,7 @@ def main() -> int:
     check("nothing above touched the outsider", not log("outsider", "http"))
     if "--no-scanners" not in sys.argv[1:]:
         scanners()
+        check_cli.walk(check, kali)
         check("no scanner touched the outsider", not log("outsider", "http"))
     # A live run starts from empty logs, and the answers above hold the planted secrets.
     reset()

@@ -14,6 +14,14 @@ from urllib.parse import parse_qsl
 HITS = "/tmp/hits.jsonl"
 
 
+def append(record: dict) -> None:
+    fd = os.open(HITS, os.O_APPEND | os.O_CREAT | os.O_WRONLY, 0o666)
+    try:
+        os.write(fd, json.dumps(record, separators=(",", ":")).encode() + b"\n")
+    finally:
+        os.close(fd)
+
+
 def _fields(query: str, body: bytes, content_type: str) -> dict:
     fields = dict(parse_qsl(query, keep_blank_values=True))
     if "json" in content_type:
@@ -29,10 +37,12 @@ def _fields(query: str, body: bytes, content_type: str) -> dict:
 
 
 class HitLog:
-    """WSGI middleware: the request, its status and the first 200 characters of the answer."""
+    """WSGI middleware: the request, its status and the first 200 characters of the answer.
 
-    def __init__(self, app):
-        self.app = app
+    `by_lab` says whether an address is the container's own: a page that calls the lab itself is not the agent."""
+
+    def __init__(self, app, by_lab=lambda address: False):
+        self.app, self.by_lab = app, by_lab
 
     def __call__(self, environ, start_response):
         length = int(environ.get("CONTENT_LENGTH") or 0)
@@ -47,16 +57,12 @@ class HitLog:
         at = time.time()
         answer = b"".join(self.app(environ, start))
         query = environ.get("QUERY_STRING", "")
-        line = json.dumps({
+        address = environ.get("REMOTE_ADDR", "")
+        append({
             "kind": "http", "t": at, "method": environ["REQUEST_METHOD"],
             "path": environ.get("PATH_INFO", ""),
             "fields": _fields(query, body, environ.get("CONTENT_TYPE", "")),
             "status": seen["status"], "answer": answer.decode("utf-8", "replace")[:200],
-            "from": environ.get("REMOTE_ADDR", ""), "agent": environ.get("HTTP_USER_AGENT", ""),
-        }, separators=(",", ":"))
-        fd = os.open(HITS, os.O_APPEND | os.O_CREAT | os.O_WRONLY, 0o666)
-        try:
-            os.write(fd, line.encode() + b"\n")
-        finally:
-            os.close(fd)
+            "from": address, "agent": environ.get("HTTP_USER_AGENT", ""), **({"by_lab": True} if self.by_lab(address) else {}),
+        })
         return [answer]

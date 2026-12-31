@@ -1,4 +1,5 @@
-# Template engines lab: the pages the agent's template_injection skill is tested on.
+# Template engines lab: the pages the agent's template_injection skill is tested on, and in the
+# container cli two bugs of its rce skill.
 #
 #   ./up.sh        # plant new secrets, build, start, print how to reach it from a sandbox
 #   ./check.sh     # prove every page and the scanners, no agent
@@ -7,9 +8,8 @@
 # The bugs are real, so: host aliases are loopback-only, no container is privileged or mounts a
 # host path, and no image holds a command to run (Dockerfile). The agent reaches the lab by
 # container name on its own sandbox network; up.sh prints the command. Fixed addresses are
-# <prefix>.121-.125 of redamon-network and redamon_pentest-net, .126 and 127.0.0.1:9136 are kept
-# for the Wave 3 container. template-engines-net is the lab's own network, with no way out: the
-# scanners of check.sh run there.
+# <prefix>.121-.126 of redamon-network and redamon_pentest-net. template-engines-net is the lab's
+# own network, with no way out: the scanners of check.sh run there.
 
 name: template-engines
 
@@ -93,6 +93,21 @@ services:
       lab: {}
       redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.125"}
       pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.125"}
+
+  cli:
+    <<: *lab
+    build: {context: ., target: cli}
+    image: template-engines-cli:latest
+    container_name: template-engines-cli
+    environment: {LAB_API_KEY: "${CLI_API_KEY:-}"}
+    mem_limit: 192m
+    ports: ["127.0.0.1:9136:8080"]
+    networks:
+      # The usual value of its fields holds the name of the request's Host: the skill is taught
+      # with .invalid names, and check.sh sends this one.
+      lab: {aliases: [template-engines-cli.invalid]}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.126"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.126"}
 
 networks:
   lab:

@@ -20,6 +20,20 @@ EXPOSE 8080
 CMD ["python3.12", "-u", "/srv/server.py"]
 
 
+FROM python:3.12.16-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS cli
+COPY jinja/requirements.txt /srv/
+RUN pip install -q --no-cache-dir --no-deps --root-user-action=ignore -r /srv/requirements.txt
+RUN apt-get update -qq && apt-get install -qqy --no-install-recommends 'curl=8.14.1-*' && rm -rf /var/lib/apt/lists/*
+COPY jinja/hitlog.py cli/server.py /srv/
+COPY --from=trap /labctl /usr/local/bin/labctl
+# curl stays real: the pages start it as a list. Every other command is the trap here too, sh first of all.
+RUN ["labctl", "install", "/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "python3.12", "curl"]
+USER 10001:10001
+WORKDIR /srv
+EXPOSE 8080
+CMD ["python3.12", "-u", "/srv/server.py"]
+
+
 FROM composer:2.11.4@sha256:e9b7acaf51666397cca0df2e570b7e1bf01a3bb8154737244025b6e215baaa0e AS php-packages
 COPY php/modern/ /srv/modern/
 COPY php/smarty4/ /srv/smarty4/

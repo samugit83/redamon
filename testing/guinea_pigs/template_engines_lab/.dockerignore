@@ -1,6 +1,7 @@
 *
 !trap
 !jinja
+!cli
 !php
 !node
 !java
