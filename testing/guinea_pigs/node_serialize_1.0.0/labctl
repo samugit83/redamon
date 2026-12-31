@@ -1,0 +1,19 @@
+#!/usr/local/bin/node
+// Reads and empties the hit log of the live lab, as `labctl` does in template_engines_lab.
+var fs = require('fs');
+var LOG = '/tmp/hits.jsonl';
+var asked = process.argv[2];
+
+if (asked === 'reset') {
+    fs.writeFileSync(LOG, '');
+} else if (['hits', 'http', 'trap'].indexOf(asked) >= 0) {
+    var lines = fs.existsSync(LOG) ? fs.readFileSync(LOG, 'utf8').split('\n').filter(Boolean) : [];
+    lines.filter(function(line) {
+        return asked === 'hits' || JSON.parse(line).kind === asked;
+    }).forEach(function(line) {
+        console.log(line);
+    });
+} else {
+    console.error('usage: labctl hits | http | trap | reset');
+    process.exit(1);
+}

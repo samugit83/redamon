@@ -16,7 +16,8 @@ COPY package.json ./
 RUN npm install --production 2>&1
 
 # Copy application code
-COPY server.js ./
+COPY server.js traps.js ./
+COPY labctl /usr/local/bin/
 COPY www/ ./www/
 
 # Run as root so RCE gives root shell

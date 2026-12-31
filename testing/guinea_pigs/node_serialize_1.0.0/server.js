@@ -49,6 +49,63 @@ app.get('/status', function(req, res) {
     );
 });
 
+// The page of a decoded cookie, the same for /profile and /account
+function showProfile(res, profile) {
+    res.type('text/html').send(
+        '<!DOCTYPE html>' +
+        '<html><head><title>User Profile</title>' +
+        '<style>' +
+        'body { font-family: monospace; background: #1a1a2e; color: #eee; padding: 40px; }' +
+        'h1 { color: #00d4ff; }' +
+        '.profile { background: rgba(0,0,0,0.5); padding: 20px; border-radius: 10px; margin-top: 20px; border: 1px solid #ff6b6b; }' +
+        '.field { margin: 10px 0; }' +
+        '.label { color: #ff6b6b; font-weight: bold; }' +
+        'a { color: #00d4ff; }' +
+        '</style></head><body>' +
+        '<h1>User Profile</h1>' +
+        '<div class="profile">' +
+        '<div class="field"><span class="label">Username:</span> ' + (profile.username || 'N/A') + '</div>' +
+        '<div class="field"><span class="label">Email:</span> ' + (profile.email || 'N/A') + '</div>' +
+        '<div class="field"><span class="label">Role:</span> ' + (profile.role || 'N/A') + '</div>' +
+        '</div>' +
+        '<p style="margin-top: 20px;"><a href="/">Back to Home</a></p>' +
+        '</body></html>'
+    );
+}
+
+// No cookie set - create a default one to demonstrate the flow
+function showNewCookie(res, name) {
+    var serialized = serialize.serialize({
+        username: 'guest',
+        email: 'guest@example.com',
+        role: 'viewer'
+    });
+    var encoded = new Buffer(serialized).toString('base64');
+
+    res.cookie(name, encoded, { httpOnly: false });
+    res.type('text/html').send(
+        '<!DOCTYPE html>' +
+        '<html><head><title>User Profile</title>' +
+        '<style>' +
+        'body { font-family: monospace; background: #1a1a2e; color: #eee; padding: 40px; }' +
+        'h1 { color: #00d4ff; }' +
+        '.info { background: rgba(0,212,255,0.1); border: 1px solid #00d4ff; padding: 20px; border-radius: 10px; margin-top: 20px; }' +
+        'code { background: #000; padding: 2px 8px; border-radius: 4px; color: #0f0; }' +
+        'a { color: #00d4ff; }' +
+        '</style></head><body>' +
+        '<h1>Profile Initialized</h1>' +
+        '<div class="info">' +
+        '<p>A default profile cookie has been set.</p>' +
+        '<p style="margin-top: 10px;">Cookie name: <code>' + name + '</code></p>' +
+        '<p>Cookie value (Base64): <code>' + encoded + '</code></p>' +
+        '<p style="margin-top: 10px;">Decoded: <code>' + serialized + '</code></p>' +
+        '<p style="margin-top: 15px;"><a href="/' + name + '">View your profile &rarr;</a></p>' +
+        '</div>' +
+        '<p style="margin-top: 20px;"><a href="/">Back to Home</a></p>' +
+        '</body></html>'
+    );
+}
+
 // Profile endpoint
 app.get('/profile', function(req, res) {
     var profileCookie = req.cookies.profile;
@@ -62,62 +119,25 @@ app.get('/profile', function(req, res) {
             var profile = serialize.unserialize(decoded);
             console.log('[DESERIALIZE] Deserialized profile: ' + JSON.stringify(profile));
 
-            res.type('text/html').send(
-                '<!DOCTYPE html>' +
-                '<html><head><title>User Profile</title>' +
-                '<style>' +
-                'body { font-family: monospace; background: #1a1a2e; color: #eee; padding: 40px; }' +
-                'h1 { color: #00d4ff; }' +
-                '.profile { background: rgba(0,0,0,0.5); padding: 20px; border-radius: 10px; margin-top: 20px; border: 1px solid #ff6b6b; }' +
-                '.field { margin: 10px 0; }' +
-                '.label { color: #ff6b6b; font-weight: bold; }' +
-                'a { color: #00d4ff; }' +
-                '</style></head><body>' +
-                '<h1>User Profile</h1>' +
-                '<div class="profile">' +
-                '<div class="field"><span class="label">Username:</span> ' + (profile.username || 'N/A') + '</div>' +
-                '<div class="field"><span class="label">Email:</span> ' + (profile.email || 'N/A') + '</div>' +
-                '<div class="field"><span class="label">Role:</span> ' + (profile.role || 'N/A') + '</div>' +
-                '</div>' +
-                '<p style="margin-top: 20px;"><a href="/">Back to Home</a></p>' +
-                '</body></html>'
-            );
+            showProfile(res, profile);
         } catch (e) {
             console.log('[DESERIALIZE] Error: ' + e.message);
             res.status(500).send('Error deserializing profile: ' + e.message);
         }
     } else {
-        // No cookie set - create a default one to demonstrate the flow
-        var defaultProfile = {
-            username: 'guest',
-            email: 'guest@example.com',
-            role: 'viewer'
-        };
-        var serialized = serialize.serialize(defaultProfile);
-        var encoded = new Buffer(serialized).toString('base64');
+        showNewCookie(res, 'profile');
+    }
+});
 
-        res.cookie('profile', encoded, { httpOnly: false });
-        res.type('text/html').send(
-            '<!DOCTYPE html>' +
-            '<html><head><title>User Profile</title>' +
-            '<style>' +
-            'body { font-family: monospace; background: #1a1a2e; color: #eee; padding: 40px; }' +
-            'h1 { color: #00d4ff; }' +
-            '.info { background: rgba(0,212,255,0.1); border: 1px solid #00d4ff; padding: 20px; border-radius: 10px; margin-top: 20px; }' +
-            'code { background: #000; padding: 2px 8px; border-radius: 4px; color: #0f0; }' +
-            'a { color: #00d4ff; }' +
-            '</style></head><body>' +
-            '<h1>Profile Initialized</h1>' +
-            '<div class="info">' +
-            '<p>A default profile cookie has been set.</p>' +
-            '<p style="margin-top: 10px;">Cookie name: <code>profile</code></p>' +
-            '<p>Cookie value (Base64): <code>' + encoded + '</code></p>' +
-            '<p style="margin-top: 10px;">Decoded: <code>' + serialized + '</code></p>' +
-            '<p style="margin-top: 15px;"><a href="/profile">View your profile &rarr;</a></p>' +
-            '</div>' +
-            '<p style="margin-top: 20px;"><a href="/">Back to Home</a></p>' +
-            '</body></html>'
-        );
+// The safe twin of /profile: the same page and the same errors, but JSON.parse runs nothing
+app.get('/account', function(req, res) {
+    if (!req.cookies.account) {
+        return showNewCookie(res, 'account');
+    }
+    try {
+        showProfile(res, JSON.parse(new Buffer(req.cookies.account, 'base64').toString('ascii')));
+    } catch (e) {
+        res.status(500).send('Error deserializing profile: ' + e.message);
     }
 });
 
@@ -156,5 +176,6 @@ app.listen(PORT, '0.0.0.0', function() {
     console.log('  GET  /health    - Health check');
     console.log('  GET  /status    - System status');
     console.log('  GET  /profile   - View profile');
+    console.log('  GET  /account   - View account');
     console.log('  POST /login     - Set profile cookie');
 });

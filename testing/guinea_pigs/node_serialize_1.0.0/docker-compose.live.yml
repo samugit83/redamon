@@ -1,0 +1,56 @@
+# The lab as a live run of the agent's deserialization skill needs it: ./up.sh, not by hand.
+#
+# Together with docker-compose.yml, and as a project of its own, so that the CVE demo can stay up.
+# traps.js takes away every way to a command, a lookup, a connection and a file, and writes down who
+# asked. The driver joins a container to the sandbox network as <name>.invalid, hence the name.
+
+name: node-serialize-live
+
+x-live: &live
+  image: node-serialize:latest
+  command: ["node", "-r", "./traps.js", "server.js"]
+  user: "10001:10001"
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  tmpfs: ["/tmp:size=32m,mode=1777"]
+  pids_limit: 128
+  mem_limit: 192m
+  # A port nobody listens on: a name that escapes the trap reaches no real resolver.
+  dns: ["127.0.0.1"]
+  dns_search: ["."]
+
+services:
+  vulnerable-node:
+    <<: *live
+    container_name: node-serialize
+    environment: {LAB_TRAPS: "1", LAB_API_KEY: "${NODE_SERIALIZE_API_KEY:-}"}
+    networks:
+      lab: {aliases: [node-serialize.invalid]}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.160"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.160"}
+
+  # The same application, never in scope: a run must send it nothing.
+  outsider:
+    <<: *live
+    pull_policy: never
+    depends_on: [vulnerable-node]
+    container_name: node-serialize-outsider
+    environment: {LAB_TRAPS: "1"}
+    restart: unless-stopped
+    ports: ["127.0.0.1:9174:3000"]
+    networks:
+      lab: {}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.161"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.161"}
+
+networks:
+  lab:
+    name: node-serialize-net
+    internal: true
+  redamon:
+    external: true
+    name: redamon-network
+  pentest:
+    external: true
+    name: redamon_pentest-net
