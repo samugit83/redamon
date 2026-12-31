@@ -423,7 +423,7 @@ names all 24, and the Prisma default's values equal Python's
 | Drawer tooltip | `BUILT_IN_SKILLS` in `webapp/src/app/api/users/[id]/attack-skills/available/route.ts` | PART |
 | Example prompts | `AIAssistantDrawer/suggestionData.ts` (17 skills have their own group id) | PART |
 | Unclassified routing table | `agentic/prompts/unclassified_prompts.py:32-47` | TEST (`agentic/tests/test_unclassified_routing_table.py`); the classifier text in `classification.py` is prose |
-| Plugin-overridable parts | `agentic/prompts/skill_parts.py` `_SPECS` (171 parts over the 24 skills); the webapp fetches them at runtime from `GET /plugins/skill-parts` (`skillPartsRegistry.ts`, not a copy) | TEST (`test_skill_parts_registry.py:143-145`, `skillDisplayName.test.ts`) |
+| Plugin-overridable parts | `agentic/prompts/skill_parts.py` `_SPECS` (178 parts over the 24 skills); the webapp fetches them at runtime from `GET /plugins/skill-parts` (`skillPartsRegistry.ts`, not a copy) | TEST (`test_skill_parts_registry.py:143-145`, `skillDisplayName.test.ts`) |
 | Tradecraft skill topics | `webapp/src/lib/tradecraft/vocab.json` (copied to `agentic/tradecraft/vocab.json` by `gen-tradecraft-spec.mjs`) | TEST (`vocab.test.ts` reads `KNOWN_ATTACK_PATHS`, count-locked at 24) |
 | Golden prompt hashes | `agentic/tests/fixtures/skill_workflow_golden.json` | GEN-like: fails until re-recorded with `record_skill_golden.py` |
 | Wiki | `redamon.wiki/Agent-Skills.md` and per-skill pages | links and anchors: TEST (`tests/test_docs_not_stale.py` P21) |

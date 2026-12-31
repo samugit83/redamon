@@ -189,6 +189,11 @@ stop and inform the user honestly — do NOT proceed with noisy techniques.
 - FORBIDDEN: a loop over ports or address ranges, a chain of redirects, a CONNECT through a front, a callback of any kind, a server of your own
 - Report the rest as not tested in stealth mode
 
+### crypto_attack -- RESTRICTED
+- Allowed: decode and compare values offline, single execute_curl calls with ONE changed value each, at most 2 requests per second
+- FORBIDDEN: a padding oracle or byte-at-a-time loop, a timing series, a length or key search against the server, a loop of any kind that sends tokens
+- Report the rest as not tested in stealth mode
+
 ### kali_shell — RESTRICTED
 - Single-target, purpose-specific commands only
 - Allowed: passive lookups (whois, dig, host), downloading specific PoCs, running single-target scripts

@@ -181,6 +181,13 @@ EXPECTED = [
     ("crypto_attack", "tools", "plain"),
     ("crypto_attack", "federated_pointer", "plain"),
     ("crypto_attack", "account_takeover_pointer", "plain"),
+    ("crypto_attack", "authenticity_tamper", "plain"),
+    ("crypto_attack", "key_reuse", "plain"),
+    ("crypto_attack", "spec_gaps", "plain"),
+    ("crypto_attack", "hash_policy", "plain"),
+    ("crypto_attack", "hash_sample", "plain"),
+    ("crypto_attack", "timing_compare", "template"),
+    ("crypto_attack", "crypto_record", "plain"),
     ("llm_application_attack", "tools", "template"),
     ("llm_application_attack", "safe_state", "plain"),
     ("llm_application_attack", "safe_values", "plain"),
@@ -208,6 +215,7 @@ EXPECTED_PLACEHOLDERS = {
     "llm_application_attack/tools": {"llm_app_changes", "llm_app_data_handling", "llm_app_messages"},
     "api_protocol_attacks/tools": {"api_protocol_calls", "api_protocol_changes", "api_protocol_data_handling"},
     "web_cache_poisoning/tools": {"web_cache_inputs", "web_cache_data_handling"},
+    "crypto_attack/timing_compare": {"crypto_pause"},
     "xss/tools": {"xss_blind_callback_enabled", "xss_csp_bypass_enabled", "xss_dalfox_enabled"},
     "ssrf/h2_connect": {"ssrf_connect_ports"},
     "ssrf/tools": {"ssrf_cloud_metadata_enabled", "ssrf_cloud_providers", "ssrf_cloud_section",
@@ -243,7 +251,7 @@ def _resolve(constant: str):
 def test_parts_and_order_are_the_published_list():
     got = [(p.skill_id, p.part_id, p.kind) for p in skill_parts.all_parts()]
     assert got == EXPECTED
-    assert len(got) == 171
+    assert len(got) == 178
 
 
 def test_text_is_the_module_constant_itself():

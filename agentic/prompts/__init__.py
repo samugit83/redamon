@@ -6,6 +6,7 @@ Includes phase-aware reasoning, tool descriptions, and structured output formats
 """
 
 import logging
+import math
 
 # Re-export from base
 from .base import (
@@ -231,7 +232,16 @@ from .web_cache_poisoning_prompts import (
 
 # Re-export from XML External Entity (XXE) injection prompts
 from .xxe_prompts import XXE_TOOLS
-from .crypto_attack_prompts import CRYPTO_ATTACK_TOOLS
+from .crypto_attack_prompts import (
+    CRYPTO_ATTACK_TOOLS,
+    CRYPTO_ATTACK_AUTHENTICITY,
+    CRYPTO_ATTACK_KEY_REUSE,
+    CRYPTO_ATTACK_SPEC_GAPS,
+    CRYPTO_ATTACK_HASH_POLICY,
+    CRYPTO_ATTACK_HASH_SAMPLE,
+    CRYPTO_ATTACK_TIMING_COMPARE,
+    CRYPTO_ATTACK_RECORD,
+)
 from .llm_application_attack_prompts import (
     LLM_APP_TOOLS,
     LLM_APP_PROOF,
@@ -391,6 +401,14 @@ def _ssrf_connect_ports(setting) -> str:
         if word.isascii() and word.isdigit() and len(word) <= 5 and 1 <= int(word) <= 65535 and word not in ports:
             ports.append(word)
     return ' '.join(ports[:_SSRF_CONNECT_MAX_PORTS])
+
+
+def _crypto_pause(get_setting) -> str:
+    """Seconds between two requests of the timing series: ten a second at most, slower when the engagement says so.
+
+    Rounded up, so that the series is never faster than ROE_GLOBAL_MAX_RPS."""
+    per_second = int(get_setting('ROE_GLOBAL_MAX_RPS', 0) or 0)
+    return f"{max(0.1, math.ceil(100 / per_second) / 100) if per_second > 0 else 0.1:g}"
 
 
 def build_builtin_skill_workflow(
@@ -851,6 +869,24 @@ def _build_builtin_skill_workflow_parts(
         if "account_takeover" in enabled_builtins and "execute_curl" in allowed_tools:
             parts.append(_seam.resolve_skill_part(
                 "crypto_attack", "account_takeover_pointer", CRYPTO_ATTACK_ACCOUNT_TAKEOVER_POINTER))
+        # Read the engagement's limits here, never through ROE_ENABLED: a project may have only one of them.
+        crypto_tests = (not _roe_forbids_exploitation(get_setting)
+                        and not get_setting('STEALTH_MODE', False))
+        crypto_forbidden = set(get_setting('ROE_FORBIDDEN_CATEGORIES', []) or [])
+        if crypto_tests:
+            parts.append(_seam.resolve_skill_part("crypto_attack", "authenticity_tamper", CRYPTO_ATTACK_AUTHENTICITY))
+            parts.append(_seam.resolve_skill_part("crypto_attack", "key_reuse", CRYPTO_ATTACK_KEY_REUSE))
+            parts.append(_seam.resolve_skill_part("crypto_attack", "spec_gaps", CRYPTO_ATTACK_SPEC_GAPS))
+        parts.append(_seam.resolve_skill_part("crypto_attack", "hash_policy", CRYPTO_ATTACK_HASH_POLICY))
+        if (crypto_tests and "kali_shell" in allowed_tools and "brute_force" not in crypto_forbidden
+                and get_setting('ROE_SENSITIVE_DATA_HANDLING', 'no_access') in ('limited_collection', 'full_access')):
+            parts.append(_seam.resolve_skill_part("crypto_attack", "hash_sample", CRYPTO_ATTACK_HASH_SAMPLE))
+        if crypto_tests and not crypto_forbidden & {"brute_force", "dos"}:
+            parts.append(_seam.resolve_skill_part(
+                "crypto_attack", "timing_compare", CRYPTO_ATTACK_TIMING_COMPARE,
+                {'crypto_pause': _crypto_pause(get_setting)}))
+        if crypto_tests:
+            parts.append(_seam.resolve_skill_part("crypto_attack", "crypto_record", CRYPTO_ATTACK_RECORD))
         return parts
     elif (attack_path_type == "llm_application_attack"
             and "llm_application_attack" in enabled_builtins
@@ -1321,6 +1357,13 @@ __all__ = [
     # XML External Entity (XXE) injection
     "XXE_TOOLS",
     "CRYPTO_ATTACK_TOOLS",
+    "CRYPTO_ATTACK_AUTHENTICITY",
+    "CRYPTO_ATTACK_KEY_REUSE",
+    "CRYPTO_ATTACK_SPEC_GAPS",
+    "CRYPTO_ATTACK_HASH_POLICY",
+    "CRYPTO_ATTACK_HASH_SAMPLE",
+    "CRYPTO_ATTACK_TIMING_COMPARE",
+    "CRYPTO_ATTACK_RECORD",
     # AI feature of the target
     "LLM_APP_TOOLS",
     "LLM_APP_PROOF",
