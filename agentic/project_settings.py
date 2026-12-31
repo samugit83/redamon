@@ -399,6 +399,7 @@ DEFAULT_AGENT_SETTINGS: dict[str, Any] = {
     'DOS_MAX_ATTEMPTS': 3,              # Max different vectors to try
     'DOS_CONCURRENT_CONNECTIONS': 1000, # Connections for app-layer DoS (slowloris etc.)
     'DOS_ASSESSMENT_ONLY': False,       # True = only check vulnerability, don't attack
+    'DOS_MESSAGE_AMPLIFICATION_ENABLED': False,  # At most five requests in a run that send a message, to an address the operator named as theirs. Needs ROE_ALLOW_DOS; ROE_FORBIDDEN_CATEGORIES 'exploitation' or 'dos', an informational ROE_MAX_SEVERITY_PHASE and STEALTH_MODE switch it off too
 
     # SQL Injection Testing
     'SQLI_LEVEL': 1,                    # sqlmap --level (1-5, higher = more payloads/injection points)
@@ -642,6 +643,7 @@ AGENT_SETTING_COLUMNS: dict[str, str] = {
     'DOS_MAX_ATTEMPTS': 'dosMaxAttempts',
     'DOS_CONCURRENT_CONNECTIONS': 'dosConcurrentConnections',
     'DOS_ASSESSMENT_ONLY': 'dosAssessmentOnly',
+    'DOS_MESSAGE_AMPLIFICATION_ENABLED': 'dosMessageAmplificationEnabled',
     # SQL injection (sqlmap)
     'SQLI_LEVEL': 'sqliLevel',
     'SQLI_RISK': 'sqliRisk',

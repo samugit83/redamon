@@ -537,6 +537,9 @@ def test_registry_matches_call_sites():
                                   trace=recorder.FAILED_SEARCH_TRACE))
         # path_traversal says that the file delete is off only while its switch is.
         renders.append(render("path_traversal", {**recorder.ALL_ON, "PATH_TRAVERSAL_FILE_DELETE_ENABLED": False}))
+        # denial_of_service says that messages, or all measuring, are off only while they are.
+        renders.append(render("denial_of_service", {**recorder.ALL_ON, "DOS_MESSAGE_AMPLIFICATION_ENABLED": False}))
+        renders.append(render("denial_of_service", {**recorder.ALL_ON, "ROE_ALLOW_DOS": False}))
         # rce keeps its template parts only while template_injection is off.
         renders.append(recorder.render_workflow("rce", recorder.ALL_ON, ALL_TOOLS, False, [],
                                                 recorder.RCE_ALONE))

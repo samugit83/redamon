@@ -1685,6 +1685,7 @@ model Project {
   dosMaxAttempts                        Int      @default(3) @map("dos_max_attempts")
   dosConcurrentConnections              Int      @default(1000) @map("dos_concurrent_connections")
   dosAssessmentOnly                     Boolean  @default(false) @map("dos_assessment_only")
+  dosMessageAmplificationEnabled        Boolean  @default(false) @map("dos_message_amplification_enabled")
 
   // ========== SQL INJECTION SETTINGS ==========
   sqliLevel                             Int      @default(1) @map("sqli_level")

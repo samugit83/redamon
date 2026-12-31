@@ -725,6 +725,7 @@ def build_attack_path_behavior(attack_path_type):
             "In informational phase: Gather target service info (version, OS), research known DoS "
             "vulnerabilities for the service, then request transition to exploitation.\n"
             "In exploitation: Follow the DoS workflow — execute attack, verify impact, "
+            "or, for a measuring task, only the MEASURING section, "
             "then action='complete'. NEVER request post_exploitation — DoS does not provide access."
         )
     elif attack_path_type == "xss":

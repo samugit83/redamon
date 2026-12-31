@@ -23,9 +23,15 @@ EXPECTED = [
     ("brute_force_credential_guess", "account_takeover_pointer", "plain"),
     ("phishing_social_engineering", "tools", "plain"),
     ("phishing_social_engineering", "payload_format", "plain"),
+    ("denial_of_service", "measure_first", "plain"),
     ("denial_of_service", "tools", "template"),
     ("denial_of_service", "vector_selection", "template"),
     ("denial_of_service", "verification_guide", "plain"),
+    ("denial_of_service", "algorithmic_complexity", "plain"),
+    ("denial_of_service", "malformed_input", "plain"),
+    ("denial_of_service", "message_amplification", "plain"),
+    ("denial_of_service", "message_amplification_off", "plain"),
+    ("denial_of_service", "measuring_off", "plain"),
     ("sql_injection", "tools", "template"),
     ("sql_injection", "oob_workflow", "plain"),
     ("sql_injection", "payload_reference", "plain"),
@@ -262,7 +268,7 @@ def _resolve(constant: str):
 def test_parts_and_order_are_the_published_list():
     got = [(p.skill_id, p.part_id, p.kind) for p in skill_parts.all_parts()]
     assert got == EXPECTED
-    assert len(got) == 189
+    assert len(got) == 195
 
 
 def test_text_is_the_module_constant_itself():

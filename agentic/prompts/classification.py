@@ -39,9 +39,9 @@ _PHISHING_SECTION = """### phishing_social_engineering
 
 _DOS_SECTION = """### denial_of_service
 - Attacks that DISRUPT service availability rather than gaining access or stealing data
-- Includes: DoS modules, flooding, slowloris, resource exhaustion, crash exploits
+- Includes: DoS modules, floods, slowloris, crash exploits, work that grows fast
 - Key distinction: goal is DISRUPTION/CRASH/UNAVAILABILITY — no shell, no credentials, no data theft
-- Keywords: dos, denial of service, crash, disrupt, availability, slowloris, flood, exhaust, stress test, take down, knock offline, overwhelm
+- Keywords: dos, denial of service, crash, disrupt, slowloris, flood, exhaust, stress test, take down, slow input
 """
 
 _SQLI_SECTION = """### sql_injection — SQL Injection
@@ -334,7 +334,7 @@ _CLASSIFICATION_INSTRUCTIONS = {
       - Does it describe exploiting a service vulnerability where NO target user interaction is needed?""",
     'denial_of_service': """   - **denial_of_service**:
       - Is the goal to DISRUPT, CRASH, or make a service UNAVAILABLE (not to gain access)?
-      - Does it mention DoS, denial of service, flooding, slowloris, stress test, take down, exhaust resources?
+      - Does it mention DoS, flooding, slowloris, stress test, take down, or ask if work grows with the input or a form mails without limit?
       - Is the user NOT trying to get a shell, steal data, or obtain credentials?""",
     'sql_injection': """   - **sql_injection**:
       - Does the request mention SQL injection, SQLi, database dumping, or union/blind injection?

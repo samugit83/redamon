@@ -383,6 +383,8 @@ def test_the_controls_a_document_must_never_relax_are_tighten_only():
         "webCacheInputTestsEnabled": False,
         # Deletes a file on the target for good, if only one the agent uploaded.
         "pathTraversalFileDeleteEnabled": False,
+        # Sends real messages through a form of the target, with at most five requests.
+        "dosMessageAmplificationEnabled": False,
         # Changes a value of a test object for real, and can repeat a webhook delivery.
         "apiProtocolStateChangeEnabled": False,
         # Places, pays and refunds orders on the target.

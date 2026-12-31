@@ -729,6 +729,7 @@ export const DOWNGRADE_COLUMNS = [
   { table: 'projects', column: 'api_protocol_state_change_enabled', step: null, feature: 'API Protocol Attacks skill', unset: 'false', lost: "each project's switch for the API Protocol Attacks skill's real changes on test objects (off again after a re-upgrade)" },
   { table: 'projects', column: 'web_cache_input_tests_enabled', step: null, feature: 'Web Cache Poisoning skill', unset: 'false', lost: "each project's switch for sending test values to caches (off again after a re-upgrade)" },
   { table: 'projects', column: 'path_traversal_file_delete_enabled', step: null, feature: 'Path Traversal: file delete', unset: 'false', lost: "each project's switch for proving a file delete (off again after a re-upgrade)" },
+  { table: 'projects', column: 'dos_message_amplification_enabled', step: null, feature: 'Availability Testing: message amplification', unset: 'false', lost: "each project's switch for the email/SMS amplification test (off again after a re-upgrade)" },
   { table: 'projects', column: 'naabu_run_timeout', step: null, feature: 'Naabu run timeout (recon audit R-9)', unset: '1800', lost: "each project's Naabu run timeout" },
   ...[
     ['recon', 'full recon'],

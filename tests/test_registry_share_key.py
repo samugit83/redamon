@@ -56,6 +56,7 @@ TIGHTEN_ONLY_SWITCHES = {
     "apiProtocolStateChangeEnabled",
     "businessLogicStateChangeEnabled", "federatedIdentityAccountChangesEnabled",
     "pathTraversalFileDeleteEnabled",
+    "dosMessageAmplificationEnabled",
     "injectionPointScanProbeBodyFields", "jsReconValidateKeys", "raceConditionStateChangeEnabled",
     "llmAttackStateChangeEnabled",
     "templateInjectionExecEnabled", "templateInjectionOobCallbackEnabled",

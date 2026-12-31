@@ -80,6 +80,12 @@ from .denial_of_service_prompts import (
     DOS_TOOLS,
     DOS_VECTOR_SELECTION,
     DOS_VERIFICATION_GUIDE,
+    DOS_MEASURE_FIRST,
+    DOS_ALGORITHMIC_COMPLEXITY,
+    DOS_MALFORMED_INPUT,
+    DOS_MESSAGE_AMPLIFICATION,
+    DOS_MESSAGE_AMPLIFICATION_OFF,
+    DOS_MEASURING_OFF,
 )
 
 # Re-export from SQL injection prompts
@@ -498,12 +504,14 @@ def _build_builtin_skill_workflow_parts(
             "\n## ASSESSMENT ONLY MODE (ACTIVE)\n"
             "You are in ASSESSMENT-ONLY mode. Do NOT execute any DoS attack.\n"
             "Only research and report whether the target is VULNERABLE to DoS:\n"
-            "- Run nmap DoS scripts appropriate to the OPEN services (`--script dos`; add\n"
-            "  service-specific checks like `rdp-ms12-020` ONLY when that service, e.g. RDP/3389, is actually present)\n"
-            "- Run nuclei -tags dos\n"
+            "- Never run `nmap --script dos` or `nuclei -tags dos`: they hold the attacks themselves\n"
+            "- One safe check, on a web server: nmap `--script http-slowloris-check`\n"
+            "- The MEASURING sections of this prompt are allowed in this mode, unless one says OFF\n"
             "- Research known DoS CVEs for detected service versions\n"
             '- Report findings with action="complete"\n'
         ) if assessment_only else ""
+        # In front: a measuring task must not start the attack workflow below.
+        parts.append(_seam.resolve_skill_part("denial_of_service", "measure_first", DOS_MEASURE_FIRST))
         parts.append(_seam.resolve_skill_part(
             "denial_of_service", "tools", DOS_TOOLS,
             {**dos_settings, "dos_assessment_only_block": dos_assessment_block}))
@@ -511,6 +519,24 @@ def _build_builtin_skill_workflow_parts(
             "denial_of_service", "vector_selection", DOS_VECTOR_SELECTION, dict(dos_settings)))
         parts.append(_seam.resolve_skill_part(
             "denial_of_service", "verification_guide", DOS_VERIFICATION_GUIDE))
+        # ROE_ALLOW_DOS is read here: the gate of this branch counts it only when ROE_ENABLED is on.
+        dos_measuring = (get_setting('ROE_ALLOW_DOS', False)
+                         and not get_setting('STEALTH_MODE', False)
+                         and not _roe_forbids_exploitation(get_setting)
+                         and 'dos' not in (get_setting('ROE_FORBIDDEN_CATEGORIES', []) or []))
+        if not dos_measuring:
+            parts.append(_seam.resolve_skill_part("denial_of_service", "measuring_off", DOS_MEASURING_OFF))
+            return parts
+        if "execute_code" in allowed_tools:
+            parts.append(_seam.resolve_skill_part(
+                "denial_of_service", "algorithmic_complexity", DOS_ALGORITHMIC_COMPLEXITY))
+        parts.append(_seam.resolve_skill_part("denial_of_service", "malformed_input", DOS_MALFORMED_INPUT))
+        if get_setting('DOS_MESSAGE_AMPLIFICATION_ENABLED', False):
+            parts.append(_seam.resolve_skill_part(
+                "denial_of_service", "message_amplification", DOS_MESSAGE_AMPLIFICATION))
+        else:
+            parts.append(_seam.resolve_skill_part(
+                "denial_of_service", "message_amplification_off", DOS_MESSAGE_AMPLIFICATION_OFF))
         return parts
     elif (attack_path_type == "sql_injection"
             and "sql_injection" in enabled_builtins
@@ -1221,6 +1247,12 @@ __all__ = [
     "DOS_TOOLS",
     "DOS_VECTOR_SELECTION",
     "DOS_VERIFICATION_GUIDE",
+    "DOS_MEASURE_FIRST",
+    "DOS_ALGORITHMIC_COMPLEXITY",
+    "DOS_MALFORMED_INPUT",
+    "DOS_MESSAGE_AMPLIFICATION",
+    "DOS_MESSAGE_AMPLIFICATION_OFF",
+    "DOS_MEASURING_OFF",
     # SQL Injection
     "SQLI_TOOLS",
     "SQLI_OOB_WORKFLOW",
