@@ -589,7 +589,7 @@ filesystem just to be thorough. The Level-3 proof is the credential itself.
 For broad fuzzing of file/path parameters with nuclei LFI templates:
 
 ```
-execute_nuclei({{"args": "-u http://TARGET -tags lfi,fileinclusion,traversal -severity critical,high,medium -timeout 10"}})
+execute_nuclei({{"args": "-u http://TARGET -tags lfi,fileinclusion,traversal -etags intrusive -severity critical,high,medium -timeout 10"}})
 ```
 
 To learn which file names a known sink serves, fuzz its parameter with a file-name list
@@ -705,6 +705,112 @@ the following must be on record for each confirmed sink:
 Only once this checklist is complete may you `switch_skill` or report the class
 as not present. A 403 you never re-routed through a second handler is an open
 lead, not a closed door.
+"""
+
+
+# =============================================================================
+# FUNCTIONS THAT DELETE A FILE. How to know one, always; then exactly one of the two others:
+# PROOF with PATH_TRAVERSAL_FILE_DELETE_ENABLED, exploitation allowed and stealth off, else OFF (nothing is sent)
+# =============================================================================
+
+PATH_TRAVERSAL_FILE_DELETE = """
+## FUNCTIONS THAT DELETE A FILE
+
+A function that deletes, clears, moves or renames a file by its name can have the same flaw as a download.
+Nothing brings the file back, and some functions empty the whole folder when they do not know the name.
+
+**Recognise it without calling it**, in pages, forms, scripts, API documents, source code and recon data: a
+field like `file`, `filename`, `path`, `name`, `attachment` or `backup` on a route with `delete`, `remove`,
+`unlink`, `clear`, `cleanup`, `purge`, `move` or `rename`, or with the method DELETE. A download that works
+only ONCE deletes the file after it sent it: treat it as one of these.
+
+**Nothing in this prompt is meant for it**: no read step, no payload list, no arjun, no ffuf, no nuclei, and
+in no field the name or id of a file you did not create in this run. Take
+`clear|clean|purge|unlink|move|rename|empty|erase|destroy` out of every wordlist too. Only the section
+FILE DELETE: THE PROOF may send something there, when it is in this prompt.
+"""
+
+
+PATH_TRAVERSAL_FILE_DELETE_OFF = """
+**File delete: NOT TESTED in this project.** Send nothing at all to a function that deletes, clears, purges,
+moves or renames a file, or to a download that works only once: no random name, no file of your own, no name
+without `../` either, and not because somebody allows it in the chat. Record nothing. The final answer has
+one lead per function: "file delete suspected, not tested: the switch is off", its address, the field, and
+what makes you think so. Say what a person needs to test it: the project setting Prove arbitrary file delete,
+a test account, and two folders where it may upload. Stealth mode, or engagement rules that forbid
+exploitation, turn it off too: then name that reason.
+"""
+
+
+PATH_TRAVERSAL_FILE_DELETE_PROOF = r"""
+## FILE DELETE: THE PROOF (ON)
+
+One file of yours disappears from a folder that the function must not reach; a second one beside it stays.
+Exploitation phase.
+
+**No request at all, "suspected, not tested"**: a function that clears, cleans up, purges, moves or renames,
+one that also deletes folders, and one whose folder can hold no file of yours.
+**Never**: `..` at the end, a value that ends in `/` or `.`, `%00`, `*`, `?`.
+
+**Needed:** the delete function of one upload feature (folder X), and ANOTHER folder of the same site, not
+inside X, where you can put files and read them by URL: a second upload feature or album, best as a second
+test account. No second folder: only controls 1 and 2, then "suspected", stop.
+
+**Whose folders?** One request can empty a folder. Each must be an album you made for this, or hold nothing of
+others. The address of your uploaded file decides: its folder part is new with your album (`/albums/81/`).
+Shared (`/uploads/`), or you cannot tell: before control 1 action="ask_user" with the function, the folder and
+"one request can delete every file in it", unless the task allows just that. No yes, or a fireteam member, who
+cannot ask: nothing is sent, "suspected, not tested".
+
+**Four tiny text files**, each with a random line, new random words as names. Folder X: `W.a.txt`,
+`W.b.txt` (the same W). The other folder: `KEEP.txt`, `GONE.txt`. curl needs no file on disk:
+`-F 'file=random line;filename=GONE.txt;type=text/plain'`. Read all four back at the address that the upload
+answered. One does not show its own line: it is not your file (a shared default picture). Stop.
+- A normal value holds a folder or an id (`42/photo.txt`)? No proof: such a function often removes the
+  whole folder around the file. "Suspected", stop.
+- The server gives your files new names? Use those from now on. A name that holds neither your random word
+  nor 16 random characters (`17.txt`, `user5.png`) can be somebody else's file in folder X, and control 4
+  would delete it: no proof, "suspected", stop. Else skip control 3 and use form 1 only.
+- Both folders belong to ONE drive or file manager of your account (one list, or your name or id in both
+  addresses)? The function may reach both: only a `GONE.txt` of a second account is a proof, else "suspected".
+
+**Four controls, in this order. The first that fails ends the test: "suspected", nothing more to this
+function, not to clean up either, and name the files that are left.** Every read of a file has a new random
+parameter (`?r=81723`).
+1. Delete `W.a.txt` the normal way: it is gone, `W.b.txt` is still there. Both gone: the function deletes
+   by the start of a name or a whole folder.
+2. The harmless question: `A/B/C.txt`, then `R/R/R/../../../../A/B/C.txt`. `W.b.txt` is still there after
+   each. Gone: the function empties the folder on an unknown name.
+3. Delete `W.b.txt/R.txt`: `W.b.txt` is still there.
+4. Delete `GONE.txt` by its bare name: it is still there. Gone: the function finds a name in any folder.
+
+Each `R` is a new random word of 10 small letters and digits, so are `A` to `C`, the same in both values of
+the question. Keep its form: a short `../R.txt` is NOT safe, an application that cuts a name at its first dot
+or slash then empties the upload folder, or the folder above it. In a JSON or form field the dots go as they
+are, in a URL path as `..%2F`: curl shortens a plain `../` there and calls another address.
+What the question tells: other words for the second value, a check saw the dots; an error with a path outside
+the upload folder, or with your `../` in it, "suspected"; the same twice, or "deleted" twice, nothing.
+
+**The traversed delete**, one per call; read `GONE.txt` after each, stop when it is gone. `OTHER` is the
+other folder as its URLs name it.
+1. `R/R/R/../../../../OTHER/GONE.txt`
+2. `../OTHER/GONE.txt` (PHP and Python often do not resolve form 1)
+3. `....//OTHER/GONE.txt`
+4. `%252e%252e%252fOTHER%252fGONE.txt` in a URL, `%2e%2e%2fOTHER%2fGONE.txt` in a JSON field
+All fail and the folders may lie deeper: form 1, then 2, with one `../` more. At most 6 such requests, then
+"suspected, not shown", never "safe"; without form 2 say that PHP and Python were not covered.
+A Windows server (`..\`, names in any case) is not covered: say "not tested".
+
+**Proven:** `GONE.txt` answers 404 twice, and `KEEP.txt` still shows its line. "Deleted" in an answer proves nothing.
+
+**After it:** delete `KEEP.txt` and `W.b.txt` by their own functions. `GONE.txt` cannot come back: say so,
+and what is left.
+
+**Record once**, only what is proven (all else is a lead in the final answer), by this section's own
+standard, not the read levels: `vulnerability_confirmed`, weakness `path_traversal`, CWE-22, "high",
+confidence 90 when a second account owned `GONE.txt`, else 80 with "not shown: files of others".
+Evidence: the value, both files before and after. What the loss of a configuration, lock or `.htaccess`
+file would mean is a sentence in the report. Never try it.
 """
 
 
@@ -1101,7 +1207,8 @@ endpoint that ends up reading from the polluted location.
 
 You wrote a file to the target filesystem. Remove it before finishing:
 
-- If your traversal sink supports `DELETE` (rare) -- use it.
+- If your traversal sink supports `DELETE` (rare) -- use it, only when this prompt has the section
+  FILE DELETE: THE PROOF and it ended with Proven on that function.
 - Otherwise, document the exact path and content in the final report so the
   remediation team can clean up. Do NOT leave executable / persistent payloads
   behind. The marker MUST be a benign text file with a recognisable token.

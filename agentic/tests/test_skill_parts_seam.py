@@ -535,6 +535,8 @@ def test_registry_matches_call_sites():
         for statefull in (True, False):
             renders.append(render("cve_exploit", statefull=statefull,
                                   trace=recorder.FAILED_SEARCH_TRACE))
+        # path_traversal says that the file delete is off only while its switch is.
+        renders.append(render("path_traversal", {**recorder.ALL_ON, "PATH_TRAVERSAL_FILE_DELETE_ENABLED": False}))
         # rce keeps its template parts only while template_injection is off.
         renders.append(recorder.render_workflow("rce", recorder.ALL_ON, ALL_TOOLS, False, [],
                                                 recorder.RCE_ALONE))

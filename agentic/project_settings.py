@@ -433,6 +433,7 @@ DEFAULT_AGENT_SETTINGS: dict[str, Any] = {
     'PATH_TRAVERSAL_OOB_CALLBACK_ENABLED': True,        # Allow interactsh OOB oracle for RFI / blind-LFI detection (sends probes via oast.fun)
     'PATH_TRAVERSAL_PHP_WRAPPERS_ENABLED': True,        # Include PHP-specific wrapper / log-poisoning sub-section (php://filter, data://, expect://, zip://). Trim for non-PHP targets to reduce prompt bloat.
     'PATH_TRAVERSAL_ARCHIVE_EXTRACTION_ENABLED': False, # Allow Zip Slip / TarSlip primitives that WRITE files outside the destination directory. Default False because writing to the target is state-mutating.
+    'PATH_TRAVERSAL_FILE_DELETE_ENABLED': False,        # Test functions that delete a file, on files the agent itself uploaded; one cannot be brought back. Off, nothing is sent to such a function. ROE_FORBIDDEN_CATEGORIES 'exploitation', an informational ROE_MAX_SEVERITY_PHASE and STEALTH_MODE switch it off too
     'PATH_TRAVERSAL_PAYLOAD_REFERENCE_ENABLED': True,   # Inject the encoding / bypass / wrapper payload reference (~3 KB extra). Disable for a leaner prompt.
     'PATH_TRAVERSAL_REQUEST_TIMEOUT': 10,               # curl --max-time / --connect-timeout for traversal probes (seconds)
     'PATH_TRAVERSAL_OOB_PROVIDER': 'oast.fun',          # interactsh-client server for RFI / OOB callbacks. Override when oast.fun is blocked.
@@ -666,6 +667,7 @@ AGENT_SETTING_COLUMNS: dict[str, str] = {
     'PATH_TRAVERSAL_OOB_CALLBACK_ENABLED': 'pathTraversalOobCallbackEnabled',
     'PATH_TRAVERSAL_PHP_WRAPPERS_ENABLED': 'pathTraversalPhpWrappersEnabled',
     'PATH_TRAVERSAL_ARCHIVE_EXTRACTION_ENABLED': 'pathTraversalArchiveExtractionEnabled',
+    'PATH_TRAVERSAL_FILE_DELETE_ENABLED': 'pathTraversalFileDeleteEnabled',
     'PATH_TRAVERSAL_PAYLOAD_REFERENCE_ENABLED': 'pathTraversalPayloadReferenceEnabled',
     'PATH_TRAVERSAL_REQUEST_TIMEOUT': 'pathTraversalRequestTimeout',
     'PATH_TRAVERSAL_OOB_PROVIDER': 'pathTraversalOobProvider',

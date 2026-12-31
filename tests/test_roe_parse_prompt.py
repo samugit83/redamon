@@ -381,6 +381,8 @@ def test_the_controls_a_document_must_never_relax_are_tighten_only():
         "federatedIdentityAccountChangesEnabled": False,
         # A value may reach real visitors through a menu that one store shares between all pages.
         "webCacheInputTestsEnabled": False,
+        # Deletes a file on the target for good, if only one the agent uploaded.
+        "pathTraversalFileDeleteEnabled": False,
         # Changes a value of a test object for real, and can repeat a webhook delivery.
         "apiProtocolStateChangeEnabled": False,
         # Places, pays and refunds orders on the target.

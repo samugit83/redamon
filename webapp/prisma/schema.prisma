@@ -1715,6 +1715,7 @@ model Project {
   pathTraversalOobCallbackEnabled       Boolean  @default(true)  @map("path_traversal_oob_callback_enabled")
   pathTraversalPhpWrappersEnabled       Boolean  @default(true)  @map("path_traversal_php_wrappers_enabled")
   pathTraversalArchiveExtractionEnabled Boolean  @default(false) @map("path_traversal_archive_extraction_enabled")
+  pathTraversalFileDeleteEnabled        Boolean  @default(false) @map("path_traversal_file_delete_enabled")
   pathTraversalPayloadReferenceEnabled  Boolean  @default(true)  @map("path_traversal_payload_reference_enabled")
   pathTraversalRequestTimeout           Int      @default(10)    @map("path_traversal_request_timeout")
   pathTraversalOobProvider              String   @default("oast.fun") @map("path_traversal_oob_provider")

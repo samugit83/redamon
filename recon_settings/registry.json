@@ -10783,6 +10783,26 @@
    "type": "boolean",
    "unit": "none"
   },
+  "pathTraversalFileDeleteEnabled": {
+   "default": false,
+   "form_section": "PathTraversalSection",
+   "group": "attack",
+   "has_default": true,
+   "mcp": "settable",
+   "meaning": "Lets the agent test a function that deletes a file by its name: it uploads small files of its own, asks with random names that cannot exist, and deletes one of its files through the delete function of another upload folder. That file cannot be brought back. Files of others are never named, but a function that empties its folder on an unknown name takes them too, and no request shows that before. In a folder shared with others the agent asks first. When off, nothing is sent to a function that deletes, clears, moves or renames a file, and the agent reports it as suspected, not tested. Not used in stealth mode or when the engagement forbids exploitation. A document that forbids changing or deleting data on the target sets it to false.",
+   "optional": false,
+   "phase": "standalone",
+   "prisma_type": "Boolean",
+   "roe_capped": false,
+   "roe_parse": "tighten_only",
+   "roe_safe_value": false,
+   "runtime_key": null,
+   "share": "gate",
+   "tool": "path_traversal",
+   "traffic": "active",
+   "type": "boolean",
+   "unit": "none"
+  },
   "pathTraversalGitReconstructEnabled": {
    "default": false,
    "form_section": "PathTraversalSection",

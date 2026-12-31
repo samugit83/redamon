@@ -74,6 +74,24 @@ export function PathTraversalSection({ data, updateField, onOpenRoe }: PathTrave
 
         <div className={styles.toggleRow}>
           <div>
+            <span className={styles.toggleLabel}>Prove arbitrary file delete</span>
+            <p className={styles.toggleDescription}>
+              Allow requests to a function that deletes files, to delete one file the agent itself uploaded,
+              outside its directory. That file cannot be brought back, and a badly built function can take
+              files of others with it. In a folder shared with others the agent asks first. Off: nothing is
+              sent to a function that deletes, clears, moves or renames a file. Not used in stealth mode or
+              when the engagement forbids exploitation.
+            </p>
+          </div>
+          <Toggle
+            checked={data.pathTraversalFileDeleteEnabled ?? false}
+            onChange={(checked) => updateField('pathTraversalFileDeleteEnabled', checked)}
+            aria-label="Prove arbitrary file delete"
+          />
+        </div>
+
+        <div className={styles.toggleRow}>
+          <div>
             <span className={styles.toggleLabel}>Bypass + encoding payload reference table</span>
             <p className={styles.toggleDescription}>
               Injects the encoding / dot-trick / wrapper / parser-mismatch payload reference and the

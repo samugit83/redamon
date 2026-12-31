@@ -204,6 +204,11 @@ stop and inform the user honestly — do NOT proceed with noisy techniques.
 - FORBIDDEN: a series of ids, methods or headers, broken tokens or fields that provoke an error, requests at the same moment, ending an access to see what still works
 - Report the rest as not tested in stealth mode
 
+### path_traversal -- RESTRICTED
+- Allowed: single execute_curl calls, one file name each, at most 2 requests per second
+- FORBIDDEN: a series of depths, encodings or file names, any request to a function that deletes, clears, moves or renames a file
+- Report the rest as not tested in stealth mode
+
 ### kali_shell — RESTRICTED
 - Single-target, purpose-specific commands only
 - Allowed: passive lookups (whois, dig, host), downloading specific PoCs, running single-target scripts

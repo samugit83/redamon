@@ -204,6 +204,9 @@ from .orm_nosql_injection_prompts import (
 )
 from .path_traversal_prompts import (
     PATH_TRAVERSAL_TOOLS,
+    PATH_TRAVERSAL_FILE_DELETE,
+    PATH_TRAVERSAL_FILE_DELETE_OFF,
+    PATH_TRAVERSAL_FILE_DELETE_PROOF,
     PATH_TRAVERSAL_PHP_WRAPPERS,
     PATH_TRAVERSAL_OOB_WORKFLOW,
     PATH_TRAVERSAL_ARCHIVE_EXTRACTION,
@@ -659,6 +662,15 @@ def _build_builtin_skill_workflow_parts(
                 "path_traversal", "safe_values", PATH_TRAVERSAL_SAFE_VALUES))
         parts.append(_seam.resolve_skill_part(
             "path_traversal", "safe_state", PATH_TRAVERSAL_SAFE_STATE))
+        # Before the payload lists: these functions lose the file before they answer. A random name can empty a
+        # folder too, so without the switch nothing at all goes there.
+        parts.append(_seam.resolve_skill_part("path_traversal", "file_delete", PATH_TRAVERSAL_FILE_DELETE))
+        if (get_setting('PATH_TRAVERSAL_FILE_DELETE_ENABLED', False) and not _roe_forbids_exploitation(get_setting)
+                and not get_setting('STEALTH_MODE', False)):
+            parts.append(_seam.resolve_skill_part(
+                "path_traversal", "file_delete_proof", PATH_TRAVERSAL_FILE_DELETE_PROOF))
+        else:
+            parts.append(_seam.resolve_skill_part("path_traversal", "file_delete_off", PATH_TRAVERSAL_FILE_DELETE_OFF))
         if pt_php_enabled:
             parts.append(_seam.resolve_skill_part(
                 "path_traversal", "php_wrappers", PATH_TRAVERSAL_PHP_WRAPPERS))
@@ -1350,6 +1362,9 @@ __all__ = [
     "API_PROTOCOL_SAFE_VALUES",
     # Path Traversal / LFI / RFI
     "PATH_TRAVERSAL_TOOLS",
+    "PATH_TRAVERSAL_FILE_DELETE",
+    "PATH_TRAVERSAL_FILE_DELETE_OFF",
+    "PATH_TRAVERSAL_FILE_DELETE_PROOF",
     "PATH_TRAVERSAL_PHP_WRAPPERS",
     "PATH_TRAVERSAL_OOB_WORKFLOW",
     "PATH_TRAVERSAL_ARCHIVE_EXTRACTION",
