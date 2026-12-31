@@ -1818,6 +1818,28 @@ def _write_decision(
 # 6. Exploit success (absorbs exploit_writer logic)
 # -------------------------------------------------------------------
 
+def count_claims(chain_findings) -> int:
+    """How many findings of an analysis claim a flaw or a success, and so are a
+    trace of it when the exploit success is not written. A plain fact
+    (service_identified) or a custom note is none."""
+    from graph_db.agent_vulnerability import PROMOTED_TYPES
+    types = (cf.get("finding_type") if isinstance(cf, dict) else getattr(cf, "finding_type", None)
+             for cf in chain_findings or ())
+    return sum(str(name or "").strip().lower() in PROMOTED_TYPES for name in types)
+
+
+def _names_an_exploit(execution_trace, weakness, cve_ids, *said) -> bool:
+    """Whether an exploit's details say where it was, what it was or how it showed.
+
+    A model often fills `exploit_details` with keys of its own (`summary`,
+    `endpoint`, `result`) and none the callers read. A Metasploit exploit may
+    name nothing but its module, and only in the trace."""
+    from graph_db.agent_vulnerability import known_weakness
+    return (any(str(value).strip() for value in (*said, *(cve_ids or ())) if value is not None)
+            or known_weakness(weakness)
+            or bool(_extract_metasploit_info(execution_trace or [])["metasploit_module"]))
+
+
 def fire_record_exploit_success(
     neo4j_uri: str,
     neo4j_user: str,
@@ -1852,14 +1874,28 @@ def fire_record_exploit_success(
     chat_secrets: Optional[List[str]] = None,
     code_locations: Optional[List[str]] = None,
     evidence_basis: str = "",
+    own_findings: int = 0,
 ) -> bool:
     """Queue the exploit success; False when nothing was queued.
+
+    `own_findings` is `count_claims` of the same analysis; only the number,
+    because an id on a finding the think nodes skip must not get here. An exploit
+    that names nothing (`_names_an_exploit`) gives way to them: written beside
+    them it is a critical, proven board row with no weakness, page or evidence,
+    and it takes the place of an access_gained that has all three. With none, the
+    analysis has no other trace of the success, so it is written.
 
     The think nodes skip their analysis' own exploit_success, access_gained
     and credential_found findings only when this returned True: they are proof
     candidates, and a skip with no exploit success written dropped them.
     """
     if not neo4j_uri or not neo4j_password:
+        return False
+    if own_findings and not _names_an_exploit(execution_trace, weakness, cve_ids, url, evidence,
+                                              metasploit_module, payload, session_id, username,
+                                              password_found):
+        logger.info("[%s/%s] exploit success of step %s names nothing: the %d flaws or successes of its "
+                    "analysis are written instead", user_id, project_id, step_id, own_findings)
         return False
     return _fire_and_forget(
         _write_exploit_success,

@@ -4165,6 +4165,8 @@ The old standalone `Exploit` node has been replaced by `ChainFinding(finding_typ
 - **Bridge relationships**: `FOUND_ON` → target IP/Subdomain, `FINDING_RELATES_CVE` → CVE
 - **Step-level bridges**: `STEP_TARGETED` → IP, `STEP_EXPLOITED` → CVE
 
+Details that name nothing (no URL, known weakness, evidence, CVE, session, account, payload or module) give way to a finding of the same analysis that claims a flaw or a success (`PROMOTED_TYPES` in `graph_db/agent_vulnerability.py`): the findings are all written and the exploit success is not. With no such finding, or only plain facts such as `service_identified`, the exploit success is written all the same, because it is the only trace.
+
 This replaces the old `exploit_writer.py` module entirely. The exploit success is now part of the attack chain graph rather than a disconnected standalone node.
 
 ### Cross-Session Evolutionary Memory
