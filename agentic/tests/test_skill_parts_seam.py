@@ -540,6 +540,8 @@ def test_registry_matches_call_sites():
         # denial_of_service says that messages, or all measuring, are off only while they are.
         renders.append(render("denial_of_service", {**recorder.ALL_ON, "DOS_MESSAGE_AMPLIFICATION_ENABLED": False}))
         renders.append(render("denial_of_service", {**recorder.ALL_ON, "ROE_ALLOW_DOS": False}))
+        # brute_force_credential_guess says that no login is sent only while none may be.
+        renders.append(render("brute_force_credential_guess", {**recorder.ALL_ON, "STEALTH_MODE": True}))
         # rce keeps its template parts only while template_injection is off.
         renders.append(recorder.render_workflow("rce", recorder.ALL_ON, ALL_TOOLS, False, [],
                                                 recorder.RCE_ALONE))

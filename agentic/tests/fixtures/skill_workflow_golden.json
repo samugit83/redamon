@@ -13,8 +13,8 @@
    "sha256": "414dbbf406f963400a3a05c9b66ace34a8773a4d8ac31c72b05f6fc5ae80c998"
   },
   "all_off/exploitation/brute_force_credential_guess": {
-   "chars": 17815,
-   "sha256": "12ca0120682f8fedf6fcb50c6f12c929db71509c8ba117b274546986648a77dd"
+   "chars": 24195,
+   "sha256": "198b7ba2e5b2db9096cade7abcd10e6b626227d168dc29480caf15c3147bd874"
   },
   "all_off/exploitation/business_logic": {
    "chars": 20843,
@@ -109,8 +109,8 @@
    "sha256": "414dbbf406f963400a3a05c9b66ace34a8773a4d8ac31c72b05f6fc5ae80c998"
   },
   "all_off/informational/brute_force_credential_guess": {
-   "chars": 17815,
-   "sha256": "12ca0120682f8fedf6fcb50c6f12c929db71509c8ba117b274546986648a77dd"
+   "chars": 24195,
+   "sha256": "198b7ba2e5b2db9096cade7abcd10e6b626227d168dc29480caf15c3147bd874"
   },
   "all_off/informational/business_logic": {
    "chars": 20843,
@@ -205,8 +205,8 @@
    "sha256": "7b16e5177c4548b96f55ffbebc1832da4aa45a4715d62725948fcbb61adfb768"
   },
   "all_on/exploitation/brute_force_credential_guess": {
-   "chars": 17815,
-   "sha256": "a3ae7eb96703ceeaab0a39c267dde67c3920d765aaba0caa8b4968c875783198"
+   "chars": 24195,
+   "sha256": "38d2c8cd0bd975e439086e8910c0a672e7bca2b811cd5bb8de2e6cc076757ed6"
   },
   "all_on/exploitation/business_logic": {
    "chars": 25118,
@@ -301,8 +301,8 @@
    "sha256": "7b16e5177c4548b96f55ffbebc1832da4aa45a4715d62725948fcbb61adfb768"
   },
   "all_on/informational/brute_force_credential_guess": {
-   "chars": 17815,
-   "sha256": "a3ae7eb96703ceeaab0a39c267dde67c3920d765aaba0caa8b4968c875783198"
+   "chars": 24195,
+   "sha256": "38d2c8cd0bd975e439086e8910c0a672e7bca2b811cd5bb8de2e6cc076757ed6"
   },
   "all_on/informational/business_logic": {
    "chars": 25118,
@@ -453,8 +453,8 @@
    "sha256": "414dbbf406f963400a3a05c9b66ace34a8773a4d8ac31c72b05f6fc5ae80c998"
   },
   "defaults/exploitation/brute_force_credential_guess": {
-   "chars": 17815,
-   "sha256": "12ca0120682f8fedf6fcb50c6f12c929db71509c8ba117b274546986648a77dd"
+   "chars": 24195,
+   "sha256": "198b7ba2e5b2db9096cade7abcd10e6b626227d168dc29480caf15c3147bd874"
   },
   "defaults/exploitation/business_logic": {
    "chars": 20843,
@@ -549,8 +549,8 @@
    "sha256": "414dbbf406f963400a3a05c9b66ace34a8773a4d8ac31c72b05f6fc5ae80c998"
   },
   "defaults/informational/brute_force_credential_guess": {
-   "chars": 17815,
-   "sha256": "12ca0120682f8fedf6fcb50c6f12c929db71509c8ba117b274546986648a77dd"
+   "chars": 24195,
+   "sha256": "198b7ba2e5b2db9096cade7abcd10e6b626227d168dc29480caf15c3147bd874"
   },
   "defaults/informational/business_logic": {
    "chars": 20843,
@@ -1067,13 +1067,15 @@
    "sha256": "0651b9eaeef354a7b1301d89e0e2c7b01b027b4d3184e9aab0fb73fdec06c4bb"
   },
   "all_off/brute_force_credential_guess": {
-   "chars": 17767,
+   "chars": 24147,
    "parts": [
-    "b24fd0a388a3a27f3965c0a9ed88f6ab027fdb01a14bff8789d312276eb33300",
+    "3123587e807ec2acf23fc3b6ad2c5d31275a2c9c43ec8b190c68ba54635516ec",
     "a05d879794745f19d5c546f75c2b31055c0c48c32e708a4f544fe147180ec820",
+    "01f46eab985202c56c7bd47c8f0181b52d0201b9b38e8edd7b08e0d729592765",
+    "db4bbcf3d93120514f3386660c66dd8714df0dafced1445f4ec98af2b8cbeb62",
     "7391edae0de027490136a08053f472b262c8e2b522aad3d7f23aca760e417b1b"
    ],
-   "sha256": "e8159c46fb63efe1c8f5b9efa2bf67d883dd42af3b3d55366572fc772dae7fda"
+   "sha256": "c7736d80720e43dc9c91e6735be70194e51c28546ae3100d969664aee4f9207c"
   },
   "all_off/business_logic": {
    "chars": 20795,
@@ -1349,13 +1351,15 @@
    "sha256": "d2551db796791bd013534f6f4cd0f16a8a9c25a63a57e59256fb903950ae175d"
   },
   "all_on/brute_force_credential_guess": {
-   "chars": 17767,
+   "chars": 24147,
    "parts": [
-    "ac7142f6a7d7cff69fb92c4e136bfcadfeacf4595ed1dd66c3f4da3bff7c129e",
+    "8f1d70f5e17e6ff20ffdc06fb7e6f8b71c248c9f270cef87a9f1386e0c11afb4",
     "a05d879794745f19d5c546f75c2b31055c0c48c32e708a4f544fe147180ec820",
+    "01f46eab985202c56c7bd47c8f0181b52d0201b9b38e8edd7b08e0d729592765",
+    "db4bbcf3d93120514f3386660c66dd8714df0dafced1445f4ec98af2b8cbeb62",
     "7391edae0de027490136a08053f472b262c8e2b522aad3d7f23aca760e417b1b"
    ],
-   "sha256": "e099e5c639d2757b0d32b54b1f0a61ca1a48ec633890d5fb84c780e8a3e82ffa"
+   "sha256": "6b0afb57bb579842619b1cb8557332ff196aac65b8891ae117e1caa897d45f52"
   },
   "all_on/business_logic": {
    "chars": 25070,
@@ -1758,13 +1762,15 @@
    "sha256": "0651b9eaeef354a7b1301d89e0e2c7b01b027b4d3184e9aab0fb73fdec06c4bb"
   },
   "defaults/brute_force_credential_guess": {
-   "chars": 17767,
+   "chars": 24147,
    "parts": [
-    "b24fd0a388a3a27f3965c0a9ed88f6ab027fdb01a14bff8789d312276eb33300",
+    "3123587e807ec2acf23fc3b6ad2c5d31275a2c9c43ec8b190c68ba54635516ec",
     "a05d879794745f19d5c546f75c2b31055c0c48c32e708a4f544fe147180ec820",
+    "01f46eab985202c56c7bd47c8f0181b52d0201b9b38e8edd7b08e0d729592765",
+    "db4bbcf3d93120514f3386660c66dd8714df0dafced1445f4ec98af2b8cbeb62",
     "7391edae0de027490136a08053f472b262c8e2b522aad3d7f23aca760e417b1b"
    ],
-   "sha256": "e8159c46fb63efe1c8f5b9efa2bf67d883dd42af3b3d55366572fc772dae7fda"
+   "sha256": "c7736d80720e43dc9c91e6735be70194e51c28546ae3100d969664aee4f9207c"
   },
   "defaults/business_logic": {
    "chars": 20795,

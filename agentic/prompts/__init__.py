@@ -67,6 +67,9 @@ from .supply_chain_cicd_prompts import (
 from .brute_force_credential_guess_prompts import (
     HYDRA_BRUTE_FORCE_TOOLS,
     HYDRA_WORDLIST_GUIDANCE,
+    BRUTE_FORCE_DEFAULT_CREDENTIALS,
+    BRUTE_FORCE_DEFAULT_CREDENTIALS_CHECK,
+    BRUTE_FORCE_DEFAULT_CREDENTIALS_OFF,
 )
 
 # Re-export from phishing / social engineering prompts
@@ -476,6 +479,19 @@ def _build_builtin_skill_workflow_parts(
             )))
         parts.append(_seam.resolve_skill_part(
             "brute_force_credential_guess", "wordlist_guidance", HYDRA_WORDLIST_GUIDANCE))
+        parts.append(_seam.resolve_skill_part(
+            "brute_force_credential_guess", "default_credentials", BRUTE_FORCE_DEFAULT_CREDENTIALS))
+        if ("execute_curl" in allowed_tools
+                and not get_setting('STEALTH_MODE', False)
+                and not _roe_forbids_exploitation(get_setting)
+                and 'brute_force' not in (get_setting('ROE_FORBIDDEN_CATEGORIES', []) or [])):
+            parts.append(_seam.resolve_skill_part(
+                "brute_force_credential_guess", "default_credentials_check",
+                BRUTE_FORCE_DEFAULT_CREDENTIALS_CHECK))
+        else:
+            parts.append(_seam.resolve_skill_part(
+                "brute_force_credential_guess", "default_credentials_off",
+                BRUTE_FORCE_DEFAULT_CREDENTIALS_OFF))
         if "account_takeover" in enabled_builtins and "execute_curl" in allowed_tools:
             parts.append(_seam.resolve_skill_part(
                 "brute_force_credential_guess", "account_takeover_pointer",
@@ -1240,6 +1256,9 @@ __all__ = [
     # Hydra brute force
     "HYDRA_BRUTE_FORCE_TOOLS",
     "HYDRA_WORDLIST_GUIDANCE",
+    "BRUTE_FORCE_DEFAULT_CREDENTIALS",
+    "BRUTE_FORCE_DEFAULT_CREDENTIALS_CHECK",
+    "BRUTE_FORCE_DEFAULT_CREDENTIALS_OFF",
     # Phishing / Social Engineering
     "PHISHING_SOCIAL_ENGINEERING_TOOLS",
     "PHISHING_PAYLOAD_FORMAT_GUIDANCE",

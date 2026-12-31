@@ -20,6 +20,9 @@ from prompts import skill_parts
 EXPECTED = [
     ("brute_force_credential_guess", "tools", "template"),
     ("brute_force_credential_guess", "wordlist_guidance", "plain"),
+    ("brute_force_credential_guess", "default_credentials", "plain"),
+    ("brute_force_credential_guess", "default_credentials_check", "plain"),
+    ("brute_force_credential_guess", "default_credentials_off", "plain"),
     ("brute_force_credential_guess", "account_takeover_pointer", "plain"),
     ("phishing_social_engineering", "tools", "plain"),
     ("phishing_social_engineering", "payload_format", "plain"),
@@ -268,7 +271,7 @@ def _resolve(constant: str):
 def test_parts_and_order_are_the_published_list():
     got = [(p.skill_id, p.part_id, p.kind) for p in skill_parts.all_parts()]
     assert got == EXPECTED
-    assert len(got) == 195
+    assert len(got) == 198
 
 
 def test_text_is_the_module_constant_itself():

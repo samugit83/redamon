@@ -695,7 +695,8 @@ def build_attack_path_behavior(attack_path_type):
             "target-specific usernames/emails/credentials that recon already surfaced "
             "(OSINT, JS secrets, leaked creds, service banners) and seed any hits into the guess. "
             "If none are on record, fall back to DEFAULT WORDLISTS with common usernames — "
-            "do NOT keep hunting for creds that recon did not find.\n"
+            "do NOT keep hunting for creds that recon did not find. "
+            "No wordlist for a question about the default login of one product.\n"
             "Then verify the target service is reachable and IMMEDIATELY request transition to exploitation."
         )
     elif attack_path_type == "cve_exploit":

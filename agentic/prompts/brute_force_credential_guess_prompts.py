@@ -16,6 +16,8 @@ HYDRA_BRUTE_FORCE_TOOLS = """
 **CRITICAL: This objective has been CLASSIFIED as brute force credential guessing.**
 **You MUST follow the Hydra workflow below. DO NOT switch to other attack methods.**
 **Use `execute_hydra` — NOT `metasploit_console` — for all brute force attacks.**
+**One exception: a question about the DEFAULT LOGIN of one named product goes by the section THE DEFAULT
+LOGIN OF ONE PRODUCT at the end of this skill, not by the steps here.**
 
 ---
 
@@ -112,8 +114,8 @@ Based on the target service, select the correct Hydra protocol string:
 
 **Pick the list with the `wordlists` tool first.** For a service's default logins, search
 `{{"action": "search", "category": "creds/combos", "tech": "<service>", "format": "combos"}}` and
-pass the first result with `-C`: these are the pairs that product ships with. The templates
-below are the fallback when that search finds no list tagged for the service.
+pass the first result with `-C` only when it is tagged for that service. After "no list tagged" the
+search shows general lists of thousands of pairs: leave them, the templates below are the fallback.
 
 #### SSH Brute Force Templates (by attempt):
 
@@ -215,6 +217,8 @@ un-guessable until a names-based username sweep has run, not just the admin/root
 - `^PASS^` = password placeholder (replaced by Hydra)
 - `F=string` = **Failure** condition — response containing this string means login FAILED
 - `S=string` = **Success** condition — response containing this string means login SUCCEEDED
+- `1=` in front of `F=` or `S=` (`:1=:F=Invalid`): needed when the login answers 401 to a wrong password.
+  Without it hydra sends the same pair again and again, without end
 - `H=Header: value` = Custom HTTP header to include
 - `C=/path` = URL to visit first for cookie gathering
 
@@ -377,4 +381,96 @@ In `/usr/share/metasploit-framework/data/wordlists/`:
 
 For any other service, search the catalog with its `tech`; a search with no list tagged for it
 says so and returns the generic lists.
+"""
+
+
+# =============================================================================
+# THE DEFAULT LOGIN OF ONE PRODUCT. The pairs its maker documents, two controls, sign out. No list, no
+# usual names, and nothing about leaked passwords. The first part always stands in the skill, then
+# exactly one of CHECK and OFF
+# =============================================================================
+
+BRUTE_FORCE_DEFAULT_CREDENTIALS = """
+## THE DEFAULT LOGIN OF ONE PRODUCT
+
+For "does it still have its default password?", and for a named product behind a login page. For such a task
+this section REPLACES Steps 1 to 4, the retry policy and the credential reuse: no wordlist, no second round, one refusal is an
+answer. No `execute_hydra` on a web login: on an answer 401 it sends the same pair again without end.
+
+1. **Name the product and its version**: the graph, the login page, or one normal request
+   (`-s -i https://console.example.com/login`). No product named, or a company's own program: "no product
+   identified, no pair tried". Try no usual names.
+2. **Find what its maker documents**: `web_search` "<product> <version> default username password", then the
+   maker's own manual. A second book in `kali_shell`:
+   `find /root/nuclei-templates/http/default-logins -iname "*<product>*"`, then `cat` the file of that product: its
+   login request, its pairs, its source. READ it, do not run it: `nuclei -tags default-login,<product>` means
+   OR and tries every product, and a run has no control.
+   A list (`creds/combos`) is no manual: the general one holds 2,373 pairs of all products.
+3. **No default to try?** Current Jenkins, GitLab and Nexus make a random password at the first start, Tomcat
+   has no user at all, RabbitMQ takes `guest` only from its own machine. Then: "this version ships with no
+   default login, no pair tried".
+"""
+
+
+BRUTE_FORCE_DEFAULT_CREDENTIALS_CHECK = """
+### Try the documented pairs, in the exploitation phase
+
+Wrong passwords lock real accounts, often after 5. So: at most 3 pairs per
+login page and 2 per user name, one per call, 10 seconds apart; at most 5 login pages in a run, unless the
+operator names more. **Two addresses of one product share their accounts** (http and https, a second port or name,
+`/manager` and `/host-manager`): they are ONE login page, tried once. Stop at the first pair that works, and at the first 429, "locked", "too many attempts" or
+captcha. A new cookie jar for each login; `RUN` is one short random word for this run, other chats
+use the same `/tmp`.
+
+1. **PRIVATE**: an address that shows who is signed in and changes nothing (`/api/user`). "Opens" means that it
+   shows a user name or data. A page that is the same for everybody is not PRIVATE, also with 200. Ask it without a login. It opens: the product
+   asks for no login. Say so in the final answer, try no pair.
+2. **CONTROL**: a made-up name with a made-up password, so that no real account is touched:
+   `-s -i -c /tmp/dc-RUN-0.jar -d "user=rx7k2m&password=q8w2zt" https://console.example.com/login`
+   `-s -i -b /tmp/dc-RUN-0.jar https://console.example.com/api/user`
+   PRIVATE opens: this login takes everybody. No finding about a default, go to 6.
+3. **THE PAIR**: the same two calls with the documented pair and `/tmp/dc-RUN-1.jar`. Only PRIVATE decides: a 200, a
+   cookie or a redirect of the login alone proves nothing. A page that asks for a new password counts as
+   PRIVATE when the controls do not get it. Never fill it in.
+4. **Only after a success, one more control**: the same user name with a made-up password and `/tmp/dc-RUN-2.jar`.
+   A pair of this name was refused before: that was this control, send no third.
+   PRIVATE opens too: any password works (a honeypot, or no check). No finding about a default, go to 6.
+5. That is the answer. Record it, read nothing else, change nothing, do not use the access, also not to show
+   what it is worth: write "what the account can do: not tried". After 6 only a login page that the user named.
+6. **The end, always, also when a step failed or you stop early**: sign out every jar that opened PRIVATE with
+   the product's own link, see PRIVATE refused, then delete your jars: `rm -f /tmp/dc-RUN-*.jar` in `kali_shell`.
+   An administrator's session must not stay behind. No password and no
+   cookie goes into a file under `notes/`.
+
+A hidden token in the form: get the page with `-c JAR` first, send the token with `-b JAR -c JAR`. A login box of
+the browser: `-u NAME:PASS` on PRIVATE itself. **A JSON login** can answer with a token and no cookie: a right pair
+looks refused. So send each one, the controls too, as one `kali_shell` line that takes both kinds and hides the token:
+`R=$(curl -sS -w ' %{http_code}' -c /tmp/dc-RUN-0.jar --json '{"user":"NAME","password":"PASS"}' https://console.example.com/login); echo "$R" | sed -E 's/[^ "]{20,}/.../g'; H=$(echo "$R" | jq -r 'first(..|.token?,.access_token?|strings)|"Authorization: Bearer "+.'); curl -s -i -b /tmp/dc-RUN-0.jar -H "$H" https://console.example.com/api/user`
+A token cannot be signed out: say so in the final answer.
+**Not a website**: a client that tries once, never `execute_hydra`: it repeats the pair when the server
+hangs up. FTP: `-sS --max-time 10 -u NAME:PASS ftp://192.0.2.10/`. SSH, in `execute_code`:
+`t = paramiko.Transport(("192.0.2.10", 22)); t.start_client(timeout=10); t.auth_password("NAME", "PASS", fallback=False)`,
+then `t.close()`, no command. The answer is the proof there, with the same two controls.
+
+| Seen | Say |
+| --- | --- |
+| the pair opened PRIVATE, both controls did not | record it, once, in the response that reads step 4 |
+| the pair was refused | "the documented default was not accepted, N pairs tried". Not "changed": a locked name answers the same |
+| 429, "locked", no answer (`000`), a token under another name | "not tested" and why: that was no refusal |
+
+`finding_type` "vulnerability_confirmed", `weakness` "default_credentials", `cwe_ids` ["CWE-1392"], `severity`
+"high" when the manual or PRIVATE calls it an administrator (look up nothing), else "medium"; "low" when the login page itself prints the pair.
+`confidence` 95, `url` of the login. `evidence`: product, version, user name, the two controls, PRIVATE
+without and with the login (status and user name, no e-mail, nothing else of the page). The password only as "the documented default of <product>", with the address of
+the manual, also in the final answer. That one says too that you signed out.
+"""
+
+
+BRUTE_FORCE_DEFAULT_CREDENTIALS_OFF = """
+### Default logins: no pair is tried in this run
+
+Stealth mode is on, the engagement forbids exploitation or password guessing, or `execute_curl` is off. Send no
+login, not one. Report: the login page of <product> <version> is reachable and its manual names a default
+login: "not tested, please verify". That is an exposure to check, not a vulnerability: record no
+`vulnerability_confirmed`.
 """

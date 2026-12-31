@@ -209,6 +209,10 @@ stop and inform the user honestly — do NOT proceed with noisy techniques.
 - FORBIDDEN: a series of depths, encodings or file names, any request to a function that deletes, clears, moves or renames a file
 - Report the rest as not tested in stealth mode
 
+### brute_force_credential_guess -- RESTRICTED
+- Send no login at all, also not a documented default pair and not as a control.
+- Allowed: name the product and version, find what its manual says, report the reachable login page as "not tested".
+
 ### kali_shell — RESTRICTED
 - Single-target, purpose-specific commands only
 - Allowed: passive lookups (whois, dig, host), downloading specific PoCs, running single-target scripts

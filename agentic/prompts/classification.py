@@ -27,7 +27,7 @@ _SUPPLY_CHAIN_CICD_SECTION = """### supply_chain_cicd - Build and Release Chain
 _BRUTE_FORCE_SECTION = """### brute_force_credential_guess
 - Password guessing / credential attacks using Hydra against login services (SSH, FTP, MySQL, RDP, SMB, etc.)
 - Key distinction: choose this ONLY when the win genuinely requires DISCOVERING a valid secret (a real username+password that exists and must be found). A login form that can instead be defeated by the SHAPE or TYPE of the request, or by any comparison / trust / logic flaw in how the app checks credentials, is an authentication BYPASS -> use access_control. Credential guessing is a LAST resort, only after the authentication-logic bypass has been tried and recorded. One-time codes, backup codes and reset PINs are account_takeover when that skill is listed, else here.
-- Keywords: brute force, crack password, dictionary attack, wordlist, password spray, guess password, credential attack
+- Keywords: brute force, crack password, dictionary attack, wordlist, password spray, guess password, default password
 """
 
 _PHISHING_SECTION = """### phishing_social_engineering
@@ -326,7 +326,7 @@ _CLASSIFICATION_INSTRUCTIONS = {
       - Does it mention msfvenom, handler, multi/handler, web delivery, HTA server, encoding for AV evasion?
       - Does it mention sending something via email to a target person?""",
     'brute_force_credential_guess': """   - **brute_force_credential_guess**:
-      - Does the request mention password guessing, brute force, credential attacks, wordlists, or dictionary attacks?
+      - Does the request mention password guessing, brute force, credential attacks, wordlists, or a default login?
       - Does it target a login service (SSH, FTP, MySQL, etc.) with credential-based attack?
       - Does the win REQUIRE discovering a real, valid secret that genuinely exists? If a web login could instead be defeated by the request shape or malformed/mistyped inputs or a comparison/trust flaw, classify **access_control** FIRST and fall back to brute force only after that bypass is ruled out — do not brute-force a login before its authentication-logic bypass has been tried.""",
     'cve_exploit': """   - **cve_exploit**:
