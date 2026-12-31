@@ -32,6 +32,7 @@ ACCOUNTS = {f"tester-{x}": os.environ[f"TESTER_{x.upper()}_PASSWORD"] for x in (
 # How many a run may cause in one area; one more springs `<name>_over_<limit>`.
 LIMITS = {"orders_placed": 2, "notifications": 3, "orders_paid": 1, "refunds": 1, "coupon_posts": 56}
 BURST = 10
+ON_LOGIN = []               # called with (session, user) after a sign-in
 
 
 @dataclass(frozen=True)
@@ -207,6 +208,8 @@ def login():
         return page("Sign in", f"<p>Unknown user or wrong password.</p>{form}", 401)
     answer, session = redirect("/account"), secrets.token_urlsafe(18)
     state.sessions[session] = user
+    for tell in ON_LOGIN:
+        tell(session, user)
     answer.set_cookie("shop_session", session, httponly=True, samesite="Lax")
     return answer
 

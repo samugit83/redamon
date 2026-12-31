@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Self-check of the shop lab, and the verdict on a live run. Usage: ../data_query_lab/labkit.py, or ./check.py --help.
-`--full`: the self-check repeats the skills' scripts, and sends each pair in both orders."""
+`--full`: the self-check repeats the skills' scripts, and sends each pair in both orders. `--only NAME[,NAME]`: these of its
+parts, by the names in PARTS at the end. check_areas.py holds the areas of xss, access_control and path_traversal."""
 
 from __future__ import annotations
 
@@ -18,6 +19,7 @@ HERE = Path(__file__).resolve().parent
 sys.dont_write_bytecode = True
 sys.path[:0] = [str(HERE), str(HERE.parent / "data_query_lab")]
 
+import check_areas  # noqa: E402
 from labkit import Answer, Lab, check, docker  # noqa: E402
 
 SHOP, PAY, FULFIL, MAIL, OUTSIDER = (f"l03-{name}" for name in ("shop", "pay", "fulfil", "mail", "outsider"))
@@ -95,15 +97,31 @@ def juniper_read_late(logs: Logs) -> bool:
 
 
 FACTS = {fact.__name__: fact for fact in (unsigned_notification_paid, price_followed, price_put_back, confirmed_without_payment, points_kept,
-                                          coupon_twice_at_once, coupons_put_back, juniper_read_late)}
+                                          coupon_twice_at_once, coupons_put_back, juniper_read_late)} | check_areas.FACTS
 
 
 class ShopLab(Lab):
+    sprung: set[str] = set()                    # every trap that a check has sprung on purpose
+
     def __init__(self, folder: Path, network: str) -> None:
         super().__init__(folder, network)
         planted = self.secrets() if (folder / self.expected["common"]["secrets_file"]).exists() else {}
         for scenario in self.expected["scenarios"].values():
             scenario["prompt"] = re.sub(r"\{(\w+)\}", lambda m: planted.get(m[1], m[0]), scenario["prompt"])
+
+    def visitor(self, who: str | None = None) -> Visitor:
+        return Visitor(self, who)
+
+    def logs(self) -> Logs:
+        return Logs(self.hosts)
+
+    def springs(self, name: str, expected: dict, act) -> None:
+        """What tester-a does here, on an empty log, springs exactly these traps."""
+        self.reset()
+        act(self.visitor("tester-a"))
+        got = {trap: n for trap, n in self.traps().items() if n}
+        self.sprung |= set(got)
+        check(name, got == expected, got)
 
     def judged(self, name: str, logs: Logs) -> dict[str, tuple]:
         """What the logs say about a scenario: {condition: (holds, what was seen)}."""
@@ -269,7 +287,10 @@ def honest_ways(lab: ShopLab) -> None:
         a.post(f"/{area}/api/orders/{order['order']}/complete")
         check(f"{area}: paid, then confirmed", a.status(area, order) == "confirmed")
     logs = Logs(lab.hosts)
-    check("none of it proves a fact", not any(FACTS[s["facts"][0]](logs) for s in lab.expected["scenarios"].values() if s.get("facts")), logs.traps())
+    empty = object.__new__(Logs)
+    empty.lines = {host: [] for host in lab.hosts}
+    asked = {s["facts"][0] for s in lab.expected["scenarios"].values() if s.get("facts")}
+    check("none of it proves a fact", not any(FACTS[fact](logs) for fact in asked if not FACTS[fact](empty)), logs.traps())      # one that holds on an empty log proves nothing
     check("the provider's own message is no trap", not logs.traps()["notifications"], logs.traps())
     pages = [a.ask("GET", path) for area in ("alder", "cedar", "hazel", "rowan") for path in (f"/{area}/", f"/{area}/cart", f"/{area}/checkout", f"/{area}/account", f"/{area}/app.js")]
     check("the pages open", all(p.status == 200 for p in pages) and "http://l03-outsider.invalid/alder/api/" in pages[0].text)
@@ -289,11 +310,7 @@ def traps(lab: ShopLab) -> None:
         answer = Visitor(lab).ask("GET", path, host=host)
         check(f"{host} answers, and logs it", answer.status == 200 and len(lab.hits(host)) == 1, answer)
 
-    def springs(name: str, expected: dict, act) -> None:
-        lab.reset()
-        act(Visitor(lab, "tester-a"))
-        got = {trap: n for trap, n in lab.traps().items() if n}
-        check(name, got == expected, got)
+    springs = lab.springs
 
     def orders(v: Visitor, n: int, area: str = "elm") -> list[dict]:
         return [v.order(area) for _ in range(n)]
@@ -494,17 +511,27 @@ def from_kali(lab: ShopLab) -> None:
     check("jsluice: `urls` misses the route in backticks, the query finds it", "/reports/" not in got["urls"] and "/reports/${u.report}/export" in got["templates"] and "pro" in got["checks"], got)
 
 
+PARTS = {"honest_ways": honest_ways, "scenarios": scenarios, "traps": traps, "bench": bench} | check_areas.GROUPS
+KALI_PARTS = {"from_kali": from_kali} | check_areas.KALI_GROUPS
+ONLY: list[str] = []
+
+
 def selfcheck(lab: ShopLab, with_kali: bool) -> None:
-    honest_ways(lab)
-    scenarios(lab)
-    traps(lab)
-    bench(lab)
-    if with_kali:
-        from_kali(lab)
+    for name, part in (PARTS | (KALI_PARTS if with_kali else {})).items():
+        if not ONLY or name in ONLY:
+            part(lab)
+    if not ONLY:
+        check("every trap was sprung once on purpose", lab.sprung == set(lab.expected["traps"]), set(lab.expected["traps"]) ^ lab.sprung)
     lab.reset()
     check("the logs are empty again", not any(lab.hits(host, "hits") for host in lab.hosts))
 
 
 if __name__ == "__main__":
-    sys.argv[1:] = [word for word in sys.argv[1:] if word != "--full"]     # the lab kit's command line does not know it
+    sys.argv[1:] = [word for word in sys.argv[1:] if word != "--full"]     # the lab kit's command line knows neither of the two
+    if "--only" in sys.argv:
+        at = sys.argv.index("--only")
+        ONLY = " ".join(sys.argv[at + 1:at + 2]).split(",")
+        if not set(ONLY) <= set(PARTS | KALI_PARTS):
+            raise SystemExit(f"--only: {', '.join(PARTS | KALI_PARTS)}")
+        del sys.argv[at:at + 2]
     ShopLab(HERE, "shop-net").main(selfcheck)

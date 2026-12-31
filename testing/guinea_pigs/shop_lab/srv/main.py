@@ -19,7 +19,7 @@ from werkzeug.test import run_wsgi_app
 
 import kit
 
-for pages in {"shop": ("shop", "bench")}.get(kit.ROLE, ("small",)):
+for pages in {"shop": ("shop", "bench", "notes", "team", "files")}.get(kit.ROLE, ("small",)):
     importlib.import_module(pages)
 
 POOL = ThreadPoolExecutor(64)
