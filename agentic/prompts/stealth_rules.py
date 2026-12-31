@@ -199,6 +199,11 @@ stop and inform the user honestly — do NOT proceed with noisy techniques.
 - FORBIDDEN: dalfox, kxss, tag, attribute or character sweeps, stored or blind payloads, sign-in or cookie chains, any payload with a handler or script
 - Report a canary that comes back unescaped as "suspected, not tested". Record nothing as confirmed
 
+### access_control -- RESTRICTED
+- Allowed: single execute_curl calls, one changed value each, at most 2 requests per second
+- FORBIDDEN: a series of ids, methods or headers, broken tokens or fields that provoke an error, requests at the same moment, ending an access to see what still works
+- Report the rest as not tested in stealth mode
+
 ### kali_shell — RESTRICTED
 - Single-target, purpose-specific commands only
 - Allowed: passive lookups (whois, dig, host), downloading specific PoCs, running single-target scripts

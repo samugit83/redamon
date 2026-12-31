@@ -66,13 +66,14 @@ def _render(skill, settings, overrides=None):
 # The factory hashes of the parts these skills had before the route-exposure
 # parts, recorded from the tree before them. An approved override names one of
 # these as its baseSha256; a different hash turns every such override stale.
-# A deliberate edit of a part's factory text changes its hash here (path_traversal/tools: its
+# A deliberate edit of a part's factory text changes its hash here (access_control/tools:
+# step 9 has an order gate and says how many requests at once; path_traversal/tools: its
 # ffuf examples name wordlist-catalog paths; rce/tools, rce/oob_workflow and rce/payload_reference:
 # their template and expression text is in the ssti_el parts, and commix names its techniques; rce/deserialization_workflow:
 # the path of ysoserial and a chain it does not have); an override approved against the old text is then
 # stale and stops applying until it is approved again.
 FACTORY_SHA256 = {
-    "access_control/tools": "ae1601af67b9721efea54c5710dc87695f630df2c4fb9876b4eae972cba3c852",
+    "access_control/tools": "22a7957e9d5737236ec26a806b34e3dec6c7db35a1838433be1d6a9a5430e255",
     "path_traversal/tools": "330b5aed139fd7256376eed632d34faea21e7676e79b0a15c37826684cda3d0e",
     "path_traversal/php_wrappers": "74794daa59a6a4dd45114b3f71efad5b74a67fa15d62ae231a704001502211eb",
     "path_traversal/oob_workflow": "8b3540fdb1530e5e3defd4169775e67a9ae6a93e517d4c921a6f76af0d1a7728",
@@ -99,7 +100,7 @@ def test_only_these_parts_are_new():
         "path_traversal/validate_secrets", "rce/route_exposure_consoles", "rce/heapdump_analysis",
         "rce/injection_point_leads",
         "rce/argument_injection", "rce/argument_injection_command", "rce/soap_client_proxy", "rce/ssti_el", "rce/ssti_el_pointer", "rce/ssti_el_oob", "rce/ssti_el_reference",
-        "access_control/safe_values", "access_control/safe_state", "access_control/api_protocol_pointer", "access_control/race_pointer", "access_control/business_logic_pointer", "access_control/account_takeover_pointer", "access_control/federated_pointer", "access_control/orm_nosql_pointer",
+        "access_control/lifecycle_sweep", "access_control/fail_open", "access_control/step_record", "access_control/safe_values", "access_control/safe_state", "access_control/api_protocol_pointer", "access_control/race_pointer", "access_control/business_logic_pointer", "access_control/account_takeover_pointer", "access_control/federated_pointer", "access_control/orm_nosql_pointer",
         "path_traversal/safe_values", "path_traversal/safe_state"}
 
 

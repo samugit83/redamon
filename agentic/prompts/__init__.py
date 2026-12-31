@@ -298,6 +298,7 @@ from .api_protocol_attacks_prompts import (
     build_api_protocol_parts,
 )
 from .access_control_prompts import (
+    ACCESS_CONTROL_LIFECYCLE, ACCESS_CONTROL_FAIL_OPEN, ACCESS_CONTROL_STEP_RECORD,
     ACCESS_CONTROL_TOOLS, ACCESS_CONTROL_ROUTE_EXPOSURE_LEADS, ACCESS_CONTROL_ROUTE_EXPOSURE_BROWSER_LEADS,
 )
 from .safe_handling_prompts import (
@@ -799,6 +800,11 @@ def _build_builtin_skill_workflow_parts(
                 "access_control", "safe_values", ACCESS_CONTROL_SAFE_VALUES))
         parts.append(_seam.resolve_skill_part(
             "access_control", "safe_state", ACCESS_CONTROL_SAFE_STATE))
+        # They end an access and send broken tokens: exploitation, and never in stealth mode.
+        if not _roe_forbids_exploitation(get_setting) and not get_setting('STEALTH_MODE', False):
+            parts.append(_seam.resolve_skill_part("access_control", "lifecycle_sweep", ACCESS_CONTROL_LIFECYCLE))
+            parts.append(_seam.resolve_skill_part("access_control", "fail_open", ACCESS_CONTROL_FAIL_OPEN))
+            parts.append(_seam.resolve_skill_part("access_control", "step_record", ACCESS_CONTROL_STEP_RECORD))
         if "orm_nosql_injection" in enabled_builtins:
             parts.append(_seam.resolve_skill_part(
                 "access_control", "orm_nosql_pointer", ACCESS_CONTROL_ORM_NOSQL_POINTER))
@@ -1354,6 +1360,9 @@ __all__ = [
     # Unclassified attack path
     "UNCLASSIFIED_EXPLOIT_TOOLS",
     "ACCESS_CONTROL_TOOLS",
+    "ACCESS_CONTROL_LIFECYCLE",
+    "ACCESS_CONTROL_FAIL_OPEN",
+    "ACCESS_CONTROL_STEP_RECORD",
     "ACCESS_CONTROL_ROUTE_EXPOSURE_LEADS",
     "ACCESS_CONTROL_ROUTE_EXPOSURE_BROWSER_LEADS",
     "ACCESS_CONTROL_SAFE_VALUES",

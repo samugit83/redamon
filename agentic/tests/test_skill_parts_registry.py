@@ -141,6 +141,9 @@ EXPECTED = [
     ("access_control", "tools", "plain"),
     ("access_control", "safe_values", "plain"),
     ("access_control", "safe_state", "plain"),
+    ("access_control", "lifecycle_sweep", "plain"),
+    ("access_control", "fail_open", "plain"),
+    ("access_control", "step_record", "plain"),
     ("access_control", "orm_nosql_pointer", "plain"),
     ("access_control", "federated_pointer", "plain"),
     ("access_control", "account_takeover_pointer", "plain"),
@@ -256,7 +259,7 @@ def _resolve(constant: str):
 def test_parts_and_order_are_the_published_list():
     got = [(p.skill_id, p.part_id, p.kind) for p in skill_parts.all_parts()]
     assert got == EXPECTED
-    assert len(got) == 183
+    assert len(got) == 186
 
 
 def test_text_is_the_module_constant_itself():
