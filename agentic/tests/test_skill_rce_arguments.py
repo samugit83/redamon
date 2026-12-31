@@ -96,7 +96,7 @@ HARMLESS = {"--version", "--versiox", "-V", "-Z", "-version", "-versiox", "-h", 
 
 def test_the_pairs_are_the_measured_ones():
     assert table(ARGUMENTS, "Program") == [
-        ["curl, wget, tar, rsync, php, wkhtmltopdf, any other", "`--version`", "`--versiox`"],
+        ["curl, wget, tar, any other", "`--version`", "`--versiox`"],
         ["ssh, ping, host", "`-V`", "`-Z`"],
         ["ImageMagick, ffmpeg, java", "`-version`", "`-versiox`"],
         ["git", "`-h`", "`-Z`"],
@@ -105,7 +105,7 @@ def test_the_pairs_are_the_measured_ones():
         # One kind of dash and nearly one length: a page with its own rule for short or `--` values treats both alike.
         assert re.match(r"`-+", accepted)[0] == re.match(r"`-+", refused)[0] and abs(len(accepted) - len(refused)) <= 1
     text = flat(ARGUMENTS)
-    assert "Both refused, and the answer names a program (`usage: git` or `fatal:`: git; `BusyBox`): once more with its line." in text
+    assert "Both refused, and the answer names a program (`usage: git` or `fatal:`: git; `BusyBox`): step 1 again with its line." in text
 
 
 def test_only_harmless_options_are_sent():
@@ -121,10 +121,11 @@ def test_only_harmless_options_are_sent():
 
 def test_the_order_and_the_two_controls():
     text = flat(ARGUMENTS)
-    for rule in ("1. Send refused, accepted, accepted, refused.",
-                 "2. The same two without their dashes: `version`, `versiox` (or `V`, `Z`).",
+    # A live run sent one of each: without a number the order reads as a pattern.
+    for rule in ("1. FOUR requests, each value twice: refused, accepted, accepted, refused. 2. Two more, without dashes: `version`, `versiox` (or `V`, `Z`).",
+                 "Evidence: field, program, the answers of steps 1 and 2, how often you sent each value, shell or not. The pair sent once, or no step 2: a lead.",
                  "Compare the answers without the word itself",
-                 "the accepted answers are alike, the refused answers are alike, the two differ, and step 2 shows no such difference",
+                 "both accepted answers are alike, both refused answers are alike, the two differ, and step 2 shows no such difference",
                  "the accepted answer holds text you did not send",
                  # The other way round: three servers of which one is broken have the rhythm of the first four.
                  "When only status or length differ, send four more: accepted, refused, refused, accepted. All eight must fit.",
@@ -202,7 +203,7 @@ def test_the_record_has_its_own_standard():
         assert "`vulnerability_confirmed`" in record and cwe in record
         assert all(int(n) >= 70 for n in re.findall(r"\b(\d\d)\b(?! |$)", record.replace(cwe, "")))
     assert "**Record once**, by its own standard:" in flat(ARGUMENTS)
-    assert "Without the pair and its controls it is a lead." in flat(ARGUMENTS)
+    assert "The pair sent once, or no step 2: a lead." in flat(ARGUMENTS)
     assert "**Record once**, by its own standard:" in flat(SOAP)
     assert '"write not done, code execution not tested; code that itself reads `file:` answers alike"' in flat(SOAP)
 

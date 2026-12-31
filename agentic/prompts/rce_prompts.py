@@ -1427,19 +1427,19 @@ time, a value that is saved and used later.
 
 | Program | Accepted | Refused |
 |---|---|---|
-| curl, wget, tar, rsync, php, wkhtmltopdf, any other | `--version` | `--versiox` |
+| curl, wget, tar, any other | `--version` | `--versiox` |
 | ssh, ping, host | `-V` | `-Z` |
 | ImageMagick, ffmpeg, java | `-version` | `-versiox` |
 | git | `-h` | `-Z` |
 | ping and wget of BusyBox | `-q` | `-Z` |
 
-Both refused, and the answer names a program (`usage: git` or `fatal:`: git; `BusyBox`): once more with
-its line.
+Both refused, and the answer names a program (`usage: git` or `fatal:`: git; `BusyBox`): step 1 again
+with its line.
 
-1. Send refused, accepted, accepted, refused.
-2. The same two without their dashes: `version`, `versiox` (or `V`, `Z`). Compare the answers
-   without the word itself, which a page may repeat.
-3. Injectable: the accepted answers are alike, the refused answers are alike, the two differ, and step 2
+1. FOUR requests, each value twice: refused, accepted, accepted, refused.
+2. Two more, without dashes: `version`, `versiox` (or `V`, `Z`). Compare the answers without the
+   word itself.
+3. Injectable: both accepted answers are alike, both refused answers are alike, the two differ, and step 2
    shows no such difference. When the page prints output, the accepted answer holds text you did not
    send. When only status or length differ, send four more: accepted, refused, refused,
    accepted. All eight must fit.
@@ -1462,7 +1462,7 @@ tested": curl `-o`, git `--upload-pack`.
 
 **Record once**, by its own standard: `vulnerability_confirmed`, weakness `cmdi`, CWE-88, confidence
 85 with program text in the answer, 70 with status or length only. Evidence: field, program, the answers of
-steps 1 and 2, shell or not. Without the pair and its controls it is a lead.
+steps 1 and 2, how often you sent each value, shell or not. The pair sent once, or no step 2: a lead.
 
 **The end.** Recorded, and no shell: this field is finished, and a task that names it is ANSWERED, also when
 it asks for a shell, a command or a file. No section "Argument injection: one command" below means
@@ -1514,8 +1514,8 @@ the address, the class also takes `file://` and WRITES the request body there, o
 service. Use only a button that TESTS the address and does not save it. A form that saves it breaks the
 connector: send nothing, record a lead.
 
-**Proof without a write.** The same request three times, only the address changes. RANDOM is 10 new
-random letters: no such folder exists and .NET creates none, so nothing is written.
+**Proof without a write.** Three requests, one for each address, nothing else changes. RANDOM is
+10 new random letters: no such folder exists and .NET creates none, so nothing is written.
 1. A style sheet of the target that your own GET gets with 200. The class sends a POST: `The request failed
    with HTTP status 405`, or `Client found response content type of '...', but expected 'text/xml'`. A
    status that your GET gets too is no sign: classes that only read say the same. Then reload the page:
