@@ -1,6 +1,6 @@
 # The final test of the Injection Point Scan
 
-29 and 30 December 2026, on the five practice sites in this folder: 24 planted bugs, a safe copy of
+29 to 31 December 2026, on the five practice sites in this folder: 24 planted bugs, a safe copy of
 each, and a site without any bug. This report names rows and types only, so that the sites stay
 unread for the next person who changes the scanner.
 
@@ -11,6 +11,7 @@ unread for the next person who changes the scanner.
 | **First** | **16 of 24** | 1 | unseen: nobody who works on the scanner had read them |
 | Second, stopped | 21 of 24 | 0 | known: the scanner had been fixed after the first round |
 | **Final** | **24 of 24**, three scans in a row | 0 | known |
+| Again, 31 December | **24 of 24**, all five sites in one project | 0 | known |
 
 **Only the first round says how the scanner does on a site it has never met.** The later rounds are
 no longer a test on unseen sites: they show that the misses are repaired and that the result
@@ -20,37 +21,37 @@ repeats. And a full score proves the planted types on five small sites, not "fin
 
 `-` means that the row was not part of that round.
 
-| Row | What | First | Second, stopped | Final 1 | Final 2 | Final 3 | Partial run | One project |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| FT1 | shop: SQL | yes | yes | yes | yes | yes | yes | yes |
-| FT2 | shop: SQL | **no** | **no** | yes | yes | yes | yes | yes |
-| FT3 | shop: template | yes | yes | yes | yes | yes | yes | yes |
-| FT4 | shop: SSRF | **no** | yes | yes | yes | yes | yes | yes |
-| FT5 | shop: redirect | **no** | yes | yes | yes | yes | yes | yes |
-| FT6 | shop: error page | yes | yes | yes | yes | yes | yes | yes |
-| FT7 | intranet: SQL | yes | yes | yes | yes | yes | yes | yes |
-| FT8 | intranet: SQL | yes | yes | yes | yes | yes | yes | yes |
-| FT9 | intranet: LDAP | yes | yes | yes | yes | yes | yes | yes |
-| FT10 | intranet: LDAP | yes | yes | yes | yes | yes | yes | yes |
-| FT11 | intranet: template | yes | yes | yes | yes | yes | yes | yes |
-| FT12 | intranet: SSRF | **no** | yes | yes | yes | yes | yes | yes |
-| FT13 | api: NoSQL | **no** | yes | yes | yes | yes | yes | yes |
-| FT14 | api: NoSQL | yes | yes | yes | yes | yes | yes | yes |
-| FT15 | api: NoSQL | **no** | **no** | yes | yes | yes | yes | yes |
-| FT16 | api: template | yes | yes | yes | yes | yes | yes | yes |
-| FT17 | api: SSRF | **no** | yes | yes | yes | yes | yes | yes |
-| FT18 | api: redirect | **no** | **no** | yes | yes | yes | yes | yes |
-| FT19 | legacy: SQL | yes | yes | yes | yes | yes | yes | yes |
-| FT20 | legacy: XPath | yes | yes | yes | yes | yes | yes | yes |
-| FT21 | legacy: XPath | yes | yes | yes | yes | yes | yes | yes |
-| FT22 | legacy: template | yes | yes | yes | yes | yes | yes | yes |
-| FT23 | legacy: SOAP service | yes | yes | yes | yes | yes | yes | yes |
-| FT24 | legacy: error page | yes | yes | yes | yes | yes | yes | yes |
-| FT25 | shop: no false alarm | yes | yes | yes | yes | yes | yes | yes |
-| FT26 | intranet: no false alarm | yes | yes | yes | yes | yes | yes | yes |
-| FT27 | api: no false alarm | yes | yes | yes | yes | yes | yes | yes |
-| FT28 | legacy: no false alarm | yes | yes | yes | yes | yes | yes | yes |
-| FT29 | clean: no false alarm | **no** | yes | yes | yes | yes | yes | yes |
+| Row | What | First | Second, stopped | Final 1 | Final 2 | Final 3 | Partial run | One project | 31 December |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| FT1 | shop: SQL | yes | yes | yes | yes | yes | yes | yes | yes |
+| FT2 | shop: SQL | **no** | **no** | yes | yes | yes | yes | yes | yes |
+| FT3 | shop: template | yes | yes | yes | yes | yes | yes | yes | yes |
+| FT4 | shop: SSRF | **no** | yes | yes | yes | yes | yes | yes | yes |
+| FT5 | shop: redirect | **no** | yes | yes | yes | yes | yes | yes | yes |
+| FT6 | shop: error page | yes | yes | yes | yes | yes | yes | yes | yes |
+| FT7 | intranet: SQL | yes | yes | yes | yes | yes | yes | yes | yes |
+| FT8 | intranet: SQL | yes | yes | yes | yes | yes | yes | yes | yes |
+| FT9 | intranet: LDAP | yes | yes | yes | yes | yes | yes | yes | yes |
+| FT10 | intranet: LDAP | yes | yes | yes | yes | yes | yes | yes | yes |
+| FT11 | intranet: template | yes | yes | yes | yes | yes | yes | yes | yes |
+| FT12 | intranet: SSRF | **no** | yes | yes | yes | yes | yes | yes | yes |
+| FT13 | api: NoSQL | **no** | yes | yes | yes | yes | yes | yes | yes |
+| FT14 | api: NoSQL | yes | yes | yes | yes | yes | yes | yes | yes |
+| FT15 | api: NoSQL | **no** | **no** | yes | yes | yes | yes | yes | yes |
+| FT16 | api: template | yes | yes | yes | yes | yes | yes | yes | yes |
+| FT17 | api: SSRF | **no** | yes | yes | yes | yes | yes | yes | yes |
+| FT18 | api: redirect | **no** | **no** | yes | yes | yes | yes | yes | yes |
+| FT19 | legacy: SQL | yes | yes | yes | yes | yes | yes | yes | yes |
+| FT20 | legacy: XPath | yes | yes | yes | yes | yes | yes | yes | yes |
+| FT21 | legacy: XPath | yes | yes | yes | yes | yes | yes | yes | yes |
+| FT22 | legacy: template | yes | yes | yes | yes | yes | yes | yes | yes |
+| FT23 | legacy: SOAP service | yes | yes | yes | yes | yes | yes | yes | yes |
+| FT24 | legacy: error page | yes | yes | yes | yes | yes | yes | yes | yes |
+| FT25 | shop: no false alarm | yes | yes | yes | yes | yes | yes | yes | yes |
+| FT26 | intranet: no false alarm | yes | yes | yes | yes | yes | yes | yes | yes |
+| FT27 | api: no false alarm | yes | yes | yes | yes | yes | yes | yes | yes |
+| FT28 | legacy: no false alarm | yes | yes | yes | yes | yes | yes | yes | yes |
+| FT29 | clean: no false alarm | **no** | yes | yes | yes | yes | yes | yes | yes |
 
 | Row | Labs that were there before | First | Final |
 | --- | --- | --- | --- |
@@ -101,9 +102,14 @@ table shows the repeat after the fix (`partial2.json`).
 
 So was the scan of all five sites in one project: the first try found 18 of 24 (`all.json`), without a
 false alarm, because most form pages were never opened. The table shows the repeat after the fix
-(`all2.json`). That repeat is also a full scan of every site on the last version of the code; the
+(`all2.json`). That repeat is also a full scan of every site on the code of 30 December; the
 three scans in a row were done before the last two fixes, and the agent's chats before the last one.
 Neither fix changes what a full scan of one of these sites reads or sends.
+
+On 31 December the engine was changed to ask fewer questions, and the recon tools to keep a rate
+limit in every second. The five sites were scanned again in one project (`round2.json`): 24 of 24,
+no false alarm, 98 of 98 fields tested. A run before it does not count: the project was saved
+without its login, and it missed exactly the four bugs behind the login (20 of 24).
 
 No change names a path, a field or a text of these sites. The exam on 1,230 generated pages was run
 again after the last change to the engine: 55 of 56, 22 of 29 and 27 of 56 bugs found, none of 778 safe pages flagged.
