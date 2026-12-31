@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import test_tradecraft_library_now_prompt as real  # noqa: E402
 from prompts import FOCUSED_SKILLS, build_attack_path_behavior, build_focus_rules, build_informational_guidance  # noqa: E402
 from prompts.tool_registry import TOOL_REGISTRY  # noqa: E402
-from state import KNOWN_ATTACK_PATHS  # noqa: E402
+from state import KNOWN_ATTACK_PATHS, format_chain_context  # noqa: E402
 from test_tradecraft_hints import state  # noqa: E402
 
 FOCUSED = {"federated_identity", "account_takeover", "business_logic", "race_condition", "llm_application_attack", "api_protocol_attacks", "web_cache_poisoning"}
@@ -248,6 +248,44 @@ class TheRealPrompts(unittest.TestCase):
                     text = member(path, phase)
                     self.assertEqual(between(text, "## Your mission\n", "## Constraints (hard-locked)"), "check the sign-in\n\n")
                     self.assertNotIn(HEADING, text)
+
+
+class NoGuessedDelete(unittest.TestCase):
+    """A skill says what to undo, seldom how. A live run sent DELETE to /board/3 and /board/4 for a note it had posted itself."""
+
+    RULE = ("**Cleaning up on the target: never guess a delete.** Whatever a skill says to delete, undo or put back: only what this run made or "
+            "changed, by the exact name or id the target gave you for it, and only with a function that the target shows or documents. No guessed "
+            "address, no number counted up, no DELETE or PURGE to see whether it works: it can hit other people's data. No such function: leave it, "
+            "and name it and its place in {}. In a shell on the target: only the exact files you wrote, no wildcard, no folder.")
+    HEAD = "Cleaning up on the target"
+
+    def test_the_agent_reads_it_once_with_every_skill(self):
+        """Also with a skill that a person imported: that text is a copy in the database, no update reaches it."""
+        rule = self.RULE.format("the final answer")
+        for path in (*sorted(FOCUSED), *OTHERS):
+            for phase in PHASES if path in ("access_control", "user_skill:abc") else ("exploitation",):
+                with self.subTest(path=path, phase=phase):
+                    text = think(path, phase)
+                    self.assertEqual((text.count(rule), text.count(self.HEAD)), (1, 1))
+                    self.assertIn("trust it and complete.\n\n" + rule + "\n\n**On failure, VALIDATE", text, "nothing beside it")
+
+    def test_a_member_reads_it_once_and_names_what_is_left_where_the_agent_sees_it(self):
+        """A member writes no final answer. What stands in its completion_reason is in the agent's next prompt."""
+        rule = self.RULE.format("your `completion_reason`")
+        for path in ("access_control", "account_takeover", "user_skill:abc", ""):
+            for over in ({}, {"tools": ["execute_curl"]}):
+                with self.subTest(path=path, **over):
+                    text = member(path, "exploitation", **over)
+                    self.assertEqual((text.count(rule), text.count(self.HEAD)), (1, 1))
+                    self.assertTrue(between(text, "## Constraints (hard-locked)\n", "\n\n## Target context").endswith("\n- " + rule), "nothing beside it")
+        wave = [{"wave_id": "w1", "members": [{"name": "m", "status": "success", "completion_reason": "left: note k3v9 on /board"}]}]
+        self.assertIn("left: note k3v9 on /board", format_chain_context([], [], [], [], chain_waves=wave))
+
+    def test_it_stands_in_the_part_of_the_prompt_that_never_changes(self):
+        out, _ = real.run([state(attack_path_type="access_control")], cat=None, run_settings=run_settings(), llm=real.ChatAnthropic())
+        tiers = [block["text"] for block in out[0][0][0].content]
+        self.assertFalse(self.HEAD in tiers[-1])
+        self.assertEqual(sum(self.HEAD in tier for tier in tiers), 1)
 
 
 class TheCacheAndASwitch(unittest.TestCase):

@@ -331,6 +331,7 @@ _MEMBER_SYSTEM_PROMPT = """You are a Fireteam member agent specializing in a foc
 - You CANNOT ask the operator. Use your best judgment; return findings when done.
 - Every dangerous tool call you issue will be escalated to the operator for approval.
 - Iteration budget: {max_iterations} steps.
+- {clean_up}
 
 ## Target context (inherited from parent, snapshot)
 {target_info}
@@ -658,7 +659,7 @@ def _build_pending_output_section(state: FireteamMemberState) -> str:
 
 def _build_member_prompt(state: FireteamMemberState) -> str:
     from prompts import get_phase_tools
-    from prompts.base import build_compact_tool_list, build_focus_rules, build_tool_args_section
+    from prompts.base import MEMBER_CLEAN_UP_RULE, build_compact_tool_list, build_focus_rules, build_tool_args_section
     from tradecraft.overlay import args_examples
 
     phase = state.get("current_phase", "informational")
@@ -839,6 +840,7 @@ def _build_member_prompt(state: FireteamMemberState) -> str:
         peer_block=peer_block,
         focus_rules=build_focus_rules(state.get("attack_path_type", ""), member=True),
         phase=phase,
+        clean_up=MEMBER_CLEAN_UP_RULE,
         max_iterations=state.get("max_iterations", 15),
         target_info=target_str,
         parent_chain_context=parent_chain_context,

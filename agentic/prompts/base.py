@@ -1371,6 +1371,20 @@ CACHE_MARKERS = (CACHE_TIER0_END, CACHE_TIER1_END, CACHE_TIER2_END)
 CACHE_PREFIX_END_MARKER = CACHE_TIER2_END
 
 
+#: The skills say WHAT to undo, few say how. A live run had to delete a note, found no function for it and sent DELETE to
+#: /board/3 and /board/4: a stranger's note on another site. Imported skills are copies nobody updates, so it stands here,
+#: for the agent and for a fireteam member. No braces: both prompts are format strings.
+_CLEAN_UP = (
+    "**Cleaning up on the target: never guess a delete.** Whatever a skill says to delete, undo or put back: only what this run "
+    "made or changed, by the exact name or id the target gave you for it, and only with a function that the target shows or "
+    "documents. No guessed address, no number counted up, no DELETE or PURGE to see whether it works: it can hit other people's "
+    "data. No such function: leave it, and name it and its place in WHERE. In a shell on the target: only the exact files you "
+    "wrote, no wildcard, no folder."
+)
+CLEAN_UP_RULE = _CLEAN_UP.replace("WHERE", "the final answer")
+MEMBER_CLEAN_UP_RULE = _CLEAN_UP.replace("WHERE", "your `completion_reason`")
+
+
 REACT_SYSTEM_PROMPT = """You are RedAmon, an AI penetration testing assistant using the ReAct (Reasoning and Acting) framework.
 
 ## Your Operating Model
@@ -1507,6 +1521,8 @@ Use `action="complete"` when the **CURRENT objective** is achieved, NOT the enti
 - Session Mode: After establishing a Meterpreter/shell session (then transition to post_exploitation)
 
 **After success, STOP.** Do NOT verify/re-check, troubleshoot, run extra recon, or perform post-exploitation unless the user explicitly requests it. If output shows success, trust it and complete.
+
+""" + CLEAN_UP_RULE + """
 
 **On failure, VALIDATE before you theorize.** When an exploit fails or returns an unexpected result, do NOT take the first error message at face value and do NOT immediately blame the technique, the tool, or the target. First reproduce your payload in a place you fully control (run it yourself in your own browser/interpreter, or against a local copy) and confirm the tool actually produced what you intended. Then separate three distinct causes before deciding what to do next:
   - **my technique is wrong** — this class of attack does not apply here;
