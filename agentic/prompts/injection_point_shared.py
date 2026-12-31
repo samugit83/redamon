@@ -92,8 +92,10 @@ READING_THE_LEADS = """
 - `result` is what recon's basic tests showed. `reacted`: it answers differently to special
   characters. `blocked`: a firewall answered, so nobody knows. `skipped` (see `reason`) or null:
   nothing was sent. `quiet`: no reaction to `v'`, `v"`, `v' and '41'='41`, its `or` form and
-  template marks, where `v` was `seen`, a VALID value of the site. So do not repeat them,
-  nor list them in a script: begin at `v') or 41=41-- ` or a time question.
+  template marks, where `v` was `seen`, a VALID value of the site. Those questions are answered:
+  do not repeat them on this field, by hand, in a script or as a control. An `ssrf` lead is mostly
+  `quiet`, which says nothing about fetching: prove it as below. Any other lead gets only what the
+  steps below still offer a `quiet` field, and is else not proven.
 - `seen` is a value the site itself uses for this field: append your tests to THAT value. One you
   make up (`1`, `test`) mostly names nothing, and then the true and the false question both give
   the same "not found" page. Such a page says nothing about the lead: before you call it not proven,

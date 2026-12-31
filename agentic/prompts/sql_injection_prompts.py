@@ -587,6 +587,13 @@ numbers in every round. Compare the content (rows, a word of the page), not only
 | `ldap_injection` | A search by first letters that narrows: `a*` matches, `ab*` matches, `aq*` does not. At most 3 letters |
 | `nosql_injection` | `$ne` and `$eq` with the same random value give opposite pages (`<field>[$ne]=x` in an address, `{"$ne": "x"}` in JSON), and one `$regex` for a first letter answers as it should. `engine` = `javascript`: three true/false rounds written as `payload` shows (`&&`, `==`) instead |
 
+**A field marked `quiet`** has one question left: does the answer take time? This command is the whole
+test. It leaves out all that recon asked, so send nothing else to that field, no quote and no
+`and`/`or` pair, also not to compare:
+`sqlmap -u '<url>?<field>=<seen>' -p <field> --batch --random-agent --technique=T --skip-heuristics --level=2`
+(a `body` field: `-u '<url>' --data '<the whole body>'`). It names a payload: proven. It names none:
+not proven, and you are done with this lead.
+
 - `reacts_in` = `name`: the payload goes where the field's NAME stands, with its value unchanged.
   sqlmap needs a `*` there; by hand is quicker.
 - A field on a POST form may store or change something: one request per try, and no question that
