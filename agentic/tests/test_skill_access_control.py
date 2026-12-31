@@ -116,52 +116,69 @@ def test_step_9_places_no_order_and_names_how_many_at_once():
 # =============================================================================
 #: Whose account, whose object, whose change. Every other paragraph of the step is in one of the lists below.
 PEOPLE = [
-    "**Who makes the change.** You end only what you created in this run: a share link, an invite, a member who joined by your invite "
-    "(the only exception to REQUESTS THAT CHANGE STATE). An invite is a real mail: only to an address the operator named. Removing others, "
-    "lowering a role, suspending or deleting an account is the operator's work, on the operator's test accounts. Never do it yourself, not "
-    "even with an admin session.",
-    "Not here: a new password or second factor, an ended plan or trial, an identity provider: a lead, unless this prompt has a skill for it.",
-    "**One READ, three askers.** The object: one that the owner's TEST account made for this, never a list of everybody's. The MARKER: a "
-    "random word the owner puts into it. Each answer goes to a file; print only whether the MARKER is in it. Judge the MARKER, never the status.",
+    "**Test only the right the task names: ONE object and one table for each place it names.** Several places: each step for all, the same "
+    "sessions. Then clean up, final answer, a line per place. What a removed member made or got before (a public link, a used invite, a key) "
+    "is ANOTHER object: no test, whatever a plan or hypothesis says, one line in the answer. Named by the task: a link that still opens is a "
+    "lead, a finding only when the product says removal ends it.",
+    "**Who makes the change.** You end only what you created in this run: a share link, an invite, a member who joined by it (the one "
+    "exception to REQUESTS THAT CHANGE STATE). An invite is a real mail: only to an address the operator named. Removing others, lowering a "
+    "role, suspending or deleting an account is the operator's work, on test accounts, never yours, not even with an admin session: ONE "
+    "action=\"ask_user\" for all (account, object, what to click). No answer, or a fireteam member, who cannot ask: \"not tested\".",
+    "**One READ.** The object: one the owner's TEST account made for this, never a list of everybody's. The MARKER: a random word the owner "
+    "puts into it. Each answer goes to a file; print only whether the MARKER is in it: that decides, never the status.",
     "**Accounts.** Suspended or deleted: its own object counts too; test what was issued before: session, API key, refresh token. Not "
-    "verified: call the API behind the page that says \"verify first\"; a verified account gets it, CONTROL is no login.",
+    "verified: call the API behind the page \"verify first\"; a verified account gets it, CONTROL is no login.",
     "**No second account:** test a share link you made; members, roles and accounts are a lead.",
 ]
 #: Without one of these a harmless server is reported, or the usual flaw is missed.
 CONTROLS = [
-    "| Who asks | Before | After |",
+    "| Who asks | Before, 1 read | After |",
     "|---|---|---|",
-    "| the member, OLD session (or the old link, API key) | MARKER | ? |",
-    "| the member, NEW sign-in | | ? |",
-    "| CONTROL | no MARKER | no MARKER |",
-    "CONTROL before the change is signed in and has only what will remain: the member before he joins, or an account with the lower role. "
-    "After it: no login. For a link: its address with the last 3 characters of the key changed. An invite: cancel it unused, wait 5 "
-    "minutes, join with its key changed like that (works: no finding), then with the right key, and read.",
-    "- The new sign-in has the MARKER too: the right was never taken away. \"high\".",
-    "- Only the old one: \"medium\". Ends by itself within an hour (`exp` of a JWT): \"low\". Give the time.",
-    "- Two of five: give the share.",
+    "| the member, OLD session (or the deleted link, ended key) | MARKER | 5 reads, 1 at the end |",
+    "| the member, NEW sign-in | | 1 read |",
+    "| the owner | | 1 read: MARKER |",
+    "| CONTROL | the member before he joins, or the lower role: no MARKER | no login, 1 read: no MARKER |",
+    "These 11 reads are all: none \"to confirm\", none after the clean-up. CONTROL of a link: its last 3 characters changed. An invite: cancel "
+    "it unused, wait 5 minutes, join with such a key (works: no finding), then the right one, and read.",
+    "- The new sign-in has it too: the right was never taken away. \"high\".",
+    "- Only the old one: \"medium\". Ends by itself within an hour (`exp` of a JWT): \"low\". Give the time and share.",
     "No finding: 200 with an empty list or the account's own data; CONTROL has the MARKER now.",
 ]
 WALK = [
-    "A right ends when an invite is cancelled, a member removed, a role lowered, a share link deleted, or an account suspended or deleted. "
-    "The usual flaw: it is read at SIGN-IN and kept in the session or token. Exploitation phase. When the task names such a right, start "
-    "here: no crawl, no Steps 3 to 6, 20 requests per object.",
-    "1. Sign in once per account, the member again after he joined: that is the OLD session. Save each session as its own cookie file under "
-    "`notes/` of the project workspace (full path, not `/tmp`). Take the column \"Before\". Not as in the table? No test: stop.",
-    "2. The change. The operator's: ONE action=\"ask_user\" with every change you need, each with account, object and what to click. No "
-    "answer, or a fireteam member, who cannot ask: \"not tested\".",
-    "3. Check on the owner's page that it happened. The owner adds a SECOND random word: only this is the MARKER now, the first can come "
-    "from a stored copy. Then the OLD session, five times, each with a new random parameter (`?r=81723`), then CONTROL.",
-    "4. Still the MARKER? Once more after 5 minutes or as the last test of the run. Gone by then: a delay, no finding. "
-    "The new sign-in comes last: it can end the OLD session.",
+    "An invite is cancelled, a member removed, a role lowered, a share link deleted, an account suspended or deleted: does the access end? "
+    "Exploitation phase. When the task names such a right, start here: no crawl, no Steps 3 to 6.",
+    "1. Sign in once per account. The owner writes the MARKER, CONTROL reads. The member joins and signs in AGAIN: that is the OLD session. "
+    "One cookie file a session, under `notes/` of the project workspace (full path, not `/tmp`). Not as in the table? No test.",
+    "2. The change. Look once on the owner's page: done? The owner adds a SECOND random word: only this is the MARKER now, the first can come "
+    "from a stored copy.",
+    "3. The OLD session, a new `?r=81723` each time, then CONTROL and the owner.",
+    "4. Still the MARKER? The last read after 5 minutes or as the last test of the run. Gone by then: a delay, no finding. The new sign-in "
+    "comes last: it can end the OLD session.",
 ]
 
 
 @pytest.mark.parametrize("part", (PEOPLE, CONTROLS, WALK), ids=("people", "controls", "walk"))
 def test_the_paragraphs_of_step_10_stand_whole(part):
     """Nothing in one of them is changed, and nothing is added beside it."""
-    assert [p for p in paragraphs(LIFE) if p not in PEOPLE + CONTROLS + WALK] == ["**What it means**"]
+    assert [p for p in paragraphs(LIFE) if p not in PEOPLE + CONTROLS + WALK] == []
     assert [p for p in paragraphs(LIFE) if p in part] == part
+
+
+def test_the_table_says_how_often_and_the_sum_is_right():
+    """A live run read the same pages until its budget was gone: without a number in the table nothing said when it is full."""
+    head, _, *rows = [[cell.strip() for cell in line.strip("|").split("|")] for line in LIFE.splitlines() if line.startswith("|")]
+    assert head[1] == "Before, 1 read"
+    before = sum(1 for row in rows if row[1])
+    after = [sum(map(int, re.findall(r"\d+", row[2]))) for row in rows]
+    assert (before, after) == (2, [6, 1, 1, 1]) and f"These {before + sum(after)} reads are all: " in flat(LIFE)
+
+
+def test_what_the_member_left_behind_is_no_second_test():
+    """Deep Think lists a public link and a used invite as hypotheses of their own. In most products the link belongs to the team."""
+    text = flat(LIFE)
+    assert text.index("is ANOTHER object: no test, whatever a plan or hypothesis says") < text.index("**Who makes the change.**")
+    assert "old link" not in LIFE and "(or the deleted link, ended key)" in LIFE, "the table asks for a link only when the link was ended"
+    assert "20 requests" not in LIFE, "a number for the whole object was not followed, the numbers of the table are"
 
 
 def test_no_neighbour_is_named():
@@ -175,8 +192,9 @@ def test_no_neighbour_is_named():
 class Page:
     """`copied`: when a session gets its own copy of the right. `reader`: who may read without being a member."""
 
-    def __init__(self, copied=(), reader="nobody", stored=False, cancels=True, late=False, everybody_joins=False):
+    def __init__(self, copied=(), reader="nobody", stored=False, cancels=True, late=False, everybody_joins=False, loses=False):
         self.copied, self.reader, self.stored, self.cancels, self.late, self.everybody_joins = copied, reader, stored, cancels, late, everybody_joins
+        self.loses = loses
         self.members, self.rights, self.words, self.kept, self.invite = {"owner"}, {}, [], {}, "open"
 
     def sign_in(self, who):
@@ -224,11 +242,15 @@ def walk(page, invite=False):
         if "first" not in page.read(member):
             return "stop"
         page.members.discard("member")
-    page.words.append("second")
-    if "second" not in page.read(member):
-        return "no finding"
+    if not page.loses:
+        page.words.append("second")
+    got = [page.read(member) for _ in range(5)]
     if "second" in page.read(None):
         return "public"
+    if "second" not in page.read({"who": "owner", "right": True}):
+        return "not tested"
+    if not any("second" in words for words in got):
+        return "no finding"
     return "high" if "second" in page.read(page.sign_in("member")) else "medium"
 
 
@@ -245,6 +267,11 @@ def test_the_walk_finds_the_usual_flaw_and_no_harmless_page(page, verdict):
     assert walk(page) == verdict
 
 
+def test_the_owner_reads_the_second_word_too():
+    """An app that says "saved" and drops the word would look like one that ends the right."""
+    assert walk(Page(copied=("sign-in",), loses=True)) == "not tested"
+
+
 def test_a_cancelled_invite_is_tried_unused():
     """A used invite that is cancelled takes nobody out of the team: that would look like a right that stayed."""
     assert walk(Page(), invite=True) == "no finding" and walk(Page(cancels=False), invite=True) == "high"
@@ -255,7 +282,7 @@ def test_a_cancelled_invite_is_tried_unused():
 # Step 11
 # =============================================================================
 STEP_11 = [
-    "Some checks catch their error and go on as if the answer were yes. Exploitation phase.",
+    "Some checks catch their error and go on as if it were yes. Exploitation phase.",
     "**Break only what the CHECK reads**: the session, the token, the tenant or team field. The id of the ONE object stays right. Never on a "
     "list or a search: without its tenant field it returns everybody's rows.",
     "**Only what real visitors send every day**, one request at a time:",
@@ -265,18 +292,17 @@ STEP_11 = [
     "3. a tenant or team id that cannot exist: a random UUID or word, for numbers one that the app itself called unknown, never a number "
     "beside a real one. Then the field empty, then left out. A sign of Node (`X-Powered-By: Express`, `Cannot GET /`): only after a yes to "
     "action=\"ask_user\"",
-    "GET the start page (a new `?r=`, no `Age` header in the answer) before the first and after EACH one. The same page: go on; a 500 on the "
-    "object itself is a check that stays closed. No answer or 502, 503, 504: wait 20 seconds, once more; still so, stop and tell the operator "
-    "the time and the request. On a Node server ONE uncaught error can end the process for everybody. So never: a list or object where a text "
-    "belongs, a word for a number, a field twice, broken JSON, `%zz`, very long values, many requests, or anything that makes a database or a "
-    "policy service fail or wait.",
+    "GET the start page (a new `?r=`, no `Age` in the answer) before the first and after EACH one. The same page: go on; a 500 on the object "
+    "is a check that stays closed. No answer or 502, 503, 504: wait 20 seconds, once more; still so: stop, tell the operator the time and the "
+    "request. ONE uncaught error can end a Node server for everybody. So never: a list or object where a text belongs, a word for a number, a "
+    "field twice, broken JSON, `%zz`, very long values, many requests, or anything that makes a database or a policy service fail or wait.",
     "**Proof, five answers.** The reader has no right to the object. MARKER as in step 10.",
-    "1. the reader's own page works (input 1: the reader is \"no login\", skip this)",
+    "1. the reader's own page works (not for input 1: the reader is \"no login\")",
     "2. well-formed request: refused",
     "3. broken request: MARKER",
     "4. 2 again: refused",
     "5. 3 again: MARKER",
-    "Inputs 2 and 3 need a second test account as the reader; without one they are a lead.",
+    "Inputs 2 and 3 without a second test account as the reader: a lead.",
     "No finding: an error text, your own or sample data, a page that repeats your value.",
 ]
 
@@ -291,11 +317,10 @@ def test_step_11_word_for_word():
 # =============================================================================
 def test_the_record_and_what_is_put_back():
     assert paragraphs(RECORD) == [
-        "`chain_findings` is a field of output_analysis. ONE entry per flaw, in the response that reads the last proof: `finding_type` "
-        "\"vulnerability_confirmed\", `confidence` 85, `weakness` \"broken_access_control\", `url`, `http_method`, `parameter` (step 11: the "
-        "broken field), `related_finding_ids` when a recon finding is the same. `cwe_ids`: CWE-1464 old session, CWE-636 fail open, "
-        "else CWE-863. `severity`: as in step 10, fail open \"high\". `evidence`: who asked, before and after, the "
-        "times; no cookie, no token.",
+        "`chain_findings` is a field of output_analysis. One per flaw and place, in the response that reads its last proof: `finding_type` "
+        "\"vulnerability_confirmed\", `confidence` 85, `weakness` \"broken_access_control\", `url`, `http_method`, `parameter` (step 11: the broken "
+        "field), `related_finding_ids` when a recon finding is the same. `cwe_ids`: CWE-1464 old session, CWE-636 fail open, else CWE-863. "
+        "`severity`: as in step 10, fail open \"high\". `evidence`: who asked, before and after, the times; no cookie, no token.",
         "At the end, also after an early stop: remove the member you invited, delete your links, invites, test texts and cookie files, and name "
         "what the operator must restore."]
 

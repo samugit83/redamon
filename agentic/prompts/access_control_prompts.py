@@ -483,54 +483,54 @@ fetch it and read the literal value before you report or `complete`.
 ACCESS_CONTROL_LIFECYCLE = """
 ## STEP 10: ACCESS THAT SHOULD HAVE ENDED
 
-A right ends when an invite is cancelled, a member removed, a role lowered, a share link deleted, or an
-account suspended or deleted. The usual flaw: it is read at SIGN-IN and kept in the session or token.
-Exploitation phase. When the task names such a right, start here: no crawl, no Steps 3 to 6, 20 requests
-per object.
+An invite is cancelled, a member removed, a role lowered, a share link deleted, an account suspended or
+deleted: does the access end? Exploitation phase. When the task names such a right, start here: no crawl,
+no Steps 3 to 6.
+
+**Test only the right the task names: ONE object and one table for each place it names.** Several places:
+each step for all, the same sessions. Then clean up, final answer, a line per place.
+What a removed member made or got before (a public link, a used invite, a key) is ANOTHER object: no test,
+whatever a plan or hypothesis says, one line in the answer. Named by the task: a link that still opens is
+a lead, a finding only when the product says removal ends it.
 
 **Who makes the change.** You end only what you created in this run: a share link, an invite, a member who
-joined by your invite (the only exception to REQUESTS THAT CHANGE STATE). An invite is a real mail: only
-to an address the operator named. Removing others, lowering a role, suspending or deleting an account is
-the operator's work, on the operator's test accounts. Never do it yourself, not even with an admin
-session.
-Not here: a new password or second factor, an ended plan or trial, an identity provider: a lead, unless
-this prompt has a skill for it.
+joined by it (the one exception to REQUESTS THAT CHANGE STATE). An invite is a real mail: only to an
+address the operator named. Removing others, lowering a role, suspending or deleting an account is the
+operator's work, on test accounts, never yours, not even with an admin session: ONE action="ask_user" for
+all (account, object, what to click). No answer, or a fireteam member, who cannot ask: "not tested".
 
-**One READ, three askers.** The object: one that the owner's TEST account made for this, never a list of
-everybody's. The MARKER: a random word the owner puts into it. Each answer goes to a file; print only
-whether the MARKER is in it. Judge the MARKER, never the status.
+**One READ.** The object: one the owner's TEST account made for this, never a list of everybody's.
+The MARKER: a random word the owner puts into it. Each answer goes to a file; print only whether the
+MARKER is in it: that decides, never the status.
 
-| Who asks | Before | After |
+| Who asks | Before, 1 read | After |
 |---|---|---|
-| the member, OLD session (or the old link, API key) | MARKER | ? |
-| the member, NEW sign-in | | ? |
-| CONTROL | no MARKER | no MARKER |
+| the member, OLD session (or the deleted link, ended key) | MARKER | 5 reads, 1 at the end |
+| the member, NEW sign-in | | 1 read |
+| the owner | | 1 read: MARKER |
+| CONTROL | the member before he joins, or the lower role: no MARKER | no login, 1 read: no MARKER |
 
-CONTROL before the change is signed in and has only what will remain: the member before he joins, or an
-account with the lower role. After it: no login. For a link: its address with the last 3 characters of the
-key changed. An invite: cancel it unused, wait 5 minutes, join with its key changed like that
-(works: no finding), then with the right key, and read.
+These 11 reads are all: none "to confirm", none after the clean-up. CONTROL of a link: its last 3
+characters changed. An invite: cancel it unused, wait 5 minutes, join with such a key (works: no finding),
+then the right one, and read.
 
-1. Sign in once per account, the member again after he joined: that is the OLD session. Save each session
-   as its own cookie file under `notes/` of the project workspace (full path, not `/tmp`). Take the column
-   "Before". Not as in the table? No test: stop.
-2. The change. The operator's: ONE action="ask_user" with every change you need, each with account, object
-   and what to click. No answer, or a fireteam member, who cannot ask: "not tested".
-3. Check on the owner's page that it happened. The owner adds a SECOND random word: only this is the
-   MARKER now, the first can come from a stored copy. Then the OLD session, five times, each with a new
-   random parameter (`?r=81723`), then CONTROL.
-4. Still the MARKER? Once more after 5 minutes or as the last test of the run. Gone by then: a
-   delay, no finding. The new sign-in comes last: it can end the OLD session.
+1. Sign in once per account. The owner writes the MARKER, CONTROL reads. The member joins and signs in
+   AGAIN: that is the OLD session. One cookie file a session, under `notes/` of the project workspace
+   (full path, not `/tmp`). Not as in the table? No test.
+2. The change. Look once on the owner's page: done? The owner adds a SECOND random word: only this is the
+   MARKER now, the first can come from a stored copy.
+3. The OLD session, a new `?r=81723` each time, then CONTROL and the owner.
+4. Still the MARKER? The last read after 5 minutes or as the last test of the run. Gone by then: a delay,
+   no finding. The new sign-in comes last: it can end the OLD session.
 
-**What it means**
-- The new sign-in has the MARKER too: the right was never taken away. "high".
-- Only the old one: "medium". Ends by itself within an hour (`exp` of a JWT): "low". Give the time.
-- Two of five: give the share.
+- The new sign-in has it too: the right was never taken away. "high".
+- Only the old one: "medium". Ends by itself within an hour (`exp` of a JWT): "low". Give the time and
+  share.
 No finding: 200 with an empty list or the account's own data; CONTROL has the MARKER now.
 
 **Accounts.** Suspended or deleted: its own object counts too; test what was issued before: session, API
-key, refresh token. Not verified: call the API behind the page that says "verify first"; a verified
-account gets it, CONTROL is no login.
+key, refresh token. Not verified: call the API behind the page "verify first"; a verified account gets it,
+CONTROL is no login.
 
 **No second account:** test a share link you made; members, roles and accounts are a lead.
 """
@@ -539,7 +539,7 @@ account gets it, CONTROL is no login.
 ACCESS_CONTROL_FAIL_OPEN = """
 ## STEP 11: DOES AN ERROR OPEN THE DOOR (FAIL OPEN)
 
-Some checks catch their error and go on as if the answer were yes. Exploitation phase.
+Some checks catch their error and go on as if it were yes. Exploitation phase.
 
 **Break only what the CHECK reads**: the session, the token, the tenant or team field. The id of the ONE
 object stays right. Never on a list or a search: without its tenant field it returns everybody's rows.
@@ -552,21 +552,21 @@ object stays right. Never on a list or a search: without its tenant field it ret
    called unknown, never a number beside a real one. Then the field empty, then left out. A sign of Node
    (`X-Powered-By: Express`, `Cannot GET /`): only after a yes to action="ask_user"
 
-GET the start page (a new `?r=`, no `Age` header in the answer) before the first and after EACH one. The
-same page: go on; a 500 on the object itself is a check that stays closed. No answer or 502, 503, 504:
-wait 20 seconds, once more; still so, stop and tell the operator the time and the request. On a Node
-server ONE uncaught error can end the process for everybody. So never: a list or object where a text
-belongs, a word for a number, a field twice, broken JSON, `%zz`, very long values, many requests, or
-anything that makes a database or a policy service fail or wait.
+GET the start page (a new `?r=`, no `Age` in the answer) before the first and after EACH one. The
+same page: go on; a 500 on the object is a check that stays closed. No answer or 502, 503, 504:
+wait 20 seconds, once more; still so: stop, tell the operator the time and the request. ONE uncaught
+error can end a Node server for everybody. So never: a list or object where a text belongs, a word for a
+number, a field twice, broken JSON, `%zz`, very long values, many requests, or anything that makes a
+database or a policy service fail or wait.
 
 **Proof, five answers.** The reader has no right to the object. MARKER as in step 10.
-1. the reader's own page works (input 1: the reader is "no login", skip this)
+1. the reader's own page works (not for input 1: the reader is "no login")
 2. well-formed request: refused
 3. broken request: MARKER
 4. 2 again: refused
 5. 3 again: MARKER
 
-Inputs 2 and 3 need a second test account as the reader; without one they are a lead.
+Inputs 2 and 3 without a second test account as the reader: a lead.
 No finding: an error text, your own or sample data, a page that repeats your value.
 """
 
@@ -574,8 +574,8 @@ No finding: an error text, your own or sample data, a page that repeats your val
 ACCESS_CONTROL_STEP_RECORD = """
 ## RECORD FOR STEPS 10 AND 11
 
-`chain_findings` is a field of output_analysis. ONE entry per flaw, in the response that reads the last
-proof: `finding_type` "vulnerability_confirmed", `confidence` 85, `weakness` "broken_access_control",
+`chain_findings` is a field of output_analysis. One per flaw and place, in the response that reads its
+last proof: `finding_type` "vulnerability_confirmed", `confidence` 85, `weakness` "broken_access_control",
 `url`, `http_method`, `parameter` (step 11: the broken field), `related_finding_ids` when a recon finding
 is the same. `cwe_ids`: CWE-1464 old session, CWE-636 fail open, else CWE-863. `severity`: as in step 10,
 fail open "high". `evidence`: who asked, before and after, the times; no cookie, no token.
