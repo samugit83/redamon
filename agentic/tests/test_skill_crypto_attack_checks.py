@@ -256,9 +256,10 @@ def test_the_script_proves_only_a_server_that_does_not_check(kind, wanted, tmp_p
 def test_the_reading_rules_say_what_the_table_above_checks():
     """`verdict` is a copy of these sentences: a changed sentence must fail here."""
     for rule in ("- `good` without OLD, NEW in `good`, `nothing` or `flipped`, both in `good again`: wrong marks. `nothing` with OLD: value not needed, or a cache.",
-                 "- Else NEW in `changed` or `unsigned`: **proven**. OLD in `flipped`, no NEW: a lead, try another field. Neither: it checks, also with a 200.",
+                 "- Else NEW in `changed` or `unsigned`: **proven, this value is done.** No second field,",
+                 "- OLD in `flipped`, no NEW: a lead, try another harmless field. Neither: it checks, also with a 200.",
                  "- `good again` with NEW, no OLD: stored, proven too, put it back. Neither: session closed.",
-                 "A link: also the expiry alone, in the past, then one hour later. OLD only for the second, `flipped` refused: proven, the expiry is not signed. A parameter that changes nothing you see: no flaw."):
+                 "A link: also the expiry alone, in the past, then one hour later. OLD only for the second, `flipped` refused: proven, the expiry is not signed; link done."):
         assert rule in AUTH, rule
 
 
@@ -274,10 +275,13 @@ def test_a_jwt_needs_one_other_number(tmp_path):
     assert first == head and json.loads(base64.urlsafe_b64decode(claims + "==")) == {**MINE, "lang": "de"}
 
 
-def test_a_value_the_script_cannot_read_is_never_sent(tmp_path):
-    """A compressed Flask cookie (`.eJ...`): it ends before the first request instead of sending rubbish."""
+@pytest.mark.parametrize("value", [
+    ".eJyrVspJzEtXslJKzVPSUcpLzE1VslIqSS0uSS1SqgUAjXkJhA.Zx1.c2ln", "/wEPDwUKLTU2NzQ=", "rO0ABXNyAA5qYXZh.c2ln", "gASVEAAAAAAAAACMBHRlc3Q.c2ln",
+], ids=["compressed Flask", "ViewState", "Java", "pickle"])
+def test_a_value_the_script_cannot_read_is_never_sent(value, tmp_path):
+    """It ends before the first request instead of sending rubbish to a deserializer."""
     jar, sent = tmp_path / "jar", []
-    jar.write_text("app.example.com\tFALSE\t/\tFALSE\t0\tprefs\t.eJyrVspJzEtXslJKzVPSUcpLzE1VslIqSS0uSS1SqgUAjXkJhA.Zx1.c2ln\n")
+    jar.write_text(f"app.example.com\tFALSE\t/\tFALSE\t0\tprefs\t{value}\n")
     script = block(AUTH, "python").replace("/tmp/cr-RUN-jar", str(jar)).replace("import base64, json, requests, time\n", "import base64, json\n")
     with pytest.raises(ValueError):
         exec(script, {"requests": SimpleNamespace(get=lambda *a, **k: sent.append(a)), "time": SimpleNamespace(sleep=lambda n: None)})
@@ -293,7 +297,7 @@ def test_the_signature_left_out_is_a_step_of_its_own(tmp_path):
     seen, _ = run_script("missing accepted", tmp_path, unsigned=True)
     assert verdict(seen) == "proven"
     assert "unsigned" not in block(AUTH, "python"), "a missing signature must be a decision, never the default"
-    assert 'add `("unsigned", new)` after `changed` when you know it is not Node, where another length can end the process for everybody.' in AUTH
+    assert 'add `("unsigned", new)` only when you know it is not Node: another length can end Node for all. Else "not tested".' in AUTH
 
 
 def test_every_changed_value_has_a_signature_of_the_usual_length(tmp_path):
@@ -323,13 +327,13 @@ def test_the_flip_is_always_another_signature(digest):
 def test_the_change_is_harmless_by_its_words():
     text = flat(AUTH)
     for rule in ("The task names a page or value: that one only, no crawl.",
-                 "Only values issued to your test account, on a GET that only shows something.",
-                 "A signed price, order or invitation: read it, never send it.",
+                 "Only your test account's values, on a GET that only shows something.",
+                 "A signed price, order, invitation: never send it.", "NEW: text only the change brings,",
                  "Change it to a value the site itself offers: an unknown word can crash the server.",
                  "NOT in what you send, also not decoded.",
-                 "Only ids of accounts the user gave you, never an admin role.", "`member`: a private mark of your SECOND account.",
+                 "OLD: text only your value brings.", "If only `member` has an effect: a private mark of your SECOND account, no other id, never a role.",
                  "`s:id.sig`: a random id, nothing to change.", "encrypted: section STEPS LEFT OUT.",
-                 "Python only reads that file"):
+                 "Python only reads it:"):
         assert rule in text, rule
     script = block(AUTH, "python")
     assert 'open("/tmp/cr-RUN-jar")' in script and script.count("open(") == 1, "curl loses the session cookies that Python writes"
@@ -341,10 +345,11 @@ def test_the_change_is_harmless_by_its_words():
 def test_another_environment_needs_a_name_and_a_control():
     text = flat(KEYS)
     for rule in ("Only environments the user names.", "Stop at the first proof.", "Sign nothing else.",
-                 "Both `jwks.json` hold the same `n` or `x`: proven. The same `kid`: nothing.", "staging user 57 can be a stranger there. Not yours in both: not tested.",
-                 "A accepted: production checks nothing. B accepted, A refused: the same key. Both refused: not shown.",
+                 "Both `jwks.json` hold the same `n` or `x`: proven. The same `kid`: nothing.", "user 57 there can be a stranger. Not yours in both: not tested.",
+                 "production's value, none, A: staging's with a flipped signature, B: staging's.",
+                 "Only the first and B accepted: the same key, open nothing else with it. A too: production checks nothing. B refused: not shown.",
                  "4. A value staging signed for you, on production, a GET of your own profile.", "One request each, accepted = your data, not a 200:",
-                 "One sign-in provider behind both: normal.", "it is no plain MD5, SHA-1, SHA-256 of it: proven.",
+                 "One sign-in provider behind both: normal.", "alike, no plain MD5, SHA-1, SHA-256 of it: proven.",
                  "The same signature: proven. Sign nothing else. 2. Both"):
         assert rule in text, rule
 
@@ -359,6 +364,7 @@ def test_each_missing_step_has_a_control():
     assert "No `exp`: a lead." in GAPS
     assert "never of a login, id or role (CBC: first block only, in the IV), and not when a `mac` or `tag` stands beside it." in rows["ciphertext integrity"]
     assert "Never flip a byte you cannot read" in GAPS and "At most 4 flips." in GAPS
+    assert "For the app's own tokens, not a sign-in provider's." in GAPS
 
 
 def test_the_flip_that_is_named_changes_one_letter_and_breaks_nothing():
@@ -561,19 +567,36 @@ def test_the_texts_keep_to_the_house_rules():
 
 def test_the_size():
     always = [t for t in render() if shown([t]) and shown([t]) != ["timing_compare"]]
-    assert sum(map(len, always)) <= 6400
+    assert sum(map(len, always)) <= 6399
     assert len(next(t for t in render() if shown([t]) == ["timing_compare"])) <= 2982
     assert len(SAMPLE) <= 1398, "an added sentence is a decision here too"
 
 
 def test_a_finding_is_told_how():
     text = flat(RECORD)
-    for piece in ('`finding_type: "vulnerability_confirmed"`', "confidence 90", '"jwt_weakness" for a JWT, "auth_bypass" when another account opened, else "other"',
+    for piece in ('`finding_type: "vulnerability_confirmed"`', "confidence 90", '`weakness` and severity by what the value HOLDS, never by what you opened: an account or a role "auth_bypass", high; a language "other", low; a JWT "jwt_weakness".',
                   "signature 347, key 653, expiry 1469, audience 346, ciphertext 649, nonce 323", 'a lead, "suspected" in the final answer',
-                  "Of a token or key write 8 characters of its SHA-256. Delete `/tmp/cr-RUN-*` at the end; give your scripts such a name too", "Proven WITH its control:",
-                  "One request per second (timing: its pause), at most 3 cookies, links or tokens changed.", "A language: low, an account: critical.",
-                  "without the abandonment gate. An attack of Steps 3 to 9 keeps its own rules and report."):
+                  "Of a token or key write 8 characters of its SHA-256. Your scripts hold keys: `filename` `cr-RUN-1`. At the end delete `/tmp/cr-RUN-*`.", "Proven WITH its control:",
+                  "One request per second (timing: its pause), at most 3 cookies, links or tokens changed.",
+                  "An attack of Steps 3 to 9 keeps its own rules and report."):
         assert piece in text, piece
+
+
+def test_a_proof_ends_its_test():
+    """A live run had its proof and then sent `staff: true` three times and the second account's number, "to validate the impact"."""
+    ending = next(row for row in AUTH.splitlines() if row.startswith("- Else NEW in"))
+    assert ending.endswith('**proven, this value is done.** No second field, no role, staff, admin or other account (your second one neither) "to show the impact": '
+                           'the finding says "also holds `role`, not tried".')
+    assert flat(RECORD).startswith('## WHAT COUNTS For these tests only: **a proof ends its test**, no abandonment gate, nothing more "to validate the impact". '
+                                   "Unproductive streak: your final answer is the validation. An attack of Steps 3 to 9")
+    assert not re.search(r"critical|another account opened", RECORD), "a grade for what was opened asks for one more request"
+
+
+def test_every_part_says_what_comes_after_its_proof():
+    for text, ending in ((AUTH, "proven, the expiry is not signed; link done."), (KEYS, "Stop at the first proof."), (KEYS, "Sign nothing else."),
+                         (KEYS, "the same key, open nothing else with it."), (GAPS, "Proven: no role, no forged token next."),
+                         (SAMPLE, "Never try a word on a login, never tell the user whose hash fell."), (TIMING, "Never go on to recover a character.")):
+        assert ending in flat(text), ending
 
 
 def test_the_words_of_a_finding_are_in_the_vocabulary():

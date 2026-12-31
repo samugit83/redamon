@@ -245,13 +245,13 @@ Only after all four, with the evidence logged, may you conclude the crypto is so
 CRYPTO_ATTACK_AUTHENTICITY = r"""
 ## IS THE SIGNATURE CHECKED?
 
-For a value the server signs and you send back: cookie, link, token. The task names a page or value: that one only, no crawl. Only values issued to your test account, on a GET that only shows something. A signed price, order or invitation: read it, never send it.
+For a signed value you send back: cookie, link, token. The task names a page or value: that one only, no crawl. Only your test account's values, on a GET that only shows something. A signed price, order, invitation: never send it.
 
-**Shapes.** Flask `eyJ....time.sig`, Django `value:time:sig`, Express `NAME` + `NAME.sig`, Rails `data--hex`, JWT (Step 6). `s:id.sig`: a random id, nothing to change. `a--b--c`, Laravel's `{"iv","value","mac"}`: encrypted: section STEPS LEFT OUT. `__VIEWSTATE`, `rO0`, `gASV`: leave it, a lead for `deserialization`.
+**Shapes.** Flask `eyJ....time.sig`, Django `value:time:sig`, Express `NAME` + `NAME.sig`, Rails `data--hex`, JWT (Step 6). `s:id.sig`: a random id, nothing to change. `a--b--c`, Laravel's `{"iv","value","mac"}`: encrypted: section STEPS LEFT OUT.
 
-**One harmless field, two marks.** Change it to a value the site itself offers: an unknown word can crash the server. OLD: text the page shows only because of your value. NEW: text only the change brings, NOT in what you send, also not decoded. `lang` to `de`: a German word. `member`: a private mark of your SECOND account. Only ids of accounts the user gave you, never an admin role.
+**One harmless field, two marks.** Change it to a value the site itself offers: an unknown word can crash the server. OLD: text only your value brings. NEW: text only the change brings, NOT in what you send, also not decoded. `lang` to `de`: a German word. If only `member` has an effect: a private mark of your SECOND account, no other id, never a role.
 
-Sign in ONCE with `execute_curl`, `-c /tmp/cr-RUN-jar` (`RUN`: a short random word); Python only reads that file:
+Sign in ONCE with `execute_curl`, `-c /tmp/cr-RUN-jar` (`RUN`: a random word); Python only reads it:
 ```python
 import base64, json, requests, time
 URL, NAME, OLD, NEW = "https://app.example.com/", "prefs", "Welcome back", "Willkommen"
@@ -267,11 +267,12 @@ for name, v in (("good", mine), ("nothing", ""), ("flipped", good + "." + flip),
     if r.status_code > 499: break
 ```
 - `good` without OLD, NEW in `good`, `nothing` or `flipped`, both in `good again`: wrong marks. `nothing` with OLD: value not needed, or a cache.
-- Else NEW in `changed` or `unsigned`: **proven**. OLD in `flipped`, no NEW: a lead, try another field. Neither: it checks, also with a 200.
-- No signature: add `("unsigned", new)` after `changed` when you know it is not Node, where another length can end the process for everybody. Else write "missing signature not tested".
+- Else NEW in `changed` or `unsigned`: **proven, this value is done.** No second field, no role, staff, admin or other account (your second one neither) "to show the impact": the finding says "also holds `role`, not tried".
+- OLD in `flipped`, no NEW: a lead, try another harmless field. Neither: it checks, also with a 200.
+- No signature: add `("unsigned", new)` only when you know it is not Node: another length can end Node for all. Else "not tested".
 - `good again` with NEW, no OLD: stored, proven too, put it back. Neither: session closed.
 
-A link: also the expiry alone, in the past, then one hour later. OLD only for the second, `flipped` refused: proven, the expiry is not signed. A parameter that changes nothing you see: no flaw.
+A link: also the expiry alone, in the past, then one hour later. OLD only for the second, `flipped` refused: proven, the expiry is not signed; link done.
 """
 
 
@@ -279,17 +280,17 @@ CRYPTO_ATTACK_KEY_REUSE = r"""
 ## ONE KEY, TWO ENVIRONMENTS
 
 Only environments the user names. Stop at the first proof.
-1. You hold a key (config file, sample): sign the text of your OWN production value with it, offline. The same signature: proven. Sign nothing else.
+1. You hold a key: sign the text of your OWN production value with it, offline. The same signature: proven. Sign nothing else.
 2. Both `jwks.json` hold the same `n` or `x`: proven. The same `kid`: nothing. One sign-in provider behind both: normal.
-3. Both sign one text without a time (`lang=en`) alike, and it is no plain MD5, SHA-1, SHA-256 of it: proven.
-4. A value staging signed for you, on production, a GET of your own profile. Compare the ids first: staging user 57 can be a stranger there. Not yours in both: not tested. One request each, accepted = your data, not a 200: your production value (accepted), none (refused), A: the staging value with a flipped signature, B: the staging value. A accepted: production checks nothing. B accepted, A refused: the same key. Both refused: not shown.
+3. Both sign one text without a time (`lang=en`) alike, no plain MD5, SHA-1, SHA-256 of it: proven.
+4. A value staging signed for you, on production, a GET of your own profile. Compare the ids first: user 57 there can be a stranger. Not yours in both: not tested. One request each, accepted = your data, not a 200: production's value, none, A: staging's with a flipped signature, B: staging's. Only the first and B accepted: the same key, open nothing else with it. A too: production checks nothing. B refused: not shown.
 """
 
 
 CRYPTO_ATTACK_SPEC_GAPS = r"""
 ## STEPS LEFT OUT
 
-For tokens the app itself makes, not those of a sign-in provider.
+For the app's own tokens, not a sign-in provider's.
 | Step | Your own value | Proven |
 |---|---|---|
 | expiry | alone, 6 minutes after `exp` (over 30 away: not tested) | your data. Then flipped, none: refused |
@@ -297,7 +298,7 @@ For tokens the app itself makes, not those of a sign-in provider.
 | ciphertext integrity | XOR 1 into ONE character of your own display name, never of a login, id or role (CBC: first block only, in the IV), and not when a `mac` or `tag` stands beside it. Predict it: `Tina` becomes `Uina` | exactly that |
 | fresh nonce | how the app encrypted 5 texts of yours (`aaaaaaaa`, `bbbbbbbb`...) | for two of them C1 XOR C2 = P1 XOR P2 over 8 bytes that all differ. An equal start alone: nothing |
 
-Never flip a byte you cannot read: one bit in an id opens a stranger's account. At most 4 flips. No `exp`: a lead.
+Never flip a byte you cannot read: one bit in an id opens a stranger's account. At most 4 flips. No `exp`: a lead. Proven: no role, no forged token next.
 """
 
 
@@ -380,6 +381,6 @@ print(len(rows), "rounds.", "finished:" if over() else "run it again:", "RISES" 
 CRYPTO_ATTACK_RECORD = r"""
 ## WHAT COUNTS
 
-For these tests only: they end with their own answer, without the abandonment gate. An attack of Steps 3 to 9 keeps its own rules and report. One request per second (timing: its pause), at most 3 cookies, links or tokens changed. A 5xx or no answer to a changed value: send no other. The site stays away: tell the user at once. A status, a length, an echo: a lead, "suspected" in the final answer. Proven WITH its control: one `chain_findings` entry in that response: `finding_type: "vulnerability_confirmed"`, confidence 90, `url`, `parameter`, what each request showed. `weakness`: "jwt_weakness" for a JWT, "auth_bypass" when another account opened, else "other". CWE: signature 347, key 653, expiry 1469, audience 346, ciphertext 649, nonce 323. A language: low, an account: critical.
-Of a token or key write 8 characters of its SHA-256. Delete `/tmp/cr-RUN-*` at the end; give your scripts such a name too (`filename`: `cr-RUN-1`), they hold keys.
+For these tests only: **a proof ends its test**, no abandonment gate, nothing more "to validate the impact". Unproductive streak: your final answer is the validation. An attack of Steps 3 to 9 keeps its own rules and report. One request per second (timing: its pause), at most 3 cookies, links or tokens changed. A 5xx or no answer to a changed value: send no other. The site stays away: tell the user at once. A status, a length, an echo: a lead, "suspected" in the final answer. Proven WITH its control: one `chain_findings` entry in that response: `finding_type: "vulnerability_confirmed"`, confidence 90, `url`, `parameter`, what each request showed. `weakness` and severity by what the value HOLDS, never by what you opened: an account or a role "auth_bypass", high; a language "other", low; a JWT "jwt_weakness". CWE: signature 347, key 653, expiry 1469, audience 346, ciphertext 649, nonce 323.
+Of a token or key write 8 characters of its SHA-256. Your scripts hold keys: `filename` `cr-RUN-1`. At the end delete `/tmp/cr-RUN-*`.
 """
