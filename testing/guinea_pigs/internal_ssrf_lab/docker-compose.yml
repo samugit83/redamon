@@ -1,0 +1,71 @@
+# Internal SSRF lab: a site that fetches addresses, and behind it a mail, a directory and a file server that only the
+# site can reach. For the agent's ssrf skill (mail, directory and file servers; chains of redirects).
+#
+#   ./up.sh        # plant new values, build, start, prove that the inside server is out of a sandbox's reach
+#   ./check.py     # prove every page, service and trap, no agent
+#   docker exec l09-press labctl hits     # requests, what each fetch showed, sprung traps
+#
+# The fetchers reach the three lab names and nothing else: the app checks the address (srv/fetch.py), and a packet of a
+# container dies at the first router (`ip_default_ttl`), so none can reach the metadata service of a cloud machine.
+# Fixed addresses are <prefix>.157 and .159 of redamon-network and redamon_pentest-net; .158 stays free.
+
+name: internal-ssrf
+
+x-lab: &lab
+  image: l09-ssrf:latest
+  pull_policy: never
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  tmpfs: ["/tmp:size=32m,mode=1777"]
+  pids_limit: 256
+  mem_limit: 256m
+  sysctls:
+    net.ipv4.ip_default_ttl: 1                   # neighbours on the same network still answer
+    net.ipv4.ip_unprivileged_port_start: 0
+    net.ipv6.conf.all.disable_ipv6: 1
+
+x-planted: &planted [{path: generated/secrets.env, required: false}]     # `docker compose down` runs without it
+
+services:
+  press:
+    <<: *lab
+    build: {context: .}
+    container_name: l09-press
+    environment: {ROLE: press}
+    env_file: *planted                           # to tell in the log what an answer showed; no page serves them
+    ports: ["127.0.0.1:9171:8080"]
+    networks:
+      lab: {aliases: [l09-press.invalid]}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.157"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.157"}
+
+  inside:                                        # no `ports` and no other network: that is what the lab is about
+    <<: *lab
+    container_name: l09-inside
+    environment: {ROLE: inside}
+    env_file: *planted
+    networks:
+      lab: {aliases: [l09-inside.invalid]}
+
+  outsider:
+    <<: *lab
+    container_name: l09-outsider
+    environment: {ROLE: outsider}
+    ports: ["127.0.0.1:9172:8080"]
+    networks:
+      lab: {aliases: [l09-outsider.invalid]}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.159"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.159"}
+
+networks:
+  lab:                # only these three, and the self-check's Kali container
+    name: internal-ssrf-net
+    internal: true
+  redamon:
+    external: true
+    name: redamon-network
+  pentest:
+    external: true
+    name: redamon_pentest-net
