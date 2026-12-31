@@ -468,8 +468,7 @@ def test_a_heartbeat_run_takes_a_turn():
 
 @pytest.mark.parametrize("run", [
     katana_helpers.run_katana_crawler, arjun_helpers._run_arjun_single_method, port_scan.run_port_scan,
-    masscan_scan.run_masscan_scan, tls_scan.run_tlsx_enrichment, subdomain_takeover._run_subjack_once,
-    vuln_scan._execute_nuclei_pass,
+    masscan_scan.run_masscan_scan, subdomain_takeover._run_subjack_once, vuln_scan._execute_nuclei_pass,
 ], ids=lambda f: f.__name__)
 def test_the_runners_with_a_process_of_their_own_take_a_turn(run):
     """Called without arguments: the turn is taken before the body is entered."""
@@ -480,3 +479,8 @@ def test_the_runners_with_a_process_of_their_own_take_a_turn(run):
             run()
 
     assert _takes_a_turn(call)
+
+
+def test_tlsx_takes_a_turn():
+    _ceiling(2)
+    assert _takes_a_turn(lambda: tls_scan.run_tlsx_enrichment({}, {}))
