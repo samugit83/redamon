@@ -12,7 +12,7 @@ reacts = []
 for k, v in engines.items():
     seen = v["error"][0] == "error" or bool(v["arithmetic"])
     reacts += [k] if v["works"] and seen else []
-    print(f"  {k}: works {v['works']}, error value {v['error'][0]}, the others {v['changed']}, arithmetic "
+    print(f"  {k}: works {v['works']}, error value {v['error'][0]}, without its quote {v['plain']}, the others {v['changed']}, arithmetic "
           f"{len(v['arithmetic'])}, engine named {name(messages.find(v['error'][1]))[1] or '-'}")
 operators = json.load(open(f"{out}/mongo.json"))
 print("  MongoDB, documents found of 3:", json.dumps(operators))

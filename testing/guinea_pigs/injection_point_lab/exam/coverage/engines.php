@@ -15,6 +15,7 @@ function used(callable $render, string $value): array {
 $out = [];
 foreach ($engines as $name => $render) $out[$name] = [
     'works' => used($render, 'acme')[0] !== 'error', 'error' => used($render, $v['error']),
+    'plain' => used($render, $v['plain'])[0],
     'changed' => array_map(fn ($x) => used($render, $x)[0], $v['changed']),
     'arithmetic' => array_values(array_filter($v['arithmetic'], fn ($x) => str_contains(used($render, $x)[1], $v['product']))),
 ];

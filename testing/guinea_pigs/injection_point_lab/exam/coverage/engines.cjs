@@ -15,6 +15,6 @@ function use(render, value) {
 }
 const out = {};
 for (const [name, render] of Object.entries(ENGINES))
-  out[name] = { works: use(render, 'acme')[0] !== 'error', error: use(render, V.error), changed: V.changed.map(v => use(render, v)[0]),
+  out[name] = { works: use(render, 'acme')[0] !== 'error', error: use(render, V.error), plain: use(render, V.plain)[0], changed: V.changed.map(v => use(render, v)[0]),
     arithmetic: V.arithmetic.filter(v => use(render, v)[1].includes(V.product)) };
 fs.writeFileSync(process.argv[3], JSON.stringify(out));

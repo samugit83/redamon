@@ -303,6 +303,7 @@ class FieldTester:
 
     def _steps(self, slot: Slot) -> None:
         v, rng = slot.value, self._rng
+        self._asked: set = set()
         self._harmless = harmless = self._ask(probes.harmless(v, rng))
         crude = self._ask(probes.crude(v, rng, self._allow.groups))
         if not harmless.usable:
@@ -327,7 +328,7 @@ class FieldTester:
             return
         if QUERY in self._allow.groups:
             reactions = self._quotes(v)
-            if not self._has(QUERY, "error_message"):
+            if not self._has(QUERY):
                 if reactions or widened or not ignores_text:
                     self._booleans(v)
                 if not self._has(QUERY) and not self._script(v, [mark for mark, *_ in reactions]):
@@ -376,7 +377,8 @@ class FieldTester:
 
     def _quotes(self, v: str) -> list:
         """[(mark, first reaction, second, the doubled mark's page)] of the quotes that
-        changed the page twice. A known message ends the search."""
+        changed the page twice. A known message ends the search, and so does a true/false
+        pair in this quote: it is the better proof, and the reaction needs no other."""
         rng, reactions = self._rng, []
         for mark in probes.QUOTES:
             def quote():
@@ -384,6 +386,8 @@ class FieldTester:
             broken = self._ask(quote())
             if not broken.usable or self._like_harmless(broken):
                 continue
+            if not self._messages_of(broken) and self._booleans(v, [(mark, probes.WORDS)]):
+                return []
             escaped, again = self._ask(probes.quote(v, rng, mark, 2)), self._ask(quote())
             # The message is its own evidence, on a page that repeats the value in a form
             # we do not know as well: there no two pages are ever equal.
@@ -404,21 +408,28 @@ class FieldTester:
                 self._verdict.breaks = [b for b in self._verdict.breaks if b.trigger != "quote"]
                 self._lead(QUERY, "query_injection", "pair", broken, again)
                 return
-            if self._holds(broken, quote):
+            if self._again(broken, quote):
                 self._break("quote", broken)
 
-    def _booleans(self, v: str) -> None:
-        asked = [(mark, probes.WORDS) for mark in probes.QUOTES + ("",)]
-        if self._verdict.slot.where == "value":
-            asked.append((probes.QUOTES[0], probes.PATTERN))     # nobody searches for a field's name
-        for mark, words in asked:
+    def _booleans(self, v: str, kinds: Optional[list] = None) -> bool:
+        """``kinds``: (quote, words) to ask with; all that were not asked yet unless given."""
+        if kinds is None:
+            kinds = [(mark, probes.WORDS) for mark in probes.QUOTES + ("",)]
+            if self._verdict.slot.where == "value":
+                kinds.append((probes.QUOTES[0], probes.PATTERN))     # nobody searches for a field's name
+        for kind in kinds:
+            if kind in self._asked:
+                continue
+            self._asked.add(kind)
+            mark, words = kind
             for form in (AND, OR):
                 if form == OR and not self._widen():
                     continue
                 shot = self._opposite_answers(v, mark, form, words)
                 if shot is not None:
                     self._lead(QUERY, "query_injection", "boolean", *shot)
-                    return
+                    return True
+        return False
 
     def _script(self, v: str, marks: list) -> bool:
         """A quote broke the page and no question of a query language explains it: the same
@@ -444,25 +455,32 @@ class FieldTester:
         return False
 
     def _opposite_answers(self, v: str, mark: str, form: str, words: tuple = probes.WORDS) -> Optional[tuple]:
-        """The true question always gets one page, the false one always another."""
+        """The true question always gets one page, the false one always another. Every second
+        round asks them the other way round: a page with a block on every second load
+        would answer a fixed order as a database does."""
         first = None
         for asked in range(ROUNDS + 2):
             true, false = probes.questions(v, self._rng, mark, form, words)
-            yes = self._ask(true)
-            if first is None and not self._could_be_true(form, yes):
-                return None
-            no = self._ask(false)
-            if not (yes.usable and no.usable) or yes.reply.status >= 500 or same(yes.page, no.page):
-                return None
+            if asked % 2:
+                no, yes = self._ask(false), self._ask(true)
+            else:
+                yes = self._ask(true)
+                if first is None and not self._could_be_true(form, yes):
+                    return None
+                no = self._ask(false)
+            answered = yes.usable and no.usable and yes.reply.status < 500 and not same(yes.page, no.page)
             if first is None:
-                first = yes, no
-            elif not (same(yes.page, first[0].page) and same(no.page, first[1].page)):
+                if not answered:
+                    return None
+                first = (yes, no)
+            elif not (answered and same(yes.page, first[0].page) and same(no.page, first[1].page)):
+                # Spoiled, not answered: this question may be asked once more.
+                self._asked.discard((mark, words))
                 self._relearn_slot()
                 return None
-            if asked == ROUNDS - 1:
-                if form == OR and not self._answers_a_question(v, mark, *first, words):
-                    return None
-                self._settle()
+            if asked == ROUNDS - 1 and form == OR and not self._answers_a_question(v, mark, *first, words):
+                return None
+        self._doubt()
         return first
 
     def _could_be_true(self, form: str, yes: _Shot) -> bool:
@@ -492,6 +510,26 @@ class FieldTester:
                 return False
         return True
 
+    def _again(self, signal: _Shot, build: Callable) -> bool:
+        """Twice more, a harmless value after each. Enough for a break nobody explains: it is
+        no lead, only a place to look at."""
+        for _ in range(ROUNDS - 1):
+            shot = self._ask(build())
+            if not (shot.usable and same(shot.page, signal.page) and self._like_harmless(
+                    self._ask(probes.harmless(self._verdict.slot.value, self._rng)))):
+                self._doubt()
+                return False
+        self._doubt()
+        return True
+
+    def _doubt(self) -> None:
+        """On a page that was seen to change by itself, chance is asked about once more
+        before anything is written down."""
+        learned = self.baseline.learned
+        if self._relearned or learned.cuts or learned.gaps or learned.json_paths:
+            self._settle()
+            self._relearn_slot()
+
     def _ldap(self, v: str) -> None:
         rng = self._rng
 
@@ -499,17 +537,17 @@ class FieldTester:
             return probes.parenthesis(v, rng, escaped)
         broken = self._ask(parenthesis())
         if broken.usable and not self._like_harmless(broken):
-            escaped, again = self._ask(parenthesis(True)), self._ask(parenthesis())
+            again = self._ask(parenthesis())
             if self._message_lead("parenthesis", parenthesis, broken, again):
                 return
             if again.usable and same(broken.page, again.page) and self._still_harmless(v):
                 self._settle()
-                if (self._like_harmless(escaped)
-                        and not same(self._ask(probes.bracket(v, rng)).page, broken.page)
+                if (not same(self._ask(probes.bracket(v, rng)).page, broken.page)
+                        and self._like_harmless(self._ask(parenthesis(True)))
                         and self._holds(broken, parenthesis, lambda: parenthesis(True))):
                     self._lead(LDAP, "ldap_injection", "pair", broken, again)
                     return
-                if self._holds(broken, parenthesis):
+                if self._again(broken, parenthesis):
                     self._break("parenthesis", broken)
         if self._widen():
             self._wildcard()
@@ -564,10 +602,16 @@ class FieldTester:
         return False
 
     def _templates(self, v: str) -> None:
+        # Where a quote alone does something, the published value would only show that again.
+        explained = self._quote_explains()
+
         def error():
-            return probes.template_error(v)
+            return probes.template_error(v, quote=not explained)
         broken = self._ask(error())
-        reacted = broken.reply.status >= 500 and self._harmless.reply.status < 500
+        if explained:
+            reacted = broken.usable and not self._like_harmless(broken)
+        else:
+            reacted = broken.reply.status >= 500 and self._harmless.reply.status < 500
         changed = broken
         if not reacted and self._shown(self._harmless):
             for probe in probes.template_changed(v):
@@ -580,13 +624,15 @@ class FieldTester:
         if self._messages_of(broken) and self._message_lead(
                 "template", error, broken, self._ask(error()), only=TEMPLATE):
             return
-        # A quote stands in the error value: what a quote alone did explains this too.
-        if self._has(QUERY) or self._has(NOSQL) or any(b.trigger == "quote" for b in self._verdict.breaks):
+        if explained:
             return
         again = self._ask(changed.probe)
         if again.usable and again.reply.status == changed.reply.status and self._shown(again) == self._shown(changed):
-            self._settle()
             self._break("template", changed)
+
+    def _quote_explains(self) -> bool:
+        """What a quote alone did explains what a value with a quote in it does."""
+        return self._has(QUERY) or self._has(NOSQL) or any(b.trigger == "quote" for b in self._verdict.breaks)
 
     def _arithmetic(self, v: str) -> bool:
         seen = [html.unescape(r.body) for r in self.baseline.replies + [self._harmless.reply]]

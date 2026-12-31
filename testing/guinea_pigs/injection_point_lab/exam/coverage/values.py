@@ -14,6 +14,7 @@ json.dump({
                      '"': probes.quote(ORIGINAL.get(p, "acme"), rng, '"').value,
                      "crude": probes.crude(ORIGINAL.get(p, "acme"), rng, probes.GROUPS).value} for p in places},
     "error": probes.template_error("acme").value,
+    "plain": probes.template_error("acme", quote=False).value,
     "changed": [p.value for p in probes.template_changed("acme")],
     "arithmetic": [probes.arithmetic("acme", rng, w, 1234, 77).value for w in probes.WRAPPERS],
     "product": str(1234 * 77),

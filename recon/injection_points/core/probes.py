@@ -33,6 +33,9 @@ GROUPS = (QUERY, LDAP, TEMPLATE, NOSQL, REDIRECT)
 # Published by TInjA (Hackmanit, Apache-2.0); import_injection_point_lists.py checks them.
 #: Broke every engine tried.
 TEMPLATE_ERROR = "<%'${{/#{@}}%>{{"
+#: The same without its quote, for a field that a quote alone breaks. Ours, not published:
+#: exam/coverage checks it against the same engines.
+TEMPLATE_ERROR_PLAIN = TEMPLATE_ERROR.replace("'", "")
 #: Break nothing, but every engine changes at least one.
 TEMPLATE_CHANGED = ('p ">[[${{1}}]]', "<%=1%>@*#{1}", "{##}/*{{.}}*/")
 WRAPPERS = ("{{%s}}", "${%s}", "<%%=%s%%>", "{%s}", "#{%s}", "[[${%s}]]", "{{=%s}}", "@(%s)", "#set($x=%s)${x}")
@@ -151,8 +154,9 @@ def _spelled(letter: str) -> str:
     return "\\%02x" % ord(letter)
 
 
-def template_error(value: str) -> Probe:
-    return Probe(value + TEMPLATE_ERROR, TEMPLATE, added=TEMPLATE_ERROR)
+def template_error(value: str, quote: bool = True) -> Probe:
+    marks = TEMPLATE_ERROR if quote else TEMPLATE_ERROR_PLAIN
+    return Probe(value + marks, TEMPLATE, added=marks)
 
 
 def template_changed(value: str) -> list:
@@ -220,6 +224,7 @@ def every(value: str, rng) -> Iterator[Probe]:
     if value and value[0].isascii():
         yield same_value(value)
     yield template_error(value)
+    yield template_error(value, quote=False)
     yield from template_changed(value)
     for wrapper in WRAPPERS:
         yield arithmetic(value, rng, wrapper, rng.randint(1000, 9999), rng.randint(11, 99))

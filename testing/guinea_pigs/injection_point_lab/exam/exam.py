@@ -2,8 +2,9 @@
 
 usage: exam.py <base-url> <case-file> <result-file> [--names-off] [--widen-post] [--workers N]
 
-The hints that decide where a redirect is tried come from classify.py, not from the core:
-here every field gets that test. The safety policy is the module's own.
+A redirect is tried where the core itself tries one: a field that holds an address, or one the
+page's own redirect repeats. A field's telling name counts as well in a scan (classify.py), but the
+names of these pages tell nothing. The safety policy is the module's own.
 """
 import argparse
 import collections
@@ -83,7 +84,7 @@ def sit(case):
     tester.learn()
     fields = {}
     for name, value in case["fields"].items():
-        slots = [Slot(name, value, numeric=value.isdigit(), redirect=True)]
+        slots = [Slot(name, value, numeric=value.isdigit())]
         if not args.names_off:
             slots.append(Slot(name, name, where="name"))
         verdicts = [tester.test(s) for s in slots]

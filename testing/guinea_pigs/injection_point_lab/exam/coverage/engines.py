@@ -41,6 +41,7 @@ def use(render, value):
 out = {}
 for name, render in ENGINES.items():
     out[name] = {"works": use(render, "acme")[0] != "error", "error": use(render, V["error"]),
+                 "plain": use(render, V["plain"])[0],
                  "changed": [use(render, v)[0] for v in V["changed"]],
                  "arithmetic": [v for v in V["arithmetic"] if V["product"] in use(render, v)[1]]}
 json.dump(out, open(sys.argv[2], "w"))

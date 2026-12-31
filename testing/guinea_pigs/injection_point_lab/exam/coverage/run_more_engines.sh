@@ -12,7 +12,7 @@ PY=(box --network none --entrypoint python redamon-injection-lab-main:latest)
 "${PY[@]}" -c "
 import base64, json
 v = json.load(open('/out/values.json'))
-lines = [v['product'], v['error'], str(len(v['changed'])), *v['changed'], *v['arithmetic']]
+lines = [v['product'], v['error'], v['plain'], str(len(v['changed'])), *v['changed'], *v['arithmetic']]
 open('/out/values.txt', 'w').write('\n'.join(base64.b64encode(x.encode()).decode() for x in lines))"
 box --network none --entrypoint php redamon-injection-lab-php:latest /c/engines.php /out/values.json /out/engines-php.json
 box --network none --entrypoint java redamon-injection-coverage-java:local -cp '/b/lib/*' /c/Engines.java /out/values.txt /out/engines-java.json

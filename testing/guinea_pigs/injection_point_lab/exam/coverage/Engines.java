@@ -1,6 +1,6 @@
 // What FreeMarker, Velocity and Thymeleaf do with the module's values.
 // usage: Engines.java <values.txt> <out.json>; values.txt holds base64 lines: product, error value,
-// number of "changed" values, those, then the arithmetic ones.
+// the error value without its quote, number of "changed" values, those, then the arithmetic ones.
 import java.io.StringReader;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
@@ -39,8 +39,8 @@ public class Engines {
     public static void main(String[] args) throws Exception {
         List<String> values = Files.readAllLines(Path.of(args[0])).stream()
             .map(line -> new String(Base64.getDecoder().decode(line), StandardCharsets.UTF_8)).toList();
-        String product = values.get(0), error = values.get(1);
-        int changed = Integer.parseInt(values.get(2));
+        String product = values.get(0), error = values.get(1), plain = values.get(2);
+        int changed = Integer.parseInt(values.get(3));
         var ftl = new freemarker.template.Configuration(freemarker.template.Configuration.VERSION_2_3_33);
         ftl.setLogTemplateExceptions(false);
         ftl.setTemplateExceptionHandler(freemarker.template.TemplateExceptionHandler.RETHROW_HANDLER);
@@ -64,8 +64,9 @@ public class Engines {
             Render r = engine.getValue();
             rows.add(json(engine.getKey()) + ":{\"works\":" + !use(r, "acme")[0].equals("error")
                 + ",\"error\":" + list(List.of(use(r, error)))
-                + ",\"changed\":" + list(values.subList(3, 3 + changed).stream().map(v -> use(r, v)[0]).toList())
-                + ",\"arithmetic\":" + list(values.subList(3 + changed, values.size()).stream()
+                + ",\"plain\":" + json(use(r, plain)[0])
+                + ",\"changed\":" + list(values.subList(4, 4 + changed).stream().map(v -> use(r, v)[0]).toList())
+                + ",\"arithmetic\":" + list(values.subList(4 + changed, values.size()).stream()
                     .filter(v -> use(r, v)[1].contains(product)).toList()) + "}");
         }
         Files.writeString(Path.of(args[1]), "{" + String.join(",", rows) + "}");

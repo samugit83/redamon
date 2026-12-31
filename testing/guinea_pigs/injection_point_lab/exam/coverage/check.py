@@ -30,6 +30,8 @@ print("not recognised:", *missing, sep="\n  ")
 print("another engine named:", *wrong, sep="\n  ")
 print(f"template engines: the error value breaks {len(breaks)} of {len(works)}; "
       f"not: {sorted(set(works) - set(breaks))}; could not run: {sorted(set(engines) - set(works))}")
+plain = [k for k, v in works.items() if v["plain"] != "same"]
+print(f"the error value without its quote: {len(plain)} of {len(works)} react; not: {sorted(set(works) - set(plain))}")
 for k, v in works.items():
     print(f"  {k}: error value {v['error'][0]}, the others {v['changed']}, arithmetic {len(v['arithmetic'])}, "
           f"engine named {name(messages.find(v['error'][1]))[1] or '-'}")
@@ -39,6 +41,7 @@ checks = [
     ("EN2", "MySQL: every text", score["mysql"][0] == score["mysql"][1] >= 45),
     ("EN3", "SQLite and SQL Server: at least 90%", all(f >= .9 * t for f, t, *_ in (sqlite, mssql))),
     ("EN4", "the error value breaks every engine, 23 at least", len(breaks) == len(works) >= 23),
+    ("EN4", "without its quote it still shows on every engine", len(plain) == len(works)),
 ]
 for row, text, passed in checks:
     print(f"{row}  {'pass' if passed else 'FAIL'}  {text}")

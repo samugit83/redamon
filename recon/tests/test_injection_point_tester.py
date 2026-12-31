@@ -4,6 +4,7 @@ import html
 import json
 import random
 import re
+from collections import Counter
 
 import pytest
 
@@ -865,6 +866,52 @@ def test_the_worked_example_of_a_generic_500():
     shape = [v if isinstance(v, dict) else re.sub(r"[a-z]{5}(?=$|['\"(\\<{])", "R", v[5:], count=1)
              for v in site.sent[3:] if v is not None]
     assert shape[0] == "R" and shape[1].startswith("R'\"(\\*<%")
-    quotes = [s for s in shape if s in ("R'", "R''", "R")]
-    assert quotes[:2] == ["R", "R'"] and "R''" in quotes
+    # The first quote that changes the page is followed by the question that explains it.
+    first = shape.index("R'")
+    after = next(s for s in shape[first:] if s != "R'")
+    assert after.startswith("' and ") and "R''" not in shape
     assert len([s for s in shape if isinstance(s, str) and " and " in s]) == 10
+
+
+def _questions(site):
+    """The true/false questions sent, without their numbers."""
+    return [re.sub(r"\d+", "N", v[5:]) for v in site.sent if isinstance(v, str) and re.search(r" (and|or) ", v)]
+
+
+def test_no_question_is_asked_twice_when_the_page_answered_it():
+    """A filter that breaks on every quote: each kind of question gets one answer, a break is noted."""
+    site = Site(lambda v: page("not allowed") if re.search("['\"]", str(v)) else text_only(v))
+    verdict = site.test()
+    asked = Counter(_questions(site))
+    assert not verdict.leads and [b.trigger for b in verdict.breaks] == ["quote", "quote"]
+    assert max(asked.values()) <= 2, asked      # its true and its false form
+
+
+def test_a_question_that_chance_spoiled_is_asked_once_more():
+    spoiled = []
+
+    def answer(value):
+        if not spoiled and str(value).count("'") == 4 and len(site.sent) > 12:
+            spoiled.append(value)
+            return page("try again", 503)
+        return GENERIC(value)
+    site = Site(answer)
+    assert site.lead().proof == "boolean" and spoiled
+
+
+def test_every_second_round_asks_the_other_way_round():
+    """A page with a block on every second load would answer a fixed order as a database does."""
+    site = Site(GENERIC)
+    site.test()
+    order = [a == b for a, b in (re.findall(r"\d+", v) for v in site.sent
+                                 if isinstance(v, str) and re.search(r"' and '\d+'='\d+$", v))]
+    assert order == [True, False, False, True, True, False, False, True, True, False]
+
+
+def test_where_a_quote_explains_the_template_value_goes_without_one():
+    site = Site(GENERIC)
+    site.test()
+    sent = [v for v in site.sent if isinstance(v, str)]
+    assert any(v.endswith(probes.TEMPLATE_ERROR_PLAIN) for v in sent)
+    assert not any(v == site.value + probes.TEMPLATE_ERROR for v in sent)
+    assert "'" not in probes.TEMPLATE_ERROR_PLAIN

@@ -14,7 +14,7 @@ rescue Exception => e
   ['error', "#{e.class}: #{e.message}"[0, 2000]]
 end
 out = ENGINES.to_h do |name, render|
-  [name, { works: use(render, 'acme')[0] != 'error', error: use(render, V['error']),
+  [name, { works: use(render, 'acme')[0] != 'error', error: use(render, V['error']), plain: use(render, V['plain'])[0],
            changed: V['changed'].map { |v| use(render, v)[0] },
            arithmetic: V['arithmetic'].select { |v| use(render, v)[1].include?(V['product']) } }]
 end
