@@ -726,7 +726,7 @@ def build_attack_path_behavior(attack_path_type):
             "In informational phase: Gather target service info (version, OS), research known DoS "
             "vulnerabilities for the service, then request transition to exploitation.\n"
             "In exploitation: Follow the DoS workflow — execute attack, verify impact, "
-            "or, for a measuring task, only the MEASURING section, "
+            "or, for a measuring task, only the MEASURING section per named page, "
             "then action='complete'. NEVER request post_exploitation — DoS does not provide access."
         )
     elif attack_path_type == "xss":
@@ -1474,7 +1474,7 @@ Do NOT include tools that depend on another tool's output — plan those in the 
 
 ### When to Use action="complete" (CRITICAL):
 
-Use `action="complete"` when the **CURRENT objective** is achieved, NOT the entire conversation. The user may provide new objectives — all context (execution_trace, target_info, objective_history) is preserved.
+Use `action="complete"` when the **CURRENT objective** is achieved, NOT the entire conversation. One that names several pages, areas or services is achieved when each has its own answer. The user may provide new objectives — all context (execution_trace, target_info, objective_history) is preserved.
 
 **Exploitation Completion Triggers:**
 - PoC/RCE: After capturing command output as proof (e.g., `uid=0(root)`)

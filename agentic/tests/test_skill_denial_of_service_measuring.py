@@ -237,8 +237,8 @@ def test_what_the_growth_text_must_say():
         "A page size is not tested: 200 rows are no flaw, 100,000 are the attack.",
         "**at most 2 pages in a run**, A and B together, unless the operator names more",
         "One run per page: the script repeats everything itself.",
-        'computed, never sent. Never write that the service can be taken down. **Then end**: no second run, no longer list, no other field, '
-        'no page the user did not name, no attack from above "to show the impact". Write what was not tried.',
+        'computed, never sent. Never write that the service can be taken down. **Then the next named page, or end**: no other page or field, '
+        'no page twice, no longer list, no attack from above "to show the impact". Write what was not tried.',
         "It changes nothing, sends nothing and costs nobody money",
         "Never one character many times, nested brackets, an unfinished pattern, an archive, or a big value in a field with a checked format",
         "| STOP, or an error | The test of this page is over: no second run, no smaller step.",
@@ -374,7 +374,7 @@ def test_what_the_message_text_must_say():
         "ask the operator whether a limit per hour exists", "Not the address itself",
     ):
         assert said in text, said
-    assert "All four points must hold" in text and len(re.findall(r"(?m)^- ", MAIL)) == 4
+    assert 'All four points must hold, else "not tested", as is a later form:' in text and len(re.findall(r"(?m)^- ", MAIL)) == 4
 
 
 def test_the_off_texts_send_nothing():
@@ -399,7 +399,7 @@ def test_assessment_only_runs_no_attack_script():
 
 def test_the_behaviour_line_knows_the_measuring_task():
     base = (_AGENTIC / "prompts/base.py").read_text(encoding="utf-8")
-    assert '"or, for a measuring task, only the MEASURING section, "' in base
+    assert '"or, for a measuring task, only the MEASURING section per named page, "' in base
 
 
 def test_router():

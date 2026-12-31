@@ -203,6 +203,13 @@ class TheRealPrompts(unittest.TestCase):
                                      OLD_GUIDANCE if phase == "informational" else (0, hashlib.sha256(b"").hexdigest()))
                     self.assertNotIn(HEADING, text)
 
+    def test_an_order_with_several_places_ends_with_the_last_answer(self):
+        """A live run proved the first of two named areas and completed. A skill without the focus rules has only this sentence."""
+        want = "is achieved, NOT the entire conversation. One that names several pages, areas or services is achieved when each has its own answer."
+        for path in ("crypto_attack", "denial_of_service", "brute_force_credential_guess", "path_traversal", "account_takeover"):
+            with self.subTest(path=path):
+                self.assertEqual(think(path, "exploitation").count(want), 1)
+
     def test_stealth_and_the_rules_of_engagement_stay_beside_it(self):
         text = think("account_takeover", "exploitation", STEALTH_MODE=True, ROE_ENABLED=True, ROE_FORBIDDEN_CATEGORIES=["dos"])
         self.assertEqual(text.count(text_for(SOLO)), 1)

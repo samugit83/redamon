@@ -400,7 +400,7 @@ PROVE_IT = [
     "A Windows server (`..\\`, names in any case) is not covered: say \"not tested\".",
     "**Proven:** `GONE.txt` answers 404 twice, and `KEEP.txt` still shows its line. \"Deleted\" in an answer proves nothing.",
     "**After it:** delete `KEEP.txt` and `W.b.txt` by their own functions. `GONE.txt` cannot come back: say so, and what is left.",
-    "**Record once**, only what is proven (all else is a lead in the final answer), by this section's own standard, not the read levels: "
+    "**Record once per function**, only what is proven (else a lead in your answer), by this section's own standard, not the read levels: "
     "`vulnerability_confirmed`, weakness `path_traversal`, CWE-22, "
     "\"high\", confidence 90 when a second account owned `GONE.txt`, else 80 with \"not shown: files of others\". Evidence: the value, both "
     "files before and after. What the loss of a configuration, lock or `.htaccess` file would mean is a sentence in the report. Never try it.",

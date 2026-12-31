@@ -316,7 +316,7 @@ If credentials are found for any service:
    - Pass-the-hash/pass-the-password attacks (SMB)
    - Further exploitation using the credentials
 
-Use `action="complete"` after successfully discovering and reporting credentials.
+Use `action="complete"` after every service the user named has its answer.
 """
 
 
@@ -418,7 +418,7 @@ BRUTE_FORCE_DEFAULT_CREDENTIALS_CHECK = """
 Wrong passwords lock real accounts, often after 5. So: at most 3 pairs per
 login page and 2 per user name, one per call, 10 seconds apart; at most 5 login pages in a run, unless the
 operator names more. **Two addresses of one product share their accounts** (http and https, a second port or name,
-`/manager` and `/host-manager`): they are ONE login page, tried once. Stop at the first pair that works, and at the first 429, "locked", "too many attempts" or
+`/manager` and `/host-manager`): they are ONE login page, tried once. Stop a page at the first pair that works, and at the first 429, "locked", "too many attempts" or
 captcha. A new cookie jar for each login; `RUN` is one short random word for this run, other chats
 use the same `/tmp`.
 
@@ -436,7 +436,7 @@ use the same `/tmp`.
    A pair of this name was refused before: that was this control, send no third.
    PRIVATE opens too: any password works (a honeypot, or no check). No finding about a default, go to 6.
 5. That is the answer. Record it, read nothing else, change nothing, do not use the access, also not to show
-   what it is worth: write "what the account can do: not tried". After 6 only a login page that the user named.
+   what it is worth: write "what the account can do: not tried". After 6 only the next named login page.
 6. **The end, always, also when a step failed or you stop early**: sign out every jar that opened PRIVATE with
    the product's own link, see PRIVATE refused, then delete your jars: `rm -f /tmp/dc-RUN-*.jar` in `kali_shell`.
    An administrator's session must not stay behind. No password and no

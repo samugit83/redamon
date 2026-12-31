@@ -197,9 +197,9 @@ def test_the_numbers():
     text = flat(CHECK)
     assert "at most 3 pairs per login page and 2 per user name, one per call, 10 seconds apart" in text
     assert "at most 5 login pages in a run, unless the operator names more. **Two addresses of one product share their accounts**" in text
-    assert "they are ONE login page, tried once. Stop at the first pair" in text
+    assert "they are ONE login page, tried once. Stop a page at the first pair" in text
     assert sorted(set(re.findall(r"\b\d+\b", re.sub(r"`[^`]*`", "", CHECK)))) == NUMBERS
-    assert 'Stop at the first pair that works, and at the first 429, "locked", "too many attempts" or captcha.' in text
+    assert 'Stop a page at the first pair that works, and at the first 429, "locked", "too many attempts" or captcha.' in text
 
 
 def test_what_the_check_must_say():
@@ -221,13 +221,17 @@ def test_what_the_check_must_say():
         "4. **Only after a success, one more control**: the same user name with a made-up password",
         "PRIVATE opens too: any password works (a honeypot, or no check). No finding about a default, go to 6.",
         "That is the answer. Record it, read nothing else, change nothing, do not use the access, also not to show what it is worth: "
-        'write "what the account can do: not tried". After 6 only a login page that the user named. 6. **The end, always',
+        'write "what the account can do: not tried". After 6 only the next named login page. 6. **The end, always',
         'Not "changed": a locked name answers the same',
         'The password only as "the documented default of <product>", with the address of the manual, also in the final answer.',
         "| the pair opened PRIVATE, both controls did not | record it, once, in the response that reads step 4 |",
         '"vulnerability_confirmed", `weakness` "default_credentials", `cwe_ids` ["CWE-1392"]',
     ):
         assert said in text, said
+
+
+def test_the_hydra_workflow_ends_with_the_last_named_service():
+    assert 'Use `action="complete"` after every service the user named has its answer.' in brute.HYDRA_BRUTE_FORCE_TOOLS
 
 
 def test_the_end_comes_also_when_a_step_failed():

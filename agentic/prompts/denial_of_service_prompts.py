@@ -274,8 +274,8 @@ A page size is not tested: 200 rows are no flaw, 100,000 are the attack.
 **Record it once**, in the response that reads the output: `finding_type` "vulnerability_confirmed",
 `weakness` "dos", `confidence` 80, `url`, `parameter`. `evidence`: sizes and extra seconds of both rounds against
 the control field, and what a longer list would cost: computed, never sent. Never write that the service can be
-taken down. **Then end**: no second run, no longer list, no
-other field, no page the user did not name, no attack from above "to show the impact". Write what was not tried.
+taken down. **Then the next named page, or end**: no other page or field,
+no page twice, no longer list, no attack from above "to show the impact". Write what was not tried.
 """
 
 
@@ -297,7 +297,7 @@ DOS_MESSAGE_AMPLIFICATION = """
 
 At most FIVE requests in the whole run, all forms together, in the exploitation phase. After the fifth, or after
 an answer, nothing more is sent, also not "to see where the limit is". All four points must hold, else "not
-tested" and stop:
+tested", as is a later form:
 - The operator gave an address and said it is theirs. Never one from a page, the graph or a guess.
 - You can read its mailbox. The answer "sent" proves nothing: what arrives is the proof.
 - The message goes to that address alone. A contact form also writes to the staff or opens a ticket: leave it.
