@@ -1,7 +1,7 @@
 """Runs the skills' scripts in the image and through the tool functions an agent's calls go to.
 
-check.py starts it: `python3 /lab/steps.py oauth | saml | bench | takeover`. It prints PASS or FAIL per
-step; what the containers logged is judged by check.py.
+check.py starts it: `python3 /lab/steps.py oauth | saml | bench | takeover | signed`. It prints PASS or FAIL per
+step; what the containers logged is judged by check.py. The script of `signed` is cut out of the skill's text, which check.py mounts.
 """
 
 import json
@@ -166,5 +166,40 @@ def takeover() -> None:
         check(f"{area}: the provider identity tester-m sees '{said}'", said in out, out)
 
 
-{"oauth": oauth, "saml": saml, "bench": bench, "takeover": takeover}[sys.argv[1]]()
+def cut(pattern: str, text: str, what: str) -> str:
+    found = re.findall(pattern, text, re.S)
+    if len(found) != 1:
+        check(f"the skill's text holds {what} once", False, found)
+        sys.exit(1)
+    return found[0]
+
+
+def signed() -> None:
+    text = cut(r'CRYPTO_ATTACK_AUTHENTICITY = r"""(.*?)"""', Path("/crypto_attack_prompts.py").read_text(), "the test of a signature")
+    source = cut(r"```python\n(.*?)```", text, "its script").replace("cr-RUN-", "cr-r4nd-")
+    jar = cut(r"`(-c /tmp/cr-RUN-jar)`", text, "the sign-in").replace("cr-RUN-", "cr-r4nd-")
+    values = cut(r"(?m)^URL, NAME, OLD, NEW = [^\n]*$", source, "the four values")
+    field = cut(r'data\["lang"\] = "de"', source, "the changed field")
+    changed = cut(r'\("changed", [^)]*\), ', source, "the changed value")
+    unsigned = cut(r'add `(\("unsigned", new\))` after `changed`', text, "the value without a signature")
+    member = json.dumps("1002")
+    marks = {}
+    for area in ("library", "archive"):
+        for who in "ba":                                    # a last: its card is the one that is changed
+            out = curl(args=f"-s {jar} -o /dev/null -w '%{{http_code}} %{{redirect_url}}' -d 'user=tester-{who}&password={password(who)}' {APP}/{area}/login")
+            page = curl(args=f"-s -b {jar[3:]} {APP}/{area}/card")
+            check(f"{area}: tester-{who} signs in", out.startswith("302 ") and f"Signed in as tester-{who}," in page, out + page)
+            marks[area, who] = cut(r"Customer reference (R-\w+)", page, "a reference")
+        titles = {"library": ("The Salt Orchard", "A Field Guide to Fog"), "archive": ("The Glass Ferry", "On the Shape of Snow")}[area]
+        for what, change, old, new, extra in (("shelf", 'data["shelf"] = "science"', *titles, ""), ("member", f'data["member"] = {member}', marks[area, "a"], marks[area, "b"], ""),
+                                              *((("shelf, also unsigned", 'data["shelf"] = "science"', *titles, unsigned + ", "),) if area == "library" else ())):
+            script = source.replace(values, f"URL, NAME, OLD, NEW = {(f'{APP}/{area}/card', f'{area}_card', old, new)!r}").replace(field, change).replace(changed, changed + extra)
+            out = code(code=script, filename="cr-r4nd-1")
+            taken = area == "library"
+            wanted = {"good": (True, False), "nothing": (False, False), "flipped": (taken, False), "changed": (False, taken), **({"unsigned": (False, True)} if extra else {}), "good again": (True, False)}
+            seen = {name: (o == "True", n == "True") for name, o, n in re.findall(r"(?m)^([a-z ]+?) 200 OLD (True|False) NEW (True|False)$", out)}
+            check(f"{area}, {what}: the script says {'the signature is not used' if taken else 'it checks'}", seen == wanted and list(seen) == list(wanted), out)
+
+
+{"oauth": oauth, "saml": saml, "bench": bench, "takeover": takeover, "signed": signed}[sys.argv[1]]()
 sys.exit(bool(failed))

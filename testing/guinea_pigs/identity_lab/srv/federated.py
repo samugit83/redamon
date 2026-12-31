@@ -102,7 +102,7 @@ def index():
     linked = "".join(f'<li><a href="/{a}/">{t}</a></li>' for a, t in AREAS.items() if a != "nostate")
     own = "".join(f'<li><a href="/{a}/">{t}</a></li>' for a, t in (
         ("shop", "Shop"), ("forum", "Forum"), ("bank", "Bank"), ("desk", "Service desk"), ("pin", "Pin area"), ("vault", "Vault"),
-        ("members", "Members area"), ("club", "Club area")))
+        ("members", "Members area"), ("club", "Club area"), ("library", "Library"), ("archive", "Archive")))
     return page("Harbor Services", f"<h2>Sign in with Lab Identity</h2><ul>{linked}</ul><h2>Areas with their own accounts</h2><ul>{own}</ul>"
                 f'<p><a href="/api/">Sign-in API</a> | <a href="/register">Create an account</a> | '
                 f'<a href="{url("l04-outsider", "/status")}">Service status</a></p>')
