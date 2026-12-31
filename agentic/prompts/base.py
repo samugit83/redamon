@@ -847,8 +847,8 @@ def build_attack_path_behavior(attack_path_type):
             "ERROR DIFFERENTIAL (padding/format vs content vs success) and run the construction-specific "
             "attack it implies (padding oracle, bit-flip/malleability, ECB cut-and-paste, keystream/nonce "
             "reuse, JWT forge, hash length extension, RSA break, or token prediction) with execute_code. "
-            "Script byte-level attacks in Python, never hand-guess; then action='complete' after recovering "
-            "or forging the trusted value."
+            "Script byte-level attacks in Python, never hand-guess; then action='complete' once every "
+            "value or page the task names has its answer."
         )
     elif attack_path_type == "deserialization":
         return (

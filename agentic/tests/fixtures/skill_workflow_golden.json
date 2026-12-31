@@ -21,8 +21,8 @@
    "sha256": "24c4cbf94d0f5ca95015ec954a0aa0a80a0f20f5c346c36ba87de6c82c0e5281"
   },
   "all_off/exploitation/crypto_attack": {
-   "chars": 23652,
-   "sha256": "ac20d97e46096fbc9b564a08841c2831c946c8a554095346bf2d479896e24733"
+   "chars": 23643,
+   "sha256": "2646108f15867fd0bda1b049b63e4dc18e0bd77a55263ac614d3b0a6dcea387a"
   },
   "all_off/exploitation/cve_exploit": {
    "chars": 4258,
@@ -117,8 +117,8 @@
    "sha256": "24c4cbf94d0f5ca95015ec954a0aa0a80a0f20f5c346c36ba87de6c82c0e5281"
   },
   "all_off/informational/crypto_attack": {
-   "chars": 23652,
-   "sha256": "ac20d97e46096fbc9b564a08841c2831c946c8a554095346bf2d479896e24733"
+   "chars": 23643,
+   "sha256": "2646108f15867fd0bda1b049b63e4dc18e0bd77a55263ac614d3b0a6dcea387a"
   },
   "all_off/informational/cve_exploit": {
    "chars": 4179,
@@ -213,8 +213,8 @@
    "sha256": "075971e3e78c7ffc922eeb5e8bf73c319dbef215989a3ef8c50bb3d02b9ba536"
   },
   "all_on/exploitation/crypto_attack": {
-   "chars": 25051,
-   "sha256": "81dbcd678f3fabcc1044f7fc23f0384bfaf7027bc61a10304255dabc3dc6858c"
+   "chars": 25038,
+   "sha256": "ed3dc632b45092fce7e57aba28631c8c2407dbb40feb40e487c147066dbfe93c"
   },
   "all_on/exploitation/cve_exploit": {
    "chars": 4258,
@@ -309,8 +309,8 @@
    "sha256": "075971e3e78c7ffc922eeb5e8bf73c319dbef215989a3ef8c50bb3d02b9ba536"
   },
   "all_on/informational/crypto_attack": {
-   "chars": 25051,
-   "sha256": "81dbcd678f3fabcc1044f7fc23f0384bfaf7027bc61a10304255dabc3dc6858c"
+   "chars": 25038,
+   "sha256": "ed3dc632b45092fce7e57aba28631c8c2407dbb40feb40e487c147066dbfe93c"
   },
   "all_on/informational/cve_exploit": {
    "chars": 4179,
@@ -461,8 +461,8 @@
    "sha256": "24c4cbf94d0f5ca95015ec954a0aa0a80a0f20f5c346c36ba87de6c82c0e5281"
   },
   "defaults/exploitation/crypto_attack": {
-   "chars": 23652,
-   "sha256": "ac20d97e46096fbc9b564a08841c2831c946c8a554095346bf2d479896e24733"
+   "chars": 23643,
+   "sha256": "2646108f15867fd0bda1b049b63e4dc18e0bd77a55263ac614d3b0a6dcea387a"
   },
   "defaults/exploitation/cve_exploit": {
    "chars": 4258,
@@ -557,8 +557,8 @@
    "sha256": "24c4cbf94d0f5ca95015ec954a0aa0a80a0f20f5c346c36ba87de6c82c0e5281"
   },
   "defaults/informational/crypto_attack": {
-   "chars": 23652,
-   "sha256": "ac20d97e46096fbc9b564a08841c2831c946c8a554095346bf2d479896e24733"
+   "chars": 23643,
+   "sha256": "2646108f15867fd0bda1b049b63e4dc18e0bd77a55263ac614d3b0a6dcea387a"
   },
   "defaults/informational/cve_exploit": {
    "chars": 4179,
@@ -653,8 +653,8 @@
    "sha256": "24c4cbf94d0f5ca95015ec954a0aa0a80a0f20f5c346c36ba87de6c82c0e5281"
   },
   "roe_restricted/exploitation/crypto_attack": {
-   "chars": 23652,
-   "sha256": "ac20d97e46096fbc9b564a08841c2831c946c8a554095346bf2d479896e24733"
+   "chars": 23643,
+   "sha256": "2646108f15867fd0bda1b049b63e4dc18e0bd77a55263ac614d3b0a6dcea387a"
   },
   "roe_restricted/exploitation/cve_exploit": {
    "chars": 4258,
@@ -749,8 +749,8 @@
    "sha256": "24c4cbf94d0f5ca95015ec954a0aa0a80a0f20f5c346c36ba87de6c82c0e5281"
   },
   "roe_restricted/informational/crypto_attack": {
-   "chars": 23652,
-   "sha256": "ac20d97e46096fbc9b564a08841c2831c946c8a554095346bf2d479896e24733"
+   "chars": 23643,
+   "sha256": "2646108f15867fd0bda1b049b63e4dc18e0bd77a55263ac614d3b0a6dcea387a"
   },
   "roe_restricted/informational/cve_exploit": {
    "chars": 4179,
@@ -1092,19 +1092,19 @@
    "sha256": "dfe396cadcb22159393cafc60b0452172aa880f1a10397fb2f0b309d66ca92f9"
   },
   "all_off/crypto_attack": {
-   "chars": 23604,
+   "chars": 23595,
    "parts": [
     "5a6b704a7b63260507a918b30c7377ba87219747b2cbfb0a54aedebece339d67",
     "39a160f7c9a95f3cd2129098cebfa73b0aee9d9c9ff3400fa8308fa0c8a5deb9",
     "91f005d47c4428049649821e39d337d2ace2a584703bf42cfdf6c33e90e19711",
-    "ac9b8869bce51ab7a74178082bb4c6b06ada4eb3ce5c482533459faebadf0141",
-    "424cf7652e9405b2d75b267abc52fbe242c1086064df87ee9cfdb7261d4eb2b7",
-    "bba2850ce5865a00ef98cbcc82ed2e35ac2f142cf5b94d22bedbf3ba3b21524e",
-    "cb96ea176b0830575a4b381ed9c2a10ec227febc3ce91cf5f7623daffdc05479",
-    "472a461e1d89ff159635549d49d8b2eb880309f1c347a7746eb9fe5874595ca0",
-    "ab8dd29cbb7125be51588b40f09ad616ce724498a3d8ec85c9f323b2bcb9a5f7"
+    "ba0641b8a1a4722aaebb27683e27b76b96382b057500e2cac0a49a2c22fe89b3",
+    "8398698cb09fcd073a71ea4c7159df35486c3f100cd5bf286a0865b0e4d1adc8",
+    "5144521f6c3a172d1bd971176af74e10f6a82e7472390b3de55248a47d78e815",
+    "6bf03d9e9e975aad8db65c661d26bd65f1f5c58b4b8b5464963915903abb5118",
+    "79bfc617b7af6caa31f539c966132ca23b048f774e74dd4c4fdbf76521d74b33",
+    "dec38ef2cbf4dc067a552938753996fdc5f996cedd72f874348345c3a4a48139"
    ],
-   "sha256": "32ed62c668a20bb013bef548ceb71470afcdd99520bcebbeb6f30cbf41780cea"
+   "sha256": "fa2b65d9aae281eab70868cca79819951905efd3b377460483015dcf3a8dadc6"
   },
   "all_off/cve_exploit": {
    "chars": 4131,
@@ -1377,20 +1377,20 @@
    "sha256": "fe374b4d0dc3bdbace1343857520ec1629eb489583ecb6b912f8ef74f0efae10"
   },
   "all_on/crypto_attack": {
-   "chars": 25003,
+   "chars": 24990,
    "parts": [
     "5a6b704a7b63260507a918b30c7377ba87219747b2cbfb0a54aedebece339d67",
     "39a160f7c9a95f3cd2129098cebfa73b0aee9d9c9ff3400fa8308fa0c8a5deb9",
     "91f005d47c4428049649821e39d337d2ace2a584703bf42cfdf6c33e90e19711",
-    "ac9b8869bce51ab7a74178082bb4c6b06ada4eb3ce5c482533459faebadf0141",
-    "424cf7652e9405b2d75b267abc52fbe242c1086064df87ee9cfdb7261d4eb2b7",
-    "bba2850ce5865a00ef98cbcc82ed2e35ac2f142cf5b94d22bedbf3ba3b21524e",
-    "cb96ea176b0830575a4b381ed9c2a10ec227febc3ce91cf5f7623daffdc05479",
-    "fcdaa05e53bc478bde5d8e3911e9b24d4fbe4e081530316f6eee0d11a0438a24",
-    "472a461e1d89ff159635549d49d8b2eb880309f1c347a7746eb9fe5874595ca0",
-    "ab8dd29cbb7125be51588b40f09ad616ce724498a3d8ec85c9f323b2bcb9a5f7"
+    "ba0641b8a1a4722aaebb27683e27b76b96382b057500e2cac0a49a2c22fe89b3",
+    "8398698cb09fcd073a71ea4c7159df35486c3f100cd5bf286a0865b0e4d1adc8",
+    "5144521f6c3a172d1bd971176af74e10f6a82e7472390b3de55248a47d78e815",
+    "6bf03d9e9e975aad8db65c661d26bd65f1f5c58b4b8b5464963915903abb5118",
+    "63ea75d53b12a0ecae2860a5d7b42b3d5c4e0063968855d63012e8aec518fc77",
+    "79bfc617b7af6caa31f539c966132ca23b048f774e74dd4c4fdbf76521d74b33",
+    "dec38ef2cbf4dc067a552938753996fdc5f996cedd72f874348345c3a4a48139"
    ],
-   "sha256": "78cae46c36ac5d3cd1ddd49e89bad6c82ebd755e7b96a454e3e31123a2813d49"
+   "sha256": "10c0a4ca16a22ca36b37926dca79fc2b4359b56dc9b0962ea4268513b9bf0e60"
   },
   "all_on/cve_exploit": {
    "chars": 4131,
@@ -1787,19 +1787,19 @@
    "sha256": "dfe396cadcb22159393cafc60b0452172aa880f1a10397fb2f0b309d66ca92f9"
   },
   "defaults/crypto_attack": {
-   "chars": 23604,
+   "chars": 23595,
    "parts": [
     "5a6b704a7b63260507a918b30c7377ba87219747b2cbfb0a54aedebece339d67",
     "39a160f7c9a95f3cd2129098cebfa73b0aee9d9c9ff3400fa8308fa0c8a5deb9",
     "91f005d47c4428049649821e39d337d2ace2a584703bf42cfdf6c33e90e19711",
-    "ac9b8869bce51ab7a74178082bb4c6b06ada4eb3ce5c482533459faebadf0141",
-    "424cf7652e9405b2d75b267abc52fbe242c1086064df87ee9cfdb7261d4eb2b7",
-    "bba2850ce5865a00ef98cbcc82ed2e35ac2f142cf5b94d22bedbf3ba3b21524e",
-    "cb96ea176b0830575a4b381ed9c2a10ec227febc3ce91cf5f7623daffdc05479",
-    "472a461e1d89ff159635549d49d8b2eb880309f1c347a7746eb9fe5874595ca0",
-    "ab8dd29cbb7125be51588b40f09ad616ce724498a3d8ec85c9f323b2bcb9a5f7"
+    "ba0641b8a1a4722aaebb27683e27b76b96382b057500e2cac0a49a2c22fe89b3",
+    "8398698cb09fcd073a71ea4c7159df35486c3f100cd5bf286a0865b0e4d1adc8",
+    "5144521f6c3a172d1bd971176af74e10f6a82e7472390b3de55248a47d78e815",
+    "6bf03d9e9e975aad8db65c661d26bd65f1f5c58b4b8b5464963915903abb5118",
+    "79bfc617b7af6caa31f539c966132ca23b048f774e74dd4c4fdbf76521d74b33",
+    "dec38ef2cbf4dc067a552938753996fdc5f996cedd72f874348345c3a4a48139"
    ],
-   "sha256": "32ed62c668a20bb013bef548ceb71470afcdd99520bcebbeb6f30cbf41780cea"
+   "sha256": "fa2b65d9aae281eab70868cca79819951905efd3b377460483015dcf3a8dadc6"
   },
   "defaults/cve_exploit": {
    "chars": 4131,
@@ -2078,19 +2078,19 @@
    "sha256": "dfe396cadcb22159393cafc60b0452172aa880f1a10397fb2f0b309d66ca92f9"
   },
   "roe_restricted/crypto_attack": {
-   "chars": 23604,
+   "chars": 23595,
    "parts": [
     "5a6b704a7b63260507a918b30c7377ba87219747b2cbfb0a54aedebece339d67",
     "39a160f7c9a95f3cd2129098cebfa73b0aee9d9c9ff3400fa8308fa0c8a5deb9",
     "91f005d47c4428049649821e39d337d2ace2a584703bf42cfdf6c33e90e19711",
-    "ac9b8869bce51ab7a74178082bb4c6b06ada4eb3ce5c482533459faebadf0141",
-    "424cf7652e9405b2d75b267abc52fbe242c1086064df87ee9cfdb7261d4eb2b7",
-    "bba2850ce5865a00ef98cbcc82ed2e35ac2f142cf5b94d22bedbf3ba3b21524e",
-    "cb96ea176b0830575a4b381ed9c2a10ec227febc3ce91cf5f7623daffdc05479",
-    "472a461e1d89ff159635549d49d8b2eb880309f1c347a7746eb9fe5874595ca0",
-    "ab8dd29cbb7125be51588b40f09ad616ce724498a3d8ec85c9f323b2bcb9a5f7"
+    "ba0641b8a1a4722aaebb27683e27b76b96382b057500e2cac0a49a2c22fe89b3",
+    "8398698cb09fcd073a71ea4c7159df35486c3f100cd5bf286a0865b0e4d1adc8",
+    "5144521f6c3a172d1bd971176af74e10f6a82e7472390b3de55248a47d78e815",
+    "6bf03d9e9e975aad8db65c661d26bd65f1f5c58b4b8b5464963915903abb5118",
+    "79bfc617b7af6caa31f539c966132ca23b048f774e74dd4c4fdbf76521d74b33",
+    "dec38ef2cbf4dc067a552938753996fdc5f996cedd72f874348345c3a4a48139"
    ],
-   "sha256": "32ed62c668a20bb013bef548ceb71470afcdd99520bcebbeb6f30cbf41780cea"
+   "sha256": "fa2b65d9aae281eab70868cca79819951905efd3b377460483015dcf3a8dadc6"
   },
   "roe_restricted/cve_exploit": {
    "chars": 4131,

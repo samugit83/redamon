@@ -105,7 +105,7 @@ def test_no_switch_of_another_skill_reaches_them():
 @pytest.mark.parametrize("per_second, pause", [(None, "0.1"), (0, "0.1"), (1, "1"), (2, "0.5"), (3, "0.34"), (7, "0.15"), (10, "0.1"), (50, "0.1")])
 def test_the_pause_is_never_faster_than_the_engagement(per_second, pause):
     text = next(t for t in render({"ROE_GLOBAL_MAX_RPS": per_second}) if t.lstrip().startswith(HEADINGS["timing_compare"]))
-    assert f"At most 2,000 requests, {pause} seconds apart." in text and f"time.sleep({pause}); r = ask(" in text
+    assert f"At most 2,000 requests a place, {pause} seconds apart." in text and f"time.sleep({pause}); r = ask(" in text
     assert "{crypto_pause}" not in text and "{{" not in text
     assert float(pause) >= max(0.1, 1 / per_second if per_second else 0)
 
@@ -255,8 +255,8 @@ def test_the_script_proves_only_a_server_that_does_not_check(kind, wanted, tmp_p
 
 def test_the_reading_rules_say_what_the_table_above_checks():
     """`verdict` is a copy of these sentences: a changed sentence must fail here."""
-    for rule in ("- `good` without OLD, NEW in `good`, `nothing` or `flipped`, both in `good again`: wrong marks. `nothing` with OLD: value not needed, or a cache.",
-                 "- Else NEW in `changed` or `unsigned`: **proven, this value is done.** No second field,",
+    for rule in ("- `good` without OLD, NEW in `good`, `nothing` or `flipped`, both in `good again`: wrong marks. `nothing` with OLD: not needed, or a cache.",
+                 "- Else NEW in `changed` or `unsigned`: **proven: this value is done, on to the next named one.** No second field,",
                  "- OLD in `flipped`, no NEW: a lead, try another harmless field. Neither: it checks, also with a 200.",
                  "- `good again` with NEW, no OLD: stored, proven too, put it back. Neither: session closed.",
                  "A link: also the expiry alone, in the past, then one hour later. OLD only for the second, `flipped` refused: proven, the expiry is not signed; link done."):
@@ -309,7 +309,7 @@ def test_every_changed_value_has_a_signature_of_the_usual_length(tmp_path):
 def test_one_error_and_no_other_changed_value(tmp_path):
     _, site = run_script("throws for a wrong one", tmp_path)
     assert site.asked == ["right", "nothing", "length 43"]
-    assert "A 5xx or no answer to a changed value: send no other. The site stays away: tell the user at once." in RECORD
+    assert "A 5xx or no answer to a changed value: send no other anywhere. The site stays away: tell the user at once." in RECORD
 
 
 @pytest.mark.parametrize("digest", [hashlib.sha1, hashlib.sha256, hashlib.sha512])
@@ -326,7 +326,7 @@ def test_the_flip_is_always_another_signature(digest):
 
 def test_the_change_is_harmless_by_its_words():
     text = flat(AUTH)
-    for rule in ("The task names a page or value: that one only, no crawl.",
+    for rule in ("The task names pages or values: each of them, no other, no crawl.",
                  "Only your test account's values, on a GET that only shows something.",
                  "A signed price, order, invitation: never send it.", "NEW: text only the change brings,",
                  "Change it to a value the site itself offers: an unknown word can crash the server.",
@@ -344,10 +344,10 @@ def test_the_change_is_harmless_by_its_words():
 
 def test_another_environment_needs_a_name_and_a_control():
     text = flat(KEYS)
-    for rule in ("Only environments the user names.", "Stop at the first proof.", "Sign nothing else.",
+    for rule in ("Only environments the user names.", "Stop at a pair's first proof.", "Sign nothing else.",
                  "Both `jwks.json` hold the same `n` or `x`: proven. The same `kid`: nothing.", "user 57 there can be a stranger. Not yours in both: not tested.",
                  "production's value, none, A: staging's with a flipped signature, B: staging's.",
-                 "Only the first and B accepted: the same key, open nothing else with it. A too: production checks nothing. B refused: not shown.",
+                 "Only the first and B accepted: the same key, open nothing else with it. A too: production checks nothing. Else: not shown.",
                  "4. A value staging signed for you, on production, a GET of your own profile.", "One request each, accepted = your data, not a 200:",
                  "One sign-in provider behind both: normal.", "alike, no plain MD5, SHA-1, SHA-256 of it: proven.",
                  "The same signature: proven. Sign nothing else. 2. Both"):
@@ -359,7 +359,7 @@ def test_each_missing_step_has_a_control():
     assert set(rows) == {"Step", "expiry", "audience", "ciphertext integrity", "fresh nonce"}
     assert "alone, 6 minutes after `exp`" in rows["expiry"] and "Then flipped, none: refused" in rows["expiry"]
     assert "`aud` names only that" in rows["audience"] and "Then flipped: refused" in rows["audience"]
-    assert "how the app encrypted 5 texts of yours (`aaaaaaaa`, `bbbbbbbb`...)" in rows["fresh nonce"] and "C1 XOR C2 = P1 XOR P2 over 8 bytes that all differ. An equal start alone: nothing" in rows["fresh nonce"]
+    assert "how the app encrypted 5 texts of yours (`aaaaaaaa`, `bbbbbbbb`...)" in rows["fresh nonce"] and "C1 XOR C2 = P1 XOR P2 over 8 bytes that all differ |" in rows["fresh nonce"]
     assert rows["expiry"].split(" | ")[2].startswith("your data.") and rows["audience"].split(" | ")[2].startswith("your data.")
     assert "No `exp`: a lead." in GAPS
     assert "never of a login, id or role (CBC: first block only, in the IV), and not when a `mac` or `tag` stands beside it." in rows["ciphertext integrity"]
@@ -441,7 +441,7 @@ def test_the_sample_is_bounded_and_names_no_word():
     assert "john" not in command and "--show" not in command and "cat " not in command.replace("hashcat ", "")
     for rule in ("No `john`, no `--show`: both print passwords.", "Never try a word on a login, never tell the user whose hash fell.",
                  "4: the time was over, say so. Anything else: no result.", "No second list, no rules, no longer run.",
-                 "0 fell: run it once more with only your own account's hash in `cr-RUN-all` (the command deletes it) and, as WORDS, your own password in `/tmp/cr-RUN-own`. 0 again: the wrong MODE, no result. No hash of your own: no result either.",
+                 "0 fell: run it once more with only your own account's hash in `cr-RUN-all` (the command deletes it) and, as WORDS, your own password in `/tmp/cr-RUN-own`. 0 again: the wrong MODE, no result. No own hash: no result.",
                  "20 random hashes without names", "gives for the scheme you proved (it lists several)", "/opt/wordlists/creds/passwords/sl-10k-most-common.txt",
                  'Write only "N of 20 fell to the 1,000 most common words".'):
         assert rule in flat(SAMPLE), rule
@@ -567,17 +567,17 @@ def test_the_texts_keep_to_the_house_rules():
 
 def test_the_size():
     always = [t for t in render() if shown([t]) and shown([t]) != ["timing_compare"]]
-    assert sum(map(len, always)) <= 6399
+    assert sum(map(len, always)) <= 6394
     assert len(next(t for t in render() if shown([t]) == ["timing_compare"])) <= 2982
     assert len(SAMPLE) <= 1398, "an added sentence is a decision here too"
 
 
 def test_a_finding_is_told_how():
     text = flat(RECORD)
-    for piece in ('`finding_type: "vulnerability_confirmed"`', "confidence 90", '`weakness` and severity by what the value HOLDS, never by what you opened: an account or a role "auth_bypass", high; a language "other", low; a JWT "jwt_weakness".',
-                  "signature 347, key 653, expiry 1469, audience 346, ciphertext 649, nonce 323", 'a lead, "suspected" in the final answer',
-                  "Of a token or key write 8 characters of its SHA-256. Your scripts hold keys: `filename` `cr-RUN-1`. At the end delete `/tmp/cr-RUN-*`.", "Proven WITH its control:",
-                  "One request per second (timing: its pause), at most 3 cookies, links or tokens changed.",
+    for piece in ('`finding_type: "vulnerability_confirmed"`', "confidence 90", '`weakness` and severity by what the value HOLDS, not what you opened: an account or a role "auth_bypass", high, also in a JWT; a language "other", low.',
+                  "signature 347, key 653, expiry 1469, audience 346, ciphertext 649, nonce 323", 'a lead, "suspected" in your answer',
+                  "Of a token or key write 8 characters of its SHA-256. Scripts hold keys: `filename` `cr-RUN-1`. At the end delete `/tmp/cr-RUN-*`.", "Proven WITH its control:",
+                  "One request per second (timing: its pause), at most 3 places if none is named.",
                   "An attack of Steps 3 to 9 keeps its own rules and report."):
         assert piece in text, piece
 
@@ -585,23 +585,49 @@ def test_a_finding_is_told_how():
 def test_a_proof_ends_its_test():
     """A live run had its proof and then sent `staff: true` three times and the second account's number, "to validate the impact"."""
     ending = next(row for row in AUTH.splitlines() if row.startswith("- Else NEW in"))
-    assert ending.endswith('**proven, this value is done.** No second field, no role, staff, admin or other account (your second one neither) "to show the impact": '
+    assert ending.endswith('**proven: this value is done, on to the next named one.** No second field, no role, staff, admin or other account (your second one neither) "to show the impact": '
                            'the finding says "also holds `role`, not tried".')
-    assert flat(RECORD).startswith('## WHAT COUNTS For these tests only: **a proof ends its test**, no abandonment gate, nothing more "to validate the impact". '
-                                   "Unproductive streak: your final answer is the validation. An attack of Steps 3 to 9")
+    assert flat(RECORD).startswith('## WHAT COUNTS For these tests only: **a proof closes its place** (page, cookie, link), not the task: every other place or question it names '
+                                   'gets its own test and controls, no unnamed one. Then your answer, a line per place, also after an unproductive streak. '
+                                   'No abandonment gate, nothing more "to validate the impact". An attack of Steps 3 to 9')
     assert not re.search(r"critical|another account opened", RECORD), "a grade for what was opened asks for one more request"
 
 
 def test_every_part_says_what_comes_after_its_proof():
-    for text, ending in ((AUTH, "proven, the expiry is not signed; link done."), (KEYS, "Stop at the first proof."), (KEYS, "Sign nothing else."),
+    for text, ending in ((AUTH, "proven, the expiry is not signed; link done."), (KEYS, "Stop at a pair's first proof."), (KEYS, "Sign nothing else."),
                          (KEYS, "the same key, open nothing else with it."), (GAPS, "Proven: no role, no forged token next."),
                          (SAMPLE, "Never try a word on a login, never tell the user whose hash fell."), (TIMING, "Never go on to recover a character.")):
         assert ending in flat(text), ending
 
 
+def test_every_named_place_gets_its_own_test():
+    """A live run proved the first of two named areas and wrote "the test ends here": the second, the one that checks, was never tested."""
+    for text, rule in ((AUTH, "The task names pages or values: each of them, no other, no crawl."), (AUTH, "this value is done, on to the next named one.**"),
+                       (RECORD, "not the task: every other place or question it names gets its own test and controls, no unnamed one. Then your answer, a line per place"),
+                       (KEYS, "Only environments the user names. Stop at a pair's first proof."), (SAMPLE, "Once per source and scheme:"),
+                       (TIMING, "At most 2,000 requests a place,"), (TIMING, "next place: another `FILE` (`/tmp/cr-RUN-2`), else it reads these numbers.")):
+        assert rule in flat(text), rule
+    assert "then action='complete' once every value or page the task names has its answer." in prompts.build_attack_path_behavior("crypto_attack")
+
+
+def test_the_numbers_of_one_place_answer_for_the_next_in_the_same_file(tmp_path):
+    """Why the next place needs another FILE: a constant-time comparison gets the rise of the slow one, after a single request."""
+    slow, constant = Clock(lambda at, n: 20 * at), Clock(lambda at, n: 0)
+    assert time_it(slow, tmp_path).endswith("RISES") and time_it(constant, tmp_path).endswith("finished: RISES")
+    assert len(constant.asked) == 1
+    (tmp_path / "times").unlink()
+    assert time_it(constant, tmp_path).endswith("no steady rise")
+
+
+def test_only_the_own_value_is_timed_and_no_hash_file_stays():
+    assert "Only with your OWN signed value or API key. Never a password, a one-time code or a reset link" in flat(TIMING)
+    assert "`hashcat --identify /tmp/cr-RUN-hash` knows the modern ones; delete the file." in flat(HASHES)
+
+
 def test_the_words_of_a_finding_are_in_the_vocabulary():
     from graph_db.agent_vulnerability import weakness_category
-    for word in ("jwt_weakness", "auth_bypass", "other"):
+    assert "jwt_weakness" not in RECORD, "a forged JWT opens the same account as a forged cookie, and the board ranks that word far lower"
+    for word in ("auth_bypass", "other"):
         assert weakness_category(word) == word
 
 
