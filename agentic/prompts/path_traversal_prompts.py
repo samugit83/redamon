@@ -728,6 +728,7 @@ only ONCE deletes the file after it sent it: treat it as one of these.
 in no field the name or id of a file you did not create in this run. Take
 `clear|clean|purge|unlink|move|rename|empty|erase|destroy` out of every wordlist too. Only the section
 FILE DELETE: THE PROOF may send something there, when it is in this prompt.
+A question about such a function starts here: no Steps 1 to 7.
 """
 
 
@@ -739,13 +740,16 @@ one lead per function: "file delete suspected, not tested: the switch is off", i
 what makes you think so. Say what a person needs to test it: the project setting Prove arbitrary file delete,
 a test account, and two folders where it may upload. Stealth mode, or engagement rules that forbid
 exploitation, turn it off too: then name that reason.
+
+**That answers a question about file delete, also one that asks for the proof.** Nothing else asked: final
+answer now, no phase change, no read test instead, no port scan. The abandonment gate does not count for it.
 """
 
 
 PATH_TRAVERSAL_FILE_DELETE_PROOF = r"""
 ## FILE DELETE: THE PROOF (ON)
 
-One file of yours disappears from a folder that the function must not reach; a second one beside it stays.
+One file of yours disappears from a folder the function must not reach; the one beside it stays.
 Exploitation phase.
 
 **No request at all, "suspected, not tested"**: a function that clears, cleans up, purges, moves or renames,
@@ -753,8 +757,8 @@ one that also deletes folders, and one whose folder can hold no file of yours.
 **Never**: `..` at the end, a value that ends in `/` or `.`, `%00`, `*`, `?`.
 
 **Needed:** the delete function of one upload feature (folder X), and ANOTHER folder of the same site, not
-inside X, where you can put files and read them by URL: a second upload feature or album, best as a second
-test account. No second folder: only controls 1 and 2, then "suspected", stop.
+inside X, where you can put files and read them by URL: a second upload feature or album. No second
+folder: only controls 1 and 2, then "suspected", stop.
 
 **Whose folders?** One request can empty a folder. Each must be an album you made for this, or hold nothing of
 others. The address of your uploaded file decides: its folder part is new with your album (`/albums/81/`).
@@ -763,9 +767,10 @@ Shared (`/uploads/`), or you cannot tell: before control 1 action="ask_user" wit
 cannot ask: nothing is sent, "suspected, not tested".
 
 **Four tiny text files**, each with a random line, new random words as names. Folder X: `W.a.txt`,
-`W.b.txt` (the same W). The other folder: `KEEP.txt`, `GONE.txt`. curl needs no file on disk:
-`-F 'file=random line;filename=GONE.txt;type=text/plain'`. Read all four back at the address that the upload
-answered. One does not show its own line: it is not your file (a shared default picture). Stop.
+`W.b.txt` (the same W). The other folder: `KEEP.txt`, `GONE.txt`, uploaded by the second test account if you
+have one; the first does all in X. curl:
+`-F 'file=random line;filename=GONE.txt;type=text/plain'`. Read each back once at the address the upload
+answered. One does not show its own line: it is not your file. Stop.
 - A normal value holds a folder or an id (`42/photo.txt`)? No proof: such a function often removes the
   whole folder around the file. "Suspected", stop.
 - The server gives your files new names? Use those from now on. A name that holds neither your random word
@@ -775,38 +780,39 @@ answered. One does not show its own line: it is not your file (a shared default 
   addresses)? The function may reach both: only a `GONE.txt` of a second account is a proof, else "suspected".
 
 **Four controls, in this order. The first that fails ends the test: "suspected", nothing more to this
-function, not to clean up either, and name the files that are left.** Every read of a file has a new random
-parameter (`?r=81723`).
-1. Delete `W.a.txt` the normal way: it is gone, `W.b.txt` is still there. Both gone: the function deletes
-   by the start of a name or a whole folder.
-2. The harmless question: `A/B/C.txt`, then `R/R/R/../../../../A/B/C.txt`. `W.b.txt` is still there after
-   each. Gone: the function empties the folder on an unknown name.
-3. Delete `W.b.txt/R.txt`: `W.b.txt` is still there.
-4. Delete `GONE.txt` by its bare name: it is still there. Gone: the function finds a name in any folder.
+function, not to clean up either, and name the files that are left.** After a delete read ONLY what
+its line says, once, with a new random parameter (`?r=81723`): no list, no other file.
+1. Delete `W.a.txt` the normal way. Read `W.a.txt`: gone. Read `W.b.txt`: there. Both gone: it deletes by
+   the start of a name or a whole folder.
+2. The harmless question: `A/B/C.txt`. Read `W.b.txt`: there. Then `R/R/R/../../../../A/B/C.txt`. Read
+   `W.b.txt`: there. Gone: it empties the folder on an unknown name.
+3. Delete `W.b.txt/R.txt`. Read `W.b.txt`: there.
+4. Delete `GONE.txt` by its bare name. Read `GONE.txt`: there. Gone: it finds a name in any folder.
 
-Each `R` is a new random word of 10 small letters and digits, so are `A` to `C`, the same in both values of
-the question. Keep its form: a short `../R.txt` is NOT safe, an application that cuts a name at its first dot
-or slash then empties the upload folder, or the folder above it. In a JSON or form field the dots go as they
-are, in a URL path as `..%2F`: curl shortens a plain `../` there and calls another address.
+Each `R` is a new random word of 10 small letters and digits, so are `A` to `C`, the same in both values.
+Keep the form: a short `../R.txt` is NOT safe, an application that cuts a name at its first dot or slash then
+empties the upload folder or the one above. In a JSON or form field the dots go as they are, in a URL path as
+`..%2F`: curl shortens a plain `../` there.
 What the question tells: other words for the second value, a check saw the dots; an error with a path outside
-the upload folder, or with your `../` in it, "suspected"; the same twice, or "deleted" twice, nothing.
+the upload folder, or with your `../`, "suspected"; the same twice, nothing.
 
-**The traversed delete**, one per call; read `GONE.txt` after each, stop when it is gone. `OTHER` is the
+**The traversed delete**, one per call. Read `GONE.txt` after each, stop when it is gone. `OTHER` is the
 other folder as its URLs name it.
 1. `R/R/R/../../../../OTHER/GONE.txt`
-2. `../OTHER/GONE.txt` (PHP and Python often do not resolve form 1)
+2. `../OTHER/GONE.txt` (PHP and Python)
 3. `....//OTHER/GONE.txt`
 4. `%252e%252e%252fOTHER%252fGONE.txt` in a URL, `%2e%2e%2fOTHER%2fGONE.txt` in a JSON field
 All fail and the folders may lie deeper: form 1, then 2, with one `../` more. At most 6 such requests, then
 "suspected, not shown", never "safe"; without form 2 say that PHP and Python were not covered.
-A Windows server (`..\`, names in any case) is not covered: say "not tested".
+Windows (`..\`): "not tested".
 
-**Proven:** `GONE.txt` answers 404 twice, and `KEEP.txt` still shows its line. "Deleted" in an answer proves nothing.
+**Proven:** `GONE.txt` answers 404 twice, and `KEEP.txt` still shows its line. "Deleted" in an answer
+proves nothing. This function is done: no other form, file or account.
 
-**After it:** delete `KEEP.txt` and `W.b.txt` by their own functions. `GONE.txt` cannot come back: say so,
-and what is left.
+**After it:** delete your files that are left by their own functions, read nothing again. `GONE.txt` cannot
+come back: say so, and what is left.
 
-**Record once per function**, only what is proven (else a lead in your answer), by this section's own
+**Record once per function**, only what is proven (else a lead in your answer), by this
 standard, not the read levels: `vulnerability_confirmed`, weakness `path_traversal`, CWE-22, "high",
 confidence 90 when a second account owned `GONE.txt`, else 80 with "not shown: files of others".
 Evidence: the value, both files before and after. What the loss of a configuration, lock or `.htaccess`

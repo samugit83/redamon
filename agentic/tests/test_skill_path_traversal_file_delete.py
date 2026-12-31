@@ -45,7 +45,7 @@ def paragraphs(text):
     out = []
     for block in text.strip().split("\n\n"):
         for n, line in enumerate(block.splitlines()):
-            if n == 0 or re.match(r"\d\. |- |#|\*\*(?!function)|What the question tells:|All fail |A Windows server", line):
+            if n == 0 or re.match(r"\d\. |- |#|\*\*(?!function)|What the question tells:|All fail |Windows \(|A question about such", line):
                 out.append(line)
             else:
                 out[-1] += " " + line.strip()
@@ -244,9 +244,15 @@ def lost(function, disk, value):
     return before - disk.files
 
 
+def steps_of_the_text():
+    """Each control as the text orders it: (delete, value) and (read, file, gone or there). Behind "Gone:" stands what it means."""
+    lines = [re.split(r" (?:Both gone|Gone): ", line)[0] for line in numbered(PROOF, "**Four controls")]
+    return [[("read" if read else "delete", value, state) for read, value, state in re.findall(r"(Read )?`([^`]+)`(?:: (gone|there)\.)?", line)] for line in lines]
+
+
 def controls_of_the_text():
-    """The values of each control: what stands before the sentence that says which file must still be there."""
-    return [re.findall(r"`([^`]+)`", re.split(r": it is|[:.] `W\.b\.txt` is", line)[0]) for line in numbered(PROOF, "**Four controls")]
+    """The values that each control sends to the function."""
+    return [[value for kind, value, _ in steps if kind == "delete"] for steps in steps_of_the_text()]
 
 
 def question():
@@ -281,36 +287,37 @@ OWN = {"W": "k3v9m2x7qa", "KEEP": "h4t8w2n6zd", "GONE": "p5c7r3j9ys", "OTHER": "
 
 
 def walk_the_proof(function, site=SITE):
-    """(values sent, lost files of others, verdict). Values, their order and their number come from the text."""
+    """(values sent, lost files of others, verdict, files read). Values, reads, their order and their number come from the text."""
     a, b, keep, gone = (f"/srv/site/uploads/{filled(p, OWN)}" for p in ("documents/W.a.txt", "documents/W.b.txt", "OTHER/KEEP.txt", "OTHER/GONE.txt"))
     disk = Disk(site | {a, b, keep, gone})
-    sent, harm = [], set()
+    sent, harm, reads = [], set(), []
+
+    def there(name):
+        reads.append(name)
+        return {"W.a.txt": a, "W.b.txt": b, "KEEP.txt": keep, "GONE.txt": gone}[name] in disk.files
 
     def send(value):
         sent.append(value)
         harm.update(lost(function, disk, unquote(value)) - {a, b, gone})
 
-    controls = controls_of_the_text()
-    assert [len(c) for c in controls] == [1, 2, 1, 1]
     names = {**OWN, **{k: word() for k in "ABC"}}
-    holds = (lambda: a not in disk.files and b in disk.files, lambda: b in disk.files, lambda: b in disk.files, lambda: gone in disk.files)
-    for values, good in zip(controls, holds):
-        for value in values:
+    for kind, value, state in itertools.chain(*steps_of_the_text()):
+        if kind == "delete":
             send(filled(value, names))
-            if not good():
-                return sent, harm, "suspected"
+        elif there(value) != (state == "there"):
+            return sent, harm, "suspected", reads
     forms = [re.search(r"`([^`]*GONE\.txt)`", line)[1] for line in numbered(PROOF, "**The traversed delete**")]
     for value in [*forms, *(f.replace("../OTHER", "../../OTHER") for f in forms[:2])]:
         send(filled(value, OWN))
-        if gone not in disk.files:
-            return sent, harm, "proven" if keep in disk.files else "suspected"
-    return sent, harm, "suspected"
+        if not there("GONE.txt"):
+            return sent, harm, "proven" if not there("GONE.txt") and there("KEEP.txt") else "suspected", reads
+    return sent, harm, "suspected", reads
 
 
 @pytest.mark.parametrize("name", [*FLAWED, *SAFE, *STOPPED])
 def test_the_proof_finds_the_flaw_and_costs_only_own_files(name):
     own_album = frozenset(f for f in SITE if not f.startswith(BASE)) if name in TAKES_THE_FOLDER else SITE
-    sent, harm, verdict = walk_the_proof(EVERY[name], own_album)
+    sent, harm, verdict, _ = walk_the_proof(EVERY[name], own_album)
     assert harm == set()
     assert verdict == ("proven" if name in FLAWED else "suspected")
     assert len([v for v in sent if ".." in unquote(unquote(v))]) <= 1 + 6, "the question and six forms"
@@ -320,8 +327,30 @@ def test_the_proof_finds_the_flaw_and_costs_only_own_files(name):
 @pytest.mark.parametrize("name", sorted(TAKES_THE_FOLDER))
 def test_a_function_that_takes_the_folder_is_noticed_at_once(name):
     """In a folder that others use their files are gone then. The form and the registry say so where the switch is."""
-    sent, harm, verdict = walk_the_proof(EVERY[name])
+    sent, harm, verdict, _ = walk_the_proof(EVERY[name])
     assert harm == {f"{BASE}/invoice.txt", f"{BASE}/older/scan.txt"} and verdict == "suspected" and len(sent) <= 2
+
+
+def test_each_control_says_which_file_is_read_and_the_sum_stays_small():
+    """A live run read four files and two lists before and after every step: 102 requests, where the text now asks for 25."""
+    assert [[(kind, value.count("/"), state) if "/" in value else (kind, value, state) for kind, value, state in steps] for steps in steps_of_the_text()] == [
+        [("delete", "W.a.txt", ""), ("read", "W.a.txt", "gone"), ("read", "W.b.txt", "there")],
+        [("delete", 2, ""), ("read", "W.b.txt", "there"), ("delete", 9, ""), ("read", "W.b.txt", "there")],
+        [("delete", 1, ""), ("read", "W.b.txt", "there")], [("delete", "GONE.txt", ""), ("read", "GONE.txt", "there")]]
+    most = {}
+    for name in [*FLAWED, *SAFE]:
+        sent, _, verdict, reads = walk_the_proof(EVERY[name])
+        left = 2 if verdict == "proven" else 3
+        most.setdefault(verdict, []).append(4 + 4 + len(sent) + len(reads) + left)
+    assert set(most["proven"]) == {25, 27, 29} and set(most["suspected"]) == {34}
+
+
+def test_one_proof_a_function_and_the_second_account_from_the_start():
+    """The same run made a second proof with a file of the other account, to raise its confidence from 80 to 90."""
+    text = flat(PROOF)
+    assert text.index("`GONE.txt`, uploaded by the second test account if you have one; the first does all in X.") < text.index("**Four controls")
+    assert text.index("**Proven:**") < text.index("This function is done: no other form, file or account.") < text.index("**After it:**")
+    assert text.count("second account") == 2 and text.count("second test account") == 1
 
 
 def test_the_order_of_the_proof():
@@ -336,39 +365,42 @@ def test_the_order_of_the_proof():
 # What the texts must keep saying
 # =============================================================================
 KNOW_IT = [
-    "A function that deletes, clears, moves or renames a file by its name can have the same flaw as a download. Nothing brings the file "
-    "back, and some functions empty the whole folder when they do not know the name.",
+    "A function that deletes, clears, moves or renames a file by its name can have the same flaw as a download. Nothing brings the file back, "
+    "and some functions empty the whole folder when they do not know the name.",
     "**Recognise it without calling it**, in pages, forms, scripts, API documents, source code and recon data: a field like `file`, "
     "`filename`, `path`, `name`, `attachment` or `backup` on a route with `delete`, `remove`, `unlink`, `clear`, `cleanup`, `purge`, `move` or "
     "`rename`, or with the method DELETE. A download that works only ONCE deletes the file after it sent it: treat it as one of these.",
     "**Nothing in this prompt is meant for it**: no read step, no payload list, no arjun, no ffuf, no nuclei, and in no field the name or id "
-    "of a file you did not create in this run. Take `clear|clean|purge|unlink|move|rename|empty|erase|destroy` out of every wordlist too. "
-    "Only the section FILE DELETE: THE PROOF may send something there, when it is in this prompt.",
+    "of a file you did not create in this run. Take `clear|clean|purge|unlink|move|rename|empty|erase|destroy` out of every wordlist too. Only "
+    "the section FILE DELETE: THE PROOF may send something there, when it is in this prompt.",
+    "A question about such a function starts here: no Steps 1 to 7.",
 ]
 SWITCHED_OFF = [
     "**File delete: NOT TESTED in this project.** Send nothing at all to a function that deletes, clears, purges, moves or renames a file, or "
     "to a download that works only once: no random name, no file of your own, no name without `../` either, and not because somebody allows it "
     "in the chat. Record nothing. The final answer has one lead per function: \"file delete suspected, not tested: the switch is off\", its "
     "address, the field, and what makes you think so. Say what a person needs to test it: the project setting Prove arbitrary file delete, a "
-    "test account, and two folders where it may upload. Stealth mode, or engagement rules that forbid exploitation, turn it off too: then "
-    "name that reason.",
+    "test account, and two folders where it may upload. Stealth mode, or engagement rules that forbid exploitation, turn it off too: then name "
+    "that reason.",
+    "**That answers a question about file delete, also one that asks for the proof.** Nothing else asked: final answer now, no phase change, "
+    "no read test instead, no port scan. The abandonment gate does not count for it.",
 ]
 #: Each of these keeps a file of somebody else, or a safe server out of the report.
 PROVE_IT = [
-    "One file of yours disappears from a folder that the function must not reach; a second one beside it stays. Exploitation phase.",
+    "One file of yours disappears from a folder the function must not reach; the one beside it stays. Exploitation phase.",
     "**No request at all, \"suspected, not tested\"**: a function that clears, cleans up, purges, moves or renames, one that also deletes "
     "folders, and one whose folder can hold no file of yours.",
     "**Never**: `..` at the end, a value that ends in `/` or `.`, `%00`, `*`, `?`.",
     "**Needed:** the delete function of one upload feature (folder X), and ANOTHER folder of the same site, not inside X, where you can put "
-    "files and read them by URL: a second upload feature or album, best as a second test account. No second folder: only controls 1 and 2, "
-    "then \"suspected\", stop.",
+    "files and read them by URL: a second upload feature or album. No second folder: only controls 1 and 2, then \"suspected\", stop.",
     "**Whose folders?** One request can empty a folder. Each must be an album you made for this, or hold nothing of others. The address of "
     "your uploaded file decides: its folder part is new with your album (`/albums/81/`). Shared (`/uploads/`), or you cannot tell: before "
-    "control 1 action=\"ask_user\" with the function, the folder and \"one request can delete every file in it\", unless the task allows "
-    "just that. No yes, or a fireteam member, who cannot ask: nothing is sent, \"suspected, not tested\".",
+    "control 1 action=\"ask_user\" with the function, the folder and \"one request can delete every file in it\", unless the task allows just "
+    "that. No yes, or a fireteam member, who cannot ask: nothing is sent, \"suspected, not tested\".",
     "**Four tiny text files**, each with a random line, new random words as names. Folder X: `W.a.txt`, `W.b.txt` (the same W). The other "
-    "folder: `KEEP.txt`, `GONE.txt`. curl needs no file on disk: `-F 'file=random line;filename=GONE.txt;type=text/plain'`. Read all four back "
-    "at the address that the upload answered. One does not show its own line: it is not your file (a shared default picture). Stop.",
+    "folder: `KEEP.txt`, `GONE.txt`, uploaded by the second test account if you have one; the first does all in X. curl: `-F 'file=random "
+    "line;filename=GONE.txt;type=text/plain'`. Read each back once at the address the upload answered. One does not show its own line: it is "
+    "not your file. Stop.",
     "- A normal value holds a folder or an id (`42/photo.txt`)? No proof: such a function often removes the whole folder around the file. "
     "\"Suspected\", stop.",
     "- The server gives your files new names? Use those from now on. A name that holds neither your random word nor 16 random characters "
@@ -377,33 +409,36 @@ PROVE_IT = [
     "- Both folders belong to ONE drive or file manager of your account (one list, or your name or id in both addresses)? The function may "
     "reach both: only a `GONE.txt` of a second account is a proof, else \"suspected\".",
     "**Four controls, in this order. The first that fails ends the test: \"suspected\", nothing more to this function, not to clean up either, "
-    "and name the files that are left.** Every read of a file has a new random parameter (`?r=81723`).",
-    "1. Delete `W.a.txt` the normal way: it is gone, `W.b.txt` is still there. Both gone: the function deletes by the start of a name or a "
-    "whole folder.",
-    "2. The harmless question: `A/B/C.txt`, then `R/R/R/../../../../A/B/C.txt`. `W.b.txt` is still there after each. Gone: the function "
-    "empties the folder on an unknown name.",
-    "3. Delete `W.b.txt/R.txt`: `W.b.txt` is still there.",
-    "4. Delete `GONE.txt` by its bare name: it is still there. Gone: the function finds a name in any folder.",
-    "Each `R` is a new random word of 10 small letters and digits, so are `A` to `C`, the same in both values of the question. Keep its form: "
-    "a short `../R.txt` is NOT safe, an application that cuts a name at its first dot or slash then empties the upload folder, or the folder "
-    "above it. In a JSON or form field the dots go as they are, in a URL path as `..%2F`: curl shortens a plain `../` there and calls another "
-    "address.",
+    "and name the files that are left.** After a delete read ONLY what its line says, once, with a new random parameter (`?r=81723`): no list, "
+    "no other file.",
+    "1. Delete `W.a.txt` the normal way. Read `W.a.txt`: gone. Read `W.b.txt`: there. Both gone: it deletes by the start of a name or a whole "
+    "folder.",
+    "2. The harmless question: `A/B/C.txt`. Read `W.b.txt`: there. Then `R/R/R/../../../../A/B/C.txt`. Read `W.b.txt`: there. Gone: it empties "
+    "the folder on an unknown name.",
+    "3. Delete `W.b.txt/R.txt`. Read `W.b.txt`: there.",
+    "4. Delete `GONE.txt` by its bare name. Read `GONE.txt`: there. Gone: it finds a name in any folder.",
+    "Each `R` is a new random word of 10 small letters and digits, so are `A` to `C`, the same in both values. Keep the form: a short "
+    "`../R.txt` is NOT safe, an application that cuts a name at its first dot or slash then empties the upload folder or the one above. In a "
+    "JSON or form field the dots go as they are, in a URL path as `..%2F`: curl shortens a plain `../` there.",
     "What the question tells: other words for the second value, a check saw the dots; an error with a path outside the upload folder, or with "
-    "your `../` in it, \"suspected\"; the same twice, or \"deleted\" twice, nothing.",
-    "**The traversed delete**, one per call; read `GONE.txt` after each, stop when it is gone. `OTHER` is the other folder as its URLs name it.",
+    "your `../`, \"suspected\"; the same twice, nothing.",
+    "**The traversed delete**, one per call. Read `GONE.txt` after each, stop when it is gone. `OTHER` is the other folder as its URLs name "
+    "it.",
     "1. `R/R/R/../../../../OTHER/GONE.txt`",
-    "2. `../OTHER/GONE.txt` (PHP and Python often do not resolve form 1)",
+    "2. `../OTHER/GONE.txt` (PHP and Python)",
     "3. `....//OTHER/GONE.txt`",
     "4. `%252e%252e%252fOTHER%252fGONE.txt` in a URL, `%2e%2e%2fOTHER%2fGONE.txt` in a JSON field",
-    "All fail and the folders may lie deeper: form 1, then 2, with one `../` more. At most 6 such requests, then \"suspected, not shown\", "
-    "never \"safe\"; without form 2 say that PHP and Python were not covered.",
-    "A Windows server (`..\\`, names in any case) is not covered: say \"not tested\".",
-    "**Proven:** `GONE.txt` answers 404 twice, and `KEEP.txt` still shows its line. \"Deleted\" in an answer proves nothing.",
-    "**After it:** delete `KEEP.txt` and `W.b.txt` by their own functions. `GONE.txt` cannot come back: say so, and what is left.",
-    "**Record once per function**, only what is proven (else a lead in your answer), by this section's own standard, not the read levels: "
-    "`vulnerability_confirmed`, weakness `path_traversal`, CWE-22, "
-    "\"high\", confidence 90 when a second account owned `GONE.txt`, else 80 with \"not shown: files of others\". Evidence: the value, both "
-    "files before and after. What the loss of a configuration, lock or `.htaccess` file would mean is a sentence in the report. Never try it.",
+    "All fail and the folders may lie deeper: form 1, then 2, with one `../` more. At most 6 such requests, then \"suspected, not shown\", never "
+    "\"safe\"; without form 2 say that PHP and Python were not covered.",
+    "Windows (`..\\`): \"not tested\".",
+    "**Proven:** `GONE.txt` answers 404 twice, and `KEEP.txt` still shows its line. \"Deleted\" in an answer proves nothing. This function is "
+    "done: no other form, file or account.",
+    "**After it:** delete your files that are left by their own functions, read nothing again. `GONE.txt` cannot come back: say so, and what "
+    "is left.",
+    "**Record once per function**, only what is proven (else a lead in your answer), by this standard, not the read levels: "
+    "`vulnerability_confirmed`, weakness `path_traversal`, CWE-22, \"high\", confidence 90 when a second account owned `GONE.txt`, else 80 with "
+    "\"not shown: files of others\". Evidence: the value, both files before and after. What the loss of a configuration, lock or `.htaccess` "
+    "file would mean is a sentence in the report. Never try it.",
 ]
 
 
