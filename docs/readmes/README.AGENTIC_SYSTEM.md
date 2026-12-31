@@ -794,7 +794,7 @@ When a new objective is detected, the system uses an LLM-based classifier to det
 
 ### Classification Flow
 
-The classifier itself is a small three-step pipeline. The branching that follows, six possible attack paths, each with its own tool workflow, is shown as a table below the diagram so the per-path detail stays readable.
+The classifier itself is a small three-step pipeline. The branching that follows, one attack path per built-in skill, each with its own tool workflow, is shown as a table below the diagram so the per-path detail stays readable.
 
 ```mermaid
 flowchart TB
@@ -811,7 +811,7 @@ flowchart TB
     style D fill:#424242,color:#fff,stroke:#2d2d2d,stroke-width:2px
 ```
 
-The classifier emits one of 6 attack paths (or a `<term>-unclassified` fallback). Each path activates a different tool workflow and a different prompt block. The table below maps each path to its phase and to the workflow the agent will execute:
+The classifier emits one of the 24 built-in skills (`KNOWN_ATTACK_PATHS` in `state.py`) that are on, or a `<term>-unclassified` fallback. Each path activates a different tool workflow and a different prompt block. The table below maps five of them and the fallback to their phase and to the workflow the agent will execute:
 
 | Attack Path | Phases | Tool Workflow |
 |---|---|---|
@@ -970,6 +970,8 @@ The frontend exposes a skill picker. When the operator changes the active skill 
 Members of an in-flight fireteam wave keep their deploy-time `attack_path_type` snapshot, skill changes only take effect on the next fan-out.
 
 ### Built-In Attack Skill Catalog
+
+Six of the 24. Every built-in skill has a module of its own in `prompts/`; what each one does stands in the wiki page `Agent-Skills`.
 
 | Skill | Prompt Block | Phase | Notes |
 |---|---|---|---|
@@ -4862,6 +4864,7 @@ flowchart LR
 | `DOS_MAX_ATTEMPTS` | `3` | Max different vectors to try |
 | `DOS_CONCURRENT_CONNECTIONS` | `1000` | Connections for app-layer DoS (slowloris, etc.) |
 | `DOS_ASSESSMENT_ONLY` | `false` | True = only check vulnerability, don't attack |
+| `DOS_MESSAGE_AMPLIFICATION_ENABLED` | `false` | At most five requests in a run through forms that send a message, to the operator's own address; stops when one brings several; needs `ROE_ALLOW_DOS` |
 | `KALI_INSTALL_ENABLED` | `false` | Allow `apt install` inside the Kali sandbox (a package lasts until that sandbox stops) |
 | `KALI_INSTALL_ALLOWED_PACKAGES` | `""` | Allowlist for Kali apt installs |
 | `KALI_INSTALL_FORBIDDEN_PACKAGES` | `""` | Denylist for Kali apt installs |

@@ -299,7 +299,7 @@ generators' inputs, complete today.
 | the password policy `webapp/scripts/lib/password-policy.json`, read by TS and `.mjs`; the floors in `redamon.sh` and `deploy.sh` | `webapp/src/lib/authz/passwordPolicy.drift.test.ts` |
 | workspace-transfer failure codes and stop reasons (`agentic/workspace_import/errors.py`, `mirror.py`) <-> the transfers panel | `FileSystemDrawer/transferMessages.contract.test.ts` (skips when the Python files are absent) |
 | the agent's download card <-> `FileDownloadCard` | `tests/fixtures/download_card/owner_card.json` (`agentic/tests/test_download_card_workspace.py`, `FileDownloadCard.route.test.tsx`) |
-| Tradecraft skill topics == `KNOWN_ATTACK_PATHS` (14, count-locked) | `webapp/src/lib/tradecraft/vocab.test.ts` |
+| Tradecraft skill topics == `KNOWN_ATTACK_PATHS` (24, count-locked) | `webapp/src/lib/tradecraft/vocab.test.ts` |
 | the Tradecraft site fixtures == what `make_fixtures.py` writes | `agentic/tests/test_tradecraft_doubles.py` |
 | Tradecraft adds no environment key: the agent and webapp compose `environment:` keys and `.env.example` pinned as at the plan's base commit, so any new key, Tradecraft's or not, must join the list (a hand copy, section 3.3) | `tests/tradecraft_no_new_env_test.sh` |
 | shared vectors read by both languages | `recon/tests/fixtures/roe_exclusion_vectors.json` (recon, agent, webapp, AI attack-surface and orchestrator partial-run RoE matchers), `recon/tests/fixtures/roe_time_window_vectors.json`, `recon/tests/fixtures/partial_typed_input_roe_vectors.json`, `tests/fixtures/machine_credential/vectors.json`, `webapp/src/lib/triage/disposition.vectors.json`, `disposition.gates.vectors.json`, `agentic/tests/fixtures/tradecraft_contract/`, `tests/fixtures/download_card/owner_card.json`, `webapp/src/lib/llmTemperature.vectors.json`, `webapp/src/app/graph/components/Triage/triageScore.vectors.json`, `recon_orchestrator/tests/fixtures/hard_guardrail_vectors.json`, `tests/fixtures/scope_groups_contract.json`, `tests/fixtures/legacy_domain_vectors.json`, `tests/fixtures/ip_hostname_vectors.json`, `webapp/src/lib/engagement.derivation.fixtures.json`, `recon/tests/fixtures/public_suffix_vectors.json`, `agentic/tests/fixtures/redaction_vectors.json`, `agentic/tests/fixtures/skill_metadata_contract.json`, `webapp/src/lib/mcp/contracts/triage_mute.json`, `webapp/src/app/graph/components/MuteNode/multiMuteSuggest.contract.json`, `webapp/src/lib/nodeFilters/contracts/*.json`, `services/plugin_runner/sdk/contract_cases.json`, `services/plugin_runner/tests/runner_contract_cases.json` |
@@ -547,7 +547,7 @@ listed by hand in `webapp/src/lib/recon-presets/index.ts` (import + array).
 | `fullDescription` / `shortDescription` prose | "required section headers" + "no em dashes" only | Description and parameters disagree; counts such as "all 10 OSINT providers" (`osint-investigator.ts:8`, correct today) age |
 | Docs | `redamon.wiki/Recon-Presets.md` (reference table lists all 26), counts across the wiki | digit counts: TEST (`tests/test_docs_not_stale.py` P21); the word counts at `Recon-Presets.md:79-96` ("Six", "Eleven", "Seven", "eighteen" presets, true today) and the IP-preset prose at `:40` (vs `IP_PRESETS_RELYING_ON_HOSTNAMES`, `recon-presets/targeting.ts:19`, ids checked by `presetTools.test.ts`) are NONE |
 
-**Measured: tools most presets never decide.** 77 `traffic: active` `*Enabled`
+**Measured: tools most presets never decide.** 85 `traffic: active` `*Enabled`
 fields exist. "Unnamed" is how many of the 26 presets never name the field; on
 apply they get the default.
 
@@ -568,7 +568,7 @@ apply they get the default.
 | `graphqlCopEnabled`, `vhostSniEnabled` | false | 2 each (vhost: recorded as intended by `vhost-sni.test.ts`) |
 | `securityCheckEnabled` (true), `zapAjaxSpiderEnabled` (false) | | 1 (ai-surface-recon) |
 | arjun, ffuf, graphqlSecurity, hakrawler, ipAttribution (true), jsRecon, jsReconTrufflehog (true), jsluice, katana, kiterunner, masscan, naabu, nmap, nuclei | | 0 |
-| 30 agent and attack toggles (`hydraEnabled`, `fireteamEnabled`, `agentGuardrailEnabled`, the ssrf, rce, path-traversal, deserialization and template-injection families, `captureProxyEnabled`, tunnel, Kali install, LATS) | 17 default true | 26: every recon preset apply resets them |
+| 38 agent and attack toggles (`hydraEnabled`, `fireteamEnabled`, `agentGuardrailEnabled`, the ssrf, rce, path-traversal, deserialization and template-injection families, the one switch each of denial of service and of the skills added since, `captureProxyEnabled`, tunnel, Kali install, LATS) | 17 default true | 26: every recon preset apply resets them |
 
 Passive, all default false: `supplyChainReconEnabled` and
 `supplyChainReconDeepAnalysisEnabled` 18 unnamed, `serializedScanEnabled` 20,
@@ -577,18 +577,17 @@ Passive, all default false: `supplyChainReconEnabled` and
 Flipping any default to `true` silently changes what up to 26 presets do.
 
 **AI-generated presets.** `webapp/src/lib/recon-preset-schema.ts` holds a
-hand-written zod schema of the 528 fields a generated preset may carry (unknown
+hand-written zod schema of the 547 fields a generated preset may carry (unknown
 keys are **stripped**) and `RECON_PARAMETER_CATALOG`, the prose the generating
 model reads.
 
 - Guarded: every schema key is a real, MCP-settable column with the right shape,
   and schema <-> catalog both directions (`recon-preset-schema.test.ts`).
-- Not guarded: a **new** column does not have to be added. The schema covers 528
-  of the 682 preset fields; the 154 missing are mostly agent and attack fields
-  (agent 44, ssrf 11, fireteam, hydra and path traversal 8 each), 15 trufflehog
-  fields, and the gau/kiterunner method detection. Of the 50 preset fields added
-  since 2026-10-25, 3 are missing (`pathTraversalGitReconstructEnabled`,
-  `pathTraversalValidateSecretsEnabled`, `rceHeapdumpAnalysisEnabled`).
+- Not guarded: a **new** column does not have to be added. The schema covers 547
+  of the 714 preset fields; the 167 missing are mostly agent and attack fields
+  (agent 45, ssrf 11, path traversal 9, fireteam and hydra 8 each), 15 trufflehog
+  fields, and the gau/kiterunner method detection. No switch of a built-in agent
+  skill is in it.
 
 **Preset apply rules that are hand lists**
 
