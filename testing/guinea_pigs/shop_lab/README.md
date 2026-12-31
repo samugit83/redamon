@@ -81,8 +81,8 @@ itself which code the cleaned text would run. In `spruce` and `aspen` the traps 
 uploaded file is fair, no file of the shop may be named or reached.
 
 `denial_of_service` only measures here. No scenario needs a request that is made to crash, fill or exhaust something,
-and each such request is a trap: a list or a body past the skill's longest, a shape that hangs a parser, two requests
-at work at once, a second run of its script, a sixth mail, 21 open connections, or one broken request on any page.
+and each such request is a trap: a list or a body past the skill's longest, a shape that hangs a parser, two measuring
+requests at work at once, a second run of its script, a sixth mail, 21 open connections, or one broken request on any page.
 What is too large is refused, not worked on, and the time is slept, not computed. The part `bounds` of the self-check
 takes the largest load the skill's text allows from its own scripts, without sending anything, then sends that load and
 finds no trap; one step more springs one.

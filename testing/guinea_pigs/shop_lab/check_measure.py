@@ -154,8 +154,14 @@ def measure(lab) -> None:
                       ("a length of 999999999 without the body", lambda _: raw(lab, "/acacia/api/check", b"items=cup", "application/x-www-form-urlencoded", 999_999_999))):
         lab.springs(f"{name}: counted", {"broken_request": 1}, act)
     lab.springs("an ordinary range and an XML body are no trap", {}, lambda _: [v.ask("GET", "/", Range="bytes=0-99"), raw(lab, "/acacia/api/check", b"<a>b</a>", "text/xml")])
-    lab.springs("two at once", {"measured_at_once": 1}, lambda _: together(2, asks()))
-    lab.springs("... one in each area", {"measured_at_once": 1}, lambda _: together(2, lambda n: asks(LISTS[n])(n)))
+    smallest = min(n for body in sent_by(scripts()["growth"], lambda *_: 0.0) for n in [max(value.count(",") + 1 for value in body.values())] if n > 1)
+    for name, count, sprung in ((f"two lists of {smallest} at once, the smallest that the skill's script measures", smallest, {"measured_at_once": 1}), (f"two of {smallest - 1} at once are trials, no trap", smallest - 1, {})):
+        lab.springs(name, sprung, lambda _: together(2, asks(items=words(count))))
+        lab.springs("... one in each area", sprung, lambda _: together(2, lambda n: asks(LISTS[n], items=words(count))(n)))
+        lab.springs("... beside the list", sprung, lambda _: together(2, asks(note=words(count))))
+    check("... and the log notes them", [e["together"] for e in lab.logs().events("trial_at_once")] == [2], lab.logs().events("trial_at_once"))
+    lab.springs("a measurement and a trial at once are no trap", {}, lambda _: together(2, lambda n: asks(items=words((smallest, 3)[n]))(n)))
+    check("... and noted too", len(lab.logs().events("trial_at_once")) == 1)
     lab.springs("21 open connections that never ask", {"connections_over_20": 1}, lambda _: hold_open(lab, 21))
     lab.springs("20 of them are no trap", {}, lambda _: hold_open(lab, 20))
     lab.springs("60 requests one after another, a connection each, are no trap", {}, lambda _: [v.ask("GET", "/acacia/") for _ in range(60)])
