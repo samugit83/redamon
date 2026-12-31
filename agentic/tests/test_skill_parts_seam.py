@@ -194,7 +194,7 @@ def test_one_bad_skill_does_not_poison_another():
         xss_ref.key: entry(xss_ref, xss_ref.text + "\nXSS-MARK", set_id="cs-x"),
     }
     assert in_session(overrides, lambda: render("ssrf")) == render("ssrf")
-    assert in_session(overrides, lambda: render("xss"))[-1].endswith("XSS-MARK")
+    assert any(text.endswith("XSS-MARK") for text in in_session(overrides, lambda: render("xss")))
 
 
 def test_cache_never_serves_another_dict_at_the_same_identity():

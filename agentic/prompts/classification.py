@@ -62,7 +62,7 @@ _XSS_SECTION = """### xss — Cross-Site Scripting (XSS)
 - XSS testing against web applications using dalfox, kxss, Playwright DOM analysis, and manual context-aware payloads
 - Includes: reflected XSS, stored XSS, DOM-based XSS, blind XSS via OOB callbacks, CSP bypass
 - Key distinction: injecting JavaScript that executes in a victim's browser context (vs sql_injection which targets the DB, vs ssrf which targets the backend)
-- Keywords: XSS, cross-site scripting, reflected XSS, stored XSS, DOM XSS, blind XSS, dalfox, payload encoding, CSP bypass, innerHTML, event handler, script injection
+- Keywords: XSS, cross-site scripting, reflected XSS, stored XSS, DOM XSS, blind XSS, dalfox, mXSS, DOMPurify, sanitizer, CSTI, AngularJS, script injection, innerHTML
 """
 
 _WEB_CACHE_SECTION = """### web_cache_poisoning - Web Cache Poisoning and Deception

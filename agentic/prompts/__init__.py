@@ -95,6 +95,11 @@ from .xss_prompts import (
     XSS_TOOLS,
     XSS_BLIND_WORKFLOW,
     XSS_PAYLOAD_REFERENCE,
+    XSS_BROWSER_PROOF,
+    XSS_CSP_BYPASS_EXTRA,
+    XSS_MXSS_SANITIZER,
+    XSS_CSTI,
+    XSS_DELIVERY_CHAINS,
 )
 
 # Re-export from SSRF prompts
@@ -539,7 +544,20 @@ def _build_builtin_skill_workflow_parts(
         parts.append(_seam.resolve_skill_part("xss", "tools", XSS_TOOLS, xss_settings))
         if xss_settings['xss_blind_callback_enabled'] and "kali_shell" in allowed_tools:
             parts.append(_seam.resolve_skill_part("xss", "blind_workflow", XSS_BLIND_WORKFLOW))
+        # Read the engagement's limits here, never through ROE_ENABLED: a project may have only one of them.
+        xss_browser = ("execute_playwright" in allowed_tools
+                       and not _roe_forbids_exploitation(get_setting)
+                       and not get_setting('STEALTH_MODE', False))
+        if xss_browser:
+            parts.append(_seam.resolve_skill_part("xss", "browser_proof", XSS_BROWSER_PROOF))
         parts.append(_seam.resolve_skill_part("xss", "payload_reference", XSS_PAYLOAD_REFERENCE))
+        if xss_browser:
+            # Behind the table of payload_reference: it corrects rows of that table.
+            if xss_settings['xss_csp_bypass_enabled']:
+                parts.append(_seam.resolve_skill_part("xss", "csp_bypass_extra", XSS_CSP_BYPASS_EXTRA))
+            parts.append(_seam.resolve_skill_part("xss", "mxss_sanitizer", XSS_MXSS_SANITIZER))
+            parts.append(_seam.resolve_skill_part("xss", "csti", XSS_CSTI))
+            parts.append(_seam.resolve_skill_part("xss", "delivery_chains", XSS_DELIVERY_CHAINS))
         return parts
     elif (attack_path_type == "ssrf"
             and "ssrf" in enabled_builtins
@@ -1194,6 +1212,11 @@ __all__ = [
     "XSS_TOOLS",
     "XSS_BLIND_WORKFLOW",
     "XSS_PAYLOAD_REFERENCE",
+    "XSS_BROWSER_PROOF",
+    "XSS_CSP_BYPASS_EXTRA",
+    "XSS_MXSS_SANITIZER",
+    "XSS_CSTI",
+    "XSS_DELIVERY_CHAINS",
     # SSRF
     "SSRF_TOOLS",
     "SSRF_OOB_WORKFLOW",

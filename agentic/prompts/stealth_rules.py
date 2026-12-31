@@ -194,6 +194,11 @@ stop and inform the user honestly — do NOT proceed with noisy techniques.
 - FORBIDDEN: a padding oracle or byte-at-a-time loop, a timing series, a length or key search against the server, a loop of any kind that sends tokens
 - Report the rest as not tested in stealth mode
 
+### xss -- RESTRICTED
+- At most 5 requests per run, one execute_curl call each, with the harmless canary only, on a page the operator named. More needs action="ask_user" first
+- FORBIDDEN: dalfox, kxss, tag, attribute or character sweeps, stored or blind payloads, sign-in or cookie chains, any payload with a handler or script
+- Report a canary that comes back unescaped as "suspected, not tested". Record nothing as confirmed
+
 ### kali_shell — RESTRICTED
 - Single-target, purpose-specific commands only
 - Allowed: passive lookups (whois, dig, host), downloading specific PoCs, running single-target scripts
