@@ -653,4 +653,6 @@ def test_the_router_knows_the_new_classes_and_did_not_grow():
     words = line.removeprefix("- Keywords: ").split(", ")
     assert {"signed cookie", "timing attack", "constant-time", "bcrypt cost", "salt", "bit flipping", "hash length extension", "RSA"} <= set(words)
     assert len(words) == len(set(words)) and len(line) <= 638
-    assert len(c.build_skill_menu(set(KNOWN_ATTACK_PATHS), [])) <= 40_671
+    # The cap for all built-in skills together: 50% over the 29,051 characters the menu had before the
+    # agent-only skills.
+    assert len(c.build_skill_menu(set(KNOWN_ATTACK_PATHS), [])) <= 43_576

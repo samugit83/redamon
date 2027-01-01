@@ -264,7 +264,7 @@ _LLM_APPLICATION_SECTION = """### llm_application_attack - Attacks on an AI Feat
 - Keywords: prompt injection, indirect prompt injection, jailbreak, LLM, chatbot, AI assistant, AI agent, tool calling, function calling, excessive agency, RAG, model extraction, data poisoning, cross-tenant LLM
 """
 
-# Map of built-in skill ID -> (section text, classification priority letter)
+# Map of built-in skill ID -> (section text, unique label of one or two letters that no prompt shows, skill ID)
 _BUILTIN_SKILL_MAP = {
     'phishing_social_engineering': (_PHISHING_SECTION, 'a', 'phishing_social_engineering'),
     'brute_force_credential_guess': (_BRUTE_FORCE_SECTION, 'b', 'brute_force_credential_guess'),

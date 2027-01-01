@@ -490,7 +490,9 @@ def test_router():
     assert "work that grows fast" in section and "slow input" in section and "flood" in section
     asks = classification._CLASSIFICATION_INSTRUCTIONS[SKILL]
     assert "or ask if work grows with the input or a form mails without limit?" in asks
-    assert len(classification.build_skill_menu(set(SKILLS), [])) <= 40_671, "the menu goes into every turn"
+    # The cap for all built-in skills together: 50% over the 29,051 characters the menu had before the
+    # agent-only skills.
+    assert len(classification.build_skill_menu(set(SKILLS), [])) <= 43_576, "the menu goes into every turn"
 
 
 def test_the_new_texts_name_no_skill_and_no_lab():

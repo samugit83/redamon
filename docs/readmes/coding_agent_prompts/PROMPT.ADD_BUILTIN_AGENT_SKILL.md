@@ -308,13 +308,13 @@ _<SKILL_ID_UPPER>_SECTION = """### <skill_id> - <Display Name>
 
 Keyword list guidance: pick terms the user is likely to type. Keep them disjoint from existing sections. If there is overlap (e.g. both SQLi and XSS can say "WAF bypass"), disambiguate in the "Key distinction" line.
 
-**5.2** Add your skill to `_BUILTIN_SKILL_MAP`. Pick a priority letter no entry uses yet (the letter is informational):
+**5.2** Add your skill to `_BUILTIN_SKILL_MAP`. Pick a label no entry uses yet, one or two lowercase letters (after `z` comes `aa`; the label is informational):
 
 ```python
 _BUILTIN_SKILL_MAP = {
     'phishing_social_engineering': (_PHISHING_SECTION, 'a', 'phishing_social_engineering'),
     # ... every other built-in skill ...
-    '<skill_id>': (_<SKILL_ID_UPPER>_SECTION, '<unused letter>', '<skill_id>'),   # <-- new
+    '<skill_id>': (_<SKILL_ID_UPPER>_SECTION, '<unused label>', '<skill_id>'),   # <-- new
 }
 ```
 

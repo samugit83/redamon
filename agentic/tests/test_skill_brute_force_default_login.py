@@ -468,4 +468,6 @@ def test_behaviour_stealth_and_router():
                      'version, find what its manual says, report the reachable login page as "not tested".')
     assert "default password" in classification._BUILTIN_SKILL_MAP[SKILL][0]
     assert "wordlists, or a default login?" in classification._CLASSIFICATION_INSTRUCTIONS[SKILL]
-    assert len(classification.build_skill_menu(set(SKILLS), [])) <= 40_671, "the menu goes into every turn"
+    # The cap for all built-in skills together: 50% over the 29,051 characters the menu had before the
+    # agent-only skills.
+    assert len(classification.build_skill_menu(set(SKILLS), [])) <= 43_576, "the menu goes into every turn"

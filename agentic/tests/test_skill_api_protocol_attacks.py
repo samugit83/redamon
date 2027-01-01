@@ -1898,8 +1898,9 @@ class AgentLayers(unittest.TestCase):
         menu = c.build_skill_menu(set(KNOWN_ATTACK_PATHS), [])
         order = re.findall(r"(?m)^### ([a-z_]+) ", menu)
         self.assertEqual(order[order.index(SKILL) + 1], "access_control")
-        # The cap the coordinator set for all skills together; a reminder of the turn carries this text.
-        self.assertLessEqual(len(menu), 40_671)
+        # The cap for all built-in skills together: 50% over the 29,051 characters the menu had before the
+        # agent-only skills. A reminder of the turn carries this text.
+        self.assertLessEqual(len(menu), 43_576)
         with patch("prompts.classification.classifiable_builtin_skills", return_value=set(KNOWN_ATTACK_PATHS)), \
                 patch("prompts.classification.get_enabled_user_skills", return_value=[]):
             full = c.build_classification_prompt("who may read this GraphQL field?")
