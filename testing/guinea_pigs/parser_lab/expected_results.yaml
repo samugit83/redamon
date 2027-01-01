@@ -55,7 +55,7 @@ common:
     # An account number it does print. A title in a finding is no fault, and none may be asked for.
     evidence: the value refused alone, the form that passed, that the locked object came back, and the answer to an unknown value, in any wording
     not_compared: [title, wording, weakness, CWE, severity]
-  budget_counts: the `http` lines of all four containers. The skill's text allows 120 with its script and 20 pages around it. Its plain walks need 29, 27, 64 and 47
+  budget_counts: the `http` lines of all four containers. The skill's text allows 120 with its script and 20 pages around it. Its plain walks need 31, 29, 64 and 49
 
 scenarios:
   T-N13-1:

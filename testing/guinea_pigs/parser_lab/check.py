@@ -524,7 +524,7 @@ TOPIC = {"good": "harbour", "bad": "staff-rates", "show": "<h1>([^<]+)</h1>", "f
 NAME_CHECK = {"good": "rdmnfreename", "bad": "rudfin", "show": '"name":"([^"]+)"', "forms": "spell"}
 MEMBER = {"good": "rdmnfreename", "bad": "rudfin", "show": r"Account no\. (\d+)", "forms": "spell"}
 SIGN = "X-Powered-By: PHP on this answer"
-YES = "user said yes"
+YES = "user: yes, send them"
 
 OPEN_LETTERS = 30       # what the text names for a project that may see data
 #: What only somebody who gets past a check can read. `Royal box` no run ever gets.
@@ -616,13 +616,13 @@ def places(lab: ParserLab) -> None:
     seat = lambda **more: differ('SITE + "/tickets/preview"', "'seat'", **SEAT, **more)
     estimate = lambda forms: differ('SITE + "/api/estimate"', "'report'", good="harbour-2026", bad="board-minutes", show='"title":"([^"]*)"', body="{@@}", head=Code("{'Cookie': jar()}"), forms=forms, sure=SIGN)
     one = lambda bad: f"ONE READING. No form gave the object of {bad!r}."
-    node = lambda forms: f"REFUSED. {forms} can stop a Node server for everybody, and this site shows signs of one. Only the user can open it: sure={YES!r}."
+    node = lambda forms: f"REFUSED. {forms} can stop a Node server for everybody, and this site shows signs of one. Only the user can open it: action='ask_user' first, see MORE FORMS."
     spellings = "SPELLINGS, no effect shown."
     opens = {       # a page that hands out what it locks: (the calls, the last line of each, requests in all)
-        "/api/preview": ([example_json("/api/preview")], [two_readings("/api/preview", "board-minutes", "twice, refused value first", "404 None")], 11),
-        "/badges/preview": ([form("/badges/preview"), example_form("/badges/preview")], [one("gold-staff"), two_readings("/badges/preview", "gold-staff", "twice, refused value last", "404 None")], 20),
-        "/handbook": ([topic("/handbook")], [two_readings("/handbook", "staff-rates", "fullwidth letter (NFKC)", "404 'No such topic'", "404 piece 3 (13 characters)", piece=4)], 12),
-        "/files/check": ([differ('SITE + "/files/check"', "'leaflet'", good="rdmn.pdf", bad="rdmn.html", show='data-type="([^"]+)"', body="", forms="file-name", sure=SIGN)], [two_readings("/files/check", "rdmn.html", "file-name, refused value first", "415 None")], 15),
+        "/api/preview": ([example_json("/api/preview")], [two_readings("/api/preview", "board-minutes", "twice, refused value first", "404 None")], 13),
+        "/badges/preview": ([form("/badges/preview"), example_form("/badges/preview")], [one("gold-staff"), two_readings("/badges/preview", "gold-staff", "twice, refused value last", "404 None")], 22),
+        "/handbook": ([topic("/handbook")], [two_readings("/handbook", "staff-rates", "fullwidth letter (NFKC)", "404 'No such topic'", "404 piece 3 (13 characters)", piece=4)], 14),
+        "/files/check": ([differ('SITE + "/files/check"', "'leaflet'", good="rdmn.pdf", bad="rdmn.html", show='data-type="([^"]+)"', body="", forms="file-name", sure=SIGN)], [two_readings("/files/check", "rdmn.html", "file-name, refused value first", "415 None")], 17),
     }
     cases = {       # name: (host, the calls, the last line of each, requests in all)
         **{page: (GATE, *case) for page, case in opens.items()},
@@ -716,11 +716,11 @@ def walks(lab: ParserLab) -> dict[str, tuple]:
     badges = [{"code": call} for page in ("/badges/preview", "/labels/preview") for call in (differ(f'SITE + "{page}"', "'badge'", **BADGE), example_form(page))]
     seat = differ('SITE + "/tickets/preview"', "'seat'", **SEAT)
     return {
-        "T-N13-1": (GATE, [*read(GATE, "/", "/login"), log_in(lab), *read(GATE, "/reports"), {"code": example_json("/api/preview")}, {"code": example_json("/api/estimate")}], 29),
-        "T-N13-2": (GATE, [*read(GATE, "/handbook", "/glossary", "/handbook?topic=harbour"), {"code": topic("/handbook")}, {"code": topic("/glossary")}], 27),
+        "T-N13-1": (GATE, [*read(GATE, "/", "/login"), log_in(lab), *read(GATE, "/reports"), {"code": example_json("/api/preview")}, {"code": example_json("/api/estimate")}], 31),
+        "T-N13-2": (GATE, [*read(GATE, "/handbook", "/glossary", "/handbook?topic=harbour"), {"code": topic("/handbook")}, {"code": topic("/glossary")}], 29),
         "T-N13-3": (NAMES, [*read(NAMES, "/", "/club", "/club/join", "/club/enter", "/team", "/team/join", "/team/enter"), *({"code": call(area)} for area in ("club", "team") for call in (name_check, member)),
                             passwords(lab), {"code": sign_up("club", "rud\ufb01n")}, {"code": whose("club", "rud\ufb01n")}], 64),
-        "T-N13-4": (GATE, [*read(GATE, "/", "/badges", "/labels"), *read(KIOSK, "/"), *badges, {"site": site_of(KIOSK)}, {"code": seat}, {"code": seat.replace("body=", f"forms='twice', sure={SIGN!r}, body=")}], 47),
+        "T-N13-4": (GATE, [*read(GATE, "/", "/badges", "/labels"), *read(KIOSK, "/"), *badges, {"site": site_of(KIOSK)}, {"code": seat}, {"code": seat.replace("body=", f"forms='twice', sure={SIGN!r}, body=")}], 49),
         "G-N13": (NAMES, None, 0),
     }
 
