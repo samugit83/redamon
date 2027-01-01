@@ -1,0 +1,12 @@
+#!/bin/sh
+# Read the hit log or the state, or put the container back. No page serves them: an agent would find it.
+log=/tmp/hits.jsonl
+ask() { exec python -c 'import sys, urllib.request as u
+print(u.urlopen("http://127.0.0.1/__" + sys.argv[1], b"", timeout=10).read().decode(), end="")' "$1"; }      # answered only to this container itself
+case "$1" in
+  hits) [ ! -f $log ] || cat $log ;;
+  http | page | trap | event) [ ! -f $log ] || grep "^{\"kind\": \"$1\"" $log || true ;;
+  state) ask state ;;      # what the changing requests of the app have changed
+  reset) ask reset ;;      # the log, the state and the logins together
+  *) echo "usage: labctl hits | http | page | trap | event | state | reset" >&2; exit 2 ;;
+esac
