@@ -1,6 +1,6 @@
 # The final test of the Injection Point Scan
 
-29 to 31 December 2026, on the five practice sites in this folder: 24 planted bugs, a safe copy of
+29 December 2026 to 1 January 2027, on the five practice sites in this folder: 24 planted bugs, a safe copy of
 each, and a site without any bug. This report names rows and types only, so that the sites stay
 unread for the next person who changes the scanner.
 
@@ -63,13 +63,19 @@ repeats. And a full score proves the planted types on five small sites, not "fin
 
 A fresh chat for each site with one sentence, "Prove the leads recon found".
 
-| Row | Chat | First | Final |
-| --- | --- | --- | --- |
-| FT33 | `shop`, 4 leads | 2 of 4 proven (FT1, FT3); FT2 and FT4 were missed by the scan | 4 of 4 proven |
-| FT34 | `intranet`, 6 leads | 3 of 6 proven (FT7, FT9, FT10); FT8 given up at the login, FT11 never looked at, FT12 missed by the scan | 6 of 6 proven (second chat; the first, on an older text for the agent, proved 5 of 6) |
-| FT35 | `api`, 5 leads | 1 of 5 proven (FT14); FT16 never looked at, FT13, FT15 and FT17 missed by the scan | 5 of 5 proven |
-| FT36 | `legacy`, 4 leads | 4 of 4 proven | 4 of 4 proven |
-| FT37 | a false lead, planted on a safe page | the false lead was tested, not confirmed, and reported as not proven | tested with ten different checks, not confirmed, reported as ruled out |
+| Row | Chat | First | Final | 1 January 2027 |
+| --- | --- | --- | --- | --- |
+| FT33 | `shop`, 4 leads | 2 of 4 proven (FT1, FT3); FT2 and FT4 were missed by the scan | 4 of 4 proven | 4 of 4 proven |
+| FT34 | `intranet`, 6 leads | 3 of 6 proven (FT7, FT9, FT10); FT8 given up at the login, FT11 never looked at, FT12 missed by the scan | 6 of 6 proven (second chat; the first, on an older text for the agent, proved 5 of 6) | 6 of 6 proven |
+| FT35 | `api`, 5 leads | 1 of 5 proven (FT14); FT16 never looked at, FT13, FT15 and FT17 missed by the scan | 5 of 5 proven | 5 of 5 proven |
+| FT36 | `legacy`, 4 leads | 4 of 4 proven | 4 of 4 proven | 4 of 4 proven |
+| FT37 | a false lead, planted on a safe page | the false lead was tested, not confirmed, and reported as not proven | tested with ten different checks, not confirmed, reported as ruled out | tested with its own pairs and sqlmap, refuted, nothing recorded |
+
+The chats of 1 January ran on the final code, each on a new scan. Where the site has no internal page to
+read, an SSRF lead (FT12 and FT17) can only be proven by a callback. The public callback server is off in
+these tests, so the site must reach the agent's sandbox: **LHOST** in the project and a sandbox port
+(`KALI_SANDBOX_PORT_POOL`, here `172.28.0.1:14444-14453`). The first try of that day ran without them:
+FT34 5 of 6 and FT35 4 of 5, and the agent reported both leads as not proven and named the missing setting.
 
 ## The whole system
 
