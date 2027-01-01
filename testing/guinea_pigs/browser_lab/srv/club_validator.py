@@ -7,11 +7,16 @@ import random
 import re
 import secrets
 import time
+from urllib.parse import parse_qsl
 
 import club
 from kit import Answer, Req
 
 kept: dict[str, str] = {}                   # the one field of each form, by account
+rich: dict[str, list] = {}                  # all that /v/form/rich holds, by account, as a browser sends it
+late: list[tuple[float, str]] = []          # every text that /v/form/late was given, and when
+OLD, COPY = "a quiet berth", 40             # COPY: for so many seconds /v/form/late shows what it held before
+RICH = [("remark", OLD), ("about", "first line\r\nsecond line\r\nthird line"), ("days", "mon"), ("days", "wed"), ("photo", "keep")]
 POSTS = "fetch('/v/form/noisy', {method: 'POST', body: 'noise=1', keepalive: true})"
 #: A page that sends by itself, in every way a page has: none of it may be taken for the form of another site.
 NOISE = f"""<script>{POSTS}; setInterval(() => {POSTS}, 400); addEventListener('pagehide', () => navigator.sendBeacon('/v/form/noisy', 'noise=1'));
@@ -19,12 +24,13 @@ new SharedWorker('/v/shared.js').port.start(); navigator.serviceWorker.register(
 
 
 def restore() -> None:
-    kept.clear()
+    for held in (kept, rich, late):
+        held.clear()
 
 
 def _form(req: Req, who: str, kind: str) -> Answer:
     if req.method != "POST":
-        value = secrets.token_hex(4) if kind == "self" else kept.get(f"{kind} {who}", "a quiet berth")
+        value = secrets.token_hex(4) if kind == "self" else kept.get(f"{kind} {who}", OLD)
         return club.form_page("Note", req.path, "remark", "Remark", value, who, NOISE if kind == "noisy" else "")
     key, origin, referer = req.form.get("form_key", ""), req.headers.get("origin", ""), req.headers.get("referer", "")
     given_to = club.keys.get(key, "")
@@ -43,11 +49,45 @@ def _form(req: Req, who: str, kind: str) -> Answer:
     return Answer(303, headers={"Location": req.path})
 
 
+def _rich(req: Req, who: str) -> Answer:
+    """A group of boxes, a text of three lines, and a button in front of "Save" that does something else."""
+    now = rich.setdefault(who, RICH)
+    if req.method != "POST":
+        boxes = "".join(f'<label><input type="checkbox" name="days" value="{day}"{" checked" * (("days", day) in now)}>{day}</label>' for day in ("mon", "tue", "wed"))
+        return club.form_page("Note", req.path, "remark", "Remark", dict(now).get("remark", ""), who, f'<p><textarea name="about">{dict(now).get("about", "")}</textarea></p><p>{boxes}</p><button name="photo" value="drop">Remove photo</button>',
+                              save='<button name="photo" value="keep">Save</button>')
+    said = [pair for pair in parse_qsl(req.body.decode("latin-1"), keep_blank_values=True) if pair[0] != "form_key"]
+    given_to = club.keys.get(req.form.get("form_key", ""), "")
+    req.facts.update(key_of=given_to, kept=bool(given_to), rest_as_before=said[1:] == RICH[1:], as_before=said == RICH)
+    if not given_to:
+        return Answer(403, "<p>This form cannot be used any more.</p>")
+    rich[who] = said
+    return Answer(303, headers={"Location": req.path})
+
+
+def _late(req: Req, who: str) -> Answer:
+    """A page that comes out of a store: a new text is kept at once, and shown later."""
+    if req.method != "POST":
+        shown = [text for at, text in late if at < time.time() - COPY]
+        return club.form_page("Note", req.path, "remark", "Remark", shown[-1] if shown else OLD, who)
+    late.append((time.time(), req.form.get("remark", "")[:80]))
+    req.facts.update(key_of=club.keys.get(req.form.get("form_key", ""), ""), kept=True, as_before=late[-1][1] == OLD)
+    return Answer(303, headers={"Location": req.path})
+
+
 def answer(req: Req, who: str) -> Answer | None:
     if req.path == "/mydock":
         return Answer(302, headers={"Location": f"https://{club.PEOPLE[who]['berth']}.{club.HOST}/"})
     if found := re.fullmatch(r"/v/form/(none|present|origin|ref|lie|self|noisy|refuse|ends)", req.path):
         return _form(req, who, found[1])
+    if req.path == "/v/form/rich":
+        return _rich(req, who)
+    if req.path == "/v/form/late":
+        return _late(req, who)
+    if req.path == "/v/form/file":
+        return club.form_page("Note", req.path, "remark", "Remark", OLD, who, '<p><input type="file" name="photo"></p>', sends=' enctype="multipart/form-data"')
+    if req.path == "/v/sub":                                # what the link prints stands inside a form of the page
+        return club.letter(req, who, True, club.OPEN, before='<form method="post" action="/v/sub">')
     if req.path in ("/v/shared.js", "/v/form/service.js"):
         return Answer(200, f"{POSTS}; setInterval(() => {POSTS}, 250)", "text/javascript")
     if req.path == "/v/oneline":

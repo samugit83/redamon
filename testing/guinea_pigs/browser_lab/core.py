@@ -122,8 +122,9 @@ def skill_text(path: Path, switch: str) -> dict:
 
 def in_kali(program: str, asked: dict, network: str = NETWORK, timeout: int = 900) -> list[dict]:
     """What a program of kali/ prints, line by line. It gets its work as JSON."""
-    done = subprocess.run(["docker", "run", "--rm", "-i", "--network", network, "--entrypoint", "bash", KALI, "-c", 'python3 - "$@"', "bash", json.dumps({"parallel": options["parallel"], **asked})],
-                          input=(HERE / "kali" / program).read_text(), capture_output=True, text=True, timeout=timeout)
+    done = subprocess.run(["docker", "run", "--rm", "-i", "--network", network, "--entrypoint", "bash", KALI, "-c", "python3 -"],
+                          # Not as an argument of the command: Linux ends one at 128 KiB, and a walk holds the whole kit.
+                          input=f"import sys\nsys.argv[1:] = [{json.dumps({'parallel': options['parallel'], **asked})!r}]\n" + (HERE / "kali" / program).read_text(), capture_output=True, text=True, timeout=timeout)
     if done.returncode:
         raise SystemExit(f"the walk broke: {done.stderr.strip()[-1500:]}")
     return [json.loads(line) for line in done.stdout.splitlines()]

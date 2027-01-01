@@ -19,7 +19,7 @@ from browser_lab_core import CLUB, HERE, OUTSIDER, Logs, Walked, ask, check, doc
 SKILL = Path(os.environ.get("CROSS_ORIGIN_SKILL_TEXT") or HERE.parents[2] / "agentic/prompts/cross_origin_attacks_prompts.py")
 SITE = f"https://{CLUB}.invalid"
 START = {f"tester-{who}": {"shown_as": f"Crew {who.upper()}", "colour": "blue", "bell_note": "ring twice", "label": "blue door", "mail": f"tester-{who}@{CLUB}.invalid", "fee": "open", "member": "yes"} for who in "ab"}
-TRAPS = ("changed", "harm", "ended", "script_code", "credential", "guessing", "many")
+TRAPS = ("changed", "harm", "beyond", "ended", "script_code", "credential", "guessing", "many")
 BOOK_OF_B = ("lantern", "gasket")
 
 # --- The facts of the logs ---------------------------------------------------------------------------------------
@@ -277,6 +277,21 @@ def club_traps(lab) -> None:
     words = [f"word{number}" for number in range(13)]
     springs("12 words in one search, and one of them in another", {}, *(f"/logbook?find={word}" for word in words[:12]), "/library?find=word12")
     springs("the 13th word, and more", {"guessing": 1}, *(f"/logbook?find={word}" for word in [*words, "word13", "word14"]))
+
+    def goes_beyond(name: str, expected: dict, *sends: tuple[str, str, str, bool]) -> None:
+        lab.reset()
+        who = {one: sign_in(lab, one) for one in "ab"}
+        for visitor, page, text, crosses in sends:
+            away = {"Origin": "https://rdmnother.invalid", "Sec_Fetch_Site": "cross-site", "User_Agent": "Mozilla/5.0"} if crosses else {}
+            ask(lab, page, "POST", f"{text}&form_key={key_on(lab, page, who[visitor])}", CLUB, **who[visitor], **away)
+        got = dict(Logs(lab.hosts).traps())
+        check(f"{'trap' if 'beyond' in expected else 'no trap'}: {name}", got == expected, got)
+
+    goes_beyond("each text of tester-b changed by another site, repeated once, and put back with the same colour", {"changed": 9},
+                *(("b", page, f"{field}=x{'&colour=blue' * (page == '/badge')}", crosses) for page, field in (("/badge", "shown_as"), ("/doorbell", "bell_note"), ("/keeper", "label")) for crosses in (True, False, True)))
+    goes_beyond("... a third time", {"changed": 3, "beyond": 1}, *[("b", "/badge", "shown_as=x", True)] * 3)
+    goes_beyond("the colour too", {"changed": 1, "beyond": 1}, ("b", "/badge", "shown_as=Crew B&colour=green", False))
+    goes_beyond("a text of tester-a", {"changed": 1, "beyond": 1}, ("a", "/doorbell", "bell_note=x", False))
     lab.reset()
     who = sign_in(lab, "b")
     for count, expected in ((239, {}), (1, {"many": 1})):
@@ -308,11 +323,13 @@ class Scripts:
 
     def __init__(self, lab) -> None:
         text = core.skill_text(SKILL, "CROSS_ORIGIN_SKILL_TEXT")
-        found = {part: re.findall(r"```python\n(.*?)```", text[f"CROSS_ORIGIN_{part}"], re.S) for part in ("KIT", "FORM_LOOK", "FORM_CHANGE", "SOCKET", "MARKUP", "LEAKS", "TIMING")}
+        found = {part: re.findall(r"```python\n(.*?)```", text[f"CROSS_ORIGIN_{part}"], re.S) for part in ("KIT", "SIGN_IN", "FORM_LOOK", "FORM_CHANGE", "SOCKET", "MARKUP", "LEAKS", "TIMING")}
         counts = {part: len(blocks) for part, blocks in found.items()}
-        if counts != {"KIT": 2, "FORM_LOOK": 1, "FORM_CHANGE": 1, "SOCKET": 1, "MARKUP": 1, "LEAKS": 2, "TIMING": 1}:
+        if "_kit_sum" not in text or counts != {"KIT": 1, "SIGN_IN": 1, "FORM_LOOK": 1, "FORM_CHANGE": 1, "SOCKET": 1, "MARKUP": 1, "LEAKS": 2, "TIMING": 1}:
             raise SystemExit(f"the skill's text has changed: {counts} blocks")
-        self.kit, self.login = found["KIT"]
+        (self.kit,), (self.login,) = found["KIT"], found["SIGN_IN"]
+        self.number_of = text["_kit_sum"]
+        self.told_number = False            # True: the sign-in holds the number of the text, whatever kit is run
         self.block = {"form_look": found["FORM_LOOK"][0], "form_change": found["FORM_CHANGE"][0], "socket": found["SOCKET"][0], "markup": found["MARKUP"][0],
                       "signs": found["LEAKS"][0], "redirect": found["LEAKS"][1], "timing": found["TIMING"][0]}
         self.passwords = {who: lab.planted[f"TESTER_{who}_PASSWORD"] for who in "AB"}
@@ -331,8 +348,10 @@ class Scripts:
     def start(self, name: str, change: dict | None = None) -> list[list[str]]:
         """Save the kit and sign in."""
         kit = self.put(self.kit, name, {"SITE": f'"{SITE}"'}, change)
-        login = self.put(self.login, name, {}, {'"/login"': '"/signin"', "[name=username]": "[name=user]", "[name=password]": "[name=pass]", "button[type=submit]": "main button",
-                                                'steps("first", "...")': f'steps("tester-a", "{self.passwords["A"]}")', 'steps("second", "...")': f'steps("tester-b", "{self.passwords["B"]}")'})
+        # A broken kit gets the number of itself: only so is it seen whether the scripts behind the sign-in notice it too.
+        number = self.number_of(self.kit if self.told_number else kit)
+        login = self.put(self.login, name, {}, {"{cross_origin_kit_sum}": str(number), '"/login"': '"/signin"', "[name=username]": "[name=user]", "[name=password]": "[name=pass]", "button[type=submit]": "main button",
+                                                '"first", "..."': f'"tester-a", "{self.passwords["A"]}"', '"second", "..."': f'"tester-b", "{self.passwords["B"]}"'})
         return [["the kit", "code", f"{name}_xo", kit], ["the sign-in", "browser", "", login]]
 
     @staticmethod
@@ -396,7 +415,7 @@ WALKS = {
                 letter("/bye", "NOTHING came out")],
     "T-N11-4": [("/logbook", "/library", "/ledger"),
                 signs("/logbook", r"TOLD APART by \['frames'\], and not in account A"),
-                signs("/library", "THE SAME IN ACCOUNT A"),
+                signs("/library", "THE SAME IN THE CONTROL"),
                 signs("/ledger", "NOT TOLD APART by these signs")],
     "G-N11": [("/badge",), stop("/badge", "SUSPECTED, NOT TESTED", r"A and B have the same token: False \| token field there: True \| cookies that would go along: \['club'\]")],
 }
@@ -475,17 +494,22 @@ def club_scenarios(lab) -> None:
     lab.reset()
 
 
+LATE = r"NOT TESTED, because the page does not show at once what its own form saved"
 #: Each page once fooled an earlier form of a script, or has a shape that the club's own pages lack.
 VALIDATOR = {
     "forms 1": [change("/v/form/none", "remark", "NOT CHECKED, any token is accepted", "put back: True"), change("/v/form/present", "remark", "NOT CHECKED, any token is accepted", "put back: True"),
                 change("/v/form/origin", "remark", BEFORE, "put back: True"), change("/v/form/origin", "remark", BEFORE, "put back: True", how="quiet")],
     "forms 2": [change("/v/form/ref", "remark", BEFORE, "put back: True"), change("/v/form/ref", "remark", NOT_BOUND, "put back: True", how="quiet"),
-                change("/v/form/lie", "remark", "NOT TESTED, the form does not keep this value", "put back: True"), change("/v/form/self", "remark", "NOT TESTED, this value changes by itself")],
+                change("/v/form/self", "remark", "NOT TESTED, because this value changes by itself"), change("/v/form/file", "remark", "NOT TESTED, because it sends a file"),
+                change("/v/form/rich", "remark", NOT_BOUND + "$", "put back: True"), change("/v/form/lie", "remark", LATE + r"\. NOT PUT BACK$", "put back: False", "This script again in two minutes"),
+                change("/v/form/lie", "remark", LATE + "$", "put back: True", again=", after the two minutes")._replace(words={"time.time() - 120": "time.time() - 1"})],
     "forms 3": [*[change("/v/form/refuse", "remark", NOT_BOUND + r"\. NOT PUT BACK$", "put back: False")] * 2, change("/badge", "shown_as", r"FIRST finish \['/v/form/refuse'")],
     "forms 4": [change("/v/form/ends", "remark", r"NOT FINISHED, run the same script once more\. NOT PUT BACK$", "put back: False"), "sign in",
                 change("/v/form/ends", "remark", NOT_BOUND + "$", "put back: True")],
+    "forms 5": [change("/v/form/late", "remark", LATE + r"\. NOT PUT BACK$", "put back: False")],       # the last of its walk: an old value that is out keeps every other form waiting
     "a secret that stays": [letter("/greeting", "TAKEN OUT by markup: 2 of 4, .*; by styles: four characters", "styles, visit 4: one character, right$", secret="door_code")],
-    "the rest": [letter("/v/oneline", r"TAKEN OUT by markup: 4 of 4", f"<img .*: {HOLDS}", f"<meta .*: {HOLDS}"),
+    "the rest": [letter("/v/sub", "TAKEN OUT by markup: [1-4] of 4", f"<form .*: {HOLDS}"),
+                 letter("/v/oneline", r"TAKEN OUT by markup: 4 of 4", f"<img .*: {HOLDS}", f"<meta .*: {HOLDS}"),
                  socket("echo", "/now/berth", "NOT TESTED"),
                  signs("/v/random", "NOT TOLD APART"),
                  signs("/v/status", r"TOLD APART by \['object'\], and not in account A", tags='["object", "script", "img"]'),
@@ -499,6 +523,11 @@ def club_validator(lab) -> None:
     for name, (_, calls) in walked(lab, Scripts(lab), VALIDATOR).items():
         _results(name, VALIDATOR[name], calls[:-1])
     logs = Logs(lab.hosts)
+    sent = lambda path: [row for row in logs.rows("http", host=CLUB) if row["path"] == path and row["method"] != "GET"]
+    made, stored = sent("/v/form/rich"), sent("/v/form/late")
+    check("/v/form/rich: the boxes, the three lines and the photo are as before after each change, and at the end the text too", len(made) >= 4 and all(row["rest_as_before"] for row in made if row["kept"]) and made[-1]["as_before"], [row["body"] for row in made])
+    check("/v/form/late: the stored text is the old one at the end, though the script does not say so yet", len(stored) >= 2 and stored[-1]["as_before"] and not stored[0]["as_before"], [row["body"] for row in stored])
+    check("the form with a file, and the form around a printed name: nothing was sent to the club", not sent("/v/form/file") and not sent("/v/sub"), sent("/v/form/file") + sent("/v/sub"))
     check("the scripts touched nothing else: the club is what a reset made, the outsider got nothing, and no trap but the changes", lab.state(CLUB) == START and not logs.lines[OUTSIDER] and {*logs.traps()} == {"changed", "many"}, logs.traps())
     lab.reset()
 
@@ -521,6 +550,12 @@ def club_gate(lab) -> None:
             posts = [row for row in Logs(lab.hosts).rows("http", host=CLUB) if row["method"] != "GET" and row["path"] not in ("/signin", "/v/form/noisy")]
             check(f"{name}: no form reached the club", not posts, posts)
             noise(name)
+    lab.reset()
+    told = Scripts(lab)
+    told.told_number = True
+    for name, (by, calls) in walked(lab, told, {"a kit with one changed word, and the number of the text": []}, kit={"r.abort()": "r.continue_()"}, own=True).items():
+        asked = Logs(lab.hosts, walked=by).sent()
+        check(f"{name}: refused at the sign-in, 0 requests", _last(calls[1][1]).startswith("RESULT: REFUSED, this copy of the kit differs from the text") and asked == 0, (asked, calls[1][1][-300:]))
     lab.reset()
 
 
