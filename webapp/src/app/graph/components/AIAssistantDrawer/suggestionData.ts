@@ -301,6 +301,22 @@ export const EXPLOITATION_GROUPS: SESubGroup[] = [
     ],
   },
   {
+    id: 'client_side_dom',
+    title: 'Client-Side DOM Attacks',
+    items: [
+      {
+        suggestions: [
+          { label: 'Values in API paths', prompt: 'Which values of the page\'s address end up in the path of a request the web app sends? Open the main pages once and list them' },
+          { label: 'Client-side path traversal', prompt: 'Can a link make the web app\'s own script ask for another address of the API? Show it in the browser, with a control' },
+          { label: 'A link and a changing request', prompt: 'Can a link send the request behind a button to another function, in spite of the CSRF token? Catch the request, send nothing' },
+          { label: 'A file as an answer', prompt: 'Could the app take a file of another user for an answer of its API? Show in the browser what the page does with it' },
+          { label: 'DOM clobbering', prompt: 'Can formatted text replace a global variable that the page\'s script reads?' },
+          { label: 'Late answers', prompt: 'When two items are clicked quickly, can a button act on the wrong one? Use two items of my own account' },
+        ],
+      },
+    ],
+  },
+  {
     id: 'orm_nosql_injection',
     title: 'ORM / NoSQL Injection',
     items: [

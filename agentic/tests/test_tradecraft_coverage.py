@@ -68,7 +68,7 @@ def test_format():
     assert lines[2] == " Active Directory: 388 pages · methodology 210, payloads 90"
     assert lines[3] == " SSRF: 140 pages · payloads 80"
     assert lines[4] == " CVE archive lib-02 · look up by CVE ID"
-    assert lines[5].startswith(" Not covered: XSS, RCE,") and "Mobile" in lines[5] and "SSRF" not in lines[5]
+    assert lines[5].startswith(" Not covered: XSS, Client DOM,") and "Mobile" in lines[5] and "SSRF" not in lines[5]
     assert lines[6] == "Resources: lib-00 (wiki) · lib-01 (wiki) · lib-02 (CVE archive)"
     assert coverage.render_map(cov, EffectiveSettings({"prompt.coverageMap": False}, scope="search")) == ""
     assert coverage.render_map(None) == ""

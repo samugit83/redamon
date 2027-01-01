@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import Link from 'next/link'
 import { SETTINGS_SKILLS_HREF } from '@/lib/settingsLinks'
-import { ChevronDown, Bug, KeyRound, Mail, Swords, Loader2, Settings, Zap, Database, Code2, Globe, Terminal, FolderTree, Download, ShieldAlert, FileCode2, Binary, Split, Search, GitBranch, ShieldOff, AlertTriangle, Upload, Files, Braces, Users, UserX, ShoppingCart, Timer, Bot, Webhook, Layers, Cloud, ScanText } from 'lucide-react'
+import { ChevronDown, Bug, KeyRound, Mail, Swords, Loader2, Settings, Zap, Database, Code2, Globe, Terminal, FolderTree, Download, ShieldAlert, FileCode2, Binary, Split, Search, GitBranch, ShieldOff, AlertTriangle, Upload, Files, Braces, Users, UserX, ShoppingCart, Timer, Bot, Webhook, Layers, Cloud, ScanText, Route } from 'lucide-react'
 import type { Project } from '@prisma/client'
 import { useProject } from '@/providers/ProjectProvider'
 import { Toggle } from '@/components/ui/Toggle/Toggle'
@@ -117,6 +117,12 @@ const BUILT_IN_SKILLS: BuiltInSkillDef[] = [
     name: 'Cross-Site Scripting',
     description: 'Reflected, stored, DOM-based, and blind XSS testing with dalfox, kxss, Playwright, and CSP-bypass guidance',
     icon: <Code2 size={16} />,
+  },
+  {
+    id: 'client_side_dom',
+    name: 'Client-Side DOM Attacks',
+    description: 'The page\'s own script led astray: a link that sends its request to another address of the API, an element that replaces a global, an answer that lands on the wrong object. Every POST, PUT, PATCH and DELETE of a page is caught in the browser and never sent',
+    icon: <Route size={16} />,
   },
   {
     id: 'ssrf',
@@ -258,6 +264,7 @@ const DEFAULT_CONFIG: AttackSkillConfig = {
     supply_chain_cicd: false,
     sql_injection: false,
     xss: false,
+    client_side_dom: false,
     ssrf: false,
     rce: false,
     deserialization: false,

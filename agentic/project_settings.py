@@ -513,6 +513,7 @@ DEFAULT_AGENT_SETTINGS: dict[str, Any] = {
             'web_cache_poisoning': False,
             'cloud_iam': False,
             'parser_differential': False,
+            'client_side_dom': False,
             # Before enabling: execute_code / kali_shell raw sockets bypass check_egress,
             # the capture proxy AND the non-disableable is_hard_blocked tool guardrail
             # (it is enforced only against declared in-scope domains, never the host a

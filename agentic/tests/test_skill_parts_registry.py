@@ -57,6 +57,7 @@ EXPECTED = [
     ("xss", "mxss_sanitizer", "plain"),
     ("xss", "csti", "plain"),
     ("xss", "delivery_chains", "plain"),
+    ("xss", "client_side_pointer", "plain"),
     ("ssrf", "tools", "template"),
     ("ssrf", "oob_workflow", "plain"),
     ("ssrf", "gopher_chains", "plain"),
@@ -205,6 +206,14 @@ EXPECTED = [
     ("parser_differential", "more_forms", "plain"),
     ("parser_differential", "accounts", "plain"),
     ("parser_differential", "reference", "plain"),
+    ("client_side_dom", "tools", "template"),
+    ("client_side_dom", "safe_state", "plain"),
+    ("client_side_dom", "safe_values", "plain"),
+    ("client_side_dom", "proof", "plain"),
+    ("client_side_dom", "script", "plain"),
+    ("client_side_dom", "answer_source", "plain"),
+    ("client_side_dom", "page_state", "plain"),
+    ("client_side_dom", "reference", "plain"),
     ("http_request_smuggling", "tools", "plain"),
     ("http_request_smuggling", "zero_cl_step", "plain"),
     ("http_request_smuggling", "expect_step", "plain"),
@@ -253,6 +262,7 @@ EXPECTED_PLACEHOLDERS = {
     "crypto_attack/timing_compare": {"crypto_pause"},
     "cloud_iam/tools": {"cloud_iam_object", "cloud_iam_questions"},
     "parser_differential/tools": {"parser_tests", "parser_accounts", "parser_data_handling"},
+    "client_side_dom/tools": {"client_side_tests", "client_side_data_handling"},
     "xss/tools": {"xss_blind_callback_enabled", "xss_csp_bypass_enabled", "xss_dalfox_enabled"},
     "ssrf/h2_connect": {"ssrf_connect_ports"},
     "ssrf/tools": {"ssrf_cloud_metadata_enabled", "ssrf_cloud_providers", "ssrf_cloud_section",
@@ -288,7 +298,7 @@ def _resolve(constant: str):
 def test_parts_and_order_are_the_published_list():
     got = [(p.skill_id, p.part_id, p.kind) for p in skill_parts.all_parts()]
     assert got == EXPECTED
-    assert len(got) == 213
+    assert len(got) == 222
 
 
 def test_text_is_the_module_constant_itself():

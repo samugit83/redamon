@@ -70,7 +70,7 @@ describe('matches_agent_rules', () => {
     // agentic/project_settings.py get_enabled_builtin_skills: {k for k, v in builtIn.items() if v}, of the known skills.
     const agentBuiltIns = Object.entries(CONFIG.builtIn).filter(([k, v]) => v && skillTopicIds().includes(k)).map(([k]) => k)
     expect(counts.builtIn.active).toBe(agentBuiltIns.length)
-    expect(counts.builtIn.total).toBe(26)
+    expect(counts.builtIn.total).toBe(27)
   })
 
   test('the owner: every category, adding up to the total', async () => {
@@ -101,9 +101,9 @@ describe('matches_agent_rules', () => {
 
 describe('builtInCounts', () => {
   test('a missing key is off; only true counts; names from the vocabulary; an unknown key is not a skill', () => {
-    expect(builtInCounts(CONFIG)).toEqual({ active: 2, total: 26, names: ['SQL injection', 'XSS'] })
-    expect(builtInCounts({ builtIn: {} })).toEqual({ active: 0, total: 26, names: [] })
-    expect(builtInCounts(null)).toEqual({ active: 0, total: 26, names: [] })
-    expect(builtInCounts({ user: {} })).toEqual({ active: 0, total: 26, names: [] })
+    expect(builtInCounts(CONFIG)).toEqual({ active: 2, total: 27, names: ['SQL injection', 'XSS'] })
+    expect(builtInCounts({ builtIn: {} })).toEqual({ active: 0, total: 27, names: [] })
+    expect(builtInCounts(null)).toEqual({ active: 0, total: 27, names: [] })
+    expect(builtInCounts({ user: {} })).toEqual({ active: 0, total: 27, names: [] })
   })
 })

@@ -3,6 +3,7 @@
   "topics": [
     { "id": "sql_injection", "label": "SQL injection", "source": "skill" },
     { "id": "xss", "label": "XSS", "source": "skill" },
+    { "id": "client_side_dom", "label": "Client DOM", "source": "skill" },
     { "id": "ssrf", "label": "SSRF", "source": "skill" },
     { "id": "rce", "label": "RCE", "source": "skill" },
     { "id": "path_traversal", "label": "Path traversal", "source": "skill" },
@@ -79,6 +80,7 @@
     "sql_injection": ["sql injection", "sqli", "sql-injection", "sql", "sqlmap", "union select", "union based", "blind sql", "time-based blind", "error-based", "stacked queries"],
     "orm_nosql_injection": ["nosql injection", "nosqli", "orm injection", "orm leak", "mongodb operator injection", "prisma filter", "django lookup", "graphql filter injection"],
     "xss": ["xss", "cross-site scripting", "cross site scripting", "dom xss", "stored xss", "reflected xss", "dom clobbering", "csp bypass"],
+    "client_side_dom": ["cspt", "cspt2csrf", "client-side path traversal", "client side path traversal", "dom clobbering", "out-of-order response"],
     "ssrf": ["ssrf", "server-side request forgery", "server side request forgery", "cloud metadata", "metadata endpoint", "imds"],
     "rce": ["rce", "remote code execution", "command injection", "os command injection", "code injection", "reverse shell", "web shell", "webshell"],
     "path_traversal": ["path traversal", "directory traversal", "lfi", "rfi", "local file inclusion", "remote file inclusion", "file inclusion", "php wrappers", "log poisoning", "zip slip"],

@@ -106,6 +106,12 @@ export const KNOWN_ATTACK_PATH_CONFIG: Record<string, { label: string; shortLabe
     color: 'var(--accent-success, #10b981)',
     bgColor: 'rgba(16, 185, 129, 0.15)',
   },
+  client_side_dom: {
+    label: 'Client-Side DOM Attacks',
+    shortLabel: 'DOM',
+    color: 'var(--accent-umber, #8f7355)',
+    bgColor: 'rgba(143, 115, 85, 0.15)',
+  },
   ssrf: {
     label: 'Server-Side Request Forgery',
     shortLabel: 'SSRF',

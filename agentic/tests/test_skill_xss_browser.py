@@ -33,7 +33,7 @@ if importlib.util.find_spec("fastmcp") is None:
     sys.modules["fastmcp"].FastMCP = _NoServer
 
 import playwright_server  # noqa: E402
-from prompts import skill_parts, xss_prompts as xss  # noqa: E402
+from prompts import client_side_dom_prompts as client_side, skill_parts, xss_prompts as xss  # noqa: E402
 from prompts.stealth_rules import STEALTH_MODE_RULES  # noqa: E402
 from record_skill_golden import ALL_OFF, ALL_TOOLS, render_workflow  # noqa: E402
 
@@ -89,10 +89,11 @@ def test_no_switch_of_another_skill_reaches_them():
 
 def test_the_order_of_the_prompt_is_the_order_of_the_registry():
     parts = render({"XSS_BLIND_CALLBACK_ENABLED": True})
-    assert parts[1:] == [xss.XSS_BLIND_WORKFLOW, PROOF, xss.XSS_PAYLOAD_REFERENCE, POLICY, SANITIZER, TEMPLATES, DELIVERY]
+    assert parts[1:] == [xss.XSS_BLIND_WORKFLOW, PROOF, xss.XSS_PAYLOAD_REFERENCE, POLICY, SANITIZER, TEMPLATES, DELIVERY,
+                         client_side.XSS_CLIENT_SIDE_POINTER]
     assert [part.part_id for part in skill_parts.parts_of("xss")] == [
         "tools", "blind_workflow", "browser_proof", "payload_reference",
-        "csp_bypass_extra", "mxss_sanitizer", "csti", "delivery_chains"]
+        "csp_bypass_extra", "mxss_sanitizer", "csti", "delivery_chains", "client_side_pointer"]
 
 
 def test_the_part_on_policies_stands_right_behind_the_table_it_corrects():

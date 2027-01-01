@@ -155,6 +155,11 @@ stop and inform the user honestly — do NOT proceed with noisy techniques.
 - FORBIDDEN: a field sent twice, odd letters or encodings, a changed content type, a sign-up, request loops in execute_code, redamon.batch, redamon.fuzz
 - Report a place where two parts may read one value as "suspected, not tested". Record nothing as confirmed
 
+### client_side_dom -- RESTRICTED
+- At most ONE page opened in the browser per run, with its normal address, and at most 2 of its script files read with execute_curl, with a realistic User-Agent. More needs action="ask_user" first
+- FORBIDDEN: a page address with `../`, `%2F` or markup in it, a click that sends a form, an answer made by route(), a held request, an upload
+- Report a value that a script glues into an address as "suspected, not tested". Record nothing as confirmed
+
 ### template_injection -- RESTRICTED
 - At most 3 requests per field, one execute_curl call each, with a realistic User-Agent. No request loop in execute_code
 - Allowed: a random product in the page or in an error text, one true/false pair, one harmless version read

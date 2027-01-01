@@ -822,6 +822,21 @@ def build_attack_path_behavior(attack_path_type):
             "when only that step can do what was asked, name the rule or the setting, say \"not tested\" and "
             "stop, without opening a page."
         )
+    elif attack_path_type == "client_side_dom":
+        return (
+            "In informational phase: reading only. Write the skill's script once, sign in once if the pages "
+            "need it, and look() at each page the user names, once (no page named: the start page and at most"
+            " four it links to): which part of the link, or which field of an answer, stands in the PATH of a"
+            " request of the page's own script? Request the transition as soon as one place is named. Then "
+            "ONE call per place, pair(), trust(), shadow() or late(): it holds test and control, and its last"
+            " line RESULT decides. MOVED is the proof: the page asked for another address, with the login it "
+            "added itself. Every POST, PUT, PATCH and DELETE of a page is caught in the browser and never "
+            "sent, whoever asks for it; the caught request is the proof, what the server would do with it is "
+            "'not tested'. STAYS, NOT IN A PATH, NAME REMOVED or SAME closes the place, without another "
+            "encoding or tool. Record a proven place at once. The task is over when each place the user names"
+            " has its RESULT. Under 'Tests: DISABLED': the user asks only for a proof: say so, 'not tested', "
+            "open no page; he asks for more: read, click nothing."
+        )
     elif attack_path_type == "http_request_smuggling":
         return (
             "In informational phase: confirm a FRONT/back-end HTTP chain exists (a proxy, cache, or "
@@ -1282,7 +1297,7 @@ def build_roe_prompt_section():
 #: sentence in the skill's own text did not cancel it. A skill that has to find its target on the
 #: host (an unknown parameter, a service) does not belong here.
 FOCUSED_SKILLS = frozenset({
-    "federated_identity", "account_takeover", "business_logic", "race_condition", "llm_application_attack", "api_protocol_attacks", "web_cache_poisoning", "cloud_iam", "parser_differential",
+    "federated_identity", "account_takeover", "business_logic", "race_condition", "llm_application_attack", "api_protocol_attacks", "web_cache_poisoning", "cloud_iam", "parser_differential", "client_side_dom",
 })
 
 _FOCUS_RULES = """## Stay with what {who} names

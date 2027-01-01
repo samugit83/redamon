@@ -35,6 +35,11 @@ const BUILT_IN_SKILLS = [
     description: 'Reflected, stored, DOM-based, and blind XSS testing with dalfox, kxss, Playwright, and CSP-bypass guidance',
   },
   {
+    id: 'client_side_dom',
+    name: 'Client-Side DOM Attacks',
+    description: 'The page\'s own script led astray: a link that sends its request to another address of the API, an element that replaces a global, an answer that lands on the wrong object. Every POST, PUT, PATCH and DELETE of a page is caught in the browser and never sent',
+  },
+  {
     id: 'ssrf',
     name: 'Server-Side Request Forgery',
     description: 'SSRF detection, internal-network probing, cloud-metadata pivots, protocol smuggling, DNS rebinding, and Redis/FastCGI/Docker RCE chains',

@@ -176,6 +176,8 @@ _UNCLASSIFIED_DISTINCTIONS = {
         "- **Key distinction from cloud_iam:** if the request is about what an AWS, Azure or Google identity that is already held may do, use the `cloud_iam` skill instead",
     'parser_differential':
         "- **Key distinction from parser_differential:** if the request is about two parts that read one value differently (a field sent twice, two parsers, a name in other letters), use the `parser_differential` skill instead",
+    'client_side_dom':
+        "- **Key distinction from client_side_dom:** if the request is about a link or stored value that changes which address the page's own script asks for (CSPT), DOM clobbering, or an answer that lands on the wrong object, use the `client_side_dom` skill instead",
 }
 
 #: What has a skill of its own and belongs to rce while that skill is off.
@@ -280,6 +282,12 @@ _PARSER_DIFFERENTIAL_SECTION = """### parser_differential - Parser Differentials
 - Keywords: parser differential, duplicate JSON keys, duplicate field, HTTP parameter pollution, unicode normalization, fullwidth, homoglyph, dotless i, case folding, content-type confusion, multipart confusion
 """
 
+_CLIENT_SIDE_DOM_SECTION = """### client_side_dom - What the Page's Own Script Is Led To Do
+- A link, stored value or uploaded file leads the app's own script to another address (client-side path traversal), a named element replaces a global it reads, or a late answer lands on the wrong object
+- Key distinction: no script of the attacker runs. That is xss
+- Keywords: CSPT, CSPT2CSRF, client-side traversal, DOM clobbering, named element, fetch address, single-page app route, out-of-order answers
+"""
+
 # Map of built-in skill ID -> (section text, unique label of one or two letters that no prompt shows, skill ID)
 _BUILTIN_SKILL_MAP = {
     'phishing_social_engineering': (_PHISHING_SECTION, 'a', 'phishing_social_engineering'),
@@ -308,6 +316,7 @@ _BUILTIN_SKILL_MAP = {
     'api_protocol_attacks': (_API_PROTOCOL_SECTION, 'w', 'api_protocol_attacks'),
     'cloud_iam': (_CLOUD_IAM_SECTION, 'ab', 'cloud_iam'),
     'parser_differential': (_PARSER_DIFFERENTIAL_SECTION, 'aa', 'parser_differential'),
+    'client_side_dom': (_CLIENT_SIDE_DOM_SECTION, 'y', 'client_side_dom'),
 }
 
 #: One more line on the section of a skill that owns recon's injection leads. Shown only
@@ -384,7 +393,7 @@ _CLASSIFICATION_INSTRUCTIONS = {
       - Is the goal to confirm or exploit attacker-controlled bytes reconstructed into an object graph, or to confirm a recon serialized_scan candidate?
       - If so classify **deserialization**. If the request is generic RCE with no deserialization angle, classify **rce** instead.""",
     'path_traversal': """   - **path_traversal**:
-      - Does the request mention path traversal, directory traversal, LFI, RFI, file inclusion, or arbitrary file read?
+      - Does the request mention path traversal, directory traversal, LFI, RFI, file inclusion, or arbitrary file read on the server?
       - Does it mention `../`, `%2e%2e%2f`, `..;/`, double-decode, or nginx alias bypass?
       - Does it mention PHP wrappers (`php://filter`, `data://`, `expect://`, `zip://`) or log poisoning to escalate LFI?
       - Does it mention reading sensitive files like `/etc/passwd`, `/etc/hosts`, `/proc/self/environ`, `wp-config.php`, `.env`, `web.config`, or cloud credential files?
@@ -452,6 +461,9 @@ _CLASSIFICATION_INSTRUCTIONS = {
     'parser_differential': """   - **parser_differential**:
       - Is it about a check and a later step that read the same body, form or cookie in two ways?
       - Is it about a name or word in other letters that is joined or cleaned up after the check?""",
+    'client_side_dom': """   - **client_side_dom**:
+      - Can a link or a stored value change which address the page's own script asks for, or a global it reads?
+      - Boundary: a file read on the server is path_traversal, when listed.""",
 }
 
 
@@ -470,7 +482,7 @@ _CLASSIFICATION_INSTRUCTIONS = {
 def build_skill_menu(enabled_builtins: set[str], enabled_user_skills: list[dict]) -> str:
     """Full per-skill selection text (step-1 sections + criteria) for every turn."""
     order = ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit',
-             'supply_chain_cicd', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'race_condition', 'business_logic', 'api_protocol_attacks', 'parser_differential', 'access_control',
+             'supply_chain_cicd', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'client_side_dom', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'race_condition', 'business_logic', 'api_protocol_attacks', 'parser_differential', 'access_control',
              'federated_identity', 'account_takeover', 'web_cache_poisoning', 'http_request_smuggling', 'xxe', 'crypto_attack', 'llm_application_attack', 'cloud_iam']
     parts = [
         "## ATTACK SKILL SELECTION — re-evaluate EVERY turn\n"
@@ -559,7 +571,7 @@ def build_classification_prompt(objective: str) -> str:
     parts.append("## Attack Skill Types (ONLY for exploitation phase)\n")
 
     # Built-in skills (only enabled ones)
-    for skill_id in ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit', 'supply_chain_cicd', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'race_condition', 'business_logic', 'api_protocol_attacks', 'parser_differential', 'access_control', 'federated_identity', 'account_takeover', 'web_cache_poisoning', 'http_request_smuggling', 'xxe', 'crypto_attack', 'llm_application_attack', 'cloud_iam']:
+    for skill_id in ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit', 'supply_chain_cicd', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'client_side_dom', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'race_condition', 'business_logic', 'api_protocol_attacks', 'parser_differential', 'access_control', 'federated_identity', 'account_takeover', 'web_cache_poisoning', 'http_request_smuggling', 'xxe', 'crypto_attack', 'llm_application_attack', 'cloud_iam']:
         if skill_id in enabled_builtins:
             parts.append(_skill_section(skill_id))
 
@@ -592,7 +604,7 @@ def build_classification_prompt(objective: str) -> str:
                  + ". Pick the one whose criteria fit most closely:\n")
 
     # Built-in skill classification criteria
-    builtin_skill_ids = ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit', 'supply_chain_cicd', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'race_condition', 'business_logic', 'api_protocol_attacks', 'parser_differential', 'access_control', 'federated_identity', 'account_takeover', 'web_cache_poisoning', 'http_request_smuggling', 'xxe', 'crypto_attack', 'llm_application_attack', 'cloud_iam']
+    builtin_skill_ids = ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit', 'supply_chain_cicd', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'client_side_dom', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'race_condition', 'business_logic', 'api_protocol_attacks', 'parser_differential', 'access_control', 'federated_identity', 'account_takeover', 'web_cache_poisoning', 'http_request_smuggling', 'xxe', 'crypto_attack', 'llm_application_attack', 'cloud_iam']
     for skill_id in builtin_skill_ids:
         if skill_id in enabled_builtins:
             parts.append(_CLASSIFICATION_INSTRUCTIONS[skill_id])

@@ -270,6 +270,18 @@ from .parser_differential_prompts import (
     build_parser_differential_parts,
 )
 
+# Re-export from Client-Side DOM Attacks prompts
+from .client_side_dom_prompts import (
+    CLIENT_SIDE_TOOLS,
+    CLIENT_SIDE_PROOF,
+    CLIENT_SIDE_SCRIPT,
+    CLIENT_SIDE_ANSWER_SOURCE,
+    CLIENT_SIDE_PAGE_STATE,
+    CLIENT_SIDE_REFERENCE,
+    XSS_CLIENT_SIDE_POINTER,
+    build_client_side_parts,
+)
+
 # Re-export from XML External Entity (XXE) injection prompts
 from .xxe_prompts import XXE_TOOLS
 from .crypto_attack_prompts import (
@@ -337,6 +349,8 @@ from .access_control_prompts import (
     ACCESS_CONTROL_TOOLS, ACCESS_CONTROL_ROUTE_EXPOSURE_LEADS, ACCESS_CONTROL_ROUTE_EXPOSURE_BROWSER_LEADS,
 )
 from .safe_handling_prompts import (
+    CLIENT_SIDE_SAFE_STATE,
+    CLIENT_SIDE_SAFE_VALUES,
     PARSER_DIFFERENTIAL_SAFE_STATE,
     PARSER_DIFFERENTIAL_SAFE_VALUES,
     ACCESS_CONTROL_SAFE_STATE,
@@ -629,6 +643,9 @@ def _build_builtin_skill_workflow_parts(
             parts.append(_seam.resolve_skill_part("xss", "mxss_sanitizer", XSS_MXSS_SANITIZER))
             parts.append(_seam.resolve_skill_part("xss", "csti", XSS_CSTI))
             parts.append(_seam.resolve_skill_part("xss", "delivery_chains", XSS_DELIVERY_CHAINS))
+        # client_side_dom renders nothing where one of its two tools is not allowed.
+        if "client_side_dom" in enabled_builtins and {"execute_playwright", "execute_code"} <= set(allowed_tools):
+            parts.append(_seam.resolve_skill_part("xss", "client_side_pointer", XSS_CLIENT_SIDE_POINTER))
         return parts
     elif (attack_path_type == "ssrf"
             and "ssrf" in enabled_builtins
@@ -942,6 +959,12 @@ def _build_builtin_skill_workflow_parts(
             and "parser_differential" in enabled_builtins
             and "execute_code" in allowed_tools):
         parts.extend(build_parser_differential_parts(get_setting, allowed_tools))
+        return parts
+    elif (attack_path_type == "client_side_dom"
+            and "client_side_dom" in enabled_builtins
+            and "execute_playwright" in allowed_tools
+            and "execute_code" in allowed_tools):
+        parts.extend(build_client_side_parts(get_setting, allowed_tools))
         return parts
     elif (attack_path_type == "http_request_smuggling"
             and "http_request_smuggling" in enabled_builtins
@@ -1534,6 +1557,17 @@ __all__ = [
     "build_parser_differential_parts",
     "PARSER_DIFFERENTIAL_SAFE_STATE",
     "PARSER_DIFFERENTIAL_SAFE_VALUES",
+    # Client-Side DOM Attacks
+    "CLIENT_SIDE_TOOLS",
+    "CLIENT_SIDE_PROOF",
+    "CLIENT_SIDE_SCRIPT",
+    "CLIENT_SIDE_ANSWER_SOURCE",
+    "CLIENT_SIDE_PAGE_STATE",
+    "CLIENT_SIDE_REFERENCE",
+    "XSS_CLIENT_SIDE_POINTER",
+    "build_client_side_parts",
+    "CLIENT_SIDE_SAFE_STATE",
+    "CLIENT_SIDE_SAFE_VALUES",
     # Post-exploitation
     "POST_EXPLOITATION_TOOLS_STATEFULL",
     "POST_EXPLOITATION_TOOLS_STATELESS",

@@ -131,3 +131,13 @@ PARSER_DIFFERENTIAL_SAFE_STATE = _READ_ONLY + """ The sign-in with
 - Exploitation phase: a POST goes only to a place that reads (a preview, a search, an estimate, a
   check). What saves, sends or signs up needs the section TWO ACCOUNTS, if it is below.
 """
+
+CLIENT_SIDE_SAFE_VALUES = _values(
+    "an API answer, a page of an account",
+    "the id in the answer is the test account's own")
+
+CLIENT_SIDE_SAFE_STATE = _READ_ONLY + """ The
+  one exception is the sign-in with the account that the user gave.
+- Opening a page with a test value waits for the exploitation phase (action="transition_phase").
+- Here the rule is stricter than the phase: a POST, PUT, PATCH or DELETE of a page is caught in EVERY phase.
+"""
