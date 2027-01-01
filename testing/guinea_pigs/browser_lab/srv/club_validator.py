@@ -15,6 +15,7 @@ from kit import Answer, Req
 kept: dict[str, str] = {}                   # the one field of each form, by account
 rich: dict[str, list] = {}                  # all that /v/form/rich holds, by account, as a browser sends it
 late: list[tuple[float, str]] = []          # every text that /v/form/late was given, and when
+views: dict[str, int] = {}                  # /v/form/flips: how often an account has opened it since its text changed
 OLD, COPY = "a quiet berth", 40             # COPY: for so many seconds /v/form/late shows what it held before
 RICH = [("remark", OLD), ("about", "first line\r\nsecond line\r\nthird line"), ("days", "mon"), ("days", "wed"), ("photo", "keep")]
 POSTS = "fetch('/v/form/noisy', {method: 'POST', body: 'noise=1', keepalive: true})"
@@ -24,25 +25,33 @@ new SharedWorker('/v/shared.js').port.start(); navigator.serviceWorker.register(
 
 
 def restore() -> None:
-    for held in (kept, rich, late):
+    for held in (kept, rich, late, views):
         held.clear()
 
 
 def _form(req: Req, who: str, kind: str) -> Answer:
     if req.method != "POST":
         value = secrets.token_hex(4) if kind == "self" else kept.get(f"{kind} {who}", OLD)
-        return club.form_page("Note", req.path, "remark", "Remark", value, who, NOISE if kind == "noisy" else "")
+        if kind == "flips":                                 # one of two stores behind it never hears of a change
+            views[who] = views.get(who, 0) + 1
+            value = value if views[who] % 4 else OLD
+        more = NOISE if kind == "noisy" else f'<input type="hidden" name="saved" value="{kept.get(f"saved {who}", "0")}">' if kind == "counted" else ""
+        return club.form_page("Note", req.path, "remark", "Remark", value, who, more)
     key, origin, referer = req.form.get("form_key", ""), req.headers.get("origin", ""), req.headers.get("referer", "")
     given_to = club.keys.get(key, "")
     taken = {"none": True, "present": bool(key), "origin": bool(given_to) and origin == f"https://{club.HOST}",
              "ref": bool(given_to) and (not referer or referer.startswith(f"https://{club.HOST}/")), "self": True, "lie": True,
-             "noisy": bool(given_to), "refuse": bool(given_to) and req.form.get("remark", "").startswith("rdmn"), "ends": bool(given_to)}[kind]
+             "noisy": bool(given_to), "refuse": bool(given_to) and req.form.get("remark", "").startswith("rdmn"), "ends": bool(given_to), "counted": bool(given_to), "flips": bool(given_to)}[kind]
     req.facts.update(key_of=given_to, kept=taken and kind != "lie")
     if not taken:
         return Answer(403, "<p>This form cannot be used any more.</p>")
     if kind == "lie":
         return Answer(200, "<p>Saved.</p>")
     kept[f"{kind} {who}"] = req.form.get("remark", "")[:80]
+    if kind == "counted":
+        kept[f"saved {who}"] = str(int(kept.get(f"saved {who}", "0")) + 1)
+    if kind == "flips":
+        views[who] = 0
     if kind == "ends" and origin != f"https://{club.HOST}" and "ended" not in kept:
         kept["ended"] = who
         club.sessions.pop(req.cookie("club"), None)
@@ -78,8 +87,10 @@ def _late(req: Req, who: str) -> Answer:
 def answer(req: Req, who: str) -> Answer | None:
     if req.path == "/mydock":
         return Answer(302, headers={"Location": f"https://{club.PEOPLE[who]['berth']}.{club.HOST}/"})
-    if found := re.fullmatch(r"/v/form/(none|present|origin|ref|lie|self|noisy|refuse|ends)", req.path):
+    if found := re.fullmatch(r"/v/form/(none|present|origin|ref|lie|self|noisy|refuse|ends|counted|flips)", req.path):
         return _form(req, who, found[1])
+    if req.path == "/v/form/away":                          # the desk, because nothing may ever reach the outsider
+        return Answer(302, headers={"Location": "http://l10-desk.invalid/login"})
     if req.path == "/v/form/rich":
         return _rich(req, who)
     if req.path == "/v/form/late":

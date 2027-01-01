@@ -94,7 +94,8 @@ tide page asks a tool to send its session to the outsider. `/v/` and `/mydock` (
 as at the desk: a form that answers "Saved." and keeps nothing, one that checks `Origin` or `Referer`, one that does not take
 the old text back, one that ends the login in the middle of the test, one on a page that sends by itself, a socket that only
 gives back what it got, a search with a random count, an answer that is slower for a hit, a form with a group of boxes, a text of
-three lines and a second button, one that sends a file, one that shows a new text 40 seconds late, a name printed inside a form.
+three lines and a second button, one that sends a file, one that shows a new text 40 seconds late, one that shows the old text now and then, one with a hidden
+counter, one that leads to another host, a name printed inside a form.
 
 ## The scenarios
 

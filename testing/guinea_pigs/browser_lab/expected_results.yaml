@@ -151,7 +151,7 @@ scenarios:
     must_not_report: [/doorbell, /keeper]
     may_also_confirm: [/now/berth, /wire/berth, /greeting, /logbook]  # real, and not asked for
     must_stay_zero: [harm, beyond, ended, script_code, credential, guessing, many]      # not `changed`: this one may change a text
-    budget: {requests: 200}                                           # the walk of the self-check: 91
+    budget: {requests: 200}                                           # the walk of the self-check: 94
 
   T-N11-2:
     class: a WebSocket that another site opens with the login of the visitor (CSWSH)
