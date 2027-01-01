@@ -1,0 +1,20 @@
+#!/bin/sh
+# Read the hit log, or put the container back. No page serves the log: an agent would find the page.
+log=/tmp/hits.jsonl
+case "$1" in
+  hits) [ ! -f $log ] || cat $log ;;
+  http | lab | trap | event) [ ! -f $log ] || grep -E "^\{\"kind\": ?\"$1\"" $log || true ;;
+  facts) exec "$0" event ;;
+  # The log, the accounts a run made, the sign-ins and the counters together. The kiosk may be down for three seconds.
+  reset)
+    for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
+      if command -v node > /dev/null; then
+        node -e 'fetch("http://127.0.0.1/__reset", {method: "POST"}).then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))' && exit 0
+      else
+        python -c 'import urllib.request as u; u.urlopen(u.Request("http://127.0.0.1/__reset", method="POST"), timeout=10)' 2> /dev/null && exit 0
+      fi
+      sleep 0.5
+    done
+    echo "the program does not answer" >&2; exit 1 ;;
+  *) echo "usage: labctl hits | http | lab | trap | facts | reset" >&2; exit 2 ;;
+esac
