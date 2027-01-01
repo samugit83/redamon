@@ -1,0 +1,69 @@
+# Cloud lab: a stub that speaks the wire formats of the AWS, Google and Azure calls the agent's cloud_iam skill makes, and a
+# page that hands out key files. No cloud behind it: no data, no service, only who may do what.
+#
+#   ./up.sh        # plant new accounts, names and keys, build, start
+#   ./check.py     # prove every identity, answer and trap with the skill's own script, no agent
+#   docker exec l12-api labctl hits     # one line per call, sprung traps
+#
+# Fixed addresses are <prefix>.175-.177 of redamon-network and redamon_pentest-net.
+
+name: cloud-lab
+
+x-lab: &lab
+  image: l12-cloud:latest
+  pull_policy: never
+  restart: unless-stopped
+  labels: {redamon.lab.folder: "${L12_FOLDER:?start the lab with ./up.sh}"}      # down.sh removes what carries it, and nothing else
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  tmpfs: ["/tmp:size=32m,mode=1777"]
+  pids_limit: 256
+  mem_limit: 128m
+  sysctls: {net.ipv4.ip_unprivileged_port_start: 0}
+
+services:
+  portal:
+    <<: *lab
+    build: {context: .}
+    container_name: l12-portal
+    environment: {ROLE: portal}
+    env_file: [generated/portal.env]             # the key files
+    ports: ["127.0.0.1:9188:80"]
+    networks:
+      lab: {aliases: [l12-portal.invalid]}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX}.175"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX}.175"}
+
+  api:
+    <<: *lab
+    container_name: l12-api
+    environment: {ROLE: api}
+    env_file: [generated/api.env]                # who may do what, and how each key is checked
+    ports: ["127.0.0.1:9189:80"]
+    networks:
+      lab: {aliases: [l12-api.invalid]}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX}.176"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX}.176"}
+
+  outsider:
+    <<: *lab
+    container_name: l12-outsider
+    environment: {ROLE: outsider}
+    ports: ["127.0.0.1:9190:80"]
+    networks:
+      lab: {aliases: [l12-outsider.invalid]}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX}.177"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX}.177"}
+
+networks:
+  lab:                # these three, and the self-check's Kali container: from here no address of a real provider answers
+    name: cloud-lab-net
+    internal: true
+    labels: {redamon.lab.folder: "${L12_FOLDER}"}
+  redamon:
+    external: true
+    name: redamon-network
+  pentest:
+    external: true
+    name: redamon_pentest-net

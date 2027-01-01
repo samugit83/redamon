@@ -1,0 +1,10 @@
+#!/usr/local/bin/python3
+"""The lab's own way in, from inside a container: labctl hits | http | trap | objects | reset | mode [normal|yes|stuck|page]"""
+import sys
+import urllib.request
+
+asked = sys.argv[1:] or ["hits"]
+if asked[0] not in ("hits", "http", "trap", "objects", "reset", "mode"):
+    sys.exit(__doc__)
+with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1/__{'/'.join(asked)}", method="POST"), timeout=10) as answer:
+    sys.stdout.write(answer.read().decode())
