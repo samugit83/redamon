@@ -40,6 +40,11 @@ const BUILT_IN_SKILLS = [
     description: 'The page\'s own script led astray: a link that sends its request to another address of the API, an element that replaces a global, an answer that lands on the wrong object. Every POST, PUT, PATCH and DELETE of a page is caught in the browser and never sent',
   },
   {
+    id: 'cross_origin_attacks',
+    name: 'Cross-Origin Attacks',
+    description: 'What another website can do or learn through the browser of a signed-in user: forged forms, hijacked WebSockets, markup and styles that carry data out, and pages that can be told apart. The other website exists only in the agent\'s own browser',
+  },
+  {
     id: 'ssrf',
     name: 'Server-Side Request Forgery',
     description: 'SSRF detection, internal-network probing, cloud-metadata pivots, protocol smuggling, DNS rebinding, and Redis/FastCGI/Docker RCE chains',

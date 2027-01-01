@@ -101,6 +101,11 @@ tools:
     graph_writer: "update_graph_from_criminalip"
     partial_recon_module: "osint_enrichment"
     form_section: "OsintEnrichmentSection"
+  cross_origin_attacks:
+    title: "Cross-Origin Attacks"
+    phase: standalone
+    traffic: active
+    form_section: "CrossOriginAttacksSection"
   crtsh:
     title: "crt.sh"
     phase: domain_discovery
@@ -715,6 +720,27 @@ fields:
       reads and simulates rights. Not used in stealth mode or when the
       engagement forbids exploitation. A document that forbids changes in a
       cloud account sets it to false.
+  crossOriginStateChangeEnabled:
+    tool: cross_origin_attacks
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    share: gate
+    roe_parse: tighten_only
+    roe_safe_value: false
+    group: attack
+    meaning: >-
+      Lets the agent prove a forged cross-site request: a page that exists
+      only in its own browser changes one harmless text value of the
+      operator's own test account, and the old value is put back at once. When
+      off, the form is stopped inside the browser and the agent names a
+      suspicion. Payments, orders, deletions, messages, e-mail addresses and
+      passwords are never touched. Not used in stealth mode or when the
+      engagement forbids exploitation. A document that forbids changing data,
+      or allows reading only, sets it to false.
   openapiEnabled:
     tool: openapi_recon
     runtime_key: "OPENAPI_ENABLED"

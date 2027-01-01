@@ -160,6 +160,11 @@ stop and inform the user honestly — do NOT proceed with noisy techniques.
 - FORBIDDEN: a page address with `../`, `%2F` or markup in it, a click that sends a form, an answer made by route(), a held request, an upload
 - Report a value that a script glues into an address as "suspected, not tested". Record nothing as confirmed
 
+### cross_origin_attacks -- RESTRICTED
+- At most 3 normal requests per run, one execute_curl call each, with a realistic User-Agent: the named page, the answer of its sign-in, one page behind it. More needs action="ask_user" first
+- FORBIDDEN: the browser kit, every page of another site, every form, socket or search sent from one, page series and timing series
+- Report a login cookie with SameSite=None or a form without a token as "suspected, not tested". Record nothing as confirmed
+
 ### template_injection -- RESTRICTED
 - At most 3 requests per field, one execute_curl call each, with a realistic User-Agent. No request loop in execute_code
 - Allowed: a random product in the page or in an error text, one true/false pair, one harmless version read

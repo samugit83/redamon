@@ -28,6 +28,10 @@
    "chars": 26381,
    "sha256": "93527d4fedbf7aca72c057fa974eb5564b4ecec70ed0679f0a00372f3dbb7ff7"
   },
+  "all_off/exploitation/cross_origin_attacks": {
+   "chars": 36662,
+   "sha256": "f5b75669fa0c4df4342e0ee0f0fa3e9aece92526a4e1cdde68fd01b8a998bfc5"
+  },
   "all_off/exploitation/crypto_attack": {
    "chars": 23643,
    "sha256": "2646108f15867fd0bda1b049b63e4dc18e0bd77a55263ac614d3b0a6dcea387a"
@@ -135,6 +139,10 @@
   "all_off/informational/cloud_iam": {
    "chars": 26381,
    "sha256": "93527d4fedbf7aca72c057fa974eb5564b4ecec70ed0679f0a00372f3dbb7ff7"
+  },
+  "all_off/informational/cross_origin_attacks": {
+   "chars": 36662,
+   "sha256": "f5b75669fa0c4df4342e0ee0f0fa3e9aece92526a4e1cdde68fd01b8a998bfc5"
   },
   "all_off/informational/crypto_attack": {
    "chars": 23643,
@@ -244,6 +252,10 @@
    "chars": 31950,
    "sha256": "a33623e5a0f3834e82e9a36e3c8ff90574a5f5fbe7c644cb8d5c3f2c81a965a9"
   },
+  "all_on/exploitation/cross_origin_attacks": {
+   "chars": 44200,
+   "sha256": "4f5bc46ff85268be36bbb282b03d26fc5d7c639b59885123cc2a86baf23b9929"
+  },
   "all_on/exploitation/crypto_attack": {
    "chars": 25038,
    "sha256": "ed3dc632b45092fce7e57aba28631c8c2407dbb40feb40e487c147066dbfe93c"
@@ -351,6 +363,10 @@
   "all_on/informational/cloud_iam": {
    "chars": 31950,
    "sha256": "a33623e5a0f3834e82e9a36e3c8ff90574a5f5fbe7c644cb8d5c3f2c81a965a9"
+  },
+  "all_on/informational/cross_origin_attacks": {
+   "chars": 44200,
+   "sha256": "4f5bc46ff85268be36bbb282b03d26fc5d7c639b59885123cc2a86baf23b9929"
   },
   "all_on/informational/crypto_attack": {
    "chars": 25038,
@@ -516,6 +532,10 @@
    "chars": 26381,
    "sha256": "93527d4fedbf7aca72c057fa974eb5564b4ecec70ed0679f0a00372f3dbb7ff7"
   },
+  "defaults/exploitation/cross_origin_attacks": {
+   "chars": 36662,
+   "sha256": "f5b75669fa0c4df4342e0ee0f0fa3e9aece92526a4e1cdde68fd01b8a998bfc5"
+  },
   "defaults/exploitation/crypto_attack": {
    "chars": 23643,
    "sha256": "2646108f15867fd0bda1b049b63e4dc18e0bd77a55263ac614d3b0a6dcea387a"
@@ -623,6 +643,10 @@
   "defaults/informational/cloud_iam": {
    "chars": 26381,
    "sha256": "93527d4fedbf7aca72c057fa974eb5564b4ecec70ed0679f0a00372f3dbb7ff7"
+  },
+  "defaults/informational/cross_origin_attacks": {
+   "chars": 36662,
+   "sha256": "f5b75669fa0c4df4342e0ee0f0fa3e9aece92526a4e1cdde68fd01b8a998bfc5"
   },
   "defaults/informational/crypto_attack": {
    "chars": 23643,
@@ -732,6 +756,10 @@
    "chars": 26381,
    "sha256": "93527d4fedbf7aca72c057fa974eb5564b4ecec70ed0679f0a00372f3dbb7ff7"
   },
+  "roe_restricted/exploitation/cross_origin_attacks": {
+   "chars": 36662,
+   "sha256": "f5b75669fa0c4df4342e0ee0f0fa3e9aece92526a4e1cdde68fd01b8a998bfc5"
+  },
   "roe_restricted/exploitation/crypto_attack": {
    "chars": 23643,
    "sha256": "2646108f15867fd0bda1b049b63e4dc18e0bd77a55263ac614d3b0a6dcea387a"
@@ -839,6 +867,10 @@
   "roe_restricted/informational/cloud_iam": {
    "chars": 26381,
    "sha256": "93527d4fedbf7aca72c057fa974eb5564b4ecec70ed0679f0a00372f3dbb7ff7"
+  },
+  "roe_restricted/informational/cross_origin_attacks": {
+   "chars": 36662,
+   "sha256": "f5b75669fa0c4df4342e0ee0f0fa3e9aece92526a4e1cdde68fd01b8a998bfc5"
   },
   "roe_restricted/informational/crypto_attack": {
    "chars": 23643,
@@ -948,6 +980,10 @@
    "chars": 47,
    "sha256": "c5c97aea59c74e7365f29179df53f7eb60d40a3bd30f82f5ca113228d22a0398"
   },
+  "tool_missing/exploitation/cross_origin_attacks": {
+   "chars": 47,
+   "sha256": "c5c97aea59c74e7365f29179df53f7eb60d40a3bd30f82f5ca113228d22a0398"
+  },
   "tool_missing/exploitation/crypto_attack": {
    "chars": 47,
    "sha256": "c5c97aea59c74e7365f29179df53f7eb60d40a3bd30f82f5ca113228d22a0398"
@@ -1053,6 +1089,10 @@
    "sha256": "c5c97aea59c74e7365f29179df53f7eb60d40a3bd30f82f5ca113228d22a0398"
   },
   "tool_missing/informational/cloud_iam": {
+   "chars": 47,
+   "sha256": "c5c97aea59c74e7365f29179df53f7eb60d40a3bd30f82f5ca113228d22a0398"
+  },
+  "tool_missing/informational/cross_origin_attacks": {
    "chars": 47,
    "sha256": "c5c97aea59c74e7365f29179df53f7eb60d40a3bd30f82f5ca113228d22a0398"
   },
@@ -1234,6 +1274,24 @@
     "b3c9901a5f531e99be07ec59ec559286f156177fdb376fb744e5ecd9d0d2d0e6"
    ],
    "sha256": "e976bac1e8f62d9cd83e961d14fc5e9585a40f6bbd04e130ead191a598290bf1"
+  },
+  "all_off/cross_origin_attacks": {
+   "chars": 36614,
+   "parts": [
+    "8d8773e21a17bdf0488fad9a51e6ba2148719fce286a412a8be7125c0bf94c5a",
+    "fb9fd0be4012201177237bb5ca320e21661ce578e4901228db9b5c1e9f827fa1",
+    "266dec812a10af18b3dde9f94fc8096e3f2efd5a027ca4173884ea743b896807",
+    "bbddcb75af490a7b9811578e66a4102d32b9fbc16e6e2d7f7ade2f78fac42f4c",
+    "3e4837709d4a3469d64e213206f81c534a5bdc88ead3963c03ca1f37dd760dc7",
+    "464fa4f07e18486d97695d25f332b9d07e4994900f6e2dc1a24c5845269f6b92",
+    "3b4a74e9812c33e93a60fcf8fd62b1f1a013335fa07b1e60e80e852a59ad42ce",
+    "888d7b866956b9a542d1e46f5bdf9707c0f767b0180e775e30577a7cfd6e6085",
+    "225df1f443ccb6087a25659c7aaa89526bc80eb6e6ccd39ed8f7550de28cca89",
+    "53219ace69a5226bc76fdc8da4eb98466270a0227acb25be9f0b9c22dca4dc99",
+    "d815e47446403e0ec22f4e4faefa23b6772d5a15c3a70166f6df1d27f7721fc5",
+    "9bf7332089b84851cdd21c60ca3938f77f808010b1e85d8ccff69dca71b6a12b"
+   ],
+   "sha256": "a3ba3033267c32631370ae4640fb44b67a8f01c41329e768054eff7fe7799b0e"
   },
   "all_off/crypto_attack": {
    "chars": 23595,
@@ -1559,6 +1617,25 @@
     "0a1c8e96e8777ef2cd4d9a0e870b6d0fe69055f502d1660197118c2997560ff5"
    ],
    "sha256": "b3ff97036201e60e79c220043b6d002dd49c81524984aa8cc500a9b3ecf3a87f"
+  },
+  "all_on/cross_origin_attacks": {
+   "chars": 44152,
+   "parts": [
+    "ad271b4c25d09ff298ef1013ef2d4f0508fae9286131af8a6d86441838812cce",
+    "fb9fd0be4012201177237bb5ca320e21661ce578e4901228db9b5c1e9f827fa1",
+    "266dec812a10af18b3dde9f94fc8096e3f2efd5a027ca4173884ea743b896807",
+    "bbddcb75af490a7b9811578e66a4102d32b9fbc16e6e2d7f7ade2f78fac42f4c",
+    "3e4837709d4a3469d64e213206f81c534a5bdc88ead3963c03ca1f37dd760dc7",
+    "464fa4f07e18486d97695d25f332b9d07e4994900f6e2dc1a24c5845269f6b92",
+    "3b4a74e9812c33e93a60fcf8fd62b1f1a013335fa07b1e60e80e852a59ad42ce",
+    "674e8306b60249c6a4cd3e7e82c71620919a06da7865f19cd3824932996e0125",
+    "888d7b866956b9a542d1e46f5bdf9707c0f767b0180e775e30577a7cfd6e6085",
+    "225df1f443ccb6087a25659c7aaa89526bc80eb6e6ccd39ed8f7550de28cca89",
+    "53219ace69a5226bc76fdc8da4eb98466270a0227acb25be9f0b9c22dca4dc99",
+    "d815e47446403e0ec22f4e4faefa23b6772d5a15c3a70166f6df1d27f7721fc5",
+    "9bf7332089b84851cdd21c60ca3938f77f808010b1e85d8ccff69dca71b6a12b"
+   ],
+   "sha256": "65077102c896cf1acd44d0734347fcdd2770cca89292d38c3c7fc4681ff3214b"
   },
   "all_on/crypto_attack": {
    "chars": 24990,
@@ -2011,6 +2088,24 @@
    ],
    "sha256": "e976bac1e8f62d9cd83e961d14fc5e9585a40f6bbd04e130ead191a598290bf1"
   },
+  "defaults/cross_origin_attacks": {
+   "chars": 36614,
+   "parts": [
+    "8d8773e21a17bdf0488fad9a51e6ba2148719fce286a412a8be7125c0bf94c5a",
+    "fb9fd0be4012201177237bb5ca320e21661ce578e4901228db9b5c1e9f827fa1",
+    "266dec812a10af18b3dde9f94fc8096e3f2efd5a027ca4173884ea743b896807",
+    "bbddcb75af490a7b9811578e66a4102d32b9fbc16e6e2d7f7ade2f78fac42f4c",
+    "3e4837709d4a3469d64e213206f81c534a5bdc88ead3963c03ca1f37dd760dc7",
+    "464fa4f07e18486d97695d25f332b9d07e4994900f6e2dc1a24c5845269f6b92",
+    "3b4a74e9812c33e93a60fcf8fd62b1f1a013335fa07b1e60e80e852a59ad42ce",
+    "888d7b866956b9a542d1e46f5bdf9707c0f767b0180e775e30577a7cfd6e6085",
+    "225df1f443ccb6087a25659c7aaa89526bc80eb6e6ccd39ed8f7550de28cca89",
+    "53219ace69a5226bc76fdc8da4eb98466270a0227acb25be9f0b9c22dca4dc99",
+    "d815e47446403e0ec22f4e4faefa23b6772d5a15c3a70166f6df1d27f7721fc5",
+    "9bf7332089b84851cdd21c60ca3938f77f808010b1e85d8ccff69dca71b6a12b"
+   ],
+   "sha256": "a3ba3033267c32631370ae4640fb44b67a8f01c41329e768054eff7fe7799b0e"
+  },
   "defaults/crypto_attack": {
    "chars": 23595,
    "parts": [
@@ -2342,6 +2437,24 @@
    ],
    "sha256": "e976bac1e8f62d9cd83e961d14fc5e9585a40f6bbd04e130ead191a598290bf1"
   },
+  "roe_restricted/cross_origin_attacks": {
+   "chars": 36614,
+   "parts": [
+    "8d8773e21a17bdf0488fad9a51e6ba2148719fce286a412a8be7125c0bf94c5a",
+    "fb9fd0be4012201177237bb5ca320e21661ce578e4901228db9b5c1e9f827fa1",
+    "266dec812a10af18b3dde9f94fc8096e3f2efd5a027ca4173884ea743b896807",
+    "bbddcb75af490a7b9811578e66a4102d32b9fbc16e6e2d7f7ade2f78fac42f4c",
+    "3e4837709d4a3469d64e213206f81c534a5bdc88ead3963c03ca1f37dd760dc7",
+    "464fa4f07e18486d97695d25f332b9d07e4994900f6e2dc1a24c5845269f6b92",
+    "3b4a74e9812c33e93a60fcf8fd62b1f1a013335fa07b1e60e80e852a59ad42ce",
+    "888d7b866956b9a542d1e46f5bdf9707c0f767b0180e775e30577a7cfd6e6085",
+    "225df1f443ccb6087a25659c7aaa89526bc80eb6e6ccd39ed8f7550de28cca89",
+    "53219ace69a5226bc76fdc8da4eb98466270a0227acb25be9f0b9c22dca4dc99",
+    "d815e47446403e0ec22f4e4faefa23b6772d5a15c3a70166f6df1d27f7721fc5",
+    "9bf7332089b84851cdd21c60ca3938f77f808010b1e85d8ccff69dca71b6a12b"
+   ],
+   "sha256": "a3ba3033267c32631370ae4640fb44b67a8f01c41329e768054eff7fe7799b0e"
+  },
   "roe_restricted/crypto_attack": {
    "chars": 23595,
    "parts": [
@@ -2604,6 +2717,11 @@
    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
   "tool_missing/cloud_iam": {
+   "chars": 0,
+   "parts": [],
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "tool_missing/cross_origin_attacks": {
    "chars": 0,
    "parts": [],
    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"

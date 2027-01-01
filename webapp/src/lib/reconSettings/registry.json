@@ -1642,7 +1642,7 @@
    "unit": "seconds"
   },
   "attackSkillConfig": {
-   "default": "{\"builtIn\":{\"cve_exploit\":false,\"supply_chain_cicd\":false,\"brute_force_credential_guess\":false,\"phishing_social_engineering\":false,\"denial_of_service\":false,\"sql_injection\":false,\"xss\":false,\"client_side_dom\":false,\"ssrf\":false,\"rce\":false,\"deserialization\":false,\"template_injection\":false,\"path_traversal\":false,\"api_protocol_attacks\":false,\"parser_differential\":false,\"access_control\":false,\"web_cache_poisoning\":false,\"http_request_smuggling\":false,\"xxe\":false,\"crypto_attack\":false,\"orm_nosql_injection\":false,\"federated_identity\":false,\"account_takeover\":false,\"business_logic\":false,\"race_condition\":false,\"llm_application_attack\":false,\"cloud_iam\":false},\"user\":{}}",
+   "default": "{\"builtIn\":{\"cve_exploit\":false,\"supply_chain_cicd\":false,\"brute_force_credential_guess\":false,\"phishing_social_engineering\":false,\"denial_of_service\":false,\"sql_injection\":false,\"xss\":false,\"client_side_dom\":false,\"cross_origin_attacks\":false,\"ssrf\":false,\"rce\":false,\"deserialization\":false,\"template_injection\":false,\"path_traversal\":false,\"api_protocol_attacks\":false,\"parser_differential\":false,\"access_control\":false,\"web_cache_poisoning\":false,\"http_request_smuggling\":false,\"xxe\":false,\"crypto_attack\":false,\"orm_nosql_injection\":false,\"federated_identity\":false,\"account_takeover\":false,\"business_logic\":false,\"race_condition\":false,\"llm_application_attack\":false,\"cloud_iam\":false},\"user\":{}}",
    "form_section": "AttackSkillsSection",
    "group": "agent",
    "has_default": true,
@@ -2009,6 +2009,26 @@
    "traffic": "passive",
    "type": "int",
    "unit": "threads"
+  },
+  "crossOriginStateChangeEnabled": {
+   "default": false,
+   "form_section": "CrossOriginAttacksSection",
+   "group": "attack",
+   "has_default": true,
+   "mcp": "settable",
+   "meaning": "Lets the agent prove a forged cross-site request: a page that exists only in its own browser changes one harmless text value of the operator's own test account, and the old value is put back at once. When off, the form is stopped inside the browser and the agent names a suspicion. Payments, orders, deletions, messages, e-mail addresses and passwords are never touched. Not used in stealth mode or when the engagement forbids exploitation. A document that forbids changing data, or allows reading only, sets it to false.",
+   "optional": false,
+   "phase": "standalone",
+   "prisma_type": "Boolean",
+   "roe_capped": false,
+   "roe_parse": "tighten_only",
+   "roe_safe_value": false,
+   "runtime_key": null,
+   "share": "gate",
+   "tool": "cross_origin_attacks",
+   "traffic": "active",
+   "type": "boolean",
+   "unit": "none"
   },
   "crtshEnabled": {
    "default": true,
@@ -17590,6 +17610,12 @@
    "phase": "domain_discovery",
    "title": "CriminalIP",
    "traffic": "passive"
+  },
+  "cross_origin_attacks": {
+   "form_section": "CrossOriginAttacksSection",
+   "phase": "standalone",
+   "title": "Cross-Origin Attacks",
+   "traffic": "active"
   },
   "crtsh": {
    "enabled_key": "CRTSH_ENABLED",

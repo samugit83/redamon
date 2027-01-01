@@ -141,3 +141,13 @@ CLIENT_SIDE_SAFE_STATE = _READ_ONLY + """ The
 - Opening a page with a test value waits for the exploitation phase (action="transition_phase").
 - Here the rule is stricter than the phase: a POST, PUT, PATCH or DELETE of a page is caught in EVERY phase.
 """
+
+CROSS_ORIGIN_SAFE_VALUES = _values(
+    "another account's page, a socket's answer, a page that holds a token or a private number",
+    "the member number present, 1 frame against 0, the first three characters")
+
+CROSS_ORIGIN_SAFE_STATE = _READ_ONLY + """ What the
+  other site sends or opens waits for the exploitation phase too (action="transition_phase").
+- Exploitation phase: the other site changes one harmless text value of account B, and only
+  while "Changing requests" is ON. The old value is put back with the page's own form.
+"""

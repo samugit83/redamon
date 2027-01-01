@@ -488,6 +488,9 @@ DEFAULT_AGENT_SETTINGS: dict[str, Any] = {
     # Parser Differentials
     'PARSER_DIFFERENTIAL_STATE_CHANGE_ENABLED': False,  # At most two sign-ups with addresses the user gives, one under the same name in other letters, to show that two names open one account. They stay until the user deletes them. Off, the skill compares how pages read a name and saves nothing. ROE_FORBIDDEN_CATEGORIES 'exploitation', an informational ROE_MAX_SEVERITY_PHASE and STEALTH_MODE switch it off too
 
+    # Cross-Origin Attacks
+    'CROSS_ORIGIN_STATE_CHANGE_ENABLED': False,         # A page of another site, which exists only in the agent's own browser, changes one harmless text value of the operator's second test account, and the page's own form puts the old one back. Off: the form is stopped inside the browser. ROE_FORBIDDEN_CATEGORIES 'exploitation', an informational ROE_MAX_SEVERITY_PHASE and STEALTH_MODE switch it off too
+
     # Attack Skill Configuration
     # Every built-in skill starts OFF in a new project: a person turns on the ones the
     # engagement covers. A missing key also reads as OFF, in the UI and in
@@ -514,6 +517,7 @@ DEFAULT_AGENT_SETTINGS: dict[str, Any] = {
             'cloud_iam': False,
             'parser_differential': False,
             'client_side_dom': False,
+            'cross_origin_attacks': False,
             # Before enabling: execute_code / kali_shell raw sockets bypass check_egress,
             # the capture proxy AND the non-disableable is_hard_blocked tool guardrail
             # (it is enforced only against declared in-scope domains, never the host a
@@ -715,6 +719,8 @@ AGENT_SETTING_COLUMNS: dict[str, str] = {
     'CLOUD_IAM_MUTATION_ENABLED': 'cloudIamMutationEnabled',
     # Parser Differentials
     'PARSER_DIFFERENTIAL_STATE_CHANGE_ENABLED': 'parserDifferentialStateChangeEnabled',
+    # Cross-Origin Attacks
+    'CROSS_ORIGIN_STATE_CHANGE_ENABLED': 'crossOriginStateChangeEnabled',
     'ATTACK_SKILL_CONFIG': 'attackSkillConfig',
     'ROE_RAW_TEXT': 'roeRawText',
     'ROE_CLIENT_NAME': 'roeClientName',

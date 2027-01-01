@@ -214,6 +214,19 @@ EXPECTED = [
     ("client_side_dom", "answer_source", "plain"),
     ("client_side_dom", "page_state", "plain"),
     ("client_side_dom", "reference", "plain"),
+    ("cross_origin_attacks", "tools", "template"),
+    ("cross_origin_attacks", "safe_state", "plain"),
+    ("cross_origin_attacks", "safe_values", "plain"),
+    ("cross_origin_attacks", "proof", "plain"),
+    ("cross_origin_attacks", "kit", "plain"),
+    ("cross_origin_attacks", "sign_in", "template"),
+    ("cross_origin_attacks", "form_look", "plain"),
+    ("cross_origin_attacks", "form_change", "plain"),
+    ("cross_origin_attacks", "socket", "plain"),
+    ("cross_origin_attacks", "markup", "plain"),
+    ("cross_origin_attacks", "leaks", "plain"),
+    ("cross_origin_attacks", "timing", "plain"),
+    ("cross_origin_attacks", "leads", "plain"),
     ("http_request_smuggling", "tools", "plain"),
     ("http_request_smuggling", "zero_cl_step", "plain"),
     ("http_request_smuggling", "expect_step", "plain"),
@@ -263,6 +276,8 @@ EXPECTED_PLACEHOLDERS = {
     "cloud_iam/tools": {"cloud_iam_object", "cloud_iam_questions"},
     "parser_differential/tools": {"parser_tests", "parser_accounts", "parser_data_handling"},
     "client_side_dom/tools": {"client_side_tests", "client_side_data_handling"},
+    "cross_origin_attacks/tools": {"cross_origin_changes", "cross_origin_data_handling", "cross_origin_tests"},
+    "cross_origin_attacks/sign_in": {"cross_origin_kit_sum"},
     "xss/tools": {"xss_blind_callback_enabled", "xss_csp_bypass_enabled", "xss_dalfox_enabled"},
     "ssrf/h2_connect": {"ssrf_connect_ports"},
     "ssrf/tools": {"ssrf_cloud_metadata_enabled", "ssrf_cloud_providers", "ssrf_cloud_section",
@@ -298,7 +313,7 @@ def _resolve(constant: str):
 def test_parts_and_order_are_the_published_list():
     got = [(p.skill_id, p.part_id, p.kind) for p in skill_parts.all_parts()]
     assert got == EXPECTED
-    assert len(got) == 222
+    assert len(got) == 235
 
 
 def test_text_is_the_module_constant_itself():

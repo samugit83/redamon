@@ -837,6 +837,23 @@ def build_attack_path_behavior(attack_path_type):
             " has its RESULT. Under 'Tests: DISABLED': the user asks only for a proof: say so, 'not tested', "
             "open no page; he asks for more: read, click nothing."
         )
+    elif attack_path_type == "cross_origin_attacks":
+        return (
+            "In informational phase: sign in with the test account the user gave, open only what the user "
+            "names (else the start page and six pages it links to), and note the form and its token field, "
+            "the WebSocket and its first message, the printed parameter, the search, and the SameSite word of"
+            " the login cookie. Request the transition: everything the other site sends or opens waits for "
+            "exploitation. Then save the skill's browser kit once and run ONE script for each named place: it"
+            " plays the other site, and pair and control stand in that script. A foreign Origin sent by curl "
+            "or Python, an open socket, 101, \"Saved\" or a missing token is no proof: only a value of account "
+            "B that the other site changed (with account A's token, or with a wrong one or none), or "
+            "something private of B that reached it while the control failed. The RESULT line is the answer "
+            "for that place. Record a proof IN THE SAME RESPONSE by filling output_analysis.chain_findings (a"
+            " field, not a tool). Go on only to a place that the user named and that has no RESULT yet, else "
+            "stop. While the settings block says that changing requests are DISABLED, a FORM gets only the "
+            "script that stops it in the browser: name the setting, say \"not tested\". A socket, a printed "
+            "parameter or a search gets its own script as always."
+        )
     elif attack_path_type == "http_request_smuggling":
         return (
             "In informational phase: confirm a FRONT/back-end HTTP chain exists (a proxy, cache, or "
@@ -1297,7 +1314,7 @@ def build_roe_prompt_section():
 #: sentence in the skill's own text did not cancel it. A skill that has to find its target on the
 #: host (an unknown parameter, a service) does not belong here.
 FOCUSED_SKILLS = frozenset({
-    "federated_identity", "account_takeover", "business_logic", "race_condition", "llm_application_attack", "api_protocol_attacks", "web_cache_poisoning", "cloud_iam", "parser_differential", "client_side_dom",
+    "federated_identity", "account_takeover", "business_logic", "race_condition", "llm_application_attack", "api_protocol_attacks", "web_cache_poisoning", "cloud_iam", "parser_differential", "client_side_dom", "cross_origin_attacks",
 })
 
 _FOCUS_RULES = """## Stay with what {who} names

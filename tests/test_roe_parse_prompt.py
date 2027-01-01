@@ -381,6 +381,8 @@ def test_the_controls_a_document_must_never_relax_are_tighten_only():
         "federatedIdentityAccountChangesEnabled": False,
         # A value may reach real visitors through a menu that one store shares between all pages.
         "webCacheInputTestsEnabled": False,
+        # Changes a value in an account on the target; a put-back that the form refuses leaves the changed one there.
+        "crossOriginStateChangeEnabled": False,
         # Signs up accounts that stay in the application until somebody deletes them.
         "parserDifferentialStateChangeEnabled": False,
         # Creates and deletes an object in somebody's cloud account; a delete that fails leaves it there.

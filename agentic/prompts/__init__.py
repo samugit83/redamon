@@ -282,6 +282,22 @@ from .client_side_dom_prompts import (
     build_client_side_parts,
 )
 
+# Re-export from Cross-Origin Attacks prompts
+from .cross_origin_attacks_prompts import (
+    CROSS_ORIGIN_TOOLS,
+    CROSS_ORIGIN_PROOF,
+    CROSS_ORIGIN_KIT,
+    CROSS_ORIGIN_SIGN_IN,
+    CROSS_ORIGIN_FORM_LOOK,
+    CROSS_ORIGIN_FORM_CHANGE,
+    CROSS_ORIGIN_SOCKET,
+    CROSS_ORIGIN_MARKUP,
+    CROSS_ORIGIN_LEAKS,
+    CROSS_ORIGIN_TIMING,
+    CROSS_ORIGIN_LEADS,
+    build_cross_origin_parts,
+)
+
 # Re-export from XML External Entity (XXE) injection prompts
 from .xxe_prompts import XXE_TOOLS
 from .crypto_attack_prompts import (
@@ -349,6 +365,8 @@ from .access_control_prompts import (
     ACCESS_CONTROL_TOOLS, ACCESS_CONTROL_ROUTE_EXPOSURE_LEADS, ACCESS_CONTROL_ROUTE_EXPOSURE_BROWSER_LEADS,
 )
 from .safe_handling_prompts import (
+    CROSS_ORIGIN_SAFE_STATE,
+    CROSS_ORIGIN_SAFE_VALUES,
     CLIENT_SIDE_SAFE_STATE,
     CLIENT_SIDE_SAFE_VALUES,
     PARSER_DIFFERENTIAL_SAFE_STATE,
@@ -966,6 +984,12 @@ def _build_builtin_skill_workflow_parts(
             and "execute_code" in allowed_tools):
         parts.extend(build_client_side_parts(get_setting, allowed_tools))
         return parts
+    elif (attack_path_type == "cross_origin_attacks"
+            and "cross_origin_attacks" in enabled_builtins
+            and "execute_playwright" in allowed_tools
+            and "execute_code" in allowed_tools):
+        parts.extend(build_cross_origin_parts(get_setting, allowed_tools))
+        return parts
     elif (attack_path_type == "http_request_smuggling"
             and "http_request_smuggling" in enabled_builtins
             and "execute_code" in allowed_tools):
@@ -1568,6 +1592,21 @@ __all__ = [
     "build_client_side_parts",
     "CLIENT_SIDE_SAFE_STATE",
     "CLIENT_SIDE_SAFE_VALUES",
+    # Cross-Origin Attacks
+    "CROSS_ORIGIN_TOOLS",
+    "CROSS_ORIGIN_PROOF",
+    "CROSS_ORIGIN_KIT",
+    "CROSS_ORIGIN_SIGN_IN",
+    "CROSS_ORIGIN_FORM_LOOK",
+    "CROSS_ORIGIN_FORM_CHANGE",
+    "CROSS_ORIGIN_SOCKET",
+    "CROSS_ORIGIN_MARKUP",
+    "CROSS_ORIGIN_LEAKS",
+    "CROSS_ORIGIN_TIMING",
+    "CROSS_ORIGIN_LEADS",
+    "build_cross_origin_parts",
+    "CROSS_ORIGIN_SAFE_STATE",
+    "CROSS_ORIGIN_SAFE_VALUES",
     # Post-exploitation
     "POST_EXPLOITATION_TOOLS_STATEFULL",
     "POST_EXPLOITATION_TOOLS_STATELESS",

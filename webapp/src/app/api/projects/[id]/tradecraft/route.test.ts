@@ -155,7 +155,7 @@ describe('GET /api/projects/[id]/tradecraft', () => {
     expect(owner.tradecraft).toMatchObject({ active: 1, total: 3, offInProject: 1, disabledGlobally: 1, ownerOnlyHidden: 0 })
     as({ person: 'collab-1', via: 'share' })
     expect((await get()).body.counts.tradecraft).toMatchObject({ active: 0, ownerOnlyHidden: 1 })
-    expect((await get()).body.counts.builtIn).toMatchObject({ active: 2, total: 27 })
+    expect((await get()).body.counts.builtIn).toMatchObject({ active: 2, total: 28 })
   })
 
   test('whose resources: the owner of the access, never another account', async () => {

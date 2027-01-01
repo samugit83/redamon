@@ -62,6 +62,7 @@ TIGHTEN_ONLY_SWITCHES = {
     "templateInjectionExecEnabled", "templateInjectionOobCallbackEnabled",
     "templateInjectionStoredProbesEnabled",
     "webCacheInputTestsEnabled",
+    "crossOriginStateChangeEnabled",
     "parserDifferentialStateChangeEnabled",
     "cloudIamMutationEnabled",
 }

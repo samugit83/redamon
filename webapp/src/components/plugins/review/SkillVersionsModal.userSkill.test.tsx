@@ -119,7 +119,7 @@ describe('the selector', () => {
       ['user_skill:sk2', 'My SQLi flow v2'],
       ['user_skill:sk1', 'My SQLi flow'],
     ])
-    expect(select().querySelector('optgroup[label="Built-in"]')!.querySelectorAll('option')).toHaveLength(27)
+    expect(select().querySelector('optgroup[label="Built-in"]')!.querySelectorAll('option')).toHaveLength(28)
     expect(h.requests.some((r) => r.url === '/api/users/alice/attack-skills' && r.method === 'GET')).toBe(true)
   })
 

@@ -53,6 +53,7 @@ enabled skill that HOUSES it and switch to that ID instead:
 | Cloud rights: what an AWS, Azure or Google identity that is already held may do, and whether it can become a stronger one (IAM, PassRole, Entra roles, testIamPermissions) | `cloud_iam` |
 | Two parts read one value differently: duplicate JSON keys or fields, body against query, multipart or content-type confusion, a name or word in other Unicode letters (`access_control` when that skill is not listed) | `parser_differential` |
 | A link or stored value that changes which address the page's own script asks for (client-side path traversal, CSPT), DOM clobbering, answers out of order in a single-page app | `client_side_dom` |
+| Another website acts through a signed-in user's browser: forged form with a token that is not tied to the account, cross-site WebSocket, dangling markup, reading through CSS, XS-Leaks | `cross_origin_attacks` |
 | Credential guessing / brute force / default credentials against a login | `brute_force_credential_guess` |
 | A specific CVE or Metasploit-module target | `cve_exploit` |
 | CI/CD workflow injection, a poisoned release or artifact, package takeover, dependency confusion, an unsigned update channel (when that skill is not listed, stay on `supply_chain-unclassified`) | `supply_chain_cicd` |

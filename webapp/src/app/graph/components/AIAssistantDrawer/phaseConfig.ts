@@ -112,6 +112,12 @@ export const KNOWN_ATTACK_PATH_CONFIG: Record<string, { label: string; shortLabe
     color: 'var(--accent-umber, #8f7355)',
     bgColor: 'rgba(143, 115, 85, 0.15)',
   },
+  cross_origin_attacks: {
+    label: 'Cross-Origin Attacks',
+    shortLabel: 'XSITE',
+    color: 'var(--accent-ice, #a5d8f3)',
+    bgColor: 'rgba(165, 216, 243, 0.15)',
+  },
   ssrf: {
     label: 'Server-Side Request Forgery',
     shortLabel: 'SSRF',

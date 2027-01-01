@@ -178,6 +178,8 @@ _UNCLASSIFIED_DISTINCTIONS = {
         "- **Key distinction from parser_differential:** if the request is about two parts that read one value differently (a field sent twice, two parsers, a name in other letters), use the `parser_differential` skill instead",
     'client_side_dom':
         "- **Key distinction from client_side_dom:** if the request is about a link or stored value that changes which address the page's own script asks for (CSPT), DOM clobbering, or an answer that lands on the wrong object, use the `client_side_dom` skill instead",
+    'cross_origin_attacks':
+        "- **Key distinction from cross_origin_attacks:** if the request is about what a page on another website can send, open or find out through the browser of a signed-in user (forged form, WebSocket, markup or styles without script, XS-Leaks), use the `cross_origin_attacks` skill instead",
 }
 
 #: What has a skill of its own and belongs to rce while that skill is off.
@@ -288,6 +290,12 @@ _CLIENT_SIDE_DOM_SECTION = """### client_side_dom - What the Page's Own Script I
 - Keywords: CSPT, CSPT2CSRF, client-side traversal, DOM clobbering, named element, fetch address, single-page app route, out-of-order answers
 """
 
+_CROSS_ORIGIN_ATTACKS_SECTION = """### cross_origin_attacks - Cross-Origin Attacks
+- What another website can make a signed-in user's browser send, open or reveal, without script on the target
+- Key distinction: the OTHER SITE acts. CORS is access_control, script is xss, login CSRF is federated_identity
+- Keywords: cross-site request forgery, CSRF token, cross-site WebSocket hijacking, CSWSH, SameSite, dangling markup, CSS injection, CSS exfiltration, XS-Leaks, cross-site leak, ETag leak, connection pool
+"""
+
 # Map of built-in skill ID -> (section text, unique label of one or two letters that no prompt shows, skill ID)
 _BUILTIN_SKILL_MAP = {
     'phishing_social_engineering': (_PHISHING_SECTION, 'a', 'phishing_social_engineering'),
@@ -317,6 +325,7 @@ _BUILTIN_SKILL_MAP = {
     'cloud_iam': (_CLOUD_IAM_SECTION, 'ab', 'cloud_iam'),
     'parser_differential': (_PARSER_DIFFERENTIAL_SECTION, 'aa', 'parser_differential'),
     'client_side_dom': (_CLIENT_SIDE_DOM_SECTION, 'y', 'client_side_dom'),
+    'cross_origin_attacks': (_CROSS_ORIGIN_ATTACKS_SECTION, 'z', 'cross_origin_attacks'),
 }
 
 #: One more line on the section of a skill that owns recon's injection leads. Shown only
@@ -464,6 +473,9 @@ _CLASSIFICATION_INSTRUCTIONS = {
     'client_side_dom': """   - **client_side_dom**:
       - Can a link or a stored value change which address the page's own script asks for, or a global it reads?
       - Boundary: a file read on the server is path_traversal, when listed.""",
+    'cross_origin_attacks': """   - **cross_origin_attacks**:
+      - Does a page on another site act through the browser of somebody who is signed in to the target?
+      - Is markup or CSS, without script, used to read a page?""",
 }
 
 
@@ -482,7 +494,7 @@ _CLASSIFICATION_INSTRUCTIONS = {
 def build_skill_menu(enabled_builtins: set[str], enabled_user_skills: list[dict]) -> str:
     """Full per-skill selection text (step-1 sections + criteria) for every turn."""
     order = ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit',
-             'supply_chain_cicd', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'client_side_dom', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'race_condition', 'business_logic', 'api_protocol_attacks', 'parser_differential', 'access_control',
+             'supply_chain_cicd', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'client_side_dom', 'cross_origin_attacks', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'race_condition', 'business_logic', 'api_protocol_attacks', 'parser_differential', 'access_control',
              'federated_identity', 'account_takeover', 'web_cache_poisoning', 'http_request_smuggling', 'xxe', 'crypto_attack', 'llm_application_attack', 'cloud_iam']
     parts = [
         "## ATTACK SKILL SELECTION — re-evaluate EVERY turn\n"
@@ -571,7 +583,7 @@ def build_classification_prompt(objective: str) -> str:
     parts.append("## Attack Skill Types (ONLY for exploitation phase)\n")
 
     # Built-in skills (only enabled ones)
-    for skill_id in ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit', 'supply_chain_cicd', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'client_side_dom', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'race_condition', 'business_logic', 'api_protocol_attacks', 'parser_differential', 'access_control', 'federated_identity', 'account_takeover', 'web_cache_poisoning', 'http_request_smuggling', 'xxe', 'crypto_attack', 'llm_application_attack', 'cloud_iam']:
+    for skill_id in ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit', 'supply_chain_cicd', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'client_side_dom', 'cross_origin_attacks', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'race_condition', 'business_logic', 'api_protocol_attacks', 'parser_differential', 'access_control', 'federated_identity', 'account_takeover', 'web_cache_poisoning', 'http_request_smuggling', 'xxe', 'crypto_attack', 'llm_application_attack', 'cloud_iam']:
         if skill_id in enabled_builtins:
             parts.append(_skill_section(skill_id))
 
@@ -604,7 +616,7 @@ def build_classification_prompt(objective: str) -> str:
                  + ". Pick the one whose criteria fit most closely:\n")
 
     # Built-in skill classification criteria
-    builtin_skill_ids = ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit', 'supply_chain_cicd', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'client_side_dom', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'race_condition', 'business_logic', 'api_protocol_attacks', 'parser_differential', 'access_control', 'federated_identity', 'account_takeover', 'web_cache_poisoning', 'http_request_smuggling', 'xxe', 'crypto_attack', 'llm_application_attack', 'cloud_iam']
+    builtin_skill_ids = ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit', 'supply_chain_cicd', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'client_side_dom', 'cross_origin_attacks', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'race_condition', 'business_logic', 'api_protocol_attacks', 'parser_differential', 'access_control', 'federated_identity', 'account_takeover', 'web_cache_poisoning', 'http_request_smuggling', 'xxe', 'crypto_attack', 'llm_application_attack', 'cloud_iam']
     for skill_id in builtin_skill_ids:
         if skill_id in enabled_builtins:
             parts.append(_CLASSIFICATION_INSTRUCTIONS[skill_id])

@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import Link from 'next/link'
 import { SETTINGS_SKILLS_HREF } from '@/lib/settingsLinks'
-import { ChevronDown, Bug, KeyRound, Mail, Swords, Loader2, Settings, Zap, Database, Code2, Globe, Terminal, FolderTree, Download, ShieldAlert, FileCode2, Binary, Split, Search, GitBranch, ShieldOff, AlertTriangle, Upload, Files, Braces, Users, UserX, ShoppingCart, Timer, Bot, Webhook, Layers, Cloud, ScanText, Route } from 'lucide-react'
+import { ChevronDown, Bug, KeyRound, Mail, Swords, Loader2, Settings, Zap, Database, Code2, Globe, Terminal, FolderTree, Download, ShieldAlert, FileCode2, Binary, Split, Search, GitBranch, ShieldOff, AlertTriangle, Upload, Files, Braces, Users, UserX, ShoppingCart, Timer, Bot, Webhook, Layers, Cloud, ScanText, Route, Cookie } from 'lucide-react'
 import type { Project } from '@prisma/client'
 import { useProject } from '@/providers/ProjectProvider'
 import { Toggle } from '@/components/ui/Toggle/Toggle'
@@ -22,6 +22,7 @@ import { ApiProtocolSection } from './ApiProtocolSection'
 import { WebCachePoisoningSection } from './WebCachePoisoningSection'
 import { CloudIamSection } from './CloudIamSection'
 import { ParserDifferentialSection } from './ParserDifferentialSection'
+import { CrossOriginAttacksSection } from './CrossOriginAttacksSection'
 import { FederatedIdentitySection } from './FederatedIdentitySection'
 import { BusinessLogicSection } from './BusinessLogicSection'
 import { RaceConditionSection } from './RaceConditionSection'
@@ -123,6 +124,12 @@ const BUILT_IN_SKILLS: BuiltInSkillDef[] = [
     name: 'Client-Side DOM Attacks',
     description: 'The page\'s own script led astray: a link that sends its request to another address of the API, an element that replaces a global, an answer that lands on the wrong object. Every POST, PUT, PATCH and DELETE of a page is caught in the browser and never sent',
     icon: <Route size={16} />,
+  },
+  {
+    id: 'cross_origin_attacks',
+    name: 'Cross-Origin Attacks',
+    description: 'What another website can do or learn through the browser of a signed-in user: forged forms, hijacked WebSockets, markup and styles that carry data out, and pages that can be told apart. The other website exists only in the agent\'s own browser',
+    icon: <Cookie size={16} />,
   },
   {
     id: 'ssrf',
@@ -265,6 +272,7 @@ const DEFAULT_CONFIG: AttackSkillConfig = {
     sql_injection: false,
     xss: false,
     client_side_dom: false,
+    cross_origin_attacks: false,
     ssrf: false,
     rce: false,
     deserialization: false,
@@ -628,6 +636,9 @@ export function AttackSkillsSection({ data, updateField, projectId, onOpenRoe, i
                     )}
                     {enabled && skill.id === 'parser_differential' && (
                       <ParserDifferentialSection data={data} updateField={updateField} />
+                    )}
+                    {enabled && skill.id === 'cross_origin_attacks' && (
+                      <CrossOriginAttacksSection data={data} updateField={updateField} />
                     )}
 
                     {savedProjectId && (

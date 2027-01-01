@@ -317,6 +317,22 @@ export const EXPLOITATION_GROUPS: SESubGroup[] = [
     ],
   },
   {
+    id: 'cross_origin_attacks',
+    title: 'Cross-Origin Attacks',
+    items: [
+      {
+        suggestions: [
+          { label: 'Can another site change something?', prompt: 'Can a page on another website change a setting of a signed-in user? Use our two test accounts and put back what you change' },
+          { label: 'Is the form token tied to the user?', prompt: 'Is the form token of one user accepted for another user?' },
+          { label: 'Who may listen to the WebSocket?', prompt: 'Can another website open our WebSocket for a signed-in user and read what comes back?' },
+          { label: 'Injected HTML without script', prompt: 'Scripts are blocked on this page. Can injected markup or CSS still carry a private value out?' },
+          { label: 'Can a search be spied on?', prompt: 'Can another website find out whether a signed-in user has a certain entry in the search?' },
+          { label: 'How do our cookies travel?', prompt: 'Which of our login cookies go along when another website opens or sends something?' },
+        ],
+      },
+    ],
+  },
+  {
     id: 'orm_nosql_injection',
     title: 'ORM / NoSQL Injection',
     items: [
