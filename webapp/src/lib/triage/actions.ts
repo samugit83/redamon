@@ -51,12 +51,15 @@ export const REVIEWED_VIA = ['builtin', 'mcp', 'none'] as const
 export const REVIEW_CURRENT = ['current', 'stale', 'none'] as const
 /** `agent`: the RedAmon agent's own findings (`source: 'agent'`); `scanners`: every other source. */
 export const FOUND_BY = ['agent', 'scanners'] as const
+/** `agent`: findings the RedAmon agent proved, its own or a scanner's (agentProof.ts). */
+export const PROOF = ['agent'] as const
 
 export interface BoardFilters {
   decidedBy?: (typeof DECIDED_BY)[number]
   reviewedVia?: (typeof REVIEWED_VIA)[number]
   reviewCurrent?: (typeof REVIEW_CURRENT)[number]
   foundBy?: (typeof FOUND_BY)[number]
+  proof?: (typeof PROOF)[number]
 }
 
 /**
@@ -265,6 +268,7 @@ function filterArgs(filters: BoardFilters): Record<string, string> {
   if (filters.reviewedVia) out.reviewed_via = filters.reviewedVia
   if (filters.reviewCurrent) out.review_current = filters.reviewCurrent
   if (filters.foundBy) out.found_by = filters.foundBy
+  if (filters.proof) out.proof = filters.proof
   return out
 }
 

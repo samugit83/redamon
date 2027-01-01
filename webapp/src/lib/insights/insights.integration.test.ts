@@ -195,9 +195,10 @@ describe('the summary: one counted set', () => {
     const countedRows = all.filter(f => !('muted' in f && f.muted) && !('stale' in f && f.stale) && f.props.id !== 'lead-open')
     expect(s.total).toBe(countedRows.length)
     expect(sum(s.disposition!)).toBe(s.total)
-    // The same disposition the TypeScript half decides from each row's properties.
+    // The same disposition the TypeScript half decides from each board row: its properties, and the
+    // agent's proof, which for the confirmed lead is an edge and so a column the board computes.
     const want = { reportable: 0, candidate: 0, info: 0, excluded: 0 }
-    for (const f of countedRows) want[disposition(f.props as Record<string, unknown>).disposition] += 1
+    for (const f of countedRows) want[disposition({ ...f.props, agent_proof: f.props.id === 'lead-confirmed' }).disposition] += 1
     expect(s.disposition).toEqual(want)
     // The summary's disposition is queryDispositionSummary's.
     const direct = await queryDispositionSummary(session!, ids.pid, ids.uid)
@@ -215,7 +216,7 @@ describe('the summary: one counted set', () => {
     expect(s.flow!.find(r => r.label === 'JsReconFinding')).toMatchObject({ muted: 1, stale: 0, total: 1 })
     expect(s.triaged).toBe(true)
     expect(s.infoSplit).toEqual({ publicKeys: 1 })
-    expect(s.cveSignals).toMatchObject({ evidence: 2 })
+    expect(s.cveSignals).toMatchObject({ evidence: 3 })
     expect(s.coverage!.nuclei).toMatchObject({ recorded: true, complete: 1, partial: 1, not_scanned: 1 })
     // Two chains that share a title are two chains (the untitled one is not listed, as in the report).
     expect(s.chains).toBe(2)
@@ -275,7 +276,9 @@ describe('the CVE tab', () => {
     expect(a.severityGrade.reduce((n, r) => n + GRADES.reduce((m, g) => m + r[g], 0), 0)).toBe(a.kpis.total)
     for (const g of GRADES) expect(a.severityGrade.reduce((n, r) => n + r[g], 0)).toBe(a.rows.filter(r => r.grade === g).length)
     expect(row(1).hosts).toContain('192.0.2.10')
-    expect(a.evidence!.map(e => e.findingId).sort()).toEqual(['g-exploit', 'v-proven'])
+    // The lead the agent confirmed is proof before any run scored it; the open lead is not.
+    expect(a.evidence!.map(e => e.findingId).sort()).toEqual(['g-exploit', 'lead-confirmed', 'v-proven'])
+    expect(a.evidence!.find(e => e.findingId === 'lead-confirmed')!.kind).toMatch(/^Agent/)
     expect(a.evidence!.find(e => e.findingId === 'g-exploit')!.kind).toBe('GVM active check')
     expect(a.cwes).toEqual([{ cwe: 'CWE-22', name: 'Path traversal', count: 1 }])
     // The other tenant's technology carries CVE 1 too: it adds no host and no CVE here.

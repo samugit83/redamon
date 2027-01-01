@@ -879,6 +879,30 @@ class TestTheAgentsOwnFindingsOnTheBoard(unittest.TestCase):
             self.assertIn(f"{triage_mixin._FOUND_BY} AS found_by", flat)
             self.assertIn(f"{PROVEN_CYPHER} AS agent_proven", flat)
 
+    def test_rows_carry_the_agent_s_proof_of_any_finding(self):
+        """Its own stored flag or its CONFIRMS, and only those: a scanner's or a
+        validator's proof waits for a run, so it is no part of this column."""
+        proof = " ".join(triage_mixin._AGENT_PROOF.split())
+        self.assertIn(f"{proof} AS agent_proof", " ".join(TriageMixin._board_row().split()))
+        self.assertIn(PROVEN_CYPHER, proof)
+        self.assertIn("(cf:ChainFinding)-[:CONFIRMS]->(n)", proof)
+        self.assertIn("cf.user_id = n.user_id AND cf.project_id = n.project_id", proof)
+        for other in ("ExploitGvm", "validation_status", "verdict", "confirmed_exploits", "triage_proof"):
+            self.assertNotIn(other, proof)
+        self.assertIn(proof, " ".join(triage_mixin._LIVE_PROOF.split()))
+
+    def test_the_proof_filter_is_applied_before_the_limit_and_by_the_count(self):
+        client = FakeClient(records=[])
+        client.list_triage_findings(UID, PID, proof="agent")
+        self.assertLess(client.last.index("= $f_proof"), client.last.index("LIMIT $limit"))
+        self.assertEqual(client.params[-1]["f_proof"], "agent")
+        client = FakeClient(records=[{"total": 3}])
+        self.assertEqual(client.count_triage_findings(UID, PID, proof="agent"), 3)
+        self.assertIn(f"CASE WHEN {triage_mixin._AGENT_PROOF} THEN 'agent' END = $f_proof", client.last)
+        for value in ("scanners", "Agent"):
+            with self.assertRaises(ValueError):
+                FakeClient().list_triage_findings(UID, PID, proof=value)
+
     def test_before_a_run_an_agent_row_shows_its_own_host(self):
         flat = " ".join(TriageMixin._board_row().split())
         host = ("coalesce(n.triage_host, CASE WHEN n.source = 'agent' THEN n.host END, "

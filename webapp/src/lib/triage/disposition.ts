@@ -1,7 +1,7 @@
 /**
  * One answer per finding to "can this go in a report?" (plan 10, read-side).
  *
- *   reportable  proven (an exploit or a validator showed it), or a person confirmed it
+ *   reportable  proven (the agent, an exploit or a validator showed it), or a person confirmed it
  *   candidate   might be real; its `blocker` says what is missing
  *   info        no impact, even if real
  *   excluded    a person judged it a false positive or the same as another
@@ -15,6 +15,11 @@
  * a blocker that says so, because the reviewer reads target-controlled text
  * (see reportable.ts). Unknown or missing values make a candidate "not triaged
  * yet", never a reportable finding.
+ *
+ * The RedAmon agent's proof is read live (agentProof.ts), right after
+ * "excluded" and before any stored answer: a finding it proved is reportable at
+ * once, as a run would make it, while its score and tier wait for that run. A
+ * scanner's or a validator's proof counts once a run read it.
  *
  * "Excluded" is always reportable.ts's own bucket, read live before any stored
  * answer, and the public-key test is publicClientKeys.ts's, so a finding's
@@ -35,6 +40,7 @@
  * Cypher half names the `Muted` label or binds a parameter, so any query can
  * carry it.
  */
+import { agentProofCypher, agentProved, type AgentProofProps } from './agentProof'
 import { reportBucket, reportBucketCypher, reportCountable, type ReportTriageProps } from './reportable'
 import { agentCandidateConfirmedOrNA, notMuted } from '@/lib/graphMute'
 import { MUTEABLE_FINDING_LABELS } from '@/lib/mcp/findingLabels'
@@ -52,7 +58,7 @@ export const DISPOSITION_LABELS: Record<Disposition, string> = {
 
 /** What each disposition means, for a tooltip or a legend. */
 export const DISPOSITION_MEANINGS: Record<Disposition, string> = {
-  reportable: 'Proven (an exploit or a validator showed it), or a person confirmed it.',
+  reportable: 'Proven (the RedAmon agent, an exploit or a validator showed it), or a person confirmed it.',
   candidate: 'Might be real. Verify it before reporting it.',
   info: 'No impact, even if real.',
   excluded: 'A person judged it a false positive or the same as another finding, or it was resolved (fixed, gone, inactive).',
@@ -97,7 +103,7 @@ export interface DispositionResult {
 }
 
 /** A finding's property bag, or a Priority Board row. */
-export interface DispositionProps extends ReportTriageProps {
+export interface DispositionProps extends ReportTriageProps, AgentProofProps {
   triage_tier_rule?: unknown
   severity?: unknown
   public_client_key?: unknown
@@ -187,7 +193,7 @@ export function readSideDisposition(p: DispositionProps): DispositionResult {
     return { disposition: 'excluded', blocker: null }
   }
   const rule = tierRuleOf(p)
-  if (rule === TIER_RULE_PROVEN || personConfirmed(p)) {
+  if (rule === TIER_RULE_PROVEN || personConfirmed(p) || agentProved(p)) {
     return { disposition: 'reportable', blocker: null }
   }
   const inputs = storedInputs(p)
@@ -207,6 +213,7 @@ export function disposition(p: DispositionProps): DispositionResult {
   if (bucket === 'resolved' || bucket === 'person_false_positive' || bucket === 'person_duplicate') {
     return { disposition: 'excluded', blocker: null }
   }
+  if (agentProved(p)) return { disposition: 'reportable', blocker: null }
   return storedDisposition(p) ?? readSideDisposition(p)
 }
 
@@ -251,6 +258,7 @@ export function dispositionCypher(v: string): string {
   const rule = tierRuleCypher(v)
   return (
     `CASE WHEN NOT (${reportCountable(v)}) THEN 'excluded' ` +
+    `WHEN ${agentProofCypher(v)} THEN 'reportable' ` +
     `WHEN ${storedCypher(v)} THEN ${v}.triage_disposition ` +
     `WHEN ${rule} = '${TIER_RULE_PROVEN}' ` +
     `OR (coalesce(${v}.triage_status, '') = 'confirmed' AND coalesce(${v}.triage_source, '') = 'human') ` +

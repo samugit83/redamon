@@ -11,7 +11,7 @@ import { ApiError, fetchJson } from '@/lib/apiError'
 import { queryClass } from '@/lib/queryKeys'
 import type { TriageFinding } from '@/lib/triage/layers'
 import type { ChainsAnswer, CvesAnswer, FindingsCharts, InsightsSummary, SurfaceAnswer } from '@/lib/insights/types'
-import { withPersonRows } from '../components/findings/rows'
+import { withRowsPastCap } from '../components/findings/rows'
 
 const enc = encodeURIComponent
 
@@ -48,16 +48,17 @@ const BOARD_READ_FAILED = 'The Priority Board rows could not be read'
 
 /**
  * The Priority Board's rows: its first 2,000 in board order (exact `total`), and, when that is not
- * all of them, every row a person decided (`withPersonRows`), so a finding a person confirmed is in
- * the lists whatever its rank. The second read runs only on a project past the cap. Without the
+ * all of them, every row a person decided or the agent proved (`withRowsPastCap`), so each
+ * reportable finding is in the lists whatever its rank. Those reads run only on a project past the cap. Without the
  * facets (`facets=0`): Insights never reads them, and they cost the agent a scan of every finding.
  */
 export async function readBoardRows(projectId: string): Promise<TriageFindingsAnswer> {
   const url = `/api/triage/findings?projectId=${enc(projectId)}&facets=0`
   const first = await fetchJson<TriageFindingsAnswer>(url, undefined, BOARD_READ_FAILED)
   if (!(first.total > first.findings.length)) return first
-  const person = await fetchJson<TriageFindingsAnswer>(`${url}&decidedBy=person`, undefined, BOARD_READ_FAILED)
-  return { ...first, findings: withPersonRows(first.findings, person.findings) }
+  const [person, proven] = await Promise.all(['decidedBy=person', 'proof=agent'].map(filter =>
+    fetchJson<TriageFindingsAnswer>(`${url}&${filter}`, undefined, BOARD_READ_FAILED)))
+  return { ...first, findings: withRowsPastCap(first.findings, person.findings, proven.findings) }
 }
 
 /** The board's rows as `readBoardRows` reads them. A 403 means no triage:read. */

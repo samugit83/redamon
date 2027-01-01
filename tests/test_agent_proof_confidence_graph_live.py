@@ -103,6 +103,16 @@ class LiveAgentProofConfidenceCase(unittest.TestCase):
         facts = build_project_facts({"proof": rows})
         self.assertEqual(facts.proven_finding_ids, {"v-edge", "v-high", "v-old"})
 
+    def test_the_board_row_and_its_proof_filter_agree_before_any_run(self):
+        rows = {r["id"]: r for r in self.client.list_triage_findings(self.uid, self.pid)}
+        proven = {vid for vid, r in rows.items() if r["agent_proof"] is True}
+        self.assertEqual(set(rows), set(CONFIRMATIONS))
+        self.assertEqual(proven, {"v-edge", "v-high", "v-old"})
+        self.assertEqual({r["section"] for r in rows.values()}, {1})
+        filtered = self.client.list_triage_findings(self.uid, self.pid, proof="agent")
+        self.assertEqual({r["id"] for r in filtered}, proven)
+        self.assertEqual(self.client.count_triage_findings(self.uid, self.pid, proof="agent"), 3)
+
     def test_live_proof_in_a_write_transaction_agrees(self):
         for vid, confidence in CONFIRMATIONS.items():
             with self.subTest(finding=vid, confidence=confidence):

@@ -15,6 +15,7 @@ import {
 } from '@/lib/triage/layers'
 import { GATES, GATE_BLOCKERS } from '@/lib/triage/disposition'
 import { readAgentEvidence } from '@/lib/triage/agentEvidence'
+import { agentProved } from '@/lib/triage/agentProof'
 import { AgentEvidenceBody } from '@/app/graph/components/Triage/AgentEvidenceSection'
 import { SECTION_NAMES, TIERS, type Tier } from '@/lib/insights/vocab'
 import { DispChip, LabelTag, Signals, Sev, TierChip, activate } from '../../ui/primitives'
@@ -101,7 +102,7 @@ export function FindingDrawer({ projectId, row, proof, onClose, onOpenFinding, s
           </div>
         </div>
         <div className={cx('drawer-b')}>
-          {f.triage_tier_rule === 'proven' && !closed && (
+          {(f.triage_tier_rule === 'proven' || agentProved(f)) && !closed && (
             <section className={cx('drawer-sec')}>
               <h4>Proof</h4>
               <div className={cx('callout')} style={{ margin: 0, display: 'flex', gap: 10 }}>
@@ -110,7 +111,9 @@ export function FindingDrawer({ projectId, row, proof, onClose, onOpenFinding, s
                   <b>{proof?.kind ?? 'Proven'}</b>
                   {proof?.text && <div style={{ marginTop: 2 }}>{proof.text}</div>}
                   <div className={cx('faint')} style={{ marginTop: 4, fontSize: 11 }}>
-                    Stored tier rule “proven”. Proof that arrives after the run shows here after the next run.
+                    {f.triage_tier_rule === 'proven'
+                      ? 'Stored tier rule “proven”. A scanner’s or validator’s proof that arrives after the run shows here after the next run.'
+                      : 'Proven by the RedAmon agent, so it counts at once. The next triage run gives it its score and tier.'}
                   </div>
                 </div>
               </div>

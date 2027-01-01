@@ -4613,6 +4613,7 @@ _TRIAGE_FILTERS = {
     "reviewed_via": ("builtin", "mcp", "none"),
     "review_current": ("current", "stale", "none"),
     "found_by": ("agent", "scanners"),
+    "proof": ("agent",),
 }
 
 #: What an MCP mute is stamped with: the display prefix of the access token,
@@ -4825,6 +4826,7 @@ class GraphTriageRequest(BaseModel):
     reviewed_via: Optional[str] = None    # builtin | mcp | none
     review_current: Optional[str] = None  # current | stale | none
     found_by: Optional[str] = None        # agent | scanners
+    proof: Optional[str] = None           # agent: proved by the agent, its own or a scanner's
     #: `human_verdict` with status `duplicate` ("Same as"): the recon finding
     #: the agent's finding is the same as, and its label when the id is shared.
     duplicate_of: Optional[str] = None

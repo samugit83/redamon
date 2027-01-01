@@ -255,6 +255,18 @@ class TriageLimitTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("found_by must be one of agent, scanners", _body(resp)["error"])
         self.assertEqual(self.client.calls, [])
 
+    async def test_proof_reaches_both_the_page_and_its_total_and_takes_the_agent_only(self):
+        await api.graph_triage(self._req(proof="agent"))
+        self.assertEqual(self._list_kwargs(), {"proof": "agent"})
+        count = [c for c in self.client.calls if c[0] == "count_triage_findings"][0]
+        self.assertEqual(count[3], {"proof": "agent"})
+        self.client.calls.clear()
+        for value in ("scanners", "Agent", ""):
+            resp = await api.graph_triage(self._req(proof=value))
+            self.assertEqual(resp.status_code, 400, value)
+            self.assertIn("proof must be one of agent", _body(resp)["error"])
+        self.assertEqual(self.client.calls, [])
+
     async def test_a_limit_is_passed_through(self):
         await api.graph_triage(self._req(limit=25))
         self.assertEqual(self._list_kwargs(), {"limit": 25})

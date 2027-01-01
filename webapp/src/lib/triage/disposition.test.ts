@@ -36,6 +36,7 @@ import {
 import { PUBLIC_CLIENT_KEY_TYPES } from '@/lib/secrets/publicClientKeys'
 import { MUTEABLE_FINDING_LABELS } from '@/lib/mcp/findingLabels'
 import { agentCandidateConfirmedOrNA, notMuted } from '@/lib/graphMute'
+import { agentProofCypher } from './agentProof'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -171,6 +172,25 @@ describe('the gates a run measured, over the shared gate vectors', () => {
   })
 })
 
+describe("the agent's confirmation of a scanner's finding, as the reader computed it", () => {
+  const lead = { source: 'injection_point_scan', severity: 'medium' }
+
+  test('reportable before a run, and over a stored candidate', () => {
+    expect(disposition({ ...lead, agent_proof: true })).toEqual({ disposition: 'reportable', blocker: null })
+    expect(disposition({ ...lead, agent_proof: true, triage_tier_rule: 'no rule placed this higher',
+      triage_disposition: 'candidate', triage_blocker: 'unknown: controlled' })).toEqual({ disposition: 'reportable', blocker: null })
+    expect(disposition({ ...lead, agent_proof: false })).toEqual({ disposition: 'candidate', blocker: BLOCKER_NOT_TRIAGED })
+  })
+
+  test("a person's False positive, a Same as and a resolved state still exclude it", () => {
+    for (const p of [{ triage_status: 'likely_noise', triage_source: 'human' },
+      { triage_status: 'duplicate', triage_source: 'human' }, { triage_state: 'fixed' }]) {
+      expect(disposition({ ...lead, ...p, agent_proof: true }).disposition).toBe('excluded')
+      expect(readSideDisposition({ ...lead, ...p, agent_proof: true }).disposition).toBe('excluded')
+    }
+  })
+})
+
 describe('readDisposition: props a reader could not read', () => {
   test('no props means no answer, never a default', () => {
     for (const bad of [null, undefined, 'x', 3, ['triage_state']]) {
@@ -237,6 +257,14 @@ describe('the Cypher half', () => {
       expect(q).not.toMatch(/\$/)
       expect(q).not.toMatch(/Muted/)
     }
+  })
+
+  test("the agent's live proof is read after the exclusion and before a stored answer", () => {
+    const q = dispositionCypher('n')
+    const live = `WHEN ${agentProofCypher('n')} THEN 'reportable'`
+    expect(q).toContain(live)
+    expect(q.indexOf("THEN 'excluded'")).toBeLessThan(q.indexOf(live))
+    expect(q.indexOf(live)).toBeLessThan(q.indexOf('THEN n.triage_disposition'))
   })
 
   test('a variable that is not a Cypher identifier is refused', () => {

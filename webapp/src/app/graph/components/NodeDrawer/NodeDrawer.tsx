@@ -9,6 +9,7 @@ import { injectionPointDisplayFields, isInjectionPointFinding, parameterInjectio
 import { COVERAGE_STAMP_PROPERTIES, coverageLines, recordedCoverageModules } from '@/lib/coverageStamps'
 import { copyText } from '@/lib/copyText'
 import { muteableLabel } from '@/lib/muteTarget'
+import { agentProofInGraph } from '@/lib/triage/agentProof'
 import { dispositionText, readDisposition } from '@/lib/triage/disposition'
 import { agentEvidenceFromGraph, isAgentFinding } from '@/lib/triage/agentEvidence'
 import { AgentEvidenceBody, type OpenChat } from '../Triage/AgentEvidenceSection'
@@ -271,7 +272,9 @@ export function NodeDrawer({
 
   // Findings only: an asset or a reference node is never "reportable".
   const disposition = displayNode && muteableLabel([displayNode.type])
-    ? readDisposition(displayNode.properties)
+    ? readDisposition(displayNode.properties && {
+        ...displayNode.properties, agent_proof: agentProofInGraph(displayNode.id, graphData),
+      })
     : null
 
   const agentEvidence = displayNode && isAgentFinding(displayNode.properties, displayNode.type)

@@ -12,7 +12,7 @@ description: >
 license: MIT
 metadata:
   author: redamon
-  version: "1.2.0"
+  version: "1.3.0"
   scope: [root, agentic, webapp]
   auto_invoke:
     - "Changing how a triage score, review or verdict is computed or written"
@@ -119,6 +119,13 @@ For the Cypher itself, also follow `graph-db-writes`; for a new MCP tool,
   (`disposition.vectors.json`, `disposition.gates.vectors.json`): the parity
   test, `agentic/tests/test_disposition_parity.py`, fails on a drift. A reader
   decides "excluded" live (`reportable.ts`) before it trusts a stored answer.
+- **The agent's proof is the one thing read live.** `agentProof.ts` makes a finding
+  the agent proved (`agent_proven`, or a proof-grade `CONFIRMS`) reportable before a
+  run stores it, after "excluded" and before the stored answer. The edge is not on the
+  node: a reader of props needs the computed `agent_proof` (the board row's
+  `_AGENT_PROOF`; `agentProofInGraph` in the Node Inspector), or it shows a candidate
+  where the report says reportable. Never store it, and never add a scanner's or a
+  validator's proof to it: those count once a run read them.
 - **A new stored `triage_*` property goes in `TRIAGE_PROPS`** (triage_mixin.py),
   which feeds `triage_graph_migrate.py`, and in `TRIAGE_PROPERTIES`
   (`webapp/src/lib/triage/properties.ts`), which keeps it out of the Recon Delta.

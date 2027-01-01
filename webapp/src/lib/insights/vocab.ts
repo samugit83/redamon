@@ -6,6 +6,8 @@
 import { MUTEABLE_FINDING_LABELS } from '@/lib/mcp/findingLabels'
 import { DISPOSITIONS, type Disposition } from '@/lib/triage/disposition'
 
+export { PROOF_DEFAULT_CONFIDENCE, PROOF_MIN_CONFIDENCE, PROOF_TYPES } from '@/lib/triage/agentProof'
+
 export { DISPOSITIONS, type Disposition }
 
 export const FINDING_LABELS: readonly string[] = MUTEABLE_FINDING_LABELS
@@ -84,14 +86,6 @@ export const SECTION_NAMES = ['Ranked', 'Not triaged yet', 'Likely false positiv
 
 export const DECIDED_BY = ['rules', 'review', 'person'] as const
 export type DecidedBy = (typeof DECIDED_BY)[number]
-
-/** score_model / fact_queries: the ChainFinding types that prove a finding (with confidence >= 70). */
-export const PROOF_TYPES = [
-  'exploit_success', 'access_gained', 'privilege_escalation', 'credential_found', 'vulnerability_confirmed',
-] as const
-/** score_model.PROOF_MIN_AGENT_CONFIDENCE and AGENT_CONFIDENCE_DEFAULT. */
-export const PROOF_MIN_CONFIDENCE = 70
-export const PROOF_DEFAULT_CONFIDENCE = 80
 
 /** Evidence grades of a CVE on this target, weakest first: the ordinal ramp's stack order. */
 export const GRADES = ['association', 'scanner', 'proven'] as const

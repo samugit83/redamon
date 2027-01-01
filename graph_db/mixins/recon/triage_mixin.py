@@ -351,23 +351,29 @@ _PUBLIC_CLIENT_KEY_TYPES = sorted({
     "supabase anon key", "supabase publishable key",
 })
 
+#: The agent's half of the live proof: its own finding's stored flag, or its
+#: proof-grade confirmation of a scanner's. The webapp's disposition reads it so
+#: such a finding is reportable before the next run; its Cypher twin is
+#: `agentProofCypher` in webapp/src/lib/triage/agentProof.ts.
+_AGENT_PROOF = f"""({_AGENT_PROVEN}
+          OR EXISTS {{ MATCH (cf:ChainFinding)-[:CONFIRMS]->(n)
+                      WHERE cf.user_id = n.user_id AND cf.project_id = n.project_id
+                        AND cf.finding_type IN {_PROOF_TYPES}
+                        AND {_PROOF_CONFIDENCE} }})"""
+
 #: A validated public client key proves only that it works as designed, so like
 #: score_model.is_proven it is no proof. The finding's name lives in a different
 #: property per label: secret_type, key_type (js_recon) or detector_name. An
 #: agent finding's proof is its own stored flag; is_proven never proves one
 #: through its CVEs, and nothing here does.
-_LIVE_PROOF = f"""({_AGENT_PROVEN}
+_LIVE_PROOF = f"""({_AGENT_PROOF}
           OR n:ExploitGvm
           OR coalesce(toInteger(n.confirmed_exploits), 0) > 0
           OR (toLower(coalesce(n.validation_status, '')) = 'validated'
               AND NONE(name IN [n.secret_type, n.key_type, n.detector_name]
                        WHERE toLower(coalesce(name, '')) IN {_PUBLIC_CLIENT_KEY_TYPES}))
           OR toLower(coalesce(n.verdict, '')) = 'malicious'
-          OR toUpper(coalesce(n.finding_id, n.id, '')) STARTS WITH 'MAL-'
-          OR EXISTS {{ MATCH (cf:ChainFinding)-[:CONFIRMS]->(n)
-                      WHERE cf.user_id = n.user_id AND cf.project_id = n.project_id
-                        AND cf.finding_type IN {_PROOF_TYPES}
-                        AND {_PROOF_CONFIDENCE} }})"""
+          OR toUpper(coalesce(n.finding_id, n.id, '')) STARTS WITH 'MAL-')"""
 
 #: The recon sources that write leads for the agent to confirm. A copy of
 #: AGENT_CANDIDATE_SOURCES in webapp/src/lib/graphMute.ts; a test pins the two equal.
@@ -422,6 +428,7 @@ VALID_DECIDED_BY = ("person", "review", "rules")
 VALID_REVIEWED_VIA = ("builtin", "mcp", "none")
 VALID_REVIEW_STATE = ("current", "stale", "none")
 VALID_FOUND_BY = ("agent", "scanners")
+VALID_PROOF = ("agent",)
 
 
 def _legacy_cleanup(condition: str = "true") -> str:
@@ -1141,6 +1148,9 @@ class TriageMixin:
                // The agent's proof of THIS finding, its own stored flag; false
                // on every scanner row.
                {_AGENT_PROVEN}                     AS agent_proven,
+               // Its proof of this finding, its own or a scanner's: computed on
+               // read, so the finding is reportable before the next run.
+               {_AGENT_PROOF}                      AS agent_proof,
                coalesce(n.matched_at, n.url, n.endpoint, '') AS location,
                // The webapp's disposition reads these: a key that is public by
                // design is "info" whatever its tier (lib/triage/disposition.ts).
@@ -1210,7 +1220,7 @@ class TriageMixin:
 
     @staticmethod
     def _triage_filter(decided_by=None, reviewed_via=None, review_current=None,
-                       found_by=None) -> tuple[str, dict]:
+                       found_by=None, proof=None) -> tuple[str, dict]:
         """The board's pushed-down filters, applied before LIMIT so a filtered
         page and its `total` are exact. Enum-checked: an unknown value raises
         rather than silently returning the unfiltered board."""
@@ -1220,7 +1230,9 @@ class TriageMixin:
                 (reviewed_via, VALID_REVIEWED_VIA, "reviewed_via", "reviewed_via", "f_reviewed_via"),
                 (review_current, VALID_REVIEW_STATE, "review_state", "review_state",
                  "f_review_state"),
-                (found_by, VALID_FOUND_BY, "found_by", _FOUND_BY, "f_found_by")):
+                (found_by, VALID_FOUND_BY, "found_by", _FOUND_BY, "f_found_by"),
+                (proof, VALID_PROOF, "proof", f"CASE WHEN {_AGENT_PROOF} THEN 'agent' END",
+                 "f_proof")):
             if value in (None, ""):
                 continue
             if value not in valid:
@@ -1233,7 +1245,7 @@ class TriageMixin:
     def list_triage_findings(self, user_id: str, project_id: str, limit: int = 2000,
                              decided_by: str | None = None, reviewed_via: str | None = None,
                              review_current: str | None = None,
-                             found_by: str | None = None) -> list:
+                             found_by: str | None = None, proof: str | None = None) -> list:
         """Every finding in triage scope that is NOT muted, for the Priority Board.
 
         Within a section the key is (score DESC, severity, id), with the id as a
@@ -1245,7 +1257,8 @@ class TriageMixin:
         total so the table can say "showing N of M" rather than presenting a
         truncated list as the whole picture.
         """
-        where, params = self._triage_filter(decided_by, reviewed_via, review_current, found_by)
+        where, params = self._triage_filter(decided_by, reviewed_via, review_current, found_by,
+                                           proof)
         query = f"""
         MATCH (n:{_MUTEABLE})
         WHERE n.user_id = $user_id AND n.project_id = $project_id
@@ -1318,13 +1331,14 @@ class TriageMixin:
     def count_triage_findings(self, user_id: str, project_id: str,
                               decided_by: str | None = None, reviewed_via: str | None = None,
                               review_current: str | None = None,
-                              found_by: str | None = None) -> int:
+                              found_by: str | None = None, proof: str | None = None) -> int:
         """How many findings are in triage scope, ignoring the display cap.
 
         Same filters as `list_triage_findings`, so a filtered page's total is
         exact rather than "at least".
         """
-        where, params = self._triage_filter(decided_by, reviewed_via, review_current, found_by)
+        where, params = self._triage_filter(decided_by, reviewed_via, review_current, found_by,
+                                           proof)
         query = f"""
         MATCH (n:{_MUTEABLE})
         WHERE n.user_id = $user_id AND n.project_id = $project_id

@@ -117,3 +117,31 @@ describe('the Node Inspector on an agent finding', () => {
     expect(screen.queryByTestId('agent-evidence-section')).toBeNull()
   })
 })
+
+describe("the Node Inspector's disposition once the agent proved a finding, before any triage run", () => {
+  const lead: GraphNode = {
+    id: '11', type: 'Vulnerability', name: 'Possible template injection',
+    properties: { id: 'ip-1', source: 'injection_point_scan', severity: 'medium', project_id: 'p1' },
+  }
+  const confirming = (finding_type: string, confidence: number): GraphData => ({
+    projectId: 'p1',
+    nodes: [lead, { id: '40', type: 'ChainFinding', name: 'Confirmed', properties: { finding_type, confidence } }],
+    links: [{ source: '40', target: '11', type: 'CONFIRMS' }],
+  })
+
+  it("its own demonstrated finding is Reportable, and one it only claims is not", () => {
+    renderDrawer(agentVuln)
+    expect(screen.getByText('Reportable')).toBeInTheDocument()
+    cleanup()
+    renderDrawer({ ...agentVuln, properties: { ...agentVuln.properties, agent_proven: false } })
+    expect(screen.getByText('Candidate, not triaged yet')).toBeInTheDocument()
+  })
+
+  it("a scanner's finding it confirmed is Reportable, and a guess is not", () => {
+    renderDrawer(lead, confirming('vulnerability_confirmed', 90))
+    expect(screen.getByText('Reportable')).toBeInTheDocument()
+    cleanup()
+    renderDrawer(lead, confirming('vulnerability_confirmed', 50))
+    expect(screen.getByText('Candidate, not triaged yet')).toBeInTheDocument()
+  })
+})

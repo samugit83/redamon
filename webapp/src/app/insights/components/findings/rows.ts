@@ -10,6 +10,7 @@
  * Every disposition, tier and section is the board's own (`readDisposition`,
  * `tierOf`, the server's `section`): nothing here ranks anything.
  */
+import { agentProved } from '@/lib/triage/agentProof'
 import { readDisposition, BLOCKER_NOT_TRIAGED, type Disposition } from '@/lib/triage/disposition'
 import {
   duplicateTargetText, personDecided, personDuplicate, tierOf, type TriageFinding, type TriageTier,
@@ -58,16 +59,22 @@ export function knowsLeads(findings: TriageFinding[]): boolean {
 }
 
 /**
- * The board read past its row cap: the first rows in board order, then each row of the
- * person-decided read that is not already among them. The board returns its top rows only,
- * and a finding a person confirmed before any run scored it sits in "Not triaged yet", after
- * every ranked row, so on a large project it never came back: the Reportable card counted it
- * and no list could show it. Every reportable row is person-decided except a proven one, which
- * is T1 and ranked first. Both reads share one order, so what is appended still follows it.
+ * The board read past its row cap: the first rows in board order, then each row of the other
+ * reads (person-decided, proven by the agent) that is not already among them. The board returns
+ * its top rows only, and a finding made reportable before any run scored it sits in "Not triaged
+ * yet", after every ranked row, so on a large project it never came back: the Reportable card
+ * counted it and no list could show it. Every other reportable row is proven by a run, so it is
+ * T1 and ranked first. Each read has the board's order, so what it appends follows it.
  */
-export function withPersonRows(first: TriageFinding[], person: TriageFinding[]): TriageFinding[] {
+export function withRowsPastCap(first: TriageFinding[], ...more: TriageFinding[][]): TriageFinding[] {
   const seen = new Set(first.map(rowKey))
-  return [...first, ...person.filter(f => !seen.has(rowKey(f)))]
+  const out = [...first]
+  for (const f of more.flat()) {
+    if (seen.has(rowKey(f))) continue
+    seen.add(rowKey(f))
+    out.push(f)
+  }
+  return out
 }
 
 /** The rows the worklist shows: never a stale one; a lead only on request. */
@@ -96,8 +103,8 @@ export interface Target { host: string; reportable: number; T1: number; T2: numb
 
 /**
  * Hosts carrying reportable or Act now / Act soon findings, by the board row's exact host. A
- * reportable row counts in any section: a person's Real on a finding no run has scored yet is
- * reportable in "Not triaged yet". Only a ranked row has a tier.
+ * reportable row counts in any section: a person's Real, or the agent's proof, on a finding no run
+ * has scored yet is reportable in "Not triaged yet". Only a ranked row has a tier.
  */
 export function highSignalTargets(rows: WorkRow[], n = 6): Target[] {
   const by = new Map<string, Target & { labelSet: Set<string> }>()
@@ -154,6 +161,7 @@ export function dispositionLine(r: WorkRow, proofKind?: string | null): string {
   const f = r.f
   if (r.disposition === 'reportable') {
     if (f.triage_tier_rule === 'proven') return (proofKind && PROOF_LINE[proofKind]) || 'Proven (stored rule “proven”)'
+    if (agentProved(f)) return (proofKind && PROOF_LINE[proofKind]) || 'Proven by the RedAmon agent'
     return `Confirmed by a person${f.decided_via === 'mcp' ? ' (MCP)' : ''}`
   }
   if (r.disposition === 'candidate') return r.blocker ?? BLOCKER_NOT_TRIAGED
