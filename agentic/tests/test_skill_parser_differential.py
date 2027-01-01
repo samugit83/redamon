@@ -1781,8 +1781,7 @@ RULES = {
             "`url`: the place, without its query.",
             "`http_method`: as sent.",
             "`parameter`: the field's name alone.",
-            "`related_finding_ids`: a recon id whose text names this very field.",
-            "Else leave it out.",
+            "NO `related_finding_ids`: an id takes the place of this entry.",
             "`evidence`: the last line of the script: refused alone, before and after;",
             "the form;",
             'what came back, in its words ("piece 2 (28 characters)" when it prints no letters);',
@@ -1866,6 +1865,8 @@ RULES = {
             "page.",
             "Then the controls.",
             "JOINED: question 3, level 3, record it.",
+            "It alone gets a second entry: `access_gained`, with the same `weakness`, `url`, `http_method` and `parameter`, also in `exploit_details`, "
+            "there without a user name or password.",
             "Change nothing in the account, open no other page of it.",
             "Your final answer names each account you made, by name and address, for the user to delete.",
             "At the very end: `rm -f /tmp/NAME.pw`.",

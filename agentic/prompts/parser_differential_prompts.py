@@ -134,7 +134,7 @@ reads the proof.
   question 3 CWE-289.
 - `severity`: "high" for data or a function of others or of staff, and for question 3; else "medium".
 - `url`: the place, without its query. `http_method`: as sent. `parameter`: the field's name alone.
-- `related_finding_ids`: a recon id whose text names this very field. Else leave it out.
+- NO `related_finding_ids`: an id takes the place of this entry.
 - `title`: "Two readers: a second \"plan\" in the body passes the check and opens a locked plan".
 - `evidence`: the last line of the script: refused alone, before and after; the form; what came back, in its
   words ("piece 2 (28 characters)" when it prints no letters); the answer to the unknown value; for question 2
@@ -442,12 +442,14 @@ def whose(name, password):                           # the fields, paths and the
 a, b = whose(PLAIN, FIRST), whose(ODD, NEW)
 c = "not asked" if a == b else whose(PLAIN, NEW)     # a wrong password for the first account: two per call at most
 d = whose(PLAIN, "no-" + NEW)
-print("first account:", a, "| odd name, new password:", b, "| plain name, new password:", c, "| wrong password:", d)
+print("first account:", a, "| odd name, new password gives", b, "| plain name, new password gives", c, "| wrong password gives", d)
 if d.isdigit() or not (a.isdigit() or c.isdigit()): end("NO ANSWER. Correct fields or pattern, once: the first account needs a number, a wrong password must give none.")
 if not a.isdigit(): end("JOINED. The sign-up REPLACED the password of the first account: it opens with the new one alone. Tell the user now.")
 end("JOINED. The new sign-up opens the FIRST account." if a in (b, c) else "SEPARATE. No bug." if b.isdigit() else "NO ANSWER for the odd name.")
 ```
-5. JOINED: question 3, level 3, record it. Change nothing in the account, open no other page of it.
+5. JOINED: question 3, level 3, record it. It alone gets a second entry: `access_gained`, with the same `weakness`,
+   `url`, `http_method` and `parameter`, also in `exploit_details`, there without a user name or password.
+   Change nothing in the account, open no other page of it.
 6. Your final answer names each account you made, by name and address, for the user to delete. Delete
    nothing yourself. At the very end: `rm -f /tmp/NAME.pw`.
 """

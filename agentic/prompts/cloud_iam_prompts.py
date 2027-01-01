@@ -128,6 +128,7 @@ last fact. All its paths go into this entry.
 - `severity`: "critical" when it reaches full rights of the account, "high" for a stronger identity, else "medium".
 - `url`: the page or file where the key lay, else the provider's API host. `parameter`: the identity (ARN, mail, application id).
 - `related_finding_ids`: the exact graph id of the leaked key this identity belongs to, when there is one.
+- `exploit_succeeded`: false, no path was taken.
 - `title`: "AWS user build can rewrite its own policy".
 - `evidence`: identity, account, right and target as asked, the decision, the control and its refusal, the policy that gives
   it, what was not checked, "nothing was changed". Write "key" and the short form the script prints, never the
