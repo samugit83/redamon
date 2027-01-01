@@ -154,6 +154,12 @@ export const KNOWN_ATTACK_PATH_CONFIG: Record<string, { label: string; shortLabe
     color: 'var(--accent-plum, #a0628f)',
     bgColor: 'rgba(160, 98, 143, 0.15)',
   },
+  parser_differential: {
+    label: 'Parser Differentials',
+    shortLabel: 'PARSE',
+    color: 'var(--accent-salmon, #f898a0)',
+    bgColor: 'rgba(248, 152, 160, 0.15)',
+  },
   access_control: {
     label: 'Broken Access Control',
     shortLabel: 'AUTHZ',

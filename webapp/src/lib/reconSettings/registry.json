@@ -1642,7 +1642,7 @@
    "unit": "seconds"
   },
   "attackSkillConfig": {
-   "default": "{\"builtIn\":{\"cve_exploit\":false,\"supply_chain_cicd\":false,\"brute_force_credential_guess\":false,\"phishing_social_engineering\":false,\"denial_of_service\":false,\"sql_injection\":false,\"xss\":false,\"ssrf\":false,\"rce\":false,\"deserialization\":false,\"template_injection\":false,\"path_traversal\":false,\"api_protocol_attacks\":false,\"access_control\":false,\"web_cache_poisoning\":false,\"http_request_smuggling\":false,\"xxe\":false,\"crypto_attack\":false,\"orm_nosql_injection\":false,\"federated_identity\":false,\"account_takeover\":false,\"business_logic\":false,\"race_condition\":false,\"llm_application_attack\":false,\"cloud_iam\":false},\"user\":{}}",
+   "default": "{\"builtIn\":{\"cve_exploit\":false,\"supply_chain_cicd\":false,\"brute_force_credential_guess\":false,\"phishing_social_engineering\":false,\"denial_of_service\":false,\"sql_injection\":false,\"xss\":false,\"ssrf\":false,\"rce\":false,\"deserialization\":false,\"template_injection\":false,\"path_traversal\":false,\"api_protocol_attacks\":false,\"parser_differential\":false,\"access_control\":false,\"web_cache_poisoning\":false,\"http_request_smuggling\":false,\"xxe\":false,\"crypto_attack\":false,\"orm_nosql_injection\":false,\"federated_identity\":false,\"account_takeover\":false,\"business_logic\":false,\"race_condition\":false,\"llm_application_attack\":false,\"cloud_iam\":false},\"user\":{}}",
    "form_section": "AttackSkillsSection",
    "group": "agent",
    "has_default": true,
@@ -10806,6 +10806,26 @@
    "type": "int",
    "unit": "threads"
   },
+  "parserDifferentialStateChangeEnabled": {
+   "default": false,
+   "form_section": "ParserDifferentialSection",
+   "group": "attack",
+   "has_default": true,
+   "mcp": "settable",
+   "meaning": "Lets the agent sign up at most two test accounts with addresses the user gives, one of them under the same name in other Unicode letters, and sign in to both, to show that two names open one account. The accounts stay until the user deletes them. When off, the agent only compares how pages read a value and saves nothing. Not used in stealth mode or when the engagement forbids exploitation. A document that forbids new accounts, or changes to data, sets it to false.",
+   "optional": false,
+   "phase": "standalone",
+   "prisma_type": "Boolean",
+   "roe_capped": false,
+   "roe_parse": "tighten_only",
+   "roe_safe_value": false,
+   "runtime_key": null,
+   "share": "gate",
+   "tool": "parser_differential",
+   "traffic": "active",
+   "type": "boolean",
+   "unit": "none"
+  },
   "pathTraversalArchiveExtractionEnabled": {
    "default": false,
    "form_section": "PathTraversalSection",
@@ -18057,6 +18077,12 @@
    ],
    "title": "ParamSpider",
    "traffic": "passive"
+  },
+  "parser_differential": {
+   "form_section": "ParserDifferentialSection",
+   "phase": "standalone",
+   "title": "Parser Differentials",
+   "traffic": "active"
   },
   "path_traversal": {
    "form_section": "PathTraversalSection",

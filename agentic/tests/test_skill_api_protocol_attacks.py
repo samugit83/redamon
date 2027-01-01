@@ -1891,13 +1891,13 @@ class AgentLayers(unittest.TestCase):
         self.assertLessEqual(len(section.strip()) + len(questions), 700)
         self.assertNotIn(SKILL, c.build_skill_menu({"xss"}, []))
 
-    def test_it_stands_directly_before_its_fallback(self):
+    def test_it_stands_before_its_fallback(self):
         """The narrow skill is read before the broad one, in the menu and in the full prompt."""
         from prompts import classification as c
         from state import KNOWN_ATTACK_PATHS
         menu = c.build_skill_menu(set(KNOWN_ATTACK_PATHS), [])
         order = re.findall(r"(?m)^### ([a-z_]+) ", menu)
-        self.assertEqual(order[order.index(SKILL) + 1], "access_control")
+        self.assertEqual(order[order.index(SKILL) + 1:][:2], ["parser_differential", "access_control"])
         # The cap for all built-in skills together: 50% over the 29,051 characters the menu had before the
         # agent-only skills. A reminder of the turn carries this text.
         self.assertLessEqual(len(menu), 43_576)
@@ -1907,7 +1907,7 @@ class AgentLayers(unittest.TestCase):
         for shape in (r"(?m)^### ([a-z_]+) ", r"(?m)^\s+- \*\*([a-z_]+)\*\*:"):
             with self.subTest(shape):
                 order = re.findall(shape, full)
-                self.assertEqual(order[order.index(SKILL) + 1], "access_control")
+                self.assertEqual(order[order.index(SKILL) + 1:][:2], ["parser_differential", "access_control"])
 
     def test_no_keyword_belongs_to_two_skills(self):
         from prompts import classification as c
@@ -2060,7 +2060,7 @@ class WebappLayers(unittest.TestCase):
         self.assertIn(f"{{enabled && skill.id === '{SKILL}' && (", card)
         self.assertIn("<ApiProtocolSection data={data} updateField={updateField} />", card)
         order = re.findall(r"(?m)^    id: '(\w+)',$", card.split("type AttackSkillConfig", 1)[0])
-        self.assertEqual(order[order.index(SKILL) + 1], "access_control")
+        self.assertEqual(order[order.index(SKILL) + 1:][:2], ["parser_differential", "access_control"])
         body = flat(self._read(f"{self.SECTIONS}/ApiProtocolSection.tsx"))
         for text in (f"updateField('{self.FIELD}', checked)", f"data.{self.FIELD} ?? false", f'aria-label="{self.LABEL}"',
                      f"{self.LABEL}</span>", self.TEXT, self.WARNING, "{on && ("):

@@ -422,6 +422,11 @@ tools:
     module: "recon.main_recon_modules.resource_enum"
     partial_recon_module: "parameter_discovery"
     form_section: "ParamSpiderSection"
+  parser_differential:
+    title: "Parser Differentials"
+    phase: standalone
+    traffic: active
+    form_section: "ParserDifferentialSection"
   path_traversal:
     title: "Path traversal"
     phase: standalone
@@ -8120,6 +8125,26 @@ fields:
       How many paramspider operations run at once. The memory governor scales it
       down when the host is short of RAM, so the effective value can be below what
       is written here.
+  parserDifferentialStateChangeEnabled:
+    tool: parser_differential
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    share: gate
+    roe_parse: tighten_only
+    roe_safe_value: false
+    group: attack
+    meaning: >-
+      Lets the agent sign up at most two test accounts with addresses the user
+      gives, one of them under the same name in other Unicode letters, and
+      sign in to both, to show that two names open one account. The accounts
+      stay until the user deletes them. When off, the agent only compares how
+      pages read a value and saves nothing. Not used in stealth mode or when
+      the engagement forbids exploitation. A document that forbids new
+      accounts, or changes to data, sets it to false.
   pathTraversalArchiveExtractionEnabled:
     tool: path_traversal
     runtime_key: null

@@ -121,3 +121,13 @@ WEB_CACHE_SAFE_STATE = _READ_ONLY + """ An input
   (action="transition_phase").
 - An input never goes to a page that acts: login, cart, payment, a form that sends something.
 """
+
+PARSER_DIFFERENTIAL_SAFE_VALUES = _values(
+    "a preview, a profile, an export, a lookup",
+    "the object's id present, 1 record, TWO READINGS")
+
+PARSER_DIFFERENTIAL_SAFE_STATE = _READ_ONLY + """ The sign-in with
+  the test account of the user is the one POST before that. A value sent in two readings waits for the exploitation phase (action="transition_phase"), also by GET.
+- Exploitation phase: a POST goes only to a place that reads (a preview, a search, an estimate, a
+  check). What saves, sends or signs up needs the section TWO ACCOUNTS, if it is below.
+"""

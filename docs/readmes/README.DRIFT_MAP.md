@@ -299,7 +299,7 @@ generators' inputs, complete today.
 | the password policy `webapp/scripts/lib/password-policy.json`, read by TS and `.mjs`; the floors in `redamon.sh` and `deploy.sh` | `webapp/src/lib/authz/passwordPolicy.drift.test.ts` |
 | workspace-transfer failure codes and stop reasons (`agentic/workspace_import/errors.py`, `mirror.py`) <-> the transfers panel | `FileSystemDrawer/transferMessages.contract.test.ts` (skips when the Python files are absent) |
 | the agent's download card <-> `FileDownloadCard` | `tests/fixtures/download_card/owner_card.json` (`agentic/tests/test_download_card_workspace.py`, `FileDownloadCard.route.test.tsx`) |
-| Tradecraft skill topics == `KNOWN_ATTACK_PATHS` (25, count-locked) | `webapp/src/lib/tradecraft/vocab.test.ts` |
+| Tradecraft skill topics == `KNOWN_ATTACK_PATHS` (26, count-locked) | `webapp/src/lib/tradecraft/vocab.test.ts` |
 | the Tradecraft site fixtures == what `make_fixtures.py` writes | `agentic/tests/test_tradecraft_doubles.py` |
 | Tradecraft adds no environment key: the agent and webapp compose `environment:` keys and `.env.example` pinned as at the plan's base commit, so any new key, Tradecraft's or not, must join the list (a hand copy, section 3.3) | `tests/tradecraft_no_new_env_test.sh` |
 | shared vectors read by both languages | `recon/tests/fixtures/roe_exclusion_vectors.json` (recon, agent, webapp, AI attack-surface and orchestrator partial-run RoE matchers), `recon/tests/fixtures/roe_time_window_vectors.json`, `recon/tests/fixtures/partial_typed_input_roe_vectors.json`, `tests/fixtures/machine_credential/vectors.json`, `webapp/src/lib/triage/disposition.vectors.json`, `disposition.gates.vectors.json`, `agentic/tests/fixtures/tradecraft_contract/`, `tests/fixtures/download_card/owner_card.json`, `webapp/src/lib/llmTemperature.vectors.json`, `webapp/src/app/graph/components/Triage/triageScore.vectors.json`, `recon_orchestrator/tests/fixtures/hard_guardrail_vectors.json`, `tests/fixtures/scope_groups_contract.json`, `tests/fixtures/legacy_domain_vectors.json`, `tests/fixtures/ip_hostname_vectors.json`, `webapp/src/lib/engagement.derivation.fixtures.json`, `recon/tests/fixtures/public_suffix_vectors.json`, `agentic/tests/fixtures/redaction_vectors.json`, `agentic/tests/fixtures/skill_metadata_contract.json`, `webapp/src/lib/mcp/contracts/triage_mute.json`, `webapp/src/app/graph/components/MuteNode/multiMuteSuggest.contract.json`, `webapp/src/lib/nodeFilters/contracts/*.json`, `services/plugin_runner/sdk/contract_cases.json`, `services/plugin_runner/tests/runner_contract_cases.json` |
@@ -408,23 +408,23 @@ avoid adding keys: the companions inherit their parent's phase gate
 
 ### 4.2 Built-in attack skills and community skills
 
-**Source of truth:** `KNOWN_ATTACK_PATHS` in `agentic/state.py` (25 skills).
+**Source of truth:** `KNOWN_ATTACK_PATHS` in `agentic/state.py` (26 skills).
 The ten layers are listed in `skills/builtin-agent-skill/SKILL.md`. Every layer
-names all 25, and the Prisma default's values equal Python's
+names all 26, and the Prisma default's values equal Python's
 (`agentic/tests/test_prisma_default_parity.py`).
 
 | Layer | Where | Guard |
 |---|---|---|
-| Classifier | `_BUILTIN_SKILL_MAP` (`classification.py:137`) and `_CLASSIFICATION_INSTRUCTIONS` (`:155`), 25 each | PART (see below) |
+| Classifier | `_BUILTIN_SKILL_MAP` (`classification.py:137`) and `_CLASSIFICATION_INSTRUCTIONS` (`:155`), 26 each | PART (see below) |
 | Settings default | `ATTACK_SKILL_CONFIG.builtIn` `agentic/project_settings.py:420` | PART |
 | Prisma default (**frozen copy**) | `attackSkillConfig @default(...)` `schema.prisma:1666` | TEST for the values (`test_prisma_default_parity.py`); existing rows need a backfill, same as 4.1 (`get_enabled_builtin_skills` reads only stored keys) |
-| Form default | `DEFAULT_CONFIG` `AttackSkillsSection.tsx:172-190` | PART (`AttackSkillsSection.default.test.tsx` renders two toggles and asserts 5 Prisma values as literals; all 25 agree today) |
+| Form default | `DEFAULT_CONFIG` `AttackSkillsSection.tsx:172-190` | PART (`AttackSkillsSection.default.test.tsx` renders two toggles and asserts 5 Prisma values as literals; all 26 agree today) |
 | UI toggle + badge | `AttackSkillsSection.tsx`, `AIAssistantDrawer/phaseConfig.ts` | PART |
 | Drawer tooltip | `BUILT_IN_SKILLS` in `webapp/src/app/api/users/[id]/attack-skills/available/route.ts` | PART |
-| Example prompts | `AIAssistantDrawer/suggestionData.ts` (18 skills have their own group id) | PART |
+| Example prompts | `AIAssistantDrawer/suggestionData.ts` (19 skills have their own group id) | PART |
 | Unclassified routing table | `agentic/prompts/unclassified_prompts.py:32-47` | TEST (`agentic/tests/test_unclassified_routing_table.py`); the classifier text in `classification.py` is prose |
-| Plugin-overridable parts | `agentic/prompts/skill_parts.py` `_SPECS` (203 parts over the 25 skills); the webapp fetches them at runtime from `GET /plugins/skill-parts` (`skillPartsRegistry.ts`, not a copy) | TEST (`test_skill_parts_registry.py:143-145`, `skillDisplayName.test.ts`) |
-| Tradecraft skill topics | `webapp/src/lib/tradecraft/vocab.json` (copied to `agentic/tradecraft/vocab.json` by `gen-tradecraft-spec.mjs`) | TEST (`vocab.test.ts` reads `KNOWN_ATTACK_PATHS`, count-locked at 25) |
+| Plugin-overridable parts | `agentic/prompts/skill_parts.py` `_SPECS` (213 parts over the 26 skills); the webapp fetches them at runtime from `GET /plugins/skill-parts` (`skillPartsRegistry.ts`, not a copy) | TEST (`test_skill_parts_registry.py:143-145`, `skillDisplayName.test.ts`) |
+| Tradecraft skill topics | `webapp/src/lib/tradecraft/vocab.json` (copied to `agentic/tradecraft/vocab.json` by `gen-tradecraft-spec.mjs`) | TEST (`vocab.test.ts` reads `KNOWN_ATTACK_PATHS`, count-locked at 26) |
 | Golden prompt hashes | `agentic/tests/fixtures/skill_workflow_golden.json` | GEN-like: fails until re-recorded with `record_skill_golden.py` |
 | Wiki | `redamon.wiki/Agent-Skills.md` and per-skill pages | links and anchors: TEST (`tests/test_docs_not_stale.py` P21) |
 

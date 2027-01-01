@@ -75,6 +75,11 @@ const BUILT_IN_SKILLS = [
     description: 'GraphQL fields and mutations, gRPC and its JSON paths, webhooks: shows that one door to the same data checks who is asking and another does not. Works on your own two test accounts',
   },
   {
+    id: 'parser_differential',
+    name: 'Parser Differentials',
+    description: 'Two parts of the target read one value differently: a field sent twice, a form against the address, a name in other letters. Shows that the check takes one reading and the action the other. Reads only, unless you let it create test accounts',
+  },
+  {
     id: 'access_control',
     name: 'Broken Access Control',
     description: 'Authorization bypass: forced browsing, IDOR / BOLA, vertical/horizontal privilege escalation, HTTP verb tampering, 401/403 path-normalization and trust-header bypass, hidden-field / role tampering, JWT attacks, and CORS/GraphQL authz flaws',

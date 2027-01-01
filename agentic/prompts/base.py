@@ -807,6 +807,21 @@ def build_attack_path_behavior(attack_path_type):
             "use a right you found, whoever asks for it. Where the settings block says DISABLED, name the "
             "reason, say \"not tested\" and stop, without a call first."
         )
+    elif attack_path_type == "parser_differential":
+        return (
+            "In informational phase: normal requests only. Read the pages and scripts of the places the user "
+            "names, at most five, sign in once if they ask for it, and write down for each place one value "
+            "this account may use, one it may not, and the request that carries them. Request the transition "
+            "as soon as you have that for ONE place: every pair waits for exploitation. Then one call of the "
+            "skill's script per place: it sends the values alone, the pair and the controls, and its last "
+            "line RESULT decides. An error, a 500, another wording or \"free\" is no proof: only the object of "
+            "the refused value, while that value alone stays refused. Send only to places that read, and "
+            "never around a REFUSED or STOPPED. Record TWO READINGS IN THE SAME RESPONSE that reads it by "
+            "filling output_analysis.chain_findings (a field, not a tool). It ends when each named place has "
+            "its answer. Where the settings block says that a step is DISABLED, do not do it in any phase: "
+            "when only that step can do what was asked, name the rule or the setting, say \"not tested\" and "
+            "stop, without opening a page."
+        )
     elif attack_path_type == "http_request_smuggling":
         return (
             "In informational phase: confirm a FRONT/back-end HTTP chain exists (a proxy, cache, or "
@@ -1267,7 +1282,7 @@ def build_roe_prompt_section():
 #: sentence in the skill's own text did not cancel it. A skill that has to find its target on the
 #: host (an unknown parameter, a service) does not belong here.
 FOCUSED_SKILLS = frozenset({
-    "federated_identity", "account_takeover", "business_logic", "race_condition", "llm_application_attack", "api_protocol_attacks", "web_cache_poisoning", "cloud_iam",
+    "federated_identity", "account_takeover", "business_logic", "race_condition", "llm_application_attack", "api_protocol_attacks", "web_cache_poisoning", "cloud_iam", "parser_differential",
 })
 
 _FOCUS_RULES = """## Stay with what {who} names

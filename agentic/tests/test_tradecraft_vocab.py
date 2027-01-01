@@ -25,7 +25,7 @@ def _known_attack_paths() -> set[str]:
 
 def test_loads_with_every_list():
     vocab = load_vocab()
-    assert len(vocab.topics) == 32
+    assert len(vocab.topics) == 33
     assert vocab.kind_ids == ("payloads", "bypasses", "techniques", "tool_commands", "poc", "writeups", "theory", "detection")
     assert len(vocab.recipes) == 10
     assert vocab.technologies and vocab.synonyms
@@ -36,7 +36,7 @@ def test_loads_with_every_list():
 
 def test_skill_topics_are_the_known_attack_paths():
     assert set(load_vocab().skill_topic_ids) == _known_attack_paths()
-    assert len(load_vocab().skill_topic_ids) == 25
+    assert len(load_vocab().skill_topic_ids) == 26
 
 
 def test_resolve_kind():

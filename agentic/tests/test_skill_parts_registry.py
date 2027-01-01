@@ -163,6 +163,7 @@ EXPECTED = [
     ("access_control", "business_logic_pointer", "plain"),
     ("access_control", "race_pointer", "plain"),
     ("access_control", "api_protocol_pointer", "plain"),
+    ("access_control", "parser_differential_pointer", "plain"),
     ("access_control", "route_exposure_leads", "plain"),
     ("access_control", "route_exposure_browser_leads", "plain"),
     ("federated_identity", "tools", "template"),
@@ -195,6 +196,15 @@ EXPECTED = [
     ("cloud_iam", "proof", "plain"),
     ("cloud_iam", "reader", "plain"),
     ("cloud_iam", "object", "plain"),
+    ("parser_differential", "tools", "template"),
+    ("parser_differential", "safe_state", "plain"),
+    ("parser_differential", "safe_values", "plain"),
+    ("parser_differential", "proof", "plain"),
+    ("parser_differential", "reader", "plain"),
+    ("parser_differential", "letters", "plain"),
+    ("parser_differential", "more_forms", "plain"),
+    ("parser_differential", "accounts", "plain"),
+    ("parser_differential", "reference", "plain"),
     ("http_request_smuggling", "tools", "plain"),
     ("http_request_smuggling", "zero_cl_step", "plain"),
     ("http_request_smuggling", "expect_step", "plain"),
@@ -242,6 +252,7 @@ EXPECTED_PLACEHOLDERS = {
     "web_cache_poisoning/tools": {"web_cache_inputs", "web_cache_data_handling"},
     "crypto_attack/timing_compare": {"crypto_pause"},
     "cloud_iam/tools": {"cloud_iam_object", "cloud_iam_questions"},
+    "parser_differential/tools": {"parser_tests", "parser_accounts", "parser_data_handling"},
     "xss/tools": {"xss_blind_callback_enabled", "xss_csp_bypass_enabled", "xss_dalfox_enabled"},
     "ssrf/h2_connect": {"ssrf_connect_ports"},
     "ssrf/tools": {"ssrf_cloud_metadata_enabled", "ssrf_cloud_providers", "ssrf_cloud_section",
@@ -277,7 +288,7 @@ def _resolve(constant: str):
 def test_parts_and_order_are_the_published_list():
     got = [(p.skill_id, p.part_id, p.kind) for p in skill_parts.all_parts()]
     assert got == EXPECTED
-    assert len(got) == 203
+    assert len(got) == 213
 
 
 def test_text_is_the_module_constant_itself():

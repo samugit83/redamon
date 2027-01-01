@@ -101,7 +101,7 @@ def test_only_these_parts_are_new():
         "path_traversal/validate_secrets", "rce/route_exposure_consoles", "rce/heapdump_analysis",
         "rce/injection_point_leads",
         "rce/argument_injection", "rce/argument_injection_command", "rce/soap_client_proxy", "rce/ssti_el", "rce/ssti_el_pointer", "rce/ssti_el_oob", "rce/ssti_el_reference",
-        "access_control/lifecycle_sweep", "access_control/fail_open", "access_control/step_record", "access_control/safe_values", "access_control/safe_state", "access_control/api_protocol_pointer", "access_control/race_pointer", "access_control/business_logic_pointer", "access_control/account_takeover_pointer", "access_control/federated_pointer", "access_control/orm_nosql_pointer",
+        "access_control/lifecycle_sweep", "access_control/fail_open", "access_control/step_record", "access_control/safe_values", "access_control/safe_state", "access_control/api_protocol_pointer", "access_control/parser_differential_pointer", "access_control/race_pointer", "access_control/business_logic_pointer", "access_control/account_takeover_pointer", "access_control/federated_pointer", "access_control/orm_nosql_pointer",
         "path_traversal/file_delete", "path_traversal/file_delete_off", "path_traversal/file_delete_proof", "path_traversal/safe_values", "path_traversal/safe_state"}
 
 

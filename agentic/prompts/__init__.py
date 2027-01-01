@@ -257,6 +257,19 @@ from .cloud_iam_prompts import (
     build_cloud_iam_parts,
 )
 
+# Re-export from Parser Differentials prompts
+from .parser_differential_prompts import (
+    PARSER_DIFFERENTIAL_TOOLS,
+    PARSER_DIFFERENTIAL_PROOF,
+    PARSER_DIFFERENTIAL_READER,
+    PARSER_DIFFERENTIAL_LETTERS,
+    PARSER_DIFFERENTIAL_MORE_FORMS,
+    PARSER_DIFFERENTIAL_ACCOUNTS,
+    PARSER_DIFFERENTIAL_REFERENCE,
+    ACCESS_CONTROL_PARSER_DIFFERENTIAL_POINTER,
+    build_parser_differential_parts,
+)
+
 # Re-export from XML External Entity (XXE) injection prompts
 from .xxe_prompts import XXE_TOOLS
 from .crypto_attack_prompts import (
@@ -324,6 +337,8 @@ from .access_control_prompts import (
     ACCESS_CONTROL_TOOLS, ACCESS_CONTROL_ROUTE_EXPOSURE_LEADS, ACCESS_CONTROL_ROUTE_EXPOSURE_BROWSER_LEADS,
 )
 from .safe_handling_prompts import (
+    PARSER_DIFFERENTIAL_SAFE_STATE,
+    PARSER_DIFFERENTIAL_SAFE_VALUES,
     ACCESS_CONTROL_SAFE_STATE,
     ACCESS_CONTROL_SAFE_VALUES,
     LLM_APP_SAFE_STATE,
@@ -892,6 +907,10 @@ def _build_builtin_skill_workflow_parts(
         if "api_protocol_attacks" in enabled_builtins:
             parts.append(_seam.resolve_skill_part(
                 "access_control", "api_protocol_pointer", ACCESS_CONTROL_API_PROTOCOL_POINTER))
+        # parser_differential renders nothing where execute_code is not allowed.
+        if "parser_differential" in enabled_builtins and "execute_code" in allowed_tools:
+            parts.append(_seam.resolve_skill_part(
+                "access_control", "parser_differential_pointer", ACCESS_CONTROL_PARSER_DIFFERENTIAL_POINTER))
         if get_setting('ROUTE_EXPOSURE_ENABLED', False):
             parts.append(_seam.resolve_skill_part(
                 "access_control", "route_exposure_leads", ACCESS_CONTROL_ROUTE_EXPOSURE_LEADS))
@@ -918,6 +937,11 @@ def _build_builtin_skill_workflow_parts(
             and "cloud_iam" in enabled_builtins
             and "execute_code" in allowed_tools):
         parts.extend(build_cloud_iam_parts(get_setting, allowed_tools))
+        return parts
+    elif (attack_path_type == "parser_differential"
+            and "parser_differential" in enabled_builtins
+            and "execute_code" in allowed_tools):
+        parts.extend(build_parser_differential_parts(get_setting, allowed_tools))
         return parts
     elif (attack_path_type == "http_request_smuggling"
             and "http_request_smuggling" in enabled_builtins
@@ -1498,6 +1522,18 @@ __all__ = [
     "CLOUD_IAM_OBJECT",
     "SSRF_CLOUD_IAM_POINTER",
     "build_cloud_iam_parts",
+    # Parser Differentials
+    "PARSER_DIFFERENTIAL_TOOLS",
+    "PARSER_DIFFERENTIAL_PROOF",
+    "PARSER_DIFFERENTIAL_READER",
+    "PARSER_DIFFERENTIAL_LETTERS",
+    "PARSER_DIFFERENTIAL_MORE_FORMS",
+    "PARSER_DIFFERENTIAL_ACCOUNTS",
+    "PARSER_DIFFERENTIAL_REFERENCE",
+    "ACCESS_CONTROL_PARSER_DIFFERENTIAL_POINTER",
+    "build_parser_differential_parts",
+    "PARSER_DIFFERENTIAL_SAFE_STATE",
+    "PARSER_DIFFERENTIAL_SAFE_VALUES",
     # Post-exploitation
     "POST_EXPLOITATION_TOOLS_STATEFULL",
     "POST_EXPLOITATION_TOOLS_STATELESS",

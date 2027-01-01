@@ -731,6 +731,7 @@ export const DOWNGRADE_COLUMNS = [
   { table: 'projects', column: 'path_traversal_file_delete_enabled', step: null, feature: 'Path Traversal: file delete', unset: 'false', lost: "each project's switch for proving a file delete (off again after a re-upgrade)" },
   { table: 'projects', column: 'dos_message_amplification_enabled', step: null, feature: 'Availability Testing: message amplification', unset: 'false', lost: "each project's switch for the email/SMS amplification test (off again after a re-upgrade)" },
   { table: 'projects', column: 'cloud_iam_mutation_enabled', step: null, feature: 'Cloud IAM skill', unset: 'false', lost: "each project's switch for creating one test object in a cloud account (off again after a re-upgrade)" },
+  { table: 'projects', column: 'parser_differential_state_change_enabled', step: null, feature: 'Parser Differentials skill', unset: 'false', lost: "each project's switch for creating test accounts with lookalike names (off again after a re-upgrade)" },
   { table: 'projects', column: 'naabu_run_timeout', step: null, feature: 'Naabu run timeout (recon audit R-9)', unset: '1800', lost: "each project's Naabu run timeout" },
   ...[
     ['recon', 'full recon'],

@@ -150,6 +150,11 @@ stop and inform the user honestly — do NOT proceed with noisy techniques.
 - FORBIDDEN: the test object, lists of roles or accounts, a second identity, every scanner
 - Tell the user that this cannot be quiet: the owner's log names the key and the address of each call
 
+### parser_differential -- RESTRICTED
+- At most 3 normal requests per run, one execute_curl call each, with a realistic User-Agent: the page, its script, one allowed value. More needs action="ask_user" first
+- FORBIDDEN: a field sent twice, odd letters or encodings, a changed content type, a sign-up, request loops in execute_code, redamon.batch, redamon.fuzz
+- Report a place where two parts may read one value as "suspected, not tested". Record nothing as confirmed
+
 ### template_injection -- RESTRICTED
 - At most 3 requests per field, one execute_curl call each, with a realistic User-Agent. No request loop in execute_code
 - Allowed: a random product in the page or in an error text, one true/false pair, one harmless version read

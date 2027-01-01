@@ -412,6 +412,21 @@ export const EXPLOITATION_GROUPS: SESubGroup[] = [
     ],
   },
   {
+    id: 'parser_differential',
+    title: 'Parser Differentials',
+    items: [
+      {
+        suggestions: [
+          { label: 'Two readers of one request', prompt: 'The gateway checks the plan and the application behind it builds the preview. Do both read the same request alike?' },
+          { label: 'A field sent twice', prompt: 'Can a field that is sent twice get a locked report past the check?' },
+          { label: 'Body against address', prompt: 'Does the same field in the address and in the body pass the plan check?' },
+          { label: 'A locked word in other letters', prompt: 'Can a visitor open a locked topic by writing its name in fullwidth letters?' },
+          { label: 'Names that look alike', prompt: 'Does our sign-up take a name with lookalike letters for a new name? Do not create accounts' },
+        ],
+      },
+    ],
+  },
+  {
     id: 'access_control',
     title: 'Broken Access Control',
     items: [

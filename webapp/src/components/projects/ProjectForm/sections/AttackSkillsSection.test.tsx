@@ -30,7 +30,7 @@ afterEach(() => {
 })
 
 describe('built-in skills', () => {
-  test('lists the 25 built-in skills', async () => {
+  test('lists the 26 built-in skills', async () => {
     draw()
     // Each built-in skill renders its name; count the "Active" badges on the skill cards.
     expect(await screen.findByText('SQL Injection')).toBeInTheDocument()
@@ -39,7 +39,7 @@ describe('built-in skills', () => {
     expect(screen.getByText('Availability Testing')).toBeInTheDocument()
     expect(screen.getByText('Template Injection')).toBeInTheDocument()
     // All off, so no sub-settings add a switch: one per skill.
-    expect(screen.getAllByRole('switch')).toHaveLength(25)
+    expect(screen.getAllByRole('switch')).toHaveLength(26)
   })
 
   test('Template Injection: turned on by its own id, and its settings show only while it is on', async () => {
@@ -79,7 +79,7 @@ describe('built-in skills', () => {
 
     draw({ attackSkillConfig: { builtIn: { [id]: true }, user: {} } })
     expect(await screen.findByRole('switch', { name })).toHaveAttribute('aria-checked', 'true')
-    expect(screen.getAllByRole('switch')).toHaveLength(25)
+    expect(screen.getAllByRole('switch')).toHaveLength(26)
   })
 
   test('CI/CD and Supply Chain: turned on by its own id, and it brings no setting of its own', async () => {
@@ -136,6 +136,17 @@ describe('built-in skills', () => {
 
     draw({ attackSkillConfig: { builtIn: { cloud_iam: true }, user: {} } })
     expect(await screen.findByRole('switch', { name: 'Create one test object in the cloud account' })).toBeInTheDocument()
+  })
+
+  test('Parser Differentials: turned on by its own id, and its setting shows only while it is on', async () => {
+    const { updateField } = draw()
+    fireEvent.click(await screen.findByRole('switch', { name: 'Parser Differentials' }))
+    expect(updateField).toHaveBeenCalledWith('attackSkillConfig', { builtIn: { parser_differential: true }, user: {} })
+    expect(screen.queryByRole('switch', { name: 'Create test accounts' })).toBeNull()
+    cleanup()
+
+    draw({ attackSkillConfig: { builtIn: { parser_differential: true }, user: {} } })
+    expect(await screen.findByRole('switch', { name: 'Create test accounts' })).toBeInTheDocument()
   })
 
   test('toggling a built-in skill writes attackSkillConfig', async () => {

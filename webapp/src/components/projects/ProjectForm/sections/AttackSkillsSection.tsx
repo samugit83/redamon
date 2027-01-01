@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import Link from 'next/link'
 import { SETTINGS_SKILLS_HREF } from '@/lib/settingsLinks'
-import { ChevronDown, Bug, KeyRound, Mail, Swords, Loader2, Settings, Zap, Database, Code2, Globe, Terminal, FolderTree, Download, ShieldAlert, FileCode2, Binary, Split, Search, GitBranch, ShieldOff, AlertTriangle, Upload, Files, Braces, Users, UserX, ShoppingCart, Timer, Bot, Webhook, Layers, Cloud } from 'lucide-react'
+import { ChevronDown, Bug, KeyRound, Mail, Swords, Loader2, Settings, Zap, Database, Code2, Globe, Terminal, FolderTree, Download, ShieldAlert, FileCode2, Binary, Split, Search, GitBranch, ShieldOff, AlertTriangle, Upload, Files, Braces, Users, UserX, ShoppingCart, Timer, Bot, Webhook, Layers, Cloud, ScanText } from 'lucide-react'
 import type { Project } from '@prisma/client'
 import { useProject } from '@/providers/ProjectProvider'
 import { Toggle } from '@/components/ui/Toggle/Toggle'
@@ -21,6 +21,7 @@ import { TemplateInjectionSection } from './TemplateInjectionSection'
 import { ApiProtocolSection } from './ApiProtocolSection'
 import { WebCachePoisoningSection } from './WebCachePoisoningSection'
 import { CloudIamSection } from './CloudIamSection'
+import { ParserDifferentialSection } from './ParserDifferentialSection'
 import { FederatedIdentitySection } from './FederatedIdentitySection'
 import { BusinessLogicSection } from './BusinessLogicSection'
 import { RaceConditionSection } from './RaceConditionSection'
@@ -166,6 +167,12 @@ const BUILT_IN_SKILLS: BuiltInSkillDef[] = [
     icon: <Webhook size={16} />,
   },
   {
+    id: 'parser_differential',
+    name: 'Parser Differentials',
+    description: 'Two parts of the target read one value differently: a field sent twice, a form against the address, a name in other letters. Shows that the check takes one reading and the action the other. Reads only, unless you let it create test accounts',
+    icon: <ScanText size={16} />,
+  },
+  {
     id: 'access_control',
     name: 'Broken Access Control',
     description: 'Authorization bypass: forced browsing, IDOR / BOLA, vertical/horizontal privilege escalation, HTTP verb tampering, 401/403 path-normalization and trust-header bypass, hidden-field / role tampering, JWT attacks, and CORS/GraphQL authz flaws',
@@ -257,6 +264,7 @@ const DEFAULT_CONFIG: AttackSkillConfig = {
     template_injection: false,
     path_traversal: false,
     api_protocol_attacks: false,
+    parser_differential: false,
     access_control: false,
     web_cache_poisoning: false,
     http_request_smuggling: false,
@@ -610,6 +618,9 @@ export function AttackSkillsSection({ data, updateField, projectId, onOpenRoe, i
                     )}
                     {enabled && skill.id === 'cloud_iam' && (
                       <CloudIamSection data={data} updateField={updateField} />
+                    )}
+                    {enabled && skill.id === 'parser_differential' && (
+                      <ParserDifferentialSection data={data} updateField={updateField} />
                     )}
 
                     {savedProjectId && (

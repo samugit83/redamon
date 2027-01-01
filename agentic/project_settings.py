@@ -485,6 +485,9 @@ DEFAULT_AGENT_SETTINGS: dict[str, Any] = {
     # Cloud IAM
     'CLOUD_IAM_MUTATION_ENABLED': False,                # One harmless object of the agent's own (an unattached policy, a disabled role, an unassigned role definition) is created in the cloud account the user named, and deleted again. It never raises rights, makes a key or passes a role. ROE_FORBIDDEN_CATEGORIES 'exploitation', an informational ROE_MAX_SEVERITY_PHASE and STEALTH_MODE switch it off too
 
+    # Parser Differentials
+    'PARSER_DIFFERENTIAL_STATE_CHANGE_ENABLED': False,  # At most two sign-ups with addresses the user gives, one under the same name in other letters, to show that two names open one account. They stay until the user deletes them. Off, the skill compares how pages read a name and saves nothing. ROE_FORBIDDEN_CATEGORIES 'exploitation', an informational ROE_MAX_SEVERITY_PHASE and STEALTH_MODE switch it off too
+
     # Attack Skill Configuration
     # Every built-in skill starts OFF in a new project: a person turns on the ones the
     # engagement covers. A missing key also reads as OFF, in the UI and in
@@ -509,6 +512,7 @@ DEFAULT_AGENT_SETTINGS: dict[str, Any] = {
             'account_takeover': False,
             'web_cache_poisoning': False,
             'cloud_iam': False,
+            'parser_differential': False,
             # Before enabling: execute_code / kali_shell raw sockets bypass check_egress,
             # the capture proxy AND the non-disableable is_hard_blocked tool guardrail
             # (it is enforced only against declared in-scope domains, never the host a
@@ -708,6 +712,8 @@ AGENT_SETTING_COLUMNS: dict[str, str] = {
     'WEB_CACHE_INPUT_TESTS_ENABLED': 'webCacheInputTestsEnabled',
     # Cloud IAM
     'CLOUD_IAM_MUTATION_ENABLED': 'cloudIamMutationEnabled',
+    # Parser Differentials
+    'PARSER_DIFFERENTIAL_STATE_CHANGE_ENABLED': 'parserDifferentialStateChangeEnabled',
     'ATTACK_SKILL_CONFIG': 'attackSkillConfig',
     'ROE_RAW_TEXT': 'roeRawText',
     'ROE_CLIENT_NAME': 'roeClientName',
