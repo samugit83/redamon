@@ -287,7 +287,7 @@ _PARSER_DIFFERENTIAL_SECTION = """### parser_differential - Parser Differentials
 _CLIENT_SIDE_DOM_SECTION = """### client_side_dom - What the Page's Own Script Is Led To Do
 - A link, stored value or uploaded file leads the app's own script to another address (client-side path traversal), a named element replaces a global it reads, or a late answer lands on the wrong object
 - Key distinction: no script of the attacker runs. That is xss
-- Keywords: CSPT, CSPT2CSRF, client-side traversal, DOM clobbering, named element, fetch address, single-page app route, out-of-order answers
+- Keywords: CSPT, CSPT2CSRF, client-side traversal, DOM clobbering, single-page app route, out-of-order answers
 """
 
 _CROSS_ORIGIN_ATTACKS_SECTION = """### cross_origin_attacks - Cross-Origin Attacks
@@ -472,6 +472,7 @@ _CLASSIFICATION_INSTRUCTIONS = {
       - Is it about a name or word in other letters that is joined or cleaned up after the check?""",
     'client_side_dom': """   - **client_side_dom**:
       - Can a link or a stored value change which address the page's own script asks for, or a global it reads?
+      - Do quick clicks act on the wrong item?
       - Boundary: a file read on the server is path_traversal, when listed.""",
     'cross_origin_attacks': """   - **cross_origin_attacks**:
       - Does a page on another site act through the browser of somebody who is signed in to the target?
