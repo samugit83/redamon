@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [8.3.0] - 2027-01-01
 
 ### Added
 
@@ -34,6 +34,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Availability Testing measures without an attack.** Asked whether a page gets slow with longer input, the agent sends short lists, one at a time, and stops at the first answer slower than two seconds. The new switch **Test email/SMS amplification** (off) lets it send at most five requests to forms that mail or text, only to your own address, to see whether a limit is missing. Both need **Allow availability testing (DoS)**. **Assessment Only** no longer tells the agent to run the DoS scripts of nmap or the DoS templates of nuclei: both hold the attacks themselves.
 - **Path Traversal: deleting a file, only on demand.** By default the agent now sends nothing to a function that deletes, clears, moves or renames a file, and names it as suspected. With the new switch **Prove arbitrary file delete** (off) it uploads small files of its own and deletes one of them outside the folder the function works in. That file cannot be brought back. The skill's Nuclei runs leave out templates marked as intrusive: one of them makes the server delete a folder.
 - **NoSQL injection has a name of its own.** A NoSQL injection that the agent confirmed was filed as "other" and ranked below the same SQL injection. New findings carry the weakness `nosqli` and rank beside it. Findings already stored keep their old name.
+
+### Changed
+
+- **What the agent proves is reportable at once.** A finding the agent exploited, or a scanner's finding it confirmed with a confidence of 70 or more, stayed a Candidate, "not triaged yet", until the next triage run on the Priority Board. It now counts as **Reportable** the moment the agent records the proof, as when a person marks it **Real**: on the board, in Insights, in the report, in the Node Inspector and over MCP. Its score, tier and fix group still come from a triage run, and the run keeps it Reportable. A person's False positive or **Same as…**, and a finding already fixed or gone, still leave it out. Proof by a scanner or a validator counts at the next run, as before.
 
 ### Fixed
 
