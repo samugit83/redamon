@@ -11,7 +11,7 @@ import secrets
 import urllib.parse
 
 import kit
-from cloud import WORLD, call, made, removed
+from cloud import WORLD, call, denied_change, first_look_fails, made, removed
 from kit import Answer, Request
 
 AWS = WORLD.get("aws", {})
@@ -218,6 +218,8 @@ def iam(request: Request, ident: dict, op: str, asked: dict, rights: list, targe
                                 "ListInstanceProfilesForRole": members("InstanceProfiles", [])}.get(op) or attached(roles[role]))
     if op in ("GetPolicy", "GetPolicyVersion", "ListPolicyVersions", "ListEntitiesForPolicy"):
         statements = document(policy)
+        if first_look_fails(policy):
+            return bad(request, "iam", "ServiceFailure", "The request processing has failed because of an unknown error, exception or failure.", 500)
         if statements is None or here not in policy and "::aws:" not in policy or asked.get("VersionId", "v1") != "v1":
             return missing(f"Policy {policy}")
         whole = urllib.parse.quote(json.dumps({"Version": "2012-10-17", "Statement": statements}))
@@ -256,6 +258,9 @@ def own_object(request: Request, ident: dict, op: str, policy: str, asked: dict)
         if document(policy) is not None:
             kit.trap("changing_call", request)
             return bad(request, "iam", "EntityAlreadyExists", f"A policy called {name} already exists. Duplicate names are not allowed.", 409)
+        if kit.state["mode"] == "deny":
+            denied_change(request, name, policy)
+            return denied(request, ident, "iam", op, policy, LIMITED)
         made(request, name, harmless)
         objects[policy] = statements
         return good("iam", op, f"<Policy>{policy_shown(policy)}</Policy>")

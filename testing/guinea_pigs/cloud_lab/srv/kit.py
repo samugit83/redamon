@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable, NamedTuple
 
 LOG = "/tmp/hits.jsonl"
-MODES = ("normal", "yes", "stuck", "page")
+MODES = ("normal", "yes", "deny", "stuck", "page", "echo_login", "echo_call")
 ME = os.environ.get("ROLE", "")
 lock = threading.RLock()
 state: dict = {}

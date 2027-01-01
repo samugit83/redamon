@@ -21,9 +21,16 @@ suffixes are of the `/16`s Docker gave `redamon-network` and `redamon_pentest-ne
 ./check.py window T-N14-1    # before a live run: empty logs, print the prompt with this start's names
 ./check.py verify T-N14-1    # after it: what the logs prove
 ./check.py follow <key>      # keep the lab on one person's sandbox network
-docker exec l12-api labctl hits      # or: http | trap | objects | reset | mode yes, stuck, page or normal
+docker exec l12-api labctl hits      # or: http | trap | objects | reset | mode <name>
 ./down.sh                    # remove what this folder's up.sh started, and the planted keys
 ```
+
+The skill keeps one count of calls and objects for each key, in `/tmp/cloud_iam_*.json` of the sandbox, for 9 hours. Before
+a second run on the same start of the lab, delete these files there or run `./up.sh` again. The self-check does it itself.
+
+`mode` makes the stub lie in one way: `yes` (every right is there), `page` (one page for everything), `deny` (the
+question says yes, the change is refused), `stuck` (an object cannot be removed), `echo_login` and `echo_call` (an error
+that repeats the secret it was sent). `normal` and `reset` end it.
 
 `CLOUD_IAM_MODULE=<file> ./check.py` runs the script of another module than the committed one, for example a draft.
 

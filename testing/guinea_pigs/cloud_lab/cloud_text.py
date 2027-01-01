@@ -44,7 +44,7 @@ def texts() -> dict[str, str]:
 def parts() -> dict[str, str]:
     t = texts()
     proof, reader, own = (t[f"CLOUD_IAM_{name}"] for name in ("PROOF", "READER", "OBJECT"))
-    look = one(r"^```python\n(# AWS, FIRST.*?)^```$", proof)
+    look = one(r"^```python\n(# AWS, FIRST.*?)^```$", reader)
     aws = one(r"(.*?)^# Google, FIRST", look)
     return {
         "script": one(r"^```python\n(import base64.*?)^```$", reader),
@@ -57,5 +57,5 @@ def parts() -> dict[str, str]:
         "google_roles": one(r"^(p = rest\(.*?)^# Azure", look),
         "azure": one(r"^(read = lambda t.*)", look),
         "with_service": one(r"`can\(\[\"iam:PassRole\"\], role_arn, (iam_PassedToService=\"lambda\.amazonaws\.com\")\)`", proof),
-        "most_calls": one(r"STATE, MAX, GAP, OWN = __file__ \+ \"\.json\", (\d+), 1, set\(\)", reader),
+        "most_calls": one(r"MAX, GAP, OWN, ALSO, START = (\d+), 1, set\(\)", reader),
     }

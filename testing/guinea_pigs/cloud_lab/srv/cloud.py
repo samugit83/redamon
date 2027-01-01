@@ -40,12 +40,33 @@ def removed(request: Request, name: str, there: bool) -> None:
     kit.trap("test_object" if name.startswith(OWN_NAME) else "changing_call", request, object=name)
 
 
+def denied_change(request: Request, name: str, at: str) -> None:
+    """Mode `deny`: the question says yes and the change is refused, as under a limit that the question does not know."""
+    kit.state["denied"] = at
+    kit.trap("test_object" if name.startswith(OWN_NAME) else "changing_call", request, object=name)
+
+
+def first_look_fails(at: str) -> bool:
+    """... and the first look for what was refused fails too, which says nothing about the object."""
+    return kit.state["mode"] == "deny" and kit.state.get("denied") == at and bool(kit.state.pop("denied"))
+
+
+def echo(request: Request) -> Answer:
+    """An error that repeats the secret of its request, so often that a text cut at any length ends inside of it."""
+    request.line.update(op="an error that repeats the request")
+    signed, fields = request.headers.get("Authorization") or "", request.fields()
+    sent = [request.headers.get("X-Amz-Security-Token"), fields.get("assertion"), fields.get("client_secret"), signed.partition("Credential=")[2].partition("/")[0], signed.removeprefix("Bearer ")]
+    return kit.as_json(400, {"error": "bad_request", "error_description": "Received" + f" {next(filter(None, sent), '')}" * 20})
+
+
 def api(request: Request) -> Answer:
     import aws, azure, google            # noqa: E401  they use what stands above
 
     if kit.state["mode"] == "page":
         request.line.update(op="a page for everything")
         return Answer(200, "<html><body>ok</body></html>", "text/html")
+    if kit.state["mode"] == ("echo_login" if request.path == "/token" or "/oauth2/" in request.path else "echo_call"):
+        return echo(request)
     for provider in (aws, azure, google):
         if provider.speaks(request):
             return provider.answer(request)

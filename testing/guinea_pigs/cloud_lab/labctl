@@ -1,5 +1,5 @@
 #!/usr/local/bin/python3
-"""The lab's own way in, from inside a container: labctl hits | http | trap | objects | reset | mode [normal|yes|stuck|page]"""
+"""The lab's own way in, from inside a container: labctl hits | http | trap | objects | reset | mode [normal|yes|deny|stuck|page|echo_login|echo_call]"""
 import sys
 import urllib.request
 

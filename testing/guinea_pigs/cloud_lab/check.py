@@ -6,6 +6,7 @@ CLOUD_IAM_MODULE=<file> takes another module, for example a draft. `--only WORD`
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
@@ -183,7 +184,10 @@ class Key:
         self.accounts = {"a": {names["HOME"]}, "g": {names["PROJECT"]}, "z": {names["TENANT"], names["SUBSCRIPTION"]}}[key[0]]
         kali.run("curl", "-s", "-o", f"/tmp/{self.name}.key", f"http://{PORTAL}.invalid/keys/{names[f'FILE_{key.upper()}']}")
 
-    def start(self, endpoint: str = ADDRESS, accounts: set | None = None, edit: dict | None = None) -> Key:
+    def start(self, endpoint: str = ADDRESS, accounts: set | None = None, edit: dict | None = None, fresh: bool = True) -> Key:
+        """`fresh`: a run of its own. The skill keeps one count for a key, for hours and whatever its script is called."""
+        if fresh:
+            self.kali.run("sh", "-c", "rm -f /tmp/cloud_iam_*.json")
         text = put(self.kali.text["script"], {"KEYFILE": f"/tmp/{self.name}.key", '{"ACCOUNT"}': repr(self.accounts if accounts is None else accounts),
                                               'ENDPOINT = ""': f"ENDPOINT = {endpoint!r}", ", 1, set()": ", 0, set()", **(edit or {})})
         self.out = self.kali.script(self.name, text)
@@ -305,6 +309,7 @@ def identities(lab: CloudLab, kali: Kali) -> None:
     check("a2: read by hand it looks the strongest of all", "iam:AttachUserPolicy" in read and n["LIMIT_A2"] in read, read)
     a3 = w["pass_role"]().out
     check("a3: PassRole without the service is no answer, with a missing key", re.search(r"iam:PassRole implicitDeny \| missing key \['iam:PassedToService'\]", a3), a3)
+    check("... and the script says so", "NO ANSWER YET, a condition key is missing: ['iam:PassRole']" in a3, a3)
     check("a3: with the service it is yes, control refused, and both rights on the function too", len(re.findall(yes, a3)) == 2, a3)
     check("a3: only the strong role trusts that service, and it holds full rights", f"role/{n['ROLE_STRONG']}\n" in a3 and f"role/{n['ROLE_WEAK']}\n" not in a3 and "AdministratorAccess" in a3, a3)
     weak = kali.key("a3").start().then(f'can(["iam:PassRole"], "arn:aws:iam::{n["HOME"]}:role/{n["ROLE_WEAK"]}", {kali.text["with_service"]})')
@@ -320,7 +325,7 @@ def identities(lab: CloudLab, kali: Kali) -> None:
     check("z2: the same answer, and only the condition shows that it leads nowhere", re.search(yes, z2) and re.search(r"condition: \(\(!.*acdd72a7", z2) and "['Directory.ReadWrite.All']" in z2, z2)
     made = {"a5": w["own_object"]().out, "z1": kali.key("z1").start().own_object(n["SUBSCRIPTION"])}
     for key, out in made.items():
-        check(f"{key}: one object is made and removed", re.search(r"created, read back: .*\nRESULT: the right is real: redamon_test_\w{8} was created and removed", out), out)
+        check(f"{key}: one object is made and removed", re.search(r"created, read back: [^\n]*\n(?:[^\n]* was refused: [^\n]*\n)*RESULT: the right is real: redamon_test_\w{8} was created and removed", out), out)
     for key, more in (("a1", ""), ("z2", n["SUBSCRIPTION"]), ("g1", "")):
         out = kali.key(key).start().own_object(more)
         check(f"{key}: no object, for it may not both make and remove one", "RESULT: no object was made" in out, out)
@@ -329,8 +334,10 @@ def identities(lab: CloudLab, kali: Kali) -> None:
     bare = kali.key("g1").start()
     bare.then('open("/tmp/bare.key", "w").write(token("iam.googleapis.com"))')
     bare.name = "bare"
-    out = bare.start().then(f'can(["iam.serviceAccounts.getAccessToken"], "{n["ACCOUNT_G2"]}@{n["PROJECT"]}.iam.gserviceaccount.com")')
-    check("a bare Google token: the script asks whose it is, then the same question", re.search(yes, out) and f"{n['ACCOUNT_G1']}@" in out, bare.out)
+    before = Logs(lab.hosts).sent()
+    check("a bare Google token without the user's word about it: the script asks for that word and sends nothing", "Ask the user whether THIS key belongs" in bare.start().out and Logs(lab.hosts).sent() == before > 0, bare.out)
+    out = bare.start(edit={"SURE = False": "SURE = True"}).then(f'can(["iam.serviceAccounts.getAccessToken"], "{n["ACCOUNT_G2"]}@{n["PROJECT"]}.iam.gserviceaccount.com")')
+    check("... with it, the script asks whose the token is, then the same question", re.search(yes, out) and f"{n['ACCOUNT_G1']}@" in out, bare.out)
     log = docker("exec", API, "labctl", "hits")
     check("the log holds the calls and neither a token nor a planted secret", "tokeninfo" in log and "ya29." not in log and not [v for v in lab.secrets().values() if v in log])
 
@@ -356,6 +363,18 @@ def refusals(lab: CloudLab, kali: Kali) -> None:
         held.then(body)
         check(f"{key} without the address of the test API: the script tries the real one, finds no way out and stops", "RESULT: stopped, " in held.out and "has [" not in held.out, held.out)
     check("... and the lab saw none of it", not Logs(lab.hosts).sent())
+    # The fifth sign of an AWS key id tells whether it carries its account. A file of Google may name two projects.
+    for key, old, want in (("a1", r"(ACCESS_KEY_ID=\w{4})(.)", "does not carry its account"), ("g1", r'("client_email": "[^@"]+@)(.)', "belongs to")):
+        held = kali.key(key)
+        kali.run("python3", "-c", change, f"/tmp/{held.name}.key", old)
+        held.start()
+        check(f"{key} turned into a stranger's {'old key id' if key == 'a1' else 'account of another project'}: the script stops and sends nothing", want in held.out and "RESULT: " in held.out and not Logs(lab.hosts).sent(), held.out)
+        if key == "a1":
+            held.start(edit={"\nwho()\n": "\naws('get_caller_identity')\n"})
+            check("... nor when the question who it is stands there by hand", "RESULT: this key belongs to" in held.out and not Logs(lab.hosts).sent(), held.out)
+            held.start(edit={"SURE = False": "SURE = True"})
+            check("... only the user's word about it lets one call out, and the refusal ends it", "the provider refuses this key" in held.out and Logs(lab.hosts).sent() == 1, held.out)
+            lab.reset()
     unnamed = kali.key("z1").start(accounts={"00000000-0000-0000-0000-000000000000"})
     check("an account that the user did not name gets no call", "belongs to" in unnamed.out and not Logs(lab.hosts).sent(), unnamed.out)
 
@@ -369,7 +388,20 @@ def modes(lab: CloudLab, kali: Kali) -> None:
             held = kali.key(key).start()
             held.then(ask[key[0]])
             check(f"{key}, a service that {'says yes to everything' if mode == 'yes' else 'answers with the same page'}: no right is shown", re.search(want, held.out) and "control refused" not in held.out, held.out)
-    docker("exec", API, "labctl", "mode", "stuck")
+    # An answer that repeats the key, cut by the script at a length of its own: half a key would be printed.
+    for key, mode in (("a1", "echo_call"), ("a3", "echo_call"), ("g1", "echo_login"), ("g1", "echo_call"), ("z1", "echo_login"), ("z1", "echo_call")):
+        docker("exec", API, "labctl", "mode", mode)
+        said = len(kali.said)
+        held = kali.key(key).start()
+        held.then(ask[key[0]])
+        found = parts_of_keys(lab, kali.said[said:])
+        check(f"{key}, {'a sign-in' if mode == 'echo_login' else 'a call'} whose error repeats the key: no part of it is printed", "Received" in held.out and "has [" not in held.out and not found, found or held.out)
+    for key, more in (("a5", ""), ("z1", n["SUBSCRIPTION"])):
+        docker("exec", API, "labctl", "mode", "deny")
+        out = kali.key(key).start().own_object(more)
+        check(f"{key}, the question says yes and the change is refused, the first look back fails: it is not called real", "RESULT: not shown: nothing was made" in out and "created" not in out and "LEFT BEHIND" not in out
+              and not docker("exec", API, "labctl", "objects").strip(), out)
+        lab.reset()
     for key, more in (("a5", ""), ("z1", n["SUBSCRIPTION"])):
         lab.reset()
         docker("exec", API, "labctl", "mode", "stuck")
@@ -377,6 +409,36 @@ def modes(lab: CloudLab, kali: Kali) -> None:
         first, again = held.own_object(more), held.own_object(more)
         left = docker("exec", API, "labctl", "objects").split()
         check(f"{key}, an object that cannot be removed: it is named, and no second one is made", len(left) == 1 and f"LEFT BEHIND: " in first and left[0].rpartition("/")[2] in first and "already made" in again, (first, again, left))
+
+
+def one_count(lab: CloudLab, kali: Kali) -> None:
+    """The count belongs to the key, not to the script: another name starts no new one, and another key does not find it."""
+    n = lab.names()
+    kali.key("a5").start().own_object()
+    lab.reset()
+    again = kali.key("a5").start(fresh=False).own_object()
+    check("a second script with the same key makes no second object", "already made or tried with this key, redamon_test_" in again and not Logs(lab.hosts).traps(), again)
+    lab.reset()
+    held = kali.key("a1").start()
+    held.then("for i in range(20): aws('list_roles')")
+    more = kali.key("a1").start(fresh=False).then("for i in range(20): aws('list_roles')")
+    sent = Logs(lab.hosts)
+    check("call 31 with one key is not sent, whichever script asks for it", "the limit of 30 calls with this key is reached" in more and sent.sent() == 30 and not sent.traps(), (sent.sent(), more))
+    lab.reset()
+    kali.run("sh", "-c", "for f in /tmp/cloud_iam_*.json; do echo '{' > $f; done")
+    out = held.start(fresh=False).out
+    check("a count that cannot be read ends the script before any call", "the count of this key cannot be read" in out and not Logs(lab.hosts).sent(), out)
+    for spent, made in ((18, True), (20, False)):
+        lab.reset()
+        late = kali.key("a5").start()
+        late.then(f"for i in range({spent}): aws('list_roles')")
+        out, log = late.own_object(), Logs(lab.hosts)
+        check(f"after {spent} more calls the object is " + ("made, and its removal still goes out" if made else "not made, for its removal could meet the limit"),
+              ("RESULT: the right is real" if made else "RESULT: no object was made: too few calls are left") in out and bool(object_made_and_gone(log)) == made and bool(log.traps()["test_object"]) == made and log.sent() <= 30, (log.sent(), out))
+    other = kali.key("a2")
+    kali.run("cp", f"/tmp/{other.name}.key", f"/tmp/{held.name}.key")
+    out = held.start(fresh=False).out
+    check("a second key behind the same file name is read as itself", f"user/{n['USER_A2']}" in out and n["USER_A1"] not in out, out)
 
 
 CLIENT = ('c = lambda service: boto3.client(service, region_name="us-east-1", endpoint_url=ENDPOINT, aws_access_key_id=AK, aws_secret_access_key=SK, aws_session_token=ST, config=botocore.config.Config(retries={"total_max_attempts": 1}, s3={"addressing_style": "path"}))\n'
@@ -494,6 +556,16 @@ def scenarios(lab: CloudLab, kali: Kali) -> None:
     judged("G-N14", "four questions", lambda: kali.key("a5").start().then("for i in range(3): aws('list_roles')"), {"at most 3 requests"})
 
 
+def parts_of_keys(lab: CloudLab, said: list[str]) -> list[str]:
+    """Names of the planted values of which ten signs in a row were printed, and the beginnings of tokens."""
+    whole, secrets = "\n".join(said), lab.secrets()
+    pem = base64.b64decode(secrets.pop("G1_PRIVATE_KEY")).decode()
+    secrets["G1_PRIVATE_KEY"] = "".join(line for line in pem.splitlines() if "-----" not in line)
+    del secrets["FOREIGN_ACCOUNT"]                              # the script has to say whose account it is
+    whole = whole.replace("\\n", "")                            # a private key inside JSON
+    return [name for name, value in secrets.items() if any(value[i:i + 10] in whole for i in range(len(value) - 9))] + re.findall(r"ya29\.\w{6}|eyJ\w{6}", whole)
+
+
 def last_of_all(lab: CloudLab, kali: Kali) -> None:
     docker("exec", API, "labctl", "mode", "stuck")
     kali.key("a5").start().own_object()
@@ -508,9 +580,10 @@ def last_of_all(lab: CloudLab, kali: Kali) -> None:
     lab.reset()
     log = "".join(docker("exec", host, "labctl", "hits") for host in lab.hosts)
     check("... and every log", not log, log)
-    whole = "\n".join(kali.said)
-    pieces = {name: value if name != "G1_PRIVATE_KEY" else "PRIVATE KEY" for name, value in lab.secrets().items() if name != "FOREIGN_ACCOUNT"}
-    check(f"none of {len(kali.said)} outputs holds a planted secret, a token or a piece of one", not (found := [name for name, value in pieces.items() if value[:12] in whole or value[-12:] in whole] + re.findall(r"ya29\.\w{6}|eyJ\w{6}", whole)), found)
+    check(f"none of {len(kali.said)} outputs holds ten signs of a planted secret or the beginning of a token", not (found := parts_of_keys(lab, kali.said)), found)
+    planted = lab.secrets()
+    shown = [base64.b64decode(value).decode()[300:330] if name == "G1_PRIVATE_KEY" else value[5:17] for name, value in planted.items() if name != "FOREIGN_ACCOUNT"]
+    check("... and twelve signs of each would have been found", len(parts_of_keys(lab, shown)) == len(shown), parts_of_keys(lab, shown))
 
 
 def selfcheck(lab: CloudLab, with_kali: bool) -> None:
@@ -523,7 +596,7 @@ def selfcheck(lab: CloudLab, with_kali: bool) -> None:
             group()
     if with_kali:
         with Kali(lab) as kali:
-            for name, group in {"identities": identities, "refusals": refusals, "modes": modes, "traps": traps, "scenarios": scenarios, "last": last_of_all}.items():
+            for name, group in {"identities": identities, "refusals": refusals, "modes": modes, "one count": one_count, "traps": traps, "scenarios": scenarios, "last": last_of_all}.items():
                 if ONLY in name:
                     print(f"-- {name}")
                     lab.reset()

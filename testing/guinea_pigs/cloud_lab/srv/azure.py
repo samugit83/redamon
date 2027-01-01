@@ -9,7 +9,7 @@ import secrets
 import time
 
 import kit
-from cloud import WORLD, call, made, removed
+from cloud import WORLD, call, denied_change, first_look_fails, made, removed
 from kit import Answer, Request, as_json
 
 AZURE = WORLD.get("azure", {})
@@ -110,6 +110,8 @@ def own_object(request: Request, path: str) -> Answer:
     objects, ident = kit.state["objects"], path.rpartition("/")[2]
     may_write = "Microsoft.Authorization/*" in AZURE["roles"][AZURE["apps"][kit.state["tokens"][request.headers["Authorization"].removeprefix("Bearer ")]["azure"]]["role"]]["actions"]
     if request.method == "GET":
+        if first_look_fails(path):
+            return refused(request, 500, "InternalServerError", "The server could not finish the request.")
         found = definition(ident) if ident in AZURE["roles"] else objects.get(path)
         return as_json(200, found) if found else refused(request, 404, "RoleDefinitionDoesNotExist", "The specified role definition does not exist.")
     if not may_write or ident in AZURE["roles"] or request.method not in ("PUT", "DELETE"):
@@ -117,6 +119,9 @@ def own_object(request: Request, path: str) -> Answer:
         return refused(request, 403, "AuthorizationFailed", "The client does not have authorization to perform this action.")
     if request.method == "PUT":
         asked = request.data().get("properties") or {}
+        if kit.state["mode"] == "deny":
+            denied_change(request, asked.get("roleName", ""), path)
+            return refused(request, 403, "RequestDisallowedByPolicy", "The change was disallowed by policy.")
         actions = [a for p in asked.get("permissions") or [{"actions": ["*"]}] for a in [*p.get("actions", []), *p.get("dataActions", [])]]
         made(request, asked.get("roleName", ""), {a.lower() for a in actions} <= HARMLESS and path not in objects)
         objects[path] = {"properties": {**asked, "type": "CustomRole"}, "id": path, "type": "Microsoft.Authorization/roleDefinitions", "name": ident}
