@@ -67,6 +67,7 @@ EXPECTED = [
     ("ssrf", "redirect_own_server", "plain"),
     ("ssrf", "h2_connect", "template"),
     ("ssrf", "edge_proof", "plain"),
+    ("ssrf", "cloud_iam_pointer", "plain"),
     ("ssrf", "injection_point_leads", "plain"),
     ("path_traversal", "tools", "template"),
     ("path_traversal", "safe_values", "plain"),
@@ -190,6 +191,10 @@ EXPECTED = [
     ("web_cache_poisoning", "inner_store", "plain"),
     ("web_cache_poisoning", "private_page", "plain"),
     ("web_cache_poisoning", "reference", "plain"),
+    ("cloud_iam", "tools", "template"),
+    ("cloud_iam", "proof", "plain"),
+    ("cloud_iam", "reader", "plain"),
+    ("cloud_iam", "object", "plain"),
     ("http_request_smuggling", "tools", "plain"),
     ("http_request_smuggling", "zero_cl_step", "plain"),
     ("http_request_smuggling", "expect_step", "plain"),
@@ -236,6 +241,7 @@ EXPECTED_PLACEHOLDERS = {
     "api_protocol_attacks/tools": {"api_protocol_calls", "api_protocol_changes", "api_protocol_data_handling"},
     "web_cache_poisoning/tools": {"web_cache_inputs", "web_cache_data_handling"},
     "crypto_attack/timing_compare": {"crypto_pause"},
+    "cloud_iam/tools": {"cloud_iam_object", "cloud_iam_questions"},
     "xss/tools": {"xss_blind_callback_enabled", "xss_csp_bypass_enabled", "xss_dalfox_enabled"},
     "ssrf/h2_connect": {"ssrf_connect_ports"},
     "ssrf/tools": {"ssrf_cloud_metadata_enabled", "ssrf_cloud_providers", "ssrf_cloud_section",
@@ -271,7 +277,7 @@ def _resolve(constant: str):
 def test_parts_and_order_are_the_published_list():
     got = [(p.skill_id, p.part_id, p.kind) for p in skill_parts.all_parts()]
     assert got == EXPECTED
-    assert len(got) == 198
+    assert len(got) == 203
 
 
 def test_text_is_the_module_constant_itself():

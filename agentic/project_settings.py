@@ -482,6 +482,9 @@ DEFAULT_AGENT_SETTINGS: dict[str, Any] = {
     # Web cache poisoning and deception
     'WEB_CACHE_INPUT_TESTS_ENABLED': False,             # Harmless test values go to a shared cache, each on an address of the agent's own whose random part was proven to be in the cache key. Off, the skill sends normal requests only and names leads. ROE_FORBIDDEN_CATEGORIES 'exploitation', an informational ROE_MAX_SEVERITY_PHASE and STEALTH_MODE switch it off too
 
+    # Cloud IAM
+    'CLOUD_IAM_MUTATION_ENABLED': False,                # One harmless object of the agent's own (an unattached policy, a disabled role, an unassigned role definition) is created in the cloud account the user named, and deleted again. It never raises rights, makes a key or passes a role. ROE_FORBIDDEN_CATEGORIES 'exploitation', an informational ROE_MAX_SEVERITY_PHASE and STEALTH_MODE switch it off too
+
     # Attack Skill Configuration
     # Every built-in skill starts OFF in a new project: a person turns on the ones the
     # engagement covers. A missing key also reads as OFF, in the UI and in
@@ -505,6 +508,7 @@ DEFAULT_AGENT_SETTINGS: dict[str, Any] = {
             'federated_identity': False,
             'account_takeover': False,
             'web_cache_poisoning': False,
+            'cloud_iam': False,
             # Before enabling: execute_code / kali_shell raw sockets bypass check_egress,
             # the capture proxy AND the non-disableable is_hard_blocked tool guardrail
             # (it is enforced only against declared in-scope domains, never the host a
@@ -702,6 +706,8 @@ AGENT_SETTING_COLUMNS: dict[str, str] = {
     'API_PROTOCOL_STATE_CHANGE_ENABLED': 'apiProtocolStateChangeEnabled',
     # Web cache poisoning and deception
     'WEB_CACHE_INPUT_TESTS_ENABLED': 'webCacheInputTestsEnabled',
+    # Cloud IAM
+    'CLOUD_IAM_MUTATION_ENABLED': 'cloudIamMutationEnabled',
     'ATTACK_SKILL_CONFIG': 'attackSkillConfig',
     'ROE_RAW_TEXT': 'roeRawText',
     'ROE_CLIENT_NAME': 'roeClientName',

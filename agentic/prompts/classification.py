@@ -172,6 +172,8 @@ _UNCLASSIFIED_DISTINCTIONS = {
         "- **Key distinction from llm_application_attack:** if the request is about an AI feature of the target (chatbot, assistant, RAG, agent), use the `llm_application_attack` skill instead",
     'api_protocol_attacks':
         "- **Key distinction from api_protocol_attacks:** if the request is about a GraphQL field or mutation, gRPC and its JSON path, or who may send a webhook, use the `api_protocol_attacks` skill instead",
+    'cloud_iam':
+        "- **Key distinction from cloud_iam:** if the request is about what an AWS, Azure or Google identity that is already held may do, use the `cloud_iam` skill instead",
 }
 
 #: What has a skill of its own and belongs to rce while that skill is off.
@@ -264,6 +266,12 @@ _LLM_APPLICATION_SECTION = """### llm_application_attack - Attacks on an AI Feat
 - Keywords: prompt injection, indirect prompt injection, jailbreak, LLM, chatbot, AI assistant, AI agent, tool calling, function calling, excessive agency, RAG, model extraction, data poisoning, cross-tenant LLM
 """
 
+_CLOUD_IAM_SECTION = """### cloud_iam - Rights of a Held Cloud Identity
+- What an AWS, Azure or Google identity that is already held may do, and whether it can become a stronger one
+- Key distinction: the RIGHTS are the flaw. Reading a role's keys through the target is ssrf
+- Keywords: IAM, AWS IAM, GCP IAM, PassRole, AssumeRole, permissions boundary, Entra ID, Entra role, Azure RBAC, role assignment, testIamPermissions, service account, service principal
+"""
+
 # Map of built-in skill ID -> (section text, unique label of one or two letters that no prompt shows, skill ID)
 _BUILTIN_SKILL_MAP = {
     'phishing_social_engineering': (_PHISHING_SECTION, 'a', 'phishing_social_engineering'),
@@ -290,6 +298,7 @@ _BUILTIN_SKILL_MAP = {
     'supply_chain_cicd': (_SUPPLY_CHAIN_CICD_SECTION, 'u', 'supply_chain_cicd'),
     'llm_application_attack': (_LLM_APPLICATION_SECTION, 'v', 'llm_application_attack'),
     'api_protocol_attacks': (_API_PROTOCOL_SECTION, 'w', 'api_protocol_attacks'),
+    'cloud_iam': (_CLOUD_IAM_SECTION, 'ab', 'cloud_iam'),
 }
 
 #: One more line on the section of a skill that owns recon's injection leads. Shown only
@@ -428,6 +437,9 @@ _CLASSIFICATION_INSTRUCTIONS = {
     'api_protocol_attacks': """   - **api_protocol_attacks**:
       - Is it about who may read a GraphQL field or run a mutation, a gRPC method or its JSON path, a forged or repeated webhook, or data trusted from another service?
       - Boundary, when listed (else here): a REST id or role is access_control; an address the server calls is ssrf.""",
+    'cloud_iam': """   - **cloud_iam**:
+      - Is a cloud key, role or service account in hand, and the question is what it may do?
+      - Boundary: a leaked key alone, without that question, is no reason to pick this skill.""",
 }
 
 
@@ -447,7 +459,7 @@ def build_skill_menu(enabled_builtins: set[str], enabled_user_skills: list[dict]
     """Full per-skill selection text (step-1 sections + criteria) for every turn."""
     order = ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit',
              'supply_chain_cicd', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'race_condition', 'business_logic', 'api_protocol_attacks', 'access_control',
-             'federated_identity', 'account_takeover', 'web_cache_poisoning', 'http_request_smuggling', 'xxe', 'crypto_attack', 'llm_application_attack']
+             'federated_identity', 'account_takeover', 'web_cache_poisoning', 'http_request_smuggling', 'xxe', 'crypto_attack', 'llm_application_attack', 'cloud_iam']
     parts = [
         "## ATTACK SKILL SELECTION — re-evaluate EVERY turn\n"
         "Below is the full catalog of enabled attack classes, with the SAME description and "
@@ -535,7 +547,7 @@ def build_classification_prompt(objective: str) -> str:
     parts.append("## Attack Skill Types (ONLY for exploitation phase)\n")
 
     # Built-in skills (only enabled ones)
-    for skill_id in ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit', 'supply_chain_cicd', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'race_condition', 'business_logic', 'api_protocol_attacks', 'access_control', 'federated_identity', 'account_takeover', 'web_cache_poisoning', 'http_request_smuggling', 'xxe', 'crypto_attack', 'llm_application_attack']:
+    for skill_id in ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit', 'supply_chain_cicd', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'race_condition', 'business_logic', 'api_protocol_attacks', 'access_control', 'federated_identity', 'account_takeover', 'web_cache_poisoning', 'http_request_smuggling', 'xxe', 'crypto_attack', 'llm_application_attack', 'cloud_iam']:
         if skill_id in enabled_builtins:
             parts.append(_skill_section(skill_id))
 
@@ -568,7 +580,7 @@ def build_classification_prompt(objective: str) -> str:
                  + ". Pick the one whose criteria fit most closely:\n")
 
     # Built-in skill classification criteria
-    builtin_skill_ids = ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit', 'supply_chain_cicd', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'race_condition', 'business_logic', 'api_protocol_attacks', 'access_control', 'federated_identity', 'account_takeover', 'web_cache_poisoning', 'http_request_smuggling', 'xxe', 'crypto_attack', 'llm_application_attack']
+    builtin_skill_ids = ['phishing_social_engineering', 'brute_force_credential_guess', 'cve_exploit', 'supply_chain_cicd', 'denial_of_service', 'sql_injection', 'orm_nosql_injection', 'xss', 'ssrf', 'template_injection', 'rce', 'deserialization', 'path_traversal', 'race_condition', 'business_logic', 'api_protocol_attacks', 'access_control', 'federated_identity', 'account_takeover', 'web_cache_poisoning', 'http_request_smuggling', 'xxe', 'crypto_attack', 'llm_application_attack', 'cloud_iam']
     for skill_id in builtin_skill_ids:
         if skill_id in enabled_builtins:
             parts.append(_CLASSIFICATION_INSTRUCTIONS[skill_id])

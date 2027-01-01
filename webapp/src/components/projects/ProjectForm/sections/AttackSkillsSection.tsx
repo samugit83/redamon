@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import Link from 'next/link'
 import { SETTINGS_SKILLS_HREF } from '@/lib/settingsLinks'
-import { ChevronDown, Bug, KeyRound, Mail, Swords, Loader2, Settings, Zap, Database, Code2, Globe, Terminal, FolderTree, Download, ShieldAlert, FileCode2, Binary, Split, Search, GitBranch, ShieldOff, AlertTriangle, Upload, Files, Braces, Users, UserX, ShoppingCart, Timer, Bot, Webhook, Layers } from 'lucide-react'
+import { ChevronDown, Bug, KeyRound, Mail, Swords, Loader2, Settings, Zap, Database, Code2, Globe, Terminal, FolderTree, Download, ShieldAlert, FileCode2, Binary, Split, Search, GitBranch, ShieldOff, AlertTriangle, Upload, Files, Braces, Users, UserX, ShoppingCart, Timer, Bot, Webhook, Layers, Cloud } from 'lucide-react'
 import type { Project } from '@prisma/client'
 import { useProject } from '@/providers/ProjectProvider'
 import { Toggle } from '@/components/ui/Toggle/Toggle'
@@ -20,6 +20,7 @@ import { DeserializationSection } from './DeserializationSection'
 import { TemplateInjectionSection } from './TemplateInjectionSection'
 import { ApiProtocolSection } from './ApiProtocolSection'
 import { WebCachePoisoningSection } from './WebCachePoisoningSection'
+import { CloudIamSection } from './CloudIamSection'
 import { FederatedIdentitySection } from './FederatedIdentitySection'
 import { BusinessLogicSection } from './BusinessLogicSection'
 import { RaceConditionSection } from './RaceConditionSection'
@@ -230,6 +231,12 @@ const BUILT_IN_SKILLS: BuiltInSkillDef[] = [
     description: 'The target\'s own chatbot, AI search or agent: functions with too many rights, documents of other customers, code it runs, a model that can be copied. Proven on what the app does, never on what the model says',
     icon: <Bot size={16} />,
   },
+  {
+    id: 'cloud_iam',
+    name: 'Cloud IAM',
+    description: 'What a cloud key, role or service account you already hold may do in an account you name, and whether it could become a stronger one. Asks AWS, Google or Azure, changes nothing',
+    icon: <Cloud size={16} />,
+  },
 ]
 
 type AttackSkillConfig = {
@@ -264,6 +271,7 @@ const DEFAULT_CONFIG: AttackSkillConfig = {
     business_logic: false,
     race_condition: false,
     llm_application_attack: false,
+    cloud_iam: false,
   },
   user: {},
 }
@@ -599,6 +607,9 @@ export function AttackSkillsSection({ data, updateField, projectId, onOpenRoe, i
                     )}
                     {enabled && skill.id === 'web_cache_poisoning' && (
                       <WebCachePoisoningSection data={data} updateField={updateField} />
+                    )}
+                    {enabled && skill.id === 'cloud_iam' && (
+                      <CloudIamSection data={data} updateField={updateField} />
                     )}
 
                     {savedProjectId && (

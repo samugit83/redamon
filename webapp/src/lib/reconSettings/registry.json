@@ -1642,7 +1642,7 @@
    "unit": "seconds"
   },
   "attackSkillConfig": {
-   "default": "{\"builtIn\":{\"cve_exploit\":false,\"supply_chain_cicd\":false,\"brute_force_credential_guess\":false,\"phishing_social_engineering\":false,\"denial_of_service\":false,\"sql_injection\":false,\"xss\":false,\"ssrf\":false,\"rce\":false,\"deserialization\":false,\"template_injection\":false,\"path_traversal\":false,\"api_protocol_attacks\":false,\"access_control\":false,\"web_cache_poisoning\":false,\"http_request_smuggling\":false,\"xxe\":false,\"crypto_attack\":false,\"orm_nosql_injection\":false,\"federated_identity\":false,\"account_takeover\":false,\"business_logic\":false,\"race_condition\":false,\"llm_application_attack\":false},\"user\":{}}",
+   "default": "{\"builtIn\":{\"cve_exploit\":false,\"supply_chain_cicd\":false,\"brute_force_credential_guess\":false,\"phishing_social_engineering\":false,\"denial_of_service\":false,\"sql_injection\":false,\"xss\":false,\"ssrf\":false,\"rce\":false,\"deserialization\":false,\"template_injection\":false,\"path_traversal\":false,\"api_protocol_attacks\":false,\"access_control\":false,\"web_cache_poisoning\":false,\"http_request_smuggling\":false,\"xxe\":false,\"crypto_attack\":false,\"orm_nosql_injection\":false,\"federated_identity\":false,\"account_takeover\":false,\"business_logic\":false,\"race_condition\":false,\"llm_application_attack\":false,\"cloud_iam\":false},\"user\":{}}",
    "form_section": "AttackSkillsSection",
    "group": "agent",
    "has_default": true,
@@ -1908,6 +1908,26 @@
    "traffic": "passive",
    "type": "int",
    "unit": "threads"
+  },
+  "cloudIamMutationEnabled": {
+   "default": false,
+   "form_section": "CloudIamSection",
+   "group": "attack",
+   "has_default": true,
+   "mcp": "settable",
+   "meaning": "Lets the agent create one harmless, unused object of its own in the cloud account that the user named, and delete it again, to show that changes really get through. It never raises the rights of an identity, creates a key or a login, or passes a role. When off, the agent only reads and simulates rights. Not used in stealth mode or when the engagement forbids exploitation. A document that forbids changes in a cloud account sets it to false.",
+   "optional": false,
+   "phase": "standalone",
+   "prisma_type": "Boolean",
+   "roe_capped": false,
+   "roe_parse": "tighten_only",
+   "roe_safe_value": false,
+   "runtime_key": null,
+   "share": "gate",
+   "tool": "cloud_iam",
+   "traffic": "active",
+   "type": "boolean",
+   "unit": "none"
   },
   "createdAt": {
    "default": null,
@@ -17533,6 +17553,12 @@
    "phase": "domain_discovery",
    "title": "Censys",
    "traffic": "passive"
+  },
+  "cloud_iam": {
+   "form_section": "CloudIamSection",
+   "phase": "standalone",
+   "title": "Cloud IAM",
+   "traffic": "active"
   },
   "criminalip": {
    "enabled_key": "CRIMINALIP_ENABLED",

@@ -145,6 +145,11 @@ stop and inform the user honestly — do NOT proceed with noisy techniques.
 - FORBIDDEN: every header, cookie, parameter or body meant to change a stored page, a login page read through a cache, PURGE, request loops in execute_code, redamon.batch, redamon.fuzz, arjun, nuclei cache templates
 - Report a page that is stored, or a recon finding, as "suspected, not tested". Record nothing as confirmed
 
+### cloud_iam -- RESTRICTED
+- At most 3 calls to the provider in the whole run, in ONE script of the skill, with 3 for the 30 in its line `MAX, GAP`: who the key is (for Google and Azure the sign-in), one question with its control, one policy. More needs action="ask_user" first
+- FORBIDDEN: the test object, lists of roles or accounts, a second identity, every scanner
+- Tell the user that this cannot be quiet: the owner's log names the key and the address of each call
+
 ### template_injection -- RESTRICTED
 - At most 3 requests per field, one execute_curl call each, with a realistic User-Agent. No request loop in execute_code
 - Allowed: a random product in the page or in an error text, one true/false pair, one harmless version read

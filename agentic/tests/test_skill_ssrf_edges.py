@@ -123,8 +123,9 @@ def test_the_order_of_the_parts():
     assert starts[at["protocol_edges"] + 1].startswith("## DNS Rebinding")
     later = [at[p] for p in HEADINGS if p != "protocol_edges"]
     assert later == list(range(later[0], later[0] + 4)) and starts[later[0] - 1].startswith("## SSRF Payload Reference")
-    # Recon's leads stay last.
-    assert later[-1] + 1 == len(parts) - 1 and starts[-1].startswith("## SSRF LEADS")
+    # cloud_iam's pointer stands behind ssrf's own parts. Recon's leads stay last.
+    assert later[-1] + 2 == len(parts) - 1 and starts[-1].startswith("## SSRF LEADS")
+    assert starts[-2] == "## KEYS FROM A METADATA SERVICE: TAKE THEM AND STOP"
 
 
 def test_the_registry_and_the_package_hold_the_constants():

@@ -164,6 +164,8 @@ _SPECS = (
      "execute_naabu in ROE_FORBIDDEN_TOOLS"),
     ("ssrf", "edge_proof", "ssrf_prompts.SSRF_EDGE_PROOF", PLAIN, (),
      "the gate of redirect_loop"),
+    ("ssrf", "cloud_iam_pointer", "cloud_iam_prompts.SSRF_CLOUD_IAM_POINTER", PLAIN, (),
+     "cloud_iam enabled, execute_code allowed, SSRF_CLOUD_METADATA_ENABLED and aws, gcp or azure in SSRF_CLOUD_PROVIDERS"),
     ("ssrf", "injection_point_leads", "ssrf_prompts.SSRF_INJECTION_POINT_LEADS", PLAIN, (),
      "INJECTION_POINT_SCAN_ENABLED"),
 
@@ -424,6 +426,15 @@ _SPECS = (
      "exploitation allowed, STEALTH_MODE off and WEB_CACHE_INPUT_TESTS_ENABLED"),
     ("web_cache_poisoning", "reference", "web_cache_poisoning_prompts.WEB_CACHE_REFERENCE", PLAIN, (),
      "exploitation allowed, STEALTH_MODE off and WEB_CACHE_INPUT_TESTS_ENABLED"),
+
+    ("cloud_iam", "tools", "cloud_iam_prompts.CLOUD_IAM_TOOLS", TEMPLATE, ("cloud_iam_object", "cloud_iam_questions"),
+     _ALWAYS),
+    ("cloud_iam", "proof", "cloud_iam_prompts.CLOUD_IAM_PROOF", PLAIN, (),
+     "exploitation not in ROE_FORBIDDEN_CATEGORIES and ROE_MAX_SEVERITY_PHASE not informational"),
+    ("cloud_iam", "reader", "cloud_iam_prompts.CLOUD_IAM_READER", PLAIN, (),
+     "the gate of proof"),
+    ("cloud_iam", "object", "cloud_iam_prompts.CLOUD_IAM_OBJECT", PLAIN, (),
+     "the gate of proof, CLOUD_IAM_MUTATION_ENABLED and STEALTH_MODE off"),
 
     ("http_request_smuggling", "tools", "http_smuggling_prompts.HTTP_SMUGGLING_TOOLS", PLAIN, (), _ALWAYS),
     ("http_request_smuggling", "zero_cl_step", "http_smuggling_prompts.HTTP_SMUGGLING_ZERO_CL_STEP",

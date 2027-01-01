@@ -50,6 +50,7 @@ enabled skill that HOUSES it and switch to that ID instead:
 | A flaw in the cryptography of a token, cookie, signature or ciphertext the server decrypts or verifies: padding oracle, CBC bit-flipping, ECB block shuffling, keystream / nonce reuse, JWT signature forgery (alg none, algorithm confusion, weak HMAC secret, JWK / JKU / kid injection), hash length extension, weak RSA, predictable PRNG tokens | `crypto_attack` |
 | An AI feature of the target (chat, assistant, RAG search, an agent with functions): prompt injection that reaches data, functions or code | `llm_application_attack` |
 | GraphQL field or mutation authorization, gRPC / gRPC-web / JSON transcoding gaps, webhook signature or replay, trust in another service's data (`access_control` for GraphQL and gRPC when that skill is not listed) | `api_protocol_attacks` |
+| Cloud rights: what an AWS, Azure or Google identity that is already held may do, and whether it can become a stronger one (IAM, PassRole, Entra roles, testIamPermissions) | `cloud_iam` |
 | Credential guessing / brute force / default credentials against a login | `brute_force_credential_guess` |
 | A specific CVE or Metasploit-module target | `cve_exploit` |
 | CI/CD workflow injection, a poisoned release or artifact, package takeover, dependency confusion, an unsigned update channel (when that skill is not listed, stay on `supply_chain-unclassified`) | `supply_chain_cicd` |

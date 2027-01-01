@@ -202,6 +202,12 @@ export const KNOWN_ATTACK_PATH_CONFIG: Record<string, { label: string; shortLabe
     color: 'var(--accent-sage, #a3b18a)',
     bgColor: 'rgba(163, 177, 138, 0.15)',
   },
+  cloud_iam: {
+    label: 'Cloud IAM',
+    shortLabel: 'CLOUD',
+    color: 'var(--accent-lilac, #c9a0dc)',
+    bgColor: 'rgba(201, 160, 220, 0.15)',
+  },
 }
 
 /** Derive display config for any attack skill type (known, user, or unclassified). */

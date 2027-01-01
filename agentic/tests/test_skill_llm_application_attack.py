@@ -1611,12 +1611,12 @@ class AgentLayers(unittest.TestCase):
         self.assertLessEqual(len(section.strip()) + len(questions), 700)
         self.assertNotIn(SKILL, c.build_skill_menu({"xss"}, []))
 
-    def test_it_is_the_last_skill_of_the_menu_and_of_the_full_prompt(self):
+    def test_only_cloud_iam_stands_behind_it_in_the_menu_and_the_full_prompt(self):
         """A new class goes behind the old ones: a request that fits two is read by the older one first."""
         from prompts import classification as c
         from state import KNOWN_ATTACK_PATHS
         menu = c.build_skill_menu(set(KNOWN_ATTACK_PATHS), [])
-        self.assertEqual(re.findall(r"(?m)^### ([a-z_]+) - ", menu)[-1], SKILL)
+        self.assertEqual(re.findall(r"(?m)^### ([a-z_]+) - ", menu)[-2:], [SKILL, "cloud_iam"])
         with patch("prompts.classification.classifiable_builtin_skills", return_value=set(KNOWN_ATTACK_PATHS)), \
                 patch("prompts.classification.get_enabled_user_skills", return_value=[]):
             full = c.build_classification_prompt("test the chatbot for prompt injection")
@@ -1730,7 +1730,7 @@ class WebappLayers(unittest.TestCase):
         self.assertEqual(len(re.findall(rf"(?m)^    {SKILL}: false,$", card)), 1)
         self.assertIn(f"{{enabled && skill.id === '{SKILL}' && (", card)
         self.assertIn("<LlmApplicationAttackSection data={data} updateField={updateField} />", card)
-        self.assertEqual(re.findall(r"(?m)^    id: '(\w+)',$", card.split("type AttackSkillConfig", 1)[0])[-1], SKILL)
+        self.assertEqual(re.findall(r"(?m)^    id: '(\w+)',$", card.split("type AttackSkillConfig", 1)[0])[-2:], [SKILL, "cloud_iam"])
         body = flat(self._read(f"{self.SECTIONS}/LlmApplicationAttackSection.tsx")).replace("&apos;", "'")
         for text in (f"updateField('{self.FIELD}', checked)", f"data.{self.FIELD} ?? false", f'aria-label="{self.LABEL}"',
                      f"{self.LABEL}</span>", self.TEXT, self.WARNING, "{on && ("):

@@ -86,6 +86,11 @@ tools:
     graph_writer: "update_graph_from_censys"
     partial_recon_module: "osint_enrichment"
     form_section: "OsintEnrichmentSection"
+  cloud_iam:
+    title: "Cloud IAM"
+    phase: standalone
+    traffic: active
+    form_section: "CloudIamSection"
   criminalip:
     title: "CriminalIP"
     phase: domain_discovery
@@ -685,6 +690,26 @@ tools:
     form_section: "OsintEnrichmentSection"
 
 fields:
+  cloudIamMutationEnabled:
+    tool: cloud_iam
+    runtime_key: null
+    unit: none
+    phase: standalone
+    traffic: active
+    roe_capped: false
+    mcp: settable
+    share: gate
+    roe_parse: tighten_only
+    roe_safe_value: false
+    group: attack
+    meaning: >-
+      Lets the agent create one harmless, unused object of its own in the
+      cloud account that the user named, and delete it again, to show that
+      changes really get through. It never raises the rights of an identity,
+      creates a key or a login, or passes a role. When off, the agent only
+      reads and simulates rights. Not used in stealth mode or when the
+      engagement forbids exploitation. A document that forbids changes in a
+      cloud account sets it to false.
   openapiEnabled:
     tool: openapi_recon
     runtime_key: "OPENAPI_ENABLED"

@@ -100,11 +100,11 @@ describe('rows', () => {
     expect(screen.getByRole('dialog').className).toContain('modalXLarge')
   })
 
-  test('the skill selector lists the 24 built-in skills and defaults to the initial one', async () => {
+  test('the skill selector lists the 25 built-in skills and defaults to the initial one', async () => {
     draw()
     const select = (await screen.findByLabelText(/skill/i)) as HTMLSelectElement
     expect(select.value).toBe('ssrf')
-    expect(select.querySelectorAll('option').length).toBe(24)
+    expect(select.querySelectorAll('option').length).toBe(25)
   })
 
   test('an active version shows "active", with no Delete until it is reset', async () => {

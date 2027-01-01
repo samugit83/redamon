@@ -129,6 +129,11 @@ const BUILT_IN_SKILLS = [
     name: 'AI Feature Attacks',
     description: 'The target\'s own chatbot, AI search or agent: functions with too many rights, documents of other customers, code it runs, a model that can be copied. Proven on what the app does, never on what the model says',
   },
+  {
+    id: 'cloud_iam',
+    name: 'Cloud IAM',
+    description: 'What a cloud key, role or service account you already hold may do in an account you name, and whether it could become a stronger one. Asks AWS, Google or Azure, changes nothing',
+  },
 ]
 
 // GET /api/users/[id]/attack-skills/available - Built-in + user skills for project toggle UI

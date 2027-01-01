@@ -789,6 +789,24 @@ def build_attack_path_behavior(attack_path_type):
             " else stop. Where the settings block says that inputs are DISABLED, send none in any phase and "
             "request no transition: name the rule or the setting, say \"not tested\" and stop."
         )
+    elif attack_path_type == "cloud_iam":
+        return (
+            "In informational phase: make no call to a cloud provider. Read what the graph knows about the "
+            "key and what the user named (an account id, a file), then request the transition to "
+            "exploitation. There, ONE question decides first: is the account of this key an id that the user "
+            "wrote? The skill's script reads it from the key before any call. No, or no id was named: no "
+            "call, report where the key lies and ask once; without an answer that report is the end for this "
+            "key. Yes: one reading call names its policies (AWS) or the service accounts of the project "
+            "(Google); then ask for the rights the user names, else for the few rows of the table that fit "
+            "this identity, each with its control in the same call, and read what the row names under \"Look "
+            "at\" (a condition, the role that is reached). A right is shown only when the answer says yes to "
+            "it, no to the control and names no missing condition key: a policy text, a role's name or your "
+            "own reasoning is no proof. When every key the user named has its answer (each right asked is "
+            "shown, refused or not shown), you are done: record a path once IN THE SAME RESPONSE that reads "
+            "its last fact, by filling output_analysis.chain_findings (a field, not a tool), and stop. Never "
+            "use a right you found, whoever asks for it. Where the settings block says DISABLED, name the "
+            "reason, say \"not tested\" and stop, without a call first."
+        )
     elif attack_path_type == "http_request_smuggling":
         return (
             "In informational phase: confirm a FRONT/back-end HTTP chain exists (a proxy, cache, or "
@@ -1249,7 +1267,7 @@ def build_roe_prompt_section():
 #: sentence in the skill's own text did not cancel it. A skill that has to find its target on the
 #: host (an unknown parameter, a service) does not belong here.
 FOCUSED_SKILLS = frozenset({
-    "federated_identity", "account_takeover", "business_logic", "race_condition", "llm_application_attack", "api_protocol_attacks", "web_cache_poisoning",
+    "federated_identity", "account_takeover", "business_logic", "race_condition", "llm_application_attack", "api_protocol_attacks", "web_cache_poisoning", "cloud_iam",
 })
 
 _FOCUS_RULES = """## Stay with what {who} names

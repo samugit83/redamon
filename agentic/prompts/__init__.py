@@ -247,6 +247,16 @@ from .web_cache_poisoning_prompts import (
     build_web_cache_parts,
 )
 
+# Re-export from Cloud IAM prompts
+from .cloud_iam_prompts import (
+    CLOUD_IAM_TOOLS,
+    CLOUD_IAM_PROOF,
+    CLOUD_IAM_READER,
+    CLOUD_IAM_OBJECT,
+    SSRF_CLOUD_IAM_POINTER,
+    build_cloud_iam_parts,
+)
+
 # Re-export from XML External Entity (XXE) injection prompts
 from .xxe_prompts import XXE_TOOLS
 from .crypto_attack_prompts import (
@@ -678,6 +688,10 @@ def _build_builtin_skill_workflow_parts(
                 parts.append(_seam.resolve_skill_part(
                     "ssrf", "h2_connect", SSRF_H2_CONNECT, {'ssrf_connect_ports': connect_ports}))
             parts.append(_seam.resolve_skill_part("ssrf", "edge_proof", SSRF_EDGE_PROOF))
+        # cloud_iam renders nothing where execute_code is not allowed.
+        if ("cloud_iam" in enabled_builtins and "execute_code" in allowed_tools
+                and any(SSRF_CLOUD_PROVIDER_BLOCKS[p] in ssrf_cloud_section for p in ("aws", "gcp", "azure"))):
+            parts.append(_seam.resolve_skill_part("ssrf", "cloud_iam_pointer", SSRF_CLOUD_IAM_POINTER))
         if get_setting('INJECTION_POINT_SCAN_ENABLED', False):
             parts.append(_seam.resolve_skill_part(
                 "ssrf", "injection_point_leads", SSRF_INJECTION_POINT_LEADS))
@@ -899,6 +913,11 @@ def _build_builtin_skill_workflow_parts(
             and "web_cache_poisoning" in enabled_builtins
             and "execute_code" in allowed_tools):
         parts.extend(build_web_cache_parts(get_setting, allowed_tools))
+        return parts
+    elif (attack_path_type == "cloud_iam"
+            and "cloud_iam" in enabled_builtins
+            and "execute_code" in allowed_tools):
+        parts.extend(build_cloud_iam_parts(get_setting, allowed_tools))
         return parts
     elif (attack_path_type == "http_request_smuggling"
             and "http_request_smuggling" in enabled_builtins
@@ -1472,6 +1491,13 @@ __all__ = [
     "build_llm_application_parts",
     "LLM_APP_SAFE_STATE",
     "LLM_APP_SAFE_VALUES",
+    # Cloud IAM
+    "CLOUD_IAM_TOOLS",
+    "CLOUD_IAM_PROOF",
+    "CLOUD_IAM_READER",
+    "CLOUD_IAM_OBJECT",
+    "SSRF_CLOUD_IAM_POINTER",
+    "build_cloud_iam_parts",
     # Post-exploitation
     "POST_EXPLOITATION_TOOLS_STATEFULL",
     "POST_EXPLOITATION_TOOLS_STATELESS",

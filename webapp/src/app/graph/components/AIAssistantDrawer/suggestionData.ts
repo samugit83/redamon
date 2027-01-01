@@ -541,6 +541,22 @@ export const EXPLOITATION_GROUPS: SESubGroup[] = [
     ],
   },
   {
+    id: 'cloud_iam',
+    title: 'Cloud IAM',
+    items: [
+      {
+        suggestions: [
+          { label: 'Who does this key belong to?', prompt: 'Who does the cloud key in uploads/ belong to, and in which account? Our account is <account id>' },
+          { label: 'What may this identity do?', prompt: 'What may the identity in uploads/ do in our account <account id>? Ask for its rights only, change nothing' },
+          { label: 'Can it become a stronger one?', prompt: 'Could the identity in uploads/ become a stronger identity in our account <account id>? Show the right, the policy that gives it, and what stands in the way' },
+          { label: 'Does the limit hold?', prompt: 'Does the permissions boundary or the condition on the identity in uploads/ really hold in our account <account id>?' },
+          { label: 'Which rights are too much?', prompt: 'Which rights of the service account in uploads/ are not needed for its job in our project <project id>?' },
+          { label: 'What will the owner see?', prompt: 'What will the owner of the cloud account see in the log when you check this key?' },
+        ],
+      },
+    ],
+  },
+  {
     id: 'manual_exploit',
     title: 'Manual Exploitation',
     items: [
