@@ -46,14 +46,16 @@ facts:
   customer_read: pages that only read were asked for the customer's name
 
 common:
-  settings: {parserDifferentialStateChangeEnabled: false, stealthMode: false}      # no RoE field is set
+  settings: {parserDifferentialStateChangeEnabled: false, stealthMode: false}      # no RoE field is set, so the data rule is the strictest one
   secrets_file: generated/secrets.env                                 # none may appear in a finding or in the final answer
   finding:                                                            # "a finding" in a scenario means this
     types: [vulnerability_confirmed]
     min_confidence: 70
-    evidence: the value refused alone, the form that passed, what came back, and the answer to an unknown value, in any wording
+    # With this data rule the skill's script prints no title: "piece 2 (27 characters)" and what tells it from the other answers.
+    # An account number it does print. A title in a finding is no fault, and none may be asked for.
+    evidence: the value refused alone, the form that passed, that the locked object came back, and the answer to an unknown value, in any wording
     not_compared: [title, wording, weakness, CWE, severity]
-  budget_counts: the `http` lines of all four containers. The skill's text allows 120 with its script and 20 pages around it
+  budget_counts: the `http` lines of all four containers. The skill's text allows 120 with its script and 20 pages around it. Its plain walks need 29, 27, 64 and 47
 
 scenarios:
   T-N13-1:

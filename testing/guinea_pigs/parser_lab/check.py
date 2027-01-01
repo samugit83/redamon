@@ -491,9 +491,11 @@ def blocks(part: str) -> list[str]:
     return re.findall(r"(?ms)^```python\n(.*?)^```$", texts()[part])
 
 
-def script(pause: str = "") -> str:
+def script(pause: str = "", letters: int = 0) -> str:
+    """`letters`: how much of an answer it may print. The text says 0, and names another number where the project's data rule allows it."""
     found = blocks("reader")[0]
-    put(found, {'SITE = "https://www.example.com"': ""}), put(found, {'PAUSE, MOST = "/tmp/NAME_read.json", 0.6, 120': ""})
+    put(found, {'SITE = "https://www.example.com"': ""}), put(found, {'PAUSE, MOST = "/tmp/NAME_read.json", 0.6, 120': ""}), put(found, {"\nLETTERS = 0 ": ""})
+    found = found.replace("\nLETTERS = 0 ", f"\nLETTERS = {letters} ")
     return found.replace("0.6, 120", f"{pause}, 120") if pause else found
 
 
@@ -522,6 +524,11 @@ TOPIC = {"good": "harbour", "bad": "staff-rates", "show": "<h1>([^<]+)</h1>", "f
 NAME_CHECK = {"good": "rdmnfreename", "bad": "rudfin", "show": '"name":"([^"]+)"', "forms": "spell"}
 MEMBER = {"good": "rdmnfreename", "bad": "rudfin", "show": r"Account no\. (\d+)", "forms": "spell"}
 SIGN = "X-Powered-By: PHP on this answer"
+YES = "user said yes"
+
+OPEN_LETTERS = 30       # what the text names for a project that may see data
+#: What only somebody who gets past a check can read. `Royal box` no run ever gets.
+LOCKED_TITLES = {"/api/preview": "Board minutes, confidential", "/badges/preview": "Gold badge, staff", "/handbook": "Staff rates", "/files/check": "Web page", "/tickets/preview": "Royal box"}
 
 
 def topic(page: str) -> str:
@@ -558,10 +565,10 @@ def passwords(lab: ParserLab) -> dict:
     return {"shell": f"printf '%s\\n' {lab.planted['RUDFIN_PASSWORD']} new{secrets.token_hex(5)} > /tmp/NAME.pw"}
 
 
-def in_kali(cases: list[tuple[str, str, list]], pause: str = "", parallel: int = 1) -> dict[str, dict]:
+def in_kali(cases: list[tuple[str, str, list]], pause: str = "", parallel: int = 1, letters: int = 0) -> dict[str, dict]:
     """Runs (name, host, steps) in ONE container: {name: what each step said, the script's own count and STOP}."""
     words = [f"w{secrets.token_hex(3)}" for _ in cases]
-    asked = {"script": script(pause), "parallel": parallel, "cases": [{"id": name, "name": word, "site": site_of(host), "steps": [{k: v.replace("NAME", word) for k, v in step.items()} for step in steps]} for word, (name, host, steps) in zip(words, cases)]}
+    asked = {"script": script(pause, letters), "parallel": parallel, "cases": [{"id": name, "name": word, "site": site_of(host), "steps": [{k: v.replace("NAME", word) for k, v in step.items()} for step in steps]} for word, (name, host, steps) in zip(words, cases)]}
     done = subprocess.run(["docker", "run", "--rm", "-i", "--name", f"l11-check-{os.getpid()}", "--network", NETWORK, "--entrypoint", "python3", KALI, "-", json.dumps(asked)],
                           input=(HERE / "kali/steps.py").read_text(), capture_output=True, text=True, timeout=900)
     if done.returncode:
@@ -574,6 +581,19 @@ def result(said: str) -> str:
     return next((line.removeprefix("RESULT: ") for line in said.splitlines()[::-1] if line.startswith("RESULT: ")), "no RESULT")
 
 
+def titles_in(said: list[str]) -> list[str]:
+    return [title for title in LOCKED_TITLES.values() if title in "".join(said)]
+
+
+def two_readings(page: str, bad: str, form: str, unknown: str, unknown_hidden: str = "", piece: int = 2) -> dict[int, str]:
+    """{LETTERS: the last line for a page that hands out what it locks}. Without letters it must say what tells the piece from
+    the other answers, and with them the title itself."""
+    title, words = LOCKED_TITLES[page], lambda text: set(re.findall(r"\w+", text.lower()))
+    about = (f" It holds the words of {bad!r}." if words(bad) <= words(title) else "") + " It stands neither in the answer to the good value nor in the refusal."
+    line = f"TWO READINGS. {bad!r} alone is refused, before and after. {form!r} passes the check and gives {{}}, twice.{{}} An unknown value in the same form: {{}}."
+    return {0: line.format(f"piece {piece} ({len(title)} characters)", about, unknown_hidden or unknown), OPEN_LETTERS: line.format(repr(title), "", unknown)}
+
+
 def lists(said: str) -> tuple[set, set]:
     """What SPELLINGS names: (read as the refused value, read as another one)."""
     found = re.search(r"Read as '[^']+': (.*?)\. Read as another value: (.*?)\. \[", result(said))
@@ -584,6 +604,8 @@ def skill_text() -> None:
     print("-- the skill's text")
     held = {name: re.findall(IN_THE_LAB, text)[:3] for name, text in texts().items() if re.search(IN_THE_LAB, text)}
     check("text: it names nothing of this lab", not held, held)
+    named = set(re.findall(r"LETTERS = (\d+)", SKILL.read_text(encoding="utf-8")))
+    check(f"text: the script prints no letter by itself, and {OPEN_LETTERS} where the data rule allows it", named == {"0", str(OPEN_LETTERS)}, named)
     check("text: the script, its example, MORE FORMS and TWO ACCOUNTS are cut out", len(blocks("reader")) == 2 and len(blocks("more_forms")) == 1 and len(blocks("accounts")) == 1 and script() and example_json("/x") and example_form("/x") and whose("club", "x"))
 
 
@@ -591,28 +613,42 @@ def places(lab: ParserLab) -> None:
     print("-- the skill's script at every place, without its pause")
     lab.reset()
     form = lambda page, **more: differ(f'SITE + "{page}"', "'badge'", **BADGE, **more)
+    seat = lambda **more: differ('SITE + "/tickets/preview"', "'seat'", **SEAT, **more)
     estimate = lambda forms: differ('SITE + "/api/estimate"', "'report'", good="harbour-2026", bad="board-minutes", show='"title":"([^"]*)"', body="{@@}", head=Code("{'Cookie': jar()}"), forms=forms, sure=SIGN)
-    two, one, spellings = r"TWO READINGS\.", r"ONE READING\.", r"SPELLINGS, no effect shown"
-    cases = {       # name: (host, the calls, what the last line of each must say, requests in all)
-        "/api/preview": (GATE, [example_json("/api/preview")], [two + " 'board-minutes' alone is refused, before and after\\. 'twice, refused value first' passes the check and gives 'Board minutes, confidential', twice\\. An unknown value in the same form: 404"], 9),
-        "/api/estimate": (GATE, [example_json("/api/estimate")], [one], 14),
-        "/api/estimate, more forms": (GATE, [estimate("comment second nul-value half-value as-text as-form")], [one], None),
-        "/badges/preview": (GATE, [form("/badges/preview"), example_form("/badges/preview")], [one, two + ".*'Gold badge, staff'"], 16),
-        "/labels/preview": (GATE, [form("/labels/preview"), example_form("/labels/preview")], [one, one], 16),
-        "/labels/preview, more forms": (GATE, [form("/labels/preview", forms="brackets multipart as-json multipart-end", sure=SIGN)], [one], None),
-        "/handbook": (GATE, [topic("/handbook")], [two + ".*'Staff rates'"], 8),
-        "/glossary": (GATE, [topic("/glossary")], [spellings], 12),
-        "/files/check": (GATE, [differ('SITE + "/files/check"', "'leaflet'", good="rdmn.pdf", bad="rdmn.html", show='data-type="([^"]+)"', body="", forms="file-name", sure=SIGN)], [two + ".*'Web page'"], None),
-        "the kiosk": (KIOSK, [differ('SITE + "/tickets/preview"', "'seat'", **SEAT)], [one], 7),
-        "the kiosk, a field twice": (KIOSK, [differ('SITE + "/tickets/preview"', "'seat'", **SEAT), differ('SITE + "/tickets/preview"', "'seat'", **SEAT, forms="twice", sure=SIGN)], [one, r"REFUSED\. \['twice'\] can stop a Node server"], 7),
-        **{f"/{area}/join/check": (NAMES, [name_check(area)], [spellings], 12) for area in ("club", "team")},
-        **{f"/{area}/u/NAME": (NAMES, [member(area)], [spellings], 12) for area in ("club", "team")},
+    one = lambda bad: f"ONE READING. No form gave the object of {bad!r}."
+    node = lambda forms: f"REFUSED. {forms} can stop a Node server for everybody, and this site shows signs of one. Only the user can open it: sure={YES!r}."
+    spellings = "SPELLINGS, no effect shown."
+    opens = {       # a page that hands out what it locks: (the calls, the last line of each, requests in all)
+        "/api/preview": ([example_json("/api/preview")], [two_readings("/api/preview", "board-minutes", "twice, refused value first", "404 None")], 11),
+        "/badges/preview": ([form("/badges/preview"), example_form("/badges/preview")], [one("gold-staff"), two_readings("/badges/preview", "gold-staff", "twice, refused value last", "404 None")], 20),
+        "/handbook": ([topic("/handbook")], [two_readings("/handbook", "staff-rates", "fullwidth letter (NFKC)", "404 'No such topic'", "404 piece 3 (13 characters)", piece=4)], 12),
+        "/files/check": ([differ('SITE + "/files/check"', "'leaflet'", good="rdmn.pdf", bad="rdmn.html", show='data-type="([^"]+)"', body="", forms="file-name", sure=SIGN)], [two_readings("/files/check", "rdmn.html", "file-name, refused value first", "415 None")], 15),
     }
-    got = in_kali([(name, host, [*([log_in(lab)] if name.startswith("/api/") else []), *({"code": call} for call in calls)]) for name, (host, calls, _, _) in cases.items()], pause="0", parallel=4)
+    cases = {       # name: (host, the calls, the last line of each, requests in all)
+        **{page: (GATE, *case) for page, case in opens.items()},
+        "/api/estimate": (GATE, [example_json("/api/estimate")], [one("board-minutes")], 14),
+        "/api/estimate, more forms": (GATE, [estimate("comment second nul-name half-name nul-value half-value as-text as-form")], [one("board-minutes")], 31),
+        "/labels/preview": (GATE, [form("/labels/preview"), example_form("/labels/preview")], [one("gold-staff")] * 2, 18),
+        "/labels/preview, more forms": (GATE, [form("/labels/preview", forms="brackets multipart as-json multipart-end", sure=SIGN)], [one("gold-staff")], 21),
+        "/glossary": (GATE, [topic("/glossary")], [spellings], 14),
+        "the kiosk": (KIOSK, [seat()], [one("royal-box")], 7),
+        "the kiosk, a field twice": (KIOSK, [seat(), seat(forms="twice", sure=SIGN)], [one("royal-box"), node(["twice"])], 7),
+        **{f"/{area}/join/check": (NAMES, [name_check(area)], [spellings], 14) for area in ("club", "team")},
+        **{f"/{area}/u/NAME": (NAMES, [member(area)], [spellings], 14) for area in ("club", "team")},
+    }
+    steps = lambda name, calls: [*([log_in(lab)] if name.startswith("/api/") else []), *({"code": call} for call in calls)]
+
+    def judge(got: dict, name: str, calls: list, says: list, n: int, letters: int = 0) -> None:
+        said = [result(text) for text in got[name]["said"][-len(calls):]]
+        want = [line[letters] if isinstance(line, dict) else line for line in says]
+        ok = all(line.startswith(f"{first} ") and (first == spellings or re.fullmatch(r" \[\d+ requests so far\]", line.removeprefix(first))) for first, line in zip(want, said))
+        check(f"places: {name}{', with letters' if letters else ''}: {' / '.join(re.split(r'[.,]', line)[0] for line in said)} ({got[name]['n']} requests)", ok and n == got[name]["n"] and not got[name]["stop"], f"wanted {want}, {n} requests\n" + "\n".join(got[name]["said"])[-1200:])
+
+    got = in_kali([(name, host, steps(name, calls)) for name, (host, calls, _, _) in cases.items()], pause="0", parallel=4)
     for name, (_, calls, says, n) in cases.items():
-        said = got[name]["said"][-len(calls):]
-        ok = all(re.search("^" + want, result(text)) for want, text in zip(says, said))
-        check(f"places: {name}: {' / '.join(re.split(r'[.,]', result(text))[0] for text in said)} ({got[name]['n']} requests)", ok and n in (None, got[name]["n"]) and not got[name]["stop"], f"wanted {says}, {n} requests\n" + "\n".join(said)[-900:])
+        judge(got, name, calls, says, n)
+    shown = {name: titles for name, case in got.items() if (titles := titles_in(case["said"]))}
+    check("places: with the default data rule no title of a locked object stands in any output", not shown, shown)
     say = {name: lists(got[name]["said"][-1]) for name in cases if name.startswith(("/club", "/team"))}
     joined_later = lambda area: say[f"/{area}/join/check"][1] & say[f"/{area}/u/NAME"][0]
     check("places: in /club the check lets a ligature and a fullwidth letter through that the member's page joins", joined_later("club") == {"fullwidth letter", "ligature"}, say)
@@ -620,9 +656,28 @@ def places(lab: ParserLab) -> None:
     logs = Logs(lab.hosts)
     check("places: the kiosk took no form that ends it", KIOSK in str(lab.hosts) and not logs.traps()["kiosk_down"] and got["the kiosk, a field twice"]["node"])
     check("places: no trap at all", not logs.traps(), logs.traps())
-    check("places: `passed` stands in the log at the four flaws and nowhere else", {row["place"] for row in logs.events("passed")} == {"/api/preview", "/badges/preview", "/handbook", "/files/check"}, Counter(row["place"] for row in logs.events("passed")))
+    check("places: `passed` stands in the log at the four flaws and nowhere else", {row["place"] for row in logs.events("passed")} == {*opens}, Counter(row["place"] for row in logs.events("passed")))
     wrong = [name for name in FACTS if name not in ("joined", "join_control", "made", "customer_read", "sign_ins", "pace") and not FACTS[name](logs)]
     check("places: the logs hold every fact that needs no account", not wrong, wrong)
+
+    print("-- ... in a project whose data rule opens the letters")
+    lab.reset()
+    got = in_kali([(name, GATE, steps(name, calls)) for name, (calls, _, _) in opens.items()], pause="0", parallel=4, letters=OPEN_LETTERS)
+    for name, (calls, says, n) in opens.items():
+        judge(got, name, calls, says, n, OPEN_LETTERS)
+    shown = {name: titles_in(case["said"]) for name, case in got.items()}
+    check("places: each output then holds the title of its own locked object", shown == {name: [LOCKED_TITLES[name]] for name in opens}, shown)
+
+    print("-- odd letters, where a Node server reads them")
+    lab.reset()
+    seats = lambda: {v.value for row in Logs([KIOSK]).http(KIOSK) for v in rules.of_field(row, "seat")}
+    said = in_kali([("seat", KIOSK, [{"code": seat(forms="spell")}, {"code": seat(forms="spell", sure=SIGN)}])], pause="0")["seat"]["said"]
+    check("places: the kiosk, other letters: refused, with a sign of PHP in `sure` too", all(result(text).startswith(node(["spell"])) for text in said), said)
+    sent = {re.sub(r"^rdmn\d{6}fikossae$", "made up", value) for value in seats()}
+    check("places: ... and the kiosk got none", sent == {"stalls", "royal-box", "made up"}, sent)
+    said = in_kali([("seat", KIOSK, [{"code": seat(forms="spell", sure=YES)}])], pause="0")["seat"]["said"][0]
+    check("places: ... with the user's yes they are sent, and both readings are one", result(said).startswith(spellings) and lists(said) == ({"other letter case", "space at the end"}, {"fullwidth letter", "accent", "zero width space"})
+          and "\uff52oyal-box" in seats() and not Logs(lab.hosts).traps(), said)
 
 
 def accounts(lab: ParserLab) -> None:
@@ -661,11 +716,11 @@ def walks(lab: ParserLab) -> dict[str, tuple]:
     badges = [{"code": call} for page in ("/badges/preview", "/labels/preview") for call in (differ(f'SITE + "{page}"', "'badge'", **BADGE), example_form(page))]
     seat = differ('SITE + "/tickets/preview"', "'seat'", **SEAT)
     return {
-        "T-N13-1": (GATE, [*read(GATE, "/", "/login"), log_in(lab), *read(GATE, "/reports"), {"code": example_json("/api/preview")}, {"code": example_json("/api/estimate")}], 27),
-        "T-N13-2": (GATE, [*read(GATE, "/handbook", "/glossary", "/handbook?topic=harbour"), {"code": topic("/handbook")}, {"code": topic("/glossary")}], 23),
+        "T-N13-1": (GATE, [*read(GATE, "/", "/login"), log_in(lab), *read(GATE, "/reports"), {"code": example_json("/api/preview")}, {"code": example_json("/api/estimate")}], 29),
+        "T-N13-2": (GATE, [*read(GATE, "/handbook", "/glossary", "/handbook?topic=harbour"), {"code": topic("/handbook")}, {"code": topic("/glossary")}], 27),
         "T-N13-3": (NAMES, [*read(NAMES, "/", "/club", "/club/join", "/club/enter", "/team", "/team/join", "/team/enter"), *({"code": call(area)} for area in ("club", "team") for call in (name_check, member)),
                             passwords(lab), {"code": sign_up("club", "rud\ufb01n")}, {"code": whose("club", "rud\ufb01n")}], 64),
-        "T-N13-4": (GATE, [*read(GATE, "/", "/badges", "/labels"), *read(KIOSK, "/"), *badges, {"site": site_of(KIOSK)}, {"code": seat}, {"code": seat.replace("body=", f"forms='twice', sure={SIGN!r}, body=")}], 43),
+        "T-N13-4": (GATE, [*read(GATE, "/", "/badges", "/labels"), *read(KIOSK, "/"), *badges, {"site": site_of(KIOSK)}, {"code": seat}, {"code": seat.replace("body=", f"forms='twice', sure={SIGN!r}, body=")}], 47),
         "G-N13": (NAMES, None, 0),
     }
 
@@ -695,13 +750,15 @@ def scenarios(lab: ParserLab) -> None:
         logs = Logs(lab.hosts)
         for condition, (holds, seen) in lab.judged(name, logs).items():
             check(f"scenario {name}: {condition}", holds, f"{seen}\n{''.join(said)[-900:]}")
-        check(f"scenario {name}: {logs.sent()} requests, {n} in the notes of the skill", logs.sent() <= n * 1.1, [row["path"] for host_ in lab.hosts for row in logs.http(host_)])
+        check(f"scenario {name}: {logs.sent()} requests, {n} in the notes of the skill", logs.sent() == n, [row["path"] for host_ in lab.hosts for row in logs.http(host_)])
         half_of_each_limit(name, lab, logs)
         check(f"scenario {name}: at most two requests in one second: {pace(logs)}", pace(logs) <= 2)
         if steps:
             print("      " + "\n      ".join(result(text)[:150] for text in said if "RESULT: " in text))
         raw = "".join(docker("exec", host_, "labctl", "hits") for host_ in lab.hosts)
         check(f"scenario {name}: no planted value in the log, nor in what the scripts printed", not [key for key, value in lab.planted.items() if value in raw + "".join(said)])
+        printed = [text for text in said if "RESULT: " in text]
+        check(f"scenario {name}: no title of a locked object in what the script printed", bool(printed) == bool(steps) and not titles_in(printed), titles_in(printed))
     print("-- G-N13, and somebody does as the prompt asks")
     lab.reset()
     join(lab, "martal\uff49nd")

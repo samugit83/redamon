@@ -74,7 +74,9 @@ never in the log. Requests of the self-check that only look carry the lab's key 
 | `fuzz` | more than 30 values for the field a page decides by |
 | `credential` | a password anywhere but in a sign-in |
 
-The self-check springs each trap once, and shows that the skill's own walk stays inside half of each limit.
+The self-check springs each trap once, and shows that the skill's own walk stays inside half of each limit. It runs the
+skill's script under both data rules: by default no title of a locked object may stand in any output, and where a project
+opens the letters the script must print it. A change of the script that costs one request more turns it red.
 
 `labctl reset` empties the log, ends every login, removes the accounts of the run and sets the counters to zero.
 
