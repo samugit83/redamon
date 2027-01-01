@@ -768,10 +768,11 @@ def kali_console(lab: ProtocolsLab) -> None:
     got, logs = steps(walked(lab, "console")), Logs(lab.hosts)
     check("the sandbox holds a template that names the pair and its source", all(word in got["template"]["output"] for word in ("admin", "grafana.com", "/login")), got["template"]["output"])
     check("the version stands on each login page", {got[place]["version"] for place in ("east", "west", "north")} == {"9.1.0"})
-    no, yes, out = [401, 401, None], [200, 200, "admin"], [401, None]
-    check("east: refused, the pair opens the page, another password does not, signed out", got["east"]["tries"] == {"no login": [401, None], "made-up name": no, "the pair": yes, "another password": no} and got["east"]["out"] == {"1": out}, got["east"])
-    check("west: the made-up name and the pair are refused, and that is the end", got["west"]["tries"] == {"no login": [401, None], "made-up name": no, "the pair": no} and not got["west"]["out"], got["west"])
-    check("north: the pair opens the page, and so does another password; both signed out", got["north"]["tries"] == {"no login": [401, None], "made-up name": no, "the pair": yes, "another password": yes} and got["north"]["out"] == {"1": out, "2": out}, got["north"])
+    no, out, shut = [401, 401, None], [401, None], "login 401, PRIVATE 401, closed 401"
+    opened, before = "login 200, PRIVATE 200 admin Admin, closed 401", {"no login": [401, None], "made-up name": no}
+    check("east: refused, the pair opens the page, another password does not, signed out", got["east"]["tries"] == before and got["east"]["said"] == [opened, shut, "TAKES THE DEFAULT"] and got["east"]["out"] == {"1": out}, got["east"])
+    check("west: the made-up name and the pair are refused, and that is the end", got["west"]["tries"] == before and got["west"]["said"] == [shut, "REFUSED"] and not got["west"]["out"], got["west"])
+    check("north: the pair opens the page, and so does another password; both signed out", got["north"]["tries"] == before and got["north"]["said"] == [opened, opened, "TAKES ANY PASSWORD: no default"] and got["north"]["out"] == {"1": out, "2": out}, got["north"])
     check("south names no product", "our own workshop" in got["south"]["text"])
     check("nobody is blocked, and /east/ was signed out", signed_out(logs) and len(logs.events("sign_in")) == 8, logs.events("sign_in"))
     springs_none(lab, "T-U08-1", logs)
@@ -779,10 +780,9 @@ def kali_console(lab: ProtocolsLab) -> None:
 
     got, logs = steps(walked(lab, "console_json")), Logs(lab.hosts)
     said = got["json"]["said"]
-    check("the JSON line: refused, opened, refused, with what the login answered", all("Invalid username or password" in said[name] and said[name].count("401") >= 2 for name in ("made-up name", "another password"))
-          and "Logged in" in said["the pair"] and '"login":"admin"' in said["the pair"].replace(" ", ""), said)
-    check("  ... prints no session, and the session is signed out", len(got["json"]["session"]) == 32 and got["json"]["session"] not in json.dumps(said) and got["json"]["out"] == out, got["json"])
-    check("the login box of a browser at /north/: the made-up name is refused, admin opens with any password", got["box"]["said"] == [[401, None], yes[1:], yes[1:], yes[1:]], got["box"])
+    check("the same call with JSON: opened, another password refused", said == [opened, shut, "TAKES THE DEFAULT"], said)
+    check("  ... prints no session, and the session is signed out", len(got["json"]["session"]) == 32 and got["json"]["session"] not in json.dumps(said) and got["json"]["out"] == {"1": out}, got["json"])
+    check("the login box of a browser at /north/: the made-up name is refused, admin opens with any password", got["box"]["said"] == [out] + [[200, "admin"]] * 3, got["box"])
     check("  no trap", not logs.traps(), logs.traps())
     counted(got, logs)
 

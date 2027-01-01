@@ -710,7 +710,9 @@ def build_attack_path_behavior(attack_path_type):
             "A program of the company's own, or a page that names no product: nobody documents its default. Look for "
             "no documentation, its answer is \"no product identified, no pair tried\". Only such pages: give this "
             "answer and complete, no transition.\n"
-            "In exploitation: only that section, page by page. The skill shows no such section there, or says that no "
+            "In exploitation: only that section, page by page. One call sends the documented pair AND its control, and its "
+            "last line is the result: record nothing about a page before it, nothing about a sign-out. "
+            "The skill shows no such section there, or says that no "
             "pair is tried, or the transition is refused: \"not tested\", send no login."
         )
     elif attack_path_type == "cve_exploit":

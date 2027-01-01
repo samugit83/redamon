@@ -74,7 +74,8 @@ def login_lines() -> dict[str, str]:
         "template": cut(r"`(find /root/nuclei-templates[^`]*)`", rule),
         "login": cut(r"^ +`(-s -i -c /tmp/dc-RUN-0\.jar -d .*?)`$", check),
         "private": cut(r"^ +`(-s -i -b /tmp/dc-RUN-0\.jar .*?)`$", check),
-        "json": cut(r"^`(R=\$\(curl .*?)`$", check),
+        "pair": cut(r"^```bash\n(L=.*?)\n```$", check),
+        "json": cut(r"^`(--json .*?)` in place of `-d`", check),
         "box": cut(r"`(-u NAME:PASS)` on PRIVATE", check),
         "clean": cut(r"`(rm -f /tmp/dc-RUN-\*\.jar)`", check),
     }

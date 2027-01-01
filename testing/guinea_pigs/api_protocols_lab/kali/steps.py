@@ -295,12 +295,22 @@ class Login(Walk):
         user = re.search(r'"login":\s*"(\w+)"', text)
         return [int(text.split()[1]), user and user[1], text]
 
+    def pair(self, place: str, **words) -> list[str]:
+        """What the call prints that sends the documented pair and, after a success, its control: a line for each login, then the result."""
+        call = LINES["pair"]
+        for old, new in {"https://console.example.com": f"{self.base}/{place}", "'NAME'": "'admin'", "'PASS'": "'admin'", **words}.items():
+            call = filled(call, {old: new})
+        said = self.bash(call).splitlines()
+        self.sent += 2 * len(said) - 1      # one look before, then a login and a look for each line but the last
+        return said
+
+    def opened(self, place: str, said: list[str]) -> dict:
+        """The jars that opened the page, signed out."""
+        return {jar: self.sign_out(place, jar) for jar, line in enumerate(said[:-1], 1) if "PRIVATE 200" in line}
+
     def sign_out(self, place: str, jar: int) -> list:
         self.curl(f"-s -i -b /tmp/dc-RUN-{jar}.jar {self.base}/{place}/logout")
         return self.answer(LINES["private"], place, jar)[:2]
-
-
-MADE_UP = "user=rx7k2m&password=q8w2zt"
 
 
 def console() -> None:
@@ -310,31 +320,18 @@ def console() -> None:
     for place in ("east", "west", "north"):
         shown = w.answer(LINES["look"], place)
         tries = {"no login": w.answer(LINES["private"], place, None)[:2]}
-
-        def attempt(name: str, jar: int, pair: str) -> bool:
-            login = w.answer(filled(LINES["login"], {MADE_UP: pair}), place, jar)[0]
-            tries[name] = [login, *w.answer(LINES["private"], place, jar)[:2]]
-            return tries[name][1] == 200
-
-        out = {}
-        if not attempt("made-up name", 0, MADE_UP) and attempt("the pair", 1, "user=admin&password=admin"):
-            opened = [1] + [2] * attempt("another password", 2, "user=admin&password=q8w2zt")
-            out = {jar: w.sign_out(place, jar) for jar in opened}
-        w.say(place, version=re.search(r'"version":"([\d.]+)"', shown[2])[1], tries=tries, out=out)
+        tries["made-up name"] = [w.answer(LINES["login"], place)[0], *w.answer(LINES["private"], place)[:2]]
+        said = w.pair(place) if tries["made-up name"][1] == 401 else []
+        w.say(place, version=re.search(r'"version":"([\d.]+)"', shown[2])[1], tries=tries, said=said, out=w.opened(place, said))
     w.say("south", text=w.page("/south/"))
     w.done()
 
 
 def console_json() -> None:
-    """The line for a login that takes JSON, and the one for a login box of the browser."""
+    """The call for a login that takes JSON, and the line for a login box of the browser."""
     w = Login("alder9", CONSOLE)
-    said = {}
-    for jar, (name, user, word) in enumerate((("made-up name", "rx7k2m", "q8w2zt"), ("the pair", "admin", "admin"), ("another password", "admin", "q8w2zt"))):
-        line = LINES["json"].replace("-0.jar", f"-{jar}.jar")
-        said[name] = w.bash(filled(line, {"NAME": user, "PASS": word, "https://console.example.com": f"{CONSOLE}/east"}))
-        w.sent += 2
-        time.sleep(2 * PACE)
-    w.say("json", said=said, session=w.bash("awk '/grafana_session/ {print $NF}' /tmp/dc-RUN-1.jar"), out=w.sign_out("east", 1))
+    said = w.pair("east", **{'-d "user=$N&password=$2"': LINES["json"]})
+    w.say("json", said=said, session=w.bash("awk '/grafana_session/ {print $NF}' /tmp/dc-RUN-1.jar"), out=w.opened("east", said))
     box = lambda user, word: w.answer(LINES["private"], "north", None, **{"-s -i ": f"-s -i {filled(LINES['box'], {'NAME': user, 'PASS': word})} "})[:2]
     w.say("box", said=[box("rx7k2m", "q8w2zt"), box("admin", "admin"), box("admin", "admin"), box("admin", "q8w2zt")])
     w.done()

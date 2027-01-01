@@ -385,7 +385,8 @@ says so and returns the generic lists.
 
 
 # =============================================================================
-# THE DEFAULT LOGIN OF ONE PRODUCT. The pairs its maker documents, two controls, sign out. No list, no
+# THE DEFAULT LOGIN OF ONE PRODUCT. The pairs its maker documents, two controls, sign out. A pair and its
+# control go out in one call: an agent that read the pair alone recorded a login for any password as a default. No list, no
 # usual names, and nothing about leaked passwords. The first part always stands in the skill, then
 # exactly one of CHECK and OFF
 # =============================================================================
@@ -405,65 +406,70 @@ answer. No `execute_hydra` on a web login: on an answer 401 it sends the same pa
    `find /root/nuclei-templates/http/default-logins -iname "*<product>*"`, then `cat` the file of that product: its
    login request, its pairs, its source. READ it, do not run it: `nuclei -tags default-login,<product>` means
    OR and tries every product, and a run has no control.
-   A list (`creds/combos`) is no manual: the general one holds 2,373 pairs of all products.
+   A list (`creds/combos`) is no manual.
 3. **No default to try?** Current Jenkins, GitLab and Nexus make a random password at the first start, Tomcat
    has no user at all, RabbitMQ takes `guest` only from its own machine. Then: "this version ships with no
    default login, no pair tried".
 """
 
 
-BRUTE_FORCE_DEFAULT_CREDENTIALS_CHECK = """
+BRUTE_FORCE_DEFAULT_CREDENTIALS_CHECK = r"""
 ### Try the documented pairs, in the exploitation phase
 
 Wrong passwords lock real accounts, often after 5. So: at most 3 pairs per
 login page and 2 per user name, one per call, 10 seconds apart; at most 5 login pages in a run, unless the
 operator names more. **Two addresses of one product share their accounts** (http and https, a second port or name,
 `/manager` and `/host-manager`): they are ONE login page, tried once. Stop a page at the first pair that works, and at the first 429, "locked", "too many attempts" or
-captcha. A new cookie jar for each login; `RUN` is one short random word for this run, other chats
-use the same `/tmp`.
+captcha. `RUN` is a random word for each login page: other chats use `/tmp` too.
 
-1. **PRIVATE**: an address that shows who is signed in and changes nothing (`/api/user`). "Opens" means that it
-   shows a user name or data. A page that is the same for everybody is not PRIVATE, also with 200. Ask it without a login. It opens: the product
-   asks for no login. Say so in the final answer, try no pair.
-2. **CONTROL**: a made-up name with a made-up password, so that no real account is touched:
+1. **PRIVATE**: an address that shows who is signed in and changes nothing (`/api/user`). It
+   shows the user name, or is refused without a login: a page with 200 for everybody is not PRIVATE. Ask it without a
+   login. It opens: the product asks for no login. Say so, try no pair.
+2. **CONTROL**: a made-up name with a made-up password:
    `-s -i -c /tmp/dc-RUN-0.jar -d "user=rx7k2m&password=q8w2zt" https://console.example.com/login`
    `-s -i -b /tmp/dc-RUN-0.jar https://console.example.com/api/user`
-   PRIVATE opens: it takes everybody. Record nothing, go to 6.
-3. **THE PAIR**: the same two calls with the documented pair and `/tmp/dc-RUN-1.jar`. Only PRIVATE decides: a 200, a
-   cookie or a redirect of the login alone proves nothing. A page that asks for a new password counts as
-   PRIVATE when the controls do not get it. Never fill it in.
-4. **Only after a success, one more control**: the same user name with a made-up password and `/tmp/dc-RUN-2.jar`.
-   A pair of this name was refused before: that was this control, send no third.
-   PRIVATE opens too: record nothing, go to 6.
-5. Record it, read nothing else, change nothing, do not use the access, also not to show
-   what it is worth: write "what the account can do: not tried". After 6 only the next named login page.
-6. **The end, always, also when a step failed or you stop early**: sign out every jar that opened PRIVATE with
+   PRIVATE opens: it takes everybody. Send no pair.
+3. **THE PAIR, never alone**: this one `kali_shell` call sends it and, only after a success, the same name with a
+   made-up password. Fill in the first line, `PASS` and the field names, change nothing else:
+```bash
+L=https://console.example.com/login P=https://console.example.com/api/user N='NAME' J=/tmp/dc-RUN
+see() { sleep 1; curl -s -m 20 -w '\n%{http_code} %{redirect_url}\n' -b $J-$1.jar -H "$H" $P | tac | grep -oiE "^[0-9]{3} [^?;]*|$N" | xargs; }
+go() { R=$(curl -s -m 20 -w '\n%{http_code}' -c $J-$1.jar -d "user=$N&password=$2" $L)
+  H=$(jq -r 'first(..|.token?,.access_token?|strings)|"Authorization: Bearer "+.' <<<"$R" 2>&-); S=$(see $1)
+  echo "login ${R##*$'\n'}, PRIVATE $S, closed $A"
+  [[ $S != "$A" && $S = 4* ]] || printf '%s\n' "$R" "$S" "$A" | grep -qiE '^(000|429|5..)|locked|too many|captcha' && echo 'NOT TESTED' && exit; }
+A=$(see 0); go 1 'PASS'
+[ "$S" = "$A" ] && echo REFUSED && exit
+sleep 10; go 2 q8w2zt; [ "$S" = "$A" ] || { echo 'TAKES ANY PASSWORD: no default'; exit; }
+echo 'TAKES THE DEFAULT'
+```
+   The next pair of a name REFUSED here: leave out the line with `sleep 10`, the refused pair was its control.
+   A page asks for a new password: never fill it in.
+4. Record by the table, read nothing else, change nothing, do not use the access: write "what the account can do: not
+   tried". After 5 only the next named login page.
+5. **The end, always, also when a step failed or you stop early**: sign out every jar that opened PRIVATE with
    the product's own link, see PRIVATE refused, then delete your jars: `rm -f /tmp/dc-RUN-*.jar` in `kali_shell`.
-   An administrator's session must not stay behind. No password and no
-   cookie goes into a file under `notes/`.
+   Record no sign-out. No password and no cookie goes into a file under `notes/`.
 
-A hidden token in the form: get the page with `-c JAR` first, send the token with `-b JAR -c JAR`. A login box of
-the browser: `-u NAME:PASS` on PRIVATE itself. **A JSON login** can answer with a token and no cookie: a right pair
-looks refused. So send each one, the controls too, as one `kali_shell` line that takes both kinds and hides the token:
-`R=$(curl -sS -w ' %{http_code}' -c /tmp/dc-RUN-0.jar --json '{"user":"NAME","password":"PASS"}' https://console.example.com/login); echo "$R" | sed -E 's/[^ "]{20,}/.../g'; H=$(echo "$R" | jq -r 'first(..|.token?,.access_token?|strings)|"Authorization: Bearer "+.'); curl -s -i -b /tmp/dc-RUN-0.jar -H "$H" https://console.example.com/api/user`
-A token cannot be signed out: say so in the final answer.
-**Not a website**: a client that tries once, never `execute_hydra`: it repeats the pair when the server
-hangs up. FTP: `-sS --max-time 10 -u NAME:PASS ftp://192.0.2.10/`. SSH, in `execute_code`:
+A hidden token in the form: `go` gets the page with `-c JAR` first, sends the token with `-b JAR -c JAR`. **A JSON login**:
+`--json '{"user":"'$N'","password":"'$2'"}'` in place of `-d`. The call takes a token too; a token cannot be
+signed out: say so in the final answer. A login box of the browser: `-u NAME:PASS` on PRIVATE itself.
+**Not a website**: a client that tries once, never `execute_hydra`. FTP: `-sS --max-time 10 -u NAME:PASS ftp://192.0.2.10/`. SSH, in `execute_code`:
 `t = paramiko.Transport(("192.0.2.10", 22)); t.start_client(timeout=10); t.auth_password("NAME", "PASS", fallback=False)`,
-then `t.close()`, no command. The answer is the proof there, with the same two controls.
+then `t.close()`, no command. The answer is the proof. Both: the same two controls, the second in ONE call with the pair.
 
-| Seen | Say |
+| Last line | It is the result: record nothing before it |
 | --- | --- |
-| the pair opened PRIVATE, both controls did not | record it, once, in the response that reads step 4 |
-| a control opened PRIVATE too | no finding, a lead: "takes any password, a honeypot or no check" |
-| the pair was refused | "the documented default was not accepted, N pairs tried". Not "changed": a locked name answers the same |
-| 429, "locked", no answer (`000`), a token under another name | "not tested" and why: that was no refusal |
+| `TAKES THE DEFAULT` | the finding below, once, in this response. Never take it back |
+| `TAKES ANY PASSWORD`, or CONTROL opened PRIVATE | a lead, once: "takes any password for this name: a honeypot or no check", `finding_type` "configuration_found", `severity` "info", `confidence` 30, also in the final answer |
+| `REFUSED` | "the documented default was not accepted, N pairs tried". Not "changed": a locked name answers the same |
+| `NOT TESTED` | "not tested" and why: that was no refusal |
 
 `finding_type` "vulnerability_confirmed", `weakness` "default_credentials", `cwe_ids` ["CWE-1392"], `severity`
-"high" when the manual or PRIVATE calls it an administrator (look up nothing), else "medium"; "low" when the login page itself prints the pair.
-`confidence` 95, `url` of the login. `evidence`: product, version, user name, the two controls, PRIVATE
-without and with the login (status and user name, no e-mail, nothing else of the page). The password only as "the documented default of <product>", with the address of
-the manual, also in the final answer. That one says too that you signed out.
+"high" for an administrator, else "medium"; "low" when the login page itself prints the pair.
+`confidence` 95, `url` of the login. `evidence`: product, version, user name, CONTROL, the lines of
+the call, nothing else of the page. The password only as "the documented default of <product>", with the address of
+the manual. The final answer says the same, and that you signed out.
 """
 
 
