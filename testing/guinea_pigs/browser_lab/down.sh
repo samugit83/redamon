@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 mine=()
-for container in l10-desk l10-outsider; do
+for container in l10-desk l10-club l10-outsider; do
   owner="$(docker container inspect -f '{{index .Config.Labels "redamon.lab.folder"}}' "$container" 2> /dev/null)" || continue
   if [[ "$owner" == "$PWD" ]]; then mine+=("$container"); else echo "left alone: $container, which belongs to ${owner:-nobody known}" >&2; fi
 done

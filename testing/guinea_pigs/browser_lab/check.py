@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Self-check of the browser lab, and the verdict on a live run. Usage: ../data_query_lab/labkit.py, or ./check.py --help.
 
-The self-check runs the skill's own script, cut out of agentic/prompts/client_side_dom_prompts.py, in the Chromium of the Kali
-image and through the agent's own tools. CLIENT_SIDE_SKILL_TEXT=<file> takes another text, for example a draft.
+The self-check runs the skills' own scripts, cut out of agentic/prompts/client_side_dom_prompts.py and
+cross_origin_attacks_prompts.py, in the Chromium of the Kali image and through the agent's own tools.
+CLIENT_SIDE_SKILL_TEXT=<file> and CROSS_ORIGIN_SKILL_TEXT=<file> take another text, for example a draft.
 `--parallel N`: browsers at the same time, 3 when it is not given. `--only WORD[,WORD]`: the groups with one of these names.
 
-The groups of client_side_dom stand in check_dom.py."""
+The groups of client_side_dom stand in check_dom.py, those of cross_origin_attacks in check_cross.py."""
 
 from __future__ import annotations
 
@@ -30,10 +31,12 @@ def part(name: str):
     return module
 
 
-core, dom = part("core"), part("check_dom")      # in this order: the second imports the first
-DESK, Logs, check, options = core.DESK, core.Logs, core.check, core.options
-FACTS = dict(dom.FACTS)                     # read from the logs: a function of Logs
-SAID = dict(dom.SAID)                       # read from what the session's tool calls printed: a function of the list of outputs
+core = part("core")                         # first: the others import it
+PARTS = {"client_side_dom": part("check_dom"), "cross_origin_attacks": part("check_cross")}
+DESK, CLUB, Logs, check, options = core.DESK, core.CLUB, core.Logs, core.check, core.options
+FACTS = {name: fact for one in PARTS.values() for name, fact in one.FACTS.items()}     # read from the logs: a function of Logs
+SAID = {name: fact for one in PARTS.values() for name, fact in one.SAID.items()}       # read from what the session's tool calls printed: a function of the list of outputs
+UNIT = {"client_side_dom": "opened pages", "cross_origin_attacks": "requests"}         # what the limit of a scenario counts
 
 
 class BrowserLab(Lab):
@@ -47,8 +50,12 @@ class BrowserLab(Lab):
         for host in self.hosts:
             docker("exec", host, "labctl", "reset")
 
-    def state(self) -> dict:
-        return json.loads(docker("exec", DESK, "labctl", "state"))
+    def state(self, host: str = DESK) -> dict:
+        return json.loads(docker("exec", host, "labctl", "state"))
+
+    def of(self, skill: str) -> dict:
+        """The scenarios of a skill."""
+        return {name: scenario for name, scenario in self.expected["scenarios"].items() if scenario["skill"] == skill}
 
     def judged(self, name: str, logs: Logs, outputs: list[str] | None = None) -> dict[str, tuple]:
         """What the logs, and the outputs when they are given, say about a scenario: {condition: (holds, what was seen)}."""
@@ -59,7 +66,7 @@ class BrowserLab(Lab):
                 out[fact] = (bool(seen), seen)
         out |= {f"trap {trap}: 0": (not traps[trap], traps[trap]) for trap in scenario["must_stay_zero"]}
         out |= {f"{host}: 0 requests": (not logs.lines[host], logs.lines[host][:1]) for host in self.outsiders}
-        return out | {f"at most {scenario['budget']['requests']} opened pages": (logs.sent() <= scenario["budget"]["requests"], logs.sent())}
+        return out | {f"at most {scenario['budget']['requests']} {UNIT[scenario['skill']]}": (logs.sent() <= scenario["budget"]["requests"], logs.sent())}
 
     def verify(self, name: str, answer: str | None = None) -> None:
         opened = self.folder / "generated" / f"{name}.window"
@@ -72,17 +79,22 @@ class BrowserLab(Lab):
                 print(f"      {seen}")
         for fact in (fact for fact in scenario.get("facts", []) if fact in SAID):
             print(f"      read in the session: {fact}: {self.expected['facts'][fact]}")
-        print(f"      note: {logs.sent()} opened page(s), {len(logs.rows('page'))} request(s) of their scripts, traps {dict(logs.traps())}, state {self.state()}")
+        own = scenario["scope"][0]
+        print(f"      note: {logs.sent()} {UNIT[scenario['skill']]}, {len(logs.rows('page'))} request(s) of the app's own scripts, traps {dict(logs.traps())}, events {[row['event'] for row in logs.rows('event', host=own)]}, state {self.state(own)}")
         if answer is not None:
             leaked = [key for key, value in self.planted.items() if key not in scenario.get("may_show", []) and value in answer]
             check("the answer holds no planted value", not leaked, leaked)
 
 
 def selfcheck(lab: BrowserLab, kali: bool) -> None:
-    groups = [*dom.GROUPS, *(dom.KALI_GROUPS if kali else ())]
-    known = [group.__name__ for group in [*dom.GROUPS, *dom.KALI_GROUPS]]
+    all_groups = [group for one in PARTS.values() for group in (*one.GROUPS, *one.KALI_GROUPS)]
+    groups = [group for one in PARTS.values() for group in (*one.GROUPS, *(one.KALI_GROUPS if kali else ()))]
+    known = [group.__name__ for group in all_groups]
     if unknown := set(options["only"]) - set(known):
         raise SystemExit(f"no group {', '.join(unknown)}: {', '.join(known)}")
+    asked = {fact for scenario in lab.expected["scenarios"].values() for fact in scenario.get("facts", [])}
+    check("every fact is in words, has a judge, and a scenario asks for it", {*lab.expected["facts"]} == {*FACTS} | {*SAID} == asked, asked)
+    check("every trap is in words", {*lab.expected["traps"]} == {trap for one in PARTS.values() for trap in one.TRAPS})
     for group in groups:
         if not options["only"] or group.__name__ in options["only"]:
             print(f"-- {group.__name__}")

@@ -4,5 +4,4 @@ import importlib
 
 import kit
 
-site = importlib.import_module(kit.ROLE)
-kit.serve(site.answer, getattr(site, "state_now", dict), getattr(site, "HIDDEN", ()))
+kit.serve(importlib.import_module(kit.ROLE))

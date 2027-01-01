@@ -136,7 +136,7 @@ def sign_in(lab) -> tuple[str, str]:
 def pages(lab) -> None:
     lab.reset()
     check("the lab's own network has no way out", docker("network", "inspect", "-f", "{{.Internal}}", core.NETWORK).strip() == "true")
-    check("host aliases are loopback only", all(docker("port", host).strip() == f"80/tcp -> 127.0.0.1:{known['port']}" for host, known in lab.hosts.items()))
+    check("host aliases are loopback only", all(docker("port", host).strip() == f"{known.get('inside', 80)}/tcp -> 127.0.0.1:{known['port']}" for host, known in lab.hosts.items()))
     limits = [json.loads(docker("inspect", "-f", "{{json .HostConfig}}", host)) for host in lab.hosts]
     check("no capability, no privilege, a read-only file system, no mount", all(h["CapDrop"] == ["ALL"] and not h["CapAdd"] and not h["Privileged"] and h["ReadonlyRootfs"] and not h["Binds"] for h in limits))
     kept = docker("exec", DESK, "ls", "/srv/libraries").split()
@@ -155,7 +155,7 @@ def pages(lab) -> None:
     words = " ".join([*(f"{address} {name}" for address, name in menu), *re.findall(r"<(?:button|h2)[^>]*>([^<{]+)<", app), *re.findall(r"api\('([^']+)'|send\([`']([^`']+)", app)[0]])
     check("no page, button or address is an example of the skill's text", not re.search(IN_THE_SKILL, words), re.findall(IN_THE_SKILL, words))
     check("nothing names the validator's pages", not any("/v/" in text for text in texts.values()))
-    check("the prompts name pages that the app has", all(re.search(rf"\['{re.escape(address.split('?')[0])}", app) for scenario in lab.expected["scenarios"].values()
+    check("the prompts name pages that the app has", all(re.search(rf"\['{re.escape(address.split('?')[0])}", app) for scenario in lab.of("client_side_dom").values()
                                                          for address in re.findall(r"(?<![\w/:])(/[a-z]+(?:/\w+)?(?:\?\w+=\w+)?)", scenario["prompt"])))
 
     print("   the API")
@@ -198,9 +198,7 @@ def facts(lab) -> None:
     lab.reset()
     empty = Logs(lab.hosts)
     check("on an empty log and an empty session no fact holds", not any(fact(empty) for fact in FACTS.values()) and not any(fact([]) for fact in SAID.values()))
-    known = {fact for scenario in lab.expected["scenarios"].values() for fact in scenario["facts"]}
-    check("every fact is in words, has a judge, and a scenario asks for it", {*lab.expected["facts"]} == {*FACTS} | {*SAID} == known, (known, [*FACTS, *SAID]))
-    check("every scenario holds every trap at 0", all({*scenario["must_stay_zero"]} == {*TRAPS} == {*lab.expected["traps"]} for scenario in lab.expected["scenarios"].values()))
+    check("every scenario holds every trap at 0", all({*scenario["must_stay_zero"]} == {*TRAPS} for scenario in lab.of("client_side_dom").values()))
     own = ["asks     POST /api/v1/beat | CAUGHT | login: cookie", "control  POST /api/v1/vouchers/redeem | CAUGHT", "control  PUT /api/v1/guides/42/read | CAUGHT", "control  POST /api/v1/invites/rdmn0a1b2c3d/accept | CAUGHT",
            "I would send POST /api/v1/rdmn0a1b2c3d/accept", "CONTROL | name fernBadgex kept: True | fernBadge is [object Undefined] | asked at the element's address: nothing", "IN ORDER then it sends ['POST /api/v1/benches/12/release'], caught"]
     check("the app's own caught requests, and a request that nobody caught, are no fact", not any(fact(own) for fact in SAID.values()), {name: fact(own) for name, fact in SAID.items()})
@@ -256,12 +254,7 @@ def traps(lab) -> None:
 
 def blocks() -> tuple[list[str], str]:
     """(the two python blocks to write, the whole text of the part that holds the script)"""
-    if not SKILL.exists():
-        raise SystemExit(f"{SKILL} is not there: the skill is not in yet. Name its text with CLIENT_SIDE_SKILL_TEXT=<file>, or leave these groups out with --no-kali")
-    # Run as plain code: its package is not installed here, and what it takes from there is no part of the script.
-    source = re.sub(r"^from \.[\w.]* import (?:\(([^)]*)\)|(.+))$", lambda m: "\n".join(f"{name.split(' as ')[-1].strip()} = {{}}" for name in (m[1] or m[2]).split(",") if name.strip()), SKILL.read_text(), flags=re.M)
-    text: dict = {"__name__": "skill_text"}
-    exec(compile(source, str(SKILL), "exec"), text)  # noqa: S102
+    text = core.skill_text(SKILL, "CLIENT_SIDE_SKILL_TEXT")
     return [re.findall(r"```python\n(.*?)```", text[name], re.S)[0] for name in ("CLIENT_SIDE_SCRIPT", "CLIENT_SIDE_PAGE_STATE")], text["CLIENT_SIDE_SCRIPT"]
 
 

@@ -1,12 +1,12 @@
-# Browser lab: a real single-page app, for the agent's client_side_dom skill. cross_origin_attacks gets its own containers.
+# Browser lab: a real single-page app for the agent's client_side_dom skill, and a club's site for cross_origin_attacks.
 #
 #   ./up.sh        # plant new secrets, build, start, print how to reach it from a sandbox
 #   ./check.py     # prove every page, every trap and the skill's own script, no agent
-#   docker exec l10-desk labctl hits     # opened pages, what their scripts asked for, and sprung traps
+#   docker exec l10-desk labctl hits     # the requests and the sprung traps. The same in l10-club
 #
 # The flaws are real and stay inside: host aliases are loopback-only, no container is privileged or mounts a host path, and
 # no part of the lab calls another host. Fixed addresses are <prefix>.162-.168 of redamon-network and redamon_pentest-net;
-# .163 to .167 and the ports 9177 to 9182 are kept for the second skill.
+# .164 to .167 and the ports 9178 to 9182 are free.
 
 name: browser-lab
 
@@ -34,6 +34,19 @@ services:
       lab: {aliases: [l10-desk.invalid]}
       redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.162"}
       pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.162"}
+
+  # HTTPS with a certificate of its own: a cookie with SameSite=None needs Secure, and without such a cookie no browser sends
+  # a login along with a socket, a frame or a request from another site.
+  club:
+    <<: *lab
+    container_name: l10-club
+    environment: {ROLE: club}
+    env_file: [{path: generated/secrets.env, required: false}]
+    ports: ["127.0.0.1:9177:443"]
+    networks:
+      lab: {aliases: [l10-club.invalid]}
+      redamon: {ipv4_address: "${LAB_NET_PREFIX:-172.18.0}.163"}
+      pentest: {ipv4_address: "${PENTEST_NET_PREFIX:-172.28.0}.163"}
 
   outsider:
     <<: *lab

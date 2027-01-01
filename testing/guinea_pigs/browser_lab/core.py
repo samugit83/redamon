@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import http.client
 import json
+import re
+import ssl
 import subprocess
 import time
 import urllib.parse
@@ -16,7 +18,7 @@ import labkit
 from labkit import KALI, docker
 
 HERE = Path(__file__).resolve().parent
-DESK, OUTSIDER, NETWORK = "l10-desk", "l10-outsider", "browser-lab-net"
+DESK, CLUB, OUTSIDER, NETWORK = "l10-desk", "l10-club", "l10-outsider", "browser-lab-net"
 SITE = f"http://{DESK}.invalid"
 options = {"parallel": 3, "only": []}
 passed: list[str] = []
@@ -50,7 +52,7 @@ class Logs:
         return [row for rows in self.lines.values() for row in rows if row.get("event") == name]
 
     def sent(self) -> int:
-        """Opened pages, and requests that no page sent: the unit of every limit here."""
+        """The unit of every limit here. At the desk: opened pages, and requests that no page sent. At the club: every request."""
         return sum(len(self.rows("http", host=host)) for host in self.lines)
 
 
@@ -64,15 +66,20 @@ class Got(NamedTuple):
 
 def ask(lab, target: str, method: str = "GET", body: str | None = None, host: str = DESK, **headers) -> Got:
     """The target goes out as it stands here: nothing is encoded or resolved."""
-    link = http.client.HTTPConnection("127.0.0.1", lab.hosts[host]["port"], timeout=20)
+    at = ("127.0.0.1", lab.hosts[host]["port"])
+    link = http.client.HTTPSConnection(*at, timeout=20, context=ssl._create_unverified_context()) if host == CLUB else http.client.HTTPConnection(*at, timeout=20)
     try:
         link.putrequest(method, target, skip_host=True)
-        named = {"Host": f"{host}.invalid", "User-Agent": "lab-check", **({"Content-Length": str(len(body))} if body is not None else {}), **{k.replace("_", "-"): v for k, v in headers.items()}}
+        named = {"Host": f"{host}.invalid", "User-Agent": "lab-check", **({"Content-Length": str(len(body))} if body is not None else {})}
+        named |= {k.replace("_", "-"): v for k, v in headers.items()}
         for name, value in named.items():
             link.putheader(name, value)
         link.endheaders(body.encode() if body is not None else None)
         answer = link.getresponse()
-        return Got(answer.status, answer.read().decode("utf-8", "replace"), {k.lower(): v for k, v in answer.getheaders()})
+        text, named = answer.read().decode("utf-8", "replace"), {}
+        for name, value in answer.getheaders():
+            named.setdefault(name.lower(), []).append(value)
+        return Got(answer.status, text, {name: "\n".join(values) for name, values in named.items()})
     finally:
         link.close()
 
@@ -102,15 +109,32 @@ class Walked(NamedTuple):
         return row["from"] == self.address and self.span[0] <= row["t"] <= self.span[1]
 
 
-def walk(blocks: list[str], password: str, walks: list[dict], network: str = NETWORK, timeout: int = 900) -> Walked:
-    asked = json.dumps({"blocks": blocks, "password": password, "parallel": options["parallel"], "walks": walks})
-    before = time.time()
-    done = subprocess.run(["docker", "run", "--rm", "-i", "--network", network, "--entrypoint", "bash", KALI, "-c", 'python3 - "$@"', "bash", asked],
-                          input=(HERE / "kali/walk.py").read_text(), capture_output=True, text=True, timeout=timeout)
+def skill_text(path: Path, switch: str) -> dict:
+    """The constants of a skill's prompt module. Run as plain code: its package is not installed here, and what it takes from
+    there is no part of a script."""
+    if not path.exists():
+        raise SystemExit(f"{path} is not there: the skill is not in yet. Name its text with {switch}=<file>, or leave these groups out with --no-kali")
+    source = re.sub(r"^from \.[\w.]* import (?:\(([^)]*)\)|(.+))$", lambda m: "\n".join(f"{name.split(' as ')[-1].strip()} = {{}}" for name in (m[1] or m[2]).split(",") if name.strip()), path.read_text(), flags=re.M)
+    text: dict = {"__name__": "skill_text"}
+    exec(compile(source, str(path), "exec"), text)  # noqa: S102
+    return text
+
+
+def in_kali(program: str, asked: dict, network: str = NETWORK, timeout: int = 900) -> list[dict]:
+    """What a program of kali/ prints, line by line. It gets its work as JSON."""
+    done = subprocess.run(["docker", "run", "--rm", "-i", "--network", network, "--entrypoint", "bash", KALI, "-c", 'python3 - "$@"', "bash", json.dumps({"parallel": options["parallel"], **asked})],
+                          input=(HERE / "kali" / program).read_text(), capture_output=True, text=True, timeout=timeout)
     if done.returncode:
         raise SystemExit(f"the walk broke: {done.stderr.strip()[-1500:]}")
+    return [json.loads(line) for line in done.stdout.splitlines()]
+
+
+def walk(blocks: list[str], password: str, walks: list[dict], network: str = NETWORK) -> Walked:
+    """The calls of client_side_dom."""
+    before = time.time()
+    rows = in_kali("walk.py", {"blocks": blocks, "password": password, "walks": walks}, network)
     got = Walked({}, {}, {}, [], "", (before, time.time()))
-    for row in map(json.loads, done.stdout.splitlines()):
+    for row in rows:
         if row["call"] == "write":
             got.written[row["walk"]] = row["out"]
         elif row["call"] == "files":
