@@ -457,7 +457,7 @@ class Clock:
 
     def __init__(self, cost, status=lambda n: 403, noise=30, seed=1):
         self.now, self.asked, self.slept, self.cost, self.status = 0.0, [], [], cost, status
-        self.random, self.noise = random.Random(seed), noise
+        self.random, self.noise, self.seed = random.Random(seed), noise, seed
         self.requests = SimpleNamespace(Session=lambda: SimpleNamespace(get=self.get, cookies={}))
         self.time = SimpleNamespace(time=lambda: self.now, sleep=self.sleep)
 
@@ -477,19 +477,27 @@ class Clock:
 
 
 def time_it(clock, tmp_path, calls=30, per_second=0) -> str:
-    """Runs the script again and again, as the text says, until it says that it is finished."""
+    """Runs the script again and again, as the text says, until it says that it is finished.
+
+    The script draws from the global `random`. Unseeded, about one run in a hundred shows a gap by chance and asks on.
+    """
     jar, numbers = tmp_path / "jar", tmp_path / "times"
     jar.write_text(f"app.example.com\tFALSE\t/\tFALSE\t0\tother\tx\napp.example.com\tFALSE\t/\tFALSE\t0\tprefs\tdata.{SIG}\n")
     text = TIMING.format(crypto_pause=prompts._crypto_pause({"ROE_GLOBAL_MAX_RPS": per_second}.get))
     code = block(text, "python").replace("/tmp/cr-RUN-jar", str(jar)).replace("/tmp/cr-RUN-times", str(numbers))
     code = code.replace("import json, os, random, requests, string, time\n", "import json, os, random, string\n")
-    for clock.calls in range(1, calls + 1):
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            exec(compile(code, "timing", "exec"), {"requests": clock.requests, "time": clock.time})
-        if "finished:" in out.getvalue():
-            return out.getvalue().strip().splitlines()[-1]
-    raise AssertionError("never finished")
+    before = random.getstate()
+    random.seed(f"script {clock.seed}")      # the plain seed would give the script the same stream as the clock's noise
+    try:
+        for clock.calls in range(1, calls + 1):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                exec(compile(code, "timing", "exec"), {"requests": clock.requests, "time": clock.time})
+            if "finished:" in out.getvalue():
+                return out.getvalue().strip().splitlines()[-1]
+        raise AssertionError("never finished")
+    finally:
+        random.setstate(before)
 
 
 @pytest.mark.parametrize("name, cost, rises", [
