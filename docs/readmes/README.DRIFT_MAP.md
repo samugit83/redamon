@@ -547,7 +547,7 @@ listed by hand in `webapp/src/lib/recon-presets/index.ts` (import + array).
 | `fullDescription` / `shortDescription` prose | "required section headers" + "no em dashes" only | Description and parameters disagree; counts such as "all 10 OSINT providers" (`osint-investigator.ts:8`, correct today) age |
 | Docs | `redamon.wiki/Recon-Presets.md` (reference table lists all 26), counts across the wiki | digit counts: TEST (`tests/test_docs_not_stale.py` P21); the word counts at `Recon-Presets.md:79-96` ("Six", "Eleven", "Seven", "eighteen" presets, true today) and the IP-preset prose at `:40` (vs `IP_PRESETS_RELYING_ON_HOSTNAMES`, `recon-presets/targeting.ts:19`, ids checked by `presetTools.test.ts`) are NONE |
 
-**Measured: tools most presets never decide.** 85 `traffic: active` `*Enabled`
+**Measured: tools most presets never decide.** 88 `traffic: active` `*Enabled`
 fields exist. "Unnamed" is how many of the 26 presets never name the field; on
 apply they get the default.
 
@@ -568,7 +568,7 @@ apply they get the default.
 | `graphqlCopEnabled`, `vhostSniEnabled` | false | 2 each (vhost: recorded as intended by `vhost-sni.test.ts`) |
 | `securityCheckEnabled` (true), `zapAjaxSpiderEnabled` (false) | | 1 (ai-surface-recon) |
 | arjun, ffuf, graphqlSecurity, hakrawler, ipAttribution (true), jsRecon, jsReconTrufflehog (true), jsluice, katana, kiterunner, masscan, naabu, nmap, nuclei | | 0 |
-| 38 agent and attack toggles (`hydraEnabled`, `fireteamEnabled`, `agentGuardrailEnabled`, the ssrf, rce, path-traversal, deserialization and template-injection families, the one switch each of denial of service and of the skills added since, `captureProxyEnabled`, tunnel, Kali install, LATS) | 17 default true | 26: every recon preset apply resets them |
+| 41 agent and attack toggles (`hydraEnabled`, `fireteamEnabled`, `agentGuardrailEnabled`, the ssrf, rce, path-traversal, deserialization and template-injection families, the one switch each of denial of service and of the skills added since, `captureProxyEnabled`, tunnel, Kali install, LATS) | 17 default true | 26: every recon preset apply resets them |
 
 Passive, all default false: `supplyChainReconEnabled` and
 `supplyChainReconDeepAnalysisEnabled` 18 unnamed, `serializedScanEnabled` 20,
@@ -584,7 +584,7 @@ model reads.
 - Guarded: every schema key is a real, MCP-settable column with the right shape,
   and schema <-> catalog both directions (`recon-preset-schema.test.ts`).
 - Not guarded: a **new** column does not have to be added. The schema covers 547
-  of the 714 preset fields; the 167 missing are mostly agent and attack fields
+  of the 717 preset fields; the 170 missing are mostly agent and attack fields
   (agent 45, ssrf 11, path traversal 9, fireteam and hydra 8 each), 15 trufflehog
   fields, and the gau/kiterunner method detection. No switch of a built-in agent
   skill is in it.
