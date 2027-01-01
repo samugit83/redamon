@@ -503,9 +503,8 @@ def example_json(page: str) -> str:
 
 
 def example_form(page: str) -> str:
-    """This example is a call like the first one, which loads the script."""
-    call = blocks("more_forms")[0]
-    return put(call if "import *" in call else f"from NAME_read import *\n{call}", {"/plans/preview": page, '"plan"': '"badge"', '"starter"': '"classic"', '"internal"': '"gold-staff"', "<h2>([^<]+)</h2>": 'title="([^"]+)"', "&months=1": "&copies=1", "PHP/8.3": "PHP"})
+    """The example of MORE FORMS, run as it is printed: nothing is added that a reader would have to add."""
+    return put(blocks("more_forms")[0], {"/plans/preview": page, '"plan"': '"badge"', '"starter"': '"classic"', '"internal"': '"gold-staff"', "<h2>([^<]+)</h2>": 'title="([^"]+)"', "&months=1": "&copies=1", "PHP/8.3": "PHP"})
 
 
 class Code(str):
