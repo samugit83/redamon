@@ -133,6 +133,32 @@ export function deriveRoeEnabled(project: {
   return Boolean(project.roeTimeWindowEnabled)
 }
 
+/** The roeMaxSeverityPhase values that forbid a phase; the agent's gate ignores any other. */
+const PHASE_CEILINGS: readonly unknown[] = ['informational', 'exploitation']
+
+const anyText = (value: unknown) => Array.isArray(value) && value.some(v => String(v).trim() !== '')
+
+/**
+ * Does the AGENT enforce this project's rules?
+ *
+ * `deriveRoeEnabled`, or one of the three limits only the agent has: a forbidden
+ * tool, a forbidden category, a phase ceiling. The twin of
+ * `derive_agent_roe_enabled` in `recon_settings/engagement.py`, pinned by the same
+ * fixture table. The roeAllow* flags are not here: they are false by default, so
+ * they apply only once something else turned the limits on.
+ */
+export function deriveAgentRoeEnabled(project: (Parameters<typeof deriveRoeEnabled>[0] & {
+  roeForbiddenTools?: string[] | null
+  roeForbiddenCategories?: string[] | null
+  roeMaxSeverityPhase?: string | null
+}) | null | undefined): boolean {
+  if (!project || typeof project !== 'object') return false
+  return deriveRoeEnabled(project)
+    || anyText(project.roeForbiddenTools)
+    || anyText(project.roeForbiddenCategories)
+    || PHASE_CEILINGS.includes(project.roeMaxSeverityPhase)
+}
+
 /**
  * The effective request-rate ceiling, or null when there is none.
  *

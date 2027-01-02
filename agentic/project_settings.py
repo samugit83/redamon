@@ -13,9 +13,9 @@ import contextvars
 import re
 from typing import Any, Callable, Optional
 
-# The engagement-limit derivation, shared with recon and the orchestrator so the
-# three services cannot disagree about whether a project's limits are live.
-from recon_settings.engagement import derive_roe_enabled
+# The engagement-limit derivation: the rule recon and the orchestrator use, plus the
+# three limits only the agent enforces.
+from recon_settings.engagement import derive_agent_roe_enabled
 import scope_groups as _scope_groups
 
 logger = logging.getLogger(__name__)
@@ -920,8 +920,8 @@ def fetch_agent_settings(project_id: str, webapp_url: str, *,
     settings['PROJECT_UPDATED_AT'] = project.get('updatedAt')
 
     # ROE_ENABLED is DERIVED, never read from the column. One implementation, in
-    # recon_settings.engagement, which recon and the orchestrator call too.
-    settings['ROE_ENABLED'] = derive_roe_enabled(project)
+    # recon_settings.engagement, beside the rule recon and the orchestrator call.
+    settings['ROE_ENABLED'] = derive_agent_roe_enabled(project)
 
     # --- Fetch user-level LLM providers and settings from DB ---
     user_id = project.get('userId', '')

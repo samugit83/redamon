@@ -9,6 +9,11 @@ So it is derived instead. Limits apply when there is a limit to apply:
 
     a non-zero rate ceiling, OR a non-empty exclusion list, OR a time window.
 
+The agent has more limits of its own, which no scan reads: forbidden tools,
+forbidden categories and a phase ceiling. `derive_agent_roe_enabled` is the rule
+above OR one of those three, and only the agent asks it. Recon, the orchestrator,
+the job queue and the scan window keep `derive_roe_enabled`.
+
 The column survives in Prisma so old rows and old exports still load, and
 nothing writes it. Four Python call sites and one TypeScript one used to map it
 independently; they all come here now, except the TypeScript one, which cannot
@@ -61,6 +66,27 @@ def derive_roe_enabled(project: Mapping[str, Any] | None) -> bool:
         _truthy_ceiling(project.get("roeGlobalMaxRps"))
         or _non_empty(project.get("roeExcludedHosts"))
         or bool(project.get("roeTimeWindowEnabled"))
+    )
+
+
+#: The values of roeMaxSeverityPhase that forbid a phase. `post_exploitation`, the
+#: default, forbids none, and the agent's gate reads an unknown value the same way.
+_PHASE_CEILINGS = frozenset({"informational", "exploitation"})
+
+
+def derive_agent_roe_enabled(project: Mapping[str, Any] | None) -> bool:
+    """Does the AGENT enforce this project's rules?
+
+    The roeAllow* flags are deliberately not here: they are false by default, so
+    counting them would limit every project. They apply once anything else does.
+    """
+    if not project:
+        return False
+    return (
+        derive_roe_enabled(project)
+        or _non_empty(project.get("roeForbiddenTools"))
+        or _non_empty(project.get("roeForbiddenCategories"))
+        or str(project.get("roeMaxSeverityPhase") or "") in _PHASE_CEILINGS
     )
 
 

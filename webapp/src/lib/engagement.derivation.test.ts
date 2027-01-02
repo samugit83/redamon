@@ -20,7 +20,7 @@ import { fileURLToPath } from 'url'
 
 import { describe, test, expect } from 'vitest'
 
-import { deriveRoeEnabled } from './engagement'
+import { deriveAgentRoeEnabled, deriveRoeEnabled } from './engagement'
 
 import fixtures from './engagement.derivation.fixtures.json'
 
@@ -28,6 +28,7 @@ interface Case {
   name: string
   row: Record<string, unknown>
   enabled: boolean
+  agentEnabled?: boolean
 }
 
 const CASES = fixtures.cases as Case[]
@@ -40,6 +41,7 @@ describe('the TypeScript derivation matches the shared fixture table', () => {
   for (const c of CASES) {
     test(c.name, () => {
       expect(deriveRoeEnabled(c.row as never)).toBe(c.enabled)
+      expect(deriveAgentRoeEnabled(c.row as never)).toBe(c.agentEnabled ?? c.enabled)
     })
   }
 })

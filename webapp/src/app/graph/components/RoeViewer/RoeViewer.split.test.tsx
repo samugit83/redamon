@@ -117,10 +117,13 @@ describe('the two groups are labelled differently', () => {
   })
 })
 
+/** The fixture forbids a tool and caps the phase, which limits the agent on their own. */
+const NO_AGENT_LIMIT = { roeForbiddenTools: [], roeForbiddenCategories: [], roeMaxSeverityPhase: 'post_exploitation' }
+
 describe('the empty state says the thing worth saying', () => {
   test('no limits and no record reports the absent ceiling, not an absent document', () => {
     const text = panel({
-      roeGlobalMaxRps: 0, roeExcludedHosts: [], roeTimeWindowEnabled: false,
+      roeGlobalMaxRps: 0, roeExcludedHosts: [], roeTimeWindowEnabled: false, ...NO_AGENT_LIMIT,
       roeClientName: '', roeDocumentName: '', roeNotes: '',
       roeEngagementStartDate: '', roeClientContactName: '',
     })
@@ -132,7 +135,7 @@ describe('the empty state says the thing worth saying', () => {
     // The derived flag is false here. Gating the whole panel on it would hide
     // the contract from every project that recorded one without setting a limit.
     const text = panel({
-      roeGlobalMaxRps: 0, roeExcludedHosts: [], roeTimeWindowEnabled: false,
+      roeGlobalMaxRps: 0, roeExcludedHosts: [], roeTimeWindowEnabled: false, ...NO_AGENT_LIMIT,
     })
     expect(text).toMatch(/Acme Ltd/)
     expect(text).toMatch(/No limits are active/i)

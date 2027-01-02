@@ -314,9 +314,10 @@ def scope_guardrail_section() -> str:
 
 def roe_sections(state) -> str:
     """The Rules of Engagement block, then this turn's timing warnings from initialize_node;
-    '' when the project has neither. Shared with the fireteam members' prompt."""
-    if not get_setting('ROE_ENABLED', False):
-        return ''
+    '' when the project has neither. Shared with the fireteam members' prompt.
+
+    Not gated on ROE_ENABLED: a recorded engagement without a limit has a block too, and
+    build_roe_prompt_section decides that."""
     from prompts.base import build_roe_prompt_section
     roe_section = build_roe_prompt_section()
     text = "\n\n" + roe_section if roe_section else ''
@@ -584,13 +585,12 @@ async def think_node(state: AgentState, config, *, llm, guidance_queues, neo4j_c
                 if _sc:
                     _session_config = f"\n{_sc}\n"
 
-            # Build RoE section if enabled
+            # '' unless the project has limits or a recorded engagement
             _roe_section = ""
-            if get_setting('ROE_ENABLED', False):
-                from prompts.base import build_roe_prompt_section
-                _roe = build_roe_prompt_section()
-                if _roe:
-                    _roe_section = f"\n{_roe}\n"
+            from prompts.base import build_roe_prompt_section
+            _roe = build_roe_prompt_section()
+            if _roe:
+                _roe_section = f"\n{_roe}\n"
 
             deep_think_prompt = DEEP_THINK_PROMPT.format(
                 current_phase=phase,

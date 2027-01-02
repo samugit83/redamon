@@ -3319,7 +3319,7 @@ The agent's traffic replay and browser requests (`/traffic/replay`, `/traffic/br
 
 The **RoE system** lets a project encode a complete pentest engagement contract, client metadata, time windows, scope exclusions, technique gating, rate limits, severity caps, data-handling rules, and have the agent enforce it both via prompt injection and via behavioural gates.
 
-When `ROE_ENABLED=true`, [agentic/prompts/base.py](../../agentic/prompts/base.py)'s `build_roe_prompt_section()` renders an `## RULES OF ENGAGEMENT` block that gets appended to the system prompt every iteration (and to the Deep Think prompt). The block is built dynamically from ~35 `ROE_*` settings, so unset fields contribute nothing.
+`ROE_ENABLED` is derived: a rate ceiling, an excluded host or a time window (the scan rule), or one of the agent's own limits (a forbidden tool, a forbidden category, a phase ceiling), see `derive_agent_roe_enabled` in [recon_settings/engagement.py](../../recon_settings/engagement.py). When it is true, or the project records an engagement, [agentic/prompts/base.py](../../agentic/prompts/base.py)'s `build_roe_prompt_section()` renders an `## RULES OF ENGAGEMENT` block that gets appended to the system prompt every iteration (and to the Deep Think prompt). The block is built dynamically from ~35 `ROE_*` settings, so unset fields contribute nothing.
 
 ### Categories of RoE Settings
 
@@ -3348,7 +3348,7 @@ flowchart TB
     end
 
     subgraph Think["think_node"]
-        C[If ROE_ENABLED: append build_roe_prompt_section]
+        C[Limits or a recorded engagement: append build_roe_prompt_section]
         D[If _roe_warnings: append RoE TIMING WARNINGS block]
         E[Strip forbidden actions from tool vocabulary]
     end
@@ -4890,7 +4890,7 @@ flowchart LR
 | `KB_MMR_LAMBDA` | `null` (yaml) | MMR balance: 1.0=relevance, 0.0=diversity |
 | `KB_OVERFETCH_FACTOR` | `null` (yaml) | Extra chunks fetched before MMR truncation |
 | `KB_SOURCE_BOOSTS` | `null` (yaml) | Per-source ranking multipliers |
-| `ROE_ENABLED` | `false` | Master switch for Rules of Engagement enforcement (~35 sub-settings) |
+| `ROE_ENABLED` | derived | Whether the agent enforces the Rules of Engagement (~35 sub-settings). True with a rate ceiling, an excluded host, a time window, a forbidden tool or category, or a phase ceiling; never a stored switch |
 | `ROE_RAW_TEXT` | `""` | Free-form RoE block prepended verbatim to prompt |
 | `ROE_CLIENT_NAME` | `""` | Client identifier for prompt + reports |
 | `ROE_CLIENT_CONTACT_NAME` / `_EMAIL` / `_PHONE` | `""` | Client contact metadata |

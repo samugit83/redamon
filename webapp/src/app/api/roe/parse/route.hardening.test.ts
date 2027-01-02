@@ -139,12 +139,13 @@ describe('a successful parse', () => {
     expect(body.rejected.map((r: { key: string }) => r.key)).toEqual(['agentRequireToolConfirmation'])
   }, 30_000)
 
-  test('agent permissions with nothing that turns the RoE gate on carry the warning', async () => {
-    agentAnswers({ roeForbiddenTools: ['execute_hydra'] })
+  test('an allow flag with nothing that turns the agent\'s RoE gate on carries the warning', async () => {
+    agentAnswers({ roeAllowDos: true })
     const body = await (await POST(request())).json()
     expect(body.warnings).toContain(AGENT_ENFORCEMENT_WARNING)
 
-    agentAnswers({ roeForbiddenTools: ['execute_hydra'], roeGlobalMaxRps: 5 })
+    // A forbidden tool is a limit of its own now.
+    agentAnswers({ roeForbiddenTools: ['execute_hydra'] })
     const gated = await (await POST(request())).json()
     expect(gated.warnings).not.toContain(AGENT_ENFORCEMENT_WARNING)
   }, 30_000)

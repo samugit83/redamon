@@ -1,6 +1,6 @@
 {
   "_generated": "HAND-MAINTAINED. Read by webapp/src/lib/engagement.derivation.test.ts AND by recon_settings/tests/test_engagement_derivation.py. Add a row here, not to either test.",
-  "_why": "roeEnabled is derived in two languages because the webapp cannot import Python. Two implementations of one safety rule is a drift risk, so both read this table and must agree on every row.",
+  "_why": "roeEnabled is derived in two languages because the webapp cannot import Python. Two implementations of one safety rule is a drift risk, so both read this table and must agree on every row. `enabled` is the rule every service uses; `agentEnabled` is the agent's wider one, and equals `enabled` where a row leaves it out.",
   "cases": [
     { "name": "nothing set", "row": {}, "enabled": false },
     { "name": "a rate ceiling", "row": { "roeGlobalMaxRps": 3 }, "enabled": true },
@@ -31,6 +31,18 @@
       "name": "the stored column is ignored when a limit IS set",
       "row": { "roeEnabled": false, "roeGlobalMaxRps": 3 },
       "enabled": true
+    },
+    { "name": "a forbidden tool", "row": { "roeForbiddenTools": ["execute_hydra"] }, "enabled": false, "agentEnabled": true },
+    { "name": "a forbidden category", "row": { "roeForbiddenCategories": ["dos"] }, "enabled": false, "agentEnabled": true },
+    { "name": "a ceiling at recon", "row": { "roeMaxSeverityPhase": "informational" }, "enabled": false, "agentEnabled": true },
+    { "name": "a ceiling at exploitation", "row": { "roeMaxSeverityPhase": "exploitation" }, "enabled": false, "agentEnabled": true },
+    { "name": "the default phase is no ceiling", "row": { "roeMaxSeverityPhase": "post_exploitation" }, "enabled": false },
+    { "name": "an unknown phase is no ceiling", "row": { "roeMaxSeverityPhase": "later" }, "enabled": false },
+    { "name": "blank and empty agent lists", "row": { "roeForbiddenTools": ["", " "], "roeForbiddenCategories": [], "roeMaxSeverityPhase": null }, "enabled": false },
+    {
+      "name": "the allow flags never switch limits on",
+      "row": { "roeAllowDos": false, "roeAllowAccountLockout": false, "roeAllowSocialEngineering": false },
+      "enabled": false
     },
     { "name": "a null ceiling", "row": { "roeGlobalMaxRps": null }, "enabled": false },
     { "name": "a null exclusion list", "row": { "roeExcludedHosts": null }, "enabled": false }

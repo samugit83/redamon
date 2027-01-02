@@ -1017,7 +1017,9 @@ export async function preflightScopeCheck(ctx: McpContext, projectId: string) {
         'is not running. The scan succeeds, nothing is scanned by that tool, and no result ' +
         'field says why.',
       'engagementLimits.active is DERIVED: limits apply when there is a limit to apply - a ' +
-        'non-zero roeGlobalMaxRps, a non-empty roeExcludedHosts, or a time window. There is ' +
+        'non-zero roeGlobalMaxRps, a non-empty roeExcludedHosts, or a time window. It is about ' +
+        'scans: the agent also enforces its rules when only a forbidden tool, a forbidden ' +
+        'category or a phase ceiling is set. There is ' +
         'no switch that turns them off while leaving them configured. limitsNewlyDerived true ' +
         'means this project predates that and its limits changed without anyone touching it; a ' +
         'project whose limits came from a Rules of Engagement document is never reported so.',

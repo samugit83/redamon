@@ -964,7 +964,9 @@ export function AgentBehaviourSection({ data, updateField, detectedHostIp }: Age
             <p className={styles.sectionDescription}>
               Refused before a tool runs, not merely described to the model. The engagement&apos;s
               other limits - the request-rate ceiling, the never-touch hosts and the scanning
-              window - are in Target &amp; Modules.
+              window - are in Target &amp; Modules. A forbidden tool or category, or a phase
+              below post-exploitation, is enough to turn these on. The permissions alone are not:
+              they apply once any limit is set.
             </p>
 
             <div className={`${styles.fieldRow} ${styles.fieldRowHalf}`}>

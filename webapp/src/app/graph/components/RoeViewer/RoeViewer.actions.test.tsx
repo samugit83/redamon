@@ -71,9 +71,15 @@ describe('the RoE page header', () => {
     expect(screen.getByRole('button', { name: /Upload RoE/ })).toBeInTheDocument()
   })
 
-  test('rules the agent will not enforce carry the banner', () => {
-    show({ roeDocumentName: 'a.pdf', roeClientName: 'N', roeForbiddenTools: ['execute_hydra'], roeParsedJson: { applied: { roeForbiddenTools: ['execute_hydra'] } } })
+  test('an allow flag alone, which the agent will not enforce, carries the banner', () => {
+    show({ roeDocumentName: 'a.pdf', roeClientName: 'N', roeAllowDos: false, roeParsedJson: { applied: { roeAllowDos: false } } })
     expect(screen.getByText(AGENT_ENFORCEMENT_WARNING)).toBeInTheDocument()
+  })
+
+  test('a forbidden tool alone is enforced: no banner, and the header says by whom', () => {
+    show({ roeForbiddenTools: ['execute_hydra'], roeParsedJson: { applied: { roeForbiddenTools: ['execute_hydra'] } } })
+    expect(screen.queryByText(AGENT_ENFORCEMENT_WARNING)).toBeNull()
+    expect(screen.getByText('The agent enforces its limits below. No limit is active for a scan.')).toBeInTheDocument()
   })
 })
 

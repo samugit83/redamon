@@ -42,6 +42,7 @@ from .loader import (  # noqa: F401
 )
 from .engagement import (  # noqa: F401
     ENGAGEMENT_LIMIT_GROUP,
+    derive_agent_roe_enabled,
     derive_roe_enabled,
     engagement_limit_columns,
     engagement_record_columns,

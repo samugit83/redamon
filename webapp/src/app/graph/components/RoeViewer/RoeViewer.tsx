@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Download, Shield, Clock, Ban, FileText, Users, AlertTriangle, Lock, Globe, FileCheck, Trash2 } from 'lucide-react'
 import { AuthorizationHistory } from './AuthorizationHistory'
-import { deriveRoeEnabled } from '@/lib/engagement'
+import { deriveAgentRoeEnabled, deriveRoeEnabled } from '@/lib/engagement'
 import { agentEnforcementWarning } from '@/lib/roe/agentWarning'
 import { announceProjectWrite } from '@/lib/projectVersion'
 import { useToast } from '@/components/ui'
@@ -133,6 +133,8 @@ export function RoeViewer({ projectId, project }: RoeViewerProps) {
   // this panel cannot report limits as active while nothing applies them, nor
   // hide a limit somebody set.
   const limitsActive = deriveRoeEnabled(project)
+  // Wider: a forbidden tool or category, or a phase ceiling, limits the agent and no scan.
+  const agentLimited = deriveAgentRoeEnabled(project)
   const hasRecord = Boolean(
     project.roeClientName || project.roeDocumentName || project.roeNotes ||
     project.roeEngagementStartDate || project.roeClientContactName
@@ -187,7 +189,7 @@ export function RoeViewer({ projectId, project }: RoeViewerProps) {
     />
   ) : null
 
-  if (!limitsActive && !hasRecord) {
+  if (!agentLimited && !hasRecord) {
     // The thing worth saying out loud is NOT "no document": it is that this
     // project has no request-rate ceiling, so every tool runs at whatever rate
     // its own setting says. Both defaults land here, so this is where the whole
@@ -277,7 +279,9 @@ export function RoeViewer({ projectId, project }: RoeViewerProps) {
           <span className={styles.hint}>
             {limitsActive
               ? 'Limits are ACTIVE and enforced at scan start.'
-              : 'No limits are active: nothing below constrains a scan.'}
+              : agentLimited
+                ? 'The agent enforces its limits below. No limit is active for a scan.'
+                : 'No limits are active: nothing below constrains a scan.'}
           </span>
         </div>
         <div className={styles.headerActions}>

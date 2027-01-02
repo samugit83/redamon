@@ -8879,7 +8879,9 @@ fields:
     meaning: >-
       DERIVED, never written. Engagement limits apply when there is a limit to
       apply: a non-zero roeGlobalMaxRps, OR a non-empty roeExcludedHosts, OR
-      roeTimeWindowEnabled. The column is kept so old rows and old exports still
+      roeTimeWindowEnabled. The agent also enforces its rules when only
+      roeForbiddenTools, roeForbiddenCategories or a roeMaxSeverityPhase below
+      post_exploitation is set. The column is kept so old rows and old exports still
       load, and every service computes the value through
       recon_settings.engagement.derive_roe_enabled instead of reading it. A
       writable master switch would be a bypass shipped as a checkbox: one write

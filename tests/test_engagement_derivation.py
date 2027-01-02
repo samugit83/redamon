@@ -22,7 +22,7 @@ from pathlib import Path
 
 import pytest
 
-from recon_settings.engagement import derive_roe_enabled
+from recon_settings.engagement import derive_agent_roe_enabled, derive_roe_enabled
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = REPO_ROOT / "webapp" / "src" / "lib" / "engagement.derivation.fixtures.json"
@@ -40,6 +40,7 @@ def test_the_fixture_table_is_a_real_set():
 @pytest.mark.parametrize("case", _cases(), ids=lambda c: c["name"])
 def test_python_derivation_matches_the_shared_table(case):
     assert derive_roe_enabled(case["row"]) is case["enabled"]
+    assert derive_agent_roe_enabled(case["row"]) is case.get("agentEnabled", case["enabled"])
 
 
 def test_the_stored_column_is_never_consulted():
@@ -58,6 +59,8 @@ def test_a_partial_row_fails_toward_refusing_rather_than_widening():
     """
     assert derive_roe_enabled({}) is False
     assert derive_roe_enabled(None) is False
+    assert derive_agent_roe_enabled({}) is False
+    assert derive_agent_roe_enabled(None) is False
 
 
 def test_it_never_raises_on_a_malformed_row():

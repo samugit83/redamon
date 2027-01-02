@@ -1133,9 +1133,10 @@ def build_roe_prompt_section():
 
     Two things are injected, and the gate is deliberately the OR of them:
 
-      the LIMITS   live when a ceiling, an exclusion list or a time window is
+      the LIMITS   live when a ceiling, an exclusion list, a time window, a
+                   forbidden tool or category, or a phase ceiling is
                    set. ROE_ENABLED is DERIVED - see
-                   recon_settings.engagement.derive_roe_enabled, applied in
+                   recon_settings.engagement.derive_agent_roe_enabled, applied in
                    agentic/project_settings.py - so it gates on a limit
                    EXISTING, never on a column a person could switch off.
       the RECORD   the client, the contacts, the dates, the notes. Nothing
@@ -1214,7 +1215,8 @@ def build_roe_prompt_section():
         days_str = ", ".join(d.capitalize() for d in days) if days else "All days"
         sections.append(f"**Allowed Time Window:** {days_str} {start_t}-{end_t} {tz}")
 
-    # Testing permissions
+    # Testing permissions. False by default and enforced only while the limits are live: on a
+    # project that only records its engagement, "PROHIBITED" would be a rule nobody set.
     perm_lines = []
     perm_flags = [
         ('ROE_ALLOW_DOS', 'DoS'),
@@ -1227,7 +1229,8 @@ def build_roe_prompt_section():
     for key, label in perm_flags:
         val = get_setting(key, False)
         perm_lines.append(f"  - {label}: {'ALLOWED' if val else 'PROHIBITED'}")
-    sections.append("**Testing Permissions:**\n" + "\n".join(perm_lines))
+    if limits_live:
+        sections.append("**Testing Permissions:**\n" + "\n".join(perm_lines))
 
     # Forbidden tools and categories
     forbidden_tools = get_setting('ROE_FORBIDDEN_TOOLS', [])
