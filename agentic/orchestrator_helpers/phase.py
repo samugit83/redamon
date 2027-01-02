@@ -8,6 +8,7 @@ from typing import List, Optional, Tuple
 from pydantic import ValidationError
 from langchain_core.messages import SystemMessage, HumanMessage
 
+import core_plugins
 from state import KNOWN_ATTACK_PATHS, AttackPathClassification, is_unclassified_path
 from prompts.classification import build_classification_prompt, classifiable_builtin_skills
 from .json_utils import normalize_content, extract_json
@@ -71,7 +72,7 @@ async def classify_attack_path(
                 required_phase = classification.required_phase
 
                 attack_path = classification.attack_path_type
-                if attack_path in KNOWN_ATTACK_PATHS and attack_path not in offered:
+                if attack_path in KNOWN_ATTACK_PATHS | core_plugins.skill_ids() and attack_path not in offered:
                     # A skill that is off renders no workflow, and without the suffix the
                     # exploitation turn would not get the unclassified routing table either.
                     logger.info(

@@ -15,6 +15,7 @@ import types
 
 import pytest
 
+import core_plugins
 import project_settings
 from orchestrator_helpers.phase import classify_attack_path
 from prompts import classification
@@ -125,6 +126,16 @@ def test_an_answer_the_engagement_forbids_becomes_unclassified(skill, permission
     allow = {p: True for p in ROE_FORBIDS.values()}
     assert _answer(skill, ALL, ROE_ENABLED=True, **allow) == skill
     assert _answer(skill, ALL, ROE_ENABLED=True, **{**allow, permission: False}) == f"{skill}-unclassified"
+
+
+@pytest.mark.parametrize("usable", [True, False])
+def test_an_answer_naming_a_plugins_skill_passes_only_while_it_is_usable(usable, monkeypatch):
+    """Off, or on with the plugin's access ended: the skill renders no workflow either."""
+    skill = "example_skill"
+    monkeypatch.setattr(core_plugins, "skill_ids", lambda: frozenset({skill}))
+    monkeypatch.setattr(core_plugins, "usable_skill_ids", lambda _settings: frozenset({skill} if usable else ()))
+    on = {"ATTACK_SKILL_CONFIG": {"builtIn": {skill: True}, "user": {}}}
+    assert _answer(skill, ALL, **on) == (skill if usable else f"{skill}-unclassified")
 
 
 @pytest.mark.parametrize("path", [*sorted(ALL), "file_upload-unclassified", "user_skill:abc"])
