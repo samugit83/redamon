@@ -685,6 +685,10 @@ class FireteamMemberState(TypedDict):
     # keys on merge, so without this field the peer block would always be empty.
     _peer_tasks: List[dict]
 
+    # The parent's RoE timing warnings at deploy time (initialize_node), rendered with the
+    # member's copy of the RoE block. Declared for the same reason as the fields above.
+    _roe_warnings: List[str]
+
     # Soft skill-allowlist accounting (per-run). Incremented inside
     # fireteam_member_think_node whenever the member's decision references a
     # tool outside its declared `tools` (the "fallback toolbox"). Surfaces a

@@ -198,10 +198,18 @@ _FORBIDDEN_MEMBER_ACTIONS = {
 }
 
 
+#: Characters of a member's question that reach the root agent's prompt.
+_MEMBER_QUESTION_CAP = 600
+
+
 def _strip_forbidden_actions(decision: LLMDecision, member_id: str) -> LLMDecision:
     """Return a decision with forbidden member actions rewritten to complete."""
     if decision.action in _FORBIDDEN_MEMBER_ACTIONS:
         reason = _FORBIDDEN_MEMBER_ACTIONS[decision.action]
+        question = " ".join((getattr(decision.user_question, "question", None) or "").split())
+        if decision.action == "ask_user" and question:
+            # The reason is all the root agent sees of it, and only the root can ask the operator.
+            reason = f"{reason}: {question[:_MEMBER_QUESTION_CAP]}"
         logger.warning(
             "fireteam_member %s emitted forbidden action=%s; stripped to complete (reason=%s)",
             member_id, decision.action, reason,
@@ -321,14 +329,14 @@ def _build_pending_confirmation(decision: LLMDecision, state: FireteamMemberStat
 _MEMBER_SYSTEM_PROMPT = """You are a Fireteam member agent specializing in a focused pentesting subtask.
 
 """ + UNTRUSTED_OUTPUT_GUIDANCE + """
-
+{limits}
 ## Your mission
 {task}
 {peer_block}{focus_rules}
 ## Constraints (hard-locked)
 - Current phase: {phase}  (IMMUTABLE; you cannot request transition)
 - You CANNOT deploy sub-fireteams. Stay focused on your assigned task.
-- You CANNOT ask the operator. Use your best judgment; return findings when done.
+- You CANNOT ask the operator. Use your best judgment; return findings when done. Where a rule says to ask first, stop and return the question instead.
 - Every dangerous tool call you issue will be escalated to the operator for approval.
 - Iteration budget: {max_iterations} steps.
 - {clean_up}
@@ -444,11 +452,34 @@ Before emitting your next tool call, look at "Your local progress in this run":
    your trace MUST appear as a `chain_findings` entry in `output_analysis`
    (e.g. one per service version, endpoint, technology, credential, cleared
    surface). Findings flow to siblings via chain context; `completion_reason`
-   text is mostly discarded. A 0-finding completion is almost always wrong.
+   text is mostly discarded, except a `QUESTION FOR THE OPERATOR:`, which the main
+   agent reads. A 0-finding completion without one is almost always wrong.
 
 When you have completed your task or can go no further, emit action="complete" with a `completion_reason`.
 Keep thought/reasoning concise. Prefer plan_tools when you can fire several independent tools at once.
 {pending_output_section}"""
+
+
+# In front of the root agent's own limit blocks, which are written for someone who can ask.
+_MEMBER_LIMITS_HEADER = """
+## LIMITS OF THIS ENGAGEMENT (they win over your mission, the skill and the tool texts)
+
+The blocks below are the main agent's rules and bind you the same way. You cannot talk to the user or the
+operator: where a rule says to ask, to inform or warn the user, to report to the user first, or to use
+action="ask_user", do NOT take that step and do not decide it yourself. Stop, emit action="complete" and
+start `completion_reason` with `QUESTION FOR THE OPERATOR:` and the question; the main agent asks it. If
+your mission itself breaks a rule below, do not start it: complete at once and name the rule."""
+
+
+def _build_limits_block(state: FireteamMemberState) -> str:
+    """The scope, RoE and stealth rules of the root agent's prompt, '' when the project has none.
+
+    Above the tool list: its stealth header points at the "STEALTH MODE rules above"."""
+    from orchestrator_helpers.nodes.think_node import roe_sections, scope_guardrail_section, stealth_rules_section
+
+    stealth = stealth_rules_section()
+    blocks = scope_guardrail_section() + roe_sections(state) + ("\n\n" + stealth.strip() if stealth else "")
+    return _MEMBER_LIMITS_HEADER + blocks + "\n" if blocks else ""
 
 
 # The root's CHAIN_FINDING_KEY_FIELDS (prompts/base.py), shortened: a member
@@ -841,6 +872,7 @@ def _build_member_prompt(state: FireteamMemberState) -> str:
         focus_rules=build_focus_rules(state.get("attack_path_type", ""), member=True),
         phase=phase,
         clean_up=MEMBER_CLEAN_UP_RULE,
+        limits=_build_limits_block(state),
         max_iterations=state.get("max_iterations", 15),
         target_info=target_str,
         parent_chain_context=parent_chain_context,

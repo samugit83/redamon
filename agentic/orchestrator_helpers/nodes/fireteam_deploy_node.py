@@ -201,6 +201,9 @@ def _build_member_state(
             if p.get("name") != spec.get("name")
         ],
 
+        # This turn's RoE timing warnings, for the member's copy of the limits.
+        "_roe_warnings": list(parent_state.get("_roe_warnings") or []),
+
         # Soft skill-allowlist accounting. Seeded to zero so the budget nudge
         # in _build_member_prompt stays silent until the member actually
         # reaches into the fallback toolbox.
@@ -278,7 +281,8 @@ def _result_from_final_state(final_state: dict, spec: dict, member_id: str, wall
         status = "partial"
     elif completion_reason.startswith("llm_error") or completion_reason.startswith("parse_error"):
         status = "error"
-    elif completion_reason in ("deploy_forbidden_in_member", "requested_phase_escalation", "cannot_ask_in_member"):
+    elif completion_reason.startswith(
+            ("deploy_forbidden_in_member", "requested_phase_escalation", "cannot_ask_in_member")):
         # These shouldn't leak but handle gracefully if they do.
         status = "partial"
     else:

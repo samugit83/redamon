@@ -66,7 +66,8 @@ class ForbiddenActionStrippingTests(unittest.TestCase):
         )
         out = self._strip(d, "m-1")
         self.assertEqual(out.action, "complete")
-        self.assertEqual(out.completion_reason, "cannot_ask_in_member")
+        # The question survives: the reason is all the root agent sees of it.
+        self.assertEqual(out.completion_reason, "cannot_ask_in_member: why?")
         self.assertIsNone(out.user_question)
 
     def test_preserves_use_tool(self):

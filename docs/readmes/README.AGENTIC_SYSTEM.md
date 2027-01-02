@@ -3052,7 +3052,7 @@ The proxy MUST forward `wave_id` and `step_index` for every `on_tool_*` call. If
 
 - **Hard guardrail / soft guardrail / tenant isolation** run once at `initialize_node` on the parent. Members inherit the tenant `ContextVar` because it is captured at `asyncio.create_task` time (before `gather`).
 - **Phase gating**, each member's `current_phase` is snapshotted at deploy time and is **immutable** for that member's lifetime. `transition_phase` in a member's decision is stripped to `complete` with reason `requested_phase_escalation`.
-- **Rules of engagement**, enforced at the tool-executor level, which is shared. Members get RoE for free.
+- **Rules of engagement**, enforced at the tool-executor level, which is shared, and written into the member's prompt with the scope and stealth blocks of the main agent (`_build_limits_block`). A member cannot ask the operator: where a rule says to ask, it completes and returns the question as its `completion_reason`.
 - **Tool confirmation**, every dangerous tool from any member still requires operator approval before execution. The mechanism is new (per-member Event, in-panel) but the safety contract is byte-identical to the single-agent path.
 - **No recursive deployment**, `deploy_fireteam` inside a member is stripped to `complete` with reason `deploy_forbidden_in_member` and logged as a warning.
 

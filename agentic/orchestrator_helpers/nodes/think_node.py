@@ -312,6 +312,34 @@ def scope_guardrail_section() -> str:
     return section
 
 
+def roe_sections(state) -> str:
+    """The Rules of Engagement block, then this turn's timing warnings from initialize_node;
+    '' when the project has neither. Shared with the fireteam members' prompt."""
+    if not get_setting('ROE_ENABLED', False):
+        return ''
+    from prompts.base import build_roe_prompt_section
+    roe_section = build_roe_prompt_section()
+    text = "\n\n" + roe_section if roe_section else ''
+    roe_warnings = state.get("_roe_warnings") or []
+    if roe_warnings:
+        warning_block = "\n".join(f"- WARNING: {w}" for w in roe_warnings)
+        text += (
+            "\n\n## RoE TIMING WARNINGS\n"
+            f"{warning_block}\n"
+            "IMPORTANT: Inform the user about these warnings before proceeding. "
+            "If the engagement has ended, do NOT perform any active testing."
+        )
+    return text
+
+
+def stealth_rules_section() -> str:
+    """The stealth rules while STEALTH_MODE is on, else ''. Shared with the members' prompt."""
+    if not get_setting('STEALTH_MODE', False):
+        return ''
+    from prompts.stealth_rules import stealth_mode_rules
+    return stealth_mode_rules()
+
+
 #: Why the gate asks for each payload value (is_session_config_complete names them).
 _SESSION_PARAM_CONTEXT = {
     "LHOST": ("LHOST is the address of this RedAmon host that the target can reach (never the "
@@ -738,11 +766,7 @@ async def think_node(state: AgentState, config, *, llm, guidance_queues, neo4j_c
 
     # Stealth rules now live in the cached Tier-1 segment (previously prepended
     # to the whole prompt). Empty string when stealth mode is off.
-    if get_setting('STEALTH_MODE', False):
-        from prompts.stealth_rules import stealth_mode_rules
-        _stealth_rules_text = stealth_mode_rules()
-    else:
-        _stealth_rules_text = ""
+    _stealth_rules_text = stealth_rules_section()
 
     # Tradecraft: the library's lines appear only in a run with an active resource; the rule, and
     # the step naming line after it, only where Library now runs (its tools offered in this phase,
@@ -814,24 +838,10 @@ async def think_node(state: AgentState, config, *, llm, guidance_queues, neo4j_c
 
     system_prompt += scope_guardrail_section()
 
-    # Rules of Engagement injection
-    if get_setting('ROE_ENABLED', False):
-        from prompts.base import build_roe_prompt_section
-        roe_section = build_roe_prompt_section()
-        if roe_section:
-            system_prompt += "\n\n" + roe_section
-            logger.info(f"[{user_id}/{project_id}/{session_id}] RoE rules injected into prompt")
-
-        # Inject engagement date/time warnings from initialize_node
-        roe_warnings = state.get("_roe_warnings", [])
-        if roe_warnings:
-            warning_block = "\n".join(f"- WARNING: {w}" for w in roe_warnings)
-            system_prompt += (
-                "\n\n## RoE TIMING WARNINGS\n"
-                f"{warning_block}\n"
-                "IMPORTANT: Inform the user about these warnings before proceeding. "
-                "If the engagement has ended, do NOT perform any active testing."
-            )
+    _roe_text = roe_sections(state)
+    if _roe_text:
+        system_prompt += _roe_text
+        logger.info(f"[{user_id}/{project_id}/{session_id}] RoE rules injected into prompt")
 
     # Unproductive-streak detection: inject a prompt warning if N of last K steps
     # were failures OR the LLM classified them as no_progress / duplicate / blocked.
