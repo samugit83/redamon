@@ -2021,7 +2021,7 @@ export function ProjectForm({
         isStarting={isPartialReconStarting}
         userId={userId ?? undefined}
         openapiSources={formData.openapiSources}
-        injectionPointTests={{ urlFields: !!formData.injectionPointScanProbeUrlFields, bodyFields: !!formData.injectionPointScanProbeBodyFields }}
+        injectionPointTests={{ urlFields: formData.injectionPointScanProbeUrlFields ?? true, bodyFields: formData.injectionPointScanProbeBodyFields ?? true }}
         ipTargets={formData.ipMode ? formData.targetIps : null}
       />}
 

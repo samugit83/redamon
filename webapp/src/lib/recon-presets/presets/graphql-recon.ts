@@ -290,5 +290,9 @@ Use \`API Security Audit\` if you also need heavy REST endpoint discovery via Ki
     zoomEyeEnabled: false,
     criminalIpEnabled: false,
     uncoverEnabled: false,
+
+    // --- Injection Point Scan: its tests stay off when the scan is turned on later ---
+    injectionPointScanProbeUrlFields: false,
+    injectionPointScanProbeBodyFields: false,
   },
 }

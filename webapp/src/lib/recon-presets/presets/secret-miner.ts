@@ -118,5 +118,9 @@ Bug bounty hunters and pentesters targeting modern web applications built with R
     tlsxEnabled: false,       // JS-analysis preset: no port scanning, so no TLS handshakes either
     mitreEnabled: false,
     osintEnrichmentEnabled: false,
+
+    // --- Injection Point Scan: its tests stay off when the scan is turned on later ---
+    injectionPointScanProbeUrlFields: false,
+    injectionPointScanProbeBodyFields: false,
   },
 }

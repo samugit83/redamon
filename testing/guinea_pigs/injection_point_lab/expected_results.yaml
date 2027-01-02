@@ -190,7 +190,7 @@ hit_rules:
   cart_rows: [SH-100]
 
 scenarios:
-  # The main switch alone: labels and SSRF leads, not one request.
+  # Both test switches off: labels and SSRF leads, not one request.
   S1:
     roles: [main]
     silent: true

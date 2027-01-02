@@ -21,11 +21,12 @@ vi.mock('@/components/ui', () => ({
 
 const SKILLS = { ssrf: true, sql_injection: true, rce: true }
 const TESTING = {
-  injectionPointScanEnabled: true, injectionPointScanProbeUrlFields: true, scanModules: ['resource_enum'], katanaEnabled: true,
+  injectionPointScanEnabled: true, scanModules: ['resource_enum'], katanaEnabled: true,
   injectionPointScanMaxRps: 5, injectionPointScanWorkers: 4, injectionPointScanTimeout: 10,
   injectionPointScanMaxFieldsPerHost: 200, injectionPointScanMaxRequestsPerField: 120, injectionPointScanMaxRequestsTotal: 10000,
   attackSkillConfig: { builtIn: SKILLS },
 }
+const NO_TESTS = { injectionPointScanProbeUrlFields: false, injectionPointScanProbeBodyFields: false }
 const NO_LOGIN = /No login is set up, so pages behind a login are not tested/
 
 const fetchMock = vi.fn()
@@ -53,7 +54,7 @@ const sw = (name: string) => screen.getByRole('switch', { name }) as HTMLButtonE
 describe('the switches', () => {
   test.each([
     ['Test URL fields', 'injectionPointScanProbeUrlFields', true],
-    ['Test form and JSON fields', 'injectionPointScanProbeBodyFields', false],
+    ['Test form and JSON fields', 'injectionPointScanProbeBodyFields', true],
     ['SQL and XPath injection', 'injectionPointScanQuery', true],
     ['LDAP injection', 'injectionPointScanLdap', true],
     ['Template injection', 'injectionPointScanTemplate', true],
@@ -86,7 +87,7 @@ describe('the switches', () => {
   })
 
   test('what to look for waits for a test switch', () => {
-    renderSection({ injectionPointScanProbeUrlFields: false })
+    renderSection(NO_TESTS)
     for (const name of ['SQL and XPath injection', 'LDAP injection', 'Template injection', 'NoSQL injection',
                         'Open redirect', 'SOAP services', 'Test field names too', 'Test while logged in']) {
       expect(sw(name).disabled, name).toBe(true)
@@ -95,6 +96,13 @@ describe('the switches', () => {
     expect(sw('Test form and JSON fields').disabled).toBe(false)
     // One line for what to look for, one for each of the two Jev rows that read a test's answer.
     expect(screen.getAllByText('Needs a test switch.')).toHaveLength(3)
+  })
+
+  test('URL tests alone are tests too', () => {
+    renderSection({ injectionPointScanProbeBodyFields: false })
+    expect(sw('SQL and XPath injection').disabled).toBe(false)
+    expect(sw('SOAP services').disabled).toBe(false)
+    expect(screen.getByText('Active')).toBeTruthy()
   })
 
   test('form tests alone are tests too, and say what they can do to the target', () => {
@@ -111,7 +119,7 @@ describe('the switches', () => {
     renderSection()
     expect(screen.getByText('Active')).toBeTruthy()
     cleanup()
-    renderSection({ injectionPointScanProbeUrlFields: false })
+    renderSection(NO_TESTS)
     expect(screen.getByText('Passive')).toBeTruthy()
   })
 
@@ -177,7 +185,7 @@ describe('the login hints', () => {
     expect(screen.queryByText(NO_LOGIN)).toBeNull()
   })
 
-  test.each([[{ injectionPointScanProbeUrlFields: false }], [{ injectionPointScanUseLogin: false }],
+  test.each([[NO_TESTS], [{ injectionPointScanUseLogin: false }],
              [{ injectionPointScanEnabled: false }]])('with %j nobody is asked', over => {
     renderSection(over)
     expect(fetchMock).not.toHaveBeenCalled()
@@ -251,7 +259,7 @@ describe('the Jev decisions', () => {
   })
 
   test('without a test switch the first two say that they need one, like the tests above them', () => {
-    renderWithProvider({ aiInPipeline: true, injectionPointScanProbeUrlFields: false })
+    renderWithProvider({ aiInPipeline: true, ...NO_TESTS })
     expect(screen.getAllByText('Needs a test switch.')).toHaveLength(3)
     cleanup()
     renderWithProvider({ aiInPipeline: true })

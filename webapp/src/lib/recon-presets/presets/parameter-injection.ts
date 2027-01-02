@@ -198,6 +198,8 @@ Pentesters and bug bounty hunters focused on injection vulnerabilities. Ideal fo
     serializedScanEnabled: true,
     injectionPointScanEnabled: true,
     injectionPointScanProbeUrlFields: true,
+    // POST can create records on the target: a person turns it on, never a preset.
+    injectionPointScanProbeBodyFields: false,
     securityCheckEnabled: false,
 
     // --- DISABLE all OSINT ---

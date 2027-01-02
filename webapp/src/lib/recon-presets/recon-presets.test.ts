@@ -4100,6 +4100,8 @@ describe('Injection Point Scan in the presets', () => {
     expect(after.injectionPointScanProbeUrlFields).toBe(tests)
     // A preset never writes to a target.
     expect(after.injectionPointScanProbeBodyFields).toBe(false)
-    expect(preset.parameters).not.toHaveProperty('injectionPointScanProbeBodyFields')
+    // Both are on by default, and an unnamed field takes its default.
+    expect(preset.parameters).toHaveProperty('injectionPointScanProbeUrlFields', tests)
+    expect(preset.parameters).toHaveProperty('injectionPointScanProbeBodyFields', false)
   })
 })

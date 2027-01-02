@@ -5735,7 +5735,7 @@
    "group": "attack",
    "has_default": true,
    "mcp": "settable",
-   "meaning": "Whether the Injection Point Scan runs. This switch alone sends no request: it reads the input fields recon already found (links, forms with their hidden fields, OpenAPI operations, JS bundles), labels what each one is probably used for (injection_hints on the Parameter), and writes a Vulnerability under source injection_point_scan for every field whose address the server may fetch (SSRF). Such a lead needs two different reasons, stays severity info with needs_agent_confirmation true, and is in no report until the agent's ssrf skill proves it. It runs in GROUP 6 Phase A whenever http_probe found live URLs, whatever scanModules says, and needs the fields resource_enum (and js_recon, when on) found. Stealth mode keeps it on, because it is passive.",
+   "meaning": "Whether the Injection Point Scan runs. Its two test switches are on by default, so turning this on sends their requests too, POST included; with both off it sends none. It reads the input fields recon already found (links, forms with their hidden fields, OpenAPI operations, JS bundles), labels what each one is probably used for (injection_hints on the Parameter), and writes a Vulnerability under source injection_point_scan for every field whose address the server may fetch (SSRF). Such a lead needs two different reasons, stays severity info with needs_agent_confirmation true, and is in no report until the agent's ssrf skill proves it. It runs in GROUP 6 Phase A whenever http_probe found live URLs, whatever scanModules says, and needs the fields resource_enum (and js_recon, when on) found. Stealth mode keeps it on without its tests.",
    "optional": false,
    "phase": "vuln_scan",
    "prisma_type": "Boolean",
@@ -5916,12 +5916,12 @@
    "unit": "none"
   },
   "injectionPointScanProbeBodyFields": {
-   "default": false,
+   "default": true,
    "form_section": "InjectionPointScanSection",
    "group": "attack",
    "has_default": true,
    "mcp": "settable",
-   "meaning": "Whether the Injection Point Scan also tests form and JSON fields, with POST. This can create records, send emails or start other actions on the target. Login, payment, upload, multipart, anti-forgery-token, state-changing and recognised AI chat pages are never tested; a chat page under an unknown name can be. A value that could match more rows goes only to pages that only read (search, filter, find). Every page that received a POST is listed in the Red Zone's Injection Points tab, sheet Form tests, for the target's owner. A Rules of Engagement document can only turn it off, and on a shared project turning it on needs Manage. Stealth mode forces it off. Off by default. Needs injectionPointScanEnabled.",
+   "meaning": "Whether the Injection Point Scan also tests form and JSON fields, with POST. This can create records, send emails or start other actions on the target. Login, payment, upload, multipart, anti-forgery-token, state-changing and recognised AI chat pages are never tested; a chat page under an unknown name can be. A value that could match more rows goes only to pages that only read (search, filter, find). Every page that received a POST is listed in the Red Zone's Injection Points tab, sheet Form tests, for the target's owner. A Rules of Engagement document can only turn it off, and on a shared project turning it on needs Manage. Stealth mode forces it off. On by default. Needs injectionPointScanEnabled.",
    "optional": false,
    "phase": "vuln_scan",
    "prisma_type": "Boolean",
@@ -5956,12 +5956,12 @@
    "unit": "none"
   },
   "injectionPointScanProbeUrlFields": {
-   "default": false,
+   "default": true,
    "form_section": "InjectionPointScanSection",
    "group": "attack",
    "has_default": true,
    "mcp": "settable",
-   "meaning": "Whether the Injection Point Scan also tests the fields it labelled, with GET only: values in links, and forms that submit with GET. It compares the page a harmless value gives with the page a breaking value gives, and writes a lead for SQL, XPath, LDAP, template and NoSQL injection only when the difference repeats. Every request is a normal page view with an unusual value, so it is visible in the target's logs. It never sends a delay, a command or a value that reads data, and never requests logout, delete or reset paths. A page that changes data on a GET under a name that does not say so cannot be recognised. Stealth mode forces it off; the labels of the main switch stay. Off by default. Needs injectionPointScanEnabled.",
+   "meaning": "Whether the Injection Point Scan also tests the fields it labelled, with GET only: values in links, and forms that submit with GET. It compares the page a harmless value gives with the page a breaking value gives, and writes a lead for SQL, XPath, LDAP, template and NoSQL injection only when the difference repeats. Every request is a normal page view with an unusual value, so it is visible in the target's logs. It never sends a delay, a command or a value that reads data, and never requests logout, delete or reset paths. A page that changes data on a GET under a name that does not say so cannot be recognised. Stealth mode forces it off; the labels of the main switch stay. On by default. Needs injectionPointScanEnabled.",
    "optional": false,
    "phase": "vuln_scan",
    "prisma_type": "Boolean",

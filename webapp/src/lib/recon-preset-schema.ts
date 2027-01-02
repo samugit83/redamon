@@ -1140,9 +1140,9 @@ OpenAPI source URLs and the project Authenticated Session profile are project-sp
 - routeExposureCacheRider: boolean - On a personalised, sensitive logged-in route, check whether the answer is cacheable to an anonymous visitor; never plants or fetches from cache. Default true.
 
 ### Injection Point Scan
-- injectionPointScanEnabled: boolean - Label the input fields recon found (links, forms, OpenAPI, JS) by probable use and write an info-severity SSRF lead for the agent on each field whose address the server may fetch. This switch alone sends no request. Needs resourceEnum. Default false.
-- injectionPointScanProbeUrlFields: boolean - Also test those fields with GET (links and GET forms) for SQL, XPath, LDAP, template and NoSQL injection. Visible in the target's logs; forced off by stealth. Default false.
-- injectionPointScanProbeBodyFields: boolean - Also test form and JSON fields, with POST. This can create records or send emails on the target: leave it off unless the user asks for it in words. Forced off by stealth. Default false.
+- injectionPointScanEnabled: boolean - Label the input fields recon found (links, forms, OpenAPI, JS) by probable use and write an info-severity SSRF lead for the agent on each field whose address the server may fetch. Both test switches below are on by default, so set them to false for labels and leads without a request. Needs resourceEnum. Default false.
+- injectionPointScanProbeUrlFields: boolean - Also test those fields with GET (links and GET forms) for SQL, XPath, LDAP, template and NoSQL injection. Visible in the target's logs; forced off by stealth. Default true.
+- injectionPointScanProbeBodyFields: boolean - Also test form and JSON fields, with POST. This can create records or send emails on the target: set it to false when the user wants a passive or read-only scan, or a program that forbids automated tests. Forced off by stealth. Default true.
 - injectionPointScanProbeNames: boolean - Test the field's name as well as its value. Default true.
 - injectionPointScanUseLogin: boolean - Send the tests logged in where the authentication profile covers the host. Default true.
 - injectionPointScanQuery: boolean - Look for SQL and XPath injection. Default true.

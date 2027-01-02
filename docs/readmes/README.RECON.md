@@ -2050,8 +2050,9 @@ failure is noted degraded so the prune keeps last run's findings. Logs are count
 
 Reads every input field recon collected, labels what it is probably used for, and writes
 `Vulnerability {source:'injection_point_scan'}` nodes. Runs in GROUP 6 Phase A. Toggle:
-`INJECTION_POINT_SCAN_ENABLED` (default `false`), which alone sends nothing;
-`..._PROBE_URL_FIELDS` adds GET tests, `..._PROBE_BODY_FIELDS` adds POST tests. Code:
+`INJECTION_POINT_SCAN_ENABLED` (default `false`). `..._PROBE_URL_FIELDS` adds GET tests and
+`..._PROBE_BODY_FIELDS` POST tests; both are on by default, and with both off the scan sends
+nothing. Every built-in preset turns the POST tests off. Code:
 `recon/injection_points/`.
 
 | Stage | What it does |

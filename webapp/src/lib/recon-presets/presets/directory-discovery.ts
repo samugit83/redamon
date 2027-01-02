@@ -216,5 +216,9 @@ Pentesters and bug bounty hunters in the early recon phase who want a complete m
     zoomEyeEnabled: false,
     criminalIpEnabled: false,
     uncoverEnabled: false,
+
+    // --- Injection Point Scan: its tests stay off when the scan is turned on later ---
+    injectionPointScanProbeUrlFields: false,
+    injectionPointScanProbeBodyFields: false,
   },
 }

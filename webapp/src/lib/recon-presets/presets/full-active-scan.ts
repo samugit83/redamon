@@ -265,6 +265,8 @@ Pentesters with full authorization on an engagement where stealth is irrelevant.
     routeExposureEnabled: true,
     injectionPointScanEnabled: true,
     injectionPointScanProbeUrlFields: true,
+    // POST can create records on the target: a person turns it on, never a preset.
+    injectionPointScanProbeBodyFields: false,
     securityCheckEnabled: true,
     securityCheckDirectIpHttp: true,
     securityCheckDirectIpHttps: true,

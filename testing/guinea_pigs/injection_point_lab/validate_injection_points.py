@@ -109,6 +109,8 @@ def base_settings() -> dict:
     return {
         "scanModules": ["port_scan", "http_probe", "resource_enum", "js_recon"],
         "injectionPointScanEnabled": True,
+        # On by default in the product. A scenario names the tests it turns on, and the checks read them there.
+        "injectionPointScanProbeUrlFields": False, "injectionPointScanProbeBodyFields": False,
         # The lab's POST-only and JSON routes are known from its OpenAPI document.
         "openapiAutoDiscover": True,
         "cveLookupEnabled": False, "mitreEnabled": False, "nmapEnabled": False, "shodanEnabled": False,

@@ -335,6 +335,8 @@ Pentesters running a final comprehensive sweep on a target they have full author
     routeExposureEnabled: true,
     injectionPointScanEnabled: true,
     injectionPointScanProbeUrlFields: true,
+    // POST can create records on the target: a person turns it on, never a preset.
+    injectionPointScanProbeBodyFields: false,
     securityCheckEnabled: true,
     securityCheckDirectIpHttp: true,
     securityCheckDirectIpHttps: true,

@@ -235,7 +235,10 @@ Pentesters and security engineers testing REST APIs, GraphQL endpoints, or micro
     serializedScanEnabled: true,
     // Route exposure: unauthenticated internal/admin/debug routes, exposed .git/.env/backups, PII in responses.
     routeExposureEnabled: true,
+    // Labels only: many bounty programmes forbid automated tests.
     injectionPointScanEnabled: true,
+    injectionPointScanProbeUrlFields: false,
+    injectionPointScanProbeBodyFields: false,
     securityCheckEnabled: false,
 
     // --- DISABLE all OSINT ---

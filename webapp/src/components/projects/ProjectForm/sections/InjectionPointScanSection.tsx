@@ -192,8 +192,8 @@ function useReconLogin(projectId: string | undefined, ask: boolean): boolean | n
 
 /**
  * Injection Point Scan: a GROUP 6 Phase A step over the input fields recon found. The main
- * switch labels them and writes SSRF leads for the agent, and sends nothing. Each of the two
- * test switches adds requests that look for injection.
+ * switch labels them and writes SSRF leads for the agent. Each of the two test switches, on by
+ * default, adds requests that look for injection.
  */
 export function InjectionPointScanSection({
   data, updateField, projectId, mode = 'edit', onRun, onOpenAuth, onOpenAgentSkills, changeRefusal,
@@ -201,9 +201,11 @@ export function InjectionPointScanSection({
   const [isOpen, setIsOpen] = useState(true)
   const jevStatus = useHasJevProvider()
   const enabled = !!data.injectionPointScanEnabled
-  const tests = enabled && (!!data.injectionPointScanProbeUrlFields || !!data.injectionPointScanProbeBodyFields)
+  const urlFields = data.injectionPointScanProbeUrlFields ?? true
+  const bodyFields = data.injectionPointScanProbeBodyFields ?? true
+  const tests = enabled && (urlFields || bodyFields)
   // Off stays possible for everyone who can write: only turning it on needs Manage.
-  const bodyFieldsRefused = data.injectionPointScanProbeBodyFields
+  const bodyFieldsRefused = bodyFields
     ? null : changeRefusal?.({ injectionPointScanProbeBodyFields: true })?.text
   const withLogin = data.injectionPointScanUseLogin ?? true
   const isNew = mode === 'create' || !projectId
@@ -274,13 +276,13 @@ export function InjectionPointScanSection({
                   row={{ key: 'injectionPointScanProbeUrlFields', label: 'Test URL fields',
                          write: (update, on) => update('injectionPointScanProbeUrlFields', on),
                          text: 'Sends test values with GET, in links and in forms that use GET. Safe for most sites, but visible in their logs. A page that changes data on a GET, under a name that does not say so, cannot be recognised.' }}
-                  data={data} updateField={updateField} fallback={false}
+                  data={data} updateField={updateField} fallback
                 />
                 <SwitchRow
                   row={{ key: 'injectionPointScanProbeBodyFields', label: 'Test form and JSON fields', caution: true,
                          write: (update, on) => update('injectionPointScanProbeBodyFields', on),
                          text: 'Sends POST requests. This can create records or trigger emails on the target. Known AI chat pages are skipped; one under a name nobody can recognise is tested. The endpoints are listed in Red Zone > Injection Points > Form tests.' }}
-                  data={data} updateField={updateField} fallback={false} refused={bodyFieldsRefused}
+                  data={data} updateField={updateField} fallback refused={bodyFieldsRefused}
                 />
               </div>
 
@@ -289,7 +291,7 @@ export function InjectionPointScanSection({
                 {[...CLASSES, REDIRECT].map(row => (
                   <SwitchRow key={row.key} row={row} data={data} updateField={updateField} fallback disabled={!tests} />
                 ))}
-                <SwitchRow row={SOAP} data={data} updateField={updateField} fallback disabled={!data.injectionPointScanProbeUrlFields} />
+                <SwitchRow row={SOAP} data={data} updateField={updateField} fallback disabled={!urlFields} />
                 {!tests && <p className={styles.fieldHint}>Needs a test switch.</p>}
               </div>
 

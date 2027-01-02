@@ -21,8 +21,10 @@ vi.mock('@/components/ui', () => ({
 
 afterEach(cleanup)
 
+// Labels only: the tests are on by default, and then more skills have to be on.
 const READY = {
-  injectionPointScanEnabled: true, scanModules: ['http_probe', 'resource_enum'], katanaEnabled: true,
+  injectionPointScanEnabled: true, injectionPointScanProbeUrlFields: false, injectionPointScanProbeBodyFields: false,
+  scanModules: ['http_probe', 'resource_enum'], katanaEnabled: true,
   attackSkillConfig: { builtIn: { ssrf: true } },
 }
 const NO_SOURCE = /Nothing finds input fields for this scan\. Turn on a crawler\./

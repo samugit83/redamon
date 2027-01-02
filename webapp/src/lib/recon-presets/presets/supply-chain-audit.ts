@@ -103,5 +103,9 @@ Use \`Full Pipeline - Maximum\` if you want supply-chain findings as one signal 
     aiSurfaceReconEnabled: false,
     useBruteforceForSubdomains: false,
     amassBrute: false,
+
+    // --- Injection Point Scan: its tests stay off when the scan is turned on later ---
+    injectionPointScanProbeUrlFields: false,
+    injectionPointScanProbeBodyFields: false,
   },
 }

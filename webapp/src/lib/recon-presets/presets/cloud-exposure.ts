@@ -269,5 +269,9 @@ Cloud security engineers, red teams targeting cloud-hosted organizations, and se
     // --- GraphQL: explicit OFF so switching from a GraphQL-enabled preset resets cleanly ---
     graphqlSecurityEnabled: false,
     graphqlCopEnabled: false,
+
+    // --- Injection Point Scan: its tests stay off when the scan is turned on later ---
+    injectionPointScanProbeUrlFields: false,
+    injectionPointScanProbeBodyFields: false,
   },
 }

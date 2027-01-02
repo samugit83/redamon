@@ -699,8 +699,8 @@ export const DOWNGRADE_COLUMNS = [
   ].map(([column, unset, lost]) => ({ table: 'projects', column, step: null, feature: 'IP hostname modes', unset, lost })),
   ...[
     ['enabled', 'false', "each project's switch for the Injection Point Scan (off again after a re-upgrade)"],
-    ['probe_url_fields', 'false', 'whether the scan tests the fields in links and GET forms (off again after a re-upgrade)'],
-    ['probe_body_fields', 'false', 'whether the scan tests form and JSON fields with POST (off again after a re-upgrade)'],
+    ['probe_url_fields', 'true', 'whether the scan tests the fields in links and GET forms (on again after a re-upgrade)'],
+    ['probe_body_fields', 'true', 'whether the scan tests form and JSON fields with POST (on again after a re-upgrade)'],
     ['probe_names', 'true', "whether the tests try each field's name too"],
     ['use_login', 'true', 'whether the tests go out logged in'],
     ['query', 'true', 'whether the tests look for SQL and XPath injection'],

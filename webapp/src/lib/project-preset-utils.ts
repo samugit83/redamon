@@ -262,14 +262,24 @@ export function readLoadedPreset(value: unknown): LoadedPreset | null {
 
 const FINGERPRINT_PREFIX = 'v2:'
 
-function atRegistryDefault(key: string, value: unknown): boolean {
+/**
+ * Fields whose default changed after badges were written. The digest has to keep leaving them
+ * out at the value it was then: the projects that hold it would otherwise all lose their badge.
+ */
+const LEFT_OUT_AT: Readonly<Record<string, unknown>> = {
+  injectionPointScanProbeUrlFields: false,
+  injectionPointScanProbeBodyFields: false,
+}
+
+function leftOutOfDigest(key: string, value: unknown): boolean {
+  if (hasOwn(LEFT_OUT_AT, key)) return value === LEFT_OUT_AT[key]
   const d = registryDefault(key)
   return d.found && canonicalJson(d.value) === canonicalJson(value)
 }
 
 /**
- * A digest of every preset field in `data` that is NOT at its Prisma default,
- * missing ones counting as their default.
+ * A digest of every preset field in `data` that is NOT at its Prisma default
+ * (or its LEFT_OUT_AT value), missing ones counting as their default.
  *
  * Leaving the defaults out is what lets a badge outlive a registry change: a
  * column added later reaches every existing row at its default, and a column
@@ -280,7 +290,7 @@ function atRegistryDefault(key: string, value: unknown): boolean {
 export function presetFingerprint(data: Record<string, unknown>): string {
   const settings = extractPresetSettings(data)
   const lines = [...PRESET_FIELD_KEYS].sort()
-    .filter(k => !atRegistryDefault(k, settings[k]))
+    .filter(k => !leftOutOfDigest(k, settings[k]))
     .map(k => `${k}=${canonicalJson(settings[k])}`)
   return FINGERPRINT_PREFIX + cyrb53(lines.join('\n'))
 }

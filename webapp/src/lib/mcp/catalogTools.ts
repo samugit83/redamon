@@ -181,11 +181,13 @@ const NOTES = [
     'runs, with no scanModules phase of its own, and sends GET and HEAD only.',
   'injectionPointScanEnabled labels the input fields recon found (injection_hints on the Parameter) and ' +
     'writes info-severity SSRF leads for the agent (Vulnerability source injection_point_scan, ' +
-    'needs_agent_confirmation true, hidden from reports until confirmed). That switch alone sends no ' +
-    'request. injectionPointScanProbeUrlFields adds the tests: GET requests with unusual values that ' +
+    'needs_agent_confirmation true, hidden from reports until confirmed). Its two test switches are on ' +
+    'by default, so turning it on sends requests; with both off it sends none. ' +
+    'injectionPointScanProbeUrlFields adds the tests: GET requests with unusual values that ' +
     'look for SQL, XPath, LDAP, template and NoSQL injection. injectionPointScanProbeBodyFields adds form ' +
-    'and JSON fields, with POST, which can create records or send emails on the target: turn it on only ' +
-    'when the person asked for it. A field that reacts becomes the same kind ' +
+    'and JSON fields, with POST, which can create records or send emails on the target: tell the person ' +
+    'before the first scan with it, and turn it off when the target must not be written to. ' +
+    'The built-in presets turn it off. A field that reacts becomes the same kind ' +
     'of lead, and injection_result on the Parameter says what each test ended with (reacted, quiet, ' +
     'blocked, skipped). blocked and skipped mean not checked, never clean.',
   'urlscanEnabled reads public urlscan.io history only; RedAmon never submits a urlscan scan. ' +

@@ -220,5 +220,9 @@ Discover every subdomain that exists and squeeze every possible takeover finding
     uncoverEnabled: false,
     graphqlSecurityEnabled: false,
     graphqlCopEnabled: false,
+
+    // --- Injection Point Scan: its tests stay off when the scan is turned on later ---
+    injectionPointScanProbeUrlFields: false,
+    injectionPointScanProbeBodyFields: false,
   },
 }

@@ -662,11 +662,21 @@ describe('C-11: a badge outlives registry changes, and older badges still show',
   const loadedWith = (settings: Record<string, unknown>) =>
     applyPresetSettings({ name: 'P', targetDomain: 'a.example.com' }, settings, {})
 
+  // The digest leaves these two out when they are off, although their default is on.
+  const TESTS_OFF = { injectionPointScanProbeUrlFields: false, injectionPointScanProbeBodyFields: false }
+
   test('the digest is versioned and skips every field at its default', () => {
     // An all-default project hashes the empty list: no field contributes, so a
     // column added later (it reaches every row at its default) moves nothing.
-    expect(presetFingerprint({})).toBe(`v2:${cyrb53('')}`)
-    expect(presetFingerprint(extractPresetSettings({}))).toBe(`v2:${cyrb53('')}`)
+    expect(presetFingerprint(TESTS_OFF)).toBe(`v2:${cyrb53('')}`)
+    expect(presetFingerprint(extractPresetSettings(TESTS_OFF))).toBe(`v2:${cyrb53('')}`)
+  })
+
+  test('a badge written before a default changed still shows, and still hides on a change', () => {
+    for (const key of Object.keys(TESTS_OFF)) expect(field(key)?.default, key).toBe(true)
+    const project = { ...loadedWith(TESTS_OFF), loadedPreset: { name: 'Old', fingerprint: `v2:${cyrb53('')}` } }
+    expect(appliedPresetName(project)).toBe('Old')
+    for (const key of Object.keys(TESTS_OFF)) expect(appliedPresetName({ ...project, [key]: true }), key).toBeNull()
   })
 
   test('a field off its default changes the digest; putting it back restores it', () => {

@@ -34,6 +34,9 @@ def test_no_live_url_skips_it_by_its_own_switch():
     from recon.project_settings import DEFAULT_SETTINGS
     assert rm._LIVE_URL_PHASE_A[KEY] == "INJECTION_POINT_SCAN_ENABLED"
     assert DEFAULT_SETTINGS["INJECTION_POINT_SCAN_ENABLED"] is False
+    # Turning the scan on turns its tests on.
+    assert DEFAULT_SETTINGS["INJECTION_POINT_SCAN_PROBE_URL_FIELDS"] is True
+    assert DEFAULT_SETTINGS["INJECTION_POINT_SCAN_PROBE_BODY_FIELDS"] is True
 
 
 def test_the_legacy_path_never_prunes_it():

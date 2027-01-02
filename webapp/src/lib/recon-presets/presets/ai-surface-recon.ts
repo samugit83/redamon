@@ -122,5 +122,9 @@ Every AI signal is a property annotation on existing graph nodes (Endpoint, Tech
     aiSurfaceReconJuliusProbePackEnabled: true,
     aiSurfaceReconLatencyBaselineEnabled: true,
     aiSurfaceReconProbePackVersion: 'latest',
+
+    // --- Injection Point Scan: its tests stay off when the scan is turned on later ---
+    injectionPointScanProbeUrlFields: false,
+    injectionPointScanProbeBodyFields: false,
   },
 }

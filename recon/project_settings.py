@@ -924,11 +924,11 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     'ROUTE_EXPOSURE_JEV_ASSESS': False,
 
     # Injection Point Scan (GROUP 6 Phase A): the main switch labels fields and writes
-    # SSRF leads and sends nothing; PROBE_URL_FIELDS adds tests with GET, PROBE_BODY_FIELDS
-    # with POST, which can create records on the target.
+    # SSRF leads; PROBE_URL_FIELDS adds tests with GET, PROBE_BODY_FIELDS with POST, which
+    # can create records on the target. With both off it sends nothing.
     'INJECTION_POINT_SCAN_ENABLED': False,
-    'INJECTION_POINT_SCAN_PROBE_URL_FIELDS': False,
-    'INJECTION_POINT_SCAN_PROBE_BODY_FIELDS': False,
+    'INJECTION_POINT_SCAN_PROBE_URL_FIELDS': True,
+    'INJECTION_POINT_SCAN_PROBE_BODY_FIELDS': True,
     'INJECTION_POINT_SCAN_PROBE_NAMES': True,
     'INJECTION_POINT_SCAN_USE_LOGIN': True,
     'INJECTION_POINT_SCAN_QUERY': True,

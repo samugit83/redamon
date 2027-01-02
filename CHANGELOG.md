@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **Injection Point Scan: both tests are on by default.** In a new project, turning the scan on now also turns on **Test URL fields** (GET) and **Test form and JSON fields** (POST). POST requests can create records or send emails on the target: turn that switch off when the target must not be written to. The scan itself stays off by default. Existing projects keep what they have saved, and the built-in presets set what they set before: form tests off in all of them, URL tests on in three. Stealth mode still turns both off, and a Rules of Engagement document can still turn the form tests off.
+
 ## [8.3.0] - 2027-01-02
 
 Update with `./redamon.sh update`. It rebuilds the agent, the webapp and five tool images: recon, the Kali sandbox, AI Attack Surface, the GVM scanner and the GitHub secret hunter. Each person's Kali sandbox moves to the new image once the work in it has ended. On a server set up with `deploy.sh`, run `./deploy.sh update`; coming from 8.1.1 or older, bring your local checkout to this release first.
