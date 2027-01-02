@@ -432,6 +432,13 @@ done < <(sed -n 's/^COPY \([^-].*\) [^ ]*$/\1/p' "$REPO_ROOT/services/core_updat
 assert_eq "its Dockerfile too" "$(effect services/core_updater/Dockerfile | tr -s ' ')" " core-updater | "
 assert_eq "an installed plugin's files are nobody's release" "$(effect core-plugins/example/core-plugin.json | tr -d ' ')" "|"
 
+section "a long list of changed files maps like a short one"
+# `echo "$list" | grep -q` fails on a match under pipefail: grep stops reading, echo dies of SIGPIPE.
+short=$'VERSION\nagentic/api.py\ncore_hooks/version.py\ngraph_db/schema_catalog.py\nmcp/kali-sandbox/Dockerfile\nrecon/main.py\nrecon_orchestrator/api.py\nrecon_settings/registry.json\nscanners/capture_proxy/egress.py\nservices/docker_broker/broker.py\nwebapp/prisma/schema.prisma'
+long="$short"$'\n'"$(seq -f 'zz/a_file_no_rule_names_%05g.txt' 1 6000)"
+assert_eq "6000 more files change nothing" "$(effect "$long")" "$(effect "$short")"
+assert_eq "no rule pipes the list" "$(grep -c '"$changed_files" |' "$REPO_ROOT/redamon.sh")" "0"
+
 section "cmd_update runs every map"
 assert_eq "_map_core_changes" "$(grep -c '^        _map_core_changes "$changed_files"$' "$REPO_ROOT/redamon.sh")" "1"
 assert_eq "_map_tool_changes" "$(grep -c '^    _map_tool_changes "$changed_files"$' "$REPO_ROOT/redamon.sh")" "1"

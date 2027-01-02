@@ -504,6 +504,13 @@ for label in 1.5.0 2.0.0; do
 done
 pulled 0.0.0
 eq "pulled, unknown release: nothing" "$STALE" ""
+# A release merged from a branch that wrote VERSION itself must not hide the other side's.
+# Last in this section: it moves the repository's HEAD.
+main_branch="$(g symbolic-ref --short HEAD)"
+g checkout -q -b feature "$c110"; commit_version 2.0.0 >/dev/null
+g checkout -q "$main_branch"; g merge -q --no-ff -X theirs -m "merge 2.0.0" feature >/dev/null
+lookup 1.10.0
+eq "a release before a merge that took the other side's VERSION is found" "$STALE" "$c1100"
 
 # =============================================================================
 section "images built from other code than the checkout (files read out of them)"

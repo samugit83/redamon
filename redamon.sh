@@ -2900,7 +2900,8 @@ _stale_webapp_base() {
         [[ -n "$from" && "$have" != "$from" ]] || return 0
     fi
     # Not `| head -n1`: under pipefail git's SIGPIPE would fail the whole lookup.
-    commit="$(git -C "$SCRIPT_DIR" log --reverse --format=%H -G"^${have//./\\.}\$" -- VERSION 2>/dev/null)" || commit=""
+    # --full-history: a merge that took VERSION from one side hides the releases of the other.
+    commit="$(git -C "$SCRIPT_DIR" log --full-history --reverse --format=%H -G"^${have//./\\.}\$" -- VERSION 2>/dev/null)" || commit=""
     commit="${commit%%$'\n'*}"
     if [[ -n "$commit" ]] \
         && [[ "$(git -C "$SCRIPT_DIR" show "${commit}:VERSION" 2>/dev/null | tr -d '[:space:]')" == "$have" ]] \
@@ -5033,29 +5034,29 @@ _map_core_changes() {
     # webapp: always needs rebuild (no volume mount in production). VERSION too:
     # it becomes the REDAMON_VERSION build argument the image bakes as the
     # version it reports (MCP serverInfo, agent onboarding).
-    if echo "$changed_files" | grep -qE "^(webapp/|VERSION$)"; then
+    if grep -qE "^(webapp/|VERSION$)" <<<"$changed_files"; then
         rebuild_core+=(webapp)
     fi
 
     # recon-orchestrator: rebuild only if Dockerfile/requirements changed, else restart
-    if echo "$changed_files" | grep -q "^recon_orchestrator/\(Dockerfile\|requirements\)"; then
+    if grep -q "^recon_orchestrator/\(Dockerfile\|requirements\)" <<<"$changed_files"; then
         rebuild_core+=(recon-orchestrator)
-    elif echo "$changed_files" | grep -q "^recon_orchestrator/"; then
+    elif grep -q "^recon_orchestrator/" <<<"$changed_files"; then
         restart_only+=(recon-orchestrator)
     fi
 
     # agent: always rebuild when agentic/ changes — source code is baked into
     # the image (no volume mount for ./agentic:/app), so restart alone won't
     # pick up .py changes.
-    if echo "$changed_files" | grep -q "^agentic/"; then
+    if grep -q "^agentic/" <<<"$changed_files"; then
         rebuild_core+=(agent)
-    elif echo "$changed_files" | grep -qE "^(services/knowledge_base|graph_db)/"; then
+    elif grep -qE "^(services/knowledge_base|graph_db)/" <<<"$changed_files"; then
         rebuild_core+=(agent)
     fi
 
     # docker-broker: the Docker-socket filtering proxy. Rebuild when its
     # source changes (it builds from ./services/docker_broker, no volume mount).
-    if echo "$changed_files" | grep -q "^services/docker_broker/"; then
+    if grep -q "^services/docker_broker/" <<<"$changed_files"; then
         rebuild_core+=(docker-broker)
     fi
 
@@ -5063,7 +5064,7 @@ _map_core_changes() {
     # COPY-baked into the agent image, which refuses every RoE upload with a 503
     # when the registry digest it was built with no longer matches; the
     # orchestrator reads it through a read-only mount it loads at start.
-    if echo "$changed_files" | grep -q "^recon_settings/"; then
+    if grep -q "^recon_settings/" <<<"$changed_files"; then
         [[ " ${rebuild_core[*]-} " == *" agent "* ]] || rebuild_core+=(agent)
         [[ " ${rebuild_core[*]-} ${restart_only[*]-} " == *" recon-orchestrator "* ]] \
             || restart_only+=(recon-orchestrator)
@@ -5071,7 +5072,7 @@ _map_core_changes() {
 
     # core_hooks/ (the Core plugin contract and its loader) is COPY-baked into the agent
     # image, and the orchestrator imports it from a read-only mount at start.
-    if echo "$changed_files" | grep -q "^core_hooks/"; then
+    if grep -q "^core_hooks/" <<<"$changed_files"; then
         [[ " ${rebuild_core[*]-} " == *" agent "* ]] || rebuild_core+=(agent)
         [[ " ${rebuild_core[*]-} ${restart_only[*]-} " == *" recon-orchestrator "* ]] \
             || restart_only+=(recon-orchestrator)
@@ -5084,7 +5085,7 @@ _map_core_changes() {
     # until the process restarts, so a registry change would otherwise be gated
     # and redacted with the old rules while the rebuilt scanner runs the new ones.
     # tests/redamon_update_map_test.sh derives this list from the imports.
-    if echo "$changed_files" | grep -qE "^(graph_db/|recon/(project_settings|settings_registry)\.py$|scanners/trufflehog_scan/[^/]+\.py$)"; then
+    if grep -qE "^(graph_db/|recon/(project_settings|settings_registry)\.py$|scanners/trufflehog_scan/[^/]+\.py$)" <<<"$changed_files"; then
         [[ " ${rebuild_core[*]-} ${restart_only[*]-} " == *" recon-orchestrator "* ]] \
             || restart_only+=(recon-orchestrator)
     fi
@@ -5097,7 +5098,7 @@ _map_core_changes() {
 # `rebuild_tools`; called by _map_tool_changes, which runs even when
 # docker-compose.yml changed (that skips _map_core_changes).
 _map_baked_graph_db() {
-    echo "$1" | grep -q "^graph_db/" || return 0
+    grep -q "^graph_db/" <<<"$1" || return 0
     local img
     for img in recon vuln-scanner github-secret-hunter; do
         [[ " ${rebuild_tools[*]-} " == *" $img "* ]] || rebuild_tools+=("$img")
@@ -5116,25 +5117,25 @@ _map_tool_changes() {
     # The recon image also COPYs recon_settings/ (the registry bounds and caps) and
     # core_hooks/ (the Core plugin contract), and a scan whose host path for either
     # does not resolve runs the baked copy.
-    if echo "$changed_files" | grep -qE "^(recon|recon_settings|core_hooks)/"; then
+    if grep -qE "^(recon|recon_settings|core_hooks)/" <<<"$changed_files"; then
         rebuild_tools+=(recon)
     fi
     # wcvs: the Web Cache Vulnerability Scanner image (web cache poisoning module),
     # run docker-in-docker by the recon container. Build-only; rebuild when its
     # Dockerfile (or pinned WCVS_REF) changes.
-    if echo "$changed_files" | grep -q "^scanners/wcvs/"; then
+    if grep -q "^scanners/wcvs/" <<<"$changed_files"; then
         rebuild_tools+=(wcvs)
     fi
-    if echo "$changed_files" | grep -q "^scanners/gvm_scan/"; then
+    if grep -q "^scanners/gvm_scan/" <<<"$changed_files"; then
         rebuild_tools+=(vuln-scanner)
     fi
-    if echo "$changed_files" | grep -q "^scanners/github_secret_hunt/"; then
+    if grep -q "^scanners/github_secret_hunt/" <<<"$changed_files"; then
         rebuild_tools+=(github-secret-hunter)
     fi
-    if echo "$changed_files" | grep -q "^scanners/trufflehog_scan/"; then
+    if grep -q "^scanners/trufflehog_scan/" <<<"$changed_files"; then
         rebuild_tools+=(trufflehog-scanner)
     fi
-    if echo "$changed_files" | grep -q "^scanners/baddns_scan/"; then
+    if grep -q "^scanners/baddns_scan/" <<<"$changed_files"; then
         rebuild_tools+=(baddns-scanner)
     fi
     # ai-attack-surface: heavy build-only image (Node + promptfoo + per-tool venvs).
@@ -5142,12 +5143,12 @@ _map_tool_changes() {
     # (hot-reload, no rebuild); ONLY the baked-in toolchain — the Dockerfile or any
     # requirements file — needs a rebuild. It also COPYs recon_settings/ (the IP-mode
     # hostname rule its target loader admits names with), which nothing mounts there.
-    if echo "$changed_files" | grep -qE "^(scanners/ai_attack_surface_scan/(Dockerfile|.*requirements)|recon_settings/)"; then
+    if grep -qE "^(scanners/ai_attack_surface_scan/(Dockerfile|.*requirements)|recon_settings/)" <<<"$changed_files"; then
         rebuild_tools+=(ai-attack-surface)
     fi
     # codefix-sandbox: the isolated CodeFix build sandbox (T6/E10). Build-only
     # image; rebuild when anything in its build context changes.
-    if echo "$changed_files" | grep -q "^scanners/codefix_sandbox/"; then
+    if grep -q "^scanners/codefix_sandbox/" <<<"$changed_files"; then
         rebuild_tools+=(codefix-sandbox)
     fi
     # supply-chain (L1 CLEAN scanner): the .py source is volume-mounted into the
@@ -5156,12 +5157,12 @@ _map_tool_changes() {
     # Matches recon-orchestrator's precise rule. On the FIRST update onto this
     # release these files are new, so the image is built; thereafter a pure .py
     # change hot-reloads at spawn with no rebuild.
-    if echo "$changed_files" | grep -qE "^scanners/supply_chain_scan/(Dockerfile|requirements)"; then
+    if grep -qE "^scanners/supply_chain_scan/(Dockerfile|requirements)" <<<"$changed_files"; then
         rebuild_tools+=(supply-chain)
     fi
     # supply-chain-analyzer (DIRTY analyzer): entrypoint.py is BAKED (COPY), not
     # mounted, so rebuild on ANY change to the analyzer dir (entrypoint or Dockerfile).
-    if echo "$changed_files" | grep -q "^scanners/supply_chain_analyzer/"; then
+    if grep -q "^scanners/supply_chain_analyzer/" <<<"$changed_files"; then
         rebuild_tools+=(supply-chain-analyzer)
     fi
     # kali-sandbox: the image each person's sandbox starts from bakes everything
@@ -5171,7 +5172,7 @@ _map_tool_changes() {
     # (TD-28), so a change elsewhere in mcp/ needs neither a build nor a restart.
     # mcp/.dockerignore decides what COPY servers/ bakes in (it keeps old scan output
     # out of the image), so a change to it rebuilds the image too.
-    if echo "$changed_files" | grep -qE "^(mcp/kali-sandbox/|mcp/requirements\.txt$|mcp/\.dockerignore$)"; then
+    if grep -qE "^(mcp/kali-sandbox/|mcp/requirements\.txt$|mcp/\.dockerignore$)" <<<"$changed_files"; then
         rebuild_tools+=(kali-sandbox)
     fi
     _map_baked_graph_db "$changed_files"
@@ -5182,7 +5183,7 @@ _map_tool_changes() {
     # not mounted into the orchestrator). So `update` MUST rebuild it here or the
     # proxy would keep serving stale capture/ingest/redaction/egress code. Handled
     # separately from rebuild_tools because it needs its own profile flag to build.
-    if echo "$changed_files" | grep -q "^scanners/capture_proxy/"; then
+    if grep -q "^scanners/capture_proxy/" <<<"$changed_files"; then
         rebuild_capture=true
     fi
     # The proxy image also COPYs two files OUT of recon_orchestrator/ at build
@@ -5191,7 +5192,7 @@ _map_tool_changes() {
     # change to either would otherwise leave the proxy enforcing a stale guard
     # while the orchestrator enforced the new one. tests/redamon_update_map_test.sh
     # checks every COPY source of every built image against these rules.
-    if echo "$changed_files" | grep -qE "^recon_orchestrator/(hard_guardrail|ip_denylist)\.py$"; then
+    if grep -qE "^recon_orchestrator/(hard_guardrail|ip_denylist)\.py$" <<<"$changed_files"; then
         rebuild_capture=true
     fi
     # No rule for scanners/supply_chain_common/, which traffic-ingest imports from
@@ -5202,13 +5203,13 @@ _map_tool_changes() {
     # changed (cmd_update also builds it when missing). Never in rebuild_core or
     # restart_only: plugins_converge alone starts the runner and the gateway, and
     # recreates both after this rebuild.
-    if echo "$changed_files" | grep -qE "^(docker-compose(\.plugins)?\.yml$|services/plugin_runner/)"; then
+    if grep -qE "^(docker-compose(\.plugins)?\.yml$|services/plugin_runner/)" <<<"$changed_files"; then
         rebuild_plugins=true
     fi
     # The Core plugin updater bakes the contract and the schemas it checks a plugin with, beside
     # its own code. Like the runner, only _core_updater_converge starts it. An installed plugin
     # is never in git, so core-plugins/ maps to nothing.
-    if echo "$changed_files" | grep -qE "^(services/core_updater|core_hooks|webapp/src/lib/corePlugins/schemas/json)/"; then
+    if grep -qE "^(services/core_updater|core_hooks|webapp/src/lib/corePlugins/schemas/json)/" <<<"$changed_files"; then
         rebuild_core_updater=true
     fi
 }
@@ -5477,7 +5478,7 @@ cmd_update() {
     local rebuild_tools=()
     local rebuild_all=false
 
-    if echo "$changed_files" | grep -q "^docker-compose\.yml$"; then
+    if grep -q "^docker-compose\.yml$" <<<"$changed_files"; then
         rebuild_all=true
     fi
 
