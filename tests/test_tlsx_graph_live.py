@@ -74,7 +74,7 @@ _TLSX_JSON_LINE = json.dumps({
     "issuer_cn": "R3", "issuer_dn": "CN=R3, O=Lets Encrypt",
     "issuer_org": ["Lets Encrypt"],
     "serial": "01AB", "fingerprint_hash": {"sha256": "aabbccdd"},
-    "not_before": "2026-01-01T00:00:00Z", "not_after": "2027-01-01T00:00:00Z",
+    "not_before": "2026-01-01T00:00:00Z", "not_after": "2099-01-01T00:00:00Z",
 })
 
 
