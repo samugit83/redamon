@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [8.3.0] - 2027-01-02
 
+Update with `./redamon.sh update`. It rebuilds the agent, the webapp and five tool images: recon, the Kali sandbox, AI Attack Surface, the GVM scanner and the GitHub secret hunter. Each person's Kali sandbox moves to the new image once the work in it has ended. On a server set up with `deploy.sh`, run `./deploy.sh update`; coming from 8.1.1 or older, bring your local checkout to this release first.
+
+If you approved a plugin's version of a built-in skill, check it in the project's **Agent Skills & Tradecraft** tab. The built-in text of nine skills changed: Cross-Site Scripting, SSRF, RCE, Path Traversal, Insecure Deserialization, Broken Access Control, Cryptographic Attacks, Credential Testing and Availability Testing. A version marked stale is not used until you approve it again; the agent uses the built-in text meanwhile.
+
+Going back to an older release deletes the settings this one adds: those of the Injection Point Scan and the new switches of the agent skills. Back up the database first.
+
 ### Added
 
 - **Injection Point Scan** (recon, GROUP 6 Phase A, off by default). It reads every input field recon found and says what each is probably used for. A field whose address the server itself may open becomes an SSRF lead, without a request to the target. Two test switches add the rest: **Test URL fields** (GET) and **Test form and JSON fields** (POST, which can create records or send emails, so it is a switch of its own and off in every preset). The tests change one field at a time and compare the answers, and find fields that reach an SQL or XPath query, a directory, a MongoDB-style search or a page template, plus open redirects and error pages with internal details. No delay, no command, no value that reads data. It runs in full scans, in partial recon and over MCP. Hidden form fields now count as parameters, so the parameter totals of Insights and the report rise while the scan is on. See the wiki page [Injection Point Scan](https://github.com/samugit83/redamon/wiki/Injection-Point-Scan).
@@ -45,6 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **An update with a long list of changes rebuilds everything it should.** `./redamon.sh update` could skip images, the agent included, and still say it had finished. After a manual `git pull` it could also refuse to rebuild. This update also rebuilds the agent and the webapp where an earlier one skipped them.
 - **Forms on pages behind the login are found.** Katana and Hakrawler crawled with the project's authentication profile, but the pages they found were read for their forms without it, so a form only a signed-in user sees was missed. Those pages are now read with the login too. It is not sent to a login or logout page, to a link that acts, or to another host after a redirect.
 - **Katana and Hakrawler no longer drop a page because of a field's value.** Their exclude patterns were compared with the whole address, so `/account/avatar?url=http://site/me.png` was dropped as a picture. An address inside a field's value is now left out of that comparison.
 - **Check key works for a Jev provider.** The check in Settings, LLM Providers, answered "unexpected answer (HTTP 400)" for every valid TypeSafe key, so the form could not confirm it.
