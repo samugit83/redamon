@@ -608,8 +608,11 @@ class TestSafetyText(unittest.TestCase):
         self.assertLessEqual(set(re.findall(r"\bcf\.(\w+)", ti.TEMPLATE_INJECTION_RECORD)), stored)
 
     def test_the_jinja2_rows_do_what_the_text_says(self):
-        """The one engine of the table this image holds, in its sandbox."""
-        from jinja2.sandbox import SandboxedEnvironment
+        """The one engine of the table the agent image may hold, in its sandbox."""
+        try:
+            from jinja2.sandbox import SandboxedEnvironment
+        except ImportError:
+            self.skipTest("jinja2 comes with the knowledge base, which this image was built without")
         block = ti.TEMPLATE_INJECTION_ORACLES.split("Jinja2, its sandbox too\n", 1)[1].split("\nTwig", 1)[0]
         rows = dict(re.findall(r"(page|error|ok|fail) {2,}(\{\{.*?\}\})(?=\s|$)", block))
 
